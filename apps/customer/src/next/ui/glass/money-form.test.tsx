@@ -4,9 +4,13 @@ import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { add, cmp, isDec } from '../../base/dec.ts';
+import { activityOf, rowsOf } from '../../live/money/activity.ts';
+import { hash, none, passed, price } from '../../live/money/month.testkit.ts';
+import { movedOf, namedIn } from '../../live/money/moved.ts';
 import type { Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { SEEN } from '../columns/meant.ts';
 import { MoveIs } from '../columns/money.tsx';
 import { Form, MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
 import { Opens } from '../phone/opens.ts';
@@ -26,6 +30,8 @@ const partial = <T,>(some: Partial<T>): T => some as T,
     const now = { is: 'known', value, at: 0 } as const;
     return { read: () => now, watch: () => () => undefined };
   };
+
+const signedIn = live(partial<Who>({ as: 'person' }));
 
 // Catches: a big "$25.00" over the review while it is sent, of which "$24.00" then arrives (seen on the Mac, 25 Dec 2026); and a review or a
 // card that rounds what was typed, so that "$25.01" is confirmed and $25.005 leaves; the same on the phone's page of it, the line that is left and the badges (#18159).
@@ -78,7 +84,7 @@ test.each([
         gaps: live([]),
         review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
       }),
-      plug = partial<Plug>({ money, markets: live([]), holdings: live([]) }),
+      plug = partial<Plug>({ who: signedIn, money, markets: live([]), holdings: live([]) }),
       box = document.createElement('div'),
       root = createRoot(box),
       draft: MoneyDraft = { do: 'move', asset: 'USDC', amount, from: 'trading', to: 'wallet' };
@@ -127,7 +133,7 @@ test('adding money distinguishes a slow route list, an unreadable list and no ro
   const box = document.createElement('div'),
     root = createRoot(box);
   const show = (ways: Money['ways']) => {
-    const plug = partial<Plug>({ money: partial<Money>({ ways }), holdings: live([]), account: live({}) as never });
+    const plug = partial<Plug>({ who: signedIn, money: partial<Money>({ ways }), holdings: live([]), account: live({}) as never });
     act(() =>
       root.render(
         <HouseIs.Provider value={partial<House>({ plug })}>
@@ -168,6 +174,7 @@ test('only a wallet that was read and holds nothing begins with adding money, an
         gaps: live(gaps),
       }),
       plug = partial<Plug>({
+        who: signedIn,
         money,
         markets: live([]),
         holdings: live([]),
@@ -206,7 +213,7 @@ test('only a wallet that was read and holds nothing begins with adding money, an
   const share = (): string | null | undefined => box.querySelector('.m-keys small')?.textContent;
   expect(share()).toContain('100.0%, can leave');
   const over = (): string | null | undefined => box.querySelector('.m-all h2')?.textContent;
-  expect(over()).toBe('All your money');
+  expect(over()).toBe('Everything you have');
   // Catches: "100.0%, can leave" beside the wallet while another place can't be read (seen on the Mac, 25 Dec 2026)
   show(wallet('known', '12'), unread);
   expect(box.querySelector('.m-keys b')?.textContent).toBe('$12.00');
@@ -222,6 +229,7 @@ test('pasting a complete address moves Send to Amount and the stranger can still
     activity = Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
     money = partial<Money>({ ways: live([]), people: live([]), moves: live([]), gaps: live([]), activity: () => activity }),
     plug = partial<Plug>({
+      who: signedIn,
       money,
       markets: live([]),
       holdings: live([]),
@@ -318,6 +326,9 @@ test('a send from an empty wallet offers the move that is missing, and only wher
       account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
     });
   };
+  // The test's own clock, so that nobody sits through the moment in which new words are seen.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const seen = () => act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
   const show = async (amount: string, how: Parameters<typeof plugOf>[0]) => {
     const root = createRoot(box);
     opened.mockClear();
@@ -330,10 +341,8 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     );
     act(() => arrive());
     // new words on the button are seen before a press on them counts
-    await vi.waitFor(async () => {
-      await act(async () => {});
-      expect(box.querySelector('.m-go')?.hasAttribute('data-fresh')).toBe(false);
-    });
+    await seen();
+    expect(box.querySelector('.m-go')?.hasAttribute('data-fresh')).toBe(false);
     const go = box.querySelector<HTMLButtonElement>('.m-go')!,
       said = { typed: box.querySelector<HTMLInputElement>('.m-amount input')?.value, words: box.textContent, go: go.textContent };
     act(() => go.click());
@@ -353,10 +362,8 @@ test('a send from an empty wallet offers the move that is missing, and only wher
         </HouseIs.Provider>,
       ),
     );
-    await vi.waitFor(async () => {
-      await act(async () => {});
-      expect(box.querySelector('.lead')?.textContent).toBe(empty);
-    });
+    await seen();
+    expect(box.querySelector('.lead')?.textContent).toBe(empty);
     act(() => arrive());
     const offer = box.querySelector<HTMLButtonElement>('.s-again'),
       said = { words: box.textContent, go: offer?.textContent };
@@ -393,6 +400,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     expect(there.words).toContain(words);
     expect(there.go).toBeUndefined();
   }
+  vi.useRealTimers();
 });
 
 // Catches: "Save it as a file" lying over the lines of a month on a small Mac (seen at 1440 × 900, 25 Dec 2026).
@@ -413,7 +421,7 @@ test('the file of a month has a row of its own under the figures', () => {
       fees: '0',
       note: 'TEST',
     }),
-    plug = partial<Plug>({ money: partial<Money>({ statements: live([month]) }) }),
+    plug = partial<Plug>({ who: signedIn, money: partial<Money>({ statements: live([month]) }) }),
     box = document.createElement('div'),
     root = createRoot(box);
   act(() =>
@@ -498,6 +506,7 @@ test('the shares of all the money add up to 100.0%, and what isn’t counted has
     }),
     shares = (...places: Place[]): string[] => {
       const plug = partial<Plug>({
+        who: signedIn,
         money: partial<Money>({
           activity: () => Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
           ways: live([]),
@@ -530,4 +539,69 @@ test('the shares of all the money add up to 100.0%, and what isn’t counted has
   } finally {
     act(() => root.unmount());
   }
+});
+
+// Catches: what went to Anna standing under "You and Ann", and everything of May under somebody called May.
+test.each(['Ann', 'May'])('whoever sends to %s sees what went between the two of them, and nothing of anybody else', async (name) => {
+  const [hers, another] = ['0xAAAAaaaaAAAAaaaaAAAAaaaaAAAAaaaaAAAAaaaa', '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'],
+    may = new Date(new Date().getFullYear() - 1, 4, 12).getTime(),
+    names = new Map([
+      [hers.toLowerCase(), name],
+      [another, 'Anna'],
+    ]),
+    rows = rowsOf(
+      namedIn(
+        movedOf({
+          ...none,
+          passed: [
+            passed('out', 'USDC', '30', 2, hash('d'), { with: hers.toLowerCase() }),
+            passed('out', 'USDC', '45', 2, hash('e'), { with: another, at: may }),
+          ],
+        }),
+        names,
+      ),
+      price,
+    ),
+    plug = partial<Plug>({
+      who: signedIn,
+      holdings: live([]),
+      markets: live([]),
+      account: live({}) as never,
+      money: partial<Money>({
+        ways: live([]),
+        places: live([]),
+        moves: live([]),
+        gaps: live([]),
+        people: live([{ address: hers.toLowerCase(), name, times: 1 }] as never),
+        activity: (ask = {}) => Object.assign(live(activityOf(rows, ask, 100, [], Date.now())), { older: async () => false }),
+      }),
+    }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <Form
+          t={{
+            mode: 'send',
+            from: 'wallet',
+            to: 'trading',
+            text: '',
+            asset: 'USDC',
+            note: '',
+            pay: 'wallet',
+            outside: true,
+            who: { address: hers, name },
+          }}
+          set={() => {}}
+        />
+      </HouseIs.Provider>,
+    ),
+  );
+  const said = box.querySelector('.m-past')?.textContent;
+  expect(said).toContain(`You and ${name}`);
+  expect(said).toContain('$30.00');
+  expect(said).not.toContain('Anna');
+  expect(said).not.toContain('$45.00');
+  act(() => root.unmount());
 });

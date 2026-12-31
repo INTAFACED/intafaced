@@ -26,9 +26,9 @@ export const EMPTY_SILENCE: Silence = { ignored: {} };
 
 /**
  * Exact urgency order when two moments want to speak at once:
- * forced close near -> unprotected trade -> day's limit -> safe money -> win.
+ * forced close near -> unprotected trade -> day's limit -> safe money -> win -> what a stop sold.
  */
-export const URGENCY_ORDER: readonly Urgency[] = ['forced', 'unprotected', 'day-limit', 'safe-money', 'win'];
+export const URGENCY_ORDER: readonly Urgency[] = ['forced', 'unprotected', 'day-limit', 'safe-money', 'win', 'told'];
 
 const URGENCY_RANK: Readonly<Record<Urgency, number>> = {
   forced: 0,
@@ -36,6 +36,7 @@ const URGENCY_RANK: Readonly<Record<Urgency, number>> = {
   'day-limit': 2,
   'safe-money': 3,
   win: 4,
+  told: 5,
 };
 
 /** Default urgency tier for each moment when `line.urgency` is omitted. */
@@ -47,6 +48,7 @@ const MOMENT_URGENCY: Readonly<Record<Moment, Urgency>> = {
   before: 'safe-money',
   start: 'safe-money',
   win: 'win',
+  sold: 'told',
 };
 
 /** Tie-break order among moments sharing the same urgency tier (active risk before setup). */
@@ -58,6 +60,7 @@ const MOMENT_RANK: Readonly<Record<Moment, number>> = {
   before: 4,
   start: 5,
   win: 6,
+  sold: 7,
 };
 
 function buildMoneyMode(): string | undefined {
@@ -142,7 +145,7 @@ export const isUrgentNotice = (line: Pick<Line, 'moment' | 'urgency'>): boolean 
 /**
  * On the desk, a single winning line routes to exactly one existing slot so two sentences never appear together:
  * - `'ticket'` (`.orderAction` above the order button): `before` and `day`
- * - `'positions'` (`AfterLine` above the positions): `open`, `leave`, `loss`, `win`, `start`
+ * - `'positions'` (`AfterLine` above the positions): `open`, `leave`, `loss`, `win`, `start`, `sold`
  */
 export const deskSlotOf = (line: Pick<Line, 'moment'>): 'ticket' | 'positions' =>
   line.moment === 'before' || line.moment === 'day' ? 'ticket' : 'positions';
@@ -189,6 +192,35 @@ export function recordDismiss(silence: Silence, line: Pick<Line, 'id' | 'moment'
   };
 }
 
+/** The name of one trade in what is remembered: the line's `id` and when that trade was opened. */
+export const tradeKey = (id: string, openedAt: Time): string => `${id}@${openedAt}`;
+
+/** When the trade behind a remembered key was opened. Null: the key isn't one trade's. */
+export const tradeKeyOpenedAt = (key: string): Time | null => {
+  const at = /^leave:.+@(\d+)$/.exec(key)?.[1];
+  return at === undefined ? null : Number(at);
+};
+
+/**
+ * What is remembered has room for `max` keys. Every trade that was put away takes one, so the trades opened longest ago leave first,
+ * and never one of `keep` (what is being put away now) or a key that isn't one trade's.
+ */
+export function withoutOldTrades(
+  ignored: Readonly<Record<string, number>>,
+  max: number,
+  keep: Readonly<Record<string, unknown>>,
+): Record<string, number> {
+  const next = { ...ignored };
+  const over = Object.keys(next).length - max;
+  if (over <= 0) return next;
+  const trades = Object.keys(next)
+    .map((key) => [key, tradeKeyOpenedAt(key)] as const)
+    .filter((one): one is readonly [string, Time] => one[1] !== null && !Object.hasOwn(keep, one[0]))
+    .sort((a, b) => a[1] - b[1]);
+  for (const [key] of trades.slice(0, over)) delete next[key];
+  return next;
+}
+
 /** Remove silence memory for one `id` (for example after the person resolves it). */
 export function clearSilence(silence: Silence, id: string): Silence {
   if (!(id in silence.ignored) && !(silence.until && id in silence.until)) return silence;
@@ -229,7 +261,7 @@ const effectiveRank = (line: Pick<Line, 'moment' | 'urgency' | 'press'>): number
 
 /**
  * Deterministic ordering between two valid lines (negative means `a` speaks before `b`):
- * 1. Higher urgency tier (`forced` < `unprotected` < reached `day-limit` < `safe-money` < optional `day:offer` < `win`)
+ * 1. Higher urgency tier (`forced` < `unprotected` < reached `day-limit` < `safe-money` < optional `day:offer` < `win` < `told`)
  * 2. More pressing moment within the same tier (`loss` before `before` before `start`)
  * 3. Larger exact `Dec` `stake` (never floats)
  * 4. Deterministic `id` order so the same set of candidates always yields the same winner

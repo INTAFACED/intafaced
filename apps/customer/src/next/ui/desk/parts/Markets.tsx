@@ -1,8 +1,12 @@
+import { dayOf, sinceWords } from '../../../base/day';
+import { DaySpan, NyMark } from '../../../base/day-words';
 import { madeInCents } from '../../../base/total.ts';
 import { EquityCurve } from './Equity';
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
+import { wholeOf } from '../../../base/aside';
 import { cmp, div, toPixel } from '../../../base/dec';
+import { shownShort } from '../../../base/dollars';
 import { madeBy, madeUntil } from '../../../base/made';
 import {
   Tick,
@@ -11,6 +15,7 @@ import {
   Buffered,
   Cash,
   cash,
+  gets,
   compact,
   Icon,
   inTrading,
@@ -55,9 +60,10 @@ export function Strip({ m }: { m: Market }) {
     positions = useDisplay(useFeed(p.positions)),
     pos = val(positions)?.find((r) => r.market === m.id);
   const urgent = useNearLiquidation(pos),
-    told = usePrices(feed);
+    told = usePrices(feed),
+    { move, closed } = dayOf(q);
   const info = [
-    ['24h change', <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>],
+    ['24h change', <span className={tone(move, 'percent')}>{pct(move)}</span>],
     ['Mark', price(q?.mark, m)],
     ['Index', price(q?.index, m)],
     ['Funding', null],
@@ -80,7 +86,18 @@ export function Strip({ m }: { m: Market }) {
         <b>{called(m.id)}</b>
         <Icon name="down" size={13} />
       </button>
-      <strong title={q ? (q.last ? 'Last trade' : 'Mark price') : undefined}>
+      <strong
+        className={q?.last && q.tradesOf !== undefined ? 'before' : undefined}
+        title={
+          q
+            ? q.last
+              ? q.tradesOf === undefined
+                ? 'Last trade'
+                : `Last trade, as of ${clockTime(q.tradesOf, 'device')}`
+              : 'Mark price'
+            : undefined
+        }
+      >
         {q ? <Tick value={price(q.last ?? q.mark, m)} /> : <State of={feed} />}
       </strong>
       {hasAsOf && <small className="warn asOf">{told.say}</small>}
@@ -101,7 +118,7 @@ export function Strip({ m }: { m: Market }) {
               <NextFunding key={label} m={m} />
             ) : (
               <div key={label} className={'stat stat' + i}>
-                <small>{label}</small>
+                <small>{i === 0 ? <DaySpan closed={closed} else={label} /> : label}</small>
                 <b>{value}</b>
               </div>
             );
@@ -139,8 +156,9 @@ export function Wallet() {
     a: typeof now = last ? { is: 'known', value: last.value, at: 0 } : current,
     v = val(a),
     lies = v && inTrading(v),
+    sums = v && wholeOf(v),
     // with coins beside the dollars, the dollars alone would tell a coin that was bought as a loss
-    coins = !!v && !!lies?.all && cmp(lies.all, v.equity) !== 0;
+    coins = !!v && !!lies?.all && (v.equity === null || cmp(lies.all, v.equity) !== 0);
   const history = useDisplay(useFeed(useMemo(() => p.worth('1D', coins ? 'place' : 'trading'), [p, coins]))),
     points = val(history),
     // the one count of a day that every room shows
@@ -222,7 +240,7 @@ export function Wallet() {
                     <>
                       {lies!.parts.length > 2 ? null : <Pair name="Open P&L">{cash(v.openProfit, true)}</Pair>}
                       {!lies!.parts.length && !v.unread?.includes('withdrawable') && (
-                        <Pair name="Withdrawable">{unread ?? cash(v.withdrawable)}</Pair>
+                        <Pair name="Withdrawable">{unread ?? gets(v.withdrawable)}</Pair>
                       )}
                     </>
                   ) : (
@@ -235,9 +253,12 @@ export function Wallet() {
                   <Cash of={of} says={cents} />
                 </Pair>
               ))}
-              <Pair name="Available">{unread ?? <Cash of={v.free} />}</Pair>
+              <Pair name="Available">{unread ?? <Cash of={sums!.free} says={shownShort(sums!).free} />}</Pair>
               <Pair name="Margin used">
-                {unread ?? (cmp(v.equity, '0') > 0 ? pct(div(v.marginUsed, v.equity, 'half-up'), 1, false) : cash(v.marginUsed))}
+                {unread ??
+                  (sums!.equity !== null && sums!.marginUsed !== null && cmp(sums!.equity, '0') > 0
+                    ? pct(div(sums!.marginUsed, sums!.equity, 'half-up'), 1, false)
+                    : cash(sums!.marginUsed))}
               </Pair>
             </>
           )}
@@ -309,6 +330,7 @@ const WatchRow = memo(function WatchRow({
   const p = usePlug(),
     s = useDisplay(useQuote(id)),
     q = val(s),
+    { move, closed } = dayOf(q),
     m = useMarket(id);
   if (!m)
     return (
@@ -321,11 +343,12 @@ const WatchRow = memo(function WatchRow({
   return (
     <button
       className={'watchrow ' + (active ? 'selected' : '')}
+      data-goes={`coin ${id}`}
       onClick={() => {
         hide();
         select(id);
       }}
-      title={p.replayAt === undefined ? called(id) + ' · 24h' : called(id)}
+      title={p.replayAt === undefined ? called(id) + ' · ' + (closed === null ? '24h' : sinceWords(closed)) : called(id)}
       onPointerEnter={(e) => {
         if (e.pointerType === 'mouse') reveal(id, e.currentTarget);
       }}
@@ -336,12 +359,15 @@ const WatchRow = memo(function WatchRow({
       onBlur={hide}
     >
       <b>{m.base}</b>
-      {trend ? <RowTrend id={id} change={q?.change24h} mark={s.is === 'known' ? q?.mark : undefined} live={live} day={day} /> : <i />}
+      {trend ? <RowTrend id={id} change={move} mark={s.is === 'known' ? q?.mark : undefined} live={live} day={day} /> : <i />}
       {q ? (
         <>
           <span>{price(q.mark, m)}</span>
           {p.replayAt === undefined ? (
-            <span className={s.is === 'old' ? 'past' : tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>
+            <span className={s.is === 'old' ? 'past' : tone(move, 'percent')}>
+              {pct(move)}
+              <NyMark closed={closed} hangs />
+            </span>
           ) : (
             <span />
           )}
@@ -383,9 +409,10 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   }, [visible]);
   const panel = useRef<HTMLElement>(null),
     scroll = useRef<HTMLDivElement>(null),
-    { h } = useBox(scroll);
+    { h, mark: ofScroll } = useBox(scroll);
   // The same width the stylesheet asks for its column: inside a scrollbar that takes room, the list is narrower than its panel.
-  const lines = useBox(panel).w >= 280;
+  const { w: wide, mark: ofPanel } = useBox(panel),
+    lines = wide >= 280;
   const [first, setFirst] = useState(0);
   const rowOf = useFinish().watch;
   const seats = Math.max(1, Math.round(h / rowOf));
@@ -451,7 +478,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
     </>
   );
   return (
-    <section className="panel watch" ref={panel}>
+    <section className="panel watch" ref={panel} {...ofPanel}>
       <Head name={choose}>
         {tabs && choose}
         <i className="grow" />
@@ -468,6 +495,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
       <div
         className="scroll"
         ref={scroll}
+        {...ofScroll}
         style={
           {
             '--watch-row': rowHeight + 'px',

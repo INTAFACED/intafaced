@@ -3,6 +3,7 @@ import {
   builderFeeOnOrder,
   builderFeeSharesProblem,
   isTriggerEntry,
+  marketFeeRate,
   splitBuilderFee,
   triggerEntryProblem,
   VenueRefusalError,
@@ -19,6 +20,7 @@ import {
   type VenueRefusal,
   type VenueRefusalCode,
   type VenueTrigger,
+  widestStopAlone,
 } from '@intafaced/venue-contracts';
 import type { ReadTurn } from '@intafaced/market-reader';
 
@@ -57,17 +59,23 @@ import {
   type Risk,
 } from './account.js';
 import { AccountChange, orderKey } from './change.js';
-import { bookCoin, coinOf, COIN_UNIT, heldOf, tradedAs } from './coins.js';
+import { bookCoin, coinOf, COIN_UNIT, heldOf, isOwnable, tradedAs } from './coins.js';
 import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
-import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
+import { BPS_PER_X, practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
 import { settleOwed, withOwed, type HourTerms } from './owed.js';
 import type { RatesByMarket } from './rates.js';
 import type { PointRow, PracticeStore } from './store.js';
 
+/** How large a trade is reckoned where nobody has named its size. */
+const USUAL_TRADE = parseAmount('1000');
 /** A step of ten dollars and one of a hundred, for a coin at 50,000: ten and forty times as deep as the live book. */
 const FAR_FIGURES = [4, 3] as const;
 /** A large order waits no longer than this for what rests behind the nearest steps. */
 const FAR_BOOK_MS = 1_500;
+/** Whoever is the first to need a market waits no longer than this for its live book. */
+const BOOK_COMES_MS = 3_000;
+/** The live book of a market nobody needs any more is read on for so long, so that switching to and fro starts nothing anew. */
+const BOOK_KEPT_MS = 10 * 60_000;
 
 export interface RealLevel {
   readonly px: string;
@@ -149,9 +157,17 @@ export interface PracticeOptions {
   /** Addresses of our own that never get it. */
   readonly noStart?: readonly string[];
   readonly warn?: (message: string) => void;
+  /** Told each time which markets need their live book from now on, by their real names. Without it the books of all of them are expected. */
+  readonly followBooks?: (coins: readonly string[]) => void;
 }
 
 export interface Market extends PracticeMarket {
+  /** Its live book is read since then. Null: nobody needs it, so it has none, and that alone doesn't take the market away. */
+  followedSince: number | null;
+  /** When somebody last asked for its book or stopped looking at it, or its last position or order here ended. */
+  neededAt: number;
+  /** Those who wait for its first live book. */
+  readonly awaited: Set<() => void>;
   book: {
     readonly bids: readonly Level[];
     readonly asks: readonly Level[];
@@ -173,6 +189,11 @@ export interface Market extends PracticeMarket {
   away: { readonly since: Date; readonly why: string } | null;
   fresh: { book: boolean; prices: boolean };
   sequence: number;
+  /**
+   * The exchange's own time of the newest book, also over a cut. After one the line can lead to a server that is a moment behind: a book from before
+   * is thrown away, and the same one again gives back nothing that was used up of it.
+   */
+  newestBook: number;
   readonly prints: VenuePrint[];
   readonly seen: Set<string>;
   readonly samples: { readonly mark: VenuePriceSample[]; readonly index: VenuePriceSample[] };
@@ -185,6 +206,8 @@ const SEEN_KEPT = 4_000;
 const SAMPLES_KEPT = 240;
 const SAMPLE_GAP_MS = 60_000;
 const PRICES_SILENT_MS = 60_000;
+/** No book is remembered as newer than this from now, so that a single wrong time never closes a market for good. */
+const CLOCKS_APART_MS = 60_000;
 const ORACLE_AT_HOUR_MS = 60_000;
 const POINT_EVERY_MS = 300_000;
 const FUNDING_EVERY_MS = 20_000;
@@ -219,6 +242,9 @@ const LARGE_REST_AFTER_MS = 30_000;
 export const crossesTrigger = (side: 'buy' | 'sell', trigger: VenueTrigger, price: Amount): boolean =>
   (trigger.role === 'take_profit') === (side === 'sell') ? compare(price, trigger.price) >= 0 : compare(price, trigger.price) <= 0;
 
+/** The entry an exit belongs to: signed with it, or placed for a part of it. */
+const entryOf = (o: PlacedOrder): string | null => o.parent?.cloid ?? o.closes ?? null;
+
 export const waitingName = ({ reduceOnly }: { readonly reduceOnly: boolean }, { role }: Pick<VenueTrigger, 'role'>): string =>
   reduceOnly ? (role === 'take_profit' ? 'target' : 'stop') : 'order';
 
@@ -234,6 +260,10 @@ export function isolatedMarginLimits(p: PositionRisk): { minimumMargin: Amount; 
   const excess = sub(add(margin, p.unrealised), minimumMargin);
   return { minimumMargin, removable: toMoney(atLeastZero(min(margin, excess))) };
 }
+
+/** The markets an account holds a position or has an order in, one that waits for its price included. */
+export const marketsIn = ({ positions, orders }: AccountState): ReadonlySet<string> =>
+  new Set([...positions.keys(), ...[...orders.values()].map((o) => tradedAs(o.order.symbol))]);
 
 const levelsOf = (side: readonly RealLevel[]): Level[] => side.map((l) => ({ price: parseAmount(l.px), size: parseAmount(l.sz) }));
 const topPrice = (parsed: readonly Level[] | undefined, raw: readonly RealLevel[]): Amount | null => {
@@ -285,6 +315,8 @@ export class PracticeEngine {
   private fundingAskedAt = 0;
   private readonly atOnce = { rates: new Map<string, Map<number, Amount>>(), hours: new Set<number>() };
   private pointsAt = 0;
+  private followingChanged = false;
+  private closing = false;
   /** The midnight (UTC) with which this day began. */
   private day: number;
   protected readonly store: PracticeStore;
@@ -298,6 +330,7 @@ export class PracticeEngine {
     this.noStart = new Set((options.noStart ?? []).map((a) => a.toLowerCase()));
     this.list(options.markets);
     for (const state of this.store.load()) this.keep(state);
+    this.tellFollowing();
   }
 
   list(coins: readonly ListedCoin[]): void {
@@ -306,15 +339,25 @@ export class PracticeEngine {
       const known = this.traded.get(symbolOf(listed.coin));
       if (known) {
         Object.assign(known, practiceMarket(listed));
+        if (!known.feeTerms.known) this.goAway(known, 'what it charges is not known');
+        else if (this.back(known) && known.book) {
+          // Its book and its prices came while it was away, and nobody has judged them yet.
+          this.meetAll(known);
+          this.markAll(known);
+        }
         continue;
       }
       const market: Market = {
         ...practiceMarket(listed),
         book: null,
         prices: null,
+        followedSince: null,
+        neededAt: Number.NEGATIVE_INFINITY,
+        awaited: new Set(),
         away: { since, why: 'the real market has not answered yet' },
         fresh: { book: false, prices: false },
         sequence: 0,
+        newestBook: Number.NEGATIVE_INFINITY,
         prints: [],
         seen: new Set(),
         samples: { mark: [], index: [] },
@@ -322,12 +365,110 @@ export class PracticeEngine {
         tradeListeners: new Set(),
       };
       this.traded.set(market.symbol, market);
+      if (this.isNeeded(market)) this.follow(market);
     }
     this.listingChanged();
   }
 
+  // Which live books are read
+
+  /**
+   * Whether the live book of this market has to be read: somebody holds a position or has an order, a stop or a target in it, looked at it lately
+   * or looks at it now, or it is a coin's, whose best prices stand in the lists.
+   */
+  private isNeeded(m: Market): boolean {
+    return (
+      this.options.followBooks === undefined ||
+      isOwnable(m.coin) ||
+      (this.bySymbol.get(m.symbol)?.size ?? 0) > 0 ||
+      m.bookListeners.size > 0 ||
+      m.tradeListeners.size > 0 ||
+      this.clock().getTime() - m.neededAt < BOOK_KEPT_MS
+    );
+  }
+
+  private follow(m: Market): void {
+    if (m.followedSince !== null) return;
+    m.followedSince = this.clock().getTime();
+    this.tellFollowing();
+  }
+
+  private letGo(m: Market): void {
+    m.followedSince = null;
+    m.book = null;
+    m.fresh.book = false;
+    this.back(m);
+    this.tellFollowing();
+  }
+
+  /** Several markets that change in one go are told once. */
+  private tellFollowing(): void {
+    const tell = this.options.followBooks;
+    if (!tell || this.followingChanged) return;
+    this.followingChanged = true;
+    queueMicrotask(() => {
+      this.followingChanged = false;
+      tell([...this.traded.values()].filter((m) => m.followedSince !== null).map((m) => m.coin));
+    });
+  }
+
+  /** Somebody needs its live book from now on. */
+  protected need(m: Market): void {
+    m.neededAt = this.clock().getTime();
+    this.follow(m);
+  }
+
+  /**
+   * Waits until the live book of each of these markets is here. One that is away says so at once, and one whose book doesn't come in time is read by
+   * the caller as it is then: without a book, which is refused like any price that is away.
+   */
+  protected async withBooks(symbols: Iterable<string>): Promise<void> {
+    const coming: Promise<void>[] = [];
+    for (const symbol of new Set([...symbols].map(tradedAs))) {
+      const m = this.traded.get(symbol);
+      if (!m) continue;
+      this.need(m);
+      if (!m.book && !m.away && !this.closing) coming.push(this.bookOnTheWay(m));
+    }
+    if (coming.length > 0) await Promise.all(coming);
+  }
+
+  /** The exchange closes: whoever waits for a book gets an answer now, and nobody waits from here on. */
+  stopWaiting(): void {
+    this.closing = true;
+    for (const m of this.traded.values()) for (const come of m.awaited) come();
+  }
+
+  private bookOnTheWay(m: Market): Promise<void> {
+    return new Promise((done) => {
+      const come = () => {
+        clearTimeout(late);
+        m.awaited.delete(come);
+        done();
+      };
+      const late = setTimeout(come, BOOK_COMES_MS);
+      m.awaited.add(come);
+    });
+  }
+
   coins(): string[] {
     return [...this.traded.values()].map((m) => m.coin);
+  }
+
+  /** Only of the markets where a trade has nothing but its own money behind it. */
+  widestStops(): Record<string, string> {
+    const alone = [...this.traded.values()].filter((m) => m.onlyIsolated);
+    return Object.fromEntries(
+      alone.map((m) => {
+        const terms = { marginModes: ['isolated' as const], maxLeverageBps: m.maxLeverage * BPS_PER_X, tickSize: m.tick };
+        const widest = widestStopAlone({ ...terms, marginTiers: { known: true, value: m.tiers } }, USUAL_TRADE);
+        return [m.coin, formatAmount(widest ?? ZERO)];
+      }),
+    );
+  }
+
+  sizeDecimalsOf(coin: string): number {
+    return this.market(symbolOf(coin)).szDecimals;
   }
 
   protected refuse(code: VenueRefusalCode, detail: string): never {
@@ -402,11 +543,18 @@ export class PracticeEngine {
 
   private keep(state: AccountState): void {
     const before = this.accounts.get(state.no);
-    const symbols = (s: AccountState | undefined) =>
-      new Set(s ? [...s.positions.keys(), ...[...s.orders.values()].map((o) => tradedAs(o.order.symbol))] : []);
-    const now = symbols(state);
-    for (const symbol of symbols(before)) if (!now.has(symbol)) this.bySymbol.get(symbol)?.delete(state.no);
-    for (const symbol of now) this.bySymbol.set(symbol, (this.bySymbol.get(symbol) ?? new Set()).add(state.no));
+    const now = marketsIn(state);
+    for (const symbol of before ? marketsIn(before) : []) {
+      if (now.has(symbol)) continue;
+      this.bySymbol.get(symbol)?.delete(state.no);
+      const m = this.traded.get(symbol);
+      if (m) this.need(m);
+    }
+    for (const symbol of now) {
+      this.bySymbol.set(symbol, (this.bySymbol.get(symbol) ?? new Set()).add(state.no));
+      const m = this.traded.get(symbol);
+      if (m) this.follow(m);
+    }
     this.accounts.set(state.no, state);
     this.byOwner.set(state.owner, state.no);
   }
@@ -419,13 +567,18 @@ export class PracticeEngine {
       state = this.store.open(who, this.clock());
       this.keep(state);
     }
-    if (state.granted === ZERO && this.options.start > ZERO && !this.noStart.has(who))
-      this.change(state.no, (tx) => {
-        tx.book('start', 'start:practice', this.options.start);
-        tx.state.cash = add(tx.state.cash, this.options.start);
-        tx.state.granted = this.options.start;
-      });
+    const start = this.startOf(who);
+    if (state.granted === ZERO && start !== null) this.change(state.no, (tx) => this.grant(tx, start));
     return this.loaded(state.no);
+  }
+
+  /** What this person begins with here. Null: nothing. */
+  protected startOf(owner: string): Amount | null {
+    return this.options.start > ZERO && !this.noStart.has(owner.toLowerCase()) ? this.options.start : null;
+  }
+
+  protected isLoaded(no: number): boolean {
+    return this.accounts.has(no);
   }
 
   protected ownerOf(no: number): string {
@@ -448,6 +601,27 @@ export class PracticeEngine {
     this.store.commit(this.writtenNow(tx));
     this.took(tx);
     return out;
+  }
+
+  /** Two accounts of one person in one write: what leaves the one is in the other, or nothing of it happened. */
+  protected changeBoth<T>(nos: readonly [number, number], work: (first: AccountChange, second: AccountChange) => T): T {
+    this.turnDay();
+    const now = this.clock();
+    const [first, second] = [new AccountChange(this.loaded(nos[0]), now), new AccountChange(this.loaded(nos[1]), now)];
+    this.countFunding(first);
+    this.countFunding(second);
+    const out = work(first, second);
+    const ready = [first, second].filter((tx) => tx.changed);
+    this.store.commitAll(ready.map((tx) => this.writtenNow(tx)));
+    for (const tx of ready) this.took(tx);
+    return out;
+  }
+
+  /** Money that comes to an account that is set aside. Its trades stay as they were: they meet the prices again when it is brought back. */
+  protected changeAside(no: number, standing: number, work: (tx: AccountChange) => void): void {
+    const tx = new AccountChange(this.store.aside(no), this.clock());
+    work(tx);
+    this.store.commitAside(tx.written(null), standing);
   }
 
   /**
@@ -494,6 +668,7 @@ export class PracticeEngine {
   private took(tx: AccountChange): void {
     const { no } = tx.state;
     this.keep(tx.state);
+    if (tx.opens) this.keep(tx.opens.state);
     for (const { symbol, key, size } of tx.taken) {
       const had = this.takenBy(symbol, no);
       had.set(key, add(had.get(key) ?? ZERO, size));
@@ -525,14 +700,32 @@ export class PracticeEngine {
   }
 
   /** The one that was set aside stands there again as it was, with the trading keys the person has now. Then it meets the prices of now. */
-  protected goBack(no: number, before: number): void {
+  protected goBack(no: number, before: number, run: Parameters<PracticeStore['turnRun']>[2] | null = null): void {
     const { builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
     const tx = new AccountChange(
       { ...this.store.aside(before), owner: this.ownerOf(no), builderApprovals, agents, retiredAgents },
       this.clock(),
     );
-    this.store.bringBack(no, this.writtenWhole(tx));
+    if (run) this.store.turnRun(no, this.writtenWhole(tx), run);
+    else this.store.bringBack(no, this.writtenWhole(tx));
     this.takesPlace(no, tx.state);
+  }
+
+  /** A fresh account of the same person with dollars of its own. The one before is kept as it is, with everything that happened on it. */
+  protected startFresh(no: number, start: Amount, kept: Parameters<PracticeStore['turnRun']>[2]): void {
+    const { owner, builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
+    const now = this.clock();
+    const tx = new AccountChange({ ...newAccount(this.store.nextNo(), owner, now), builderApprovals, agents, retiredAgents }, now);
+    this.grant(tx, start);
+    this.store.turnRun(no, this.writtenWhole(tx), kept);
+    this.takesPlace(no, tx.state);
+  }
+
+  /** The dollars an account of play money begins with. It gets them once, whatever happens. */
+  private grant(tx: AccountChange, start: Amount): void {
+    tx.book('start', 'start:practice', start);
+    tx.state.cash = add(tx.state.cash, start);
+    tx.state.granted = start;
   }
 
   private writtenWhole(tx: AccountChange): ReturnType<AccountChange['written']> {
@@ -541,7 +734,10 @@ export class PracticeEngine {
   }
 
   private takesPlace(no: number, state: AccountState): void {
-    for (const accounts of this.bySymbol.values()) accounts.delete(no);
+    for (const [symbol, accounts] of this.bySymbol) {
+      const m = accounts.delete(no) ? this.traded.get(symbol) : undefined;
+      if (m) this.need(m);
+    }
     this.accounts.delete(no);
     this.keep(state);
   }
@@ -557,6 +753,12 @@ export class PracticeEngine {
     const mine = perAccount.get(no) ?? new Map<string, Amount>();
     perAccount.set(no, mine);
     return mine;
+  }
+
+  /** The same moment told again: what was used up of a step that is still there stays used up. */
+  private keepTaken(symbol: string, { bids, asks }: NonNullable<Market['book']>): void {
+    const there = new Set([...bids.map((l) => takenKey('sell', l.price)), ...asks.map((l) => takenKey('buy', l.price))]);
+    for (const mine of this.taken.get(symbol)?.values() ?? []) for (const step of mine.keys()) if (!there.has(step)) mine.delete(step);
   }
 
   private takenIn(tx: AccountChange, symbol: string): Map<string, Amount> {
@@ -583,16 +785,31 @@ export class PracticeEngine {
 
   onBook(book: RealBook): void {
     const m = this.traded.get(symbolOf(book.coin));
-    if (!m) return;
+    if (!m || m.followedSince === null || book.timeMs < m.newestBook) return;
     m.sequence = Math.max(m.sequence + 1, book.timeMs * 1_000);
+    // Without a book no price was judged, so the last one still is.
+    const none = m.book === null;
     m.book = bookOf(book, m.sequence);
+    if (book.timeMs > m.newestBook) this.taken.delete(m.symbol);
+    else this.keepTaken(m.symbol, m.book);
+    m.newestBook = Math.min(book.timeMs, this.clock().getTime() + CLOCKS_APART_MS);
     m.fresh.book = true;
-    this.taken.delete(m.symbol);
     this.back(m);
     if (m.away) return;
+    for (const come of m.awaited) come();
+    this.meetAll(m);
+    if (none) this.markAll(m);
+  }
+
+  private meetAll(m: Market): void {
     for (const tell of m.bookListeners) tell(null);
     this.queue(m);
     this.eachOn(m.symbol, 'filling', (state) => this.meetBook(m, state));
+  }
+
+  private markAll(m: Market): void {
+    this.eachOn(m.symbol, 'a stop', (state) => this.fireStops(m, state));
+    this.eachOn(m.symbol, 'the margin check', (state) => this.checkMargin(state));
   }
 
   onPrices(p: RealPrices): void {
@@ -600,6 +817,7 @@ export class PracticeEngine {
     if (!m) return;
     this.turnDay();
     const at = this.clock();
+    const first = m.prices === null;
     m.prices = {
       mark: parseAmount(p.mark),
       oracle: parseAmount(p.oracle),
@@ -619,10 +837,23 @@ export class PracticeEngine {
     sample(m.samples.mark, m.prices.mark);
     sample(m.samples.index, m.prices.oracle);
     m.fresh.prices = true;
-    this.back(m);
-    if (m.away) return;
-    this.eachOn(m.symbol, 'a stop', (state) => this.fireStops(m, state));
-    this.eachOn(m.symbol, 'the margin check', (state) => this.checkMargin(state));
+    const wasAway = this.back(m);
+    if (first) this.eachOn(m.symbol, 'what waited for its price', (state) => this.meetOthers(m, state));
+    if (m.away || !m.book) return;
+    if (wasAway) this.meetAll(m);
+    this.markAll(m);
+  }
+
+  /** An entry waits until every position of its account has had a price since the start, and this may have been the last one to get it. */
+  private meetOthers(m: Market, { no, orders }: AccountState): void {
+    for (const symbol of new Set([...orders.values()].map((o) => tradedAs(o.order.symbol)))) {
+      const other = this.traded.get(symbol);
+      if (!other?.book || other === m || other.away) continue;
+      for (const meet of [this.meetBook, this.fireStops]) {
+        const state = this.accounts.get(no);
+        if (state) meet.call(this, other, state);
+      }
+    }
   }
 
   onTrades(coin: string, trades: readonly RealTrade[]): void {
@@ -651,7 +882,7 @@ export class PracticeEngine {
     m.prints.push(...prints);
     if (m.prints.length > PRINTS_KEPT) m.prints.splice(0, m.prints.length - PRINTS_KEPT);
     for (const tell of m.tradeListeners) tell(prints, null);
-    if (m.away) return;
+    if (m.away || !m.book) return;
     this.eachOn(m.symbol, 'filling', (state) => this.meetTrades(m, state, prints));
   }
 
@@ -662,9 +893,10 @@ export class PracticeEngine {
     }
   }
 
-  private goAway(m: Market, why: string): void {
-    m.fresh = { book: false, prices: false };
+  private goAway(m: Market, why: string, prices: 'old' | 'live' = 'old'): void {
+    m.fresh = { book: false, prices: prices === 'live' };
     m.book = null;
+    for (const come of m.awaited) come();
     if (m.away) return;
     m.away = { since: m.prices?.at ?? this.clock(), why };
     this.listingChanged();
@@ -673,17 +905,24 @@ export class PracticeEngine {
     for (const tell of m.tradeListeners) tell([], refusal);
   }
 
-  /** A market is back only when both its book and its prices are new. */
-  private back(m: Market): void {
-    if (!m.away || !m.fresh.book || !m.fresh.prices) return;
+  /**
+   * A market is back only when both its book and its prices are new, and one whose book nobody needs with its prices. True: it came back just
+   * now, so whichever of the two came first is still to be judged. The next one may already have recovered, and a stop or an order it reached
+   * would never know. While it isn't known what it charges, it stays away.
+   */
+  private back(m: Market): boolean {
+    if (!m.away || !m.feeTerms.known || !m.fresh.prices || (!m.fresh.book && m.followedSince !== null)) return false;
     m.away = null;
     this.listingChanged();
+    return true;
   }
 
   /** A market came, went away or is back. */
   protected listingChanged(): void {}
 
   protected awayWords(m: Market): string {
+    if (!m.feeTerms.known)
+      return `What ${m.symbol} charges is not known right now. Until it is you can only cancel, and nothing is filled.`;
     return `The live prices of ${m.symbol} are away. Until they are back you can only cancel, and nothing is filled.`;
   }
 
@@ -769,8 +1008,84 @@ export class PracticeEngine {
     return size !== ZERO && size > ZERO === (o.side === 'sell') ? abs(size) : ZERO;
   }
 
-  private fillable(state: AccountState, o: PlacedOrder): Amount {
-    return o.order.reduceOnly ? min(o.order.remaining, this.closable(state, o.order)) : o.order.remaining;
+  private fillable(tx: AccountChange, o: PlacedOrder): Amount {
+    if (!o.order.reduceOnly) return o.order.remaining;
+    const size = min(o.order.remaining, this.closable(tx.state, o.order));
+    const left = this.leftToClose(tx, o);
+    return left === null ? size : min(size, left);
+  }
+
+  /**
+   * What an order that belongs to an entry may still close: what the entry filled, less what everything that belongs to it has closed.
+   * So a stop on a part, the entry's own stop and its target never close another trade in the same market, in whichever order they go off.
+   * Null: it belongs to none, or to a copied entry, whose exits also stand for what had filled before the copy.
+   */
+  private leftToClose(tx: AccountChange, o: PlacedOrder): Amount | null {
+    const key = entryOf(o);
+    const entry = key === null ? null : this.known(tx, key);
+    if (!entry || compare(o.order.sentAmount ?? o.order.amount, entry.order.amount) > 0) return null;
+    return atLeastZero(sub(entry.order.filled, entry.closed ?? ZERO));
+  }
+
+  private countClosed(tx: AccountChange, key: string, size: Amount): void {
+    const entry = this.known(tx, key);
+    if (!entry) return;
+    const closed = add(entry.closed ?? ZERO, size);
+    if (tx.state.orders.has(key)) {
+      entry.closed = closed;
+      tx.touched.add(key);
+    } else tx.ended.set(key, { ...entry, closed });
+    this.fitExits(tx, key);
+  }
+
+  /**
+   * The stops of one entry together show no more than is left of it to close, and its targets likewise. The one signed with the entry
+   * keeps its size first, then the newest. One with nothing left to close leaves.
+   */
+  private fitExits(tx: AccountChange, key: string): void {
+    const live = tx.state.orders.get(key);
+    const each = this.known(tx, key)?.protectEachFill;
+    // Let a part already executing finish at its own bound. Only later fills wait for a new crossing.
+    const priority = (o: PlacedOrder) => (each && o.closes && o.order.trigger?.state === 'triggered' ? 2 : Number(o.parent !== null));
+    const standing = [...tx.state.orders.values()]
+      .filter((o) => entryOf(o) === key && (each || !o.parent?.live))
+      .sort((x, y) => priority(y) - priority(x) || y.seq - x.seq);
+    const room = new Map<string, Amount>();
+    for (const o of standing) {
+      const role = o.order.trigger?.role ?? 'close';
+      const left = room.get(role) ?? this.leftToClose(tx, o);
+      if (left === null) continue;
+      const attached = each && o.parent !== null && isWaiting(o);
+      if (attached && live && left === ZERO) {
+        // Nothing open for this leg. Leave it behind the unfilled amount for the next fill.
+        if (o.order.remaining !== live.order.remaining) this.cutTo(tx, o, live.order.remaining);
+        if (!o.order.waitsForEntry) tx.update(o, { waitsForEntry: true });
+        continue;
+      }
+      if (attached && o.order.waitsForEntry) tx.update(o, { waitsForEntry: false });
+      const keeps = attached ? left : min(o.order.remaining, left);
+      room.set(role, sub(left, keeps));
+      if (keeps === ZERO) this.cancel(tx, o, 'linked');
+      else if (keeps !== o.order.remaining) this.cutTo(tx, o, keeps);
+    }
+  }
+
+  /** While an entry rests the same signed exits grow with it. A mark that crossed before this fill still counts. */
+  protected coverFill(tx: AccountChange, entry: PlacedOrder): void {
+    const key = orderKey(entry);
+    this.fitExits(tx, key);
+    const market = this.market(entry.order.symbol);
+    const mark = market.prices?.mark;
+    if (mark === undefined || market.away || !market.book) return;
+    for (const o of tx.state.orders.values()) {
+      if (
+        o.parent?.cloid === key &&
+        !o.order.waitsForEntry &&
+        o.order.trigger?.state === 'waiting' &&
+        crossesTrigger(o.order.side, o.order.trigger, mark)
+      )
+        this.fire(tx, market, o);
+    }
   }
 
   private fill(
@@ -783,7 +1098,10 @@ export class PracticeEngine {
     const { price, size, role } = deal;
     const notional = mul(price, size);
     const tier = tierAt(volumeOf(s.volume, tx.now));
-    const venueFee = deal.free ? ZERO : feeOn(notional, role === 'taker' ? tier.taker : tier.maker);
+    const rate = marketFeeRate({ known: true, value: role === 'taker' ? tier.taker : tier.maker }, m.feeTerms);
+    // Never met: without them the market is away, and nothing but a free takeover is booked there.
+    if (!rate.known && !deal.free) throw new Error(this.awayWords(m));
+    const venueFee = deal.free || !rate.known ? ZERO : feeOn(notional, rate.value);
     const builderFee = o.builderFee ? feeOn(notional, o.builderFee.feeBps) : ZERO;
     const mark = m.prices?.mark ?? price;
     const booked = bookFill(s, m, { side: o.order.side, size, price, fees: add(venueFee, builderFee), at: tx.now, mark });
@@ -808,20 +1126,40 @@ export class PracticeEngine {
     };
     tx.fills.push(filledNow);
     const day = dayOf(tx.now);
-    s.volume.set(day, add(s.volume.get(day) ?? ZERO, notional));
+    // External: growth mode takes the same nine tenths off a trade's volume as off a rebate (Hyperliquid's fees page, read 27 Dec 2026).
+    s.volume.set(day, add(s.volume.get(day) ?? ZERO, m.feeTerms.known ? mul(notional, m.feeTerms.value.rebateTimes) : notional));
     for (const old of [...s.volume.keys()].sort().slice(0, -VOLUME_DAYS)) s.volume.delete(old);
     this.creditBuilder(tx, o.builderFee, builderFee);
 
+    // An entry can first reduce the opposite position. Only the part that opened this side needs an exit.
+    if (o.protectEachFill && booked.before !== ZERO && booked.before > ZERO === (o.order.side === 'sell'))
+      o.closed = add(o.closed ?? ZERO, min(abs(booked.before), size));
     if (this.filledBy(tx, o, deal) === ZERO) {
       this.finish(tx, o);
-      if (o.parent) this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');
+      if (o.parent && !this.known(tx, o.parent.cloid)?.protectEachFill)
+        this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');
     }
+    const entry = entryOf(o);
+    if (entry !== null) this.countClosed(tx, entry, size);
     // External: what only closes leaves when the position it stood beside ends, also by turning round. One that was placed before there
     // was a position waits on beside a position of either side (Hyperliquid's test network, 25 Dec 2026).
     const now = s.positions.get(m.symbol)?.size ?? ZERO;
-    if (booked.before !== ZERO && (now === ZERO || now > ZERO !== booked.before > ZERO))
-      this.cancelExits(tx, (exit) => exit.order.symbol === m.symbol && !(exit.parent?.live === true), 'position_closed');
+    if (booked.before !== ZERO && (now === ZERO || now > ZERO !== booked.before > ZERO)) {
+      this.cancelExits(
+        tx,
+        (exit) => exit.order.symbol === m.symbol && !exit.parent?.live && !(o.protectEachFill && exit.parent?.cloid === orderKey(o)),
+        'position_closed',
+      );
+      // A manual close retires the old fills too. A later entry in this market must never inherit their protection.
+      for (const placed of s.orders.values()) {
+        if (!placed.protectEachFill || placed === o || placed.order.symbol !== m.symbol || placed.order.filled === ZERO) continue;
+        placed.closed = placed.order.filled;
+        tx.touched.add(orderKey(placed));
+        this.fitExits(tx, orderKey(placed));
+      }
+    }
     this.fitClosing(tx, m.symbol);
+    if (o.protectEachFill) this.coverFill(tx, o);
     return filledNow;
   }
 
@@ -842,7 +1180,7 @@ export class PracticeEngine {
     }
   }
 
-  /** Makes an order smaller without a trade, as the exchange does. What it was sent for stays known beside what it stands at. */
+  /** Resizes an order without a trade. Keep the amount it was signed for as its executable amount changes. */
   private cutTo(tx: AccountChange, o: PlacedOrder, remaining: Amount): void {
     const amount = add(o.order.filled, remaining);
     const sentAmount = o.order.sentAmount ?? o.order.amount;
@@ -972,7 +1310,8 @@ export class PracticeEngine {
 
   /**
    * An order leaves for good. External: Hyperliquid's "TP/SL associated with a parent order": the exits behind a resting entry stand
-   * from the moment it has filled whole, and leave with it when it ends before that.
+   * from the moment it has filled whole, and leave with it when it ends before that. A practice group signed for each fill
+   * keeps its exits on the amount already open when only the rest is cancelled.
    */
   private finish(tx: AccountChange, o: PlacedOrder): void {
     tx.end(o);
@@ -981,8 +1320,10 @@ export class PracticeEngine {
       if (exit.parent?.cloid !== key) continue;
       exit.parent.live = false;
       tx.update(exit, { waitsForEntry: false });
-      if (o.order.remaining !== ZERO) this.cancel(tx, exit, 'entry_ended');
+      if (o.order.remaining !== ZERO && (!o.protectEachFill || o.order.filled === ZERO)) this.cancel(tx, exit, 'entry_ended');
     }
+    // A part of it that was closed before it had filled whole is not closed again by the exits that stand from here on.
+    if (o.closed || o.protectEachFill) this.fitExits(tx, key);
   }
 
   protected cancel(tx: AccountChange, o: PlacedOrder, reason: NonNullable<UserVenueOrder['cancelReason']> | null): void {
@@ -1071,6 +1412,15 @@ export class PracticeEngine {
     return tx.state.orders.get(cloid) ?? tx.ended.get(cloid) ?? this.store.order(tx.state.no, cloid);
   }
 
+  private closesEntry(tx: AccountChange, intent: PlaceUserOrderIntent, entryKey: string): string {
+    const entry = this.known(tx, venueClientOrderId(this.options.id, entryKey));
+    if (!entry || !intent.reduceOnly || entry.order.symbol !== intent.symbol || entry.order.reduceOnly || entry.order.side === intent.side)
+      return this.refuse('venue_rejected', 'an order that closes a part of an entry names an entry on this account and only closes');
+    if (compare(intent.amount, entry.order.amount) > 0)
+      this.refuse('venue_rejected', 'an order that closes a part of an entry is not larger than it');
+    return orderKey(entry);
+  }
+
   private place(
     tx: AccountChange,
     intent: PlaceUserOrderIntent,
@@ -1084,6 +1434,7 @@ export class PracticeEngine {
       placedAt: tx.now,
       builderFee: intent.builderFee ? builderFeeOnOrder(intent.builderFee) : null,
       parent: null,
+      ...(intent.closesEntryKey ? { closes: this.closesEntry(tx, intent, intent.closesEntryKey) } : {}),
       ...(intent.trigger ? { triggerHistory: [{ atMs: tx.now.getTime(), triggerPrice: intent.trigger.price, price: intent.price }] } : {}),
       order: {
         venueOrderId: `${this.store.epoch}-${tx.state.no}-${seq}`,
@@ -1148,7 +1499,16 @@ export class PracticeEngine {
     if (intent.reduceOnly && closable === ZERO)
       this.refuse('venue_rejected', 'this order only closes, and there is no position for it to close');
     this.checkWorth(s, m, intent);
-    const amount = intent.reduceOnly ? min(intent.amount, closable) : intent.amount;
+    const entry = intent.closesEntryKey ? this.known(tx, this.closesEntry(tx, intent, intent.closesEntryKey)) : null;
+    const left = entry ? atLeastZero(sub(entry.order.filled, entry.closed ?? ZERO)) : null;
+    if (left === ZERO) {
+      // Another exit of the same entry has closed all of it meanwhile: nothing is traded, and this one ends as that one's sibling.
+      const o = this.place(tx, intent, { cloid, origin: 'user', amount: intent.amount });
+      this.cancel(tx, o, 'linked');
+      return { order: o.order, short: null };
+    }
+    const closes = min(intent.amount, closable);
+    const amount = !intent.reduceOnly ? intent.amount : left === null ? closes : min(closes, left);
     const withinPosition = !intent.reduceOnly && compare(amount, closable) <= 0;
     const holdsBefore = withinPosition ? holdsOf(s, this.marketOf) : null;
     const freeBefore = withinPosition ? (this.riskIn(s)?.free ?? null) : null;
@@ -1218,7 +1578,7 @@ export class PracticeEngine {
       (side === 'buy' ? compare(p, price) <= 0 : compare(p, price) >= 0) &&
       (filled === null || (side === 'buy' ? compare(p, filled) < 0 : compare(p, filled) > 0));
     for (const own of tx.state.orders.values())
-      if (own.order.symbol === symbol && own.order.side !== side && !isWaiting(own) && meets(own.order.price))
+      if (own.order.symbol === symbol && own.order.side !== side && own.order.type === 'limit' && !isWaiting(own) && meets(own.order.price))
         this.cancel(tx, own, 'self_trade');
   }
 
@@ -1251,6 +1611,8 @@ export class PracticeEngine {
       parentClientOrderId: parent?.order.venueClientOrderId ?? null,
       ...(waits ? { waitsForEntry: true } : {}),
     });
+    if (parent?.protectEachFill) this.fitExits(tx, orderKey(parent));
+    if (o.closes) this.fitExits(tx, o.closes);
     return o.order;
   }
 
@@ -1280,11 +1642,7 @@ export class PracticeEngine {
           continue;
         }
         const { side, price } = o.order;
-        const through = walkBook(
-          this.against(m, side),
-          { side, limit: price, size: this.fillable(tx.state, o) },
-          this.takenIn(tx, m.symbol),
-        );
+        const through = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx, o) }, this.takenIn(tx, m.symbol));
         const size = through.reduce((sum, t) => add(sum, t.size), ZERO);
         if (size === ZERO) continue;
         this.fillResting(tx, o, size);
@@ -1320,7 +1678,7 @@ export class PracticeEngine {
             this.ahead.set(at, sub(ahead, theirs));
             left = sub(left, theirs);
           }
-          const size = min(left, this.fillable(tx.state, o));
+          const size = min(left, this.fillable(tx, o));
           if (size === ZERO) continue;
           this.fillResting(tx, o, size);
           left = sub(left, size);
@@ -1399,10 +1757,10 @@ export class PracticeEngine {
   private fireStops(m: Market, state: AccountState): void {
     const mark = m.prices?.mark;
     if (mark === undefined) return;
-    const due = ({ order, parent }: PlacedOrder): boolean =>
+    const due = ({ order }: PlacedOrder): boolean =>
       order.symbol === m.symbol &&
       order.trigger?.state === 'waiting' &&
-      parent?.live !== true &&
+      !order.waitsForEntry &&
       crossesTrigger(order.side, order.trigger, mark) &&
       // Nobody can say yet whether the account carries a new position: one of its markets has no price since the start.
       (order.reduceOnly || this.riskIn(state) !== null);
@@ -1411,34 +1769,68 @@ export class PracticeEngine {
       const turns = [...tx.state.orders.values()].filter(due).sort((a, b) => a.seq - b.seq);
       for (const key of turns.map(orderKey)) {
         const o = tx.state.orders.get(key);
-        const trigger = o?.order.trigger;
-        if (!o || !trigger) continue;
-        const size = this.fillable(tx.state, o);
-        if (size === ZERO) {
-          this.failFired(tx, o, ['reduce_only', 'there was no position for it to close when its price was reached']);
-          continue;
-        }
-        if (this.tooSmall(tx.state, m, { ...o.order, amount: size })) {
-          this.failFired(tx, o, ['below_minimum', 'it was for less than the smallest order the exchange takes, so nothing was traded']);
-          continue;
-        }
-        const fired = { ...trigger, state: 'triggered', triggeredAt: tx.now } as const;
-        const goOff = (mine: PlacedOrder) => {
-          this.cutTo(tx, mine, size);
-          tx.update(mine, { trigger: fired });
-          this.meetNow(tx, m, mine);
-        };
-        if (o.order.reduceOnly) goOff(o);
-        else if (!this.ifCarried(tx, o, { size, deal: goOff, enough: (after) => after.free >= ZERO, checkHolds: true }))
-          this.failShort(tx, o);
+        if (o && due(o)) this.fire(tx, m, o);
       }
     });
+  }
+
+  private fire(tx: AccountChange, m: Market, o: PlacedOrder): void {
+    const trigger = o.order.trigger;
+    if (!trigger) return;
+    const size = this.fillable(tx, o);
+    if (size === ZERO && this.leftToClose(tx, o) === ZERO) {
+      this.cancel(tx, o, 'linked');
+      return;
+    }
+    if (size === ZERO) {
+      this.failFired(tx, o, ['reduce_only', 'there was no position for it to close when its price was reached']);
+      return;
+    }
+    // What is left of one that shrank because its entry was partly closed goes off at any size: nothing else stands for it.
+    const shrank = entryOf(o) !== null && compare(size, o.order.sentAmount ?? o.order.amount) < 0;
+    if (!shrank && this.tooSmall(tx.state, m, { ...o.order, amount: size })) {
+      this.failFired(tx, o, ['below_minimum', 'it was for less than the smallest order the exchange takes, so nothing was traded']);
+      return;
+    }
+    const fired = { ...trigger, state: 'triggered', triggeredAt: tx.now } as const;
+    const goOff = (mine: PlacedOrder) => {
+      this.cutTo(tx, mine, size);
+      tx.update(mine, { trigger: fired });
+      this.meetNow(tx, m, mine);
+    };
+    if (o.parent?.live && tx.state.orders.size >= MAX_OPEN_ORDERS) {
+      // At the order limit the exit takes precedence over leaving the unfilled entry on the book.
+      const entry = tx.state.orders.get(o.parent.cloid);
+      if (entry) this.cancel(tx, entry, 'linked');
+    }
+    if (o.parent?.live) {
+      // Keep the signed order for later fills. The part that crossed can span several books, even after a rebound.
+      const key = o.parent.cloid;
+      let seq: number;
+      let id: string;
+      do {
+        seq = tx.next();
+        id = venueClientOrderId(this.options.id, `part:${orderKey(o)}:${seq}`);
+      } while (this.known(tx, id));
+      const part: PlacedOrder = {
+        seq,
+        placedAt: tx.now,
+        builderFee: o.builderFee,
+        parent: null,
+        closes: key,
+        order: { ...o.order, venueClientOrderId: id, venueOrderId: `${this.store.epoch}-${tx.state.no}-${seq}`, parentClientOrderId: null },
+      };
+      tx.state.orders.set(id, part);
+      goOff(part);
+      this.fitExits(tx, key);
+    } else if (o.order.reduceOnly) goOff(o);
+    else if (!this.ifCarried(tx, o, { size, deal: goOff, enough: (after) => after.free >= ZERO, checkHolds: true })) this.failShort(tx, o);
   }
 
   private meetNow(tx: AccountChange, m: Market, o: PlacedOrder): void {
     if (o.order.type === 'market') return this.goOn(tx, m, o);
     const { side, price } = o.order;
-    const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx.state, o) }, this.takenIn(tx, m.symbol));
+    const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx, o) }, this.takenIn(tx, m.symbol));
     if (!o.order.reduceOnly) this.leaveOwn(tx, { ...o.order, amount: o.order.remaining }, takes);
     this.takeAll(tx, o, takes);
     if (tx.state.orders.has(orderKey(o))) tx.joined.set(orderKey(o), this.shownAt(m, side, price));
@@ -1462,7 +1854,7 @@ export class PracticeEngine {
    */
   private goOn(tx: AccountChange, m: Market, o: PlacedOrder): void {
     const { side, price } = o.order;
-    const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx.state, o) }, this.takenIn(tx, m.symbol));
+    const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx, o) }, this.takenIn(tx, m.symbol));
     if (!o.order.reduceOnly && takes.length > 0) this.leaveOwn(tx, { ...o.order, amount: o.order.remaining }, takes);
     this.takeAll(tx, o, takes);
     if (takes.length > 0 || !tx.state.orders.has(orderKey(o))) return;
@@ -1479,7 +1871,10 @@ export class PracticeEngine {
   private checkMargin(state: AccountState): void {
     if (state.positions.size === 0) return;
     // Nothing is closed on an old price: a cross account waits until every price it stands on is live.
-    const live = (symbol: string) => this.traded.get(symbol)?.away === null;
+    const live = (symbol: string) => {
+      const m = this.traded.get(symbol);
+      return m !== undefined && m.away === null && m.book !== null;
+    };
     const now = this.riskIn(state);
     if (now === null) return;
     const cross = now.positions.filter((p) => p.mode === 'cross');
@@ -1851,6 +2246,9 @@ export class PracticeEngine {
     for (const m of this.traded.values())
       if ((!m.away || m.fresh.prices) && m.prices && now - m.prices.at.getTime() > PRICES_SILENT_MS)
         this.goAway(m, 'no new price for a minute');
+      else if (m.followedSince !== null && !this.isNeeded(m)) this.letGo(m);
+      else if (m.followedSince !== null && !m.away && !m.book && now - m.followedSince > BOOK_COMES_MS)
+        this.goAway(m, 'its live book has not come', 'live');
     const hour = hourOf(now);
     const points = now - this.pointsAt >= POINT_EVERY_MS;
     if (points) this.pointsAt = now;

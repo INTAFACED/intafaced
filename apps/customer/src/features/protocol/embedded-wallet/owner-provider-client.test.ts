@@ -100,6 +100,13 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     expect(JSON.parse(p.sent[0]!.body).parameters.payload).toBe(hashTypedData(TYPED));
   });
 
+  // Catches: wallet orders offered to a wallet that turns every transaction away, and still not offered once it sends them.
+  it('says that it only signs for exactly as long as it turns transactions away', async () => {
+    const client = ownerProviderClient({ wallet: null });
+    const answer = await client.sendTransaction('x', { chainId: 1, to: '0x', data: '0x', value: '0x0', nonce: 0 });
+    expect(client.signsOnly === true).toBe(!answer.ok && answer.failure === 'unsupported');
+  });
+
   it('the challenge is the UTF-8 hex SHA-256 of the body, as the provider checks it', async () => {
     const expected = Buffer.from('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'utf8').toString('base64url');
     expect(await stampChallenge('abc')).toBe(expected);

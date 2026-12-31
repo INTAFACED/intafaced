@@ -10,13 +10,18 @@
   font-family: Glass;
   src: url('../glass/glass.woff2') format('woff2');
   font-weight: 200 900;
-  font-stretch: 75% 125%;
+  font-stretch: 100% 104%;
   font-display: swap;
 }
 @property --on {
   syntax: '<number>';
   inherits: false;
   initial-value: 1;
+}
+/* How much of its own glass a sheet shows on its way. Only that glass takes it over: inherited, each step styled everything on the sheet anew. */
+@property --come {
+  syntax: '*';
+  inherits: false;
 }
 html,
 body {
@@ -264,6 +269,10 @@ body {
   from {
     opacity: 0.25;
   }
+}
+/* A visitor's first card stands there before the app does (`frame/rooms.ts`). */
+.ph:not([data-met]) .home .ft-entry:has(.ft-visitor) {
+  animation: none;
 }
 .ph .home .needs {
   animation-delay: 0.08s;
@@ -587,6 +596,11 @@ body {
 }
 .ph :is(.markets, .money, .activity) {
   padding-top: 22px;
+}
+/* Where the money is and what is held: no part of it may be cut off, so what has no room goes on a line of its own. */
+.ph .money .lead-in p {
+  height: auto;
+  min-height: 17px;
 }
 
 /* ---- the small pieces */
@@ -1141,6 +1155,62 @@ body {
   color: var(--w2);
 }
 
+/* The one sentence in two lines with its button, and the same room before it is there: what stands under it doesn't move when it comes, says another thing or loses its button. */
+.ph .home .one-line-pane {
+  min-height: 156px;
+}
+/* On a narrow phone a sum that can't be read takes a third line. */
+@media (max-width: 389px) {
+  .ph .home .one-line-pane {
+    min-height: 176px;
+  }
+}
+/* Nothing needs them: one line on the liquid, without a card, and as high while it is still being read. */
+.ph .quiet-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 540;
+  line-height: 18px;
+  text-align: start;
+  color: var(--w2);
+  /* A thumb needs more than the line is high. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+  & svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.45;
+  }
+}
+/* What a part does is read whole before somebody goes there. */
+.ph .home .also-can {
+  padding-block: 6px;
+  & .ln small {
+    white-space: normal;
+    text-wrap: pretty;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w2);
+  }
+  &.goes .ln small {
+    color: var(--w1);
+  }
+}
 /* what needs you */
 .ph .need {
   min-height: 48px;
@@ -1171,6 +1241,9 @@ body {
   & .face:not(:has(.coin)) {
     color: rgb(var(--s));
   }
+}
+/* The sentence and its button stand alike in every card that holds them, warm or not. */
+.ph .one-line-pane {
   & .one-line-body {
     display: flex;
     flex-direction: column;
@@ -1810,6 +1883,15 @@ body {
   & .words {
     padding: 10px 18px 12px;
   }
+  & .c-aged {
+    padding: 4px 18px 6px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w3);
+  }
+  & .c-aged.warn {
+    color: var(--warn);
+  }
 }
 .ph .found-in {
   flex: none;
@@ -2142,10 +2224,10 @@ body {
   }
 }
 /* what would change stands in light, and the rest steps back for that moment */
-.ph .home :is(.ln-row, .presses, .tiles, .needs, .coming, .while) {
+.ph .home :is(.ln-row, .presses, .tiles, .needs, .quiet-line, .coming, .while) {
   transition: opacity 0.28s;
 }
-.ph.asks .home :is(.presses, .tiles, .needs, .coming, .while) {
+.ph.asks .home :is(.presses, .tiles, .needs, .quiet-line, .coming, .while) {
   opacity: 0.34;
 }
 .ph.asks .home :is(.trades, .coins) .ln-row:not(.would) {
@@ -2303,9 +2385,10 @@ body {
   outline: 0;
 }
 /* WebKit can accept backdrop-filter without painting the blur behind a sheet.
-   Blur the covered page and older sheets themselves so their words cannot show through. */
+   Blur the covered page and older sheets themselves so their words cannot show through.
+   No `:has()` may ask for `beneath`: the browser then styles half the page anew with each sheet that opens. */
 .ph .scene[inert],
-.ph .sh.under,
+.ph .sh.beneath,
 [data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
   filter: blur(10px);
 }
@@ -2322,7 +2405,8 @@ body {
 }
 .ph .sh::before {
   background: linear-gradient(rgba(var(--g2), 0.76), rgba(var(--g1), 0.86) 40%);
-  opacity: var(--body, 1);
+  --come: inherit;
+  opacity: var(--come, 1);
 }
 .ph .c-name b {
   transform-origin: 0 50%;
@@ -2387,6 +2471,24 @@ body {
   }
   & .coin.letters {
     line-height: 22px;
+  }
+  /* What says that the price is old stands under it, so that both stay whole beside a long name. */
+  &:has(.c-aged) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 9px;
+    & > :first-child {
+      grid-row: 1 / 3;
+    }
+    & > b {
+      grid-row: 1 / 3;
+    }
+    & > span:not(:first-child),
+    & > .c-aged {
+      grid-column: 3;
+      text-align: end;
+    }
   }
 }
 .ph .sh-x {
@@ -2538,6 +2640,14 @@ body {
     font-size: 11px;
     color: var(--w3);
     margin-left: 7px;
+  }
+  /* What a line is about is read whole: it goes on in a second line, and only its figures never break. */
+  & .row {
+    padding-block: 4px;
+  }
+  & .row .name {
+    white-space: normal;
+    text-wrap: pretty;
   }
   & .row:has(.name > .under) {
     padding-block: 6px;
@@ -2920,6 +3030,16 @@ body {
     line-height: 15px;
     color: var(--w3);
   }
+  & .c-price small.warn {
+    color: var(--warn);
+  }
+}
+/* Under the price: when it was. */
+.ph .sh-body > .c-aged {
+  display: block;
+  padding: 1px var(--pad) 0;
+  font-size: 12px;
+  line-height: 16px;
 }
 .ph .c-now {
   display: flex;
@@ -3125,7 +3245,7 @@ body {
   height: 56px;
   padding: 6px;
   border-radius: calc(11px * var(--k));
-  & button {
+  & :is(button, .reads) {
     flex: 1;
     --bh: 44px;
     --bf: 13.5px;
@@ -3395,6 +3515,32 @@ body {
   &.row button {
     flex: none;
     padding: 0 14px;
+  }
+}
+/* The usual size made smaller. Two rows from the start: an answer that comes late moves nothing. */
+.ph .smallerLine {
+  height: 59px;
+  padding: 4px var(--pad) 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--w2);
+  white-space: nowrap;
+  & > span {
+    display: block;
+  }
+  & .f-chips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+  & .f-chips button {
+    flex: none;
+    padding: 0 14px;
+  }
+  /* its frame is part of the 36, so a pixel more on each side makes the 44 */
+  & .f-chips button::before {
+    inset-block: -5px;
   }
 }
 .ph .f-row {
@@ -3957,6 +4103,9 @@ body {
   padding: 0 var(--pad);
   color: var(--w2);
   font-size: 12.5px;
+  &:disabled {
+    color: var(--w4);
+  }
 }
 .ph .f-go {
   flex: none;
@@ -4182,7 +4331,7 @@ body {
 [data-phone]:has(.page[data-stalled]) :is(.ph, .glass.over) {
   --main-blur: none;
 }
-.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.under),
+.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.beneath),
 [data-phone]:has(.page[data-stalled]):has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
   filter: none;
 }
@@ -4199,7 +4348,7 @@ body {
 }
 @media (prefers-reduced-transparency: reduce) {
   .ph .scene[inert],
-  .ph .sh.under,
+  .ph .sh.beneath,
   [data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
     filter: none;
   }

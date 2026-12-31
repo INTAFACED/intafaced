@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
-import { createTestDatabase } from '@intafaced/db';
+import { opsDatabase } from './testing/ops-database.js';
 import { migrateOutreach } from './db/migrate.js';
 import { createPgRestoreStore, stampFingerprint } from './restore-store.js';
 import type { WatermarkStamp } from './operator-desks.js';
@@ -15,11 +15,11 @@ const stamp = (watermark: string): WatermarkStamp => ({
   integrity: `digest-${watermark}`,
 });
 
-describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('durable restore stamps on real PostgreSQL', () => {
+// Each case has a database of its own, so they run side by side.
+describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('durable restore stamps on real PostgreSQL', { concurrent: true }, () => {
   const open = async () => {
-    const database = await createTestDatabase({ service: 'ops' });
-    const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
-    await migrateOutreach(sql);
+    const database = await opsDatabase();
+    const sql = postgres(database.url, { infer: true, max: 4, onnotice: () => undefined });
     return {
       sql,
       database,
@@ -37,7 +37,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('durable restore stamps o
       const fingerprint = stampFingerprint({ watermark: 'seq-9' });
       const written = await opened.store.append('restore-key-9', fingerprint, stamp('seq-9'));
       await opened.sql.end();
-      const restarted = postgres(opened.database.url, { max: 2, onnotice: () => undefined });
+      const restarted = postgres(opened.database.url, { infer: true, max: 2, onnotice: () => undefined });
       try {
         await migrateOutreach(restarted);
         const store = createPgRestoreStore(restarted);

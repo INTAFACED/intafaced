@@ -16,6 +16,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # A fetch that says nothing for 15 seconds ends.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 15
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
@@ -24,7 +27,9 @@ jobs:
     strategy:
       fail-fast: false # a red part must not hide what the others found
       matrix:
-        part: ['Doctrine gates', 'Tooling tests (1/2)', 'Tooling tests (2/2)']
+        # On one line, because gates.mjs reads it so.
+        # prettier-ignore
+        part: ['Doctrine gates', 'Tooling tests (1/3)', 'Tooling tests (2/3)', 'Tooling tests (3/3)']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -34,10 +39,47 @@ jobs:
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
+      - name: The files
+        # About one new connection to GitHub in 250 is some fifty times slower than the others, and sometimes three in a row are
+        # (27 December 2026): a checkout then took up to four minutes. So whoever hasn't got the files after four seconds asks once more
+        # beside it, and takes what is here first. HISTORY: how many of main's last commits it needs besides, without their files.
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HISTORY: all
+        run: &files |
+          set -euo pipefail
+          tries=$RUNNER_TEMP/files main=+refs/heads/main:refs/remotes/origin/main patience=${PATIENCE:-20} # fifths of a second
+          sha=${SHA:-$GITHUB_SHA} history=${HISTORY:-}
+          if [ "$history" = all ]; then patience=$((patience * 2)); fi
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0
+          bring() {
+            git init --quiet --bare "$tries/$1" && cd "$tries/$1"
+            git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            git fetch --quiet --no-tags --depth=2 origin "$sha" "$main"
+            case $history in
+              '') ;;
+              all) git fetch --quiet --no-tags --unshallow --filter=blob:none origin "$sha" "$main" ;;
+              *) git fetch --quiet --no-tags --depth="$history" --filter=blob:none origin "$sha" "$main" ;;
+            esac
+            touch "$tries/$1.here"
+          }
+          mkdir -p "$tries" && here=
+          for n in 1 2 3 4 5 6 7 8 last; do
+            if [ "$n" != last ]; then bring "$n" & fi
+            for ((waited = 0; ; waited++)); do
+              here=$(find "$tries" -maxdepth 1 -name '*.here' | head -n 1)
+              if [ -n "$here" ]; then break 2; fi
+              if [ "$n" = last ]; then
+                if [ -z "$(jobs -rp)" ]; then echo "::error title=The files::GitHub brought them on none of eight connections"; exit 1; fi
+              elif [ "$waited" -ge "$patience" ]; then echo "Not here yet: asking once more beside it."; break; fi
+              sleep 0.2
+            done
+          done
+          for slow in $(jobs -rp); do pkill -P "$slow" || true; done
+          mv "${here%.here}" .git
+          git config core.bare false
+          git checkout --quiet --detach "$sha"
       - name: Judge on main as it is now
         if: github.event_name == 'pull_request'
         run: |
@@ -83,15 +125,32 @@ jobs:
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
+      # Its own checkout, so that it can only ever be main's: rules-from-main.test.mjs reads it here. A slow connection ends and is asked again.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 5
         with:
           ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
-          filter: blob:none
+          persist-credentials: false
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+      - name: The history
+        run: |
+          for speed in 1000000 1000000 1000000 1000; do # bytes a second: the last one may be slow
+            GIT_HTTP_LOW_SPEED_LIMIT=$speed GIT_HTTP_LOW_SPEED_TIME=5 \
+              git fetch --no-tags --quiet --unshallow --filter=blob:none origin "$GITHUB_SHA" +refs/heads/main:refs/remotes/origin/main && break
+          done
+          [ "$(git rev-parse --is-shallow-repository)" = false ]
       - name: The pull request merged onto main, as data
         id: pr
         env:
@@ -154,15 +213,13 @@ jobs:
       evm: ${{ steps.cls.outputs.evm }}
       models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request'
-        with:
-          fetch-depth: 2
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name != 'pull_request'
-        with:
-          fetch-depth: 0
-          filter: blob:none
+      # Which files changed needs main's last commits and their folders, not 2,000 branches back to the first day. A base further
+      # back than this counts as none, and then everything runs.
+      - name: The files
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HISTORY: ${{ github.event_name != 'pull_request' && '300' || '' }}
+        run: *files
       - name: What main's newest green run already tested
         id: base
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -218,30 +275,24 @@ jobs:
         part: ${{ fromJSON(needs.changes.outputs.rust_parts) }} # never a fallback: an empty list is a run that must stop
     runs-on: ubuntu-24.04
     timeout-minutes: 20 # one part, one after another all took about 21 min on 22 Nov; sharded parts finish in ~2 min
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: intafaced
-          POSTGRES_PASSWORD: intafaced
-          POSTGRES_DB: intafaced_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
-          --health-interval 1s
-          --health-timeout 5s
-          --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
       REQUIRE_POSTGRES: '1'
       CARGO_INCREMENTAL: '0'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - name: Install the pinned toolchain
-        run: rustup toolchain install && rustc --version
+      - &postgres-image
+        name: Postgres' image, while the files come
+        run: docker pull --quiet postgres:16-alpine > "$RUNNER_TEMP/images.log" 2>&1 &
+      - &just-the-files
+        name: The files
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: *files
+      - &rust-postgres
+        name: Postgres, while the rest gets ready
+        run: bash tooling/ci/services.sh start intafaced_test
+      - uses: ./.github/actions/node
+      - uses: ./.github/actions/rust
       - name: Which crates
         id: scope
         env:
@@ -274,11 +325,12 @@ jobs:
         run: node tooling/ci/rust-scope.mjs --sync-mtimes
       - name: Test Postgres skips crash durability
         if: env.RUST_PART != ''
-        run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
+        run: bash tooling/ci/services.sh ready postgres && bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       - name: This part's tests
         if: env.RUST_PART != ''
         env:
           PART: ${{ matrix.part }}
+          RUST_TEST_THREADS: '8' # twice the cores: these tests mostly wait for Postgres (27 December: 30.1 to 25.9 s, 52.2 to 47.8 s)
         run: node tooling/ci/rust-scope.mjs --run-part "$PART" -- $RUST_PART
       - name: Save main's Cargo cache
         if: github.event_name != 'pull_request' && steps.scope.outputs.save_cache == 'true' && env.RUST_PART != '' && steps.cargo.outputs.cache-hit != 'true'
@@ -301,28 +353,18 @@ jobs:
     needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: intafaced
-          POSTGRES_PASSWORD: intafaced
-          POSTGRES_DB: intafaced_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
-          --health-interval 1s
-          --health-timeout 5s
-          --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
       REQUIRE_POSTGRES: '1'
       CARGO_INCREMENTAL: '0'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *postgres-image
+      - *just-the-files
+      - *rust-postgres
       - uses: ./.github/actions/node-modules
-      - name: Install the pinned toolchain
-        run: rustup toolchain install && rustc --version && cargo clippy --version
+      - uses: ./.github/actions/rust
+        with:
+          save: true
       - name: Which crates
         id: scope
         env:
@@ -349,7 +391,7 @@ jobs:
       - name: Sync Rust source mtimes to restored Cargo cache
         run: node tooling/ci/rust-scope.mjs --sync-mtimes
       - name: Test Postgres skips crash durability
-        run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
+        run: bash tooling/ci/services.sh ready postgres && bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       - name: Format and clippy
         run: cargo fmt --all --check && cargo clippy $RUST_SCOPE --all-targets --locked -- -D warnings
       - name: Save main's Cargo cache
@@ -372,35 +414,44 @@ jobs:
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-posting.mjs --check
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-post-recipe.mjs --check
 
+  # On three machines, because a wide change keeps one busy for up to 90 seconds: the packages here, the services and the apps in the
+  # two jobs below. Each has a turbo cache of its own, with all it needs.
   build:
     name: Typecheck & build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20 # healthy run: 4-11 min
+    timeout-minutes: 20
     needs: [changes]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}
-          filter: ${{ github.event_name == 'pull_request' && '' || 'blob:none' }}
+    env: { PART: packages }
+    steps: &build_steps
+      - name: The files
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HISTORY: ${{ github.event_name != 'pull_request' && '300' || '' }} # as in "Affected tests"
+        run: *files
       - uses: ./.github/actions/node-modules
         with:
-          save: true
+          save: ${{ env.PART == 'packages' }}
+      - id: turbo
+        run: for on in main pr; do printf '%s\n' "$on=turbo-$on-$PART-$RUNNER_OS-$GITHUB_SHA" "any_$on=turbo-$on-$PART-$RUNNER_OS-"; done >> "$GITHUB_OUTPUT"
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
-      - name: Restore this pull request's turbo cache
-        if: github.event_name == 'pull_request'
+          key: ${{ steps.turbo.outputs.main }}
+          restore-keys: ${{ steps.turbo.outputs.any_main }}
+      # A branch keeps its own under a name of its own. GitHub looks on the branch before it looks on main, so under main's name an
+      # older one from the branch would hide what main built since.
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-pr-${{ runner.os }}-
+          key: ${{ steps.turbo.outputs.pr }}
+          restore-keys: ${{ steps.turbo.outputs.any_pr }}
       - name: Build & typecheck
         env:
           TURBO_RUN_SUMMARY: true
+          TYPES_CHECKED_APART: 1 # by each package's `typecheck`, in this same run
           MAIN_BASE: ${{ needs.changes.outputs.main_base }}
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}
@@ -413,16 +464,22 @@ jobs:
             fi
           fi
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+          # What the other two do.
+          case "$PART" in
+            packages) others=('--filter=!./services/*' '--filter=!./apps/*') ;;
+            services) others=('--filter=!./packages/*' '--filter=!./tooling/*' '--filter=!./apps/*') ;;
+            apps) others=('--filter=!./packages/*' '--filter=!./tooling/*' '--filter=!./services/*') ;;
+          esac
           {
           if [ "$FULL" = true ]; then
-            pnpm turbo run build typecheck
+            pnpm turbo run build typecheck "${others[@]}"
           elif [ "$AFFECTED" = true ]; then
             build_filters=()
             while IFS= read -r f; do build_filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --build-filters)
             tc_filters=()
             while IFS= read -r f; do tc_filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --filters)
             if [ "${build_filters[*]}" = "${tc_filters[*]}" ]; then
-              pnpm turbo run build typecheck "${tc_filters[@]}"
+              pnpm turbo run build typecheck "${tc_filters[@]}" "${others[@]}"
             else
               changed_dirs=""
               if [ -n "$MAIN_BASE" ]; then
@@ -442,11 +499,11 @@ jobs:
                 fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
-              [ ${#extra[@]} -gt 0 ] && pnpm turbo run build "${extra[@]}"
-              pnpm turbo run build typecheck "${tc_filters[@]}"
+              [ "$PART" = packages ] && [ ${#extra[@]} -gt 0 ] && TYPES_CHECKED_APART= pnpm turbo run build "${extra[@]}"
+              pnpm turbo run build typecheck "${tc_filters[@]}" "${others[@]}"
             fi
           else echo "docs only: nothing to build or typecheck"; fi
-          if [ "$EVENT" = push ] && [ "$FULL" != true ]; then pnpm turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer; fi
+          if [ "$EVENT" = push ] && [ "$FULL" != true ]; then pnpm turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer "${others[@]}"; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
       - name: Keep only this run's cache entries
         id: turbo-prune
@@ -462,18 +519,19 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `tasks=${keep.size}\n`);
           '
       - name: Save main's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name != 'pull_request'
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-      - name: Save this pull request's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
+          key: ${{ steps.turbo.outputs.main }}
+      - name: Save this branch's turbo cache
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref != 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
+          key: ${{ steps.turbo.outputs.pr }}
       - name: Customer deployment tests
+        if: env.PART == 'apps'
         run: |
           if [ -f apps/customer/dist/index.html ]; then pnpm --filter @intafaced/customer test:deployment
           else echo "the Customer app was not built: nothing to test"; fi
@@ -483,6 +541,22 @@ jobs:
           [ -f "$RUNNER_TEMP/build.log" ] || exit 0
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/build.log" | { grep -E 'error TS[0-9]+' || true; } | sed -E 's/^@intafaced\///' |
             sort -u | head -n 10 | cut -c1-300 | sed 's/^/::error title=Type error::/'
+
+  build-services:
+    name: Typecheck & build (services)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [changes]
+    env: { PART: services }
+    steps: *build_steps
+
+  build-apps:
+    name: Typecheck & build (apps)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [changes]
+    env: { PART: apps }
+    steps: *build_steps
 
   test-full:
     name: Tests (${{ matrix.shard }})
@@ -497,37 +571,20 @@ jobs:
     permissions:
       contents: read
       actions: read # main's runs on and before this pull request's base: jobs and test-results artifacts (base-failures.mjs)
-    services:
-      postgres:
-        image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'postgres:16-alpine' || '' }}
-        env:
-          POSTGRES_USER: intafaced
-          POSTGRES_PASSWORD: intafaced
-          POSTGRES_DB: intafaced
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
-          --health-interval 1s
-          --health-timeout 5s
-          --health-retries 20
-      redis:
-        image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'redis:7-alpine' || '' }}
-        ports: ['6379:6379']
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 1s
-          --health-timeout 3s
-          --health-retries 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: ${{ matrix.shard == 'changed' && github.event_name != 'pull_request' && '0' || '2' }}
-          filter: ${{ matrix.shard == 'changed' && github.event_name != 'pull_request' && 'blob:none' || '' }}
+      - name: The databases' images, while the files come
+        if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+        run: for image in postgres:16-alpine redis:7-alpine; do docker pull --quiet "$image" & done > "$RUNNER_TEMP/images.log" 2>&1
+      - name: The files
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HISTORY: ${{ matrix.shard == 'changed' && github.event_name != 'pull_request' && '300' || '' }} # as in "Affected tests"
+        run: *files
+      - name: Postgres and Redis, while the rest gets ready
+        if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+        run: bash tooling/ci/services.sh start intafaced redis
       - if: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) }}
         run: bash tooling/ci/prepull-images.sh
-      - name: Main's tip
-        if: matrix.shard != 'changed'
-        run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: ./.github/actions/node-modules
       - uses: ./.github/actions/test-infra
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
@@ -569,22 +626,44 @@ jobs:
       - name: Deploy the smart-account suite and cross-check CREATE2
         if: steps.pick.outputs.protocol == 'true'
         run: pnpm --filter @intafaced/svc-protocol chain:deploy
-      - name: Compiled contracts match a fresh compile
+      - name: Keep the contracts' compiled output
         if: steps.pick.outputs.protocol == 'true'
-        run: pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check
-      - name: Foundry fuzz (S-A8)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/contracts-cache
+          key: contracts-${{ runner.os }}-${{ github.sha }}
+          # An older one is safe: both checks look their output up by the hash of its sources and settings.
+          restore-keys: contracts-${{ runner.os }}-
+      - name: Compiled contracts match their sources, and Foundry fuzz (S-A8)
         if: steps.pick.outputs.protocol == 'true'
-        run: pnpm --filter @intafaced/svc-protocol test:forge
+        run: |
+          pnpm --filter @intafaced/svc-protocol test:forge > "$RUNNER_TEMP/forge.log" 2>&1 &
+          forge=$!
+          failed=0
+          pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check || { failed=1; echo "::error::The compiled contracts do not match their sources"; }
+          wait "$forge" || { failed=1; echo "::error::Foundry's fuzz and invariant tests failed"; }
+          cat "$RUNNER_TEMP/forge.log"
+          exit "$failed"
         env:
           CI: 'true'
+          CONTRACTS_CACHE: ${{ runner.temp }}/contracts-cache
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
+          key: turbo-main-packages-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-packages-${{ runner.os }}-
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-pr-packages-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-pr-packages-${{ runner.os }}-
       - name: Build this job's packages
         id: build-deps
+        env:
+          TYPES_CHECKED_APART: 1 # by "Typecheck & build"
         run: |
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
@@ -731,7 +810,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *just-the-files
       - name: Pin gitleaks version
         id: gitleaks-pin
         run: |
@@ -801,9 +880,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2 # HEAD^1 is the base side of a PR's merge commit
+      - *just-the-files
       - name: Check whether this change touches dependencies
         id: deps
         env:
@@ -845,9 +922,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *just-the-files
       - name: Every model this change reaches
         env:
           MODELS: ${{ needs.changes.outputs.models }}

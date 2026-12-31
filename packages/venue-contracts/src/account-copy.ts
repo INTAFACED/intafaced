@@ -105,6 +105,8 @@ interface AccountCopySource {
   readonly at: Date;
   /** False: the account was trading while it was read, so an order or a trade of that second may be missing. */
   readonly steady: boolean;
+  /** The exchange named only a part of the orders that wait there, so any of the others may be a stop. How many there are, nobody knows. Absent: it named all. */
+  readonly ordersCut?: true;
   /** What the account is worth there and what the copy is worth here, at the same prices. The rest is in `left`. */
   readonly there: Amount;
   readonly here: Amount;
@@ -216,10 +218,13 @@ export interface AccountTradeBefore {
  * exact fill says whose an account is: of one that is lent there are only closed trades, with their day.
  */
 export interface AccountBefore {
-  /** `missing`: the exchange didn't tell it. `too_often`: too many ask right now. Both can be asked again a minute later. */
+  /**
+   * `coming`: nothing is known yet while the lists are empty. Once trades stand in them no more will come, and only what holding the newest one cost is
+   * still being read. `missing`: the exchange didn't tell it. `too_often`: too many ask right now. Both can be asked again a minute later.
+   */
   readonly state: 'coming' | 'here' | 'missing' | 'too_often';
   readonly lent: boolean;
-  /** From here on no trade is missing. Null: there never was an older one, or `state` isn't `here`. Of a lent account a day begins there. */
+  /** From here on no trade is missing. Null: there never was an older one, or the lists are empty and `state` isn't `here`. Of a lent account a day begins there. */
   readonly tradesFrom: Date | null;
   readonly closed: readonly AccountClosedTrade[];
   /** Empty for a lent account. */

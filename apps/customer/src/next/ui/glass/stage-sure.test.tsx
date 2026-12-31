@@ -2,7 +2,7 @@
 /** The Mac's receipt after an answer that was lost, and what the engine finds out about it later. TEST figures. */
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type {
   Account,
   Change,
@@ -20,12 +20,14 @@ import type {
   Plug,
   Position,
   Preview,
+  Quote,
   Reviewed,
   Told,
   Trade,
 } from '../../plug.ts';
 import type { Copied, CopyNow, CopyPart, Found } from '../../plug/copy.ts';
-import { FirstHome, ReadLine } from '../first/book.tsx';
+import { ReadLine } from '../first/book.tsx';
+import { FirstHome, Reading } from '../first/reading.tsx';
 import { useExample, useFirst, type First } from '../first/entry.ts';
 import { openVeil } from '../../base/veil.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
@@ -34,9 +36,11 @@ import type { Activity, Day, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
-import { isHeard } from '../columns/left.ts';
+import { LateHere } from '../columns/late-here.tsx';
+import { leftFor } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
 import { useLines as phoneLines } from '../phone/home.tsx';
+import { ROOMS } from '../phone/dock-rooms.ts';
 import { PhoneSure } from '../phone/sure.tsx';
 import { useKept } from '../columns/kept.ts';
 import { SEEN } from '../columns/meant.ts';
@@ -44,16 +48,21 @@ import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
 import { Everything } from './stage-lists.tsx';
+import { MarginForm } from './stage-forms.tsx';
+import { LinesAt, type Line as ChartLine } from './stage-lines.ts';
 import { Big, Press } from './stage-parts.tsx';
 import { Ends, LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
+import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import { AGAIN } from '../../base/again.ts';
 import { askedReplay, endReplay } from '../../base/replay-of.ts';
 import { Done } from '../columns/sure.tsx';
 import type { ReplayPart } from '../../plug/replay.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What shows a read account comes with the first one. These tests are about what stands there then.
+beforeAll(() => Reading.prefetch());
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 function cell<T>(value: T): Live<T> & { set(next: T): void } {
@@ -69,6 +78,7 @@ function cell<T>(value: T): Live<T> & { set(next: T): void } {
   };
 }
 const SENT = 1_000;
+const noticeScope = cell('stage');
 let told: ReturnType<typeof cell<readonly Told[]>>, holds: ReturnType<typeof cell<readonly Hold[]>>, root: Root, box: HTMLElement;
 // A subscription to the full list would count even an unrelated answer as seen after three seconds.
 const filtered = (): Partial<Plug> => ({
@@ -84,6 +94,7 @@ const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
 const draw = (page: JSX.Element, more: Partial<Plug> = {}, house: Partial<House> = {}): void => {
   const plug = partial<Plug>({
+    noticeScope,
     told,
     holds,
     positions: cell([]),
@@ -102,6 +113,49 @@ beforeEach(() => {
   root = createRoot(box);
 });
 afterEach(() => act(() => root.unmount()));
+
+// Catches: Most following a drag or losing its mark when the limit moves (#20696). A fixed quote hides both.
+test('Most stops following when the liquidation line is dragged', () => {
+  const market = 'BTC-PERP',
+    changes = cell(0),
+    quote = cell(partial<Quote>({ mark: '100000' }));
+  let most = '250',
+    drag: ChartLine['drag'];
+  draw(
+    <LinesAt.Provider
+      value={(shown) => {
+        drag = shown?.lines.find((l) => l.drag)?.drag;
+      }}
+    >
+      <MarginForm id="BTC" market={market} way="take" />
+    </LinesAt.Provider>,
+    {
+      previewChanges: changes,
+      positions: cell([partial<Position>({ market, marginMode: 'isolated', side: 'long', entry: '100000', size: '1' })]),
+      quote: () => quote,
+      marginFor: () => ({ change: 'take', amount: '120' }),
+      preview: () =>
+        partial<Preview>({
+          problems: [],
+          liquidation: { before: '65000', after: '75000' },
+          ownMargin: { asset: 'USDC', most, keeps: '100', before: { margin: '400', free: '600' }, after: null },
+        }),
+    },
+  );
+  const field = box.querySelector('input')!,
+    pick = box.querySelector<HTMLButtonElement>('.picks button')!;
+  act(() => pick.click());
+  expect(field.value).toBe('250');
+  most = '248.987';
+  act(() => changes.set(1));
+  expect(field.value).toBe('248.98');
+  expect(pick.getAttribute('aria-pressed')).toBe('true');
+  act(() => drag!('73000'));
+  most = '255';
+  act(() => changes.set(2));
+  expect(field.value).toBe('120');
+  expect(pick.getAttribute('aria-pressed')).toBe('false');
+});
 
 // Catches: the plate somebody is about to hold dropping by 150 to 240 px when the words and figures of the review come in above it (25 Dec 2026).
 test('what is held stands last, alone in the foot, before the words come, with them and while the order goes out', async () => {
@@ -291,19 +345,50 @@ test('a lost answer stands until the engine knows, and then its own sentence sta
   holds.set([{ market: 'ETH-PERP', since: SENT } as Hold]);
   show(
     { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as Draft,
-    { result: 'unanswered', words: 'No answer came back.' } as Outcome,
+    { result: 'unanswered', words: 'No answer came back.', presses: ['mine'] } as Outcome,
   );
   expect(box.textContent).toContain('We are finding out');
   // what was said before this press is about another order
   act(() => told.set([{ market: 'ETH-PERP', at: SENT - 1, words: 'An older one went through.', reached: true }]));
   expect(box.textContent).not.toContain('An older one');
+  // nor is what another press in that market is told now, at the very same moment
+  const other = { market: 'ETH-PERP', at: SENT + 5, review: 'other', words: 'Another one went through.', reached: true };
   act(() => {
     holds.set([]);
-    told.set([{ market: 'ETH-PERP', at: SENT + 5, words: 'It never arrived. Nothing was sold.', reached: false }]);
+    told.set([other]);
   });
+  expect(box.textContent).toContain('We are finding out');
+  expect(box.textContent).not.toContain('Another one');
+  act(() => told.set([{ ...other, review: 'mine', words: 'It never arrived. Nothing was sold.', reached: false }, other]));
   expect(box.textContent).toContain('There is an answer now');
   expect(box.textContent).toContain('It never arrived. Nothing was sold.');
-  expect(box.textContent).not.toContain('We are finding out');
+  expect(box.textContent).not.toMatch(/We are finding out|Another one/);
+});
+
+// Catches: a second close of everything, offered because another press in that market never arrived, while this one may be closing it.
+test('close everything offers what is left only after its own answers', () => {
+  const open = cell([partial<Position>({ market: 'ETH-PERP', side: 'long', size: '1' })]);
+  const never = (review: string, words: string) => ({ market: 'ETH-PERP', at: SENT + 5, review, words, reached: false });
+  show(
+    { do: 'close all' } as Draft,
+    {
+      result: 'unanswered',
+      words: 'BTC declined. ETH: No answer came back.',
+      presses: ['mine.ETH-PERP'],
+      atOnce: 'BTC declined.',
+    } as Outcome,
+    {
+      positions: open,
+    },
+  );
+  const again = () => [...box.querySelectorAll('button')].some((one) => one.textContent?.startsWith('Close '));
+  act(() => told.set([never('other.ETH-PERP', 'Another one never arrived.')]));
+  expect(again()).toBe(false);
+  act(() => told.set([never('other.ETH-PERP', 'Another one never arrived.'), never('mine.ETH-PERP', 'It never arrived.')]));
+  expect(again()).toBe(true);
+  expect(box.textContent).toContain('BTC declined.');
+  expect(box.textContent).toContain('It never arrived.');
+  expect(box.textContent).not.toMatch(/No answer came back|Another one/);
 });
 
 // Catches: "It didn’t happen" over an order that may have gone through, when Home's line about it is opened.
@@ -324,6 +409,34 @@ test('the page behind that line on Home never says that an order without an answ
   expect(box.textContent).not.toContain('Another one.');
 });
 
+// Catches: "Check Open orders and History" on the phone and on the Mac's Home, where nothing has those names (#20602).
+test('a cancellation that never arrived names the places that the phone and Home have', () => {
+  // Home and the coin's page tell it for a day.
+  const market = 'ETH-PERP',
+    at = Date.now(),
+    lost: Told = { market, at, reached: false, words: `Your cancellation in ETH at 15:15 never reached the exchange. ${LOOK_ON_DESK}` },
+    out: Outcome = { result: 'unanswered', words: 'No answer came back.', presses: ['mine'] },
+    draft: Draft = { do: 'cancel', market, orders: ['one'] };
+  told.set([{ ...lost, review: 'mine' }]);
+  // The coin's page tells it only until it was read, so it comes first.
+  const pages = {
+    'the page of the coin': <LateHere markets={[market]} />,
+    'the receipt on the Mac': <Receipt draft={draft} out={out} words="TEST" since={SENT} />,
+    'the receipt on the phone': <Done draft={draft} out={out} words="TEST" since={SENT} />,
+    'its line on Home': <LostIs market={market} since={at} words="" only />,
+  };
+  for (const [name, page] of Object.entries(pages)) {
+    draw(<div key={name}>{page}</div>, { became: told });
+    expect(box.textContent, name).toContain(`never reached the exchange. ${LOOK_FROM_HOME}`);
+    expect(box.textContent, name).not.toMatch(/Open orders|History/);
+  }
+  const rooms = ROOMS.map(([, name]) => name);
+  for (const room of ['Home', 'Activity']) {
+    expect(LOOK_FROM_HOME).toContain(room);
+    expect(rooms, 'a button at the foot of the phone').toContain(room);
+  }
+});
+
 // Catches: "See" beside "3 SOL at 52" that opened with what became of "4 SOL at 51", and took both off Home as read.
 test('"See" on one of several received orders tells about that one, and leaves the others on Home', () => {
   const at = Date.now();
@@ -337,7 +450,7 @@ test('"See" on one of several received orders tells about that one, and leaves t
   const became = cell<readonly Told[]>([did(1, '4'), did(2, '3'), did(3, '2')]);
   // Another order in that market has no answer yet: that is no word about this one.
   holds.set([{ market: 'SOL-PERP', since: at } as Hold]);
-  const lines = () => received(partial<Plug>({ markets: cell([]), became }));
+  const lines = () => received(partial<Plug>({ markets: cell([]), became, noticeScope }));
   const three = lines().find((x) => x.says?.includes('3 SOL'))!;
   expect(three.page.k).toBe('lost');
   draw(<LostIs {...(three.page as Extract<Page, { k: 'lost' }>)} />, { became, told: became });
@@ -379,7 +492,12 @@ test.each([
 
 // Catches: a batch receipt acknowledging a different order. An isolated reply cannot expose this.
 test('several orders of one press: one without an answer is no tick, and says when it has one', () => {
-  const part = (market: string, state: string) => ({ market, state, words: `Close ${market}` });
+  const part = (market: string, state: string) => ({
+    market,
+    state,
+    words: `Close ${market}`,
+    ...(state === 'unanswered' ? { press: `mine.${market}` } : {}),
+  });
   show(
     { do: 'close all' } as Draft,
     { result: 'accepted', filled: '0', orders: [], parts: [part('BTC-PERP', 'done'), part('ETH-PERP', 'unanswered')] } as never,
@@ -388,16 +506,16 @@ test('several orders of one press: one without an answer is no tick, and says wh
   expect(box.textContent).toContain('Not every answer is here yet');
   expect(box.textContent).toContain('no answer yet');
   const other = { market: 'BTC-PERP', at: SENT + 3, words: 'A different order filled.', reached: true },
-    older = { market: 'ETH-PERP', at: SENT - 1, words: 'An earlier order filled.', reached: true };
+    older = { market: 'ETH-PERP', at: SENT + 5, review: 'other.ETH-PERP', words: 'An earlier order filled.', reached: true };
   act(() => told.set([other, older]));
   expect(box.textContent).not.toContain(other.words);
   expect(box.textContent).not.toContain(older.words);
-  expect(isHeard(other)).toBe(false);
+  expect(leftFor({ noticeScope }).isHeard(other)).toBe(false);
   expect(box.textContent).toContain('no answer yet');
-  const answer = { market: 'ETH-PERP', at: SENT + 5, words: 'It arrived and is closed.', reached: true };
+  const answer = { market: 'ETH-PERP', at: SENT + 5, review: 'mine.ETH-PERP', words: 'It arrived and is closed.', reached: true };
   act(() => told.set([answer, other, older]));
-  expect(isHeard(answer)).toBe(true);
-  expect(isHeard(other)).toBe(false);
+  expect(leftFor({ noticeScope }).isHeard(answer)).toBe(true);
+  expect(leftFor({ noticeScope }).isHeard(other)).toBe(false);
   expect(box.textContent).toContain('Every answer is here now');
   expect(box.textContent).toContain('It arrived and is closed.');
   expect(box.textContent).not.toContain('no answer yet');

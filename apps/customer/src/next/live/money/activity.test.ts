@@ -21,6 +21,7 @@ import {
 import { ago, cost, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';
+import { tradesOf } from '../trades-of';
 
 const trade = {
   id: 'BTC-PERP-1',
@@ -39,6 +40,38 @@ const sum = (all: readonly string[]) => str(sumOf(all.map((one) => dec(one)!)));
 const ask = (of: Parameters<typeof activityOf>[1], all: readonly Row[] = rows) => activityOf(all, of, 100, [], NOW);
 
 describe('the list of what happened', () => {
+  // Catches: warnings counted from just the visible page, or kept when a different reading replaces it.
+  it('counts a missing amount separately from unknown coin costs across pages', () => {
+    const all = ['SOL', null, 'ETH', 'SOL'].map((blind, i): Row => ({
+      ...rows[0]!,
+      id: String(i),
+      order: String(i),
+      group: 'trades',
+      effect: null,
+      sold: null,
+      blind,
+    }));
+    const first = activityOf(all, {}, 1, [], NOW);
+    const next = activityOf(all, {}, 3, ['Older lines'], NOW);
+    expect(first.lines).toHaveLength(1);
+    expect(first.sums.blind).toEqual(['SOL', 'ETH']);
+    expect(first.gaps).toEqual([
+      'What one line did to your total isn’t known, so the sums leave it out',
+      'What you made on the SOL, ETH you sold isn’t known: some of it wasn’t bought here. Only the fees are counted',
+    ]);
+    expect(next.sums).toBe(first.sums);
+    expect(next.gaps).toEqual(['Older lines', ...first.gaps]);
+    const current = activityOf(
+      all.map((row) => ({ ...row, effect: '0', blind: null })),
+      {},
+      1,
+      [],
+      NOW,
+    );
+    expect(current.gaps).toEqual([]);
+    expect(current.sums.blind).toBeUndefined();
+  });
+
   // Catches: a fill opening the other trade's result when both trades ended together.
   it('links each closing fill to its own trade', () => {
     const first = { ...trade, closingFillId: 'first' };
@@ -79,6 +112,35 @@ describe('the list of what happened', () => {
     expect(activityOf(all, {}, 5, [], NOW)).toMatchObject({ more: false, lines: { length: 245 } });
     expect(activityOf(all, { what: 'funding' }, 100, [], NOW)).toMatchObject({ more: true, lines: { length: 100 } });
     expect(activityOf(all, { id: 'did-4' }, 1, [], NOW).lines.map((one) => one.id)).toEqual(['did-4']);
+  });
+
+  // Catches: a close the exchange forced, told as an ordinary sale (#20330). Also of a part of a trade, and where no trade is read.
+  it('says which close the exchange forced, on its line, in a search and in the saved file', () => {
+    const close = (fillId: string, days: number, origin: VenueFill['origin']): VenueFill => ({
+      ...fill('ETH-PERP', 'sell', '0.05', '2430', days, '-28', '0.05'),
+      fillId,
+      origin,
+    });
+    const fills = [
+      close('own', 1, 'user'),
+      close('forced-b', 2, 'liquidation'),
+      close('forced-a', 2, 'liquidation'),
+      close('adl', 4, 'adl'),
+    ];
+    const orders = new Map([
+      ['forced-a', '0xforced'],
+      ['forced-b', '0xforced'],
+    ]);
+    const all = rowsOf(movedOf({ ...none, fills }), price, [], orders);
+    const told = ask({}, all);
+    expect(told.lines.map((one) => [one.words, one.liquidation])).toEqual([
+      ['ETH-PERP sold', undefined],
+      ['ETH-PERP sold', true],
+      ['ETH-PERP sold', undefined],
+    ]);
+    expect(told.lines[1]!.parts).toHaveLength(2);
+    expect(ask({ text: 'liquidation' }, all).lines).toEqual([told.lines[1]]);
+    expect(activityFile(told).match(/ETH-PERP sold · Liquidation/g)).toHaveLength(1);
   });
 
   // Catches: one press as five lines, and a sum that changes when they become one.
@@ -144,6 +206,78 @@ describe('the list of what happened', () => {
     expect(now.sums.net).toBe(sum(now.lines.map((one) => one.effect!)));
   });
 
+  // Catches: confusing a recorded charge without a conversion price with a missing receipt.
+  it('keeps the price warning for an unpriced network charge', () => {
+    const costs = [cost(hash('9'), '0.0002', 1)];
+    const all = rowsOf(movedOf({ ...none, costs }), () => null);
+    expect(uncounted(all)).toContain('What ETH was worth');
+    expect(ask({}, all).sums.missingFees).toBeUndefined();
+  });
+
+  // Catches: a missing wallet fee reported as zero or a partial sum printed as the total.
+  it('keeps the deposit amount when its network cost is missing and counts the confirmed fee once', () => {
+    const deposit = (amount: string | null) => rowsOf(movedOf({ ...month, costs: [cost(hash('b'), '0', 18, { amount })] }), price);
+    const unknown = deposit(null);
+    expect(uncounted(unknown)).toContain('The network fee');
+    const file = activityFile(ask({}, unknown));
+    expect(file).toContain(',USDC,700,not known,not known,');
+    expect(file).toContain(',Total,,,,,not known,not known,');
+    const confirmed = ask({}, deposit('0.00012345'));
+    expect(activityFile(confirmed)).toContain(',USDC,700,0.37035,-0.37035,');
+    expect(confirmed.sums.fees).toBe('-2.41035');
+    const alone = rowsOf(movedOf({ ...none, costs: [cost(hash('9'), '0', 1, { amount: null, failed: true })] }), price);
+    expect(alone).toMatchObject([{ words: 'Network fee', fee: null, effect: null }]);
+  });
+
+  // Catches: a missing wallet charge swallowing an independent payment or counting the unknown as zero.
+  it('keeps the signs and separates known columns from incomplete totals', () => {
+    const costs = [cost(hash('d'), '0', 2, { amount: null }), cost(hash('b'), '0.0001', 18)];
+    const all = rowsOf(movedOf({ ...month, costs }), price);
+    const result = ask({}, all);
+    expect(result.sums).toMatchObject({ missingFees: 1, out: '-30', funding: '-0.37', closed: '20', fees: '-2.34' });
+    const file = activityFile(result);
+    expect(file).toContain(',USDC,-30,not known,not known,');
+    expect(file).toContain(',USDC,700,0.3,-0.3,');
+    expect(file).toContain(',Known amounts only,,,,,2.34,');
+    expect(file).toContain(',Total,,,,,not known,not known,');
+    expect(activityFile(ask({ what: 'trades' }, all))).not.toContain('not known');
+    const days = daysOf(all, [trade], ago(21), NOW);
+    expect(days.filter((day) => day.missingFees)).toHaveLength(1);
+    expect(days.find((day) => day.closed === '20')).toMatchObject({ closed: '20', won: 1 });
+    expect(days.find((day) => day.fees === '-0.3')).toMatchObject({ booked: '-0.3' });
+    expect(daysOf(all, [trade], ago(21), NOW, 'week').filter((day) => day.missingFees)).toHaveLength(1);
+  });
+
+  // Catches: matching the typed digits alone or skipping a true match written with a sign, zeros or different punctuation.
+  it('checks the exact amount in each field after narrowing a search', () => {
+    const entry = (id: string, amount: string | null, effect: string | null, coin?: string): Row => ({
+      ...rows[0]!,
+      id,
+      order: id,
+      amount,
+      effect,
+      coin,
+    });
+    const entries = [
+      entry('debit', ' -00250.3700 ', null),
+      entry('fraction', '0.25037', null),
+      entry('larger', '1250.37', null),
+      entry('coin', null, null, '250'),
+      entry('result', null, '-250.370000000001'),
+      entry('unknown', '250.3.7', null),
+      entry('zero', null, '0'),
+    ];
+    const find = (text: string) => ask({ text }, entries).lines.map((row) => row.id);
+    expect(find('250')).toEqual(['debit', 'coin', 'result']);
+    expect(find('$250.37')).toEqual(['debit']);
+    expect(find('250,37')).toEqual(['debit']);
+    expect(find('0250.00')).toEqual(['coin']);
+    expect(find('0')).toEqual(['fraction', 'zero']);
+    expect(find('>250.37')).toEqual(['larger', 'result']);
+    expect(find('<1')).toEqual(['fraction']);
+    expect(find('250 >250.37')).toEqual(['result']);
+  });
+
   it('finds what somebody types: a coin, an amount, a day, and all of them together', () => {
     const ids = (text: string) => ask({ text }).lines.map((one) => one.id);
     expect(ids('>500')).toEqual([`421614:${hash('b')}`, `wallet:${hash('a')}:USDC`]);
@@ -152,6 +286,68 @@ describe('the list of what happened', () => {
     expect(ids('btc-perp 20')).toEqual(['BTC-PERP-10']);
     expect(ids('nothing of that')).toEqual([]);
     expect(ask({ text: '22 dec 2' }).sums.net).toBe('0');
+  });
+
+  it('keeps other sales out of the SOL list, its totals and the saved file', () => {
+    const btc = fill('BTC-PERP', 'sell', '0.1', '48000', 2, '21', '0.20'),
+      buy = fill('SOL-PERP', 'buy', '2', '60', 3, null, '0.01'),
+      sell = fill('SOL-PERP', 'sell', '2', '62', 1, '4', '0.02'),
+      all = rowsOf(movedOf({ ...none, fills: [sell, btc, buy] }), price),
+      justSol = rowsOf(movedOf({ ...none, fills: [sell, buy] }), price),
+      result = ask({ text: 'SOL' }, all);
+    expect(result.lines).toEqual(ask({}, justSol).lines);
+    expect(result.sums).toEqual(ask({}, justSol).sums);
+    expect(activityFile(result)).toEqual(activityFile(ask({}, justSol)));
+    expect(ask({ text: 'sol sold' }, all).lines.map((line) => line.id)).toEqual([sell.fillId]);
+    expect(ask({ text: 'sold' }, all).lines.map((line) => line.id)).toEqual([sell.fillId, btc.fillId]);
+    expect(ask({ text: 'sol' }, rowsOf(movedOf({ ...none, fills: [btc] }), price)).lines).toHaveLength(0);
+  });
+
+  it('distinguishes overlapping tickers and venue-specific markets in Activity', () => {
+    const markets = [
+      'ETHFI-PERP',
+      'ETH-PERP',
+      'HBAR-PERP',
+      'NEAR-PERP',
+      'AR-PERP',
+      'xyz:NATGAS-PERP',
+      'xyz:STX-PERP',
+      'STX-PERP',
+      'xyz:LITE-PERP',
+    ];
+    const all = rowsOf(movedOf({ ...none, fills: markets.map((market, i) => fill(market, 'sell', '1', '60', i + 1, '2', '0.1')) }), price);
+    const found = (text: string) => ask({ text }, all).lines.map((line) => line.market);
+    expect(found('eth')).toEqual(['ETH-PERP']);
+    expect(found('LIT')).toEqual([]);
+    expect(found('AR-PERP')).toEqual(['AR-PERP']);
+    expect(found('GAS-PERP')).toEqual([]);
+    expect(found('stx')).toEqual(['xyz:STX-PERP', 'STX-PERP']);
+    expect(found('STX-PERP')).toEqual(['STX-PERP']);
+    expect(found('xyz:STX-PERP sold')).toEqual(['xyz:STX-PERP']);
+  });
+
+  it('keeps lookalike wallet assets apart while a piece of a transfer address still works', () => {
+    const all = rowsOf(
+      movedOf({ ...none, passed: [passed('in', 'ETHFI', '3', 1, hash('f')), passed('in', 'ETH', '5', 2, hash('e'))] }),
+      price,
+    );
+    expect(ask({ text: 'eth' }, all).lines.map((line) => line.asset)).toEqual(['ETH']);
+    expect(ask({ text: '0xeeeeeeee' }, all).lines.map((line) => line.asset)).toEqual(['ETH']);
+  });
+
+  it('keeps descriptive prefixes and bare coin names without matching prefixes of other markets', () => {
+    const descriptions = ['USDC deposited', 'USDC withdrawn', 'BTC-PERP funding', 'USDC received from Katerina', 'USDC borrowed'];
+    const all = descriptions.map((words, i) => ({ ...rows[0]!, id: String(i), market: null, asset: 'USDC', words }));
+    for (const [i, word] of ['deposit', 'withdraw', 'fund', 'receiv', 'borrow'].entries()) {
+      expect(ask({ text: word }, all).lines.map((line) => line.words)).toEqual([descriptions[i]]);
+    }
+    expect(ask({ text: 'kater' }, all).lines.map((line) => line.id)).toEqual(['3']);
+    const coins = ['kPEPE-PERP', 'kFLOKI-PERP', 'KAS-PERP'];
+    const fills = coins.map((symbol, i) => fill(symbol, 'buy', '1', '10', i + 1, null, '0.1'));
+    const sales = rowsOf(movedOf({ ...none, fills }), price);
+    expect(ask({ text: 'pepe' }, sales).lines.map((line) => line.market)).toEqual(['kPEPE-PERP']);
+    expect(ask({ text: 'floki bought' }, sales).lines.map((line) => line.market)).toEqual(['kFLOKI-PERP']);
+    expect(ask({ text: 'as' }, sales).lines).toHaveLength(0);
   });
 
   // Catches: European decimal commas ("20,50", "0,5") stripped into "2050" / "05" in activity search filters;
@@ -220,6 +416,28 @@ describe('the list of what happened', () => {
     ]);
   });
 
+  // Catches: rows whose fees are above zero over a Total of the same size below it (#20607).
+  it.each(['all', 'trades', 'money'] as const)('ends the file with the sum of the fees above it: %s', (what) => {
+    const aside: Row = {
+      ...rows.find((one) => one.group === 'money')!,
+      id: 'beside',
+      order: undefined,
+      aside: true,
+      fee: '0.25',
+      cost: 0n,
+    };
+    const text = activityFile(ask({ what }, [...rows, aside] as Row[]));
+    const table = text
+      .trimEnd()
+      .split('\r\n')
+      .map((row) => (row.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).map((one) => one.replace(/,$/, '')));
+    const fee = table[0]!.indexOf('"Fee, USD"');
+    const total = table.findIndex((row) => row[1] === 'Total');
+    const fees = table.slice(1, total).map((row) => row[fee]!);
+    expect(fees.some((one) => Number(one) > 0)).toBe(true);
+    expect(table[total]![fee]).toBe(sum(fees));
+  });
+
   it('writes no cell that a spreadsheet would run', () => {
     const line = { ...ask({}).lines[0]!, words: '=HYPERLINK("x")', more: '-cmd', amount: '-30' };
     const text = activityFile({ lines: [line], sums: sumsOf([]), gaps: [], more: false });
@@ -247,6 +465,14 @@ describe('what a coin made when it was sold', () => {
     const xrp = days.flatMap((one) => one.markets!.filter(({ market }) => market === 'XRP-USDC').map((x) => x.booked));
     expect(sum(xrp)).toBe('-9.421458');
     expect(days.flatMap((one) => one.markets!.filter((x) => x.sold).map((x) => x.market))).toContain('XRP-USDC');
+    // and which of it is the fee of buying a coin, which its own gain counts as well
+    const paidBuys = day
+      .filter((one) => one.market === 'XRP-USDC' && one.words.endsWith(' bought') && one.cost !== 0n)
+      .map((one) => one.at);
+    expect(paidBuys.length).toBeGreaterThan(0);
+    const said = days.flatMap((one) => one.markets!.filter((x) => x.market === 'XRP-USDC').flatMap((x) => x.bought ?? []));
+    expect(said.at(-1)).toBe(Math.max(...paidBuys));
+    expect(days.flatMap((one) => one.markets!.filter((x) => x.market.endsWith('-PERP') && x.bought !== undefined))).toEqual([]);
     expect(coinsSold(day)).toEqual({ 'XRP-USDC': '-9.421458' });
     expect(yearsOf(day, [], NOW)).toMatchObject([{ booked: '-9.885966', sold: '2.142550425' }]);
   });
@@ -269,6 +495,19 @@ describe('what a coin made when it was sold', () => {
         one('sell', '1', '90', 4),
       ),
     ).toEqual(['-10', '150', '250']);
+  });
+
+  // Catches: dollars from us that read as a deposit, as somebody's transfer or as earned.
+  it('calls dollars that we added added, and never earned', () => {
+    const arrivals = [
+      { arrivalId: 'granted:3-0', kind: 'transfer_in', asset: 'USDC', amount: '5000', arrivedAt: new Date(ago(1)).toISOString() } as const,
+    ];
+    const { lines, sums } = ask(
+      {},
+      rowsOf(movedOf({ ...none, arrivals }), () => null),
+    );
+    expect(lines).toMatchObject([{ words: 'USDC added', more: 'From us. It isn’t real money', amount: '5000' }]);
+    expect(sums!.earned).toBe('0');
   });
 
   // Catches: a coin that somebody was sent, sold and told as if all of it were gain, or as if it had made nothing.
@@ -406,4 +645,105 @@ describe('what was earned', () => {
     expect(ask({ text: 'extra-sol' }, rows).lines).toEqual([]);
     expect(ask({ text: 'extra-sol' }, fresh).lines.map((one) => one.id)).toEqual(['extra-sol']);
   });
+});
+
+// Catches: typing the amount shown for a trade, fee or coin order finds nothing (#20105).
+it('finds the displayed cents and whole dollars, including signs, carry and a trade’s result after costs', () => {
+  const fills = [
+    fill('BTC-PERP', 'sell', '0.01', '91000', 10, '-119.004', '0.20'),
+    fill('ETH-PERP', 'buy', '1', '3000', 9, null, '0.366'),
+    fill('SOL-USDC', 'buy', '10', '122.7078', 8, null, '0.1'),
+    fill('SOL-USDC', 'sell', '4', '117.292', 7, null, '0.1'),
+    fill('ETH-PERP', 'sell', '1', '3251', 6, '251.019', '1.01'),
+  ];
+  const history = [{ ...trade, result: '-123.676' }];
+  const all = rowsOf(movedOf({ ...none, fills }), price, history);
+  const find = (text: string) => activityOf(all, { text }, 100, [], NOW, history);
+  for (const [i, texts] of [
+    [0, ['123', '123.68', '−$123.68', '-123.68']],
+    [1, ['0.38', '$0.38']],
+    [2, ['1,227', '$1,227.08', '1227.08']],
+    [3, ['469', '469.17']],
+    [4, ['250', '+$250.00']],
+  ] as const) {
+    for (const text of texts)
+      expect(
+        find(text).lines.map((l) => l.id),
+        text,
+      ).toContain(fills[i]!.fillId);
+  }
+  expect(find('123.67').lines).toHaveLength(0);
+  expect(find('SOL 123.68').lines).toHaveLength(0);
+});
+
+// Catches: a day's only row can't be found by the cents it carries in the calendar, or a search drops part of the funding (#20104, #20105).
+it('keeps a grouped funding result searchable and the days equal to the week and headline', () => {
+  const monday = new Date(2026, 11, 21, 12).getTime();
+  const funding = ['0.004', '-0.858', '-0.858'].map((amount, i) => ({
+    ...month.funding[0]!,
+    paymentId: String(i),
+    amount,
+    periodAt: new Date(monday + (i ? DAY + i * 3600000 : 0)).toISOString(),
+  }));
+  const all = rowsOf(movedOf({ ...none, funding }), price);
+  const days = daysOf(all, [], monday, monday + DAY);
+  expect(days.map((d) => d.cents)).toEqual(['0', '-1.71']);
+  expect(sum(days.map((d) => d.cents))).toBe(daysOf(all, [], monday, monday + DAY, 'week')[0]!.cents);
+  expect(sum(days.map((d) => d.cents))).toBe('-1.71');
+  const hits = ask({ text: '−$1.71' }, all);
+  expect(hits.lines.map((l) => l.id)).toEqual(['2', '1']);
+  expect(hits.sums.funding).toBe('-1.716');
+  expect(activityFile(hits)).toContain('-1.716');
+  expect(ask({ text: '1.71', what: 'funding' }, all).lines).toHaveLength(0);
+});
+
+// Catches: "What fits · one line −$7.08" above a line that says −$8.34.
+it('comes to what the lines that fit say, and counts nothing of a trade twice', () => {
+  const at = (days: number) => ago(days);
+  const deal = (side: 'buy' | 'sell', amount: string, days: number, made: string, before: string, fee: string): VenueFill => ({
+    ...fill('BTC-PERP', side, amount, '90000', days, made, fee),
+    builderFee: '0',
+    positionBefore: before,
+  });
+  const fills = [
+    deal('buy', '0.02', 15, '0', '0', '1.26'),
+    deal('sell', '0.02', 10, '-5.82', '0.02', '1.26'),
+    // closed in two parts, so that no line says the whole of it
+    deal('buy', '0.02', 8, '0', '0', '1'),
+    deal('sell', '0.01', 7, '4', '0.02', '0.5'),
+    deal('sell', '0.01', 6, '3', '0.01', '0.5'),
+    fill('SOL-USDC', 'buy', '10', '122.7078', 5, null, '0.1'),
+  ];
+  const pays = (days: number, amount: string, samples?: number) => ({
+    ...month.funding[0]!,
+    paymentId: `paid ${days}`,
+    amount,
+    periodAt: new Date(at(days)).toISOString(),
+    ...(samples === undefined ? {} : { samples }),
+  });
+  // an hour, the sum of a whole day, and one that was paid for the trade after it
+  const funding = [pays(12.5, '-0.3'), pays(12, '-0.2', 24), pays(7.5, '-0.05')];
+  const history = tradesOf(fills, funding);
+  expect(history.map((one) => one.result)).toEqual(['4.95', '-8.84']);
+  const all = rowsOf(movedOf({ ...month, fills, funding, left: [], departed: [] }), price, history);
+  const find = (text: string, what?: 'trades') => activityOf(all, { text, ...(what ? { what } : {}) }, 100, [], NOW, history);
+  const one = find('8.84');
+  expect(one.lines).toHaveLength(1);
+  expect(one.comesTo).toBe('-8.84');
+  // the sums, the days and the file stay what was booked by exactly these lines
+  expect(one.sums.earned).toBe('-7.08');
+  expect(activityFile(one)).toContain('-7.08');
+  // with its opening order and its funding beside it, and the other trade in its parts: all of it once
+  const both = find('btc');
+  expect(both.lines).toHaveLength(8);
+  expect(both.comesTo).toBe(sum(['-8.84', '4.95']));
+  expect(both.comesTo).toBe(both.sums.earned);
+  expect(find('btc', 'trades').comesTo).toBe(sum(['-8.84', '5']));
+  expect(find('1.26').comesTo).toBe('-1.26');
+  expect(find('2.5').comesTo).toBe('2.5');
+  expect(find('3').comesTo).toBe(sum(['3.5', '2.5']));
+  // what a coin was worth is no result, and money that came in says how much
+  expect(find('1227.08')).toMatchObject({ lines: { length: 1 }, comesTo: null });
+  expect(find('1000')).toMatchObject({ lines: { length: 1 }, comesTo: '1000' });
+  expect(activityOf(all, {}, 100, [], NOW, history).comesTo).toBeUndefined();
 });

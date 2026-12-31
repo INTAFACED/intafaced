@@ -1,0 +1,304 @@
+use super::{
+    life::{Notice, Plan, Purchase, plan},
+    wire::Event,
+};
+use crate::{
+    cards::{Card, Deps, moves::Moves, room::at_a_shop},
+    errors::Refusal,
+    locks::with_lock,
+    partner::{CardStep, TestPartner, money_held_by},
+    spaces::space::{pg, with},
+};
+use postgres::Row;
+use service_kit::{json::Json, money::Amount};
+
+type Answer = Result<Option<Json>, Refusal>;
+fn cents(n: i64) -> Amount {
+    Amount::from_scaled(i128::from(n) * 10_000_000_000_000_000)
+}
+
+fn previous(d: &Deps<'_>, e: &Event<'_>) -> Result<Option<Purchase>, Refusal> {
+    with(d.store(), |c| {
+        Ok(c.query_opt(
+            "SELECT held,charged,returned,excess,disputed,deadline,closed,standby FROM bank.card_notices
+            WHERE card_id=$1::text::uuid AND purchase=$2 AND done ORDER BY seq DESC LIMIT 1",
+            &[&e.card, &e.purchase],
+        )
+        .map_err(|x| pg(&x))?
+        .map(|r| Purchase {
+            held: r.get(0),
+            charged: r.get(1),
+            returned: r.get(2),
+            excess: r.get(3),
+            disputed: r.get(4),
+            deadline: r.get(5),
+            closed: r.get(6), standby:r.get(7),
+        }))
+    })
+}
+fn insert(d: &Deps<'_>, e: &Event<'_>, p: Plan, reason: Option<&str>) -> Result<bool, Refusal> {
+    let a = p.after;
+    with(d.store(), |c| {
+        Ok(c.execute(
+            "INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,reason,at_ms,
+          hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed,standby)
+          VALUES($1,$2::text::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+          ON CONFLICT (event_id) DO NOTHING",
+            &[
+                &e.id,
+                &e.card,
+                &e.purchase,
+                &e.raw,
+                &e.kind,
+                &reason,
+                &e.at,
+                &p.hold,
+                &p.capture,
+                &p.release,
+                &p.refund,
+                &p.review,
+                &a.held,
+                &a.charged,
+                &a.returned,
+                &a.excess,
+                &a.disputed,
+                &a.deadline,
+                &a.closed, &a.standby,
+            ],
+        )
+        .map_err(|x| pg(&x))?
+            == 1)
+    })
+}
+
+fn read(d: &Deps<'_>, e: &Event<'_>) -> Result<Option<Row>, Refusal> {
+    with(d.store(), |c| {
+        c.query_opt(
+            "SELECT body,done,hold FROM bank.card_notices WHERE event_id=$1",
+            &[&e.id],
+        )
+        .map_err(|x| pg(&x))
+    })
+}
+fn answer(e: &Event<'_>, row: &Row) -> Option<Json> {
+    if row.get::<_, String>(0) != e.raw || !row.get::<_, bool>(1) {
+        return None;
+    }
+    Some(if e.kind == "ask" {
+        Json::obj([("approved", Json::Bool(row.get::<_, i64>(2) > 0))])
+    } else {
+        Json::obj([("received", Json::Bool(true))])
+    })
+}
+
+/// Why a hold was refused, once it is certain that nothing was taken. Otherwise the refusal itself, and the next message finishes it.
+fn refused(partner: &TestPartner, key: &str, e: Refusal) -> Result<String, Refusal> {
+    let state = partner.lock();
+    if state.sure().is_err() || state.book.by_key(key).is_some() {
+        return Err(e);
+    }
+    match &e {
+        Refusal::Bank(b) if b.row.code == "bank.partner_insufficient_funds" => {
+            Ok("insufficient".to_owned())
+        }
+        Refusal::Bank(b) => Ok(b.row.code.to_owned()),
+        _ => Err(e),
+    }
+}
+
+// Never process another message on this card until the last plan has a receipt.
+// A partner key already used before an interruption gets exactly the same move.
+fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusal> {
+    let row = with(d.store(), |c| {
+        c.query_opt(
+            "SELECT event_id,hold,capture,release,refund,body,purchase,held FROM bank.card_notices
+        WHERE card_id=$1::text::uuid AND NOT done",
+            &[&card.id],
+        )
+        .map_err(|x| pg(&x))
+    })?;
+    let Some(row) = row else { return Ok(()) };
+    let held = d.t.custody.bank_for(&card.user_id).ok_or_else(|| {
+        crate::partner::refuse(
+            "bank.partner_unset",
+            "No partner holds this money now, so nothing was moved.",
+        )
+    })?;
+    let id: String = row.get(0);
+    let steps = [
+        ("card_hold", CardStep::Hold),
+        ("card_capture", CardStep::Capture),
+        ("card_release", CardStep::Release),
+        ("card_refund", CardStep::Refund),
+    ];
+    for (i, (kind, step)) in steps.into_iter().enumerate() {
+        let units: i64 = row.get(i + 1);
+        if units == 0 {
+            continue;
+        }
+        let purchase: String = row.get(6);
+        let key = format!("card.partner.notice:{purchase}:{id}:{kind}");
+        // An unread book could hold this very step already. Then nothing is decided, and the next notice finishes it.
+        let made = {
+            let state = partner.lock();
+            state.sure()?;
+            state.book.by_key(&key).is_some()
+        };
+        if made {
+            continue;
+        }
+        let amount = cents(units);
+        if step == CardStep::Hold {
+            let body: String = row.get(5);
+            // A saved proposal has no authority after the card changes. The
+            // book above is definitive for holds which already have a receipt.
+            let parsed = service_kit::json::parse(&body).ok();
+            let refused_now = match parsed.as_ref().and_then(|v| Event::read(v, &body)) {
+                Some(e)
+                    if e.card == card.id && e.id == id && e.kind == "ask" && e.cents == units =>
+                {
+                    decide(d, card, &e, partner)?
+                }
+                _ => Some("deadline"),
+            };
+            let no = if let Some(reason) = refused_now {
+                Some(reason.to_owned())
+            } else if parsed
+                .as_ref()
+                .and_then(|v| v.get("answerBy")?.as_whole())
+                .is_none_or(|t| t <= crate::door::system_now().0)
+            {
+                Some("deadline".to_owned())
+            } else {
+                held.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())
+                    .err()
+                    .map(|e| refused(partner, &key, e))
+                    .transpose()?
+            };
+            if let Some(why) = no {
+                return with(d.store(), |c| {
+                    c.execute("UPDATE bank.card_notices SET hold=0, held=0,closed=true, reason=$2,done=true WHERE event_id=$1 AND NOT done",
+                    &[&id,&why]).map(|_|()).map_err(|x|pg(&x))
+                });
+            }
+            continue;
+        }
+        if matches!(step, CardStep::Release | CardStep::Capture) {
+            let after: i64 = row.get(7);
+            let release: i64 = row.get(3);
+            let expected = after
+                + units
+                + if step == CardStep::Capture {
+                    release
+                } else {
+                    0
+                };
+            if !super::backing::covers(
+                &partner.lock().book,
+                &card.user_id,
+                &card.asset_id,
+                &purchase,
+                cents(expected),
+            ) {
+                return Err(crate::partner::refuse(
+                    "bank.partner_unset",
+                    "Waiting for this purchase's reservation to be restored.",
+                ));
+            }
+        }
+        held.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())?;
+    }
+    with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.card_notices SET done=true WHERE event_id=$1",
+            &[&id],
+        )
+        .map(|_| ())
+        .map_err(|x| pg(&x))
+    })
+}
+
+fn decide(
+    d: &Deps<'_>,
+    card: &Card,
+    e: &Event<'_>,
+    partner: &TestPartner,
+) -> Result<Option<&'static str>, Refusal> {
+    if e.answer_by <= d.now().0 || e.answer_by > d.now().0.saturating_add(2500) {
+        return Ok(Some("deadline"));
+    }
+    let free = partner
+        .lock()
+        .card_available(&card.user_id, &card.asset_id, d.now());
+    let Some(free) = free else {
+        return Ok(Some("unknown"));
+    };
+    let home = card
+        .residence_country
+        .as_deref()
+        .zip(e.country)
+        .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
+    let m = Moves { d, round_up: None };
+    Ok(at_a_shop(&m, card, partner, e.online, home, free)?
+        .refuses(cents(e.cents))
+        .or_else(|| card.shop_refusal(e.merchant, e.category)))
+}
+
+pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
+    d.assert_module_enabled()?;
+    d.assert_issuer_may_mutate()?;
+    let Some(partner) = d.t.partner.partner.as_ref() else {
+        return Ok(None);
+    };
+    if d.issuer().sim_partner().is_none() {
+        return Ok(None);
+    }
+    let Some(requested) = with(d.store(), |c| crate::cards::card_or_none(c, e.card))? else {
+        return Ok(None);
+    };
+    if requested.id != e.card {
+        return Ok(None);
+    }
+    // Only a refund can follow a replacement, and only back through
+    // cards held by the same owner. Serialize on the original purchase.
+    let id = if matches!(e.event, Notice::Refund) && requested.replaces_card_id.is_some() {
+        with(d.store(),|c|c.query_opt("WITH RECURSIVE family AS (
+        SELECT id,replaces_card_id FROM bank.cards WHERE id=$1::text::uuid AND user_id=$2
+        UNION SELECT c.id,c.replaces_card_id FROM bank.cards c JOIN family f ON c.id=f.replaces_card_id WHERE c.user_id=$2)
+        SELECT f.id::text FROM family f JOIN bank.purchase_status p ON p.card_id=f.id WHERE p.purchase=$3 ORDER BY p.seq LIMIT 1",
+        &[&e.card,&requested.user_id,&e.purchase]).map_err(|x|pg(&x)))?.map_or(requested.id,|r|r.get(0))
+    } else {
+        requested.id
+    };
+    let e = &Event { card: &id, ..*e };
+    with_lock(d.store(), "card-notice", &id, || {
+        let card = crate::cards::read_card(d, &id)?;
+        if !card.simulated
+            || card.issuer != "card-sim"
+            || card.asset_id != "USDC"
+            || money_held_by(Some(partner), &card.user_id) != "partner"
+        {
+            return Ok(None);
+        }
+        finish(d, &card, partner)?;
+        if let Some(old) = read(d, e)? {
+            return Ok(answer(e, &old));
+        }
+        let prior = previous(d, e)?;
+        let mut reason = None;
+        let event = if matches!(e.event, Notice::Ask(_)) {
+            reason = decide(d, &card, e, partner)?;
+            Notice::Ask(reason.is_none())
+        } else {
+            e.event
+        };
+        let Some(p) = plan(prior, event, e.cents, e.at) else {
+            return Ok(None);
+        };
+        if !insert(d, e, p, reason)? {
+            return Ok(None);
+        }
+        finish(d, &card, partner)?;
+        Ok(read(d, e)?.and_then(|r| answer(e, &r)))
+    })
+}

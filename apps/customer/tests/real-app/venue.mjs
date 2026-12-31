@@ -2,7 +2,7 @@ import { createPublicClient, erc20Abi, http, keccak256, toHex } from 'viem';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect, test as journeyTest } from './journey.mjs';
-import { api, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
+import { api, ORIGIN, restartService, restartWithSetting, stackUrl, startService, toUnits, worldState } from './stack.mjs';
 
 import { confirmWithin, deskPace, WEIGHT_WINDOW_MS, weightWaitMs } from './venue-minute.mjs';
 import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
@@ -31,18 +31,19 @@ let onSimulator = false;
 const keepsNoRecording = (recording) => (recording ?? '').startsWith('next-');
 
 /**
- * Turns the door on for this file and always off after it, so every other file in the shard sees the door off. Trade's
- * restart with the setting on also starts the TEST venue (local-test-stack.mjs `cmdStart`); off, the venue may keep
- * running, and trade no longer points at it. A worker that exits before afterAll (an uncaught error, process.exit)
- * switches the door off on its way out, so the next file in the shard does not start with it on. A worker killed outright
- * (SIGKILL, out of memory) runs no handler, so that case is not covered.
+ * Turns the door on for this file. Trade's restart with the setting on also starts the TEST venue (local-test-stack.mjs
+ * `cmdStart`). A file that does not open it sees it off: `worldState` says that it stands open, and the next file shuts it
+ * first (world-restore.mjs `enterFile`), also when a worker died before its afterAll. After the last file it stays open on a
+ * GitHub machine, which ends with it; anywhere else the worker shuts it as it exits.
  *
  * `{ strict: false }` starts the TEST venue without the limits of the real one (local-test-venue.mjs `strict`), for a file
  * whose steps were written on it. Every other file keeps them. It holds for the whole file, so a restart in it keeps the
  * venue it started.
+ *
+ * `ready` runs when this file's own venue answers and trade has not asked it anything yet. What the venue can do is set
+ * there: trade reads it once, as it starts. `beside` is what the file prepares meanwhile without trade; it gets the browser.
  */
-export function venueForThisFile(test, value = 'on', { recording = null, trader = null, strict = true } = {}) {
-  let on = false;
+export function venueForThisFile(test, value = 'on', { recording = null, trader = null, strict = true, ready = null, beside = null } = {}) {
   const strictBefore = process.env[STRICT];
   const strictBack = () => {
     if (strictBefore === undefined) delete process.env[STRICT];
@@ -51,26 +52,35 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
   const hl = hyperliquidFileSettings(value, recording, trader);
   const readsItself = value === 'hl-testnet' && keepsNoRecording(recording);
   const offOnExit = () => {
-    if (!on) return;
-    on = false;
+    if (process.env.GITHUB_ACTIONS || !worldState.read().doorOpen) return;
     try {
       restartWithSetting('trade', SWITCH, null);
+      worldState.write({ ...worldState.read(), doorOpen: false });
     } catch {
       /* the worker is exiting: a failed switch-off has no one left to report to */
     }
   };
-  test.beforeAll(() => {
-    test.setTimeout(240_000);
-    on = true;
+  const open = async () => {
+    const settings = { ...hl, [SWITCH]: value };
+    if (ready) {
+      await startService('test-venue', settings);
+      await ready();
+    }
+    await restartService('trade', settings);
+    // The page may then reach the test network, which its own server says in the page's policy.
+    if (readsItself) await restartService('customer', settings);
+  };
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(300_000);
+    process.off('exit', offOnExit);
     process.once('exit', offOnExit);
     if (!strict) process.env[STRICT] = 'off';
+    worldState.write({ ...worldState.read(), doorOpen: true });
+    onSimulator = SIMULATED.has(value);
     // `on` is the one TEST venue; `two` adds the second (J-derivatives-28), started and stopped the same way.
     // `hl-recorded` and `hl-testnet` are Hyperliquid's test network, replayed from this file's recording or live and
     // recorded into it, for the address the file's wallet signs as.
-    withSettings(hl, () => restartWithSetting('trade', SWITCH, value));
-    // The page may then reach the test network, which its own server says in the page's policy.
-    if (readsItself) restartWithSetting('customer', SWITCH, value);
-    onSimulator = SIMULATED.has(value);
+    await Promise.all([open(), beside?.(browser)]);
   });
   test.afterAll(async () => {
     test.setTimeout(240_000);
@@ -81,13 +91,15 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     const all = value === 'hl-recorded' ? (await venueOk(TEST_VENUE, '/replay/misses')).misses : [];
     const misses = all.filter((miss) => miss.otherAccount !== true);
     strictBack();
-    // Unset (`null`), not `'off'`: both leave the door off, and `'off'` records `offOverrides` so world-restore restarts again.
-    restartWithSetting('trade', SWITCH, null);
-    on = false;
-    process.off('exit', offOnExit);
-    // A live file's recording is written here, once trade asks the venue nothing more: writing it holds up every answer, and the venue may run on after the last file.
-    if (readsItself) restartWithSetting('customer', SWITCH, null);
-    else if (value === 'hl-testnet') await venueOk(TEST_VENUE, '/recording/save', {});
+    // The next file shuts the simulator's door, if it doesn't open its own. Hyperliquid's is shut now, before its recording is written: trade then
+    // asks the venue nothing more, and writing it holds up every answer. Unset (`null`), not `'off'`: both leave the door off, and
+    // `'off'` records `offOverrides` so world-restore restarts again.
+    if (!SIMULATED.has(value)) {
+      restartWithSetting('trade', SWITCH, null);
+      worldState.write({ ...worldState.read(), doorOpen: false });
+      if (readsItself) restartWithSetting('customer', SWITCH, null);
+      else if (value === 'hl-testnet') await venueOk(TEST_VENUE, '/recording/save', {});
+    }
     expect(misses, 'requests the Hyperliquid recording has no answer for').toEqual([]);
   });
 }
@@ -132,20 +144,6 @@ function hyperliquidFileSettings(value, recording, trader) {
     throw new HyperliquidFileError('hl_live_trader_mismatch', `hl-testnet records for ${HL_TRADER_KEY_ENV}'s address, not ${trader}`);
   if (value === 'hl-testnet' && keepsNoRecording(recording)) return { LOCAL_STACK_HL_RECORDING: '', LOCAL_STACK_HL_TRADER: '' };
   return { LOCAL_STACK_HL_RECORDING: recording, LOCAL_STACK_HL_TRADER: trader.toLowerCase() };
-}
-
-/** `fn` with each setting in the environment, each put back after. */
-function withSettings(settings, fn) {
-  const saved = Object.fromEntries(Object.keys(settings ?? {}).map((k) => [k, process.env[k]]));
-  Object.assign(process.env, settings ?? {});
-  try {
-    return fn();
-  } finally {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
-  }
 }
 
 /** One call to the TEST venue: its JSON answer and status. Amounts travel as decimal strings. */

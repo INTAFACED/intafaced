@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
-import { bytesToHex, encodeAbiParameters, getAddress, hexToBytes, keccak256, parseAbiItem, toHex, type Address, type Hex } from 'viem';
+import { bytesToHex, encodeAbiParameters, getAddress, keccak256, parseAbiItem, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
+import { PQ_SEND_GAS, pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
 import {
   approvePqTradingKey,
   readPqAccount,
@@ -22,12 +22,9 @@ if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but n
 
 const CORE_WRITER: Address = '0x3333333333333333333333333333333333333333';
 const RAW_ACTION = parseAbiItem('event RawAction(address indexed user, bytes data)');
-const pqKey = (seedByte: number) => slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(seedByte));
-const MAIN = pqKey(1);
-const BACKUP = pqKey(2);
-const STRANGER = pqKey(3);
-const sign = (digest: string, key: { secretKey: Uint8Array }) =>
-  bytesToHex(slh_dsa_sha2_128s.sign(hexToBytes(digest as Hex), key.secretKey));
+const MAIN = pqTestKey(1);
+const BACKUP = pqTestKey(2);
+const STRANGER = pqTestKey(3);
 
 describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #4)', () => {
   let clients: DevChainClients;
@@ -44,6 +41,7 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
       chain: clients.walletClient.chain,
       to,
       data,
+      gas: PQ_SEND_GAS,
     });
     return { status: 200, body: { hash } };
   };
@@ -121,7 +119,7 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     );
     expect(signed.name).toMatch(/^pq-trading valid_until \d{13}$/);
     const from = await clients.publicClient.getBlockNumber();
-    const approved = await approve({ ...signed, by: 'main', signature: sign(signed.digest, MAIN) });
+    const approved = await approve({ ...signed, by: 'main', signature: await pqSign(signed.digest, MAIN) });
     expect(approved).toEqual({ account, key, name: signed.name, nonce: signed.nonce });
     const [log] = await clients.publicClient.getLogs({ address: CORE_WRITER, event: RAW_ACTION, fromBlock: from + 1n });
     expect(log?.args.user).toBe(account);
@@ -135,9 +133,9 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
   it('refuses a signature by another key, the wrong passkey named, a changed name, a used signature and a late one; nothing is sent', async () => {
     const key = privateKeyToAccount(generatePrivateKey()).address;
     const signed = await prepare(key);
-    const good = sign(signed.digest, MAIN);
+    const [good, strangers] = await Promise.all([pqSign(signed.digest, MAIN), pqSign(signed.digest, STRANGER)]);
     const count = sent.length;
-    await expect(approve({ ...signed, by: 'main', signature: sign(signed.digest, STRANGER) })).rejects.toThrow(/^protocol\.pq_signature:/);
+    await expect(approve({ ...signed, by: 'main', signature: strangers })).rejects.toThrow(/^protocol\.pq_signature:/);
     await expect(approve({ ...signed, by: 'backup', signature: good })).rejects.toThrow(/^protocol\.pq_signature:/);
     const longer = signed.name.replace(/\d+$/, (ms) => String(Number(ms) + 86_400_000));
     await expect(approve({ ...signed, name: longer, by: 'main', signature: good })).rejects.toThrow(/^protocol\.pq_signature:/);
@@ -147,7 +145,7 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     await approve({ ...signed, by: 'main', signature: good });
     await expect(approve({ ...signed, by: 'main', signature: good })).rejects.toThrow(/^protocol\.pq_signature:/);
     const late = await prepare(privateKeyToAccount(generatePrivateKey()).address);
-    const lateSignature = sign(late.digest, MAIN);
+    const lateSignature = await pqSign(late.digest, MAIN);
     await clients.publicClient.request({ method: 'evm_increaseTime', params: [toHex(16 * 60)] } as never);
     await clients.publicClient.request({ method: 'evm_mine', params: [] } as never);
     const before = sent.length;

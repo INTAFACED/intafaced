@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** News of an order whose fate somebody doesn't know, beside Home's one sentence. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
@@ -7,9 +8,11 @@ import type { Hold, Known, Live, Plug, Told } from '../../plug.ts';
 import type { Line as Sentence } from '../../plug/lines.ts';
 import type { Move } from '../../plug/money.ts';
 import { GlassHome } from '../glass/home.tsx';
+import { Opens, type Open } from '../phone/opens.ts';
 import { PhoneHome } from '../phone/home.tsx';
 import { HouseIs, type House } from './kit.tsx';
 import { Line } from '../sheet/moment.ts';
+import { needs } from './trail.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -51,6 +54,14 @@ test.each<[string, JSX.Element]>([
       stake: '239.21',
       until: null,
     }),
+    hold: Hold = { market: 'ETH-PERP', since: Date.now() - 60_000, words: 'TEST', review: 'one' },
+    reply: Told = { market: 'BTC-PERP', at: Date.now() - 30_000, words: 'TEST', review: 'two', reached: false },
+    holds = reactive([hold]),
+    became = reactive([reply]),
+    opened: string[] = [],
+    open: Open = (to) => {
+      if (to?.k === 'lost') opened.push(to.review ?? 'legacy');
+    },
     plug = partial<Plug>({
       mode: 'test',
       who: live({ as: 'person', name: null, blocked: null }) as never,
@@ -79,8 +90,8 @@ test.each<[string, JSX.Element]>([
       watchlist: live([]) as never,
       leaving: nothing,
       told: live([]),
-      holds: live([partial<Hold>({ market: 'ETH-PERP', since: Date.now() - 60_000, words: 'TEST' })]),
-      became: live([partial<Told>({ market: 'BTC-PERP', at: Date.now() - 30_000, reached: false, words: 'TEST' })]),
+      holds,
+      became,
       quote: () => nothing,
       lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(line), ignore: () => undefined, dismiss: () => undefined }),
     }),
@@ -93,11 +104,11 @@ test.each<[string, JSX.Element]>([
         <HouseIs.Provider
           value={partial<House>({
             plug,
-            open: () => undefined,
+            open: (_lane, _at, _id, to) => open(to),
             times: partial<NonNullable<House['times']>>({ line: new Line(), word: () => '' }),
           })}
         >
-          {page}
+          <Opens.Provider value={open}>{page}</Opens.Provider>
         </HouseIs.Provider>,
       ),
     );
@@ -107,11 +118,32 @@ test.each<[string, JSX.Element]>([
     await act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Later')!.click());
     expect(says()).not.toContain(line.words);
     for (const one of lost) expect(says().split(one)).toHaveLength(2);
+    // Same text and time, but each button now opens a different order.
+    const visit = (label: string) =>
+      act(() => [...box.querySelectorAll<HTMLButtonElement>('button.need')].find((b) => b.textContent?.includes(label))!.click());
+    act(() => holds.set([{ ...hold, review: 'three' }]));
+    visit(lost[0]!);
+    act(() => became.set([{ ...reply, review: 'four' }]));
+    visit(lost[1]!);
+    expect(opened).toEqual(['three', 'four']);
+    act(() => became.set([{ ...reply, review: 'four', reached: true }]));
+    expect(says()).toContain('BTC: an answer came');
   } finally {
     await act(async () => root.unmount());
     box.remove();
     vi.unstubAllGlobals();
   }
+});
+
+test('pending Home presses keep separate row ids without copying the owner or changing a legacy id', () => {
+  const first = { market: 'ETH-PERP', since: 1000, words: 'Waiting.' };
+  const holds = live([first, { ...first, review: 'convert:owner:first' }, { ...first, review: 'convert:owner:second' }]);
+  const rows = needs(partial<Plug>({ holds, markets: live([]), positions: live([]), dangers: live([]) }));
+  expect(rows.map((row) => row.id)).toEqual([
+    'need:held:ETH-PERP:1000',
+    'need:held:ETH-PERP:1000:convert:first',
+    'need:held:ETH-PERP:1000:convert:second',
+  ]);
 });
 
 // Catches: pending money transfer needing a code hidden under Home's one sentence, and "Later" blanking Home instead of showing the next waiting sentence.

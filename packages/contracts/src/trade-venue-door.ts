@@ -352,7 +352,11 @@ export const venueCandleSchema = z.object({
   baseVolume: decimalSchema,
 });
 export type VenueCandle = z.infer<typeof venueCandleSchema>;
-export const venueCandlesReadSchema = asOf(z.array(venueCandleSchema)).extend({ test: z.boolean() });
+export const venueCandlesReadSchema = asOf(z.array(venueCandleSchema)).extend({
+  test: z.boolean(),
+  /** The saved window is complete only through asOf. Keep asking for the rest. */
+  catchingUp: z.literal(true).optional(),
+});
 
 export const venueChartMarketSchema = z.object({
   symbol: z.string(),
@@ -537,6 +541,7 @@ export const venueFillSchema = z.object({
   builderFee: decimalSchema,
   feeAsset: z.string(),
   realisedPnl: signedDecimalSchema.nullable(),
+  settlementAdjustment: signedDecimalSchema.optional(),
   filledAt: isoTime,
   positionBefore: signedDecimalSchema.optional(),
   /**
@@ -632,7 +637,15 @@ export const venueAccountSummarySchema = z.object({
   whole: maybeKnown(signedDecimalSchema).optional(),
   dexEquity: maybeKnown(
     z
-      .array(z.object({ dex: z.string().min(1), asset: z.string().min(1), equity: signedDecimalSchema }))
+      .array(
+        z.object({
+          dex: z.string().min(1),
+          asset: z.string().min(1),
+          equity: signedDecimalSchema,
+          /** Not there: a service from before this field answered, so it isn't known. */
+          usedMargin: decimalSchema.optional(),
+        }),
+      )
       .refine((rows) => new Set(rows.map((row) => row.dex)).size === rows.length),
   ).optional(),
   cross: z
@@ -894,6 +907,8 @@ export const venueMarketStateSchema = z.object({
   /** Its live prices are away: when the last one came. It takes only cancels until the next one, and isn't closed. */
   pricesOf: isoTime.optional(),
   maxLeverage: decimalSchema.nullable().optional(),
+  /** Of a perpetual: how a position in it may hold its margin. */
+  marginModes: z.array(marginMode).optional(),
   funding1h: signedDecimalSchema.nullable().optional(),
   /** What the exchange says about its next funding, the same for everybody. Null: it isn't known. */
   funding: fundingSchema.omit({ inputs: true }).nullable().optional(),
@@ -904,11 +919,31 @@ export const venueMarketStatesSchema = asOf(
   z.object({
     venue: z.object({ id: z.string(), displayName: z.string(), practice: z.literal(true).optional() }),
     markets: z.array(venueMarketStateSchema),
+    /** How far from the price an order sent through us may fill, in basis points: a market order, and a close or a stop. Null: the owner set none. */
+    limits: z
+      .object({
+        marketSlippageBps: z.number().int().positive().nullable(),
+        closeSlippageBps: z.number().int().positive().nullable(),
+      })
+      .optional(),
     test: z.boolean(),
     label: z.literal('TEST').optional(),
   }),
 );
 export type VenueMarketStates = z.infer<typeof venueMarketStatesSchema>;
+
+/** What a perpetual's funding was, hour by hour, the same for everybody. */
+export const venueFundingHistorySchema = asOf(
+  z.array(
+    z.object({
+      fundingAt: isoTime,
+      rate: signedDecimalSchema,
+      premium: signedDecimalSchema.nullable(),
+      annualisedRate: signedDecimalSchema.nullable(),
+    }),
+  ),
+).extend({ symbol: z.string(), intervalSeconds: z.number().int().positive().nullable(), test: z.boolean() });
+export type VenueFundingHistory = z.infer<typeof venueFundingHistorySchema>;
 
 export const venueAnalyticsReadSchema = marketAnalyticsSchema.extend({
   venueId: z.string(),
@@ -931,6 +966,8 @@ export const venueTickerRowSchema = z.object({
   spread: decimalSchema.nullable(),
   mark: decimalSchema.nullable().optional(),
   index: decimalSchema.nullable().optional(),
+  /** Its live prices are away: when `mark` came, the last one. Left out while they come in. */
+  pricesOf: isoTime.optional(),
   open: decimalSchema.nullable().optional(),
   change: signedDecimalSchema.nullable().optional(),
   changePct: signedDecimalSchema.nullable().optional(),

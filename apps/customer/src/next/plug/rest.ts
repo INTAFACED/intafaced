@@ -344,6 +344,12 @@ export interface Told {
   }[];
   /** The days of the time that was asked about, the oldest first; null where nothing closed. */
   days?: readonly { words: string; amount: Dec | null }[];
+  /** The title is one sum of every coin, so it answers no question about one of them, also where a line names that coin. */
+  everyCoin?: true;
+  /** It tells only of trades that ended in this time ("this week"), and `counts` says so. What was booked then can be another sum. */
+  ended?: { when: string; counts: string };
+  /** Stands in place of "as it is now": what they have open was read last then, and nobody can say it now. */
+  before?: string;
   go: Topic['go'];
   /** The general answer beside it. */
   topic: Topic | null;
@@ -390,7 +396,8 @@ export type RestOrder =
   /** Empty words take the note away. */
   | { do: 'note'; trade: string; words: string }
   // own rules: null is off
-  | { do: 'rule'; dayLoss: { most: Dec; hard: boolean } | null }
+  /** `from`: today stays as it is, also when it lost more already. Not there: it counts at once. */
+  | { do: 'rule'; dayLoss: { most: Dec; hard: boolean; from?: 'tomorrow' } | null }
   | { do: 'rule'; pause: { minutes: number; hard: boolean } | null }
   | { do: 'rule'; count: { hour: number | null; day: number | null; hard: boolean } | null }
   /**
@@ -443,6 +450,11 @@ export interface Rest extends Story {
   find(words: string): readonly Topic[];
   /** The same words, answered from this person's own account. Null: nothing of theirs answers it, so `find` does. */
   told(words: string): Told | null;
+  /**
+   * Whether what `find`, `told` and `uncounted` answer from is here. It comes after the page: until then each of them knows nothing, and a screen says that it
+   * is reading instead of "no answer". Reading this asks for it. 'unknown': it didn't come, and the next letter asks again. Absent: it is always here.
+   */
+  answers?: Live<true>;
   /** Every fee of the days that `told` reaches back to, as Activity counts it. It is only read while somebody watches it: a screen that asks `told` what was paid does. */
   paid: Live<readonly Paid[]>;
   /** Why `told` adds nothing up for a time whose fees were read: what one of them came to in dollars isn't known. Null: that isn't the reason. */

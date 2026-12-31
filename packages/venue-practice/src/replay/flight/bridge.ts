@@ -1,4 +1,5 @@
 import { abs, add, compare, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { ACCOUNT_RATE_TERMS, type UserVenueFeeTerms } from '@intafaced/venue-contracts';
 import type {
   ReplayCandle,
   ReplayDecision,
@@ -7,7 +8,7 @@ import type {
   ReplayScenarioPublic,
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
-import { BPS_PER_X, practiceMarket, symbolOf, type ListedCoin, type PracticeMarket } from '../../market.js';
+import { BPS_PER_X, feeTermsOf, practiceMarket, symbolOf, type ListedCoin, type PracticeMarket } from '../../market.js';
 import { buildPublicScenario, runTwinFutures } from '../run.js';
 import {
   buildStepsFromCandles,
@@ -165,6 +166,12 @@ function bestFromLevels(rawLevels: unknown, side: 'bid' | 'ask'): Amount | null 
   return best;
 }
 
+function feeTermsIn(told: unknown): UserVenueFeeTerms | null {
+  if (!isJsonObject(told)) return null;
+  const [feeTimes, rebateTimes] = [tryParseAmount(told.feeTimes), tryParseAmount(told.rebateTimes)];
+  return feeTimes === null || rebateTimes === null ? null : { feeTimes, rebateTimes };
+}
+
 function parseListedMarket(row: unknown): { readonly listed: ListedCoin; readonly mark: Amount | null } | null {
   if (!isJsonObject(row)) return null;
   const rawSym = readString(row.symbol);
@@ -219,6 +226,7 @@ function parseListedMarket(row: unknown): { readonly listed: ListedCoin; readonl
   }
   const marginTiers = parsedTiers.length > 0 ? parsedTiers : [{ from: '0', maxLeverage }];
   const mark = tryPositiveAmount(row.mark) ?? tryPositiveAmount(row.markPrice);
+  const terms = feeTermsIn(unwrapValue(row.feeTerms));
 
   return {
     listed: {
@@ -228,6 +236,7 @@ function parseListedMarket(row: unknown): { readonly listed: ListedCoin; readonl
       maxLeverage,
       onlyIsolated,
       marginTiers,
+      ...(terms === null ? {} : { feeTerms: terms }),
     },
     mark,
   };
@@ -824,6 +833,13 @@ export function flightTapeToScenario(tape: FlightTape, options: FlightScenarioOp
       });
     }
   }
+
+  const untold = [...listedByCoin.values()].filter((c) => !feeTermsOf(c).known);
+  for (const c of untold) listedByCoin.set(c.coin.toUpperCase(), { ...c, feeTerms: ACCOUNT_RATE_TERMS });
+  if (untold.length > 0)
+    gaps.push(
+      `What these markets charge was absent in the tape, so the account’s own rate was used: ${untold.map((c) => c.coin).join(', ')}.`,
+    );
 
   const listedCoins = [...listedByCoin.values()].sort((a, b) => a.coin.localeCompare(b.coin));
   const marketsBySymbol = new Map<string, PracticeMarket>(listedCoins.map((c) => [symbolOf(c.coin), practiceMarket(c)]));

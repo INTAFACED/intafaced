@@ -4,7 +4,7 @@ import type { Live, Plug } from '../../plug.ts';
 import { NOT_YET } from '../known.ts';
 import { usePart } from '../use-live.ts';
 import { veil } from '../veil.ts';
-import { questionsOn, suggestionFor } from './account-question.ts';
+import { questionsOn, suggestionFor } from './suggestion.ts';
 
 const idle: Live<never> = NOT_YET;
 export function useSuggestion(plug: Plug): string | null {

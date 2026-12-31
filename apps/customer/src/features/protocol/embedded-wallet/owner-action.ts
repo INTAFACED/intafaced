@@ -187,7 +187,7 @@ function matchesHyperliquid(
 }
 
 /** Our own stand-ins, whose signatures mean nothing to any real exchange. */
-const isPlayMoneyDomain = (name: unknown): boolean => name === 'INTAFACED TEST venue simulator' || name === 'INTAFACED Practice';
+export const isPlayMoneyDomain = (name: unknown): boolean => name === 'INTAFACED TEST venue simulator' || name === 'INTAFACED Practice';
 
 function matchesTestSimulator(
   domain: Record<string, unknown>,

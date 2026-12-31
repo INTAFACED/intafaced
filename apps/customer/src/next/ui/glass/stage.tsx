@@ -2,7 +2,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import { leadsAtOnce } from '../../base/press.ts';
-import type { Dec, MarketId, Plug } from '../../plug.ts';
+import type { Live, Dec, MarketId, Plug } from '../../plug.ts';
 import { WAY, useSpan, type Span } from '../columns/chart.tsx';
 import { contractOf } from '../columns/contract.ts';
 import { spans, useMarks } from '../columns/coin.tsx';
@@ -12,6 +12,7 @@ import {
   Face,
   HouseIs,
   Moved,
+  MovedIn,
   Price,
   Sign,
   pct,
@@ -24,16 +25,19 @@ import {
   usePlug,
   type Col,
 } from '../columns/kit.tsx';
+import { goBack, nowhere, openedFrom } from '../columns/later.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { Why } from '../columns/state.tsx';
 import { takenIn, useTakenIn } from '../columns/taken.ts';
 import { idOf, keyOf, known, largest, whereOf, type Page } from '../columns/trail.ts';
+import { comparedIn } from './way-back.ts';
 import { Candles, FITS, LENGTHS, type Length } from './candles.tsx';
 import { Lens } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { DealMain, DealSide } from './stage-deal.tsx';
-import { AlertForm, ExitForm, MarginForm, OrderForm, SwapForm, TradeForm } from './stage-forms.tsx';
+import { AlertForm, ExitForm, MarginForm, OrderForm, TradeForm } from './stage-forms.tsx';
+import { GlassSwap, GlassWalletOrder, GlassWalletPlace } from '../from-wallet/glass.tsx';
 import { LinesAt, type Line, type Shown } from './stage-lines.ts';
 import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
 import { MoneyIn, isMoney } from './stage-money.tsx';
@@ -59,6 +63,10 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
       return p.id;
     case 'order':
       return of(known(plug.orders.read())?.find((o) => o.id === p.id)?.market);
+    case 'fromwallet': {
+      const coin = known(plug.fromWallet?.items.read())?.find((x) => x.id === p.id || x.was === p.id)?.coin;
+      return coin ? (known(plug.daily?.asset(coin).read())?.id ?? null) : null;
+    }
     case 'lost':
     case 'share':
     case 'deal':
@@ -76,6 +84,7 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
       return null;
   }
 }
+const NO_ITEMS: Live<readonly unknown[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const LONE: Col = { lane: 'stage', at: 0, pick: null, span: 1, rows: 26, next: null, from: null };
 type Props = RoomProps;
 /** The coin whose picture stands at the left: the last one on the way here. Beside Home there always is one, so that the chart never makes way for a list. */
@@ -85,6 +94,7 @@ function useCoin(trail: readonly Page[], always: boolean): string | null {
     key = trail.map(keyOf).join();
   usePart(plug.daily!.assets, (a) => a.length);
   usePart(plug.orders, (o) => o.length);
+  usePart(plug.fromWallet?.items ?? NO_ITEMS, (o) => o.length);
   useTakenIn();
   let id: string | null = null;
   for (let i = trail.length - 1; i >= 0 && !id; i--) id = coinIn(plug, trail[i]);
@@ -94,7 +104,7 @@ function useCoin(trail: readonly Page[], always: boolean): string | null {
 }
 
 /** The pages where something is held. */
-const HELD: ReadonlySet<string> = new Set(['sure', 'suresell', 'suremoney']);
+const HELD: ReadonlySet<string> = new Set(['sure', 'suresell', 'suremoney', 'surepay']);
 /** A panel that opens with a review comes without its rise: what is held stands where it stays. */
 const useStill = (trail: readonly Page[]): string => useState(() => (HELD.has(trail.at(-1)!.k) ? ' still' : ''))[0];
 export function Stage(p: Props): JSX.Element {
@@ -102,9 +112,16 @@ export function Stage(p: Props): JSX.Element {
     lens = useLens<HTMLDivElement>(12, 26, 60),
     last = p.trail.at(-1)!,
     still = useStill(p.trail),
-    id = useCoin(p.trail, false);
+    id = useCoin(p.trail, false),
+    // Read while it is drawn: a field in it takes the focus before anything here runs.
+    [from] = useState(openedFrom);
   useOn([], () => {
     if (!lens.ref.current?.contains(document.activeElement)) lens.ref.current?.focus({ preventScroll: true });
+    return () => goBack(from);
+  });
+  // The button that led on to the next page went with its own.
+  useOn([keyOf(last)], () => {
+    if (nowhere()) lens.ref.current?.focus({ preventScroll: true });
   });
   return (
     <>
@@ -149,14 +166,18 @@ function Inside({ trail, back, id }: Props & { id: string | null }): JSX.Element
     box = useRef<HTMLDivElement>(null),
     last = trail.at(-1)!,
     key = keyOf(last),
+    compared = comparedIn(trail) !== null,
     side = id && last.k === 'coin' ? null : last,
     [shown, show] = useState<Shown | null>(null),
     here = useCallback((s: Shown | null) => show(s), []);
   useEffect(() => {
-    [...(box.current?.querySelectorAll<HTMLElement>('input[data-main],.m-code input') ?? [])]
-      .find((e) => !e.closest('[hidden]'))
-      ?.focus({ preventScroll: true });
-  }, [key]);
+    const field = [...(box.current?.querySelectorAll<HTMLElement>('input[data-main],.m-code input') ?? [])].find(
+      (e) => !e.closest('[hidden]'),
+    );
+    field?.focus({ preventScroll: true });
+    // Chosen from a comparison by the keyboard: the next Tab begins beside the coin, at what can be done with it.
+    if (compared && nowhere()) box.current?.focus({ preventScroll: true });
+  }, [key, compared]);
   const up =
     trail.length > 1
       ? { word: titleOf(plug, trail.at(-2)!), go: () => back(trail.length - 2) }
@@ -168,7 +189,7 @@ function Inside({ trail, back, id }: Props & { id: string | null }): JSX.Element
       {id ? (
         <Guard>{last.k === 'deal' ? <DealAt page={last} at={trail.length - 1} /> : <CoinIs id={id} shown={shown} free={!side} />}</Guard>
       ) : null}
-      <div className={`side${side ? '' : ' at-rest'}`} ref={box}>
+      <div className={`side${side ? '' : ' at-rest'}`} ref={box} tabIndex={-1}>
         {up ? (
           <button type="button" className="back-to" {...leadsAtOnce(up.go)}>
             <Sign of="go" />
@@ -204,7 +225,7 @@ function own(p: Page): JSX.Element | null {
     case 'trade':
       return <TradeForm {...p} />;
     case 'swap':
-      return <SwapForm {...p} />;
+      return <GlassSwap {...p} />;
     case 'exit':
       return <ExitForm {...p} />;
     case 'taken':
@@ -217,6 +238,8 @@ function own(p: Page): JSX.Element | null {
       return <AlertForm {...p} />;
     case 'order':
       return <OrderForm id={p.id} />;
+    case 'fromwallet':
+      return p.id ? <GlassWalletOrder id={p.id} /> : <GlassWalletPlace />;
     case 'sure':
       return <Review draft={p.draft} said={p.said} />;
     case 'suresell':
@@ -389,7 +412,7 @@ export function CoinIs({
             <Price live id={market} />
           </strong>
           <p>
-            <Moved live id={market} /> in 24h
+            <MovedIn live id={market} />
           </p>
         </div>
         <div className="c-len">

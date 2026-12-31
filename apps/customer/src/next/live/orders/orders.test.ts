@@ -1423,7 +1423,7 @@ it('never calls an order accepted that was refused, and tells what went through 
   const tab = w.tab();
   w.state.noOrders = true;
   const answer = await tab.send(await reviewed(tab, buy({ leverage: '10' })));
-  expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*leverage in ETH to 10x/) });
+  expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*leverage in ETH to 10×/) });
   expect(w.state.submits).toBe(2);
   expect(w.state.position).toBeNull();
 });
@@ -1436,7 +1436,7 @@ describe('the margin an order names', () => {
     const w = world();
     const tab = w.tab();
     const made = await reviewed(tab, buy({ marginMode: 'isolated', ...(leverage ? { leverage } : {}) }));
-    expect(made.words).toMatch(/^Buy .* Your leverage in ETH becomes 5x, isolated margin\.$/);
+    expect(made.words).toMatch(/^Buy .* Your leverage in ETH becomes 5×, isolated margin\.$/);
     expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
     expect(sent(w).map(({ kind }) => kind)).toEqual(['update_leverage', 'place_orders']);
     expect(sent(w)[0]).toMatchObject({ symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' });
@@ -1446,9 +1446,25 @@ describe('the margin an order names', () => {
     const w = world();
     const tab = w.tab();
     const same = await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }));
-    expect(same.words).not.toContain('leverage');
+    expect(same.words).toMatch(/^Buy .* Your leverage in ETH stays 5×, cross margin\.$/);
     const both = await reviewed(tab, buy({ leverage: '3', marginMode: 'isolated' }));
-    expect(both.words).toMatch(/^Buy .* Your leverage in ETH becomes 3x, isolated margin\.$/);
+    expect(both.words).toMatch(/^Buy .* Your leverage in ETH becomes 3×, isolated margin\.$/);
+  });
+
+  // Catches: a review that leaves out the leverage or the margin because the order changes neither.
+  it('is said with the leverage where the draft names neither, and sends no change of it', async () => {
+    const w = world();
+    w.state.set = { leverageBps: 200_000, marginMode: 'cross' };
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    expect(made.words).toMatch(/^Buy .* Your leverage in ETH stays 20×, cross margin\.$/);
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(sent(w).map(({ kind }) => kind)).toEqual(['place_orders']);
+  });
+  it('is said to be unread where the exchange gives none, and never made up', async () => {
+    const w = world();
+    w.venue.leverage.mockResolvedValue(ok({ venueId: 'sim', value: null, asOf: new Date().toISOString() }) as never);
+    expect((await reviewed(w.tab())).words).toMatch(/ Your leverage in ETH can't be read right now\.$/);
   });
 
   // Catches: a review that says "5× cross" and an order that goes out isolated, because another tab changed the market in between.
@@ -1493,7 +1509,7 @@ describe('the margin an order names', () => {
     expect(await sent).toMatchObject({
       result: 'refused',
       code: 'next.leverage_unsure',
-      words: expect.stringContaining("We can't see yet that ETH is set to 3x, isolated margin. Your order has not been sent."),
+      words: expect.stringContaining("We can't see yet that ETH is set to 3×, isolated margin. Your order has not been sent."),
     });
     expect(w.venue.prepare.mock.calls.map(([asked]) => asked.intent.kind)).toEqual(['update_leverage']);
     expect(w.state.position).toBeNull();
@@ -1524,7 +1540,9 @@ describe('the margin an order names', () => {
       refused: 'next.margin_mode_open',
       words: 'Isolated or cross can only be changed while you have nothing open in ETH.',
     });
-    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).not.toContain('our leverage');
+    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).toMatch(
+      / Your leverage in ETH stays 5×, cross margin\.$/,
+    );
   });
 
   it('is refused where the market doesn’t take it', async () => {

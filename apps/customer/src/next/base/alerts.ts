@@ -16,10 +16,25 @@ export function alertStateLabel(alert: Pick<Alert, 'state' | 'why'>): string {
       return 'stopped';
     case 'ended':
       return 'ended';
+    case 'saving':
+      return 'being saved';
+    case 'leaving':
+      return 'being taken away';
+    case 'unsure':
+      return alert.why?.trim() || 'not known whether it was saved';
     default:
       return assertNever(alert.state, 'AlertState');
   }
 }
+
+/** Asked for, and not answered yet: it has its place, and never looks like one that watches. */
+export const isOpen = ({ state }: Pick<Alert, 'state'>): boolean => state === 'saving' || state === 'leaving' || state === 'unsure';
+/** Has a price that counts: it watches there, or that was asked for. */
+export const hasPlace = (alert: Pick<Alert, 'state'>): boolean => alert.state === 'watching' || isOpen(alert);
+
+/** The same in a word or two, for a line on a chart. */
+export const alertStateShort = (alert: Pick<Alert, 'state' | 'why'>): string =>
+  alert.state === 'unsure' ? 'not sure if saved' : alertStateLabel(alert);
 
 /** Combines an optional user note with the alert's non-watching state so neither hides the other. */
 export function alertSubtext(alert: Pick<Alert, 'note' | 'state' | 'why'>): string | undefined {

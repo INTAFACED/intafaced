@@ -32,8 +32,8 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
           { k: 'exit', id: idOf(plug, market), market, what: 'stop' },
           /* bright only when it is certain that there is none */ isWithout(p) ? 'main' : '',
         ],
-        ['Close half', { k: 'sure', draft: { do: 'close', market, share: '0.5', kind: 'market' } }],
-        ['Close', { k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }],
+        ['Close half', { k: 'sure', draft: { do: 'close', market, share: '0.5', kind: 'market' } }, 'half-size'],
+        ['Close', { k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }, 'close-all'],
       ]
     : [];
   return (

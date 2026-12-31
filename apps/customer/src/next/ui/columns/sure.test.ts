@@ -4,9 +4,10 @@ import { onLine } from '../../base/exits.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import type { Danger, Draft, Live, Plug, Position } from '../../plug.ts';
 import { costOf, typedNumber } from './kit.tsx';
-import { hear } from './left.ts';
+import { leftFor } from './left.ts';
 import { closesWhat, draftTitle, guarded, notYet } from './sure.tsx';
 import { coinRisks, leadsTo, needs, received, pressOf } from './trail.ts';
+import { takesAway } from './waiting.ts';
 
 // Catches: "Hold to set the target" and "Your target stands" for a target that was taken away.
 it('never says of a stop or a target that was taken away that it stands', () => {
@@ -18,6 +19,12 @@ it('never says of a stop or a target that was taken away that it stands', () => 
   expect(says('entry', 'keep')).toEqual(['Set the stop', 'Your stop stands']);
   expect(says('50', '70')).toEqual(['Set the stop and the target', 'Your stop and the target stand']);
   expect(says('50', 'none')).toEqual(['Change the stop and the target', 'Your stop and the target are changed']);
+});
+
+// Catches: "Its auto-sell goes with it." and right below it "This takes your stop away." on the review of a close.
+it('says once that a stop goes: a close does so in its sentence', () => {
+  expect(takesAway({ removes: ['stop'], effect: 'closes' })).toBeNull();
+  expect(takesAway({ removes: ['stop'] })).toBe('This takes your stop away.');
 });
 
 // Catches: "Hold to close everything" on a review that leaves one trade open or closes only a share.
@@ -51,6 +58,7 @@ it('says on Home what became of an order, until somebody read it', () => {
     markets: is([]),
     dangers: is([]),
     positions: is([]),
+    noticeScope: is('sure'),
     holds: is([{ market: 'BTC-PERP', since: 1, words: 'It has no answer yet.' }]),
     became: is([one, { ...one, at: Date.now() - 2 * 86_400_000 }]),
   } as Partial<Plug> as Plug;
@@ -58,7 +66,7 @@ it('says on Home what became of an order, until somebody read it', () => {
   expect(needs(plug).map(costOf)).toEqual(['We are asking the exchange', 'See what became of it']);
   const waits = ['BTC: no answer yet', { k: 'lost', market: 'BTC-PERP', since: 1, words: 'It has no answer yet.' }];
   expect(says()).toEqual([waits, ['SOL: it didn’t go through', { k: 'lost', market: 'SOL-PERP', since: one.at, words: '', only: true }]]);
-  hear([one]);
+  leftFor(plug).hear([one]);
   expect(says()).toEqual([waits]);
 });
 
@@ -133,11 +141,18 @@ it('Home omits just the repair its main sentence already names', () => {
   ]);
   // A remembered row still has an amount and a price, but cannot certify today's stop.
   const old: Live<readonly Position[]> = { ...is([part]), read: () => ({ is: 'old', value: [part], at: 0 }) };
-  expect(needs({ ...plug, positions: old }).find((x) => x.market === 'BTC-PERP')?.page.k).toBe('exit');
+  const remembered = needs({ ...plug, positions: old }).find((x) => x.market === 'BTC-PERP');
+  expect(remembered).toMatchObject({
+    words: 'BTC: current risk can’t be confirmed',
+    cost: null,
+    act: 'Look at it',
+    page: { k: 'coin' },
+  });
+  expect(remembered!.page).not.toHaveProperty('draft');
   const warning = risk(part.market);
   for (const guardsRead of ['known', 'unknown', 'old'] as const) {
     const positions = [{ ...part, guardsRead }];
-    expect(coinRisks([part.market], positions, [warning])).toEqual([warning]);
+    expect(coinRisks(plug, [part.market], positions, [warning])).toEqual([warning]);
     expect(leadsTo({ ...plug, positions: is(positions) }, part.market, warning.fix!).covers).toBe(guardsRead === 'known');
   }
   // Catches: "Cover it" on Home that only opens the coin, where the same button waits for a second press (seen on the beta).

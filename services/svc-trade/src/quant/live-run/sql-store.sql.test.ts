@@ -1,26 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlLiveRunStore } from './sql-store.js';
 import { type LiveRunRecord } from './store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
-
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The live run Postgres test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
+import { createTradeDatabase } from '../../trade-database.testkit.js';
 
 const USER = '11111111-1111-4111-8111-1111111111b7';
 const RUN = 'a7000000-0000-4000-8000-0000000000b7';
@@ -45,6 +28,8 @@ const run = (): LiveRunRecord => ({
   state: 'running',
   endReason: null,
   permission: 'active',
+  permissionUntil: new Date('2026-08-30T00:00:00.000Z'),
+  permissionNo: 0,
   restarts: 0,
   nextSeq: 1,
   strategyState: { ticks: 0 },
@@ -60,7 +45,7 @@ describe('the live run store on Postgres', () => {
   let store: SqlLiveRunStore;
 
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase();
     store = new SqlLiveRunStore(db.sql);
   }, 120_000);
   afterAll(async () => {

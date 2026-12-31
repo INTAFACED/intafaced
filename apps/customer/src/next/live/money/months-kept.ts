@@ -7,8 +7,11 @@ import { derive, has, perKey, type Get, type Store } from '../store';
 import { NO_PINS, pinsOf, type Months, type Pins } from './months';
 
 const EVERY_MS = 10 * 60_000;
-/** A list that was late for one of two looks this far apart would have moved a cent. What is told the same way twice is kept. */
-const TWICE_MS = 20_000;
+/**
+ * What is told the same way twice, this far apart, is kept, and then nothing changes it any more. Every list was read again in between (`MOVES_MS`), so one
+ * that was late for the first look tells the second one something else.
+ */
+const TWICE_MS = 60_000;
 const AGAIN_MS = 60_000;
 
 /** Which of the person's accounts: another copy of an account is another one, and begins with months of its own. */

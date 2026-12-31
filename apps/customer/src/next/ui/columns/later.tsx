@@ -94,12 +94,21 @@ interface WaitsProps {
   /** It lies over a page, which rests under a veil. This puts it away. */ shut?: (() => void) | undefined;
   /** What they pressed: they are back there when it is put away. */ from?: HTMLElement | null | undefined;
 }
+/** What had the focus before something waited for in its place took it. */
+const pressed = new WeakMap<Element, HTMLElement | null>();
+/** What has the focus now, or had it when the wait for this page began: where somebody is led back to when it closes. */
+export function openedFrom(): HTMLElement | null {
+  const on = document.activeElement as HTMLElement | null,
+    wait = on?.closest('.later.over');
+  return wait ? (pressed.get(wait) ?? null) : on;
+}
 /** What stands in its place meanwhile. The way out is there at once; the words come only when it takes long enough to be read. */
 export function Waits({ way, shut, from }: WaitsProps): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   useOnLayout([], () => {
     if (!shut) return;
     const back = from ?? (document.activeElement as HTMLElement | null);
+    if (box.current) pressed.set(box.current, back);
     box.current?.focus({ preventScroll: true });
     // Once the page under it can be used again, and unless what came in its place took them.
     return () => queueMicrotask(() => goBack(back));
@@ -128,9 +137,11 @@ export function Waits({ way, shut, from }: WaitsProps): JSX.Element {
     </>
   );
 }
-function goBack(to: HTMLElement | null): void {
-  const on = document.activeElement;
-  if ((!on || on === document.body) && to?.isConnected && !to.matches('input,textarea')) to.focus({ preventScroll: true });
+/** Whether the focus stands on nothing: the next Tab would begin at the top of the page. */
+export const nowhere = (): boolean => !document.activeElement || document.activeElement === document.body;
+/** Back to what opened a page that is gone, unless something else has the focus by now. Never into a field: that would bring the keyboard up. */
+export function goBack(to: HTMLElement | null): void {
+  if (nowhere() && to?.isConnected && !to.matches('input,textarea')) to.focus({ preventScroll: true });
 }
 
 /** So long a hand rests on a press before it means it: one that only goes past, or a finger that begins to scroll, brings nothing along. */

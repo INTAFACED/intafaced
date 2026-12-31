@@ -56,14 +56,38 @@ function shownOf(listing: VenueListingVersion, limits: VenueLimitVersion | null,
   };
 }
 
+/** What was shown last on a venue: the very same as long as the store hands out the same rows and no market opens or is delisted. */
+interface LastShown {
+  readonly listings: readonly VenueListingVersion[];
+  readonly limits: readonly VenueLimitVersion[];
+  readonly fromMs: number;
+  /** The first moment after `fromMs` at which a market opens or is delisted. */
+  readonly untilMs: number;
+  readonly shown: ReadonlyMap<string, ShownListing>;
+}
+
 export class StoreVenueRoutingGate implements VenueRoutingGate {
+  private readonly lastShown = new Map<string, LastShown>();
+
   constructor(private readonly store: VenueListingStore) {}
 
   async shown(venueId: string, at: Date): Promise<ReadonlyMap<string, ShownListing>> {
     const [listings, latestLimits] = await Promise.all([this.store.latestListings(venueId), this.store.latestLimitsBySymbol(venueId)]);
+    const fromMs = at.getTime();
+    const last = this.lastShown.get(venueId);
+    if (last && last.listings === listings && last.limits === latestLimits && fromMs >= last.fromMs && fromMs < last.untilMs)
+      return last.shown;
     const limits = new Map<string, VenueLimitVersion>(latestLimits.map((row) => [row.symbol, row]));
     const out = new Map<string, ShownListing>();
-    for (const listing of listings) out.set(listing.symbol, shownOf(listing, limits.get(listing.symbol) ?? null, at));
+    let untilMs = Infinity;
+    for (const listing of listings) {
+      out.set(listing.symbol, shownOf(listing, limits.get(listing.symbol) ?? null, at));
+      const opensMs = listing.opensAt.getTime();
+      const delistsMs = listing.delistsAt?.getTime() ?? Infinity;
+      if (opensMs > fromMs && opensMs < untilMs) untilMs = opensMs;
+      if (delistsMs > fromMs && delistsMs < untilMs) untilMs = delistsMs;
+    }
+    this.lastShown.set(venueId, { listings, limits: latestLimits, fromMs, untilMs, shown: out });
     return out;
   }
 
@@ -205,6 +229,10 @@ export async function seedTestListings(
   return written;
 }
 
+/** The first waits after a try that failed: 250 ms, then twice as long each time. After the last of them the sweep of every minute goes on. */
+const SEED_AGAIN_MS = 250;
+const SEED_AGAIN_UP_TO_MS = 16_000;
+
 export class TestListingSeed {
   private done = false;
   private running: Promise<void> | null = null;
@@ -222,7 +250,16 @@ export class TestListingSeed {
 
   connected(venue: UserVenue): void {
     this.venue = venue;
-    void this.retry();
+    void this.untilListed();
+  }
+
+  /** A venue answers up to a second before it has read its own markets. Until they are listed here the app shows none, so this doesn't wait for the sweep. */
+  private async untilListed(): Promise<void> {
+    await this.retry();
+    for (let wait = SEED_AGAIN_MS; !this.done && this.deps.symbols.length > 0 && wait <= SEED_AGAIN_UP_TO_MS; wait *= 2) {
+      await new Promise<void>((resolve) => setTimeout(resolve, wait).unref());
+      await this.retry();
+    }
   }
 
   retry(): Promise<void> {

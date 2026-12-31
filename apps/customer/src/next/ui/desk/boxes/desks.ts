@@ -3,6 +3,7 @@
  * together. No React and no plug, so that a test can try all of it. What is saved is read as if a stranger wrote it.
  */
 import type { MarketId, Step } from '../../../plug.ts';
+import { KINDS } from './kinds.ts';
 import {
   fits,
   fold,
@@ -52,6 +53,8 @@ export interface SetUp {
   at: Partial<Record<Width, Desk>>;
   /** The desk from before the number of charts was changed, and how the boxes around the charts stood right after (`around`). */
   before?: Partial<Record<Width, Before>>;
+  /** The independent charts that stood here before the last scan. Never written out. */
+  research?: { from: string; width: Width; original: Boxes };
 }
 export interface Before {
   desk: Desk;
@@ -89,6 +92,7 @@ export const metaOf = (part: { kind: string; least: Meta['least']; likes: Meta['
   ...MORE[part.kind],
 });
 export type Kinds = ReadonlyMap<string, Meta>;
+export const kinds: Kinds = new Map(Object.entries(KINDS).map(([kind, of]) => [kind, metaOf({ kind, ...of })]));
 const small = (b: Box): boolean => b.kind === 'chart' && b.link === 0;
 /** Where six or more charts stand around the main one, each may be this narrow: it still shows its candles and its price. */
 const SMALL = 205;
@@ -106,8 +110,27 @@ export function knows(boxes: Boxes, kinds: Kinds): Know {
 
 // A new one goes to the end: Alt and a number keep opening the desk they opened before.
 export const READY = ['trading', 'open', 'focus', 'scalp', 'frames', 'majors', 'manage', 'flow'] as const;
-export type Ready = (typeof READY)[number];
+export const WORKSPACES = ['execution', 'scan', 'portfolio', 'pro'] as const;
+export const PRESETS = [...READY, ...WORKSPACES] as const;
+export type Ready = (typeof PRESETS)[number];
+export const workspace = (id: string | null): boolean => WORKSPACES.some((one) => one === id);
+
+/** Keep the buttons in the same places through the first paint and each switch. */
+export function pinned(desks: Desks, film: string | null, ultra: boolean): SetUp[] {
+  const work = ultra || workspace(film) || workspace(desksOn(desks).made);
+  return desks.all.filter(
+    (s) =>
+      s.id === desks.on ||
+      s.id === film ||
+      (work && workspace(s.made)) ||
+      ((ultra || !work) && (s.made === 'trading' || s.made === 'focus')),
+  );
+}
 export const TOLD: Record<Ready, { name: string; words: string }> = {
+  pro: { name: 'Pro desk', words: 'Linked charts, market breadth, depth and trade flow' },
+  execution: { name: 'Execution', words: 'Three timeframes, order flow and risk' },
+  scan: { name: 'Scan', words: 'Compare markets and pick a chart' },
+  portfolio: { name: 'Portfolio', words: 'Exposure, positions, orders and funding' },
   trading: { name: 'Trading', words: 'Everything for one market' },
   open: { name: 'Open charts', words: 'Your positions as live charts beside the main one' },
   focus: { name: 'Chart focus', words: 'One large chart, the order and what is open' },
@@ -164,7 +187,144 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
     for (const id of gone) delete all[id];
   };
   let tree: Node;
-  if (which === 'trading') {
+  if (which === 'pro' || which === 'execution' || which === 'scan' || which === 'portfolio') {
+    const ultra = w >= 3000,
+      side = col([tabs('account', 'account1'), 183], [tabs('watch', 'watchlist1'), BIG]),
+      scan = tabs('scan', use('scanner1')),
+      risk = tabs('risk', use('exposure1')),
+      ticket = tabs('ticket', 'ticket1'),
+      book = tabs('book', 'book1'),
+      tape = tabs('trades', 'trades1'),
+      positions = tabs('foot', 'positions1'),
+      orders = tabs('orders', 'orders1'),
+      history = tabs('past', 'history1'),
+      funding = tabs('funding', 'funding1'),
+      foot = clamp(220, h * 0.208, 332);
+    const candles = (i: number, step: Step, follows: boolean) => use('chart' + i, { link: follows ? 1 : 0, chosen: { step } });
+    const others = (start: number, count: number, cols: number) =>
+      grid(
+        Array.from({ length: count }, (_, i) => candles(start + i, '15m', false)),
+        cols,
+        (i) => 'near' + (start + i),
+      );
+    if (w < 1500 && which !== 'execution' && which !== 'pro') {
+      // A narrow window keeps the workspace's defining panel open. The other views are tabs.
+      const scanning = which === 'scan';
+      const summary = scanning ? tabs('scan', 'scanner1', 'watchlist1', 'account1') : tabs('risk', 'exposure1', 'watchlist1', 'account1');
+      const extra = scanning ? 'exposure1' : 'scanner1';
+      const details = tabs('foot', 'positions1', 'orders1', 'history1', 'funding1', extra);
+      const right = tabs('ticket', 'ticket1', 'book1', 'trades1');
+      const rest = w >= 980 ? row([chart, BIG], [right, size.ticket]) : tabs('chart', 'chart1', 'ticket1', 'book1', 'trades1');
+      tree = col(bar, [row([summary, Math.round(w * 0.41)], [rest, BIG]), BIG], [details, foot]);
+    } else if (which === 'execution' || which === 'pro') {
+      candles(1, '1m', true);
+      const lower = row([tabs('swing', candles(2, '15m', true)), 1], [tabs('trend', candles(3, '4h', true)), 1]),
+        active = col([chart, 61], [lower, 39]);
+      if (which === 'pro' && w >= 4200 && h >= 970) {
+        // Read left to right from the market to the active symbol, execution, then the other liquid markets.
+        // Keep a single set of splits for the two wings so the risk panel stays under the book and ticket.
+        const centre = size.book + size.tape + size.ticket + 8,
+          rail = Math.min(292, size.rail),
+          left = Math.ceil((w - rail - centre - 12) / 2),
+          right = w - rail - centre - left - 12,
+          radar = Math.round(left * 0.345),
+          focus = left - radar - 4,
+          flowWidth = Math.round(right * 0.245),
+          compares = right - flowWidth - 4,
+          own = Math.round(focus * 0.56),
+          historyWidth = Math.round(compares * 0.55),
+          boxAt = (kind: string) => tabs(kind, use(kind + '1')),
+          discovery = col([scan, 66], [boxAt('blocks'), 34]),
+          detail = col([boxAt('depth'), 36], [boxAt('flow'), 32], [boxAt('profile'), 32]),
+          panels = row(
+            [discovery, radar],
+            [active, focus],
+            [book, size.book],
+            [tape, size.tape],
+            [ticket, size.ticket],
+            [detail, flowWidth],
+            [others(4, 9, 3), compares],
+          ),
+          bottom = row(
+            [boxAt('relative'), radar],
+            [positions, own],
+            [orders, focus - own - 4],
+            [risk, centre],
+            [boxAt('turnover'), flowWidth],
+            [history, historyWidth],
+            [funding, compares - historyWidth - 4],
+          );
+        tree = col(bar, [row([side, rail], [col([panels, BIG], [bottom, clamp(225, h * 0.19, 310)]), BIG]), BIG]);
+      } else if (ultra) {
+        // The ticket, book and tape stay together. Align the risk panel with them below.
+        const centre = size.book + size.tape + size.ticket + 8,
+          wing = (w - size.rail - centre - 12) / 2,
+          left = Math.ceil(wing),
+          right = Math.floor(wing),
+          holdings = Math.round(left * 0.64),
+          movers = Math.round(right * 0.56),
+          past = Math.round(right * 0.25),
+          compare = h >= 1050 ? others(4, 6, 2) : others(4, 4, 2),
+          market = row([active, left], [book, size.book], [tape, size.tape], [ticket, size.ticket], [compare, right]),
+          activity: [Node, number][] =
+            right >= 1350
+              ? [
+                  [history, past],
+                  [funding, right - movers - past - 8],
+                ]
+              : [[tabs('past', 'history1', 'funding1'), right - movers - 4]],
+          bottom = row([positions, holdings], [orders, left - holdings - 4], [risk, centre], [scan, movers], ...activity);
+        tree = col(bar, [row([side, size.rail], [col([market, BIG], [bottom, foot]), BIG]), BIG]);
+      } else {
+        const market = row([active, BIG], [tabs('book', 'book1', 'trades1'), size.book], [ticket, size.ticket]);
+        const bottom = row(
+          [tabs('foot', 'positions1', 'orders1', 'history1', 'funding1'), 600],
+          [tabs('risk', 'exposure1', 'scanner1'), 480],
+        );
+        tree = col(bar, [row([side, size.rail], [col([market, BIG], [bottom, foot]), BIG]), BIG]);
+      }
+    } else if (which === 'scan') {
+      candles(1, '15m', true);
+      const market = col([chart, 530], [others(2, ultra ? 4 : 2, 2), 470]),
+        activity = tabs('foot', 'positions1', 'orders1', 'history1', 'funding1', 'exposure1'),
+        column = col([scan, h - foot - size.bar - 8], [activity, foot]);
+      tree = col(bar, [
+        row(
+          [side, size.rail],
+          [column, ultra ? Math.round(w * 0.25) : w >= 1700 ? 564 : 470],
+          [market, BIG],
+          ...(ultra
+            ? ([
+                [book, size.book],
+                [tape, size.tape],
+                [ticket, size.ticket],
+                [others(6, 4, 2), BIG],
+              ] as [Node, number][])
+            : ([[tabs('ticket', 'ticket1', 'book1', 'trades1'), size.ticket]] as [Node, number][])),
+        ),
+        BIG,
+      ]);
+    } else {
+      candles(1, '1h', true);
+      const balances = col([risk, 360], [positions, 420], [orders, 270]),
+        activity = col([history, 60], [funding, 40]),
+        detail = col([chart, BIG], [scan, Math.round(h * 0.42)]);
+      tree = col(bar, [
+        row(
+          [side, size.rail],
+          [balances, ultra ? Math.round(w * 0.33) : Math.round(w * 0.38)],
+          [detail, BIG],
+          ...(ultra
+            ? ([
+                [activity, Math.round(w * 0.19)],
+                [tabs('ticket', 'ticket1', 'book1', 'trades1'), size.ticket],
+              ] as [Node, number][])
+            : ([[tabs('ticket', 'ticket1', 'history1', 'funding1', 'book1', 'trades1'), size.ticket]] as [Node, number][])),
+        ),
+        BIG,
+      ]);
+    }
+  } else if (which === 'trading') {
     if (!rail) {
       // Half a screen: chart, order and positions stay in sight, everything else is one press away behind the positions.
       const book = w >= 1090;
@@ -302,6 +462,23 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
       ],
       [tabs('ticket', 'ticket1'), size.ticket],
     );
+  }
+  if (which === 'pro') {
+    // The charts answer different questions. Leave the active minute for timing, anchor the intraday view
+    // to volume, and keep the long averages on the four-hour trend. Each study remains editable.
+    const ema = (n: number, ink = 'sky') => ({ key: 'ema' + n, id: 'ema', p: [n], ink });
+    for (const [id, b] of Object.entries(all)) {
+      if (b.kind !== 'chart') continue;
+      const studies =
+        id === 'chart1'
+          ? [ema(9), ema(21, 'sand'), { key: 'rsi14', id: 'rsi', p: [14] }]
+          : id === 'chart2'
+            ? [{ key: 'vwap1', id: 'vwap', p: [1] }, ema(21)]
+            : id === 'chart3'
+              ? [ema(50), ema(200, 'sand')]
+              : [ema(21)];
+      b.chosen = { ...(b.chosen as { step: Step }), studies };
+    }
   }
   const know = knows(all, kinds);
   return { tree: settle(suit(tidy(tree, know), w, h, all, kinds), w, h, know), boxes: all };
@@ -526,7 +703,7 @@ function seen(tree: Node, w: number, h: number, know: Know): Map<string, Rect> {
 export const first = (): Desks => ({
   v: 2,
   on: 'trading',
-  all: READY.map((made) => ({ id: made, name: TOLD[made].name, made, at: {} })),
+  all: PRESETS.map((made) => ({ id: made, name: TOLD[made].name, made, at: {} })),
   gone: [],
   links: {},
 });
@@ -552,7 +729,7 @@ export function deskAt(s: SetUp, w: number, h: number, kinds: Kinds): Desk {
       // Whoever closed the last chart there chose no number: here the ready desk stands.
       n = (other && charts(other).length) || charts(as).length,
       chosen = as.boxes[charts(as)[0] ?? '']?.chosen;
-    if (n === charts(as).length) return as;
+    if (workspace(s.made) || n === charts(as).length) return as;
     // Found once for this width. While the window is pulled it only follows, like a desk that was kept.
     const all = carried.get(s) ?? {},
       desk = (all[width] ??= withCharts(as, n, w, h, kinds, () => box('chart', { link: 0, chosen })));
@@ -644,7 +821,8 @@ export function written(d: Desks): unknown {
     at: Object.fromEntries(Object.entries(s.at).map(([w, x]) => [w, plain(x)])),
     ...(s.before ? { before: Object.fromEntries(Object.entries(s.before).map(([w, x]) => [w, { ...x, desk: plain(x.desk) }])) } : {}),
   });
-  return { ...d, all: d.all.map(one), gone: d.gone.map(one) };
+  const on = desksOn(d).research?.from ?? d.on;
+  return { ...d, on, all: d.all.filter((s) => !s.research).map(one), gone: d.gone.filter((s) => !s.research).map(one) };
 }
 /** Reads whatever is there. `hurt` says in words what could not be read; then the approved desk stands there instead. */
 export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}): { desks: Desks; hurt: string | null } {
@@ -657,7 +835,7 @@ export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}
         hurt ??= 'Saved layout unavailable.';
         continue;
       }
-      const made = READY.includes(s['made'] as Ready) ? (s['made'] as Ready) : null,
+      const made = PRESETS.includes(s['made'] as Ready) ? (s['made'] as Ready) : null,
         name = text(s['name'], 40) ? s['name'] : made ? TOLD[made].name : 'My desk',
         at: SetUp['at'] = {};
       for (const w of WIDTHS) {
@@ -766,22 +944,15 @@ export function freeName(d: Desks, name: string): string {
   if (!has(base)) return base;
   for (let n = 2; ; n++) if (!has(`${base} ${n}`)) return `${base} ${n}`;
 }
+/** Never a number that counts on: another tab counts the same, and then two desks have one name in the browser. */
+const ownId = (): string => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 export function keepAs(d: Desks, name: string, width: Width, desk: Desk): Desks {
-  const id = freeId(
-    [...d.all, ...d.gone].map((s) => s.id),
-    'own-',
-  );
+  const id = ownId();
   return { ...d, on: id, all: [...d.all, { id, name: freeName(d, name), made: null, at: { [width]: asKept(desk) } }] };
 }
 /** A name of its own makes a said desk one of theirs: the next one said doesn't take its place. */
 export function rename(d: Desks, id: string, name: string): Desks {
-  const own =
-      id === 'said'
-        ? freeId(
-            [...d.all, ...d.gone].map((s) => s.id),
-            'own-',
-          )
-        : id,
+  const own = id === 'said' ? ownId() : id,
     next = named(d, id, name);
   return own === id
     ? next

@@ -64,8 +64,10 @@ export function createRemembered(whose: Whose) {
   function remembered<T>(name: string, now: Live<T>, { fill, keep = (one) => one, stays }: How<T> = {}): Live<T> {
     sources.set(name, () => {
       const one = now.read();
-      const value = one.is === 'known' ? keep(one.value) : null;
-      return one.is === 'known' && value !== null ? { value, at: one.at } : null;
+      // One that has grown old in the meantime was true too, at its own time. Whoever leaves just then still finds it next time.
+      if (one.is !== 'known' && one.is !== 'old') return null;
+      const value = keep(one.value);
+      return value === null ? null : { value, at: one.at };
     });
     return derive<Known<T>>((get) => {
       const one = get(now);
@@ -96,8 +98,9 @@ export function createRemembered(whose: Whose) {
     const same = was?.wallet === wallet && was.venue === venue && (account === null || account === was.account);
     const all: Record<string, { value: unknown; at: Time }> = same ? { ...was.all } : {};
     for (const [name, source] of sources) {
-      const now = source();
-      if (now) all[name] = now;
+      const now = source(),
+        last = all[name];
+      if (now && (!last || last.at <= now.at)) all[name] = now;
     }
     if (Object.keys(all).length === 0) return;
     const kept: Kept = { wallet, venue, account: account ?? (same ? (was.account ?? null) : null), all };

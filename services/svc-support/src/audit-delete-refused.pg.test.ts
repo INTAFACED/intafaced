@@ -1,21 +1,10 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { TestDatabase } from '@intafaced/db';
+import { createSupportDatabase } from './support-database.testkit.js';
 
-const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
-const here = dirname(fileURLToPath(import.meta.url));
-const migrationsDir = join(here, '..', 'drizzle');
-const database = `svc_support_l1239_${process.pid}_${Math.random().toString(36).slice(2, 10)}_test`;
-
-if (database === 'intafaced_test' || !/^[a-z0-9_]+$/.test(database)) {
-  throw new Error(`refusing database name ${database}`);
-}
-
-const admin = postgres(ADMIN_URL, { max: 1, onnotice: () => undefined });
+let db: TestDatabase | undefined;
 let sql: postgres.Sql;
-let created = false;
 
 function pgCode(err: unknown): string | undefined {
   if (typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string') return err.code;
@@ -80,35 +69,12 @@ async function withDetachedParent(
 }
 
 beforeAll(async () => {
-  const adminDb = await admin<{ db: string }[]>`SELECT current_database() AS db`;
-  if (adminDb[0]?.db !== 'postgres') {
-    throw new Error(`admin connection is on ${adminDb[0]?.db ?? '<none>'}, expected postgres`);
-  }
-  await admin.unsafe(`CREATE DATABASE "${database}"`);
-  created = true;
-
-  const url = new URL(ADMIN_URL);
-  url.pathname = `/${database}`;
-  sql = postgres(url.toString(), { max: 1, onnotice: () => undefined });
-
-  const live = await sql<{ db: string }[]>`SELECT current_database() AS db`;
-  if (live[0]?.db !== database || live[0]?.db === 'intafaced_test') {
-    throw new Error(`refusing to migrate ${live[0]?.db ?? '<none>'}`);
-  }
-
-  await sql.unsafe('CREATE SCHEMA IF NOT EXISTS support');
-  const ups = readdirSync(migrationsDir)
-    .filter((file) => file.endsWith('.sql') && !file.endsWith('.down.sql'))
-    .sort();
-  for (const file of ups) {
-    await sql.unsafe(readFileSync(join(migrationsDir, file), 'utf8'));
-  }
+  db = await createSupportDatabase();
+  sql = db.sql;
 });
 
 afterAll(async () => {
-  if (sql) await sql.end({ timeout: 5 });
-  if (created) await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
-  await admin.end({ timeout: 5 });
+  await db?.drop();
 });
 
 describe('L1239 audit delete is refused after the ticket is gone', () => {

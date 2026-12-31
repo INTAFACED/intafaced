@@ -1,8 +1,9 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import { dailyHourlyMarks, fillChainFrom, type FundingTradeWindow } from '@intafaced/venue-contracts';
-import { add, compare, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../data/decimal';
+import { add, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../data/decimal';
 import type { VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
 import type { Trade } from '../plug';
+import { settledOf } from './fill-result';
 import { isDollar } from './money/past';
 
 const size = (value: Scaled) => (value < ZERO ? -value : value);
@@ -72,9 +73,10 @@ interface Deal {
   readonly price: Scaled;
   readonly venueFee: Scaled;
   readonly builderFee: Scaled;
-  readonly filledAt: Date;
   readonly positionBefore: Scaled;
   readonly after: Scaled;
+  /** What it made by closing. Null: the exchange doesn't say. */
+  readonly made: Scaled | null;
 }
 interface Open {
   readonly side: 'long' | 'short';
@@ -105,15 +107,49 @@ export function groupRows<T>(rows: readonly T[], of: (one: T) => string): Map<st
   return by;
 }
 function dealOf(fill: VenueFill): Deal | null {
-  const [positionBefore, amount, price] = [fill.positionBefore, fill.amount, fill.price].map((one) =>
-    one === undefined ? null : dec(one),
-  );
-  if (positionBefore == null || amount == null || price == null) return null;
-  const after = fill.side === 'buy' ? add(positionBefore, amount) : sub(positionBefore, amount);
-  const [venueFee, builderFee] = [dec(fill.venueFee) ?? ZERO, dec(fill.builderFee) ?? ZERO];
-  return { fill, side: fill.side, amount, price, venueFee, builderFee, filledAt: new Date(fill.filledAt), positionBefore, after };
+  const before = dec(fill.positionBefore);
+  const amount = dec(fill.amount);
+  const price = dec(fill.price);
+  if (before === null || amount === null || price === null) return null;
+  const after = fill.side === 'buy' ? add(before, amount) : sub(before, amount);
+  return {
+    fill,
+    side: fill.side,
+    amount,
+    price,
+    venueFee: dec(fill.venueFee) ?? ZERO,
+    builderFee: dec(fill.builderFee) ?? ZERO,
+    positionBefore: before,
+    after,
+    made: settledOf(fill),
+  };
 }
 const ends = (one: Deal) => one.positionBefore !== ZERO && (one.after === ZERO || one.positionBefore > ZERO !== one.after > ZERO);
+
+/** One step of a trade made from a fill, or from the part of a fill that belongs to it. */
+const stepOf = (one: Deal, at: number, amount: Scaled, before: Scaled, adds: boolean, fee: Scaled): Step => ({
+  fill: one.fill,
+  at,
+  amount,
+  before,
+  price: one.price,
+  adds,
+  fee,
+  made: adds ? null : one.made,
+});
+/** The trade that begins with this fill, or with the rest of it. */
+const openOf = (one: Deal, at: number, amount: Scaled, fees: Scaled, closed: Scaled): Open => ({
+  side: one.after > ZERO ? 'long' : 'short',
+  steps: [stepOf(one, at, amount, ZERO, true, fees)],
+  peak: amount,
+  closed,
+  fees,
+});
+const chainFrom = (held: Scaled, moment: readonly Deal[]): readonly Deal[] | null =>
+  fillChainFrom(
+    held,
+    moment.map((one) => ({ ...one, filledAt: new Date(one.fill.filledAt) })),
+  );
 
 /** The fills of one moment in the order the exchange took them, which what was held before each of them proves. Null: something is missing. */
 function inOrder(held: Scaled | null, moment: readonly Deal[]): readonly Deal[] | null {
@@ -124,7 +160,7 @@ function inOrder(held: Scaled | null, moment: readonly Deal[]): readonly Deal[] 
     return fits;
   });
   if (listed) return moment;
-  if (held !== null) return fillChainFrom(held, moment);
+  if (held !== null) return chainFrom(held, moment);
   // where nobody knows what was held, the chain begins at the one holding that no other fill of this moment led to
   const led = new Map<Scaled, number>();
   for (const one of moment) {
@@ -132,7 +168,7 @@ function inOrder(held: Scaled | null, moment: readonly Deal[]): readonly Deal[] 
     led.set(one.after, (led.get(one.after) ?? 0) - 1);
   }
   const starts = [...led].filter(([, more]) => more > 0);
-  return starts.length === 1 ? fillChainFrom(starts[0]![0], moment) : null;
+  return starts.length === 1 ? chainFrom(starts[0]![0], moment) : null;
 }
 
 interface Window extends FundingTradeWindow {
@@ -189,34 +225,37 @@ function endedOf(
   market: string,
   open: Open,
   last: VenueFill,
+  closedAt: number,
   fundingIn: (from: number, to: number) => Scaled | null,
 ): Ended | Unshared | null {
-  const [part, whole] = [true, false].map((adds) => {
-    const steps = open.steps.filter((one) => one.adds === adds);
-    const amount = steps.reduce((sum, one) => add(sum, one.amount), ZERO);
-    return {
-      amount,
-      price:
-        amount > ZERO
-          ? ratio(
-              steps.reduce((sum, one) => add(sum, times(one.amount, one.price)), ZERO),
-              amount,
-            )
-          : null,
-    };
-  }) as [{ amount: Scaled; price: Scaled | null }, { amount: Scaled; price: Scaled | null }];
+  // what went in and what came out, each with what it came to at its prices
+  let into = ZERO;
+  let paid = ZERO;
+  let out = ZERO;
+  let got = ZERO;
+  for (const one of open.steps) {
+    const worth = times(one.amount, one.price);
+    if (one.adds) {
+      into += one.amount;
+      paid += worth;
+    } else {
+      out += one.amount;
+      got += worth;
+    }
+  }
   const first = open.steps[0];
-  if (!first || part.price === null || whole.price === null) return null;
-  const closedAt = Date.parse(last.filledAt);
+  const entry = into > ZERO ? ratio(paid, into) : null;
+  const exit = out > ZERO ? ratio(got, out) : null;
+  if (!first || entry === null || exit === null) return null;
   const funding = fundingIn(first.at, closedAt);
   const trade = {
     id: `${market}:${first.fill.fillId}`,
     market,
     side: open.side,
     size: str(open.peak),
-    ...(part.amount > open.peak ? { traded: str(part.amount) } : {}),
-    entry: str(part.price),
-    exit: str(whole.price),
+    ...(into > open.peak ? { traded: str(into) } : {}),
+    entry: str(entry),
+    exit: str(exit),
     openedAt: first.at,
     closedAt,
     closingFillId: last.fillId,
@@ -257,12 +296,15 @@ export function walked(
     let unknownOpen: { readonly side: 'long' | 'short'; readonly from: number } | null = null;
     let lastFlatAt: number | null = null;
     let held: Scaled | null = null;
-    for (const [at, moment] of [...groupRows(rows, (one) => one.filledAt)]
-      .map(([key, of]) => [Date.parse(key), of] as const)
-      .sort(([a], [b]) => a - b)) {
-      const deals = moment.map(dealOf);
-      const readable = deals.filter((one) => one !== null);
-      let chain: readonly Deal[] | null = readable.length === deals.length ? inOrder(held, readable) : null;
+    const moments: { readonly at: number; readonly moment: readonly VenueFill[] }[] = [];
+    groupRows(rows, (one) => one.filledAt).forEach((moment, key) => void moments.push({ at: Date.parse(key), moment }));
+    for (const { at, moment } of moments.sort((a, b) => a.at - b.at)) {
+      const readable: Deal[] = [];
+      for (const fill of moment) {
+        const deal = dealOf(fill);
+        if (deal) readable.push(deal);
+      }
+      let chain: readonly Deal[] | null = readable.length === moment.length ? inOrder(held, readable) : null;
       if (chain === null) {
         const before = held;
         if (open) extraWindows.push({ id: null, side: open.side, openedAt: open.steps[0]!.at, closedAt: at });
@@ -270,11 +312,11 @@ export function walked(
         open = null;
         unknownOpen = null;
         held = null;
-        chain = readable.length === deals.length ? inOrder(null, readable) : null;
+        chain = readable.length === moment.length ? inOrder(null, readable) : null;
         const start = chain?.[0]?.positionBefore;
         // what was held is gone or turned, so it ended in between; and one that can't be read may have ended it
         const gone = before !== null && before !== ZERO && start !== undefined && (start === ZERO || start > ZERO !== before > ZERO);
-        if (gone || (!chain && (readable.length < deals.length || readable.some(ends)))) missed(at);
+        if (gone || (!chain && (readable.length < moment.length || readable.some(ends)))) missed(at);
         if (!chain) {
           const from = lastFlatAt ?? Number.NEGATIVE_INFINITY;
           extraWindows.push({ id: null, side: 'long', openedAt: from, closedAt: at });
@@ -287,24 +329,6 @@ export function walked(
         const fee = add(one.venueFee, one.builderFee);
         const priced = dollarFee(one.fill, fee);
         const next = feeForNext(fee, over, one.amount);
-        const realised = dec(one.fill.realisedPnl);
-        const step = (amount: Scaled, was: Scaled, adds: boolean, cost: Scaled): Step => ({
-          fill: one.fill,
-          at,
-          amount,
-          before: was,
-          price: one.price,
-          adds,
-          fee: cost,
-          made: adds ? null : realised,
-        });
-        const begin = (amount: Scaled, fees: Scaled): Open => ({
-          side: one.after > ZERO ? 'long' : 'short',
-          steps: [step(amount, ZERO, true, fees)],
-          peak: amount,
-          closed: realised ?? ZERO,
-          fees,
-        });
         held = one.after;
         if (before === ZERO) {
           unknownOpen = null;
@@ -312,7 +336,7 @@ export function walked(
           if (one.after === ZERO) {
             open = null;
           } else if (priced) {
-            open = begin(one.amount, fee);
+            open = openOf(one, at, one.amount, fee, one.made ?? ZERO);
           } else {
             open = null;
             unknownOpen = { side: one.after > ZERO ? 'long' : 'short', from: at };
@@ -325,9 +349,9 @@ export function walked(
         }
         if (open) {
           const adds = size(one.after) > size(before) && over === ZERO;
-          open.steps.push(step(sub(one.amount, over), size(before), adds, sub(fee, next)));
+          open.steps.push(stepOf(one, at, sub(one.amount, over), size(before), adds, sub(fee, next)));
           if (adds && size(one.after) > open.peak) open.peak = size(one.after);
-          open.closed = add(open.closed, realised ?? ZERO);
+          open.closed = add(open.closed, one.made ?? ZERO);
           open.fees = add(open.fees, sub(fee, next));
         } else if (!unknownOpen) {
           unknownOpen = { side: before > ZERO ? 'long' : 'short', from: lastFlatAt ?? Number.NEGATIVE_INFINITY };
@@ -346,7 +370,7 @@ export function walked(
           lastFlatAt = at;
           open = null;
         } else if (priced) {
-          open = { ...begin(over, next), closed: ZERO };
+          open = openOf(one, at, over, next, ZERO);
         } else {
           open = null;
           unknownOpen = { side: one.after > ZERO ? 'long' : 'short', from: at };
@@ -369,7 +393,7 @@ export function walked(
     const fundingIn = fundingOf(paid.get(market) ?? [], allWindows);
     for (const [i, item] of closedTrips.entries()) {
       const id = endedWindows[i]!.id!;
-      const now = endedOf(market, item.open, item.last, (from, to) => fundingIn(id, from, to));
+      const now = endedOf(market, item.open, item.last, item.closedAt, (from, to) => fundingIn(id, from, to));
       if (now?.funding != null) ended.push(now);
       else {
         missed(item.closedAt);
@@ -381,7 +405,7 @@ export function walked(
       running.push({ market, side, closed, fees, steps, funding: fundingIn('running', steps[0]!.at, Infinity) });
     }
   }
-  return { ended: ended.sort((a, b) => compare(BigInt(b.trade.closedAt), BigInt(a.trade.closedAt))), running, untold, unshared };
+  return { ended: ended.sort((a, b) => b.trade.closedAt - a.trade.closedAt), running, untold, unshared };
 }
 export const tradesOf = (fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): Trade[] =>
   walked(fills, payments).ended.map((one) => one.trade);

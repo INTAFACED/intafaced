@@ -8,12 +8,13 @@ import { forgetUnseen } from './domain/elsewhere.js';
 import { keepTheHour } from './domain/for-leader.js';
 import { finishClosing, recipientsToRead, takeReadings } from './domain/statement.js';
 import { readEnv } from './env.js';
-import { answerParent } from './parent.js';
+import { answerParent, tellParentItListens } from './parent.js';
 import { VenueClient } from './venue/client.js';
 import { sure } from '@intafaced/feature-kit';
 
 const env = readEnv();
 const sql = postgres(env.DATABASE_URL, {
+  infer: true,
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { application_name: env.SERVICE_NAME, statement_timeout: 15_000, idle_in_transaction_session_timeout: 60_000 },
@@ -133,6 +134,7 @@ const passes = (async () => {
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info({ port: env.HTTP_PORT, venue: env.HL_API_URL }, 'svc-partner-desk ready');
+tellParentItListens();
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const)
   process.once(signal, () => {

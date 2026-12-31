@@ -169,6 +169,10 @@
       display: inline;
     }
   }
+  /* Five that stand this close share the line by the length of their names, as more of them always do. */
+  .money .m-keys:has(> :nth-child(5)) button {
+    flex: 1 1 auto;
+  }
 }
 @container (max-width: 540px) {
   .money .m-keys:has(> :nth-child(4)) em {
@@ -235,6 +239,10 @@
     color: var(--w3);
   }
 }
+/* So many share the line by the length of their names: in equal parts the longest would be cut. */
+.money .m-keys:is(.many, .most) button {
+  flex: 1 1 auto;
+}
 /* Four parts or more that have less than a hundred pixels each stand in rows: the name, and under it the sum with what can be done with it. The bar over them shows the shares. */
 @container (max-width: 10em) {
   .money .m-keys:has(> :nth-child(4)) {
@@ -294,8 +302,92 @@
   flex: 0 1 auto;
   min-height: 122px;
 }
-.money .vessel.spending {
+.money .vessel:is(.spending, .apart) {
   flex: none;
+}
+.money .aparts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 11px;
+  margin-top: 11px;
+  & .vessel {
+    flex: 1 1 45%;
+    min-width: 0;
+  }
+}
+/* Two beside each other: the figure takes the line under the name, which would be cut off next to it. Of three, none has room for its sign. */
+.money .aparts:has(.vessel + .vessel) {
+  & .v-head {
+    height: 50px;
+    display: grid;
+    align-content: center;
+    gap: 0;
+    padding-inline: 8px;
+  }
+  & .v-head > button {
+    padding-block: 0;
+  }
+  & .v-head small {
+    display: none;
+  }
+  & .v-head strong {
+    font-size: 15px;
+    line-height: 18px;
+    padding-inline-start: 39px;
+  }
+}
+/* Two on a laptop: beside its sign the longer names would be cut, so the sign goes. */
+@container vessel (max-width: 192px) {
+  .money .aparts:has(.vessel + .vessel) .v-head {
+    & .face {
+      display: none;
+    }
+    & strong {
+      padding-inline-start: 10px;
+    }
+  }
+}
+.money .aparts:has(.vessel:nth-child(3)) {
+  flex-wrap: nowrap;
+  gap: 8px;
+  & .vessel {
+    flex: 1.45 1 0;
+  }
+  & .vessel.ideas {
+    flex-grow: 1;
+  }
+  & .v-head {
+    padding-inline: 4px;
+  }
+  & .v-head > button {
+    padding-inline: 4px;
+  }
+  & .v-head .face {
+    display: none;
+  }
+  & .v-head b {
+    font-size: 12.5px;
+  }
+  & .v-head strong {
+    padding-inline-start: 4px;
+  }
+}
+/* Three on a laptop: a sum of six digits in the narrowest is never cut, so the longer names give it what they have to spare. */
+@media (max-width: 1400px) {
+  .money .aparts:has(.vessel:nth-child(3)) {
+    & .vessel {
+      flex-grow: 1.2;
+    }
+    & .vessel.ideas {
+      flex-grow: 1;
+    }
+    & .v-head {
+      padding-inline: 0;
+    }
+    & .v-head strong {
+      font-size: 13.5px;
+    }
+  }
 }
 .money .offers {
   flex: 1 1 0;
@@ -578,8 +670,10 @@
   & .n {
     width: 84px;
   }
+  /* as wide as eight figures, and wider for more: a whole amount never runs into the price beside it */
   & .many {
-    width: 62px;
+    width: auto;
+    min-width: 66px;
     color: var(--w3);
     font-size: 11.5px;
   }
@@ -671,6 +765,7 @@
     }
     & .many {
       grid-area: 2 / 2;
+      min-width: 0;
     }
     & .each {
       grid-area: 2 / 3;
@@ -1802,6 +1897,10 @@
   & + & {
     margin-top: 6px;
   }
+  /* It comes before the address once there is nothing left to trade with. */
+  & + .m-in {
+    margin-top: 18px;
+  }
   & span {
     flex: 1;
     min-width: 0;
@@ -2002,6 +2101,10 @@
   & .l-sums {
     justify-content: end;
   }
+  & > :has(> .dim > .fits) {
+    flex: 1;
+    text-align: end;
+  }
 }
 /* Each sum whole, or not at all. */
 .money .l-sums {
@@ -2023,16 +2126,26 @@
     line-height: 16px;
   }
 }
+/* The lines give way and scroll, so the buttons under them are never cut off. */
 .money .mo-lines {
-  display: contents;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 .money .mo-line {
   flex: 1 1 0;
+  min-height: 15px;
   max-height: 34px;
   display: flex;
   align-items: center;
   gap: 14px;
   white-space: nowrap;
+  & :is(.name, .n) {
+    line-height: 15px;
+  }
   & .name {
     flex: 0 0 112px;
     color: var(--w3);
@@ -2097,6 +2210,15 @@
     min-width: 0;
     padding: 0;
   }
+  /* Two lines beside the buttons. A longer note is read under the pointer, and in the file. */
+  &.low .words {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 13px;
+    overflow: hidden;
+  }
   & button {
     flex: none;
     --bh: 24px;
@@ -2154,6 +2276,29 @@
   & .name.dim {
     color: var(--w3);
   }
+}
+/* One of several rates with one name: a press names its markets under it. */
+.money .co-whose {
+  width: 100%;
+  text-align: start;
+  & small {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+}
+.money .costs .list:has(.co-all) {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.money .co-all {
+  flex: none;
+  margin: 0;
+  padding: 2px 0 10px;
+  color: var(--w2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 /* A wide and tall screen: the lines get their charts, and what lies under them gets the height it needs. */
@@ -2386,7 +2531,7 @@
   .money .vessel.wallet {
     min-height: 122px;
   }
-  .money .spending .v-head {
+  .money :is(.spending, .apart) .v-head {
     height: 46px;
   }
   .money .people .title {
@@ -2408,6 +2553,12 @@
     display: none;
   }
 }
+/* No room for a card of its own: it stands in the bar above, which opens it as well. */
+@media (max-height: 860px) {
+  .money .aparts {
+    display: none;
+  }
+}
 /* Not even one line of people has room. Its frame stays whole, because a road ends there. */
 @media (max-height: 750px) {
   .money .people {
@@ -2418,10 +2569,6 @@
   }
   .money .vessel.wallet {
     min-height: 96px;
-  }
-  /* The note under a month keeps its second line. */
-  .money .mo-line :is(.name, .n) {
-    line-height: 16px;
   }
   .money .people .p-in {
     padding-block: 0;
@@ -2454,26 +2601,8 @@
   .money .months .mo-in {
     padding-bottom: 4px;
   }
-  .money .months .mo-lines {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    overflow-y: auto;
-  }
-  .money .months .mo-line :is(.name, .n) {
-    line-height: 15px;
-  }
   .money .months .mo-foot {
     padding-top: 2px;
-    /* Two lines beside the button. A longer note is read under the pointer, and in the file. */
-    & .words {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      line-height: 13px;
-      overflow: hidden;
-    }
   }
 }
 @media (max-height: 710px) {
@@ -2833,6 +2962,26 @@
     }
   }
 }
+/* The form, what is between people and what their wallet has going can be taller than the window. Then the column scrolls and each of them stays whole:
+   the one that gave way lay with its rows under the next one, where nobody could press them. */
+.money .hand:has(> :is(.pay-between, .fw-between)) {
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  & > :is(.m-hand, .pay-between, .m-rest) {
+    flex: none;
+    overflow: visible;
+  }
+  & > .pay-between .pay-list {
+    overflow: visible;
+    padding-bottom: 0;
+    mask: none;
+  }
+  /* The wheel over the form moves the column. */
+  & .m-scroll {
+    overscroll-behavior: auto;
+  }
+}
 .money .m-safe-dip {
   display: grid;
   gap: 10px;
@@ -2929,6 +3078,20 @@
     }
   }
 }
+/* What the wallet has going stands under what is between people, beside the form. Rows as tall as what is in them: the column scrolls here as well. */
+@media (max-width: 1160px) {
+  .money .hand:has(> :is(.pay-between, .fw-between)) {
+    grid-template-rows: max-content max-content minmax(max-content, 1fr);
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+    & > .pay-between:has(+ .fw-between) {
+      grid-row-end: 3;
+    }
+    & > .pay-between + .fw-between {
+      grid-area: 3 / 2;
+    }
+  }
+}
 /* No room for the picture as well: the bar over it says where the money lies. */
 @media (max-width: 1160px) and (max-height: 859px), (max-width: 799px) {
   .money {
@@ -2954,7 +3117,7 @@
   }
 }
 @media (max-width: 820px) {
-  .money .costs .co-line small {
+  .money .costs .co-line:not(.co-whose) small {
     display: none;
   }
   .money .costs .title .n,

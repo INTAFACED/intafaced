@@ -33,7 +33,7 @@ async function harnessUrl(): Promise<string | null> {
   const url = new URL(raw);
   const name = url.pathname.replace(/^\//, '').split('/')[0] ?? '';
   if (!name.endsWith('_test')) {
-    const admin = postgres(raw, { max: 1, onnotice: () => undefined });
+    const admin = postgres(raw, { infer: true, max: 1, onnotice: () => undefined });
     try {
       await admin.unsafe('CREATE DATABASE intafaced_test');
     } catch (err) {
@@ -45,7 +45,7 @@ async function harnessUrl(): Promise<string | null> {
     url.pathname = '/intafaced_test';
   }
   const target = url.toString();
-  const sql = postgres(target, { max: 1, onnotice: () => undefined });
+  const sql = postgres(target, { infer: true, max: 1, onnotice: () => undefined });
   try {
     await sql.unsafe('CREATE EXTENSION IF NOT EXISTS citext');
     await sql.unsafe('CREATE EXTENSION IF NOT EXISTS pgcrypto');

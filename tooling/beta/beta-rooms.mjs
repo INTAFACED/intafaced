@@ -8,6 +8,7 @@
  *
  *   beta-rooms.mjs            runs them until it is stopped
  *   beta-rooms.mjs status     what each one says about itself
+ *   beta-rooms.mjs step       one step of a start, told on its input (`apart`)
  */
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -15,12 +16,14 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fastEmitProjects } from '../scripts/fast-emit-ts.mjs';
+import { edgeTrust } from '../scripts/edge-public-key.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { ANVIL_IMAGE, betaUserVenue, outsideAddresses } from './beta-host.mjs';
-import { ROOMS } from './beta-rooms-list.mjs';
+import { PARTS, ROOMS, onBeta, roomsIn } from './beta-rooms-list.mjs';
 import { partsOf, roomsOnly } from './beta-rooms-parts.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -131,7 +134,7 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
     DATABASE_URL: `postgres://svc_${room.schema}:${password}@${LOOPBACK}:${dbPort}/${DATABASE}`,
     DATABASE_POOL_MAX: String(room.connections),
     DATABASE_SSL: 'false',
-    [room.door]: LOOPBACK,
+    ...(room.door ? { [room.door]: LOOPBACK } : {}),
     ...settingsOf(room, boxSettings(room, paths)),
     ...Object.fromEntries(Object.keys(offIn(room, paths)).map((name) => [name, ''])),
     ...(practises(room, paths) ? room.practice.settings : {}),
@@ -142,8 +145,10 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
       ]),
     ),
   };
-  // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
   const shared = readJson(paths.stackSecrets);
+  // Who asks, as the app's front door has signed it. A room gets the half of its key that can't sign, never the other one.
+  if (room.edge && shared?.edgePrincipalPrivateKey) Object.assign(out, edgeTrust(shared.edgePrincipalPrivateKey));
+  // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
   for (const [name, slot] of Object.entries(room.shares ?? {})) if (shared?.[slot]) out[name] = shared[slot];
   // Whoever holds that word has to take only calls signed for their own content, or it doesn't start (`packages/config/src/production-posture.ts`).
   if (out.INTERNAL_SERVICE_SECRET) out.INTERNAL_SERVICE_BODY_BIND = 'require';
@@ -175,9 +180,26 @@ export function practiceUrl(room, { epoch, url }) {
   return Object.assign(new URL(url), { pathname: `/practice_${room.schema}_${epoch}` }).href;
 }
 
+/**
+ * One step of a room's start, in a program of its own. Node keeps where it once found a library for as long as a program runs, and this one runs
+ * on while the beta takes another version of that library: a new program finds the one that is there now.
+ */
+function apart(step, told) {
+  return new Promise((resolve, reject) => {
+    const runs = spawn(process.execPath, ['--no-warnings', SELF, 'step'], { stdio: ['pipe', 'inherit', 'pipe'] });
+    let why = '';
+    runs.stderr.setEncoding('utf8').on('data', (more) => (why = (why + more).slice(-4_000)));
+    // One that ended before it read this says why itself.
+    runs.stdin.on('error', () => undefined);
+    runs.stdin.end(JSON.stringify({ step, ...told }));
+    runs.once('error', reject);
+    runs.once('close', (code, signal) => (code === 0 ? resolve() : reject(new Error(why.trim() || `${step} ended (${signal ?? code})`))));
+  });
+}
+
 /** Its role and its tables. The steps are the service's own `drizzle`, run as every service of the stack runs them. */
-async function migrate(room, { paths, dbPort, env, repo }) {
-  const admin = readJson(paths.stackSecrets)?.pgAdmin;
+async function migrate({ room, stackSecrets, dbPort, roomUrl, repo }) {
+  const admin = readJson(stackSecrets)?.pgAdmin;
   if (!admin) throw new Error('the beta has no database yet');
   const db = path.join(repo, 'packages', 'db');
   const { applyMigrations } = await import(pathToFileURL(path.join(db, 'dist', 'index.js')).href);
@@ -190,7 +212,7 @@ async function migrate(room, { paths, dbPort, env, repo }) {
       await sql.end({ timeout: 5 });
     }
   };
-  const { password, pathname } = new URL(env.DATABASE_URL);
+  const { password, pathname } = new URL(roomUrl);
   const adminOf = (database) => `postgres://local_test_admin:${admin}@${LOOPBACK}:${dbPort}/${database}`;
   const own = pathname.slice(1);
   if (own !== DATABASE)
@@ -199,7 +221,7 @@ async function migrate(room, { paths, dbPort, env, repo }) {
     });
   await as(adminOf(own), (sql) => sql.unsafe(roleSql(room, password)));
   const dir = path.join(repo, 'services', room.service, 'drizzle');
-  await as(env.DATABASE_URL, (sql) => applyMigrations(sql, { schema: room.schema, dir, log: () => undefined }));
+  await as(roomUrl, (sql) => applyMigrations(sql, { schema: room.schema, dir, log: () => undefined }));
 }
 
 const newest = (dir) =>
@@ -254,11 +276,15 @@ function makePage(words, cwd) {
   });
 }
 
+async function emit({ dirs, repo }) {
+  if (!(await fastEmitProjects(repo, dirs))) throw new Error('nothing here can build it');
+}
+
 let lastBuild = Promise.resolve();
 /** One after the other: two rooms share a package, and nobody may read it while it is written. */
 function build(room, repo) {
   const mine = lastBuild.then(async () => {
-    if (!(await fastEmitProjects(repo, toBuild(room.service, { repo })))) throw new Error('nothing here can build it');
+    await apart('emit', { dirs: toBuild(room.service, { repo }), repo });
     const page = pageOf(room.service, repo);
     if (page !== null) await makePage(page, path.join(repo, 'services', room.service));
   });
@@ -368,7 +394,9 @@ export function keep(
     prepare = async (env, practice) => {
       await build(room, repo);
       await practice?.();
-      await migrate(room, { paths, dbPort, env, repo });
+      const { schema, service, connections } = room;
+      const { stackSecrets } = paths;
+      await apart('migrate', { room: { schema, service, connections }, stackSecrets, dbPort, roomUrl: env.DATABASE_URL, repo });
     },
     start = (env) => startOf(room, { paths, repo, env }),
     version = () => versionOf(room, repo),
@@ -376,6 +404,8 @@ export function keep(
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     clock = Date.now,
     killAfterMs = 15_000,
+    // A practice network writes down what stood at its last 400 blocks when it is stopped, and that alone can take ten seconds.
+    killNetworkAfterMs = 25_000,
   } = {},
 ) {
   let child = null;
@@ -416,7 +446,7 @@ export function keep(
     network = null;
     if (was === null) return;
     was.child.kill('SIGTERM');
-    const hard = setTimeout(() => was.child.kill('SIGKILL'), killAfterMs);
+    const hard = setTimeout(() => was.child.kill('SIGKILL'), killNetworkAfterMs);
     await was.gone;
     clearTimeout(hard);
   };
@@ -491,16 +521,21 @@ export function keep(
   };
 }
 
+/** What the beta runs. One that waits (`waitsOnBeta`) is never begun: no build, no role, no tables, no process. */
+export const keepOnBeta = (options, rooms = ROOMS) => onBeta(rooms).map((room) => keep(room, options));
+
 const LOOK_EVERY_MS = 5_000;
 
 function serve() {
   const paths = roomPaths();
   const mine = () =>
-    ['beta-rooms.mjs', 'beta-rooms-list.mjs', 'beta-rooms-parts.mjs']
-      .map((name) => readText(path.join(path.dirname(SELF), name)))
-      .join('\0');
+    [
+      ...['beta-rooms.mjs', 'beta-rooms-list.mjs', 'beta-rooms-parts.mjs'].map((name) => readText(path.join(path.dirname(SELF), name))),
+      // A service that came or went makes another list of the same file.
+      ...roomsIn().map((room) => room.name),
+    ].join('\0');
   const began = mine();
-  const kept = ROOMS.map((room) => keep(room, { paths }));
+  const kept = keepOnBeta({ paths });
   let stopping = null;
   const stop = () => (stopping ??= Promise.all(kept.map((one) => one.stop())).then(() => process.exit(0)));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, stop);
@@ -513,18 +548,40 @@ function serve() {
 }
 
 async function status() {
+  for (const part of PARTS)
+    console.log(
+      `${part.is}: ${part.waitsOnBeta ? `not on the beta yet: ${part.waitsOnBeta}` : `part of ${part.service}, with practice money`}`,
+    );
   for (const room of ROOMS) {
+    if (room.waitsOnBeta) {
+      console.log(`${room.is}: not on the beta yet: ${room.waitsOnBeta}`);
+      continue;
+    }
     const said = await fetch(`http://${LOOPBACK}:${room.port}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
       async (res) => `${res.status} ${(await res.text()).slice(0, 600)}`,
       (err) => `no answer (${err.cause?.code ?? err.message})`,
     );
-    console.log(`https://${room.host}  ${room.is}: ${said}`);
+    console.log(`${room.host ? `https://${room.host}` : `${LOOPBACK}:${room.port}`}  ${room.is}: ${said}`);
     for (const [name, why] of Object.entries(offIn(room, roomPaths()))) console.log(`  ${name} is blank: ${why}.`);
+  }
+}
+
+/** What `apart` starts. It ends its step when the rooms are told to stop, as they do: they wait for it. */
+async function step() {
+  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => undefined);
+  try {
+    const { step: name, ...told } = JSON.parse(await text(process.stdin));
+    await { emit, migrate }[name](told);
+    process.exit(0);
+  } catch (err) {
+    fs.writeSync(2, String(err?.message ?? err));
+    process.exit(1);
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
   if (process.argv[2] === 'status') await status();
+  else if (process.argv[2] === 'step') await step();
   else if (process.argv[2] === undefined) serve();
   else {
     console.error('usage: beta-rooms.mjs [status]');

@@ -81,9 +81,16 @@
     font-size: var(--ap-small);
     font-weight: 560;
     color: var(--ap-ink);
+    white-space: nowrap;
   }
   @container part (max-width: 30px) {
     & b {
+      display: none;
+    }
+  }
+  /* "Your BTC" is longer, and stands under the bar with its amount. */
+  @container part (max-width: 72px) {
+    &[data-own] b {
       display: none;
     }
   }
@@ -101,6 +108,24 @@
     color: var(--ap-down);
   }
   &[data-way='up'] b {
+    color: var(--ap-up);
+  }
+}
+/* What the coins beside the trades make: no line below says it, and the sum above has it in. */
+.ap .ap-own {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 14px;
+  margin-top: 2px;
+  font-size: var(--ap-small);
+  color: var(--ap-dim);
+  text-align: end;
+  & b {
+    font-weight: 560;
+    color: var(--ap-down);
+  }
+  & [data-way='up'] b {
     color: var(--ap-up);
   }
 }

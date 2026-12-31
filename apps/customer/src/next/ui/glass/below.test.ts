@@ -1,6 +1,10 @@
 /** Trades that a list has no room for are told, and their sum with them. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { outOf } from './below.tsx';
+
+// Only sums are asked here. The reading and the "what if" beside them bring half of the search along; one that is drawn after all fails the test.
+vi.mock('../first/reading.tsx', () => ({}));
+vi.mock('../first/scenario.tsx', () => ({}));
 
 const rows = Array.from({ length: 10 }, (_, i) => ({ top: i * 47, foot: i * 47 + 47 }));
 

@@ -1,23 +1,30 @@
+import { Payday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { useState, type JSX } from 'react';
-import { cmp, isDec, round } from '../../base/dec.ts';
+import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
 import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
-import { Sign, cash, useKnown, usable, usePlug, when } from '../columns/kit.tsx';
+import { Beside } from '../columns/beside.tsx';
+import { Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
-import { NOT_SAID, usePlaces, leavesOf, useAllLeaves } from '../columns/leaves.ts';
-import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
-import { dueWords, outcomeOf } from '../columns/outcome.ts';
-import { known } from '../columns/trail.ts';
+import { NOT_SAID, freePart, heldName, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
+import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
+import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
+import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
+import { useCountedOn } from '../from-wallet/form.ts';
+import { PhoneFromWallet } from '../from-wallet/phone.tsx';
+import { usePay } from '../pay/here.ts';
+import { PhonePeople } from '../pay/phone.tsx';
 import { came, saidOf } from './add.tsx';
 import { Line, Presses, Title, Tube, useLines } from './home.tsx';
 import { useOpens } from './opens.ts';
@@ -28,8 +35,27 @@ const WHERE: Record<Where, readonly [string, string]> = {
   trading: ['Trading', 'chart'],
   wallet: ['Your wallet', 'wallet'],
   spending: ['Spending', 'card'],
+  protected: ['Protected money', 'shield'],
+  ideas: ['Your ideas', 'find'],
+  orders: ['Wallet for orders', 'clock'],
 };
-const USABLE: Record<Where, string> = { wallet: 'in wallet', trading: 'in trading', spending: 'to spend' };
+const USABLE: Record<Where, string> = {
+  wallet: 'in wallet',
+  trading: 'in trading',
+  spending: 'to spend',
+  protected: 'in protected money',
+  ideas: 'with your ideas',
+  orders: 'for orders',
+};
+const HELD_IN: Record<Where, string> = {
+  wallet: 'held in wallet',
+  trading: 'held in trading',
+  spending: 'held in Spending',
+  protected: 'in protected money',
+  ideas: 'with your ideas',
+  orders: 'for orders from your wallet',
+};
+const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
 const FaceOf = ({ m }: { m: Move }): JSX.Element => (
   <Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />
 );
@@ -443,14 +469,39 @@ function PhoneBills(): JSX.Element | null {
     </Pane>
   );
 }
+/** The newest year for a tax form. Its page has every year, each with its file. */
+function PhoneTaxes(): JSX.Element | null {
+  const plug = usePlug(),
+    years = useKnown(plug.money?.years),
+    y = years?.[0];
+  if (!plug.money?.years || years?.length === 0) return null;
+  return (
+    <Pane label="For your taxes">
+      <Title to={{ k: 'taxes' }}>For your taxes</Title>
+      {y ? (
+        <Line
+          className="thin"
+          to={{ k: 'taxes' }}
+          face={<Sign of="dollar" />}
+          name={y.running ? `${y.id} so far` : y.id}
+          b={<span className={tone(y.booked)}>{cash(y.booked, true)}</span>}
+        />
+      ) : (
+        <Why what="Your years" of={[plug.money.years]} />
+      )}
+    </Pane>
+  );
+}
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
     none = useNoMoves(),
-    open = useOpens();
+    open = useOpens(),
+    pay = usePay();
   useLines(plug);
   useLook();
   const { places, gaps, byPlace } = usePlaces(),
+    on = useCountedOn(),
     people = useKnown(plug.money?.people) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
     parts = useShares(),
@@ -462,10 +513,26 @@ export function MoneyRoom(): JSX.Element {
     done = moves.filter((m) => m.endedAt).slice(0, 6);
   // The same sum as on the Mac and in the search line, and under it the places it lies in.
   const left = useAllLeaves(),
+    byName = useByName(places.find((p) => p.where === 'wallet' && !p.aside)),
+    /** Nothing can go anywhere, and there is money to pay somebody with: then that is what the figure says. */ onlyByName =
+      byName && left?.now && cmp(left.amount, '0') <= 0 ? byName.amount : null,
     /** Beside a borrowed account their own wallet is in no sum. */ says = places
       .filter((p) => !p.aside)
-      .map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount })),
-    ready = says.flatMap((x) => (x.amount !== null && cmp(x.amount, '0') > 0 ? [[x.where, x.amount] as const] : [])),
+      .map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount, worth: freePart(p) })),
+    ready = says.flatMap((x) => (x.amount !== null && cmp(x.amount, '0') > 0 ? [{ ...x, amount: x.amount }] : [])),
+    /** A place has the sum here that it has under "Where it lies". The figure above promises no cent that isn't there: what it is less by is named. */ less =
+      left ? sub(add(byName?.part ?? '0', ...ready.map((x) => x.worth)), add(byName?.amount ?? '0', ...ready.map((x) => x.amount))) : '0',
+    /** What is there and can't leave, under the laptop's own names. Of a place that nobody could read, or whose limit nobody said, that is told below. */ held =
+      places
+        .filter((p) => !p.aside && p.read !== 'unknown')
+        .flatMap((p) =>
+          (byName && p.where === 'wallet' ? byName.stuck : p.stuck)
+            .filter((x) => x.why !== 'check' && cmp(x.amount, '0.01') >= 0)
+            .map((x) => {
+              const name = heldName(p, x.why);
+              return { id: `${p.where}-${x.why}-${x.words}`, amount: x.amount, words: name ? lower(name) : HELD_IN[p.where] };
+            }),
+        ),
     /** Its money is there, and only what may leave of it was not said. */ unsaid = says.filter(
       (x) => x.amount === null && places.some((p) => p.where === x.where && p.read !== 'unknown'),
     ),
@@ -476,7 +543,9 @@ export function MoneyRoom(): JSX.Element {
     hold = plug.holdings.read(),
     unread = places.filter((p) => p.read === 'unknown'),
     lost = hold.is === 'unknown' || (places.length > 0 && unread.length === places.length),
-    [main, cents] = (lost || plug.money?.mayLeave.read().is === 'unknown' ? NOT_SAID : left ? cash(left.amount) : gap).split('.');
+    [main, cents] = (lost || plug.money?.mayLeave.read().is === 'unknown' ? NOT_SAID : left ? cash(onlyByName ?? left.amount) : gap).split(
+      '.',
+    );
   // A coin without a price has no share in a picture of shares: it is counted beside it, never left out in silence.
   const blank = known(
     usePart(
@@ -492,7 +561,7 @@ export function MoneyRoom(): JSX.Element {
   return (
     <div className="money">
       <Lead
-        label={left?.label ?? 'Can leave now'}
+        label={onlyByName ? 'Can be paid by name now' : (left?.label ?? 'Can leave now')}
         figure={
           <>
             {main}
@@ -502,11 +571,18 @@ export function MoneyRoom(): JSX.Element {
       >
         {lost ? (
           <span>It can’t be read right now</span>
-        ) : ready.length || unread.length || unsaid.length ? (
+        ) : ready.length || byName || held.length || unread.length || unsaid.length ? (
           <>
-            {ready.map(([w, v]) => (
-              <span key={w}>
-                {usable(v)} {USABLE[w]}
+            {ready.map((x) => (
+              <span key={x.where}>
+                {cash(x.worth)} {USABLE[x.where]}
+              </span>
+            ))}
+            {byName ? <span>{cash(byName.part)} to pay by name</span> : null}
+            {cmp(less, '0') > 0 ? <span>less {cash(less)} rounding</span> : null}
+            {held.map((x) => (
+              <span key={x.id}>
+                {cash(x.amount)} {x.words}
               </span>
             ))}
             {unread.map((p) => (
@@ -520,7 +596,8 @@ export function MoneyRoom(): JSX.Element {
           ' '
         )}
       </Lead>
-      <Presses />
+      <KeepUsual plug={plug} />
+      <Presses people={!!pay} />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">
           <Title>Needs you</Title>
@@ -538,6 +615,15 @@ export function MoneyRoom(): JSX.Element {
             />
           ))}
         </Pane>
+      ) : null}
+      {pay ? (
+        <PhonePeople
+          address={
+            <button type="button" className="to-address" onClick={() => open({ k: 'people' }, -1)}>
+              To an address
+            </button>
+          }
+        />
       ) : null}
       {going.length ? (
         <Pane label="On its way">
@@ -560,14 +646,19 @@ export function MoneyRoom(): JSX.Element {
           <Line
             key={p.where}
             className="place"
-            to={{ k: 'place', where: p.where }}
+            to={placePage(p.where)}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
-            sub={p.where === 'wallet' ? 'Only you' : p.keptBy}
+            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : p.keptBy}
             mid={
               <span className="fill">
                 <i
-                  style={{ width: !p.aside && byPlace.has(p.where) && cmp(p.value, '0') > 0 ? `max(1.5%, ${byPlace.get(p.where)})` : 0 }}
+                  style={{
+                    width:
+                      !p.aside && byPlace.has(p.where) && cmp(p.value, '0') > 0
+                        ? `max(1.5%, ${byPlace.get(p.where)!.replace('<', '')})`
+                        : 0,
+                  }}
                 />
               </span>
             }
@@ -585,7 +676,10 @@ export function MoneyRoom(): JSX.Element {
             {g.words}
           </p>
         ))}
+        <Beside />
       </Pane>
+      <PhoneFromWallet />
+      <Payday inline />
       <PhoneBills />
       {parts.length > 1 ? (
         <Pane className="made" label="What it is made of">
@@ -623,27 +717,29 @@ export function MoneyRoom(): JSX.Element {
           ) : null}
         </Pane>
       ) : null}
-      <Pane className="people" label="People">
-        <Title to={{ k: 'people' }}>Send to somebody</Title>
-        <div className="faces" style={{ gridTemplateColumns: `repeat(${Math.max(4, Math.min(4, people.length) + 1)},minmax(0,1fr))` }}>
-          {people.slice(0, 4).map((p) => (
-            <button key={p.id} type="button" onClick={() => open({ k: 'send', to: p.address, name: p.name }, -1)}>
-              {p.name ? <i>{[...p.name][0]!.toUpperCase()}</i> : <Sign of="person" />}
-              <b>{p.name ?? `${p.address.slice(0, 6)}…`}</b>
-              <small>{p.lastSent ? when(p.lastSent) : ''}</small>
+      {pay ? null : (
+        <Pane className="people" label="People">
+          <Title to={{ k: 'people' }}>Send to somebody</Title>
+          <div className="faces" style={{ gridTemplateColumns: `repeat(${Math.max(4, Math.min(4, people.length) + 1)},minmax(0,1fr))` }}>
+            {people.slice(0, 4).map((p) => (
+              <button key={p.id} type="button" onClick={() => open({ k: 'send', to: p.address, name: p.name }, -1)}>
+                {p.name ? <i>{[...p.name][0]!.toUpperCase()}</i> : <Sign of="person" />}
+                <b>{p.name ?? `${p.address.slice(0, 6)}…`}</b>
+                <small>{p.lastSent ? when(p.lastSent) : ''}</small>
+              </button>
+            ))}
+            <button type="button" onClick={() => open({ k: 'people' }, -1)}>
+              <i className="new">
+                <svg viewBox="0 0 16 16" aria-hidden>
+                  <path d="M8 3.500v9M3.500 8h9" />
+                </svg>
+              </i>
+              <b>New</b>
+              <small />
             </button>
-          ))}
-          <button type="button" onClick={() => open({ k: 'people' }, -1)}>
-            <i className="new">
-              <svg viewBox="0 0 16 16" aria-hidden>
-                <path d="M8 3.500v9M3.500 8h9" />
-              </svg>
-            </i>
-            <b>New</b>
-            <small />
-          </button>
-        </div>
-      </Pane>
+          </div>
+        </Pane>
+      )}
       <Pane label="Money you moved">
         <Title>Money you moved</Title>
         {done.map((m) => (
@@ -653,7 +749,7 @@ export function MoneyRoom(): JSX.Element {
             to={{ k: 'move', id: m.id }}
             face={<FaceOf m={m} />}
             name={outcomeOf(m).line}
-            b={<span className="dim">{when(m.endedAt!)}</span>}
+            b={<span className="dim">{whenEnded(m)}</span>}
           />
         ))}
         {done.length
@@ -670,6 +766,7 @@ export function MoneyRoom(): JSX.Element {
             ))}
         {done.length || came(plug).length ? null : <p className="words">{none}</p>}
       </Pane>
+      <PhoneTaxes />
       <div className="home-end" />
     </div>
   );

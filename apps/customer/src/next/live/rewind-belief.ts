@@ -118,7 +118,7 @@ function readBelief(plug: Plug): RewindBeliefSnapshot | null {
       rawAccount === null
         ? { equity: null, cash: null, free: null }
         : {
-            equity: rawAccount.unread?.includes('equity') ? null : toDec(rawAccount.equity),
+            equity: toDec(rawAccount.equity),
             cash: rawAccount.unread?.includes('withdrawable') ? null : toDec(rawAccount.withdrawable),
             free: toDec(rawAccount.free),
           };

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { add, mul, sub } from '../../base/dec.ts';
 import type { Account, Dec, Holding, Live, Market, Order, Owned, Plug, Position, Quote } from '../../plug.ts';
 import type { Copied } from '../../plug/copy.ts';
@@ -10,12 +10,15 @@ import { cash, HouseIs, type House } from '../columns/kit.tsx';
 import type { Times } from '../columns/times.tsx';
 import { askedMove } from '../glass/if-asked.ts';
 import { Line } from '../sheet/moment.ts';
-import { Finding, FirstHome, ReadLine } from './book.tsx';
+import { Finding, ReadLine } from './book.tsx';
+import { FirstHome, Reading } from './reading.tsx';
 import { PriceTotal, Scenario, useScenario, usePriceCommand } from './scenario.tsx';
 import type { First } from './entry.ts';
 import { TradeRisks } from './trade-risks.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What shows a read account comes with the first one. These tests are about what stands there then.
+beforeAll(() => Reading.prefetch());
 const partial = <T,>(some: Partial<T>): T => some as T;
 const READ = Date.now() - 3600000;
 const known = <T,>(value: T) => ({ is: 'known' as const, value, at: READ });

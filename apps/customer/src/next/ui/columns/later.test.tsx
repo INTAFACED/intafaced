@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** A part of the app whose files come later: a lost connection costs that part alone, and it opens once the line is back. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act, useState, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';

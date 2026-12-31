@@ -49,4 +49,31 @@ describe('feed-link wake detection', () => {
       stop();
     }
   });
+
+  // Catches: somebody comes to a page that Chrome opened ahead of them, and everything on it is read again in the very moment it should be drawn.
+  it('a page opened ahead has missed nothing when somebody comes, and one hidden afterwards still wakes', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-27T10:00:00.000Z') });
+    const events: LinkEvent[] = [];
+    const show = (visibilityState: string, prerendering: boolean) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: visibilityState });
+      Object.defineProperty(document, 'prerendering', { configurable: true, value: prerendering });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    show('hidden', true);
+    const stop = watchLink((event) => events.push(event));
+    try {
+      readArrived();
+      vi.advanceTimersByTime(40_000);
+      show('visible', false);
+      expect(events).toEqual([]);
+
+      show('hidden', false);
+      vi.setSystemTime(Date.now() + 3_600_000);
+      show('visible', false);
+      expect(events).toEqual(['woke']);
+    } finally {
+      stop();
+      Reflect.deleteProperty(document, 'prerendering');
+    }
+  });
 });

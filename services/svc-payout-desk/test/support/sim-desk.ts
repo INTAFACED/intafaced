@@ -1,7 +1,6 @@
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { parseAmount } from '@intafaced/money-math';
 import type { Address, Hex } from 'viem';
+import { inject } from 'vitest';
 import type { App } from '../../src/app.js';
 import { digestOf } from '../../src/chain/chain.js';
 import { TEST_NETWORK } from '../../src/chain/network.js';
@@ -12,22 +11,27 @@ import { createPayout, requestApproval, versionOf, type PayoutRow } from '../../
 import { newId, sha256 } from '../../src/ids.js';
 import { openDatabase, type Sql } from '../../src/store/db.js';
 import { startPostgres } from '@intafaced/feature-test-kit';
+import { copyOf, giveTables, neverWaitForTheDisk } from './database.js';
 import { FINAL_SECONDS, PAID_AFTER_SECONDS, signed, type SimChain } from './sim-chain.js';
 
 /** A database with our tables, for the tests with the chain in memory. */
 export async function simDatabase(): Promise<{ sql: Sql; stop: () => Promise<void> }> {
-  const postgres = await startPostgres('payout-desk', { reports: true });
-  const url = await postgres.database('payout_desk_sim');
-  const cwd = fileURLToPath(new URL('../..', import.meta.url));
-  const env = { ...process.env, DATABASE_URL: url };
-  const made = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], { cwd, env, encoding: 'utf8' });
-  if (made.status !== 0) throw new Error(made.stdout + made.stderr);
+  // The run has a Postgres with our tables already. The run of these tests alone has none.
+  const ready = inject('ready');
+  const { url, drop } = ready === undefined ? await own() : await copyOf(ready);
   const sql = openDatabase(url, 5);
   const stop = async () => {
     await sql.end();
-    await postgres.stop();
+    await drop();
   };
   return { sql, stop };
+}
+async function own(): ReturnType<typeof copyOf> {
+  const postgres = await startPostgres('payout-desk', { reports: true });
+  const url = await postgres.database('payout_desk_sim');
+  await neverWaitForTheDisk(url);
+  giveTables(url);
+  return { url, drop: postgres.stop };
 }
 
 export function simApp(sql: Sql, chain: SimChain, relayer: Address, approvalSeconds: number, relayBumpSeconds = 1_000): App {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { baseEnvSchema, edgeEnvSchema, httpEnvSchema, loadEnv, otelEnvSchema, s2sEnvSchema } from '@intafaced/config';
 import { sandboxHostsValid } from './gateway-plane.js';
 import { DEFAULT_EDGE_REQUEST_LOGGING } from './request-logging.js';
+import { pageRooms } from './rooms-door.js';
 import { edgeTrustProxyValid } from './trust-proxy.js';
 
 const schema = baseEnvSchema
@@ -37,6 +38,8 @@ const schema = baseEnvSchema
       LEDGER_URL: z.string().url().optional(),
 
       EDGE_KILL_STATE_PATH: z.string().default('.data/edge-kill-state.json'),
+
+      EDGE_CARD_ART_DIR: z.string().trim().default(''),
 
       EDGE_COMPLIANCE_QUEUE_PATH: z.string().default('.data/edge-compliance-queue.json'),
 
@@ -74,6 +77,14 @@ const schema = baseEnvSchema
       /** Trusted geo country header name (mechanism half of socket.geo-region-resolution).
        * NO DEFAULT */
       EDGE_GEO_COUNTRY_HEADER: z.string().optional(),
+
+      /** The rooms with a page of their own (`rooms-door.ts`). Blank: none is offered. */
+      EDGE_PAGE_ROOMS: z
+        .string()
+        .optional()
+        .refine((v) => pageRooms(v) !== null, {
+          message: 'EDGE_PAGE_ROOMS takes the app origin and named local probes, or explicit page and probe pairs',
+        }),
 
       EDGE_BODY_LIMIT_BYTES: z.coerce
         .number()

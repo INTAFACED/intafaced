@@ -1,7 +1,7 @@
 name: Test infrastructure
 description: >-
   The databases, bus and chains the suites need, set up the same way for the Tests job and the main bisect.
-  Expects a Postgres service on 5432 and a Redis service on 6379 (the calling job declares them) and a checkout
+  Expects that the calling job has started Postgres and Redis (tooling/ci/services.sh start intafaced redis) and a checkout
   with dependencies installed. Writes the test environment to GITHUB_ENV for every later step.
 
 inputs:
@@ -105,6 +105,7 @@ runs:
         # 3. Prove `intafaced_test` is populated (14 schemas) and all 9 money-test DB URLs resolve (residual #9).
         (
           set -euo pipefail
+          bash tooling/ci/services.sh ready postgres
           bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@127.0.0.1:5432/intafaced
           PGPASSWORD=intafaced psql -h localhost -U intafaced -d intafaced \
             -f tooling/infra/postgres-init/01-service-schemas.sql
@@ -126,6 +127,7 @@ runs:
         pg_pid=$!
 
         fail=0
+        bash tooling/ci/services.sh ready redis || fail=1
         wait "$pg_pid" || fail=1
         wait "$nats_pid" || fail=1
         if [ -n "$evm1_pid" ]; then wait "$evm1_pid" || fail=1; fi

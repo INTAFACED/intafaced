@@ -1,0 +1,184 @@
+import { abs, max, min, mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { expect, it } from 'vitest';
+import { begins, decided, heard, missed, type Copied, type Mine } from './copy.js';
+import { feeOn } from './prices.js';
+import { ready, run } from './run.js';
+import { ALL, type Fill, type Order } from './types.js';
+import { $, STEPS_20, TERMS, world } from './world.testkit.js';
+
+const market = { coin: 'BTC', lotDecimals: 4, exchangeFeeBps: $('4.5'), gapBps: ZERO, steps: STEPS_20, margin: 'shared' as const };
+const afterOf = ({ side, size, before }: Fill): Amount => (side === 'buy' ? before + size : before - size);
+
+const AS_THEY_DID = { ...ALL, price: 'theirs' as const, gap: false, exchangeFee: false, appFee: false };
+/** The same trader and the same prices, asked one trade after the other as it happens. A stop is met here when it was met in the past. */
+function live(seed: number, stop: Amount | null = null) {
+  const made = world(seed);
+  const tape = { ...made, funding: [], fills: made.fills.map((fill) => ({ ...fill, fee: ZERO })) };
+  const terms = { ...TERMS, delayMs: 0, mostLoss: stop ? $('0.3') : $('1'), stop, appFeeBps: ZERO };
+  const { coins, fills, theirMoney } = ready(tape);
+  const [mine, held, seen] = [new Map<string, Copied>(), new Map<string, Amount>(), new Map<string, { price: Amount; at: number }>()];
+  const orders: Pick<Order, 'coin' | 'atMs' | 'after'>[] = [];
+  let cash = terms.money;
+  const told: Order[] = [];
+  const past = run(ready(tape), terms, { counts: AS_THEY_DID, tell: (order) => told.push(order) });
+  const met = told.filter(({ fillId, atMs }) => fillId === null && atMs < terms.untilMs);
+  const stops = new Map<string, readonly { size: Amount; at: Amount }[]>();
+  /** What the stops that are there can take from here, with the exchange's fee of the way out. */
+  const taken = (atMs: number): Amount =>
+    [...stops].reduce((all, [coin, list]) => {
+      const now = held.get(coin) ?? ZERO;
+      let rest = abs(now);
+      return list.reduce((sum, { size, at }) => {
+        const part = min(size, rest);
+        rest -= part;
+        const away = now > ZERO ? mark(coin, atMs) - at : at - mark(coin, atMs);
+        return sum + max(ZERO, mul(part, away, 'ceil')) + feeOn(mul(part, at, 'ceil'), $('4.5'));
+      }, all);
+    }, ZERO);
+  const mark = (coin: string, atMs: number): Amount => {
+    const known = coins.get(coin)?.prices.last(atMs);
+    const now = seen.get(coin);
+    if (known && known.endMs > (now?.at ?? 0)) seen.set(coin, { price: known.close, at: known.endMs });
+    return seen.get(coin)?.price ?? ZERO;
+  };
+  for (const [n, fill] of fills.entries()) {
+    const about = coins.get(fill.coin);
+    if (!about) continue;
+    if (fill.atMs < terms.fromMs) {
+      mine.set(fill.coin, begins(afterOf(fill), fill.atMs, fill.price));
+      continue;
+    }
+    if (fill.atMs >= terms.untilMs) break;
+    for (let one = met[0]; one && one.atMs <= fill.atMs; one = met[0]) {
+      met.shift();
+      const { coin, side, size, price, after, atMs } = one;
+      cash -= mul(side === 'buy' ? size : -size, price, 'ceil');
+      held.set(coin, after);
+      // The nearest one is gone.
+      const near = [...(stops.get(coin) ?? [])].sort((a, b) => (a.at === b.at ? 0 : a.at > b.at === (side === 'sell') ? -1 : 1))[0];
+      stops.set(coin, after === ZERO ? [] : (stops.get(coin) ?? []).filter((other) => other !== near));
+      if (after === ZERO) seen.set(coin, { price, at: atMs });
+    }
+    const had = held.get(fill.coin) ?? ZERO;
+    const have = [...held].reduce((all, [coin, size]) => all + mul(size, mark(coin, fill.atMs), 'floor'), cash);
+    const one = mine.get(fill.coin) ?? begins(ZERO, 0, fill.price);
+    const came = one.adds && theirMoney.changed(one.adds.atMs, fill.atMs) ? theirMoney.at(fill.atMs - 1) : ZERO;
+    const now = heard(one, { ...fill, theirMoney: theirMoney.at(fill.atMs - 1), came }, n + 1);
+    const about2: Mine = {
+      held: had,
+      have,
+      market: about.market,
+      mayOpen: true,
+      left: stop && min(have, terms.money) - (terms.money - mul(terms.money, terms.mostLoss, 'floor')) - taken(fill.atMs),
+      others: [...held].flatMap(([coin, size]) => {
+        const other = coins.get(coin);
+        const worth = mul(size < ZERO ? -size : size, mark(coin, fill.atMs), 'ceil');
+        return coin === fill.coin || !other || size === ZERO ? [] : [{ worth, market: other.market }];
+      }),
+    };
+    const got = decided(now, about2, terms);
+    // Written down and read again it is the same, and so is a second answer about the same trade.
+    expect(decided(got, { ...about2, held: got.want ?? ZERO, have: have * 2n }, terms)).toEqual(got);
+    mine.set(fill.coin, got);
+    const want = got.want ?? ZERO;
+    if (want === had) continue;
+    cash -= mul(want - had, fill.price, 'ceil');
+    held.set(fill.coin, want);
+    const isNew = want === ZERO || had === ZERO || want > ZERO !== had > ZERO;
+    const [kept, more] = [isNew ? [] : (stops.get(fill.coin) ?? []), abs(want) - (isNew ? ZERO : abs(had))];
+    const away = mul(fill.price, stop ?? ZERO, 'floor');
+    if (stop) stops.set(fill.coin, more > ZERO ? [...kept, { size: more, at: want > ZERO ? fill.price - away : fill.price + away }] : kept);
+    seen.set(fill.coin, { price: fill.price, at: fill.atMs });
+    orders.push({ coin: fill.coin, atMs: fill.atMs, after: want });
+  }
+  return { orders, past, told };
+}
+
+// Catches: a copy that trades otherwise than the page said it would.
+it.each([null, '0.03', '0.1'])('holds after every trade what the sum over the past would have held, with a stop of %s', (stop) => {
+  let [same, all, met] = [0, 0, 0];
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const { orders, past, told } = live(seed, stop === null ? null : $(stop));
+    if (past.forcedAtMs !== null || past.stoppedAtMs !== null) continue;
+    const answers = told.filter(({ fillId }) => fillId !== null);
+    all += answers.length;
+    expect(orders, `seed ${seed}`).toEqual(answers.map(({ coin, atMs, after }) => ({ coin, atMs, after })));
+    same += 1;
+    met += past.stopped;
+  }
+  expect(met > 0).toBe(stop !== null);
+  expect(same).toBeGreaterThan(stop === null ? 20 : 5);
+  expect(all).toBeGreaterThan(stop === null ? 1_000 : 300);
+});
+
+const TWENTY = { ...TERMS, mostPerMarket: $('3') };
+const mine = (held: string, mayOpen = true): Mine => ({ held: $(held), have: $('1000'), others: [], market, mayOpen });
+const trade = (side: 'buy' | 'sell', size: string, before: string) => ({
+  side,
+  size: $(size),
+  before: $(before),
+  price: $('100'),
+  atMs: 5,
+  theirMoney: $('10000'),
+  came: ZERO,
+});
+const opened = () => decided(heard(begins(ZERO, 0, ZERO), trade('buy', '50', '0'), 1), mine('0'), TWENTY);
+
+it('takes the same part of its money as the trader of theirs', () => expect(opened()).toMatchObject({ want: $('5'), n: 1, why: null }));
+
+// Catches: somebody who comes in the middle of a trade and is put into it at another price, or never into the next one.
+it('leaves alone what the trader held before, until they are out of it or on the other side', () => {
+  const old = begins($('50'), 0, $('100'));
+  expect(decided(heard(old, trade('buy', '10', '50'), 1), mine('0'), TWENTY)).toMatchObject({ want: ZERO, why: 'before_you' });
+  const out = heard(old, trade('sell', '50', '50'), 1);
+  expect(decided(heard(out, trade('buy', '50', '0'), 2), mine('0'), TWENTY).want).toBe($('5'));
+  expect(decided(heard(old, trade('sell', '100', '50'), 1), mine('0'), TWENTY).want).toBe(-$('5'));
+});
+
+// Catches: a position that opens long after the trader's, at a price they never had.
+it('opens nothing too late, and lets go of everything at any time', () => {
+  const late = decided(heard(begins(ZERO, 0, ZERO), trade('buy', '50', '0'), 1), mine('0', false), TWENTY);
+  expect(late).toMatchObject({ want: ZERO, follows: false, why: 'too_late' });
+  const more = heard(opened(), trade('buy', '50', '50'), 2);
+  expect(decided(more, mine('5', false), TWENTY)).toMatchObject({ want: $('5'), why: 'too_late' });
+  expect(decided(more, mine('5'), TWENTY).want).toBe($('10'));
+  expect(decided(heard(opened(), trade('sell', '25', '50'), 2), mine('5', false), TWENTY).want).toBe($('2.5'));
+  expect(decided(heard(opened(), trade('sell', '50', '50'), 2), mine('5', false), TWENTY).want).toBe(ZERO);
+  // On the other side now, and too late to go with them: out of the old one all the same.
+  expect(decided(heard(opened(), trade('sell', '100', '50'), 2), mine('5', false), TWENTY).want).toBe(ZERO);
+});
+
+// Catches: a position that a stop closed and that is bought again a second later, until the money is gone.
+it('stays out of what its own stop has closed until the trader begins anew', () => {
+  const gone = decided(opened(), mine('0', false), TWENTY);
+  expect(gone).toMatchObject({ want: ZERO, follows: false, why: 'closed_here' });
+  expect(decided(heard(gone, trade('buy', '10', '50'), 2), mine('0'), TWENTY).want).toBe(ZERO);
+  const next = heard(heard(gone, trade('sell', '50', '50'), 2), trade('buy', '20', '0'), 3);
+  expect(decided(next, mine('0'), TWENTY).want).toBe($('2'));
+});
+
+// Catches: a stop between two trades of theirs. Nobody asked in between, and the copy buys back what it lost because the trader sold a part, or added.
+it('buys nothing back that it lost between two trades of theirs', () => {
+  for (const next of [trade('sell', '10', '50'), trade('buy', '10', '50')])
+    expect(decided(heard(opened(), next, 2), mine('0'), TWENTY)).toMatchObject({ want: ZERO, follows: false, why: 'closed_here' });
+  // Half of it is gone. What is left goes down with theirs, and is never filled up while they sell.
+  const less = heard(opened(), trade('sell', '10', '50'), 2);
+  expect(decided(less, mine('2.5'), TWENTY)).toMatchObject({ want: $('2.5'), why: 'closed_here' });
+  expect(decided(heard(opened(), trade('sell', '40', '50'), 2), mine('2.5'), TWENTY).want).toBe($('1'));
+  // On the other side it is a new one of theirs, and is copied as any other.
+  expect(decided(heard(opened(), trade('sell', '100', '50'), 2), mine('0'), TWENTY).want).toBe(-$('5'));
+});
+
+// Catches: a copy that keeps what it holds although nobody knows whether the trader still holds the same.
+it('closes what it holds when nobody can say what the trader did in between', () => {
+  const lost = decided(missed(opened(), $('50'), { atMs: 9, n: 2 }), mine('5'), TWENTY);
+  expect(lost).toMatchObject({ want: ZERO, follows: false, why: 'missed' });
+  expect(missed(opened(), ZERO, { atMs: 9, n: 2 })).toMatchObject({ follows: true, want: ZERO, why: null });
+});
+
+// Catches: a size worked out from money nobody knows.
+it('copies nothing whose part nobody can work out', () => {
+  const one = heard(begins(ZERO, 0, ZERO), { ...trade('buy', '50', '0'), theirMoney: null }, 1);
+  expect(decided(one, mine('0'), TWENTY)).toMatchObject({ want: ZERO, why: 'money_unknown' });
+  expect(decided(one, { ...mine('0'), market: null }, TWENTY).why).toBe('no_market');
+});

@@ -98,7 +98,8 @@ function ordersOf(found: Found): NonNullable<Theirs['orders']> {
 function make(plug: Plug, found: Found, key: string): SharedAccount {
   const { at } = found;
   const orders = ordersOf(found);
-  const ordersUnknown = found.orders.some((o) => !o.trigger && !o.price) || !!found.restless || found.leftInAll > found.left.length;
+  const ordersUnknown =
+    found.orders.some((o) => !o.trigger && !o.price) || !!found.restless || !!found.ordersCut || found.leftInAll > found.left.length;
   // An order that didn't come along could be the stop of a trade on its own coin, and of no other. The copy knows it as well.
   const guardsUnknown = (market: string) => ordersUnknown || found.left.some((o) => o.what === 'order' && o.name === coinOf(market));
   const fees = { sum: null, bps: null };

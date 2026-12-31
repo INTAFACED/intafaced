@@ -10,6 +10,7 @@
  *    is confirming and which proofs are good. The proof belongs to that one order and works once.
  * 3. **`before` says what an order takes away, or why it can't be done.** Show it before the press, never after.
  */
+import type { AssistantInvite, AssistantDecision, AssistantJob, AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
 import type { Dec, Live, Time } from '../plug.ts';
 import type { Letters } from './letters.ts';
 
@@ -376,7 +377,15 @@ export interface Key {
   used: Time | null;
   over: { at: Time; words: string } | null;
 }
+export type { AssistantJob, AssistantProposal } from '@intafaced/contracts/identity-assistant-procedures';
+
+export interface AssistantInbox {
+  owner: string;
+  now: Live<{ enabled: boolean; invite?: AssistantInvite | undefined; canStart?: boolean | undefined; jobs: AssistantJob[] }>;
+  decide(input: AssistantDecision): Promise<AssistantReply>;
+}
 export interface Keys {
+  assistant?: AssistantInbox;
   list: readonly Key[];
   /** Null: we haven't set one, and then none can be made. */
   most: number | null;
@@ -582,5 +591,6 @@ export type PersonHere = Pick<
 > &
   Partial<Omit<Person, 'settings'>> & {
     /** Only the settings that change something here. */ settings?: Live<Partial<Settings>>;
+    /** Whether the actions file has loaded (omitted when actions are always ready). */ ready?: Live<boolean>;
     can(what: PersonOrder['do']): boolean;
   };

@@ -54,6 +54,8 @@ permissions:
   contents: read
 
 env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000 # as in ci.yml: a fetch that says nothing for 15 seconds ends
+  GIT_HTTP_LOW_SPEED_TIME: 15
   TURBO_TELEMETRY_DISABLED: 1
   JOURNEYS_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys || '' }}
   JOURNEY_GLOBAL_TIMEOUT_MS: 2400000
@@ -144,14 +146,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           sparse-checkout: | # what plans the walks
+            .github/actions/node
             tooling
             apps/customer/tests/real-app
             docs/roadmap
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      - uses: ./.github/actions/node
       - name: Last finished runs' reports
         continue-on-error: true
         env:
@@ -225,10 +225,11 @@ jobs:
             echo "count=$n"
           } >> "$GITHUB_OUTPUT"
 
+  # It waits for nothing: main always needs it, and the first job's answer came 6 seconds later. On a pull request that turns out to run no
+  # walk, one build is made for nothing; a fork's runs none.
   build:
     name: Build the stack once
-    needs: [touch]
-    if: ${{ needs.touch.outputs.mode == 'run' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 30 # healthy run: about 3 minutes, 6 when the Rust code changed
     permissions:
@@ -236,10 +237,45 @@ jobs:
     outputs:
       console: ${{ steps.console.outcome == 'success' && 'true' || '' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
+      - &files # ci.yml says why
+        name: The files
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          tries=$RUNNER_TEMP/files main=+refs/heads/main:refs/remotes/origin/main patience=${PATIENCE:-20} # fifths of a second
+          sha=${SHA:-$GITHUB_SHA} history=${HISTORY:-}
+          if [ "$history" = all ]; then patience=$((patience * 2)); fi
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0
+          bring() {
+            git init --quiet --bare "$tries/$1" && cd "$tries/$1"
+            git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            git fetch --quiet --no-tags --depth=2 origin "$sha" "$main"
+            case $history in
+              '') ;;
+              all) git fetch --quiet --no-tags --unshallow --filter=blob:none origin "$sha" "$main" ;;
+              *) git fetch --quiet --no-tags --depth="$history" --filter=blob:none origin "$sha" "$main" ;;
+            esac
+            touch "$tries/$1.here"
+          }
+          mkdir -p "$tries" && here=
+          for n in 1 2 3 4 5 6 7 8 last; do
+            if [ "$n" != last ]; then bring "$n" & fi
+            for ((waited = 0; ; waited++)); do
+              here=$(find "$tries" -maxdepth 1 -name '*.here' | head -n 1)
+              if [ -n "$here" ]; then break 2; fi
+              if [ "$n" = last ]; then
+                if [ -z "$(jobs -rp)" ]; then echo "::error title=The files::GitHub brought them on none of eight connections"; exit 1; fi
+              elif [ "$waited" -ge "$patience" ]; then echo "Not here yet: asking once more beside it."; break; fi
+              sleep 0.2
+            done
+          done
+          for slow in $(jobs -rp); do pkill -P "$slow" || true; done
+          mv "${here%.here}" .git
+          git config core.bare false
+          git checkout --quiet --detach "$sha"
       - uses: ./.github/actions/node-modules
       - name: The Rust builds' key
         id: bins-key
@@ -271,10 +307,11 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
           key: ${{ steps.bins-key.outputs.release }}
           restore-keys: stack-rust-release-${{ runner.os }}-
+      # Without the founder console, which takes longer than all the rest: the short walk needs none, and waits for this.
       - name: Build what the stack starts
         env:
           CARGO_INCREMENTAL: '0'
-        run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build
+        run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build --no-admin
       - name: Pack the build
         run: |
           git ls-files --others --ignored --exclude-standard --directory | grep -Ev '(^|/)(node_modules|\.turbo)/' | grep -v '^apps/admin/\.next' > "$RUNNER_TEMP/outputs.txt"
@@ -291,6 +328,13 @@ jobs:
           tar -cf "$RUNNER_TEMP/stack-build/outputs.tar" -T "$RUNNER_TEMP/outputs.txt"
           jq 'with_entries(select(.key | startswith("admin") | not))' "$RUNNER_TEMP/stack-state/build-stamp.json" > "$RUNNER_TEMP/stack-build/build-stamp.json"
           du -sh "$RUNNER_TEMP/stack-build"
+      # The short walk and the beta take these same pages. They are built while the build above uploads, now that it is packed: node_modules and
+      # dist/ are warm. A missing artifact stops the walks.
+      - name: Start building the beta's pages
+        if: github.event_name != 'pull_request'
+        run: |
+          rm -rf apps/customer/dist apps/invitation/dist
+          nohup bash -c 'code=0; node tooling/beta/beta-host.mjs fronts "$0" || code=$?; echo "$code" > "$0.ended"' "$RUNNER_TEMP/beta" > "$RUNNER_TEMP/beta.log" 2>&1 &
       - name: Upload the run's build
         id: upload-build
         continue-on-error: true
@@ -313,14 +357,15 @@ jobs:
           compression-level: 1
           overwrite: true
 
-      # The short walk and the beta take these same pages. Built here while node_modules and dist/ are warm; a missing artifact stops the walks.
       - name: Build the beta's pages
         id: beta-fronts
         if: github.event_name != 'pull_request'
         continue-on-error: true
+        timeout-minutes: 10
         run: |
-          rm -rf apps/customer/dist apps/invitation/dist
-          node tooling/beta/beta-host.mjs fronts "$RUNNER_TEMP/beta"
+          until [ -f "$RUNNER_TEMP/beta.ended" ]; do sleep 0.2; done
+          cat "$RUNNER_TEMP/beta.log"
+          exit "$(cat "$RUNNER_TEMP/beta.ended")"
       - name: Upload the beta's pages
         id: upload-beta-fronts
         if: github.event_name != 'pull_request' && steps.beta-fronts.outcome == 'success'
@@ -344,6 +389,10 @@ jobs:
           compression-level: 1
           overwrite: true
 
+      - name: Build the founder console
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build
       # The console's build holds generated keys, so it never goes into the public artifact above.
       - name: Pack the founder console
         run: |
@@ -373,43 +422,86 @@ jobs:
 
   # Sign in, buy and close on the new front: until the launch this is what the beta waits for
   # (tooling/beta/beta-host.mjs, project-state decision PR #5549). It runs on the very build the beta takes, before the beta
-  # moves, and without a second try: a version whose walk failed once is left out.
+  # moves, and without a second try: a version whose walk failed once is left out. Its machines get ready while the build runs.
   short:
     name: Short walk (${{ matrix.walk.on }})
-    needs: [build]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15 # healthy run: under 2 minutes
     permissions: &short-permissions
       contents: read
-      actions: read # to download the build job's build
+      actions: read # to wait for the build job's build and download it
     strategy: &short-strategy
       fail-fast: false
       matrix:
+        # The first takes whatever the others don't name, so a new test is never left out (tooling/beta/beta-round.test.mjs).
         walk:
-          - { on: sign-in and trading, file: next-front-venue.pw.mjs, select: --grep-invert }
-          - { on: lost reply and recovery, file: next-front-venue.pw.mjs, select: --grep }
+          - {
+              on: sign-in and trading,
+              file: next-front-venue.pw.mjs,
+              select: --grep-invert,
+              tests: 'a short survives a lost answer|the stop of a position moves',
+            }
+          - {
+              on: moving a stop and closing,
+              file: next-front-venue.pw.mjs,
+              select: --grep,
+              tests: the stop of a position moves,
+            }
+          - {
+              on: lost reply and recovery,
+              file: next-front-venue.pw.mjs,
+              select: --grep,
+              tests: a short survives a lost answer,
+            }
     env: &short-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
       LOCAL_STACK_TEST_MARKETS: 'off'
     steps: &short-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *files
       - uses: ./.github/actions/node-modules
       - uses: ./.github/actions/journey-runner
       - name: Install the browser
         timeout-minutes: 5
         uses: ./.github/actions/browser
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: real-app-journeys-build
-          path: ${{ runner.temp }}/stack-build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: beta-fronts
-          path: ${{ runner.temp }}/beta-fronts
+          shell: 'false'
+      # Each of the build's two as soon as it is there. A build that ended without one ends this walk red, and so does a file that isn't what was
+      # uploaded. One step waits and takes: GitHub's list named a new file and 0.3 seconds later knew nothing of it (#20442, #20485), so what
+      # it says is asked again, and only the file itself counts.
+      - name: Take the run's build
+        timeout-minutes: 14
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT: real-app-journeys-build
+          INTO: ${{ runner.temp }}/stack-build
+        run: &take |
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          zip="$RUNNER_TEMP/$ARTIFACT.zip" left=20
+          while :; do
+            ended=$(gh api "$run/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[] | select(.name == "Build the stack once") | .conclusion // empty') || ended=
+            named=$(gh api "$run/artifacts?name=$ARTIFACT" --jq '.artifacts | max_by(.id) // empty | "\(.id) \(.digest)"') || named=
+            if [ -n "$named" ] && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${named% *}/zip" > "$zip"; then
+              if echo "${named#* sha256:}  $zip" | sha256sum --check --status; then break; fi
+              echo "$ARTIFACT (${named% *}) did not arrive as it was uploaded"
+            fi
+            if [ -n "$named$ended" ]; then
+              left=$((left - 1))
+              [ "$left" -gt 0 ] || { echo "::error::$ARTIFACT can't be taken (list: ${named:-nothing}, build: ${ended:-running})"; exit 1; }
+            fi
+            sleep 1
+          done
+          mkdir -p "$INTO"
+          unzip -q "$zip" -d "$INTO"
+          rm "$zip"
+      - name: Take the beta's pages
+        timeout-minutes: 14
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT: beta-fronts
+          INTO: ${{ runner.temp }}/beta-fronts
+        run: *take
       - name: Serve the beta's Customer files on this TEST stack
         run: |
           dir="$RUNNER_TEMP/beta-fronts"
@@ -431,9 +523,9 @@ jobs:
         env:
           JOURNEY_FILES: ${{ matrix.walk.file }}
           SELECT: ${{ matrix.walk.select }}
-        # Run the slow reload and second-tab case beside the rest, each on its own stack (project-state#5643).
-        # Both jobs use the same expression. An empty selection fails Playwright.
-        run: bash tooling/ci/journey-shard.sh journeys "$SELECT" 'a short survives a lost answer'
+          TESTS: ${{ matrix.walk.tests }}
+        # The two slow cases beside the rest, each on its own stack (project-state#5643). An empty selection fails Playwright.
+        run: bash tooling/ci/journey-shard.sh journeys "$SELECT" "$TESTS"
       # The alarm names the test that failed from it, as a shard names the same one (tooling/ci/main-trust.mjs).
       - name: Keep the report
         if: failure()
@@ -457,7 +549,6 @@ jobs:
   # Full branch runs and the focused venue run exercise the short walk on the beta's pages (project-state decision PR #5649).
   try-short:
     name: Try short walk (${{ matrix.walk.on }})
-    needs: [build]
     if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && (inputs.journeys == '' || inputs.journeys == 'next-front-venue.pw.mjs')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -503,10 +594,7 @@ jobs:
             echo "::error::$msg"
             exit 1
           fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
+      - *files
       - uses: ./.github/actions/node-modules
 
       - uses: ./.github/actions/journey-runner
@@ -720,10 +808,7 @@ jobs:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
     steps: &own-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
+      - *files
       - name: Start the Node image and key the Rust builds
         id: images
         run: bash tooling/ci/journey-shard.sh images
@@ -890,14 +975,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           sparse-checkout: | # what merges and judges: nothing here needs an install
+            .github/actions/node
             tooling
             apps/customer/tests/real-app
             docs/roadmap
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      - uses: ./.github/actions/node
       - name: Nothing to run
         if: env.NOTHING == 'true'
         run: |

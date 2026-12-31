@@ -84,7 +84,7 @@ import { parseDormancyDays } from './controls/account-archive.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
 import { SocialSignin } from './social/social-signin.js';
 import { createPreferencesRouter } from './preferences/preferences-router.js';
-import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
+import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest, testNetworksAllowed } from '@intafaced/config';
 import { createIdentityRequestContext, configuredIdentityOperationOwners } from './controls/founder-context.js';
 import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
@@ -149,6 +149,9 @@ import { installApiKeyIpExchange, requestIpAls } from './auth/auth-service-ip.js
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
+import { createAssistantRouter } from './agents/assistant-router.js';
+import { AssistantJobs } from './agents/assistant-jobs.js';
+import { followStops } from './agents/assistant-notices.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { installApiKeyRateExchange, parseRatePolicy } from './auth/api-rate-limits.js';
@@ -160,6 +163,7 @@ import { assertSignUpCanLeadToTrading, bootKycVault } from './kyc/boot-vault.js'
 import { parseKycDocKey } from './kyc/document-crypto.js';
 import { TradingChecksDesk, parseSanctionsPersonsList } from './kyc/trading-checks.js';
 import { identityReadyHonesty } from './ready-honesty.js';
+import { IDENTITY_LOG_SERIALIZERS, loggedPath } from './request-logging.js';
 import { SqlActionApprovalStore } from './auth/action-approval-store.js';
 import { ActionApprovalService } from './auth/action-approval-service.js';
 import { ConsolePolicyRows } from './staff/policy-rows.js';
@@ -216,6 +220,7 @@ const requestSignWindowSeconds = parseRequestSignWindow(env.IDENTITY_REQUEST_SIG
 const streamTokenTtlSeconds = parseStreamTokenTtl(env.IDENTITY_STREAM_TOKEN_TTL_SECONDS);
 
 const sql = postgres(env.DATABASE_URL, {
+  infer: true,
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   ssl: env.DATABASE_SSL ? 'require' : false,
@@ -682,6 +687,19 @@ const embeddedWalletMaker = turnkeyFromSettings({
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const assistantJobs = new AssistantJobs(sql, testNetworksAllowed(), isExplicitDevOrTest(process.env.APP_ENV));
+const assistantPositions = isExplicitDevOrTest(process.env.APP_ENV)
+  ? followStops(
+      () => bus.subscribe('assistantRunObserved', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-positions' }),
+      () => app.log.warn('assistant.waiting_for_positions'),
+    )
+  : null;
+const assistantEnd = isExplicitDevOrTest(process.env.APP_ENV)
+  ? followStops(
+      () => bus.subscribe('strategyRunEnded', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-ended' }),
+      () => app.log.warn('assistant.waiting_for_trade'),
+    )
+  : null;
 const inlineSchema1 = z.object({ email: z.string().nullable() }).array();
 
 const embeddedWalletRouteOf = async (userId: string) => {
@@ -731,6 +749,7 @@ export const appRouter = mergeRouters(
   createClosureOpsRouter(sql),
   createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
+  createAssistantRouter(assistantJobs, env.IDENTITY_LAB_URL),
   createDeveloperKeysRouter({
     sql,
     gate: auth,
@@ -873,7 +892,7 @@ const flushReqLog = () => {
 };
 const recordIncomingRequest = infoLogsEnabled
   ? (method: string, url: string) => {
-      reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(method)},"url":${JSON.stringify(url)}}}\n`;
+      reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(method)},"url":${JSON.stringify(loggedPath(url))}}}\n`;
       if (reqLogBuf.length >= 8192) {
         flushReqLog();
       } else if (!reqLogTimer) {
@@ -903,7 +922,7 @@ const interceptHotDoors = createHotDoorsHttpInterceptor({
 });
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: IDENTITY_LOG_SERIALIZERS },
   disableRequestLogging: true,
   maxParamLength: 5_000,
   serverFactory: (handler) =>
@@ -935,7 +954,7 @@ if (recordIncomingRequest) {
 
 app.addHook('onError', async (req, reply, err) => {
   if (reply.statusCode >= 500) {
-    app.log.error({ err, method: req.method, url: req.url, statusCode: reply.statusCode }, err.message);
+    app.log.error({ err, method: req.method, url: loggedPath(req.url), statusCode: reply.statusCode }, err.message);
   }
 });
 
@@ -1198,6 +1217,25 @@ registerTradingRestrictionRoute(app, {
   kyc: tradingRestrictionKyc,
 });
 
+app.post('/internal/assistant-connections', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service !== 'svc-trade')
+    return reply.code(401).send({ error: 'service credentials required' });
+  const input = z.strictObject({ userId: z.uuid(), stop: z.boolean() }).safeParse(req.body);
+  if (!input.success) return reply.code(400).send({ error: 'unavailable' });
+  const { userId, stop } = input.data;
+  return { userId, stop, connections: await assistantJobs.connections(userId, stop) };
+});
+
+app.get<{ Params: { userId: string; id: string } }>('/internal/assistant-review/:userId/:id', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service !== 'svc-trade')
+    return reply.code(401).send({ error: 'service credentials required' });
+  const { userId, id } = req.params;
+  if (!z.uuid().safeParse(userId).success || !z.uuid().safeParse(id).success) return reply.code(404).send({ error: 'unavailable' });
+  const review = await assistantJobs.review(userId, id);
+  if (!review) return reply.code(404).send({ error: 'unavailable' });
+  return { userId, id, review };
+});
+
 app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1405,6 +1443,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(lapseTimer);
       await closeWhenAnswered(app);
       await lapseSweep;
+      await assistantPositions?.unsubscribe();
+      await assistantEnd?.unsubscribe();
       await xpSub.unsubscribe();
       await bus.close();
       await sql.end({ timeout: 5 });

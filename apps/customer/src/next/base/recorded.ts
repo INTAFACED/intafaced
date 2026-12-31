@@ -2,6 +2,7 @@
  * The recorded trade somebody can take over without an account: ten real minutes of the market, with the next ten hidden until they decide.
  * Here is what every room of it needs and no screen of its own: the switch, the session once it is loaded, and whether somebody has done it.
  */
+import { DESK_PATHS } from '../../app/desk-paths';
 import type { Known, Live } from '../plug.ts';
 import type { ReplayCallResult, ReplayDecision, ReplayPart, ReplayRunResult, ReplayScenarioPublic } from '../plug/replay.ts';
 
@@ -133,8 +134,7 @@ export function recordedSession(replay: ReplayPart, id: string = FIRST): Session
 
 // ---------------------------------------------------------------- where it stands: on the desk, and in the desk's address
 
-const ASKED = 'recorded',
-  DESK = '/trade/futures';
+const ASKED = 'recorded';
 const moved = new Set<() => void>();
 const tell = (): void => {
   for (const f of moved) f();
@@ -143,7 +143,8 @@ const tell = (): void => {
 let stood: string | null = null;
 export function recordedAt(): string | null {
   if (typeof location === 'undefined') return null;
-  if (location.pathname.replace(/(.)\/+$/, '$1') === DESK) stood = recordedOn() ? new URLSearchParams(location.search).get(ASKED) : null;
+  if (DESK_PATHS.has(location.pathname.replace(/(.)\/+$/, '$1')))
+    stood = recordedOn() ? new URLSearchParams(location.search).get(ASKED) : null;
   return stood;
 }
 export function watchRecordedAt(f: () => void): () => void {

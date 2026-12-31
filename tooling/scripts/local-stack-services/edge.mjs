@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { profileEnvFor } from '../owner-settings.mjs';
 import { edgeUpstreamsOff } from '../local-stack-profile.mjs';
+import { edgeRooms, pagesBeside } from '../../beta/beta-rooms-list.mjs';
 
 export default ({
   c,
@@ -33,8 +34,12 @@ export default ({
       ...profileEnvFor('edge', 'dev'),
       EDGE_SANDBOX_HOSTS: `localhost:${PORTS.edge}`,
       EDGE_KILL_STATE_PATH: path.join(P.data, 'edge-kill-state.json'),
+      EDGE_CARD_ART_DIR: process.env.EDGE_CARD_ART_DIR ?? '',
       EDGE_COMPLIANCE_QUEUE_PATH: path.join(P.data, 'edge-compliance-queue.json'),
       EDGE_RECONCILE_LAST_PATH: path.join(P.data, 'edge-reconcile-last.json'),
+      // The services beside the app run where the beta's settings are read: on the beta, and on a walk's machine.
+      ...edgeRooms(),
+      EDGE_PAGE_ROOMS: pagesBeside(PUBLIC_ORIGIN),
       ...(process.env.LOCAL_STACK_TEST_REGION_SERVED === 'off' ? { DEFAULT_REGION: 'AA' } : {}),
     };
     for (const [k, service] of Object.entries(EDGE_UPSTREAMS)) env[k] = urlOf(service);

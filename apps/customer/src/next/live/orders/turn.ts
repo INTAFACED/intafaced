@@ -2,10 +2,11 @@
  * Turning a position around: the whole of it closes first, with an order that can only close, and only when nothing is open any more
  * does the other side open, its stop signed with it. So a stop that fires in between never leaves a new trade nobody asked for.
  */
-import type { ExitLeg, VenueAccountSummary, VenuePosition } from '../../../features/trade/plain';
+import type { ExitLeg, VenuePosition } from '../../../features/trade/plain';
 import type { Preview } from '../../plug';
 import { stopNoun } from '../../base/stop-words';
 import { add, dec, str, sub, times, ZERO } from './amounts';
+import type { Money } from './aside';
 import type { Depth } from './cost';
 import { positionIn, withMoreFree, type Facts } from './facts';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
@@ -56,7 +57,7 @@ function onceClosed(f: Facts, { position, brings, result }: CloseOrder): Facts {
         equity: moved(summary.equity, more),
         usedMargin: moved(summary.usedMargin, -margin),
         ...(cross?.known ? { crossAvailable: { known: true, value: moved(cross.value, isolated ? back : add(more, kept)) } } : {}),
-      } as VenueAccountSummary),
+      } as Money),
     soFar: null,
   };
 }

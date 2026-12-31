@@ -183,10 +183,11 @@ export class SimChain {
       this.other.blocks.push({ ...there, hash: keccak256(toHex(`other:${last.hash}:${there.time}`)) });
     }
     const put = (op: Op) => {
-      const s = this.state();
+      // What there was before it. Working that out reads the whole chain, so only for the one kind that asks.
+      const s = op.kind === 'pay' ? this.state() : null;
       block.ops.push(op);
       if (op.kind === 'empty') block.results.set(op.hash, { landed: null });
-      if (op.kind !== 'pay') return;
+      if (op.kind !== 'pay' || s === null) return;
       const r = this.run(op.data, block.time, s);
       if (typeof r === 'string') return void block.results.set(op.hash, { landed: null });
       const sum = (outcome: string) => r.lines.reduce((all, l) => (l.outcome === outcome ? all + l.units : all), 0n);
@@ -210,7 +211,7 @@ export class SimChain {
       block.results.set(op.hash, { landed });
     };
     for (const op of ops) put(op);
-    for (let next = this.state().sent; ; next++) {
+    for (let next = this.waiting.length > 0 ? this.state().sent : 0n; ; next++) {
       const at = this.waiting.findIndex((t) => t.nonce === next);
       if (at < 0) break;
       const [t] = this.waiting.splice(at, 1);

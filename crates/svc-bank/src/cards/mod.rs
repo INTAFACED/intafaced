@@ -1,7 +1,11 @@
+mod controls;
 pub mod core;
 pub mod issuer;
 pub mod moves;
+pub mod network;
+mod purpose;
 pub mod reads;
+pub(crate) mod room;
 pub mod router;
 pub mod step_up;
 pub mod terms;
@@ -185,6 +189,9 @@ pub struct Card {
     pub design_id: Option<String>,
     pub delivery_speed: Option<String>,
     pub residence_country: Option<String>,
+    pub purpose: Option<String>,
+    pub only_merchant: Option<String>,
+    pub only_category: Option<String>,
 }
 
 pub const CARD_COLS: &str = "id::text, user_id, asset_id, settlement_asset_id, issuer, simulated, issuer_ref, pan_tail, \
@@ -192,7 +199,7 @@ pub const CARD_COLS: &str = "id::text, user_id, asset_id, settlement_asset_id, i
      cash_limit::text, channel_online, channel_contactless, channel_atm, channel_abroad, card_type, \
      shipping_address::text, replaces_card_id::text, replaced_by_card_id::text, replace_reason, frozen_by, \
      floor(extract(epoch from activated_at) * 1000)::int8, uses_allowed::int8, design_id, delivery_speed, \
-     residence_country";
+     residence_country, purpose, only_merchant, only_category";
 
 fn amount_at(r: &Row, i: usize) -> Result<Amount, Refusal> {
     parse_amount(&r.try_get::<_, String>(i).map_err(|e| pg(&e))?).map_err(Refusal::Other)
@@ -252,6 +259,9 @@ impl Card {
             design_id: o(26)?,
             delivery_speed: o(27)?,
             residence_country: o(28)?,
+            purpose: o(29)?,
+            only_merchant: o(30)?,
+            only_category: o(31)?,
         })
     }
 
@@ -305,6 +315,9 @@ impl Card {
                 self.uses_allowed.map_or(Json::Null, Json::int),
             ),
             ("designId", opt(&self.design_id)),
+            ("purpose", opt(&self.purpose)),
+            ("onlyMerchant", opt(&self.only_merchant)),
+            ("onlyCategory", opt(&self.only_category)),
             ("deliverySpeed", opt(&self.delivery_speed)),
             ("replacesCardId", opt(&self.replaces_card_id)),
             ("replacedByCardId", opt(&self.replaced_by_card_id)),

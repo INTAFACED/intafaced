@@ -1336,10 +1336,10 @@ test("the report names the parts that are not the person's screen when the copie
     const result = await replayTape({ tape: { events, httpByRid }, distDir, browser: sharedBrowser });
     return { mode: result.finalBelief.mode, report: formatReport(result) };
   };
-  const copied = await replayed('copied', { ...none, copy: { address: null } });
+  // Both wait real seconds for an answer that doesn't come, so they wait together.
+  const [copied, own] = await Promise.all([replayed('copied', { ...none, copy: { address: null } }), replayed('own', none)]);
   assert.equal(copied.mode, 'unread');
   assert.match(copied.report, /NOT THE PERSON'S SCREEN: the total, the account boxes, the chart of everything, What you own/);
-  const own = await replayed('own', none);
   assert.equal(own.mode, 'figures');
   assert.doesNotMatch(own.report, /NOT THE PERSON'S SCREEN/);
 });
@@ -1566,6 +1566,49 @@ test('a hold moves out before the timer fires, receives a price and returns to i
 });
 
 // Catches: a working replay of hand-written events hiding a broken browser-to-CLI handoff.
+test('a picture the browser refuses once is taken again; a lasting refusal or another error still fails (#19742)', async () => {
+  const distDir = writeDistApp('<!doctype html><html data-money-mode="test"><body>ok</body></html>');
+  const refusal = 'page.screenshot: Protocol error (Page.captureScreenshot): Unable to capture screenshot';
+  // The real browser, except that its first pictures fail.
+  const replayWith = async (message, failures) => {
+    let takes = 0;
+    const browser = {
+      newContext: async (options) => {
+        const context = await sharedBrowser.newContext(options);
+        const newPage = context.newPage.bind(context);
+        context.newPage = async () => {
+          const page = await newPage();
+          const screenshot = page.screenshot.bind(page);
+          page.screenshot = async (shot) => {
+            takes += 1;
+            if (takes <= failures) throw new Error(message);
+            return screenshot(shot);
+          };
+          return page;
+        };
+        return context;
+      },
+    };
+    const run = replayTape({ tape: makeBaseTape([]), distDir, outDir: makeTempDir('rewind-refused-'), browser });
+    const [outcome] = await Promise.allSettled([run]);
+    return { ...outcome, takes };
+  };
+
+  const once = await replayWith(refusal, 1);
+  assert.equal(once.status, 'fulfilled', String(once.reason));
+  assert.ok(fs.statSync(once.value.screenshots.before).size > 100);
+  assert.ok(fs.statSync(once.value.screenshots.end).size > 100);
+  assert.equal(once.takes, 3, 'one refused take, then before.png and end.png');
+
+  const lasting = await replayWith(refusal, Infinity);
+  assert.match(String(lasting.reason), /Unable to capture screenshot/);
+  assert.equal(lasting.takes, 3);
+
+  const other = await replayWith('page.screenshot: Target crashed', Infinity);
+  assert.match(String(other.reason), /Target crashed/);
+  assert.equal(other.takes, 1);
+});
+
 test('a browser press and a price fault are found from the time alone in a cold offline CLI', async (t) => {
   const dir = makeTempDir('rewind-moment-cli-');
   const commit = 'abcd1234';

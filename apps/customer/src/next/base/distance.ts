@@ -1,5 +1,5 @@
 /** Prices that lie close together: how far one is from now, and in which order their labels stand. */
-import { abs, cmp, div, isZero, sub } from './dec.ts';
+import { abs, cmp, div, isZero, sub, toPixel } from './dec.ts';
 import { percent, price } from './format.ts';
 import type { Dec, Order } from '../plug.ts';
 
@@ -24,6 +24,13 @@ export const waitingSize = (o: Pick<Order, 'size' | 'filled'>): Dec =>
 /** Waiting orders in the order of their prices, the highest first, as they stand on the chart. One without a price comes last. */
 export const dearestFirst = <T extends Pick<Order, 'price' | 'trigger'>>(all: readonly T[]): T[] =>
   [...all].sort((a, b) => cmp(b.price ?? b.trigger ?? '-1', a.price ?? a.trigger ?? '-1'));
+/** Of many that wait, the `few` whose price is reached next, still in the order they came in. What waits for no price is always among them. */
+export function nearestOf<T extends { at: Dec | null }>(all: readonly T[], now: Dec, few: number): T[] {
+  const p = toPixel(now),
+    way = (x: T): number => (x.at === null ? -1 : Math.abs(toPixel(x.at) - p)),
+    kept = new Set([...all].sort((a, b) => way(a) - way(b)).slice(0, few));
+  return all.filter((x) => kept.has(x));
+}
 /** A line on a chart with its name: `at` is where it stands, in pixels from above. */
 export interface Named {
   at: number;
@@ -51,5 +58,68 @@ export function namesOf(lines: readonly Named[], tall: number, from = 2): Map<nu
     run.push(i);
   });
   say();
+  return out;
+}
+
+/** More lines than this in one place are a stack: their prices no longer all have room beside them. */
+const STACK = 8;
+/** A price beside a chart: where its line stands, in pixels from above, and whether it has to be read whatever else stands there. */
+export interface Priced {
+  at: number;
+  v: number;
+  kind: string;
+  firm: boolean;
+}
+/**
+ * Which lines carry their price at the right, by their place in the list, for lines that already stand in the order of their prices. A few that lie
+ * close together make room for each other and all keep it. In a stack a price only stands at the height of its own line, or an axis with a hundred
+ * orders would say a price where another one is: what has to be read stays, then come the orders nearest to `now`, and alerts last.
+ */
+export function pricedOf(lines: readonly Priced[], tall: number, now: number): Set<number> {
+  const out = new Set<number>();
+  let run: number[] = [];
+  const say = (): void => {
+    if (run.length <= STACK) for (const i of run) out.add(i);
+    else {
+      const kept = run.filter((i) => lines[i]!.firm),
+        rank = (i: number): number => (lines[i]!.kind === 'alert' ? 1 : 0),
+        far = (i: number): number => Math.abs(lines[i]!.v - now);
+      for (const i of run.filter((i) => !lines[i]!.firm).sort((a, b) => rank(a) - rank(b) || far(a) - far(b)))
+        if (kept.every((k) => Math.abs(lines[k]!.at - lines[i]!.at) >= tall)) kept.push(i);
+      for (const i of kept) out.add(i);
+    }
+    run = [];
+  };
+  lines.forEach((q, i) => {
+    if (run.length && Math.abs(q.at - lines[run.at(-1)!]!.at) >= tall) say();
+    run.push(i);
+  });
+  say();
+  return out;
+}
+
+/**
+ * How far a chart of prices from `lo` to `hi` opens for lines beside it: on each side by at most six tenths of what the prices themselves need. It counts
+ * from the prices alone, or each order of a long row would open it for the next one, until the candles are a flat line.
+ */
+export function opened(lo: number, hi: number, lines: readonly number[]): { lo: number; hi: number } {
+  const far = (hi - lo || 1) * 0.6,
+    held = lines.filter((v) => v > lo - far && v < hi + far);
+  return { lo: held.reduce((a, v) => Math.min(a, v), lo), hi: held.reduce((a, v) => Math.max(a, v), hi) };
+}
+/**
+ * Which lines without a price of their own are drawn, by their place in the list, for lines that stand from above to below: none nearer than `room` to the
+ * one above it. Hundreds of them on the same few pixels would be a solid block over the candles.
+ */
+export function drawnOf(lines: readonly { at: number }[], written: ReadonlySet<number>, room: number): Set<number> {
+  const out = new Set<number>();
+  let above = -Infinity;
+  lines.forEach((q, i) => {
+    if (written.has(i)) above = q.at;
+    else if (q.at - above >= room) {
+      out.add(i);
+      above = q.at;
+    }
+  });
   return out;
 }

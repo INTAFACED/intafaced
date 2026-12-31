@@ -1,4 +1,4 @@
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
@@ -117,6 +117,15 @@ const recordOf = (r: Row): DailyLossRecord => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
+
+/** The person's own limit inside of somebody else's step. Whoever changes it waits until that step is done. */
+export async function limitHeldBy(tx: TransactionSql, { userId, venueId, owner }: DailyLossKey): Promise<DailyLossRecord | null> {
+  const rows = Row.array().parse(
+    await tx`
+      SELECT * FROM trade.user_venue_daily_loss_limits WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} FOR SHARE`,
+  );
+  return rows[0] ? recordOf(rows[0]) : null;
+}
 
 const ReachedRow = z.object({ reached_at: z.date() });
 const WarnedRow = z.object({

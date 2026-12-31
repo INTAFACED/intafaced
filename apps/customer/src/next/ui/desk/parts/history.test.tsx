@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
+import '../no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { askAgain } from '../../../base/recorded';
-import type { Event, Fill, Known, Live, Market, Plug, Quote, Range, Who } from '../../../plug';
+import type { Event, Fill, Known, Live, Market, Past, Plug, Quote, Range, Who } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Money, Results } from '../../../plug/money';
 import { Engine, Shell } from '../core';
@@ -437,6 +438,46 @@ test('History of a lent account has closed trades with their day, and of a paste
   ]);
 });
 
+// Catches: a coin sale in a person's own History read 'Entry', the word of the purchases (27 Dec 2026).
+test('your own coin sale is never called an entry, and a fill that opened a trade still is', async () => {
+  const fill = (id: string, market: string, side: Fill['side'], profit: Fill['profit']): Fill => ({
+    id,
+    market,
+    side,
+    size: '1.44',
+    price: '68.85',
+    fee: '0.05',
+    profit,
+    at: 0,
+  });
+  const plug = partial<Plug>({
+    who: IN,
+    fills: known([
+      fill('sold', 'HYPE-USDC', 'sell', null),
+      fill('sold-told', 'HYPE-USDC', 'sell', '3.20'),
+      fill('bought', 'HYPE-USDC', 'buy', null),
+      fill('short', 'BTC-PERP', 'sell', null),
+      fill('closed', 'BTC-PERP', 'buy', '-2.50'),
+    ]),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect([...document.querySelectorAll('tbody tr')].map((row) => row.querySelectorAll('td')[5]?.textContent)).toEqual([
+    'Unknown',
+    '+$3.20',
+    'Entry',
+    'Entry',
+    '−$2.50',
+  ]);
+});
+
 // Catches: on a wide screen, and beside a recorded trade, Open orders and an empty History stood next to each other with the same price ranges in both.
 test('an empty History is one quiet line and repeats no other box', async () => {
   vi.doMock('../FirstTrade', () => ({ FirstSteps: () => <table /> }));
@@ -489,8 +530,103 @@ test('a visitor’s History tells the day of the markets and not their funding a
       </Engine.Provider>,
     ),
   );
+  expect(document.body.textContent).not.toMatch(/Fills|Closed trades|Activity/);
   expect([...document.querySelectorAll('tbody tr')].map((row) => [...row.children].map((one) => one.textContent))).toEqual([
     ['BTC', '48,641', '50,273', '$2.18B', '$2.47B'],
     ['ETH', '1,546.0', '1,604.0', '$2.18B', '$2.47B'],
   ]);
+});
+
+test('distinguishes a market order without a limit from a missing price, and keeps the trigger', async () => {
+  const entry = (id: string, kind: Past['order']['kind'], extra: Partial<Past['order']> = {}): Past => ({
+    order: {
+      id,
+      kind,
+      market: 'BTC-PERP',
+      side: 'sell',
+      size: '1',
+      filled: '1',
+      price: null,
+      trigger: null,
+      at: 1,
+      closesOnly: true,
+      ...extra,
+    },
+    at: 2,
+    ended: 'filled',
+    words: 'Filled',
+  });
+  const plug = partial<Plug>({
+    who: IN,
+    past: known([
+      entry('market', 'market'),
+      entry('forced', 'market', { liquidation: 'venue' }),
+      entry('missing', 'limit'),
+      entry('stop', 'stop', { trigger: '120' }),
+    ]),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity orders />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect(
+    [...document.querySelectorAll<HTMLTableRowElement>('tbody tr')].map((row) => [row.cells[2]?.textContent, row.cells[3]?.textContent]),
+  ).toEqual([
+    ['market', 'Market'],
+    ['liquidation', 'Market'],
+    ['limit', 'Unknown'],
+    ['stop', '120.00'],
+  ]);
+});
+
+test('shows plain cancellation reasons in History Orders without repeating the status label, and exposes order refs', async () => {
+  const row = (id: string, ended: Past['ended'], words: string, venueId?: string): Past => ({
+    order: {
+      id,
+      ...(venueId ? { venueId } : {}),
+      kind: 'stop',
+      market: 'SOL-PERP',
+      side: 'sell',
+      size: '2',
+      filled: '0',
+      price: null,
+      trigger: '135',
+      at: 1,
+      closesOnly: true,
+    },
+    at: 2,
+    ended,
+    words,
+  });
+  const plug = partial<Plug>({
+    who: IN,
+    past: known([
+      { ...row('0x1111', 'cancelled', 'entry_ended', 'v-1-2'), why: 'its entry ended before it filled' },
+      row('0x2222', 'cancelled', 'its trade was closed', 'v-1-4'),
+      row('0x3333', 'cancelled', ''),
+      row('0x4444', 'filled', 'Filled'),
+    ]),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity orders />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const rows = [...document.querySelectorAll<HTMLTableRowElement>('tbody tr')];
+  expect(rows.map((r) => r.cells[6]?.textContent)).toEqual([
+    'cancelled · its entry ended before it filled',
+    'cancelled · its trade was closed',
+    'cancelled',
+    'filled',
+  ]);
+  expect(rows.map((r) => r.dataset.orderRef)).toEqual(['v-1-2', 'v-1-4', '0x3333', '0x4444']);
 });

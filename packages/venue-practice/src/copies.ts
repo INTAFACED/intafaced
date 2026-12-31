@@ -46,6 +46,10 @@ export interface CopiesDeps {
   /** Opens the copy in place of this account, whole and at once. */
   readonly take: (standing: Standing, source: CopySource, reading: string) => void;
   readonly undo: (no: number, before: number) => void;
+  /** Waits a little for the live books of these markets: from the copy on, a stop in them must be able to go off. */
+  readonly books: (symbols: readonly string[]) => Promise<void>;
+  /** Whether a deposit of theirs is sent that no account has yet. What is in a block is on the account that stands there when this ends. */
+  readonly coming: (owner: string) => Promise<boolean>;
   readonly forget: (no: number) => void;
   /** The deposits that every other account of this person received. */
   readonly paidElsewhere: (owner: string) => readonly string[];
@@ -243,7 +247,9 @@ export class AccountCopies {
     (shared ?? (shown ? read() : this.readLentPast(address, real, read))).then(
       async (lines) => {
         const before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
-        job.before = shown ? await this.withFunding(address, before) : before;
+        // Its trades are here, so nobody waits with them for what holding the newest one cost.
+        job.before = shown ? { ...before, state: 'coming' } : before;
+        if (shown) job.before = await this.withFunding(address, before);
       },
       (error: unknown) => {
         job.before = told('missing');
@@ -323,24 +329,35 @@ export class AccountCopies {
     if (this.readingNow < READ_AT_ONCE) this.next();
   }
 
+  /** The markets that a copy of what was read would stand in. */
+  marketsRead(owner: string): readonly string[] {
+    const found = this.jobOf(owner)?.found;
+    return found ? [...found.positions, ...found.orders].map(({ symbol }) => symbol) : [];
+  }
+
   /** Copies what was read. The reading is its key: a second press, or a call whose answer was lost, finds the copy that is there. */
-  copy(owner: string, { reading, over }: AccountCopyWanted): UserVenueAccountCopy {
+  copy(owner: string, { reading, over }: AccountCopyWanted, coming = false): UserVenueAccountCopy {
     const job = this.jobOf(owner);
     if (this.deps.standing(owner).copy?.reading === reading) return this.view(owner);
     if (job?.id !== reading || job.state !== 'done') return this.view(owner, 'read_again');
-    this.take(job, over);
+    this.take(job, over, coming);
     return this.view(owner);
   }
 
   /** Takes the copy back. What was read is forgotten with it, so that no late call copies it again. */
-  undo(owner: string, { stands, evenTraded }: AccountCopyUndo): UserVenueAccountCopy {
+  undo(owner: string, { stands, evenTraded }: AccountCopyUndo, coming = false): UserVenueAccountCopy {
     const { no, traded, moving, before } = this.deps.standing(owner);
     if (String(no) !== stands || before === null) return this.view(owner);
     if (traded && !evenTraded) return this.view(owner, 'has_traded');
-    if (moving) return this.view(owner, 'money_on_its_way');
+    if (coming || moving) return this.view(owner, 'money_on_its_way');
     this.jobs.delete(owner);
     this.deps.undo(no, before);
     return this.view(owner);
+  }
+
+  /** Another account stands there by the person's own wish, so what is still being read never takes its place by itself. */
+  forgetReading(owner: string): void {
+    this.jobs.delete(owner);
   }
 
   /** The address goes, here and in the file. The copy stays as it is. */
@@ -352,10 +369,10 @@ export class AccountCopies {
     return this.view(owner);
   }
 
-  private take(job: Job, over: string | null): void {
+  private take(job: Job, over: string | null, coming: boolean): void {
     const standing = this.deps.standing(job.owner);
     if (!job.source || standing.copy?.reading === job.id) return;
-    job.refused = standing.traded && over !== String(standing.no) ? 'has_traded' : standing.moving ? 'money_on_its_way' : null;
+    job.refused = standing.traded && over !== String(standing.no) ? 'has_traded' : coming || standing.moving ? 'money_on_its_way' : null;
     if (!job.refused) {
       this.deps.take(standing, job.source, job.id);
       this.keepChart(job);
@@ -396,8 +413,12 @@ export class AccountCopies {
       if (!job.failure) await this.besides(job);
       took?.('copy', { failure: job.failure, waitedMs: began - job.askedAt, readMs: read - began, besidesMs: now() - read });
       if (job.failure) return;
+      if (job.visitor) return;
+      const coming = await this.deps.coming(job.owner).catch(() => null);
       // Another address took its place, or they took the copy back: then this one is nobody's wish any more.
-      if (!job.visitor && this.jobs.get(job.owner) === job) this.take(job, null);
+      if (this.jobs.get(job.owner) !== job) return;
+      if (coming !== null) this.take(job, null, coming);
+      else [job.failure, job.state] = ['no_answer', 'failed'];
     } catch (error) {
       job.failure = error instanceof AddressReaderError && error.code !== 'unreadable' ? 'no_answer' : 'unreadable';
       job.state = 'failed';
@@ -453,6 +474,7 @@ export class AccountCopies {
       }),
       this.reads.others(address).then((others) => (job.others = others)),
       this.deps.past(this.deps.standing(job.owner).no, job.source, record),
+      this.deps.books(this.marketsRead(job.owner)),
     ]);
     await within(BESIDES_MS, asked, () => undefined);
   }

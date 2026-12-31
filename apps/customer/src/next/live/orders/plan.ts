@@ -19,7 +19,7 @@ import type { Draft, Order, Preview, Side } from '../../plug';
 import { stopCap, stopNoun } from '../../base/stop-words';
 import type { Depth } from './cost';
 import { dollarsIn, freeAfter, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
-import { isExit, kindOf } from './guards';
+import { exitsOf, isExit, kindOf } from './guards';
 import { amongWords, keepSteps, restsOf, restWords } from './keep';
 import {
   blank,
@@ -128,11 +128,15 @@ export type Step = {
 export interface Plan {
   readonly market: string;
   readonly preview: Preview;
+  /** Only where money lies apart: the part that the account's figures in this review are of (`behindMarket`), and its dollar. */
+  readonly behind?: { readonly part: string; readonly asset: string };
   /** What a close or a cancel sets free, for a review that adds up several markets. */
   readonly frees?: Frees;
   readonly words: string;
   /** What a cancel leaves open, for a review that says one thing about several markets. */
   readonly keeps?: readonly string[];
+  /** Waiting exits that end together with cancelled entries, for a review across several markets. */
+  readonly attached?: readonly string[];
   readonly steps: readonly Step[];
   /** It uses money that another order may use at the same moment, so such orders go one after another. */
   readonly spends: boolean;
@@ -243,7 +247,13 @@ export const cancelStep = (f: Facts, ids: readonly string[], words: string, remo
   removesStop,
 });
 const leverageSaid = ({ leverageBps, marginMode }: Omit<NonNullable<Facts['leverage']>, 'symbol'>): string =>
-  `${leverageBps / 10_000}x, ${marginMode} margin`;
+  `${leverageBps / 10_000}×, ${marginMode} margin`;
+/** The leverage and the margin an order that opens goes out with, also where it changes neither. `again` holds the order to them. */
+export function leverageWords(f: Facts, { leverage, changes }: ReturnType<typeof leverageFor>): string {
+  const goes = changes ? leverage : (positionIn(f) ?? leverage);
+  const its = `Your leverage in ${coinOf(f.market.symbol)}`;
+  return goes ? `${its} ${changes ? 'becomes' : 'stays'} ${leverageSaid(goes)}.` : `${its} can't be read right now.`;
+}
 const setsLeverage = (step: Step): boolean => step.do === 'act' && step.intent.kind === 'update_leverage';
 const leverageStep = (f: Facts, { leverageBps, marginMode }: NonNullable<Facts['leverage']>): Step => ({
   do: 'act',
@@ -343,8 +353,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const { steps, wanted, keeps } = sooner;
   // They asked for the order, so the review says that first. What it does to their leverage stands behind it, though it is sent before it.
   const before = steps.filter((step) => !setsLeverage(step)).map((step) => step.words);
-  const sets =
-    steps.some(setsLeverage) && wanted.leverage ? [`Your leverage in ${coin} becomes ${leverageSaid(wanted.leverage)}.`, ...keeps] : [];
+  const sets = [leverageWords(f, wanted), ...keeps];
   const lost = order.atStop?.money ? cents(order.atStop.money).replace('-', '') : null;
   const fees = order.atStop?.afterFees ? 'fees included' : "before fees: what you pay in fees can't be read right now";
   // Counted with the worst price it may get in at. At the price that is shown it is less, and with a stop close by far less.
@@ -471,7 +480,10 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const then = order.moves.filter((one) => !replaced(one, order.moves));
   const words = [
     close,
-    ...(rests ? [`Nothing closes until the price gets there, and your ${stopNoun(position.side)} stays as it is.`] : []),
+    // While it rests, `exits` is what stands on the whole trade now: the same figure the review writes below this sentence.
+    ...(rests
+      ? [`Nothing closes until the price gets there${preview.exits?.stop ? `, and your ${stopNoun(position.side)} stays as it is` : ''}.`]
+      : []),
     `At ${rests ? 'that price' : 'the price now'} ${order.earns?.whole ? 'the whole trade' : rests ? 'it' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${market.quoteAsset}, ${fees}.`,
     ...then.map((one) => `Once it has closed: ${sayExit(one, position).replace(/^./, (first) => first.toLowerCase())}`),
     ...sayGone(order.moves, position.side),
@@ -626,6 +638,65 @@ function givesBack(f: Facts, orders: readonly VenueOrder[]): { sums: Pick<Previe
   return { sums: { before, after: { ...before, free: freeAfter([frees]), marginUsed } }, frees };
 }
 
+/** Waiting exits that the exchange cancels when their resting entry is cancelled without filling. */
+function attachedEndedWords(f: Facts, wanted: readonly VenueOrder[], rests: ReturnType<typeof restsOf>, namedMarket = false): string[] {
+  const rested = new Set(rests.map((one) => one.order.venueClientOrderId?.toLowerCase()).filter(Boolean));
+  const coin = coinOf(f.market.symbol);
+  const entries = new Set<string>();
+  const items: string[] = [];
+  for (const order of wanted) {
+    const id = order.venueClientOrderId;
+    if (isExit(order) || !id || rested.has(id.toLowerCase())) continue;
+    const waits = exitsOf(f, id).filter((exit) => !wanted.includes(exit));
+    if (waits.length === 0) continue;
+    entries.add(id.toLowerCase());
+    const side: Side = order.side === 'buy' ? 'long' : 'short';
+    for (const role of ['stop_loss', 'take_profit'] as const) {
+      for (const exit of waits) {
+        if (exit.trigger?.role === role) {
+          const what = namedMarket ? `${coin} ${nameOf(role, side)}` : nameOf(role, side);
+          items.push(`${what} at ${shown(exit.trigger.price)}`);
+        }
+      }
+    }
+  }
+  if (items.length === 0) return [];
+  if (!namedMarket && wanted.length === 1) return [`Its waiting ${items.join(' and ')} also ${items.length > 1 ? 'end' : 'ends'}.`];
+  if (items.length === 1) return [`The waiting ${items[0]} on a cancelled entry also ends.`];
+  if (items.length === 2)
+    return [`The waiting ${items[0]} and ${items[1]} on ${entries.size === 1 ? 'that entry' : 'cancelled entries'} also end.`];
+  return [`${items.length} waiting${namedMarket ? ` ${coin}` : ''} exits attached to cancelled entries also end.`];
+}
+
+/** Resting entries left without a stop or target when a waiting exit is cancelled on its own. */
+function waitingExitParentWords(wanted: readonly VenueOrder[], others: readonly VenueOrder[], coin: string): string[] {
+  const notes: string[] = [];
+  const seen = new Set<string>();
+  for (const order of wanted) {
+    if (!order.waitsForEntry || !isExit(order) || !order.trigger) continue;
+    const parentId = order.parentClientOrderId?.toLowerCase();
+    if (parentId && wanted.some((one) => !isExit(one) && one.venueClientOrderId?.toLowerCase() === parentId)) continue;
+    const parent = parentId ? others.find((one) => !isExit(one) && one.venueClientOrderId?.toLowerCase() === parentId) : undefined;
+    const role = order.trigger.role;
+    if (role !== 'stop_loss' && role !== 'take_profit') continue;
+    if (
+      parent &&
+      others.some((one) => one.waitsForEntry && one.trigger?.role === role && one.parentClientOrderId?.toLowerCase() === parentId)
+    )
+      continue;
+    const side: Side = parent ? (parent.side === 'buy' ? 'long' : 'short') : order.side === 'sell' ? 'long' : 'short';
+    const what = nameOf(role, side);
+    const line = parent
+      ? `Your waiting ${coin} ${parent.side} at ${shown(parent.price)} then has no ${what}.`
+      : `Its waiting entry then has no ${what}.`;
+    if (!seen.has(line)) {
+      seen.add(line);
+      notes.push(line);
+    }
+  }
+  return notes;
+}
+
 function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned {
   const { market } = f;
   const coin = coinOf(market.symbol);
@@ -647,12 +718,14 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const removes = position ? protectionIn(f, position).filter((kind) => !left.includes(kind)) : [];
   const rests = restsOf(f, wanted);
   const keeps = rests.flatMap(amongWords);
-  const words = [
-    ids.length > 1
-      ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
-      : rests[0]
-        ? restWords(rests[0])
-        : `Cancel your ${coin} ${isExit(wanted[0]!) ? kindOf(wanted[0]!.trigger!.role) : 'order'} at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}.`,
+  const attached = attachedEndedWords(f, wanted, rests);
+  const attachedAcross = attachedEndedWords(f, wanted, rests, true);
+  const bareWaiting = waitingExitParentWords(wanted, others, coin);
+  const single = `${coin} ${isExit(wanted[0]!) ? kindOf(wanted[0]!.trigger!.role) : 'order'} at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}`;
+  /** What else follows from it: said in the review, and again once it is done. */
+  const follows = [
+    ...attached,
+    ...bareWaiting,
     ...(draft.orders === 'all' && position && left.length > 0
       ? [
           `The ${left.map((k) => (k === 'stop' ? stopNoun(position.side) : k)).join(' and ')} on your position ${left.length > 1 ? 'stay' : 'stays'}.`,
@@ -665,22 +738,38 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
             `Your ${stopNoun(position?.side)}s then cover ${shown(str(then!.closes))} of ${shown(str(then!.of))} ${coin}. The rest has no ${stopNoun(position?.side)}.`,
           ]
         : []),
+  ];
+  const words = [
+    ids.length > 1
+      ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
+      : rests[0]
+        ? restWords(rests[0])
+        : `Cancel your ${single}.`,
+    ...follows,
   ].join(' ');
   const holds = keepSteps(f, rests);
   const { sums, frees } = givesBack(f, wanted);
-  /** Each exit it keeps gets an answer of its own, so the cancel answers for itself alone. */
+  /** What the receipt says once it is done, never the instruction. Each exit it keeps gets an answer of its own, so the cancel answers for itself alone. */
   const cancelled = (some: readonly string[]) => {
-    if (some.length !== ids.length || (holds.length > 0 && some.length > 1)) return `${some.length} ${coin} orders are cancelled.`;
-    return holds.length > 0 ? `${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)} is cancelled.` : words;
+    const counted = some.length === 1 ? `1 ${coin} order is cancelled.` : `${some.length} ${coin} orders are cancelled.`;
+    if (some.length !== ids.length || (holds.length > 0 && some.length > 1)) return counted;
+    if (holds.length > 0) return `${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)} is cancelled.`;
+    // More can fill on the way, so a part that filled gets no amount here.
+    const done = some.length > 1 ? counted : `${rests[0] ? 'The rest of your' : 'Your'} ${single} is cancelled.`;
+    return [done, ...follows].join(' ');
   };
+  const wantedWaiting = new Set(
+    wanted.filter((o) => o.waitsForEntry && isExit(o)).map((o) => o.venueClientOrderId ?? o.venueOrderId ?? ''),
+  );
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      preview: { ...blank(f), ...sums, removes },
+      preview: { ...blank(f), ...sums, removes, ...(wantedWaiting.size ? { waitingExits: [...wantedWaiting] } : {}) },
       frees,
       words,
       ...(keeps.length > 0 ? { keeps } : {}),
+      ...(attachedAcross.length > 0 ? { attached: attachedAcross } : {}),
       steps: [
         ...batches(ids, f).map((some) => ({
           // The review says word for word how much is left without a stop, and that is what they confirm.
@@ -694,6 +783,11 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       again: (now) => {
         const open = now.orders.filter((o) => ids.includes(o.venueClientOrderId ?? '') || ids.includes(o.venueOrderId ?? ''));
         if (open.length === 0) return { refused: 'next.no_such_order', words: 'That order is no longer open. Nothing was sent.' };
+        if (wantedWaiting.size > 0 && open.some((o) => wantedWaiting.has(o.venueClientOrderId ?? o.venueOrderId ?? '') && !o.waitsForEntry))
+          return {
+            refused: 'next.account_changed',
+            words: 'Its entry filled since your review, so this exit now covers an open position. Nothing was sent. Review it again.',
+          };
         return less && !removes.includes('stop')
           ? coversLess(
               then!,
@@ -730,7 +824,7 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
   if (!/^[1-9]\d{0,3}$/.test(draft.leverage)) return no('next.leverage_whole', 'Leverage is a whole number, 1 or more.');
   const leverageBps = Number(draft.leverage) * 10_000;
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
-    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}x.`);
+    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}×.`);
   if (!market.marginModes.includes(draft.marginMode)) return no('next.margin_mode', `${coin} doesn't offer ${draft.marginMode} margin.`);
   // External: Hyperliquid answers "Cannot switch leverage type with open position." (its test network, 25 Dec 2026).
   const open = positionIn(f);

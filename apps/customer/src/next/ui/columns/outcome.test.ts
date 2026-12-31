@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { carried } from '../../base/carried.ts';
 import type { Move, Way } from '../../plug/money.ts';
 import { listed } from './cents.ts';
-import { dueWords, feeAhead, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
+import { dueWords, feeAhead, feeOf, hasLeft, outcomeOf, sumIn, whenEnded } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;
 const move = (x: Partial<Move> = {}): Move => ({
@@ -29,6 +29,13 @@ const move = (x: Partial<Move> = {}): Move => ({
   ...x,
 });
 
+test('a credit without a time stays complete and shows no time in the list', () => {
+  const deposit = move({ kind: 'deposit', to: { where: 'trading' }, steps: [{ words: 'Arrived', state: 'done', at: null }] });
+  expect(whenEnded(deposit)).toBe('');
+  expect(whenEnded({ ...deposit, steps: [{ words: 'Arrived', state: 'done', at: 1 }] })).toBe(whenEnded(move()));
+  expect(whenEnded(move())).not.toBe('');
+});
+
 test('what arrived leads, and what left stands under it with its fee', () => {
   expect(outcomeOf(move())).toEqual({
     lead: 'Mara received',
@@ -40,6 +47,24 @@ test('what arrived leads, and what left stands under it with its fee', () => {
     lead: 'Arrived in your wallet',
     figure: '$24.00',
     under: '$25.00 left trading, including the $1.00 fee',
+  });
+});
+
+// Catches: "$40.00 arrived in your wallet" and "0xc5f3…1527 received $15.00", for a friend's share of a dinner and a link they made themselves.
+test('money between people says whom it came from, and a link is never called an address', () => {
+  const SHE = { where: 'outside', address: MARA.address } as const,
+    got = { kind: 'receive', to: { where: 'wallet' }, fee: '0', amount: '40', arrives: '40' } as const;
+  expect(outcomeOf(move({ ...got, from: { ...SHE, name: '@mara' } }))).toMatchObject({
+    lead: 'Arrived in your wallet',
+    line: '$40.00 from @mara',
+  });
+  expect(outcomeOf(move({ ...got, from: { ...SHE, name: 'Your link' } })).line).toBe('$40.00 from your link');
+  expect(outcomeOf(move({ ...got, from: SHE })).line).toBe('$40.00 arrived in your wallet');
+  expect(
+    outcomeOf(move({ from: { where: 'wallet' }, to: { ...MARA, name: 'Your link' }, fee: '0', amount: '15', arrives: '15' })),
+  ).toMatchObject({
+    lead: 'Arrived in your link',
+    line: '$15.00 arrived in your link',
   });
 });
 
@@ -146,8 +171,8 @@ test('dollars stand to the last digit that moved, and never more of a coin than 
   expect(listed('deposit', '1023.005', true)).toBe('+$1,023.005');
   expect(['24', '0.125', '1024.005', '24.000001'].map((x) => sumIn('USDC', x))).toEqual(['$24.00', '$0.125', '$1,024.005', '$24.000001']);
   expect(['0.123456789', '836.965659', '0.000000019'].map((x) => sumIn('BTC', x))).toEqual([
-    '0.12345678 BTC',
-    '836.96565 BTC',
+    '0.12345678… BTC',
+    '836.96565… BTC',
     '0.000000019 BTC',
   ]);
 });
@@ -181,4 +206,12 @@ test.each([
 ] as const)('the fee ahead says all that it costs: %s', (_what, from, asset, fee, gas, says) => {
   const way = { from, asset, legs: 1 } as Way;
   expect(feeAhead({ fee, way, ...(gas ? { gas } : {}) })).toBe(says);
+});
+
+test('a receipt for another account of yours never says it arrived here', () => {
+  const deposit = move({ from: { where: 'wallet' }, to: { where: 'trading' }, elsewhere: true });
+  expect(outcomeOf(deposit)).toMatchObject({
+    lead: 'Arrived in another account of yours',
+    line: '$24.00 arrived in another account of yours',
+  });
 });

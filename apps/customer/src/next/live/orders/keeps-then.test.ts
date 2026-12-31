@@ -120,7 +120,7 @@ describe('orders that wait keep another amount once the leverage of their market
     const submits = x.state.submits;
     // 1,300 at 90 keep 23,400 at 5x, and would keep 117,000 at 1x: 93,600 more, of 76,600 free.
     const words =
-      'At 1x what already waits in SOL needs 17,000 USDC more than you have free. Cancel some of it first, or pick a higher leverage.';
+      'At 1× what already waits in SOL needs 17,000 USDC more than you have free. Cancel some of it first, or pick a higher leverage.';
     const alone: Draft = { do: 'leverage', market: SOL, leverage: '1', marginMode: 'cross' };
     for (const draft of [most('1'), waits('1', { leverage: '1' }), ladder('1'), alone])
       expect(await running(tab.review(draft))).toEqual({ refused: 'next.leverage_short', words });
@@ -137,7 +137,7 @@ describe('orders that wait keep another amount once the leverage of their market
     expect(made.preview.after).toMatchObject({ free, marginUsed: aside });
     // Nothing is open, so all that changes is what waits: "Margin change" says it.
     expect([made.preview.margin, made.preview.waits]).toEqual(['0', str(sub(dec(aside)!, dec('9000')!))]);
-    expect(made.words).toBe(`Set your leverage in SOL to ${leverage}x, cross margin. Your resting SOL order then keeps ${then} aside.`);
+    expect(made.words).toBe(`Set your leverage in SOL to ${leverage}×, cross margin. Your resting SOL order then keeps ${then} aside.`);
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
     expect([x.free(), x.aside()]).toEqual([free, aside]);
   });

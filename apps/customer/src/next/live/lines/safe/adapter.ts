@@ -16,7 +16,7 @@ import type { SafeMoneyPart, SafeMoneyStatus, SafeMoveCheck } from '../../../plu
 import type { Have } from '../../money/have.ts';
 import { isVenueOrderWorking } from '../../orders/order-status.ts';
 import { mmOf } from '../../risk/draft-impact.ts';
-import { derive, type Get, type Pace } from '../../store.ts';
+import { derive, type Get, type Pace, type Store } from '../../store.ts';
 import { assessSafeStatus, checkSafeMove, safeLine } from './engine.ts';
 import { divCeil, formatDec, parseExactDec, SCALE } from './math.ts';
 import { spareOffer } from './spare.ts';
@@ -126,8 +126,9 @@ function pickWithdrawWay(ways: readonly Way[] | null): SafeWithdrawWayFact | nul
   };
 }
 
-function lastWithdrawalAtOf(moves: readonly Move[] | null): number | null {
-  if (!moves) return null;
+/** Undefined: what left isn't read. */
+function lastWithdrawalAtOf(moves: readonly Move[] | null): number | null | undefined {
+  if (!moves) return undefined;
   let latest: number | null = null;
   for (const m of moves) {
     if (m.from.where !== 'trading') continue;
@@ -152,6 +153,10 @@ export interface SafeMoneyLiveDeps {
   readonly tradingComing?: (get: Get) => boolean;
   readonly ways: Live<readonly Way[]>;
   readonly moves: Live<readonly Move[]>;
+  /** Whether what left trading was read. A list that failed is only missing from `moves`, which then looks as if nothing had left. */
+  readonly leftRead: Store<boolean>;
+  /** Whether what came, went and was made explains what lies in trading. Asks the exchange, so it is only read when there is a profit to offer. */
+  readonly explained: Store<boolean | 'loading'>;
   readonly trades: Live<readonly Trade[]>;
   readonly platformFeeBps: () => string | null;
   readonly moneyPreview: (draft: MoneyMove) => { readonly amount: Dec | null };
@@ -255,7 +260,7 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
     withdrawWay: pickWithdrawWay(ways),
     recentTrades,
     winHandledAt: setting.winHandledAt,
-    lastWithdrawalToSafeAt: lastWithdrawalAtOf(moves),
+    lastWithdrawalToSafeAt: get(deps.leftRead) ? lastWithdrawalAtOf(moves) : undefined,
   };
 }
 
@@ -272,7 +277,9 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
       const haveNow = get(deps.have);
       const value = valueOf(haveNow);
       const settled = get(deps.trades);
-      const told = [deps.who, deps.bills, deps.store, deps.store.silence, deps.ways, deps.moves].map((one) => get<unknown>(one));
+      const told = [deps.who, deps.bills, deps.store, deps.store.silence, deps.ways, deps.moves, deps.leftRead].map((one) =>
+        get<unknown>(one),
+      );
       const read = [
         haveNow.is,
         value?.stands,
@@ -334,7 +341,12 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
     const facts = buildSafeFacts(get, deps);
     const silKnown = get(deps.store.silence);
     const silence = silKnown.is === 'known' || silKnown.is === 'old' ? silKnown.value : { ignored: {} };
-    return { is: 'known', value: safeLine(facts, silence), at };
+    const said = safeLine(facts, silence);
+    // money left that no list tells of, so nobody knows how much of the profit went with it
+    const sure = said?.moment !== 'win' || get(deps.explained);
+    const value = sure === true ? said : safeLine({ ...facts, lastWithdrawalToSafeAt: undefined }, silence);
+    // Home keeps the place of a sentence that is still being read
+    return sure === 'loading' && !value ? { is: 'loading' } : { is: 'known', value, at };
   }, pace);
 
   return {

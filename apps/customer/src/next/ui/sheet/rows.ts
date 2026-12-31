@@ -1,10 +1,12 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
+import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
-import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
+import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
 import { countedIn, inCents, totalOf } from '../../base/total.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
-import type { Dec, Holding, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
+import type { Dec, Holding, Known, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
+import { useKept, useOn } from '../columns/kept.ts';
 import { held } from './figures.ts';
 
 export interface Row {
@@ -41,6 +43,8 @@ function ownOf(all: readonly Holding[]): Map<string, Own> {
 export interface Now {
   quotes: Readonly<Record<MarketId, Quote>>;
   positions: ReadonlyMap<MarketId, Position>;
+  /** How sure that is: without an answer the list above is empty too, and nobody may call that "no trade". */
+  positionsRead: Known<unknown>['is'];
   /** One for each thing in each place, with what is on its way there in it. */
   holdings: ReadonlyMap<string, Holding>;
   /** The same as they were read: what is on its way to a place stands beside what lies there. */
@@ -79,10 +83,12 @@ export function readNow(plug: Plug): Now {
     a = held(account.read()),
     quotes = held(plug.quotes.read()) ?? {},
     orders = held(plug.orders.read()) ?? [],
-    markets = new Map((held(plug.markets.read()) ?? []).map((m) => [m.id, m]));
+    markets = new Map((held(plug.markets.read()) ?? []).map((m) => [m.id, m])),
+    positions = plug.positions.read();
   return {
     quotes,
-    positions: new Map((held(plug.positions.read()) ?? []).map((p) => [p.market, p])),
+    positions: new Map((held(positions) ?? []).map((p) => [p.market, p])),
+    positionsRead: positions.is,
     holdings: inPlaces(holdings),
     each: holdings,
     coins: ownOf(holdings),
@@ -138,19 +144,21 @@ export const uncountedWords = (plug: Plug): string =>
       ? 'Waiting for the newest figures. It comes back by itself.'
       : 'Your trades can’t be read right now, so this isn’t known.';
 /** Use the exchange's exact figures for the account, before converting to pixels for the line. `only`: the price of nothing else moves. */
-export function projectAll(plug: Plug, n: Now, move: Dec | number, only?: One) {
+export const projectAll = (plug: Plug, n: Now, move: Dec | number, only?: One) => projector(plug, n, only)(move);
+/** The same for many moves: the trades, the coins and the waiting orders are looked through once. */
+function projector(plug: Plug, n: Now, only?: One) {
   const opening = [...new Set(n.orders.flatMap((o) => (entry(o) ? [o.market] : [])))].flatMap((market) => {
     // One for a coin opens no trade: it stands with the coins (`lying`).
     const none = n.positions.has(market) || n.markets.get(market)?.kind === 'spot' || (only && !only.markets.includes(market));
     return none ? [] : [{ market, mark: n.quotes[market]?.mark ?? null }];
   });
-  return ifMoved(
+  const at = movesOf(
     plug.whatIf,
     [...n.positions.values()].filter((p) => !only || only.markets.includes(p.market)),
     n.lying.filter((c) => !only || c.asset === only.symbol),
-    typeof move === 'string' ? move : move.toFixed(12),
     opening,
   );
+  return (move: Dec | number) => at(typeof move === 'string' ? move : move.toFixed(12));
 }
 /** Whether a move of this one thing alone would change what they have: a trade in it, what they own of it, or a buy that fills on the way. */
 export const touches = (plug: Plug, n: Now, only: One, move: number): boolean => {
@@ -159,8 +167,13 @@ export const touches = (plug: Plug, n: Now, only: One, move: number): boolean =>
   const x = projectAll(plug, n, move, only);
   return x.own.length + x.opened.length > 0;
 };
-export function ifAll(plug: Plug, n: Now, move: number, only?: One): If {
-  const x = projectAll(plug, n, move, only);
+export const ifAll = (plug: Plug, n: Now, move: number, only?: One): If => ifAt(move, projectAll(plug, n, move, only));
+/** The same at each of these moves. */
+export function ifEach(plug: Plug, n: Now, moves: readonly number[], only?: One): If[] {
+  const at = projector(plug, n, only);
+  return moves.map((move) => ifAt(move, at(move)));
+}
+function ifAt(move: number, x: ReturnType<typeof projectAll>): If {
   const trades = toPixel(x.trades ?? '0');
   return {
     move,
@@ -172,4 +185,76 @@ export function ifAll(plug: Plug, n: Now, move: number, only?: One): If {
     unsure: x.unsure,
     ...(x.worst === undefined ? {} : { worst: x.worst === null ? null : toPixel(x.worst) }),
   };
+}
+
+/** What a move of every price is made of, as it was said last. A new read that says the same is no other one. */
+const madeOf = (plug: Plug): readonly unknown[] =>
+  [plug.account, plug.positions, (plug.seen ?? plug).holdings, plug.orders, plug.owned, plug.quotes, plug.markets].flatMap((one) => {
+    const now = one?.read();
+    return [now?.is, now && 'value' in now ? now.value : null];
+  });
+const coming = (plug: Plug): boolean => [plug.orders, plug.owned, plug.quotes, plug.markets].some((one) => one?.read().is === 'loading');
+/** So long the line waits for orders, stops and prices that are still being read. Then it stands with what is there. */
+const COMING_MS = 400,
+  AGAIN_MS = 40;
+/**
+ * The line of "if every price moves". Some fifty moves of the whole account are the dearest sum on Home. It is made for the first time once nothing that it
+ * rests on is still being read, and drawn with the page. After that it is made again only when the account says something else, after the frame, once for
+ * all that changed until then. `by`: when to look whether it does. `now`: somebody points at it, so it waits for nothing. Null: it is still to come, or
+ * not `on`.
+ */
+export function useAhead<T>(
+  { plug, only, on, now, quiet = false }: { plug: Plug; only: One | undefined; on: boolean; now: boolean; quiet?: boolean },
+  by: readonly unknown[],
+  make: (n: Now) => T,
+): T | null {
+  const kept = useRef<{ plug: Plug; only: One | undefined; of: readonly unknown[]; is: T } | null>(null),
+    stop = useRef<(() => void) | null>(null),
+    [, drawn] = useReducer((n: number) => n + 1, 0);
+  const work = (): void => {
+    kept.current = { plug, only, of: madeOf(plug), is: make(readNow(plug)) };
+  };
+  // A line of another account, or of another coin, is none.
+  if (kept.current && (!on || kept.current.plug !== plug || kept.current.only !== only)) kept.current = null;
+  if (on && !kept.current && (now || (!quiet && !coming(plug)))) work();
+  const finish = useEffectEvent((): void => {
+    stop.current = null;
+    if (!on || quiet || !stale()) return;
+    work();
+    drawn();
+  });
+  const stale = (): boolean => {
+    const was = kept.current?.of;
+    return !was || madeOf(plug).some((one, i) => !Object.is(one, was[i]));
+  };
+  const waits = useEffectEvent((): boolean => on && coming(plug));
+  // Coming back to a page runs its effects anew, and that alone is no reason to look.
+  const cause = useKept([plug, only, on, quiet, ...by], () => ({})),
+    looked = useRef<object | null>(null);
+  useOn([cause], () => {
+    if (looked.current === cause) return;
+    looked.current = cause;
+    if (!on || quiet || stop.current || !stale()) return;
+    const until = performance.now() + COMING_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = (): void => {
+      if (waits() && performance.now() < until) timer = setTimeout(look, AGAIN_MS);
+      else finish();
+    };
+    // The frame first: what the page says is on the glass before this begins.
+    const frame = requestAnimationFrame(() => (timer = setTimeout(look, 0)));
+    stop.current = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  });
+  useEffect(
+    () => () => {
+      if (!stop.current) return;
+      stop.current();
+      stop.current = looked.current = null;
+    },
+    [],
+  );
+  return kept.current?.is ?? null;
 }

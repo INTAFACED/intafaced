@@ -89,7 +89,13 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     practice: false,
     /** Where the exchange says it takes dollars in, beside what kind it is. */
     takesIn: false,
+    /** The exchange reads in a payment which account it is for. */
+    names: false,
+    /** The wallet is the one we made for them. */
+    ours: true,
     margin: '0',
+    /** The open trades. Null: the exchange doesn't list them now. */
+    trades: [] as { marginMode: 'cross' | 'isolated'; size: string }[] | null,
     submits: 0,
     prompts: 0,
     proofs: 0,
@@ -102,6 +108,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     list: true,
     settle: true,
     deposits: true,
+    /** Somebody asks the exchange what came in. */
+    onDeposits: null as null | (() => void),
     allowed: null as null | string,
     connected: true,
     proof: 'passkey' as 'passkey' | 'code' | 'none',
@@ -133,7 +141,16 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
   const elsewhere: { nonce: string; amount: string; unanswered: boolean; askedAt: string }[] = [];
   const chain = {
     count: 4,
-    sent: [] as { hash: string; units: bigint; count: number; to: string; token: string | null; at: number; failed: boolean }[],
+    sent: [] as {
+      hash: string;
+      units: bigint;
+      count: number;
+      to: string;
+      token: string | null;
+      data: string;
+      at: number;
+      failed: boolean;
+    }[],
   };
   const seen: VenueDeposit[] = [];
   /** What Spending paid out, by the id it was asked under, and what it has seen come in. */
@@ -267,6 +284,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     address: state.door,
     minimum: '5',
     arrivalSeconds: 60,
+    ...(state.names ? { namesAccount: true as const } : {}),
   });
   const api = {
     call: vi.fn(async (record: { name: string }, input: { actionKey: string; version?: string }) => {
@@ -369,8 +387,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     const hash = word(BigInt(0xabc000 + count));
     const token = call.data === '0x' ? null : call.to;
     const [to, units] =
-      token === null ? [call.to, BigInt(call.value)] : [`0x${call.data.slice(34, 74)}`, BigInt(`0x${call.data.slice(74)}`)];
-    chain.sent.push({ hash, units, count, to, token, at: Date.now(), failed: state.reverts });
+      token === null ? [call.to, BigInt(call.value)] : [`0x${call.data.slice(34, 74)}`, BigInt(`0x${call.data.slice(74, 138)}`)];
+    chain.sent.push({ hash, units, count, to, token, data: call.data, at: Date.now(), failed: state.reverts });
     if (!state.reverts && token === null) state.gas -= units;
     if (!state.reverts && token !== null) state.wallet -= units * UNIT;
     return state.wallet_ === 'lost after' ? { is: 'lost' } : { is: 'sent', hash };
@@ -504,11 +522,15 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         ...(state.takesIn ? { deposit: route() } : {}),
       }),
       summary: async () => (state.summary ? as(summaryNow()) : lost),
+      positions: async () => (state.trades ? as(state.trades) : lost),
       account: () => ({
         status: async () => (state.node ? ok({ enabled: true, available: true, test: true, chainId: 84_532, deposit: route() }) : lost),
         withdrawalTerms: async () => as(termsNow()),
         withdrawals: async () => (state.list ? as(listNow()) : lost),
-        deposits: async () => (state.deposits ? as([...seen]) : lost),
+        deposits: async () => {
+          state.onDeposits?.();
+          return state.deposits ? as([...seen]) : lost;
+        },
       }),
       allowed: async () => {
         if (state.allowed) return says(state.allowed, `${state.allowed}: this wallet can’t be used here`);
@@ -518,6 +540,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       node: () => (state.node && !state.away ? node : null),
       elsewhere: () => state.away === 'switched',
       pay,
+      ours: () => state.ours,
       hides,
       purses: async () => purses(),
       known: async () => state.known,
@@ -534,7 +557,11 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         verified: () => state.verified,
         out: () => {
           const waits = gone('trading', kept.list(), listNow() as never, Date.now());
-          return outFacts(summaryNow() as never, termsNow() as never, { waits, exchange: 'The Exchange', hides }) ?? { why: 'unread' };
+          return (
+            outFacts(summaryNow() as never, termsNow() as never, { waits, exchange: 'The Exchange', hides, trades: state.trades }) ?? {
+              why: 'unread',
+            }
+          );
         },
         in: () => ({
           coin: 'USDC',
@@ -574,6 +601,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     kept,
     /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
     tab: () => createSending(deps()),
+    paydayTab: (payday: NonNullable<SendingDeps['payday']>) => createSending({ ...deps(), payday }),
     /** The newest move as a screen shows it. */
     row() {
       const one = kept()[0]!;

@@ -5,10 +5,12 @@ import type { Draft, Known, Market, Outcome, Preview, Refused, Reviewed, Side } 
 import type { Wait } from '../../plug/waits';
 import { dec, str, times } from '../../../data/decimal';
 import { exchange } from '../orders/exchange.testkit';
+import { whileAway } from '../../base/waits';
 import { mul, ONE, parse } from '../say/seen';
 import type { Answer, Store } from '../store';
 import { createWaits, type WaitsDeps } from './index';
 import type { Held } from './plan';
+import { readWait } from './read';
 
 const T0 = Date.parse('2026-12-13T10:20:00.000Z');
 const HOUR = 3_600_000;
@@ -53,6 +55,7 @@ function world() {
     turns: null as string | null,
     owner: MINE as string | null,
     user: `u${(people += 1)}` as string | null,
+    terms: { lev: 5n * ONE, mode: 'cross' } as { lev: bigint; mode: 'cross' | 'isolated' } | null,
     held: [long('0.25')] as readonly Held[] | null,
     /** What is held was read a while ago, and is being asked for again. */
     old: false,
@@ -156,10 +159,11 @@ function world() {
             target: state.target === null ? null : ({ price: amount(state.target) } as never),
           })),
           unread: state.held === null,
+          old: state.old,
           coins: [],
           orders: [],
           watch: [],
-          setting: () => ({ lev: 5n * ONE, mode: 'cross' }),
+          setting: () => state.terms,
           lastRisk: null,
           money: { equity: amount('10000'), free: () => amount('10000') },
         },
@@ -170,6 +174,7 @@ function world() {
         },
         all: markets,
       }),
+      read: readWait,
       positions: store((): Known<readonly Held[]> =>
         state.held ? { is: state.old ? 'old' : 'known', value: state.held, at: Date.now() } : { is: 'unknown', why: '' },
       ),
@@ -248,6 +253,24 @@ describe('what the service is asked to keep', () => {
     );
   });
 
+  // Catches: a trade that is kept to wait without a word of its leverage, while the ticket beside it shows another.
+  it('says before it is kept which leverage a new trade goes out with', () => {
+    const { state, page } = world();
+    const says = (line: string) => whileAway(page().waits.look(line, 'BTC-PERP')!);
+    const open = 'if btc rises to 47k, long btc 0.1 stop 46500';
+    state.terms = { lev: 20n * ONE, mode: 'isolated' };
+    expect(says(open)).toContain('Currently 5× cross.');
+    expect(says('if btc drops to 44k, close half')).not.toContain('leverage');
+    state.held = [];
+    expect(says(open)).toContain('The order uses the leverage in effect when sent. Currently 20× isolated.');
+    expect(says(open)).toContain('nothing is sent without your yes');
+    state.old = true;
+    expect(says(open)).toContain('Current leverage unavailable.');
+    state.old = false;
+    state.terms = null;
+    expect(says(open)).toContain('Current leverage unavailable.');
+  });
+
   // Catches: "Makes 189.24" for a close at 60,000 while the price stood at 50,000, and a stop over the market it would buy at.
   it.each([
     ['if btc drops by $1000, close half', 'BTC falls to 45,000'],
@@ -274,6 +297,17 @@ describe('what the service is asked to keep', () => {
     expect(world().page().waits.look(line, 'BTC-PERP')).toMatchObject({
       words,
       when: { price },
+      problem: null,
+    });
+  });
+
+  // Catches: an order that waits with a risk of $1, or with none of it asked, where a thousand may be meant (#20693). Its price stays what it says.
+  it('keeps no order that waits with a dollar amount that can be two', () => {
+    const { waits } = world().page();
+    for (const act of ['long btc risk 1.000 stop 2%', 'buy btc with $1.000 stop 2%'])
+      expect(waits.look(`if btc falls to 44.000k, ${act}`, 'BTC-PERP'), act).toMatchObject({ ask: null, problem: 'Type 1 or 1000.' });
+    expect(waits.look('if btc falls to 44.000k, long btc risk 1000 stop 2%', 'BTC-PERP')).toMatchObject({
+      words: 'BTC falls to 44,000',
       problem: null,
     });
   });

@@ -1,8 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import type { AuthorityEvidence, MarketAdmissionDossier } from '@intafaced/exchange-contract';
 import {
   assertNoLocalTestLifecycleRows,
@@ -12,21 +9,7 @@ import {
   SqlMarketLifecycleEvidenceStore,
   type MarketLifecyclePublication,
 } from './market-lifecycle.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
-
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The lifecycle publication Postgres test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
+import { createTradeDatabase } from './trade-database.testkit.js';
 
 const ready = (ref: string) => ({ status: 'READY' as const, evidenceRefs: [ref] });
 
@@ -102,7 +85,7 @@ describe('lifecycle publications on Postgres', () => {
   let store: SqlMarketLifecycleEvidenceStore;
 
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase();
     store = new SqlMarketLifecycleEvidenceStore(db.sql);
   }, 120_000);
   beforeEach(async () => {

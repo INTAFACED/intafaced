@@ -54,6 +54,6 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
       await page.goto('/home');
       return (owned, shown) => owned.getByText(shown + ' BTC', { exact: true });
     },
-    '0.000001',
+    6,
   );
 });

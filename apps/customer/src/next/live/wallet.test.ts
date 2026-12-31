@@ -146,6 +146,16 @@ it('goes on with the wallet they chose, on this device and at the next visit', a
   expect(at.choice).toBeNull();
 });
 
+// Catches: a small file of its own for this last step. Everybody who is signed in waited for it, and only then the desk asked what this browser may do.
+it('opens ours as soon as it is known, without another file', async () => {
+  at.said = HAS_OURS;
+  const { startWallet } = await import('./wallet');
+  vi.stubGlobal('window', new EventTarget());
+  startWallet();
+  for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  expect(at.held).toBe(OURS);
+});
+
 // Catches: the money of the wallet we made shown to somebody who trades from another one that is still locked.
 it('opens neither ours nor a locked one by itself when they chose the locked one', async () => {
   Object.assign(at, { said: HAS_OURS, choice: 'io.metamask' });

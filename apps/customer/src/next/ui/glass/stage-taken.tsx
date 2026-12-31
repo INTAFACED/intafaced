@@ -164,8 +164,8 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
         </b>
       </Head>
       <Tell name="You got in at">{priced(m, p.entry)}</Tell>
-      <Tell name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : 'none'}</Tell>
-      <Tell name="Target">{g.target ? priced(m, g.target) : 'none'}</Tell>
+      <Tell name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : g.none}</Tell>
+      <Tell name="Target">{g.target ? priced(m, g.target) : g.none}</Tell>
       <Say>
         Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their own
         review.

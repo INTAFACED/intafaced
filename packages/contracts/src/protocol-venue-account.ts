@@ -21,6 +21,8 @@ export const venueDepositRouteSchema = z.object({
   warning: z.string().min(1).nullable().optional(),
   credits: z.enum(['sender', 'account']).optional(),
   arrivalSeconds: z.number().int().positive().nullable().optional(),
+  /** The payment says which of the wallet's accounts it is for. Only practice on its TEST chain reads that. */
+  namesAccount: z.literal(true).optional(),
 });
 export type VenueDepositRoute = z.infer<typeof venueDepositRouteSchema>;
 
@@ -214,7 +216,21 @@ export const venueDeparturesSchema = z.object({
 });
 export type VenueDepartures = z.infer<typeof venueDeparturesSchema>;
 
-/** Between the account and the person's sub-accounts, a vault or their stake: neither an arrival nor a departure. */
+/**
+ * Between the account and the person's sub-accounts, a vault, their stake or what they lend and borrow, and between the account and the exchange:
+ * neither an arrival nor a departure.
+ */
+export const VENUE_OWN_MOVE_WITH = [
+  'sub_account',
+  'vault',
+  'staking',
+  'lending',
+  'loan',
+  'reward',
+  'airdrop',
+  'opening',
+  'auction',
+] as const;
 export const venueOwnMovesSchema = z.object({
   venueId: z.string(),
   account: accountRead,
@@ -222,7 +238,7 @@ export const venueOwnMovesSchema = z.object({
   value: z.array(
     z.object({
       moveId: z.string(),
-      with: z.enum(['sub_account', 'vault', 'staking']),
+      with: z.enum(VENUE_OWN_MOVE_WITH),
       direction: z.enum(['in', 'out']),
       asset: z.string(),
       amount: decimal,

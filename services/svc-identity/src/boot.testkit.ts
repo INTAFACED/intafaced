@@ -140,7 +140,7 @@ export async function bootIdentity(
       }
       async publish() {}
       async subscribe() {
-        return { unsubscribe: async () => undefined };
+        return { unsubscribe: async () => undefined, behind: async () => 0 };
       }
       async close() {}
     }

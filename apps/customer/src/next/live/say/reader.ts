@@ -5,10 +5,11 @@
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
+import { roundScaled } from '../../../data/decimal';
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
-import { plainly } from '../../base/command/numbers';
+import { plainly, twoDollars, unclearDollars, whichDollars } from '../../base/command/numbers';
 import { coinOf as shortName, passedWords } from '../orders/words';
 import {
   abs,
@@ -35,7 +36,7 @@ import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { wished } from '../../base/command/wished';
 import { corrects, eitherIn } from './restate';
-import { normalizeSpoken, type SpokenOutcome } from './spoken';
+import { MARGIN_SIZE, normalizeSpoken, type SpokenOutcome } from './spoken';
 
 export interface SayOptions {
   readonly pasted?: boolean;
@@ -201,8 +202,8 @@ export const called = (w: string, book: Names): readonly Market[] | undefined =>
 
 /** What decorates a line and says nothing. The letters keep their place, so that a screen can still colour them. */
 /** Short enough to stand in one line beside what was typed: its end is where it asks. */
-const dollarsOrCoins = (many: Amount, coin: string, worth: Amount): string =>
-  `Dollars or coins? $${num(many)}, or ${num(many)} ${coin} ($${usd(worth).replace(/(?:\.00)? USDC$/, '')}).`;
+const dollarsOrCoins = (dollars: readonly string[], many: Amount, coin: string, worth: Amount): string =>
+  `Dollars or coins? ${dollars.map((one) => `$${one}, `).join('')}or ${num(many)} ${coin} ($${usd(worth).replace(/(?:\.00)? USDC$/, '')}).`;
 const blank = (x: string): string => ' '.repeat(x.length);
 const clean = (line: string): string =>
   line
@@ -408,6 +409,8 @@ function meantIn(all: readonly Market[], line: string): readonly Market[] {
 }
 
 function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: string, here0: MarketId | null, how1: SayOptions = {}): Said {
+  const unclear = unclearDollars(typedLine);
+  if (unclear) return { draft: null, parts: [], problems: [{ field: 'size', words: unclear, weight: 'stops' }], next: [], meant: null };
   const how0 = WHOLE.test(typedLine) ? { ...how1, whole: true } : how1;
   const coin = (w: string): boolean => names(every).exact.has(w);
   const line = onEvery(wished(typedLine, coin), coin, s.pos.length);
@@ -1363,6 +1366,10 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     lev = has.lev[0]?.n ?? null,
     share = has.share[0]?.n ?? null,
     limit = has.entry[0]?.n ?? null;
+  /** "1.000" where it can only be dollars: one of them, or a thousand. A price and a number of coins stay as they were typed, so they never come here. */
+  const which = (one: Num): string | null => (one.unit === '%' ? null : whichDollars(one.uses.find((t) => t.n !== null)!.text)),
+    unsure = risk && which(risk);
+  if (unsure) return no('size', unsure);
   if (limit !== null && atMarket) return no('price', `At ${num(limit)} or at market? Keep one.`);
 
   // ---- which market
@@ -1522,6 +1529,8 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (named.length > 1) return no('market', 'Choose one coin.');
     if (!spare('size to')) return done(null);
     if (!size || size.unit === '%') return no('size', 'How much?');
+    const asks = asset === 'USDC' ? which(size) : null;
+    if (asks) return no('size', asks);
     if (!address) {
       on('to 0x');
       return no('to', 'Paste the recipient’s wallet address.');
@@ -1759,9 +1768,12 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       margin === 'add' ? `add ${amount} margin to ${coin}` : `take ${amount} margin out of ${coin}`;
     if (!size || size.unit === '%') return no('size', 'How much margin, in dollars?', like('100'));
     if (size.n === 0n) return no('size', 'Enter an amount above zero.');
+    const asks = which(size);
+    if (asks) return no('size', asks);
     return done({ do: 'margin', market: m.id, change: margin, amount: text(size.n) });
   }
   if (aboutMargin) {
+    if (verb === 'open' && (size?.unit === '%' || risk?.unit === '%' || share !== null)) return no('size', MARGIN_SIZE);
     if (!p) return nothing();
     return no('size', `Put margin into ${m.base}, or take some out?`, `add 100 margin to ${coin}`, `take 100 margin out of ${coin}`);
   }
@@ -1945,12 +1957,22 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   const free = s.money;
   if ((risk ?? size)?.n === 0n) return no('size', 'Enter an amount above zero.');
   let how: Size | null = null;
+  /** What the size is if it counts dollars: one amount, or the two that "1.000" can be. */
+  const inDollars = size ? (twoDollars(t0!.text) ?? [num(size.n)]) : [];
+  if (size?.unit === '$' && which(size)) return no('size', which(size)!);
   if (!free && (risk ?? size)?.unit === '%')
     return no('size', 'Your account can’t be read right now, so a part of it can’t be worked out.');
   const may = size?.unit === '%' && !risk ? (free?.free(m, lev, side === 'long' ? 'long' : 'short') ?? null) : null;
   if (size?.unit === '%' && !risk && may === null)
     return no('size', 'What you can use isn’t known right now, so a part of it can’t be worked out.');
-  if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? round(mul(free!.equity, risk.n / 100n), 2) : risk.n) };
+  const part = risk ?? size;
+  if (!spot && part?.unit === '%') {
+    if (part.n > 100n * ONE) return no('size', 'Choose up to 100%.');
+    const percent = part.uses.find((one) => one.unit === '%');
+    if (percent) percent.means = risk ? `Risk · ${text(part.n)}% of equity` : `Order value · ${text(part.n)}% of available ${m.quote}`;
+  }
+  if (risk)
+    how = { in: 'risk', amount: text(risk.unit === '%' ? roundScaled(mul(free!.equity, risk.n / 100n, 'floor'), 2, 'down') : risk.n) };
   else if (size && may !== null) how = { in: 'quote', amount: text(round(mul(may, size.n / 100n), 2)) };
   else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
   // Nobody means cents.
@@ -1960,7 +1982,12 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       most = mostOf(m),
       all = free && s.coins.reduce((sum, one) => sum + mul(one.amount, look.mark(one.market) ?? 0n), free.equity + (s.beside ?? 0n));
     if (size.n >= ONE && !exactly && all && all > 0n && most !== null && worth > all * most)
-      return no('size', dollarsOrCoins(size.n, m.base, worth), swap(t0!, `$${num(size.n)}`), swap(t0!, `exactly ${t0!.text}`));
+      return no(
+        'size',
+        dollarsOrCoins(inDollars, size.n, m.base, worth),
+        ...inDollars.map((one) => swap(t0!, `$${one}`)),
+        swap(t0!, `exactly ${t0!.text}`),
+      );
     how = { in: 'base', amount: text(size.n) };
   } else if (size) {
     // "long btc 500" can't mean 500 bitcoin for somebody with 10,000 dollars. "long sol 20" can mean both, and so can "short doge 13":
@@ -1973,14 +2000,18 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
         led = tk[tk.indexOf(t0!) - 1],
         gone = new Set(led && ['with', 'for', 'of', 'worth'].includes(led.text.toLowerCase()) ? [led, t0!] : [t0!]),
         ways = [
-          swap(t0!, `$${num(size.n)}`),
+          ...inDollars.map((one) => swap(t0!, `$${one}`)),
           f ? cut(gone, { t: f, w: `${num(size.n)} ${f.text.toLowerCase()}` }) : swap(t0!, `${num(size.n)} ${coin}`),
         ];
-      return no('size', dollarsOrCoins(size.n, m.base, worth), ...ways);
+      return no('size', dollarsOrCoins(inDollars, size.n, m.base, worth), ...ways);
     }
+    // So it can only be dollars.
+    const asks = which(size);
+    if (asks) return no('size', asks);
     how = { in: 'quote', amount: text(size.n) };
     t0!.means = 'size in dollars';
   }
+  if (how && !spot && part?.unit === '%' && parse(how.amount) <= 0n) return no('size', 'Choose a share worth at least one cent.');
   if (!how && !riskSaid && !spot && stopAim && stopAim !== 'none' && s.lastRisk) {
     how = { in: 'risk', amount: text(s.lastRisk) };
     problems.push({ field: 'size', words: `You named no size, so this uses your last risk of $${num(s.lastRisk, 2)}.`, weight: 'warns' });

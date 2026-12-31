@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { vi } from 'vitest';
-import { isHex, keccak256, toHex } from 'viem';
+import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
@@ -15,7 +15,7 @@ import type {
   VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { HYPERLIQUID_NOT_OFFERED } from '@intafaced/venue-hyperliquid';
-import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
+import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -23,6 +23,9 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { ActionGuards } from './action-guard.js';
 import { InMemoryPositionOpenings } from './position-openings.js';
 import { UserVenueDoor, type BuilderFeeValue, type DoorCaller, type UserVenueDoorDeps } from './user-venue-door.js';
+import { applyUnsigned, seedTestVenueUnsigned, SignedHere } from './venue-without-wait.testkit.js';
+
+export { seedTestVenueUnsigned };
 
 const a = parseAmount;
 const START = Date.parse('2026-12-13T00:00:00.000Z');
@@ -67,20 +70,6 @@ export function ethPerp(clientOrderKey: string, over: Partial<PlaceUserOrderInte
   };
 }
 
-/** The makers' resting orders only stand in the book for a test to trade against, so they go in unsigned: signing and checking them took most of its time. */
-export const seedTestVenueUnsigned = (sim: TestVenueSimulator) =>
-  seedTestVenue(sim, {
-    act: async (venue, name, intent) => {
-      const owner = privateKeyToAccount(keccak256(toHex(`intafaced TEST venue maker ${name}`))).address.toLowerCase();
-      const outcome = venue.testApplyUnsigned(
-        { venueId: venue.venue.id, owner, subAccount: null },
-        { role: 'owner', address: owner },
-        intent,
-      );
-      if (!outcome.definite || !outcome.accepted) throw new Error(`TEST seed: ${name} ${intent.kind} was not accepted`);
-    },
-  });
-
 export class TestVenueDoor {
   readonly principal = principal;
   readonly wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet venue door')));
@@ -88,6 +77,7 @@ export class TestVenueDoor {
   readonly owner = this.wallet.address.toLowerCase();
   readonly store = new InMemoryPreparedActionStore();
   readonly guards = new ActionGuards({ seed: 'TEST seed for account addresses', openings: new InMemoryPositionOpenings() });
+  private readonly signedHere = new SignedHere();
   wire: Wire = 'through';
   sends = 0;
   clock = START;
@@ -113,9 +103,9 @@ export class TestVenueDoor {
     await seedTestVenueUnsigned(sim);
     const kit = new TestVenueDoor(server, sim, url);
     sim.deposit(kit.account, 'USDC', a('100000'), 'deposit:test:venue-door');
-    await kit.onVenue({ kind: 'approve_agent', agentAddress: kit.agent.address.toLowerCase(), agentName: 'door', validUntil: null });
-    await kit.onVenue({ kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') });
-    await kit.onVenue({ kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' });
+    kit.stands({ kind: 'approve_agent', agentAddress: kit.agent.address.toLowerCase(), agentName: 'door', validUntil: null });
+    kit.stands({ kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') });
+    kit.stands({ kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' });
     return kit;
   }
 
@@ -148,6 +138,7 @@ export class TestVenueDoor {
       slippageCapBps: 50,
       closeSlippageBps: 1000,
       guards: this.guards,
+      recoverSigner: this.signedHere.recover,
       ...over,
     });
   }
@@ -182,10 +173,13 @@ export class TestVenueDoor {
     return new Proxy(venue, { get: (target, prop) => (prop === 'preview' ? preview : Reflect.get(target, prop)) });
   }
 
-  async sign(prepared: PreparedVenueAction, as: PrivateKeyAccount = this.agent): Promise<VenueSignature> {
-    if (!isHex(prepared.digest)) throw new Error(`no digest to sign: ${prepared.digest}`);
-    const signature = await as.sign({ hash: prepared.digest });
-    return { digest: prepared.digest, signature, signedBy: as.address.toLowerCase() };
+  sign(prepared: PreparedVenueAction, as: PrivateKeyAccount = this.agent): Promise<VenueSignature> {
+    return this.signedHere.sign(as, prepared);
+  }
+
+  /** A permission or a setting that a test only stands on, unsigned. */
+  stands(intent: VenueIntent): void {
+    applyUnsigned(this.sim, this.account, intent);
   }
 
   async onVenue(intent: VenueIntent): Promise<void> {

@@ -52,7 +52,7 @@ function coolDownLoosens(from: CoolDownTerms | null, to: CoolDownTerms | null): 
 const coolDownChanged = changedBy<CoolDownTerms>(coolDownLoosens);
 
 function losingClose(f: UserVenueFill): boolean {
-  if (f.realisedPnl === null || isZero(f.realisedPnl)) return false;
+  if (f.realisedPnl === null || (isZero(f.realisedPnl) && isZero(f.settlementAdjustment ?? ZERO))) return false;
   const result = fillResultOf(f, f.feeAsset);
   return result !== null && compare(result, ZERO) < 0;
 }

@@ -4,7 +4,7 @@ import { signIn } from './desk.mjs';
 import { toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
-import { button, coin, allow, openReview } from './next-phone.mjs';
+import { button, coin, allow, heard, openReview } from './next-phone.mjs';
 import { namedAccount } from './next-phone-wallet.mjs';
 import { expectFront } from './next-front.mjs';
 import { nextVenue, wallet, START } from './next-venue.mjs';
@@ -22,6 +22,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   const { privateKey, owner } = await wallet('BTC-PERP');
   const { chainId } = await venueInfo();
   const browserWallet = await installTestWallet(page, { privateKey, chainId });
+  const enter = await heard(page);
   const { listed } = run.read();
   await signIn(page, listed, '/verification');
   await page.goto('/home');
@@ -32,10 +33,11 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await coin(page);
   await button(page, 'Short').tap({ timeout: 30_000 });
   const field = (name) => page.getByRole('textbox', { name });
-  await field(/^Worth/).fill('600');
-  await field('Auto-close, a price').fill('62000');
-  await field('Target, a price').fill('57000');
-  await field('Target, a price').blur();
+  await enter([
+    [field(/^Worth/), '600'],
+    [field('Auto-close, a price'), '62000'],
+    [field('Target, a price'), '57000'],
+  ]);
   const asked = new Set();
   const review = button(page, 'Review');
   await openReview(page.getByRole('dialog', { name: 'Short Bitcoin', exact: true }), review, asked, browserWallet);

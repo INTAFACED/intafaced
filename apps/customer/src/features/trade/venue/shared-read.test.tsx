@@ -15,6 +15,7 @@ import {
   onLookAgain,
   readAhead,
   reconcileCanceledOrders,
+  refreshForAlert,
   reloadAfterOrder,
   reloadAllVenueReads,
   speaksForNow,
@@ -61,6 +62,23 @@ const flush = () => act(async () => void (await Promise.resolve()));
 const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
 
 describe('a read that several panels share', () => {
+  it('a price alert refreshes only this user’s idle lists and never interrupts a slow read', async () => {
+    const keys = ['next-watched:ann', 'next-rang:ann', 'next-inbox:ann', 'next-watched:ben', 'next-alert-quota:ann'];
+    const calls = keys.map(() => vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 1 })));
+    const stops = keys.map((key, i) => venueRead(key, calls[i]!, 10000).subscribe(() => undefined));
+    try {
+      refreshForAlert('ann');
+      await flush();
+      expect(calls.map((one) => one.mock.calls.length)).toEqual([1, 1, 1, 1, 1]);
+      refreshForAlert('ann');
+      refreshForAlert('ann');
+      await flush();
+      expect(calls.map((one) => one.mock.calls.length)).toEqual([2, 2, 2, 1, 1]);
+    } finally {
+      for (const stop of stops) stop();
+    }
+  });
+
   // Catches: an order leaving the balance, its own prices or a failed chart behind when another market keeps its existing clock.
   it('refreshes the account and both markets of the traded coin and leaves the next chart update due on time', async () => {
     let price = '1.23000001';
@@ -937,6 +955,67 @@ describe('a read with a live channel', () => {
       expect(read.data?.asOf).toBe(iso(65));
     });
 
+    // Catches: while the full listing is on its way after a pause, an ETH update makes the old BTC mark look current.
+    it('keeps the previous marks dated on return until a full answer, preserving newer deltas', async () => {
+      await open();
+      let finish: (value: ApiResult<Listing>) => void = () => undefined;
+      load.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      const show = (value: 'visible' | 'hidden') => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      try {
+        act(() => show('hidden'));
+        vi.setSystemTime(T0 + 20_000);
+        await act(async () => show('visible'));
+        expect(read.unsure).toBe(true);
+        marks(21, { 'ETH-PERP': '3201' });
+        await quietly(200);
+        expect(read.unsure).toBe(true);
+        expect(read.data?.asOf).toBe(iso(0));
+        await act(async () => finish(listed(20, '95100', '3200')));
+        expect(shown()).toEqual(['95100', '3201']);
+        expect(read.unsure).toBeFalsy();
+        expect(load).toHaveBeenCalledTimes(2);
+      } finally {
+        Reflect.deleteProperty(document, 'visibilityState');
+      }
+    });
+
+    it('publishes the refreshed rules with the newer live mark in a single answer', async () => {
+      await open();
+      marks(5, { 'BTC-PERP': '95005' });
+      await quietly(200);
+      const one = venueRead('live:listing', load, LISTING_MS, listingLive);
+      const heard: unknown[] = [];
+      const stop = one.subscribe(() => {
+        const btc = one.getSnapshot().data?.value[0];
+        heard.push([btc?.lotSize, btc?.mark]);
+      });
+      try {
+        answer = listed(4, '95004', '3204', '2');
+        await act(async () => read.reload());
+        expect(heard).toEqual([['2', { known: true, value: '95005' }]]);
+        expect(shown()).toEqual(['95005', '3204']);
+      } finally {
+        stop();
+      }
+    });
+
+    it('keeps the newer listing time when prices stayed the same and a delayed mark arrives', async () => {
+      await open();
+      answer = listed(10, '95000', '3200');
+      await act(async () => read.reload());
+      expect(clockOf(read.data).asOf()).toBe(iso(10));
+      marks(5, { 'BTC-PERP': '95005' });
+      await quietly(200);
+      expect(shown()).toEqual(['95000', '3200']);
+      expect(clockOf(read.data).asOf()).toBe(iso(10));
+      marks(11, { 'BTC-PERP': '95011' });
+      await quietly(200);
+      expect(shown()).toEqual(['95011', '3200']);
+    });
+
     // Catches: a market whose feed is gone keeps its last price, under a time that the other markets renew.
     it('a market the stream drops has no mark, also after the next listing, until the stream has it again', async () => {
       await open();
@@ -1121,6 +1200,116 @@ describe('a read that keeps its last answer', () => {
         return new Promise(() => undefined);
       });
     expect([...signals].filter(([, signal]) => !signal.aborted).map(([market]) => market)).toEqual(['C', 'D', 'E', 'F']);
+  });
+});
+
+describe('the exchange’s record after a new fill', () => {
+  // each test its own person: how long ago the record was asked for is remembered for everybody
+  const setUp = async (
+    owner: string,
+    record = vi.fn(async () => ({ ok: true as const, data: { value: 'record', asOf: String(Date.now()) } })),
+    whose = owner,
+    ids = ['1'],
+  ) => {
+    const fills = async () => ({ ok: true as const, data: { value: ids.map((fillId) => ({ fillId })), asOf: String(Date.now()) } });
+    const stops = [
+      venueRead(`f:${owner}:origins`, fills, VENUE_POLL_MS).subscribe(() => undefined),
+      venueRead(`perps-account-history:${whose}:all`, record, 60_000).subscribe(() => undefined),
+    ];
+    await flush();
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    return {
+      record,
+      pass,
+      fill: (id: string) => void (ids = [id, ...ids]),
+      change: (to: (was: string[]) => string[]) => void (ids = to(ids)),
+      stop: () => stops.forEach((one) => one()),
+    };
+  };
+
+  // Catches: Home saying "Checking…" for up to 59 s after a stop, because the record was only read once a minute (#19868).
+  it('is asked for within seconds, also while the trade still reads as open', async () => {
+    const t = await setUp('0xone');
+    await t.pass(15_000);
+    expect(t.record).toHaveBeenCalledTimes(1);
+    t.fill('2');
+    await t.pass(VENUE_POLL_MS + 1_000);
+    expect(t.record).toHaveBeenCalledTimes(2);
+    t.stop();
+  });
+
+  it('is asked for twice at most by ten fills in a row, the last time after the last of them', async () => {
+    const t = await setUp('0xten');
+    await t.pass(15_000);
+    for (let i = 0; i < 10; i++) {
+      t.fill(`row-${i}`);
+      await t.pass(900);
+    }
+    const lastFill = Date.now();
+    await t.pass(15_000);
+    expect(t.record).toHaveBeenCalledTimes(3);
+    expect(Number((await t.record.mock.results.at(-1)!.value).data.asOf)).toBeGreaterThan(lastFill);
+    t.stop();
+  });
+
+  it('is left alone by the same fills read again and by somebody else’s', async () => {
+    const t = await setUp('0xmine');
+    const other = await setUp('0xother', t.record, '0xmine');
+    const asked = t.record.mock.calls.length;
+    other.fill('9');
+    await t.pass(20_000);
+    expect(t.record).toHaveBeenCalledTimes(asked);
+    t.stop();
+    other.stop();
+  });
+
+  // Catches: a fill missed because it doesn't stand on top, or the record asked for though every fill was known.
+  it.each<[string, (ids: string[]) => string[], boolean]>([
+    ['the same ones', (ids) => ids, false],
+    ['one on top', (ids) => ['new', ...ids], true],
+    ['one on top while the oldest leaves', (ids) => ['new', ...ids.slice(0, -1)], true],
+    ['one in the middle', (ids) => ids.toSpliced(5_000, 0, 'new'), true],
+    ['one in the place of another', (ids) => ids.with(5_000, 'new'), true],
+    ['one at the end', (ids) => [...ids, 'new'], true],
+    ['fewer', (ids) => ids.toSpliced(5_000, 3), false],
+    ['none', () => [], false],
+    ['another order', (ids) => ids.toReversed(), false],
+    ['one of them twice', (ids) => [ids[7_000]!, ...ids], false],
+  ])('of 10,000 fills, then %s', async (name, change, asks) => {
+    const owner = `0xlong-${name.replaceAll(' ', '-')}`;
+    const t = await setUp(
+      owner,
+      undefined,
+      owner,
+      Array.from({ length: 10_000 }, (_, at) => `f${at}`),
+    );
+    await t.pass(15_000);
+    expect(t.record).toHaveBeenCalledTimes(1);
+    t.change(change);
+    await t.pass(VENUE_POLL_MS + 1_000);
+    expect(t.record).toHaveBeenCalledTimes(asks ? 2 : 1);
+    t.stop();
+  });
+
+  it('looks at no fill when the list itself is the same one', async () => {
+    let looked = 0;
+    const value = Array.from({ length: 10_000 }, (_, at) => ({
+      get fillId() {
+        looked += 1;
+        return `f${at}`;
+      },
+    }));
+    let part = 'first';
+    const heard = vi.fn();
+    const stop = venueRead('f:0xsame:origins', async () => ({ ok: true as const, data: { value, part } }), VENUE_POLL_MS).subscribe(heard);
+    await flush();
+    heard.mockClear();
+    looked = 0;
+    part = 'second';
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS + 1_000)));
+    expect(heard).toHaveBeenCalled();
+    expect(looked).toBe(0);
+    stop();
   });
 });
 

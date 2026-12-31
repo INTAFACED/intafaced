@@ -256,12 +256,12 @@ describe('attachRewindBelief', () => {
       account: {
         is: 'known',
         value: {
-          equity: '0',
+          equity: null,
           free: '500.00',
           withdrawable: '0',
           marginUsed: '0',
           openProfit: '0',
-          unread: ['equity', 'withdrawable'],
+          unread: ['withdrawable'],
         },
         at: 1,
       },

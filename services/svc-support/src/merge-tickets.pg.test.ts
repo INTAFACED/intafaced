@@ -1,23 +1,12 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { TestDatabase } from '@intafaced/db';
 import { PostgresSupportStore } from './store.js';
+import { createSupportDatabase } from './support-database.testkit.js';
 
-const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
-const here = dirname(fileURLToPath(import.meta.url));
-const migrationsDir = join(here, '..', 'drizzle');
-const database = `svc_support_merge_${process.pid}_${Math.random().toString(36).slice(2, 10)}_test`;
-
-if (database === 'intafaced_test' || !database.endsWith('_test') || !/^[a-z0-9_]+$/.test(database)) {
-  throw new Error(`refusing database name ${database}`);
-}
-
-const admin = postgres(ADMIN_URL, { max: 1, onnotice: () => undefined });
+let db: TestDatabase | undefined;
 let sql: postgres.Sql;
 let store: PostgresSupportStore;
-let created = false;
 
 const OP = '33333333-3333-4333-8333-333333333333';
 
@@ -33,23 +22,13 @@ async function ticket(userId: string, status = 'open'): Promise<string> {
 }
 
 beforeAll(async () => {
-  await admin.unsafe(`CREATE DATABASE "${database}"`);
-  created = true;
-  const url = new URL(ADMIN_URL);
-  url.pathname = `/${database}`;
-  sql = postgres(url.toString(), { max: 4, onnotice: () => undefined });
-  await sql.unsafe('CREATE SCHEMA IF NOT EXISTS support');
-  const ups = readdirSync(migrationsDir)
-    .filter((file) => file.endsWith('.sql') && !file.endsWith('.down.sql'))
-    .sort();
-  for (const file of ups) await sql.unsafe(readFileSync(join(migrationsDir, file), 'utf8'));
+  db = await createSupportDatabase();
+  sql = db.sql;
   store = new PostgresSupportStore(sql);
 });
 
 afterAll(async () => {
-  if (sql) await sql.end({ timeout: 5 });
-  if (created) await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
-  await admin.end({ timeout: 5 });
+  await db?.drop();
 });
 
 describe('mergeTickets on the real schema', () => {

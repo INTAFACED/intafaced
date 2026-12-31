@@ -57,9 +57,11 @@ export const worldState = {
         file: state.file ?? null,
         accounts: state.accounts ?? [],
         venueId: state.venueId ?? null,
+        // Trade's door to the TEST venue stands open: venue.mjs opened it for the last venue file, and nothing shut it since.
+        doorOpen: state.doorOpen === true,
       };
     } catch {
-      return { file: null, accounts: [], venueId: null };
+      return { file: null, accounts: [], venueId: null, doorOpen: false };
     }
   },
   write(state) {

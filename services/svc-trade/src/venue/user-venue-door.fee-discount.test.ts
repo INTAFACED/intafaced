@@ -130,6 +130,48 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     expect(prepared.prepared.builderFee).toEqual({ builder: BUILDER.address, feeBps: a('0.4') });
   });
 
+  // Catches: a replay that charges another part of ours than the order the person would send, by market, rank or desk.
+  it('says what the next perpetual order carries, in every market, as that order is prepared', async () => {
+    const book = parseBuilderFees({
+      [sim.venue.id]: {
+        defaultGroup: 'spot',
+        kindGroups: { perpetual: 'perps' },
+        marketGroups: { 'BTC-PERP': 'one' },
+        groups: { spot: '0.4', perps: '0.5', one: '0.4' },
+      },
+    });
+    const doorWith = (over: Partial<ConstructorParameters<typeof UserVenueDoor>[0]>) =>
+      new UserVenueDoor({
+        connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
+        appEnv: 'test',
+        store: new InMemoryPreparedActionStore(),
+        stepUp: allowAll,
+        builder: BUILDER,
+        slippageCapBps: null,
+        closeSlippageBps: 1000,
+        now: () => new Date(TEST_NOW_MS),
+        listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+        ...over,
+      });
+    expect(await doorWith({}).perpetualFees(principal, owner)).toEqual({ feeBps: a('0.5'), markets: [] });
+    expect(await doorWith({ builder: null }).perpetualFees(principal, owner)).toBeNull();
+    expect(await doorWith({ builder: { ...BUILDER, feeBps: 0n } }).perpetualFees(principal, owner)).toEqual({ feeBps: 0n, markets: [] });
+
+    const ranked = doorWith({ builderFeesAt: async () => book, feeDiscounts: { rankBps: async () => 5000, coupons: null } });
+    expect(await ranked.perpetualFees(principal, owner)).toEqual({ feeBps: a('0.2'), markets: [] });
+    const own = doorWith({ builderFeesAt: async () => book });
+    expect(await own.perpetualFees(principal, owner)).toEqual({ feeBps: a('0.5'), markets: [{ symbol: 'BTC-PERP', feeBps: a('0.4') }] });
+    const leverage = await own.prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' },
+      actionKey: `leverage:${USER}:perpetual-fees`,
+    });
+    await own.submit(principal, leverage.actionKey, await sign(leverage.prepared));
+    const order = await own.prepare(principal, { owner, signer, intent: sell({ symbol: 'BTC-PERP' }) });
+    expect(order.prepared.builderFee?.feeBps).toBe(a('0.4'));
+  });
+
   it('a coupon that beats the rank is taken once and the order is signed at its rate; a replay takes nothing more', async () => {
     const coupons = new FixedFeeSaver(COUPON, 3);
     const d = door({ rankBps: async () => 25, coupons });

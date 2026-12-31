@@ -28,6 +28,7 @@ import {
   type Hex,
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
+import { ensureSignedPayments } from '../src/chain/test-dollars.js';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
 // LOCAL TEST the two support judges: anvil's public dev accounts 1 and 2.
@@ -173,6 +174,8 @@ async function seed(out: string) {
         const claimEscrow = await seedClaimLinkParts(clients());
         writeFileSync(out, `${JSON.stringify({ ...record, tokens: TEST_TOKENS, claimEscrow }, null, 2)}\n`);
       }
+      for (const symbol of await ensureSignedPayments(clients(), artifact('TestToken'), [TEST_TOKENS.USD, TEST_TOKENS.USDC]))
+        console.log(`${symbol}: takes signed payments now`);
       const accounts = await ensureAccountParts(clients(), out);
       if (accounts) console.log(`smart accounts: factory ${accounts.accountFactory}`);
       const venue = await ensureVenueParts(clients(), out);
@@ -181,6 +184,8 @@ async function seed(out: string) {
       if (p2pEscrow) console.log(`P2P escrow: ${p2pEscrow}`);
       const pqFactory = await ensurePqFactory(clients(), out);
       if (pqFactory) console.log(`post-quantum account factory: ${pqFactory}`);
+      const accountKeeper = await ensureAccountKeeper(clients(), out);
+      if (accountKeeper) console.log(`protected accounts: ${accountKeeper}`);
       const reset = await ensureResetTokenParts(clients(), out, record.factory);
       if (reset) console.log(`reset token: ${reset.resetToken}, pool ${reset.resetPool}`);
       const usdc = await ensureDollarCoinParts(clients(), out, record.factory);
@@ -342,6 +347,7 @@ async function seed(out: string) {
   await ensureDollarCoinParts(all, out, factory);
   await ensureSwapPaymasterParts(all, out);
   await ensurePqFactory(all, out);
+  await ensureAccountKeeper(all, out);
   await mineOnInterval(publicClient);
   console.log(`seeded: factory ${factory}, router ${router}, ${seeded.length} TEST pools, fee relay ${feeRelay}`);
 }
@@ -435,6 +441,33 @@ async function ensurePqFactory({ publicClient, walletClient }: Clients, out: str
   ]);
   writeFileSync(out, `${JSON.stringify({ ...record, pqVerifier, pqFactory }, null, 2)}\n`);
   return pqFactory;
+}
+
+/** LOCAL TEST waits of the protected account, in seconds, short enough to sit through. The rules between them are the contract's. */
+export const TEST_KEEPER_WAITS = { slow: 60n, recovery: 90n, appeal: 60n, overrule: 150n, silence: 120n, notice: 100n } as const;
+
+async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
+  const record = JSON.parse(readFileSync(out, 'utf8')) as { accountKeeper?: Address; accountKeeperCode?: Hex };
+  const { abi, bytecode } = artifact('AccountKeeper');
+  const code = keccak256(bytecode);
+  if (record.accountKeeper && record.accountKeeperCode === code) {
+    const there = await publicClient.getCode({ address: record.accountKeeper });
+    if (there && there !== '0x') return null;
+  }
+  // Safe's own code at its own addresses, as the public networks have it.
+  const safe = JSON.parse(readFileSync(new URL('../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Record<
+    'factory' | 'singleton' | 'fallbackHandler',
+    { address: Address; code: Hex }
+  >;
+  const parts = [safe.factory, safe.singleton, safe.fallbackHandler];
+  for (const part of parts) await publicClient.request({ method: 'anvil_setCode', params: [part.address, part.code] } as never);
+  const args = [...parts.map((part) => part.address), TEST_KEEPER_WAITS];
+  const hash = await walletClient.deployContract({ abi, bytecode, args });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`AccountKeeper deploy failed: ${hash}`);
+  const accountKeeper = receipt.contractAddress;
+  writeFileSync(out, `${JSON.stringify({ ...record, accountKeeper, accountKeeperCode: code }, null, 2)}\n`);
+  return accountKeeper;
 }
 
 export const TEST_VENUE_MARKET = { id: 'TEST-A/USD', base: 'A', quote: 'USD', takerFeeBps: 0 } as const;

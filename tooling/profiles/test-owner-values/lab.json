@@ -1,0 +1,10 @@
+{
+  "label": "TEST: CX-8 rig and local test stack only. Not an owner decision and not a product default.",
+  "values": {
+    "LAB_APP_FEE_LABEL": {
+      "service": "lab",
+      "value": "TEST",
+      "note": "How a result names our fee. The fee itself is TRADE_USER_VENUE_BUILDER_FEE_BPS in trade.json, the one the exchange takes."
+    }
+  }
+}

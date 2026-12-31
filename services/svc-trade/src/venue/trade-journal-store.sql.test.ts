@@ -1,25 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import type { JournalTradeFigures } from '@intafaced/contracts/trade-journal-procedures';
 import { SqlTradeJournalStore } from './trade-journal-store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
-
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The trade journal store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 const BOOK = { venueId: 'test-venue-sim', owner: '0x00000000000000000000000000000000000000d3', subAccount: null };
 const OTHER = { ...BOOK, subAccount: 'sub-1' };
@@ -83,11 +66,47 @@ function trade(tradeId: string, closedAt: string, complete: boolean): JournalTra
 describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
   }, 30_000);
+
+  // Catches: two readers finishing out of order, with different numbers of funding payments for identical fills.
+  it('keeps the fuller funding history across repeated writes', async () => {
+    const store = new SqlTradeJournalStore(db!.sql);
+    const book = { ...BOOK, subAccount: 'periods' };
+    const at = new Date('2026-11-28T12:10:00Z');
+    const later = new Date('2026-11-28T12:11:00Z');
+    const saved = trade('periods', at.toISOString(), true);
+    const updated = {
+      ...saved,
+      fundingPayments: 2,
+      funding: '-0.010125',
+      netPnl: '17.779875',
+      rMultiple: '1.778',
+      rules: { ...saved.rules, netPnl: '17.779875' },
+    };
+    await store.keep(book, { trades: [saved], at });
+    await store.keep(book, { trades: [saved, updated, saved], at: later });
+    for (const old of [saved, updated, { ...saved, settlementAdjustment: '1' }, { ...updated, funding: null, fundingPayments: 3 }]) {
+      await store.keep(book, { trades: [old], at: new Date('2026-11-28T12:12:00Z') });
+      expect(await store.list(book, at, 10)).toEqual([{ trade: updated, storedAt: later }]);
+    }
+  });
+
+  it('adds a newly reported settlement to the same complete trade once', async () => {
+    const store = new SqlTradeJournalStore(db!.sql);
+    const book = { ...BOOK, subAccount: 'settled' };
+    const at = new Date('2026-11-28T12:10:00Z');
+    const later = new Date('2026-11-28T12:11:00Z');
+    const saved = trade('adjusted', at.toISOString(), true);
+    const adjusted = { ...saved, settlementAdjustment: '-3', netPnl: '14.789875' };
+    await store.keep(book, { trades: [saved], at });
+    await store.keep(book, { trades: [adjusted], at: later });
+    await store.keep(book, { trades: [saved], at: new Date('2026-11-28T12:12:00Z') });
+    expect(await store.list(book, at, 10)).toEqual([{ trade: adjusted, storedAt: later }]);
+  });
 
   // Catches: replacing history deletes the original and replay before a failed save. A successful update never exercises rollback.
   it('keeps the saved trade and replay if a replacement batch is rejected', async () => {

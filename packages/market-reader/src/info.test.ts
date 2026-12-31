@@ -200,6 +200,33 @@ it('lets replay use its full 480 budget beside background read-ahead without tri
   line.close();
 });
 
+// Catches: whoever sets aside the most an answer can cost keeping all of it for a minute, so that everybody behind them waits for nothing.
+it('what a trader gives back of their share goes to the next one at once, and no more than was taken', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  // Somebody opened a chart, so the past of traders has its smaller share.
+  void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person');
+  const first = line.room(300, 'follow');
+  await vi.advanceTimersByTimeAsync(100);
+  const next = vi.fn();
+  void line.room(120, 'follow').then(next);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(next).not.toHaveBeenCalled();
+  (await first)?.(100);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(next).not.toHaveBeenCalled();
+  (await first)?.(20);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(next).toHaveBeenCalledTimes(1);
+  // More than was taken is never given back.
+  (await first)?.(10_000);
+  const [fits, over] = [vi.fn(), vi.fn()];
+  void line.room(180, 'follow').then(fits);
+  void line.room(20, 'follow').then(over, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([fits.mock.calls.length, over.mock.calls.length]).toEqual([1, 0]);
+  line.close();
+});
+
 // Catches: "Finding the costliest ten minutes" for more than 80 seconds, because one of a hundred waiting charts was always first in line and only
 // waited for its pace, with half of the minute unused (seen on the beta, 26 Dec 2026).
 it('gives a search its turn while more charts wait than the line can bring, and brings about as many charts beside it', async () => {
@@ -325,5 +352,284 @@ it('a question that goes up to now asks up to the moment it goes out', async () 
   await Promise.all([asked.answer, past.answer]);
   expect(asked.sentMs()).toBeGreaterThanOrEqual(askedMs + 20_000);
   expect(bodies.map(({ req }) => req.endTime).sort((a, b) => a - b)).toEqual([askedMs, asked.sentMs()]);
+  line.close();
+});
+
+// Catches: somebody asking what following a trader would have left, and everybody else's charts and accounts standing still meanwhile.
+it('months of a trader go out in a small share of each minute, and everybody who waits for less goes first', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [months, charts, account] = [vi.fn(), vi.fn(), vi.fn()];
+  const ask = (times: number) => {
+    for (let i = 0; i < times; i += 1) void line.room(20, 'follow').then(months);
+  };
+  // Nobody is looking at anything, so it may take more.
+  ask(40);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(months.mock.calls.length * 20).toBe(600);
+  await vi.advanceTimersByTimeAsync(130_000);
+  expect(months).toHaveBeenCalledTimes(40);
+  months.mockClear();
+  for (let i = 0; i < 20; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(charts);
+  ask(60);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(charts).toHaveBeenCalledTimes(20);
+  expect(months.mock.calls.length * 20).toBe(300);
+  // An account that somebody pastes in the next minute finds all that it needs, and the months wait for it.
+  await vi.advanceTimersByTimeAsync(58_000);
+  for (let i = 0; i < 28; i += 1) void line.room(20, 'person').then(account);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(account).toHaveBeenCalledTimes(28);
+  const before = months.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(months.mock.calls.length).toBe(before);
+  await vi.advanceTimersByTimeAsync(240_000);
+  expect(months).toHaveBeenCalledTimes(60);
+  line.close();
+});
+
+// Catches: what follows somebody's question about a trader standing still for minutes after every start, because ten-minute lookups that nobody asked for
+// went first and counted as somebody's account (seen on the beta, 30 Dec 2026).
+it('what is looked up ahead takes nothing from whoever waits, and still goes on beside them', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [ahead, months, account] = [vi.fn(), vi.fn(), vi.fn()];
+  for (let i = 0; i < 100; i += 1) void line.room(20, 'ahead').then(ahead);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(ahead.mock.calls.length * 20).toBe(560);
+  // Whoever asks about a trader now finds their share, and it stays theirs minute after minute.
+  void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person');
+  for (let i = 0; i < 45; i += 1) void line.room(20, 'follow').then(months);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(months.mock.calls.length * 20).toBe(300);
+  await vi.advanceTimersByTimeAsync(122_000);
+  expect(months).toHaveBeenCalledTimes(45);
+  expect(ahead.mock.calls.length * 20).toBeGreaterThan(1_000);
+  // Somebody pastes an account: nothing is looked up ahead until they have it.
+  await vi.advanceTimersByTimeAsync(120_000);
+  ahead.mockClear();
+  for (let i = 0; i < 12; i += 1) void line.room(20, 'person').then(account);
+  for (let i = 0; i < 10; i += 1) void line.room(20, 'ahead').then(ahead);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([account.mock.calls.length, ahead.mock.calls.length]).toEqual([12, 0]);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(ahead).toHaveBeenCalledTimes(10);
+  line.close();
+});
+
+// Catches: a trader's months that take twenty minutes, held at their own small share while what nobody asked for goes on beside them (seen on the beta,
+// 31 Dec 2026), and charts or an account that wait for it.
+it('whoever waits for a trader goes before what is looked up ahead, and takes no more than that would have', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [ahead, months, charts, account] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+  void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person');
+  for (let i = 0; i < 100; i += 1) void line.room(20, 'follow').then(months, () => undefined);
+  for (let i = 0; i < 100; i += 1) void line.room(20, 'ahead').then(ahead, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([months.mock.calls.length * 20, ahead.mock.calls.length]).toEqual([540, 0]);
+  // Ten charts opened now come at once, and somebody who pastes an account stops both until they have it.
+  for (let i = 0; i < 10; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(charts);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(charts).toHaveBeenCalledTimes(10);
+  await vi.advanceTimersByTimeAsync(57_500);
+  for (let i = 0; i < 12; i += 1) void line.room(20, 'person').then(account);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(account).toHaveBeenCalledTimes(12);
+  const before = months.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect((months.mock.calls.length - before) * 20).toBeLessThanOrEqual(300);
+  expect(ahead).not.toHaveBeenCalled();
+  line.close();
+});
+
+// Catches: a reading that asks for one piece after the other and waits fifteen seconds for each, because what nobody asked for took every bit of room in
+// between (seen on the beta, 31 Dec 2026: 303 of a minute for the reading, 319 for that).
+it('what is looked up ahead doesn’t fill the minute between two pieces of a trader’s months', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  let [months, ahead] = [0, 0];
+  const looking = setInterval(
+    () => void line.ask({ type: 'l2Book', coin: 'BTC', figures: 3 }, 'person').answer.catch(() => undefined),
+    5_000,
+  );
+  // As on the beta: the ones ahead are there first, and each asks a little.
+  for (let i = 0; i < 400; i += 1)
+    void line.room(7, 'ahead').then(
+      () => (ahead += 7),
+      () => undefined,
+    );
+  await vi.advanceTimersByTimeAsync(30_000);
+  // A reading asks for the next piece once it has the one before.
+  let isReading = true;
+  const reading = (async () => {
+    while (isReading) {
+      await line.room(104, 'follow');
+      months += 104;
+    }
+  })().catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(60_000);
+  [months, ahead] = [0, 0];
+  await vi.advanceTimersByTimeAsync(180_000);
+  expect(months / 3).toBeGreaterThan(400);
+  expect(ahead / 3).toBeGreaterThan(50);
+  expect((months + ahead) / 3).toBeLessThan(880);
+  isReading = false;
+  clearInterval(looking);
+  line.close();
+  await reading;
+});
+
+// Catches: the strategy lab's first price history never coming, because hundreds of charts nobody had opened stood in the same line before it.
+it('a history somebody waits for does not stand behind the charts of a start', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  for (let i = 0; i < 500; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.catch(() => undefined);
+  // People look around all the time, so what nobody waits for has little room as well.
+  const looking = setInterval(
+    () => void line.ask({ type: 'l2Book', coin: 'BTC', figures: 3 }, 'person').answer.catch(() => undefined),
+    5_000,
+  );
+  await vi.advanceTimersByTimeAsync(60_000);
+  const [candles, rates] = [vi.fn(), vi.fn()];
+  const hours = { coin: 'BTC', startMs: 0, endMs: 984 * 3_600_000 - 1 };
+  void line.ask({ type: 'candleSnapshot', interval: '1h', ...hours }, 'follow').answer.then(candles);
+  void line.ask({ type: 'fundingHistory', ...hours }, 'follow').answer.then(rates);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([candles.mock.calls.length, rates.mock.calls.length]).toEqual([1, 1]);
+  clearInterval(looking);
+  line.close();
+});
+
+// Catches: an uninterrupted stream of speculative account lookups leaving every closed hour unread.
+it('collects scheduled candles beside speculative lookups without delaying charts or spending more per minute', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const start = Date.now();
+  const want = (coin: string) => ({
+    type: 'candleSnapshot' as const,
+    coin,
+    interval: '30m',
+    startMs: start - 1_800_000,
+    endMs: start,
+    toNow: true as const,
+  });
+  const ignore = () => undefined;
+  const look = setInterval(() => {
+    void line.ask({ type: 'l2Book', coin: 'BTC', figures: 3 }, 'person').answer.catch(ignore);
+  }, 5_000);
+  for (let n = 0; n < 500; n++) void line.room(7, 'ahead').catch(ignore);
+  const waiting = Array.from({ length: 80 }, (_, i) => {
+    const read = line.ask(want(i ? 'M' + i : 'BTC'), 'later');
+    void read.answer.catch(ignore);
+    return read;
+  });
+  expect(line.report().ahead.weight).toBe(560);
+  expect(waiting[0]!.sentMs()).toBeNull();
+  for (let minute = 1; minute <= 3; minute++) {
+    await vi.advanceTimersByTimeAsync(60_000);
+    const report = line.report();
+    expect(report.person).toMatchObject({ asked: 12, waitedMs: 0 });
+    expect(report.later.asked).toBeGreaterThanOrEqual(7);
+    expect(report.later.weight + report.person.weight).toBeLessThanOrEqual(200);
+    expect(report.ahead.weight).toBeGreaterThan(300);
+    expect(report.later.weight + report.ahead.weight).toBeLessThanOrEqual(560);
+  }
+  expect(waiting[0]!.sentMs()).toBe(start + 60_000);
+  clearInterval(look);
+  line.close();
+});
+
+// Catches: keeping the larger background queue idle when a chart couldn't go even with that whole queue gone.
+it('leaves room for both background queues when foreground reads alone keep one waiting', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const ask = { type: 'metaAndAssetCtxs' as const, dex: '' };
+  for (let n = 0; n < 200; n++) void line.room(20, 'ahead').catch(() => undefined);
+  const later = line.ask(ask, 'later');
+  void later.answer.catch(() => undefined);
+  expect(line.report().ahead.weight).toBe(560);
+  await vi.advanceTimersByTimeAsync(40_000);
+  for (let n = 0; n < 11; n++) await line.ask(ask, 'person').answer;
+  await vi.advanceTimersByTimeAsync(20_000);
+  const report = line.report();
+  expect(report.person).toMatchObject({ weight: 220, waitedMs: 0 });
+  expect(report.ahead.weight).toBe(340);
+  expect(later.sentMs()).toBeNull();
+  // The speculative reads now have to drain. Whoever opens a chart or needs a price still goes first.
+  await vi.advanceTimersByTimeAsync(45_000);
+  await line.ask(ask, 'person').answer;
+  await line.ask(ask, 'first').answer;
+  expect(line.report()).toMatchObject({ person: { asked: 1, waitedMs: 0 }, first: { asked: 1, waitedMs: 0 } });
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(later.sentMs()).toBe(Date.now());
+  line.close();
+});
+
+// Catches: scans that can't check most markets for hours after a start, because what lists are made of stood behind everything nobody waits for: beside
+// people two to four markets a minute, of 346 (seen on the beta, 31 Dec 2026). And charts, an account or the whole minute paying for it.
+it('reads the lines of every market within half an hour of a start, beside people and lookups, and takes only what those lookups would have', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const ignore = () => undefined;
+  const want = (coin: string) => ({
+    type: 'candleSnapshot' as const,
+    coin,
+    interval: '1m',
+    startMs: Date.now() - 1_800_000,
+    endMs: Date.now(),
+    toNow: true as const,
+  });
+  // As on the beta: people look at books, and lookups that nobody asked for and older background charts never end.
+  const look = setInterval(() => void line.ask({ type: 'l2Book', coin: 'BTC', figures: 3 }, 'person').answer.catch(ignore), 1_200);
+  for (let n = 0; n < 1_500; n += 1) void line.room(7, 'ahead').catch(ignore);
+  for (let n = 0; n < 300; n += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.catch(ignore);
+  let read = 0;
+  for (let n = 0; n < 346; n += 1) void line.ask(want(`M${n}`), 'lines').answer.then(() => (read += 1), ignore);
+  const [charts, account] = [vi.fn(), vi.fn()];
+  line.report();
+  for (let minute = 1; minute <= 29; minute += 1) {
+    if (minute === 10) for (let n = 0; n < 8; n += 1) void line.ask(want(`C${n}`), 'person').answer.then(charts, ignore);
+    if (minute === 15) for (let n = 0; n < 12; n += 1) void line.room(20, 'person').then(account);
+    await vi.advanceTimersByTimeAsync(1_000);
+    if (minute === 10) expect(charts).toHaveBeenCalledTimes(8);
+    if (minute === 15) expect(account).toHaveBeenCalledTimes(12);
+    await vi.advanceTimersByTimeAsync(59_000);
+    const { lines, ahead, later } = line.report();
+    expect(lines.weight).toBeLessThanOrEqual(360);
+    expect(lines.weight + ahead.weight + later.weight).toBeLessThanOrEqual(560);
+    if (minute > 2 && minute < 10) expect(ahead.weight).toBeGreaterThan(50);
+  }
+  expect(read).toBe(346);
+  clearInterval(look);
+  line.close();
+});
+
+// Catches: copied accounts taking the room for almost every scan repair, including the benchmark needed by all markets.
+it('gets Bitcoin first and repairs all lines beside continuous account history, within the same minute budgets', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const ignore = () => undefined;
+  const read: string[] = [];
+  // Keep the account reader going a piece at a time while the scan queues behind it.
+  const history = async () => {
+    for (;;) await line.room(104, 'follow');
+  };
+  void history().catch(ignore);
+  await vi.advanceTimersByTimeAsync(1_000);
+  for (let n = 0; n < 346; n += 1) {
+    const coin = n === 345 ? 'BTC' : 'M' + n;
+    const ask = {
+      type: 'candleSnapshot' as const,
+      coin,
+      interval: '1m',
+      startMs: Date.now() - 1_800_000,
+      endMs: Date.now(),
+      toNow: true as const,
+    };
+    void line.ask(ask, 'lines').answer.then(() => read.push(coin), ignore);
+  }
+  const first = line.report();
+  expect(first.follow.weight).toBeGreaterThan(300);
+  for (let minute = 1; minute <= 29; minute += 1) {
+    await vi.advanceTimersByTimeAsync(60_000);
+    const { follow, lines } = line.report();
+    expect(follow.weight).toBeGreaterThanOrEqual(208);
+    expect(lines.weight).toBeLessThanOrEqual(360);
+    expect(follow.weight + lines.weight).toBeLessThanOrEqual(880);
+    if (minute === 2) expect(read[0]).toBe('BTC');
+  }
+  expect(read).toHaveLength(346);
   line.close();
 });

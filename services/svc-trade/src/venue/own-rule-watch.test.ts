@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
 import type { UserVenueOrder, VenueIntent } from '@intafaced/venue-contracts';
@@ -52,7 +52,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
 
   const who = () => ({ userId: kit.principal.userId, venueId: kit.account.venueId, owner: kit.owner });
   const allow = () =>
-    kit.onVenue({
+    kit.stands({
       kind: 'approve_agent',
       agentAddress: keys
         .derive({ kind: 'protections', userId: kit.principal.userId, owner: kit.owner, generation: 0 })
@@ -100,9 +100,157 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
   }
   const STAYS = ['sell 1 at 2400'];
 
+  async function practice() {
+    const venue = await door.venue();
+    Object.assign(venue, { venue: { ...venue.venue, practice: true }, accountCopy: undefined });
+    const state = { revision: 1, stale: false, account: '1' };
+    const read = venue.positions.bind(venue);
+    const positions = vi.spyOn(venue, 'positions').mockImplementation(async (account, opts) => ({
+      ...(await read(account)),
+      account: state.account,
+      ...(opts?.fresh && { practiceRevision: state.revision }),
+      ...(state.stale && { reportedAt: new Date(kit.clock - 120_000) }),
+    }));
+    const orders = venue.openOrders.bind(venue);
+    vi.spyOn(venue, 'openOrders').mockImplementation(async (account) => ({ ...(await orders(account)), account: state.account }));
+    const fills = vi.spyOn(venue, 'fills');
+    return { state, positions, fills };
+  }
+
+  // Catches: a moving mark ignored between counts, a full history read per mark or a protective stop taken with the entry.
+  it('prices the same practice account each turn and sends just one cancel on reaching the limit', async () => {
+    allow();
+    await trading();
+    await limit('blocking', '200');
+    const { fills } = await practice();
+    await watch.tick();
+    kit.sim.setMark(ETH, a('2900'));
+    await later(1000);
+    expect(await waits()).toHaveLength(2);
+    kit.sim.setMark(ETH, a('2700'));
+    await later(1000);
+    expect(await waits()).toEqual(STAYS);
+    expect(fills).toHaveBeenCalledTimes(1);
+    await later(1000);
+    expect(await door.storedByPrefix(kit.principal, 'own-rule-cancel:')).toHaveLength(1);
+  });
+
+  // Catches: an account trading back to flat before the worker's next look.
+  it('counts a whole practice round trip between two flat reads and respects a tighter limit on the same revision', async () => {
+    allow();
+    await place('order:watch:waiting');
+    await limit('blocking', '100');
+    const { state, fills } = await practice();
+    await watch.tick();
+    await later(1000);
+    expect(fills).toHaveBeenCalledTimes(1);
+    await place('order:watch:round-in', { type: 'market', timeInForce: 'IOC', amount: a('1'), price: a('3030') });
+    await place('order:watch:round-out', {
+      type: 'market',
+      timeInForce: 'IOC',
+      amount: a('1'),
+      side: 'sell',
+      reduceOnly: true,
+      price: a('2970'),
+    });
+    state.revision++;
+    expect(await kit.positions()).toEqual([]);
+    fills.mockClear();
+    await later(1000);
+    expect(fills).toHaveBeenCalledTimes(1);
+    expect(await waits()).toHaveLength(1);
+    await limit('blocking', '0.01');
+    await later(1000);
+    expect(await waits()).toEqual([]);
+  });
+
+  // Catches: stale marks or an account replaced during the count making an irreversible decision for the day.
+  it('retries stale practice reads and changed accounts before recording a loss', async () => {
+    allow();
+    await trading();
+    await limit('blocking', '200');
+    kit.sim.setMark(ETH, a('2700'));
+    const { state, fills } = await practice();
+    state.stale = true;
+    await watch.tick();
+    expect(fills).not.toHaveBeenCalled();
+    state.stale = false;
+    const get = limits.get.bind(limits);
+    vi.spyOn(limits, 'get').mockImplementationOnce(async (key) => {
+      state.account = '2';
+      return get(key);
+    });
+    await later(1000);
+    expect((await limits.get(who()))?.reachedAt).toBeUndefined();
+    expect(await waits()).toHaveLength(2);
+    await later(1000);
+    expect(await waits()).toEqual(STAYS);
+  });
+
+  it('discards a practice count crossing midnight and a rule changed while counting', async () => {
+    allow();
+    await trading();
+    await limit('blocking', '200');
+    kit.sim.setMark(ETH, a('2700'));
+    await practice();
+    const get = limits.get.bind(limits);
+    vi.spyOn(limits, 'get').mockImplementationOnce(async (key) => {
+      await limit('advisory', '200');
+      return get(key);
+    });
+    await watch.tick();
+    expect((await limits.get(who()))?.reachedAt).toBeUndefined();
+    await limit('blocking', '200');
+    vi.spyOn(limits, 'get').mockImplementationOnce(async (key) => {
+      kit.setClock(kit.clock + 86_400_000);
+      return get(key);
+    });
+    await later(1000);
+    expect((await limits.get(who()))?.reachedAt).toBeUndefined();
+    expect(await waits()).toHaveLength(2);
+  });
+
+  it('stays within the practice cancellation permission and reuses an uncertain cancel', async () => {
+    await place('order:watch:bid');
+    await practice();
+    holds = [{ userId: kit.principal.userId, owner: kit.owner, until: new Date(kit.clock + 3_600_000) }];
+    const before = kit.sends;
+    await watch.tick();
+    expect(kit.sends).toBe(before);
+    allow();
+    kit.wire = 'never arrives';
+    await later();
+    kit.wire = 'through';
+    await later(10_000);
+    expect([kit.sends - before, await waits()]).toEqual([2, []]);
+    expect(await door.storedByPrefix(kit.principal, 'own-rule-cancel:')).toHaveLength(1);
+  });
+
+  it('shares four practice looks per turn across the whole queue without changing external pacing', async () => {
+    await limit('blocking', '100');
+    const row = (await limits.get(who()))!;
+    for (let i = 1; i < 9; i++) {
+      const another = { ...row, userId: 'person-' + i, owner: '0x' + String(i).padStart(40, '0') };
+      await limits.update(another, () => another);
+    }
+    const venue = await door.venue();
+    const first = vi.spyOn(venue, 'fills');
+    await watch.tick();
+    await later(1000);
+    expect(first).toHaveBeenCalledTimes(4);
+    first.mockRestore();
+    watch = new OwnRuleWatch({ door, limits, keys, now: () => new Date(kit.clock), coolDowns: { holding: async () => [] } });
+    const { positions } = await practice();
+    for (let i = 1; i <= 3; i++) {
+      await later(1000);
+      expect(positions).toHaveBeenCalledTimes(4 * i);
+    }
+    expect(new Set(positions.mock.calls.map(([account]) => account.owner)).size).toBe(9);
+  });
+
   // Catches: a limit that a waiting order gets past while nobody looks, a way out that goes with it, and a loss that is forgotten once it got smaller.
   it('cancels what waits to open something once the limit is reached, and nothing that gets them out', async () => {
-    await allow();
+    allow();
     await trading();
     await limit('blocking', '200');
     await later();
@@ -119,7 +267,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
 
   // Catches: an order whose price somebody changed, which then looks like one that was not placed here and stays.
   it('knows an order again after its price was changed', async () => {
-    await allow();
+    allow();
     await place('order:watch:bid', { amount: a('0.5'), price: a('2000') });
     const [bid] = (await kit.sim.openOrders(kit.account)).value;
     const { actionKey, prepared } = await door.prepare(kit.principal, {
@@ -141,7 +289,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
   });
 
   it('cancels nothing for a limit that only warns, and nothing that our door did not place', async () => {
-    await allow();
+    allow();
     await trading();
     await limit('advisory', '200');
     kit.sim.setMark(ETH, a('2700'));
@@ -164,7 +312,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     const before = kit.sends;
     await later();
     expect([kit.sends - before, await waits()]).toEqual([0, ['buy 0.1 at 2000']]);
-    await allow();
+    allow();
     kit.wire = 'never arrives';
     await later();
     await later();

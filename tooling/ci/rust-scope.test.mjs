@@ -9,6 +9,7 @@ import {
   BASE_MTIME_SEC,
   CI_PARTS,
   PARTS,
+  SECONDS,
   SHARDS,
   crateGraph,
   integrationTargets,
@@ -132,15 +133,35 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
   // Catches: a part left out that holds a test of the change, now that only the parts with one get a machine.
   assert.deepEqual(partsWithTests(['--workspace'], graph), CI_PARTS);
   assert.deepEqual(partsWithTests(scopeArgs('crates/svc-tax', graph), graph), ['rest']);
-  assert.deepEqual(partsWithTests(scopeArgs('crates/svc-bank', graph), graph), ['svc-bank', 'svc-ledger-1', 'svc-ledger-2']);
+  assert.deepEqual(partsWithTests(scopeArgs('crates/svc-bank', graph), graph), [
+    'svc-bank-1',
+    'svc-bank-2',
+    'svc-bank-3',
+    'svc-ledger-1',
+    'svc-ledger-2',
+    'svc-ledger-3',
+    'svc-ledger-4',
+  ]);
   assert.deepEqual(partArgs('svc-ledger-1', ['-p', 'svc-tax'], graph), [], 'a part with no crate in scope tests nothing');
   assert.deepEqual(partArgs('rest', ['-p', 'svc-bank', '-p', 'svc-ledger'], graph), []);
   assert.throws(() => partArgs('svc-gone', ['--workspace'], graph), /no part svc-gone/);
   const renamed = graph.map((c) => (c.name === 'svc-bank' ? { ...c, name: 'svc-banks' } : c));
   assert.throws(() => partArgs('rest', ['--workspace'], renamed), /SPLIT names svc-bank/, 'a renamed crate is never dropped silently');
 
-  assert.deepEqual(partInfo('svc-ledger-1'), { crate: 'svc-ledger', shard: 1, shards: 2, cacheGroup: 'svc-ledger', saveCache: true });
-  assert.deepEqual(partInfo('svc-ledger-2'), { crate: 'svc-ledger', shard: 2, shards: 2, cacheGroup: 'svc-ledger', saveCache: false });
+  assert.deepEqual(partInfo('svc-ledger-1'), {
+    crate: 'svc-ledger',
+    shard: 1,
+    shards: SHARDS['svc-ledger'],
+    cacheGroup: 'svc-ledger',
+    saveCache: true,
+  });
+  assert.deepEqual(partInfo('svc-ledger-2'), {
+    crate: 'svc-ledger',
+    shard: 2,
+    shards: SHARDS['svc-ledger'],
+    cacheGroup: 'svc-ledger',
+    saveCache: false,
+  });
   assert.deepEqual(partInfo('rest'), { crate: null, shard: 1, shards: 1, cacheGroup: 'rest', saveCache: true });
 
   const sample = parseListedTests('b::t2: test\na::t1: test\na::t2: test\nc::t1: test\n4 tests, 0 benchmarks\nignored: benchmark\n');
@@ -150,6 +171,12 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
     assert.deepEqual(slices.flat().sort(), sample, `${n}-way shard union equals full test set`);
     assert.equal(new Set(slices.flat()).size, sample.length, `${n}-way shards have zero overlap`);
   }
+  // The long searches are dealt out by what they take, and every test still belongs to exactly one part.
+  const ledger = [...Object.keys(SECONDS), ...Array.from({ length: 260 }, (_, i) => `posting_pg::t${i}`)];
+  const parts = [1, 2, 3].map((n) => shardSlice(ledger, n, 3));
+  assert.deepEqual(parts.flat().sort(), [...ledger].sort());
+  const long = parts.map((tests) => tests.reduce((sum, t) => sum + (SECONDS[t] ?? 1 / 8), 0));
+  assert.ok(Math.max(...long) - Math.min(...long) <= 1, `the parts take ${long.join(', ')} s`);
   assert.deepEqual(integrationTargets(metadata, 'svc-bank'), ['it']);
 });
 

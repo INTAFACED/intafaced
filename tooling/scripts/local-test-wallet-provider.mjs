@@ -253,7 +253,8 @@ export function createTestWalletProvider({
       return { status: 400, body: { error: 'bad_request' } };
     const rpc = nodeFor(tx.chainId);
     if (!rpc) return { status: 503, body: { error: 'chain_unavailable' } };
-    const key = `${w.walletId}:${tx.nonce}`;
+    // Each network counts a wallet's transactions from zero, so the same number on another one is another transaction.
+    const key = `${w.walletId}:${tx.chainId}:${tx.nonce}`;
     const done = sent.get(key);
     if (done) return { status: 200, body: { hash: done, address: w.address, again: true } };
     try {
@@ -408,6 +409,18 @@ export async function serveTestWalletProvider({
       const url = new URL(req.url ?? '/', 'http://provider');
       const p = url.pathname;
       if (req.method === 'GET' && p === '/health') return send(200, { ok: true, label: 'TEST', name: TEST_WALLET_PROVIDER_LABEL });
+      // The practice exchange needs only a yes or no. The site's proxy serves /client paths only.
+      if (
+        req.method === 'POST' &&
+        p === '/server/test-wallet' &&
+        !req.headers.origin &&
+        req.headers['content-type'] === 'application/json'
+      ) {
+        const { address } = await readJson(req);
+        if (typeof address !== 'string' || !/^0x[0-9a-f]{40}$/i.test(address)) return send(400, { error: 'bad_request' });
+        const known = [...provider.wallets.values()].some((w) => w.address.toLowerCase() === address.toLowerCase());
+        return send(200, { label: 'TEST', known });
+      }
       if (req.method === 'POST' && p === '/server/wallets') {
         const r = provider.createWallet(await readJson(req));
         return send(r.status, r.body);

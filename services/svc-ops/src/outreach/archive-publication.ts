@@ -32,8 +32,8 @@ export async function prepareArchive(tx: Queryable, intentId: string): Promise<v
   if (!e || e.status !== 'pending_notify') return;
   const notifications = await tx`SELECT * FROM ops.crm_erasure_notifications WHERE intent_id=${intentId} ORDER BY submission_id`;
   const requests = await tx`SELECT * FROM ops.crm_privacy_requests WHERE intent_id=${intentId} ORDER BY request_id`;
-  const erased = await tx`SELECT r.request_id FROM ops.crm_requests r WHERE r.submission_id=ANY(${tx.array(e.submission_ids)}::uuid[])
- OR EXISTS(SELECT 1 FROM unnest(${tx.array([...e.contact_ids, ...e.submission_ids, ...e.opportunity_ids])}::uuid[]) selected_id WHERE position(selected_id::text IN r.result::text)>0) ORDER BY r.request_id`;
+  const erased = await tx`SELECT r.request_id FROM ops.crm_requests r WHERE r.submission_id=ANY(${e.submission_ids}::uuid[])
+ OR EXISTS(SELECT 1 FROM unnest(${[...e.contact_ids, ...e.submission_ids, ...e.opportunity_ids]}::uuid[]) selected_id WHERE position(selected_id::text IN r.result::text)>0) ORDER BY r.request_id`;
   const archive = erasureArchiveSchema.parse({
     version: 2,
     generatedAt: new Date().toISOString(),

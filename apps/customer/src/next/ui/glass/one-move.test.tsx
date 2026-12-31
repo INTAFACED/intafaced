@@ -283,3 +283,11 @@ test.each<[readonly string[] | undefined, string]>([
   const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [], undefined, coming);
   for (const page of [<Lately key="mac" />, <Moves key="below" />]) expect(draw(plug, page)).toContain(words);
 });
+
+// Catches: "No money has moved yet" under $500.00 that had just gone to an idea of theirs and stood in Activity (#20491).
+test('money that went to an account beside theirs is never told as none that moved', () => {
+  const line = partial<Line>({ id: 'apart', what: 'transfer', words: 'TEST moved to a sub-account', amount: '-500', at: NOW });
+  const words = draw(plugOf({ is: 'known', value: [], at: 1 }, [], [line]), <Moves />);
+  expect(words).toContain('Activity shows what moved.');
+  expect(words).not.toContain('No money has moved yet');
+});

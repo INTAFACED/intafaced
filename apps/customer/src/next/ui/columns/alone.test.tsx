@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The card on Home and "Am I safe?" are about one account, so they never say two things (#18861). TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -82,6 +83,28 @@ it('looks again after a few minutes, so a program let in elsewhere ends the calm
   one.walkAway.set(leaving(PROGRAM));
   expect(one.says()).toContain('You can leave it alone');
   act(() => void vi.advanceTimersByTime(5 * 60_000));
+  expect(one.says()).toContain('Before you leave');
+  one.close();
+});
+
+// Catches: "You can leave it alone" from before the connection went, still there without one, or back at once before anybody checked again.
+it.each(['positions', 'orders'] as const)('takes the verdict back while %s are of before, and asks again once they are read', (which) => {
+  const one = card(),
+    put = {
+      positions: (now: 'old' | 'known') => one.positions.set({ is: now, value: [trade()], at: 1 }),
+      orders: (now: 'old' | 'known') => one.orders.set({ is: now, value: [], at: 1 }),
+    }[which];
+  act(() => one.walkAway.set(leaving(GO)));
+  expect(one.says()).toContain('You can leave it alone');
+  act(() => put('old'));
+  expect(one.says()).toBe(`Nothing needs you now: ${words}`);
+  expect(one.walkAway.listeners()).toBe(0);
+  // read again, and the full check hasn't answered yet: its last answer is of before too
+  const last = leaving(GO);
+  one.walkAway.set('value' in last ? { is: 'old', value: last.value, at: 1 } : last);
+  act(() => put('known'));
+  expect(one.says()).not.toContain('You can leave it alone');
+  act(() => one.walkAway.set(leaving(PROGRAM)));
   expect(one.says()).toContain('Before you leave');
   one.close();
 });

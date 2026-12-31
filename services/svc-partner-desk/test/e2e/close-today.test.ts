@@ -1,7 +1,7 @@
 import { until } from '@intafaced/feature-test-kit';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import type { OrderView } from '@intafaced/partner-desk-contract';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Person } from '../support/client.js';
 import { World } from '../support/world.js';
 
@@ -10,6 +10,8 @@ let world: World;
 afterEach(() => world?.close());
 
 const PRACTICE = { PARTNER_DESK_PRACTICE: 'on' };
+beforeAll(() => World.startAhead(PRACTICE));
+afterAll(() => World.endAhead());
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -59,7 +61,8 @@ describe('closing today by hand, in practice', () => {
     });
     expect(await leader.statementAsLeader(desk.id, day(tomorrow))).toEqual(statement);
     // Nobody's wallet, trade or order in it, and nothing they traded.
-    const told = JSON.stringify([statement, view]).toLowerCase();
+    // The invitation's code is drawn by chance, and one in 2,300 has "btc" in it.
+    const told = JSON.stringify([statement, { ...view, inviteCode: '' }]).toLowerCase();
     for (const theirs of [
       member.address.slice(2, 12),
       member.address.slice(-10),

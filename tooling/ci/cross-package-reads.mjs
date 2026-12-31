@@ -110,13 +110,50 @@ export function detectedEdges(root = ROOT) {
   return out;
 }
 
-export function pathReadEdges(paths, root = ROOT) {
-  const needles = paths.map((p) => [p, p.endsWith('/') ? p.slice(0, -1) : p.split('/').pop()]);
+const COMMENT_LINE = /^\s*(?:\/\/|\/?\*|#)/;
+
+/**
+ * Whether a text of ours (at `at`) can mean this file. When unsure it says yes: a test too many costs a minute, one too few a fault.
+ * No is only what surely means something else: a name in a comment or inside a longer one (`index.js` in `index.json`), one behind the
+ * name of another folder, and a relative one that leads to a file that is there (`isThere`). `bare`: a name without any folder counts too.
+ */
+export function namesFile(text, file, at, isThere, bare = true) {
+  const [name, folder] = file.split('/').reverse();
+  for (let i = text.indexOf(name); i >= 0; i = text.indexOf(name, i + 1)) {
+    if (/[\w-]/.test(text[i + name.length] ?? '') || /[\w.-]/.test(text[i - 1] ?? '')) continue;
+    if (COMMENT_LINE.test(text.slice(text.lastIndexOf('\n', i) + 1, i))) continue;
+    let start = i;
+    while (/[\w.@/-]/.test(text[start - 1] ?? '')) start -= 1;
+    // What a shell variable stands for nobody knows here.
+    const dir = text[start - 1] === '$' ? text.slice(start, i).replace(/^\w+/, '') : text.slice(start, i);
+    if (!bare && !dir) continue;
+    // A path from the root is one inside a container, where our folders have other names.
+    if (dir.startsWith('/') && /['"`\s]/.test(text[start - 1] ?? '')) return true;
+    const last = dir.split('/').filter(Boolean).at(-1) ?? '..';
+    if (/^\.\.?\//.test(dir)) {
+      const target = posix.join(posix.dirname(at), dir, name);
+      if (target === file) return true;
+      if (isThere(target)) continue;
+    }
+    if (/^\.+$/.test(last) || last === folder) return true;
+  }
+  return false;
+}
+
+/** Of a checkout, also a sparse one. TypeScript is imported by the name it is compiled to. */
+export function thereIn(root = ROOT) {
+  const files = new Set(execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n'));
+  return (path) => [path, path.replace(/js$/, 'ts'), path.replace(/js$/, 'tsx')].some((p) => files.has(p));
+}
+
+export function pathReadEdges(paths, root = ROOT, isThere = thereIn(root)) {
   const out = {};
   for (const pkg of loadPackages(root).values()) {
     for (const file of walk(join(root, pkg.dir))) {
       const text = stripComments(readFileSync(file, 'utf8'));
-      for (const [path, needle] of needles) if (text.includes(needle) && !(out[pkg.dir] ??= []).includes(path)) out[pkg.dir].push(path);
+      const at = relative(root, file).split(sep).join('/');
+      for (const path of paths)
+        if (namesFile(text, path, at, isThere) && !(out[pkg.dir] ??= []).includes(path)) out[pkg.dir].push(path);
     }
   }
   return out;

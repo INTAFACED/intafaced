@@ -87,6 +87,9 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(first(`send $5 to ${address}`)).toMatchObject(full);
   expect(first(`Please send 5 dollars to ${address}.`)).toMatchObject(full);
   expect(first(`withdraw $5 to ${address}`)).toMatchObject(full);
+  expect(first(`withdraw $5 ${address}`)).toBeUndefined();
+  expect(first('withdraw $5 to 0x5290840009')).toBeUndefined();
+  expect(first(`withdraw $5 ${address} to ${address}`)).toBeUndefined();
   expect(first(`send ${address} $5`)).toMatchObject(full);
   expect(first(`send to ${address}`)).toMatchObject({ note: 'Say how much.', page: { k: 'send', to: address, name: null } });
   // half an address is nobody's, and the amount stays also where the person still has to be chosen
@@ -95,6 +98,39 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(half?.note).toContain('40 more characters');
   expect(first('send $5 to carl')).toMatchObject({ page: { k: 'people', amount: '5' } });
   expect(first('withdraw $5')).toMatchObject({ page: { k: 'shift', from: 'trading', to: 'wallet', amount: '5' } });
+});
+
+// Catches: "withdraw 100 to" answered with "Say how much" over a form that holds the 100 (#20378), and "deposit 100" or "send 100" opening one without it.
+it('asks how much money moves only while no amount was typed', () => {
+  const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
+  const moves = (line: string) =>
+    formsOf(mine, line).flatMap((f) =>
+      f.page.k === 'shift' ? [[f.page.from, f.page.to, f.page.amount, /how much/i.test(`${f.note} ${f.verb}`)]] : [],
+    );
+  for (const line of ['withdraw 100 to', 'withdraw 100', 'withdraw $100', 'cash out 100 usdc'])
+    expect(moves(line), line).toEqual([['trading', 'wallet', '100', false]]);
+  for (const line of ['withdraw', 'withdraw to', 'withdraw 0.5 btc', 'withdraw all'])
+    expect(moves(line), line).toEqual([['trading', 'wallet', undefined, true]]);
+  // What was understood stands in the answer, before anything is opened.
+  expect(formsOf(mine, 'withdraw 1000 to')[0]?.title).toBe('Withdraw $1,000 to your wallet');
+  expect(formsOf(mine, 'withdraw to')[0]?.title).toBe('Withdraw to your wallet');
+  expect(moves('deposit 100')).toEqual([['wallet', 'trading', '100', false]]);
+  expect(moves('deposit')).toEqual([['wallet', 'trading', undefined, true]]);
+  expect(moves('send 100')).toEqual([['trading', 'wallet', '100', false]]);
+  expect(moves('send')).toEqual([['trading', 'wallet', undefined, true]]);
+});
+
+// Catches: an unfinished instruction losing the place the person named when picking a recipient.
+it('leaves a named source to the command and still offers a plain recipient picker', () => {
+  const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
+  for (const words of [
+    'send 5 from trading',
+    'please send from my wallet to Jo',
+    'withdraw 5 from trading or wallet',
+    'pay 5 from spending to Jo',
+  ])
+    expect(formsOf(mine, words), words).toEqual([]);
+  expect(formsOf(mine, 'send 5')[0]?.page).toEqual({ k: 'people', amount: '5' });
 });
 
 // Catches: "sell half of my btc" selling half of what lay there at the last visit, while what lies there now isn't read yet (#17397);
@@ -153,6 +189,42 @@ const sol = partial<Market>({
       lastRisk: () => null,
     } as SayDeps),
   });
+
+// Catches: a fallback form still filling a dollar amount after the command asked for clarification. Forms can open independently of the reader.
+it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () => {
+  const mine = { ...here([]), money: partial<Money>(nothing) };
+  for (const line of [
+    'long sol 1.000 $',
+    'send $1.000 to Ana',
+    'withdraw 1.000',
+    'pay 1.234 dollars to Ana',
+    'pay Ana 1.234',
+    'send 1.000 to Ana',
+    'move 1.000 USDC to my wallet',
+    // No word beside the number says dollars. The form counted it in them all the same.
+    'long sol risk 1.000',
+    'long sol 1.000',
+    'short sol with 1.000 3x at 61.5',
+    'buy sol for 1.000',
+    'pay Ana 1.000 for dinner',
+    'cash out 1.000',
+  ])
+    expect(formsOf(mine, line), line).toEqual([]);
+  // A price and a number of coins are what they say.
+  expect(formsOf(mine, 'long sol 500 at 61.234')[0]?.page).toMatchObject({ amount: '500', at: '61.234' });
+  const worth = { ...mine, preview: () => partial<Preview>({ value: '60' }) };
+  expect(formsOf(worth, 'long 1.000 sol')[0]?.page).toMatchObject({ k: 'trade', amount: '60' });
+  expect(formsOf({ ...plug([]), money: mine.money }, 'send $1.000 to Ana')).toEqual([]);
+  for (const [size, amount] of [
+    ['1', '1'],
+    ['1000', '1000'],
+    ['1.000,50', '1000.5'],
+    ['1,000', '1000'],
+    ['1.234.567', '1234567'],
+    ['1.2340', '1.234'],
+  ])
+    expect(formsOf(mine, `send $${size} to Ana`)[0]?.page, size).toMatchObject({ amount });
+});
 
 // Catches: "short btc" opening the form on the market of the coin, where nobody can sell what he doesn't own.
 it('opens a typed long or short on the futures market, and says so where there is none', () => {
@@ -667,4 +739,29 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
   }
   // No coin was named, so each of them is a question.
   expect(formsOf(mine, 'long 100 stop 5%').every((one) => one.which)).toBe(true);
+});
+
+// Catches: "close my account" answered with "I don’t know “account”", which took the place of the line that closes it (#19921).
+it('leaves the end of the account to its own line, and still says which name it doesn’t know', () => {
+  const trade = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'long',
+    leverage: '2',
+    value: '100',
+    profit: '1',
+    size: '1',
+    guardsRead: 'known',
+  });
+  for (const mine of [plug([]), plug([trade])]) {
+    for (const line of [
+      'close my account',
+      'close account',
+      'Close my account.',
+      'please close my account',
+      'I want to close my account now',
+    ])
+      expect([line, formsOf(mine, line)]).toEqual([line, []]);
+    expect(formsOf(mine, 'close my acorn')[0]?.title).toBe('I don’t know “acorn”');
+  }
+  expect(formsOf(plug([trade]), 'close my btc')[0]?.page).toMatchObject({ k: 'sure', draft: { do: 'close', market: 'BTC-PERP' } });
 });

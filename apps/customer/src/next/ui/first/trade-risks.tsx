@@ -2,15 +2,16 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { boxOf } from '../../base/size.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
+import { oldSince } from '../../base/old.ts';
 import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
 import { baseOf, coinOf, known, type Need } from '../columns/trail.ts';
 import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
-import { isLeft } from '../columns/left.ts';
+import { useLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
-import { useReading } from './book.tsx';
+import { useReading } from './reading.tsx';
 import './trade-risks.css';
 
 // Keep order replies and money separate. Give each trade one route to a repair,
@@ -39,7 +40,15 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
       (protectedTrades.is === 'known' &&
         (positions.length === 0 ||
           (current.is === 'known' && protectedTrades.value && plug.orders.read().is === 'known' && plug.dangers.read().is === 'known'))));
-  return { need, repairs, calm };
+  usePart<unknown, boolean>(plug.orders, () => true);
+  usePart<unknown, boolean>(plug.dangers, () => true);
+  /** As calm as it was when it was read last, and nobody can say now. The card stays, and says so. */
+  const unsure =
+    !repairs.size &&
+    positions !== null &&
+    positions.every((p) => p.guardsRead === 'old' || coverOf(p).is === 'whole') &&
+    oldSince(plug.positions, plug.orders, plug.dangers, positions.length ? plug.account : undefined) !== null;
+  return { need, repairs, calm, unsure };
 }
 
 function reasons(p: Position, dangers: readonly Danger[], track = false) {
@@ -61,7 +70,7 @@ function reasons(p: Position, dangers: readonly Danger[], track = false) {
   ];
   if (p.room !== null && cmp(p.room, '0.1') <= 0) parts.push('Liquidation ' + pct(p.room, 1, false) + ' away');
   for (const d of dangers) {
-    if (d.market !== p.market || d.draft || isLeft(d)) continue;
+    if (d.market !== p.market || d.draft) continue;
     if (d.kind === 'weekend' || d.kind === 'closed market') parts.push('May jump at open');
     if (d.kind === 'funding') parts.push('High funding');
     if (d.kind === 'crash') parts.push('Sharp move');
@@ -175,7 +184,8 @@ function Comparison({
 }) {
   const plug = usePlug(),
     open = useOpen(),
-    dangers = useKnown(plug.dangers) ?? [];
+    left = useLeft(plug),
+    dangers = (useKnown(plug.dangers) ?? []).filter((d) => !left.isLeft(d));
   const scenario = useScenario();
   const forecast = scenario?.result;
   const target = (id: string) => forecast?.ends.get(id);

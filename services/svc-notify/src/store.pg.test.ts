@@ -1,9 +1,17 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import postgres from 'postgres';
+import postgres, { type Sql } from 'postgres';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, beforeAll } from 'vitest';
+import { randomUUID, createHash } from 'node:crypto';
+import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { PostgresNotifyStore } from './store.js';
+import { PostgresTargetStore } from './channel-store.js';
+import { PostgresTargetRateLimiter } from './target-rate-limit.js';
+import { PostgresTelegramStore } from './telegram/store.js';
+import { PostgresNoticeStore } from './notices/board.pg.js';
+import { NoticeBoard, type NoticeApprovalConsumer } from './notices/board.js';
+import { MemoryCommandLog } from './preferences/account.js';
 
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? 'postgres://svc_notify:svc_notify@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -13,7 +21,7 @@ const BOB = '22222222-2222-4222-8222-222222222222';
 const SUBJECT = 'intafaced.bank.margin_call.created';
 
 const available = await postgresAvailable(URL);
-const sql = available ? postgres(URL, { max: 2, onnotice: () => undefined }) : null;
+const sql = available ? postgres(URL, { infer: true, max: 2, onnotice: () => undefined }) : null;
 
 if (available && sql) {
   await assertTestDatabase(sql, 'svc-notify store.pg.test');
@@ -68,6 +76,46 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
       expect(theirs.items).toEqual([]);
       expect(theirs.nextCursor).toBeNull();
     });
+
+    // Catches: a notice that a page leaves out or shows twice, because a person's own and everybody's are cut one by one; types see only SQL text.
+    it('goes through own notices and everybody’s in one order, also when many came at the same moment', async () => {
+      const [mine, everybodys] = [`${SUBJECT}.paging`, `${SUBJECT}.paging-all`];
+      try {
+        await sql!`
+          INSERT INTO notify.notifications (user_id, kind, title_key, body_key, source_subject, source_idempotency_key, created_at, read_at, inbox_hidden)
+          SELECT ${ALICE}, 'bank.margin_call', 't', 'b', ${mine}, g::text, date_trunc('second', now()) - (g / 4) * interval '1 minute',
+                 CASE WHEN g % 3 = 0 THEN now() END, g % 5 = 0
+            FROM generate_series(1, 40) AS g`;
+        await sql!`
+          INSERT INTO notify.system_notices (kind, title_key, body_key, source_subject, source_idempotency_key, created_at)
+          SELECT 'platform.notice', 't', 'b', ${everybodys}, g::text, date_trunc('second', now()) - (g / 3) * interval '1 minute'
+            FROM generate_series(1, 30) AS g`;
+        await sql!`
+          INSERT INTO notify.system_notice_reads (notice_id, user_id)
+          SELECT id, ${ALICE} FROM notify.system_notices WHERE source_subject = ${everybodys} AND source_idempotency_key::int % 4 = 0`;
+        const all = await sql!<Array<{ id: string; unread: boolean }>>`
+          SELECT id, read_at IS NULL AS unread FROM (
+            SELECT id, created_at, read_at FROM notify.notifications WHERE user_id = ${ALICE} AND NOT inbox_hidden
+            UNION ALL
+            SELECT s.id, s.created_at, r.read_at FROM notify.system_notices s
+              LEFT JOIN notify.system_notice_reads r ON r.notice_id = s.id AND r.user_id = ${ALICE}
+          ) inbox ORDER BY created_at DESC, id DESC`;
+        for (const unreadOnly of [false, true])
+          for (const limit of [1, 7, 100]) {
+            const seen: string[] = [];
+            let cursor: string | null = null;
+            do {
+              const page = await store().list({ userId: ALICE, limit, unreadOnly, cursor });
+              seen.push(...page.items.map((one) => one.id));
+              cursor = page.nextCursor;
+            } while (cursor);
+            expect(seen).toEqual(all.filter((one) => !unreadOnly || one.unread).map((one) => one.id));
+          }
+        expect(await store().unreadCount(ALICE)).toBe(all.filter((one) => one.unread).length);
+      } finally {
+        await sql!`DELETE FROM notify.system_notices WHERE source_subject = ${everybodys}`;
+      }
+    });
   });
 
   describe('read state', () => {
@@ -120,5 +168,259 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
       expect(await store().hideGone({ ...gone, since: new Date(0) })).toBe(1);
       expect(await shown()).toEqual([]);
     });
+  });
+});
+
+describe.skipIf(!available)('PostgresTargetStore — verified and unverified are different questions', () => {
+  const USER = '33333333-3333-4333-8333-333333333333';
+  const OTHER_USER = '44444444-4444-4444-8444-444444444444';
+  const store = () => new PostgresTargetStore(sql!);
+
+  beforeEach(async () => {
+    await sql!`DELETE FROM notify.channel_targets WHERE user_id IN (${USER}, ${OTHER_USER})`;
+  });
+
+  it('an unconfirmed address is absent from verified() and named by unverifiedChannels()', async () => {
+    const s = store();
+    await s.upsert({
+      userId: USER,
+      channel: 'sms',
+      address: '+447700900000',
+      locale: 'en',
+      verifyTokenHash: 'y'.repeat(64),
+      verifyExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
+    });
+
+    expect(await s.verified(USER)).toEqual([]);
+    expect(await s.unverifiedChannels(USER)).toEqual(['sms']);
+  });
+
+  it('confirming moves it across, and it is named by neither question twice', async () => {
+    const s = store();
+    await s.upsert({
+      userId: USER,
+      channel: 'email',
+      address: 'someone@example.com',
+      locale: 'en',
+      verifyTokenHash: 'z'.repeat(64),
+      verifyExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
+    });
+    expect(await s.markVerified(USER, 'email', 'z'.repeat(64), new Date('2026-06-01T00:00:00.000Z'))).toBe(true);
+
+    expect((await s.verified(USER)).map((t) => t.channel)).toEqual(['email']);
+    expect(await s.unverifiedChannels(USER)).toEqual([]);
+  });
+
+  it('confirming a push device for another user removes the prior user target for the same endpoint', async () => {
+    const s = store();
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/shared-device-1';
+    const subA = JSON.stringify({ endpoint, keys: { p256dh: 'AAAAAAAAAAAAAAAAAAAA', auth: 'BBBBBBBBBBBBBBBB' } });
+    const subB = JSON.stringify({ keys: { auth: 'CCCCCCCCCCCCCCCC', p256dh: 'DDDDDDDDDDDDDDDDDDDD' }, endpoint });
+    const now = new Date('2026-06-01T00:00:00.000Z');
+    const exp = new Date('2099-01-01T00:00:00.000Z');
+
+    await s.upsert({ userId: USER, channel: 'push', address: subA, locale: 'en', verifyTokenHash: 'a'.repeat(64), verifyExpiresAt: exp });
+    expect(await s.markVerified(USER, 'push', 'a'.repeat(64), now)).toBe(true);
+    expect((await s.verified(USER)).map((t) => t.channel)).toEqual(['push']);
+
+    await s.upsert({
+      userId: OTHER_USER,
+      channel: 'push',
+      address: subB,
+      locale: 'en',
+      verifyTokenHash: 'b'.repeat(64),
+      verifyExpiresAt: exp,
+    });
+    expect(await s.markVerified(OTHER_USER, 'push', 'b'.repeat(64), now)).toBe(true);
+
+    expect(await s.verified(USER)).toEqual([]);
+    expect((await s.verified(OTHER_USER)).map((t) => t.channel)).toEqual(['push']);
+  });
+
+  it('removeIfAddress deletes only when the stored address still matches', async () => {
+    const s = store();
+    const oldSub = JSON.stringify({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/dead',
+      keys: { p256dh: 'a'.repeat(20), auth: 'b'.repeat(16) },
+    });
+    const newSub = JSON.stringify({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/live',
+      keys: { p256dh: 'c'.repeat(20), auth: 'd'.repeat(16) },
+    });
+    const exp = new Date('2099-01-01T00:00:00.000Z');
+
+    await s.upsert({ userId: USER, channel: 'push', address: newSub, locale: 'en', verifyTokenHash: 'e'.repeat(64), verifyExpiresAt: exp });
+    expect(await s.removeIfAddress(USER, 'push', oldSub)).toBe(false);
+    expect(await s.list(USER)).toHaveLength(1);
+
+    expect(await s.removeIfAddress(USER, 'push', newSub)).toBe(true);
+    expect(await s.list(USER)).toHaveLength(0);
+  });
+});
+
+describe.skipIf(!available)('telegram store on the shared test database', () => {
+  const client = available ? postgres(URL, { infer: true, max: 6, onnotice: () => undefined }) : null;
+  const digest = (code: string) => createHash('sha256').update(code).digest('hex');
+  afterAll(async () => {
+    await client?.end({ timeout: 1 }).catch(() => undefined);
+  });
+
+  const store = new PostgresTelegramStore(client!);
+  const now = new Date('2026-11-25T10:00:00Z');
+
+  it('a code links once, even when two chats send it at the same moment', async () => {
+    const user = `u-${randomUUID()}`;
+    const code = digest(randomUUID());
+    await store.putCode(user, code, new Date(now.getTime() + 600_000));
+    const chats = [`c-${randomUUID()}`, `c-${randomUUID()}`];
+    const outs = await Promise.all(chats.map((c) => store.redeemCode(code, { chatId: c, handle: '@jcd21' }, now)));
+    expect(outs.filter((o) => o.ok)).toHaveLength(1);
+    expect(outs.filter((o) => !o.ok)).toEqual([{ ok: false, reason: 'invalid' }]);
+    expect((await store.linkByUser(user))?.linkedAt.toISOString()).toBe(now.toISOString());
+    expect((await store.linkByUser(user))?.handle).toBe('@jcd21');
+  });
+
+  it('an expired code and a replaced code link nothing', async () => {
+    const user = `u-${randomUUID()}`;
+    const first = digest(randomUUID());
+    const second = digest(randomUUID());
+    await store.putCode(user, first, new Date(now.getTime() + 600_000));
+    await store.putCode(user, second, new Date(now.getTime() + 600_000));
+    expect(await store.redeemCode(first, { chatId: `c-${randomUUID()}`, handle: null }, now)).toEqual({ ok: false, reason: 'invalid' });
+    expect(await store.redeemCode(second, { chatId: `c-${randomUUID()}`, handle: null }, new Date(now.getTime() + 600_000))).toEqual({
+      ok: false,
+      reason: 'invalid',
+    });
+  });
+
+  it('a chat linked to one person is refused for another', async () => {
+    const [a, b] = [`u-${randomUUID()}`, `u-${randomUUID()}`];
+    const chat = `c-${randomUUID()}`;
+    const [ca, cb] = [digest(randomUUID()), digest(randomUUID())];
+    await store.putCode(a, ca, new Date(now.getTime() + 600_000));
+    await store.putCode(b, cb, new Date(now.getTime() + 600_000));
+    expect((await store.redeemCode(ca, { chatId: chat, handle: null }, now)).ok).toBe(true);
+    expect(await store.redeemCode(cb, { chatId: chat, handle: null }, now)).toEqual({ ok: false, reason: 'chat_taken' });
+  });
+});
+
+describe.skipIf(!available)('notify prefs on the shared test database', () => {
+  const AUTHOR = 'n0t1f7be-3333-4333-8333-333333333333';
+  const APPROVER = 'n0t1f7be-4444-4444-8444-444444444444';
+
+  const REQUIRED_TABLES = ['notify.preference_commands', 'notify.notices', 'notify.notice_approval_uses'] as const;
+
+  async function assertMigratedShape(db: Sql): Promise<void> {
+    const missing: string[] = [];
+    for (const name of REQUIRED_TABLES) {
+      const rows = await db<{ rel: string | null }[]>`SELECT to_regclass(${name}) AS rel`;
+      if (rows[0]?.rel == null) missing.push(name);
+    }
+    const accepted = await db<{ present: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1
+      FROM pg_attribute
+      WHERE attrelid = to_regclass('notify.deliveries')
+        AND attname = 'accepted_at'
+        AND NOT attisdropped
+    ) AS present
+  `;
+    if (!accepted[0]?.present) missing.push('notify.deliveries.accepted_at');
+    if (missing.length > 0) {
+      throw new Error(`notify-prefs.pg.test: migrations did not leave a usable schema. Missing: ${missing.join(', ')}.`);
+    }
+  }
+
+  async function cleanup(db: Sql): Promise<void> {
+    await db`DELETE FROM notify.preference_commands WHERE user_id = ${AUTHOR}`;
+    await db`ALTER TABLE notify.notices DISABLE TRIGGER notice_published_immutable`;
+    try {
+      await db`DELETE FROM notify.notice_approval_uses WHERE publisher_id = ${AUTHOR}`;
+      await db`DELETE FROM notify.notices WHERE author_id = ${AUTHOR}`;
+    } finally {
+      await db`ALTER TABLE notify.notices ENABLE TRIGGER notice_published_immutable`;
+    }
+  }
+
+  class OneApproval implements NoticeApprovalConsumer {
+    async consume(input: ActionApprovalConsumeInput): Promise<ActionApproval> {
+      return {
+        approvalId: input.approvalId,
+        actionType: 'notify.notice.publish',
+        targetService: input.targetService,
+        targetId: input.targetId,
+        expectedVersion: input.expectedVersion,
+        payloadHash: input.payloadHash,
+        requesterId: AUTHOR,
+        approverId: APPROVER,
+        policyVersion: 'v1',
+        createdAt: '2026-10-17T00:00:00.000Z',
+        expiresAt: '2026-10-17T01:00:00.000Z',
+        status: 'CONSUMED',
+        operationId: input.operationId,
+      };
+    }
+  }
+
+  beforeAll(async () => {
+    await assertMigratedShape(sql!);
+    await cleanup(sql!);
+  });
+
+  afterAll(async () => {
+    await cleanup(sql!).catch(() => undefined);
+  });
+
+  it('refuses a published notice edit and keeps the id', async () => {
+    const board = new NoticeBoard(
+      new PostgresNoticeStore(sql!),
+      new OneApproval(),
+      new MemoryCommandLog(),
+      () => new Date('2026-10-17T12:00:00.000Z'),
+    );
+    const draft = await board.draft(AUTHOR, {
+      kind: 'incident',
+      title: 'Test incident',
+      body: 'Test incident body',
+      clientRequestId: 'pg-draft-1',
+    });
+    const published = await board.publish(AUTHOR, {
+      id: draft.id,
+      clientRequestId: 'pg-publish-1',
+      approvalId: 'pg-approval-1',
+      operationId: 'pg-op-1',
+    });
+    expect(published.id).toBe(draft.id);
+    expect(published.status).toBe('published');
+    const listed = await board.notices({ limit: 20 });
+    expect(listed.some((row) => row.id === draft.id && row.status === 'draft')).toBe(false);
+    expect(listed.find((row) => row.id === published.id)?.status).toBe('published');
+    await expect(sql!`UPDATE notify.notices SET title = 'Changed' WHERE id = ${published.id}`).rejects.toThrow(
+      /notify\.notice_published_immutable/,
+    );
+    const again = await board.publish(AUTHOR, {
+      id: draft.id,
+      clientRequestId: 'pg-publish-1',
+      approvalId: 'pg-approval-other',
+      operationId: 'pg-op-other',
+    });
+    expect(again.id).toBe(published.id);
+    expect(again.title).toBe('Test incident');
+  });
+});
+
+describe.skipIf(!available)('PostgresTargetRateLimiter — a try that reached nobody is given back', () => {
+  it('counts early answers on their own and never gives back more than was taken', async () => {
+    const limiter = new PostgresTargetRateLimiter(sql!, { register: { max: 1, windowMs: 60_000 }, early: { max: 1, windowMs: 60_000 } });
+    const person = randomUUID();
+    await limiter.giveBack(person, 'push', 'register');
+    expect(await limiter.tryTake(person, 'push', 'register')).toBe(true);
+    expect(await limiter.tryTake(person, 'push', 'register')).toBe(false);
+    expect(await limiter.tryTake(person, 'push', 'early')).toBe(true);
+    expect(await limiter.tryTake(person, 'push', 'early')).toBe(false);
+    await limiter.giveBack(person, 'push', 'register');
+    await limiter.giveBack(person, 'push', 'register');
+    expect(await limiter.tryTake(person, 'push', 'register')).toBe(true);
+    expect(await limiter.tryTake(person, 'push', 'register')).toBe(false);
   });
 });

@@ -2,35 +2,50 @@
  * A sentence that says what to do and leaves something out: "buy btc", "send", "short eth 500". The line at the top opens the form where the rest is
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
+import { EVERY, listOf, short as briefly } from '../pay/words.ts';
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
+import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
-import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts';
+import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { POLITE, readPay } from '../../base/pay-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
+import { asksMissed, asksNext } from '../../base/command/question-words.ts';
 import { madeInCents } from '../../base/total.ts';
-import type { Dec, Market, Plug, Position } from '../../plug.ts';
+import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import { inWallet, isUnread, payFrom, placesOf, sells as canSell, sendable, staysHome, unreadHere } from '../columns/can.ts';
+import type { Activity } from '../../plug/money.ts';
+import {
+  isUnread,
+  payFrom,
+  placesOf,
+  sells as canSell,
+  sendable,
+  staysHome,
+  staysInWallet,
+  unreadHere,
+  walletHas,
+} from '../columns/can.ts';
 import { nameAt } from '../columns/called.tsx';
 import { cash, many, marketsBy, whole } from '../columns/kit.tsx';
 import { short } from '../columns/outcome.ts';
-import { SOME, leftOut } from '../columns/state.tsx';
+import { SOME, leftOut, notKnownOf } from '../columns/state.tsx';
+import { walletSays } from '../from-wallet/words.ts';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
+export { asksMissed, asksNext };
 /** "Am I safe?", "What can hurt me?": what of one's own needs one now. */
 export const asksSafe = (text: string): boolean =>
   /\bwhat (can|could|might|would) hurt me\b|\bwhat needs me\b|\bam i (safe|in danger)\b|\b(biggest|worst) (risk|danger)\b/i.test(text);
-/** "What happened while I was away?", "What did I miss?": what became of everything since they left. */
-export const asksMissed = (text: string): boolean =>
-  /\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what(?: is|['’]?s) new\W*$/i.test(text.trim());
 const exactWords = (x: Dec): string => (isDec(x) ? cash(x, false, places(x)).replace('$', '') : x);
 /** The dollars that were typed, to the last digit of them: "$0.001" is no "$0". */
 const inSum = (much: Dec): string => (/\.\d\d\d*[1-9]/.test(much) ? `$${exactWords(much)}` : cash(much).replace(/\.00$/, ''));
@@ -83,6 +98,56 @@ export function nameAlone(plug: Plug, text: string): Asset | null {
   const shelf = marketsOf(plug),
     w = said.join('');
   return (thingOf(plug, shelf.calls.get(w) ?? shelf.said.get(w) ?? [], w) ?? byName(plug).get(w)?.[0])?.id === one.id ? one : null;
+}
+/** "How did my last trade go", without a coin. */
+export const LAST_TRADE = /^(what (was|is) |how (was|did) |show( me)? )?(my )?last (closed |ended )?trade( go| do)?$/;
+const NAMED = String.raw`([\p{L}\p{N}][\p{L}\p{N}.&'-]*?(?: [\p{L}\p{N}][\p{L}\p{N}.&'-]*?){0,2})`,
+  LEAD =
+    '^(?:(?:(?:what|how|wie|was) (?:was|is|did|went|war|lief|ist) |(?:show|zeige?)(?: me| mir)? ))?(?:(?:my|the|mein|meinen|der|den) )?',
+  NEWEST = '(?:last|latest|newest|most recent|letzte[rn]?|neueste[rn]?) (?:(?:closed|ended|geschlossene[rn]?|beendete[rn]?) )?',
+  WENT = '(?: (?:go|went|do|end|gelaufen))?$',
+  LAST_IN = [
+    new RegExp(`${LEAD}${NEWEST}${NAMED}[ -]trade${WENT}`, 'iu'),
+    new RegExp(`${LEAD}${NEWEST}trade (?:in|on|with|of|for|mit|bei|von|auf) (?:the )?${NAMED}${WENT}`, 'iu'),
+    new RegExp(`^(?:how (?:did|was|went)|wie (?:lief|war)) (?:my|mein) ${NAMED}[ -]trade${WENT}`, 'iu'),
+  ],
+  /** "My last trade on Monday" names no coin, however near the name of one is. */
+  TIME = /\b(?:\p{L}+day|januar\w*|februar\w*|march|april|june|july|august|(?:septem|octo|novem|decem)ber)\b/iu;
+/** "My last SOL trade", "mein letzter SOL-Trade": the coin whose last trade is asked for. Null: that isn't the question, or no coin is named. */
+export function lastNamed(plug: Plug, text: string): Asset | null {
+  const t = text
+      .trim()
+      .replace(/[’‘`]/g, "'")
+      .replace(/\s+/g, ' ')
+      .replace(/^(how|what)'s /i, '$1 is ')
+      .replace(/[?!.\s]+$/, ''),
+    said = LAST_IN.map((re) => re.exec(t)?.[1]).find((x) => x !== undefined);
+  if (!said || TIME.test(said)) return null;
+  if (said.includes(' ')) return nameAlone(plug, said);
+  // A coin that is called like a word is meant where it alone stands in capitals.
+  return namedIn(plug, `the ${t === t.toUpperCase() ? said.toLowerCase() : said}`)[0] ?? null;
+}
+/** "When did I buy SOL": the coin, which way, and Activity's own lists of just that, one for each of its markets. Null: that isn't the question. */
+export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; lists: readonly Live<Activity>[]; key: string } | null {
+  const said = dealAsked(marketsOf(plug), text),
+    asset = said && thingOf(plug, said.markets, said.word),
+    money = plug.money;
+  return asset && money?.activity
+    ? {
+        asset,
+        way: said.way,
+        lists: asset.markets.map((market) => money.activity({ what: 'trades', market, text: said.way })),
+        key: `${said.way} ${asset.markets.join()}`,
+      }
+    : null;
+}
+const HOW_THEY_WENT =
+  /^(?:how|what)\b.*\bmy\b.*\btrades\b|^(?:how much|what) (?:did|have) (?:i|my)\b.*\b(?:make|made|lose|lost|earn(?:ed)?|gain(?:ed)?)\b/i;
+/** "How did my SOL trades go", "What did I lose on SOL": the one coin whose trades are asked for all together. Null: that isn't the question. */
+export function tradesNamed(plug: Plug, text: string): Asset | null {
+  if (!HOW_THEY_WENT.test(text.trim())) return null;
+  const [one, second] = namedIn(plug, text);
+  return second ? null : (one ?? null);
 }
 /** What the beginning of a name can mean, what trades most first: "pen" is Pudgy Penguins or Pendle. */
 function begins(plug: Plug, said: string): readonly Asset[] {
@@ -192,8 +257,6 @@ const DEEDS: readonly (readonly [Deed, RegExp])[] = [
   ['send', /^(?:send|pay|transfer|wire)\b/],
   ['buy', /^(?:buy|purchase|invest in|ape(?: into)?|pick up|get)\b/],
 ];
-const POLITE =
-  /^(?:(?:please|pls|hey|ok|can you|could you|can i|let'?s|help me(?: to)?|i(?: want| wanna| need|'?d like| would like|'?m going)(?: to)?|i)\s+)+/;
 const NEGATED =
   /^not\b|\b(?:don'?t|doesn'?t|didn'?t|do not|does not|did not|never|won'?t|wouldn'?t|shouldn'?t|can'?t|cannot|not to|no longer)\b/;
 /** "Btc stop", "sol buy": the same two words the other way round. Never flip cancellation or negation words into a trade deed. */
@@ -202,16 +265,89 @@ const TURNED =
 /** Said beside a name, and no name: "sell the worst", "long everything 10x limit". */
 const BESIDE =
   /^(?:[$\d].*|x|everything|anything|something|them|worst|best|losing|losers?|winning|winners?|red|green|stop|sl|target|tp|limit|leverage|percent|profit|loss|below|above|under|over|about|hits?|reaches|gets|goes|falls?|drops?|rises?|around|near)$/;
+/** "Close my account" ends no trade: the line that closes the account answers it. */
+const ACCOUNT = /^close (?:my |the |this )?account(?: (?:please|now))*$/;
+/** "Pay trading 50" is about a place of their own, and no person. */
+const PLACES =
+  /^(?:trading|wallet|spending|savings?|vault|pot|safe|exchange|futures|spot|account|desk|bank|card|cash|fees?|everyone|everybody|them|him|her)$/i;
+/** Dollars, and the coins that everybody names, also while the list of what is traded isn't there yet. */
+const COIN = /^(?:usdc?|usdt|dollars?|eth|ether|ethereum|btc|bitcoin|sol|solana)$/i;
+/** "Send eth 0.5" is half a coin, and nobody called eth is paid fifty cents. Whoever means a person of that name writes the @. */
+function isCoin(plug: Plug, name: string, words: string): boolean {
+  if (words.toLowerCase().includes(`@${name.toLowerCase()}`)) return false;
+  const is = (one: string | null | undefined): boolean => one?.toLowerCase() === name.toLowerCase();
+  return (
+    COIN.test(name) ||
+    !!known(plug.daily?.assets.read())?.some((a) => is(a.symbol) || is(a.name)) ||
+    !!known(plug.holdings.read())?.some((h) => is(h.asset) || is(h.name))
+  );
+}
+/** A sentence about paying people. An address or a name they gave one stays with the form for addresses. */
+function payOf(plug: Plug, words: string): Opens | null {
+  if (known(plug.pay?.here.read()) !== true) return null;
+  const said = readPay(words.trim().replace(POLITE, ''));
+  if (!said || said.names.some((n) => PLACES.test(n))) return null;
+  const { way, amount, names, note, every, link, me } = said,
+    calls = new Set((known(plug.money?.people.read()) ?? []).flatMap((p) => (p.name ? [p.name.toLowerCase()] : [])));
+  if (way === 'pay' && !names.length && !link) return null;
+  // A handle is one word. "My wallet", "trading account" or "the landlord" is a place of their own, or somebody whom the form for sending asks about.
+  if (way === 'pay' && names.some((n) => /\s/.test(n) || isCoin(plug, n, words))) return null;
+  if (way === 'pay' && names.length === 1 && calls.has(names[0]!.toLowerCase())) return null;
+  if (names.length > 1 && way === 'pay') return null;
+  const who = listOf(names.map((n) => `@${n}`)),
+    much = amount ? briefly(amount) : null;
+  return {
+    deed: 'send',
+    title:
+      way === 'split'
+        ? [names.length || !note ? 'Split' : `Split the ${note}:`, much ?? 'a bill', who && `with ${who}`].filter(Boolean).join(' ')
+        : way === 'ask'
+          ? `Ask ${who} for ${much ?? 'money'}`
+          : link
+            ? `A link with ${much ?? 'money'} in it`
+            : `Pay ${who}${much ? ` ${much}` : ''}${every ? ` ${EVERY[every]}` : ''}`,
+    note: way === 'pay' ? 'fills in the form, and pays nothing yet' : 'fills in the form, and asks nobody yet',
+    page: {
+      k: 'pay',
+      way,
+      names,
+      me,
+      link,
+      ...(amount ? { amount } : {}),
+      ...(note ? { note } : {}),
+      ...(every ? { every } : {}),
+    },
+    asset: null,
+    sign: way === 'split' ? 'people' : link ? 'link' : 'person',
+    verb: 'Open the form',
+  };
+}
 /**
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
-  const typed = ownMoney(words);
+  if (unclearDollars(words)) return [];
+  const all = formsIn(plug, words);
+  // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
+  return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
+}
+/** The dollars a form is filled in with. Null: none, or its amount counts coins. */
+function dollarsIn(page: Page): string | null {
+  if (page.k === 'pay' || page.k === 'trade' || page.k === 'margin' || page.k === 'shift') return page.amount ?? null;
+  if (page.k === 'people' || page.k === 'send') return !page.asset || page.asset === 'USDC' ? (page.amount ?? null) : null;
+  // Its own field counts a bare number in dollars where something is bought, and in coins where it is sold.
+  return page.k === 'swap' && (page.way === 'buy' || page.amount?.startsWith('$')) ? (page.amount?.replace('$', '') ?? null) : null;
+}
+function formsIn(plug: Plug, words: string): readonly Opens[] {
+  const paid = payOf(plug, words);
+  if (paid) return [paid];
+  const typed = inOurWords(ownMoney(words));
   // The line reads a sentence first, so that "buy 500, no wait, 300 of eth" is 300 here as well. What was taken back, or can mean two things, opens nothing.
-  const line = plug.say?.(typed, null, { owns: true }),
+  // Read grouped amounts before the spoken reader can turn the decimal comma in "1.000,50" into a second point.
+  const line = plug.say?.(numbersIn(typed), null, { owns: true }),
     meant = line?.meant;
-  if (meant === null) return [];
+  if (meant === null || line?.problems.some((p) => asksWhichDollars(p.words))) return [];
   // As it was typed: its capitals are what tells a typing mistake.
   const text = meant ?? typed,
     shelf = marketsOf(plug),
@@ -227,8 +363,18 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   const t = spoken.replace(TURNED, '$2 $1'),
     behind = marginOf(plug, t);
   if (behind) return [behind];
+  if (ACCOUNT.test(t)) return [];
   const hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
+  // A named source belongs to the command. Neither the address form nor its recipient picker can carry it.
+  if ((hit[0] === 'send' || hit[0] === 'withdraw' || hit[0] === 'add') && /\b(?:from|out of)\b/i.test(typed)) return [];
+  // Never turn a withdrawal with a stray address into a transfer to the person's own wallet.
+  if (
+    hit[0] === 'withdraw' &&
+    /\b0x/i.test(text) &&
+    (!to || !/\b(?:to|into)\s+0x[0-9a-f]{40}[.!?]?\s*$/i.test(text) || /\b0x/i.test(text.replace(to, '')))
+  )
+    return [];
   const [said, re] = hit,
     // "Withdraw 50 to 0x…" goes to whoever has that address.
     deed = to && said === 'withdraw' ? 'send' : said,
@@ -728,7 +874,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         swap(
           x,
           'sell',
-          `${/^(everything|all)\b/.test(rest) && !a ? 'One coin at a time. ' : ''}${unreadHere(plug, x.symbol).length ? `${SOME}:` : 'You have'} ${many(has(x))} ${x.symbol}.`,
+          `${/^(everything|all)\b/.test(rest) && !a ? 'One coin at a time. ' : ''}${
+            Number(has(x))
+              ? `${unreadHere(plug, x.symbol).length ? `${SOME}:` : 'You have'} ${many(has(x))} ${x.symbol}.`
+              : (walletSays(walletHas(plug, x.symbol), x.symbol) ?? notKnownOf(leftOut(unreadHere(plug, x.symbol))))
+          }`,
         );
       if (!a) {
         const by = new Map<string, number>();
@@ -742,7 +892,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           });
       }
       const p = at(a),
-        out = canSell(plug, a, holdings) ? [sells(a)] : [];
+        out = canSell(plug, a, holdings) ? [sells(a)] : [],
+        inOwn = walletSays(walletHas(plug, a.symbol), a.symbol, !!a.own);
       // Selling makes a short bigger, and closing it buys: both are said, the one that sells first.
       if (p?.side === 'short') out.push(trade(a, 'short', `You sell more of it: your short gets bigger.`));
       if (p) {
@@ -766,12 +917,27 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
             !isOld(plug.holdings) && (isUnread(plug, 'trading', a.symbol) || (!Number(has(a)) && unreadHere(plug, a.symbol).length))
               ? unknown(a)
               : Number(has(a))
-                ? of(deed, a, `Your ${nameOf(a)} stays where it is`, inWallet(a.symbol), { k: 'coin', id: a.id }, `Open ${nameOf(a)}`)
+                ? of(
+                    deed,
+                    a,
+                    `Your ${nameOf(a)} stays where it is`,
+                    staysInWallet(plug, a, holdings) ?? `None of it lies in trading.`,
+                    { k: 'coin', id: a.id },
+                    `Open ${nameOf(a)}`,
+                  )
                 : of(
                     deed,
                     a,
-                    isOld(plug.holdings) ? `Checking how much ${a.name ?? a.symbol} you have` : `You have no ${a.name ?? a.symbol} to sell`,
-                    futureOf(plug, a) ? 'If you think it falls: a short earns when it does.' : 'It can only be bought here.',
+                    isOld(plug.holdings)
+                      ? `Checking how much ${a.name ?? a.symbol} you have`
+                      : inOwn
+                        ? `How much ${a.name ?? a.symbol} you have isn’t known now`
+                        : `You have no ${a.name ?? a.symbol} to sell`,
+                    inOwn
+                      ? inOwn
+                      : futureOf(plug, a)
+                        ? 'If you think it falls: a short earns when it does.'
+                        : 'It can only be bought here.',
                     { k: 'coin', id: a.id },
                     `Open ${nameOf(a)}`,
                   ),
@@ -875,8 +1041,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
             of(
               deed,
               null,
-              'Withdraw to your wallet',
-              'From trading to your own wallet. Say how much.',
+              `Withdraw ${out ? `${inSum(out)} ` : ''}to your wallet`,
+              `From trading to your own wallet.${out ? '' : ' Say how much.'}`,
               { k: 'shift', from: 'trading', to: 'wallet', ...(out ? { amount: out } : {}) },
               out ? 'Go on' : 'Say how much',
               'out',
@@ -888,10 +1054,10 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         of(
           deed,
           null,
-          'Move money from your wallet to trading',
-          'Say how much.',
-          { k: 'shift', from: 'wallet', to: 'trading' },
-          'Say how much',
+          `Move ${out ? inSum(out) : 'money'} from your wallet to trading`,
+          out ? 'You see the review before anything moves.' : 'Say how much.',
+          { k: 'shift', from: 'wallet', to: 'trading', ...(out ? { amount: out } : {}) },
+          out ? 'Go on' : 'Say how much',
           'between',
         ),
       ];
@@ -944,10 +1110,10 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               of(
                 deed,
                 null,
-                'Move money between your own places',
+                `Move ${out ? inSum(out) : 'money'} between your own places`,
                 placesOf(plug).includes('spending') ? 'Trading, your wallet, spending.' : 'Trading and your wallet.',
-                { k: 'shift', from: 'trading', to: 'wallet' },
-                'Say how much',
+                { k: 'shift', from: 'trading', to: 'wallet', ...(out ? { amount: out } : {}) },
+                out ? 'Go on' : 'Say how much',
                 'between',
               ),
             ]),

@@ -425,6 +425,7 @@ describe('ten-minute twin-future replay', () => {
       lists: [{ list: '', token: 0, worth: a('4248.62'), positions: [] }],
       coins: [{ token: 0, name: 'USDC', total: a('4248.62') }],
       orders: [],
+      ordersCut: false,
       sliced: [],
       leverage: new Map(),
       atMs: nowMs,
@@ -546,7 +547,7 @@ describe('ten-minute twin-future replay', () => {
       }
 
       expect(loaded.scenario.gaps.some((g) => /order book/i.test(g))).toBe(true);
-      expect(loaded.scenario.gaps.some((g) => /unfilled stops/i.test(g))).toBe(true);
+      expect(loaded.scenario.gaps.some((g) => /past stops and limit orders couldn’t be read/i.test(g))).toBe(true);
 
       // Caller B cannot read or run Caller A's address-derived scenario!
       expect((await w.venue.replayScenario(SCOPE_B, loaded.scenario.id)).value).toBeNull();
@@ -890,7 +891,7 @@ describe('ten-minute twin-future replay', () => {
       history: baseHistory,
     });
     expect(builderUnlisted.ok).toBe(false);
-    if (!builderUnlisted.ok) expect(builderUnlisted.words).toContain('xyz:TSLA');
+    if (!builderUnlisted.ok) expect(builderUnlisted.words).toMatch(/(?<!:)\bTSLA\b/); // named as the app does (#19351)
 
     // 3. Open non-USDC perp position (`token: 362`) is refused cleanly.
     const nonUsdc = await buildScenarioFromAddress({

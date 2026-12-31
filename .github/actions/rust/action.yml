@@ -1,0 +1,30 @@
+name: Rust
+description: >-
+  The toolchain that rust-toolchain.toml pins. rustup took 8 to 12 seconds to fetch and unpack it, in each of seven jobs, so the finished
+  folder is kept by that file and unpacked in about three.
+
+inputs:
+  save:
+    description: Whether this job keeps the folder for the others when none is there yet. One job of a run is enough.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - id: kept
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.rustup/toolchains/[0-9]*
+        key: rust-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+    - shell: bash
+      env:
+        KEPT: ${{ steps.kept.outputs.cache-hit }}
+      run: |
+        if [ "$KEPT" != true ]; then rustup toolchain install; fi
+        rustc --version && cargo clippy --version
+    - if: inputs.save == 'true' && steps.kept.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.rustup/toolchains/[0-9]*
+        key: ${{ steps.kept.outputs.cache-primary-key }}

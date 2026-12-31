@@ -1,0 +1,38 @@
+/** Whether people can pay each other here, and what waits for an answer: what every room needs to know of it, without the form and its review. */
+import { useRef } from 'react';
+import type { Plug } from '../../plug.ts';
+import type { Pay, PayItem } from '../../plug/pay.ts';
+import { useOn } from '../columns/kept.ts';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import { needsMe } from './words.ts';
+
+/** Null: its service doesn't run, and every screen is complete without it. */
+export function usePay(): Pay | null {
+  const pay = usePlug().pay;
+  return useKnown(pay?.here) ? pay! : null;
+}
+/** What asks for an answer of theirs, and what was pressed here and never sent. */
+export function useAsksMe(): readonly PayItem[] {
+  const pay = usePlug().pay,
+    asked = (useKnown(pay?.items) ?? []).filter(needsMe);
+  return [...asked, ...(useKnown(pay?.elsewhere) ?? []).filter((x) => x.cut)];
+}
+/**
+ * Opens a link that came as soon as it is read, and puts it away once they close its page. A used one is shown once. It never collects by itself.
+ * `under`: the door lies over the page. Whoever comes through it finds the link open behind it, so it waits until the door has gone.
+ */
+export function useCollects(plug: Plug, stands: boolean, under: boolean, open: () => void): void {
+  const came = useKnown(plug.pay?.came) ?? null,
+    was = useRef(false);
+  useOn([came === null, under], () => {
+    if (came && !under && !stands) open();
+  });
+  const over = stands && !!came?.over;
+  useOn([over, plug], () => {
+    if (over) plug.pay?.shown();
+  });
+  useOn([stands, plug], () => {
+    if (was.current && !stands) plug.pay?.forget();
+    was.current = stands;
+  });
+}

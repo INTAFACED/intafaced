@@ -95,9 +95,14 @@ export interface Purse {
 export const ownCoin = (purses: readonly Purse[], chainId: number): Purse | null =>
   purses.find((one) => one.chainId === chainId && one.token === null) ?? null;
 
-/** The network a coin leaves on: the first that has enough of it, else the first that has any. The exchange's network stands first. */
-export function purseFor(purses: readonly Purse[], coin: string, amount: Dec | 'all'): Purse | null {
-  const holds = purses.filter((one) => one.coin === coin && one.has !== null && one.has > ZERO);
+/**
+ * The network a coin leaves on: the first that has enough of it, else the first that has any. The exchange's network stands first. `network`: whoever is
+ * paid takes it on that one only, so no other is ever taken instead.
+ */
+export function purseFor(purses: readonly Purse[], coin: string, amount: Dec | 'all', network?: string): Purse | null {
+  const holds = purses.filter(
+    (one) => one.coin === coin && one.has !== null && one.has > ZERO && (network === undefined || one.network === network),
+  );
   const asked = amount === 'all' ? null : dec(amount);
   return (asked === null ? undefined : holds.find((one) => one.has! >= asked)) ?? holds[0] ?? null;
 }

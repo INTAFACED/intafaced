@@ -1,6 +1,7 @@
+import { createTradeDatabase } from '../trade-database.testkit.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
-import { ALICE, BOB, openTradeDatabase } from './__tests__/saga-trade-fixture.js';
+import { ALICE, BOB } from './__tests__/saga-trade-fixture.js';
 import { parseFeeScheduleJson } from './fee-schedule.js';
 import { feeTierAt } from './fee-tier-store.js';
 import { endExpiredPasses, grantTierPass } from './tier-passes.js';
@@ -39,13 +40,11 @@ const schedule = parseFeeScheduleJson(
 const TAKER_BPS: Readonly<Record<string, number>> = { regular: 10, 'test-vip-1': 9, 'test-vip-2': 8 };
 
 let db: TestDatabase | undefined;
-let stop: () => Promise<void> = async () => undefined;
 beforeAll(async () => {
-  ({ db, stop } = await openTradeDatabase());
+  db = await createTradeDatabase();
 }, 120_000);
 afterAll(async () => {
   await db?.drop();
-  await stop();
 }, 30_000);
 
 it('charges the trial pass in force: from its grant, the later one once replaced, and the regular fee from the second it ends', async () => {

@@ -1,0 +1,167 @@
+/** A review that was only looked at leaves nothing behind, and what the wallet can pay with is one figure of one moment. */
+import { randomUUID } from 'node:crypto';
+import * as call from '@intafaced/personal-pay-contract';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { signWith, until, usd, World, type Human } from './support/world.js';
+
+let w: World;
+beforeAll(async () => {
+  w = await World.create();
+  await w.start();
+});
+afterAll(() => w?.stop());
+
+const overview = (who: Human) => w.ok(who, call.OVERVIEW_READ);
+const leave = (who: Human, id: string) => w.ok(who, call.REVIEW_LEAVE, { at: { id } });
+const send = async (who: Human, to: string, amount: string, id: string = randomUUID()) => {
+  const { toSign } = await w.ok(who, call.SENDS_CREATE, { body: { id, to, amount, note: '' } });
+  return { at: { id }, body: await w.sign(who, toSign) };
+};
+const NEVER_MADE = { what: null, answer: 'not_paid' };
+
+// Catches: "nothing left so far, it may still go out" for an hour, on every other device, about a payment that somebody only looked at.
+it('drops a payment, a repeat and a link that nobody confirmed, and makes each anew under the same id', async () => {
+  const [ann] = [await w.person('ann', { dollars: 50 }), await w.person('ben')];
+  const [pay, again, link] = [randomUUID(), randomUUID(), randomUUID()];
+  const claimKey = privateKeyToAccount(generatePrivateKey()).address;
+  await w.rounds();
+  const make = async () => {
+    await send(ann, 'ben', '5', pay);
+    await w.ok(ann, call.REPEATS_CREATE, { body: { id: again, to: 'ben', amount: '5', note: '', every: 'week', times: 3 } });
+    await w.ok(ann, call.LINKS_CREATE, { body: { id: link, claimKey, amount: '5', note: '', openForDays: 7 } });
+  };
+  await make();
+  const before = await overview(ann);
+  expect([before.sent, before.repeats, before.links].map((x) => x.length)).toEqual([1, 1, 1]);
+  for (const id of [pay, again, link]) expect(await leave(ann, id)).toMatchObject({ id, ...NEVER_MADE });
+  expect(await overview(ann)).toMatchObject({ sent: [], repeats: [], links: [], held: '0', free: '50' });
+  // Once more is the same, and whoever reviews it again gets the same one.
+  expect(await leave(ann, pay)).toMatchObject(NEVER_MADE);
+  await make();
+  const { sent, repeats, links } = await overview(ann);
+  expect([sent[0]?.id, repeats[0]?.id, links[0]?.id]).toEqual([pay, again, link]);
+});
+
+// Catches: a payment that is signed and gone from every list, and somebody else’s review dropped by whoever knows its id.
+it('leaves alone what is signed, what is somebody else’s, and what somebody was asked for', async () => {
+  const [cat, dan] = [await w.person('cat', { dollars: 50 }), await w.person('dan', { dollars: 50 })];
+  const signed = await send(cat, 'dan', '10');
+  await w.ok(cat, call.PAYMENT_SIGN, signed);
+  expect(await leave(cat, signed.at.id)).toMatchObject({ what: 'payment' });
+  await until('it to arrive', () => w.balance(dan), { good: (x) => x === usd(60) });
+
+  const id = randomUUID();
+  const { toSign } = await w.ok(cat, call.REPEATS_CREATE, { body: { id, to: 'dan', amount: '5', note: '', every: 'week', times: 3 } });
+  await w.ok(cat, call.REPEAT_SIGN, { at: { id }, body: await w.sign(cat, toSign) });
+  expect(await leave(cat, id)).toMatchObject({ what: 'repeat' });
+  expect((await w.repeat(cat, id)).payments).toHaveLength(3);
+
+  const open = await send(cat, 'dan', '7');
+  expect(await leave(dan, open.at.id)).toMatchObject(NEVER_MADE);
+  expect((await w.payment(cat, open.at.id)).state).toBe('to_sign');
+
+  const ask = randomUUID();
+  await w.ok(dan, call.ASKS_CREATE, { body: { id: ask, of: 'cat', amount: '3', note: '', payWithinDays: 7 } });
+  const [its] = (await overview(cat)).toAnswer;
+  for (const [who, one] of [
+    [dan, ask],
+    [cat, its?.id ?? ''],
+  ] as const)
+    expect(await leave(who, one)).toMatchObject({ what: 'payment' });
+  expect((await overview(cat)).toAnswer).toHaveLength(1);
+  expect(await w.no(cat, call.REVIEW_LEAVE, { at: { id: 'no-id' } })).toBe('400 personal_pay.input_invalid');
+});
+
+// Catches: signed in one tab and dropped by another at the same moment, so that it leaves the wallet and no list knows of it.
+it('confirmed and left at the same moment, it either goes and is told, or never was and nothing leaves', async () => {
+  const eve = await w.person('eve', { dollars: 100 }),
+    fay = await w.person('fay');
+  const all = await Promise.all(Array.from({ length: 12 }, () => send(eve, 'fay', '2')));
+  const said = await Promise.all(
+    all.map(async (one, i) => {
+      const [signs] = await Promise.all(
+        i % 2
+          ? [w.ask(eve, call.PAYMENT_SIGN, one), leave(eve, one.at.id)]
+          : [leave(eve, one.at.id), w.ask(eve, call.PAYMENT_SIGN, one)].reverse(),
+      );
+      return (signs as { status: number }).status;
+    }),
+  );
+  const went = said.filter((status) => status === 200).length;
+  expect(said.filter((status) => status !== 200).every((status) => status === 404 || status === 409)).toBe(true);
+  await until('all that was taken to arrive', () => w.balance(fay), { good: (x) => x === usd(2 * went) });
+  await w.rounds(3);
+  expect(await w.balance(fay)).toBe(usd(2 * went));
+  const { sent } = await overview(eve);
+  expect(sent).toHaveLength(went);
+  expect(sent.every((p) => p.state === 'arrived' || p.state === 'paid')).toBe(true);
+});
+
+// Catches: a payment that is taken off twice, because it is gone from the wallet already and still counted as signed away (#20440).
+it('what can be paid with is right while the payment is in the network and not yet in our rounds', async () => {
+  const [gus, hal] = [await w.person('gus', { dollars: 300 }), await w.person('hal')];
+  const { network } = w.app;
+  const free = async () => (await overview(gus)).free;
+  await w.rounds();
+  expect(await free()).toBe('300');
+  const one = await send(gus, 'hal', '3');
+  // It is made and not signed: all of it is still there.
+  expect(await free()).toBe('300');
+  const real = network.head.bind(network);
+  let letGo: () => void = () => undefined;
+  const later = new Promise<void>((resolve) => (letGo = resolve));
+  // From the moment it goes out no newer block is read. Any earlier, and the round that has to send it would wait for that too.
+  const out = network.client.sendRawTransaction;
+  Object.assign(network.client, {
+    sendRawTransaction: (...given: Parameters<typeof out>) => {
+      Object.assign(network, { head: () => later.then(real) });
+      return out(...given);
+    },
+  });
+  try {
+    await w.ok(gus, call.PAYMENT_SIGN, one);
+    // From the moment it is signed it is off, before anything has left.
+    expect(await free()).toBe('297');
+    await until('it to have left', async () => String(await w.balance(gus)), { good: (x) => x === String(usd(297)) });
+    for (let i = 0; i < 5; i++) expect(await free()).toBe('297');
+  } finally {
+    Object.assign(network.client, { sendRawTransaction: out });
+    Object.assign(network, { head: real });
+    letGo();
+  }
+  await w.rounds(3);
+  expect(await overview(gus)).toMatchObject({ free: '297', held: '0' });
+  expect(await w.balance(hal)).toBe(usd(3));
+  // Nobody can say, and it isn't told as nothing.
+  const read = network.balance;
+  Object.assign(network, { balance: () => Promise.reject(new Error('the node is away')) });
+  // Beside svc-money it is that one's to say, and it has a line to the network of its own.
+  expect(await free()).toBe(w.money === null ? null : '297');
+  Object.assign(network, { balance: read });
+});
+
+it('says when a link was collected to the two it is about, and how far behind what is final lies', async () => {
+  const [ida, jon, kim] = [await w.person('ida', { dollars: 10 }), await w.person('jon'), await w.person('kim')];
+  const key = privateKeyToAccount(generatePrivateKey());
+  const { link, toSign } = await w.ok(ida, call.LINKS_CREATE, {
+    body: { id: randomUUID(), claimKey: key.address, amount: '10', note: '', openForDays: 7 },
+  });
+  const at = { code: link.code };
+  await w.ok(ida, call.LINK_SIGN, { at, body: await w.sign(ida, toSign) });
+  expect((await w.until('the link to be open', () => w.link(ida, link.code), 'open')).collectedAt).toBeNull();
+  const { claim } = await w.ok(jon, call.LINK_READ, { at });
+  if (claim === null) throw new Error('it can’t be collected');
+  const began = Date.now();
+  await w.ok(jon, call.LINK_COLLECT, { at, body: { signature: await signWith(key, claim) } });
+  const got = await until('it to be collected', () => w.link(jon, link.code), { good: (l) => l.arrived });
+  const when = Date.parse(got.collectedAt ?? '');
+  expect(when).toBeGreaterThan(began - 2_000);
+  expect(when).toBeLessThan(Date.now() + 2_000);
+  await w.chain.finish();
+  // Final, and still the same moment.
+  expect((await w.until('it to be final', () => w.link(ida, link.code), 'collected')).collectedAt).toBe(got.collectedAt);
+  expect((await w.link(kim, link.code)).collectedAt).toBeNull();
+  const { head } = w.app;
+  expect((await overview(ida)).standing.settlesIn).toBe(Number((head?.time ?? 0n) - (head?.finalTime ?? 0n)));
+});

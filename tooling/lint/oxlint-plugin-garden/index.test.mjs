@@ -111,35 +111,36 @@ test('no-hand-schema: which customer files it reads', () => {
 });
 
 test('no-hand-schema: each hand declaration fails on its own, beside a contracts import or an old exemption comment', skip, () => {
-  const f = 'apps/customer/src/features/x/api.ts';
+  const api = (name) => `apps/customer/src/features/${name}/api.ts`;
   const reads = `export const read = (api) => api.query('x', 'y', undefined, s);\n`;
-  const lines = (text) => lint({ [f]: text }).filter((l) => l.includes('garden(no-hand-schema)'));
-  const one = lines(`import { z } from 'zod';\nconst s = z.object({ a: z.string() });\n${reads}`);
-  assert.equal(one.length, 1, one.join('\n'));
-  assert.ok(one[0].startsWith(`${f}:2:`) && one[0].includes('@intafaced/contracts'), one[0]);
-  const beside = lines(
-    `import { z } from 'zod';\nimport { rankStateSchema } from '@intafaced/contracts/identity';\n` +
+  const out = lint({
+    [api('one')]: `import { z } from 'zod';\nconst s = z.object({ a: z.string() });\n${reads}`,
+    [api('beside')]:
+      `import { z } from 'zod';\nimport { rankStateSchema } from '@intafaced/contracts/identity';\n` +
       `export const rank = rankStateSchema.pick({ rank: true });\nconst s = z.object({ a: z.string() });\n${reads}`,
-  );
-  assert.equal(beside.length, 1, `a hand schema beside a contracts import still fails: ${beside.join('\n')}`);
-  assert.ok(beside[0].startsWith(`${f}:4:`), beside[0]);
-  const excused = lines(
-    `// hand-declared-ok: svc-x has no schema in packages/contracts\nimport { z } from 'zod';\nconst s = z.object({});\n${reads}`,
-  );
-  assert.equal(excused.length, 1, `the old exemption comment excuses nothing: ${excused.join('\n')}`);
-  const many = lines(
-    `import { z } from 'zod';\nconst s = z.object({ a: z.object({ b: z.string() }) });\n` +
+    [api('excused')]:
+      `// hand-declared-ok: svc-x has no schema in packages/contracts\nimport { z } from 'zod';\nconst s = z.object({});\n${reads}`,
+    [api('many')]:
+      `import { z } from 'zod';\nconst s = z.object({ a: z.object({ b: z.string() }) });\n` +
       `const t = z.array(z.object({ c: z.string() }));\nconst u = z.discriminatedUnion('k', [z.object({ k: z.literal('a') })]);\n${reads}`,
-  );
+    [api('right')]: `import { rankStateSchema } from '@intafaced/contracts/identity';\nconst s = rankStateSchema.extend({});\n${reads}`,
+  });
+  const lines = (name) => out.filter((l) => l.startsWith(`${api(name)}:`) && l.includes('garden(no-hand-schema)'));
+  const one = lines('one');
+  assert.equal(one.length, 1, one.join('\n'));
+  assert.ok(one[0].startsWith(`${api('one')}:2:`) && one[0].includes('@intafaced/contracts'), one[0]);
+  const beside = lines('beside');
+  assert.equal(beside.length, 1, `a hand schema beside a contracts import still fails: ${beside.join('\n')}`);
+  assert.ok(beside[0].startsWith(`${api('beside')}:4:`), beside[0]);
+  const excused = lines('excused');
+  assert.equal(excused.length, 1, `the old exemption comment excuses nothing: ${excused.join('\n')}`);
+  const many = lines('many');
   assert.deepEqual(
     many.map((l) => l.split(':')[1]),
     ['2', '3', '4'],
     many.join('\n'),
   );
-  assert.deepEqual(
-    lines(`import { rankStateSchema } from '@intafaced/contracts/identity';\nconst s = rankStateSchema.extend({});\n${reads}`),
-    [],
-  );
+  assert.deepEqual(lines('right'), []);
 });
 
 test('no-number-money: the customer app never makes money a float, and chartValue() is the one way onto a chart', skip, () => {

@@ -18,6 +18,7 @@ import {
   openFirm,
   shutKey,
   startSignIn,
+  stillHolds,
   withWallet,
 } from '../domain/firms.js';
 import { keyed, readKey } from '../domain/idempotency.js';
@@ -239,7 +240,8 @@ export function registerApi(server: FastifyInstance, app: App): void {
   serve(calls.RECEIPT_READ, ({ params }) => receiptView(app, code(params)));
 
   serve(calls.WEBHOOKS_CREATE, async ({ input, req }) => {
-    const { firmId, madeBy } = await fullKey(req);
+    const holder = await fullKey(req);
+    const { firmId, madeBy } = holder;
     const target = await webhookTarget(input.url, settings.webhookTestHosts);
     if (!target)
       throw new Refusal(
@@ -248,7 +250,7 @@ export function registerApi(server: FastifyInstance, app: App): void {
       );
     const url = target.url.toString();
     const row = await transact(sql, async (tx) => {
-      await tx`SELECT 1 FROM firms WHERE id = ${firmId} FOR NO KEY UPDATE`;
+      await stillHolds(tx, holder);
       const have = await tx<
         { id: string; url: string }[]
       >`SELECT id, url FROM webhook_endpoints WHERE firm_id = ${firmId} AND removed_at IS NULL`;

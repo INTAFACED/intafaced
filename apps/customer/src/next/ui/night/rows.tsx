@@ -125,14 +125,7 @@ interface RowProps {
 const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose, old, pending }: RowProps) {
   const name = shortName(r.market);
   const label = duplicate ? r.market : name;
-  /** One that can't be closed by force needs no stop, and what it has or hasn't is still said. */
-  const partial = r.missing === null && r.covers !== '1';
-  const stop =
-    r.missing !== null
-      ? stopWord(r.missing, r.side)
-      : partial
-        ? stopWord(r.stop === null ? 'no stop' : 'small stop', r.side)
-        : price(r.stop);
+  const stop = r.missing !== null ? stopWord(r.missing, r.side) : price(r.stop);
   const side = (r.side === 'long' ? 'Long ' : 'Short ') + r.leverage + '×';
   const gain = cash(r.gain, true);
   return (
@@ -175,7 +168,7 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
           <Key kind="stop" /> {stopCap(r.side)}
         </small>
         <b className={r.missing ? 'amber' : ''}>{stop}</b>
-        <small>{(r.missing || partial) && r.stop !== null ? price(r.stop) : way(r.toStop)}</small>
+        <small>{r.missing && r.stop !== null ? price(r.stop) : way(r.toStop)}</small>
       </span>
       <span className="pair level-close">
         <small className="label">

@@ -38,6 +38,7 @@ import {
   sameBehind,
   settingMoved,
   unchanged,
+  leverageWords,
   sharesSaid,
   type Planned,
   type RungOf,
@@ -48,6 +49,7 @@ import {
   blank,
   coverWords,
   exitsOn,
+  feesUnknown,
   forcedAt,
   judgeOpen,
   leverageFor,
@@ -217,8 +219,7 @@ function byRisk(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fou
     const { bare, paid } = makesAt(stop, rungsOf(prices, sized(steps)), f, side, true);
     return { bare: -bare, paid: paid === null ? null : -paid };
   };
-  if (loses(1n).paid === null)
-    return stopping('size', 'trade.risk_size.fee_unpublished', "The fees aren't known right now, so a size by risk can't be worked out.");
+  if (loses(1n).paid === null) return feesUnknown(f);
   // The one closest to the stop loses the least: with all of it there, no more steps than these could fit.
   const closest = prices.map((price) => sub(dec(price)!, dec(stop)!)).map((away) => (away < ZERO ? -away : away));
   const nearest = closest.reduce((least, one) => (one < least ? one : least));
@@ -538,8 +539,8 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     ownAt: { stop, target },
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
-    ...(stops?.rest ? { restIfStop: str(stops.rest) } : {}),
-    ...(targets?.rest ? { restIfTarget: str(targets.rest) } : {}),
+    ...(stops?.rest != null ? { restIfStop: str(stops.rest), carriedByRest: stops.carriedByRest } : {}),
+    ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     ...(stops ? { stops: { covers: str(stops.closes), of: str(stops.of) } } : {}),
     ...reaches(side, reach, decOrNull(atReach), end),
     // All of them wait: nothing on the position changes yet, and without one there is nothing to guard yet.
@@ -672,7 +673,14 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
     plan: {
       market: market.symbol,
       preview,
-      words: [...before, ...keeps, wordsOf(draft, order, preview, coin), ...sharesSaid(preview, side, market.quoteAsset)].join(' '),
+      words: [
+        ...before,
+        ...keeps,
+        wordsOf(draft, order, preview, coin),
+        ...sharesSaid(preview, side, market.quoteAsset),
+        // Where it is set first, its step has said it.
+        ...(wanted.changes ? [] : [leverageWords(f, wanted)]),
+      ].join(' '),
       steps,
       spends: true,
       closes: false,

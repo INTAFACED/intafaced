@@ -10,7 +10,7 @@
 import { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
-import { add, cmp, div, isDec, min, mul, round, sign, sub, toStep } from './dec.ts';
+import { add, cmp, div, inUnits, isDec, max, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { money } from './format.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -73,46 +73,94 @@ export interface FarthestDays {
   readonly up: FarthestDay | null;
 }
 
+/** What was found in these days, and for how long it holds: as time goes on, until the first of them is over a year old or one still to come begins. */
+interface Found {
+  readonly at: Time;
+  readonly until: Time;
+  readonly before: Time;
+  readonly is: FarthestDays;
+}
+const found = new WeakMap<readonly DailyPriceBar[], Found>();
+
 /**
  * What "worst day" means everywhere: from the close of the day before down to the lowest price of the day (for a short up to the highest), because
  * that is what somebody who held through it saw. The search, Home, the desk and the page of a coin all count it here, over the past year.
  * Where the day opened further away than the day before had closed, it counts from the open, so stocks and commodities are covered too.
+ *
+ * It is asked at every new price, so the same list of days is gone through once, and again only when another set of them is the past year.
  */
 export function farthestDays(bars: readonly DailyPriceBar[], now: Time): FarthestDays {
+  const known = found.get(bars);
+  if (known && now >= known.at && now <= known.until && now < known.before) return known.is;
+
   const cutoff = now - YEAR_MS;
-  const valid: DailyPriceBar[] = [];
+  let [first, before] = [Infinity, Infinity];
+  const valid: ExactBar[] = [];
   for (const bar of bars) {
-    if (!Number.isFinite(bar.t) || bar.t < cutoff || bar.t > now) continue;
-    if (!posDec(bar.open) || !posDec(bar.high) || !posDec(bar.low) || !posDec(bar.close)) continue;
-    if (cmp(bar.high, bar.low) < 0) continue;
-    valid.push(bar);
-  }
-  if (valid.length < MIN_DAYS) return { down: null, up: null };
-
-  valid.sort((a, b) => a.t - b.t);
-
-  let down: FarthestDay | null = null;
-  let up: FarthestDay | null = null;
-
-  for (let i = 0; i < valid.length; i++) {
-    const bar = valid[i]!;
-    const prev = i > 0 ? valid[i - 1]! : null;
-    const consecutive = prev !== null && bar.t - prev.t > 0 && bar.t - prev.t <= TWO_DAYS_MS;
-
-    const refDown = consecutive && cmp(prev.close, bar.open) > 0 ? prev.close : bar.open;
-    if (cmp(refDown, bar.low) > 0) {
-      const move = div(sub(refDown, bar.low), refDown, 'ceil');
-      if (cmp(move, down?.move ?? '0') > 0) down = { move, at: bar.t };
+    if (!Number.isFinite(bar.t) || bar.t < cutoff) continue;
+    if (bar.t > now) {
+      before = Math.min(before, bar.t);
+      continue;
     }
-
-    const refUp = consecutive && cmp(prev.close, bar.open) < 0 ? prev.close : bar.open;
-    if (cmp(bar.high, refUp) > 0) {
-      const move = div(sub(bar.high, refUp), refUp, 'ceil');
-      if (cmp(move, up?.move ?? '0') > 0) up = { move, at: bar.t };
-    }
+    const exact = exactBar(bar);
+    if (!exact) continue;
+    first = Math.min(first, bar.t);
+    valid.push(exact);
   }
+  const is = valid.length < MIN_DAYS ? { down: null, up: null } : farthestOf(valid.sort((a, b) => a.t - b.t));
+  found.set(bars, { at: now, until: first + YEAR_MS, before, is });
+  return is;
+}
 
-  return { down, up };
+/** A day's prices as whole numbers of 10^-18: each is read from its text once, however often it is compared. */
+interface ExactBar {
+  readonly t: Time;
+  readonly open: bigint;
+  readonly high: bigint;
+  readonly low: bigint;
+  readonly close: bigint;
+  readonly bar: DailyPriceBar;
+}
+
+const EXACT_PLACES = 18;
+/** Null: a price of this day can't be read or isn't above zero, or its highest is below its lowest. */
+function exactBar(bar: DailyPriceBar): ExactBar | null {
+  const { t, open, high, low, close } = bar;
+  if (![open, high, low, close].every((one) => one !== null && one !== undefined && isDec(one))) return null;
+  const [o, h, l, c] = [open, high, low, close].map((one) => inUnits(one, EXACT_PLACES, 'floor')) as [bigint, bigint, bigint, bigint];
+  return o > 0n && l > 0n && c > 0n && h >= l ? { t, open: o, high: h, low: l, close: c, bar } : null;
+}
+
+/** The farthest day so far, with the exact two numbers its share was made of. */
+interface Farthest extends FarthestDay {
+  readonly way: bigint;
+  readonly from: bigint;
+}
+/** Only a day that went farther than all before it is divided, as every share is: exactly, and rounded up. */
+function farther(best: Farthest | null, way: bigint, from: bigint, at: Time, share: () => Dec): Farthest | null {
+  if (way <= 0n || (best && way * best.from <= best.way * from)) return best;
+  const move = share();
+  return best && cmp(move, best.move) <= 0 ? best : { move, at, way, from };
+}
+
+function farthestOf(days: readonly ExactBar[]): FarthestDays {
+  let down: Farthest | null = null;
+  let up: Farthest | null = null;
+  let prev: ExactBar | null = null;
+  for (const day of days) {
+    const before = prev !== null && day.t - prev.t > 0 && day.t - prev.t <= TWO_DAYS_MS ? prev : null;
+    prev = day;
+
+    const high = before && before.close > day.open ? before : null;
+    const [topFrom, topText] = high ? [high.close, high.bar.close] : [day.open, day.bar.open];
+    down = farther(down, topFrom - day.low, topFrom, day.t, () => div(sub(topText, day.bar.low), topText, 'ceil'));
+
+    const low = before && before.close < day.open ? before : null;
+    const [lowFrom, lowText] = low ? [low.close, low.bar.close] : [day.open, day.bar.open];
+    up = farther(up, day.high - lowFrom, lowFrom, day.t, () => div(sub(day.bar.high, lowText), lowText, 'ceil'));
+  }
+  const said = (one: Farthest | null): FarthestDay | null => one && { move: one.move, at: one.at };
+  return { down: said(down), up: said(up) };
 }
 
 /** A coin's worst 24-hour drop (`down`) and rise (`up`) over the past year. */
@@ -123,8 +171,20 @@ export function worstDayFromBars(bars: readonly DailyPriceBar[], now: Time): Wor
 
 const splitList = (text: string): readonly string[] => (text === '' ? [] : text.split(' '));
 
-/** The days in either shape they arrive in: `facts.pastPrices` (`every: '1d'`), or the exchange's own candles (`1d`). */
-export function dailyBars(raw: PastDailyPrices | readonly VenueDailyCandle[]): DailyPriceBar[] {
+const barsOf = new WeakMap<PastDailyPrices | readonly VenueDailyCandle[], readonly DailyPriceBar[]>();
+/**
+ * The days in either shape they arrive in: `facts.pastPrices` (`every: '1d'`), or the exchange's own candles (`1d`). The same answer gives the same list,
+ * so that whoever asks for its worst day next, such as the page of a coin after the person's own trades, finds it worked out.
+ */
+export function dailyBars(raw: PastDailyPrices | readonly VenueDailyCandle[]): readonly DailyPriceBar[] {
+  const known = barsOf.get(raw);
+  if (known) return known;
+  const bars = readBars(raw);
+  barsOf.set(raw, bars);
+  return bars;
+}
+
+function readBars(raw: PastDailyPrices | readonly VenueDailyCandle[]): readonly DailyPriceBar[] {
   const bars: DailyPriceBar[] = [];
   if (!('from' in raw)) {
     for (const c of raw) {
@@ -159,47 +219,48 @@ export const worstDayFromPastPrices = (past: PastDailyPrices, now: Time): WorstD
 export const worstDayFromVenueCandles = (candles: readonly VenueDailyCandle[], now: Time): WorstDayMove =>
   worstDayFromBars(dailyBars(candles), now);
 
+/** What an isolated trade has behind it: its margin and what it made since, or its margin where that isn't read. */
+export function ownBehind({ margin, profit }: Pick<Position, 'margin' | 'profit'>): Dec | null {
+  if (!isDec(margin)) return null;
+  const now = isDec(profit) ? add(margin, profit) : margin;
+  return sign(now) > 0 ? now : margin;
+}
 /**
- * Maximum dollar amount the person can really lose from right now on `bareSize` of `pos`.
- * - Isolated margin: at most current isolated backing (`margin + profit`, or `margin` if profit unread).
- * - Cross margin: at most current trading account `equity`.
- * - Longs: price cannot drop below 0, so also never above `bareSize * mark`.
- * - Liquidation cap: when the exchange risk model already computed a tighter liquidation ceiling (`liqCap`), respect it.
+ * What the cross trades among `open` share: the worth of the account without what lies behind its isolated trades. That is in the worth too, and only its own
+ * trade can lose it. Null: nobody knows.
+ */
+export function sharedOf(worth: Dec | null, open: readonly Pick<Position, 'marginMode' | 'margin' | 'profit'>[]): Dec | null {
+  if (worth === null || !isDec(worth)) return null;
+  const own = open.filter((one) => one.marginMode === 'isolated').map(ownBehind);
+  return own.includes(null) ? null : max('0', sub(worth, add('0', ...(own as Dec[]))));
+}
+
+/**
+ * Maximum dollar amount the person can really lose from right now on `bareSize` of `pos`: what stands behind it, and for a long never more than
+ * `bareSize` is worth, because no price falls below 0. Null: nobody knows what stands behind it. The size of the trade is no answer then, because it can
+ * be many times what there is. The notice while the app is closed counts by the same rule (`maxRealLoss` in svc-trade's `urgent-notice-math.ts`).
+ * - `behind`: what the money is worth that a cross trade in this market shares with the others (`sharedOf`). An isolated trade has its own.
+ *   '0' or less: the figures don't fit together, and nobody knows either.
+ * - `liqCap`: what the exchange can keep at the liquidation price, where that could be worked out. It comes from the exchange's own price, which counts
+ *   the money behind the trade already, so it is an answer by itself too.
  */
 export function maxRealLossForPosition(
-  pos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'>,
+  pos: Pick<Position, 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'>,
   bareSize: Dec,
-  equity: Dec | null,
+  behind: Dec | null,
   liqCap: Dec | null = null,
-  equityCoversMarket = !pos.market.includes(':'),
 ): Dec | null {
   if (!posDec(bareSize) || !posDec(pos.mark)) return null;
-  const bareValue = mul(bareSize, pos.mark, 'ceil');
-  let cap: Dec | null = pos.side === 'long' ? bareValue : null;
-  const tighten = (limit: Dec | null | undefined) => {
-    if (!posDec(limit)) return;
-    cap = cap === null ? limit : min(cap, limit);
-  };
-
-  if (pos.marginMode === 'isolated') {
-    if (isDec(pos.margin)) {
-      const isoBacking = isDec(pos.profit) ? add(pos.margin, pos.profit) : pos.margin;
-      if (sign(isoBacking) > 0) tighten(isoBacking);
-      else if (sign(pos.margin) > 0) tighten(pos.margin);
-    }
-  } else if (equityCoversMarket) {
-    tighten(equity);
-  }
-
-  tighten(liqCap);
-  return cap;
+  const [one, ...more] = [pos.marginMode === 'isolated' ? ownBehind(pos) : behind, liqCap].filter(posDec);
+  if (one === undefined) return null;
+  return [...more, ...(pos.side === 'long' ? [mul(bareSize, pos.mark, 'ceil')] : [])].reduce(min, one);
 }
 
 /**
  * Format an exact positive dollar cost for plain sentences without ever rounding UP past `cap`.
  * Amounts >= $100 display as whole dollars ("$2,050") unless exact capping requires cents ("$4,189.41").
  */
-function formatCappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; readonly cost: Dec } {
+export function cappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; readonly cost: Dec } {
   const capped = cap !== null && cmp(raw, cap) > 0;
   if (capped) {
     // Strictly never exceed what the person can really lose.
@@ -208,7 +269,8 @@ function formatCappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; r
     const isWhole = round(exact, 0, 'floor') === round(exact, 0, 'ceil');
     return {
       cost: exact,
-      shown: `$${money(exact, { places: isWhole ? 0 : 2 })}`,
+      // The most it can take. Closed in the order book something is left, as the curve of all prices beside it shows.
+      shown: `up to $${money(exact, { places: isWhole ? 0 : 2 })}`,
     };
   }
 
@@ -233,7 +295,7 @@ export interface UnprotectedLineInput {
   readonly kind: 'no-stop' | 'late-stop' | 'part-stop';
   /** For `part-stop`, human-readable covered share (e.g. "half" or "40%"). */
   readonly coveredShare?: string;
-  /** Maximum dollar loss the person can really suffer on this position (`maxRealLossForPosition`). */
+  /** Maximum dollar loss the person can really suffer on this position (`maxRealLossForPosition`). Null: not known, and then no sum is said. */
   readonly maxLoss: Dec | null;
   /** Coin's worst 24-hour adverse move over the past year, when daily history could be read. */
   readonly worstDay?: WorstDayMove | null;
@@ -264,7 +326,7 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
         ? `${coin} ${guard} only covers ${coveredShare ?? 'part of it'}.`
         : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
 
-  if (!posDec(bareSize) || !posDec(mark) || (maxLoss !== null && (!isDec(maxLoss) || sign(maxLoss) <= 0))) {
+  if (!posDec(bareSize) || !posDec(mark) || !posDec(maxLoss)) {
     const unreadTail =
       kind === 'part-stop' ? 'What the rest would cost can’t be read right now.' : 'What a bad move would cost can’t be read right now.';
     return { words: `${lead} ${unreadTail}`, cost: null, move: null, source: 'unread' };
@@ -277,16 +339,9 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
   const move = hasHistory ? historyMove : TEN_SHARE;
   const source: 'worst-day' | 'fallback-10pct' = hasHistory ? 'worst-day' : 'fallback-10pct';
 
-  const cap =
-    maxLoss !== null && posDec(maxLoss)
-      ? side === 'long' && cmp(bareValue, maxLoss) < 0
-        ? bareValue
-        : maxLoss
-      : side === 'long'
-        ? bareValue
-        : null;
+  const cap = side === 'long' ? min(bareValue, maxLoss) : maxLoss;
 
-  const { cost, shown } = formatCappedUsd(raw, cap);
+  const { cost, shown } = cappedUsd(raw, cap);
   if (kind === 'no-stop' && input.wouldClose) {
     const words =
       source === 'worst-day'

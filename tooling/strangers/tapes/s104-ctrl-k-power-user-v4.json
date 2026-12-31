@@ -57,6 +57,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Send me a code",
       "screenChanged": false,
       "alertsAfter": []
     },
@@ -101,6 +102,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Review",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -109,6 +111,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Allow trading, agree to the fee of 0.005%",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -126,10 +129,6 @@
       "action": "hold_text",
       "text": "Hold to long BTC",
       "durationMs": 1600,
-      "fallbackXY": {
-        "x": 1252,
-        "y": 454
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -138,6 +137,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Control+k",
+      "once": "BTC long is open",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -156,6 +156,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Review",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -165,10 +166,6 @@
       "action": "hold_text",
       "text": "Hold to close BTC",
       "durationMs": 1600,
-      "fallbackXY": {
-        "x": 1252,
-        "y": 311
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -177,6 +174,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Control+k",
+      "once": "BTC is closed",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -195,6 +193,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Review",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -204,10 +203,6 @@
       "action": "hold_text",
       "text": "Hold to withdraw $25.00",
       "durationMs": 1600,
-      "fallbackXY": {
-        "x": 768,
-        "y": 457
-      },
       "screenChanged": true,
       "alertsAfter": []
     },

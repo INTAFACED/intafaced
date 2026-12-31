@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Several limit orders across a price band, from the ticket to the receipt, on the real rules and an exchange that can turn one down. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { act, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -253,7 +254,19 @@ describe('the ticket', () => {
     const leaves: [string, () => unknown][] = [
       ['− Ladder', () => press('− Ladder')],
       ['market', async () => (await press('market'), expect(labels()).toEqual(['Size', 'Auto-sell price']), press('limit'))],
-      ['a book price', () => act(async () => shown({ limit: { market: BTC, price: '49000' } }))],
+      [
+        'a book price after leaving the ladder',
+        async () => {
+          await type('To', '48000');
+          const before = last();
+          await act(async () => shown({ limit: { market: BTC, price: '49100', side: 'short' } }));
+          expect(last()).toEqual(before);
+          expect(document.activeElement).not.toBe(input('Size'));
+          await press('− Ladder');
+          await act(async () => shown({ limit: { market: BTC, price: '49000' } }));
+          expect(last()).toMatchObject({ do: 'open', kind: 'limit', price: '49000' });
+        },
+      ],
       ['a limit asked for in ⌘K', () => act(async () => shown({ instruction: { market: BTC, action: 'Buy limit' } }))],
     ];
     for (const [name, leave] of leaves) {
@@ -573,7 +586,7 @@ describe('the review and its receipt', () => {
   // Catches: a yes to three orders of which only the sum is shown, or a margin and a loss of one of them said as those of all.
   test('says each price and size, the average, the margin and the loss of all of them before the one press', async () => {
     await reviewed();
-    expect(text('dialog .statement')).toBe('Set your leverage in BTC to 1x, cross margin. ' + summary);
+    expect(text('dialog .statement')).toBe('Set your leverage in BTC to 1×, cross margin. ' + summary);
     expect(rungs('dialog')).toEqual(THREE);
     expect(facts()).toEqual(
       expect.arrayContaining(['Average if all fill49,008', 'Order value$2,989.50', 'Set aside$20,000.00 → $22,989.50']),
@@ -590,7 +603,7 @@ describe('the review and its receipt', () => {
   test('ignores held Enter and sends each order once even on a double click and another Enter', async () => {
     // The exchange is already at 5×, so every submission is a rung.
     await reviewed('5');
-    expect(text('dialog .statement')).toBe(summary);
+    expect(text('dialog .statement')).toBe(summary + ' Your leverage in BTC stays 5×, cross margin.');
     const button = all('Confirm')[0]!;
     const sendOrder = vi.spyOn(tab, 'send');
     const submit = vi.spyOn(x.asked.venue as VenueApi, 'submit');
@@ -706,7 +719,7 @@ describe('the review and its receipt', () => {
     await reviewed();
     await confirm();
     // The leverage that was set first is told, and is no fourth order.
-    expect(receipt()).toEqual({ title: '3 orders placed', role: 'status', each: ['Set your leverage in BTC to 1x, cross margin.'] });
+    expect(receipt()).toEqual({ title: '3 orders placed', role: 'status', each: ['Set your leverage in BTC to 1×, cross margin.'] });
     expect(rungs('.receipt')).toEqual(THREE);
     // The engine calls nothing protected while all of them wait, and each has its stop with it all the same.
     expect(answer).toMatchObject({ result: 'accepted', protected: false });
@@ -757,7 +770,7 @@ describe('the review and its receipt', () => {
     expect(said.title).toBe(title);
     expect(said.role).toBe('alert');
     expect(said.each.slice(0, 3)).toEqual(each);
-    expect(said.each[3]).toBe('Set your leverage in BTC to 7x, isolated margin.');
+    expect(said.each[3]).toBe('Set your leverage in BTC to 7×, isolated margin.');
     expect(x.resting(BTC).filter((one) => !one.trigger)).toHaveLength(1);
   });
 
@@ -771,7 +784,7 @@ describe('the review and its receipt', () => {
     await confirm();
     expect(x.resting(BTC).map((one) => !!one.trigger)).toEqual([false]);
     expect(receipt()).toMatchObject({ title: '1 of 3 orders placed', role: 'alert' });
-    expect(receipt().each[0]).toMatch(/^! Order 1 of 3 .* was placed\. The exchange turned down the stop at 47,530\./);
+    expect(receipt().each[0]).toMatch(/^! Order 1 of 3 .* was placed\. The exchange turned down the auto-sell at 47,530\./);
     expect(stopSaid()).toBe('Not with every order · Check open orders');
     expect(text('.receipt')).not.toContain('With each order');
   });

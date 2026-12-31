@@ -23,7 +23,7 @@ import { exitWrongSide } from '../../../features/trade/screen/futures/venue-prot
 import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
-import { owedTo } from '../../base/draft-impact-words';
+import { owedTo } from '../../base/owed-to';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
 import { stopNoun } from '../../base/stop-words';
@@ -334,7 +334,8 @@ function ranked(around: Around): Ranked[] {
 /** What several positions do at once. */
 function together({ account, equity }: Around, half: (market: MarketId) => Draft | null, loss: (cost: Scaled) => string): Ranked[] {
   const { positions } = account;
-  if (positions.length < 2 || equity === null || equity <= ZERO) return [];
+  // Where nobody knows what the account is worth, a liquidation can't be ruled out either, and that is said.
+  if (positions.length < 2 || (equity !== null && equity <= ZERO)) return [];
   const side = (which: 'long' | 'short') => sumOf(positions.filter((one) => one.side === which).map(worth));
   const [up, down] = [side('long'), side('short')];
   const major = up >= down ? 'long' : 'short';
@@ -351,7 +352,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
     if (allShort) return plural ? 'auto-closes' : 'auto-close';
     return plural ? 'auto-exits' : 'auto-exit';
   };
-  if (worst && worst.lost > ZERO && (worst.fell || worst.ran.unknown.length > 0 || worst.lost * 5n > equity)) {
+  if (worst && worst.lost > ZERO && (worst.fell || worst.ran.unknown.length > 0 || (equity !== null && worst.lost * 5n > equity))) {
     const blind = worst.ran.unknown.length > 0;
     return [
       {
@@ -368,7 +369,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
   }
   const [most, least] = up >= down ? [up, down] : [down, up];
   const net = sub(most, least);
-  if (net * 100n < add(up, down) * 60n || net * 2n <= equity) return [];
+  if (equity === null || net * 100n < add(up, down) * 60n || net * 2n <= equity) return [];
   return [
     {
       rank: 1,

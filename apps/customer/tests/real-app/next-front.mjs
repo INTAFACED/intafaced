@@ -8,8 +8,12 @@ import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 // leaves both sets of next-front walks as they are: they say what a person can do and which amounts are true. Nothing in
 // here decides what is right, and what the page doesn't know is never read as a number.
 
-/** `next` once the app is drawn, and null before. There is only this one. */
-export const frontShown = (page) => page.evaluate(() => ((document.getElementById('root')?.childElementCount ?? 0) > 0 ? 'next' : null));
+/** `next` once the app is drawn, and null before. There is only this one. The desk's frame, which stands there before it with the same words, has to be gone. */
+export const frontShown = (page) =>
+  page.evaluate(() => {
+    const drawn = (document.getElementById('root')?.childElementCount ?? 0) > 0;
+    return drawn && !document.getElementById('desk-frame') ? 'next' : null;
+  });
 export const expectFront = (page, front) =>
   // A page that starts again is between two documents for a moment.
   expect.poll(() => frontShown(page).catch(() => null), { timeout: 30_000, message: 'the app is drawn' }).toBe(front);
@@ -89,7 +93,7 @@ export async function openWallet(page, how = 'click') {
  */
 export async function openWalletOnMoney(page) {
   const asks = walletPress(page);
-  const total = page.getByRole('region', { name: 'All your money', exact: true }).locator('strong').filter({ hasText: '$' });
+  const total = page.getByRole('region', { name: 'Everything you have', exact: true }).locator('strong').filter({ hasText: '$' });
   await expect(asks.or(total).first(), 'Money asks for the wallet, or shows what it holds').toBeVisible({ timeout: 60_000 });
   if (await asks.isVisible()) await openWallet(page);
 }
@@ -185,6 +189,8 @@ function wholeOf(one) {
   if (off === null || (off < 0n ? -off : off) >= toUnits(lastDigit)) throw new Error(`the page says "${words}" for ${whole}`);
   return whole;
 }
+/** What can be used or can leave, as it is written: a part of a cent that nobody can use is left out, never rounded up. */
+export const wholeCents = (units) => (units / toUnits('0.01')) * toUnits('0.01');
 /** Read in one look: what is counted first can be gone before it is read. */
 const amountIn = async (place) =>
   wholeOf((await place.evaluateAll((all) => all.map((one) => ({ whole: one.value, words: one.innerText }))))[0]);

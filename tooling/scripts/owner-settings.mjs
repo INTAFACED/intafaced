@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -90,6 +90,17 @@ function scanCodes(files) {
 
 const isPageSize = (code) => /(^|[._])(limit|window|page|cursor)([._]|$)/.test(code.replace(/_unset$/, ''));
 
+/** A start asks for these for every service, several times over: a file that hasn't changed since is not read out again. */
+const readBefore = new Map();
+function readProfileFile(file) {
+  const { mtimeMs, size } = statSync(file);
+  const before = readBefore.get(file);
+  if (before?.mtimeMs === mtimeMs && before.size === size) return before.said;
+  const said = JSON.parse(readFileSync(file, 'utf8'));
+  readBefore.set(file, { mtimeMs, size, said });
+  return said;
+}
+
 export function loadProfile(dir = PROFILE_DIR) {
   const profile = { label: '', values: {} };
   if (!existsSync(dir)) return profile;
@@ -97,7 +108,7 @@ export function loadProfile(dir = PROFILE_DIR) {
     .filter((f) => f.endsWith('.json'))
     .sort();
   for (const file of files) {
-    const { label, values } = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+    const { label, values } = readProfileFile(join(dir, file));
     if (!/^TEST\b/.test(label ?? '')) throw new Error(`${file}: its label must start with TEST.`);
     if (profile.label !== '' && label !== profile.label) throw new Error(`${file}: its label differs from the other TEST profile files.`);
     profile.label = label;

@@ -1,10 +1,52 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { Looks, Prices } from '../domain/looks.js';
 
 // Another build can be named, to see that these fail there.
 const { VenueClient, metered, onBehalfOf } = (await import(process.env.CLIENT_UNDER_TEST ?? './client.js')) as typeof import('./client.js');
+
+/**
+ * The time of this file. The client, the venue here and the tests share one clock, and it stands still while a question or an answer is on
+ * the wire. When everybody only waits, it goes on to the moment that the next of them waits for. So nothing takes less time than it says,
+ * and nobody waits for it.
+ */
+let onTheWire = 0;
+let over = false;
+let clock: Promise<void>;
+const nextTurn = setImmediate;
+beforeAll(() => {
+  const send = globalThis.fetch;
+  vi.stubGlobal('fetch', async (...asked: Parameters<typeof fetch>) => {
+    onTheWire += 1;
+    try {
+      const res = await send(...asked);
+      const answer = await res.arrayBuffer();
+      return new Response(answer, { status: res.status, headers: res.headers });
+    } finally {
+      onTheWire -= 1;
+    }
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+  const goOn = async (): Promise<void> => {
+    while (!over) {
+      await new Promise<void>((r) => nextTurn(r));
+      if (onTheWire === 0 && vi.getTimerCount() > 0) await vi.advanceTimersToNextTimerAsync();
+    }
+  };
+  clock = goOn();
+});
+afterAll(async () => {
+  over = true;
+  await clock;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+// The time limit of a test holds on this clock too: what would wait too long for a person is too long here.
+let began = 0;
+beforeEach(() => void (began = performance.now()));
+afterEach(({ task }) => expect(performance.now() - began, 'milliseconds on the clock of this file').toBeLessThan(task.timeout));
 
 let server: Server | undefined;
 afterEach(() => new Promise((r) => server!.close(r)));
@@ -20,7 +62,12 @@ async function venue(rows: number): Promise<{ url: string; cost: () => number; a
   const answer = JSON.stringify(Array.from({ length: rows }, () => row));
   server = createServer((_req, res) => {
     asked += 1;
-    setTimeout(() => res.setHeader('content-type', 'application/json').end(answer), 200);
+    // While the venue takes its time, nothing is on the wire.
+    onTheWire -= 1;
+    setTimeout(() => {
+      onTheWire += 1;
+      res.setHeader('content-type', 'application/json').end(answer);
+    }, 200);
   });
   await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
   return {
@@ -107,6 +154,7 @@ it('a list dearer than the last time: the look is broken off, nothing is conclud
     }),
     inTurn: (_account, run) => run(),
     done: async () => void (done += 1),
+    neverFits: async () => undefined,
     pauseMs: 1_000,
     warn: () => undefined,
   });

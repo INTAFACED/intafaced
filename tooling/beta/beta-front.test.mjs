@@ -7,6 +7,9 @@ import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, viewerFromAccess, view
 import { viewerRows } from './beta-host.mjs';
 import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
 import { contractRecords } from '../scripts/contract-records.mjs';
+import { ownTemp } from '../scripts/own-temp.test-util.mjs';
+
+process.env.TMPDIR = ownTemp();
 
 const ownBetaDir = () => mkdtempSync(join(tmpdir(), 'beta-front-own-'));
 
@@ -481,7 +484,12 @@ test("the front names when the viewer's account changed, and an open tab reloads
 const ADDRESS_FIELD = /(^|[a-z])(email|Email)$|^identifier$/;
 const NOT_OWN = new Set(['scope', 'service']);
 
-async function routerAddressCalls() {
+/** Read once, and begun while the first tests run: two tests below ask for the same list. */
+const addressCalls = readRouterAddressCalls();
+addressCalls.catch(() => undefined); // told by the tests that ask for it
+const routerAddressCalls = () => addressCalls;
+
+async function readRouterAddressCalls() {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const root = path.join(import.meta.dirname, '..', '..');
@@ -807,7 +815,7 @@ async function frontHarness(options = {}) {
       r.on('error', reject);
       r.end(text);
     });
-  return { seen, ask, port, close: () => (front.close(), upstream.close()) };
+  return { seen, ask, port, front, close: () => (front.close(), upstream.close()) };
 }
 const accessCookie = (email) => ({ cookie: `CF_Authorization=h.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.s` });
 
@@ -1323,11 +1331,19 @@ test('while the beta updates, or after it was refused, a page load gets the hold
 });
 
 // Catches: a white or dark page between the film's last picture and the app's first, because the sheet the page waits for came at once.
-test('the sheet that keeps the film on the screen comes late, empty, and never from the app behind', async () => {
+test('the sheet that keeps the film on the screen comes late, empty, and never from the app behind', async (t) => {
   const h = await frontHarness({});
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   try {
     const from = Date.now();
-    const sheet = await h.ask('/hold.css', { method: 'GET', headers: accessCookie('alice@gmail.com') });
+    const asked = new Promise((resolve) => h.front.once('request', (_req, res) => resolve(res)));
+    const answer = h.ask('/hold.css', { method: 'GET', headers: accessCookie('alice@gmail.com') });
+    const res = await asked;
+    // The clock moves only once the front has the question, so an answer that comes too soon is seen.
+    t.mock.timers.tick(2_899);
+    assert.equal(res.writableEnded, false, 'nothing is said before its time');
+    t.mock.timers.runAll();
+    const sheet = await answer;
     assert.ok(Date.now() - from >= 2_900);
     assert.deepEqual([sheet.status, sheet.text, h.seen.length], [200, '', 0]);
   } finally {
@@ -1386,8 +1402,8 @@ test('a call is never held longer than the app waits: it is answered as not sent
   const h = await frontHarness({ pauseFile, heldMost: () => 100 });
   try {
     fs.writeFileSync(pauseFile, '');
-    for (const path of ['/api/v1/venue/submit', '/api/bank/trpc/ownMoves.toWallet']) {
-      const answer = await h.ask(path, { body: { amount: '5' } });
+    const held = ['/api/v1/venue/submit', '/api/bank/trpc/ownMoves.toWallet'].map((path) => h.ask(path, { body: { amount: '5' } }));
+    for (const answer of await Promise.all(held)) {
       assert.equal(answer.status, 503);
       assert.deepEqual({ ...JSON.parse(answer.text), message: '' }, { code: 'edge.not_sent', message: '', sent: false });
     }
@@ -1417,6 +1433,7 @@ test('a preview shows only to whoever opened its link, never at the beta’s own
     fs.mkdirSync(join(dir, 'tries', name, 'site', 'coins'), { recursive: true });
     fs.writeFileSync(join(dir, 'tries', name, 'try.json'), JSON.stringify({ at }));
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'index.html'), `<html lang="en"><head></head><body>${name}</body></html>`);
+    fs.writeFileSync(join(dir, 'tries', name, 'site', 'pay.html'), `<html><head></head><body>${name}, pay</body></html>`);
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'assets', 'a.js'), name);
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'brand', 'favicon.svg'), '<svg/>');
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'coins', 'btc.svg'), '<svg/>');
@@ -1492,6 +1509,7 @@ test('a preview shows only to whoever opened its link, never at the beta’s own
 
     for (const other of ['', 'intafaced_try=old-1', 'intafaced_try=../one-1', 'intafaced_try=nobody'])
       assert.match((await ask('/trade', other)).text, /<body>the beta/, other);
+    assert.match((await ask('/pay/abcdefghijkl', cookie)).text, /<body>one-1, pay<\/body>/, 'the page behind a link is its own');
     assert.match((await ask('/walk-away', cookie)).text, /<body>the beta/, 'the page that reads the real exchange stays the beta’s own');
     assert.equal((await ask('/?try=old-1')).status, 404);
     assert.match((await ask('/trade?try=off', cookie)).headers['set-cookie'][0], /^intafaced_try=; .*Max-Age=0/);

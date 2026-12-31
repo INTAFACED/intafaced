@@ -14,7 +14,10 @@ export const pageSession = createSessionController({
 let last: string | null = null,
   changed = false;
 pageSession.subscribe(() => {
-  const who = pageSession.getState().session?.userId;
+  const { session, restoring, restoreFailed } = pageSession.getState(),
+    who = session?.userId;
+  // What stands there before the app does waits for nothing else, and nobody else may have told it.
+  if (who || !(restoring || restoreFailed)) globalThis.window?.__ifcFrame?.tell(who ?? null);
   if (!who || who === last) return;
   changed = last !== null;
   last = who;

@@ -5,6 +5,9 @@
  */
 export const HELD = 'film-held';
 export const STILL = 'film-still';
+/** The desk's frame (`frame/`), which stands there for everybody else until the desk itself does. It goes by itself. */
+export const FRAME = 'desk-frame';
+export const framed = (): boolean => document.getElementById(FRAME) !== null;
 let first = false,
   at: number | null = null;
 

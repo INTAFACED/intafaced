@@ -11,7 +11,7 @@ afterEach(() => vi.useRealTimers());
 
 const bar = (openMs: number): RealCandle => ({ openMs, open: '1', high: '1', low: '1', close: '1', volume: '1' });
 /** A busy exchange: it answers only when told to, later than anybody waits. */
-function busy(kept: KeptCandles | null = null) {
+function busy(kept: KeptCandles | null = null, goesInMs = 0) {
   let asked = 0;
   const waiting: (() => void)[] = [];
   const source: CandleSource = {
@@ -22,6 +22,7 @@ function busy(kept: KeptCandles | null = null) {
         waiting.push(() => answer(rows));
       }),
       sentMs: () => null,
+      goesInMs: () => goesInMs,
       want() {},
     }),
     waitMs: () => 1_000,
@@ -99,13 +100,17 @@ it('says after a restart at once what it knew, until when, and asks for the rest
   const stopped = Date.now();
 
   vi.setSystemTime(stopped + 120_000);
-  const { candles, asked } = busy(kept);
+  const { candles, asked } = busy(kept, 60_000);
   candles.hears('BTC', Date.now());
   const known = await candles.soFar(ask());
   expect(known.rows).toHaveLength(11);
   expect(known.rows.at(-1)).toMatchObject({ openMs: TODAY + 10 * HALF, close: '3', high: '3', low: '1' });
   expect(known.wholeToMs).toBe(stopped - 30_000);
   await candles.soFar(ask());
+  // A chart opened during this repair waits briefly, then gets the same saved bars without a second read.
+  const open = candles.soFar({ ...ask(), turn: 'person' }, 700);
+  await vi.advanceTimersByTimeAsync(700);
+  await expect(open).resolves.toEqual(known);
   expect(asked()).toBe(1);
   // whoever needs all of it still waits
   const whole = expect(candles.rows(ask())).rejects.toMatchObject({ code: 'busy' });
@@ -640,4 +645,50 @@ it('has every minute that passed while its question waited for its turn', async 
   for (const trade of made) growBars(real, trade, { barMs: MINUTE_MS, openOf: openOfBars(MINUTE_MS, undefined), counts: true });
   expect(real).toHaveLength(31);
   expect(rows).toEqual(real);
+});
+
+// Catches: loading more than a million bars during a restart dropped entire markets while their one repair was queued.
+// The answer then went into a discarded chart. The next scan queued the same repair all over again.
+it('keeps the repair of every busy line across the hour when the saved charts together exceed the cache', async () => {
+  const hour = TODAY + 3_600_000;
+  const since = hour - 120_000;
+  const half = 1_800_000;
+  const symbols = Array.from({ length: 346 }, (_, i) => 'M' + i);
+  const history = ['30m', '1d', '5m', '15m', '1h'].map((interval) => {
+    const step = intervalMsOf(interval);
+    const fromMs = Math.floor(since / step) * step - 699 * step;
+    return { interval, fromMs, wholeToMs: since, rows: Array.from({ length: 700 }, (_, i) => bar(fromMs + i * step)) };
+  });
+  const asks: string[] = [];
+  const pending: (() => void)[] = [];
+  const candles = new Candles(
+    {
+      ask: ({ coin, interval, startMs }) => {
+        asks.push(coin);
+        const answer = new Promise<RealCandle[]>((resolve) =>
+          pending.push(() => {
+            const step = intervalMsOf(interval);
+            resolve(Array.from({ length: Math.floor((Date.now() - startMs) / step) + 1 }, (_, i) => bar(startMs + i * step)));
+          }),
+        );
+        return { answer, sentMs: Date.now, want() {} };
+      },
+      waitMs: () => 1_000,
+    },
+    Date.now,
+    { load: (coin) => history.map((h) => ({ ...h, coin })), save() {} },
+  );
+  const read = (coin: string) => candles.soFar({ coin, interval: '30m', startMs: hour - 342 * half, endMs: Date.now(), turn: 'lines' });
+  vi.setSystemTime(hour - 60_000);
+  for (const coin of symbols) {
+    candles.hears(coin, Date.now());
+    expect((await read(coin)).wholeToMs).toBe(since);
+  }
+  candles.save();
+  vi.setSystemTime(hour + 20 * 60_000);
+  for (const finish of pending) finish();
+  await vi.advanceTimersByTimeAsync(0);
+  const known = await Promise.all(symbols.map(read));
+  expect(known.filter((line) => line.wholeToMs >= hour)).toHaveLength(symbols.length);
+  expect(asks).toEqual(symbols);
 });

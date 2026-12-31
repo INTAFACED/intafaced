@@ -1,5 +1,6 @@
 import type { Json } from '@intafaced/venue-hyperliquid/wire-json';
 import type { Amount } from '@intafaced/ledger-client/money';
+import { orderSameMsFills } from './in-order.js';
 import * as read from './answers.js';
 import {
   ask,
@@ -13,6 +14,7 @@ import {
   streamMessage,
   tradersOf,
   LINES_FOR_ONE,
+  linesWeight,
   LINES_MOST,
   type Since,
   weightOf,
@@ -37,6 +39,7 @@ import {
   type RealMarginMove,
   type RealMoney,
   type RealMove,
+  type RealPastOrder,
   type RealRecord,
   type RealRole,
   type RealSubAccount,
@@ -68,79 +71,13 @@ const SINCE_ASKED_MOST = 12;
 
 /** Who the answer is for: `person` waits for it, and the past comes after everybody who does. */
 type Turn = Parameters<Allowance['room']>[1];
+/** Those stand in a line of their own and wait for as long as it takes. */
+const isPatient = (turn: Turn): boolean => turn === 'replay' || turn === 'follow' || turn === 'ahead';
 
 /** What changes nothing here has no number of its own. */
 const idOf = ({ atMs, move }: read.MoveRow): string => (move === null || move === 'nothing' ? `${move}:${atMs}` : move.id);
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-const fillDelta = (fill: RealFill): Amount => (fill.side === 'buy' ? fill.size : -fill.size);
-
-function chainSameCoin(items: readonly RealFill[]): readonly RealFill[] | null {
-  const isChained = (list: readonly RealFill[]): boolean => {
-    for (let j = 1; j < list.length; j += 1) {
-      const prev = list[j - 1];
-      const cur = list[j];
-      if (!prev || !cur || prev.before + fillDelta(prev) !== cur.before) return false;
-    }
-    return true;
-  };
-  if (isChained(items)) return items;
-  const used = Array.from({ length: items.length }, () => false);
-  const out: RealFill[] = [];
-  const search = (expectedBefore: Amount | null): boolean => {
-    if (out.length === items.length) return true;
-    for (let k = 0; k < items.length; k += 1) {
-      if (used[k]) continue;
-      const item = items[k];
-      if (!item) continue;
-      if (expectedBefore !== null && item.before !== expectedBefore) continue;
-      used[k] = true;
-      out.push(item);
-      if (search(item.before + fillDelta(item))) return true;
-      out.pop();
-      used[k] = false;
-    }
-    return false;
-  };
-  return search(null) ? out : null;
-}
-
-/** Keeps ascending `atMs` order and, when fills for the same coin share one millisecond, ensures their `before` chain lines up. */
-function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
-  const sorted = [...lines].sort((a, b) => a.atMs - b.atMs);
-  for (let i = 0; i < sorted.length; ) {
-    const ms = sorted[i]?.atMs;
-    let end = i + 1;
-    while (end < sorted.length && sorted[end]?.atMs === ms) end += 1;
-    if (end - i >= 2) {
-      const byCoin = new Map<string, number[]>();
-      for (let k = i; k < end; k += 1) {
-        const coin = sorted[k]?.coin;
-        if (coin === undefined) continue;
-        const list = byCoin.get(coin);
-        if (list) list.push(k);
-        else byCoin.set(coin, [k]);
-      }
-      for (const indices of byCoin.values()) {
-        if (indices.length < 2 || indices.length > 16) continue;
-        const items = indices.flatMap((idx) => {
-          const item = sorted[idx];
-          return item ? [item] : [];
-        });
-        const chained = chainSameCoin(items);
-        if (!chained) continue;
-        for (let j = 0; j < indices.length; j += 1) {
-          const slot = indices[j];
-          const fill = chained[j];
-          if (slot !== undefined && fill) sorted[slot] = fill;
-        }
-      }
-    }
-    i = end;
-  }
-  return sorted;
-}
 
 type Part = (typeof PARTS)[number];
 type Round = Partial<Record<Part, Json>>;
@@ -231,25 +168,40 @@ export class AddressReader {
     this.line.close();
   }
 
-  private async ask(question: Question, turn: Turn = 'person', opts?: ReadOptions): Promise<Json> {
+  /** `alone`: no question of the same chain follows, so what its answer cost holds up only the questions of others, never the answer itself. */
+  private ask(question: Question, turn: Turn = 'person', opts?: ReadOptions & { readonly alone?: true }): Promise<Json> {
+    const asks = () => this.askNow(question, turn, opts);
+    return opts?.once ? opts.once(JSON.stringify(question), asks) : asks();
+  }
+
+  private async askNow(question: Question, turn: Turn, opts?: ReadOptions & { readonly alone?: true }): Promise<Json> {
     const { allowance } = this.options;
     const signal = opts?.signal;
-    const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' ? REPLAY_ANSWER_MS : undefined);
-    const askOpts = signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
-    const takeRoom = async (weight: number) => {
+    const timeoutMs = opts?.timeoutMs ?? (isPatient(turn) ? REPLAY_ANSWER_MS : undefined);
+    const askOpts =
+      signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
+    const takeRoom = async (weight: number): Promise<(unused: number) => void> => {
+      let giveBack: ((unused: number) => void) | undefined | void;
       if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
       try {
-        await (signal ? allowance.room(weight, turn, signal) : allowance.room(weight, turn));
+        giveBack = await (signal ? allowance.room(weight, turn, signal) : allowance.room(weight, turn));
       } catch (error) {
         if (signal?.aborted || (error instanceof Error && Reflect.get(error, 'code') === 'aborted')) {
           throw new AddressReaderError('aborted', `${question.of} was cancelled`);
         }
         throw error;
       }
-      if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
+      if (signal?.aborted) {
+        giveBack?.(weight);
+        throw new AddressReaderError('aborted', `${question.of} was cancelled`);
+      }
+      return (unused) => giveBack?.(unused);
     };
+    // Nobody sits in front of a trader's months, and they are asked beside everybody who does: what the answer can cost at most is taken before it is
+    // asked, and what it didn't cost is given back. Counted afterwards, a few full answers at once went far over the share they have.
+    const most = turn === 'follow' ? linesWeight(question) : 0;
     for (let tries = 0; ; tries++) {
-      await takeRoom(weightOf(question));
+      const giveBack = await takeRoom(weightOf(question) + most);
       const { status, answer } = await ask(this.fetchImpl, question, askOpts).catch((error: unknown) => {
         if (error instanceof AddressReaderError) throw error;
         if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
@@ -257,9 +209,13 @@ export class AddressReader {
       });
       if (answer !== undefined) {
         const more = Array.isArray(answer) && Object.hasOwn(LINES_MOST, question.of) ? Math.ceil(answer.length / LINES_FOR_ONE) : 0;
-        if (more && !signal?.aborted) await takeRoom(more);
+        if (most > 0) giveBack(most - more);
+        else if (more && opts?.alone) void allowance.room(more, turn).catch(() => undefined);
+        else if (more && !signal?.aborted) await takeRoom(more);
         return answer;
       }
+      // Nothing was told, so no line of it is paid for.
+      giveBack(most);
       if (status === 429) allowance.held(HELD_MS);
       if (status !== 429 || tries > 0) throw new AddressReaderError('down', `${question.of} answered HTTP ${status}`);
     }
@@ -288,8 +244,8 @@ export class AddressReader {
     const now = this.clock();
     const before = this.kept.get('coins');
     if (before && before.untilMs > now) return this.parsed(before.answer, read.coinPricesOf);
-    if (turn !== 'replay') return this.parsed(this.keep('coins', PRICES_KEPT_MS), read.coinPricesOf);
-    const raw = await this.ask({ of: 'coins' }, 'replay', opts);
+    if (turn !== 'replay' && turn !== 'ahead') return this.parsed(this.keep('coins', PRICES_KEPT_MS), read.coinPricesOf);
+    const raw = await this.ask({ of: 'coins' }, turn, opts);
     const parsed = await this.parsed(Promise.resolve(raw), read.coinPricesOf);
     this.kept.set('coins', { untilMs: this.clock() + PRICES_KEPT_MS, answer: Promise.resolve(raw) });
     return parsed;
@@ -328,8 +284,13 @@ export class AddressReader {
   }
 
   /** The other accounts of the same person. Their money is in none of this one's figures. */
-  others(address: string): Promise<readonly RealSubAccount[]> {
-    return this.parsed(this.ask({ of: 'others', address }), read.subAccountsOf);
+  others(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<readonly RealSubAccount[]> {
+    return this.parsed(this.ask({ of: 'others', address }, turn, opts), read.subAccountsOf);
+  }
+
+  /** Which of those hold any money, the one with the most of it first. */
+  othersWithMoney(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<readonly string[]> {
+    return this.parsed(this.ask({ of: 'others', address }, turn, opts), read.fundedOf);
   }
 
   /** What the account traded on each of the last days, for the fee it pays. */
@@ -344,7 +305,8 @@ export class AddressReader {
   async fills(address: string, turn: Turn = 'past', opts?: ReadOptions): Promise<RealLines<RealFill>> {
     const told = await Promise.all(
       (['fills', 'slices'] as const).map(async (of) => {
-        const lines = await this.parsed(this.ask({ of, address }, turn, opts), (answer) => read.fillsOf(answer, address));
+        const answer = this.ask({ of, address }, turn, isPatient(turn) ? opts : { ...opts, alone: true });
+        const lines = await this.parsed(answer, (rows) => read.fillsOf(rows, address));
         // A full answer ends somewhere among the fills of its first moment.
         return { lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 };
       }),
@@ -375,26 +337,27 @@ export class AddressReader {
   }
 
   /** What came to the account and left it without a trade since then. It is whole from behind the last one of a kind that nobody here knows. */
-  async moves(address: string, sinceMs: number, turn: Turn = 'past'): Promise<RealLines<RealMove>> {
-    const rows = await this.since({ of: 'moves', address, sinceMs, turn }, (data) => read.movesOf(data, address), idOf);
+  async moves(
+    address: string,
+    sinceMs: number,
+    how: Turn | (ReadOptions & { readonly turn: Turn }) = 'past',
+  ): Promise<RealLines<RealMove> & { readonly older?: readonly RealMove[] }> {
+    const { turn, ...opts } = typeof how === 'string' ? { turn: how } : how;
+    const rows = await this.since({ of: 'moves', address, sinceMs, turn, opts }, (data) => read.movesOf(data, address), idOf);
     if (!rows) return { fromMs: this.clock(), lines: [] };
     const fromMs = rows.reduce((from, { atMs, move }) => (move === null ? Math.max(from, atMs + 1) : from), sinceMs);
-    const lines = rows.flatMap(({ atMs, move }) => (move === null || move === 'nothing' || atMs < fromMs ? [] : [move]));
-    return { fromMs, lines: lines.sort((a, b) => a.atMs - b.atMs) };
+    const known = rows.flatMap(({ move }) => (move === null || move === 'nothing' ? [] : [move])).sort((a, b) => a.atMs - b.atMs);
+    return { fromMs, lines: known.filter(({ atMs }) => atMs >= fromMs), older: known.filter(({ atMs }) => atMs < fromMs) };
   }
 
   /**
    * Non-trade ledger updates since `sinceMs` expressed as exact USDC margin-pool effects.
    * Null: more than 6,000 updates occurred since `sinceMs`, so newer rows could be missing.
    */
-  marginMoves(
-    address: string,
-    sinceMs: number,
-    opts?: ReadOptions & { readonly turn?: Turn },
-  ): Promise<readonly RealMarginMove[] | null> {
+  marginMoves(address: string, sinceMs: number, opts?: ReadOptions & { readonly turn?: Turn }): Promise<readonly RealMarginMove[] | null> {
     const turn = opts?.turn ?? 'past';
     return this.since(
-      { of: 'moves', address, sinceMs, turn, ...(opts ? { opts } : {}) },
+      { of: 'moves', address, sinceMs, turn, opts },
       (data) => read.marginMovesOf(data, address),
       (one) => one.id,
     );
@@ -421,8 +384,8 @@ export class AddressReader {
     const now = this.clock();
     const before = this.kept.get('lists');
     if (before && before.untilMs > now) return this.parsed(before.answer, read.tokensOf);
-    if (turn !== 'replay') return this.parsed(this.keep('lists', LISTS_KEPT_MS), read.tokensOf);
-    const raw = await this.ask({ of: 'lists' }, 'replay', opts);
+    if (turn !== 'replay' && turn !== 'ahead') return this.parsed(this.keep('lists', LISTS_KEPT_MS), read.tokensOf);
+    const raw = await this.ask({ of: 'lists' }, turn, opts);
     const parsed = await this.parsed(Promise.resolve(raw), read.tokensOf);
     this.kept.set('lists', { untilMs: this.clock() + LISTS_KEPT_MS, answer: Promise.resolve(raw) });
     return parsed;
@@ -443,11 +406,7 @@ export class AddressReader {
   }
 
   /** Point-in-time snapshot of specific market lists only (weight 2 per list), for confirming a consistent reading. */
-  async states(
-    address: string,
-    dexes: readonly string[],
-    opts?: ReadOptions & { readonly turn?: Turn },
-  ): Promise<readonly RealList[]> {
+  async states(address: string, dexes: readonly string[], opts?: ReadOptions & { readonly turn?: Turn }): Promise<readonly RealList[]> {
     const turn = opts?.turn ?? 'person';
     const tokens = await this.lists(turn, opts);
     return Promise.all(
@@ -465,13 +424,14 @@ export class AddressReader {
 
   /**
    * Fills inside `[fromMs, untilMs]` (both regular fills and TWAP slices). Hyperliquid caps each list at 2,000 rows oldest-first;
-   * `truncated` is true when either list hit the cap and newer fills up to `untilMs` may be missing.
+   * `truncated` is true when either list hit the cap and newer fills up to `untilMs` may be missing. `wholeBeforeMs`: before this moment none is, in
+   * neither list, so whoever reads on begins there. The two lists end at different moments, and the last fill of both together says nothing.
    */
   async fillsByTime(
     address: string,
     { fromMs, untilMs }: { readonly fromMs: number; readonly untilMs?: number },
     opts?: ReadOptions & { readonly turn?: Turn },
-  ): Promise<RealLines<RealFill> & { readonly truncated: boolean }> {
+  ): Promise<RealLines<RealFill> & { readonly truncated: boolean; readonly wholeBeforeMs?: number }> {
     const turn = opts?.turn ?? 'past';
     const told = await Promise.all(
       (['fillsWindow', 'slicesWindow'] as const).map(async (of) => {
@@ -482,11 +442,27 @@ export class AddressReader {
         return { lines, truncated: lines.length >= LINES_MOST[of] };
       }),
     );
-    const truncated = told.some((list) => list.truncated);
+    const ends = told.filter((list) => list.truncated).map(({ lines }) => lines.at(-1)?.atMs ?? fromMs);
     const seen = new Map<string, RealFill>();
     for (const list of told) for (const f of list.lines) seen.set(`${f.id}:${f.side}`, f);
     const lines = orderSameMsFills([...seen.values()]);
-    return { fromMs, lines, truncated };
+    return ends.length === 0 ? { fromMs, lines, truncated: false } : { fromMs, lines, truncated: true, wholeBeforeMs: Math.min(...ends) };
+  }
+
+  /**
+   * The orders that stand now in these market lists, and all others the exchange still tells of. What stands is asked first: an order that ends
+   * between the two answers is then in both. One that was placed long ago and still stands is only in the first.
+   */
+  async orders(
+    address: string,
+    dexes: readonly string[],
+    opts?: ReadOptions & { readonly turn?: Turn },
+  ): Promise<{ readonly standing: readonly RealPastOrder[]; readonly past: RealLines<RealPastOrder> }> {
+    const turn = opts?.turn ?? 'past';
+    const standing = await Promise.all(
+      dexes.map((dex) => this.parsed(this.ask({ of: 'open', address, ...(dex === '' ? {} : { dex }) }, turn, opts), read.standingOf)),
+    );
+    return { standing: standing.flat(), past: await this.parsed(this.ask({ of: 'past', address }, turn, opts), read.pastOrdersOf) };
   }
 
   /** What the exchange counts for the address in all, now and over time. */
@@ -615,6 +591,7 @@ export class AddressReader {
         }),
         coins: read.coinsOf(round.coins),
         orders: read.ordersOf(round.orders),
+        ordersCut: read.ordersCut(round.orders),
         sliced: read.slicedOf(round.sliced),
       };
     } catch (error) {

@@ -1,4 +1,4 @@
-import { waitingSize } from '../../../base/distance.ts';
+import { nearestOf, waitingSize } from '../../../base/distance.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { Dec, Market, Order, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
@@ -24,6 +24,8 @@ function atPrice(t: Plan, id: string, value: Dec) {
   const r = t.p.whatIf({ [id]: value }).positions.find((r) => r.market === id);
   return r && { ...r, profit: ifClosed(r) };
 }
+/** So many orders say what the trade makes at their price. Each asks the whole account, and with a thousand the page stood still at every new price. */
+const NEAREST = 8;
 export function AtLevels({ m, t }: { m: Market; t: Plan }) {
   const study = usePricePoint();
   const { at } = useShell(),
@@ -36,6 +38,12 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     () => (allOrders ?? []).filter((o) => o.market === m.id && o.kind === 'limit' && !o.waitsFor),
     [allOrders, m.id],
   );
+  // Orders at one price are one row, whatever their number.
+  const prices = useMemo(() => {
+    const at = new Map<Dec, { at: Dec; side: Order['side'] }>();
+    for (const { price, side } of marketOrders) if (price && !at.has(price)) at.set(price, { at: price, side });
+    return [...at.values()];
+  }, [marketOrders]);
   const marketOrdersKey = marketOrders.map((o) => `${o.id}:${o.side}:${o.price}:${o.size}:${waitingSize(o)}`).join('|');
   // One order or several: both have a stop, a target and an entry of their own.
   const opens = t.draft?.do === 'open' || t.draft?.do === 'ladder' ? t.draft : null;
@@ -45,7 +53,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     : `${t.kind}|${t.ref ?? ''}`;
   const quoteKey = `${t.quote?.mark ?? ''}|${t.quote?.last ?? ''}|${t.quote?.index ?? ''}|${t.quote?.high24h ?? ''}|${t.quote?.low24h ?? ''}|${t.quote?.ask ?? ''}|${t.quote?.bid ?? ''}`;
   const rowsKey = `${marketOrdersKey}#${draftKey}#${quoteKey}`;
-  type LevelRow = { key: string; name: string; value: Dec; profit?: Dec | null; result?: string; scenario?: boolean };
+  type LevelRow = { key: string; name: string; value: Dec; profit?: Dec | null; result?: string; moveOnly: boolean; scenario?: boolean };
   const rowsCache = useRef<{
     key: string;
     m: Market;
@@ -81,6 +89,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
         value,
         profit: profit ?? result?.profit,
         result: result?.ends ?? undefined,
+        moveOnly: !!result && result.whole == null,
         scenario,
       });
     }
@@ -101,7 +110,8 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     if (opens?.do === 'ladder') point('Average', t.preview?.average);
     else if (t.kind === 'limit' && t.draft) point('Limit', t.ref);
     point('Mark', t.quote?.mark);
-    for (const o of marketOrders) point(o.side === 'buy' ? 'Buy limit' : 'Sell limit', o.price);
+    for (const o of t.quote?.mark ? nearestOf(prices, t.quote.mark, NEAREST) : prices.slice(0, NEAREST))
+      point(o.side === 'buy' ? 'Buy limit' : 'Sell limit', o.at);
     if (!pos) {
       point('Last', t.quote?.last);
       point('Index', t.quote?.index);
@@ -127,6 +137,9 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     rowsCache.current = { key: rowsKey, m, pos, orders: allOrders, p: t.p, rows, first };
   }
   if (!rows.length || (readOnly && !first.length)) return null;
+  // A missing trade history or fee rate leaves only the price move. A multi-fill path can lack a rate on just one row.
+  const beforeCosts = first.some((r) => r.moveOnly);
+  const mixed = beforeCosts && first.some((r) => !r.moveOnly);
   return (
     <div
       className={'levels ladderStudy' + (expanded ? ' expanded' : '')}
@@ -149,7 +162,17 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
         }
       >
         <small>
-          {pos ? (+(pos.taken ?? 0) ? 'Whole trade, closed there' : 'If closed there') : readOnly ? 'Market' : 'Try exit · net'}
+          {beforeCosts
+            ? mixed
+              ? '* Price move only · before costs'
+              : 'Price move only · before costs'
+            : pos
+              ? pos.taken != null
+                ? 'Whole trade, closed there'
+                : 'If closed there'
+              : readOnly
+                ? 'Market'
+                : 'Try exit · net'}
         </small>
       </Pair>
       {rows.map((r) => (
@@ -172,12 +195,14 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
           <span>{r.name === 'Break-even' ? 'Costs covered' : r.name}</span>
           <span>{price(r.value, m)}</span>
           <span className={tone(r.profit)}>
+            {mixed && r.moveOnly && '*'}
             {r.profit != null ? (t.p.replayAt !== undefined ? cash(r.profit, true) : makes(r.profit)) : pos ? 'Unknown' : ''}
           </span>
         </button>
       ))}
+      {prices.length > NEAREST ? <small>{`Nearest ${NEAREST} of ${prices.length} order prices`}</small> : null}
       {pos ? (
-        <small>Includes exits along the way</small>
+        <small>{beforeCosts ? 'Price moves exclude fees, funding and earlier closes.' : 'Includes exits along the way'}</small>
       ) : rows.some((r) => r.scenario) ? (
         <small>Alternative exits, after fees</small>
       ) : null}

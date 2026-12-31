@@ -1,8 +1,9 @@
 /** What an answer about the whole account draws: the same cents as its sentence, and nothing while something isn't read. */
 import { expect, it } from 'vitest';
 import type { Danger, Exit, Position } from '../../plug.ts';
-import { add } from '../dec.ts';
+import { add, mul } from '../dec.ts';
 import { movePicture, stopsPicture, type AccountPicture } from './account-picture.ts';
+import type { Beside } from './beside.ts';
 import type { QuestionFacts } from './questions.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -24,6 +25,7 @@ const hit = (coin: string, cost: string): Danger => partial<Danger>({ kind: 'sto
 const facts = (more: Partial<QuestionFacts>): QuestionFacts => ({
   now: 1,
   equity: '1237848.34',
+  backingEquity: { 'BTC-PERP': '1237848.34', 'ETH-PERP': '1237848.34', 'SOL-PERP': '1237848.34' },
   worstDay: { 'BTC-PERP': { down: '0.2106', up: '0.1' }, 'ETH-PERP': { down: '0.1866', up: '0.2' } },
   ...more,
 });
@@ -143,4 +145,94 @@ it('what if: an order that fills on the way has a bar of its own, and without it
     ],
   });
   expect(drawn(null)).toBeNull();
+});
+
+const owns = (coin: string, value: string | null, more: Partial<Beside> = {}): Beside => ({
+  coin,
+  markets: [`${coin}-PERP`],
+  elsewhere: false,
+  makes: (move) => (value === null ? null : mul(value, move, 'half-up')),
+  ...more,
+});
+const parts = (x: AccountPicture | null) => x!.parts.map((p) => [p.name, p.makes]);
+const short = (coin: string, size: string, mark: string, stop: string | null): Position => ({
+  ...trade(coin, size, mark, '0', stop),
+  side: 'short',
+});
+
+// Catches: "After BTC’s worst day" $555 too low for somebody who holds the coin that they are short, and too high beside a long (#20096, seen on the beta).
+it.each([
+  ['short', ['BTC', '-555'], ['Your BTC', '554.46'], '-0.54', '9966.55'],
+  // A part of a cent goes against them: 554.4603 is lost here, and gained above.
+  ['long', ['BTC', '-555'], ['Your BTC', '-554.47'], '-1109.47', '8857.62'],
+] as const)(
+  'without a stop: a coin that is owned beside a %s moves too, and the parts come to the sum',
+  (side, one, own, change, after) => {
+    const bare = side === 'short' ? short('BTC', '0.0823', '48210', null) : trade('BTC', '0.0823', '48210', '0', null),
+      now = { ...facts({ positions: [bare], equity: '9967.09' }), worstDay: { 'BTC-PERP': { down: '0.13974', up: '0.13974' } } },
+      x = stopsPicture(now, { market: 'BTC-PERP', stake: '555', leads: true }, 'said', false, [owns('BTC', '3967.8')]);
+    expect(parts(x)).toEqual([one, own]);
+    expect(x).toMatchObject({ now: '9967.09', change, after, says: 'After BTC’s worst day' });
+    expect(add('0', ...x!.parts.map((p) => p.makes))).toBe(change);
+    expect(add(x!.now!, x!.change!)).toBe(x!.after);
+  },
+);
+it('without a stop and without its past: the coin moves the same 10%', () => {
+  const now = { ...facts({ positions: [short('BTC', '0.1', '50000', null)], equity: '10000' }), worstDay: null };
+  expect(stopsPicture(now, nobody, 'said', false, [owns('BTC', '5000')])).toMatchObject({
+    says: 'If BTC rises 10%',
+    change: '0',
+    after: '10000',
+  });
+});
+// Catches: the same fault at the stops, and a coin that is counted at the first of two stops although the price goes on to the next.
+it('at every stop: each coin goes as far as the furthest stop of its trades', () => {
+  const positions = [
+      short('BTC', '1', '50000', '55000'),
+      trade('ETH', '2', '2000', '0', '1900'),
+      trade('xyz:ETH', '1', '2000', '0', '1800'),
+    ],
+    dangers = [hit('BTC', '5010.001'), hit('ETH', '201'), hit('xyz:ETH', '201')],
+    x = stopsPicture(facts({ positions, dangers, equity: '60000' }), nobody, 'said', false, [
+      owns('BTC', '50000'),
+      owns('ETH', '1000.05', { markets: ['ETH-PERP', 'xyz:ETH-PERP'] }),
+    ]);
+  expect(parts(x).slice(3)).toEqual([
+    ['Your BTC', '5000'],
+    ['Your ETH', '-100.01'],
+  ]);
+  expect(add('0', ...x!.parts.map((p) => p.makes))).toBe(x!.change);
+  // The rows stay the trades alone, as the sentence has them.
+  expect(sum(x)).toBe('-5412.01');
+  expect(x).toMatchObject({ change: '-512.02', after: '59487.98' });
+});
+it('what can’t be counted is said: another place, no price, trades that end on both sides', () => {
+  const left = (one: Beside, positions = [short('BTC', '1', '50000', '55000')]) => {
+    const x = stopsPicture(
+      facts({ positions, dangers: positions.map((p) => ({ ...hit('BTC', '5000'), market: p.market })), equity: '60000' }),
+      nobody,
+      'said',
+      false,
+      [one],
+    )!;
+    return [x.left, x.parts.filter((p) => p.own).length];
+  };
+  expect(left(owns('BTC', '0', { elsewhere: true }))).toEqual([['BTC outside your trading account isn’t in this.'], 0]);
+  expect(left(owns('BTC', null))).toEqual([['The BTC you own has no price now, so it isn’t in this.'], 0]);
+  const both = [short('BTC', '1', '50000', '55000'), trade('xyz:BTC', '1', '50000', '0', '45000')];
+  expect(left(owns('BTC', '100', { markets: ['BTC-PERP', 'xyz:BTC-PERP'] }), both)).toEqual([
+    ['The BTC you own isn’t in this: its trades end on both sides of the price.'],
+    0,
+  ]);
+});
+// Catches: the trades alone shown as what is left of the account while nobody knows whether coins lie beside them.
+it('has no sum while what they own isn’t read', () => {
+  const held = facts({ positions: [trade('ETH', '2500', '1557.8', '0', '1526.3')], dangers: [hit('ETH', '79660.86')] });
+  expect(stopsPicture(held, nobody, 'said', false, 'reading')).toMatchObject({ change: null, after: null, unsaid: 'Reading…', parts: [] });
+  expect(stopsPicture(held, nobody, 'said', false, 'unknown')).toMatchObject({
+    change: null,
+    after: null,
+    unsaid: 'Not known',
+    left: ['What you own can’t be read right now.'],
+  });
 });

@@ -3,9 +3,11 @@
  * where the desk stands. The app draws one of them at a time, so the desk is built under the closed canvas, and then loads where it stands. On the way
  * back the desk that was left stands over Home until it is folded away (`enter/stays.ts`).
  */
+import { pageZoom } from './base/page-zoom';
+import { dropSize, keepSize, RESTING, seen } from './base/rest';
 import { way } from './base/way';
 import { BACK, LOADS, LOADS_FIRST, measure, waiting, type Place, type Stage, type Take } from './enter/load';
-import { willStay, type Stays } from './enter/stays';
+import { outermost, willStay, type Stays } from './enter/stays';
 
 /** How long each way takes. The first time it can be watched: ~760 ms in, ~420 ms back. After that both are crisp, ~85 ms, and back is never the slower one. */
 const MOST = { in: { first: 840, again: 90 }, out: { first: 420, again: 85 } },
@@ -52,6 +54,7 @@ interface Run {
 
 /** The second half of a double press belongs to the first: it never leads straight back. Counted from when the hand came down, however late the page hears of it. */
 const ONE_PRESS = 350;
+const PRESSES = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu'] as const;
 const door = (): Place => {
   const r = document.querySelector('.glass .door')?.getBoundingClientRect();
   return r?.width ? { x: r.x, y: r.y, w: r.width, h: r.height } : { x: 14, y: innerHeight - 80, w: 58, h: 66 };
@@ -59,10 +62,22 @@ const door = (): Place => {
 /** It stands as soon as its boxes are in the DOM — never blocked on network market fetches or every secondary chart canvas. */
 const stands = (): boolean => document.querySelector('.summit .box:not([hidden]) .panel') !== null;
 
+/**
+ * Home is drawn at a size of its own, and the page takes it while the desk still stands. A desk that gets its own size back only after that is styled and
+ * laid out twice inside the press, once at a size nobody sees. So it keeps its size from before that moment on (`base/rest.ts`). `letGo` takes that away
+ * again from a desk that doesn't stay.
+ */
+function deskAsItIs(): { letGo(): void } {
+  const desk = [...document.querySelectorAll<HTMLElement>('.summit')].find(seen);
+  if (desk) keepSize(desk);
+  return { letGo: () => void (desk && !desk.matches(RESTING) && dropSize(desk)) };
+}
+
 export function openWay(): Way {
   let run: Run | null = null,
     raf = 0,
     switching = false,
+    leaves: ReturnType<typeof deskAsItIs> | null = null,
     pressed = { at: -ONE_PRESS, x: -1, y: -1 };
   const been = { in: false, out: false },
     hand = { x: -1, y: -1 };
@@ -77,7 +92,7 @@ export function openWay(): Way {
 
   /** One dot of the canvas is one dot of the screen, whatever size the page is drawn at. */
   const fit = (): void => {
-    over.style.zoom = String(1 / (Number(document.documentElement.style.zoom) || 1));
+    over.style.zoom = String(1 / pageZoom());
     const [w, h] = [innerWidth, innerHeight].map((side) => Math.ceil(side * devicePixelRatio - 0.01)) as [number, number];
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
@@ -180,6 +195,15 @@ export function openWay(): Way {
     Object.assign(hand, { x: e.clientX, y: e.clientY });
     if (run) syncPointer(run);
   };
+  /** A desk that goes, or that nobody sees any more, is never what somebody means, whatever the browser finds under the pointer. */
+  const gone = (e: Event): void => {
+    const desk = e.target instanceof Element ? e.target.closest<HTMLElement>('.summit') : null;
+    if (!desk || !(desk.matches(`.leaving,${RESTING}`) || outermost(desk))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    // As on the canvas over it: whoever presses doesn't want to wait for it.
+    if (e.type === 'pointerdown' && run && !run.holds) end();
+  };
   const twice = (e: MouseEvent): void => {
     if (e.timeStamp - pressed.at >= ONE_PRESS || Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 8) return;
     e.preventDefault();
@@ -190,11 +214,12 @@ export function openWay(): Way {
     if (innerWidth !== run.size.w || innerHeight !== run.size.h) end();
   };
   over.addEventListener('pointerdown', block);
+  for (const kind of PRESSES) window.addEventListener(kind, gone, true);
   for (const kind of ['pointerdown', 'mousedown', 'click'] as const) window.addEventListener(kind, twice, true);
   window.addEventListener('keydown', key, true);
   window.addEventListener('pointerdown', press, { capture: true, passive: true });
   window.addEventListener('pointermove', moved, { capture: true, passive: true });
-  window.addEventListener('resize', resized);
+  window.addEventListener('resize', resized, true);
 
   return {
     go(to, change, there) {
@@ -239,12 +264,16 @@ export function openWay(): Way {
       run.change = null;
       switching = true;
       let desk: Stays | null = null;
+      leaves = stay && deskAsItIs();
       way.settled = () => void (desk ??= stay?.('at once') ?? null);
       try {
         change();
       } finally {
         switching = false;
         way.settled = null;
+        // One that stands already gives it back when it goes (`enter/stays.ts`).
+        if (!desk) leaves?.letGo();
+        leaves = null;
       }
       fit();
       run.size = { w: innerWidth, h: innerHeight };
@@ -280,8 +309,9 @@ export function openWay(): Way {
       over.removeEventListener('pointerdown', block);
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('pointerdown', press, true);
+      for (const kind of PRESSES) window.removeEventListener(kind, gone, true);
       window.removeEventListener('pointermove', moved, true);
-      window.removeEventListener('resize', resized);
+      window.removeEventListener('resize', resized, true);
       over.remove();
     },
   };

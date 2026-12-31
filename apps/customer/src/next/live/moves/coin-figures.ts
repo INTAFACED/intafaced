@@ -35,6 +35,8 @@ export interface Have {
   readonly kept?: Scaled;
   /** Dollars that lie with the futures and can't buy a coin from there. */
   readonly aside: Scaled;
+  /** Dollars that would buy a coin, but are held behind open trades and orders. */
+  readonly held?: Scaled;
 }
 type Balances = Extract<Awaited<ReturnType<VenueApi['balances']>>, { ok: true }>['data']['value'];
 
@@ -50,13 +52,20 @@ export function sidesOf(
     dec(rows?.find((one) => one.asset === asset)?.[part]) ?? ZERO;
   const free = (rows: Balances | null, asset: string) => of(rows, asset, 'free');
   if (now.mode !== 'standard')
-    return { dollars: free(balances, quote), coin: free(balances, base), kept: of(balances, base, 'locked'), aside: ZERO };
+    return {
+      dollars: free(balances, quote),
+      coin: free(balances, base),
+      kept: of(balances, base, 'locked'),
+      aside: ZERO,
+      held: of(balances, quote, 'locked'),
+    };
   const coins = now.spot ?? balances;
   return {
     dollars: free(coins, quote),
     coin: free(coins, base),
     kept: of(coins, base, 'locked'),
     aside: now.perps ? free(now.perps, quote) : free(balances, `${quote}-PERP`),
+    held: of(coins, quote, 'locked'),
   };
 }
 

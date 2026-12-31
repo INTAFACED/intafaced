@@ -4,47 +4,32 @@ import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
-import { oneLineOn, urgencyOf } from '../one-line.ts';
+import { urgencyOf } from '../one-line.ts';
+import { safeUnread } from '../safe-short.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
+import { behindEach } from '../aside.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
+import { inOurWords } from './our-words.ts';
 import { answer } from './typed.ts';
+import { besideNames, besideOf, type BesideNow } from './beside.ts';
 import { room, sendMoney } from './deeds.ts';
+import { asksTaxes } from './question-words.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
-import { soundsLikeQuestion } from './question-words.ts';
-import { lookedAtAnswer } from './looked-at.ts';
+import { soundsLikeQuestion } from './shared-words.ts';
+import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
+import { wholeComes, wholeOf } from './whole.ts';
+import { current, questionsOn } from './suggestion.ts';
 
-const current = <T>(source?: Live<T>): T | null => {
-  const read = source?.read();
-  return read?.is === 'known' ? read.value : null;
-};
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
 const coming = (source?: Live<unknown>): boolean => ['loading', 'old'].includes(source?.read().is ?? '');
 /** It has never answered. Where the last answer is good enough, only this is worth waiting for. */
 const first = (source?: Live<unknown>): boolean => source?.read().is === 'loading';
-export function questionsOn(p: Plug): boolean {
-  try {
-    return p.lines?.on ?? oneLineOn();
-  } catch {
-    return false;
-  }
-}
-
-export function suggestionFor(p: Plug): string | null {
-  if (!questionsOn(p)) return null;
-  const who = current(p.who);
-  if (who?.as !== 'person' || who.next?.wallet || p.mode === 'watching') return null;
-  if (current(p.dangers)?.some((d) => d.market)) return 'Which trade needs attention?';
-  if (current(p.positions)?.length) return 'Can I sleep?';
-  if (current(p.bills)?.length) return 'Are my bills covered?';
-  if (current(p.orders)?.length) return 'How many orders are waiting?';
-  return 'Am I safe?';
-}
 
 function span(q: Question, now: number): ActivityAsk {
   const d = new Date(now);
@@ -66,7 +51,7 @@ function span(q: Question, now: number): ActivityAsk {
 
 // Some tickers are also ordinary words in account questions.
 const ordinaryWords = new Set(
-  'i a in on it my am me all the us is up go now will one to so at an for do was ist bin wie mir die der und mit im ich wo aus auf von no or and if this can you open money safe long short trade risk sleep time day fee gas last today free only move own just live first near are keep not off out down red yes cash cost did what how when where why which could would that get make has been got paid say any more than bank fees order orders bed away still big worth week well with'.split(
+  'i a in on it my am me all the us is up go now will one to so at an for do was ist bin wie mir die der und mit im ich wo aus auf von no or and if this can you open money safe long short trade risk sleep time day fee gas last today free only move own just live first near are keep not off out down red yes cash cost did what how when where why which could would that get make has been got paid say any more than bank fees order orders bed away still big worth week well with stop auto save help'.split(
     ' ',
   ),
 );
@@ -162,6 +147,23 @@ function stopOf(
   return { id: `ask:${market}:stop`, moment: 'leave', words, button, press: fix, stake: danger?.cost ?? '0', until: null, market };
 }
 
+/**
+ * What a finding stands on was read before, and not now. Home's line and its amounts go on as they were through that and look like new, so for a question
+ * about what can still hurt this counts more than any finding: a loss of then is no answer, and neither is "no". `safe`: it is about the safe money alone,
+ * and that is known without the trades.
+ */
+function before(p: Plug, { intent }: Question, safe: boolean): boolean {
+  if (!PICTURED.has(intent)) return false;
+  const from: readonly (Live<unknown> | undefined)[] = safe
+    ? [p.safeMoney?.status]
+    : intent === 'liquidation'
+      ? [p.positions]
+      : intent === 'stops'
+        ? [p.positions, p.orders]
+        : [p.positions, p.orders, p.dangers];
+  return from.some((one) => one?.read().is === 'old');
+}
+
 /** What the answer is made from, beside its own feed. */
 function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | undefined)[] {
   switch (intent) {
@@ -189,11 +191,12 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
   }
 }
 
-function read(s: Seen, q: Question): Row {
+function read(s: Seen, names: Shelf, q: Question): Row {
   const p = s.plug,
     now = s.now();
   const who = current(p.who);
   const facts: QuestionFacts = { now };
+  let beside: BesideNow = [];
   let from: Live<unknown> | undefined,
     line: Line | null = null;
   // Until all of it is here nothing is an answer: neither "I can’t tell" nor anything that sounds like a finding about the account.
@@ -206,20 +209,35 @@ function read(s: Seen, q: Question): Row {
     const a = current(p.account);
     facts.positions = current(p.positions);
     facts.orders = current(p.orders);
+    if (PICTURED.has(q.intent) && facts.positions?.length) {
+      beside = besideOf(p, names, facts.positions);
+      facts.owns = besideNames(beside);
+    }
     facts.dangers = current(p.dangers);
     facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
+    facts.backingEquity = behindEach(a, facts.positions ?? []);
+    facts.apart = !!a?.together;
     facts.withdrawable = p.money ? current(p.money.mayLeave) : accountAmount(a, 'withdrawable');
     if (q.intent === 'bills' || q.intent === 'runway') {
       from = p.safeMoney?.status;
       reads ||= current(p.safeMoney?.status)?.coming === true;
       facts.cover = billCover(p, now);
     }
+    if (q.intent === 'balance' && !q.trading) {
+      facts.whole = wholeOf(p, now);
+      reads ||= wholeComes(p);
+    }
     // The account can be there before the prices its coins are counted with.
-    if (q.intent === 'balance' && facts.equity === null) reads ||= coming(p.quotes) || coming(p.holdings);
+    else if (q.intent === 'balance' && facts.equity === null) reads ||= coming(p.quotes) || coming(p.holdings);
+    if (q.intent === 'sold') {
+      from = p.stopSold;
+      facts.sold = current(p.stopSold);
+    }
     if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
     if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
       const shared = p.lines?.now.read();
-      line = shared?.is === 'known' ? shared.value : null;
+      // What a stop sold says nothing about what is open now.
+      line = shared?.is === 'known' && shared.value?.moment !== 'sold' ? shared.value : null;
       facts.line = line;
       facts.worstDay = current(p.lines?.worstDay);
       // A program allowed to trade tomorrow affects the overnight check, not what's open right now.
@@ -256,10 +274,15 @@ function read(s: Seen, q: Question): Row {
       const worst = current(p.lines?.worstDay);
       never =
         [p.positions, p.orders, p.dangers, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
+        // What a trade on shared money can cost at most stands in the account.
+        (facts.positions?.some((one) => one.marginMode !== 'isolated') === true && first(p.account)) ||
         current(safe)?.coming === true ||
         // What a trade could cost is told by its coin's worst day. Said by 10% first, the amount would change under the reader.
         (worst !== null && facts.positions?.some((one) => !Object.hasOwn(worst, one.market)) === true);
       reads ||= never || [p.dangers, p.lines?.now, safe].some(coming);
+      const also = p.also && current(p.also);
+      facts.also = also;
+      reads ||= also?.coming === true;
       const own = current(safe);
       facts.safe = own;
       let spared: ReturnType<NonNullable<typeof facts.spare>> | undefined;
@@ -267,8 +290,7 @@ function read(s: Seen, q: Question): Row {
         if (own?.moveOffer || facts.walk?.is !== 'go') return null;
         return (spared ??= p.safeMoney?.spare?.() ?? null);
       };
-      const { target = null, outsideSafe = null } = own ?? {};
-      unsure = safe?.read().is === 'unknown' || (target !== null && isDec(target) && cmp(target, '0') > 0 && outsideSafe === null);
+      unsure = safe?.read().is === 'unknown' || (own !== null && safeUnread(own));
     }
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
       const activity = p.money?.activity?.(span(q, now));
@@ -288,18 +310,24 @@ function read(s: Seen, q: Question): Row {
   const found = answerQuestion(q, facts),
     // The check of the whole account names the same trade as the warnings do, so a finding doesn't wait for it. An all-clear waits for everything.
     finding = found.is === 'no' || (q.intent === 'trouble' && found.market !== null),
-    waits = finding ? never : reads,
+    past = before(p, q, finding && (found.safe === true || (found.market === null && line?.moment === 'start'))),
+    waits = finding ? never || past : reads,
     answer = q.intent !== 'unknown' && (waits || (unsure && found.is === 'yes')) ? answerQuestion(q, { now }) : found;
   const title =
     who?.as === 'visitor' && q.intent !== 'unknown'
       ? q.de
         ? 'Melde dich an, um dein Konto zu prüfen.'
         : 'Sign in to check your account.'
-      : waits && q.intent !== 'unknown'
-        ? q.de
-          ? 'Dein Konto wird gerade gelesen …'
-          : 'Reading your account…'
-        : sentence(answer);
+      : waits && past
+        ? // It may stay like this for as long as they are offline, and "reading" would promise an answer.
+          q.de
+          ? 'Dein aktuelles Risiko lässt sich nicht bestätigen.'
+          : 'Your current risk can’t be confirmed.'
+        : waits && q.intent !== 'unknown'
+          ? q.de
+            ? 'Dein Konto wird gerade gelesen …'
+            : 'Reading your account…'
+          : sentence(answer);
   // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
   // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
   const own =
@@ -379,6 +407,7 @@ function read(s: Seen, q: Question): Row {
   }
   // The sentence names the one step there is, so that step can be pressed.
   if (who?.as === 'visitor' && q.intent !== 'unknown') acts.push({ id: 'in', title: q.de ? 'Anmelden' : 'Sign in', do: room(s, 'door') });
+  if (q.intent === 'sold' && answer.todo) acts.push({ id: 'open', title: answer.todo, do: room(s, 'activity') });
   const large = answer.large ? answer.market : null;
   if (large && answer.todo) acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => s.host.open(large) } });
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.
@@ -421,6 +450,8 @@ function read(s: Seen, q: Question): Row {
         facts,
         { market: answer.market, stake: spoke, leads: stop !== null },
         answer.is !== 'cant tell' ? 'said' : reads ? 'reading' : 'unknown',
+        false,
+        beside,
       )
     : null;
   // Every trade has its stop and nothing is left to do about it: the next thing one asks, with the same picture.
@@ -435,6 +466,7 @@ function read(s: Seen, q: Question): Row {
   return {
     id: 'question',
     title,
+    ...(q.intent === 'sold' && { exact: true as const }),
     note: '',
     means: asks ? `${means}|fall` : means,
     ...(offers && { offers }),
@@ -444,7 +476,8 @@ function read(s: Seen, q: Question): Row {
     thing: { is: 'step' },
     off: null,
     acts,
-    from,
+    // A silent place changes the drawn total alone, which nothing else here follows.
+    from: from ?? (facts.whole !== undefined ? p.seen?.account : undefined),
   };
 }
 
@@ -454,29 +487,37 @@ export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sle
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
   if (!questionsOn(s.plug) || !text.trim()) return null;
+  // The year's own figures answer it, and say that what is owed isn't worked out here.
+  if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
   const primary = questionOf(text);
   const unknown: Question = { intent: 'unknown', de: primary?.de ?? false, when: 'week' };
   if (s.spoken?.()) {
-    for (const alt of s.alternatives?.() ?? []) {
+    for (const alt of (s.alternatives?.() ?? []).map((one) => inOurWords(one))) {
       if (alt === text) continue;
       const other = questionOf(alt);
-      if (!primary && (other || soundsLikeQuestion(alt))) return read(s, unknown);
+      if (!primary && (other || soundsLikeQuestion(alt))) return read(s, names, unknown);
       if (
         primary &&
         other &&
-        (other.intent !== primary.intent || other.when !== primary.when || other.move !== primary.move || other.limits !== primary.limits)
+        (other.intent !== primary.intent ||
+          other.trading !== primary.trading ||
+          other.when !== primary.when ||
+          other.move !== primary.move ||
+          other.limits !== primary.limits)
       )
-        return read(s, unknown);
+        return read(s, names, unknown);
     }
   }
-  if (primary?.intent === 'unknown') return read(s, primary);
+  if (primary?.intent === 'unknown') return read(s, names, primary);
   if (primary && !scoped(names, text)) {
-    const theirs = lookedAtAnswer(s.plug, primary, s.now());
+    const theirs = lookedAtAnswer(s.plug, names, primary, s.now());
     if (theirs) return theirs;
-    // Keep exact legacy reads (for example “what is my balance?” includes the wallet).
-    if (['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
+    // Keep exact legacy reads. Of everything they have there is one answer, and it says where it lies too.
+    const all = primary.intent === 'balance' && !primary.trading;
+    if (!all && ['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
       return null;
-    return read(s, primary);
+    const own = read(s, names, primary);
+    return besideTheirs(s.plug) ? { ...own, title: `${primary.de ? 'Dein eigenes Konto' : 'Your own account'}: ${own.title}` } : own;
   }
   if (
     soundsLikeQuestion(text) &&
@@ -486,6 +527,6 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     !/^what if\b/i.test(text) &&
     !answer(s, names, text)
   )
-    return read(s, unknown);
+    return read(s, names, unknown);
   return null;
 }

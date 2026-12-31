@@ -1,12 +1,23 @@
 /** ⌘K and the page around it, asked together. Each is right by itself: only both show whose answer stands. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Command } from '../../base/command/index.ts';
 import { cell } from '../../live/cell.ts';
 import { answersFrom } from '../../live/rest/index.ts';
-import type { ToldReads } from '../../live/rest/told.ts';
+import type { ToldReads } from '../../live/rest/reads.ts';
+import * as whole from '../../live/say/whole.ts';
 import type { Account, Change, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug.ts';
 import type { Money, Results } from '../../plug/money.ts';
 import { asked, understood } from './asked.tsx';
+
+// `answersFrom` answers from what it is handed. The app's own readers beside it bring the exchange, the wallet and the services along, and nothing here asks
+// them: they stay out, and one that is asked after all has no such export and fails the test.
+vi.mock('../../live/account.ts', () => ({ whose: {} }));
+vi.mock('../../live/market.ts', () => ({}));
+vi.mock('../../live/money/index.ts', () => ({}));
+vi.mock('../../live/money/lists.ts', () => ({}));
+vi.mock('../../live/money/rooms.ts', () => ({}));
+vi.mock('../../live/money/then.ts', () => ({}));
+vi.mock('../../live/trades.ts', () => ({}));
 
 const partial = <T>(one: Partial<T>): T => one as T;
 // a Tuesday, by this machine's own clock
@@ -37,6 +48,7 @@ it('gives a question about the last days one answer, the same as the findings, a
         reach: NOW - 7 * DAY,
         now: () => NOW,
       }),
+      () => whole,
     ),
     plug = partial<Plug>({
       mode: 'test',

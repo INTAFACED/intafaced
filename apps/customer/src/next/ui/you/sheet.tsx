@@ -4,19 +4,23 @@ import { chosenName } from '../../base/named.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { Act } from '../columns/trail.ts';
 import { useOpens } from '../phone/opens.ts';
+import { Begin } from './begin.tsx';
 import { Press } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
+import { isKept, KeptSheet, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
 import { midway, titleOfAct } from './words.ts';
+import './mark.css';
 import './you.css';
 
 export function AccountSheet({ act, at }: { act: Act | undefined; at: number }): JSX.Element {
   const open = useOpens(),
     person = usePlug().person,
+    kept = !!useKnown(usePlug().protected?.accounts)?.length,
     me = useKnown(person?.me),
     security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
     /** Somebody got in: then the steps stand right under how it is. */ broken = midway(useKnown(person?.standing)),
@@ -29,7 +33,7 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
   if (act && (left || !outside))
     return (
       <div className="sh-body you phone">
-        <h2 className="y-head">{titleOfAct(act, security)}</h2>
+        <h2 className="y-head">{titleOfAct(act.do === 'protect' && kept ? { do: 'kept money' } : act, security)}</h2>
         {act.do === 'news' ? (
           <News open={(page) => open(page, at)} />
         ) : act.do === 'way' ? (
@@ -42,6 +46,10 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <Letters phone go={go} />
         ) : act.do === 'letter' ? (
           <Letter phone id={act.id ?? ''} go={on} />
+        ) : act.do === 'dollars' ? (
+          <Begin />
+        ) : isKept(act) || act.do === 'help friend' || act.do === 'helped' || act.do === 'hand over' ? (
+          <KeptSheet act={act} go={go} />
         ) : act.do === 'close account' ? (
           <Closing phone back={back} go={on} />
         ) : (
@@ -69,7 +77,9 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
   return (
     <div className="sh-body you phone">
       <h2 className="y-name">{chosenName(me?.handle) ?? 'Your account'}</h2>
-      <Safe go={go} />
+      <Safe go={go}>
+        <State go={go} />
+      </Safe>
       {broken ? trouble : null}
       <Stranger />
       <section>

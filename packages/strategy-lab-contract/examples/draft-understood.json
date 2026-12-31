@@ -1,0 +1,90 @@
+{
+  "draftId": "c784579d-2f34-4e29-9124-96e0859b715f",
+  "strategy": {
+    "format": "strategy-lab/1",
+    "name": "BTC 1h from words",
+    "coin": "BTC",
+    "interval": "1h",
+    "signal": {
+      "kind": "rules",
+      "inputs": [],
+      "lines": [],
+      "enterLong": {
+        "fn": "crossover",
+        "args": [
+          {
+            "fn": "ema",
+            "args": [
+              {
+                "price": "close"
+              },
+              {
+                "num": "8"
+              }
+            ]
+          },
+          {
+            "fn": "ema",
+            "args": [
+              {
+                "price": "close"
+              },
+              {
+                "num": "21"
+              }
+            ]
+          }
+        ]
+      },
+      "exitLong": {
+        "fn": "crossunder",
+        "args": [
+          {
+            "fn": "ema",
+            "args": [
+              {
+                "price": "close"
+              },
+              {
+                "num": "8"
+              }
+            ]
+          },
+          {
+            "fn": "ema",
+            "args": [
+              {
+                "price": "close"
+              },
+              {
+                "num": "21"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "size": {
+      "usd": "400"
+    },
+    "stopPercent": "3"
+  },
+  "readBack": [
+    "Market: BTC, on 1 hour candles. It decides only when a candle closes.",
+    "Buy (go long) when the exponential average of the closing price over 8 candles crosses above the exponential average of the closing price over 21 candles.",
+    "Leave the long position when the exponential average of the closing price over 8 candles crosses below the exponential average of the closing price over 21 candles.",
+    "Each trade is $400.",
+    "Stop: 3% from the entry. It is always there.",
+    "One position at a time. It never adds to one."
+  ],
+  "notes": [
+    {
+      "line": null,
+      "text": "",
+      "why": "Not all past prices of BTC are here yet. The first test usually waits 1 to 8 minutes for them, and only once."
+    }
+  ],
+  "notNamed": [],
+  "waitSeconds": 250,
+  "hash": "f48bd5aa178faed03af99d6c7e71d732d7fec640169a64a58a3beea3bc8f92d2"
+}

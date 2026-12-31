@@ -15,6 +15,7 @@ function rounds(room = 1_000, prices = new Prices()) {
     fromOrders: false,
     due: [{ account: '0x1', orders: [doubt()] }],
     concluded: [] as { first: FirstHalf; finding?: Finding }[],
+    neverFits: [] as string[],
   };
   const on: Rounds = {
     room: {
@@ -33,6 +34,7 @@ function rounds(room = 1_000, prices = new Prices()) {
       state.concluded.push({ first, finding: findings.get('a')! });
       state.due = [];
     },
+    neverFits: async (orders) => void state.neverFits.push(orders.map((o) => o.id).join()),
     pauseMs: 1_000,
     warn: () => undefined,
   };
@@ -102,12 +104,12 @@ describe('whose turn it is', () => {
     expect([state.kept(), state.fromOrders]).toEqual([146, false]);
   });
 
-  it('it can never fit: nobody else is held up for it, and nothing is asked', async () => {
+  it('it can never fit: nobody else is held up for it, nothing is asked, and that is said', async () => {
     const prices = new Prices();
     prices.note('0x1', 'trades', 5_000);
     const { on, state } = rounds(1_000, prices);
     await new Looks(on).step();
-    expect([venue.asked, state.kept(), state.concluded]).toEqual([[], 0, []]);
+    expect([venue.asked, state.kept(), state.concluded, state.neverFits]).toEqual([[], 0, [], ['a']]);
   });
 
   it('one that stays in doubt does not keep the others waiting: also not the last search of the same account', async () => {

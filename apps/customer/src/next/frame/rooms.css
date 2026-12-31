@@ -1,0 +1,234 @@
+/*
+ * What the frame of Home and of the phone needs (`rooms.ts`), with the numbers of `ui/glass/glass.css`, `ui/glass/palette.css`, `ui/glass/door-face.css`,
+ * `ui/phone/phone.css` and `ui/press.css`, in the tone everybody begins with (`ui/glass/tone.ts`). The glass itself is drawn by the app; until then its panes
+ * are as dark as it leaves them, with the same thin light along the top.
+ */
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+div {
+  position: absolute;
+}
+:host > div,
+.home,
+.phone {
+  inset: 0;
+}
+.home,
+.phone {
+  background: #040605;
+  color: rgba(210, 224, 219, 0.58);
+  font:
+    540 10px/12px Glass,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.05px;
+  -webkit-font-smoothing: antialiased;
+}
+.phone {
+  background: #020303;
+  color: rgba(210, 224, 219, 0.6);
+  font-weight: 530;
+}
+small {
+  font-size: inherit;
+  visibility: hidden;
+}
+:host(.named) :is(small, strong) {
+  visibility: visible;
+}
+/* Behind the app's own words only the glass is left of it. */
+:host(.behind) :is(img, svg, small, strong, .on, .door) {
+  visibility: hidden;
+}
+:host(.behind.edged) :is(b, .line, nav) {
+  box-shadow: none;
+}
+svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+img {
+  position: absolute;
+  left: 29px;
+  top: 18px;
+  width: 28px;
+  height: 28px;
+}
+b,
+.line,
+nav {
+  border-radius: 10px;
+  background: #0b100e;
+  box-shadow:
+    inset 0 1px rgba(248, 250, 249, 0.19),
+    inset 0 0 0 1px rgba(248, 250, 249, 0.06);
+}
+nav {
+  position: absolute;
+  left: 14px;
+  top: 64px;
+  width: 58px;
+  height: 208px;
+  padding: 5px;
+  border-radius: 12px;
+}
+p {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  height: 48px;
+  margin-bottom: 2px;
+  padding-top: 8px;
+}
+.on {
+  border-radius: 3px;
+  background: rgba(210, 224, 219, 0.1);
+  box-shadow: inset 0 0 0 0.7px rgba(248, 250, 249, 0.36);
+  color: rgba(248, 250, 249, 0.97);
+}
+.line {
+  left: max(50% - 320px, 27%);
+  top: 11px;
+  width: min(640px, 46%);
+  height: 42px;
+  padding: 13px 16px;
+  color: rgba(230, 239, 236, 0.84);
+}
+.line svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 1100px) {
+  .home .line {
+    left: 84px;
+    width: calc(100% - 404px);
+  }
+}
+.door {
+  left: 14px;
+  bottom: 14px;
+  width: 58px;
+  height: 66px;
+  border-radius: 8px;
+  background: #0a0c0b;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+  color: rgba(233, 239, 237, 0.9);
+  font-weight: 600;
+  text-align: center;
+}
+.door svg {
+  width: 58px;
+  height: 45px;
+  fill: #e9efed;
+  stroke: none;
+}
+main {
+  position: absolute;
+  inset: 64px 14px 14px 84px;
+  display: grid;
+  gap: 11px;
+  grid-template: 'a a c' minmax(300px, 38%) 'b d c' minmax(0, 1fr) / minmax(0, 1.04fr) minmax(0, 1fr) 384px;
+}
+.hero {
+  grid-area: a;
+}
+.aside {
+  grid-area: c;
+}
+.own {
+  grid-area: d;
+}
+i {
+  grid-area: b;
+  display: grid;
+  gap: 11px;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+i b {
+  border-radius: 8px;
+}
+@media (min-height: 1300px) {
+  main {
+    grid-template-rows: minmax(300px, 36%) minmax(0, 1fr);
+  }
+}
+.phone {
+  --foot: max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px));
+}
+.phone img {
+  left: 20px;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  width: 24px;
+  height: 24px;
+}
+/* The dock: its two rows lie on one piece of glass. */
+.phone nav {
+  display: flex;
+  inset: auto 10px var(--foot);
+  width: auto;
+  height: 104px;
+  padding: 51px 6px 0;
+  border-radius: 11px;
+}
+.phone p {
+  flex: 1;
+  gap: 2px;
+  padding-top: 7px;
+}
+.phone p svg {
+  width: 20px;
+  height: 20px;
+}
+.phone .on {
+  border-radius: 5px;
+}
+.phone .line {
+  inset: auto 16px calc(var(--foot) + 56px);
+  width: auto;
+  padding: 13px;
+  border-radius: 5px;
+  background: rgba(3, 5, 4, 0.34);
+  box-shadow: 0 0 0 0.667px rgba(210, 224, 219, 0.17);
+  color: inherit;
+}
+/* A visitor's first card. How high it is follows from its words, and those from the width (`ui/first/first.css`). */
+.phone main {
+  display: block;
+  inset: calc(env(safe-area-inset-top, 0px) + 50px) 10px auto;
+}
+.phone b {
+  --big: clamp(19px, 5.35vw, 23px);
+  --what: 0px;
+  display: block;
+  height: calc(286.54px + var(--what) + 1.28 * var(--big));
+  padding: calc(66.75px + var(--what)) 16px 0;
+  border-radius: 8.5px;
+}
+/* What this is takes two lines there. */
+@media (max-width: 363px) {
+  .phone b {
+    --what: 18.75px;
+  }
+}
+@media (max-width: 339px) {
+  .phone b {
+    display: none;
+  }
+}
+strong {
+  visibility: hidden;
+  font-size: var(--big);
+  font-weight: 570;
+  line-height: 1.28;
+  letter-spacing: -0.035em;
+  color: rgba(248, 250, 249, 0.97);
+}

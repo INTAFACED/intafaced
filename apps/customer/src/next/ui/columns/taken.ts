@@ -190,6 +190,7 @@ export interface Given {
   m: Market | null;
   stop: Dec | null;
   target: Dec | null;
+  /** What stands where there is no stop or target to show. */ none: 'none' | 'not read';
   /** Null: `why` says it. */ url: string | null;
   why: string | null;
   /** What whoever sends it should know before. */ note: string | null;
@@ -203,11 +204,11 @@ export function useGiven(market: MarketId): Given {
     a = useAsset(idOf(plug, market));
   if (!p) {
     const why = known(read) ? 'This trade is over.' : read.is === 'unknown' ? read.why : 'Your trade is still being read.';
-    return { p, a, m, stop: null, target: null, url: null, why, note: null };
+    return { p, a, m, stop: null, target: null, none: 'not read', url: null, why, note: null };
   }
   const { side, entry } = p,
     long = side === 'long',
-    blind = p.guardsRead === 'unknown' || p.guardsRead === 'old',
+    blind = p.guardsRead !== 'known',
     [first, last] = [coverage(p), coverage(p, 'target')],
     stop = first.full && first.trigger ? first.trigger : null,
     goal = last.full && last.trigger ? last.trigger : null,
@@ -220,6 +221,7 @@ export function useGiven(market: MarketId): Given {
     m,
     stop,
     target,
+    none: blind ? 'not read' : 'none',
     url,
     why: url
       ? null

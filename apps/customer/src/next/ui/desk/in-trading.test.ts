@@ -15,5 +15,5 @@ it('keeps separate futures equity with futures when breaking down the trading to
     ['Dollars for coins', '5'],
     ['Coins', '8'],
   ]);
-  expect(inTrading({ equity: '3', unread: ['equity'], inTrading: '17' })).toEqual({ all: '17', parts: [] });
+  expect(inTrading({ equity: null, inTrading: '17' })).toEqual({ all: '17', parts: [] });
 });

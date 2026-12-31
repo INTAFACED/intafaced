@@ -1,12 +1,13 @@
 /** Orders that wait for the market: what one will do while it is typed, its row in the open orders, and the line when it has happened. */
 import { toPixel } from '../../../base/dec.ts';
-import { shrinkButton, tightenButton } from '../../../base/command/questions.ts';
+import { shrinkButton, tightenButton } from '../../../base/command/shared-words.ts';
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
 import { draftExitSide, stopAction, stopNoun, type ExitSide } from '../../../base/stop-words.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { staysWords } from '../../columns/alone.ts';
 import type { Danger, Draft, Live, Preview, Step } from '../../../plug';
 import type { Leaving, Wait, WaitLook, When } from '../../../plug/waits';
 import { countdown } from '../../../base/format';
@@ -130,7 +131,7 @@ function Does({ does, market, side }: { does: Preview; market: string; side?: Ex
     <>
       {does.size && (
         <Pair name={out ? 'Closes' : 'Size'}>
-          {units(does.size)} {base(market)}
+          <span data-own>{units(does.size)}</span> {base(market)}
         </Pair>
       )}
       {does.earns ? (
@@ -204,7 +205,9 @@ export function WaitRow({ wait: w }: { wait: Wait }) {
     { market, go, popup, review, tell } = useShell(),
     m = useMarket(w.market),
     ready = w.state === 'ready',
-    out = w.does?.effect === 'closes' || w.does?.effect === 'shrinks';
+    out = w.does?.effect === 'closes' || w.does?.effect === 'shrinks',
+    // what a close does to a trade that isn't read has no answer yet
+    unread = w.draft?.do === 'close' && !w.does?.effect;
   const drop = () =>
     void p.waits?.drop(w.id).then((r) => {
       if (r.words) tell(r.words, !('refused' in r));
@@ -240,7 +243,7 @@ export function WaitRow({ wait: w }: { wait: Wait }) {
       </td>
       <td>{w.does?.size ? units(w.does.size) : '–'}</td>
       <td>–</td>
-      <td>{w.draft ? (out ? 'Yes' : 'No') : '–'}</td>
+      <td>{!w.draft || unread ? '–' : out ? 'Yes' : 'No'}</td>
       <td>{clock(w.at)}</td>
       <td>
         {ready && w.draft ? (
@@ -340,22 +343,29 @@ export function LeavingLine() {
     all = useFeed(p.dangers),
     open = useFeed(p.positions);
   // Whoever asks gets an answer, also while there is none yet.
-  if (!l)
+  // An answer of before is none: "You can go" would stand there while nobody knows whether the stops still do.
+  if (!l || read.is === 'old')
     return source && read.is !== 'known' ? (
       <div className="leaving">
         <h4>Can I walk away?</h4>
         <p role="status" className="muted">
-          {read.is === 'unknown' ? read.why : 'Reading your account…'}
+          {read.is === 'unknown'
+            ? read.why
+            : read.is === 'old'
+              ? 'Your current risk can’t be confirmed. We keep checking.'
+              : 'Reading your account…'}
         </p>
       </div>
     ) : null;
   const w = l.walk,
+    // Of an account that is only looked at, no trade open is all there is to say.
+    watching = p.mode === 'watching',
     d = w ? w.fix : l.fix,
     there = w && d && 'market' in d && val(all)?.some((x) => x.fix?.do === d.do && 'market' in x.fix && x.fix.market === d.market);
   return (
     <div className="leaving">
       <h4>Can I walk away?</h4>
-      {!w && (
+      {!w && !watching && (
         <p role="status" className="muted">
           Not answered yet, your account is still being read.
         </p>
@@ -365,8 +375,8 @@ export function LeavingLine() {
           <b className={w.is === 'go' ? 'pos' : 'warn'}>{w.words}.</b> {w.line}
         </p>
       )}
-      <p className={w && 'muted'}>{w ? l.words.replace(/ ?[^.]* (?:has|have) no (?:stop|auto-(?:sell|close))\.$/, '') : l.words}</p>
-      {d && !there && canOfferFix(open, d) && p.mode !== 'watching' && (
+      {(!w || l.words !== '') && <p className={w && 'muted'}>{staysWords(l, w)}</p>}
+      {d && !there && canOfferFix(open, d) && !watching && (
         <button className="minor" onClick={() => review(d)}>
           {'market' in d && d.market
             ? coversRest(currentPosition(open, d.market), d)

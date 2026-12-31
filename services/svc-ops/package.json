@@ -25,7 +25,7 @@
     "fastify": "^5.12.10",
     "zod": "^4.6.7",
     "@intafaced/db": "workspace:*",
-    "postgres": "^3.4.11"
+    "postgres": "^4.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

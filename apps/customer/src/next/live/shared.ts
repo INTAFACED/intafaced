@@ -3,18 +3,19 @@
  * may have run is today's desk's own code (`features/trade/take`). Nothing is ordered here: what comes out is a draft for the one review.
  */
 import { foundOf, isLink, isMine, type Found as Behind } from '../../features/trade/take/found';
-import { isIdea, packIdea, readIdea } from '../../features/trade/take/idea';
+import { isIdea, readIdea } from '../../features/trade/take/idea';
 import { codeOf } from '../../features/trade/take/own';
 import { samePlace, termsOf, type BestRead } from '../../features/trade/take/plan';
 import type { SharedTrade as Theirs } from '../../features/trade/take/record';
 import type { VenueApi, VenueMarket, VenuePosition } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
-import { dropSharedTrade, sharedTradeCode, sharedTradePath, subscribeSharedTrade } from '../../shared/shared-trade';
+import { sharedTradePath } from '../../shared/shared-trade';
 import { dec, ZERO } from '../../data/decimal';
-import type { Draft, Known, Refused } from '../plug';
+import type { Draft, Refused } from '../plug';
 import type { OwnTrade, Shared, SharedTrade, TakeHow, Taking } from '../plug/shared';
 import { coinOf, shown } from './orders/words';
 import type { read as readOnce, Reading } from './services';
+import { link as linkIs, READING } from './shared-link';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
 
 export interface SharedDeps {
@@ -241,19 +242,13 @@ export function createShared(deps: SharedDeps): Shared {
     );
   });
 
-  const code: Store<string | null> = { read: sharedTradeCode, watch: subscribeSharedTrade };
   return {
-    came: derive((get): Known<string | null> => ({ is: 'known', value: get(code), at: 0 })),
-    forget: dropSharedTrade,
-    plain(of) {
-      const code = packIdea(of);
-      return code === null ? null : `${location.origin}${sharedTradePath(code).replace(/^[^#]*/, '/home')}`;
-    },
+    ...linkIs,
     link: ({ market, side, openedAt, closedAt }) => linkOf(JSON.stringify({ market, side, openedAt, closedAt })),
     trade: (link) => trades(codeIn(link)),
     draft(link, how) {
       const now = seen(codeIn(link)).read();
-      if (!has(now)) return no('next.shared_unread', now.missing === 'unread' ? now.why : 'Reading this trade from the exchange’s record.');
+      if (!has(now)) return now.missing === 'unread' ? no('next.shared_unread', now.why) : READING;
       return now.late ? (now.value.onRecord ? NOT_READ : NO_PRICE) : draftOf(now.value, how);
     },
     async take(link, how) {

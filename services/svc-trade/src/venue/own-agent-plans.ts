@@ -11,7 +11,8 @@ import type { AgentEventStore, PendingOrder, PlanPatch, PlanRecord, PlanState, P
 import type { OwnAgentRebalance } from './own-agent-rebalance.js';
 import { OwnAgentTradingError, type OwnAgentTrading } from './own-agent-trading.js';
 import { admitEngineOrder, ProtectionError, type EngineGates, type VenueProtections } from './protections.js';
-import { UserVenueDoorError } from './user-venue-door.js';
+import type { Decision, Switch } from './by-itself.js';
+import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
 const EVERY_MS = { hourly: 3_600_000, daily: 86_400_000, weekly: 7 * 86_400_000 } as const;
 const AGAIN_MS = 60_000;
@@ -29,6 +30,7 @@ export interface OwnAgentPlansDeps {
   readonly store: PlanStore;
   readonly events: AgentEventStore;
   readonly trading: OwnAgentTrading;
+  readonly door: Pick<UserVenueDoor, 'byItself'>;
   readonly rebalance: OwnAgentRebalance;
   readonly protections: Pick<VenueProtections, 'agent' | 'create'> | null;
   readonly venue: () => Promise<UserVenue>;
@@ -149,6 +151,8 @@ interface Refused {
 
 const EMPTY_CELL = { held: null, armed: false };
 
+const switchOf = ({ agentId }: Pick<PlanRecord, 'agentId'>): Switch => ({ sender: 'agent_plan', id: agentId });
+
 export class OwnAgentPlans {
   constructor(private readonly deps: OwnAgentPlansDeps) {}
 
@@ -208,13 +212,51 @@ export class OwnAgentPlans {
   async stop(principal: Principal, agentId: string): Promise<OwnAgentPlanView> {
     for (let tries = 0; tries < 5; tries += 1) {
       const plan = await this.own(principal, agentId);
-      if (plan.status !== 'running') return planView(plan);
+      if (plan.status !== 'running') {
+        // An earlier press may have ended before this was written.
+        await this.deps.door.byItself.off(plan.userId, switchOf(plan));
+        return planView(plan);
+      }
       const stopped = await this.deps.store.swap(plan, { status: 'stopped', nextAt: null, stoppedAt: this.deps.now() });
       if (!stopped) continue;
+      await this.deps.door.byItself.off(plan.userId, switchOf(plan));
       await this.note(stopped, 'stopped', String(stopped.rev));
       return planView(stopped);
     }
     throw new Error(`the plan of agent ${agentId} kept moving, so it was not stopped`);
+  }
+
+  /** What of theirs may still open something. A plan that only guards a position is a way out and no part of it. */
+  async acting(userId: string): Promise<readonly { readonly id: string; readonly isOnItsWay: boolean }[]> {
+    const plans = (await this.deps.store.allFor(userId)).filter(({ rules }) => rules.kind !== 'stop');
+    const all = await Promise.all(
+      plans.map(async (plan) => {
+        if (plan.status === 'running') return { id: plan.agentId, isOnItsWay: false };
+        return (await this.isOnItsWay(plan)) ? { id: plan.agentId, isOnItsWay: true } : null;
+      }),
+    );
+    return all.filter((one) => one !== null);
+  }
+
+  private async isOnItsWay(plan: PlanRecord): Promise<boolean> {
+    if (plan.status !== 'stopped') return false;
+    const orders =
+      plan.rules.kind === 'rebalance'
+        ? await this.deps.rebalance.approvedOrders(plan.userId, planOrderId(plan, `proposal:${plan.state.n}`))
+        : plan.state.pending
+          ? [planOrderId(plan, String(plan.state.n))]
+          : [];
+    const may = await Promise.all(orders.map((orderId) => this.deps.trading.mayStillLand(plan.userId, plan.agentId, orderId)));
+    return may.includes(true);
+  }
+
+  /** One more order of this plan. Null: it runs no more, and nothing of it is sent. */
+  private decide(plan: PlanRecord): Promise<Decision | null> {
+    const { userId, agentId, planId, createdAt } = plan;
+    return this.deps.door.byItself.decide(userId, switchOf(plan), async () => {
+      const now = await this.deps.store.find(userId, agentId);
+      return now?.status === 'running' && now.planId === planId && now.createdAt.getTime() === createdAt.getTime();
+    });
   }
 
   private async note(plan: PlanRecord, kind: 'started' | 'stopped', part: string) {
@@ -330,9 +372,11 @@ export class OwnAgentPlans {
     const orderId = planOrderId(plan, String(plan.state.n));
     let filled = ZERO;
     let code: string | null = null;
+    const decision = await this.decide(plan);
+    if (!decision) return;
     try {
       const { side, base, size } = pending;
-      const sent = await this.deps.trading.place(actor, plan.agentId, { orderId, side, base, size, type: 'market' });
+      const sent = await this.deps.trading.place(actor, plan.agentId, { orderId, side, base, size, type: 'market' }, decision);
       if (sent.state !== 'accepted' || !sent.order || sent.order.status === 'open' || sent.order.status === 'pending') {
         await this.wait(plan, {}, AGAIN_MS);
         return;
@@ -400,7 +444,8 @@ export class OwnAgentPlans {
     let code: string | null = null;
     try {
       await this.deps.rebalance.propose(actor, plan.agentId, { proposalId, targets: rules.targets });
-      const { orders } = await this.deps.rebalance.approve(actor, plan.agentId, proposalId);
+      if (!(await this.decide(plan))) return;
+      const { orders } = await this.deps.rebalance.approve(actor, plan.agentId, { proposalId, decide: () => this.decide(plan) });
       if (orders.some((o) => o.state === 'unknown')) {
         await this.wait(plan, {}, AGAIN_MS);
         return;

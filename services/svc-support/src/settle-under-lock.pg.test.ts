@@ -1,27 +1,15 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { SupportCaseFile, SupportEscalationReason, SupportTicketCategory, SupportTicketStatus } from '@intafaced/contracts';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { TestDatabase } from '@intafaced/db';
 import { PostgresSupportStore, type SetStatusResult } from './store.js';
-
-const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
-const here = dirname(fileURLToPath(import.meta.url));
-const migrationsDir = join(here, '..', 'drizzle');
-const database = `svc_support_l1245_${process.pid}_${Math.random().toString(36).slice(2, 10)}_test`;
+import { createSupportDatabase } from './support-database.testkit.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const OP = '33333333-3333-4333-8333-333333333333';
 
-if (database === 'intafaced_test' || !database.endsWith('_test') || !/^[a-z0-9_]+$/.test(database)) {
-  throw new Error(`refusing database name ${database}`);
-}
-
-const admin = postgres(ADMIN_URL, { max: 1, onnotice: () => undefined });
+let db: TestDatabase | undefined;
 let sql: postgres.Sql;
-let databaseUrl = '';
-let created = false;
 
 function caseFile(ticketId: string, reason: SupportEscalationReason): SupportCaseFile {
   return {
@@ -105,42 +93,18 @@ async function seesLockWait(_timeoutMs: number): Promise<boolean> {
 }
 
 beforeAll(async () => {
-  const adminDb = await admin<{ db: string }[]>`SELECT current_database() AS db`;
-  if (adminDb[0]?.db !== 'postgres') {
-    throw new Error(`admin connection is on ${adminDb[0]?.db ?? '<none>'}, expected postgres`);
-  }
-  await admin.unsafe(`CREATE DATABASE "${database}"`);
-  created = true;
-
-  const url = new URL(ADMIN_URL);
-  url.pathname = `/${database}`;
-  databaseUrl = url.toString();
-  sql = postgres(databaseUrl, { max: 4, onnotice: () => undefined });
-
-  const live = await sql<{ db: string }[]>`SELECT current_database() AS db`;
-  if (live[0]?.db !== database || !live[0]?.db.endsWith('_test') || live[0]?.db === 'intafaced_test') {
-    throw new Error(`refusing to migrate ${live[0]?.db ?? '<none>'}`);
-  }
-
-  await sql.unsafe('CREATE SCHEMA IF NOT EXISTS support');
-  const ups = readdirSync(migrationsDir)
-    .filter((file) => file.endsWith('.sql') && !file.endsWith('.down.sql'))
-    .sort();
-  for (const file of ups) {
-    await sql.unsafe(readFileSync(join(migrationsDir, file), 'utf8'));
-  }
+  db = await createSupportDatabase();
+  sql = db.sql;
 });
 
 afterAll(async () => {
-  if (sql) await sql.end({ timeout: 5 });
-  if (created) await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
-  await admin.end({ timeout: 5 });
+  await db?.drop();
 });
 
 describe('L1245 setStatus rechecks settlement under the ticket lock', () => {
   it('refuses resolved and closed after money_request even when a later file is technical', async () => {
     const live = await sql<{ db: string }[]>`SELECT current_database() AS db`;
-    expect(live[0]?.db).toBe(database);
+    expect(live[0]?.db).toBe(db!.database);
     expect(live[0]?.db).not.toBe('intafaced_test');
 
     for (const status of ['resolved', 'closed'] as const) {
@@ -178,7 +142,7 @@ describe('L1245 setStatus rechecks settlement under the ticket lock', () => {
 
   it('refuses resolve when a money_request case file commits while setStatus waits on the ticket', async () => {
     const ticketId = await openTicket('account');
-    const holder = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
+    const holder = postgres(db!.url, { infer: true, max: 1, onnotice: () => undefined });
     let allow = (): void => undefined;
     const release = new Promise<void>((resolve) => {
       allow = resolve;

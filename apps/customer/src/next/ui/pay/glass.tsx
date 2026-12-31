@@ -1,0 +1,652 @@
+/** Paying people on the Mac: the same form, review and pages as on the phone, in the hand of the Money room and in the sheet over any other room. */
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { cmp } from '../../base/dec.ts';
+import type { Dec } from '../../plug.ts';
+import type { Every, Payee, PayDraft } from '../../plug/pay.ts';
+import { Sign, useOpen, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { useOn } from '../columns/kept.ts';
+import { pressedEnter, useMeant } from '../columns/meant.ts';
+import { plainly, useNumber } from '../columns/number.ts';
+import { Anew } from '../columns/sure.tsx';
+import { ENTER } from '../../base/keys.ts';
+import { Hold } from '../glass/hold.tsx';
+import { useGoing } from '../glass/stage-parts.tsx';
+import { Bar, Face } from './between.tsx';
+import {
+  agreesTo,
+  COLLECTS,
+  DOES,
+  factsOf,
+  GOING,
+  tooLittle,
+  useAct,
+  useBring,
+  useOnItsWay,
+  useCollect,
+  useLack,
+  usePayItem,
+  useSurePay,
+} from './acts.ts';
+import { LINK_DAYS, MOST_TIMES, usePayForm, type PayAsked, type PayForm as Form } from './form.ts';
+import type { PayWay } from '../../base/pay-said.ts';
+import {
+  answerOf,
+  at as nameOf,
+  changedOf,
+  dayOf,
+  fullDay,
+  hasPaid,
+  keyOf,
+  lastOf,
+  meansOf,
+  NAME_CHANGED,
+  namesNow,
+  needsMe,
+  owedOf,
+  saysOf,
+  stateOf,
+  runsSay,
+  short,
+  STATE,
+  sum,
+  whoSees,
+  withOf,
+} from './words.ts';
+import { Before } from './before.tsx';
+import './pay.css';
+
+const TABS: readonly (readonly [PayWay, string])[] = [
+  ['pay', 'Pay'],
+  ['ask', 'Ask'],
+  ['split', 'Split'],
+];
+const Row = ({ name, children }: { name: ReactNode; children: ReactNode }): JSX.Element => (
+  <div className="m-fact">
+    <span>{name}</span>
+    <b>{children}</b>
+  </div>
+);
+/** The one press of a page. Enter does the same. */
+function Main({ off, press, step, children }: { off: boolean; press(): void; step?: Step | undefined; children: ReactNode }): JSX.Element {
+  const go = useMeant(step?.words ?? '', !step && off, () => (step ? void step.start() : press()));
+  return (
+    <button key={step?.words ?? ''} type="button" className="m-go" {...go}>
+      {step ? step.words : children}
+      <kbd>{ENTER}</kbd>
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------- the form
+export function GlassPay({
+  asked,
+  address,
+  flows,
+}: {
+  asked: PayAsked;
+  /** Shows the way to an address outside. */ address(): void;
+  /** What it would take out of the wallet, for a picture beside it. */ flows(amount: Dec | null): void;
+}): JSX.Element {
+  const f = usePayForm(asked),
+    plug = usePlug(),
+    open = useOpen(),
+    wallet = useStep('wallet'),
+    lack = useLack(f.short),
+    onItsWay = useOnItsWay(lack),
+    bring = useBring(lack, (page) => open('bring', page)),
+    [asking, wait] = useState(false),
+    [refused, refuse] = useState<string | null>(null),
+    once = useRef(false),
+    typed = useNumber(f.text, f.type, { group: true });
+  const leaves = f.draft ? f.amount : null;
+  // The form takes its figure along when it goes: whatever stands in its place takes nothing out.
+  useOn([leaves], () => {
+    flows(leaves);
+    return () => flows(null);
+  });
+  const press = (): void => {
+    if (f.way === 'pay') {
+      if (f.draft) open('go', { k: 'surepay', draft: f.draft }, true);
+      return;
+    }
+    if (!f.request || once.current) return;
+    once.current = true;
+    wait(true);
+    refuse(null);
+    void plug.pay!.ask(f.request).then((o) => {
+      once.current = false;
+      wait(false);
+      if (o.result === 'accepted') open('done', { k: 'paid', id: o.item }, true);
+      else {
+        refuse(o.words);
+        // Who has the name now stands in the form before anybody is asked.
+        if (o.result === 'refused' && o.code === NAME_CHANGED) void f.lookAnew();
+      }
+    });
+  };
+  const stops = f.bad?.weight === 'stops',
+    off = asking || (f.way === 'pay' ? !f.draft : !f.request),
+    step = f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined,
+    enter = (e: React.KeyboardEvent): void => {
+      if (pressedEnter(e) && !off && !step) press();
+    };
+  return (
+    <div className="pay-mac">
+      <div className="pay-ways" role="tablist" aria-label="What you want to do">
+        {TABS.map(([k, w]) => (
+          <button key={k} type="button" role="tab" aria-selected={f.way === k} onClick={() => f.turn(k)}>
+            {w}
+          </button>
+        ))}
+        <button type="button" className="pay-out" onClick={address}>
+          To an address
+        </button>
+      </div>
+      <div className={`m-amount${stops && f.bad?.field === 'amount' ? ' wrong' : ''}`}>
+        <label>
+          <span>{f.way === 'split' ? 'The whole bill' : f.way === 'ask' ? 'You ask for' : f.link ? 'In the link' : 'They get'}</span>
+          <div>
+            <em>$</em>
+            <input
+              data-main=""
+              inputMode="decimal"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="0"
+              value={typed.value}
+              aria-invalid={stops && f.bad?.field === 'amount'}
+              style={{ width: `${Math.max(1, typed.value.length * 0.94) + 0.5}ch` }}
+              onChange={typed.onChange}
+              onBlur={typed.left}
+              onKeyDown={enter}
+            />
+          </div>
+        </label>
+      </div>
+      <Who f={f} enter={enter} />
+      {f.way === 'split' && f.who.length ? <Shares f={f} /> : null}
+      <label className="m-line">
+        <span>For</span>
+        <input
+          value={f.note}
+          maxLength={120}
+          placeholder={f.way === 'split' ? 'Dinner' : 'Say what it is for'}
+          autoComplete="off"
+          onChange={(e) => f.write(e.target.value)}
+          onKeyDown={enter}
+        />
+      </label>
+      {f.way === 'pay' && !f.link ? <Often f={f} /> : null}
+      {f.bad && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
+        <p className={stops && !onItsWay ? 'm-warn' : 'm-note'}>{onItsWay ?? f.bad.words}</p>
+      ) : null}
+      {refused ? (
+        <p className="m-warn" role="alert">
+          {refused}
+        </p>
+      ) : null}
+      <Main off={off} press={press} step={step}>
+        {asking ? 'Asking' : f.does}
+      </Main>
+      <p className="m-note pay-foot">
+        {f.way !== 'pay'
+          ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
+          : (f.now?.off ??
+            (f.now?.most === null
+              ? 'What you can pay with couldn’t be read right now.'
+              : f.now
+                ? `${sum(f.now.most!)} in your wallet`
+                : ''))}
+      </p>
+    </div>
+  );
+}
+function Who({ f, enter }: { f: Form; enter(e: React.KeyboardEvent): void }): JSX.Element {
+  const many = f.way === 'split',
+    one = many ? null : (f.who[0] ?? null);
+  if (f.link)
+    return (
+      <div className="m-line pay-chosen">
+        <Sign of="link" />
+        <b>Whoever has the link</b>
+        <button type="button" onClick={() => f.byLink(false)}>
+          Choose a person
+        </button>
+      </div>
+    );
+  return (
+    <>
+      <label className="m-line">
+        <span>{many ? 'With' : f.way === 'ask' ? 'From' : 'To'}</span>
+        {one ? (
+          <button type="button" className="pay-one" onClick={() => f.drop(one)} aria-label={`${nameOf(one)}. Choose somebody else`}>
+            <b>{nameOf(one)}</b>
+            <i aria-hidden>×</i>
+          </button>
+        ) : (
+          <input
+            value={f.query}
+            placeholder={many && f.who.length ? 'Add somebody' : 'Their @handle'}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            onChange={(e) => f.seek(e.target.value)}
+            onKeyDown={(e) => {
+              if (!f.query) return enter(e);
+              if (!pressedEnter(e)) return;
+              if (f.hits.length) f.add(f.hits[0]!);
+              else f.lookUp();
+            }}
+          />
+        )}
+      </label>
+      {f.query ? (
+        <div className="pay-found" role="status">
+          {f.hits.map((p) => (
+            <button key={keyOf(p)} type="button" onClick={() => f.add(p)}>
+              <Face of={p} />
+              <b>{nameOf(p)}</b>
+              <small className={p.other ? 'warn' : ''}>
+                {p.other ? 'somebody else than last time' : p.was ? `was @${p.was}` : (lastOf(p) ?? 'you never paid them')}
+              </small>
+            </button>
+          ))}
+          {f.none ? <p className="m-note">{f.none}</p> : null}
+        </div>
+      ) : null}
+      {f.hunted.map((h) => (
+        <div key={h.name} className="pay-hunted" role={h.is === 'looking' ? undefined : 'alert'}>
+          <span>
+            <b>{h.name}</b> {h.words}
+          </span>
+          {h.of.map((p) => (
+            <button key={keyOf(p)} type="button" className="m-copy" onClick={() => f.settle(h, p)}>
+              {nameOf(p)}
+            </button>
+          ))}
+          {h.is === 'looking' ? null : (
+            <button type="button" className="m-copy" onClick={() => f.settle(h, null)}>
+              Leave out
+            </button>
+          )}
+        </div>
+      ))}
+      {!f.query && (many || !one) ? (
+        <div className="m-chips pay-known">
+          {f.way === 'pay' && f.now?.links ? (
+            <button type="button" onClick={() => f.byLink(true)}>
+              <Sign of="link" />
+              By link
+            </button>
+          ) : null}
+          {f.people
+            .filter((p) => !f.chosen(p))
+            .slice(0, 9)
+            .map((p) => (
+              <button key={keyOf(p)} type="button" onClick={() => f.add(p)}>
+                {p.handle}
+              </button>
+            ))}
+        </div>
+      ) : null}
+      {f.who
+        .flatMap((p) => changedOf(p) ?? [])
+        .map((words) => (
+          <p key={words} className="m-warn">
+            {words}
+          </p>
+        ))}
+      {one?.noWallet && f.way === 'pay' ? (
+        <p className="m-warn">
+          {nameOf(one)} has no wallet yet, so nothing can arrive.{' '}
+          {f.now?.links ? (
+            <button type="button" className="pay-text" onClick={() => f.byLink(true)}>
+              Send them a link
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+    </>
+  );
+}
+function Shares({ f }: { f: Form }): JSX.Element {
+  return (
+    <div className="pay-table">
+      {f.who.map((p) => (
+        <Share
+          key={keyOf(p)}
+          p={p}
+          value={f.shares?.each.get(keyOf(p)) ?? null}
+          own={f.own.get(keyOf(p)) ?? null}
+          set={(t) => f.share(p, t)}
+          drop={() => f.drop(p)}
+        />
+      ))}
+      <label className="pay-mine">
+        <input type="checkbox" checked={f.me} onChange={(e) => f.withMe(e.target.checked)} />
+        <span>You{f.me ? '' : ', not in it'}</span>
+        <b>{f.shares?.mine ? sum(f.shares.mine) : '–'}</b>
+      </label>
+    </div>
+  );
+}
+function Share({
+  p,
+  value,
+  own,
+  set,
+  drop,
+}: {
+  p: Payee;
+  value: string | null;
+  own: string | null;
+  set(t: string | null): void;
+  drop(): void;
+}): JSX.Element {
+  const [types, begin] = useState(false);
+  return (
+    <div>
+      <button type="button" className="pay-off" aria-label={`Leave ${nameOf(p)} out`} onClick={drop}>
+        ×
+      </button>
+      <span>{nameOf(p)}</span>
+      <input
+        className={own === null ? '' : 'own'}
+        aria-label={`${nameOf(p)} pays`}
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder="–"
+        value={types ? (own ?? '') : value ? sum(value) : ''}
+        onFocus={() => begin(true)}
+        onBlur={() => begin(false)}
+        onChange={(e) => {
+          const t = plainly(e.target.value.replace(/[^\d.,]/g, ''));
+          set(t === '' ? null : t);
+        }}
+      />
+    </div>
+  );
+}
+function Often({ f }: { f: Form }): JSX.Element {
+  const each: readonly (readonly [Every | null, string])[] = [
+    [null, 'Once'],
+    ['week', 'Every week'],
+    ['month', 'Every month'],
+    ...(f.every === 'day' ? ([['day', 'Every day']] as const) : []),
+  ];
+  return (
+    <>
+      <div className="m-chips">
+        {each.map(([k, w]) => (
+          <button key={w} type="button" aria-pressed={f.every === k} onClick={() => f.repeat(k)}>
+            {w}
+          </button>
+        ))}
+      </div>
+      {f.every ? (
+        <div className="m-fact pay-count">
+          <span>How often in all</span>
+          <button type="button" aria-label="Once less" disabled={f.times <= 2} onClick={() => f.setTimes(f.times - 1)}>
+            −
+          </button>
+          <b aria-live="polite">{f.times} times</b>
+          <button type="button" aria-label="Once more" disabled={f.times >= MOST_TIMES} onClick={() => f.setTimes(f.times + 1)}>
+            +
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the review
+export const GlassSurePay = (p: { draft: PayDraft }): JSX.Element => (
+  <Anew>
+    <Sure {...p} />
+  </Anew>
+);
+function Sure({ draft }: { draft: PayDraft }): JSX.Element {
+  const open = useOpen(),
+    s = useSurePay(
+      draft,
+      (id) => open('done', { k: 'paid', id }, true),
+      (page) => open('bring', page),
+    ),
+    { r } = s;
+  useGoing(s.state === 'sending');
+  return (
+    <div className="m-form review pay-mac">
+      <h3>{s.title}</h3>
+      {s.no ? (
+        <p className="m-warn">{s.no}</p>
+      ) : s.before.length ? (
+        <Before of={s.before} />
+      ) : (
+        <p className="m-lead">{r ? agreesTo(r) : s.waits}</p>
+      )}
+      {r ? (
+        <div className="m-facts">
+          {factsOf(r, s.most).map(([k, v]) => (
+            <Row key={k} name={k}>
+              {v}
+            </Row>
+          ))}
+        </div>
+      ) : null}
+      {r && tooLittle(r) ? <p className="m-warn">{tooLittle(r)}</p> : null}
+      {r?.runs?.map((x) => (
+        <p key={x.id} className="m-warn">
+          {runsSay(x)}
+        </p>
+      ))}
+      {r && r.asks > 1 ? <p className="m-note">Your wallet asks {r.asks} times, once for each payment.</p> : null}
+      {r?.must.map((m) => (
+        <label key={m.id} className="m-check">
+          <input type="checkbox" checked={s.given.includes(m.id)} onChange={(e) => s.agree(m.id, e.target.checked)} />
+          <span>{m.words}</span>
+        </label>
+      ))}
+      <div className="r-foot">
+        {s.before[0] ? (
+          <>
+            <Main off={false} press={() => open('before', { k: 'paid', id: s.before[0]!.id })}>
+              Check it
+            </Main>
+            <button type="button" className="m-copy" onClick={() => s.agree('pay anyway', true)}>
+              Pay again anyway
+            </button>
+          </>
+        ) : s.no && s.step ? (
+          <Main off={false} press={() => {}} step={s.step}>
+            {null}
+          </Main>
+        ) : (
+          <Hold off={!s.ready || s.state !== 'read'} why={s.missing ? 'Agree to the line above first.' : undefined} go={s.go}>
+            {s.state !== 'read' ? GOING[s.state] : draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay'}
+          </Hold>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- a link that came
+export function GlassCollect(): JSX.Element {
+  const open = useOpen(),
+    c = useCollect((id) => open('done', { k: 'paid', id }, true));
+  return (
+    <div className="m-form review pay-mac">
+      <h3>{c.title}</h3>
+      {c.x ? <strong className="m-sum">{sum(c.x.amount)}</strong> : null}
+      {c.x?.note ? <p className="m-lead">For {c.x.note}</p> : null}
+      <p className={c.says ? 'm-warn' : 'm-note'} role="status">
+        {c.says ?? COLLECTS}
+      </p>
+      {c.press ? (
+        <Main off={c.busy} press={c.go} step={c.step}>
+          {c.press}
+        </Main>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one thing between people
+export function GlassPaid({ id }: { id: string }): JSX.Element {
+  const x = usePayItem(id),
+    open = useOpen(),
+    a = useAct(),
+    [no, sayNo] = useState(false);
+  if (!x) return <p className="m-note">{x === null ? 'This isn’t here any more.' : 'Reading it.'}</p>;
+  const says = saysOf(x),
+    [state, tone] = x.way === 'out' && x.kind === 'ask' ? answerOf(x) : stateOf(x),
+    means = meansOf(x);
+  return (
+    <div className="m-form review pay-mac pay-paid">
+      <h3>{says.title}</h3>
+      <strong className="m-sum">{x.kind === 'bill' ? sum(x.got ?? '0') : sum(x.amount)}</strong>
+      <p className={`m-lead pay-state ${says.tone}`}>
+        {x.kind === 'bill' ? `of ${sum(owedOf(x))} is in` : needsMe(x) ? 'They ask for this' : state}
+      </p>
+      {x.kind === 'bill' ? <Bar x={x} /> : null}
+      {means ? <p className={tone === 'doubt' ? 'm-warn' : 'm-note'}>{means}</p> : null}
+      {namesNow(x).map((words) => (
+        <p key={words} className="m-note">
+          {words}
+        </p>
+      ))}
+      {x.kind === 'bill' ? (
+        <div className="pay-table">
+          {[...(x.parts ?? [])]
+            .sort((p, q) => Number(hasPaid(p)) - Number(hasPaid(q)))
+            .map((p) => {
+              const [words, how] = answerOf(p),
+                again = p.may.includes('remind') && (p.reminded?.next ?? 0) <= Date.now();
+              return (
+                <div key={p.id}>
+                  <Face of={p.who} />
+                  <span>{withOf(p)}</span>
+                  <small className={how}>{words}</small>
+                  {again || p.may.includes('take back') ? (
+                    <button
+                      type="button"
+                      className="m-copy"
+                      disabled={!!a.busy}
+                      onClick={() => void a.act(p.id, again ? 'remind' : 'take back')}
+                    >
+                      {again ? 'Remind' : 'Let it go'}
+                    </button>
+                  ) : null}
+                  <b>{sum(p.amount)}</b>
+                </div>
+              );
+            })}
+          {x.mine && cmp(x.mine, '0') > 0 ? (
+            <div>
+              <span>Your part</span>
+              <b>{sum(x.mine)}</b>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {x.kind === 'repeat' && x.each ? (
+        <div className="m-facts">
+          {x.each.map((e) => (
+            <Row key={e.at} name={fullDay(e.at)}>
+              {STATE[e.state][0]}
+            </Row>
+          ))}
+        </div>
+      ) : null}
+      {x.kind === 'link' && x.way === 'out' && x.state === 'waits' ? <LinkOf url={x.url ?? null} /> : null}
+      <div className="m-facts">
+        {x.note && x.kind !== 'bill' ? <Row name="For">{x.note}</Row> : null}
+        <Row name="Since">{dayOf(x.at)}</Row>
+        {x.reminded?.times && x.state === 'asked' ? (
+          <Row name="Reminded">
+            {x.reminded.times === 1 ? 'once' : `${x.reminded.times} times`}
+            {x.reminded.next ? `, again from ${fullDay(x.reminded.next)}` : ', the last time'}
+          </Row>
+        ) : null}
+      </div>
+      {a.bad ? (
+        <p className="m-warn" role="alert">
+          {a.bad}
+        </p>
+      ) : null}
+      {no ? <p className="m-note">{whoSees(x)} only sees that you said no. You don’t have to say why.</p> : null}
+      <div className="pay-does">
+        {x.may.includes('no') ? (
+          no ? (
+            <>
+              <button
+                type="button"
+                className="m-copy"
+                disabled={!!a.busy}
+                onClick={() => void a.act(x.id, 'no').then((ok) => ok && sayNo(false))}
+              >
+                Say no
+              </button>
+              {x.may.includes('no for good') ? (
+                <button
+                  type="button"
+                  className="m-copy"
+                  disabled={!!a.busy}
+                  onClick={() => void a.act(x.id, 'no for good').then((ok) => ok && sayNo(false))}
+                >
+                  No, and no more asking
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <button type="button" className="m-copy" onClick={() => sayNo(true)}>
+              Say no
+            </button>
+          )
+        ) : null}
+        {(['remind', 'take back', 'stop', 'drop'] as const)
+          .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
+          .map((k) => (
+            <button key={k} type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
+              {a.busy === `${x.id} ${k}` ? 'One moment' : DOES[k]}
+            </button>
+          ))}
+        {x.proof ? (
+          <a className="m-copy" href={x.proof} target="_blank" rel="noreferrer">
+            See it on the network
+          </a>
+        ) : null}
+        {x.kind === 'payment' && x.final && x.who ? (
+          <button type="button" className="m-copy" onClick={() => open('again', { k: 'pay', who: [x.who!] })}>
+            Pay {nameOf(x.who)} again
+          </button>
+        ) : null}
+      </div>
+      {x.may.includes('again') ? (
+        <Hold off={!!a.busy} go={() => void a.act(x.id, 'again')}>
+          {a.busy ? GOING.sending : 'Hold to try it again'}
+        </Hold>
+      ) : null}
+      {needsMe(x) || x.may.includes('finish') ? (
+        <Main off={false} press={() => open('go', { k: 'surepay', draft: { do: 'answer', item: x.id } }, true)}>
+          Pay {short(x.amount)}
+        </Main>
+      ) : null}
+    </div>
+  );
+}
+function LinkOf({ url }: { url: string | null }): JSX.Element {
+  const [copied, copy] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(copy, 2000, false);
+    return () => clearTimeout(t);
+  }, [copied]);
+  if (!url)
+    return <p className="m-note">The link itself is only in the browser it was made in. You can still take the money back from here.</p>;
+  return (
+    <Main off={false} press={() => void navigator.clipboard.writeText(url).then(() => copy(true))}>
+      {copied ? 'Copied' : 'Copy the link'}
+    </Main>
+  );
+}

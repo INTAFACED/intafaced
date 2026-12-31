@@ -1,11 +1,11 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
 import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
-import { missingSays } from '../../base/aside.ts';
+import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
-import { shownOpenSums } from '../../base/dollars.ts';
+import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
@@ -41,6 +41,7 @@ import {
 import { dealAfter, trades } from '../columns/landed.ts';
 import {
   GOING,
+  NOT_READY,
   arrives,
   closesWhat,
   doneTitle,
@@ -58,7 +59,7 @@ import {
   useWatchBook,
   type Going,
 } from '../columns/sure.tsx';
-import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, known, otherNeeds, type Page } from '../columns/trail.ts';
 import { others, useShown } from './stage-lines.ts';
 import { Hold } from './hold.tsx';
 import { Group, Line, Press, Say, Tell, useAfter, useGoing } from './stage-parts.tsx';
@@ -305,6 +306,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
   };
   const v = useFigures(draft, { r, no, step, retired }),
     sums = shownOpenSums(v),
+    was = shownShort(v?.before ?? NO_SHORT),
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v, m?.kind === 'spot'),
@@ -412,15 +414,21 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  ['All of it', v.before.equity, sums.equityAfter],
-                  ['Free to use', v.before.free, sums.freeAfter],
-                  ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
+                  [worthName(v, 'All of it'), was.equity, sums.equityAfter],
+                  ['Free to use', was.free, sums.freeAfter],
+                  ['Set aside', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
                 m?.kind === 'spot' && z === null ? null : (
                   <Tell key={w} name={w} was={cash(a)}>
-                    <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{afterwards(a, z)}</i>
+                    <i
+                      className={
+                        a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : a !== null && z === null ? 'later' : ''
+                      }
+                    >
+                      {afterwards(a, z)}
+                    </i>
                   </Tell>
                 ),
               )}
@@ -435,7 +443,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} red={red} go={go}>
+          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
             {state === 'read' ? `Hold to ${low(title)}` : GOING[state]}
           </Hold>
         )}
@@ -528,7 +536,7 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} go={go}>
+          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'
@@ -592,11 +600,11 @@ export function Slip({
   );
 }
 /** What else waits for the person, so that one repair leads to the next. */
-function Others({ but }: { but: string | null }): JSX.Element | null {
+function Others({ but, ended }: { but: string | null; ended: string | null }): JSX.Element | null {
   const plug = usePlug();
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  const all = needs(plug).filter((n) => n.market !== but || !but);
+  const all = otherNeeds(plug, but, ended);
   return all.length ? (
     <Group name="Also needs you" className="warm">
       {all.map((n) => (
@@ -635,15 +643,31 @@ function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Elem
 const Later = ({ told }: { told: ReturnType<typeof useLost>['told'] }): JSX.Element => (
   <>
     {told.map((x) => (
-      <Say key={`${x.market}:${x.at}`} warn={!x.reached}>
+      <Say key={`${x.market}:${x.at}:${x.review ?? ''}`} warn={!x.reached}>
         {plain(x.words)}
       </Say>
     ))}
   </>
 );
 /** The answer was lost: this page stays until the engine knows, and then says it. It never says by itself that something went through. */
-export function Lost({ market, words, since, only }: { market: string | null; words: string; since: number; only?: boolean }): JSX.Element {
-  const { all, told, name, sub } = useLost(market, since, only);
+export function Lost({
+  market,
+  words: pending,
+  since,
+  only,
+  review,
+  presses,
+  atOnce,
+}: {
+  market: string | null;
+  words: string;
+  since: number;
+  only?: boolean;
+  review?: string;
+  presses?: readonly string[];
+  atOnce?: string | undefined;
+}): JSX.Element {
+  const { all, told, name, sub, words } = useLost(market, since, only, review ? [review] : presses, pending, atOnce);
   return (
     <div className={`slip${all ? '' : ' bad'}`} role="status">
       <i className={`mark${all ? ' plain' : ''}`}>
@@ -652,13 +676,13 @@ export function Lost({ market, words, since, only }: { market: string | null; wo
       <h2>{name}</h2>
       <small>{sub}</small>
       <hr />
-      {all || !words ? null : <Say warn>{plain(words)}</Say>}
+      {words ? <Say warn>{plain(words)}</Say> : null}
       <Later told={told} />
     </div>
   );
 }
 /** The same page from Home, and after a reload. */
-export function LostIs(p: { market: string; words: string; since: number; only?: boolean }): JSX.Element {
+export function LostIs(p: { market: string; words: string; since: number; only?: boolean; review?: string }): JSX.Element {
   const plug = usePlug(),
     b = baseOf(plug, p.market);
   return (
@@ -682,8 +706,8 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
     coin = market ? coinOf(plug, market) : null,
     made = useMade(draft, out),
     r = made.record,
-    { told, left, clear, title: ofAll } = useParts(draft, out, since),
-    rest = useLeftOpen(draft, out, since),
+    { told, left, clear, title: ofAll } = useParts(draft, out),
+    rest = useLeftOpen(draft, out),
     deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
     [sent] = useState(() => since ?? Date.now()),
@@ -695,7 +719,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
     return (
       <div className="form receipt">
         {out.result === 'unanswered' ? (
-          <Lost market={market} words={out.words} since={since ?? Infinity} />
+          <Lost market={market} words={out.words} since={since ?? Infinity} presses={out.presses ?? []} atOnce={out.atOnce} />
         ) : (
           <div className="slip bad">
             <i className="mark">
@@ -821,7 +845,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
         ) : null}
         <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="What comes next" />
       </div>
-      <Others but={draft.do === 'protect' ? market : null} />
+      <Others but={draft.do === 'protect' ? market : null} ended={became === 'closed' ? market : null} />
     </div>
   );
 }

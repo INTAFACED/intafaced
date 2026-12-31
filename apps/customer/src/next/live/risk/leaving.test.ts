@@ -21,7 +21,7 @@ vi.mock('../services', async (original) => {
   const answers: Record<string, unknown> = {
     p: Array.from({ length: 7 }, (_, i) => ({ ...held, symbol: `COIN${i}-PERP` })),
     'risk-mode': { mode: 'standard' },
-    'next-sub-accounts-in-use': 0,
+    'next-sub-accounts-used': [],
     'next-held-book': { bids: [], asks: [] },
     'next-held-book-wide': { bids: [], asks: [] },
     'next-held-book-widest': { bids: [], asks: [] },
@@ -78,7 +78,7 @@ it('reserves the full account check for the open question and drops its reads on
   const plug = risk();
   const deep = () =>
     [...watched]
-      .filter((key) => /^next-(held-book|held-book-wide|held-book-widest|programs|our-programs|sub-accounts-in-use):/.test(key))
+      .filter((key) => /^next-(held-book|held-book-wide|held-book-widest|programs|our-programs|sub-accounts-used):/.test(key))
       .sort();
   const home = plug.leaving.watch(() => undefined);
   const summary = plug.leaving.read();
@@ -97,7 +97,7 @@ it('reserves the full account check for the open question and drops its reads on
     ),
     'next-our-programs:0xme',
     'next-programs:0xme',
-    'next-sub-accounts-in-use:0xme',
+    'next-sub-accounts-used:0xme',
   ]);
   const { reading } = await import('./own');
   const { walkOf } = await import('./walk');

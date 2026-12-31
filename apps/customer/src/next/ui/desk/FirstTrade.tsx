@@ -1,13 +1,17 @@
-import { useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { NOT_YET } from '../../base/known';
+import { dayOf } from '../../base/day';
+import { DaySpan } from '../../base/day-words';
+import { useMemo, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react';
 import type { Candle, Dec, Live, Market, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
-import { useProposal } from './Link';
+import { useLink, useProposal } from './Link';
 import {
   base,
   Buffered,
   cash,
+  gets,
   makes,
   Icon,
   pct,
@@ -26,6 +30,7 @@ import { NO_DAYS, snapped, Spark, trendInk, useBars, useTrendBars } from './char
 import { useChartPriority } from './parts/MarketPeek';
 import { useGuest, useOwnTrades } from './parts/TakeOver';
 import { shifted, stopPrice } from './parts/plan';
+import './first-trade.css';
 import { keys } from '../../base/keys';
 
 /** What stands over the markets: that nothing is open only where that is known. */
@@ -109,6 +114,7 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
     replay = usePlug().replayAt !== undefined,
     quote = useQuote(id),
     q = val(quote),
+    { move, closed } = dayOf(q),
     history = useTrendBars(id, kept, live);
   const bars = history?.length && q ? [...history, { t: history.at(-1)!.t, v: toPixel(q.mark) }] : history;
   return (
@@ -118,9 +124,11 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
       </td>
       <td>{price(q?.mark)}</td>
       {!replay && (
-        <td className={tone(q?.change24h, 'percent')}>
-          {pct(q?.change24h)}
-          <small> 24h</small>
+        <td className={tone(move, 'percent')}>
+          {pct(move)}{' '}
+          <small>
+            <DaySpan closed={closed} else="24h" />
+          </small>
         </td>
       )}
       <td className="plotCell">
@@ -129,7 +137,7 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
         ) : (
           !!bars?.length && (
             <div className="rangeSpark">
-              <Spark points={bars} color={trendInk(q?.change24h)} />
+              <Spark points={bars} color={trendInk(move)} />
             </div>
           )
         )}
@@ -168,7 +176,7 @@ function MarketStudy({
   return (
     <div className="study" {...stays}>
       <div className="studyHead">
-        <b>{bare ? cash(bare) + ' free' : moving ? 'Moving most' : heading}</b>
+        <b>{bare ? gets(bare) + ' free' : moving ? 'Moving most' : heading}</b>
         {bare && (
           <>
             <small>Too little for an order</small>
@@ -221,7 +229,7 @@ function Movers({ of }: { of: Live<Moved> }) {
   const ids = useMemo(() => {
     const quotes = val(p.quotes.read());
     return [...(moved?.up ?? []), ...(moved?.down ?? [])]
-      .flatMap(({ future }) => (future ? [{ id: future, by: quotes?.[future]?.change24h ?? '0' }] : []))
+      .flatMap(({ future }) => (future ? [{ id: future, by: dayOf(quotes?.[future]).move ?? '0' }] : []))
       .sort(byMove)
       .map((one) => one.id);
   }, [moved, p]);
@@ -460,7 +468,19 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
     account = useFeed(p.account),
     markets = useFeed(p.markets),
     watch = useFeed(p.watchlist),
-    plan = useProposal(m.id);
+    link = useLink();
+  // Each row sizes its own example. A quote or size edit alone never reprices the other markets.
+  const side = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket === 'several' ? ticket : (ticket?.side ?? 'long');
+  });
+  const leverage = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket && ticket !== 'several' ? ticket.leverage : '1';
+  });
+  // A limit can change while both the market and the ticket are quiet.
+  useFeed(p.previewChanges ?? NOT_YET);
+  useFeed(p.rest?.rules ?? NOT_YET);
   const money = val(account)?.free ?? null;
   const list = useMemo(() => {
     const all = val(markets) ?? [],
@@ -484,16 +504,15 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
         bare={money && p.mode !== 'watching' && list.length ? money : undefined}
       />
     );
+  if (side === 'several') return <div className="pending">Show a single {m.base} ticket to compare order sizes.</div>;
   const amount = min('500', round(div(mul(money, '99', 'floor'), '100', 'floor'), 2, 'floor'));
-  const side = plan?.draft.side ?? 'long',
-    leverage = p.fits ? (plan?.draft.leverage ?? '1') : '1';
   return (
     <div className="study fits">
       <div className="studyHead">
-        <b>What fits · {cash(money)}</b>
+        <b>What fits · {gets(money)}</b>
         <small className="fitHow">
-          <span>
-            {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop
+          <span title={`Follows the side of the visible ${m.base} opening ticket. Without one, the example starts long.`}>
+            {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop example
           </span>
         </small>
         {swap}

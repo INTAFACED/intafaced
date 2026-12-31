@@ -2,13 +2,29 @@ import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
 import { useAskAhead } from '../../../base/ask-ahead';
+import { alertStateShort, isOpen } from '../../../base/alerts';
+import { wholeOf } from '../../../base/aside';
 import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { veil } from '../../../base/veil';
-import type { Dec, Market, MarketId, Position, Time, Trade } from '../../../plug';
+import { still } from '../../../base/known';
+import { usePart } from '../../../base/use-live';
+import type { Dec, Live, Market, MarketId, Position, Trade } from '../../../plug';
+import type { Alert, Alerts } from '../../../plug/markets';
 import {
   cash,
   makes,
@@ -25,22 +41,26 @@ import {
   useMarket,
   usePlug,
   useShell,
+  useShelf,
   useStored,
   val,
   units,
 } from '../core';
 import { entryOf, madeAt, FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
+import { later } from '../../columns/later';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
-import { SHAPES, type Drawing, type Shape } from './drawings';
+import { NONE, openKept, SHAPES, together, type Drawing, type Drawings, type Shape, type Shelf } from './drawings';
+import { FIRST } from './first.ts';
 import { Slot } from './loop';
 import { timesRisk, type Mark } from './marks';
 import { several } from '../protection';
 import { noiseWords, normal, reached, WITHIN, type Within } from './noise';
 import { short } from '../../../base/format';
 import { Stage, type Card, type Setup, type Style } from './stage';
-import { FAVOURITES, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
+import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
+import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
 import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
 import { useBox } from './Lines';
@@ -49,7 +69,7 @@ import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
 import { useFinish } from '../look/finish';
-import { keys } from '../../../base/keys.ts';
+import { composing, keys } from '../../../base/keys.ts';
 
 /** `step` is what a set-up or ⌘K may already say (`ChartChosen` in parts.ts). */
 export interface ChartChoice {
@@ -59,7 +79,6 @@ export interface ChartChoice {
   studies: readonly Used[];
   vs: readonly MarketId[];
 }
-const FIRST: ChartChoice = { step: '1h', style: 'candles', scale: 'linear', studies: [], vs: [] };
 const STYLES: readonly [Style, string, string][] = [
   ['candles', 'Candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 3v8m0 7v3m-3-10h6v7h-6z'],
   ['hollow', 'Hollow candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 5v14M14 8h6v8h-6z'],
@@ -74,8 +93,8 @@ const SCALES: readonly [Kind, string][] = [
   ['percent', 'Percent'],
 ];
 const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
-const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
-const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
+export const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
+export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
   <svg
     width={size}
     height={size}
@@ -190,15 +209,23 @@ function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
 }
 export const chartPart: Part<ChartChoice> = {
   kind: 'chart',
-  name: 'Chart',
-  market: true,
-  least: { w: 260, h: 160 },
-  likes: { w: 850, h: 550 },
+  ...KINDS.chart,
   first: FIRST,
   view: Boxed,
 };
 
-const NONE: readonly Drawing[] = [];
+/** What is drawn on a market, by everybody's charts of it and in every tab of this browser. */
+function useDrawings(market: MarketId) {
+  const shelf: Live<Drawings> & Shelf = useShelf('drawings:' + market, NONE),
+    drawings = openKept(val(useFeed(shelf)) ?? NONE).list,
+    { latest, keep } = useMemo(() => together(shelf), [shelf]);
+  useEffect(() => {
+    latest();
+    window.addEventListener('storage', latest);
+    return () => window.removeEventListener('storage', latest);
+  }, [latest]);
+  return { drawings, latest, keep };
+}
 function View({
   m,
   chosen: raw,
@@ -218,12 +245,12 @@ function View({
     { settings, workspace } = shell;
   const host = useRef<HTMLDivElement>(null),
     sheets = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)],
-    { w } = useBox(host);
+    { w, mark: ofPlot } = useBox(host);
   const [stage, ready] = useState<Stage | null>(null);
   const [tool, hold] = useState<Shape | null>(null);
   const [writing, write] = useState<Drawing | null>(null);
   const [menu, open] = useState<{ x: number; y: number; price: Dec; mark: Mark | null; drawing: Drawing | null } | null>(null);
-  const [drawings, keep] = useStored<readonly Drawing[]>('drawings:' + m.id, NONE);
+  const { drawings, latest, keep } = useDrawings(m.id);
   const [played, play] = useState<Trade | null>(null);
   const iv = played ? fitting(played) : chosen.step;
   const setup = useMemo<Setup>(
@@ -238,9 +265,9 @@ function View({
     }),
     [iv, chosen.style, chosen.scale, chosen.studies, chosen.vs, settings.volume, settings.levels],
   );
-  useAskAhead(plug.candles(m.id, madeOf(iv)));
-  const now = useRef({ hands, shell, keep });
-  now.current = { hands, shell, keep };
+  useAskAhead(plug.candles(m.id, madeOf(iv), 'chart'));
+  const now = useRef({ hands, shell, keep, latest });
+  now.current = { hands, shell, keep, latest };
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
   // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
   const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
@@ -279,6 +306,7 @@ function View({
           },
           say: (words) => now.current.shell.tell(words),
           drawn: (next) => now.current.keep(next),
+          latest: () => now.current.latest(),
           tool: hold,
           write,
           menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
@@ -330,13 +358,17 @@ function View({
       asks.current = null;
     }
   }, [stage, events.asking, events.accepted]);
+  useLayoutEffect(() => {
+    stage?.showReady();
+  }, [stage, iv]);
   const set = (part: Partial<ChartChoice>) => choose({ ...chosen, ...part });
   const ma = chosen.studies.find((u) => u.key === 'ma20');
   // Said here and not asked of the page by `:has()`: a rule for "every child of what has tabs" is worked out anew for the whole desk at every price.
   const tabbed = !!useFrame()?.tabs;
   return (
     <section className="chart panel" data-market={m.id}>
-      <div className={tabbed ? 'tools tabbed' : 'tools'}>
+      {/* A press between controls picks this chart for Search without adding a Tab stop. */}
+      <div className={tabbed ? 'tools tabbed' : 'tools'} tabIndex={-1}>
         <Named more={false} />
         <Drop say="Chart type" face={<Glyph d={STYLES.find((s) => s[0] === chosen.style)![2]} />}>
           {(close) => (
@@ -401,17 +433,7 @@ function View({
           </button>
         )}
         <Indicators small={w < 420} chosen={chosen} set={set} m={m} />
-        <Draw
-          tool={tool}
-          hold={hold}
-          small={w < 520}
-          stage={stage}
-          count={drawings.length}
-          clear={() => {
-            stage?.draw([]);
-            keep([]);
-          }}
-        />
+        <Draw tool={tool} hold={hold} small={w < 520} stage={stage} count={drawings.length} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} />}
         {w >= 440 && (
@@ -429,7 +451,7 @@ function View({
         )}
         <More />
       </div>
-      <div className="plot" ref={host} style={{ touchAction: 'none' }}>
+      <div className="plot" ref={host} {...ofPlot} style={{ touchAction: 'none' }}>
         <canvas ref={sheets[0]} />
         <canvas ref={sheets[1]} />
         <canvas
@@ -459,7 +481,7 @@ function View({
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
             <Legends stage={stage} chosen={chosen} set={set} m={m} />
-            <Keys stage={stage} plug={plug} />
+            <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
             {!menu && <Beside stage={stage} m={m} />}
             <Picked stage={stage} drawings={drawings} write={write} />
@@ -662,19 +684,26 @@ function Indicators({ chosen, set, m, small }: { chosen: ChartChoice; set: (p: P
     </Drop>
   );
 }
+/** Only the drawing controls share the canvas's history keys. A note still has its own text history. */
+function drawingKey(e: React.KeyboardEvent, stage: Stage | null) {
+  if (e.defaultPrevented || composing(e.nativeEvent) || e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
+  if (!stage?.key(e)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  return true;
+}
+
 function Draw({
   tool,
   hold,
   stage,
   count,
-  clear,
   small,
 }: {
   tool: Shape | null;
   hold: (s: Shape | null) => void;
   stage: Stage | null;
   count: number;
-  clear: () => void;
   small: boolean;
 }) {
   const now = SHAPES.find((s) => s.shape === tool);
@@ -698,7 +727,7 @@ function Draw({
             </button>
           ))}
           <hr />
-          <button type="button" onClick={() => stage?.undo()}>
+          <button type="button" onClick={() => stage?.undo()} onKeyDown={(e) => drawingKey(e, stage)}>
             <Icon name="history" size={14} />
             Undo<small>{keys('mod Z')}</small>
           </button>
@@ -706,8 +735,9 @@ function Draw({
             <button
               type="button"
               onClick={() => {
-                clear();
+                stage?.dropAll();
                 close();
+                stage?.focus();
               }}
             >
               <Icon name="close" size={13} />
@@ -743,12 +773,21 @@ function useLate(waits: boolean): boolean {
   }, [waits]);
   return late;
 }
+// A new timestamp on a current feed changes no labels. The candle itself arrives through stage.reading.
+const CURRENT = { is: 'known' } as const;
 function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
   const r = useSlot(stage.reading),
     c = r.candle,
-    s = useSlot(stage.state),
+    s = useSyncExternalStore(stage.state.watch, () => {
+      const state = stage.state.read();
+      return state.is === 'known' ? CURRENT : state;
+    }),
     plug = usePlug(),
-    q = useFeed(useMemo(() => plug.quote(m.id), [plug, m.id])),
+    // Stage supplies the candle. The quote only changes this row's freshness and whether the candle is still on its way.
+    quoteStatus = usePart(
+      useMemo(() => plug.quote(m.id), [plug, m.id]),
+      () => stage.waits,
+    ),
     late = useLate(!c && s.is === 'loading');
   if (!c)
     return (
@@ -783,7 +822,7 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
           {w >= 900 && !r.chosen && <Today m={m} />}
         </>
       )}
-      {s.is === 'old' && q.is !== 'known' && <State of={{ is: 'old', value: 0, at: s.at }} />}
+      {s.is === 'old' && quoteStatus.is !== 'known' && <State of={{ is: 'old', value: 0, at: s.at }} />}
     </div>
   );
 }
@@ -937,13 +976,37 @@ function Setting({
     </label>
   );
 }
+const NONE_SET: readonly Alert[] = [];
+const NO_ALERTS: Live<Pick<Alerts, 'list'>> = still({ is: 'known', value: { list: NONE_SET }, at: 0 });
+/** Says to a screen reader what the line shows: that an alert is being saved, and then that it stands. A refusal is said by the desk itself. */
+function AlertNews({ list, market }: { list: readonly Alert[]; market: MarketId }) {
+  const [words, say] = useState(''),
+    open = useRef<readonly Alert[]>([]);
+  useEffect(() => {
+    const here = list.filter((a) => a.market === market && !a.on),
+      was = open.current,
+      now = here.filter(isOpen),
+      set = here.find((a) => a.state === 'watching' && was.some((b) => b.state === 'saving' && b.price === a.price));
+    open.current = now;
+    const next =
+      now.map((a) => `Alert at ${price(a.price)} ${alertStateShort(a)}`).join('. ') || (set ? `Alert at ${price(set.price)} is set` : '');
+    if (next || was.length) say(next);
+  }, [list, market]);
+  return (
+    <span className="screenOnly" role="status">
+      {words}
+    </span>
+  );
+}
 /** Every line that stands on the chart, for the keyboard: arrows move it by the market's step, Enter reviews, Escape puts it back. */
-function Keys({ stage, plug }: { stage: Stage; plug: ReturnType<typeof usePlug> }) {
+function Keys({ stage, plug, market }: { stage: Stage; plug: ReturnType<typeof usePlug>; market: MarketId }) {
   useFeed(plug.positions);
   useFeed(plug.orders);
   useFeed(useHands().held);
+  const alerts = useFeed(plug.daily?.alerts ?? NO_ALERTS);
   return (
     <div className="markKeys">
+      <AlertNews list={val(alerts)?.list ?? NONE_SET} market={market} />
       {stage
         .standing()
         .filter((k) => k.kind !== 'last')
@@ -953,7 +1016,7 @@ function Keys({ stage, plug }: { stage: Stage; plug: ReturnType<typeof usePlug> 
             key={k.key}
             className="screenOnly"
             aria-label={
-              k.name +
+              (k.says ?? k.name) +
               ' ' +
               price(k.value) +
               (k.kind.startsWith('draft') ? ', not placed yet' : '') +
@@ -1076,7 +1139,7 @@ function Beside({ stage, m }: { stage: Stage; m: Market }) {
 }
 type Of<K extends Card['is']> = Extract<Card, { is: K }>;
 type Spot = { at: React.RefObject<HTMLDivElement | null> };
-const signed = (v: Dec) => cash(v, true);
+export const signed = (v: Dec) => cash(v, true);
 /** Point at any price, and the whole account answers. */
 function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage: Stage } & Spot) {
   const plug = usePlug(),
@@ -1091,7 +1154,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
   const live = account.is === 'known' && positions.is === 'known' && !!mine && !!a;
   const r = live ? plug.whatIf({ [m.id]: card.price }) : null,
     here = r?.positions.find((p) => p.market === m.id);
-  const change = r && a && r.equity !== null ? sub(r.equity, a.equity) : null;
+  const change = r && r.equity !== null ? (r.change ?? null) : null;
   const fills = now ? onTheWay(orders, m.id, now, card.price) : [];
   const fired = here?.ends ?? null,
     worth = here && atThat(here);
@@ -1232,7 +1295,8 @@ function Curve({ stage, m, at, equity, pos }: { stage: Stage; m: Market; at: Dec
     const ys = pts.map((p) => p[1]),
       a = Math.min(...ys),
       b = Math.max(...ys),
-      own = val(plug.account.read())?.equity,
+      account = val(plug.account.read()),
+      own = account && wholeOf(account).equity,
       now = own == null ? a : toPixel(own);
     return { d: (v: number) => ((v - lo) / (hi - lo)) * 200, y: (e: number) => (b === a ? 18 : 33 - ((e - a) / (b - a)) * 30), pts, now };
   };
@@ -1445,6 +1509,11 @@ function AtPrice({
     close();
     f();
   };
+  const draw = (f: () => void) =>
+    go(() => {
+      f();
+      stage.focus();
+    });
   return (
     <div
       ref={ref}
@@ -1513,7 +1582,7 @@ function AtPrice({
           When the hour closes {below ? 'below' : 'above'}…
         </button>
       )}
-      <button role="menuitem" type="button" onClick={go(() => stage.level(p))}>
+      <button role="menuitem" type="button" onClick={draw(() => stage.level(p))}>
         <Glyph d="M3 12h18M8 12h.01" size={13} />
         Draw a level
       </button>
@@ -1543,10 +1612,10 @@ function AtPrice({
       {drawing && (
         <>
           <hr />
-          <button role="menuitem" type="button" onClick={go(() => stage.copy(drawing.id))}>
+          <button role="menuitem" type="button" onClick={draw(() => stage.copy(drawing.id))}>
             Copy the drawing
           </button>
-          <button role="menuitem" type="button" onClick={go(() => stage.drop(drawing.id))}>
+          <button role="menuitem" type="button" onClick={draw(() => stage.drop(drawing.id))}>
             Remove the drawing
           </button>
         </>
@@ -1570,7 +1639,15 @@ function Picked({ stage, drawings, write }: { stage: Stage; drawings: readonly D
     d = drawings.find((x) => x.id === id);
   if (!d) return null;
   return (
-    <div className="picked" role="toolbar" aria-label="Drawing">
+    <div
+      className="picked"
+      role="toolbar"
+      aria-label="Drawing"
+      onKeyDown={(e) => {
+        // Undo can take away the selected drawing and its entire toolbar.
+        if (drawingKey(e, stage)) stage.focus();
+      }}
+    >
       <span className="swatches">
         {INKS.map((i) => (
           <button
@@ -1592,7 +1669,15 @@ function Picked({ stage, drawings, write }: { stage: Stage; drawings: readonly D
         label={d.locked ? 'Unlock' : 'Lock'}
         click={() => stage.alter(d.id, { locked: !d.locked })}
       />
-      <Tool name="close" size={12} label="Remove" click={() => stage.drop(d.id)} />
+      <Tool
+        name="close"
+        size={12}
+        label="Remove"
+        click={() => {
+          stage.drop(d.id);
+          stage.focus();
+        }}
+      />
     </div>
   );
 }
@@ -1620,8 +1705,10 @@ function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }
       onBlur={() => end(true)}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Enter') end(true);
-        if (e.key === 'Escape') end(false);
+        if (!composing(e.nativeEvent) && (e.key === 'Enter' || e.key === 'Escape')) {
+          end(e.key === 'Enter');
+          stage.focus();
+        }
       }}
     />
   );
@@ -1629,11 +1716,10 @@ function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }
 
 // ---------------------------------------------------------------- a closed trade, played back
 
-/** The interval on which a trade is some thirty to ninety candles long. */
-const fitting = (t: Trade): Interval =>
-  ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d'].find((iv) => (t.closedAt - t.openedAt) / lasts(iv) <= 90) ?? '1w';
 /** Anything on the desk may ask for a replay; the chart that shows the market plays it. */
 export const replay = new Slot<Trade | null>(null);
+/** Only who plays one back needs it, so the desk doesn't download it before it stands. */
+const Replay = later<ComponentProps<typeof import('./Replay').Replay>>(() => import('./Replay').then((m) => m.Replay));
 function Replays({ m, play }: { m: Market; play: (t: Trade) => void }) {
   const plug = usePlug(),
     asked = useSlot(replay),
@@ -1673,108 +1759,3 @@ function Replays({ m, play }: { m: Market; play: (t: Trade) => void }) {
 const nothing = { read: () => EMPTY, watch: () => () => {} },
   EMPTY = { is: 'known' as const, value: [] as readonly Trade[], at: 0 };
 const useTrades = () => val(useFeed(usePlug().trades ?? nothing)) ?? [];
-function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Stage; m: Market; close: () => void }) {
-  const plug = usePlug(),
-    [at, go] = useState(0),
-    [runs, run] = useState(true),
-    long = t.side === 'long';
-  const lead = (t.closedAt - t.openedAt) * 0.12 + lasts(fitting(t)) * 4,
-    from = t.openedAt - lead,
-    to = t.closedAt + lead * 0.5,
-    now: Time = from + (to - from) * at;
-  const marks = useMemo(() => {
-    const own = (val(plug.fills.read()) ?? []).filter(
-      (f) => f.market === t.market && f.at >= t.openedAt - 1000 && f.at <= t.closedAt + 1000,
-    );
-    return own.length
-      ? own.map((f) => ({ t: f.at, p: toPixel(f.price), side: f.side }))
-      : [
-          { t: t.openedAt, p: Number(t.entry), side: long ? ('buy' as const) : ('sell' as const) },
-          { t: t.closedAt, p: Number(t.exit), side: long ? ('sell' as const) : ('buy' as const) },
-        ];
-  }, [plug, t, long]);
-  useEffect(() => {
-    if (!runs) return;
-    let id = 0,
-      last = performance.now();
-    const step = (n: number) => {
-      const by = (n - last) / 6500;
-      last = n;
-      go((v) => Math.min(1, v + by));
-      id = requestAnimationFrame(step);
-    };
-    id = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(id);
-  }, [runs]);
-  useEffect(() => {
-    if (at >= 1) run(false);
-  }, [at]);
-  const n = useSlot(stage.state);
-  // The trade that is played never changes while it plays; only its moment does.
-  const show = useEffectEvent(() => {
-    stage.play({ until: now, marks, trade: { from: t.openedAt, to: t.closedAt, entry: Number(t.entry), long } }, { from, to });
-  });
-  useEffect(() => show(), [stage, now, n]);
-  useEffect(() => () => stage.play(null), [stage]);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        close();
-      }
-    };
-    window.addEventListener('keydown', esc, true);
-    return () => window.removeEventListener('keydown', esc, true);
-  }, [close]);
-  const c = stage.candles.findLast((c) => c.t <= now && c.c === c.c),
-    open = now >= t.openedAt && now < t.closedAt,
-    move = c && open ? (c.c / Number(t.entry) - 1) * (long ? 1 : -1) : null;
-  return (
-    <div className="replay" role="group" aria-label="Trade played back">
-      <span>
-        {m.base} {t.side} {units(t.size)}
-      </span>
-      <span className="muted">
-        {day(now)} {clock(now)}
-      </span>
-      {now >= t.closedAt ? (
-        <b className={tone(t.result)}>{signed(t.result)}</b>
-      ) : (
-        <b className={tone(move)}>{move === null ? '' : pct(move)}</b>
-      )}
-      {now >= t.closedAt && (
-        <span className="muted">{t.ended === 'by hand' ? 'closed by hand' : t.ended === 'unknown' ? 'closed' : 'by ' + t.ended}</span>
-      )}
-      <input
-        type="range"
-        aria-label="Moment"
-        min={0}
-        max={1000}
-        value={Math.round(at * 1000)}
-        onKeyDown={(e) => {
-          // Home on the first frame leaves the range at zero and fires no change event. It still means to stop there.
-          if (e.key !== 'Home' && e.key !== 'End') return;
-          e.preventDefault();
-          run(false);
-          go(e.key === 'Home' ? 0 : 1);
-        }}
-        onChange={(e) => {
-          run(false);
-          go(+e.target.value / 1000);
-        }}
-      />
-      <button
-        type="button"
-        className="tool"
-        aria-label={runs ? 'Pause' : 'Play'}
-        onClick={() => {
-          if (at >= 1) go(0);
-          run(!runs);
-        }}
-      >
-        <Glyph size={13} d={runs ? 'M8 5v14M16 5v14' : 'M7 4l12 8-12 8z'} />
-      </button>
-      <Tool name="close" size={12} label="Back to chart" click={close} />
-    </div>
-  );
-}

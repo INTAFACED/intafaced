@@ -32,14 +32,18 @@ import {
 } from '../columns/kit.tsx';
 import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
-import { exact } from '../columns/cents.ts';
+import { exact, gets } from '../columns/cents.ts';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { Why, useMove } from '../columns/state.tsx';
 import { NO_WAY_IN } from '../columns/money.tsx';
+import { BEGIN, useBegin } from '../you/begin-way.ts';
 import { Anew, useReview } from '../columns/sure.tsx';
 import { dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
+import type { PayAsked } from '../pay/form.ts';
+import { usePay } from '../pay/here.ts';
+import { GlassPay } from '../pay/glass.tsx';
 import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
 import { sign } from './signs.ts';
@@ -48,9 +52,30 @@ import { useOn, useStill } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { ENTER } from '../../base/keys.ts';
 
-export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
-export const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
-const AT: Record<Where, string> = { wallet: 'your wallet', trading: 'trading', spending: 'spending' };
+export const NAME: Record<Where, string> = {
+  trading: 'Trading',
+  wallet: 'Your wallet',
+  spending: 'Spending',
+  protected: 'Protected money',
+  ideas: 'Your ideas',
+  orders: 'Wallet for orders',
+};
+export const SIGN: Record<Where, string> = {
+  trading: 'chart',
+  wallet: 'wallet',
+  spending: 'card',
+  protected: 'shield',
+  ideas: 'find',
+  orders: 'clock',
+};
+const AT: Record<Where, string> = {
+  trading: 'trading',
+  wallet: 'your wallet',
+  spending: 'spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+};
 export type Mode = 'move' | 'send' | 'add';
 export interface Till {
   mode: Mode;
@@ -61,8 +86,15 @@ export interface Till {
   who: { address: string; name: string | null } | null;
   note: string;
   pay: Where;
+  /** Paying people: what its form was opened with, and what it would take out of the wallet, for the picture beside it. */
+  asked?: PayAsked | null;
+  paying?: Dec | null;
+  /** To an address, where people can also be paid by name. */
+  outside?: boolean;
 }
 const START: Till = { mode: 'move', from: 'wallet', to: 'trading', text: '', asset: 'USDC', who: null, note: '', pay: 'wallet' };
+/** Whether the form that stands there is the one for people. */
+export const paysPeople = (plug: Plug, t: Till): boolean => t.mode === 'send' && !t.outside && known(plug.pay?.here.read()) === true;
 export type Set = (x: Partial<Till>) => void;
 
 export const secs = (n: number | null): string => (n === null ? '' : n < 90 ? `${n} s` : `${Math.round(n / 60)} min`);
@@ -92,9 +124,16 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
     if (page?.k === 'shift')
       put((o) => ({ ...o, mode: 'move', from: page.from, to: page.to, text: page.amount ?? (o.mode === 'move' ? o.text : '') }));
     if (page?.k === 'add') set({ mode: 'add' });
-    if (page?.k === 'people') set({ mode: 'send', asset: page.asset ?? 'USDC', who: null, text: page.amount ?? '' });
+    if (page?.k === 'people') set({ mode: 'send', outside: true, asset: page.asset ?? 'USDC', who: null, text: page.amount ?? '' });
+    if (page?.k === 'pay') set({ mode: 'send', outside: false, asked: page, paying: null, text: '' });
     if (page?.k === 'send')
-      set({ mode: 'send', who: { address: page.to, name: page.name }, asset: page.asset ?? 'USDC', text: page.amount ?? '' });
+      set({
+        mode: 'send',
+        outside: true,
+        who: { address: page.to, name: page.name },
+        asset: page.asset ?? 'USDC',
+        text: page.amount ?? '',
+      });
     // The other form takes the place of this one only now, so the hand comes to rest after that.
     if (page?.k === 'send') toAmount();
   });
@@ -110,7 +149,7 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
 /** What the form says, as the engine takes it. */
 export function draftOf(plug: Plug, t: Till): MoneyDraft | null {
   const n = good(t.text);
-  if (!n || t.mode === 'add') return null;
+  if (!n || t.mode === 'add' || paysPeople(plug, t)) return null;
   if (t.mode === 'move') return { do: 'move', asset: 'USDC', amount: n, from: t.from, to: t.to };
   return t.who
     ? {
@@ -136,6 +175,10 @@ export interface Plan {
 }
 export function planOf(plug: Plug, t: Till, d: MoneyDraft | null): Plan {
   if (t.mode === 'add' && !d) return { from: 'outside', to: 'wallet', asset: 'USDC', leaves: null, lands: null };
+  if (!d && paysPeople(plug, t)) {
+    const x = t.paying ? sumIn('USDC', t.paying) : null;
+    return { from: 'wallet', to: x ? 'somebody' : null, asset: 'USDC', leaves: x, lands: x };
+  }
   const v = d ? plug.money!.preview(d) : null,
     bad = v?.problems.some((p) => p.weight === 'stops'),
     ok = v && !bad;
@@ -382,7 +425,8 @@ function Bright({
 
 export function Form({ t, set, unsure }: { t: Till; set: Set; unsure?: boolean }): JSX.Element {
   const plug = usePlug(),
-    open = useOpen();
+    open = useOpen(),
+    pay = usePay();
   useKnown(plug.money?.ways);
   useLive(plug.holdings);
   useLive(plug.account);
@@ -410,16 +454,23 @@ export function Form({ t, set, unsure }: { t: Till; set: Set; unsure?: boolean }
         of={[
           // the same word as on Home for the same thing
           ['move', isOut(t) ? 'Withdraw' : 'Move'],
-          ['send', 'Send'],
+          ['send', pay ? 'People' : 'Send'],
           ['add', 'Add money'],
         ]}
         on={t.mode}
-        set={(mode) => set({ mode, text: '' })}
+        set={(mode) => set({ mode, text: '', asked: null, paying: null, outside: false })}
         label="What you want to do"
       />
       <div className="m-inside" key={t.mode}>
         {t.mode === 'move' ? (
           <MoveForm t={t} set={set} go={go} />
+        ) : t.mode === 'send' && pay && !t.outside ? (
+          <GlassPay
+            key={JSON.stringify(t.asked)}
+            asked={t.asked ?? {}}
+            flows={(paying) => set({ paying })}
+            address={() => set({ outside: true, paying: null })}
+          />
         ) : t.mode === 'send' ? (
           <SendForm t={t} set={set} go={go} />
         ) : (
@@ -470,7 +521,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
           ))}
         </div>
         <small>
-          {side === 'from' ? (most ? `${cash(most)} can go` : '') : p ? (p.read === 'unknown' ? 'Not read' : cash(p.value)) : ''}
+          {side === 'from' ? (most ? `${gets(most)} can go` : '') : p ? (p.read === 'unknown' ? 'Not read' : cash(p.value)) : ''}
         </small>
       </div>
     );
@@ -569,6 +620,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     open = useOpen(),
     step = useStep('wallet'),
     money = plug.money!,
+    pay = usePay(),
     people = useKnown(money.people) ?? [],
     ways = waysOf(plug).filter((w) => w.to === 'somebody' && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0),
     coins = [...new Set(ways.map((w) => w.asset))],
@@ -597,6 +649,14 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
   };
   return (
     <>
+      {pay ? (
+        <p className="pay-back">
+          <span>To an address, on its network</span>
+          <button type="button" onClick={() => set({ outside: false, who: null, text: '', asked: null })}>
+            Pay by name
+          </button>
+        </p>
+      ) : null}
       <div className="m-people">
         {people.slice(0, 5).map((p) => (
           <button
@@ -783,9 +843,21 @@ function AddForm({ set }: { set: Set }): JSX.Element {
     money = plug.money!,
     ways = waysOf(plug).filter((w) => w.from === 'outside' && w.network),
     own = waysOf(plug).find((w) => w.from === 'wallet' && w.to === 'trading'),
-    [busy, work] = useState(false);
+    [busy, work] = useState(false),
+    open = useOpen(),
+    begin = useBegin(),
+    again = begin ? (
+      <button type="button" className="m-also" onClick={() => open('begin', BEGIN)}>
+        <Sign of="go" />
+        <span>
+          <b>{begin.name}</b>
+          <small>{begin.more}</small>
+        </span>
+      </button>
+    ) : null;
   return (
     <>
+      {begin?.first ? again : null}
       {ways.length ? null : <Why what="The ways to add money" of={[money.ways]} none={NO_WAY_IN} />}
       {ways.map((w) => (
         <div key={w.id} className="m-in">
@@ -809,8 +881,9 @@ function AddForm({ set }: { set: Set }): JSX.Element {
           <b>You have it already?</b>
           <small>Move it from your wallet to trading</small>
         </span>
-        <em>{own?.most ? cash(own.most) : ''}</em>
+        <em>{own?.most ? gets(own.most) : ''}</em>
       </button>
+      {begin?.first ? null : again}
       {plug.mode === 'practice' && money.pretend ? (
         <button
           type="button"

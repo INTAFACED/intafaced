@@ -225,6 +225,22 @@ describe('openWay (instant Desk entry)', () => {
     }
   });
 
+  /** Whether somebody's press on this desk, or their keyboard, still reaches anything on it. */
+  const hears = (desk: HTMLElement): string[] => {
+    const button = document.createElement('button'),
+      heard: string[] = [];
+    desk.querySelector('.panel')!.append(button);
+    button.focus();
+    if (document.activeElement === button) heard.push('focus');
+    for (const kind of ['pointerdown', 'mousedown', 'mouseup', 'click']) {
+      button.addEventListener(kind, () => heard.push(kind));
+      button.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, clientX: 900, clientY: 900 }));
+    }
+    button.remove();
+    return heard;
+  };
+  const ALL = ['focus', 'pointerdown', 'mousedown', 'mouseup', 'click'];
+
   /** Home with its button Desk, and what the app does when it goes there: the desk stays in the page, hidden. */
   const goHome = (way: ReturnType<typeof openWay>, desk: HTMLElement) => {
     return way.go('out', () => {
@@ -248,15 +264,97 @@ describe('openWay (instant Desk entry)', () => {
       const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
       expect(hidden.style.display).toBe('');
       // Catches: for 0.4 seconds two buttons "Close all" were there, the one of Home and the one of the desk that leaves.
-      expect([desk.inert, desk.getAttribute('aria-hidden')]).toEqual([true, 'true']);
+      expect(desk.getAttribute('aria-hidden')).toBe('true');
       let painted = 0;
       while (!over.hidden && painted < 60 && tick()) painted += 1;
       expect(over.hidden).toBe(true);
       expect(painted).toBeGreaterThanOrEqual(20);
       expect(painted).toBeLessThanOrEqual(30);
       expect(hidden.getAttribute('style')).toBe('display: none !important;');
-      expect([desk.className, desk.inert, desk.hasAttribute('aria-hidden')]).toEqual(['summit', false, false]);
+      expect([desk.className, desk.hasAttribute('aria-hidden')]).toEqual(['summit', false]);
     } finally {
+      way.close();
+    }
+  });
+
+  // Catches: a press meant for Home reached "Close" on the desk that was just folding away, or Enter pressed a button that nobody saw any more.
+  it('a desk that folds away takes no press and keeps no keyboard', () => {
+    const way = openWay();
+    try {
+      const desk = mountFakeDesk(),
+        chosen = document.createElement('button');
+      expect(hears(desk)).toEqual(ALL);
+      desk.append(chosen);
+      chosen.focus();
+      expect(document.activeElement).toBe(chosen);
+      // The press that leads Home is half a second old: this isn't the second half of a double one.
+      now += 500;
+      goHome(way, desk);
+      now += 500;
+      expect(document.activeElement).not.toBe(chosen);
+      expect(hears(desk)).toEqual([]);
+    } finally {
+      way.close();
+    }
+  });
+
+  // Catches: the page took Home's size while the desk still stood, so one press on Home styled and laid the whole desk out twice, once at a size nobody sees.
+  it('keeps the size and the look of the desk from the moment the page takes the size of Home, and gives them back', () => {
+    const way = openWay(),
+      page = document.body;
+    page.style.zoom = '0.8';
+    try {
+      const desk = mountFakeDesk(),
+        held = () => [Number(desk.style.zoom), desk.style.getPropertyValue('--vw')];
+      let first: unknown = null;
+      // The desk's own listener, or anybody else's, may measure the page as soon as it hears of the size.
+      const measures = (): void => void (first ??= held());
+      window.addEventListener('resize', measures);
+      const seen: unknown[] = [];
+      way.go('out', () => {
+        seen.push(held());
+        page.style.zoom = '0.5';
+        window.dispatchEvent(new Event('resize'));
+        seen.push(held());
+        desk.style.setProperty('display', 'none', 'important');
+        document.body.insertAdjacentHTML('beforeend', '<main class="glass"><button class="door"></button></main>');
+      });
+      window.removeEventListener('resize', measures);
+      const kept = [1.6, 'calc(1vw / 0.8)'];
+      expect(seen).toEqual([[0, ''], kept]);
+      expect(first).toEqual(kept);
+      expect(held()).toEqual(kept);
+      expect(desk.className).toBe('summit leaving anew');
+      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
+      for (let i = 0; i < 60 && !over.hidden; i += 1) tick();
+      expect(over.hidden).toBe(true);
+      expect([...held(), desk.className]).toEqual([0, '', 'summit']);
+      expect(desk.getAttribute('style')).toBe('display: none !important;');
+    } finally {
+      page.style.removeProperty('zoom');
+      way.close();
+    }
+  });
+
+  // Catches: a desk that doesn't stay over Home would come back at the wrong size, or deaf to every press.
+  it.each(['nothing hid it', 'the change failed'])('leaves nothing on the desk when %s', (what) => {
+    const way = openWay();
+    try {
+      const desk = mountFakeDesk(),
+        change = (): void => {
+          document.body.style.zoom = '0.5';
+          window.dispatchEvent(new Event('resize'));
+          expect(Number(desk.style.zoom)).toBe(2);
+          if (what === 'the change failed') throw new Error(what);
+        };
+      if (what === 'the change failed') expect(() => way.go('out', change)).toThrow(what);
+      else way.go('out', change);
+      expect([desk.className, desk.getAttribute('style') ?? '', hears(desk)]).toEqual(['summit', '', ALL]);
+      // A size that changes later is no longer the way's business.
+      window.dispatchEvent(new Event('resize'));
+      expect(desk.style.zoom).toBe('');
+    } finally {
+      document.body.style.removeProperty('zoom');
       way.close();
     }
   });

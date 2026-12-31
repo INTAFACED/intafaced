@@ -21,7 +21,7 @@ const migrations = readdirSync(drizzle)
   .map((file) => readFileSync(join(drizzle, file), 'utf8'));
 const db: TestDatabase = await createTestDatabase({ service: 'identity', migrations });
 // One connection only: an invite or a policy change that waits for a second one while it holds the first never answers (#17329).
-const one = postgres(db.url, { max: 1, connection: { search_path: 'identity,public' }, onnotice: () => undefined });
+const one = postgres(db.url, { infer: true, max: 1, connection: { search_path: 'identity,public' }, onnotice: () => undefined });
 afterAll(async () => {
   await one.end({ timeout: 0 });
   await db.drop();

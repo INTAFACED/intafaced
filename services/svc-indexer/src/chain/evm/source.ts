@@ -3,6 +3,7 @@ import type { Address, Hex, PublicClient } from 'viem';
 import { assertValidBlock, type BlockAtOptions, type ChainBlock, type ChainHead, type ChainSource, type ChainToken } from '../source.js';
 import { decodeVenueLogs, type RawLog } from './decode.js';
 import { ChainUnavailableError, classifyChainError, isBlockNotFound, isZeroAddress, rpcUrlForShow } from './availability.js';
+import { localFeeReader, localHistory, type LocalFee } from './local-fee.js';
 import { readBlockTransactions, transactionHashes } from './explorer-txs.js';
 import { readBlockInternal, TraceAttempts } from './internal-txs.js';
 import { readAccount } from './address-state.js';
@@ -15,6 +16,7 @@ export interface EvmChainSourceConfig {
   readonly rpcUrl: string;
   readonly venue: Address;
   readonly requestTimeoutMs?: number;
+  readonly localTest?: boolean;
 }
 
 export interface EvmChainProbe {
@@ -90,6 +92,8 @@ export class EvmChainSource implements ChainSource {
   readonly #tokens: TokenMetaReader;
 
   readonly #traceClient: PublicClient;
+  readonly #localFee?: LocalFee;
+  readonly checkHistory?: ReturnType<typeof localHistory>;
 
   readonly #traceAttempts = new TraceAttempts();
 
@@ -136,6 +140,10 @@ export class EvmChainSource implements ChainSource {
       chain,
       transport: http(config.rpcUrl, { timeout: TRACE_TIMEOUT_MS, retryCount: 0, maxResponseBodySize: TRACE_MAX_BYTES }),
     }) as PublicClient;
+    if (config.localTest && config.chainId === 84532 && new URL(config.rpcUrl).hostname === '127.0.0.1') {
+      this.#localFee = localFeeReader(this.#traceClient);
+      this.checkHistory = localHistory(this.#traceClient, this.#localFee);
+    }
   }
 
   async #read<T>(what: string, span: string, fn: () => Promise<T>): Promise<T> {
@@ -246,7 +254,7 @@ export class EvmChainSource implements ChainSource {
     if (logs.length > 0) assertLogsBoundToBlock(logs, { hash, venue: this.venue, height, rpcUrl: this.rpcUrl });
 
     const hashes = transactionHashes(header.transactions, hash, this.rpcUrl);
-    const transactions = hashes.length === 0 ? [] : await readBlockTransactions(this.client, hashes, hash, this.rpcUrl);
+    const transactions = hashes.length === 0 ? [] : await readBlockTransactions(this.client, hashes, hash, this.rpcUrl, this.#localFee);
     const emitters = [
       ...new Set(transactions.flatMap((tx) => tx.logs.flatMap((log) => (transferOf(log) ? [log.address.toLowerCase()] : [])))),
     ];

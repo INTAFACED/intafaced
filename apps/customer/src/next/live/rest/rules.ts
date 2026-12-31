@@ -5,7 +5,12 @@
  * the orders couldn't be read, our service does it (`own-rule-watch.ts` in svc-trade), for whoever let it act on their stops (`watched`).
  */
 import { COOL_DOWN_GET, COOL_DOWN_HOLD, COOL_DOWN_OFF, COOL_DOWN_SET } from '@intafaced/contracts/trade-cool-down-procedures';
-import { DAILY_LOSS_GET, DAILY_LOSS_OFF, DAILY_LOSS_SET } from '@intafaced/contracts/trade-daily-loss-procedures';
+import {
+  DAILY_LOSS_GET,
+  DAILY_LOSS_OFF,
+  DAILY_LOSS_SET,
+  DAILY_LOSS_SET_FOR_TOMORROW,
+} from '@intafaced/contracts/trade-daily-loss-procedures';
 import { TRADE_LIMIT_OFF, TRADE_LIMIT_SET } from '@intafaced/contracts/trade-limit-procedures';
 import type { VenueOrder } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
@@ -17,12 +22,16 @@ import {
   limitSaid,
   limitSays,
   looser,
+  moment,
   oddRule,
   orderWords,
+  warnSays,
   type LimitNow,
   type Names,
+  type Trading,
 } from '../../base/reviews';
 import type { Draft, Live, Order, Outcome, Plug, Position, Reviewed, Time } from '../../plug';
+import type { AloneRun } from '../../plug/alone';
 import type { Answer, Before } from '../../plug/person';
 import type { Rest, RestOrder, Rules } from '../../plug/rest';
 import { compare, dec, ZERO } from '../orders/amounts';
@@ -43,6 +52,8 @@ export interface RulesDeps {
   orders: Live<readonly Order[]>;
   positions: Live<readonly Position[]>;
   names: Names;
+  /** What trades by itself for them: a limit for a day ends it. */
+  ideas: Live<readonly AloneRun[]>;
   review: (draft: Draft) => ReturnType<Plug['review']>;
   send: (reviewed: Reviewed) => Promise<Outcome>;
   /** It was placed here, so it can be cancelled here. */
@@ -79,9 +90,22 @@ const turnedDown = (answer: Extract<ApiResult<unknown>, { ok: false }>): boolean
 
 export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'before' | 'do'>> {
   const { names } = deps;
-  const rules: Live<Rules> = live(deps.whose, (get) =>
-    all([get(deps.loss), get(deps.pause), get(deps.count)] as const, (loss, pause, count) => rulesOf(loss, pause, count, Date.now())),
-  );
+  const rules: Live<Rules> = live(deps.whose, (get) => {
+    // Whoever can set a rule is told what it does to their ideas, so those are read by then.
+    get(deps.ideas);
+    return all([get(deps.loss), get(deps.pause), get(deps.count)] as const, (loss, pause, count) =>
+      rulesOf(loss, pause, count, Date.now()),
+    );
+  });
+  const ideas = (): Trading => {
+    const now = deps.ideas.read();
+    return 'value' in now ? now.value : now.is === 'loading' ? 'loading' : null;
+  };
+  const reachedAt = (): Time | null => {
+    const now = deps.loss.read(),
+      at = 'value' in now ? now.value.today?.reachedAt : null;
+    return at ? Date.parse(at) : null;
+  };
   const seen = () => ({ now: Date.now(), orders: valueOf(deps.orders), positions: valueOf(deps.positions), names });
 
   const no = (refused: string): Before => ({ refused, takes: [] });
@@ -92,7 +116,7 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
     if (!deps.owner()) return no(NO_WALLET);
     const now = valueOf(rules);
     if (order.do === 'done') {
-      const says = doneSays({ ...seen(), until: order.until, was: now?.done ?? null, alone: !deps.watched() });
+      const says = doneSays({ ...seen(), until: order.until, was: now?.done ?? null, alone: !deps.watched(), ideas: ideas() });
       return 'refused' in says ? no(says.refused) : yes(...says.lines);
     }
     const odd = oddRule(order);
@@ -109,14 +133,21 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
           later: later ? Date.now() + A_DAY : null,
           lost: now.today.lost,
           reached: now.met?.rule === 'dayLoss' && now.met.holds && now.today.lost !== null,
+          reachedAt: reachedAt(),
           until: now.today.until,
+          ideas: ideas(),
+          tomorrow: order.dayLoss?.from === 'tomorrow',
           alone: !deps.watched(),
         }),
       );
     }
+    const warns =
+      'dayLoss' in order && order.dayLoss
+        ? warnSays({ now: Date.now(), most: order.dayLoss.most, lost: now.today.lost, until: now.today.until, ideas: ideas(), later })
+        : [];
     return later
-      ? yes('That is looser than now, so it counts in 24 hours.', 'Until then your rule stays as it is.')
-      : yes('It counts at once.', 'Making it looser later takes 24 hours.', 'You can always close.');
+      ? yes('That is looser than now, so it counts in 24 hours.', 'Until then your rule stays as it is.', ...warns)
+      : yes('It counts at once.', 'Making it looser later takes 24 hours.', ...warns, 'You can always close.');
   }
 
   /** What became of one order that was to go, from the exchange's own record. Null: it went, and nothing more of it filled. */
@@ -183,7 +214,8 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
   async function setDayLoss(owner: string, to: Extract<RuleOrder, { dayLoss: unknown }>['dayLoss']): Promise<Answer> {
     const api = deps.api();
     const mode = to?.hard ? 'blocking' : 'advisory';
-    const asked = to ? await api.call(DAILY_LOSS_SET, { owner, limit: to.most, mode }) : await api.call(DAILY_LOSS_OFF, { owner });
+    const set = to?.from === 'tomorrow' ? DAILY_LOSS_SET_FOR_TOMORROW : DAILY_LOSS_SET;
+    const asked = to ? await api.call(set, { owner, limit: to.most, mode }) : await api.call(DAILY_LOSS_OFF, { owner });
     // Setting the same thing twice changes nothing, so what stands now is the answer that was lost.
     const now = asked.ok || turnedDown(asked) ? asked : await api.call(DAILY_LOSS_GET, { owner });
     deps.again();
@@ -191,17 +223,24 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
       to === null ? terms === null : terms !== null && terms.mode === mode && compare(dec(terms.limit) ?? ZERO, dec(to.most) ?? ZERO) === 0;
     if (!now.ok) return failed(now);
     const { active, pending, today } = now.data;
-    if (pending && same(pending.terms)) return answered('It counts in 24 hours. Until then your limit stays as it is.');
+    if (pending && same(pending.terms))
+      return answered(
+        to?.from === 'tomorrow'
+          ? `It counts from ${moment(Date.parse(pending.effectiveAt), Date.now())}. ${active ? 'Until then your limit stays as it is.' : 'Today stays as it is.'}`
+          : 'It counts in 24 hours. Until then your limit stays as it is.',
+      );
     if (!same(active)) return { result: 'unanswered', words: SILENT };
     if (!to?.hard) return answered(to ? 'It counts from now.' : 'There is no limit on a day any more.');
     const at = Date.now();
     const reached = today?.reached ?? false;
     const { gone, left } = reached ? await sweep() : { gone: 0, left: [] };
-    const x: Pick<LimitNow, 'now' | 'lost' | 'until' | 'reached'> = {
+    const x: Pick<LimitNow, 'now' | 'lost' | 'until' | 'reached' | 'reachedAt' | 'ideas'> = {
       now: at,
       lost: today?.loss ?? null,
       reached,
       until: today ? Date.parse(today.resetsAt) : at + A_DAY,
+      reachedAt: today?.reachedAt ? Date.parse(today.reachedAt) : null,
+      ideas: ideas(),
     };
     return answered(limitSaid({ ...x, most: to.most }, gone, left), left);
   }

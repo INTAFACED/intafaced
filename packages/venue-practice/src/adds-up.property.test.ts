@@ -2,7 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
-import { a, BTC, exit, f, key, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
+import type { Person, World } from './practice.testkit.js';
+import { practiceForRandomRuns } from './random-run.testkit.js';
+
+const { a, BTC, exit, f, key, market, order, person, send, world } = await practiceForRandomRuns();
 
 /** The same run for the same seed, so a failure can be played again. */
 function dice(seed: number) {
@@ -244,7 +247,8 @@ async function play(seed: number) {
   for (const [i, { marks }] of held.entries()) records.push(said(await byTheRecords(w, i + 1, marks)));
   expect(records, `seed ${seed}: what each is worth against the records`).toEqual(before);
   w.restart();
-  COINS.forEach(show);
+  // Only the prices: the first book also goes on with a stop that had gone off and was filled in part.
+  for (const c of COINS) w.prices(c.coin, price(c, 0));
   expect((await totals()).map(said), `seed ${seed}: what each is worth after a restart`).toEqual(before);
   COINS.forEach(show);
   for (const who of people) {

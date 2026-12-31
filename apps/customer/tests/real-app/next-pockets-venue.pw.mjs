@@ -5,7 +5,7 @@ import { signUp, verify } from './desk.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookMoves, partnerMainBalance } from './partner.mjs';
 import { venueForThisFile, venueRecord, testVenue } from './venue.mjs';
 import { api, restartService, toUnits, fromUnits } from './stack.mjs';
-import { openToTrade, expectFront, openWallet, walletPress, numbersIn } from './next-front.mjs';
+import { openToTrade, expectFront, openWallet, walletPress, numbersIn, wholeCents } from './next-front.mjs';
 const wait = { timeout: 30000 };
 venueForThisFile(test);
 const cash = (n) => {
@@ -76,14 +76,14 @@ test('J-derivatives-25 #4 buy 0.01 BTC in trading while Spending keeps every cen
   await page.goto('/money');
   await expectFront(page, 'next');
   const ask = walletPress(page);
-  const money = page.getByRole('region', { name: 'All your money', exact: true });
+  const money = page.getByRole('region', { name: 'Everything you have', exact: true });
   const trading = page.getByRole('region', { name: 'Trading', exact: true });
   const coin = trading.getByRole('button', { name: /Bitcoin|\bBTC\b/ });
   await expect(ask.or(coin).first()).toBeVisible(wait);
   if (await ask.isVisible()) await openWallet(page);
   await expect(coin).toContainText(shown, wait);
   const account = await read('/account-summary');
-  await expect(button(money, /^Free in trading/)).toContainText(cash(toUnits(account.withdrawable)), wait);
+  await expect(button(money, /^Free in trading/)).toContainText(cash(wholeCents(toUnits(account.withdrawable))), wait);
   await expect(button(money, /^Spending/)).toContainText(cash(spending), wait);
   await expect(page.getByRole('region', { name: 'Spending', exact: true }).getByRole('button', { name: /Bitcoin|\bBTC\b/ })).toHaveCount(0);
   expect(await balance()).toBe(spending);

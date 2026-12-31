@@ -6,9 +6,49 @@ import type { VenueAccountSummary, VenueOrder, VenuePosition, VenueUp } from '..
 import { add, dec, str, sub, sumOf, times, ZERO, type Scaled } from './amounts';
 import { tradesCoins } from './words';
 
+/** The account's own figures for one market. Null: what lies behind that market isn't known. */
+export interface Money extends Omit<VenueAccountSummary, 'asset' | 'equity' | 'usedMargin'> {
+  readonly asset: string;
+  readonly equity: string | null;
+  readonly usedMargin: string | null;
+  /** Only where money lies apart: the part these figures are of (`partOf`). What is open and what waits in another part counts in none of them. */
+  readonly part?: string;
+}
+const listOf = (symbol: string): string => /^([^:]+):/.exec(symbol)?.[1] ?? '';
+/** The side for coins, which no list of markets can be called: a coin's own market reads "@107". */
+const COINS = '@';
+export const partOf = (symbol: string): string => (tradesCoins(symbol) ? COINS : listOf(symbol));
+/**
+ * External: a standard account at Hyperliquid keeps the dollars that buy coins apart from those behind futures, which are called `USDC-PERP` there, and
+ * each list of markets has money of its own. An order can use only what lies in its own part.
+ */
+export const liesApart = (now: Pick<VenueAccountSummary, 'asset' | 'whole'>): boolean =>
+  now.asset === 'USDC-PERP' && now.whole === undefined;
+/** What a review of this market counts: worth, free and set aside of the same part. One balance behind everything stays as it is. */
+export function behindMarket(now: VenueAccountSummary, symbol: string): Money {
+  // Where the exchange gives no figure for the whole account, `equity` is that of a part.
+  if (!liesApart(now)) return now.whole?.known === false ? { ...now, equity: null } : now;
+  const part = partOf(symbol);
+  const { dexEquity, freeOn, freeIsolated, ...rest } = now;
+  if (part === '') return { ...rest, ...(freeIsolated === undefined ? {} : { freeIsolated }), part };
+  // What the coins there are worth isn't worked out here, and what is free to buy with them is read for itself. No margin stands behind a coin.
+  if (part === COINS) return { ...rest, part, equity: null, free: null, usedMargin: '0', crossAvailable: { known: false } };
+  const own = dexEquity?.known ? dexEquity.value.find((one) => one.dex === part) : undefined;
+  return {
+    ...rest,
+    part,
+    asset: own?.asset ?? now.asset,
+    equity: own?.equity ?? null,
+    usedMargin: own?.usedMargin ?? null,
+    free: freeOn?.find((one) => one.dex === part)?.free ?? null,
+    // The exchange names this one for its own list alone.
+    crossAvailable: { known: false },
+  };
+}
+
 /** The account's own figures, with what is open and what waits in it. */
 export interface Held {
-  readonly summary: Pick<VenueAccountSummary, 'asset' | 'equity' | 'free' | 'usedMargin' | 'heldAt' | 'whole'> | null;
+  readonly summary: Pick<Money, 'asset' | 'equity' | 'free' | 'usedMargin' | 'heldAt' | 'whole' | 'part'> | null;
   readonly orders: readonly VenueOrder[];
   readonly positions: readonly VenuePosition[];
   readonly status: { readonly venue: Pick<VenueUp['venue'], 'practice'> };
@@ -32,14 +72,35 @@ export const reckoned = (o: VenueOrder, { status }: Pick<Held, 'status'>): strin
 /** With all of that size, as if it closed nothing. */
 const inFull = (o: VenueOrder, leverageBps: number, held: Pick<Held, 'status'>): Scaled =>
   (times(dec(reckoned(o, held))!, dec(o.price)!) * 10_000n) / BigInt(leverageBps);
+interface Opposed {
+  readonly trade: VenuePosition;
+  readonly practice: boolean;
+  /** All orders against the trade together just close it. */
+  readonly closes: boolean;
+  /** What the exchange lists for them already leaves out what they close. */
+  readonly says: boolean;
+}
+/** The same for each of a trade's orders, and an account may have a thousand: reckoned anew for each, the page stood still for seconds. */
+const opposed = new WeakMap<Held['orders'], Map<string, Opposed>>();
+function opposedTo(trade: VenuePosition, held: Pick<Held, 'orders' | 'status'>): Opposed {
+  const practice = held.status.venue.practice === true;
+  const here = opposed.get(held.orders) ?? new Map<string, Opposed>();
+  const known = here.get(trade.symbol);
+  if (known?.trade === trade && known.practice === practice) return known;
+  const all = held.orders.filter((one) => one.symbol === trade.symbol && opposes(one, trade.side));
+  const closes = all.reduce((sum, one) => add(sum, dec(reckoned(one, held))!), ZERO) <= dec(trade.size)!;
+  const says = !closes && all.some((one) => (dec(one.locked) ?? ZERO) < inFull(one, trade.leverageBps, held));
+  const now = { trade, practice, closes, says };
+  opposed.set(held.orders, here.set(trade.symbol, now));
+  return now;
+}
 /**
  * What an order against an open trade keeps. It closes that trade first, and only what goes beyond it needs margin. One exchange says exactly
  * that. Another is read order by order as if none of them closed anything: then the sum is known only where all of them together just close.
  */
 function against(o: VenueOrder, trade: VenuePosition, held: Pick<Held, 'orders' | 'status'>): Scaled | null {
-  const all = held.orders.filter((one) => one.symbol === o.symbol && opposes(one, trade.side));
-  if (all.reduce((sum, one) => add(sum, dec(reckoned(one, held))!), ZERO) <= dec(trade.size)!) return ZERO;
-  return all.some((one) => (dec(one.locked) ?? ZERO) < inFull(one, trade.leverageBps, held)) ? dec(o.locked) : null;
+  const { closes, says } = opposedTo(trade, held);
+  return closes ? ZERO : says ? dec(o.locked) : null;
 }
 /** The dollars one order keeps. Null: it has to keep some, and the exchange doesn't say how many. */
 export function keptBy(o: VenueOrder, held: Held): Scaled | null {
@@ -47,7 +108,8 @@ export function keptBy(o: VenueOrder, held: Held): Scaled | null {
   if (!opens(o)) return dec(o.locked) ?? ZERO;
   // A sale of a coin keeps the coin aside, and no dollars.
   if (tradesCoins(o.symbol) && o.side === 'sell') return ZERO;
-  if (summary && moneyOf(o.lockedAsset) !== moneyOf(summary.asset)) return ZERO;
+  // Where money lies apart, its own part is all an order can keep, in whatever dollar that list takes.
+  if (summary && summary.part === undefined && moneyOf(o.lockedAsset) !== moneyOf(summary.asset)) return ZERO;
   if (dec(o.remaining) === ZERO) return ZERO;
   const trade = positions.find((one) => one.symbol === o.symbol);
   if (trade && opposes(o, trade.side)) return against(o, trade, held);
@@ -81,8 +143,11 @@ function keptIn(symbol: string, held: Held): Scaled | null {
   return least === most && closing !== null ? add(least, closing) : null;
 }
 const marketsOf = (orders: readonly VenueOrder[]): readonly string[] => [...new Set(orders.map((o) => o.symbol))];
-/** What all orders of an account keep. */
-export const kept = (held: Held): Scaled | null => total(marketsOf(held.orders).map((symbol) => keptIn(symbol, held)));
+/** Whether what is open or waits in this market counts in the account's own figures. */
+const counts = ({ summary }: Held, symbol: string): boolean => summary?.part === undefined || summary.part === partOf(symbol);
+/** What all orders keep of the money that those figures are about. */
+export const kept = (held: Held): Scaled | null =>
+  total(marketsOf(held.orders.filter((o) => counts(held, o.symbol))).map((symbol) => keptIn(symbol, held)));
 
 /** The orders that money is kept for, each with its part of it. Where the exchange doesn't say it, with what it lists for that order. */
 export function keepers(held: Held): readonly { readonly order: VenueOrder; readonly keeps: Scaled }[] {
@@ -125,10 +190,40 @@ export function once(now: Scaled, gone: Scaled, waits: Scaled, last: boolean): S
   return left < ZERO ? null : left;
 }
 
-/** All that is set aside right now. */
+/**
+ * What lies behind a trade now, its result in it where the margin is its own: that money is worth no more than what is left of it. The practice exchange
+ * says such a margin without the result.
+ */
+export function behindTrade(one: VenuePosition, { status }: Pick<Held, 'status'>): Scaled | null {
+  const [margin, result] = [dec(one.margin), dec(one.unrealisedPnl)];
+  if (one.marginMode !== 'isolated' || !status.venue.practice) return margin;
+  return margin === null || result === null ? null : add(margin, result);
+}
+/**
+ * What the practice exchange leaves out of its one figure for the margin: the results of trades with their own margin. Of a margin below zero, as after
+ * winnings were taken out, it counts nothing there.
+ */
+function besideMargin(held: Held): Scaled | null {
+  if (!held.status.venue.practice) return ZERO;
+  return total(
+    held.positions
+      .filter((one) => one.marginMode === 'isolated')
+      .map((one) => {
+        const [margin, all] = [dec(one.margin), behindTrade(one, held)];
+        return margin === null || all === null ? null : sub(all, larger(margin, ZERO));
+      }),
+  );
+}
+/** All that is set aside right now, so that with what is free it comes to what the account is worth. */
 export function setAside(held: Held): string | null {
-  const [margin, waits] = [dec(held.summary?.usedMargin), kept(held)];
-  return margin === null || waits === null ? null : str(add(margin, waits));
+  const [margin, waits, beside] = [dec(held.summary?.usedMargin), kept(held), besideMargin(held)];
+  if (margin === null || waits === null || beside === null) return null;
+  const all = add(add(margin, waits), beside);
+  const [worth, free] = [dec(held.summary?.equity), dec(held.summary?.free)];
+  if (beside === ZERO || worth === null || free === null || free <= ZERO) return str(all);
+  // The results are read a moment apart from the account's own figures. Those are of one moment, so they decide where the two nearly meet.
+  const said = sub(worth, free);
+  return str(far(said, all) * 100n <= all ? said : all);
 }
 
 const far = (a: Scaled, b: Scaled): Scaled => (a > b ? a - b : b - a);
@@ -147,12 +242,14 @@ export function bareMargin(one: VenuePosition, held: Held): Scaled | null {
   const room = worth - free - used - waits;
   // More is kept than there is, and the exchange says zero for what is free: how far below zero that is stands in this sum too.
   if (free === ZERO && room < -HALF_A_CENT) return null;
-  const results = held.positions.reduce((sum, p) => (p.marginMode === 'isolated' ? add(sum, dec(p.unrealisedPnl) ?? ZERO) : sum), ZERO);
+  const results = held.positions.reduce(
+    (sum, p) => (p.marginMode === 'isolated' && counts(held, p.symbol) ? add(sum, dec(p.unrealisedPnl) ?? ZERO) : sum),
+    ZERO,
+  );
   const [beside, inside] = [far(room, results), far(room, ZERO)];
   return beside * 4n < inside ? margin : inside * 4n < beside ? margin - result : null;
 }
 
-const listOf = (symbol: string): string => /^([^:]+):/.exec(symbol)?.[1] ?? '';
 const A_CENT = dec('0.01')!;
 /** Up to this leverage a trade keeps back nothing above its margin, in ten thousandths. */
 const TEN_TIMES = 100_000;
@@ -171,17 +268,17 @@ export function belowZero(held: Held, symbol: string, shares: boolean): Scaled |
   if (!summary || worth === null || used === null || waits === null) return null;
   let beside = ZERO;
   if (status.venue.practice) {
-    // Of a margin that is below zero, as after winnings were taken out, the account counts nothing as set aside.
-    const own = positions.filter((one) => one.marginMode === 'isolated').map((one) => [dec(one.margin), dec(one.unrealisedPnl)] as const);
-    if (own.some((one) => one.includes(null))) return null;
-    beside = sumOf(own.map(([margin, result]) => add(result!, margin! < ZERO ? margin! : ZERO)));
+    const results = besideMargin(held);
+    if (results === null) return null;
+    beside = results;
   } else {
-    const list = listOf(symbol);
+    const list = summary.part ?? listOf(symbol);
     const oneBalance = summary.whole?.known === true;
-    const elsewhere = (o: VenueOrder) => (tradesCoins(o.symbol) ? !oneBalance : listOf(o.symbol) !== list);
-    if ((summary.heldAt ?? []).length > 0 || (list !== '' && !oneBalance)) return null;
+    const elsewhere = (o: VenueOrder) => counts(held, o.symbol) && (tradesCoins(o.symbol) ? !oneBalance : listOf(o.symbol) !== list);
+    if ((summary.heldAt ?? []).some((one) => counts(held, one.symbol)) || (list !== '' && !oneBalance)) return null;
     if (orders.some((o) => elsewhere(o) && keptBy(o, held) !== ZERO)) return null;
-    if ((!shares || list !== '') && positions.some((one) => one.marginMode === 'cross' && one.leverageBps > TEN_TIMES)) return null;
+    const more = (one: VenuePosition) => counts(held, one.symbol) && one.marginMode === 'cross' && one.leverageBps > TEN_TIMES;
+    if ((!shares || list !== '') && positions.some(more)) return null;
   }
   const left = worth - used - waits - beside;
   // Above zero the exchange would have said so: it keeps something that these figures don't show.

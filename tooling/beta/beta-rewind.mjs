@@ -972,6 +972,22 @@ function paceWait(ms) {
 }
 
 /**
+ * Chromium refuses a picture when its graphics process stops during the capture, and starts that process again by itself (#19742).
+ * The page's clock is held, so another take shows the same moment. Any other error, or a third refusal, still fails.
+ */
+async function takePicture(page, file) {
+  for (let take = 1; ; take += 1) {
+    try {
+      await page.screenshot({ path: file });
+      return;
+    } catch (err) {
+      if (take === 3 || !String(err?.message).includes('Unable to capture screenshot')) throw err;
+      process.stderr.write(`beta-rewind: the browser refused ${path.basename(file)} (take ${take}), taking it again\n`);
+    }
+  }
+}
+
+/**
  * Replays a `FlightTape` completely offline inside headless Chromium with deterministic virtual clock,
  * exact causal HTTP/WS interleaving, dynamic ID learning, and throwaway trading key rewriting.
  */
@@ -1119,7 +1135,7 @@ export async function replayTape({
     const wantShots = Boolean(artifactsDir && captureScreenshots);
     if (wantShots) {
       const beforePath = path.join(artifactsDir, 'before.png');
-      await page.screenshot({ path: beforePath });
+      await takePicture(page, beforePath);
       screenshots.before = beforePath;
       screenshots.start = beforePath;
     }
@@ -1173,7 +1189,7 @@ export async function replayTape({
         if (wantShots && !screenshots.fault) {
           if (faultCheck || uiDivergences.length > 0 || pageErrors.length > 0) {
             const faultPath = path.join(artifactsDir, 'fault.png');
-            await page.screenshot({ path: faultPath });
+            await takePicture(page, faultPath);
             screenshots.fault = faultPath;
           }
         }
@@ -1189,7 +1205,7 @@ export async function replayTape({
           });
           if (faultCheck || uiDivergences.length > 0 || pageErrors.length > 0) {
             const faultPath = path.join(artifactsDir, 'fault.png');
-            await page.screenshot({ path: faultPath });
+            await takePicture(page, faultPath);
             screenshots.fault = faultPath;
           }
         }
@@ -1211,7 +1227,7 @@ export async function replayTape({
 
         if (wantShots && !screenshots.fault && (batchRes.faultDetected || uiDivergences.length > 0 || pageErrors.length > 0)) {
           const faultPath = path.join(artifactsDir, 'fault.png');
-          await page.screenshot({ path: faultPath });
+          await takePicture(page, faultPath);
           screenshots.fault = faultPath;
         }
       }
@@ -1224,10 +1240,10 @@ export async function replayTape({
     if (wantShots) {
       if (!screenshots.fault && (snap.faults.length || snap.divergences.length || uiDivergences.length || pageErrors.length)) {
         screenshots.fault = path.join(artifactsDir, 'fault.png');
-        await page.screenshot({ path: screenshots.fault });
+        await takePicture(page, screenshots.fault);
       }
       const endPath = path.join(artifactsDir, 'end.png');
-      await page.screenshot({ path: endPath });
+      await takePicture(page, endPath);
       screenshots.end = endPath;
     }
 

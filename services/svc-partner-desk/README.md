@@ -123,7 +123,7 @@ their whole address. No name may read like INTAFACED or Hyperliquid, also with a
 ## Changing to a new version
 
 Run the migrations, start the new version, and stop the old one when `/ready` of the new one is fine. In between two copies run, and
-that is tested (`test/e2e/two-copies.test.ts`): no order goes out after somebody was told that nothing was sent, and both share one count of
+that is tested (`test/e2e/two-copies.test.ts`, `two-copies-share.test.ts`): no order goes out after somebody was told that nothing was sent, and both share one count of
 the requests in the database.
 
 ## How many desks one server can serve

@@ -5,7 +5,7 @@
  * What the plug already answers isn't asked here again: a price is `plug.quote(id)`, what a person has is `plug.holdings`,
  * what happened to the account is `plug.events`, and only `plug.review` and `plug.send` move money.
  */
-import type { Dec, Draft, Live, Market, MarketId, Problem, Refused, Time } from '../plug.ts';
+import type { Dec, Draft, Live, Market, MarketId, Problem, Refused, SinceClose, Time } from '../plug.ts';
 
 /** It is saved. A `Refused` says why it isn't, and then nothing changed. */
 export type Done = { done: true } | Refused;
@@ -77,13 +77,15 @@ export interface Away {
 
 /** What a table of everything needs of one asset, worked out in one place. A share "0.031" is +3.1 %. Null: we can't know it. */
 export interface Figures {
+  /** In 24 hours. What a screen shows as the day comes from `dayIn` (`base/day.ts`). */
   day: Dec | null;
+  sinceClose?: SinceClose;
   week: Dec | null;
   month: Dec | null;
   quarter: Dec | null; // 90 days
   /** Half of its last 90 days moved less than this, up or down. */
   usual: Dec | null;
-  /** Today against a usual day: "3.2" is three times as far. */
+  /** The move that `dayIn` gives (`base/day.ts`) against a usual day: "3.2" is three times as far. */
   times: Dec | null;
   volume: Dec | null; // 24 hours, in dollars
   interest: Dec | null;
@@ -187,9 +189,11 @@ export interface ListChange {
 
 /**
  * `watching`: it will ring. `blind`: it is on, but there is no price to watch now, so it can't ring: say so loudly, with `why`.
+ * `saving`: our service hasn't answered yet, so it may not watch at this price: never show it as one that does. `leaving`: the same while it is taken
+ * away, so it can still ring. `unsure`: no answer came, and nobody knows yet which it is, with `why`.
  * `rang`: it did its work once. `paused`: by hand. `stopped`: we paused it because it rang too often. `ended`: its last day passed.
  */
-export type AlertState = 'watching' | 'blind' | 'rang' | 'paused' | 'stopped' | 'ended';
+export type AlertState = 'watching' | 'blind' | 'rang' | 'paused' | 'stopped' | 'ended' | 'saving' | 'leaving' | 'unsure';
 /**
  * What an alert listens to when it isn't a price. `move`: how far the price went within 24 hours, up or down, as a share.
  * `funding`: what a long of 1,000 dollars pays in a day; below zero it listens for being paid. `liquidation`: how near the
@@ -213,6 +217,8 @@ export interface Alert {
   again: boolean;
   until: Time | null;
   state: AlertState;
+  /** It is being made and stands in no list of ours yet, so it can't be moved or taken away before its answer. */
+  fresh?: true;
   why: string | null;
   /** The last time it rang, and the price it saw then. */
   rang: { at: Time; price: Dec } | null;
@@ -269,6 +275,10 @@ export interface Message {
   market: MarketId | null;
   /** The letter to Support that it is about, one of `person.letters`. */
   letter?: string;
+  /** The answer about a trader that it is about, for the room "Follow a trader". */
+  look?: string;
+  /** The idea at work that it is about, by its number: its page in the lab. */
+  idea?: string;
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
   /**
@@ -376,9 +386,9 @@ export interface MarketsPart {
 
   alerts: Live<Alerts> & {
     look(ask: AlertAsk): AlertLook;
-    /** The alert as it was saved, never as it was asked. Without an answer the engine reads the list again before it says anything. */
+    /** The alert as it was saved, never as it was asked: until then the list has it as `saving`. Without an answer the engine reads the list again before it says anything. */
     make(ask: AlertAsk): Promise<Alert | Refused>;
-    /** Another price turns on one that rang. */
+    /** Another price turns on one that rang. The list has it at once, as `saving`. A second change before the answer goes after the first. */
     change(id: string, what: Partial<Omit<AlertAsk, 'market'>>): Promise<Alert | Refused>;
     pause(id: string, paused: boolean): Promise<Done>;
     remove(id: string): Promise<Done>;

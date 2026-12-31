@@ -75,8 +75,9 @@ export function useKeep(active: boolean) {
       remaining = add(remaining, mul(left ?? r.size, r.mark, 'half-up'));
     }
     if (Object.keys(edits).some((id) => !ps.value.some((r) => r.market === id))) error = 'Position closed · Start again';
-    before = ratio(gross, account.value.equity);
-    if (!error) after = ratio(remaining, account.value.equity);
+    const { equity } = account.value;
+    if (equity !== null) before = ratio(gross, equity);
+    if (equity !== null && !error) after = ratio(remaining, equity);
   } else if (edits) error = 'Waiting for current positions and equity';
   function submit() {
     if (!error && changes.length && !review) show(changes);

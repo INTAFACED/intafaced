@@ -34,7 +34,9 @@ import {
 import type { AgentEventStore } from './own-agent-plan-store.js';
 import type { OwnAgentPolicy } from './own-agent-policy-client.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
+import { mayStillLand } from './may-still-land.js';
 import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
+import type { SentBy } from './by-itself.js';
 import { AGENT_ORDER_PREFIX, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 import { venueBoundPrice } from './venue-price.js';
 
@@ -205,6 +207,13 @@ function amountField(value: unknown, field: string, blankCode: OwnAgentTradingCo
   const v = parseAmount(text);
   if (compare(v, ZERO) <= 0) fail('agents.allowance_amount_invalid', `${field} must be above zero`, 422, { field });
   return v;
+}
+
+interface Signed {
+  readonly key: string;
+  readonly signature: VenueSignature;
+  readonly venue: UserVenue;
+  readonly sentBy: SentBy;
 }
 
 export class OwnAgentTrading {
@@ -672,9 +681,9 @@ export class OwnAgentTrading {
     }
   }
 
-  async place(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderView> {
+  async place(principal: Principal, agentIdRaw: string, req: Record<string, unknown>, sentBy: SentBy): Promise<OwnAgentOrderView> {
     try {
-      return await this.placeOnce(principal, agentIdRaw, req);
+      return await this.placeOnce(principal, agentIdRaw, { req, sentBy });
     } catch (error) {
       await this.noteRefused({ userId: principal.userId, agentId: agentIdRaw }, req, error);
       throw error;
@@ -715,11 +724,20 @@ export class OwnAgentTrading {
     return 'released';
   }
 
+  /** Whether an order of an agent that was stopped may still do something. One that nobody signed yet is called back with the question. */
+  async mayStillLand(userId: string, agentId: string, orderId: string): Promise<boolean> {
+    return mayStillLand(this.deps.door, userId, ownAgentOrderKey(agentId, orderId));
+  }
+
   async drew(userId: string, orderId: string): Promise<boolean> {
     return (await this.deps.store.findDraw(userId, orderId)) !== null;
   }
 
-  private async placeOnce(principal: Principal, agentIdRaw: string, req: Record<string, unknown>): Promise<OwnAgentOrderView> {
+  private async placeOnce(
+    principal: Principal,
+    agentIdRaw: string,
+    { req, sentBy }: { readonly req: Record<string, unknown>; readonly sentBy: SentBy },
+  ): Promise<OwnAgentOrderView> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
     const orderId = uuid(req.orderId, 'orderId');
@@ -732,7 +750,7 @@ export class OwnAgentTrading {
       a = (await this.deps.store.find(principal.userId, earlier.allowanceId))!;
       if (a.agentId !== agentId) fail('agents.allowance_unknown', `order ${orderId} belongs to another agent`, 404);
       const stored = await this.deps.door.stored(principal, key);
-      if (stored?.signature) return this.readBackOrResend(principal, a, earlier, key, stored.signature, venue);
+      if (stored?.signature) return this.readBackOrResend(principal, a, earlier, { key, signature: stored.signature, venue, sentBy });
     } else a = await this.usable(principal.userId, agentId);
     await this.assertPolicy(principal.userId, agentId, a.subAccount);
     const t = await this.terms(venue, a, req);
@@ -839,22 +857,19 @@ export class OwnAgentTrading {
       }
       throw this.venueNamed(error, venue, key);
     }
-    return this.send(principal, now, d, key, signature, venue, false);
+    return this.send(principal, now, d, { key, signature, venue, sentBy, replayed: false });
   }
 
   private async send(
     principal: Principal,
     a: AllowanceRecord,
     d: DrawRecord,
-    key: string,
-    signature: VenueSignature,
-    venue: UserVenue,
-    replayed: boolean,
+    { key, signature, venue, sentBy, replayed }: Signed & { readonly replayed: boolean },
   ): Promise<OwnAgentOrderView> {
     let outcome: VenueSubmitOutcome;
     let wasReplay = replayed;
     try {
-      const sent = await this.deps.door.submit(principal, key, signature, { agentAccount: true });
+      const sent = await this.deps.door.submit(principal, key, signature, { agentAccount: true, sentBy });
       outcome = sent.outcome;
       wasReplay = wasReplay || sent.replayed;
     } catch (error) {
@@ -872,14 +887,8 @@ export class OwnAgentTrading {
     return this.view(a, d, key, venue, 'unknown', null, null, wasReplay);
   }
 
-  private async readBackOrResend(
-    principal: Principal,
-    a: AllowanceRecord,
-    d: DrawRecord,
-    key: string,
-    signature: VenueSignature,
-    venue: UserVenue,
-  ): Promise<OwnAgentOrderView> {
+  private async readBackOrResend(principal: Principal, a: AllowanceRecord, d: DrawRecord, signed: Signed): Promise<OwnAgentOrderView> {
+    const { key, venue } = signed;
     const read = await this.deps.door.orderByKey(principal, key);
     if (read.state === 'accepted') {
       if (read.venueClientOrderId) this.signers.get(a.agentAddress)?.settle(read.venueClientOrderId);
@@ -891,7 +900,7 @@ export class OwnAgentTrading {
       throw new AgentVenueRefusal(read.refusal, venue.venue.displayName, key);
     }
     await this.assertPolicy(principal.userId, a.agentId, a.subAccount);
-    return this.send(principal, a, d, key, signature, venue, true);
+    return this.send(principal, a, d, { ...signed, replayed: true });
   }
 
   async orders(principal: Principal, agentIdRaw: string): Promise<readonly OwnAgentOrderView[]> {

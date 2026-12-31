@@ -42,7 +42,7 @@ export async function switchAccounts(run, page, context, phone) {
               .locator('strong')
               .filter({ has: tab.getByRole('img', { name: /^\$/ }) })
         : path === '/money'
-          ? tab.getByRole('region', { name: 'All your money' }).locator('strong')
+          ? tab.getByRole('region', { name: 'Everything you have' }).locator('strong')
           : tab
               .getByRole('heading', { name: /^(Everything you have|What could be read|In your trading account)$/ })
               .locator('..')

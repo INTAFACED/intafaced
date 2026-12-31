@@ -13,28 +13,49 @@ import { paysNetwork, sumIn } from '../columns/outcome.ts';
 import { secs, type Plan } from './money-form.tsx';
 import { along, arrow, lay, marks, type End, type Lines, type Slot, type Track } from './money-lines.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
+import { usePay } from '../pay/here.ts';
 
 const NAMES: Record<End, string> = {
   trading: 'trading',
   wallet: 'your wallet',
   spending: 'spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
   outside: 'outside',
   somebody: 'somebody',
 };
 const cap = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1),
   still = (): boolean => matchMedia('(prefers-reduced-motion:reduce)').matches;
-const pageOf = (from: End, to: End): Page =>
-  from === 'outside' ? { k: 'add' } : to === 'somebody' ? { k: 'people' } : ({ k: 'shift', from, to } as Page);
+/** `named`: people are paid by name there, and the line says so, so it leads to that and never to the form for an address. */
+const pageOf = (from: End, to: End, named: boolean): Page =>
+  from === 'outside'
+    ? { k: 'add' }
+    : to === 'somebody'
+      ? { k: named && from === 'wallet' ? 'pay' : 'people' }
+      : ({ k: 'shift', from, to } as Page);
 /** Money that arrived stays at its end for a moment, so that nobody has to wonder where it went. */
 const STAYS = 4000;
 
 /** Beside a time there is room for a sum and no more: then only the whole sentence names the network. */
-const costs = (w: Road): string =>
-  w.fee === null ? 'cost ?' : !isZero(w.fee) ? sumIn(w.asset, w.fee) : !paysNetwork(w) ? 'free' : w.takes ? '' : 'network fee';
+const costs = (w: Road, byName: boolean): string =>
+  byName
+    ? 'free by name'
+    : w.fee === null
+      ? 'cost ?'
+      : !isZero(w.fee)
+        ? sumIn(w.asset, w.fee)
+        : !paysNetwork(w)
+          ? 'free'
+          : w.takes
+            ? ''
+            : 'network fee';
 /** A way that is shut for another reason than an empty place. An empty place is only quieter: its figures still count. */
 const shut = (w: Road): boolean => !!w.off && w.most !== null && cmp(w.most, '0') > 0;
-function sentence(w: Road): [string, string] {
+function sentence(w: Road, byName: boolean): [string, string] {
   if (w.off) return ['', w.off.words];
+  // Whoever is paid by their name gets all of it, and we pay the network. Only an address outside costs what the network takes.
+  if (byName) return ['Paying somebody by name', 'is free. To an address it costs only the network’s own fee'];
   const what =
       w.from === 'outside'
         ? 'Bringing money in'
@@ -167,10 +188,13 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
     lines = useLines(box),
     plug = usePlug(),
     open = useOpen(),
+    named = !!usePay(),
     ways = useKnown(plug.money?.ways) ?? [],
     { all, gone, done } = useMoves(),
     [hot, warm] = useState<{ id: string; move: string | null; y: number; row: HTMLElement | null } | null>(null);
-  const roads = useKept([ways], () => new Map(ways.filter((w) => w.asset === 'USDC').map((w) => [`${w.from}>${w.to}`, w]))),
+  // A wallet without the coin of its network can't send to an address. Paying somebody by name takes none of it, so that way is open.
+  const opens = (w: Road): Road => (named && w.from === 'wallet' && w.to === 'somebody' && shut(w) ? { ...w, off: null } : w),
+    roads = useKept([ways, named], () => new Map(ways.filter((w) => w.asset === 'USDC').map((w) => [`${w.from}>${w.to}`, opens(w)]))),
     on = (t: Track): Move[] =>
       all
         .filter((m) => m.from.where === t.from && m.to.where === t.to)
@@ -229,7 +253,7 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
                   className={`rt${picked ? ' picked' : ''}${asked || aimed ? ' lit' : ''}${pull && !aimed ? (pull.from === t.from && t.to !== 'outside' ? ' may' : ' cannot') : ''}${runs ? ' runs' : ''}${road?.off ? (shut(road) ? ' shut' : ' empty') : ''}${moves.length ? ` busy${moves[0]!.needs ? ' held' : ''}` : ''}`}
                 >
                   <Line t={t} takes={road?.takes ?? null} who={one} moves={moves} />
-                  {road ? <path className="r-hit" d={t.d} data-route={t.id} onClick={() => open('', pageOf(t.from, t.to))} /> : null}
+                  {road ? <path className="r-hit" d={t.d} data-route={t.id} onClick={() => open('', pageOf(t.from, t.to, named))} /> : null}
                 </g>
               );
             })}
@@ -242,11 +266,12 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
                 key={t.id}
                 t={t}
                 road={road}
+                byName={named && t.id === 'wallet>somebody'}
                 moves={moves}
                 picked={plan.from === t.from && plan.to === t.to}
                 lit={hot?.id === t.id}
                 runs={gone?.from.where === t.from && gone.to.where === t.to}
-                press={() => open('', pageOf(t.from, t.to))}
+                press={() => open('', pageOf(t.from, t.to, named))}
                 look={(id) => open('', { k: 'move', id })}
               />
             ) : null;
@@ -256,6 +281,7 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
               t={lines.tracks.find((t) => t.id === hot.id)}
               y={hot.y}
               road={roads.get(hot.id)}
+              byName={named && hot.id === 'wallet>somebody'}
               move={all.find((m) => m.id === hot.move)}
             />
           ) : null}
@@ -407,6 +433,7 @@ const at = (s: Slot): CSSProperties => ({ left: s.x, width: s.w, top: s.y });
 function Words({
   t,
   road,
+  byName,
   moves,
   picked,
   lit,
@@ -416,6 +443,7 @@ function Words({
 }: {
   t: Track;
   road: Road | undefined;
+  /** People are paid by their name there. */ byName: boolean;
   moves: readonly Move[];
   picked: boolean;
   lit: boolean;
@@ -434,7 +462,7 @@ function Words({
           style={at(t.over)}
           data-route={t.id}
           data-open
-          aria-label={sentence(road).join(' ').trim()}
+          aria-label={sentence(road, byName).join(' ').trim()}
           aria-pressed={picked}
           onClick={press}
         >
@@ -442,7 +470,7 @@ function Words({
             <b>closed</b>
           ) : (
             <>
-              <b>{costs(road)}</b>
+              <b>{costs(road, byName)}</b>
               {road.takes ? <span>{secs(road.takes)}</span> : null}
             </>
           )}
@@ -516,15 +544,17 @@ function Says({
   t,
   y,
   road,
+  byName,
   move,
 }: {
   t: Track | undefined;
   y: number;
   road: Road | undefined;
+  byName: boolean;
   move: Move | undefined;
 }): JSX.Element | null {
   if (!t || (!road && !move)) return null;
-  const [b, rest] = move ? told(move) : sentence(road!),
+  const [b, rest] = move ? told(move) : sentence(road!, byName),
     s = t.says;
   return (
     <p

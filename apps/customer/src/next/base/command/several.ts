@@ -3,7 +3,7 @@ import type { Market } from '../../plug.ts';
 import { soundsLikeATrade } from './lines.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
-import { soundsLikeQuestion } from './question-words.ts';
+import { soundsLikeQuestion } from './shared-words.ts';
 import type { Seen } from './rows.ts';
 
 const LEAD =

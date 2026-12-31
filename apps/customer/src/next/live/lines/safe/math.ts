@@ -9,7 +9,7 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import type { Bill, Dec, Holding } from '../../../plug.ts';
-import type { Gap, Place } from '../../../plug/money.ts';
+import type { Gap, Place, Where } from '../../../plug/money.ts';
 import { parseBillAmount, toImpactBills } from '../../risk/bills.ts';
 import { formatDec, mmOf, parseDec, SCALE, singleMarketLiqPrice, type MarginTier } from '../../risk/draft-impact.ts';
 import type {
@@ -117,9 +117,12 @@ export function formatUsd(v: bigint, rounding: 'floor' | 'ceil' | 'half-up'): st
   return `$${grouped}.${cents.toString().padStart(2, '0')}`;
 }
 
+/** Where dollars lie that can go to trading at any moment. Everything else goes back by a page of its own, with a limit or a wait of its own. */
+export const isFree = (where: Where): where is 'wallet' | 'spending' => where === 'wallet' || where === 'spending';
+
 /** Whether a gap makes settled cash outside trading (`wallet` or `spending`) unreadable. */
 function blocksOutsideSafeCash(g: Gap): boolean {
-  if (g.aside || g.where === 'trading') return false;
+  if (g.aside || (g.where !== null && !isFree(g.where))) return false;
   if (g.id === 'spending' || g.id.startsWith('wallet') || g.id.startsWith('leaves-')) return true;
   if (g.asset !== null && PAR_ASSETS.has(coinName(g.asset))) return true;
   return false;
@@ -167,7 +170,7 @@ export function computeSafeOutsideCash(
   const mayLeaveByWhere = new Map<'wallet' | 'spending', bigint>();
   let sawOutsidePlace = false;
   for (const p of places) {
-    if (p.aside || p.where === 'trading') continue;
+    if (p.aside || !isFree(p.where)) continue;
     sawOutsidePlace = true;
     if (p.read !== 'known') {
       return {
@@ -202,7 +205,7 @@ export function computeSafeOutsideCash(
   const parByWhere = new Map<'wallet' | 'spending', bigint>();
   let inTransitToSafe = 0n;
   for (const h of holdings) {
-    if (h.aside || h.where === 'trading') continue;
+    if (h.aside || !isFree(h.where)) continue;
     if (!PAR_ASSETS.has(coinName(h.asset))) continue;
     const val = parseExactDec(h.value, true);
     if (val === null) {

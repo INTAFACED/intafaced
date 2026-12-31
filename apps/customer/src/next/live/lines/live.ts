@@ -4,7 +4,19 @@
  *
  * Behind the off-by-default switch `one-line`: when off, subscribes to nothing and returns `still(null)`.
  */
-import { chooseLine, EMPTY_SILENCE, isDraft, isMoneyMove, oneLineOn, recordDismiss, recordIgnore, urgencyOf } from '../../base/one-line.ts';
+import { SAFE_MONEY_SILENCE_KEY_MAX } from '@intafaced/contracts/safe-money-preferences';
+import {
+  chooseLine,
+  EMPTY_SILENCE,
+  isDraft,
+  isMoneyMove,
+  isSilenced,
+  oneLineOn,
+  recordDismiss,
+  recordIgnore,
+  tradeKey,
+  urgencyOf,
+} from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import type {
   Account,
@@ -25,13 +37,15 @@ import type {
   Time,
   Trade,
 } from '../../plug.ts';
-import type { Facts, Line, Lines, MoneyMove, Silence, Speaker, WorstDayMove } from '../../plug/lines.ts';
+import type { Facts, Line, Lines, MoneyMove, Silence, Soon, Speaker, WorstDayMove } from '../../plug/lines.ts';
 import type { Way } from '../../plug/markets.ts';
 import type { Gap, Place } from '../../plug/money.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { cell } from '../cell.ts';
 import { derive, type Get } from '../store.ts';
+import { leaveComes } from './leave.ts';
+import { ofNow } from './of-now.ts';
 import { SPEAKERS } from './speakers.ts';
 import {
   deliverBrowserNotice,
@@ -87,6 +101,12 @@ export interface LinesDeps {
 }
 
 const OFF_LIVE: Live<Line | null> = still<Line | null>({ is: 'known', value: null, at: 0 });
+
+const SOON = {
+  comes: { is: 'known', value: 'comes', at: 0 },
+  maybe: { is: 'known', value: 'maybe', at: 0 },
+  no: { is: 'known', value: 'no', at: 0 },
+} as const satisfies Record<Soon, Known<Soon>>;
 
 const readVal = <T>(k: Known<T> | undefined, fallback: T): T => (k && 'value' in k ? k.value : fallback);
 
@@ -145,9 +165,21 @@ export function createLines(deps: LinesDeps): {
     const market = line.market ?? currentMarketsById.get(line.id) ?? null;
     if (market && 'value' in positions) {
       const pos = positions.value.find((p) => p.market === market);
-      if (pos?.openedAt !== undefined && pos.openedAt !== null) return `${line.id}@${pos.openedAt}`;
+      if (pos?.openedAt !== undefined && pos.openedAt !== null) return tradeKey(line.id, pos.openedAt);
     }
     return line.id;
+  };
+  /**
+   * What a line is remembered under once it was put away. A line about one trade (`leave`) belongs to that trade, so the next one in the
+   * same market is told again. Every other line keeps its `id`, and so does a trade of which nobody knows when it was opened.
+   */
+  const silenceKeyOf = (
+    line: Pick<Line, 'id' | 'moment'> & { readonly market?: MarketId | null | undefined },
+    positions: Known<readonly Position[]>,
+  ): string => {
+    if (line.moment !== 'leave') return line.id;
+    const key = episodeKeyOf(line, positions);
+    return key.length <= SAFE_MONEY_SILENCE_KEY_MAX ? key : line.id;
   };
   const addDeferred = (
     line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'> & { readonly market?: MarketId | null | undefined },
@@ -234,7 +266,11 @@ export function createLines(deps: LinesDeps): {
     const candidates = applyDeferred
       ? all.filter((candidate) => urgencyOf(candidate) === 'forced' || !deferredKeys.has(episodeKeyOf(candidate, facts.positions)))
       : all;
-    return chooseLine(candidates, facts.now, silence);
+    const told = candidates.filter(
+      (candidate) => !isSilenced({ ...candidate, id: silenceKeyOf(candidate, facts.positions) }, silence, facts.now),
+    );
+    // What goes to a closed app stays the warning it was: a page that can't read is no reason to take it back, or to send it a second time.
+    return chooseLine(applyDeferred ? told.map((candidate) => ofNow(candidate, facts)) : told, facts.now);
   };
 
   let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };
@@ -249,14 +285,30 @@ export function createLines(deps: LinesDeps): {
     return lastKnown;
   });
 
+  const soon: Live<Soon> = derive((get): Known<Soon> => {
+    const silenceKnown = get(deps.silence);
+    const facts = snapshot(get);
+    if (facts.mode === 'watching') return SOON.no;
+    if (leaveComes(facts)) return SOON.comes;
+    const extras = deps.extraLines?.map((feed) => get(feed)) ?? [];
+    if (silenceKnown.is === 'loading') {
+      const told = extras.map((one) => readVal(one, null));
+      if (pickAllowed(facts, told, { is: 'known', value: EMPTY_SILENCE, at: 0 }, true)) return SOON.comes;
+    }
+    const deciding = [silenceKnown, facts.positions, facts.orders, facts.account, facts.dangers, ...extras];
+    return deciding.some((one) => one.is === 'loading') ? SOON.maybe : SOON.no;
+  });
+
   /** Unfiltered winner for off-screen urgent notices: pressing "Later" on screen never hides a bare trade from background alerts. */
-  let lastUrgent: Known<Line | null> = { is: 'known', value: null, at: 0 };
-  const liveUrgent: Live<Line | null> = derive((get) => {
+  type Urgent = { readonly line: Line; readonly key: string };
+  let lastUrgent: Known<Urgent | null> = { is: 'known', value: null, at: 0 };
+  const liveUrgent: Live<Urgent | null> = derive((get) => {
     const silenceKnown = get(deps.silence);
     const facts = snapshot(get);
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
-    const next = pickAllowed(facts, extras, silenceKnown, false, false);
-    if ('value' in lastUrgent && sameLine(lastUrgent.value, next)) return lastUrgent;
+    const line = pickAllowed(facts, extras, silenceKnown, false, false);
+    const next = line && { line, key: silenceKeyOf(line, facts.positions) };
+    if ('value' in lastUrgent && lastUrgent.value?.key === next?.key && sameLine(lastUrgent.value?.line ?? null, line)) return lastUrgent;
     lastUrgent = { is: 'known', value: next, at: facts.now };
     return lastUrgent;
   });
@@ -274,12 +326,24 @@ export function createLines(deps: LinesDeps): {
     return pickAllowed(facts, extras, silenceKnown, true, false);
   }
 
+  /**
+   * Remember a line as put away. One about a trade counts for that trade and, as before, for its bare `id` too: only that one is
+   * asked while nobody knows yet when the trade was opened, so a trade that was put away stays quiet while the page still reads.
+   */
+  const putAway = (silence: Silence, line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>, record: typeof recordIgnore): Silence => {
+    const next = record(silence, line);
+    const key = silenceKeyOf(line, deps.positions.read());
+    return key === line.id ? next : record(next, { ...line, id: key });
+  };
+
   function ignore(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
     if (urgencyOf(line) === 'forced') return;
-    addDeferred(line);
+    // Today's offer belongs to this account. A tab-wide deferral would hide it for another person on the same day.
+    const forToday = line.moment === 'day' && line.id.startsWith('day:lost:');
+    if (!forToday) addDeferred(line);
     const currentKnown = deps.silence.read();
     if (currentKnown.is !== 'known') return;
-    const next = recordIgnore(currentKnown.value, line);
+    const next = forToday ? recordDismiss(currentKnown.value, line, now()) : putAway(currentKnown.value, line, recordIgnore);
     if (next !== currentKnown.value) deps.silence.set(next);
   }
 
@@ -288,7 +352,7 @@ export function createLines(deps: LinesDeps): {
     addDeferred(line);
     const currentKnown = deps.silence.read();
     if (currentKnown.is !== 'known') return;
-    const next = recordDismiss(currentKnown.value, line, now());
+    const next = putAway(currentKnown.value, line, (silence, one) => recordDismiss(silence, one, now()));
     if (next !== currentKnown.value) deps.silence.set(next);
     if (line.id === 'day:offer') deps.dayOffered.set(true);
   }
@@ -297,7 +361,8 @@ export function createLines(deps: LinesDeps): {
     const checkUrgent = (): void => {
       const silenceKnown = deps.silence.read();
       const current = liveUrgent.read();
-      const line = 'value' in current ? current.value : null;
+      const urgent = 'value' in current ? current.value : null;
+      const line = urgent?.line ?? null;
       // While dismissal state is loading or unread, skip resetting notice memory on a suppressed null so reconnects never re-send pushes.
       if (silenceKnown.is !== 'known' && !(line && urgencyOf(line) === 'forced')) return;
       const ways = deps.noticeWays ? readVal(deps.noticeWays.read(), [] as readonly Way[]) : [];
@@ -312,6 +377,7 @@ export function createLines(deps: LinesDeps): {
         now: now(),
         allowed: noticesAllowed(ways, perm),
         hidden,
+        ...(urgent ? { key: urgent.key } : {}),
       });
       if (deps.noticed && plan.memory !== memory) deps.noticed.set(plan.memory);
       if (plan.send) {
@@ -339,6 +405,7 @@ export function createLines(deps: LinesDeps): {
     lines: {
       on: true,
       now: liveNow,
+      soon,
       ...(deps.worstDay ? { worstDay: deps.worstDay } : {}),
       ...(deps.stops ? { stops: deps.stops } : {}),
       withDraft,

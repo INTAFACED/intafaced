@@ -149,7 +149,7 @@ function midOf(panel: Element, k: number, y: number, h: number): number {
 }
 /** Where a chart has drawn its candles: it says so on its canvas (ui/desk/chart/stage.ts). */
 export interface Drawn extends HTMLCanvasElement {
-  candles?: { /** The middle of the newest one. */ last: number; step: number };
+  candles?: { /** The middle of the newest one. */ last: number; step: number; /** How far down the price now stands. */ price?: number };
 }
 function candlesOf(panel: Element, k: number, x: number): Part['candles'] {
   for (const c of panel.querySelectorAll<Drawn>('canvas'))

@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createTestWalletProvider, loadViemAccounts } from './local-test-wallet-provider.mjs';
+import { createTestWalletProvider, loadViemAccounts, serveTestWalletProvider } from './local-test-wallet-provider.mjs';
 
 const ORIGIN = 'http://localhost:3210';
 const accounts = await loadViemAccounts();
@@ -187,6 +187,35 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
   assert.equal(sentRaw.length, 1);
 });
 
+test('the same number on another network is another transaction, and only a repeat on its own network is the first one', async () => {
+  const sentTo = [];
+  const node = (chain, hash) => async (method) => {
+    if (method === 'eth_chainId') return chain;
+    if (method === 'eth_sendRawTransaction') return (sentTo.push(chain), hash);
+    return '0xc350';
+  };
+  const [here, there] = [`0x${'ab'.repeat(32)}`, `0x${'cd'.repeat(32)}`];
+  const nodes = { 11155111: node('0xaa36a7', there) };
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc: node('0x14a34', here), nodes });
+  const pk = passkey();
+  const { walletId } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p', passkey: pk.wire }).body;
+  const send = async (chainId) => {
+    const payload = { transaction: { chainId, to: `0x${'d0'.repeat(20)}`, data: '0x', value: '0x0', nonce: 0 } };
+    const { challenge } = provider.challenge({ walletId, action: 'sendtx', payload }).body;
+    return (await provider.act('sendtx', { walletId, payload, challenge, assertion: assertion(pk, challenge) })).body;
+  };
+  assert.deepEqual([(await send(11155111)).hash, (await send(84532)).hash], [there, here]);
+  const again = [await send(11155111), await send(84532)];
+  assert.deepEqual(
+    again.map((one) => [one.hash, one.again]),
+    [
+      [there, true],
+      [here, true],
+    ],
+  );
+  assert.deepEqual(sentTo, ['0xaa36a7', '0x14a34']);
+});
+
 const transfer = (net) => ({ message: { hyperliquidChain: net } });
 const TYPED = {
   domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614 },
@@ -243,4 +272,28 @@ test('a provider that does not leave the passkey out makes no wallet without one
   assert.equal(strict.createWallet({ ownerRef: 'person-2', idempotencyKey: 'wallet:embedded:person-2' }).status, 400);
   assert.equal(strict.ticketFor({ walletId: made.walletId, ownerRef: 'person-1' }).status, 404);
   assert.equal((await strict.act('sign', { walletId: made.walletId, payload: { message: 'hello' }, ticket })).status, 403);
+});
+
+// Catches: covering an outside address or sending anything about the wallet's owner to the exchange.
+test('only a wallet made here is eligible for practice network fees', async (t) => {
+  const { server, url, provider } = await serveTestWalletProvider({
+    host: '127.0.0.1',
+    port: 0,
+    appEnv: 'test',
+    origins: [ORIGIN],
+    accounts,
+    noPasskey: true,
+  });
+  t.after(() => server.close());
+  const { address } = provider.createWallet({ ownerRef: 'person', idempotencyKey: 'wallet:embedded:person' }).body;
+  const ask = (a, headers = {}) =>
+    fetch(`${url}/server/test-wallet`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ address: a }),
+    });
+  assert.deepEqual(await (await ask(address.toLowerCase())).json(), { label: 'TEST', known: true });
+  assert.deepEqual(await (await ask(`0x${'ef'.repeat(20)}`)).json(), { label: 'TEST', known: false });
+  assert.equal((await ask(address, { origin: ORIGIN })).status, 404);
+  assert.equal(provider.wallets.size, 1);
 });

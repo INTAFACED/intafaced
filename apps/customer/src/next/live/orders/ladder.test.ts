@@ -217,7 +217,7 @@ describe('how big each order of a ladder is', () => {
     const size = { in: 'risk', amount: '100' } as const;
     expect(stopsIt(ladder({ size }))).toEqual([['next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.']]);
     expect(stopsIt(ladder({ size, stop: '49100' }))).toEqual([
-      ['trade.protection_wrong_side', 'For a long, the stop has to be below 49,000.'],
+      ['trade.protection_wrong_side', 'For a long, the auto-sell has to be below 49,000.'],
     ]);
     expect(stopsIt(ladder({ size, stop: '48990', from: '49000', to: '49010' }))).toEqual([
       [
@@ -358,14 +358,18 @@ describe('what a ladder comes to', () => {
   });
 
   it('refuses a stop or a target on the wrong side of any one of them, by the price it has to clear', () => {
-    expect(stopsIt(ladder({ stop: '49000' }))).toEqual([['trade.protection_wrong_side', 'For a long, the stop has to be below 49,000.']]);
-    expect(stopsIt(ladder({ stop: '49300' }))).toEqual([['trade.protection_wrong_side', 'For a long, the stop has to be below 49,000.']]);
+    expect(stopsIt(ladder({ stop: '49000' }))).toEqual([
+      ['trade.protection_wrong_side', 'For a long, the auto-sell has to be below 49,000.'],
+    ]);
+    expect(stopsIt(ladder({ stop: '49300' }))).toEqual([
+      ['trade.protection_wrong_side', 'For a long, the auto-sell has to be below 49,000.'],
+    ]);
     expect(stopsIt(ladder({ target: '49400' }))).toEqual([
       ['trade.protection_wrong_side', 'For a long, the target has to be above 49,500.'],
     ]);
     const short = { side: 'short', from: '50500', to: '51000' } as const;
     expect(stopsIt(ladder({ ...short, stop: '50900' }))).toEqual([
-      ['trade.protection_wrong_side', 'For a short, the stop has to be above 51,000.'],
+      ['trade.protection_wrong_side', 'For a short, the auto-close has to be above 51,000.'],
     ]);
     expect(stopsIt(ladder({ ...short, target: '50600' }))).toEqual([
       ['trade.protection_wrong_side', 'For a short, the target has to be below 50,500.'],
@@ -470,17 +474,18 @@ describe('the plan of a ladder', () => {
 
   it('says in the review what the one press does, and what becomes of the rest when one of them does not go', () => {
     const end = 'They are sent one after another; if one is refused or has no answer, the rest are not sent.';
+    const stays = ' Your leverage in BTC stays 5×, cross margin.';
     const { words } = planned(ladder({ stop: '48000', target: '52000' }));
     expect(words).toBe(
-      `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own auto-sell at 48,000 and target at 52,000. ${end}`,
+      `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own auto-sell at 48,000 and target at 52,000. ${end}${stays}`,
     );
-    expect(words).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
+    expect(words.replace(stays, '')).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
     expect(planned(ladder({ size: { in: 'base', amount: '0.004' }, leverage: '3' })).words).toBe(
-      `Set your leverage in BTC to 3x, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no auto-sell. ${end}`,
+      `Set your leverage in BTC to 3×, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no auto-sell. ${end}`,
     );
     const sell = ladder({ side: 'short', from: '51000', to: '50500', target: '48000', lasts: 'maker only' });
     expect(planned(sell).words).toBe(
-      `Sell 0.03 BTC with 3 orders between 50,500 and 51,000. Each is post only. Each has its own target at 48,000, with no auto-close. ${end}`,
+      `Sell 0.03 BTC with 3 orders between 50,500 and 51,000. Each is post only. Each has its own target at 48,000, with no auto-close. ${end}${stays}`,
     );
   });
 
@@ -1081,7 +1086,7 @@ describe('sending a ladder', () => {
       faulty(x, null, 'orders');
       expect(await running(tab.send(other))).toMatchObject({
         result: 'refused',
-        words: `${NAMES[0]} wasn't placed. Not today. ${NAMES[1]} wasn't sent. ${NAMES[2]} wasn't sent. This did go through before it: Set your leverage in BTC to 10x, cross margin.`,
+        words: `${NAMES[0]} wasn't placed. Not today. ${NAMES[1]} wasn't sent. ${NAMES[2]} wasn't sent. This did go through before it: Set your leverage in BTC to 10×, cross margin.`,
       });
     });
 
@@ -1094,7 +1099,7 @@ describe('sending a ladder', () => {
       const answer = await running(tab.send(made));
       expect(lines(answer)).toEqual([
         `done: ${NAMES[0]} was placed.`,
-        `refused: ${NAMES[1]} wasn't placed. The exchange turned down the stop, so the order was taken back. Nothing was bought or sold.`,
+        `refused: ${NAMES[1]} wasn't placed. The exchange turned down the auto-sell, so the order was taken back. Nothing was bought or sold.`,
         `refused: ${NAMES[2]} wasn't sent.`,
       ]);
       expect(bids(x)).toEqual(ALL.slice(0, 1));
@@ -1257,7 +1262,7 @@ describe('sending a ladder', () => {
       x.state.onTheWay = () => (x.state.submits === 2 ? (x.faults.set(BTC, 'stops'), does.wallet()) : undefined);
       expect(lines(await running(tab.send(made)))).toEqual([
         `done: ${NAMES[0]} was placed.`,
-        `refused: ${NAMES[1]} was placed. The exchange turned down the stop at 48,000. Another wallet is connected now. It stays without a stop.`,
+        `refused: ${NAMES[1]} was placed. The exchange turned down the auto-sell at 48,000. Another wallet is connected now. It stays without an auto-sell.`,
         `refused: ${NAMES[2]} wasn't sent.`,
       ]);
       expect(by.ready.map(([owner]) => owner)).toEqual([OWNER, OWNER]);

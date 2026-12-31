@@ -271,7 +271,7 @@ function cleanDispatch(run, repo, sha) {
 }
 
 /** A money failure must not fall off the first page of this commit's runs (project-state decision PR #5649). */
-export function failedBefore(repo, sha, { get = api, read = artifactJson, current = process.env.GITHUB_RUN_ID } = {}) {
+function historyOf(repo, sha, get, current) {
   const runs = new Map();
   let expected;
   for (let page = 1; ; page++) {
@@ -289,7 +289,26 @@ export function failedBefore(repo, sha, { get = api, read = artifactJson, curren
     if (page * 100 >= count) break;
   }
   if (runs.size < expected || !runs.has(Number(current))) throw new Error('incomplete run history for this commit');
-  return [...runs.values()]
+  return [...runs.values()];
+}
+
+// GitHub's list can miss runs for a moment: once it said that a commit had none, to a run of that very commit (#19603). So an answer that
+// can't be whole is asked for again. One that stays so is never judged.
+export function failedBefore(
+  repo,
+  sha,
+  { get = api, read = artifactJson, current = process.env.GITHUB_RUN_ID, wait = pause, tries = 3 } = {},
+) {
+  let runs;
+  for (let n = 1; !runs; n++) {
+    try {
+      runs = historyOf(repo, sha, get, current);
+    } catch (e) {
+      if (n >= tries || !/run history/.test(e.message)) throw e;
+      wait(n * 5000);
+    }
+  }
+  return runs
     .filter((r) => r.event !== 'pull_request')
     .filter((r) => !cleanDispatch(r, repo, sha))
     .flatMap((r) => listArtifacts(repo, r, get).filter((a) => a.name === JOURNEYS_ARTIFACT && !a.expired))
