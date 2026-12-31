@@ -1,4 +1,4 @@
-import { sentence } from './sentence.ts';
+import { sentence } from '../../../base/assistant-sentence.ts';
 export { sentence };
 import type { Connector } from '../../../plug/rooms/ai.ts';
 import { z } from 'zod';

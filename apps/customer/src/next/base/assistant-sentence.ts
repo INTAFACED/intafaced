@@ -1,4 +1,4 @@
-import type { TestIdea as Test } from '../../../plug/rooms/ai.ts';
+import type { TestIdea as Test } from '../plug/rooms/ai.ts';
 
 export function sentence(p: Test): string {
   if (p.rule === 'sma_above_hold')

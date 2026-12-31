@@ -1,4 +1,4 @@
-import { sentence } from '../../live/rooms/your-ai/sentence.ts';
+import { sentence } from '../../base/assistant-sentence.ts';
 import { useState, type JSX } from 'react';
 import { utcDay as utc } from '../../../shared/time.ts';
 import type { AssistantInbox, AssistantJob, AssistantProposal } from '../../plug/person.ts';
