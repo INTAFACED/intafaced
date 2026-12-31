@@ -4,12 +4,13 @@ const gone = async (p) => { for (let i = 0; i < 70 && (await notes(p)).length; i
 const press = async (p, key) => { await gone(p); const before = await act(p); await p.keyboard.press(key); await p.waitForTimeout(350); return `${key}: ${JSON.stringify(await notes(p))} focus ${before === (await act(p)) ? 'kept' : before + ' -> ' + (await act(p))}`; };
 const sent = []; const watch = (p) => p.on('request', r => { if (r.method() === 'POST' && /order|venue|sign/i.test(r.url())) sent.push(r.url().split('/').slice(-2).join('/').slice(0, 80)); });
 const pop = page.context().pages().find(p => p !== page); pop.setDefaultTimeout(5000);
-await page.bringToFront(); await page.locator('.summit canvas[tabindex]').first().focus(); await page.keyboard.press(','); await page.waitForTimeout(1200);
-await page.getByRole('button', { name: 'Trading keys', exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(1000);
-print('dialog open', await page.locator('.summit dialog[open]').count(), 'pop while main dialog open ' + await press(pop, 'b'));
-const row = page.getByRole('button', { name: /^(B|J)$/ }).filter({ visible: true }).first(); await row.click(); await page.keyboard.press('j'); await page.waitForTimeout(400);
-print('saved', await page.evaluate(() => Object.entries(localStorage).filter(([k]) => /keys/.test(k)).map(([k, v]) => k + '=' + v.slice(0, 80))));
-await page.keyboard.press('Escape'); await page.waitForTimeout(800); if (await page.locator('.summit dialog[open]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(800); }
-print('dialogs', await page.locator('.summit dialog[open]').count());
-await pop.locator('.summit [data-menu]').first().focus();
-print('old ' + await press(pop, 'b')); print('new ' + await press(pop, 'j'));
+const open = async () => { await page.bringToFront(); await page.locator('.summit canvas[tabindex]').first().focus(); await page.keyboard.press(','); await page.waitForTimeout(800); await page.getByRole('button', { name: 'Trading keys', exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(800); };
+const shut = async () => { for (let i = 0; i < 2 && await page.locator('.summit dialog[open]').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(600); } };
+await open(); await page.getByRole('checkbox', { name: 'Enable trading keys' }).uncheck(); await shut();
+await pop.locator('.summit [data-menu]').first().focus(); print('keys off ' + await press(pop, 'j'));
+await open(); await page.getByRole('checkbox', { name: 'Enable trading keys' }).check(); await page.getByRole('button', { name: 'Restore defaults' }).click(); await shut();
+print('keys on again ' + await press(pop, 'b'));
+await pop.keyboard.press('Control+k'); await page.waitForTimeout(1500);
+print('after Ctrl+K: main dialogs', await page.locator('.summit dialog[open]').count(), 'main focus', await act(page), 'pop notice', await notes(pop));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await pop.close();
