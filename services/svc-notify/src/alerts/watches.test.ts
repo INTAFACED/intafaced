@@ -1,5 +1,6 @@
 import type { Watch } from '@intafaced/contracts/alert-watch';
 import { WATCH_FRAME_MS } from '@intafaced/contracts/alert-watch';
+import type { WaitDraft } from '@intafaced/contracts/alert-wait';
 import { columns, studyOf, type Candle } from '@intafaced/conditions';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderInboxCopy } from '../channels/render.js';
@@ -37,6 +38,14 @@ const lineAt = (p: number): Watch => ({
   on: 'touch',
 });
 
+const BUY: WaitDraft = {
+  sentence: 'if eth rsi closes below 30 on 1h, buy $500',
+  frame: null,
+  plan: { do: 'order', symbol: 'ETH-PERP', side: 'buy', value: '500' },
+  owner: '0x' + 'a'.repeat(40),
+  held: null,
+};
+
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: START }));
 afterEach(() => void vi.useRealTimers());
 
@@ -51,12 +60,13 @@ function rig() {
     down: false,
     asOf: null as Date | null,
     reads: 0,
+    exchange: 'v',
     says: { funding: 0.00005, interest: 5e8, move: 0.01, price: 3000 } as Omit<MarketSays, 'at'> | null,
   };
   const venue: VenueMarkSource = {
     kind: 'live',
     listing: async () => 'listed',
-    exchange: async () => null,
+    exchange: async () => ({ id: world.exchange, practice: false }),
     quote: async () =>
       world.down ? { kind: 'unavailable', reason: 'refused' } : { kind: 'ok', price: '3000', at: world.now, venueId: 'v' },
     candles: async () => ({ kind: 'unavailable', detail: 'not asked here' }),
@@ -99,7 +109,9 @@ function rig() {
   };
   const messages = async () =>
     (await inbox.list({ userId: USER, limit: 20, unreadOnly: false })).items.map((one) => renderInboxCopy(one, 'en'));
-  return { alerts, world, hours, make, price, look, messages, store };
+  const wait = (watch: Watch, expiresAt?: Date) =>
+    alerts.createWait({ userId: USER, marketId: 'ETH-PERP', watch, wait: BUY, ...(expiresAt ? { expiresAt } : {}) }, world.now);
+  return { alerts, world, hours, make, wait, price, look, messages, store };
 }
 
 describe('an alert on more than one price', () => {
@@ -277,4 +289,78 @@ it('reads what the market says from the trade service, and nothing it doesn’t 
   expect(await says('NEW-PERP')).toMatchObject({ funding: Number.NaN, interest: Number.NaN, move: 0.5 });
   expect(await says('GONE-PERP')).toBeNull();
   expect(await says('ETH-PERP', { '/api/v1/venue/tickers': { value: { 'ETH-PERP': { mark: '1' } } } })).toBeNull();
+});
+
+describe('an order that waits for a condition', () => {
+  // Catches: a condition that sends something or asks twice, asks as an alert instead of as an order, or can be taken by two pages.
+  it('asks once when the hour closes with it, and one try gets the order', async () => {
+    const { alerts, wait, price, look, messages, store } = rig();
+    const made = await wait(RSI);
+    expect(made).toMatchObject({ kind: 'watch', watch: RSI, wait: { sentence: BUY.sentence, venue: 'v' } });
+    expect((await alerts.evaluateDueAlerts(new Date(START))).fired).toBe(0);
+    price(2800);
+    expect(await look(59)).toBe(0);
+    expect(await look(60)).toBe(0);
+    price(2700);
+    expect(await look(61)).toBe(1);
+    expect(await look(62)).toBe(0);
+    expect(await messages()).toEqual([
+      expect.objectContaining({
+        title: 'It happened: review your ETH order',
+        body: `ETH: RSI 14 below 30 on the 1h close. The price was 2800. You asked: “${BUY.sentence}”. Nothing is sent until you confirm.`,
+      }),
+    ]);
+    expect(await store.get(USER, made.id)).toMatchObject({
+      status: 'fired',
+      wait: { fired: { price: '2800', at: new Date(TOP + HOUR).toISOString(), late: null } },
+    });
+    await alerts.answerWait(USER, made.id, { answer: 'opened', by: 'one' });
+    await expect(alerts.answerWait(USER, made.id, { answer: 'opened', by: 'two' })).rejects.toMatchObject({
+      code: 'alert.wait_answered',
+    });
+  });
+
+  // Catches: an order that waits for ever, one set off by a close after its end, or an unreadable end told as "it did not happen".
+  it('ends at its time, still judges the last close before it, and says when nobody could tell', async () => {
+    const past = rig();
+    const quiet = await past.wait(RSI, new Date(TOP + HOUR + 60_000));
+    past.price(3010);
+    await past.look(59);
+    past.world.now = new Date(TOP + HOUR);
+    past.price(2700);
+    expect(await past.look(125)).toBe(0);
+    expect((await past.store.get(USER, quiet.id))?.status).toBe('expired');
+    expect(await past.messages()).toEqual([]);
+
+    vi.setSystemTime(START);
+    const last = rig();
+    last.price(2800);
+    const made = await last.wait(RSI, new Date(TOP + HOUR + 2_000));
+    expect(await last.look(61)).toBe(1);
+    expect((await last.store.get(USER, made.id))?.status).toBe('fired');
+
+    vi.setSystemTime(START);
+    const dark = rig();
+    const lost = await dark.wait(FUNDING, new Date(TOP + 40 * 60_000));
+    dark.world.down = true;
+    await dark.look(30);
+    await dark.look(41);
+    expect(await dark.store.get(USER, lost.id)).toMatchObject({
+      status: 'expired',
+      wait: { unread: { to: new Date(TOP + 40 * 60_000).toISOString() } },
+    });
+    expect((await dark.messages())[0]!.body).toContain('could not be read');
+  });
+
+  // Catches: prices of another exchange than the one it was written on deciding about an order.
+  it('is never judged on another exchange', async () => {
+    const { world, wait, price, look, store, alerts } = rig();
+    const { id } = await wait({ ...RSI, on: 'touch' });
+    await look(30);
+    world.exchange = 'w';
+    price(2700);
+    expect(await look(31)).toBe(0);
+    await alerts.evaluateDueAlerts(world.now);
+    expect((await store.get(USER, id))?.wait?.moved).toBeTruthy();
+  });
 });
