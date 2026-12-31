@@ -140,7 +140,7 @@ export function Lately(): JSX.Element {
 /** What every month did. `each`: side by side, as many as there is room for. `taxes`: a door to the years, where they have no card of their own. */
 export function Months({ each, taxes, ahead }: { each?: boolean; taxes?: boolean; ahead?: boolean }): JSX.Element {
   const plug = usePlug(),
-    statements = ahead ? undefined : plug.money?.statements,
+    statements = ahead ? plug.money?.preparedStatements : plug.money?.statements,
     all = useKnown(statements) ?? [],
     [id, pick] = useState<string | null>(null),
     s = all.find((x) => x.id === id) ?? all[0],

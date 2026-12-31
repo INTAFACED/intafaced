@@ -102,7 +102,7 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
   const wide = useMedia(WIDE),
     vast = useMedia(VAST),
     /** Three months side by side fill the widest screen. With fewer, the years stand beside them. */
-    months = useKnown(ahead ? undefined : plug.money?.statements)?.length ?? 0,
+    months = useKnown(ahead ? plug.money?.preparedStatements : plug.money?.statements)?.length ?? 0,
     /** Nothing of theirs has moved yet. */
     quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0;
   const form = !side || FILLS.has(side.k),

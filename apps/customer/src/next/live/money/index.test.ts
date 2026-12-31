@@ -2202,6 +2202,7 @@ describe('whose money it is', () => {
     const { moneyWith, monthly } = await load('./rooms');
     const money = moneyWith();
     const fetch = vi.spyOn(monthly, 'get');
+    expect(money.preparedStatements!.read()).toEqual({ is: 'loading' });
     expect(money.days!('1M').read()).toMatchObject({ is: 'known' });
     expect(fetch).not.toHaveBeenCalled();
     expect(monthly.here()).toBeNull();
@@ -2210,6 +2211,7 @@ describe('whose money it is', () => {
     await monthly.get();
     expect(monthly.here()).not.toBeNull();
     expect(money.statements.read().is).toBe('known');
+    expect(money.preparedStatements!.read()).toEqual(money.statements.read());
   });
 
   // Catches: a second person seeing the first person's month as that file arrives.

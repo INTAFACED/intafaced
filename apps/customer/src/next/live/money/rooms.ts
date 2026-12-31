@@ -528,6 +528,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   cut: everyOne((now) => now.fills >= MOST_FILLS),
   activity,
   statements,
+  preparedStatements: months,
   years,
   file,
   fees,
