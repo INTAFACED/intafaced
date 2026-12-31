@@ -1,17 +1,18 @@
 page.setDefaultTimeout(10000);
 const fs=page.getByRole('form',{name:'Order for BTC-PERP'});
-const fill=async(f,side,price,size)=>{
-  await f.getByRole('button',{name:side}).click();
-  await f.getByRole('button',{name:'limit'}).click();
-  const c=f.getByRole('combobox',{name:'Size in'}); if(!(await c.innerText()).includes('USDC')){ await c.click(); await page.getByRole('option',{name:'USDC'}).click(); }
-  await page.waitForTimeout(800);
-  const a=f.getByRole('checkbox',{name:/^Auto-/}); if(await a.count() && await a.first().isChecked()) await a.first().uncheck();
-  await f.getByRole('checkbox',{name:'Post only'}).check();
-  await f.getByRole('textbox',{name:'Limit price'}).fill(price);
-  await f.getByRole('textbox',{name:'Size'}).fill(size);
-};
-await fill(fs.nth(1),'Buy / Long','59111','41.5');
-await fill(fs.nth(0),'Sell / Short','60007','57.5');
-await page.waitForTimeout(2000);
-for(const i of [0,1]) print('ticket',i+1, (await fs.nth(i).ariaSnapshot()).split('- table')[0]);
-print(await t.snap('both-typed'));
+await fs.nth(0).getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(1200);
+const d=page.getByRole('dialog').last(); print((await d.innerText()).slice(0,260));
+let held=false; const log=[];
+const onRes=async(res)=>{ if(res.url().includes('/api/v1/venue/submit')) log.push(res.status()+' '+(await res.text().catch(()=>'?')).slice(0,400)); };
+page.on('response',onRes);
+await page.route('**/api/v1/venue/submit', async (route)=>{
+  const body=route.request().postData()||''; const type=(body.match(/"type":\s*"(\w+)"/g)||[]).join(' ');
+  log.push('request '+type);
+  if(!held && /"type":\s*"order"/.test(body)){ held=true; log.push('held; moving price'); await kit.price('BTC',60100); await page.waitForTimeout(1500); }
+  await route.continue(); });
+await d.getByRole('button',{name:/Confirm/}).click();
+await page.waitForTimeout(12000);
+await page.unroute('**/api/v1/venue/submit'); page.off('response',onRes);
+print('held', held); print(log);
+for (const x of await page.getByRole('dialog').all()) if(await x.isVisible()) print('DIALOG: '+(await x.innerText()).slice(0,900));
+print(await t.snap('refused'));
