@@ -1,13 +1,6 @@
 const p = t3.page;
-await p.reload(); await p.waitForTimeout(5000);
-let si; try { await kit.signIn(t3, who3); si='in'; } catch(e) { si = String(e.message).slice(0,200) }
-await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:/Your account/}).first().click(); await p.waitForTimeout(8000);
-await t3.snap('frozen-account-kept');
-const acct = (await p.locator('body').innerText()).slice(0,1300);
-await p.getByRole('button',{name:/^Your protected money/}).first().click(); await p.waitForTimeout(14000);
+await p.getByRole('button',{name:/^\$200 is protected/}).click(); await p.waitForTimeout(14000);
 await t3.snap('frozen-kept');
-const s = p.getByRole('dialog').last();
-const kept = (await s.count()) ? await s.innerText() : await p.locator('body').innerText();
-return { si, acct, kept: kept.slice(0,1600), press:(await kit.pressable(p)).slice(0,1500) };
+const txt = await p.locator('body').innerText();
+const i = txt.indexOf('You froze everything');
+return { i, kept: txt.slice(Math.max(0,i), i+900), press:(await kit.pressable(p)).slice(0,1500) };
