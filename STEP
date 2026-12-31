@@ -1,9 +1,4 @@
-await page.waitForTimeout(20000);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(4000);
-await t.snap('savings-ready');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-const sw=page.getByRole('button',{name:'Switch on'}); print('switch on enabled', await sw.isEnabled());
-await sw.click(); await page.waitForTimeout(3000);
-await t.snap('savings-switching');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
+const text=async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200);
+for (let i=0;i<20;i++){ await page.waitForTimeout(3000); if(/In savings \| \$399/.test(await text())) break; }
+await t.snap('savings-in'); print(await text());
+await t.go('/money'); await page.waitForTimeout(5000); await t.snap('money-with-savings'); print(await text());
