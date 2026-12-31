@@ -328,6 +328,7 @@ const datesInFigures = (text: string): string =>
         (_, day: string) => `on the ${TH_N[TH.indexOf(day.toLowerCase())] ?? day}`,
       )
     : text;
+const atHour = (hour = '', minutes = '', half = ''): string => (half === '' ? `${hour}${minutes || ':00'}` : `${hour}${minutes}${half}`);
 /** The same thing in words that both readers know. */
 export const sameThing = (text: string): string =>
   nearIt(
@@ -346,6 +347,14 @@ export const sameThing = (text: string): string =>
     .replace(
       /\b((?:stop(?: ?loss)?|sl|tp|take profit|profit target|target)(?: (?:at|of|is|:))* ?\d[\d.]* ?(?:%|percent)),? or (?:else )?(?:on |at )?a (?:daily |candle )?close (?=under |below |above |over |beneath )/gi,
       '$1, exit when it closes ',
+    )
+    // "At 9 and 15 UTC" is at either of them.
+    .replace(
+      /\bat (\d{1,2})(:\d\d)? ?(am|pm|utc)?,? (?:and|or)(?: at)? (\d{1,2})(:\d\d)? ?(am|pm)? ?(utc)?(?=\s*(?:[,.;]|$|(?:and|then|sell|exit|buy|when|if)\b))/gi,
+      (all, ...[a, aMin, aHalf = '', b, bMin, bHalf = '', utc = '']: string[]) =>
+        aHalf === '' && bHalf === '' && utc === '' && (aMin === undefined || bMin === undefined)
+          ? all
+          : `at ${atHour(a, aMin, /m$/i.test(aHalf) ? aHalf : bHalf)} utc or at ${atHour(b, bMin, bHalf)} utc`,
     )
     // "The RSI is 30 or less" takes in the 30 itself.
     .replace(/\b(is|hits|reaches|=) ?(\d{1,2}(?:\.\d+)?),? (?:or|and) (?:less|lower|below|under|smaller)\b(?! than)/gi, 'is at or below $2')

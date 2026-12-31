@@ -16,7 +16,7 @@ import { readPine } from './pine.js';
 import { CoinNames } from './coins.js';
 import { STOP } from './fixes.js';
 import { offersFor, type Lacks, type Tried } from './offers.js';
-import { Doubt, Unclear } from './talk/phrases.js';
+import { Asked, Doubt, Unclear } from './talk/phrases.js';
 import { asTheyWrote } from './quote.js';
 import { plainText } from './talk/plain-text.js';
 import { NO_ENTRY, heldAgainst, readTalk, withCoins } from './talk/talk.js';
@@ -121,7 +121,7 @@ function heard(
   text: string,
   form: Settings,
   listed: readonly string[],
-): { readonly said: Said } | { readonly why: string; readonly words: string; readonly doubts: boolean } | null {
+): { readonly said: Said } | { readonly why: string; readonly words: string; readonly doubts: boolean; readonly asks: boolean } | null {
   if (text.length > MOST_TALK) return null;
   const names = new CoinNames(listed);
   try {
@@ -130,7 +130,7 @@ function heard(
     if (error instanceof Unclear) {
       const [first = ''] = error.words.split('|');
       const words = error.goesOn ? unreadIn(wordsIn(first, names), 0, { text, names }) : asTheyWrote(error.words, text);
-      return { why: error.message, words, doubts: error instanceof Doubt };
+      return { why: error.message, words, doubts: error instanceof Doubt, asks: error instanceof Asked };
     }
     throw error;
   }
@@ -363,9 +363,15 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     if (talk !== null && 'said' in talk && (!isRead || isOnOther || !isSame(talk.said, got, form))) return fromTalk(talk.said, form, name);
     const hour = got.problems.length === 0 ? null : hourWithoutPlace(request.text);
     if (hour !== null) refuseFirst([{ line: null, text: hour, why: WHICH_HOUR }]);
-    // A doubt knows what is not clear. What the first one stumbled over is only where it stopped.
+    // What the words alone show to be unclear says more than where the first one stopped.
     const isBlank = got.problems.length > 0 && got.problems.every((p) => p.why.includes(UNKNOWN));
-    if (talk !== null && 'why' in talk && (talk.doubts || (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY))))
+    if (
+      talk !== null &&
+      'why' in talk &&
+      (talk.asks ||
+        (talk.doubts && got.problems.length === 0) ||
+        (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY)))
+    )
       refuseFirst([{ line: null, text: talk.words, why: talk.why }]);
     // The first one read it, and what it read does not hold against the words.
     if (!isRead && got.problems.length === 0 && got.rules !== null)

@@ -851,6 +851,44 @@ describe('a second way out, and what waits', () => {
   });
 });
 
+describe('how many, which day and at which hour', () => {
+  it.each([
+    'at least 3 of the last 5 candles were red',
+    '4 out of the last 5 days were green',
+    'most of the last 5 candles were red',
+    'one of the last 5 candles was red',
+    'any of the last 5 candles fell 3%',
+  ])('is not all of them in a row: %s', (rule) => {
+    expect(refusal(`buy btc when ${rule}, tp 5%, stop 4%`).message).toContain('not how many of the last ones');
+  });
+  it('is all of them where that is said', () => {
+    expect(said('buy btc when all of the last 5 candles were red, tp 5%, stop 4%')).toContain(
+      'closes lower than it opened, 5 candles in a row',
+    );
+  });
+  it('asks about a day that is judged and another one to buy on', () => {
+    const text = 'if eth gains more than 5% on a monday, buy it tuesday at midnight utc and sell on friday, stop 5%';
+    expect(refusal(text).message).toContain('how a day went is known when the next one begins');
+    expect(said('buy eth on tuesday at midnight if it is up 5% in a day, sell on friday, stop 5%')).toContain(
+      '(it is Tuesday and it is 00:00 UTC) and (the closing price is more than 5% above where it was 24 candles earlier)',
+    );
+  });
+  it.each(['at 9 and 15 utc', 'at 9am and 3pm utc', 'at 9:00 and 15:00 utc', 'at 9:00 utc or at 15:00 utc'])(
+    '%s is at either hour',
+    (when) => {
+      expect(said(`buy btc ${when}, sell 2 hours later, stop 5%`)).toContain('Buy (go long) when it is 09:00 UTC or it is 15:00 UTC.');
+    },
+  );
+  it.each([
+    ['buy btc at 9 and 15 new york time, sell 2 hours later, stop 5%', 'each time in full'],
+    ['buy btc when it is less than 500 dollars above the 50 ema, tp 5%, stop 4%', 'how far in percent'],
+    ['buy btc when it is more than 500 dollars above the 50 ema, tp 5%, stop 4%', 'how far in percent'],
+    ['buy btc when rsi crosses 30, tp 5%, stop 4%', 'from which side'],
+  ])('asks: %s', (text, why) => {
+    expect(refusal(text).message).toContain(why);
+  });
+});
+
 describe('what rises or falls for days', () => {
   it.each([
     [

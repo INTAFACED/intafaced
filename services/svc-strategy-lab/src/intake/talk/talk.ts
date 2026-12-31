@@ -10,8 +10,8 @@ import { ZONES, ZONE_NAMES } from '../../format/local-time.js';
 import { need } from '../../fx.js';
 import type { CoinNames } from '../coins.js';
 import { spelled } from '../spelling.js';
-import { IS_AT, asWritten, plainText } from './plain-text.js';
-import { Doubt, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
+import { asWritten, plainText } from './plain-text.js';
+import { Asked, Doubt, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
 import { FILLER, SIGNIFICANT, claims, speaksOfOthers } from './harmless.js';
 
 /**
@@ -2412,6 +2412,8 @@ function heldFromTheEntry(rules: Rules): Rules | null {
   if (!isHeld) return null;
   return { ...rules, ...(exitLong === undefined ? {} : { exitLong }), ...(exitShort === undefined ? {} : { exitShort }) };
 }
+/** Where the price is, and not where it goes: "it is 5%", "trades more than 5%". */
+const IS_AT = String.raw`\b(?:is|its|trades|sits|be|gets|was|at)(?: (?:more than|over|at least|about|around|now|already|like))*`;
 /** "5% away from the 50 EMA" can be on either side of it. */
 const AWAY_FROM = new RegExp(
   String.raw`(?<!\b(?:stops?|loss|target|profit|most|within|trail|trailing)\b[^.;,|]*)(?:\b\d[\d.]* (?:%|atr) away from|${IS_AT} \d[\d.]* (?:%|atr) (?:from|off)) (?:(?:the|its|a|an|\d+|candle|day|hour|week|simple|exponential|moving) )*(?:average|ema|sma|ma|vwap|middle|open|close|supertrend)\b`,
@@ -2432,25 +2434,39 @@ const WAITS_AFTER =
 const STOP_IF =
   /\b(?:when|if|whenever|once|each time|every time)\b[^.;|]*\b(?:stop|stop loss)(?: (?:at|of|is|:))* \d[\d.]* % (?:if|when|once|whenever) (?![^.;|,]*\b(?:buy|sell|exit|short|long|out|cover|close|leave|get|go)\b)/;
 const UP_TO_MONEY = /\b(?:with|for|of|use|using|spend|spending|invest|put|buy) up to \d[\d.]* usd\b/;
+/** "One of the last 5 candles was red", "at least 3 of the last 5". */
+const HOW_MANY_OF =
+  /\b(?:\d+|one|some|any|most|half|none|a few|several) (?:out )?of (?:the |its )?(?:last|past|previous) \d+ (?:candle|day|hour|minute|week)\b/;
+/** "Gains more than 5% on a Monday, buy it Tuesday". */
+const DAY_THEN =
+  /\b(?:if|when|whenever|once)\b[^.;|]*?\d % (?:[a-z]+ ){0,3}on (?:a |the |any )?((?:mon|tues|wednes|thurs|fri|satur|sun)day)\b[^.;|]*?\b(?:buy|short|long|get in|go in)\b[^.;|,]{0,24}?\b(?!\1)(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/;
+/** "Less than 500 dollars above the 50 EMA". */
+const MONEY_FROM_LINE =
+  /(?<!\b(?:stops?|loss|target|profit|trail|trailing)\b[^.;,|]*)(?:\$\d[\d.]*|\d[\d.]* usd) (?:or more |or less )?(?:above|below|under|over|higher than|lower than) (?!(?:the |my )?(?:entry|buy|price i|what i|where i))(?:the|its|yesterday|previous|today)\b/;
+/** "At 9 and 15 UTC", where the first could be a price. */
+const TWO_HOURS = /\bat \d{1,2}(?: ,)? (?:and|or) (?:at )?\d{1,2}(?::\d\d)?(?! ?(?:%|\d|usd))\b/;
+/** "The RSI crosses 30". */
+const WHICH_WAY =
+  /\b(?:rsi|stochastic|stoch|mfi|cci)\b(?: (?:line|value|just))? (?:crosses|crossing|crossed) (?:the )?\d+(?! (?:up|down|from|to the|and (?:goes|moves|turns)))\b/;
 /** What cannot be read one way, whatever else stands in the sentence. */
 function askedAtOnce(heard: string): void {
   const [waits] = WAITS_AFTER.exec(heard) ?? [];
   if (waits !== undefined)
-    throw new Doubt(
+    throw new Asked(
       waits,
       'the lab acts as soon as a rule is so, and does not wait from there. It counts time from when you got in, or in a row up to now',
     );
   const [whose] = STOP_IF.exec(heard) ?? [];
   if (whose !== undefined)
-    throw new Doubt(whose, 'say what that rule is for: "sell when ..." if you get out then, or put it beside the rule to buy with "and"');
+    throw new Asked(whose, 'say what that rule is for: "sell when ..." if you get out then, or put it beside the rule to buy with "and"');
   const [upTo] = UP_TO_MONEY.exec(heard) ?? [];
-  if (upTo !== undefined) throw new Doubt(upTo, 'say one amount, as "with 500 dollars". Every trade uses the same');
+  if (upTo !== undefined) throw new Asked(upTo, 'say one amount, as "with 500 dollars". Every trade uses the same');
   const [aside] = AWAY_FROM.exec(heard) ?? [];
   if (aside !== undefined)
-    throw new Doubt(aside, 'say on which side of it, as "5% below the 50 EMA", or how near, as "within 1% of the 50 EMA"');
+    throw new Asked(aside, 'say on which side of it, as "5% below the 50 EMA", or how near, as "within 1% of the 50 EMA"');
   const [orLess] = OR_LESS.exec(heard) ?? [];
   if (orLess !== undefined)
-    throw new Doubt(
+    throw new Asked(
       orLess,
       / (?:up|down|in profit|in the green|profit|gain)$/.test(orLess)
         ? 'that is so at almost every moment. Say how far it has to go, as "up 5%"'
@@ -2458,7 +2474,7 @@ function askedAtOnce(heard: string): void {
     );
   const [bare, isClose, side = 'above'] = HOW_FAR.exec(heard) ?? [];
   if (bare !== undefined)
-    throw new Doubt(
+    throw new Asked(
       bare,
       isClose === undefined
         ? `say how far, as "5% ${side} the 50 EMA"`
@@ -2466,10 +2482,25 @@ function askedAtOnce(heard: string): void {
     );
   const [notEach] = NOT_EACH.exec(heard) ?? [];
   if (notEach !== undefined)
-    throw new Doubt(
+    throw new Asked(
       notEach,
       'the lab knows a day that comes back every week, as "every Friday at 9:00 UTC", and not one of them or every second one',
     );
+  const [howMany] = HOW_MANY_OF.exec(heard) ?? [];
+  if (howMany !== undefined)
+    throw new Asked(howMany, 'the lab knows candles in a row, as "3 red candles in a row", and not how many of the last ones were so');
+  const [dayThen] = DAY_THEN.exec(heard) ?? [];
+  if (dayThen !== undefined)
+    throw new Asked(
+      dayThen,
+      'how a day went is known when the next one begins. Say it as "buy on Tuesday at midnight if it is up 5% in a day"',
+    );
+  const [inMoney] = MONEY_FROM_LINE.exec(heard) ?? [];
+  if (inMoney !== undefined) throw new Asked(inMoney, 'say how far in percent, as "2% above the 50 EMA"');
+  const [twoHours] = TWO_HOURS.exec(heard) ?? [];
+  if (twoHours !== undefined) throw new Asked(twoHours, 'say each time in full, as "at 9:00 UTC or at 15:00 UTC"');
+  const [whichWay] = WHICH_WAY.exec(heard) ?? [];
+  if (whichWay !== undefined) throw new Asked(whichWay, 'say from which side, as "crosses above 30" or "crosses below 30"');
 }
 /** "Buy each time it drops another 5%". */
 const ANOTHER = /\b(?:falls|drops|dips|rises|gains|climbs|loses|pumps|dumps|goes up|goes down) (?:by )?(?:another|a further) \d[\d.]* %/;
