@@ -9,4 +9,12 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='cbbe7e79'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-life.begun=10000000000n; lap(await S.payFriend(me,friend,15,'From my assistant')); for(let i=0;i<6;i++){await kit.wait(1500); const s=await add('assistant paid '+i); if(s.parts['paid from the wallet']===40000000n)break;}
+life.begun=10000000000n; const tr=async(w,f)=>{try{const r=await f();lap('--',w,show(r).slice(0,500));return r}catch(e){lap('--',w,'REFUSED',e.message.slice(0,300))}};
+await tr('payday paused',()=>me.write('payYourself.setRule',{weekday:'friday',cap:'25',earnings:'paused'}));
+const bill=(await me.read('payYourself.summary')).bills[0]; await tr('rent back',()=>me.write('payYourself.bill',{action:'cancel',id:bill.id,name:bill.name,amount:bill.amount,dueAt:bill.dueAt}));
+await tr('card stopped',()=>me.write('cards.setStatus',{cardId:U.c,status:'frozen'}));
+const jobs=(await me.module('identity','read')('assistant.list')).jobs; await tr('assistant ended',()=>me.module('identity','write')('assistant.decide',{action:'stop'}));
+await kit.wait(2500); await add('all stopped');
+const free=(await W.tool('/standing',{owner:me.id})).body.free; lap('free',free);
+try{ lap((await S.move(me,'Spending','Your wallet',free)).slice(0,500)); }catch(e){lap('to wallet',e.message.slice(0,500))}
+for(let i=0;i<12;i++){await kit.wait(1500); const s=await add('home '+i); if(!s.spending) break;}
