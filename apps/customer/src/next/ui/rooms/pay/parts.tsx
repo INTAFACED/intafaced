@@ -42,13 +42,13 @@ export function Can(): JSX.Element {
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
   const { pay, spend } = usePlug(),
     now = useKnown(pay?.now),
-    spending = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
+    besides = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
     { leave } = useContext(HouseIs);
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can send now</h2>
       <Sum>{now ? canUse(now.most) : '…'}</Sum>
-      <p className="rk-note">{after ?? canSay(now, spending)}</p>
+      <p className="rk-note">{after ?? canSay(now, besides)}</p>
       {now && !now.off && now.most !== null && isZero(now.most) ? (
         <button type="button" className="m-copy" onClick={() => leave?.({ room: 'money', part: 'add' })}>
           Add money
@@ -57,13 +57,13 @@ export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
     </div>
   );
 }
-const canSay = (now: PayNow | null, spending: Dec | null): string =>
+const canSay = (now: PayNow | null, besides: Dec | null): string =>
   now === null
     ? 'Reading your wallet'
     : (now.off ??
       (now.most === null
         ? 'Your wallet can’t be read right now. We keep asking.'
-        : `From your wallet.${spending && !isZero(spending) ? ` ${cash(spending)} more is in Spending.` : ''}`));
+        : `From your wallet.${besides && !isZero(besides) ? ` ${cash(besides)} more is in Spending.` : ''}`));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
   <button type="button" className="py-hit" onClick={press}>
