@@ -6,7 +6,7 @@
 import type { PublicAccount, PublicOrder } from '@intafaced/account-reader';
 import type { Doubt, Missing, Reason } from './night/answer.js';
 import { factsOf, type Facts, type Sight } from './night/facts.js';
-import { judge, nothingMissing, roomOf, type Judged } from './night/judge.js';
+import { judge, nothingMissing, roomOf, type How, type Judged } from './night/judge.js';
 import { abs, div, max, min, mul, must, ONE, parse, toStep, type Amount, type MarketId } from './night/sums.js';
 
 const CENT = parse('0.01');
@@ -124,10 +124,15 @@ function nearer(sight: Sight, row: Judged['answer']['rows'][number]): Amount | n
   return price > ZERO && div(abs(mark - price), mark) >= NEAREST ? price : null;
 }
 
-/** `worth`: a stop that frees less than this isn't named. */
-export function leaves(sight: Sight, way: Way, worth: Amount = parse('50')): Leaves {
+export interface Ask {
+  /** A stop that frees less than this isn't named. */
+  readonly worth?: Amount;
+  /** The worst day of each market in the past year. With it the first stop of a trade is the one the app offers everywhere. */
+  readonly worstDay?: How['worstDay'];
+}
+export function leaves(sight: Sight, way: Way, { worth = parse('50'), worstDay = null }: Ask = {}): Leaves {
   const facts = factsOf(sight);
-  const { answer, repairs } = judge(facts);
+  const { answer, repairs } = judge(facts, { worstDay });
   const none = { next: null, reason: null } as const;
   if (answer.is === 'cant tell') return { ...none, amount: null, arrives: null, held: 'unread', reason: answer.doubts[0] ?? null };
   if (way.free === null) return { ...none, amount: null, arrives: null, held: 'unread' };

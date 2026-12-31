@@ -1,0 +1,34 @@
+/**
+ * "You can spend": what somebody can pay with now, without an open trade paying for it. Both figures come from `@intafaced/spendable`, which the
+ * services ask too. A screen shows them and adds nothing up itself: what may leave trading is no part of `now`, it takes minutes and a yes of its own.
+ */
+import type { Dec, Live, MarketId } from '../plug.ts';
+
+export type Pocket = 'spending' | 'savings' | 'wallet';
+export interface SpendNow {
+  /** All that can be paid with now, in whole cents. */
+  readonly now: Dec;
+  /** What of it a card can take. Null: nobody can tell. */
+  readonly card: Dec | null;
+  /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
+  readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
+}
+export interface FromTrading {
+  /** The most that may leave, the exchange's fee included, in whole cents. Null: nobody can tell. */
+  readonly most: Dec | null;
+  /** What of it arrives. */
+  readonly arrives: Dec | null;
+  /** What holds back the rest. `free`: the exchange itself. `trades`: their way to their stops. `small`: less than one withdrawal takes. */
+  readonly held: 'free' | 'trades' | 'missing' | 'small' | 'unread';
+  /** Where a trade isn't ready, or something can't be read. */
+  readonly words: string | null;
+  /** The one stop that would let more leave. `first`: that trade has no stop for all of it yet. `more`: so much more would arrive. */
+  readonly next: { readonly market: MarketId; readonly stop: Dec; readonly first: boolean; readonly more: Dec } | null;
+}
+export interface SpendPart {
+  /** Unknown: nothing could be read. */
+  readonly now: Live<SpendNow>;
+  readonly trading: Live<FromTrading>;
+  /** Asked with the newest reading, right before that much leaves trading: the fee is inside it. */
+  mayLeave(out: Dec): boolean;
+}
