@@ -20,7 +20,6 @@ import { ghDeps } from './beta-reports.mjs';
 import { RETENTION_MS, REWIND_SETTINGS, hostRecords, keptBuilds, pruneExpired } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
-import { counterSwitch } from '../scripts/test-card-counter.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readKernelStart, readProcessIdentity } from '../scripts/local-test-state.mjs';
@@ -32,12 +31,7 @@ const PHASE_FILE = path.join(HERE, '..', 'ci', 'phase.mjs');
 const APP_REPO = 'INTAFACED/intafaced';
 // The switch and the list of parts are read when this file starts, so a change of either brings the new copy up too. Else a part that was just
 // switched on for the beta stays off until something else restarts this file (31 December: a tested idea that trades by itself).
-export const READ_AT_START = Object.freeze([
-  SELF,
-  PHASE_FILE,
-  path.join(HERE, 'beta-rooms-list.mjs'),
-  path.join(HERE, '../scripts/test-card-counter.mjs'),
-]);
+export const READ_AT_START = Object.freeze([SELF, PHASE_FILE, path.join(HERE, 'beta-rooms-list.mjs')]);
 const selfHash = () => READ_AT_START.map(fileHash).join(' ');
 
 export { BETA_SLOT };
@@ -174,12 +168,10 @@ function walkerEmail(raw) {
 }
 
 export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
-  const counter = counterSwitch(paths.root);
   const settings = {
     ...betaStackSettings(ceiling),
     ...partSettings('on'),
     LOCAL_STACK_USER_VENUE: betaUserVenue(paths),
-    ...(counter === 'off' ? {} : { LOCAL_STACK_BETA_CARD_COUNTER: counter }),
     ...(PARTNER_DESK && leadersPartOn(paths) ? { LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${PARTNER_DESK.port}` } : {}),
   };
   const email = ownerWalkEmail(paths);
