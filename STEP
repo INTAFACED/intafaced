@@ -1,0 +1,5 @@
+const {firstFiles, tooHeavy, LIMITS} = await import(process.cwd()+'/apps/customer/deployment/first-files.mjs')
+const {readFileSync}=await import('node:fs')
+const limits = JSON.parse(readFileSync(LIMITS,'utf8'))
+const measured = firstFiles()
+print({measured,doorMargin:limits.door.packed-measured.door.packed,problems:tooHeavy(measured,limits)})
