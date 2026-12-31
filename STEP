@@ -1,9 +1,9 @@
-const p2 = page.getByLabel(/Target 2 price/).first(); await p2.fill('63600');
-const s = page.locator('input:visible');
-print(await s.evaluateAll((a) => a.map((i) => [i.getAttribute('aria-label') || i.closest('label')?.innerText || '', i.value])));
-await page.waitForTimeout(500);
-await t.snap('desk-chart-marks');
-await page.getByRole('button', { name: /Review/ }).first().click();
-await page.waitForTimeout(1200);
-print((await page.getByRole('dialog').first().innerText()).slice(0, 2000));
-await t.snap('desk-review');
+const d = page.getByRole('dialog').first();
+const again = d.getByRole('button', { name: /again|Refresh|Update/ }).first();
+if (await again.isVisible().catch(() => false)) await again.click();
+await page.waitForTimeout(1000);
+await d.getByRole('button', { name: /^Confirm/ }).first().click();
+await page.waitForTimeout(6000);
+print(JSON.stringify(await kit.venueBook(user), null, 0).slice(0, 3500));
+print((await page.locator('main, body').first().innerText()).split('Positions')[1]?.slice(0, 1200));
+await t.snap('desk-sent');
