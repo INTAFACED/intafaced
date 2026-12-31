@@ -1,16 +1,7 @@
 globalThis.P = print;
 {
-/* Theirs by the key somebody showed, then another key owns it and it names the shown one for every day. It has to stand on a page all the same, with the way off. */
-const { viem: v } = V, f = F1.page; const KB = v.parseAbi(['struct Limit { uint128 perDay; uint128 perPayee; }','struct Start { address daily; address heir; uint32 silence; address[] guardians; uint8 threshold; uint8 overrule; address[] tokens; Limit[] limits; }','function accept(address safe)','function setDaily(address safe, address daily)']);
-const send = async (acc, functionName, args) => { const hash = await v.createWalletClient({ account: acc, chain: pub.chain, transport: v.http(rpcOurs) }).sendTransaction({ to: keeper, data: v.encodeFunctionData({ abi: KB, functionName, args }) }); return (await pub.waitForTransactionReceipt({ hash })).status; };
-P('made', await tx(X[3],'make',[st0(),2n])); globalThis.S3 = (await readK('heldBy',[X[3].address]))[0]; P('it is there', !!S3);
-P('named', await tx(X[3],'setOwner',[S3, X[0].address])); await f.waitForTimeout(66000); P('named after the wait', await tx(X[3],'setOwner',[S3, X[0].address])); P('taken by the shown key', await send(X[0],'accept',[S3]));
-const signature = await X[0].signTypedData({ domain:{ name:'INTAFACED protected account', version:'1', chainId:84532, verifyingContract: v.getAddress(keeper) }, types:{ Warn:[{name:'person',type:'string'}] }, primaryType:'Warn', message:{ person: meId } });
-const r = await api('protectedAccount.follow', { chainId:84532, account:S3, shown:{ key:X[0].address, signature } }); P('on the list, and as theirs', r[0], /"own":"0x/.test(r[1]));
-await openKept(f); P('PAGE while it is theirs', await say(f,1200)); await F1.snap('t7-theirs');
-P('away', await tx(X[0],'setOwner',[S3, X[2].address])); await f.waitForTimeout(66000); P('away after the wait', await tx(X[0],'setOwner',[S3, X[2].address])); P('another key has it, and names the shown one', await send(X[2],'accept',[S3]), await send(X[2],'setDaily',[S3, X[0].address]));
-await f.waitForTimeout(45000); const seen = new Promise((ok) => f.on('response', async (x) => { if (/protectedAccount\.followed/.test(x.url())) ok(await x.text().catch(()=>'')); })); await openKept(f); const list = await Promise.race([seen, new Promise((ok)=>setTimeout(()=>ok('none seen'),8000))]);
-P('still on the list', list.toLowerCase().includes(S3.toLowerCase()), 'no longer as theirs', !new RegExp('"own":"' + X[0].address, 'i').test(list));
-P('PAGE', await say(f,1500)); await F1.snap('t8-on-the-list');
+/* The door to it, what it says, and that it goes. */
+const f = F1.page; await openKept(f); const door = k(f).locator('button',{hasText:/Accounts on your list|People you help/}).last(); P('door', await door.count()); await door.click(); await f.waitForTimeout(2500); P('LIST', await say(f,2500)); await F1.snap('t9-list');
+const off = k(f).getByRole('button',{name:'Take it off my list'}); P('ways off', await off.count()); await off.last().click(); await f.waitForTimeout(800); await k(f).getByRole('button',{name:'Yes, take it off my list'}).click(); await f.waitForTimeout(5000); P('AFTER', await say(f,900)); await F1.snap('t10-gone');
 
 }
