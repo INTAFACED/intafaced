@@ -59,7 +59,10 @@ export const ROOMS: readonly RoomOf[] = [
     sign: 'in',
     under: 'pay',
     needs: ['get-paid'],
-    engine: (deps) => import('./get-paid').then(({ createGetPaid }) => ({ owner: deps.userId, sales: createGetPaid(deps) })),
+    engine: async (deps) => {
+      const [{ createGetPaid }, { saleCards }] = await Promise.all([import('./get-paid'), import('./card/sale.ts')]);
+      return { owner: deps.userId, sales: { ...createGetPaid(deps), cards: saleCards(deps) } };
+    },
   }),
   roomOf<PayPart>({
     name: 'pay',

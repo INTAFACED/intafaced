@@ -106,6 +106,9 @@ pub(crate) fn answer(
         )
     };
     let issuer = issuer.filter(|r| r.1.is_some()).ok_or_else(offline)?;
+    if ctx.call.path == "cards.sale" {
+        return super::sale::answer(d, issuer, ctx, user);
+    }
     if ctx.call.path == "cards.sample" {
         let action = field("action");
         let proof = field("proof");
@@ -118,6 +121,17 @@ pub(crate) fn answer(
         return sample(d, issuer, user, field("cardId"), action);
     }
     let id = field("id");
+    if with(d.store(), |c| {
+        c.query_opt(
+            "SELECT 1 FROM bank.sale_attempts WHERE id=$1::text::uuid",
+            &[&id],
+        )
+        .map_err(|e| pg(&e))
+    })?
+    .is_some()
+    {
+        return Err(unavailable());
+    }
     let shop = field("shop");
     let category = field("category");
     let minor = field("minor");

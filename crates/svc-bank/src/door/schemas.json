@@ -4284,6 +4284,32 @@
     {
       "t": "enum",
       "values": ["metal", "pass", "passReturn"]
+    },
+    {
+      "t": "enum",
+      "values": ["pay", "read", "back"]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["code", 514],
+        ["minor", 481],
+        ["action", 513]
+      ]
     }
   ],
   "inputs": {
@@ -4395,6 +4421,7 @@
     "bankPay.cancel": 482,
     "bankPay.quote": 500,
     "bankPay.save": 501,
-    "bankPay.schedule": 502
+    "bankPay.schedule": 502,
+    "cards.sale": 515
   }
 }

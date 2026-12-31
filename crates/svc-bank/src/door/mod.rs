@@ -485,12 +485,23 @@ impl BankDoor {
                         && d.issuer().sim_partner().is_some()
                         && !crate::cards::step_up::enforced(d)
                 }) && self.issuer_notices.as_ref().is_some_and(|r| r.ready());
-                Ok(Some(Json::obj([("ready", Json::Bool(ready))])))
+                let mut value = Json::obj([("ready", Json::Bool(ready))]);
+                if ready
+                    && self.issuer_notices.as_ref().is_some_and(|r| r.checkout())
+                    && let Json::Object(fields) = &mut value
+                {
+                    fields.push(("checkout".into(), Json::Bool(true)));
+                }
+                Ok(Some(value))
             }
             Slice::Cards
                 if matches!(
                     ctx.call.path,
-                    "cards.bill" | "cards.openBill" | "cards.payBill" | "cards.sample"
+                    "cards.bill"
+                        | "cards.openBill"
+                        | "cards.payBill"
+                        | "cards.sample"
+                        | "cards.sale"
                 ) =>
             {
                 self.cards_deps(ctx.now, |d| {

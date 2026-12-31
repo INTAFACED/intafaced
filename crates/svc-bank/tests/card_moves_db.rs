@@ -795,7 +795,13 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         .unwrap()
         .write_all(&key)
         .unwrap();
+    let counter = tiny_http::Server::http(local).unwrap();
     let settings = BTreeMap::from([
+        (
+            "BANK_TEST_SALES_URL".into(),
+            format!("http://{}", counter.server_addr()),
+        ),
+        ("BANK_TEST_SALES_SIGNING".into(), uuid()),
         ("RAIL_ISSUER".into(), "stand-in".into()),
         ("RAIL_ISSUER_SECRET_FILE".into(), path.display().to_string()),
         ("RAIL_ISSUER_URL".into(), origin),
@@ -1231,6 +1237,110 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         door.run_till_jobs().unwrap();
     });
     assert_eq!(text(&buy(HOLDER, "passReturn").ok(), "state"), "refunded");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
+
+    // One card payment at a person's till, with the same sale across lost replies.
+    let qr = "checkout_one_sale";
+    let checkout = |user, action: &str, id: &str| {
+        call(
+            &k,
+            user,
+            CUSTOMER,
+            "cards.sale",
+            &Json::obj([
+                ("code", Json::str(qr)),
+                ("id", Json::str(id)),
+                ("minor", Json::str("450")),
+                ("action", Json::str(action)),
+            ]),
+        )
+    };
+    k.money().fund(OTHER, None, "USDC", "5");
+    assert_ne!(checkout(OTHER, "pay", &books_card).0, 200);
+    assert_eq!(
+        text(&checkout(HOLDER, "pay", &books_card).ok(), "state"),
+        "checking"
+    );
+    assert_eq!(
+        text(&checkout(HOLDER, "pay", &books_card).ok(), "state"),
+        "checking"
+    );
+    let sale: String =
+        k.db.client()
+            .query_one(
+                "SELECT id::text FROM bank.sale_attempts WHERE code=$1",
+                &[&qr],
+            )
+            .unwrap()
+            .get(0);
+    let payment = uuid();
+    let counter_reply = |verb: &str, state: &str| {
+        let mut req = counter
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap()
+            .unwrap();
+        assert_eq!(req.url(), format!("/s2s/v1/sales/{verb}"));
+        let mut body = String::new();
+        req.as_reader().read_to_string(&mut body).unwrap();
+        let data = service_kit::json::parse(&body).unwrap();
+        assert_eq!(text(&data, "ref"), sale);
+        if verb == "hold" {
+            assert_eq!(text(&data, "buyer"), HOLDER);
+        }
+        if verb == "settle" {
+            assert_eq!(text(&data, "outcome"), "paid");
+        }
+        let answer = Json::obj([
+            ("code", Json::str(qr)),
+            ("payment", Json::str(&payment)),
+            ("state", Json::str(state)),
+            ("ref", Json::str(&sale)),
+            ("amount", Json::str("4.50")),
+            ("shop", Json::str("Corner Shop")),
+            ("until", Json::str("2099-12-31T09:00:00.000Z")),
+            ("seller", Json::str(OTHER)),
+            ("back", Json::str(if verb == "back" { "4.50" } else { "0" })),
+        ]);
+        req.respond(tiny_http::Response::from_string(answer.compact()))
+            .unwrap();
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| counter_reply("hold", "held"));
+        door.run_till_jobs().unwrap();
+    });
+    std::thread::scope(|scope| {
+        scope.spawn(|| callbacks(None, 3));
+        door.run_till_jobs().unwrap();
+    });
+    std::thread::scope(|scope| {
+        scope.spawn(|| counter_reply("settle", "paid"));
+        door.run_till_jobs().unwrap();
+    });
+    assert_eq!(
+        text(&checkout(HOLDER, "read", &books_card).ok(), "state"),
+        "paid"
+    );
+    assert_eq!(k.money().holds(OTHER, None, "USDC"), "9.5");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "22.51");
+    assert_ne!(checkout(HOLDER, "back", &sale).0, 200);
+    assert_eq!(
+        text(&checkout(OTHER, "back", &sale).ok(), "state"),
+        "checking"
+    );
+    assert_eq!(
+        text(&checkout(OTHER, "back", &sale).ok(), "state"),
+        "checking"
+    );
+    std::thread::scope(|scope| {
+        scope.spawn(|| callbacks(None, 1));
+        scope.spawn(|| counter_reply("back", "paid"));
+        door.run_till_jobs().unwrap();
+    });
+    assert_eq!(
+        text(&checkout(OTHER, "back", &sale).ok(), "state"),
+        "refunded"
+    );
+    assert_eq!(k.money().holds(OTHER, None, "USDC"), "5");
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
     // A prepared instruction is not a confirmed hold in customer activity.
     k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
