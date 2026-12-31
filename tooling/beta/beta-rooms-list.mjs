@@ -259,7 +259,6 @@ const EVERY_ROOM = [
     heapMb: 256,
     reaches: [],
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
-    waitsOnBeta: 'it decides what can be sent, and has to pass on a test machine first',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',
@@ -288,7 +287,6 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',
@@ -317,7 +315,6 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     settings: {
       GET_PAID_PRACTICE: 'on',
       GET_PAID_COIN: 'USDC',
@@ -497,7 +494,6 @@ export const PARTS = Object.freeze([
     // The contract is put on that chain by `ensureAccountKeeper` in services/svc-protocol/scripts/seed-test-chain.ts, with waits of one to three
     // minutes, so that a whole bad day fits into ten. The page says that they are shorter than for real.
     switch: 'LOCAL_STACK_PROTECTED_ACCOUNT',
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
   },
   {
     name: 'ideas-alone',
