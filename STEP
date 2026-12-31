@@ -1,9 +1,13 @@
-const ph = await open('phone'); const p = ph.page;
-const see = async () => { const x=await page.locator('body').innerText(); const total=x.match(/Everything you have\s+(\$[\d,]+\s*\.?\s*\d*)/)?.[1]?.replace(/\s/g,'') ?? x.match(/Your money\s+(\$[\d,.]+)/)?.[1]; const own=x.match(/Dollars in trading\s+(\$[\d,.]+)/)?.[1], idea=x.match(/Your ideas\s+(\$[\d,.]+)/)?.[1]; return `total ${total} trading ${own} ideas ${idea ?? '-'}`; };
-await page.waitForTimeout(3000); print('laptop before', page.url().replace(/.*invalid/,''), await see()); await t.snap('laptop-before');
-const t0=Date.now();
-await p.getByRole('button',{name:'Let it trade',exact:true}).click();
-let last='';
-for (let i=0;i<80;i++){ await page.waitForTimeout(500); const s=await see(); if (s!==last){ print(((Date.now()-t0)/1000).toFixed(1)+'s laptop:', s); last=s; } if (i>50 && /ideas \$/.test(s)) break; }
-await t.snap('laptop-after');
-const x = await page.locator('body').innerText(); print(x.slice(0,1500).replace(/\n+/g,' / '));
+const boxes = page.getByPlaceholder(/./).or(page.getByRole('combobox'));
+await page.getByRole('combobox').first().click(); await page.getByRole('combobox').first().fill("what's open"); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+let x = await page.locator('body').innerText(); print('ASKED', x.slice(0,700).replace(/\n+/g,' / ')); await t.snap('whats-open');
+await page.keyboard.press('Escape');
+await page.goto(page.url().replace(/(\.invalid)\/.*$/,'$1/lab')); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Stop everything',exact:true}).first().click(); await page.waitForTimeout(5000);
+const head = async () => (await page.locator('body').innerText()).match(/Everything is off[^\n]*|Stopped, and [^\n]*|Stopping everything…|[^\n]* still trades? by [^\n]*|Nothing trades[^\n]*/)?.[0];
+print(await head(), await page.locator('body').innerText().then(s=>s.match(/holds [\d.]+ BTC[^\n]*/)?.[0]));
+const t0=Date.now(); await page.getByRole('button',{name:'Stop everything and close'}).click(); let a='';
+for (let i=0;i<60;i++){ const h=await head(); if (h!==a){ print(((Date.now()-t0)/1000).toFixed(1)+'s', h); a=h; } await page.waitForTimeout(300); if (i>20 && /Everything is off/.test(h)) break; }
+await t.snap('off-laptop');
+await page.getByRole('button',{name:/^Buy BTC on the 5 minute/}).first().click(); await page.waitForTimeout(5000);
+x = await page.locator('body').innerText(); print(x.slice(x.search(/It is over/), x.search(/It is over/)+200).replace(/\n+/g,' / '));
