@@ -53,8 +53,16 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
   useLive(plug.protected?.here ?? NOT_YET);
   useLive(plug.protected?.accounts ?? NOT_YET);
   const out: Record<Under, Thing[]> = { trade: [], pay: [], keep: [] },
-    add = (under: Under, id: string, title: string, sign: string, tells: string, go: () => void, on = false, off: string | null = null): void =>
-      void out[under].push({ id, title, sign, tells, go, on, off });
+    add = (
+      under: Under,
+      id: string,
+      title: string,
+      sign: string,
+      tells: string,
+      go: () => void,
+      on = false,
+      off: string | null = null,
+    ): void => void out[under].push({ id, title, sign, tells, go, on, off });
   if (!leave) return [];
   for (const { name, title, sign, tells, under } of more) {
     const now = goes.find(({ room }) => room.name === name)?.now;
@@ -65,13 +73,22 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
     if (where) add(where[0], one.id, one.title, where[1], one.now?.() ?? '', one.go, false, one.off ?? null);
   }
   if (followRuns(plug))
-    add('trade', 'follow', FOLLOW_TITLE, 'people', 'See what copying somebody would really have left you.', () => leave({ room: 'follow' }));
+    add('trade', 'follow', FOLLOW_TITLE, 'people', 'See what copying somebody would really have left you.', () =>
+      leave({ room: 'follow' }),
+    );
   if (plug.fromWallet && known(rooms)?.some(({ name }) => name === 'onchain'))
-    add('trade', 'fromwallet', 'Order from your own wallet', 'wallet', 'Set a price and let the order wait. The money stays yours until it trades.', () =>
-      open({ k: 'swap', id: 'ETH', way: 'buy', from: 'wallet' }),
+    add(
+      'trade',
+      'fromwallet',
+      'Order from your own wallet',
+      'wallet',
+      'Set a price and let the order wait. The money stays yours until it trades.',
+      () => open({ k: 'swap', id: 'ETH', way: 'buy', from: 'wallet' }),
     );
   if (plug.replay) {
-    add('trade', 'replay', REPLAY_TITLE, 'clock', 'Live your worst moment again, and see what another move would have made.', () => leave({ room: 'replay' }));
+    add('trade', 'replay', REPLAY_TITLE, 'clock', 'Live your worst moment again, and see what another move would have made.', () =>
+      leave({ room: 'replay' }),
+    );
     if (phone ? recordedOnPhone() : recordedOn())
       add('trade', 'recorded', RECORDED_TITLE, 'go', 'Ten real minutes of the market. Decide first, then see what came next.', () =>
         leave({ room: 'desk', part: FIRST }),

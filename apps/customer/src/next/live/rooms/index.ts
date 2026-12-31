@@ -2,7 +2,7 @@
  * The rooms that came later. Each is one line in `ROOMS`, and its engine a file of its own, fetched when somebody opens it. This list comes with the first
  * open Search or signed-in Home, so it imports nothing that weighs. What a room needs of the app stands in `RoomDeps`.
  */
-import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { ApiClient } from '../../../shared/api';
 import type { Live } from '../../plug';
 import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';

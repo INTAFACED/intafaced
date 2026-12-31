@@ -4,6 +4,7 @@ import type { Known, Live } from '../../plug';
 import type { NextDoor } from '../../plug/next-door';
 import { createRooms, roomOf, type RoomDeps, type RoomOf } from './index';
 
+const partial = <T>(some: Partial<T>): T => some as T;
 function told<T>(first: Known<T>): Live<T> & { set(next: Known<T>): void } {
   let now = first;
   const all = new Set<() => void>();
@@ -18,12 +19,15 @@ function told<T>(first: Known<T>): Live<T> & { set(next: Known<T>): void } {
 }
 const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
 const words = { called: [], also: '', tells: 'What it does.', sign: 'card', under: 'pay' } as const;
-function roomsWith(list: readonly RoomOf[], { running = known<readonly NextDoor[]>([{ name: 'bank' }]), user = 'one' as string | null } = {}) {
+function roomsWith(
+  list: readonly RoomOf[],
+  { running = known<readonly NextDoor[]>([{ name: 'bank' }]), user = 'one' as string | null } = {},
+) {
   const door = told(running);
   let who = user;
   const heard = new Set<() => void>(),
     userId = { read: () => who, watch: (tell: () => void) => (heard.add(tell), () => void heard.delete(tell)) },
-    rooms = createRooms({ running: door, userId } as unknown as RoomDeps, list);
+    rooms = createRooms(partial<RoomDeps>({ running: door, userId }), list);
   return { rooms, door, signOut: () => ((who = null), heard.forEach((tell) => tell())) };
 }
 
@@ -55,8 +59,22 @@ it('says where something goes on, in no more than a few seconds, and nothing of 
     const quiet = vi.fn(() => Promise.resolve({})),
       says = told<string | null>(known('$42.10 left today.'));
     const { rooms, signOut } = roomsWith([
-      roomOf({ ...words, name: 'card', title: 'Card', needs: ['bank'], engine: () => Promise.resolve({ left: says }), goes: ({ left }) => left }),
-      roomOf({ ...words, name: 'slow', title: 'Slow', needs: ['bank'], engine: () => new Promise<{ now: Live<string> }>(() => undefined), goes: ({ now }) => now }),
+      roomOf({
+        ...words,
+        name: 'card',
+        title: 'Card',
+        needs: ['bank'],
+        engine: () => Promise.resolve({ left: says }),
+        goes: ({ left }) => left,
+      }),
+      roomOf({
+        ...words,
+        name: 'slow',
+        title: 'Slow',
+        needs: ['bank'],
+        engine: () => new Promise<{ now: Live<string> }>(() => undefined),
+        goes: ({ now }) => now,
+      }),
       { ...words, name: 'pay', title: 'Pay', needs: ['bank'], engine: quiet },
     ]);
     const heard = vi.fn(),

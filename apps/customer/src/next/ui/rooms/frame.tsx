@@ -4,13 +4,14 @@ import { EVERYTHING_TITLE } from '../../base/more-of.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { MoreRoom } from '../../plug/more.ts';
-import { Waits, type Later } from '../columns/later.tsx';
+import { later, Waits, type Later } from '../columns/later.tsx';
 import { known } from '../columns/trail.ts';
 import type { RoomsProps, ScreenProps } from './screen.ts';
 
-/** `any`: only the room itself knows its engine, and `live/rooms/index.ts` made it under the same name. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Screens = Readonly<Record<string, Later<ScreenProps<any>>>>;
+export type Screens = Readonly<Record<string, Later<ScreenProps>>>;
+/** One screen of the list. Only the room itself knows its engine, and `live/rooms/index.ts` makes that one under the same name. */
+export const screen = <E,>(load: () => Promise<ComponentType<ScreenProps<E>>>): Later<ScreenProps> =>
+  later(load as () => Promise<ComponentType<ScreenProps>>);
 export interface Stands {
   /** The room that stands there. Null: everything they can do. */
   readonly room: MoreRoom | null;

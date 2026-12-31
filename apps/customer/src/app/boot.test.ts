@@ -405,12 +405,9 @@ it('cuts nothing out of the first files for a later room that needs what Home an
     [none, eight] = [later([]), later(Array.from({ length: 8 }, (_, i) => `room${i}`))];
   expect(first.map(eight)).toEqual(first.map(none));
   expect(first.map(eight)).toEqual(['page-home-phone', 'page-desk-home-phone', 'page-home', 'page-phone', 'page-desk']);
-  expect(['next/live/rooms/index.ts', 'next/live/rooms/room0.ts', 'next/ui/rooms/laptop.tsx', 'next/ui/rooms/room0/phone.tsx'].map(eight)).toEqual([
-    null,
-    null,
-    null,
-    null,
-  ]);
+  expect(
+    ['next/live/rooms/index.ts', 'next/live/rooms/room0.ts', 'next/ui/rooms/laptop.tsx', 'next/ui/rooms/room0/phone.tsx'].map(eight),
+  ).toEqual([null, null, null, null]);
 });
 // Catches: a later room that needs a part of the desk, and so brings all of the desk along.
 it('gives what a later room needs of the desk alone one file for all of them', () => {

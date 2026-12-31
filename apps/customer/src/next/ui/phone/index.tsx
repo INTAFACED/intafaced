@@ -127,7 +127,14 @@ function begin(
   if (kept) {
     const [pressed, over] = [pressedIn(history.state), kept.over ?? null],
       there = over?.k === 'deal' && over.market === pressed?.market;
-    return { room: kept.room, page: pressed && !there ? pressed : over, first: kept.first, have: kept.phone, part: kept.part, way: kept.way };
+    return {
+      room: kept.room,
+      page: pressed && !there ? pressed : over,
+      first: kept.first,
+      have: kept.phone,
+      part: kept.part,
+      way: kept.way,
+    };
   }
   // The address of a recorded trade is the desk's own, so a link opens the same one on both.
   if (at?.room === 'desk' && recordedOnPhone() && recordedAt()) return { room: 'ten', page: null, first: 'ten', have: 0 };
@@ -343,8 +350,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       shut(0);
       turn('');
       // Where they have been already on this way, they go back to.
-      if (r === 'more')
-        lead((was) => (now.current !== r ? [to] : was.includes(to) ? was.slice(0, was.indexOf(to) + 1) : [...was, to]));
+      if (r === 'more') lead((was) => (now.current !== r ? [to] : was.includes(to) ? was.slice(0, was.indexOf(to) + 1) : [...was, to]));
       if (now.current === r) toTop();
       else {
         nearRoom(r);

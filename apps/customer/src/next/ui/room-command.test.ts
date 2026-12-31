@@ -615,8 +615,18 @@ it.each([false, true])('keeps Protected money distinct from protective stops whi
 
 // Catches: a later room that Search doesn't know, offers while its service is off, or opens at the wrong address.
 it.each([false, true])('finds a later room by what people call it, and the page with everything (phone: %s)', (phone) => {
-  const room = { name: 'card', title: 'Card', called: ['my card', 'debit card'], also: 'visa tap spend', tells: 'Pay anywhere.', sign: 'card', under: 'pay' } as const,
-    more = (rooms: Live<readonly (typeof room)[]>) => ({ more: { rooms, goes: live([]), part: () => Promise.reject(new Error('Search asked for a room')) } });
+  const room = {
+      name: 'card',
+      title: 'Card',
+      called: ['my card', 'debit card'],
+      also: 'visa tap spend',
+      tells: 'Pay anywhere.',
+      sign: 'card',
+      under: 'pay',
+    } as const,
+    more = (rooms: Live<readonly (typeof room)[]>) => ({
+      more: { rooms, goes: live([]), part: () => Promise.reject(new Error('Search asked for a room')) },
+    });
   const { c, visit } = boxOf('person', phone, more(live([room])));
   for (const words of ['card', 'debit card', 'visa']) {
     c.type(words);

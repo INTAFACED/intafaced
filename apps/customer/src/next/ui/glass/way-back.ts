@@ -52,7 +52,10 @@ export function standAt(at: Visit | undefined): Stand {
     return { ...kept.s, trail: !deal || (there?.k === 'deal' && there.market === deal.market) ? before : [...before, deal] };
   }
   const page = pageAt(at);
-  return { ...stoodIn(at && ROOMS.has(at.room) ? (at.room as Room) : 'home', at?.part), trail: page && (page.k !== 'account' || page.act) ? [page] : [] };
+  return {
+    ...stoodIn(at && ROOMS.has(at.room) ? (at.room as Room) : 'home', at?.part),
+    trail: page && (page.k !== 'account' || page.act) ? [page] : [],
+  };
 }
 /** Only `more` has parts that are steps of their own. */
 const stoodIn = (room: Room, part?: string): Omit<Stand, 'trail'> => (room === 'more' && part ? { room, part } : { room });
@@ -215,7 +218,7 @@ export function useGlassStand(
     catchingUp.current = true;
     go(next.room, next.part);
     set(next.trail);
-  }, []);
+  }, [go]);
   useLayoutEffect(() => {
     const key = JSON.stringify(at);
     if (under) {
@@ -237,7 +240,7 @@ export function useGlassStand(
         }
       }
     }
-  }, [under, at]);
+  }, [under, at, go]);
   useWayBack(
     now,
     (s) => {

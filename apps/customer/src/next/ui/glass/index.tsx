@@ -454,9 +454,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 </Activity>
               );
             })}
-            {((room === 'home' && !wide) || ALONE.has(room)) && trail.length ? (
-              <Stage {...way} />
-            ) : null}
+            {((room === 'home' && !wide) || ALONE.has(room)) && trail.length ? <Stage {...way} /> : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>
         </Pool>

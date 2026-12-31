@@ -10,7 +10,7 @@ import type { RoomsProps } from './screen.ts';
 import { useThings } from './things.ts';
 import './rooms.css';
 
-/** `card: later(() => import('./card/laptop.tsx').then((m) => m.Card)),` */
+/** `card: screen(() => import('./card/laptop.tsx').then((m) => m.Card)),` */
 const SCREENS: Screens = {};
 
 export function Rooms(props: RoomsProps): JSX.Element {
