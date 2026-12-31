@@ -1,4 +1,14 @@
-await page.getByRole('button',{name:'History',exact:true}).or(page.getByText('History',{exact:true})).first().click();
+await page.getByRole('button',{name:'Dismiss'}).first().click();
+await page.waitForTimeout(500);
+const bar = async () => { const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); return b.slice(i, b.indexOf('What fits', i)); };
+await page.getByRole('button',{name:'Half'}).first().click();
+const c = page.getByRole('button',{name:/Confirm close half/});
+await c.first().waitFor();
+const rv = (await page.locator('body').innerText()).match(/Close [\d.]+ of your[^\n]*/)?.[0];
+const before = await bar();
+await c.first().click();
 await page.waitForTimeout(3000);
-await t.snap('desk-history');
-const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); return b.slice(i, i+2500);
+const rec = (await page.locator('body').innerText()).match(/(Receipt|Not sent)[\s\S]{0,300}/)?.[0];
+const after = await bar();
+await t.snap('desk-half-receipt');
+return {rv, before, rec, after};
