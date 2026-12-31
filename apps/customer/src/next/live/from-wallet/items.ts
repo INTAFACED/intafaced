@@ -184,6 +184,9 @@ export const halfWay = (allows: boolean): string =>
       ? ' Your wallet already allows money to be taken for it. Once you put it away, take that back where you see what your wallet allows.'
       : ''
   }`;
+/** Whoever has it open there can still say yes, and nobody can call that back from here. */
+const OPEN =
+  'This order is still open in a wallet, maybe on your other device. Finish it there, or put it away. Whatever you confirmed there before can still arrive.';
 const TOO_OLD =
   'It stopped before the end. Nothing was ordered, and your money is still in your wallet. Its price is from back then, so put it away and order it anew if you still want it.';
 const DAYS: Readonly<Record<number, Every>> = { 1: 'day', 7: 'week', 30: 'month' };
@@ -223,9 +226,9 @@ export function ofBegun(desk: DeskView, w: WalletView, b: BegunView): WalletOrde
       ends: b.endsAt * 1000,
       state: b.placed ? 'getting ready' : b.placed === null ? 'unsure' : 'half way',
       final: false,
-      words: b.placed !== false ? null : ask.do === 'now' ? TOO_OLD : halfWay(allows),
+      words: b.placed !== false ? null : b.open ? OPEN : ask.do === 'now' ? TOO_OLD : halfWay(allows),
       got: null,
-      may: b.placed !== false ? [] : ask.do === 'now' ? ['drop'] : ['go on', 'drop'],
+      may: b.placed !== false ? [] : ask.do === 'now' || b.open ? ['drop'] : ['go on', 'drop'],
       stopping: ask.do === 'repeat' || ask.do === 'stop' ? 'transaction' : 'signature',
       proof: null,
       ...(ask.do === 'repeat' ? { times: { done: 0, all: b.parts, next: null, gives: b.sellAmount } } : {}),

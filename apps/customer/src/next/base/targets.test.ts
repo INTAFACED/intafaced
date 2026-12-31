@@ -46,6 +46,14 @@ describe('several targets, as a screen begins and reads them', () => {
     const aims = standingAims('3', guards)!;
     const fields = fieldsOf(aims);
     expect(fields.map((one) => one.percent)).toEqual(['33.33', '66.67']);
+    // Catches: "5%" beside a target that closes half.
+    expect(
+      fieldsOf([
+        { at: '104', share: '0.5' },
+        { at: '108', share: '0.2' },
+        { at: '112', share: '0.3' },
+      ]).map((one) => one.percent),
+    ).toEqual(['50', '20', '30']);
     expect(fields.map(aimOf)).toEqual(aims);
     expect(standingAims('3', [{ ...guards[0]!, covers: '3' }])).toBeUndefined();
   });

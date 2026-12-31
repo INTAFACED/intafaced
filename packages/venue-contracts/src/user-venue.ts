@@ -7,6 +7,8 @@ import type {
   AccountCopyForget,
   AccountCopyFrom,
   AccountBefore,
+  AccountTrades,
+  AccountTradesAsk,
   AccountReading,
   AccountCopyUndo,
   AccountCopyWanted,
@@ -100,6 +102,14 @@ export interface PlaceUserOrderIntent {
    * only to a venue that says `countsExitsByEntry`.
    */
   readonly closesEntryKey?: string | null;
+  /** Practice only. Sign the same reduce-only stop with every piece. The first installs it atomically. */
+  readonly practiceSpreadStop?: {
+    readonly key: string;
+    readonly first: boolean;
+    readonly total: Amount;
+    readonly trigger: Amount;
+    readonly price: Amount;
+  };
   readonly clientOrderKey: string;
   readonly builderFee: OrderBuilderFee | null;
 }
@@ -1943,6 +1953,8 @@ export interface UserVenue {
   visitorReading?(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>>;
   /** What the account of this reading did before. The first call asks the exchange, and the next ones say how far it is. Null: that reading is gone. */
   visitorBefore?(visitor: string, reading: string): Promise<AsOf<AccountBefore | null>>;
+  /** Every finished trade of a public address, for whoever only looks. Null: nothing was asked for, or it is forgotten. */
+  visitorTrades?(visitor: string, ask: AccountTradesAsk): Promise<AsOf<AccountTrades | null>>;
   accountBefore?(account: UserVenueAccount, reading: string): Promise<AsOf<AccountBefore | null>>;
   /** Books anybody may borrow. Empty: they are being picked, or none was found. */
   borrowedBooks?(): Promise<AsOf<readonly BorrowedBook[]>>;

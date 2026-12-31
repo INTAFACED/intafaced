@@ -69,6 +69,7 @@ describe.each(HELD)('while it is held: %s', (code, hold, release) => {
           price: null,
           validForSeconds: HOUR,
           endsAt: chain.time + DAY,
+          opens: false,
         }),
       ),
     ];

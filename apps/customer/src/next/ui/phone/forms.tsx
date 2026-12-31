@@ -665,7 +665,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? ticketStop(m, from, side, offered) : null)),
     automatic = byLoss && m ? lossStop(m, quote.is === 'known' ? quote.value : undefined, from, side, lever) : null,
     stopAt: Dec | 'none' | null =
-      spread || less || stop === 'none'
+      less || stop === 'none'
         ? 'none'
         : stop === null
           ? (stopFor(same?.stop?.trigger, side, limit) ?? (byLoss ? automatic : offer))
@@ -682,11 +682,12 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             : target === null
               ? (same?.target?.trigger ?? null)
               : good(target),
-    /** Something stands there that is no price: nothing else is put in its place. */ unread =
-      spread || less
-        ? null
-        : stop !== 'none' && typedNumber(stop ?? '') === null
-          ? 'stop'
+    /** Something stands there that is no price: nothing else is put in its place. */ unread = less
+      ? null
+      : stop !== 'none' && typedNumber(stop ?? '') === null
+        ? 'stop'
+        : spread
+          ? null
           : targets.fields.length > 0
             ? targets.fields.some((one) => !good(one.at) || !good(one.percent))
               ? 'target'
@@ -731,7 +732,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
               ...(spread ? { spread, cover: 'no' as const } : {}),
               stop: stopAt,
               target: targetAt ?? 'none',
-              ...targets.draft,
+              ...(spread ? {} : targets.draft),
             }
           : null;
   // Let a visitor see the estimate and open the wallet. Only current terms can warm up or open an order review.
@@ -869,7 +870,19 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           means={byRisk ? (risk ? cash(risk) : null) : v?.value ? cash(v.value) : null}
           wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? plain(trouble.words) : null}
         />
-        {canSpread && m && <SpreadField market={m} mark={mark ?? null} size={v?.size ?? null} value={spread} change={scheduleTo} />}
+        {canSpread && m && (
+          <SpreadField
+            market={m}
+            mark={mark ?? null}
+            size={v?.size ?? null}
+            value={spread}
+            change={(terms) => {
+              scheduleTo(terms);
+              if (terms) turn('stop');
+            }}
+            protectedFills={stopAt !== 'none'}
+          />
+        )}
         {by === 'worth' && usual.place && (
           <SmallerLine
             of={smaller}
@@ -924,19 +937,19 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                 set={pull}
               />
             </div>
-            {!spread && (
-              <>
-                <div className="f-ends">
-                  <End
-                    name={stopCap(side)}
-                    on={edit === 'stop'}
-                    pick={() => turn('stop')}
-                    text={stop}
-                    value={stopAt === 'none' ? '' : (stopAt ?? '')}
-                    far={far(stopAt === 'none' ? null : stopAt, from)}
-                    set={put}
-                    mark={mark}
-                  />
+            <>
+              <div className="f-ends">
+                <End
+                  name={stopCap(side)}
+                  on={edit === 'stop'}
+                  pick={() => turn('stop')}
+                  text={stop}
+                  value={stopAt === 'none' ? '' : (stopAt ?? '')}
+                  far={far(stopAt === 'none' ? null : stopAt, from)}
+                  set={put}
+                  mark={mark}
+                />
+                {!spread && (
                   <End
                     name="Target"
                     on={edit === 'target'}
@@ -947,84 +960,86 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                     set={(t) => (targets.fields.length === 0 ? aim(t) : t !== null ? targets.pull(t) : undefined)}
                     mark={mark}
                   />
-                </div>
-                {targets.fields.length > 0 ? <TargetList targets={targets} parts={v?.targets} here={() => turn('target')} /> : null}
-                <MoreTargets targets={targets} at={targetAt} />
-                <div className="f-chart">
-                  <Finger
-                    m={m}
-                    marks={lines}
-                    drag={(p) =>
-                      edit === 'price'
-                        ? wait(side_(p, up, mark))
-                        : edit === 'stop'
-                          ? put(side_(p, up))
-                          : targets.fields.length > 0
-                            ? targets.pull(side_(p, !up))
-                            : aim(side_(p, !up))
-                    }
-                    says={
-                      edit === 'price' ? (
-                        <>{far(limit, mark)} from now</>
-                      ) : edit === 'stop' ? (
-                        byRisk && v?.size ? (
-                          <>
-                            <b>
-                              {many(v.size, 5)} {a?.symbol}
-                            </b>
-                            {often ? ` · ${often.hits} of ${often.of} days` : ''}
-                          </>
-                        ) : s ? (
-                          <>
-                            if it fires <b className={tone(s)}>{makes(s)}</b>
-                          </>
-                        ) : (
-                          <>
-                            {far(stopAt === 'none' ? null : stopAt, from)} from {limit ? 'there' : 'now'}
-                          </>
-                        )
-                      ) : t ? (
+                )}
+              </div>
+              {!spread && targets.fields.length > 0 ? (
+                <TargetList targets={targets} parts={v?.targets} here={() => turn('target')} />
+              ) : null}
+              {!spread && <MoreTargets targets={targets} at={targetAt} />}
+              <div className="f-chart">
+                <Finger
+                  m={m}
+                  marks={lines}
+                  drag={(p) =>
+                    edit === 'price'
+                      ? wait(side_(p, up, mark))
+                      : edit === 'stop'
+                        ? put(side_(p, up))
+                        : targets.fields.length > 0
+                          ? targets.pull(side_(p, !up))
+                          : aim(side_(p, !up))
+                  }
+                  says={
+                    edit === 'price' ? (
+                      <>{far(limit, mark)} from now</>
+                    ) : edit === 'stop' ? (
+                      byRisk && v?.size ? (
                         <>
-                          at the target <b className={tone(t)}>{makes(t)}</b>
+                          <b>
+                            {many(v.size, 5)} {a?.symbol}
+                          </b>
+                          {often ? ` · ${often.hits} of ${often.of} days` : ''}
+                        </>
+                      ) : s ? (
+                        <>
+                          if it fires <b className={tone(s)}>{makes(s)}</b>
                         </>
                       ) : (
                         <>
-                          {far(targetAt, from)} from {limit ? 'there' : 'now'}
+                          {far(stopAt === 'none' ? null : stopAt, from)} from {limit ? 'there' : 'now'}
                         </>
                       )
-                    }
-                  >
-                    <PhoneCandles market={market} m={m} span="1D" marks={lines} height={byRisk ? 190 : 150} drag={GRIP} />
-                  </Finger>
-                </div>
-                {edit === 'price' ? (
-                  <Chips of={betters(mark, m, up)} on={wanted} set={wait} near />
-                ) : edit === 'stop' ? (
-                  <Chips
-                    of={[
-                      ...stopsAway(weighs, 4).map((x) => [percent(x), away(from, m, Number(x), up)] as const),
-                      ...(same?.stop || byRisk ? [] : [['None', 'none'] as const]),
-                    ]}
-                    on={byLoss && stopAt && isDec(stopAt) ? decimalText(stopAt) : (stopAt ?? '')}
-                    set={put}
-                    near={!byLoss}
-                  />
-                ) : targets.fields.length > 0 ? null : (
-                  <Chips
-                    of={[
-                      ['5%', away(from, m, 0.05, !up)],
-                      ['10%', away(from, m, 0.1, !up)],
-                      ['20%', away(from, m, 0.2, !up)],
-                      ...(same?.target ? [] : [['None', 'none'] as const]),
-                    ]}
-                    on={targetAt ?? 'none'}
-                    set={aim}
-                    near
-                  />
-                )}
-                {often && edit === 'stop' ? <p className="f-say">{often.words}</p> : null}
-              </>
-            )}
+                    ) : t ? (
+                      <>
+                        at the target <b className={tone(t)}>{makes(t)}</b>
+                      </>
+                    ) : (
+                      <>
+                        {far(targetAt, from)} from {limit ? 'there' : 'now'}
+                      </>
+                    )
+                  }
+                >
+                  <PhoneCandles market={market} m={m} span="1D" marks={lines} height={byRisk ? 190 : 150} drag={GRIP} />
+                </Finger>
+              </div>
+              {edit === 'price' ? (
+                <Chips of={betters(mark, m, up)} on={wanted} set={wait} near />
+              ) : edit === 'stop' ? (
+                <Chips
+                  of={[
+                    ...stopsAway(weighs, 4).map((x) => [percent(x), away(from, m, Number(x), up)] as const),
+                    ...(same?.stop || byRisk ? [] : [['None', 'none'] as const]),
+                  ]}
+                  on={byLoss && stopAt && isDec(stopAt) ? decimalText(stopAt) : (stopAt ?? '')}
+                  set={put}
+                  near={!byLoss}
+                />
+              ) : targets.fields.length > 0 ? null : (
+                <Chips
+                  of={[
+                    ['5%', away(from, m, 0.05, !up)],
+                    ['10%', away(from, m, 0.1, !up)],
+                    ['20%', away(from, m, 0.2, !up)],
+                    ...(same?.target ? [] : [['None', 'none'] as const]),
+                  ]}
+                  on={targetAt ?? 'none'}
+                  set={aim}
+                  near
+                />
+              )}
+              {often && edit === 'stop' ? <p className="f-say">{often.words}</p> : null}
+            </>
           </>
         )}
         <div className="facts">

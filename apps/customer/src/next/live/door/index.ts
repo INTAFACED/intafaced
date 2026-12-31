@@ -311,7 +311,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
       legalName = it.legalName.trim(),
       provinces = countries().find(({ code }) => code === it.country)?.provinces;
     if (legalName.length < 2) return refused('no_name', 'Type your full name, as on your papers.', { field: 'legal name' });
-    if (!born) return refused('no_date', 'Type the day, the month and the year you were born: 24 12 1990.', { field: 'born' });
+    if (!born) return refused('no_date', 'Type the day, the month and the year you were born, like 05 03 1994.', { field: 'born' });
     if (!it.nationality) return refused('no_nationality', 'Choose your nationality.', { field: 'nationality' });
     if (!it.country) return refused('no_country', 'Choose the country you live in.', { field: 'country' });
     if (provinces && !it.province) return refused('no_province', 'Choose the province you live in.', { field: 'province' });
