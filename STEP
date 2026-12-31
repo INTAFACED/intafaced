@@ -1,5 +1,21 @@
-await page.locator('textarea').first().fill('buy LINK at 8 in the morning New York time and sell four hours later');
-await page.getByRole('button', { name: 'Read it back to me' }).click();
-await page.waitForTimeout(7000);
-await t.snap('lab-ny');
-return (await page.evaluate(() => document.body.innerText)).slice(0,2000);
+const list = [
+ 'buy BTC every Friday afternoon and sell four hours later, stop at 4%',
+ 'buy BTC Monday 8am NY time and sell four hours later, stop at 4%',
+ 'buy BTC at 8 my time and sell four hours later, stop at 4%',
+ 'buy BTC tonight at 8 and sell four hours later, stop at 4%',
+ 'buy BTC after 9am and sell four hours later, stop at 4%',
+ 'buy BTC when it is above its 20 day average for more than 2 days, sell at 5% profit, stop at 4%',
+ 'buy BTC when the 14 RSI is below 30 for at least 3 hours, sell at 2 percent, stop at 4%',
+];
+const out = [];
+for (let i = 0; i < list.length; i++) {
+  await page.goto(new URL('/lab', page.url()).href); await page.locator('textarea').first().waitFor(); await page.waitForTimeout(800);
+  await page.locator('textarea').first().fill(list[i]);
+  await page.getByRole('button', { name: 'Read it back to me' }).click();
+  await page.waitForTimeout(4500);
+  await t.snap('s' + i);
+  const s = await page.evaluate(() => document.body.innerText);
+  const a = s.indexOf('Pine code\n'); const b = s.search(/\n(Bitcoin|Ether|Chainlink|Ethereum), day by day|\nYour ideas/);
+  out.push('### ' + list[i] + '\n' + s.slice(a + 10, b > 0 ? b : a + 900));
+}
+return out.join('\n\n');
