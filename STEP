@@ -1,4 +1,4 @@
-await t.go('/trade'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: 'Open the desk' }).first().click(); await page.waitForTimeout(6000);
 const box = page.getByLabel('Order box').first();
 await page.getByRole('radio', { name: 'market', exact: true }).first().click({ timeout: 4000 }).catch(() => page.locator('text=/^market$/i').first().click({ timeout: 4000 }));
 await page.waitForTimeout(700);
