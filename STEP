@@ -1,7 +1,6 @@
 const p=await home('phone'); const pg=p.page;
-await p.go('/money'); await p.draws(10);
-await pg.getByRole('button',{name:/open the desk|^desk/i}).first().click({timeout:5000}).catch(async()=>{await p.go('/home').catch(()=>{}); await pg.getByRole('button',{name:/desk/i}).first().click({timeout:5000}).catch(e=>print('no desk button'));});
-await p.draws(20); await p.snap('desk-phone');
+const base=new URL(pg.url()).origin;
+await pg.goto(base+'/trade/futures?symbol=ETH-PERP'); await p.draws(30); await p.snap('desk-phone');
 print(pg.url().replace(/^https:\/\/[^/]+/,''));
-print(await pg.evaluate(()=>JSON.stringify([...document.querySelectorAll('canvas[tabindex]')].map(c=>({box:c.closest('[data-box]')?.dataset.box,m:c.closest('.chart')?.dataset.market,w:Math.round(c.getBoundingClientRect().width)})))));
-print((await pg.locator('body').ariaSnapshot()).slice(0,1800));
+print(await pg.evaluate(()=>JSON.stringify([...document.querySelectorAll('canvas[tabindex]')].map(c=>({box:c.closest('[data-box]')?.dataset.box??null,m:c.closest('.chart')?.dataset.market,w:Math.round(c.getBoundingClientRect().width)})))));
+print((await pg.locator('body').ariaSnapshot()).slice(0,1500));
