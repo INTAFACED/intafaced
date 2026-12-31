@@ -1,11 +1,7 @@
 const sc = page.locator('.panel.scanner').first();
 await sc.getByRole('button',{name:'4h',exact:true}).or(sc.getByRole('tab',{name:'4h',exact:true})).first().click();
-await page.waitForTimeout(5000);
-await t.snap('oi-4h');
-const a = (await sc.innerText()).replace(/\n/g,' ').slice(0,450);
-const title = await sc.locator('[title^="Contracts open since"]').first().getAttribute('title').catch(e=>e.message.slice(0,80));
-await sc.getByRole('button',{name:'24h',exact:true}).or(sc.getByRole('tab',{name:'24h',exact:true})).last().click();
-await page.waitForTimeout(5000);
-await t.snap('oi-24h');
-const b = (await sc.innerText()).replace(/\n/g,' ').slice(0,450);
-return '4h: '+a+'\n'+title+'\n24h: '+b;
+const btns = await sc.locator('.head button, .head select').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText||e.title).replace(/\n/g,' ')));
+await sc.locator('.head button[aria-label*="ondition" i], .head button[aria-label*="scan" i], .head button[title*="ondition" i]').first().click();
+await page.waitForTimeout(1200);
+await t.snap('conditions');
+return JSON.stringify(btns)+'\n'+(await page.locator('.scanPop:popover-open, [popover]:popover-open').allInnerTexts()).join('|').replace(/\n/g,' ; ').slice(0,900);
