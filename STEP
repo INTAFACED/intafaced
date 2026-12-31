@@ -4,7 +4,7 @@ await h.page.waitForTimeout(8000);
 const out = {};
 await h.page.getByRole('button', { name: 'Tell me at a price' }).first().click();
 await h.page.getByRole('button', { name: 'Indicator, funding, more' }).click();
-await h.page.getByLabel('What it follows').selectOption({ label: 'Funding an hour' });
+await h.page.getByRole('group', { name: 'What it follows' }).getByRole('button', { name: /funding/i }).click();
 await h.page.getByRole('button', { name: 'Goes above' }).click();
 await h.page.getByRole('textbox', { name: 'The number' }).fill('0.03');
 await h.page.getByRole('button', { name: 'Get an order ready' }).click();
