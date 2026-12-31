@@ -32,13 +32,16 @@ export function Unwarned({ account }: { account: Account }): JSX.Element | null 
   );
 }
 
-/** Only where no key and no wallet here shows that it is theirs: somebody else may have put it there. */
+/**
+ * Wherever no key and no wallet here owns it: somebody else may have put it there. Being named as its next owner shows nothing, because whoever owns an
+ * account, and their friends, can name any address.
+ */
 export function NotMine({ account }: { account: Account }): JSX.Element | null {
   const part = usePlug().protected,
     [sure, ask] = useState(false),
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
-  if (!part || (account.key !== null && account.key !== 'other')) return null;
+  if (!part || (account.key !== null && account.key !== 'other' && account.key !== 'next')) return null;
   const off = async (): Promise<void> => {
     setBusy(true);
     say(null);
