@@ -1,5 +1,2 @@
-const {PORTS,answered}=await import(process.cwd()+'/tooling/life/world.mjs');
-for(const n of ['bank','test-card-issuer','test-transfer-bank'])print(n,PORTS[n],await answered('http://127.0.0.1:'+PORTS[n]+'/health').then(r=>r.status,()=>0));
-const {localTestServiceEnvs}=await import(process.cwd()+'/tooling/scripts/local-test-stack.mjs');
-const env=localTestServiceEnvs().find(x=>x.name==='bank').env;
-print('planned',env.RAIL_BANK,env.RAIL_BANK_STATUS,env.RAIL_ISSUER,env.BANK_TEST_PARTNER_WRITES);
+const {PUBLIC_ORIGIN}=await import(process.cwd()+'/tooling/beta/beta-front.mjs');
+const value=process.env.LOCAL_STACK_PUBLIC_ORIGIN;print('public origin?',!!value,'designated test origin?',value===PUBLIC_ORIGIN,'other origin?',!!value&&value!==PUBLIC_ORIGIN);
