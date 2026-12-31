@@ -1,0 +1,12 @@
+print(await page.evaluate(() => location.pathname));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+const box = page.getByRole('combobox').first();
+for (const r of ['win rate','biggest losers today','top gainers','alert me when eth rsi below 30','breakeven','close all longs','trading journal','news','highest funding']) {
+  await box.fill(''); await box.fill(r); await page.waitForTimeout(700);
+  print(r + ' => ' + await page.evaluate(() => (document.querySelector('.found')?.innerText ?? 'no .found').replace(/\s+/g, ' ').slice(0, 220)));
+}
+await t.snap('home-desk-row');
+await page.waitForTimeout(700); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+print(await page.evaluate(() => location.pathname));
+await t.snap('desk-arrived');
+print(await page.evaluate(() => (document.querySelector('.inkbody')?.innerText ?? 'no search').replace(/\s+/g, ' ').slice(0, 400)));
