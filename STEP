@@ -1,9 +1,9 @@
-const lines = ['1000 in btc','1.000 in btc','$1.000 in btc','1.000 usd in btc','1.000 to btc','1.000 usdc to eth','1.234 btc in usd','buy 100 of btc at 84.000','withdraw 1000 to','send 100 to @alex','day limit 1000','ask @alex for 1,50','kauf btc für 1000','buy 1,000 of btc','long btc risk 1,000 stop 2%'];
-const out=[];
-for (const l of lines) {
-  await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-  await page.keyboard.press('Control+a'); await page.keyboard.type(l, {delay: 5}); await page.waitForTimeout(900);
-  const txt = await page.evaluate(()=>{const b=document.body.innerText; const i=b.indexOf('\nYour account\nHome'); return b.slice(0, i<0?600:i)});
-  print(l, ' => ', txt.split('\n').filter(x=>x && !/^(Esc|Enter|Ctrl|K|Open|Live|Actions|Give it a short word…)$/.test(x)).slice(0,12).join(' | '));
-}
+const panel = async () => (await page.evaluate(()=>{const b=document.body.innerText; const i=b.indexOf('\nYour account\nHome'); return b.slice(0, i<0?900:i)})).split('\n').filter(x=>x && !/^(Esc|Enter|Ctrl|K|Open|Live|Actions|Give it a short word…)$/.test(x)).slice(0,14).join(' | ');
+const type = async (l) => { await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.press('Control+a'); await page.keyboard.type(l,{delay:5}); await page.waitForTimeout(900); };
+// Enter on the question does nothing
+await type('long btc risk 1.000 stop 2%'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('after Enter: ', page.url(), await panel()); await t.snap('n-ask-laptop');
+// choose the thousand of the three
+await type('long btc 1.000 stop 2%'); await t.snap('n-three-laptop');
+const b = page.getByText(/btc \$1000 stop 2%/).first(); print('choices found', await page.getByText('btc $1000 stop 2%', {exact:false}).count()); await b.click(); await page.waitForTimeout(1500); print('after pressing $1000: ', await panel()); await t.snap('n-chosen-laptop');
+await type('1.000 in btc'); await t.snap('n-inbtc-laptop'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+print(await t.long('BTC', 500));
