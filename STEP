@@ -1,4 +1,9 @@
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.go('/home');
+await t.ask("set up my morning: BTC and AVAX, risk 1%, alert me if btc breaks yesterday's low, flip the pancakes");
 await page.keyboard.press('Enter');
 await t.draws(90);
-await t.snap('m2');
-return (await page.locator('[role=dialog], main').last().innerText()).slice(0,3000);
+await t.snap('m3');
+const txt = (await page.locator('[role=dialog], main').last().innerText()).slice(0,3000);
+const btn = page.getByRole('button', {name:/set it up/i});
+return {txt, enabled: await btn.count() ? await btn.last().isEnabled() : null};
