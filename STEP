@@ -1,0 +1,5 @@
+await page.goto('https://app.local-test.invalid/account?do=protect').catch((e)=>print(String(e)));
+await page.waitForTimeout(6000);
+print(page.url());
+print((await page.innerText('body')).slice(0,1500));
+await t.snap('laptop-protect');
