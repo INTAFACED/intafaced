@@ -1286,6 +1286,8 @@ export const asksRisk = (text: string): boolean =>
     text,
   );
 const loseInCents = (v: Dec): Dec => round(v, 2, 'half-up');
+/** What some lines come to, each in the cents it is written in. */
+const loseInAll = (all: readonly { change: Dec }[]): Dec => tot(all.map((x) => loseInCents(x.change)));
 /** "How much can I lose": from now on, to every stop. Each part counts in whole cents, or the sum over the lines would be a cent beside them. */
 function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (!asksRisk(t)) return null;
@@ -1324,14 +1326,14 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     else if (c.is === 'fired') firing.push({ p, goes: stillGoes({ side: p.side, fired: p.fired! }, baseOf(plug, p.market), many) });
     else partly.push(p);
   }
-  const v = tot(held.map((x) => loseInCents(x.change))),
+  const v = loseInAll(held),
     lying = countedIn(holdings.is === 'known' ? holdings.value : []).filter(
       (h) => h.asset !== 'USDC' && cmp(h.amount, '0') > 0 && (!a || h.asset === a.symbol),
     ),
     { guarded, loose: unconfirmed, bare: owned } = riskOfCoins(plug, lying),
     priced = owned.flatMap((h) => inCents(h) ?? []),
     coins = priced.length ? tot(priced) : null,
-    lost = tot(guarded.map((x) => x.change)),
+    lost = loseInAll(guarded),
     theirs = guarded.length === 1 ? guarded[0]!.asset : 'coins';
   missing.push(...(also?.unread.map((one) => `${one} can’t be read right now.`) ?? []));
   if (also?.coming) missing.push('Some of what trades by itself is still being read.');
@@ -1438,7 +1440,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[1]!,
         lose,
         ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, change),
-        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, tot(rest.map((x) => loseInCents(x.change)))),
+        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, loseInAll(rest)),
       ),
       ...upTo(
         room[4]!,
@@ -1458,7 +1460,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[2]!,
         guarded,
         (x) => gain(`${x.asset} you own, to its auto-sell`, x.change),
-        (more, rest) => gain(`${more} coins, to their auto-sells`, tot(rest.map((x) => x.change))),
+        (more, rest) => gain(`${more} coins, to their auto-sells`, loseInAll(rest)),
       ),
       ...upTo(
         room[3]!,
