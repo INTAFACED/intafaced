@@ -1,13 +1,5 @@
-const out = {};
-await t.snap('l18b');
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-for (const tab of ['Closed trades','Results']) {
-  await page.getByRole('button',{name:tab,exact:true}).first().click(); await page.waitForTimeout(700);
-  out[tab] = await page.getByRole('button',{name:'See my real trades'}).count();
-}
-await t.snap('l19-results');
-await page.getByRole('button',{name:'Trading account'}).first().click(); await page.waitForTimeout(600);
-await page.getByRole('button',{name:'What my real trades made and lost'}).click(); await page.waitForTimeout(1500);
-out.fromAccount = await page.getByLabel('Public address').count();
-await t.snap('l20-from-account');
-return out;
+t = await home('phone'); const p = t.page || page;
+await t.go('/activity').catch(e=>String(e));
+await p.waitForTimeout(1500);
+await t.snap('p01-activity');
+return { url: p.url(), buttons: (await kit.pressable(p)).slice(0,900) };
