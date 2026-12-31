@@ -638,10 +638,14 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
 
   const HERE: Way = { id: 'here', state: 'on', words: 'In the app, on every page.' };
   function stateOf({ channel, facts, wanted }: AlertWay): Way | null {
-    // Push carries only urgent closed-app trade warnings, never price alerts.
-    if (channel === 'sms' || channel === 'push') return null;
+    if (channel === 'sms') return null;
     const is = (state: Way['state'], words: string): Way => ({ id: channel, state, words });
     const now = channelState(channel, facts);
+    if (channel === 'push') {
+      if (now === 'platformOff') return null;
+      if (now === 'noTarget' || now === 'unverified') return is('ask', 'Allow alerts on this device under “What we tell you” first.');
+      return now === 'on' && wanted ? is('on', 'On your device, also with the app closed.') : is('off', 'Not on your device.');
+    }
     if (now === 'platformOff') return is('down', 'We can’t send mail right now.');
     if (now === 'noTarget' || now === 'unverified') return is('ask', 'Confirm your email address in your settings first.');
     return now === 'on' && wanted ? is('on', 'By mail.') : is('off', 'Not by mail.');
@@ -656,7 +660,6 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
   async function turn(id: Way['id'], on: boolean): Promise<Done> {
     if (userId.read() === null) return SIGN_IN;
     if (id === 'here') return on ? { done: true } : no('here', 'The app itself always tells you.');
-    if (id === 'push') return no('way', 'Price alerts don’t go to devices.');
     const now = valueOf(waysOut.read())?.find((one) => one.id === id);
     if (!now) return no('unread', 'We can’t read how alerts reach you right now.');
     if (now.state === 'down' || (now.state === 'ask' && on)) return no('way', now.words);

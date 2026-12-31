@@ -161,4 +161,45 @@ describe('the push worker opens only this site', () => {
     await Promise.all(pending.splice(0));
     expect(opened).toEqual([`${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1`]);
   });
+
+  // Catches: a balance on a locked screen of somebody who hides amounts, and a fill that rings on the phone while they look at it in the app.
+  it('shows amounts only where the app said this device shows them, and stays quiet about a fill somebody is looking at', async () => {
+    const say = async (kept: string | null, notice: object, look?: { userAgent: string; focused: boolean }) => {
+      const handlers: Record<string, (event: unknown) => void> = {};
+      const shown: { title: string; body: string; tag?: string }[] = [];
+      const pending: Promise<unknown>[] = [];
+      const self = {
+        location: { origin: ORIGIN },
+        addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
+        registration: {
+          showNotification: async (title: string, { body, tag }: { body: string; tag?: string }) =>
+            void shown.push({ title, body, ...(tag ? { tag } : {}) }),
+        },
+        caches: { open: async () => ({ match: async () => (kept === null ? undefined : { text: async () => kept }) }) },
+        navigator: { userAgent: look?.userAgent ?? 'Safari' },
+        clients: { matchAll: async () => [{ url: ORIGIN, focused: look?.focused ?? false, visibilityState: 'visible' }] },
+      };
+      runInNewContext(source, { self, URL });
+      handlers.push!({ data: { json: () => notice }, waitUntil: (p: Promise<unknown>) => pending.push(p) });
+      await Promise.all(pending);
+      return shown;
+    };
+    const fill = {
+      title: 'Order filled',
+      body: 'buy •••• on ETH',
+      full: { title: 'Order filled', body: 'buy 2 on ETH' },
+      href: '/x',
+      calm: true,
+    };
+    expect(await say('shown', fill)).toEqual([{ title: 'Order filled', body: 'buy 2 on ETH' }]);
+    for (const kept of ['hidden', null]) expect(await say(kept, fill)).toEqual([{ title: 'Order filled', body: 'buy •••• on ETH' }]);
+    const chrome = 'Mozilla/5.0 Chrome/140 Safari/537';
+    expect(await say('shown', fill, { userAgent: chrome, focused: true })).toEqual([]);
+    expect(await say('shown', fill, { userAgent: chrome, focused: false })).toHaveLength(1);
+    expect(await say('shown', fill, { userAgent: 'iPhone Safari', focused: true })).toHaveLength(1);
+    const danger = { title: 'BTC has no auto-sell', body: 'b', href: '/trade/futures?symbol=BTC-PERP&stop=1' };
+    expect(await say('shown', danger, { userAgent: chrome, focused: true })).toEqual([
+      { title: danger.title, body: danger.body, tag: 'trade:BTC-PERP' },
+    ]);
+  });
 });

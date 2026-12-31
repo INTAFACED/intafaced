@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { ChannelRegistry } from './channels/registry.js';
 import {
   ChannelDeliveryError,
@@ -8,7 +9,7 @@ import {
   type OutOfAppChannel,
   type RefusalCode,
 } from './channels/channel.js';
-import { normaliseLocale, renderNotification } from './channels/render.js';
+import { normaliseLocale, renderNotification, renderQuiet } from './channels/render.js';
 import type { ChannelTarget, DeliveryRecord, DeliveryStore, TargetStore } from './channel-store.js';
 import type { Notification } from './store.js';
 import { withNotifySpan } from './tracing.js';
@@ -129,14 +130,7 @@ export class NotificationDispatcher {
 
           if (channel === 'push' && !isPushAllowedKind(notification.kind)) {
             if (target || asked.has(channel)) {
-              outcomes.push(
-                await this.refuse(
-                  notification,
-                  channel,
-                  'channel.disabled',
-                  `push only carries urgent trade warnings, not ${notification.kind}`,
-                ),
-              );
+              outcomes.push(await this.refuse(notification, channel, 'channel.disabled', `a phone is not told of ${notification.kind}`));
             }
             continue;
           }
@@ -302,6 +296,7 @@ export class NotificationDispatcher {
 
     const adapter = this.channels.get(channel);
     const copy = renderNotification(notification, locale, channel);
+    const quiet = channel === 'push' ? renderQuiet(notification, locale) : null;
 
     let receipt: { reference: string | null };
     try {
@@ -315,6 +310,8 @@ export class NotificationDispatcher {
         bodyKey: notification.bodyKey,
         title: copy.title,
         body: copy.body,
+        ...(quiet ? { quiet } : {}),
+        ...(channel === 'push' ? tagOf(notification) : {}),
         href: notification.href,
         locale: normaliseLocale(locale),
         address,
@@ -454,6 +451,12 @@ export class NotificationDispatcher {
     }
     return { channel, status: 'accepted', code: null, detail: null, retryable: false };
   }
+}
+
+/** The order's own name holds the wallet's address, so a phone gets only its fingerprint. */
+function tagOf({ kind, params }: Notification): { tag?: string } {
+  const order = kind === 'trade.fill' ? params['order'] : null;
+  return typeof order === 'string' ? { tag: `order:${createHash('sha256').update(order).digest('hex').slice(0, 16)}` } : {};
 }
 
 function receiptKey(notificationId: string, channel: ChannelId): string {

@@ -10,7 +10,7 @@
  * - Closed allowlist of browser push hosts (Google, Mozilla, Apple, Microsoft) over HTTPS:443 only,
  *   plus public-IP DNS verification and zero redirect following (prevents SSRF & DNS rebinding).
  * - Deduplicates on Idempotency-Key across retries and restarts so the same key never sends twice.
- * - Encrypts minimal screen-matching text only ({ title, body, href }); never includes user/account metadata.
+ * - Encrypts the text a screen shows and nothing else ({ title, body, href, full, calm, tag }); never user or account metadata.
  * - Returns HTTP 410 on upstream 404/410 so svc-notify deletes dead subscriptions automatically.
  */
 import crypto from 'node:crypto';
@@ -37,13 +37,35 @@ const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,256}$/;
 const B64URL_KEY_RE = /^[A-Za-z0-9_-]{16,256}$/;
 const RELATIVE_HREF_RE = /^\/(?!\/|\\)/;
 
-/** Closed allowlist of notification kinds permitted over push. */
+/** What a phone is told: the same list as `PHONE_KINDS` in `services/svc-notify/src/channels/channel.ts`, and the test compares the two. */
 export const ALLOWED_PUSH_KINDS = new Set([
   'notify.channel.verify',
   'trade.urgent.forced_close',
   'trade.urgent.no_stop',
   'trade.urgent.part_stop',
   'trade.urgent.late_stop',
+  'trade.exit_failed.stop_loss',
+  'trade.exit_failed.take_profit',
+  'trade.position.liquidated',
+  'trade.margin_use',
+  'trade.risk.margin',
+  'trade.risk.margin_call',
+  'trade.risk.liquidation',
+  'protocol.protected_account.payment_asked',
+  'protocol.protected_account.leave_asked',
+  'protocol.protected_account.change_asked',
+  'protocol.protected_account.daily_changed',
+  'protocol.protected_account.owner_named',
+  'protocol.protected_account.owner_overruled',
+  'trade.fill',
+  'trade.wait.ready',
+  'trade.wait.ended',
+  'trade.strategy_run.ended',
+  'trade.strategy_run.permission_ends',
+  'alert.price.crossed',
+  'alert.funding.crossed',
+  'follow.look.answered',
+  'follow.look.failed',
 ]);
 
 /** Closed allowlist of official browser push vendor hosts (Google, Mozilla, Apple, Microsoft). */
@@ -190,17 +212,28 @@ function hasControlChar(value) {
   return false;
 }
 
-/** Minimal screen-matching payload: strictly title, body, and optional safe same-site href only. */
-export function buildWirePayload({ title, body, data }) {
-  const safeTitle = typeof title === 'string' ? title.trim().slice(0, 200) : '';
-  const safeBody = typeof body === 'string' ? body.trim().slice(0, 500) : '';
+const textOf = ({ title, body }) => ({
+  title: typeof title === 'string' ? title.trim().slice(0, 200) : '',
+  body: typeof body === 'string' ? body.trim().slice(0, 500) : '',
+});
+
+/**
+ * What the device gets: the text, a safe address in our own app, and whether it can wait while somebody is looking at the app (`calm`).
+ * A message with amounts carries them only in `full`: a device shows that one when it knows that its owner shows amounts (`push-sw.js`),
+ * and in every doubt the text without them.
+ */
+export function buildWirePayload({ title, body, quiet, calm, tag, data }) {
+  const full = textOf({ title, body });
+  const without = quiet && typeof quiet === 'object' ? textOf(quiet) : null;
   const rawHref = data && typeof data === 'object' ? data.href : null;
   const safeHref =
     typeof rawHref === 'string' && RELATIVE_HREF_RE.test(rawHref) && !hasControlChar(rawHref) && rawHref.length <= 512 ? rawHref : null;
   return {
-    title: safeTitle,
-    body: safeBody,
+    ...(without ?? full),
     ...(safeHref ? { href: safeHref } : {}),
+    ...(without ? { full } : {}),
+    ...(calm === true ? { calm: true } : {}),
+    ...(typeof tag === 'string' && /^[a-z]+:[0-9a-f]{16}$/.test(tag) ? { tag } : {}),
   };
 }
 
@@ -573,7 +606,7 @@ export function createPushGatewayServer({
     const bodyRes = await readBoundedJson(req);
     if (!bodyRes.ok) return sendJson(res, bodyRes.status, { error: bodyRes.error });
 
-    const { channel, kind, to, title, body, severity, data } = bodyRes.value;
+    const { channel, kind, to, title, body, quiet, calm, tag, severity, data } = bodyRes.value;
     if (channel !== 'push' || typeof title !== 'string' || typeof body !== 'string') {
       return sendJson(res, 400, { error: 'invalid_push_request' });
     }
@@ -588,7 +621,7 @@ export function createPushGatewayServer({
       return sendJson(res, 422, { error: 'endpoint_not_allowed' });
     }
 
-    const wirePayload = buildWirePayload({ title, body, data });
+    const wirePayload = buildWirePayload({ title, body, quiet, calm, tag, data });
     const urgency = severity === 'critical' || severity === 'action' ? 'high' : 'normal';
 
     const outcome = await dedupStore.runOnce(idempotencyKey, async () => {

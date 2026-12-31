@@ -45,6 +45,27 @@ export function renderNotification(notification: Notification, locale: string, c
   };
 }
 
+/** What somebody has, moved or could lose. A price is no secret: everybody sees the same one. */
+const AMOUNTS: ReadonlySet<string> = new Set(
+  'qty amount result fee stillOpen cost left was used value margin asked contracts notional'.split(' '),
+);
+/** Their own words can hold a size, so they lose every number. */
+const OWN_WORDS: ReadonlySet<string> = new Set(['sentence', 'message']);
+const HIDDEN = '••••';
+
+/** The message without amounts, or null when it has none. */
+export function renderQuiet(notification: Notification, locale: string): { title: string; body: string } | null {
+  const params = Object.fromEntries(
+    Object.entries(notification.params).map(([key, value]) => {
+      if (value === null || value === '') return [key, value];
+      if (AMOUNTS.has(key) || (key === 'level' && notification.kind === 'trade.risk.margin')) return [key, HIDDEN];
+      return [key, OWN_WORDS.has(key) && typeof value === 'string' ? value.replace(/\d[\d.,]*/g, HIDDEN) : value];
+    }),
+  );
+  const [full, quiet] = [notification, { ...notification, params }].map((one) => renderNotification(one, locale, 'push'));
+  return full!.title === quiet!.title && full!.body === quiet!.body ? null : { title: quiet!.title, body: quiet!.body };
+}
+
 export function renderInboxCopy(notification: Notification, locale: string): { title: string; body: string } {
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
   const params = toParamValues(notification.params);
