@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^XRP 2\./}).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Draw'}).first().click(); await page.waitForTimeout(1500);
-await t.snap('draw-menu');
-return (await kit.pressable(page)).split('", ').join('\n').split(/, (?=button|menuitem|option|radio)/).filter(x=>/line|level|horizontal|ray|alert|trend/i.test(x)).slice(0,20);
+await page.getByRole('button',{name:'Level',exact:true}).click(); await page.waitForTimeout(800);
+await page.mouse.click(450, 160); await page.waitForTimeout(2000);
+await t.snap('level-drawn');
+return true;
