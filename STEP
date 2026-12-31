@@ -1,1 +1,6 @@
-t = await home("phone"); return {keys:Object.keys(t), page: page.viewportSize(), ctx: page.context().pages().map(p=>p.viewportSize())}
+t = await home('phone'); const p = t.page;
+await t.go('/money'); await p.waitForTimeout(2500);
+await p.getByRole('button', { name: 'To an address', exact: true }).click();
+await p.waitForTimeout(1500);
+await t.snap('phone-to');
+return (await kit.pressable(p)).slice(0, 900);
