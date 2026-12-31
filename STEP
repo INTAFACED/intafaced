@@ -1,5 +1,6 @@
 globalThis.P = print;
 {
-const p = O.page; await p.getByRole('button',{name:/Freeze everything/}).last().click(); await p.waitForTimeout(3000); print('FREEZE', (await p.locator('dialog[open], [role=dialog]').last().innerText().catch(()=>'')).slice(0,900).replace(/\n+/g,' / ')); await O.snap('z2-freeze');
-const h = p.getByRole('button',{name:/Hold to freeze/}).last(); await h.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); await p.waitForTimeout(8000); globalThis.tF = Date.now(); print('THEN', p.url(), await btns(p), (await p.locator('body').innerText()).slice(0,600).replace(/\n+/g,' / ')); await O.snap('z3-frozen');
+const p = O.page; await p.getByRole('button',{name:'Close this page'}).last().click().catch(()=>{}); await p.waitForTimeout(1500); await p.goto(U+'/uc/account'); await p.waitForTimeout(6000); print('CRED before', (await O.keep()).credentials.length);
+const d = () => p.locator('dialog[open], [role=dialog]').last();
+let a = p.getByRole('button',{name:/Add a passkey/}); print('n', await a.count()); await a.last().click(); await p.waitForTimeout(2500); print('PK', (await d().innerText().catch(()=>'')).slice(0,900).replace(/\n+/g,' / ')); print(await d().locator('button').allInnerTexts().then(x=>x.slice(-8)), await d().locator('input:visible').count()); await O.snap('z2-passkey');
 }
