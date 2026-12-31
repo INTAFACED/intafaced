@@ -1,10 +1,4 @@
-await page.getByRole('tab',{name:'Activity',exact:true}).click();
+await page.getByRole('button',{name:'The whole trade',exact:true}).filter({visible:true}).first().click();
 await kit.wait(2500);
-await t.snap('mac-activity');
-await page.getByText('Fade').filter({visible:true}).first().click({timeout:3000}).catch(()=>page.getByRole('button',{name:/XRP bought/}).filter({visible:true}).first().click());
-await kit.wait(2000);
-await t.snap('mac-line');
-const whole = page.getByRole('button',{name:/This trade, from/}).filter({visible:true}).first();
-print(await whole.count());
-if (await whole.count()) { await whole.click(); await kit.wait(2500); await t.snap('mac-deal'); }
-print((await kit.pressable(page)).slice(-900));
+await t.snap('mac-deal');
+print(await page.getByText('Your note').filter({visible:true}).count());
