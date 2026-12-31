@@ -1,7 +1,8 @@
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { observePositions } from './assistant-positions.js';
 import { busRunEnded, tellEnded } from './run-ended-notice.js';
 import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 
@@ -82,6 +83,10 @@ it('reads both positions and orders again before reporting that the practice acc
   if (!running) throw new Error('expected a running strategy');
   await w.first.signals.stop(running, 'end_time', true);
   expect(await w.first.signals.exposureAtStop(run.userId, run.runId)).toBe('closing');
+  const opening = (await w.first.store.ordersOf(run)).find((order) => !order.reduceOnly);
+  if (!opening) throw new Error('expected an entry');
+  vi.spyOn(w.first.store, 'unsettled').mockResolvedValueOnce([opening]);
+  expect(await w.first.signals.exposureAtStop(run.userId, run.runId)).toBe('unknown');
   for (let i = 0; i < 3; i++) await w.first.runs.tick();
   expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [] });
   expect(await w.first.signals.exposureAtStop(run.userId, run.runId)).toBe('closed');
@@ -108,4 +113,25 @@ it('says that nothing is open where an idea reached its limit between two trades
   await tellEnded(db.sql, busRunEnded(bus, w.first.signals), w.now);
   const mine = bus.emitted('strategyRunEnded').filter(({ payload }) => payload.runId === run.runId);
   expect(mine.map(({ payload }) => payload.exposure?.state)).toEqual(['closed']);
+});
+
+it('keeps checking after a manual stop until the practice exchange confirms the close, then rests', async () => {
+  const w = world();
+  const start = w.asked(await w.account('1000'));
+  const run = await w.begin({ ...start, runId: '11111111-0000-8000-8000-000000000001' });
+  await w.signal(run, 'long');
+  await w.first.runs.tick();
+  const live = await w.first.live.find(run.userId, run.runId);
+  if (!live) throw new Error('missing run');
+  await w.first.signals.stop(live, 'user_stop', true);
+  const reports: PayloadOf<'assistantRunObserved'>[] = [];
+  const check = () => observePositions(db.sql, w.first.signals, { now: w.now, tell: async (report) => void reports.push(report) });
+  await check();
+  expect(reports).toMatchObject([{ reason: 'user_stop', exposure: { state: 'closing' } }]);
+  for (let i = 0; i < 3; i++) await w.first.runs.tick();
+  w.wait(10000);
+  await check();
+  w.wait(10000);
+  await check();
+  expect(reports.map((r) => r.exposure.state)).toEqual(['closing', 'closed']);
 });

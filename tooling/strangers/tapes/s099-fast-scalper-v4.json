@@ -162,7 +162,7 @@
       "index": 0,
       "screenChanged": true,
       "alertsAfter": [],
-      "once": "How much can you lose?"
+      "once": "How much loss is okay?"
     },
     {
       "step": 15.1,

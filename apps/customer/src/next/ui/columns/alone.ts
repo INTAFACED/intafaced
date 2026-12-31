@@ -4,11 +4,13 @@
  * stop or an order is another one, and every few minutes, because a program can be let in elsewhere.
  */
 import { useEffect, useState } from 'react';
+import { endedNow } from '../../base/also.ts';
 import { oldSince, readAt } from '../../base/old.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
 import type { Live, Plug } from '../../plug.ts';
+import type { Also, EndedIdea } from '../../plug/also.ts';
 import type { PayItem } from '../../plug/pay.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { known } from './trail.ts';
@@ -91,9 +93,21 @@ export function useSafeNote(plug: Plug): SafeNote {
     words = useCovered(short ? `${short}. ` : '');
   return !source || short === '' ? CLEAR : { clear: false, words, reading };
 }
-/** Somebody asks them for money, and that stands in a card of its own beside this one. */
-export const useAsked = (plug: Plug): boolean =>
-  known(usePart(plug.pay?.items ?? NONE, (all: readonly PayItem[]) => all.some((x) => x.may.includes('yes')))) === true;
+/** Somebody asks them for money, or an idea ended and its money waits: each stands in a card of its own beside this one. */
+export function useAsked(plug: Plug): boolean {
+  const pays = known(usePart(plug.pay?.items ?? NONE, (all: readonly PayItem[]) => all.some((x) => x.may.includes('yes')))) === true,
+    ended = useEnded(plug).all.length > 0;
+  return pays || ended;
+}
+/** What Home says of the ideas that ended by themselves. `unread`: nobody can say whether one did. */
+export function useEnded(plug: Plug): { readonly all: readonly EndedIdea[]; readonly unread: boolean } {
+  const source: Live<Also> = plug.also ?? NONE,
+    settled = known(useLive<readonly string[]>(plug.alone?.settled ?? NONE)) ?? [];
+  // The ideas that trade change with every price, and those say nothing here.
+  usePart(source, (all) => JSON.stringify([all.ended, all.ideasUnread]));
+  const now = known(source.read());
+  return { all: now ? endedNow(now, settled) : [], unread: now?.ideasUnread === true };
+}
 /** What the card is called. `trades`: something is open. */
 export const aloneTitle = (trades: boolean, walk: Walk | null, safe: SafeNote = CLEAR, asked = false): string =>
   !safe.clear

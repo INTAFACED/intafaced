@@ -1,0 +1,29 @@
+# One short record for each feature
+
+Before you plan or change something a person can do, ask for it:
+
+```sh
+pnpm feature "trailing stop"     # what it is for, what must never change, where it stands in the code now, what it reaches
+pnpm feature                     # every feature, one line each
+pnpm feature --state protection  # every place that has to agree about it, and who reads or changes it
+pnpm feature --new panel         # every file a new panel, room, action, alert or key touches
+```
+
+It needs no packages: `node tooling/features/feature.mjs …` does the same. Its answer is worked out from the code each time and never committed. "No record" doesn't mean "not built": then it lists the files that hold the words.
+
+**Wanted, built and proven are three answers.** What the owner wants stands in project-state. What is built is what the command finds in the code. The tests it names exist; whether they ran on your commit only their run says.
+
+## Writing one
+
+A record is `<name>.feature.ts` beside the code where the feature starts. Copy [the trailing stop's](../../apps/customer/src/next/live/orders/trailing-stop.feature.ts). The fields are explained in [feature.ts](../../apps/customer/src/next/feature.ts), and the shared states and lists stand in [feature-map.ts](../../apps/customer/src/next/feature-map.ts).
+
+- **A finished feature brings its record in the same pull request.** A new panel or key of something that has one goes into that one.
+- `for`, `never` and `note` have 80 words together. Write only what the code can't say. Which screens have it, which files hold it and what isn't built yet, the command finds itself.
+- `never` is what a change would break without a type or a test noticing: whose money, which order, what must be said.
+- `marks` are exact names that belong to this feature alone (`trailing_stop`, not `stop`).
+- `changes` and `reads` make the neighbours. Name a state only when a wrong value of it would make this feature wrong.
+- A new place that works out a shared state goes into `feature-map.ts` in the same pull request.
+
+The gate (`pnpm check` and CI) fails for a panel, desk, room, key or action without a record, and for a record that names a file, function, mark or test that is gone. Its message says what to write.
+
+**What it can't see:** a behaviour that changes while every name stays the same. Read the record of what you change, and correct it; the reviewer asks for that.
