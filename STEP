@@ -1,5 +1,5 @@
 const acct = (n) => `0x${String(n).repeat(40)}`;
-const base = { symbol:'BTC-PERP', intervalMs:3600000, trades:false, isClosing:false, isOnItsWay:false, isCertain:true, open:[], orderValue:'50', stopPercent:'2', source:'strategy', testId:null, alertKeySince:null, limits:{maxOpen:'200',maxLeverage:'1',dailyLoss:'5',totalLoss:'10'}, limitsWaiting:null, made:null, permission:null, startedAt:'2026-12-30T10:00:00.000Z', stoppedAt:null, ended:null, signals:[], log:[], test:true };
+const base = { symbol:'BTC-PERP', intervalMs:3600000, trades:false, isClosing:false, isOnItsWay:false, isCertain:true, open:[], orderValue:'50', stopPercent:'2', source:'strategy', testId:null, alertKeySince:null, limits:{markets:['BTC-PERP'],maxOrder:'50',ordersPerMinute:2,maxOpen:'200',maxLeverage:'1',dailyLoss:'5',totalLoss:'10'}, limitsWaiting:null, made:null, permission:null, startedAt:'2026-12-30T10:00:00.000Z', stoppedAt:null, ended:null, signals:[], log:[], test:true };
 const runs = [
   { ...base, runId:'12345671-1234-8123-9234-123456789abc', name:'Average cross', account:acct(5), state:'running', trades:true, worth:'500.162708' },
   { ...base, runId:'12345672-1234-8123-9234-123456789abc', name:'Buy the dip', account:acct(6), state:'over', stoppedAt:'2026-12-31T10:00:00.000Z', ended:{why:'user_stop',words:'You stopped it.'}, worth:'499.628866' },
