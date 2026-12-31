@@ -15,10 +15,11 @@ for (;;) {
   await nap(100);
 }
 const [me, ...others] = await rpc('eth_accounts');
-const people = [...others.slice(0, 8)];
+const people = others.slice(0, 8);
 await rpc('anvil_mine', '0x14', '0x1');
-const isQuiet = process.env.HOW === 'quiet';
+
 const { HOW } = process.env;
+const isQuiet = HOW === 'quiet';
 const pay = (from) => ({ jsonrpc: '2.0', id: 9, method: 'eth_sendTransaction', params: [{ from, to: me, value: '0x1' }] });
 const holes = [];
 let tries = 0;
@@ -40,9 +41,10 @@ while (Date.now() < end && holes.length < 20) {
   let at = await rpc('eth_getBlockByNumber', 'latest', false);
   for (let i = 0; i < 40; i++) {
     const before = await rpc('eth_getBlockByHash', at.parentHash, false);
-    if (before === null) {
+    const same = before === null ? null : await rpc('eth_getBlockByNumber', before.number, false);
+    if (before === null || same?.hash !== before.hash) {
       const top = parseInt(await rpc('eth_blockNumber'));
-      holes.push({ tries, depth, top, at: parseInt(at.number) });
+      holes.push({ is: before === null ? 'gone' : 'another', tries, depth, top, at: parseInt(at.number) });
       break;
     }
     at = before;
