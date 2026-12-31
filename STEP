@@ -1,3 +1,0 @@
-const fs=await import('node:fs');const r=f=>{try{return fs.readFileSync(f,'utf8')}catch{return '-'}};
-for(let i=0;i<50;i++){if(/done/.test(r('/tmp/sizes.txt')))break;await page.waitForTimeout(5000);}
-print(r('/tmp/sizes.txt'),r('/tmp/changed.txt'),r('/tmp/build-mine.log').slice(-400),r('/tmp/sizes.err').slice(-500));
