@@ -1,4 +1,8 @@
-await page.getByRole('textbox',{name:'How much goes back'}).fill('5.5'); await page.waitForTimeout(1000);
-const h = page.getByRole('button',{name:/Hold to give back/}); const n = await h.innerText(); const c = await h.boundingBox(); await page.mouse.move(c.x+c.width/2, c.y+c.height/2); await page.mouse.down(); await page.waitForTimeout(2800); await page.mouse.up(); await page.waitForTimeout(20000);
-await t.snap('seller-gaveback');
-return n+'\n'+(await page.locator('body').innerText()).slice(60,900)
+const u = globalThis.buyer, p = u.page;
+await p.goto('https://app.local-test.invalid/my/get-paid/buy-HSRVBZBfFl5Xt2ZL'); await p.waitForTimeout(8000);
+await u.snap('buyer-member');
+const a=(await p.locator('body').innerText()).slice(60,600);
+await p.getByRole('button',{name:'Stop',exact:true}).click(); await p.waitForTimeout(2000);
+let pr = await kit.pressable(p);
+const m = pr.match(/button "((Stop|Yes|Hold)[^"]*)"/g);
+return a+'\n---\n'+(await p.locator('body').innerText()).slice(60,800)+'\n'+pr
