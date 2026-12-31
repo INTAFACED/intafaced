@@ -1,6 +1,4 @@
-const after=async()=>(await kit.squash(pane())).slice(0,520);
-print('4 SPENDING>WALLET', await S.move(me,'Spending','Your wallet','40').then(async()=>{await kit.wait(3500); return 'HELD; '+await after();},no)); await t.snap('e4-from-spending-frozen');
-print('5 CARD ask 5', await ask('ask','shop-3',5,{shop:cafe}),'| clears 23.50',await ask('cleared','took-1',23.5,{ask:'shop-1',last:true}));
-print('6 CLOSE ETH', JSON.stringify(await t.close('ETH').catch(no)).slice(0,330)); const b=page.getByRole('button',{name:'Allow trading',exact:true}); if(await b.isVisible().catch(()=>false)){ await b.click(); await kit.wait(4000); print('ALLOW TRADING =>',(await body()).match(/Review · Close position.{0,330}/)?.[0]); } await t.snap('e5-close-frozen'); print(kit.bookLine(await kit.venueBook(user)));
-print('SUMS',await sums());
-print('MONEY',(await look('/money','e6-money-frozen',3500)).slice(60,420)); print('PAY',(await look('/my/pay','e7-pay-frozen',3000)).slice(60,300));
+globalThis.brief=async()=>str({at:new Date().toISOString().slice(5,19),...JSON.parse(await sums())});
+await kit.clock('2027-01-07T14:00:00Z'); await kit.wait(12000); print('FROZEN 7 JAN',await brief()); await page.goto('/uc/account'); await t.settle(); await kit.wait(3000); if(/login/.test(page.url())){ await home().catch(()=>{}); await page.goto('/uc/account'); await t.settle(); await kit.wait(3000);} print(((await body()).match(/Your account is frozen.{0,2000}/)??[page.url()])[0]); await t.snap('h1-frozen-7jan');
+await page.getByRole('button',{name:'Open it again',exact:true}).first().click(); await kit.wait(800); await page.getByRole('button',{name:'Open it',exact:true}).click(); const c=page.getByRole('button',{name:'Confirm with my passkey',exact:true}); await c.waitFor({timeout:10000}); await c.click(); await kit.wait(3000);
+for(let i=0;i<5;i++){print(await brief()); await kit.wait(10000);} print('ACCOUNT',(await look('/uc/account','i1-open',3000)).match(/You decide.{0,500}/)?.[0]); 
