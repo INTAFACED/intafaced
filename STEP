@@ -1,5 +1,7 @@
 const sq = (s) => s.replace(/\s+/g, ' ').trim();
+t = await home('phone');
 const p = t.page ?? page;
+await p.goto(new URL('/lab', p.url()).href);
 await p.getByRole('button', { name: /1 try/ }).click();
 const go = p.getByRole('button', { name: /^Let it trade/ }).first();
 await go.waitFor({ timeout: 15000 }); await go.click();
@@ -16,5 +18,5 @@ await f.nth(0).fill('1100');
 const seen = new Set(); await form.locator('button[type=submit]').click();
 for (let i = 0; i < 150 && (await form.count()); i++) { const on = sq(await form.locator('.alone-signs li.on').innerText({ timeout: 150 }).catch(() => '')); const k = (await line()) + ' ## ' + on; if (!seen.has(k)) { seen.add(k); print('LINE', k); } await p.waitForTimeout(100); }
 await p.waitForTimeout(6000);
-const did = p.locator('.alone-did').first(); print('DID', sq(await did.innerText({ timeout: 8000 })));
-await did.scrollIntoViewIfNeeded(); await t.snap('13-phone-runs');
+const did = p.locator('.alone-did').first(); print('DID', sq(await did.innerText({ timeout: 8000 }).catch(async () => 'none: ' + sq(await p.locator('body').innerText()).slice(0, 600))));
+await did.scrollIntoViewIfNeeded().catch(() => {}); await t.snap('13-phone-runs');
