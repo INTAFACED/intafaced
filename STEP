@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: 'Done' }).click().catch(()=>{});
-await page.getByRole('button', { name: 'Your account' }).click();
+await page.getByRole('button', { name: /Freeze everything/ }).click();
 await page.waitForTimeout(3000);
-await t.snap('account');
-return (await page.locator('body').innerText()).slice(0,2500) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,900);
+await t.snap('freeze-ask');
+return (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,1200) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,900) + '\n' + (await page.locator('main').last().innerText()).slice(0,800);
