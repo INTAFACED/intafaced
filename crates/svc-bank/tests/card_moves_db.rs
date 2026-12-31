@@ -286,6 +286,12 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         },
     );
     k.money().fund(HOLDER, None, "USDC", "100");
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET daily_limit=20.01, monthly_limit=25 WHERE id=$1::text::uuid",
+            &[&c],
+        )
+        .unwrap();
     let send = |body: &str, peer: &str| {
         let t = system_now().0 / 1000;
         let mut mac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
@@ -346,4 +352,15 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     assert_eq!(local(&credit).status, 200);
     assert_eq!(local(&credit).status, 200);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "85");
+    set_status(&k, &c, "active");
+    assert_eq!(
+        local(&event("ask", "F", "1", false)).body,
+        r#"{"approved":true}"#
+    );
+    assert_eq!(
+        local(&event("ask", "G", "1", false)).body,
+        r#"{"approved":false}"#
+    );
+    assert_eq!(k.held("USDC"), "0.01");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "84.99");
 }
