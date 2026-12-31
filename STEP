@@ -1,1 +1,5 @@
-return (await page.locator('main').last().innerText()).slice(0,750);
+t = await home('phone'); 
+const page2 = t.page;
+await t.go('/my/pay'); await page2.waitForTimeout(6000);
+await t.snap('pay-start');
+return (await page2.locator('main').last().innerText()).slice(0,500) + '\nBTN ' + (await page2.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,300) + '\nINPUTS ' + (await page2.locator('input').evaluateAll(e => e.map(x => x.placeholder || x.getAttribute('aria-label')))).join(' / ');
