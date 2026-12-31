@@ -1,5 +1,13 @@
 const two = page.context().pages().filter(p=>p!==page).pop();
-await two.screenshot({type:'jpeg', quality:70, path:'/tmp/two.jpg'}).catch(e=>e.message);
+const t4 = two.getByRole('textbox',{name:/last four/i});
+if (await t4.count() && !(await t4.inputValue())) await t4.fill('dEaD');
+const box=two.getByRole('checkbox'); if (await box.count() && !(await box.last().isChecked())) await box.last().check().catch(()=>{});
+await two.waitForTimeout(1500);
+const b=two.getByRole('button',{name:/Hold to send \$7/}); const bb=await b.boundingBox();
+await two.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await two.mouse.down(); await two.waitForTimeout(3000); await two.mouse.up();
+await two.waitForTimeout(25000);
 const B=(await kit.squash(two.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…');
+await two.close(); await page.reload(); await page.waitForTimeout(15000);
+await t.snap('after-both');
 const A=(await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…');
-return {B:B.slice(B.indexOf('Send to this address'), B.indexOf('Send to this address')+1200), Ahead:A.slice(0,500)};
+return {B:B.slice(-700), A:A.slice(A.indexOf('Your wallet Only'), A.indexOf('Your wallet Only')+200), moved:A.slice(A.indexOf('What moved lately'), A.indexOf('What moved lately')+600)};
