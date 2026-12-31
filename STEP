@@ -1,0 +1,65 @@
+const p=t.page
+await p.setViewportSize({width:5120,height:1440})
+await p.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions')
+await p.locator('[data-box=chart12] .ohlc b').first().waitFor({timeout:12000})
+const c=await p.context().newCDPSession(p)
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+await wait(1400)
+await p.evaluate(()=>{
+ const orig=Element.prototype.scrollIntoView
+ Element.prototype.scrollIntoView=function(...args){
+   if(window.arm==='b'&&this.closest('dialog.ink[open]')&&this.matches('[role=option]')){
+     requestAnimationFrame(()=>{if(this.isConnected&&this.ariaSelected==='true')orig.apply(this,args)})
+     return
+   }
+   return orig.apply(this,args)
+ }
+ const input='dialog.ink[open] .cmdPanel input[role=combobox]:focus'
+ const shown=el=>{
+  if(!el)return false
+  const r=el.getBoundingClientRect()
+  return r.width>0&&r.height>0&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+ }
+ window.addEventListener('keydown',e=>{
+  if(e.ctrlKey&&e.key==='k'){
+   const m=window.measuring={start:e.timeStamp}
+   const run=()=>{
+    if(m!==window.measuring||m.after!=null)return
+    const el=document.querySelector(input)
+    if(shown(el)){
+     m.focus??=performance.now()-m.start
+     if(m.key&&el.value.length)m.feedback??=performance.now()-m.key
+     const card=document.querySelector('dialog.ink[open] button.pricecard')
+     const ok=el.value.length===3&&card?.querySelector('b small')?.textContent.trim()===el.value.toUpperCase()&&shown(card)&&shown(card.querySelector('strong'))&&shown(card.querySelector('b small'))
+     if(m.prior&&ok)m.after=performance.now()-m.key
+     m.prior=ok
+    }
+    requestAnimationFrame(run)
+   }
+   requestAnimationFrame(run)
+  }else if(e.key.length===1&&!e.ctrlKey){window.measuring.key??=e.timeStamp;window.measuring.last=e.timeStamp-window.measuring.key}
+ },true)
+ window.addEventListener('input',e=>{if(e.target.matches(input))window.measuring.input=performance.now()-window.measuring.key},true)
+})
+const styles={a:'',b:'',c:'.summit .window.ink{will-change:transform}',d:'.summit .desk.boxes{will-change:opacity}',e:'.summit .inkbody {overflow-anchor:none;contain:layout paint}',f:'.summit .boxHost>.chart{will-change:opacity}'}
+let j=0
+await c.send('Emulation.setCPUThrottlingRate',{rate:2.5})
+for(const arm of 'xabcdef.fedcba'.replace('.','')){
+ const sheet=await p.addStyleTag({content:styles[arm]||'/* warm */'})
+ await p.evaluate(k=>window.arm=k,arm);await wait(240)
+ const results=[]
+ for(let i=0;i<(arm==='x'?2:8);i++){
+  const change=i%4<3?kit.price('BTC',60100+(j++%2)*79):null
+  await p.keyboard.press('Control+k')
+  await p.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({timeout:3500})
+  await p.keyboard.type(i%2?'eth':'sol')
+  await p.waitForFunction(()=>window.measuring.after!=null,null,{timeout:2500})
+  await wait(210)
+  const data=await p.evaluate(()=>['focus','feedback','last','input','after'].map(k=>Math.round(window.measuring[k])))
+  results.push(data)
+  await change;await p.keyboard.press('Escape');await wait(300)
+ }
+ print({arm,results})
+ await sheet.evaluate(s=>s.remove())
+}
+await c.send('Emulation.setCPUThrottlingRate',{rate:1})
