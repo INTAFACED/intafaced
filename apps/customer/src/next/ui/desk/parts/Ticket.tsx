@@ -13,7 +13,7 @@ import { cover, veil } from '../../../base/veil.ts';
 import { still } from '../../../base/still.ts';
 import { accountWord } from '../../../base/borrowed.ts';
 import { inAndOut } from './cost';
-import { AccountGlance } from './Glance';
+import { AccountGlance } from './public-accounts';
 import { LastWeek, Snapshot } from './Snapshot';
 import { StopHistory } from './PriceStudy';
 import { asRead, coverage, useNearLiquidation } from '../protection';
