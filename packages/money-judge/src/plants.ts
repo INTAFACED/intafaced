@@ -115,7 +115,7 @@ const PEOPLE_PAY: readonly Plant[] = [
   {
     name: 'a second press never looks whether the first one was written down',
     file: 'links.js',
-    from: 'if (!now.is_signed)\n                throw err;\n            return waitsAs(now);',
+    from: 'if (!now?.is_signed)\n                throw err;\n            return waitsAs(now);',
     by: 'throw err;',
   },
 ];
@@ -266,6 +266,12 @@ const WALLET_PROMISES: readonly Plant[] = [
     file: 'rules.js',
     from: 'if (ended && !stand)',
     by: 'if (ended)',
+  },
+  {
+    name: 'not enough is said after one look',
+    file: 'promises.js',
+    from: 'const sameTwice = open.every((row) => seen.gone.has(nameOf(row)) || (left < LOOKS && seen.looked.has(nameOf(row))));',
+    by: 'const sameTwice = true;',
   },
   { name: 'a no is forgotten', file: 'promises.js', from: 'await tx `INSERT INTO refused ${tx(rows)} ON CONFLICT DO NOTHING`;', by: '' },
   { name: 'anybody who knows a key can read it', file: 'promises.js', from: ' AND user_id = ${userId} AND wallet = ${wallet}`', by: '`' },
