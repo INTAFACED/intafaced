@@ -1,11 +1,6 @@
 const ph = await home('phone'); const p = ph.page;
-await p.getByRole('button',{name:/^BTC.*Long/}).first().click(); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:'Close',exact:true}).click(); await p.waitForTimeout(1500);
-const rv = (await p.locator('body').innerText()).match(/Close all of your[^\n]*/)?.[0];
-await ph.snap('phone-full-review');
-const k=p.getByRole('button',{name:/^Hold to close/}); const bb=await k.boundingBox(); await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(2000); await p.mouse.up();
-await p.waitForTimeout(3000);
+await p.waitForTimeout(75000);
+await ph.snap('phone-home-after-full');
 const b = await p.locator('body').innerText();
-const out={rv, rec: b.match(/(Position closed|Not sent|You sold|Closed)[\s\S]{0,200}/)?.[0]};
-await ph.snap('phone-full-receipt');
-return out;
+const desk = (await page.locator('body').innerText()).match(/Positions\n?\s*\d+\n?Open orders\n?\s*\d+/)?.[0];
+return {spread: b.match(/Buy spread[\s\S]{0,100}/)?.[0] ?? null, trades: b.match(/Open trades[\s\S]{0,100}/)?.[0] ?? null, recent: b.match(/In the last 24 hours[\s\S]{0,200}/)?.[0], desk};
