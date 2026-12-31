@@ -1,12 +1,5 @@
-const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
-const hand = page.locator('.y-hand').last(), said = async (n = 900) => (await kit.squash(hand)).slice(0, n);
-await tried('add passkey', async () => {
-  await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(4000);
-  await page.getByRole('button', { name: /^Add a passkey/ }).last().click(); await page.waitForTimeout(2000);
-  await page.getByRole('button', { name: 'Make my passkey' }).click(); await page.waitForTimeout(3000);
-  const pw = page.getByLabel(/^Your password/); if (await pw.count()) { await pw.fill(t.who?.password ?? ''); }
-  await t.snap('k4-key'); return said();
-});
-out.push('who keys: ' + Object.keys(t.who ?? {}).join(' ') + ' | ' + Object.keys(t).join(' '));
-return out.join('\n');
+const out = []; const hand = page.locator('.y-hand').last();
+out.push('hand: ' + (await kit.squash(hand)).slice(0, 700));
+out.push('inputs: ' + JSON.stringify(await hand.locator('input').evaluateAll((l) => l.map((x) => [x.name, x.type]))));
+out.push('second: ' + Object.keys(globalThis.second ?? {}).join(' ') + ' who ' + Object.keys(globalThis.second?.who ?? {}).join(' '));
+await t.snap('k5'); return out.join('\n');
