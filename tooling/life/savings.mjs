@@ -32,8 +32,8 @@ export const SAVINGS = [
   {
     name: 'they take some to their wallet',
     seconds: 60,
-    run: ({ me }) => me.t.out(801),
-    after: (s) => s.parts.wallet === dollars(800),
+    run: ({ me }) => me.t.out(1501),
+    after: (s) => s.parts.wallet === dollars(1500),
   },
   {
     name: 'they say that 100 stays ready, and the rest earns',
@@ -56,7 +56,7 @@ export const SAVINGS = [
       );
       await page.getByRole('button', { name: 'Switch on', exact: true }).click();
     },
-    after: (s) => s.parts.wallet === dollars(100) && near(s.parts.savings, dollars(700)),
+    after: (s) => s.parts.wallet === dollars(100) && near(s.parts.savings, dollars(1400)),
   },
   {
     name: 'a friend gets more than the wallet has',
@@ -68,13 +68,13 @@ export const SAVINGS = [
     name: 'the wallet has its 100 again',
     seconds: 150,
     async run() {},
-    after: (s) => near(s.parts.wallet, dollars(100)) && near(s.parts.savings, dollars(450)),
+    after: (s) => near(s.parts.wallet, dollars(100)) && near(s.parts.savings, dollars(1150)),
   },
   {
     name: 'two windows pay out of the same savings at once',
     seconds: 120,
     async run(w) {
-      // 550 in all, and each wants 400: one of them may have it.
+      // The day has 750 left, and each wants 400: one of them may have it.
       const { me, handle } = w;
       const page = await me.t.page.context().newPage();
       const other = { ...me, address: me.address, t: Object.assign(Object.create(me.t), { page, settle: () => wait(3000) }) };
