@@ -7,9 +7,11 @@ import type { PastPay } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { Answer, Report } from './report.tsx';
 import { PracticePlan } from './plan.tsx';
+import { NextBill, type Setup } from './setup.tsx';
 import './history.css';
 
 export default function History({ close, inline = false }: { close(): void; inline?: boolean }): JSX.Element {
+  const setup = useRef<Setup['current']>(null);
   const box = useRef<HTMLDialogElement>(null);
   const [other, choose] = useState(false);
   const plug = usePlug();
@@ -35,8 +37,8 @@ export default function History({ close, inline = false }: { close(): void; inli
         <Public />
       ) : (
         <>
-          <Mine />
-          <PracticePlan />
+          <Mine setup={setup} />
+          <PracticePlan setup={setup} />
         </>
       )}
     </>
@@ -125,7 +127,7 @@ function Public(): JSX.Element {
   );
 }
 
-function Mine(): JSX.Element {
+function Mine({ setup }: { setup: Setup }): JSX.Element {
   const plug = usePlug();
   const activity = useLive(plug.seen?.activity ?? NOT_YET);
   const positions = useLive(plug.positions);
@@ -146,6 +148,7 @@ function Mine(): JSX.Element {
     <Replay
       past={{ from: null, trades: book.trades, open: positions.value, fills: fills.value, withdrawals }}
       outside={false}
+      setup={setup}
       gaps={book.gaps}
       missingMoves={moves.is !== 'known'}
     />
@@ -155,6 +158,7 @@ function Mine(): JSX.Element {
 const valid = (n: string) => /^\d{1,14}(?:\.\d{1,6})?$/.test(n) && isDec(n);
 const DAY = 86400000;
 type HistoryRead = {
+  setup?: Setup;
   past: PastPay;
   outside: boolean;
   gaps?: readonly string[];
@@ -222,6 +226,7 @@ function Plan({
   gaps = [],
   missingMoves = false,
   waiting,
+  setup,
 }: Omit<HistoryRead, 'past'> & ({ past: PastPay; waiting?: never } | { past: null; waiting: string })): JSX.Element {
   const costField = useRef<HTMLLabelElement>(null);
   useEffect(() => {
@@ -314,6 +319,7 @@ function Plan({
           {expanded && past && result ? <Report name={name.trim()} past={past} result={result} outside={outside} /> : null}
         </details>
       ) : null}
+      {setup && result ? <NextBill setup={setup} name={name.trim()} rent={rent} day={Number(day)} rule={rule} amount={amount} /> : null}
     </>
   );
 }
