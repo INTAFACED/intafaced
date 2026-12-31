@@ -1,10 +1,17 @@
 const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
 const out = {};
-for (const path of ['/money/activity', '/money/orders', '/home']) {
-  await page.goto('https://app.local-test.invalid' + path);
-  await page.waitForTimeout(8000);
-  const x = clean(await page.locator('body').innerText());
-  out[path] = x.split('\n').map((l, i, a) => /\$1,400|\$1,300|Stopped|from your wallet|nothing waits/i.test(l) ? a.slice(Math.max(0, i - 2), i + 3).join(' | ') : null).filter(Boolean).slice(0, 10);
-  await t.snap('gh-z3' + path.replace(/\//g, '-'));
-}
+const get = async (pg) => { const x = clean(await pg.locator('body').innerText()); const i = x.lastIndexOf('Orders\n'); return i < 0 ? 'no Orders list: ' + x.slice(-600) : x.slice(i, i + 400); };
+await page.goto('https://app.local-test.invalid/money');
+await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /What it allows/ }).first().click();
+await page.waitForTimeout(8000);
+out.laptop = await get(page);
+await t.snap('gh-z4-laptop');
+t = await home('phone');
+await t.page.goto('https://app.local-test.invalid/money');
+await t.page.waitForTimeout(8000);
+await t.page.getByRole('button', { name: /What it allows/ }).first().click();
+await t.page.waitForTimeout(8000);
+out.phone = await get(t.page);
+await t.snap('gh-z4-phone');
 return out;
