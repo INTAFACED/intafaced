@@ -671,7 +671,8 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const isNew = (one: Sent): boolean => !NO_MORE.test(said.words) || one.at >= run.began;
       const orders = near.filter((one) => one.places !== null && isNew(one));
       // A permission counts only for the press that gave it, and only the last thing which that one sent.
-      const last = near.filter((one) => one.at >= run.began).at(-1);
+      // What the wallet sends once more for a higher fee is as old as it was.
+      const last = [...near].sort((a, b) => a.at - b.at).findLast((one) => one.at >= run.began);
       if (TO_LOOK.test(said.words) && !last) return;
       const permissions = last && last.places === null && !ORDERS_ONLY.test(said.words) && !NO_MORE.test(said.words) ? [last] : [];
       for (const [kind, its] of [
