@@ -3,8 +3,9 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../base/still.ts';
-import type { Known, Market, Plug, Position } from '../../plug.ts';
+import type { Account, Known, Market, Plug, Position } from '../../plug.ts';
 import type { Place } from '../../plug/money.ts';
+import type { Standing } from '../../plug/person.ts';
 import type { FromTrading, SpendNow } from '../../plug/spend.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Opens } from '../phone/opens.ts';
@@ -54,8 +55,11 @@ function draw(
   trading: Known<FromTrading | null> = known(TRADING),
   phone = false,
   sides: readonly Position['side'][] = ['long'],
+  person?: Plug['person'],
 ): string {
   const plug = partial<Plug>({
+    ...(person ? { person } : {}),
+    account: still(known(partial<Account>({}))),
     spend: { now: still(now), trading: still(trading), mayLeave: () => true },
     money: partial<NonNullable<Plug['money']>>({ places: still(known([partial<Place>({ where: 'trading', value: '3000' })])) }),
     markets: still(known([partial<Market>({ id: 'BTC-PERP', name: 'BTC', base: 'BTC', priceStep: () => '1' })])),
@@ -169,6 +173,27 @@ it('says how much of it the limit for 24 hours lets go now, and nothing about it
   // What could go an hour ago says nothing about now.
   const old = { is: 'old', value: { ...NOW, today: '100' }, at: Date.now() - 3_600_000, since: Date.now() - 3_600_000 } as Known<SpendNow>;
   expect(draw(old)).not.toContain('limit');
+});
+// Catches: "You can spend $1,516.40" and "Bring it over" on an account whose owner has frozen it, where every press is then refused.
+it('promises nothing while the account is frozen, and still says where the money is', async () => {
+  const of = (is: Standing['is']) => partial<NonNullable<Plug['person']>>({ standing: still(known(partial<Standing>({ is }))) });
+  vi.useFakeTimers();
+  try {
+    for (const phone of [false, true])
+      for (const is of ['open', 'frozen'] as const) {
+        const seen = (): string => draw(known({ ...NOW, today: '100' }), known(TRADING), phone, ['long'], of(is));
+        seen();
+        await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+        const text = host.textContent ?? '';
+        if (is === 'open') expect(text).toMatch(/^You can spend\$1,516\.40Your 24-hour limit .*Bring it over/);
+        else
+          expect(text).toMatch(
+            /^You can spend\$0\.00Your account is frozen, so nothing goes out(\. )?\$312\.40 in Spending(, )?\$1,204\.00 in your wallet$/,
+          );
+      }
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it('says what lies aside for bills, so that nobody looks for it in the sum', () => {
   const rent = { amount: '900', many: 1, name: 'Rent', due: Date.UTC(2027, 0, 1) };

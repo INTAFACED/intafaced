@@ -1,5 +1,6 @@
 /** "You can spend" in words, the same on the laptop and the phone. It adds nothing up: `plug/spend.ts` says each amount. */
 import { cmp } from '../../base/dec.ts';
+import { useFrozen } from '../../base/frozen.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { everywhere } from '../../base/locale.ts';
 import { limitShort } from '../../base/spend-day.ts';
@@ -23,7 +24,7 @@ export interface Said {
   readonly label: string;
   /** "$1,020.55", or what stands there until it is read. */
   readonly figure: string;
-  /** How much of it the limit for 24 hours lets go now. Null: all of it, or nobody can tell. */
+  /** What keeps all or some of it here now: the limit for 24 hours, or their own freeze. Null: nothing, or nobody can tell. */
   readonly limit: string | null;
   /** Where it lies, or why it can't be said. */
   readonly parts: readonly string[];
@@ -75,8 +76,11 @@ export function useSpend(): Said | null {
     next = from?.next ?? null,
     market = useMarket(next?.market),
     trades = useKnown(plug.positions) ?? [],
-    side = trades.find((one) => one.market === next?.market)?.side;
+    side = trades.find((one) => one.market === next?.market)?.side,
+    frozen = useFrozen(plug);
   if (!plug.spend || !now) return null;
+  // Nothing goes out and nothing comes over from trading. Where the money is stays said.
+  if (frozen) return { ...now, figure: cash('0'), limit: 'Your account is frozen, so nothing goes out', trading: null };
   // Whoever has nothing in trading hears nothing about it.
   if (!lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
   const parts = now.parts.length ? now.parts : now.figure === cash('0') ? ['Nothing to pay with outside trading yet'] : now.parts;
