@@ -156,6 +156,8 @@ it('says and does the same over HTTP with the exchange itself', async () => {
     const { port } = server.address() as AddressInfo;
     const over = await HttpUserVenue.connect({ baseUrl: `http://127.0.0.1:${port}`, timeoutMs: 5000 });
     const account = { venueId: PRACTICE_VENUE_ID, owner, subAccount: null };
+    const earned = await over.practiceEarnings(account, { since: new Date(0), until: THEN, asset: 'USDC' });
+    expect(earned.value).toBe(parseAmount('0'));
     const door: AccountCopyDoor = { venue: async () => over, account: async () => account };
     const caller = practiceRunsRouter(
       door,
