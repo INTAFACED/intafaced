@@ -1,6 +1,6 @@
 /** The finished trades of a public address, as our service reads them (`plug/real-trades.ts`): the newest at once, then the older ones, then funding. */
 import type { z } from 'zod';
-import { ACCOUNT_LOOK_TRADES, type accountTradesSchema } from '@intafaced/contracts/trade-account-copy-procedures';
+import { ACCOUNT_LOOK_TRADES, type accountTradesSchema } from '@intafaced/contracts/trade-account-trades-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { add, neg } from '../../base/dec.ts';
 import { still } from '../../base/known.ts';
@@ -68,7 +68,11 @@ export function createRealTrades({ api, who, last }: RealDeps): RealTrades {
         if ((lost += 1) >= LOST_MOST) {
           const shown = now.read();
           // What is here already stays: it is right, and only what was still coming is missing.
-          if ('value' in shown && shown.value.at === 'here') return say({ at: 'here', past: { ...shown.value.past, coming: null } });
+          if ('value' in shown && shown.value.at === 'here')
+            return say({
+              at: 'here',
+              past: { ...shown.value.past, coming: null, olderUnread: shown.value.past.olderUnread || shown.value.past.coming === 'older' },
+            });
           return say({ at: 'failed', address, words: NOT_SENT, others: [] });
         }
         await pause(LATER_MS);

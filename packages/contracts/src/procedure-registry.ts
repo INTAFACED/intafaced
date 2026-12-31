@@ -139,6 +139,7 @@ import * as m_support_views_save_procedures from './support-views-save-procedure
 import * as m_tax_procedures from './tax-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
+import * as m_trade_account_trades_procedures from './trade-account-trades-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
 import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js';
@@ -1178,7 +1179,7 @@ const part_trade_account_copy_procedures: readonly ProcedureRecord[] = [
   m_trade_account_copy_procedures.ACCOUNT_LOOK_READ,
   m_trade_account_copy_procedures.ACCOUNT_COPY_BEFORE,
   m_trade_account_copy_procedures.ACCOUNT_LOOK_BEFORE,
-  m_trade_account_copy_procedures.ACCOUNT_LOOK_TRADES,
+  m_trade_account_trades_procedures.ACCOUNT_LOOK_TRADES,
   m_trade_account_copy_procedures.ACCOUNT_LOOK_BOOKS,
 ];
 

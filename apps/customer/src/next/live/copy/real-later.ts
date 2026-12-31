@@ -21,7 +21,7 @@ export function realLater(deps: RealDeps): RealTrades {
     desk(plug, address) {
       const here = part.here();
       // Never the person's own engine in its place: this window may not show or send anything of theirs.
-      if (!here) throw new Error('The trades of a public address were asked for before their file came');
+      if (!here) throw new Error('real trades: not loaded');
       return here.desk(plug, address);
     },
   };

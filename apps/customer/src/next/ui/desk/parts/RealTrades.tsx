@@ -123,7 +123,7 @@ export function RealTrades({ real }: { real: Real }) {
         <p className="muted">
           See what made you money and what lost it. The public address is enough: no key, no signature, and nothing can be traded from here.
           Our server reads what is public there and keeps it with the address for a quarter of an hour, for you alone. This browser
-          remembers the address until you press “Forget it”.
+          remembers the address until you press “Forget it” or sign out.
         </p>
       )}
     </Window>
@@ -178,7 +178,8 @@ function Told({ past }: { past: RealPast }) {
     coming === 'older' && 'Older trades are still being read',
     missing,
     open && `${counted(open, 'trade')} still open`,
-    cut && `${counted(cut, 'trade')} began before that list and ${cut === 1 ? 'isn’t' : 'aren’t'} counted`,
+    cut &&
+      `${counted(cut, 'trade')} began before that list or paid a fee that isn’t in dollars, so ${cut === 1 ? 'it isn’t' : 'they aren’t'} counted`,
     (open || cut) && cmp(apart, '0') !== 0 && `Their fills so far: ${cash(apart, true)}`,
     fundingApart !== null && cmp(fundingApart, '0') !== 0 && `${cash(fundingApart, true)} funding belongs to no single trade`,
     coinFills && `${counted(coinFills, 'time')} a coin itself was bought or sold, not counted`,

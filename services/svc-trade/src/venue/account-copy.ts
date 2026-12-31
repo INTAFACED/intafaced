@@ -13,9 +13,9 @@ import {
   ACCOUNT_LOOK_BEFORE,
   ACCOUNT_LOOK_BOOKS,
   ACCOUNT_LOOK_READ,
-  ACCOUNT_LOOK_TRADES,
   type accountCopyViewSchema,
 } from '@intafaced/contracts/trade-account-copy-procedures';
+import { ACCOUNT_LOOK_TRADES } from '@intafaced/contracts/trade-account-trades-procedures';
 import { formatAmount, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,

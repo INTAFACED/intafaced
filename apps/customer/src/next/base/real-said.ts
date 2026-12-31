@@ -4,7 +4,7 @@
  */
 import type { Dec } from '../plug.ts';
 import type { RealTrade } from '../plug/real-trades.ts';
-import { add, abs, cmp, div, isZero, neg, sub } from './dec.ts';
+import { add, abs, cmp, div, isZero, mul, neg, sub } from './dec.ts';
 import { money, percent } from './format.ts';
 import { counted } from './results-said.ts';
 import { FEW, groupsOf, tradeResults, type GroupBy, type TradeGroup } from './trade-results.ts';
@@ -108,6 +108,11 @@ function markets(trades: readonly RealTrade[]): Finding | null {
     { words: `${nameOf(market!)} ${did(r.total)}`, of: { market: market! }, tone: ink(r.total) },
     { words: ` in ${counted(r.count, 'trade')}` },
   ];
+  // Beside what the other one moved, some are nothing to speak of.
+  const [low, high] = [abs(worst.results.total), abs(best.results.total)];
+  const [more, less] = cmp(low, high) >= 0 ? [worst, best] : [best, worst];
+  if (cmp(mul(abs(less.results.total), '100'), abs(more.results.total)) < 0)
+    return { id: 'markets', parts: [...say(more), { words: '.' }] };
   const joined = up(worst.results.total) === up(best.results.total) ? ' and ' : ', ';
   return { id: 'markets', parts: [...say(worst), { words: joined }, ...say(best), { words: '.' }] };
 }
@@ -131,12 +136,12 @@ function group(one: TradeGroup & { by: GroupBy }, total: Dec): Finding {
     id: `group ${up(r.total) ? 'best' : 'worst'}`,
     parts: [
       {
-        words: `${WHEN[by]!(name)} ${did(r.total)}`,
+        words: `${WHEN[by]!(name)} ${did(r.total)}.`,
         of: { only: { by, name } },
         tone: ink(r.total),
       },
       {
-        words: `: ${r.won} of ${counted(r.count, 'trade')} won. Without them you would have ${did(without)}.`,
+        words: ` ${r.won} of ${counted(r.count, 'trade')} won. Without them you would have ${did(without)}.`,
       },
     ],
   };
@@ -165,12 +170,12 @@ export function findingsOf(trades: readonly RealTrade[], funded: boolean): Findi
       id: 'stop',
       parts: [
         {
-          words: `${counted(past.length, 'trade')} lost more than your average loss of ${cash(r.averageLoss!)}`,
+          words: `${counted(past.length, 'trade')} lost more than your average loss of ${cash(r.averageLoss!)}.`,
           of: { worst: true },
           tone: 'neg',
         },
         {
-          words: `. Closed at that loss, ${past.length === 1 ? 'it' : 'they'} would have cost ${cash(saved)} less, before slippage. Whether a winner first fell that far too, fills don’t say.`,
+          words: ` Closed at that loss, ${past.length === 1 ? 'it' : 'they'} would have cost ${cash(saved)} less, before slippage. Whether a winner first fell that far too, fills don’t say.`,
         },
       ],
     });
@@ -179,8 +184,8 @@ export function findingsOf(trades: readonly RealTrade[], funded: boolean): Findi
     found.push({
       id: 'payoff',
       parts: [
-        { words: `You win ${share(r.winRate!, '1')} of your trades`, of: {} },
-        { words: `, but an average loss of ${cash(r.averageLoss!)} takes back ${money(div('1', r.payoff, 'half-up'))} average wins.` },
+        { words: `You win ${share(r.winRate!, '1')} of your trades,`, of: {} },
+        { words: ` but an average loss of ${cash(r.averageLoss!)} takes back ${money(div('1', r.payoff, 'half-up'))} average wins.` },
       ],
     });
   if (r.count >= FEW && r.heldWon !== null && r.heldLost !== null && r.heldLost >= 2 * r.heldWon)

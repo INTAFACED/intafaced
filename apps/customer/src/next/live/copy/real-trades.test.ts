@@ -125,6 +125,11 @@ describe('reading the trades of a public address', () => {
     real.read(ADDRESS);
     await vi.advanceTimersByTimeAsync(4_000);
     expect(now().at).toBe('here');
+    // Catches: the newest trades told as the whole history, because the connection went before the older ones came.
+    const half = world((_, n) => (n === 1 ? past({ coming: 'older' }) : 'lost'));
+    half.real.read(ADDRESS);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(half.now()).toMatchObject({ at: 'here', past: { coming: null, olderUnread: true } });
     const never = world(() => 'lost');
     never.real.read(ADDRESS);
     await vi.advanceTimersByTimeAsync(20_000);

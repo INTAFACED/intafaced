@@ -19,7 +19,7 @@ export default {
     'apps/customer/src/next/plug/real-trades.ts#RealTrades',
     'packages/venue-practice/src/real-trades.ts#RealTrades',
     'packages/venue-practice/src/before.ts#tripsOf',
-    'packages/contracts/src/trade-account-copy-procedures.ts#ACCOUNT_LOOK_TRADES',
+    'packages/contracts/src/trade-account-trades-procedures.ts#ACCOUNT_LOOK_TRADES',
   ],
   marks: ['ACCOUNT_LOOK_TRADES'],
   proof: [
