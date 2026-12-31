@@ -1,9 +1,8 @@
 const p = page;
-const box = p.getByRole('textbox',{name:/Sell if the mark price/});
-await box.fill('2930'); await p.waitForTimeout(1500); await t.snap('eth-stop-edit');
-const d = p.getByRole('dialog').last();
-const btns = await d.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.textContent.trim())+(e.disabled?' (off)':'')));
-await d.locator('button:visible').last().click(); await p.waitForTimeout(6000);
+const hold = p.locator('button:visible').filter({hasText:'Hold to set the stop'}).last();
+const b = await hold.boundingBox();
+await p.mouse.move(b.x+b.width/2, b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
+await p.waitForTimeout(8000); await t.snap('eth-stop-set');
 const x = (await p.locator('body').innerText()).replace(/\n+/g,' ¦ ');
-await t.snap('eth-stop-done');
-return {btns, after: x.slice(-700)};
+const v = await kit.venueBook(t.user).catch(e=>String(e));
+return {after: x.slice(-500), v: kit.bookLine ? kit.bookLine(v) : v};
