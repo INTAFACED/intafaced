@@ -18,13 +18,12 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='e39548d6'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-const P=await import(process.cwd()+'/'+D+'/parts.mjs'); globalThis.w??=await P.begin(t,kit); globalThis.me=w.me; const p=t.page; lap('begun');
-await W.tool('/fund',{owner:me.id,fundId:'x1',assetId:'USDC',amount:'100'});
+const p=t.page; const f=await W.tool('/fund',{owner:me.id,fundId:'life:x2',assetId:'USDC',amount:'100'}); lap('fund',f.status,f.text.slice(0,200),(await W.tool('/standing',{owner:me.id})).body);
 const body=async(n=900)=>(await S.text(p.locator('body'))).slice(0,n);
-await p.goto('/my/card'); await t.settle(); await kit.wait(2500); lap('card room',p.url(),(await body(1500)));
-const get=p.getByRole('button',{name:'Get this card',exact:true}); lap('get?',await get.count()); if(await get.count()){ await get.click(); await kit.wait(5000); lap('after',await body(1500)); await t.snap('card'); }
-const cards=await me.read('cards.list',{limit:50}); lap('cards',cards);
 const bill={id:S.randomUUID(),shop:'Warung',category:'5814',minor:'1275'}; await w.friend.write('cards.openBill',bill);
-await p.goto('/my/pay/bill/'+bill.id); await t.settle(); await kit.wait(3000); lap('bill',await body(1500)); await t.snap('bill');
-const hold=p.getByRole('button',{name:/^Hold to pay/}).last(); if(await hold.count()){ await hold.click({delay:1300}); for(const s of [2,4,6]){await kit.wait(s*1000); lap('paid?',(await S.text(p.locator('.py-bill'))).slice(0,400));} await t.snap('paid'); }
-await p.goto('/my/card'); await t.settle(); await kit.wait(3000); lap('card now',(await body(1500))); lap('app',(await me.read('cards.bill',{id:bill.id})).state);
+await p.goto('/my/pay/bill/'+bill.id); await t.settle(); 
+const hold=p.getByRole('button',{name:/^Hold to pay/}).last(); await hold.waitFor({timeout:15000}); await W.until('ready',async()=>(await hold.getAttribute('aria-disabled'))!=='true',{seconds:15}); lap((await S.text(p.locator('.py-bill')))); await hold.click({delay:1300});
+for(const s of [1,2,3,4,5]){await kit.wait(s*1000); lap('paid?',(await S.text(p.locator('.py-bill'))).slice(0,300));}
+await t.snap('paid'); await p.goto('/my/card'); await t.settle(); await kit.wait(3000); lap('card now',(await body(700)));
+await p.getByRole('button',{name:'Freeze',exact:true}).click(); await p.getByRole('button',{name:'Unfreeze',exact:true}).waitFor({timeout:10000}); lap('frozen',(await me.read('cards.list',{limit:50}))[0].status);
+const c=(await me.read('cards.list',{limit:50}))[0].id; lap('asked while frozen',(await W.terminal({is:'ask',id:'z'+S.randomUUID(),card:c,minor:'100',currency:'USD',shop:{name:'Cafe',category:'5812',country:'US',online:true}})).body); await kit.wait(4000); lap('card says',(await body(1200)).slice(100));
