@@ -1,6 +1,6 @@
 import { clockTime as clock } from '../../../../shared/time.ts';
-import { useCallback, useState, type JSX } from 'react';
-import { cmp, plain } from '../../../base/dec.ts';
+import { useCallback, useState, type JSX, type ReactNode } from 'react';
+import { cmp, plain, round } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
@@ -22,11 +22,13 @@ function Receipt({
   at,
   buyer = false,
   extra = false,
+  children,
 }: {
   line: Line;
   at: string | null;
   buyer?: boolean;
   extra?: boolean;
+  children?: ReactNode;
 }): JSX.Element {
   const byCard = 'how' in line && line.how === 'card';
   const returned = !!line.backAt && cmp(line.back, line.amount) >= 0,
@@ -36,7 +38,10 @@ function Receipt({
       <h2 className={!buyer && !going && !returned ? 'till-paid' : undefined}>
         {returned ? 'Refunded' : going ? 'Refund on the way' : extra ? `${cash(line.amount)} more came` : 'Paid'}
       </h2>
-      {at && !returned && !going ? <p>{clock(at)}</p> : null}
+      {(at && !returned && !going) || byCard ? (
+        <p>{[at && !returned && !going ? clock(at) : null, byCard ? 'by card' : null].filter(Boolean).join(' · ')}</p>
+      ) : null}
+      {children}
       {extra && !returned && !going ? <p>It didn’t pay for this sale. Give it back.</p> : null}
       {line.backAt && cmp(line.back, '0') > 0 ? (
         <p>
@@ -44,7 +49,6 @@ function Receipt({
         </p>
       ) : null}
       {cmp(line.backComing, '0') > 0 ? <p>{cash(line.backComing)} going back</p> : null}
-      {byCard ? <p>Paid by card</p> : null}
       <p>
         <ReceiptNo of={line.id} />
       </p>
@@ -206,6 +210,15 @@ function Pay({ sales, page, until, plug }: { sales: TillPart['sales']; page: Pag
     </>
   );
 }
+/** Once it is paid: what they have now, read afterwards and never worked out from before. */
+function Left({ plug, byCard }: { plug: Plug; byCard: boolean }): JSX.Element | null {
+  const pocket = useKnown(plug.spend?.now)?.parts.find((one) => one.pocket === (byCard ? 'spending' : 'wallet'));
+  return pocket?.amount ? (
+    <p>
+      {byCard ? 'Spending has' : 'Your wallet has'} {cash(round(pocket.amount, 2, 'floor'))} now
+    </p>
+  ) : null;
+}
 export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.Element {
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
@@ -235,7 +248,9 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
       {mine.is !== 'known' ? (
         <Checking loading={mine.is === 'loading'} />
       ) : line ? (
-        <Receipt line={line} at={line.paidAt} buyer />
+        <Receipt line={line} at={line.paidAt} buyer>
+          <Left plug={plug} byCard={'how' in line && line.how === 'card'} />
+        </Receipt>
       ) : short ? (
         <p role="status">
           Not paid yet. Your wallet hasn’t got {cash(short.amount)} any more. Put it back, and it goes by itself until{' '}
