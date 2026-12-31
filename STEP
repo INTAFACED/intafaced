@@ -1,5 +1,7 @@
-print('same',t.me?.address===user,!!t.acc,t.page.isClosed(),globalThis.ph?.page?.isClosed(),await page.locator('.ai').count());
-if(!await page.locator('.ai').count()){await page.goto('/my/ai');await page.waitForTimeout(5000);}
+const read=async (name)=>{
 const run=(await t.me.module('trade','read')('strategyRuns.list',{})).runs.find(x=>x.account===t.acc);
-print('current',run?.state,run?.open,run?.isClosing,run?.trades,run?.ended?.why,await page.locator('.ai button').allTextContents());
-await globalThis.readBook();
+const b=await globalThis.readBook();print(name,'service',run?.state,run?.open?.length,run?.ended?.why,'venue',kit.bookLine(b),'buttons',await page.locator('.ai button').allTextContents());
+};
+try{
+await read('arrival');await page.waitForTimeout(7000);await read('7s');await t.snap('06-seven');await page.waitForTimeout(10000);await read('17s');await t.snap('06-after');
+}catch(e){print('problem',e.name,e.message?.slice(0,55));}
