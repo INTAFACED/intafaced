@@ -1,9 +1,33 @@
 const a=await open('phone'),b=t.friend;
-const words=async br=>(await br.page.getByRole('dialog').last().innerText({timeout:2500}).catch(()=>'' )).replace(/@\w+/g,'friend').replace(/0x[0-9a-f]+/ig,'address').slice(-440);
+const scrub=s=>s.replace(/@?trader_\w+/gi,'friend').replace(/0x[0-9a-f]+/ig,'address');
 for(const [br,side] of [[a,'sender'],[b,'receiver']]){
- print('RESULT '+side,await words(br));await br.snap(side+'-first-receipt');
- await br.go('/my/pay');await br.page.waitForTimeout(3500);
- const room=br.page.locator('[data-room=pay]:visible').first();
- print('PAY '+side, (await room.innerText({timeout:9000})).replace(/@\w+/g,'friend').slice(0,520));
- await br.snap(side+'-first-list');
+ const p=br.page, direct=p.locator('.pay-line:visible').filter({hasText:'lunch'});
+ print('PAY '+side,await direct.count());
+ if(await direct.count()!==1)continue;
+ await direct.click({timeout:6500});await p.waitForTimeout(1500);
+ print('RECEIPT '+side,scrub(await p.locator('.pay-item:visible').last().innerText({timeout:7500})));
+ await br.snap(side+'-paid-lunch');
+ await br.go('/money/activity');await p.waitForTimeout(4000);
+ const entries=await p.locator('.dayof .told:visible').allInnerTexts();
+ print('RESULT Activity '+side,entries.length,entries.filter(s=>s.includes('4.50')).length,entries.slice(0,6).map(scrub));
+ await br.snap(side+'-activity-lunch');
+ await br.go('/my/pay');await p.waitForTimeout(1800);
+}
+const p=a.page,q=b.page;
+for(const [br,side] of [[a,'payer'],[b,'asker']]){
+ await br.page.locator('.pay-line:visible').filter({hasText:'tea'}).first().click({timeout:8500});await br.page.waitForTimeout(900);
+ await br.snap(side+'-tea-request');
+}
+await p.getByRole('button',{name:/^Pay \$2(\.00)?$/}).last().click({timeout:6500});
+const review=p.locator('.pay-sure:visible').last();await p.waitForTimeout(2300);
+const words=await review.innerText({timeout:6000});print('PAY tea',scrub(words));
+await a.snap('tea-review');
+const button=review.getByRole('button',{name:'Hold to pay',exact:true});
+if(words.includes(t.receiverName)&&/\$2(?:\.00)?(?![\d.])/.test(words)&&words.includes('$17.50')&&await button.isEnabled()){
+ const begin=Date.now();t.teaPressed=begin;
+ const time=()=>((Date.now()-begin)/1000).toFixed(2);
+ const seen=async (br,name,pattern)=>{const line=br.page.locator('.pay-item .pay-state:visible').filter({hasText:pattern}).first();
+  const ok=await line.waitFor({timeout:46000}).then(()=>true,()=>false);
+  print('RESULT tea',name,ok,time(),await br.page.locator('.pay-item .pay-state:visible').allInnerTexts());if(ok)await br.snap(name+'-tea');};
+ await Promise.all([button.click({delay:1150,timeout:7000}),seen(a,'sent',/On its way|Arrived/),seen(a,'payer-arrived',/Arrived|Paid/),seen(b,'asker-arrived',/Paid|Arrived/)]);
 }
