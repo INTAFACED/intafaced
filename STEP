@@ -1,6 +1,5 @@
-await t.go('/').catch(()=>{});
-if (await page.getByRole('tab',{name:'Home'}).count()) await page.getByRole('tab',{name:'Home'}).first().click();
-await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Home',exact:true}).first().click();
+await page.waitForTimeout(5000);
 const a = await t.long('BTC', 100, { stop: false });
 const b = await t.close('BTC');
 await page.getByRole('tab',{name:'Home'}).first().click();
