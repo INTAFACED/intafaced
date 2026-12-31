@@ -1,10 +1,6 @@
-await t.go('/money'); await page.waitForTimeout(2500);
-await page.getByRole('tab', { name: 'Add money' }).first().click();
-await page.getByRole('button', { name: /You have it already/ }).click();
-await page.waitForTimeout(1500);
-await page.getByRole('textbox', { name: 'Amount $' }).fill('20');
-await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /^(Review|Move)/ }).last().click();
-await page.waitForTimeout(5000);
-await t.snap('dep-review');
-return (await kit.pressable(page)).split('button "Save it as a file"')[1];
+const b = page.getByRole('button', { name: /^Hold to move/ });
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(90000);
+await t.snap('dep-done');
+const text = await page.locator('body').innerText();
+return { top: text.slice(0, 900), panel: text.split('For your taxes')[1]?.slice(0, 900) };
