@@ -188,7 +188,7 @@ import { parseWaveSize, WaitlistService } from './waitlist/waitlist-service.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
-import { bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
+import { accountPause, bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
 import { registerSelfFreezeRead } from './self-freeze-read.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
@@ -1233,7 +1233,8 @@ app.get<{ Params: { userId: string; id: string } }>('/internal/assistant-review/
     return reply.code(401).send({ error: 'service credentials required' });
   const { userId, id } = req.params;
   if (!z.uuid().safeParse(userId).success || !z.uuid().safeParse(id).success) return reply.code(404).send({ error: 'unavailable' });
-  const review = await assistantJobs.review(userId, id);
+  const review = await assistantJobs.reviewNow(userId, id);
+  if (review === 'over') return reply.code(410).send({ error: 'over' });
   if (!review) return reply.code(404).send({ error: 'unavailable' });
   return { userId, id, review };
 });
@@ -1250,6 +1251,7 @@ registerSelfFreezeRead(app, {
   readSecret: env.IDENTITY_FREEZE_READ_SECRET,
   s2s: doorS2s,
   stateOf: (userId) => auth.selfFreezeState(userId),
+  pauseOf: (userId) => accountPause(sql, userId),
 });
 
 app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: string } }>(

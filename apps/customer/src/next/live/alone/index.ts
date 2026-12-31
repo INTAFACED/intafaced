@@ -115,8 +115,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
         // different tab is delivered by its own storage event.
         deps.asks.look();
         const runs = await api().call(STRATEGY_RUNS_LIST, {}, { signal });
-        if (runs.ok && userId.read() === user) await clearEnded(runs.data.runs);
-        return runs;
+        if (!runs.ok || userId.read() !== user) return runs;
+        return (await clearEnded(runs.data.runs)).size > 0 ? api().call(STRATEGY_RUNS_LIST, {}, { signal }) : runs;
       },
       RUNS_MS,
       RETRY_MS,
@@ -180,19 +180,43 @@ export function createAlone(deps: AloneDeps): AlonePart {
 
   // Before an account opens the browser can have a draft with no run. A missing run alone proves nothing.
   // Ask about the job too, both on a fresh visit to Lab and on the next Start.
-  async function clearEnded(runs: readonly Listed[]): Promise<void> {
-    const owner = userId.read();
-    if (!owner) return;
-    const pending = asks().filter((one) => one.assistant && !runs.some((run) => run.runId === one.id));
-    if (!pending.length) return;
+  // One that nobody can go on with ends here, or it would stand in the way of the next one for ever. The answer: the runs that ended with it.
+  async function clearEnded(runs: readonly Listed[]): Promise<ReadonlySet<string>> {
+    const ended = new Set<string>(),
+      owner = userId.read(),
+      stateOf = (ask: AloneAsk) => runs.find((run) => run.runId === ask.id)?.state;
+    // A prior stop may have succeeded despite its missing reply.
+    for (const ask of asks()) if (ask.assistant?.stopping && stateOf(ask) === 'over') drop(ask.id);
+    const pending = asks().filter((one) => one.assistant && (stateOf(one) ?? 'waiting') === 'waiting');
+    if (!owner || !pending.length) return ended;
     const inbox = await api()
       .call(IDENTITY_ASSISTANT_LIST, undefined)
       .catch(() => null);
-    if (userId.read() !== owner || !inbox?.ok || !inbox.data.enabled) return;
+    if (userId.read() !== owner || !inbox?.ok) return ended;
     for (const ask of pending) {
       const job = inbox.data.jobs.find((one) => one.id === ask.id);
-      if (job && (job.state === 'ended' || job.state === 'expired' || job.stopped)) drop(ask.id);
+      const stopping = ask.assistant?.stopping;
+      if (!stopping) {
+        // Absence from the recent page is not a decision about an older job.
+        if (!inbox.data.enabled || (!job && inbox.data.jobs.length >= 20)) continue;
+        if (job?.state === 'open' && !job.stopped && Date.parse(ask.assistant!.until) > Date.now()) continue;
+      }
+      if (stateOf(ask) && (job || stopping)) {
+        // Remember the decision across a reload, even if the job later falls
+        // off the first page or the reply never reaches this browser.
+        deps.asks.look();
+        if (!asks().some((one) => one.id === ask.id)) continue;
+        if (!stopping) keep({ ...ask, assistant: { ...ask.assistant!, stopping: true } });
+        const answer = await api()
+          .call(STRATEGY_RUNS_STOP, { runId: ask.id, positions: 'close' })
+          .catch(() => null);
+        if (userId.read() !== owner) return ended;
+        if (!answer?.ok) continue;
+        ended.add(ask.id);
+      } else if (stopping) continue;
+      drop(ask.id);
     }
+    return ended;
   }
 
   // Another tab of this browser began or finished one: this one shows it too, before somebody begins it a second time here.
@@ -240,7 +264,9 @@ export function createAlone(deps: AloneDeps): AlonePart {
   async function begin(ask: AloneAsk, tell: AloneTell): Promise<AloneStarted> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
-    let begun = asks().some((one) => one.id === ask.id);
+    const existing = asks().find((one) => one.id === ask.id);
+    if (existing?.assistant?.stopping) return no('Waiting for confirmation that this idea stopped.', true);
+    let begun = !!existing;
     if (user === null) return no('Sign in first.', begun);
     if (owner === null) return no('Open your wallet first.', begun);
     if (venue === null) return no('The exchange couldn’t be asked right now. Try again in a moment.', begun);
@@ -260,12 +286,12 @@ export function createAlone(deps: AloneDeps): AlonePart {
       if (changed()) return no(OTHER);
       if (!listed.ok)
         return no(isSaid(listed) ? wordsOf(listed) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
+      const ended = other?.assistant ? await clearEnded(listed.data.runs) : new Set<string>();
+      if (changed()) return no(OTHER);
       if (other) {
         const state = listed.data.runs.find((one) => one.runId === other.id)?.state;
-        if (!state && other.assistant) await clearEnded(listed.data.runs);
-        if (changed()) return no(OTHER);
         deps.asks.look();
-        if (state === 'waiting' || (!state && asks().some((one) => one.test === ask.test && one.id !== ask.id)))
+        if ((!state || state === 'waiting') && asks().some((one) => one.test === ask.test && one.id !== ask.id))
           return no(
             'You began this in another tab already, so nothing more was started. It stands here now with the amounts from there. Go on with that one.',
             true,
@@ -274,7 +300,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
         keep(whole);
       }
       const first = listed.data.runs.find(
-        (one) => one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !beside.includes(one.runId),
+        (one) =>
+          one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !beside.includes(one.runId) && !ended.has(one.runId),
       );
       if (first) return stands(first.state);
     }

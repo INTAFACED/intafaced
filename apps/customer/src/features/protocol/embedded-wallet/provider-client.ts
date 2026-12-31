@@ -29,7 +29,11 @@ export type ClientFailure =
   | 'chain'
   | 'in_doubt'
   /** The very same thing went out before, or may be on its way under another number. */
-  | 'twice';
+  | 'twice'
+  /** Their account is paused, so this wallet gives nothing away. */
+  | 'frozen'
+  /** Nobody could say whether it is, so nothing goes either. */
+  | 'freeze_unread';
 
 export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
 
@@ -219,6 +223,8 @@ export function testProviderClient(
     inDoubt?: SendsInDoubt;
     /** Stands for the passkey where the provider asks none (`noPasskey`). Null: it didn't give one just now. */
     ticket?: string | null;
+    /** Another ticket: one that was given out before a freeze ends with it. Null: there is none just now. */
+    renew?: (() => Promise<string | null>) | undefined;
   } = {},
 ): EmbeddedWalletClient {
   const call = deps.post ?? post;
@@ -238,13 +244,22 @@ export function testProviderClient(
       if (isSpent(done)) return { ok: false, failure: 'spent' };
       if (done.status === 422)
         return { ok: false, failure: (done.body as { error?: unknown } | null)?.error === 'already_waiting' ? 'twice' : 'chain' };
+      // Whatever goes to protected money can also stay here for a reason of its own.
+      if (done.status === 409) {
+        const { why } = (done.body ?? {}) as { why?: unknown };
+        return { ok: false, failure: why === 'frozen' ? 'frozen' : why === 'unanswered' ? 'freeze_unread' : 'refused' };
+      }
       if (done.status !== 200) return { ok: false, failure: 'refused' };
       return { ok: true, data: done.body as T };
     };
     if (ticket !== undefined && action !== 'export' && action !== 'recovery') {
       if (ticket === null) return { ok: false, failure: 'down', nothingSent: true };
       beforeAct?.();
-      return answered(await call(action, { walletId, payload, ticket }));
+      const done = await call(action, { walletId, payload, ticket });
+      const isOld = done?.status === 403 && (done.body as { error?: unknown } | null)?.error === 'ticket_old';
+      const other = isOld ? await deps.renew?.().catch(() => null) : null;
+      if (isOld && other) deps.ticket = other;
+      return answered(other ? await call(action, { walletId, payload, ticket: other }) : done);
     }
     const issued = await call('challenge', { walletId, action, payload });
     if (!issued || issued.status >= 500) return { ok: false, failure: 'down', nothingSent: true };
@@ -425,9 +440,10 @@ export function embeddedWalletClient(
   provider: ProtocolEmbeddedWalletProvider | null,
   wallet: OwnerProviderWallet | null = null,
   read?: NodeRead,
+  renew?: () => Promise<string | null>,
 ): EmbeddedWalletClient | null {
   if (provider?.id === 'test' && provider.test)
-    return testProviderClient({ inDoubt: SENDS_IN_DOUBT, ...(provider.noPasskey ? { ticket: wallet?.signerTicket ?? null } : {}) });
+    return testProviderClient({ inDoubt: SENDS_IN_DOUBT, ...(provider.noPasskey ? { ticket: wallet?.signerTicket ?? null, renew } : {}) });
   if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient({ wallet, ...(read ? { read } : {}) });
   return null;
 }

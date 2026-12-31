@@ -18,6 +18,21 @@ export function arrives({ amount, count, certainIn }: NonNullable<Morning['comin
   ].filter(Boolean);
   return said.length > 0 ? said.join(' ') : null;
 }
+/** What came, what of it was given back, and where the rest lies: a card pays into Spending, everything else into the wallet. */
+export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>): string {
+  // The sum itself stands above it, so it is taken apart only when it lies in two places.
+  const lies =
+    wallet !== '0' && spending !== '0'
+      ? `${sum(wallet)} is in your wallet, ${sum(spending)} in Spending.`
+      : wallet !== '0'
+        ? 'It is in your wallet.'
+        : spending !== '0'
+          ? 'It is in Spending.'
+          : null;
+  return [back === '0' ? null : `${sum(got)} came in, and ${got === back ? 'all of it' : sum(back)} was given back.`, lies]
+    .filter(Boolean)
+    .join(' ');
+}
 /** By the days of wherever this person is. */
 export function byDay({ days }: Pick<Ahead, 'days'>): { day: string; amount: string; count: number }[] {
   const by = new Map<string, { day: string; amount: string; count: number }>();
@@ -45,6 +60,8 @@ export function stateOf(p: Purchase): string {
       return p.kind === 'member' && until ? `Paid until ${until}` : 'Paid';
     case 'short':
       return 'This one isn’t paid';
+    case 'paused':
+      return 'Paused. Nothing is charged';
     case 'ends':
       return `Stopped. In until ${until ?? 'now'}`;
     case 'over':
@@ -57,7 +74,10 @@ export function stateOf(p: Purchase): string {
 export function memberSays(m: Member, every: Purchase['every']): string {
   const until = m.paidUntil === null ? null : when(m.paidUntil, every),
     last = m.payments.at(-1);
-  if (m.invite !== null) return until === null ? 'Hasn’t opened their link' : `Paid elsewhere until ${until}. Hasn’t opened their link`;
+  if (m.invite !== null) {
+    if (m.state === 'over') return 'Their time is over, and they haven’t signed. Their link still works';
+    return until === null ? 'Hasn’t signed yet' : `Paid you until ${until}. Hasn’t signed yet`;
+  }
   if (m.state === 'over') return 'Left';
   if (m.state === 'ends') return `Stopped, in until ${until ?? 'now'}`;
   if (m.state === 'short') return `Hasn’t paid this one${m.outAt ? `, out by ${when(m.outAt, every)}` : ''}`;

@@ -1355,3 +1355,25 @@ fn with_no_partner_bank_a_send_is_refused_and_nothing_is_reserved() {
     assert_eq!(b.money().posts(), 0);
     assert_eq!(b.count("SELECT count(*) FROM bank.personal_transfers"), 0);
 }
+
+#[test]
+fn a_quote_in_the_other_dollar_coin_counts_the_same_spending_once() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    b.sql("INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) VALUES ('USDC',1000,1500,0)");
+    b.money().fund(ADA, None, "USDC", "1000");
+    to_user(&b, ADA, &send_of("send-shared-day", &from, BOB, "20")).ok();
+    let q = call(
+        &b,
+        ADA,
+        RW,
+        "transfers.quote",
+        r#"{"assetId":"USDC","amount":"981"}"#,
+    )
+    .ok();
+    assert_eq!(s(&q, "spentToday"), "20");
+    assert_eq!(s(&q, "remainingToday"), "980");
+    assert_eq!(s(&q, "withinDaily"), "false");
+}

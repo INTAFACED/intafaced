@@ -1,7 +1,7 @@
 import { HouseIs } from '../../columns/kit.tsx';
 import { cmp } from '../../../base/dec.ts';
 import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';
-import { useContext, useCallback, useRef, useState, type JSX } from 'react';
+import { useContext, useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
@@ -32,9 +32,40 @@ const fullDate = (day: string) => dayHeading(day) + (yearOf(day) === yearOf(Date
 const local = (currency: string, minor: string) =>
   currency === 'IDR' ? 'Rp ' + minor : (currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : '$') + fromMinor(minor);
 type Checked = Awaited<ReturnType<typeof checkInvoice>>;
-type Props = { engine: PayPart; id: string; back: () => void };
+type Props = { engine: PayPart; id: string; back: () => void; activity?: () => void };
+function Refusal({ words }: { words: string }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    line.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [words]);
+  return (
+    <p ref={line} role="alert" className="rk-warn">
+      {words}
+    </p>
+  );
+}
 
-function Receipt({ order, home }: { order: BankOrder; home: BankHome }) {
+function Missing({ cents, due }: { cents: string; due: string }) {
+  return (
+    <p className="rk-warn">
+      ${fromMinor(cents)} missing. It goes only if the money is free by {dateOf(due)}.
+    </p>
+  );
+}
+
+function Receipt({
+  order,
+  home,
+  cancel,
+  activity,
+}: {
+  order: BankOrder;
+  home: BankHome;
+  cancel: () => Promise<void>;
+  activity: (() => void) | undefined;
+}) {
+  const [confirming, confirm] = useState(false),
+    action = useOne();
   const { leave } = useContext(HouseIs);
   const recipient = home.payees.find((p) => p.id === order.payee);
   return (
@@ -48,8 +79,20 @@ function Receipt({ order, home }: { order: BankOrder; home: BankHome }) {
       <strong>{receiptLine(order)}</strong>
       <p>From Spending · ${fromMinor(order.debit)}</p>
       {order.leavesMs ? <p className="rk-warn">Leaves {dateOf(order.leavesMs)}. This is a new recipient.</p> : null}
-      {leave ? (
-        <button type="button" className="press" onClick={() => leave({ room: 'activity' })}>
+      {order.stage === 'waiting' && order.missing ? <Missing cents={order.missing} due={order.dueMs} /> : null}
+      {order.stage === 'waiting' || order.stage === 'reserved' ? (
+        <button
+          type="button"
+          className="m-copy"
+          disabled={!!action.busy}
+          onClick={() => (confirming ? void action.run('cancel', cancel) : confirm(true))}
+        >
+          {confirming ? 'Confirm cancellation' : 'Cancel payment'}
+        </button>
+      ) : null}
+      {action.bad ? <p role="alert">{action.bad}</p> : null}
+      {leave || activity ? (
+        <button type="button" className="press" onClick={activity ?? (() => leave?.({ room: 'activity' }))}>
           View Activity
         </button>
       ) : null}
@@ -81,6 +124,12 @@ function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
         transfer needs ${debit}.{room.soon && !later.soon && cmp(debit, later.left) <= 0 ? ' You can set it aside until its due day.' : ''}
       </p>
     );
+  if (preview.missing)
+    return when === 'due' ? (
+      <Missing cents={preview.missing} due={String(due)} />
+    ) : (
+      <p className="rk-warn">You have ${fromMinor((BigInt(terms.debit) - BigInt(preview.missing)).toString())} free. Nothing was sent.</p>
+    );
   if (delayed && preview.leavesMs)
     return (
       <strong>
@@ -91,7 +140,7 @@ function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
 }
 
 /** Pay a bill received from elsewhere. The file and the unedited text stay on this device. */
-export function Invoice({ engine, id, back }: Props): JSX.Element {
+export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   const bank = engine.bank;
   const [source, setSource] = useState(''),
     [fields, edit] = useState(() => readInvoice(''));
@@ -147,6 +196,7 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
   const send = () =>
     void action.run('send', async () => {
       if (!checked || needsRepeat || pending || !home || !reading || reading.existing || (checked.changed && !confirmed)) return;
+      if (when === 'now' && checked.preview.missing) return;
       if (cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
         throw new Error('This is above the amount available today.');
       if (when === 'due' && checked.due <= Date.now()) throw new Error('The due day has arrived. Choose Pay now to continue.');
@@ -155,7 +205,6 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
         ...(similar ? { previousPayment: similar.id } : {}),
         firstMs: String(when === 'now' ? Date.now() : checked.due),
       };
-      save(plan);
       try {
         const result = await bank.schedule(plan);
         if (
@@ -167,12 +216,15 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
           result.currency !== plan.currency
         )
           throw new Error('Check the bank transfer before trying again.');
+        save(plan);
         tell(result);
       } catch (error) {
         if (error instanceof Error && error.name === 'BankRefusal') {
-          save(null);
-          review(null);
           confirm(false);
+          allowRepeat('');
+        } else {
+          // An unknown outcome must keep the original reference until it is resolved.
+          save(plan);
         }
         throw error;
       } finally {
@@ -186,9 +238,26 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
       const result = await checkInvoice(bank, reading);
       if (mine !== serial.current) return;
       review(result);
-      choose('now');
+      if (!checked || result.due <= Date.now()) choose('now');
       confirm(false);
     });
+  const showReceipt = (order: BankOrder, book: BankHome) => (
+    <Receipt
+      key={order.id}
+      order={order}
+      home={book}
+      activity={activity}
+      cancel={async () => {
+        try {
+          const rows = await bank.cancel(order.plan);
+          const row = rows.find((o) => o.id === order.id);
+          if (row) tell(row);
+        } finally {
+          await latest.again();
+        }
+      }}
+    />
+  );
   const fieldsPanel = (
     <div className="inv-block">
       {fields.name && fields.account && reading && !reading.destination ? (
@@ -222,7 +291,7 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
       {reading?.existing && home ? (
         <>
           <strong>This reference already has a transfer.</strong>
-          <Receipt order={reading.existing} home={home} />
+          {showReceipt(reading.existing, home)}
         </>
       ) : (
         <>
@@ -235,6 +304,8 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
     </div>
   );
   const changed = checked?.changed;
+  const warning = action.bad ? <Refusal words={action.bad} /> : null;
+  const reviewing = home && !receipt && !pending && id === 'new' && !seller && checked;
   return (
     <section className="py-invoice" aria-label="Pay invoice">
       <header>
@@ -247,7 +318,7 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
       {!home ? (
         <p className="rk-note">{home === null || latest.lost ? 'Bank payments are unavailable.' : 'Checking the bank…'}</p>
       ) : receipt ? (
-        <Receipt order={receipt} home={home} />
+        showReceipt(receipt, home)
       ) : pending || id !== 'new' ? (
         <div className="inv-block">
           <p>Checking the original transfer. Don’t pay again.</p>
@@ -339,19 +410,23 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
               <p>Due {fullDate(fields.due)}</p>
               <Sum>{'$' + fromMinor(checked.terms.debit)}</Sum>
               <p className="rk-note">From Spending · No fee</p>
-              <p className="rk-note">
-                $1 = {local(checked.terms.currency, checked.preview.perDollar)} at {clockTime(Number(checked.preview.atMs))}
-              </p>
               {checked.terms.currency !== 'USD' ? (
-                <details>
-                  <summary>Details</summary>
-                  <p>The dollar cost is rounded up to the next cent when the conversion gives a fraction of a cent.</p>
-                </details>
+                <>
+                  <p className="rk-note">
+                    $1 = {local(checked.terms.currency, checked.preview.perDollar)} at {clockTime(Number(checked.preview.atMs))}
+                  </p>
+                  <details>
+                    <summary>Details</summary>
+                    <p>The dollar cost is rounded up to the next cent when the conversion gives a fraction of a cent.</p>
+                  </details>
+                </>
               ) : null}
               <Chips<'now' | 'due'>
                 label="When to pay"
                 on={when}
-                set={choose}
+                set={(next) => {
+                  if (!busy) choose(next);
+                }}
                 of={
                   checked.due > Date.now()
                     ? [
@@ -361,7 +436,7 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
                     : [['now', 'Pay now']]
                 }
               />
-              <Timing checked={checked} when={when} />
+              {warning || action.busy === 'check' ? null : <Timing checked={checked} when={when} />}
               {similar ? (
                 <label className="rk-warn">
                   <input type="checkbox" checked={!needsRepeat} onChange={(e) => allowRepeat(e.target.checked ? repeatKey : '')} />
@@ -369,30 +444,44 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
                   Send another?
                 </label>
               ) : null}
-              <Hold
-                thumb
-                off={
-                  busy ||
-                  needsRepeat ||
-                  Boolean(changed && !confirmed) ||
-                  cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0
-                }
-                go={send}
+              {warning ? (
+                <>
+                  {warning}
+                  <button type="button" className="press" disabled={busy} onClick={check}>
+                    Check account with bank
+                  </button>
+                </>
+              ) : (
+                <Hold
+                  thumb
+                  off={
+                    busy ||
+                    needsRepeat ||
+                    (when === 'now' && !!checked.preview.missing) ||
+                    Boolean(changed && !confirmed) ||
+                    cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0
+                  }
+                  go={send}
+                >
+                  {when === 'due' ? (checked.preview.missing ? 'Hold to schedule' : 'Hold to set aside') : 'Hold to pay'}
+                </Hold>
+              )}
+              <button
+                type="button"
+                className="m-copy"
+                disabled={busy}
+                onClick={() => {
+                  action.hush();
+                  review(null);
+                }}
               >
-                {when === 'due' ? 'Hold to set aside' : 'Hold to pay'}
-              </Hold>
-              <button type="button" className="m-copy" disabled={busy} onClick={() => review(null)}>
                 Change details
               </button>
             </div>
           )}
         </div>
       )}
-      {action.bad ? (
-        <p role="alert" className="rk-warn">
-          {action.bad}
-        </p>
-      ) : null}
+      {reviewing ? null : warning}
     </section>
   );
 }

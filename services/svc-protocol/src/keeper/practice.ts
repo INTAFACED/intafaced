@@ -79,6 +79,28 @@ export function practiceFees({
 }
 
 /**
+ * While somebody has frozen their account, the wallet we made with them gives nothing away, so the fee for their main key isn't paid by it either. A stop
+ * and the way back still have to reach the network: on a practice network of ours the key finds the coins there. They are worth nothing, and nothing of
+ * the person moves. Enough for eight times what this one costs, so that a busy network is no reason to ask again. Null: this person got as many as there
+ * are for a day.
+ */
+export function practiceKeyFees({ node, now = Date.now }: { node: string; now?: () => number }) {
+  const client = createPublicClient({ transport: http(node) });
+  const given = new Map<string, readonly number[]>();
+  return async (userId: string, { chainId, key, costs }: { chainId: number; key: Address; costs: bigint }): Promise<bigint | null> => {
+    if ((await client.getChainId()) !== chainId) return null;
+    await isPractice(client);
+    const today = (given.get(userId) ?? []).filter((at) => at > now() - DAY_MS);
+    if (today.length >= FILLS_A_DAY) return null;
+    // Counted before it is given: an answer that got lost must not make it free.
+    given.set(userId, [...today, now()]);
+    const value = costs * 8n > FILLED ? costs * 8n : FILLED;
+    await createTestClient({ mode: 'anvil', transport: http(node) }).setBalance({ address: key, value });
+    return value;
+  };
+}
+
+/**
  * Dollars to put into a protected account, on that same practice network. Only on a press, because they count in what somebody has. The coin there lets
  * anybody make more of it, so no key and no float of ours is behind this.
  */

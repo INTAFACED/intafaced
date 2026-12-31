@@ -5,11 +5,11 @@ import type { App } from './app.js';
 export const FROZEN = 'frozen';
 export const UNASKED = 'identity';
 
-const frozen = () => new Refusal('personal_pay.frozen', 'Paused: you froze your account. Nothing was sent.');
+export const frozen = () => new Refusal('personal_pay.frozen', 'Paused: you froze your account. Nothing was sent.');
 const unknown = () =>
   new Refusal(
     'personal_pay.freeze_unknown',
-    'We can’t check right now whether your account is frozen. Nothing was sent. Try again in a moment.',
+    'We can’t check right now whether your account is frozen. Try again in a moment. However often you press, it goes out only once.',
   );
 
 /** Only a clear no from svc-identity lets anything out. */

@@ -140,11 +140,14 @@ describe('a storm', () => {
         'the chat is slow': () => surely(() => w.chat(leaderIn, `${w.env.GET_PAID_TELEGRAM_LINK}/x?startgroup=none`, 'slow')),
         'the chat loses answers': () => surely(() => w.chat(leaderIn, `${w.env.GET_PAID_TELEGRAM_LINK}/x?startgroup=none`, 'lost')),
         'some of it goes back': async () => {
-          const payment = (await surely(() => w.ok(maya, call.MORNING_READ)))?.came.find((c) => Number(c.left) > 5)?.id;
-          if (payment === undefined) return;
+          const it = (await surely(() => w.ok(maya, call.MORNING_READ)))?.came.find((c) => Number(c.left) > 5);
+          if (it === undefined) return;
           const id = randomUUID();
           const asked = await surely(() =>
-            w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount: `${1 + roll(5)}.00000${1 + roll(9)}` } }),
+            w.ok(maya, call.BACKS_CREATE, {
+              params: { id: it.id },
+              body: { id, amount: `${1 + roll(5)}.00000${1 + roll(9)}`, left: it.left },
+            }),
           );
           if (asked === null) return;
           const body = await w.signed(maya.wallet, asked.toSign);

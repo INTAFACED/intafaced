@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNod
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import { holdingOf } from '../../../base/also.ts';
+import { holdingOf } from '../../../base/also-said.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
@@ -20,6 +20,7 @@ import {
   againWords,
   besideWords,
   closedOf,
+  closedWon,
   dayOver,
   didOf,
   endedBecause,
@@ -42,6 +43,7 @@ import {
   noLane,
   mayStop,
   onlyLeaving,
+  openWords,
   meanOf,
   namedOf,
   paceOf,
@@ -53,6 +55,7 @@ import {
   SIGNS,
   STEP_MS,
   testedOf,
+  testedWon,
   tradesInCents,
   typedAs,
   unexplainedWords,
@@ -104,7 +107,15 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
         </span>
       </div>
     );
-  if (alone.inAssistant?.(test.id)) return <p className="alone-offer">Continue in Your AI to keep the end time and limits you chose.</p>;
+  if (alone.inAssistant?.(test.id))
+    return (
+      <div className="alone-offer">
+        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+        <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.takeBack(test.id)}>
+          Take it back
+        </button>
+      </div>
+    );
   if (no) return <p className="alone-offer no">{no}</p>;
   if (alone.may.is === 'loading') return null;
   if (!may) return <p className="alone-offer no">Whether it can trade by itself can’t be read right now.</p>;
@@ -541,10 +552,11 @@ export function Against({
   );
 }
 export function Compared(all: { run: AloneRun; result: AloneResult; test: LabTest; of: LabResult }): JSX.Element {
-  const unseen = unseenWords(all.of);
+  const [open, unseen] = [openWords(all.result, all.of), unseenWords(all.of)];
   return (
     <>
       <Both {...all} />
+      {open ? <p className="words dim">{open}</p> : null}
       {unseen ? <p className="words">{unseen}</p> : null}
     </>
   );
@@ -590,7 +602,7 @@ function Both({ run, result, test, of }: { run: AloneRun; result: AloneResult; t
       </thead>
       <tbody>
         {row('A trade, on average', each(mine), each(its))}
-        {row('Made money', mine.length ? `${result.won} of ${mine.length}` : '–', `${of.won} of ${of.trades}`)}
+        {row('Made money', closedWon(result), testedWon(of))}
         {row('Best trade', best(mine), best(its))}
         {row('Worst trade', worst(mine), worst(its))}
         {row(`Trades in ${ms < 60_000 ? 'this time' : long(ms)}`, result.trades.length, paceOf(test, of.trades, ms))}

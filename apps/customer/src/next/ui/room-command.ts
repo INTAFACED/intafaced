@@ -153,6 +153,7 @@ export function createRoomCommand({
       return [options, marginStore(plug), ...(current ? [current] : [])];
     },
     tells: true,
+    ...(plug.mode !== 'watching' && !plug.borrowed && { morning: (said) => to({ k: 'morning', said }) }),
     owns: true,
     here,
     open: (m: MarketId) => to(coinOf(plug, m)),
@@ -229,7 +230,7 @@ export function createRoomCommand({
     if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft, said: t.line } : null;
     const d = r.do ?? r.acts?.[0]?.do;
     if (d?.to === 'review') return { k: 'sure', draft: d.draft };
-    if (d?.to === 'go' && /^(money|sale|move:)/.test(r.id)) {
+    if (d?.to === 'go' && /^(money|sale|move:|morning$)/.test(r.id)) {
       looking = true;
       caught = null;
       try {

@@ -8,6 +8,7 @@ import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import {
   PRACTICE_VENUE_ID,
+  VenueRefusalError,
   withdrawalAssetOf,
   subAccountTransferAssetOf,
   venueClientOrderId,
@@ -266,7 +267,7 @@ it('reviews a smaller payday from the same wallet only until a signature is stor
   expect((await door.submit(person, second.actionKey, signature)).outcome).toMatchObject({ accepted: true });
   // The first device has only the weekly reference after it loses the reply.
   expect(await door.settleUnanswered(person, key)).toMatchObject({ state: 'accepted' });
-  await expect(ask('17')).rejects.toMatchObject({ code: 'idempotency.conflict' });
+  await expect(ask('17')).rejects.toMatchObject({ code: 'trade.venue_withdrawal_on_its_way' });
   expect((await door.submit(person, second.actionKey, signature)).replayed).toBe(true);
   expect(sends).toHaveBeenCalledTimes(1);
   expect(venue.pendingWithdrawals()).toMatchObject([{ withdrawal: { amount: a('23.05') } }]);
@@ -311,7 +312,7 @@ describe('a weekly payment the exchange turned down after it was signed', () => 
       expect((await send(ready)).outcome).toMatchObject({ definite: true, accepted: false });
       return ready;
     };
-    return { ...w, ask, send, told, settle, turnedDown };
+    return { ...w, store, ask, send, told, settle, turnedDown };
   };
 
   // Catches: a week that is shut for good because its first try was turned down, and one that pays twice because a smaller try followed.
@@ -329,10 +330,10 @@ describe('a weekly payment the exchange turned down after it was signed', () => 
     expect(await w.told()).toEqual({ proof: null, state: 'on_its_way' });
     // The first two are over, whoever sends them again, and nothing follows one that may pay or has paid.
     for (const late of [first, again]) expect((await w.send(late)).outcome).toMatchObject({ accepted: false });
-    await expect(w.ask('17')).rejects.toMatchObject({ code: 'idempotency.conflict' });
+    await expect(w.ask('17')).rejects.toMatchObject({ code: 'trade.venue_withdrawal_on_its_way' });
     w.settle();
     expect(await w.told()).toMatchObject({ proof: { amount: '23.05' }, state: 'done' });
-    await expect(w.ask('17')).rejects.toMatchObject({ code: 'idempotency.conflict' });
+    await expect(w.ask('17')).rejects.toMatchObject({ code: 'trade.venue_withdrawal_already_paid' });
     expect(await w.equity()).toBe('9976.95');
   });
 
@@ -347,7 +348,7 @@ describe('a weekly payment the exchange turned down after it was signed', () => 
     });
     await w.send(ready);
     expect(await w.told()).toEqual({ proof: null, state: 'on_its_way' });
-    await expect(w.ask('23.05')).rejects.toMatchObject({ code: 'idempotency.conflict' });
+    await expect(w.ask('23.05')).rejects.toMatchObject({ code: 'trade.venue_withdrawal_on_its_way' });
     const { turn } = (await w.venue.practiceRuns(w.main)).value;
     w.settle();
     await w.venue.startRun(w.main, { turn, start: a('25000') });
@@ -358,9 +359,128 @@ describe('a weekly payment the exchange turned down after it was signed', () => 
       refusal: { venueId: PRACTICE_VENUE_ID, code: 'nonce_rejected', detail: 'signed too long ago' },
     }));
     await w.send(ready);
-    await expect(w.ask('23.05')).rejects.toMatchObject({ code: 'idempotency.conflict' });
+    await expect(w.ask('23.05')).rejects.toMatchObject({ code: 'trade.venue_withdrawal_already_paid' });
     expect(await w.told()).toMatchObject({ proof: { amount: '51' }, state: 'done' });
     expect(await w.equity()).toBe('25000');
+  });
+
+  /** Two copies went out: the first paid and its answer was lost, and the exchange says no to the second. */
+  const paidTwice = async () => {
+    const w = await week();
+    const ready = await w.ask('51');
+    const submits = w.venue.submit.bind(w.venue);
+    const wire = vi.spyOn(w.venue, 'submit').mockImplementationOnce(async (...of) => {
+      await submits(...of);
+      return { definite: false, reason: 'timeout' };
+    });
+    await w.send(ready);
+    const no = (code: 'insufficient_balance' | 'venue_rejected') =>
+      wire.mockImplementationOnce(async () => ({
+        definite: true,
+        accepted: false,
+        asOf: new Date(NOW),
+        refusal: { venueId: PRACTICE_VENUE_ID, code, detail: 'Up to 0 USDC can leave trading safely.' },
+      }));
+    return { ...w, ready, no, wire };
+  };
+  const down = () =>
+    Promise.reject(new VenueRefusalError({ venueId: PRACTICE_VENUE_ID, code: 'venue_down', detail: 'the exchange does not answer' }));
+
+  // Catches: "Nothing left." for money that is on its way or has arrived, because the exchange turned a second copy of it down.
+  it.each(['insufficient_balance', 'venue_rejected'] as const)(
+    'calls one that paid gone, whatever is said of its second copy: %s',
+    async (code) => {
+      for (const arrived of [false, true]) {
+        const w = await paidTwice();
+        if (arrived) w.settle();
+        w.no(code);
+        expect((await w.send(w.ready)).outcome).toMatchObject({ definite: true, accepted: true });
+        expect((await w.send(w.ready)).outcome).toMatchObject({ definite: true, accepted: true });
+        expect(await w.door.settleUnanswered(person, key)).toEqual({ state: 'accepted', detail: null });
+        expect(await w.told()).toMatchObject({ state: arrived ? 'done' : 'on_its_way' });
+      }
+    },
+  );
+
+  // Catches: a refusal that is told as the last word while the exchange can't be asked whether the first copy paid.
+  it('says nothing of a refusal it can’t hold against the exchange’s book, and says it once it can', async () => {
+    const w = await paidTwice();
+    const book = vi.spyOn(w.venue, 'withdrawal').mockImplementation(down);
+    w.no('insufficient_balance');
+    expect((await w.send(w.ready)).outcome).toMatchObject({ definite: false });
+    expect(await w.door.settleUnanswered(person, key)).toEqual({ state: 'waiting', detail: null });
+    book.mockRestore();
+    expect(await w.door.settleUnanswered(person, key)).toEqual({ state: 'accepted', detail: null });
+  });
+
+  // Catches: a refusal written down before the book was asked, which nothing ever puts right.
+  it('puts a refusal right that was written down although the money had left', async () => {
+    for (const look of ['settle', 'send'] as const) {
+      const w = await paidTwice();
+      const refusal = { venueId: PRACTICE_VENUE_ID, code: 'insufficient_balance', detail: 'Up to 0 USDC can leave.' } as const;
+      await w.store.recordOutcome(USER, key, { definite: true, accepted: false, refusal, asOf: new Date(NOW) }, new Date(NOW));
+      const book = vi.spyOn(w.venue, 'withdrawal').mockImplementation(down);
+      if (look === 'settle') expect(await w.door.settleUnanswered(person, key)).toEqual({ state: 'waiting', detail: null });
+      else expect((await w.send(w.ready)).outcome).toMatchObject({ definite: false });
+      book.mockRestore();
+      if (look === 'settle') expect(await w.door.settleUnanswered(person, key)).toEqual({ state: 'accepted', detail: null });
+      else expect((await w.send(w.ready)).outcome).toMatchObject({ accepted: true });
+      expect((await w.store.find(USER, key))?.lastOutcome).toMatchObject({ definite: true, accepted: true });
+    }
+  });
+
+  // Catches: money the exchange gave back that is told as gone for good.
+  it('says of one whose money came back that it did not leave, also when it was taken at first', async () => {
+    for (const answer of ['lost', 'taken'] as const) {
+      const w = await week();
+      const ready = await w.ask('51');
+      if (answer === 'lost') {
+        const submits = w.venue.submit.bind(w.venue);
+        vi.spyOn(w.venue, 'submit').mockImplementationOnce(async (...of) => {
+          await submits(...of);
+          return { definite: false, reason: 'timeout' };
+        });
+      }
+      await w.send(ready);
+      expect(await w.door.settleUnanswered(person, key)).toEqual({ state: 'accepted', detail: null });
+      for (const { account, nonce } of w.venue.pendingWithdrawals()) w.venue.settleWithdrawal(account, nonce, { outcome: 'failed' });
+      expect(await w.equity()).toBe('10000');
+      const back = { state: 'refused', detail: 'the exchange did not pay it out and gave the money back' };
+      expect(await w.door.settleUnanswered(person, key)).toEqual(back);
+      expect((await w.send(ready)).outcome).toMatchObject({ definite: true, accepted: false });
+      expect(await w.told()).toEqual({ proof: null, state: 'refused' });
+      expect((await w.ask('23.05')).actionKey).toBe(`${key}:retry:2`);
+    }
+  });
+
+  // Catches: a real refusal that is no longer believed, or told as still open.
+  it('still says no when the exchange turned the only copy down', async () => {
+    const w = await week();
+    await w.turnedDown('51');
+    expect(await w.door.settleUnanswered(person, key)).toEqual({
+      state: 'refused',
+      detail: 'Up to 23.05 USDC can leave trading safely.',
+    });
+  });
+
+  // Catches: a second device that hears "used for a different action", and offers the same week's money once more.
+  it('tells a second device that this week is on its way or paid, whichever amount it asks for', async () => {
+    const w = await week();
+    await w.send(await w.ask('51'));
+    for (const amount of ['23.05', '60'])
+      await expect(w.ask(amount)).rejects.toMatchObject({
+        code: 'trade.venue_withdrawal_on_its_way',
+        message: 'this week’s 51 USDC is already on its way, so nothing more was sent',
+      });
+    w.settle();
+    for (const amount of ['23.05', '60'])
+      await expect(w.ask(amount)).rejects.toMatchObject({
+        code: 'trade.venue_withdrawal_already_paid',
+        message: 'this week’s 51 USDC already left trading, so nothing more was sent',
+      });
+    expect(await w.ask('51')).toMatchObject({ reused: true, signed: true });
+    expect(w.venue.pendingWithdrawals()).toEqual([]);
+    expect(await w.equity()).toBe('9949');
   });
 });
 
