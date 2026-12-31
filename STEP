@@ -1,7 +1,2 @@
-const p=await t.me.sell('/open/pages/'+t.offer.code);
-const look=page.getByRole('button',{name:'Look at the group'});
-if(p.amount!=='9'||!await look.count())return 'no change needed';
-const changed=await t.friend.sell('/offers/'+t.offer.id,{amount:'8'});print('restored',changed.amount);
-await look.click();await page.waitForTimeout(5000);
-print('review route',page.url().includes(t.offer.code),(await page.locator('body').innerText()).includes('Monthly study group'));
-if(page.url().includes(t.offer.code)){await t.snap('05-back-to-eight');print('review buttons',(await page.locator('button').allTextContents()).filter(s=>/month|pay |join|agree|hold/i.test(s)).map(s=>s.slice(0,48)).slice(-6));}
+const txt=(await page.locator('body').innerText()).replace(/\s+/g,' ').replace(/0x[0-9a-z]+|@[0-9a-z_.-]+/ig,'…');
+print('owner sees',txt.match(/.{0,30}Monthly study group.{0,220}/)?.[0],await page.getByRole('button',{name:/Hold to join/}).isEnabled(),txt.includes('Practice'));
