@@ -29,8 +29,14 @@ const NOTICE = z.object({
   ask: z.string().nullish(),
   approved: z.boolean().optional(),
   last: z.boolean().optional(),
+  shop: z.object({ name: z.string() }).optional(),
 });
 export type Notice = Readonly<z.infer<typeof NOTICE>>;
+/** As a shop sends it: with its currency, and where it is. */
+export type ShopNotice = Notice & {
+  readonly currency: 'USD';
+  readonly shop?: { readonly name: string; readonly category: string; readonly country: string; readonly online: boolean };
+};
 /** What happens to one notice between the issuer and the bank. */
 export type Post = 'goes' | 'is lost' | 'its answer is lost' | 'comes twice';
 export interface Listens {
@@ -232,7 +238,7 @@ export class BankTown {
     });
   }
   /** What a shop tells the issuer. Null: no answer. */
-  shop(notice: Notice & Readonly<Record<string, unknown>>): Promise<Said | null> {
+  shop(notice: ShopNotice): Promise<Said | null> {
     if (this.issuer === null) return Promise.resolve(null);
     const body = JSON.stringify(notice);
     return reach(`http://127.0.0.1:${this.issuerPort}/events`, {

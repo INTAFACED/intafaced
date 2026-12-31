@@ -1,12 +1,15 @@
 import { parseScaledDecimal } from '@intafaced/contracts/compact-decimals';
 import type { Purchase } from './purchase.js';
 import { Setting } from './past.js';
+import type { ShopNotice } from './town.js';
 
 /** Money that came or went under a key of its own. `took` is null until somebody heard what became of it. */
 export interface Moved {
   readonly key: string;
   readonly cents: bigint;
   took: boolean | null;
+  /** Of a payment: where it went. */
+  kind?: string;
 }
 export type Status = 'active' | 'frozen' | 'closed';
 export class Card {
@@ -29,6 +32,10 @@ export interface Dated {
   took: boolean | null;
   /** They heard that it will not be paid. */
   isOff: boolean;
+  /** What the bank last said of it. */
+  stage: string | null;
+  /** They asked to call it off. */
+  wantsOff: boolean;
 }
 /** What a shop shows at its till. Whoever has the code can pay it, and one of them does. */
 export interface Till {
@@ -38,6 +45,8 @@ export interface Till {
   readonly cents: bigint;
   took: boolean | null;
   readonly payers: { readonly who: Somebody; readonly card: Card }[];
+  /** What the bank last said of it. */
+  said: string | null;
 }
 /** What a shop has to do for one purchase of its own. */
 export interface Visit {
@@ -47,11 +56,14 @@ export interface Visit {
   /** What it was told about its question. */
   yes: boolean | null;
   /** What it sent and hasn't heard about. Nothing else goes out before that. */
-  open: Readonly<Record<string, unknown>> | null;
-  readonly sent: Readonly<Record<string, unknown>>[];
+  open: ShopNotice | null;
+  readonly sent: ShopNotice[];
   taken: bigint;
   back: bigint;
   disputed: bigint;
+  released: bigint;
+  /** The shop has said that nothing more comes. */
+  isClear?: boolean;
   isOver: boolean;
 }
 export class Somebody {
