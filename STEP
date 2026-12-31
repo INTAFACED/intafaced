@@ -1,8 +1,21 @@
 const body = async () => (await page.locator('body').innerText()).split('Desk').slice(1).join('Desk').replace(/\n+/g,' / ');
-const hold = async (name, ms = 2200) => { const b = page.getByRole('button', { name }); const r = await b.boundingBox(); await page.mouse.move(r.x + r.width/2, r.y + r.height/2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
-await page.getByLabel('How much goes back').fill('20');
-await page.waitForTimeout(500);
-await hold('Hold to give back $20');
-await page.waitForTimeout(8000);
-await t.snap('gave-laptop');
-return (await body()).slice(0,1200) + '\nBTN ' + (await page.locator('button:visible').allInnerTexts()).slice(7).map(x=>x.replace(/\n/g,' ')).join(' | ');
+const out = [];
+await page.getByRole('button', { name: 'Give back' }).click();
+await page.waitForTimeout(800);
+out.push('DEFAULT ' + await page.getByLabel('How much goes back').inputValue());
+for (const v of ['30.01','0','abc','30']) {
+  await page.getByLabel('How much goes back').fill(v);
+  await page.waitForTimeout(400);
+  const b = page.getByRole('button', { name: /Hold to give back/ });
+  out.push(v + ' -> field ' + await page.getByLabel('How much goes back').inputValue() + ' / ' + (await body()).split('Give it back')[1] + ' / disabled ' + await b.isDisabled());
+}
+await page.getByRole('button', { name: /Hold to give back/ }).click();
+await page.waitForTimeout(3000);
+out.push('AFTER TAP ' + (await body()).slice(0,500));
+await page.getByRole('button', { name: 'Cancel' }).click().catch(()=>out.push('no cancel'));
+await page.waitForTimeout(800);
+await page.getByRole('button', { name: '← Get paid' }).click();
+await page.waitForTimeout(2000);
+await t.snap('list2-laptop');
+out.push('LIST ' + (await body()).slice(0,1100));
+return out.join('\n');
