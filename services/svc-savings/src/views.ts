@@ -30,7 +30,14 @@ export function moveView(app: App, move: MoveRow, head: Head | null): Move {
     amount: toAmount(BigInt(move.run_units ?? move.units)),
     why: landed ? null : whyNot,
     fee: move.fee_wei === null ? null : { amount: formatEther(BigInt(move.fee_wei)), coin: 'ETH' },
-    transaction: move.run_tx === null ? null : { hash: move.run_tx, url: explorer === null ? null : `${explorer}/tx/${move.run_tx}` },
+    transaction:
+      move.run_tx === null
+        ? null
+        : {
+            hash: move.run_tx,
+            url: explorer === null ? null : `${explorer}/tx/${move.run_tx}`,
+            block: move.run_block === null ? null : String(move.run_block),
+          },
     at: move.created_at.toISOString(),
   };
 }

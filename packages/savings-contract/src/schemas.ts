@@ -54,7 +54,14 @@ export const moveSchema = z.object({
   why: z.enum(['pool_short', 'ran_out', 'wallet_off', 'frozen']).nullable(),
   /** What the network took for it. We paid it, never the person. Null: not known yet. */
   fee: z.object({ amount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/), coin: z.string() }).nullable(),
-  transaction: z.object({ hash: z.string().regex(/^0x[0-9a-f]{64}$/), url: z.string().nullable() }).nullable(),
+  transaction: z
+    .object({
+      hash: z.string().regex(/^0x[0-9a-f]{64}$/),
+      url: z.string().nullable(),
+      /** The block it is in. */
+      block: z.string().regex(/^\d+$/).nullish(),
+    })
+    .nullable(),
   at: instantSchema,
 });
 export type Move = z.infer<typeof moveSchema>;
