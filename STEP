@@ -1,4 +1,4 @@
-await page.getByText('Test an idea',{exact:false}).last().click(); await page.waitForTimeout(5000);
-print(page.url()); print((await page.locator('body').innerText()).slice(0,2500));
-print(await page.locator('textarea,input').evaluateAll(a=>a.map(e=>[e.tagName,e.placeholder,e.getAttribute('aria-label')])));
-await t.snap('lab');
+await page.locator('textarea').first().fill('Buy BTC when the Supertrend turns green, sell when it turns red, stop at 6%');
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
+print((await page.locator('main').last().innerText().catch(async()=>await page.locator('body').innerText())).slice(0,2500));
+await t.snap('supertrend');
