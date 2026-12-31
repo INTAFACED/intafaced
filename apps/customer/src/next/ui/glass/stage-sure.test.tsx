@@ -4,6 +4,7 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type {
+  Order,
   Account,
   Change,
   Danger,
@@ -57,7 +58,7 @@ import { still } from '../../base/known.ts';
 import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import { AGAIN } from '../../base/again.ts';
 import { askedReplay, endReplay } from '../../base/replay-of.ts';
-import { Done } from '../columns/sure.tsx';
+import { Done, Sure as ColumnSure } from '../columns/sure.tsx';
 import type { ReplayPart } from '../../plug/replay.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -232,6 +233,44 @@ test.each([
     await act(async () => {});
     expect(box.querySelector('.r-title b, .s-head b')!.textContent).toBe(title);
     expect(box.textContent).toContain(`Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}`);
+  }
+});
+
+// Catches: "estimated, at –" for the stop and a dash for the worst price of an order that is moved (walked on the beta, 31 Dec 2026).
+test('the review of a moved order shows its prices, also once the old one is gone', async () => {
+  const draft: Draft = { do: 'change order', orderId: 'one', price: '41000' },
+    orders = cell([partial<Order>({ id: 'one', market: 'BTC-PERP', side: 'buy', kind: 'limit', price: '42000' })]),
+    preview = partial<Preview>({
+      effect: 'opens',
+      size: '0.01',
+      price: '41000',
+      worst: '41000',
+      ifStop: '-10',
+      ownAt: { stop: '40000', target: null },
+      before: { equity: '1000', free: '900', marginUsed: '0' },
+      after: { equity: '1000', free: '800', marginUsed: '0' },
+      liquidation: { before: null, after: '35000' },
+      problems: [],
+    });
+  for (const page of [
+    <Review key="mac" draft={draft} />,
+    <PhoneSure key="phone" draft={draft} at={0} />,
+    <ColumnSure key="column" draft={draft} />,
+  ]) {
+    orders.set([partial<Order>({ id: 'one', market: 'BTC-PERP', side: 'buy', kind: 'limit', price: '42000' })]);
+    draw(page, {
+      who: cell({ as: 'person', name: null, blocked: null }),
+      markets: cell([partial<Market>({ id: 'BTC-PERP', base: 'BTC', kind: 'perp', priceStep: () => '1' })]),
+      orders,
+      book: () => cell(null) as never,
+      quote: () => cell(null) as never,
+      preview: () => preview,
+      review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
+    });
+    await act(async () => {});
+    for (const says of ['41,000', '40,000', '35,000']) expect(box.textContent).toContain(says);
+    act(() => orders.set([]));
+    for (const says of ['41,000', '40,000', '35,000']) expect(box.textContent).toContain(says);
   }
 });
 

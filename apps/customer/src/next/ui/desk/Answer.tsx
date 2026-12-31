@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { asksAhead, asksLeverage, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
+import { asksAhead, asksLeverage, asksMarkets, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { lostThing } from '../../base/command/room-names.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
@@ -36,7 +36,6 @@ const NONE: Live<null> = still({ is: 'known', value: null, at: 0 });
 const NEVER: Live<never> = { read: () => LOADING, watch: () => () => undefined };
 /** Asked about everybody, the account would answer another question. */
 const OWN = /\b(i|my|me|mine|we|our)\b/i;
-const OF_ALL = /^(?:how|what|why|is|are|did)\b.*\b(?:markets?|crypto|stocks|indices|metals)\b/i;
 const COSTS = /\b(fees?|funding)\b/i;
 /** What Home answers about one coin without telling what it made so far: what it will do, and what can be lost on it. */
 const COMING = /\b(will|gonna|going to|(can|could|might|would) (i|my [\w-]+( \w+)?) (still |\w+ly )?lose)\b/i;
@@ -407,8 +406,7 @@ export function Answer({ text, clear, takes }: { text: string; clear: () => void
   }
   // One trade was asked for, and the account's own answer would be the sum of all of them in that coin.
   if (!ahead && (lastNamed(p, asked) || dealNamed(p, asked))) return <MyTrades asked={asked} clear={clear} />;
-  // "Is the market up today" says "up today", and is about nobody's own money.
-  if (OF_ALL.test(asked) && !OWN.test(asked)) return <FromHome asked={asked} clear={clear} />;
+  if (asksMarkets(asked)) return <FromHome asked={asked} clear={clear} />;
   if (told) return told.ended ? <Week asked={asked} told={told} when={told.ended.when} /> : <Mine told={told} />;
   const costs = val(p.who.read())?.as === 'person' && COSTS.test(asked) && OWN.test(asked) && !namedIn(p, asked).length,
     none = short && !short.told ? short : (late ?? (costs ? notPaid(p, asked) : null));

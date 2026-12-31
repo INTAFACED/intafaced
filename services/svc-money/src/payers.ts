@@ -145,9 +145,10 @@ const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> =
   open: await receiptsOf(
     db,
     app,
-    await db<
-      PromiseRow[]
-    >`SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL AND (let_go_at IS NULL OR seen IS NOT NULL) ORDER BY id DESC`,
+    // What can go now first, and then what begins later, the nearest first.
+    await db<PromiseRow[]>`
+      SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL AND (let_go_at IS NULL OR seen IS NOT NULL)
+      ORDER BY GREATEST(valid_from, extract(epoch FROM now())), id DESC`,
   ),
 });
 export const open = (app: App, userId: string): Promise<OpenPayments> => opened(app.sql, app, userId);
@@ -261,7 +262,8 @@ export async function leaves(app: App, { userId, send }: Leaves) {
     const { said, counted, bills, now } = await read(tx, app, { userId, but: send?.from === 'wallet' ? send : null });
     if (said.offSince !== null) return { ...goes, no: 'off' as const };
     if (send === null || send.amount === null) return goes;
-    if (send.from === 'trading') return paidOut(tx, { said, counted, now, bills, most: app.most }, { ...send, userId, amount: send.amount });
+    if (send.from === 'trading')
+      return paidOut(tx, { said, counted, now, bills, most: app.most }, { ...send, userId, amount: send.amount });
     const known = await proven(tx);
     if (known === null) throw new Refusal('money.unseen', 'Nobody has seen the network yet, and nothing was counted.');
     const [before] = await tx<{ user_id: string; units: string; went: string | null }[]>`
@@ -295,7 +297,13 @@ async function paidOut(
   const key = `trading:${wallet}:${nonce}:${to}`;
   const [before] = await tx<ElsewhereRow[]>`SELECT * FROM elsewhere WHERE key LIKE ${`trading:${wallet}:${nonce}:%`}`;
   if (before !== undefined && (before.user_id !== userId || before.key !== key || BigInt(before.units) !== units)) throw otherMove();
-  const asking = { limit: dayNow(said, { now, most }), counted, units: before === undefined ? units : 0n, happened: before !== undefined, now };
+  const asking = {
+    limit: dayNow(said, { now, most }),
+    counted,
+    units: before === undefined ? units : 0n,
+    happened: before !== undefined,
+    now,
+  };
   const { ok, left, again } = takeElsewhere(asking);
   if (!ok) return { no: 'over_day' as const, left, again };
   if (before === undefined && !(await put(tx, { key, userId, counts: 'day', units }))) throw otherMove();
