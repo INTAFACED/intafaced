@@ -677,7 +677,13 @@ describe('our service hands on what a made wallet signed', () => {
     // Catches: somebody who can neither pay nor order any more, because two payments were lost and nobody hands them in.
     it('the very same ones, the lowest first, and those that it has or that are through are left alone', async () => {
       const s = await forgotten();
+      s.limit.asked.length = 0;
       expect(await s.again()).toEqual({ wentIn: 2 });
+      // Each is asked about under its own number, so that it counts as the one that it is.
+      expect(s.limit.asked).toMatchObject([
+        { nonce: 0, value: `0x${FIELDS.value.toString(16)}` },
+        { nonce: 1, value: '0x8' },
+      ]);
       expect(s.has()).toEqual(s.hashes);
       later();
       expect(await s.again()).toEqual({ wentIn: 0 });
