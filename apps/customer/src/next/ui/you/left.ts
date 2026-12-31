@@ -199,7 +199,7 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
   return out;
 }
 
-export function leftOf(from: LeftFrom, frozen: boolean): Left {
+export function leftOf(from: LeftFrom, frozen: boolean, now = Date.now()): Left {
   const runs: LeftLine[] = [],
     waits: LeftLine[] = [],
     decide: LeftLine[] = [],
@@ -298,7 +298,11 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
           ? 'It won’t be paid. The money stays set aside until your account is open again.'
           : 'You stopped it. Its money is on the way back to Spending.',
       });
-    else waits.push({ ...it, more: `${day}It isn’t paid while your account is frozen.`, ...(b.stop && { stop: b.stop }) });
+    else
+      waits.push({
+        ...it,
+        more: b.due > now ? `${day}It isn’t paid while your account is frozen.` : `It was due on ${fullDay(b.due)}. Not paid: your account is frozen.`, ...(b.stop && { stop: b.stop }),
+      });
   };
   for (const b of of(from.bills)?.bills ?? []) {
     ofBills.add(b.id);
