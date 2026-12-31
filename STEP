@@ -1,5 +1,4 @@
-await page.reload(); await page.waitForTimeout(12000);
-await page.getByRole('tab',{name:'Money'}).first().click(); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:/Wallet for orders On our own network/}).first().click().catch(()=>{}); await page.waitForTimeout(4000);
-await t.snap('orders-after');
-return (await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').match(/.{0,100}(Buy ETH for \$\d+|Stopped).{0,100}/g);
+await page.getByRole('button',{name:'Back'}).first().click(); await page.waitForTimeout(3000);
+const o=page.getByText(/Buy ETH for \$200/).first(); await o.scrollIntoViewIfNeeded().catch(()=>{});
+await t.snap('orders-after2');
+return (await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').match(/From your wallet.{0,400}/g);
