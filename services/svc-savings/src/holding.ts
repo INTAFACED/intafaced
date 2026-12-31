@@ -47,28 +47,36 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
       if (head === null) return null;
       const { wallet, pool } = person;
       const at = head.newest;
-      const [plan, flows, lost, open, there] = await Promise.all([
+      const [plan, flows, lost, open, before, there] = await Promise.all([
         planNow(sql, person.user_id),
         flowsOf(sql, person),
         lostAt(sql, wallet, pool),
         openMoves(sql, person.user_id),
+        network.newestNumber(),
         app.borrower === null ? true : network.isThere(pool, at),
       ]);
-      const answers = await Promise.all([
-        there ? network.position(pool, wallet, at) : NOTHING,
-        // Only our own practice pool says it in these words.
-        there && app.borrower !== null ? network.pool(pool, at) : null,
-        network.lowest(wallet, at),
-        network.mayTake(wallet, at),
-        network.has(wallet, at),
-      ]).catch((err: unknown) => {
+      // They were written while we read them, so what is on its way can be of a later block than the rest.
+      if ((await countedTo(sql))?.newest.hash !== at.hash) {
+        if (left > 0) continue;
+        throw new Error('our own books moved on each time they were read');
+      }
+      const ask = () =>
+        Promise.all([
+          there ? network.position(pool, wallet, at) : NOTHING,
+          // Only our own practice pool says it in these words.
+          there && app.borrower !== null ? network.pool(pool, at) : null,
+          network.lowest(wallet, at),
+          network.mayTake(wallet, at),
+          network.has(wallet, at),
+        ]);
+      const answers = await network.exactlyAt(at, before, ask).catch((err: unknown) => {
         // A pool that is made in this moment can be there for one question and not yet for the next. Once more, then both are of one moment.
         if (left > 0 && nobodyThere(err)) return null;
         throw err;
       });
       if (answers === null) continue;
       const [position, now, lowest, mayTake, has] = answers;
-      // Our own books moved on while the network was asked. Once more, so that nothing is counted twice or not at all.
+      // Our own books moved on while the network was asked. Once more, so that it is as new as it can be. What we have is of one block all the same.
       const after = await countedTo(sql);
       if (after?.newest.hash !== at.hash && left > 0) continue;
       return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), lowest, mayTake, has };

@@ -5,8 +5,8 @@ import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
 import { encodeFunctionData } from 'viem';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Judge, toldOf, type Told } from './support/judge.js';
-import { Line } from './support/line.js';
-import { SHOP, until, World } from './support/world.js';
+import { beginOf, Line, only } from './support/line.js';
+import { SHOP, until, usd, World } from './support/world.js';
 
 /** The judge of the stories is judged here: something is wrong that the page and the pool agree on, and it has to say so. */
 let w: World, judge: Judge, line: Line;
@@ -61,10 +61,13 @@ it('what went out by itself before they asked says so, also when it lands late',
   const cal = await w.saver(500, '100');
   const told = toldOf(cal);
   await w.chain.automine(false);
+  // What fills up their level can be sent as soon as the payment is promised. Held back until that is in a block, it never lands in the same one.
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(cal, usd(80)));
   const paid = w.pay(cal, '80');
   await until('the payment to wait', () => w.chain.waiting(), { good: (count) => count > 0 });
   await w.chain.mine(1);
   expect(await paid).toBe(true);
+  stop.goOn();
   const sent = () => line.handed.filter((one) => one.way === 'out' && lowerHex(one.who) === lowerHex(cal.wallet.address));
   await until('what stays ready to be on its way', () => sent().length, { good: (count) => count === 1 });
   // A wrong time in the newest block: it is given up, and can still land.
