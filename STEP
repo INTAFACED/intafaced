@@ -1,6 +1,5 @@
-const p = t.page; await p.bringToFront();
-await t.go('/money'); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:/^SolanaSOL .* Buy$/}).first().click().catch(async e=>{print(String(e).slice(0,100))}); await p.waitForTimeout(3000);
-await t.snap('buy-sol');
-print(p.url());
-print(await kit.pressable(p).then(x=>x.slice(-2000)));
+const p = t.page;
+await p.getByRole('tab',{name:'At a price'}).click(); await p.waitForTimeout(1500);
+await p.getByRole('textbox',{name:/You pay/}).fill('100'); await p.waitForTimeout(3000);
+await t.snap('buy-at');
+print(await kit.pressable(p).then(x=>x.slice(x.indexOf('button "Close"'))));
