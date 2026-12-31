@@ -1,8 +1,12 @@
 const said = async (p) => (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-const seen = []; L.on('response', async (r) => { const m = r.url().match(/strategyRuns\.(\w+)/); if (m && m[1] !== 'list' && m[1] !== 'now') seen.push([m[1], r.status(), (await r.text().catch(()=>'')).slice(0,260)]); });
-await L.bringToFront();
-await L.goto(new URL('/my/ai', L.url()).href); await L.waitForTimeout(5000);
+const tail = (s) => s.slice(s.lastIndexOf('Before |'));
+await L.bringToFront(); await L.unroute(/strategyRuns\.bringBack/);
 await L.getByRole('button',{name:/^Bring its/}).click();
-const steps = []; for (let i=0;i<12;i++){ await L.waitForTimeout(2000); steps.push((await said(L)).slice(150,330)); }
-await t.snap('5-pressed-bring');
-return { seen, steps: [...new Set(steps)] };
+for (let i=0;i<10;i++){ await L.waitForTimeout(1500); if (/no money is left/.test(await said(L))) break; }
+await L.reload(); await L.waitForTimeout(6000);
+await t.snap('3-home-laptop'); const laptop = await said(L);
+await L.getByRole('button',{name:/Over\. It never/}).click(); await L.waitForTimeout(2000);
+await t.snap('4-opened-laptop'); const opened = await said(L);
+await ph.page.bringToFront(); await ph.page.goto(new URL('/my/ai', L.url()).href); await ph.page.waitForTimeout(5000);
+const w = await ph.page.evaluate(() => { const b = document.querySelector('.ai-others button'), s = b.querySelector('span:not([class])') ?? b.children[1]; const f = (e) => { const r = e.getBoundingClientRect(); return [e.tagName, e.className?.baseVal ?? e.className, Math.round(r.left), Math.round(r.right), getComputedStyle(e).whiteSpace, getComputedStyle(e).minWidth]; }; let up = []; for (let e=b; e && e!==document.body; e=e.parentElement) up.push([...f(e), getComputedStyle(e).display, getComputedStyle(e).overflowX]); return { up, kids: [...b.querySelectorAll('*')].map(f), vw: innerWidth }; });
+return { top: laptop.slice(60,200), laptop: tail(laptop), opened: opened.slice(60,330), w };
