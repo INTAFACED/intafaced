@@ -1,5 +1,38 @@
-print('desk', page.url(), await kit.pressable(page));
-print(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.watchrow')].slice(0,6).map((e) => [e.tagName, e.innerText.replace(/\s+/g,' '), e.className]))));
-await t.snap('desk');
-const ph = await home('phone'); await kit.settlePage(ph.page);
-print('phone', ph.page.url(), await kit.pressable(ph.page)); await ph.snap('phone');
+const phone = false;
+const arm = async (pg) => { await pg.evaluate(() => {
+  if (window.__r) return; const r = (window.__r = { hid: false, ev: [], loaf: [], pubs: 0 });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (r.hid ? 'hidden' : 'visible') });
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => r.hid });
+  r.set = (h) => { r.hid = h; document.dispatchEvent(new Event('visibilitychange')); };
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) r.ev.push({ n: e.name, at: e.startTime, d: e.duration, p0: e.processingStart, p1: e.processingEnd }); }).observe({ type: 'event', durationThreshold: 16, buffered: false });
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) r.loaf.push({ at: e.startTime, d: e.duration, b: e.blockingDuration, s: (e.scripts || []).map((s) => `${s.invoker?.slice(0, 40)}:${s.sourceFunctionName}:${Math.round(s.duration)}`) }); }).observe({ type: 'long-animation-frame' });
+}); };
+const cdp = await page.context().newCDPSession(page);
+if (!/trade\/futures/.test(page.url())) await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+await kit.settlePage(page); await arm(page);
+const RATE = 4; await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });
+const round = async (coin, away, off) => {
+  const row = page.locator('button.watchrow', { hasText: new RegExp(`^${coin}`) }).first();
+  const b = await row.boundingBox(); if (!b) throw new Error('no row ' + coin);
+  await page.mouse.move(b.x + 30, b.y + b.height / 2);
+  await page.evaluate(() => __r.set(true)); if (off) await page.context().setOffline(true);
+  await page.waitForTimeout(away * 1000);
+  if (off) await page.context().setOffline(false);
+  const got = page.evaluate((coin) => new Promise((done) => {
+    const r = __r; r.ev.length = r.loaf.length = 0; const t0 = performance.now(); const o = { coin };
+    addEventListener('pointerdown', (e) => { o.down = e.timeStamp - t0; o.downHeard = performance.now() - t0; }, { capture: true, once: true });
+    addEventListener('click', (e) => { o.click = e.timeStamp - t0; o.heard = performance.now() - t0; }, { capture: true, once: true });
+    r.set(false); o.sync = performance.now() - t0;
+    const look = () => {
+      const f = document.querySelector(`form[aria-label="Order for ${coin}-PERP"]`), now = performance.now() - t0;
+      if (f && f.offsetParent !== null) { o.form ??= now; const go = [...f.querySelectorAll('button')].filter((x) => /review|buy|long|open/i.test(x.innerText) && !x.disabled); if (go.length && !/loading|checking/i.test(f.innerText)) o.usable ??= now; }
+      if (now > 3500) { const m = r.ev.filter((e) => /pointerdown|pointerup|click/.test(e.n)).map((e) => `${e.n}:${Math.round(e.d)}(${Math.round(e.p0 - e.at)}+${Math.round(e.p1 - e.p0)})`); done({ ...o, inp: m, loaf: r.loaf.map((l) => ({ at: Math.round(l.at - t0), d: Math.round(l.d), b: Math.round(l.b), s: l.s.slice(0, 5) })) }); }
+      else requestAnimationFrame(look);
+    }; look();
+  }), coin);
+  await page.waitForTimeout(5); await page.mouse.down(); await page.mouse.up();
+  const o = await got; for (const k in o) if (typeof o[k] === 'number') o[k] = Math.round(o[k]);
+  print(`away ${away}s${off ? ' offline' : ''}`, JSON.stringify(o));
+};
+for (const [c, a, off] of [['ETH', 3], ['SOL', 3], ['BTC', 3], ['ETH', 17], ['SOL', 17], ['BTC', 17, true], ['ETH', 17, true]]) await round(c, a, off);
+await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
