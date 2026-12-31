@@ -8,7 +8,8 @@ import type { z } from 'zod';
 
 const CHAT = 'if.getpaid.chat',
   BOUGHT = 'if.getpaid.bought',
-  MADE = 'if.getpaid.wallet';
+  MADE = 'if.getpaid.wallet',
+  ADDRESSES = 'if.getpaid.addresses';
 export const mark = (bytes = 32): string =>
   btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes))))
     .replaceAll('+', '-')
@@ -68,16 +69,50 @@ export function boughtHere(code: string): Own | null {
     return null;
   }
 }
-/** The page with the key in it, for the buyer's other devices. What stands behind the # never leaves a browser. */
-export const privateLink = (code: string, { id, key }: Own): string => `${location.origin}/pay/${code}#mine=${id}.${key}`;
+/**
+ * The key of an address that a page made for one purchase. `here`: this browser made it. One that came along by a link opens what is left there, and is
+ * never shown as a place to send money to: whoever made that link could take it out again.
+ */
+export interface AddressKey {
+  readonly code: string;
+  readonly key: `0x${string}`;
+  readonly here: boolean;
+}
+const isKey = (key: unknown): key is `0x${string}` => typeof key === 'string' && /^0x[0-9a-f]{64}$/.test(key);
+export function addressKeys(code: string): readonly AddressKey[] {
+  try {
+    const all: unknown = JSON.parse(kept(ADDRESSES) ?? '[]');
+    return (Array.isArray(all) ? all : []).filter((a: Partial<AddressKey>): a is AddressKey => a.code === code && isKey(a.key));
+  } catch {
+    return [];
+  }
+}
+/** Never in place of another one: there may be money at each. */
+export function keepAddress(one: AddressKey): void {
+  if (addressKeys(one.code).some(({ key }) => key === one.key)) return;
+  let all: unknown = null;
+  try {
+    all = JSON.parse(kept(ADDRESSES) ?? '[]');
+  } catch {
+    /* it begins anew */
+  }
+  keep(ADDRESSES, JSON.stringify([...(Array.isArray(all) ? all : []), one]));
+}
+/**
+ * The page with the key in it, for the buyer's other devices. What stands behind the # never leaves a browser. `address`: the key of the address it was
+ * paid from, so that what is left there isn't lost with this browser.
+ */
+export const privateLink = (code: string, { id, key }: Own, address?: string): string =>
+  `${location.origin}/pay/${code}#mine=${id}.${key}${address === undefined ? '' : `.${address.slice(2)}`}`;
 /** Opened by such a link: it is kept here, and taken out of the address at once, so that nobody copies it from there without knowing. */
 export function takePrivate(code: string): void {
-  const [, id, key] = /^#mine=([^.]+)\.([^.]+)$/.exec(location.hash) ?? [];
+  const [, id, key, address] = /^#mine=([^.]+)\.([^.]+)(?:\.([0-9a-f]{64}))?$/.exec(location.hash) ?? [];
   if (id === undefined) return;
   history.replaceState(null, '', location.pathname + location.search);
   // Whoever comes by it has it already.
   const own = ownOf({ id, key, kept: true });
   if (own !== null) rememberBought(code, own);
+  if (own !== null && address !== undefined) keepAddress({ code, key: `0x${address}`, here: false });
 }
 export function rememberBought(code: string, own: Own | null): void {
   let all: Record<string, unknown> = {};

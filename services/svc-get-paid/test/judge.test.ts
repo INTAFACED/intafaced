@@ -41,6 +41,9 @@ function live(seed: number): readonly Taken[] {
   const group = chance(0.8);
   const signed = 1 + to(6);
   const freeUntil = chance(0.2) ? START + BigInt(1 + to(9)) * 86_400n : 0n;
+  // Every fourth pays from an exchange: the money comes later, or it never does.
+  const waitsUntil = freeUntil === 0n && seed % 4 === 0 ? START + BigInt(1 + to(3)) * 86_400n : null;
+  let funded = waitsUntil === null;
   const months = monthsFrom(freeUntil > 0n ? freeUntil : START, every, { count: 6, first: freeUntil === 0n });
   const w: World = {
     now: START + 1n,
@@ -57,7 +60,7 @@ function live(seed: number): readonly Taken[] {
       units: PRICE,
       covers: { from: m.from, until: m.until },
       validAfter: m.validAfter,
-      validBefore: m.validBefore,
+      validBefore: m.validBefore + (i === 0 && waitsUntil !== null ? waitsUntil - START : 0n),
       signed: i < signed,
       stopAsked: false,
       dead: false,
@@ -94,8 +97,20 @@ function live(seed: number): readonly Taken[] {
     // The network takes back its newest block.
     if (chance(0.04)) w.payments = w.payments.map((p) => (p.outcome === null && p.seen === 'paid' ? { ...p, seen: null } : p));
 
-    const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, grace, trust };
+    if (!funded && waitsUntil !== null && w.has >= PRICE && w.now < waitsUntil && !w.stopAsked && w.offer !== 'ended' && chance(0.5)) {
+      funded = true;
+      const late = w.now - START;
+      w.payments = w.payments.map((p) => ({ ...p, covers: { from: p.covers!.from + late, until: p.covers!.until + late } }));
+    }
+    const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, waitsUntil: funded ? null : waitsUntil, grace, trust };
     const v = judge(it);
+    if (it.waitsUntil !== null && !w.payments.some(landed)) {
+      must(v.send.size === 0 && !v.mayBeIn && v.excuses.size === 0, `seed ${seed}: something for an empty address`);
+      must(
+        v.state === (w.now < it.waitsUntil && !w.stopAsked && w.offer !== 'ended' && !w.payments[0]!.dead ? 'to_fund' : 'over'),
+        `seed ${seed}: ${v.state}`,
+      );
+    }
     for (const id of v.excuses) {
       const p = w.payments.find((x) => x.id === id)!;
       const ours = p.signed && p.willing && !p.stopAsked && !w.stopAsked && w.now >= p.validBefore && (!group || w.seat === 'in');
@@ -107,7 +122,7 @@ function live(seed: number): readonly Taken[] {
     // Nobody who has paid stands outside, and nobody stays in for longer than the grace.
     if (paid.some((c) => c.from <= w.now && w.now < c.until)) must(v.mayBeIn, `seed ${seed}: paid and locked out`);
     const latest = paid.reduce((a, c) => (c.until > a ? c.until : a), freeUntil);
-    const promised = known.length === 0 && w.now < START + hold + trust;
+    const promised = known.length === 0 && w.now < START + hold + trust + (waitsUntil === null ? 0n : waitsUntil - START);
     if (w.now >= latest + grace && !promised && freeUntil === 0n) must(!v.mayBeIn, `seed ${seed}: in for nothing`);
 
     for (const id of v.send) {
@@ -181,6 +196,7 @@ it('a payment that is dead is never sent again, however much money comes', () =>
     seatSeen: true,
     seatAt: null,
     freeUntil: 0n,
+    waitsUntil: null,
     stopAsked: false,
     payments: [dead],
     grace: 86_400n,

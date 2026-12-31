@@ -10,6 +10,7 @@ import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, billTime, useBankDesk } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
+import { OnItsWay, underWay, useFollowed } from './on-its-way.tsx';
 import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Opens, Row, Spread, Three } from './row.tsx';
@@ -96,6 +97,8 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const money = moneyOf(plan, spending, trading, halted);
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
+  const followed = useFollowed();
+  const going = underWay(followed, pending?.moveKey);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
   const canReserve =
     name.trim() !== '' &&
@@ -228,7 +231,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
     <section className="pd-plan" aria-label="Weekly payday">
       <Three
         of={[
-          ['Comes in', comesIn(plan, money)],
+          ['Comes in', comesIn(plan, money, going)],
           ['Promised', promised(plan.bills)],
           ['Left for you', leftOver(money, plan.bills)],
         ]}
@@ -236,17 +239,25 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
       <Spread of={money} bills={plan.bills} />
       {spend && plug.money ? (
         <>
-          {pending && rule && halted ? (
+          <OnItsWay of={followed} />
+          {pending && rule && halted && !going ? (
             <div className="pd-check pd-ready">
               <Row name="This week’s payday" when={<Sign of="in" />} amount={pending.amount} brief>
                 <p>Your account is frozen, so nothing leaves trading. It waits here until you open it.</p>
               </Row>
             </div>
           ) : pending && rule && ready ? (
-            <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount}>
+            <Ready
+              spend={spend}
+              key={pending.moveKey}
+              moveKey={pending.moveKey}
+              amount={pending.amount}
+              going={!!going}
+              follows={(move) => !!followed?.some((m) => m.id === move)}
+            >
               <SkipWeek week={pending} rule={rule} />
             </Ready>
-          ) : pending && rule ? (
+          ) : pending && rule && !going ? (
             <SkipWeek key={'skip:' + pending.moveKey} week={pending} rule={rule} />
           ) : null}
         </>
@@ -549,14 +560,20 @@ function Ready({
   moveKey,
   amount,
   spend,
+  going,
+  follows,
   children,
 }: {
   moveKey: string;
   amount: string;
   spend: NonNullable<ReturnType<typeof paydayLimit>>;
+  /** Money is on its way to Spending already. A review that is open stays, but nobody is asked for a second yes. */
+  going: boolean;
+  /** Does its own line, just above, follow this move already? */
+  follows(move: string): boolean;
   /** What else can be done with this week. */
   children: ReactNode;
-}): JSX.Element {
+}): JSX.Element | null {
   const plug = usePlug();
   const trading = useLive(spend.trading);
   const current = payable(amount, trading);
@@ -566,7 +583,7 @@ function Ready({
   const usable = current !== null && selected !== null && cmp(selected, current) <= 0;
   const [words, tell] = useState('');
   const [busy, wait] = useState(false);
-  const [sent, done] = useState(false);
+  const [sent, done] = useState<string | null>(null);
   const active = useRef(false);
   async function act() {
     if (active.current || sent) return;
@@ -600,8 +617,8 @@ function Ready({
       } else {
         show(null);
         const result = await plug.money!.send(review);
-        done(result.result !== 'refused');
-        tell(result.result === 'accepted' ? 'Check progress in Money. It’s spendable once the bank confirms.' : result.words);
+        done(result.result === 'refused' ? null : result.move);
+        tell(result.result === 'accepted' ? 'Sent. Whether it is in Spending yet can’t be read right now.' : result.words);
       }
     } catch {
       tell('The move couldn’t be confirmed. Check Money before trying again.');
@@ -611,6 +628,7 @@ function Ready({
     }
   }
   const shown = useCovered(review?.words ?? words);
+  if (sent ? follows(sent) : going && !review && !busy) return null;
   const back = (
     <button type="button" className="press quiet" disabled={busy} onClick={() => show(null)}>
       {usable ? 'Back' : 'Check again'}

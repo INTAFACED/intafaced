@@ -8,6 +8,7 @@ import type {
   OutcomeView,
   PlanView,
   QuoteView,
+  TradesView,
   WalletView,
 } from './schemas.js';
 
@@ -404,6 +405,29 @@ const acting = {
   unknown: { isOff: false, wallets: [{ wallet: WALLET, known: false, runs: [], stays: [], elsewhere: [], settled: false }] },
 } satisfies Record<string, ActingView>;
 
+const traded = (
+  two: string,
+  trade: Pick<TradesView['trades'][number], 'sold' | 'bought' | 'transaction' | 'block' | 'settled' | 'at'>,
+) => ({
+  uid: uid(two, NOW + HOUR),
+  sellToken: USDC,
+  buyToken: WETH,
+  ...trade,
+});
+/** The same trades as in the wallet's own answer, and one of which nobody has said yet when it was. */
+const trades = {
+  none: { wallet: WALLET, trades: [], more: false },
+  some: {
+    wallet: WALLET,
+    trades: [
+      traded('c2', { sold: '500', bought: '0.249803', transaction: hash('c3'), block: '410', settled: false, at: NOW - 24 }),
+      traded('b2', { sold: '500', bought: '0.249811', transaction: hash('b3'), block: '371', settled: true, at: NOW - 492 }),
+      traded('d2', { sold: '100', bought: '0.04991', transaction: hash('12'), block: '88', settled: true, at: null }),
+    ],
+    more: false,
+  },
+} satisfies Record<string, TradesView>;
+
 export const EXAMPLES = {
   now: NOW,
   desk,
@@ -414,5 +438,6 @@ export const EXAMPLES = {
   orders: { limit, filled, filledNow, cancelling, cancelled, cancelledNow, refusedNow, expired, refused },
   plans: { weekly, weeklyMissed, weeklyEnded, weeklyEndedNow, stop, stopSold },
   outcomes,
+  trades,
   acting,
 } as const;

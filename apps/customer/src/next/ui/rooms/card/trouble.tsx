@@ -5,6 +5,8 @@ import { HouseIs, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useOne } from '../family.tsx';
 import type { Bought, CardsNow } from './state.ts';
 
+/** What opens at the foot of a pane, or of the phone, comes into view by itself. */
+export const seen = (at: HTMLElement | null): void => at?.scrollIntoView?.({ block: 'nearest' });
 const useAccount = (): ((part: string) => void) => {
   const { leave } = useContext(HouseIs);
   return (part) => leave?.({ room: 'account', part });
@@ -73,6 +75,7 @@ export function MoneyBack({ one, now }: { one: Bought; now: CardsNow }): JSX.Ele
   return (
     <form
       className="cd-back-form"
+      ref={seen}
       onSubmit={(e) => {
         e.preventDefault();
         if (!words.trim()) return;

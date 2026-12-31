@@ -26,7 +26,7 @@ for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar
 if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf "$RUNNER_TEMP/banks/bank.tgz" -C "/tmp/bank-$ONE"; fi
 cd packages/money-judge
 L=(21b1eb4adcb13c07661cbf88504c0e078bd453ba d5a31b1423e7e0446c0c8e97eee466c2be8c7ac5 a25de78092a5efb9ed99eb8fd196f3f2cdaef83d 81a0ea62c9f34a184e79651d44f12294ae8bd9d8 f7c9f1720e4562642e5efae9579a55b4a68839ec 9fdc792d42bd1ddc9b2efc064b77f6562a3680a4)
-[ "$MACHINE" = 7 ] && L=(x x x x x x ec3a5119e7fc0242aeac5aa342045b8102d3df68)
+[ "$MACHINE" = 7 ] && L=(x x x x x x 87948857614e4c16c1eed7a662c5449bfcf384f0)
 B=/tmp/bank-${L[$((MACHINE-1))]}; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
 echo "$B" > $O/which.txt; timeout 1500 $R --scenes all --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
 

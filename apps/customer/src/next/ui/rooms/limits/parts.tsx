@@ -56,8 +56,9 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
         <Reading why={now.is === 'unknown' ? now.why : null} />
       )}
       <p className="rk-note">
-        It counts what you pay by card, by bank, to people and by link. What you buy from a seller, and what you send to an address in
-        Money, isn’t counted yet.
+        It counts the dollars you pay by card, by bank, to people and by link, and what you send to an address with the wallet we made for
+        you, also from trading. Not counted yet: other coins, what you buy from a seller, and what a wallet you brought yourself sends to an
+        address.
       </p>
     </>
   );
@@ -77,7 +78,7 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
   return (
     <div className="lm-now">
       <Sum>{canUse(left)}</Sum>
-      <p className="lm-of">{ward.offSince === null ? 'can still go now' : 'could go, but you stopped payments to people'}</p>
+      <p className="lm-of">{ward.offSince === null ? 'can still go now' : 'could go, but you stopped new payments'}</p>
       <div className="lm-bar" aria-hidden>
         <i style={{ scale: `${part} 1` }} />
       </div>
@@ -86,7 +87,7 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
           ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first
-          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It' : `${cash(first.amount)} of it`} is free again ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.`
+          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.`
           : ''}
       </p>
     </div>
@@ -218,13 +219,16 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
   const { offSince } = ward.value;
   return (
     <>
-      {head(offSince === null ? 'Stop paying people' : 'Payments to people are stopped')}
+      {head(offSince === null ? 'Stop new payments' : 'New payments are stopped')}
       <p className="rk-note">
         {offSince === null
-          ? 'Nothing new goes to people, into a link or into your savings, until you turn it back on. What you signed before still goes.'
-          : `Since ${said(offSince, Date.now())}. Nothing new goes to people, into a link or into your savings. What you signed before still goes.`}
+          ? 'Nobody can send money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.'
+          : `Since ${said(offSince, Date.now())}. Nobody can send money from your wallet in this app. What you signed before still goes.`}
       </p>
-      <p className="rk-note">Your card, what you buy from a seller, sending to an address in Money, and trading aren’t stopped by this.</p>
+      <p className="rk-note">
+        Nor can they send any from trading. Your card goes on, and so does trading itself: freezing your account stops them too. A wallet
+        you brought yourself can still pay a seller.
+      </p>
       <button
         type="button"
         className={offSince === null ? 'press quiet' : 'press'}
@@ -242,4 +246,4 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
   );
 }
 export const TELLS =
-  'Say how much you pay in a day at most. See which payments to people, links and savings can still go, and stop paying people with one press.';
+  'Say how much you pay in a day at most. See which payments to people, links and savings can still go, and stop new payments from your wallet with one press.';

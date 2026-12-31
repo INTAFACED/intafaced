@@ -128,7 +128,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     const { story } = stage;
     const play = new Play(stage);
     await play.cutAnywhere(async () => {
-      await play.step(() => story.bills(play.ada, 300n));
+      await play.step(() => story.bills(play.ada, 100n));
       const bill = sure(play.ada.bills.at(-1));
       await play.step(() => story.keeps());
       await stage.dayComes(bill);

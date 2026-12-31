@@ -110,6 +110,9 @@ export async function network(listens: { isHeard(): boolean }): Promise<PretendN
         return hexOf(head());
       case 'eth_getLogs':
         return logs(first);
+      case 'eth_getBlockByNumber':
+        // Only the first block is asked for: its hash says which chain this is.
+        return Number(one) === 0 ? { number: '0x0', hash: word(BigInt(began)) } : null;
       case 'eth_getTransactionReceipt': {
         const found = sent.find(({ tx, block }) => tx === one && block <= head());
         return found === undefined ? null : { transactionHash: found.tx, blockNumber: hexOf(found.block), status: '0x1' };

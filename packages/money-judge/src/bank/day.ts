@@ -476,6 +476,12 @@ async function outside(
         110_000,
       );
     }
+  // Its day can have come just now, and then it is on its way over there while this looks.
+  for (const who of story.people)
+    await until(
+      `a transfer of ${who.name} is being sent and never gets an answer`,
+      async () => (await story.listsWires(who), who.wires.every((one) => one.stage !== 'submitting')),
+    );
   const rows = await story.at.statement();
   if (rows === null) return story.wrong('6 settles', 'the other bank shows no statement');
   const all = story.people.flatMap((one) => one.wires);

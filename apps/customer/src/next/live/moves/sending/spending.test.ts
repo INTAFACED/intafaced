@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dec, str } from '../../../../data/decimal';
 import type { MoneyDraft, Where } from '../../../plug/money';
+import { rowOf } from './rows';
 import { FRIEND, OWNER, reviewed, T0, TILL, world, type World } from './sending.testkit';
 
 beforeEach(() => {
@@ -122,6 +123,21 @@ describe('from trading into Spending', () => {
       w.state.frozen = frozen;
       expect(await tab.review(draft)).not.toMatchObject({ refused: 'next.frozen' });
     }
+  });
+
+  // Catches: somebody who goes all the way to the wallet with a payment that their own limit doesn't let go, and one who can't top up trading because of it.
+  it('says at the review that a payment to an address is more than their limit, and never holds back what stays their own', async () => {
+    const w = world({ wallet: '300' });
+    const tab = w.tab();
+    w.state.holds = 'Your limit lets $10.00 go now.';
+    const pays = (from: 'wallet' | 'trading') => ({ do: 'send', asset: 'USDC', amount: '20', from, to: `0x${'ab'.repeat(20)}` }) as const;
+    for (const from of ['wallet', 'trading'] as const)
+      expect(await tab.review(pays(from))).toEqual({ refused: 'next.limit', words: 'Your limit lets $10.00 go now.' });
+    expect([w.state.prompts, w.kept().length]).toEqual([0, 0]);
+    for (const draft of [go('wallet', 'spending'), go('wallet', 'trading'), go('trading', 'wallet'), go('trading', 'spending')])
+      expect(await tab.review(draft)).not.toMatchObject({ refused: 'next.limit' });
+    w.state.holds = null;
+    for (const from of ['wallet', 'trading'] as const) expect(await tab.review(pays(from))).not.toHaveProperty('refused');
   });
 
   it('finds a lost answer again and pays nothing twice', async () => {
@@ -404,6 +420,11 @@ describe('a reviewed payday', () => {
     expect(w.prepared.has(key)).toBe(true);
     expect(recorded).toHaveBeenCalledWith(key, OWNER, '200', w.prepared.get(key)!.nonce);
     expect(recorded).toHaveBeenCalledTimes(1);
+    // Catches: a payday nobody can tell from any other move into Spending.
+    expect(w.kept().map((one) => rowOf(one, {}, Date.now()).move.payday)).toEqual([key]);
+    const plain = await reviewed(tab, { do: 'move', from: 'trading', to: 'spending', asset: 'USDC', amount: '30' });
+    await tab.send(plain);
+    expect(w.kept().filter((one) => rowOf(one, {}, Date.now()).move.payday === undefined)).toHaveLength(1);
   });
   it('does not send when trades need more after the review, or without a current limit', async () => {
     const w = start();

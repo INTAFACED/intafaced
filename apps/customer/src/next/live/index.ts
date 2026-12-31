@@ -27,6 +27,7 @@ import { askedNext, createAccess, partsOf, type Allow, type Offered } from './ac
 import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
 import { daily } from './around-later';
+import { createScanAlerts, readScans } from './scan-alerts';
 import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
@@ -40,7 +41,7 @@ import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
 import { createAlso, ownIdeas, withAlso } from './also';
 import { labLater } from './lab-later';
-import { nextDoor } from './next-door';
+import { awayNextDoor, nextDoor } from './next-door';
 import { replayLater } from './replay-later';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
@@ -624,7 +625,11 @@ const savesNow = runsNow('savings'),
       asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
     ),
   );
-joinsSavings({ runs: derive((get) => (get(nextDoor).is === 'loading' ? null : get(savesNow))), said: savingsNow.live((now) => now.said) });
+joinsSavings({
+  runs: derive((get) => (get(nextDoor).is === 'loading' ? null : get(savesNow))),
+  away: derive((get) => get(awayNextDoor)?.includes('savings') ?? null),
+  said: savingsNow.live((now) => now.said),
+});
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
@@ -673,6 +678,7 @@ asksOrdersWallet({
   runs: derive((get) => map(then.answer(get(nextDoor)), (rooms) => rooms.some((one) => one.name === 'onchain'))),
   now: derive((get) => then.answer(get(fromWallet.now))),
   aside: derive((get) => then.answer(get(fromWallet.aside))),
+  ...(fromWallet.trades ? { trades: derive((get) => then.answer(get(fromWallet.trades!))) } : {}),
   fuel: perKey((of) => {
     const [address = '', chainId = ''] = of.split(' ');
     const load = async (): Promise<ApiResult<string>> => {
@@ -726,6 +732,7 @@ const notifyChannels = own(
   SLOW_MS,
   'How alerts reach you can’t be read right now.',
 );
+const scansWatched = own('watched-scans', (signal) => readScans(api.read(), signal), SLOW_MS, 'What you watch can’t be read right now.');
 const alerts: AlertsDeps = {
   api: () => api.read(),
   userId,
@@ -890,7 +897,7 @@ const riskScope = accountScope({
   standing: (get, address) => get(account.standing(address)),
   copyAccount: (get) => {
     const said = get(which);
-    return 'value' in said ? said.value.account : null;
+    return 'value' in said ? (said.value?.account ?? null) : null;
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
@@ -1293,6 +1300,7 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: theDay,
+  scanAlerts: createScanAlerts({ api: () => api.read(), userId, kept: scansWatched }),
   person: you,
   replay: replayLater(
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
