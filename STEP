@@ -1,10 +1,18 @@
 const p = t.page;
 const url = new URL('/trade/futures?symbol=BTC-PERP', p.url()).href;
-await p.route(/facts\.openInterest/, async (route) => {
-  const r = await route.fetch(); const x = await r.json();
-  for (const s of x.result.data.spans) { Object.assign(s.markets['ETH-PERP'], { from: new Date(Date.now() - 2 * 3600e3).toISOString(), change: '-0.1234' }); delete s.markets['ZEC-PERP']; }
-  await route.fulfill({ response: r, json: x });
+await p.addInitScript(() => {
+  if (!sessionStorage.getItem('odd')) return;
+  const real = window.fetch;
+  window.fetch = async (...a) => {
+    const r = await real(...a);
+    const u = String(a[0]?.url ?? a[0]);
+    if (!u.includes('facts.openInterest')) return r;
+    const x = await r.json();
+    for (const s of x.result.data.spans) { Object.assign(s.markets['ETH-PERP'], { from: new Date(Date.now() - 2 * 3600e3).toISOString(), change: '-0.1234' }); delete s.markets['ZEC-PERP']; }
+    return new Response(JSON.stringify(x), { status: 200, headers: r.headers });
+  };
 });
+await p.evaluate(() => sessionStorage.setItem('odd', '1'));
 await p.goto(url);
 const box = p.locator('.scanner').first();
 await p.waitForFunction(() => /\d/.test(document.querySelector('.scanner td[data-col="interest"]')?.textContent ?? ''), null, { timeout: 30000 });
@@ -12,4 +20,4 @@ await box.getByRole('button', { name: '24h', exact: true }).or(box.getByRole('ta
 await p.waitForTimeout(400);
 for (const id of ['BTC-PERP', 'ETH-PERP', 'ZEC-PERP']) { const c = box.locator(`tr[data-market="${id}"] td[data-col="interest"]`); print(`${id}: ${(await c.innerText()).replace(/\s+/g, ' ')} | ${await c.locator('[title]').first().getAttribute('title')}`); }
 await box.screenshot({ path: `${kit.here.out}/one-shorter.png` });
-await p.unroute(/facts\.openInterest/);
+await p.evaluate(() => sessionStorage.removeItem('odd'));
