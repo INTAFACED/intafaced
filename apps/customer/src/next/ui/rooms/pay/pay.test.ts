@@ -248,6 +248,61 @@ it('strikes an amount only where nothing went out', () => {
     expect(nothingMoved({ state: 'stopped', each: each(went, 'stopped') })).toBe(false);
   expect(nothingMoved({ state: 'arrived' })).toBe(false);
 });
+// Catches: "nothing was taken" over a repeat of which some times had gone out, and a time that nobody can speak for yet told as not taken.
+describe('a repeat that is stopped, or over', () => {
+  const NOTHING = /nothing was taken/i,
+    weekly = (state: PayItem['state'], amount: string, ...each: PayItem['state'][]): PayItem => ({
+      id: 'r',
+      kind: 'repeat',
+      way: 'out',
+      who: { handle: 'test_ana', was: null, lastPaid: null },
+      amount,
+      note: null,
+      at: 0,
+      state,
+      final: state !== 'stopping',
+      waits: null,
+      ends: null,
+      may: [],
+      proof: null,
+      every: 'week',
+      each: each.map((one, at) => ({ id: `${at}`, at, state: one })),
+    });
+  it('says how many of its times went out and what they came to, to the last digit', () => {
+    const one = weekly('stopped', '20', 'arrived', 'stopped', 'stopped', 'stopped');
+    expect(stateOf(one)).toEqual(['Stopped, 1 of 4 went out: $20.00', 'over']);
+    expect(saysOf(one).under).toBe('Stopped, 1 of 4 went out: $20.00');
+    expect(stateOf(weekly('stopped', '0.1', 'arrived', 'never left', 'arrived', 'arrived', 'stopped'))[0]).toBe(
+      'Stopped, 3 of 5 went out: $0.30',
+    );
+    expect(stateOf(weekly('stopped', '1333.335', 'arrived', 'arrived', 'arrived', 'stopped'))[0]).toBe(
+      'Stopped, 3 of 4 went out: $4,000.005',
+    );
+  });
+  it('says that nothing was taken only where nothing was', () => {
+    expect(stateOf(weekly('stopped', '20', 'stopped', 'never left', 'said no'))[0]).toBe('Stopped, nothing was taken');
+    expect(meansOf(weekly('ended', '20', 'never left', 'never left'))).toBe('None of it went out, so nothing was taken.');
+    expect(meansOf(weekly('ended', '20', 'arrived', 'never left'))).toBe('1 of 2 went out, $20.00 in all.');
+  });
+  it('never counts a time as not taken while nobody knows', () => {
+    for (const open of ['on its way', 'unsure', 'stopping'] as const) {
+      const some = weekly('stopped', '20', 'arrived', open, 'stopped'),
+        none = weekly('stopped', '20', open, 'stopped');
+      for (const x of [some, none]) {
+        expect(stateOf(x)).toEqual(['Stopped, not certain yet', 'doubt']);
+        expect(meansOf(x)).toContain('Of 1 nobody can say yet whether it went out.');
+        expect(`${stateOf(x)[0]} ${meansOf(x)}`).not.toMatch(NOTHING);
+      }
+      expect(meansOf(some)).toContain('1 of 3 went out, $20.00 in all.');
+    }
+  });
+  it('says what went out while the rest is being stopped', () => {
+    expect(meansOf({ ...weekly('stopping', '20', 'arrived', 'stopping', 'stopping'), settles: 15 })).toBe(
+      '1 of 3 went out, $20.00 in all. Usually settled within 15 minutes. Until the network confirms the stop, what hasn’t gone out can still be paid.',
+    );
+    expect(meansOf(weekly('stopping', '20', 'stopping', 'stopping'))).toBe('Until the network confirms the stop, it can still be paid.');
+  });
+});
 it('says where the money lies, and names what couldn’t be read', () => {
   const say = (wallet: string | null, spending: string | null, bills: SpendNow['bills'] = null) =>
     splitSays({
