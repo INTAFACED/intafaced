@@ -1,9 +1,7 @@
-await t.snap('running');
+t = await home('laptop');
 await t.go('/money');
-await page.waitForTimeout(5000);
-await t.snap('money-running');
-const a = await page.locator('body').innerText();
-let p = await home('phone');
-await p.go('/money');
-await page.waitForTimeout(100);
-return a.slice(0,1800);
+await page.waitForTimeout(3000);
+await page.getByText('Your ideas', { exact: true }).first().click();
+await page.waitForTimeout(4000);
+await t.snap('from-money');
+return (await page.locator('body').innerText()).slice(0,900) + '\n---URL ' + page.url() + '\n' + await kit.pressable(page);
