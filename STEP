@@ -1,19 +1,12 @@
 const win = globalThis.pos, tk = async () => [await page.locator('.ticket').first().getAttribute('data-market'), await page.locator('.ticket input').first().inputValue()].join(' ');
-const dlg = () => win.getByRole('dialog');
-const q = async () => (await dlg().count()) && await dlg().first().isVisible() ? (await dlg().first().innerText()).replace(/\s+/g,' ').slice(0,200) : 'no question';
-const eth = () => win.locator('tr,[role=row],li,div').filter({hasText:/^ETH▲/}).first();
-await win.getByRole('button',{name:/^Keep BTC/}).click(); await win.waitForTimeout(700); print('after Keep:', await q(), '| ticket', await tk());
-await win.getByText('ETH',{exact:true}).first().click(); await win.waitForTimeout(700);
-await win.keyboard.press('Enter'); await win.waitForTimeout(700); print('Enter on question (focus Keep):', await q(), '| ticket', await tk());
-await win.getByText('ETH',{exact:true}).first().click(); await win.waitForTimeout(700);
-await win.keyboard.press('Escape'); await win.waitForTimeout(700); print('Esc:', await q(), '| ticket', await tk());
-await win.getByText('ETH',{exact:true}).first().click(); await win.waitForTimeout(700);
-await win.getByRole('button',{name:/Change order to ETH/}).click(); await win.waitForTimeout(1500); print('after Change:', await q(), '| ticket', await tk(), '|', new URL(page.url()).search);
-await win.getByText('ETH',{exact:true}).first().click(); await win.waitForTimeout(1200); print('press same position again:', await q(), '| ticket', await tk());
-await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-back-q.png'});
-await win.getByRole('button',{name:/Change order to BTC/}).click().catch(e=>print('no back button')); await win.waitForTimeout(2000); print('after back:', await tk(), '|', new URL(page.url()).search);
-await t.snap('after-back');
-// order moves on while the question is open
-await win.getByText('ETH',{exact:true}).first().click(); await win.waitForTimeout(700); print('asked:', await q());
-await page.getByRole('button',{name:/^SOL /}).first().click(); await win.waitForTimeout(1500); print('main window moved to SOL, question:', await q(), '| ticket', await tk());
-await page.getByRole('button',{name:/^BTC /}).first().click(); await page.waitForTimeout(1500); print('main window back to BTC without asking; ticket', await tk(), 'dialogs on main', await page.getByRole('dialog').count());
+const q = async () => { const d=win.getByRole('dialog'); return (await d.count()) && await d.first().isVisible() ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,220) : 'no question'; };
+const keep = async()=>{ await win.getByRole('button',{name:/^Keep /}).click().catch(()=>{}); await win.waitForTimeout(600); };
+// What fits "Try long" for another market
+await win.locator('tr,[role=row],li,div').filter({hasText:/^SOL.*Try long/}).first().getByText(/Try long/).click(); await win.waitForTimeout(1200);
+print('Try long SOL:', await q(), '| ticket', await tk()); await keep(); print('kept', await tk());
+await win.getByRole('tab',{name:/History/}).or(win.getByRole('button',{name:/^History/})).first().click(); await win.waitForTimeout(3000);
+print('HISTORY:', (await win.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
+await win.getByText('SOL',{exact:true}).first().click(); await win.waitForTimeout(1200); print('History row SOL:', await q(), '| ticket', await tk()); await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-history-q.png'}); await keep(); print('kept', await tk());
+await win.getByRole('tab',{name:/Funding/}).or(win.getByRole('button',{name:/^Funding/})).first().click(); await win.waitForTimeout(3000);
+print('FUNDING:', (await win.locator('body').innerText()).replace(/\s+/g,' ').slice(0,400));
+await win.getByRole('tab',{name:/Positions/}).or(win.getByRole('button',{name:/^Positions/})).first().click(); await win.waitForTimeout(1000);
