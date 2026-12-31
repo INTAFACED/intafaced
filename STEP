@@ -1,6 +1,0 @@
-const { p, b, o } = globalThis; const see = async (q) => (await q.locator('body').innerText()).split('\n').filter((l) => /(paid|back) for|^USDC/i.test(l)).slice(0, 14).join(' | ');
-await page.getByRole('button', { name: 'Give back', exact: true }).click(); await page.getByLabel('How much goes back').fill('2');
-const el = page.getByRole('button', { name: /^Hold to give back/ }); const bb = await el.boundingBox(); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down(); await kit.wait(2600); await page.mouse.up(); await kit.wait(1500);
-const l = await home('laptop'); await l.go('/money/activity'); await p.goto(o + '/money/activity');
-for (let i = 0; i < 24; i++) { await kit.wait(5000); const s = await see(page), y = await see(p); if (/Gave back/.test(s) && /Got back/.test(y)) { print('after', i * 5 + 5); break; } }
-print('SELLER', await see(page)); print('BUYER', await see(p)); await l.snap('back-seller'); await b.snap('back-buyer');
