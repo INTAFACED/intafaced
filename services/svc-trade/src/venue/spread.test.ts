@@ -199,3 +199,33 @@ it('fixes the guard once, and ends even a paused schedule if it has fired or dis
   expect((await engine.spreads(person, order.owner)).orders[0]).toMatchObject({ stopEnded: true, stop: '49000' });
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it('only a matching close takes the spread back, including a paused one, once across restarts', async () => {
+  const { engine, store, restart, advance, send } = desk();
+  const id = await engine.startSpread(person, order, 'DE');
+  await engine.tick();
+  await engine.changeSpread(person, { owner: order.owner, id, action: 'pause' });
+  const close = (user = person.userId, owner: string = order.owner, symbol = order.symbol, at = 0) =>
+    engine.stopSpreads(user, owner, symbol, new Date(at));
+  await close('elsewhere');
+  await close(undefined, 'other');
+  await close(undefined, undefined, 'ETH-PERP');
+  await close(undefined, undefined, undefined, -1);
+  expect((await store.get(person.userId, id))?.status).toBe('active');
+  await close();
+  await close();
+  advance();
+  await restart().tick();
+  expect((await store.get(person.userId, id))?.status).toBe('cancelled');
+  expect(send).toHaveBeenCalledTimes(1);
+});
+it('a freeze ends the schedule even if its key is later allowed again', async () => {
+  const { engine, store, restart, advance, send } = desk();
+  const id = await engine.startSpread(person, order, 'DE');
+  await engine.tick();
+  await engine.applySelfFreeze(person.userId);
+  advance();
+  await restart().tick();
+  expect((await store.get(person.userId, id))?.status).toBe('cancelled');
+  expect(send).toHaveBeenCalledTimes(1);
+});

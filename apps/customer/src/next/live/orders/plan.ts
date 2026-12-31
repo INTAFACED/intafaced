@@ -503,6 +503,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     price: order.price,
     timeInForce: order.lasts,
     reduceOnly: true,
+    ...(f.status.venue.practice && order.type === 'market' ? { practiceCloseSpread: order.whole } : {}),
     clientOrderKey: keys.close(owner, market.symbol, newDraft()),
     builderFee: null,
   };

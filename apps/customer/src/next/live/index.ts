@@ -153,6 +153,7 @@ const lacks = (one: Allow): boolean => {
   return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === one);
 };
 const orders = createOrders({
+  spreads: spreads.orders,
   api: () => api.read(),
   venue: () => venueApi(api.read()),
   status: access.status,
@@ -161,6 +162,8 @@ const orders = createOrders({
   moved(market) {
     lastPicture.moved();
     account.orderSent(market);
+    const now = spreads.orders.read();
+    if ('value' in now && now.value.some((s) => s.symbol === market) && connected()) reloadVenueReads(`next-spreads:${connected()}`);
     reloadAfterOrder(market);
   },
   standing,

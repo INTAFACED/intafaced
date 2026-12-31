@@ -102,6 +102,10 @@ export interface PlaceUserOrderIntent {
    * only to a venue that says `countsExitsByEntry`.
    */
   readonly closesEntryKey?: string | null;
+  /** Practice only. The schedule's start, even on a retry after a close. */
+  readonly practiceSpreadSinceMs?: number;
+  /** A whole market exit also closes any piece of the same trade that just landed. */
+  readonly practiceCloseSpread?: boolean;
   /** Practice only. Sign the same reduce-only stop with every piece. The first installs it atomically. */
   readonly practiceSpreadStop?: {
     readonly key: string;

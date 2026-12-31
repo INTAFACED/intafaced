@@ -4,6 +4,7 @@ export default {
   called: ['TWAP', 'spread over time', 'order in pieces'],
   for: 'Buy or sell a perpetual in pieces, follow fills and pause or stop the rest.',
   never: [
+    'Closing the whole trade at market ends the spread. A partial close leaves it running.',
     'One review creates one schedule. Every piece has its own permanent key. Only exchange fills count.',
     'Stopping leaves fills and their stop open. A protected piece cannot fill without its stop, even after a restart.',
   ],
