@@ -1,5 +1,3 @@
 const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
-await q.locator('.pay-out').filter({ visible: true }).first().click(); await kit.wait(2500);
-print(q.url());
-print(await q.evaluate(() => document.body.innerText.replace(/\n+/g, ' | ').slice(0, 2500)));
-await t.snap('gate-address3-laptop');
+const FRIEND = '0x' + 'ab'.repeat(19) + '01';
+print(await q.evaluate(() => [...document.querySelectorAll('input,textarea,button')].filter((e) => e.offsetParent).slice(-34).map((e, i) => `${e.tagName}.${e.className} [${e.getAttribute('aria-label') ?? ''}|${e.placeholder ?? ''}] ${(e.innerText || e.value || '').replace(/\n/g, ' ')}`).join('\n')));
