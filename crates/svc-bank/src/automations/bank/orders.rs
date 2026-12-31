@@ -204,8 +204,14 @@ impl Order {
             // After a restart that forgot, what was set aside lies there again without its old move.
             let there = held.balance(&reserve.to, d.now()).amount == Some(reserve.amount);
             match if there { Ok(()) } else { post(&reserve) } {
-                // It was asked for now. It doesn't leave by itself on another day, and says so.
-                Err(e) if self.goes_now && self.stage == "waiting" && over_the_day(&e) => {
+                // It was asked for now, and something else took the room at the same moment. It doesn't leave by itself on another day,
+                // and says so. An invoice is paid once under its number, so that one waits for room.
+                Err(e)
+                    if self.goes_now
+                        && self.reference.is_none()
+                        && self.stage == "waiting"
+                        && over_the_day(&e) =>
+                {
                     self.save(d, "cancelled")?;
                     return Err(e);
                 }

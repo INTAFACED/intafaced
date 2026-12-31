@@ -241,6 +241,29 @@ impl Held<'_> {
         super::sub(daily, used.min(daily))
     }
 
+    /// The room for what goes within a day. The card and everything else that leaves share it.
+    pub(crate) fn day_room(
+        &self,
+        user: &str,
+        now: Instant,
+    ) -> Result<service_kit::money::Amount, Refusal> {
+        let left = self.partner.lock().day_left(user, "USDC", now)?;
+        Ok(left.unwrap_or(service_kit::money::Amount::ZERO))
+    }
+
+    /// Asked before a transfer for now is written down, so that a refusal leaves nothing behind. The move itself asks again.
+    pub(crate) fn fits_now(
+        &self,
+        user: &str,
+        amount: service_kit::money::Amount,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        let main = AccountRef::main(user, "USDC");
+        self.partner
+            .lock()
+            .within_today(&main, Way::Away, amount, now)
+    }
+
     /// The money is there, and only the day's allowance keeps it from being set aside. It goes when there is room again.
     pub(crate) fn waits_for_tomorrow(
         &self,

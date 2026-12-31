@@ -4,7 +4,7 @@
     clippy::too_many_lines,
     reason = "integration test"
 )]
-use crate::card_ops_kit::{CUSTOMER, HOLDER, OTHER, Opts, call, text, uuid, with_settings};
+use crate::card_ops_kit::{CUSTOMER, HOLDER, OTHER, Opts, amt, call, text, uuid, with_settings};
 use service_kit::json::Json;
 use std::{
     collections::BTreeMap,
@@ -427,6 +427,11 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         refused.code(),
         "bank.personal_transfer_daily_limit_exceeded"
     );
+    let price = Json::obj([("payee", Json::str(&payee)), ("minor", Json::str("64000"))]);
+    let price = call(&k, HOLDER, CUSTOMER, "bankPay.quote", &price).ok();
+    let price = price.get("preview").unwrap();
+    assert!(amt(&text(price, "nowLeft")) < amt("250"));
+    assert!(amt(&text(price, "dayLeft")) > amt("3000"));
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), free);
     k.door.run_bank_orders().unwrap();
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), free);
@@ -446,7 +451,8 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         .unwrap();
     assert_eq!(left, quote("64000").parse::<i64>().unwrap());
     // One that is kept for the day after tomorrow is a bill, and the first money to somebody new waits.
-    let second = large("new", &uuid(), k.door.now().0 + 2 * 86_400_000, "64000").ok();
+    // Nothing of the refused one was written down, so it can be asked again under its own name.
+    let second = large("new", &over, k.door.now().0 + 2 * 86_400_000, "64000").ok();
     assert_eq!(text(&second, "stage"), "reserved");
     // A day after it was set up it goes.
     k.db.client()
