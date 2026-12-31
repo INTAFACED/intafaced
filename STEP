@@ -1,4 +1,9 @@
-for (let k=0;k<3;k++) await page.keyboard.press('Escape'); await t.draws(10);
-await t.ask('long btc 5000 stop 2%'); await t.draws(30);
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('w-desk-review');
-return 'ok';
+for (let k=0;k<3;k++) await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Home' }).or(page.getByRole('tab', { name: 'Home' })).first().click().catch(()=>{});
+await t.go('/'); await t.draws(20);
+const a = await t.long('SOL', 1000, { limit: 55, stop: 53 });
+await t.go('/'); await t.draws(20);
+const line = await t.ask('move my sol order to 56'); await t.draws(20); await t.snap('w-sol-line');
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap('w-sol-review');
+const review = (await page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\s+/g,' ');
+return { a: a.slice(0,300), line, review: review.slice(-900) };
