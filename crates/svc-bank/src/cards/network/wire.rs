@@ -41,7 +41,9 @@ impl Receiver {
         }
         let bytes = digest
             .as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok())
             .collect::<Option<Vec<_>>>()?;
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.0).ok()?;
