@@ -1,4 +1,8 @@
 const f=page.locator('.orderForm').first();
-print(await f.locator('button').evaluateAll(x=>x.map(i=>(i.innerText||i.getAttribute('aria-label')||'').replace(/\n/g,' ')+(i.disabled?' [off]':''))));
-print((await f.innerText()).replace(/\n+/g,' ').slice(0,500));
-await t.snap('ticket-typed');
+await page.waitForTimeout(8000);
+print((await f.innerText()).replace(/\n+/g,' ').match(/(Waiting[^.]*|Review · long.{0,60})/g));
+const r=f.getByRole('button',{name:'Review · long'});
+if(await r.isEnabled()){ await r.click(); await page.waitForTimeout(3000);
+ print((await page.locator('body').innerText()).replace(/\n+/g,' ').match(/.{0,100}(Confirm|You are about|Buy 0\.000).{0,300}/)?.[0] ?? (await f.innerText()).replace(/\n+/g,' ').slice(0,600));
+ await t.snap('ticket-review'); await page.keyboard.press('Escape'); }
+else await t.snap('ticket-wait');
