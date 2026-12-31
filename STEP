@@ -1,6 +1,5 @@
-const r=await t.page.evaluate(()=>0);
-await page.goto('/my/security');await page.waitForTimeout(5000);
-const b=page.getByRole('button',{name:/Freeze everything/}).first();
-print('there', await b.count(), page.url());
-if(await b.count()){await b.click();await page.waitForTimeout(2500);print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));print(await t.snap('freeze-1'));}
-else print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+let hits=0;
+const fake=async(p)=>{await p.route(/trpc/,async r=>{const a=await r.fetch().catch(()=>null);if(!a)return r.continue().catch(()=>{});let b=await a.text();if(/"frozen":false/.test(b)){hits++;b=b.replace(/"frozen":false,"since":null/g,'"frozen":true,"since":"2026-12-31T13:00:00.000Z"').replace(/"frozen":false/g,'"frozen":true');}await r.fulfill({response:a,body:b}).catch(()=>{});});};
+await fake(page);await page.setViewportSize({width:1366,height:768});await page.goto('/money');await page.waitForTimeout(9000);
+print('answers changed',hits,(await page.locator('.m-spend').innerText()).replace(/\n+/g,' | '));print(await t.snap('frozen'));
+const ph=await home('phone');await fake(ph.page);await ph.page.goto('/money');await ph.page.waitForTimeout(9000);print((await ph.page.locator('.ph-spend').innerText()).replace(/\n+/g,' | '));print(await ph.snap('frozen'));
