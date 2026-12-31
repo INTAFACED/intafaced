@@ -39,7 +39,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 111] = [
+pub static CALLS: [Call; 114] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
@@ -210,6 +210,42 @@ pub static CALLS: [Call; 111] = [
         has_input: false,
     },
     Call {
+        path: "cards.openBill",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Cards,
+        has_input: true,
+    },
+    Call {
+        path: "cards.payBill",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Cards,
+        has_input: true,
+    },
+    Call {
         path: "cards.issue",
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {
@@ -229,6 +265,24 @@ pub static CALLS: [Call; 111] = [
     },
     Call {
         path: "cards.list",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Cards,
+        has_input: true,
+    },
+    Call {
+        path: "cards.bill",
         kind: Kind::Query,
         access: Access::Scope(Scoped {
             scope: "bank:read",

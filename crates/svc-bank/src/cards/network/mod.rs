@@ -1,6 +1,8 @@
 //! Test issuer callbacks. Reserve only committed Spending at the test partner.
 //! A stored plan survives interruption between partner moves. No provider is enabled by default.
 pub(crate) mod backing;
+pub(crate) mod bill;
+mod client;
 mod journal;
 mod life;
 mod wire;
