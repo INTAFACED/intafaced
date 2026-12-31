@@ -790,7 +790,8 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         record(&b, ADA, &key, OWNER, "3", "100").code(),
         "bank.pay_yourself_conflict"
     );
-    b.trade.answers(realised("90", &[(OWNER, "90")]));
+    // The same $90 of new earnings, reported from the start of the rule.
+    b.trade.answers(realised("270", &[(OWNER, "270")]));
     set_now("2026-11-27T00:00:00Z");
     assert_eq!(
         run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).1,
