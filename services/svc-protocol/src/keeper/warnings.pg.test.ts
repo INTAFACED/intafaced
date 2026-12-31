@@ -67,9 +67,14 @@ describe('who follows which protected account (Postgres)', () => {
     await own.forget({ ...place, userId: BOB }, at(12));
     await own.forget(place, at(11));
     expect(await own.keyOf(place)).toBe(at(12).toLowerCase());
+    // Only what really ended is counted, or a word that has to be new would go out under an old name.
+    const ended = async () => (await store.of(ALICE)).map((one) => one.ownEnded);
+    expect(await ended()).toEqual([0]);
     await own.forget(place, at(12));
-    expect([await noted(), await own.keyOf(place)]).toEqual([null, null]);
+    await own.forget(place, at(12));
+    expect([await noted(), await own.keyOf(place), await ended()]).toEqual([null, null, [1]]);
     await own.note(place, at(12));
+    expect((await store.on(CHAIN)).find((one) => one.userId === ALICE)?.ownEnded).toBe(1);
     expect(await own.keyOf(place)).toBeNull();
     await age(24);
     await store.remove(place);

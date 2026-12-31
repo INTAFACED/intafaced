@@ -304,10 +304,8 @@ export const appRouter = createProtocolRouter({
     use: protectedAccountUses,
     ...(keeperPractice
       ? {
-          opened: (userId) =>
-            void keeperPractice
-              .fees(userId)
-              .catch((err: unknown) => app.log.warn({ err }, 'protected account practice: no coins for the fee')),
+          used: (userId) =>
+            keeperPractice.fees(userId).catch((err: unknown) => app.log.warn({ err }, 'protected account practice: no coins for the fee')),
           fill: keeperPractice.dollars,
         }
       : {}),

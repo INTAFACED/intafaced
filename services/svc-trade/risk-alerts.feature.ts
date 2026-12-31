@@ -6,6 +6,7 @@ export default {
   note: 'The urgent notices need no setting and are another thing.',
   reads: ['position'],
   changes: ['message', 'rule'],
+  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
   code: ['services/svc-trade/src/venue/risk-alerts.ts', 'packages/contracts/src/trade-risk-alerts-procedures.ts'],
   marks: ['RISK_ALERTS_GET', 'RISK_ALERTS_SET'],
   proof: ['services/svc-trade/src/wire-replay.test.ts'],

@@ -1,4 +1,5 @@
 import { AuthError, type AuthErrorCode } from '@intafaced/auth';
+import { TRPCError } from '@intafaced/contracts/trpc';
 import { type ExchangeErrorCode } from '@intafaced/exchange-contract';
 import { LedgerError, MoneyError } from '@intafaced/ledger-client';
 import { TradeError, type TradeErrorCode } from './spot/types.js';
@@ -325,6 +326,8 @@ export function invalidOrder(message: string, intafacedCode = 'trade.validation_
 }
 
 export function toCcxtError(err: unknown): CcxtErrorResponse | null {
+  // A rule that both doors share says no in the other one's words.
+  if (err instanceof TRPCError && err.cause instanceof AuthError) return toCcxtError(err.cause);
   if (err instanceof TradingControlError) {
     let status = 403;
     if (err.code === 'authority.unavailable') status = 503;

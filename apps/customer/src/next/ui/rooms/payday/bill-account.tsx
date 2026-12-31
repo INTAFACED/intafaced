@@ -6,7 +6,7 @@ import type { BankHome, BankOrder, BankPart } from '../../../plug/rooms/bank.ts'
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { cash, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { useAsked, useOne } from '../family.tsx';
+import { fromMinor, useAsked, useOne } from '../family.tsx';
 import { datesOf, readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
 import { againOf, billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillAgain, type BillSeed } from './named-bill.ts';
 import { EveryMonth } from './every-month.tsx';
@@ -47,10 +47,8 @@ export function BankLine({
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
     // The day beside the line is the invoice's own already.
     dates = datesOf(order.invoiceDueDay === dayIn(Number(order.dueMs), shownZone()) ? { ...order, invoiceDueDay: undefined } : order),
-    // A month they left out isn't the newest one. Once all of it is stopped, only the newest says so.
-    later = desk.home.orders.some(
-      (o) => o.plan === order.plan && (o.stage !== 'cancelled' || order.monthly?.stopped) && Number(o.dueMs) > Number(order.dueMs),
-    ),
+    // Skipping even the last listed month leaves the plan running.
+    later = desk.home.orders.some((o) => o.plan === order.plan && Number(o.dueMs) > Number(order.dueMs)),
     next = again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
@@ -303,8 +301,13 @@ export function BillAccount({
               ))}
             </dl>
             <p>
-              {onThe(Number(fields.due.slice(8)))}, until you stop it. You can skip a month. The first one is set aside now, each later one
-              once the one before it was due.
+              {onThe(Number(fields.due.slice(8)))}, until you stop it. You can skip a month.{' '}
+              {checked.preview.missing
+                ? `Spending is $${fromMinor(checked.preview.missing)} short. The first bill waits for the full amount.`
+                : cmp(checked.debit, checked.room.left) > 0
+                  ? 'The first bill waits for room in your daily limit.'
+                  : 'The first bill is set aside now.'}{' '}
+              Each later bill can be set aside once the previous one was due.
             </p>
           </>
         ) : null}

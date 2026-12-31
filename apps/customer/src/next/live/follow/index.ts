@@ -3,15 +3,16 @@
  * order. Whom somebody looks at is their private matter, so every answer belongs to one person and leaves with them.
  */
 import { DRAWN_LIST, LOOK_CREATE, LOOK_FORGET, LOOK_READ, LOOKS_LIST, type Look } from '@intafaced/follow-contract';
+import { DRAWN, DRAWN_FROM } from '@intafaced/follow-contract/drawn';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
-import type { ZodType } from 'zod';
+import type { z, ZodType } from 'zod';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { still } from '../../base/known';
 import type { Live } from '../../plug';
 import type { FollowExample, FollowLook, FollowNo, FollowPart } from '../../plug/follow';
 import type { FollowCopies } from '../../plug/follow-copy';
 import type { Reading } from '../services';
-import { live, map, perKey, type Answer, type Get, type Store } from '../store';
+import { has, live, map, perKey, type Answer, type Get, type Store } from '../store';
 import { createCopies, type CopiesDeps } from './copies';
 import { DOOR, noOf, OTHER, readable } from './said';
 import { askedOf, drawnOf, lookOf, rowOf } from './shape';
@@ -44,6 +45,8 @@ const RETRY_MS = 3_000;
 const DRAWN_MS = 10 * 60_000;
 const MOST_OVER = 40;
 const SIGN_IN = { missing: 'unread', why: DOOR } as const;
+/** Who was drawn is known without asking anybody. What was read about them comes as soon as the service says it. */
+const NAMES: Answer<z.infer<(typeof DRAWN_LIST)['output']>> = { value: { from: DRAWN_FROM, of: DRAWN.length, looks: [] }, at: 0 };
 const NOT_SIGNED_IN: FollowNo = { ok: false, words: DOOR, door: true };
 
 export function createFollow({ api, userId, read, answered, again, copying }: FollowDeps): FollowPart & { readonly copies: FollowCopies } {
@@ -127,8 +130,9 @@ export function createFollow({ api, userId, read, answered, again, copying }: Fo
     }),
     look: (id) => look(id),
     drawn: live(whose, (get) => {
-      const user = get(userId);
-      return user === null ? SIGN_IN : map(answered(get(drawn(user))), drawnOf);
+      const user = get(userId),
+        now = user === null ? SIGN_IN : answered(get(drawn(user)));
+      return map(has(now) ? now : NAMES, drawnOf);
     }),
     example: (one) => examples[one],
     async ask(address, terms, anew) {

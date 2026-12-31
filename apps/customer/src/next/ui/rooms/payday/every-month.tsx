@@ -51,7 +51,12 @@ export function EveryMonth({
   return (
     <>
       <p>
-        Every month. {next ? `This one is for ${when}, the one after for ${next}.` : ''}
+        Every month.{' '}
+        {order.stage === 'cancelled'
+          ? `This month was skipped.${next ? ` The next one is for ${next}.` : ''}`
+          : next
+            ? `This one is for ${when}, the one after for ${next}.`
+            : ''}
         {town ? ` The days are those in ${town}.` : ''}
       </p>
       {sure ? (

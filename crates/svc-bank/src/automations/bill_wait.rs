@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     errors::Refusal,
-    partner::{AccountRef, DAILY_BILLS, DAILY_SEND, NEW_PAYEE_WAIT_MS, door::Way},
+    partner::{AccountRef, DAILY_BILLS, DAILY_SEND, NEW_PAYEE_WAIT_MS, day::DayRoom, door::Way},
     transfers::ports::Pauses,
 };
 use service_kit::{
@@ -18,7 +18,7 @@ use service_kit::{
 use std::cell::OnceCell;
 
 #[derive(Default)]
-pub(super) struct Room(OnceCell<Option<Amount>>);
+pub(super) struct Room(OnceCell<Result<Option<DayRoom>, Refusal>>);
 
 pub(super) struct Bill<'a> {
     pub id: &'a str,
@@ -30,6 +30,7 @@ pub(super) struct Bill<'a> {
     pub reviewed: Option<i64>,
     pub sent: bool,
     pub transfer: bool,
+    pub monthly: bool,
     pub turn: Option<i64>,
 }
 
@@ -66,6 +67,11 @@ impl Bill<'_> {
             ("stage", Json::str("waiting")),
             ("receipt", Json::Null),
         ]);
+        if let Some(at) = later
+            && let Json::Object(fields) = &mut view
+        {
+            fields.push(("leavesAt".to_owned(), Json::str(at.iso())));
+        }
         if let Some(w) = self.reason(
             d,
             now,
@@ -88,11 +94,15 @@ impl Bill<'_> {
         match self.stage {
             "accepted" | "on_way" => Wait("sent", None, None).add(view),
             "review" | "submitting" => BANK.add(view),
-            "waiting" | "reserved" | "checking" if self.sent => BANK.add(view),
+            "waiting" | "reserved" | "checking" | "cancelling" if self.sent => BANK.add(view),
             "waiting" | "reserved" | "checking" => {
                 let now = d.now();
                 let decision = dated::decide(history, self.setup, self.due, self.reviewed, now.0);
                 dated::explain(view, decision);
+                if self.monthly && !d.monthly_bills {
+                    BANK.add(view);
+                    return Ok(());
+                }
                 let Some(h) = history else {
                     CHECK.add(view);
                     return Ok(());
@@ -148,6 +158,7 @@ impl Bill<'_> {
             return Ok(Some(BANK));
         };
         let waiting = matches!(self.stage, "waiting" | "preview");
+        let mut wait = later.map(|at| Wait("firstDay", Some(at.0), None));
         if waiting {
             let main = AccountRef::main(self.user, "USDC");
             if self.stage != "preview"
@@ -162,13 +173,10 @@ impl Bill<'_> {
             }
             if !self.transfer {
                 let opens = bank.room_from(self.user, Way::SetAside, self.amount, now)?;
-                if opens.0 > now.0 {
-                    return Ok(Some(Wait("day", Some(opens.0), Some(DAILY_BILLS))));
+                if opens > later.unwrap_or(now) {
+                    wait = Some(Wait("day", Some(opens.0), Some(DAILY_BILLS)));
                 }
             }
-        }
-        if let Some(at) = later {
-            return Ok(Some(Wait("firstDay", Some(at.0), None)));
         }
         // A transfer reservation already used the shared day. A bill pot did
         // not, so a first-day payment still needs room when it goes out.
@@ -180,21 +188,31 @@ impl Bill<'_> {
                 .is_some_and(|m| m.moved_at.0 > at.saturating_sub(NEW_PAYEE_WAIT_MS));
         if !reserved && (self.transfer && waiting || early.is_some()) {
             let local = bank.room_from(self.user, Way::Away, self.amount, now)?;
-            let Some(left) = *room.0.get_or_init(|| bank.day_room(self.user, now).ok()) else {
-                return Ok(Some(BANK));
+            let shared = match room.0.get_or_init(|| bank.shared_room(self.user, now)) {
+                Ok(Some(day)) => day.opens(self.amount, now),
+                Ok(None) => Some(now),
+                Err(_) => return Ok(Some(BANK)),
             };
-            if local.0 > if self.transfer && waiting { now.0 } else { at }
-                || (left < self.amount && local == now)
-            {
-                let from = if local.0 > now.0 { Some(local.0) } else { None };
-                let from = if self.transfer && waiting {
-                    from
-                } else {
-                    early.map(|end| from.map_or(end, |t| t.min(end)))
-                };
-                return Ok(Some(Wait("day", from, Some(DAILY_SEND))));
+            // The two counters overlap. Both must fit, so take the later opening,
+            // never add their releases together. An ordinary bill stops needing
+            // this allowance at the end of its recipient's first day.
+            let opens = shared.map(|t| t.max(local).0);
+            let transfer = self.transfer && waiting;
+            let from = if transfer {
+                opens
+            } else {
+                early.map(|end| opens.map_or(end, |t| t.min(end)))
+            };
+            // A bill needs room to leave only when due. A transfer needs it to reserve now.
+            let floor = if transfer { now.0 } else { at };
+            let before = wait
+                .as_ref()
+                .and_then(|w| w.1)
+                .map_or(floor, |t| t.max(floor));
+            if from.is_none_or(|t| t > before) {
+                wait = Some(Wait("day", from, Some(DAILY_SEND)));
             }
         }
-        Ok((waiting || self.due <= now.0).then_some(CHECK))
+        Ok(wait.or_else(|| (waiting || self.due <= now.0).then_some(CHECK)))
     }
 }

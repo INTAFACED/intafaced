@@ -100,7 +100,10 @@ export function whilePaused(deps: {
     // Without an answer nobody can say whether whoever was given this ticket is still signed in with it. Only what tightens protected money waits for nobody.
     const isOpen = ticket === null || (known !== null && signIn !== 'unanswered');
     const isKeeper = act.is === 'transaction' && toKeeper(act);
-    if (!isOpen && !(isKeeper && (await deps.tightens(act).catch(() => false)))) return 'unanswered';
+    // Paused, or nobody can say it: whoever has this wallet open could take over an account with it and name their own friends there.
+    const isFree = isOpen && !(isKeeper && (known === null || known.now));
+    if (!isFree && !(isKeeper && (await deps.tightens(act).catch(() => false))))
+      return isOpen && known?.now === true ? 'frozen' : 'unanswered';
     if (isKeeper) return (await deps.keptBack(userId, act)) ?? deps.pays(userId, act);
     const now = (deps.now ?? Date.now)();
     if (takesBack(act) || (deps.isLent === true && paysLoanBack(act, now))) return null;

@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { boxOf } from '../../base/size.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { oldSince } from '../../base/old.ts';
-import { usePart } from '../../base/use-live.ts';
+import { billGoes } from '../../base/bill-goes.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { veil } from '../../base/veil.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
@@ -27,6 +30,25 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
   // A refresh can take the repair away before it brings the orders back.
   // Never mistake that interval, or a missing stop action, for an all-clear.
   const plug = usePlug();
+  // Account owns the decision. Home only points to it, never from a practice copy or a previous reading.
+  const reading = useReading();
+  const standing = usePart((!reading && plug.person?.standing) || NOT_YET, (s) => s.is);
+  const plan = useLive((standing.is === 'known' && standing.value === 'open' && plug.payPlan) || NOT_YET);
+  const hidden = useSyncExternalStore(veil.watch, veil.on);
+  if (plan.is === 'known') {
+    for (const bill of plan.value.bills ?? []) {
+      if (billGoes(bill).is !== 'asks') continue;
+      need.push({
+        id: `need:bill:${bill.id}`,
+        market: null,
+        words: hidden || !bill.name ? 'Bill' : bill.name,
+        cost: null,
+        says: 'Unpaid during the freeze',
+        act: 'Review',
+        page: { k: 'account' },
+      });
+    }
+  }
   const protectedTrades = usePart(plug.positions, (rows) =>
     rows.every((p) => p.guardsRead !== 'old' && p.guardsRead !== 'unknown' && coverOf(p).is === 'whole'),
   );

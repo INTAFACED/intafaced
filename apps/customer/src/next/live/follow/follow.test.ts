@@ -1,5 +1,6 @@
 /** Follow a trader against a service that answers in its own contract: whose looks they are, what a press sends, and what it never sends. */
 import { expect, it, vi } from 'vitest';
+import { DRAWN, DRAWN_FROM } from '@intafaced/follow-contract/drawn';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import type { ApiResult } from '../../../shared/api';
 import type { FollowTerms } from '../../plug/follow';
@@ -177,6 +178,7 @@ it('hands on everything it has to the page, the traders that were drawn among it
   );
   const asked = calls.length;
   become(null);
-  expect(page.drawn!.read()).toMatchObject({ is: 'unknown' });
+  // Whoever isn't signed in sees who was drawn, and nothing of what was read.
+  expect(page.drawn!.read()).toMatchObject({ is: 'known', value: { from: DRAWN_FROM, of: 50, rows: [], lot: DRAWN } });
   expect(calls).toHaveLength(asked);
 });

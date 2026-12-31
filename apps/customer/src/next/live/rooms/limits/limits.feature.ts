@@ -13,6 +13,7 @@ export default {
   reads: ['spendable', 'transfer'],
   changes: ['transfer'],
   rooms: ['my/limits'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/limits/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/limits/phone.tsx' },
   code: [
     'apps/customer/src/next/live/rooms/limits/index.ts',
     'apps/customer/src/next/plug/rooms/limits.ts',

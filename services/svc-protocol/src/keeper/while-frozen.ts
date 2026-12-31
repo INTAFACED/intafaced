@@ -57,8 +57,13 @@ export function freezeFromSetting({
   return { frozen: nobody, paused: nobody, signInOf: nobody };
 }
 
-/** They take nothing out and loosen nothing, or they are what friends and an heir do from their own side. */
-const ALWAYS: ReadonlySet<string> = new Set(['make', 'alive', 'stop', 'recover', 'take', 'inherit']);
+/** They take nothing out and loosen nothing, whatever stands in them. */
+const TIGHTENS: ReadonlySet<string> = new Set(['alive', 'stop']);
+/**
+ * How somebody gets their account back, or takes over one that is left to them, with a key that isn't in a wallet of ours. `make` and `take` also name
+ * friends, an heir and limits that count at once, so none of these tightens anything: a wallet of ours signs them only while nothing holds it.
+ */
+const TAKES_OVER: ReadonlySet<string> = new Set(['make', 'recover', 'take', 'inherit']);
 const address = z.string().transform((value) => getAddress(value));
 const [onSafe, daily, limit, cap] = [
   z.tuple([address]).rest(z.unknown()),
@@ -79,21 +84,27 @@ const read = (data: Hex): { readonly name: string; readonly args: unknown } | nu
   }
 };
 
-/** Asked of nobody. No everyday wallet at all is what somebody does whose wallet was stolen. */
-const goesAtOnce = ({ name, args }: { readonly name: string; readonly args: unknown }): boolean =>
-  ALWAYS.has(name) || (name === 'setDaily' && daily.safeParse(args).data?.[1] === zeroAddress);
+interface Named {
+  readonly name: string;
+  readonly args: unknown;
+}
+/** No everyday wallet at all is what somebody does whose wallet was stolen. */
+const tightensAlways = ({ name, args }: Named): boolean =>
+  TIGHTENS.has(name) || (name === 'setDaily' && daily.safeParse(args).data?.[1] === zeroAddress);
+/** Handed in at once, and nobody is asked. */
+const goesAtOnce = (what: Named): boolean => TAKES_OVER.has(what.name) || tightensAlways(what);
 
 /**
  * While somebody has frozen their account, nothing of ours hands in a call that takes money out of their protected account or loosens it. Asked right
- * before a call goes to the network, and the answer is never kept. What tightens it goes at once and asks nobody. The contract knows nothing of a
- * freeze: whoever has a key and reaches the network without us is held by the contract's own rules alone.
+ * before a call goes to the network, and the answer is never kept. What tightens it goes at once and asks nobody, and so does the way back. The
+ * contract knows nothing of a freeze: whoever has a key and reaches the network without us is held by the contract's own rules alone.
  */
 export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
   const ask = ({ client, keeper }: Keeper, functionName: string, args: readonly unknown[]) =>
     client.readContract({ address: keeper, abi, functionName, args });
 
   /** A limit that rises nowhere. One that can't be compared counts as one that does. */
-  async function tightens(at: Keeper, { name, args }: { readonly name: string; readonly args: unknown }): Promise<boolean> {
+  async function tightens(at: Keeper, { name, args }: Named): Promise<boolean> {
     try {
       if (name === 'setLimit') {
         const [safe, token, wanted] = limit.parse(args);
@@ -108,8 +119,13 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
     }
   }
 
-  /** It takes nothing out and loosens nothing. */
+  /** It takes nothing out and loosens nothing. A wallet of ours signs only these while its person froze everything or stopped payments. */
   async function protects(at: Keeper, data: Hex): Promise<boolean> {
+    const what = read(data);
+    return what !== null && (tightensAlways(what) || (await tightens(at, what)));
+  }
+  /** What a freeze lets through from a key that no wallet of ours has: the same, and the way back. */
+  async function getsThrough(at: Keeper, data: Hex): Promise<boolean> {
     const what = read(data);
     return what !== null && (goesAtOnce(what) || (await tightens(at, what)));
   }
@@ -135,6 +151,7 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
 
   return {
     protects,
+    getsThrough,
     /** Whether the wallet of this person gives nothing away now. When nobody can say it, that holds too. */
     isHeld: async (person: string): Promise<boolean> => (await holds([person])) !== null,
     /** Null: it may go. `onlyOf`: asked of this person alone, for whoever only tries a call and has shown no key for it. */

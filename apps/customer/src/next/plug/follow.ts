@@ -182,6 +182,8 @@ export interface FollowDrawn {
   readonly from: number;
   readonly of: number;
   readonly rows: readonly FollowDrawnRow[];
+  /** All `of` of them by address, in the order of the lot. They stand there also while nobody has read one, or knows whether somebody has. */
+  readonly lot: readonly string[];
 }
 export interface FollowDrawnRow extends Pick<FollowAnswer, 'verdict' | 'cannot' | 'money' | 'between' | 'atTheirs' | 'later' | 'few'> {
   readonly id: string;

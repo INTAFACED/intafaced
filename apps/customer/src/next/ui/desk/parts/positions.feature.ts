@@ -8,6 +8,7 @@ export default {
   reads: ['position', 'protection', 'price', 'order'],
   changes: ['selection', 'ticket'],
   panels: ['positions'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Ledger.tsx', phone: 'apps/customer/src/next/ui/columns/coin.tsx#Yours' },
   code: [
     'apps/customer/src/next/ui/desk/parts/Ledger.tsx',
     'apps/customer/src/next/live/account.ts#positions',

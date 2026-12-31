@@ -1,17 +1,20 @@
 /** What their assistant asks for: that its idea trades by itself, or that somebody is paid. Each is read first, and agreed to in a second step of its own. */
 import { useContext, useState, type JSX, type ReactNode } from 'react';
+import { NOT_YET } from '../../../base/known.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
+import type { Dec } from '../../../plug.ts';
 import type { AlonePart, AloneStarted, AloneStep } from '../../../plug/alone.ts';
 import type { AssistantInbox, AssistantJob } from '../../../plug/person.ts';
 import type { LabPart } from '../../../plug/lab.ts';
 import type { Connector, TestIdea } from '../../../plug/rooms/ai.ts';
 import { HouseIs, day, hour, useKnown, usePlug } from '../../columns/kit.tsx';
-import { signWords } from '../../lab/alone/words.ts';
-import { exact, pct } from '../../lab/words.ts';
+import { leavesOf } from '../../lab/alone/state.ts';
+import { shortOf, signWords } from '../../lab/alone/words.ts';
+import { dollars, exact, pct } from '../../lab/words.ts';
 import { short } from '../../pay/words.ts';
 import { useOne } from '../family.tsx';
 import { Bad } from './idea.tsx';
-import { allowsOf, dayWords, daysOf, type Limits, type Payment } from './state.ts';
+import { allowsOf, dayWords, daysOf, uncheckable, type Limits, type Payment } from './state.ts';
 
 export const whenOf = (iso: string): string => `${day(Date.parse(iso))} at ${hour(Date.parse(iso))}`;
 /** The one yes of a screen, held until it is full. */
@@ -44,6 +47,16 @@ export const CantStart = ({ unread, ...p }: { idea: TestIdea; limits: Limits; un
     </p>
   </>
 );
+/** What they have, where that is less than it gets: said before the yes, because a start without the money is over for good. */
+function useShort(alone: AlonePart, money: Dec | null): string | null {
+  const plug = usePlug(),
+    account = useKnown(plug.account),
+    open = useKnown(plug.positions),
+    told = useLive(plug.spend?.trading ?? NOT_YET),
+    lies = useKnown(alone.free);
+  // What an earlier idea left counts too, so nothing is said before that is read.
+  return money === null || !lies || lies.includes(null) ? null : shortOf(money, { ...leavesOf(plug, account, open, told), lies });
+}
 type Checks = NonNullable<AssistantJob['checked']>;
 const isBad = (one: Checks[number]): boolean => one.verdict !== 'nothing_against_it' || one.net.startsWith('-');
 
@@ -60,6 +73,7 @@ export function AsksToRun({
   limits,
   testId,
   again,
+  stands,
   refused,
   hold,
 }: {
@@ -71,10 +85,12 @@ export function AsksToRun({
   limits: Limits;
   testId: string;
   /** It was agreed to before, and nothing of it is in the list. */ again: boolean;
+  /** Something of its start stands already, so its money may lie there. */ stands?: boolean;
   /** Its start was turned down, and no run of it stands. */ refused?: AssistantJob['refused'];
   hold: HoldTo;
 }): JSX.Element {
   const now = useNow(1000),
+    lacks = useShort(alone, stands ? null : idea.money),
     test = useLive(lab.test(testId)),
     one = useOne(),
     [shown, show] = useState<Checks | null>(null),
@@ -194,7 +210,10 @@ export function AsksToRun({
             </li>
           ))}
           {shown.length === 1 ? (
-            <li className="rk-note">Nobody has looked at the last {dayWords(daysOf(idea).closed)} yet. They would tell you more first.</li>
+            <li className="rk-note">
+              {uncheckable(t.state.is === 'done' ? t.state.result : null) ??
+                `Nobody has looked at the last ${dayWords(daysOf(idea).closed)} yet. They would tell you more first.`}
+            </li>
           ) : null}
         </ul>
       ) : null}
@@ -205,6 +224,10 @@ export function AsksToRun({
       ) : null}
       {over ? (
         <p className="rk-warn">The end it asked for has passed. Ask your assistant for a new one.</p>
+      ) : lacks && !one.busy ? (
+        <p className="rk-warn" role="status">
+          {lacks} It gets {dollars(idea.money)}, so it can’t begin before that much can go to it.
+        </p>
       ) : !shown || changed ? (
         <button type="button" className="press" disabled={!!one.busy} onClick={read}>
           {one.busy ? 'Reading its figures' : changed ? 'Its figures changed. Read them again' : 'Check it before it trades'}

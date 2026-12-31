@@ -34,6 +34,7 @@ export default {
   reads: ['result', 'balance', 'transfer'],
   changes: ['result'],
   rooms: ['activity', 'results', 'journal'],
+  on: { desktop: 'apps/customer/src/next/ui/glass/activity.tsx', phone: 'apps/customer/src/next/ui/phone/room-activity.tsx' },
   code: [
     'apps/customer/src/next/live/money/cash-day.ts',
     'apps/customer/src/next/live/money/cash-record.ts',

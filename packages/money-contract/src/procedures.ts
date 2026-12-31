@@ -6,8 +6,10 @@ import {
   dayLeftSchema,
   elsewhereSchema,
   forSchema,
+  givesBackSchema,
   keySchema,
   leavesSchema,
+  neverSentSchema,
   nonceSchema,
   openSchema,
   payAmountSchema,
@@ -55,6 +57,15 @@ const sample = {
   what: { kind: 'person', title: 'Pizza', payee: 'sam' },
   refunds: null,
 };
+const gives = {
+  userId: NINA,
+  wallet: WALLET,
+  nonce: sample.nonce,
+  to: sample.to,
+  amount: '4.5',
+  diesAt: sample.diesAt,
+  came: { from: sample.to, nonce: `0x${'4d'.repeat(32)}` },
+};
 const signed = { ...sample, userId: NINA, wallet: WALLET, signedAt: '2026-12-30T10:00:00.123Z' };
 
 /**
@@ -97,6 +108,7 @@ export const MONEY_TAKE = defineProcedure({
   samples: [
     { verdict: 'accept', input: { userId: NINA, wallet: WALLET, takes: [sample] } },
     { verdict: 'accept', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, validFrom: '2026-12-31T00:00:00Z' }] } },
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, signedAt: '2026-12-30T10:00:00.123Z' }] } },
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, amount: 4.5 }] } },
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, amount: '0.00' }] } },
     {
@@ -156,6 +168,27 @@ export const MONEY_LET_GO = defineProcedure({
   samples: [
     { verdict: 'accept', input: { userId: NINA, wallet: WALLET, key: sample.key } },
     { verdict: 'refuse', input: { key: sample.key } },
+  ],
+});
+/** Said by a shop before the wallet signs that money goes back, and proven by what the network shows of the payment that brought it. */
+export const MONEY_GIVES_BACK = defineProcedure({
+  ...base,
+  access: { caller: 'service', callers: ['svc-get-paid'] },
+  name: 'money.refunds.announce',
+  path: '/s2s/v1/refunds',
+  refusals: {
+    ...CALL,
+    ...UNSEEN,
+    /** Nothing came with that number, or to another wallet, or this wouldn't go to who paid it, or this number was announced for something else. */
+    'money.refund_unknown': 'CONFLICT',
+    'money.refund_too_much': 'CONFLICT',
+  },
+  input: givesBackSchema,
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: gives },
+    { verdict: 'refuse', input: { ...gives, came: undefined } },
+    { verdict: 'refuse', input: { ...gives, amount: '0' } },
   ],
 });
 /** Of this wallet for its owner, and for nobody else. */
@@ -256,6 +289,7 @@ export const MONEY_LEAVES = defineProcedure({
   output: z.object({ no: z.enum(['off', 'over_day']).nullable(), left: sumSchema.nullable(), again: z.string().datetime().nullable() }),
   samples: [
     { verdict: 'accept', input: { userId: NINA, send } },
+    { verdict: 'accept', input: { userId: NINA, send: { ...send, try: 'a1' } } },
     { verdict: 'accept', input: { userId: NINA, send: { ...send, coin: null, amount: null } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, amount: null } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, coin: null } } },
@@ -269,6 +303,22 @@ export const MONEY_LEAVES = defineProcedure({
     { verdict: 'refuse', input: { userId: NINA } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, nonce: -1 } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, amount: '0' } } },
+  ],
+});
+
+const never = { userId: NINA, coin, wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5', try: 'a1' };
+/** No node ever got this try, so it counts nothing any more. The others under its number stay as they are. */
+export const MONEY_NEVER_SENT = defineProcedure({
+  ...base,
+  access: { caller: 'service', callers: ['svc-protocol'] },
+  name: 'money.leaves.never_sent',
+  path: '/s2s/v1/leaves/never-sent',
+  refusals: CALL,
+  input: neverSentSchema,
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: never },
+    { verdict: 'refuse', input: { ...never, try: undefined } },
   ],
 });
 

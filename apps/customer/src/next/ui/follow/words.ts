@@ -114,12 +114,15 @@ export const atTheirsWords = (a: FollowAnswer): string => {
   return said ? `${said.begins} ${said.lit}. ${said.ends}` : '';
 };
 export const DRAWN = 'Real traders, drawn by lot';
+/** Nobody has read them yet, or nobody can say now whether somebody has. */
+const UNREAD = { says: 'Read them now', more: 'in a few minutes', tone: '' } as const;
 /** One line about a trader that was drawn, always with both halves. */
-export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' | 'later' | 'made'>): {
+export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' | 'later' | 'made'> | undefined): {
   readonly says: string;
   readonly more: string;
   readonly tone: '' | 'down';
 } {
+  if (!a) return UNREAD;
   const { atTheirs: t, money, between } = a;
   if (a.cannot || (!t && !between)) return { says: 'Nobody can say', more: '', tone: '' };
   if (isLuck(a)) return { says: 'Too few trades', more: 'a gain on so few may be luck', tone: '' };
@@ -138,7 +141,7 @@ export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' |
 const EASILY = '0.001';
 const FEW_READ = 10;
 /** What became of all of them, the losses first and no gain without how little it bears. */
-export function allDrawnWords({ from, of, rows }: FollowDrawn): readonly string[] {
+export function allDrawnWords({ from, of, rows }: Omit<FollowDrawn, 'lot'>): readonly string[] {
   const kinds = rows.map((one) =>
       one.cannot || !one.atTheirs || isLuck(one)
         ? 'nobody'
@@ -155,7 +158,7 @@ export function allDrawnWords({ from, of, rows }: FollowDrawn): readonly string[
     ).length;
   const known = rows.filter(({ made }) => made !== null),
     lost = known.filter(({ made }) => cmp(made!, '0') < 0).length,
-    rule = `${from} traders were drawn by lot. These ${of} can be followed with $1,000: enough trades and not too many, in markets that are here, and large enough to copy. How it went played no part.${rows.length < of ? ` ${rows.length} ${rows.length === 1 ? 'is' : 'are'} read so far.` : ''}`;
+    rule = `${from} traders were drawn by lot. These ${of} can be followed with $1,000: enough trades and not too many, in markets that are here, and large enough to copy. How it went played no part.${rows.length === 0 ? ' Press one, and it is read for you.' : rows.length < of ? ` ${rows.length} ${rows.length === 1 ? 'is' : 'are'} read so far.` : ''}`;
   // A share of so few says nothing about them all.
   if (rows.length < Math.min(FEW_READ, of)) return [rule];
   return [
@@ -763,8 +766,9 @@ export function heldWords(funding: Dec, isAll = true): readonly [string, string]
   return [isAll ? name : `${name}, as far as known`, amount];
 }
 /** For somebody without an address. A place on a list of results is no advice, so it says where addresses stand and stops there. */
-export const WHERE =
-  'No address yet? Every account on Hyperliquid is public. Its explorer and its lists of results show the address behind each, which begins with 0x: copy it from there. We recommend nobody.';
+export const WHERE = 'No address yet? Every account on Hyperliquid is public. We recommend nobody.';
+export const ELSEWHERE =
+  'Hyperliquid’s explorer and its lists of results show the address behind each account, which begins with 0x: copy it from there.';
 export const QUIET = 'This only reads what is public. Nothing here follows anybody or sends an order.';
 /** The same where somebody can be followed. */
 export const QUIET_FOLLOWS = 'This reads what is public. Only a copy that you say yes to trades, and never with real money.';

@@ -9,6 +9,7 @@ export default {
   ],
   note: 'svc-ws, the live prices, stands beside it and holds no secret.',
   reads: ['account', 'permission'],
+  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
   code: ['services/svc-edge/src/routes.ts#UPSTREAMS', 'services/svc-edge/src/principal-exchange.ts', 'services/svc-ws/src'],
   marks: ['UPSTREAMS'],
   proof: [

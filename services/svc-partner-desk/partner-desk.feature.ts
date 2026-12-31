@@ -6,6 +6,7 @@ export default {
   note: 'Test network only.',
   reads: ['account', 'order', 'result'],
   changes: ['result'],
+  on: { desktop: 'services/svc-partner-desk/page', phone: 'services/svc-partner-desk/page' },
   code: [
     'services/svc-partner-desk/src',
     'services/svc-partner-desk/page',

@@ -538,7 +538,7 @@ export function createAccess(person: Person, wallet: Wallet) {
         }
         if (result.kind === 'rejected') return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' };
         if ('code' in result && result.code === NOT_WHAT_WAS_ASKED) return { refused: result.code, words: SAY['Not what was asked'] };
-        if ('code' in result) saidFrozen = result.code === 'trade.account_frozen_self';
+        if ('code' in result && result.code === 'trade.account_frozen_self') saidFrozen = true;
         const detail = 'message' in result ? result.message : (result.detail ?? '');
         return { refused: ('code' in result ? result.code : null) ?? 'next.not_allowed', words: detail || 'The exchange did not take it.' };
       }

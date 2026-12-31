@@ -75,7 +75,8 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
   add('trade', 'buy', 'Buy a coin', 'dollar', 'Pick one, say how much, and see what it costs before you say yes.', () =>
     open({ k: 'markets', buy: true }),
   );
-  for (const { name, title, sign, tells, under } of more) {
+  for (const { name, title, sign, tells, under, closed } of more) {
+    if (closed) continue;
     const now = goes.find(({ room }) => room.name === name)?.now;
     add(under, name, title, sign, now ?? tells, () => leave({ room: 'more', part: name }), !!now);
   }

@@ -3,7 +3,7 @@
 Before you plan or change something a person can do, ask for it:
 
 ```sh
-pnpm feature "trailing stop"     # what it is for, what must never change, where it stands in the code now, what it reaches
+pnpm feature "trailing stop"     # what it is for, what must never change, where it is on the desktop and the phone, its code now, what it reaches
 pnpm feature live/account.ts     # before you change a file: the features it belongs to, and what they must never lose
 pnpm feature                     # every feature, one line each
 pnpm feature --state protection  # every place that has to agree about it, and who reads or changes it
@@ -21,14 +21,15 @@ A record is `<name>.feature.ts` beside the code where the feature starts; for a 
 
 - **A finished feature brings its record in the same pull request.** A new panel or key of something that has one goes into that one.
 - `called` holds the words somebody would ask with. Two features may share one: the command shows both. A name belongs to one alone.
-- `for`, `never` and `note` have 80 words together. Write only what the code can't say. Which screens have it, which files hold it and what isn't built yet, the command finds itself.
+- `for`, `never` and `note` have 80 words together. Write only what the code can't say. Which files hold it and what isn't built yet, the command finds itself.
 - `never` is what a change would break without a type or a test noticing: whose money, which order, what must be said.
 - The app's own rules for words and imports hold in a record too: no key written by hand, no model provider's name, no word that calls the app a trial.
+- `on` names the one file to open for the desktop and the one for the phone, or says `'not on the desktop'`, `'not on the phone'`. A file that both draw stands at both. What works behind other screens names the screen where a person notices it.
 - `marks` are exact names that belong to this feature alone (`trailing_stop`, not `stop`).
 - `changes` and `reads` make the neighbours. Name a state only when a wrong value of it would make this feature wrong.
 - A new place that works out a shared state goes into `feature-map.ts` in the same pull request.
 
-The gate (`pnpm check` and CI) fails for a panel, desk, room, key, action or service without a record, and for a record that names a file, function, mark or test that is gone. Its message says what to write.
+The gate (`pnpm check` and CI) fails for a panel, desk, room, key, action or service without a record, and for a record that doesn't say where it lives, or names a file, function, mark or test that is gone. Its message says what to write.
 
 **A plan or a pull request missed a place?** Put that place into the record, or into `feature-map.ts` when several features share it. No page about it.
 

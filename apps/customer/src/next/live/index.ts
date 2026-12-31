@@ -100,6 +100,7 @@ import { asksProtected } from './money/protected';
 import { watchPayLinks } from './pay/link';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
+import { frozenNow } from './frozen-now';
 import { createLastPicture, liesOf, ofNow, tradesOf } from './last-picture';
 import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
@@ -330,7 +331,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
         },
       };
     }
-    if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.' } };
+    if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.', noWalletYet: true } };
     return {
       ...now,
       value: {
@@ -1105,27 +1106,20 @@ const acts = later(async () => {
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
-const FROZEN_WITHIN_MS = 3_000;
-/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer, or asks our service itself. Null: nobody could say. */
-function isFrozen(ask: boolean | 'anew'): Promise<boolean | null> {
-  if (ask === 'anew')
-    return import('@intafaced/contracts/identity-auth-procedures')
-      .then((it) => api.read().call(it.IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal: AbortSignal.timeout(FROZEN_WITHIN_MS) }))
-      .then((now) => (now.ok ? now.data.frozen : null))
-      .catch(() => null);
-  const said = (): boolean | null => {
+const isFrozen = frozenNow({
+  userId: () => userId.read(),
+  said: () => {
     const now = you.standing.read();
     return 'value' in now ? now.value.is === 'frozen' : null;
-  };
-  if (!ask || said() !== null) return Promise.resolve(said());
-  let stop = () => {};
-  return new Promise<boolean | null>((resolve) => {
-    const hear = () => said() !== null && resolve(said());
-    setTimeout(() => resolve(said()), FROZEN_WITHIN_MS);
-    stop = you.standing.watch(hear);
-    hear();
-  }).finally(() => stop());
-}
+  },
+  watch: (hear) => you.standing.watch(hear),
+  ask: async (signal) => {
+    const it = await import('@intafaced/contracts/identity-auth-procedures');
+    const now = await api.read().call(it.IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal });
+    return now.ok ? now.data.frozen : null;
+  },
+  again: () => person.here()?.behind.reads.freeze.again(),
+});
 /** How the desk looked last, for the first moment of the next visit. */
 const lastPicture = createLastPicture({
   userId,

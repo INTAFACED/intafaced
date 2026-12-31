@@ -24,6 +24,7 @@ export default {
     'rest:end agent',
     'rest:answer agent',
   ],
+  on: { desktop: 'apps/customer/src/next/ui/you/parts.tsx#Keys', phone: 'apps/customer/src/next/ui/you/parts.tsx#Keys' },
   code: [
     'apps/customer/src/next/plug/rest.ts',
     'apps/customer/src/next/live/rest/index.ts',

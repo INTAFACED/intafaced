@@ -1,5 +1,6 @@
 /** What the service answers, as the room reads it. No amount is changed or worked out here. */
 import type { z } from 'zod';
+import { DRAWN, DRAWN_FROM } from '@intafaced/follow-contract/drawn';
 import type { DRAWN_LIST, FollowAnswer as Wire, Look } from '@intafaced/follow-contract';
 import type { FollowAnswer, FollowDrawn, FollowLook, FollowRow, FollowSoFar, FollowTerms } from '../../plug/follow';
 
@@ -33,9 +34,10 @@ const pricesOf = ({ atTheirs, later }: Pick<Wire, 'atTheirs' | 'later'>) => ({
   atTheirs: atTheirs ?? null,
   later: later ? { ...later, from: at(later.from) } : null,
 });
-export const drawnOf = ({ from, of, looks }: Drawn): FollowDrawn => ({
-  from,
-  of,
+export const drawnOf = ({ looks }: Pick<Drawn, 'looks'>): FollowDrawn => ({
+  from: DRAWN_FROM,
+  of: DRAWN.length,
+  lot: DRAWN,
   rows: looks.flatMap(({ readAt, ...one }) => (readAt === null ? [] : [{ ...one, ...pricesOf(one), readAt: at(readAt) }])),
 });
 export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>): FollowAnswer {
