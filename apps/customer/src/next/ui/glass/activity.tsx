@@ -19,6 +19,7 @@ import { NOTHING, RoomIs, beganAt, keyDay, longDay, monday, openLamp, plusDays, 
 import { Pane } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
+import { dialogOver } from './stage-keys.ts';
 import { useKept } from '../columns/kept.ts';
 import './activity.css';
 
@@ -86,7 +87,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     if (over) return;
     const f = (e: KeyboardEvent): void => {
       const l = looked.current;
-      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('.palette,.bar')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || dialogOver() || (e.target as HTMLElement | null)?.closest?.('.palette,.bar')) return;
       const part: Partial<Look> | null = l.open
         ? { open: null }
         : l.span || l.market

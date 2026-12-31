@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { dayHeading } from '../../../../shared/time.ts';
 import { cmp, isDec } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -19,11 +19,17 @@ export default function History({ close, inline = false }: { close(): void; inli
   const top = useRef<HTMLDivElement>(null);
   const [other, choose] = useState(false);
   const plug = usePlug();
-  useEffect(() => {
+  const here = useRef(true);
+  // Closed while it still stands on the page: only then does the browser give the keyboard back to the button that opened it.
+  useLayoutEffect(() => {
     if (inline) return;
     const el = box.current!;
+    here.current = true;
     el.showModal();
-    return () => el.close();
+    return () => {
+      here.current = false;
+      el.close();
+    };
   }, [inline]);
   const week = useWeek();
   useEffect(() => {
@@ -74,9 +80,12 @@ export default function History({ close, inline = false }: { close(): void; inli
       aria-label="Pay yourself"
       ref={box}
       onClose={(e) => {
-        if (!e.currentTarget.open) close();
+        if (here.current && !e.currentTarget.open) close();
       }}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
     >
       <header>
         <h2>Pay yourself</h2>
