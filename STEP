@@ -1,7 +1,13 @@
 try{
-if(t.cancelled||!(await t.plan('L')).includes('Set aside in Spending.'))throw Error('Check reservation');
-await t.press('L','Cancel bill');await page.waitForTimeout(350);if(!(await t.plan('L')).includes('Cancel this bill to Test Apartment?'))throw Error('Check landlord');
-t.cancelled=Date.now();await t.press('L','Confirm cancellation');await page.waitForTimeout(2800);await t.photo('L','38-released');print('AFTER',(await t.plan('L')).slice(0,448),await t.sums('L'));
-await t.views.P.go('/my/pay');await t.p.getByText('$951.00',{exact:true}).filter({visible:true}).first().waitFor({timeout:23000});print('PHONE',(await t.facts('P',null))[2].slice(0,147));await t.shield('P','39-all-free');
-print('SET',await page.getByText('Set aside a bill',{exact:true}).count());
+if(t.stalePaid||t.reheld||!(await t.plan('L')).includes('Cancelled.')||!(await t.p.locator('body').innerText()).includes('$951.00'))throw Error('Check prior state');
+await t.tap('L','Set aside a bill');
+for(const [label,value] of [['Bill name','Rent'],['Recipient name','Test Apartment'],['Account or IBAN','0000000001'],['Bank code','000000000'],['Amount with currency','USD 800.00'],['Due date','2027-01-01'],[/Due time/,'01:27']])await page.getByLabel(label).filter({visible:true}).first().fill(value,{timeout:4700});
+await t.press('L','Review bill');const confirm=t.button('L','Hold to set aside');await confirm.waitFor({timeout:8000});
+const terms=await t.plan('L');if(!terms.includes('Test Apartment · 000000000 0000000001')||!terms.includes('They get USD 800.00')||!terms.includes('Leaves 1 Jan, 01:27.'))throw Error('Check date');
+await t.photo('L','40-rebook');await t.hold('L','Hold to set aside','reheld');
+await page.getByText('Set aside in Spending.',{exact:true}).filter({visible:true}).first().waitFor({timeout:12000});await t.shield('P','41-stale');print('STALE',(await t.p.locator('body').innerText()).slice(0,116),'elapsed',Date.now()-t.reheld);await t.photo('L','42-rent-back');print('MONEY',(await t.sums('L')).slice(0,11));
+if(!(await t.plan('L')).includes('Set aside in Spending.'))throw Error('No reservation');
+await t.tap('P','Pay an invoice');await t.p.locator('textarea:visible').first().fill(t.invoice);await t.completeBill('USD 160.00');await t.press('P','Check account with bank');await t.p.waitForTimeout(900);const text=await t.p.locator('body').innerText();print('BILL',text.slice(-416));await t.shield('P','43-too-much');
+const b=t.button('P','Hold to pay');if(!text.includes('$160.00 for invoice RENT-POWER-734')||!text.includes('Test Apartment')||!text.includes('Leaves now')||!await b.isVisible()||!await b.isEnabled()){print('BLOCKED BEFORE HOLD');return}
+await t.hold('P','Hold to pay','stalePaid');await t.p.waitForTimeout(2100);print('RESULT',(await t.p.locator('body').innerText()).slice(-640));await t.shield('P','44-refusal');print('AFTER',(await t.sums('L')).slice(0,11));
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
