@@ -1,7 +1,4 @@
-await page.getByRole('button',{name:'24 hours'}).click();
-await page.getByRole('button',{name:/They match/}).click();
-await t.draws(60); await new Promise(r=>setTimeout(r,3000));
-const r = await one('test',{market:'BTC',interval:'1h',days:90,rule:'ema_cross',fast:5,slow:13,money:'500',order:'100',stopPercent:'2'});
+await page.getByRole('button',{name:'Test the first 63 days'}).click();
 await new Promise(r=>setTimeout(r,8000)); await t.draws(60);
-await t.snap('idea');
-return r.slice(0,1500)+'\n'+(await page.locator('body').innerText()).slice(0,2000)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,900)
+await t.snap('test1');
+return (await page.locator('body').innerText()).slice(0,2500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,900)
