@@ -1,10 +1,9 @@
 const p = t.kp; await p.bringToFront();
-await p.goto('https://app.local-test.invalid/uc/account?kept=protect'); await p.waitForTimeout(8000);
-await p.getByRole('button',{name:/^A day out of it/}).click(); await p.waitForTimeout(3000);
+await p.getByRole('textbox',{name:'How much a day'}).fill('200'); await p.waitForTimeout(1000);
+await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(4000);
 let btns = await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)); print(btns);
-await p.getByText('$200',{exact:true}).last().click(); await p.waitForTimeout(1500);
-const look = p.getByRole('button',{name:'Look at it once more'}); if (await look.isVisible()) { await look.click(); await p.waitForTimeout(4000); }
-btns = await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)); print(btns);
 const box = p.locator('input[type=checkbox]'); if (await box.count()) await box.first().check({force:true});
-const h = btns.find(x=>/^Hold/.test(x)); if (h) { await t.hold(h); await p.waitForTimeout(20000); }
+const h = btns.find(x=>/^Hold/.test(x)); if (h) { await t.hold(h); await p.waitForTimeout(25000); }
 const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protected money')).slice(0,700));
+await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(8000);
+const a = await p.locator('body').innerText(); print(a.split('\n').filter(l=>/limit|waiting|changed|Protected|account/i.test(l)).slice(0,25));
