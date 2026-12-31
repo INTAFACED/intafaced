@@ -1,8 +1,22 @@
-const seen = new Set(); const f = (r) => { if (/overview|savings/i.test(r.url())) seen.add(r.url().replace(/^https?:\/\/[^/]+/, '')); };
-page.on('request', f);
-await t.go('/money');
-await page.waitForTimeout(12000);
-await t.snap('money-with-savings');
-await page.getByText('A person, an address or a shop’s bill, all from one line.').count();
-page.off('request', f);
-return [...seen].join('\n') + '\n' + (await page.locator('body').innerText()).slice(0,1600);
+const room = async () => {
+  await t.go('/home');
+  await page.getByText('Everything you can do').first().click();
+  await page.getByText('A person, an address or a shop’s bill, all from one line.').click();
+  await page.waitForTimeout(7000);
+  const m = await page.locator('body').innerText();
+  const i = m.indexOf('You can spend');
+  return m.slice(i, i + 320).replace(/\n+/g, ' | ');
+};
+const sheet = async () => {
+  await t.go('/home');
+  await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
+  await page.waitForTimeout(5000);
+  const m = await page.locator('body').innerText();
+  const i = m.lastIndexOf('Say how much');
+  return m.slice(i, i + 250).replace(/\n+/g, ' | ');
+};
+const out = {};
+out.room = await room(); await t.snap('pay-normal');
+out.sheet = await sheet(); await t.snap('sheet-normal');
+await page.keyboard.press('Escape');
+return JSON.stringify(out, null, 1);
