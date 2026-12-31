@@ -41,6 +41,6 @@ export const aloneAsked = {
   },
   /** They came for the page where an idea is tested, so the list doesn't stay over it. */
   test: (): void => came({ list: false }),
-  /** A message about one idea at work led here. */
+  /** A message about one idea at work led here, or its line on another page. */
   run: (id: string): void => came({ list: false, run: id }),
 };

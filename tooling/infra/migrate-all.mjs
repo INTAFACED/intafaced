@@ -15,6 +15,7 @@ const SERVICES = [
   ['svc-personal-pay', 'personal_pay'],
   ['svc-get-paid', 'get_paid'],
   ['svc-money', 'money'],
+  ['svc-savings', 'savings'],
   ['svc-onchain-desk', 'onchain_desk'],
   ['svc-partner-desk', 'partner_desk'],
   ['svc-strategy-lab', 'strategy_lab'],

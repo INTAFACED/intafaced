@@ -81,7 +81,9 @@ pub fn with_locks<T>(
             "A session advisory lock needs DATABASE_POOL_MAX >= 2 (got {max}): the body cannot borrow a connection"
         )));
     }
-    let _slot = enter(std::ptr::from_ref(pool) as usize, capacity(max));
+    // Whoever is in the middle of something already waits for no slot: the others could be waiting for them.
+    let _slot =
+        (!pool.held_here()).then(|| enter(std::ptr::from_ref(pool) as usize, capacity(max)));
     let mut conn = pool.get().map_err(|e| Refusal::Other(e.0))?;
     let client = conn.client().map_err(|e| Refusal::Other(e.0))?;
     let mut held: Vec<&str> = Vec::new();

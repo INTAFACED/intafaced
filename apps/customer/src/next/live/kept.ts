@@ -50,11 +50,21 @@ export function noticeScope(account: Scope): Live<string | null> {
   });
 }
 
+/** Carries what is kept here to the person's account, for the names that follow them (`live/setup`). */
+export interface Follow {
+  /** Somebody reads this name. `look` takes in what the browser has by now. */
+  opened(name: string, look: () => void): void;
+  /** What a hand made of `was`, done to what another tab wrote `there` since. */
+  onto(name: string, was: unknown, next: unknown, there: unknown): unknown;
+  /** The browser took it. */
+  wrote(name: string, was: unknown, next: unknown): void;
+}
+
 /**
- * What a person set up, kept in this browser under their own name until a service keeps it. What this page remembers of it goes when they sign out, so
+ * What a person set up, kept in this browser under their own name. What follows them to another computer is carried by `follow`. What this page remembers of it goes when they sign out, so
  * whoever signs in next, they themselves too, finds what the browser still has: what a sign-out took out of it doesn't come back from the page.
  */
-export function keeper(who: Scope, { visitor = true }: { readonly visitor?: boolean } = {}) {
+export function keeper(who: Scope, { visitor = true, follow }: { readonly visitor?: boolean; readonly follow?: Follow } = {}) {
   const person = who.person ?? who,
     forgets: ((now: string | null) => void)[] = [];
   person.watch(() => forgets.forEach((forget) => forget(person.read())));
@@ -92,6 +102,24 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
       all.set(key, { of: person.read(), is: now, has });
       return now;
     };
+    const look = (told?: StorageEvent): T | undefined => {
+      const key = keyOf(),
+        one = mine(),
+        known = key === null ? undefined : all.get(key);
+      if (key === null || one === null || !known) return undefined;
+      const { has, value } = inBrowser(key);
+      if (has !== known.has) {
+        known.has = has;
+        one.set({ is: 'known', value, at: Date.now() });
+      }
+      try {
+        if (told?.key === key && told.newValue) return JSON.parse(told.newValue) as T;
+      } catch {
+        // unreadable: as if nothing was said
+      }
+      return undefined;
+    };
+    follow?.opened(name, () => void look());
     return {
       read: () => mine()?.read() ?? empty,
       watch(onChange) {
@@ -106,37 +134,29 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
           other();
         };
       },
-      set(next) {
+      set(asked) {
         const key = keyOf();
         const one = mine();
         if (key === null || one === null) return false;
+        const before = one.read(),
+          was = 'value' in before ? before.value : undefined,
+          there = follow && inBrowser(key),
+          next =
+            follow && there && there.has !== null && there.has !== all.get(key)!.has
+              ? (follow.onto(name, was, asked, there.value) as T)
+              : asked;
         one.set({ is: 'known', value: next, at: Date.now() });
         try {
           const has = JSON.stringify(next);
           localStorage.setItem(key, has);
           all.get(key)!.has = has;
+          follow?.wrote(name, was, asked);
           return true;
         } catch {
           return false;
         }
       },
-      look(told) {
-        const key = keyOf(),
-          one = mine(),
-          known = key === null ? undefined : all.get(key);
-        if (key === null || one === null || !known) return undefined;
-        const { has, value } = inBrowser(key);
-        if (has !== known.has) {
-          known.has = has;
-          one.set({ is: 'known', value, at: Date.now() });
-        }
-        try {
-          if (told?.key === key && told.newValue) return JSON.parse(told.newValue) as T;
-        } catch {
-          // unreadable: as if nothing was said
-        }
-        return undefined;
-      },
+      look,
     };
   };
 }

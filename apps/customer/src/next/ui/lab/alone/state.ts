@@ -1,6 +1,7 @@
 /** What somebody does with an idea that trades by itself, the same on the desktop and on the phone. Only a press starts, stops or moves anything. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aloneAsked } from '../../../base/alone-of.ts';
+import { ALONE_LOST, backWords } from '../../../base/also.ts';
 import { round, sub } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -9,6 +10,7 @@ import type { AloneAsk, AlonePart, AloneResult, AloneRun, AloneStep } from '../.
 import type { LabTest } from '../../../plug/lab.ts';
 import { useKept } from '../../columns/kept.ts';
 import { known } from '../../columns/trail.ts';
+import { whyOf } from '../parts.tsx';
 import { exact } from '../words.ts';
 import {
   amountsOf,
@@ -38,16 +40,13 @@ export type View =
 const LOADING = still<never>({ is: 'loading' });
 const EMPTY = { money: '', each: '', day: '', total: '' } as const;
 const fresh = (): Form => ({ id: crypto.randomUUID(), typed: EMPTY, candle: false, knows: false, bigger: null });
-const ANY: Room = { mostEach: null, least: null, leaves: null, times: null };
-const LOST = 'That didn’t work. Look at what stands here before you press again.';
+const READS = 'Reading what it does.';
+const ANY: Room = { mostEach: null, least: null, leaves: null, lies: null, times: null };
 
 const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: string; good: boolean } =>
   a.ok
     ? {
-        words:
-          a.amount === null
-            ? 'Nothing is there any more.'
-            : `${exact(round(a.amount, 2, 'floor'), false)} is back with the rest of your money.`,
+        words: backWords(a.amount === null ? null : exact(round(a.amount, 2, 'floor'), false)),
         good: true,
       }
     : { words: a.words, good: false };
@@ -113,7 +112,7 @@ export function useAlone(plug: Plug) {
     if (busy) return;
     setBusy(at);
     setSaid(null);
-    const next = await work().then(then, () => ({ words: LOST, good: false }));
+    const next = await work().then(then, () => ({ words: ALONE_LOST, good: false }));
     if (!here.current) return;
     setBusy(null);
     setStep(null);
@@ -140,15 +139,13 @@ export function useAlone(plug: Plug) {
     if (onForm === null) was.current = null;
     if (tradesNow && !busy) setView({ is: 'run', id: was.current!.id });
   }, [onForm, begunHere, tradesNow, busy]);
+  // Without the list nobody can say whether an account is still free.
+  const lies = list && free;
   /** How much of its money lies in its account already. Null: nobody can say. */
   const goes = (ask: Pick<AloneAsk, 'id' | 'money'>): Goes | null => {
     const asked = goesIn[ask.id],
       stands = list?.find((one) => one.id === ask.id);
-    return asked !== undefined
-      ? goesOf(ask.money, sub(ask.money, asked))
-      : stands
-        ? goesOn(ask.money, stands)
-        : goesNext(ask.money, list && free);
+    return asked !== undefined ? goesOf(ask.money, sub(ask.money, asked)) : stands ? goesOn(ask.money, stands) : goesNext(ask.money, lies);
   };
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
@@ -157,6 +154,7 @@ export function useAlone(plug: Plug) {
       mostEach: m0?.mostEach ?? null,
       least: m && !m.unread?.includes('minValue') ? m.minValue : null,
       leaves: account && !account.unread?.includes('withdrawable') ? account.withdrawable : null,
+      lies,
       times: m && !m.unread?.includes('maxLeverage') ? m.maxLeverage : null,
     };
   };
@@ -169,6 +167,8 @@ export function useAlone(plug: Plug) {
     view,
     look,
     run,
+    /** What its page says while there is nothing of it to show. One that was started a moment ago isn't in the list yet: that never reads as gone. */
+    missing: whyOf(runs, READS) ?? (view?.is === 'run' && view.id === trades ? READS : 'It isn’t there any more.'),
     result: result as ReturnType<typeof useLive<AloneResult>>,
     busy,
     step,

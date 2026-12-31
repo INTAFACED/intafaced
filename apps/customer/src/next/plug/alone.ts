@@ -104,6 +104,8 @@ export interface AloneRun {
   readonly why: string | null;
   /** It is over because this person reached their own limit for a day. Until the next one begins, at 00:00 UTC, no idea of theirs opens anything. */
   readonly ownLimit: boolean;
+  /** It is over, and neither they stopped it nor their own frozen account did. */
+  readonly byItself: boolean;
   /** The newest first. `became`: null while nobody knows. */
   readonly signals: readonly {
     readonly at: Time;
@@ -190,6 +192,8 @@ export interface AloneNow {
 export type AloneAnswer = { readonly ok: true } | { readonly ok: false; readonly words: string };
 
 export interface AlonePart {
+  /** Ended ideas that Home has nothing more to say about: they put the notice away, or its money came back. Kept in this browser. */
+  readonly settled?: Live<readonly string[]> & { add(name: string): void };
   /** Whether one can be started here, and the largest trade it may make. */
   readonly may: Live<{ readonly start: boolean; readonly mostEach: Dec | null }>;
   readonly now: Live<AloneNow>;
