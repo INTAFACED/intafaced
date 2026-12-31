@@ -836,6 +836,7 @@ function marginSheet() {
     };
   let quote = live(partial<Quote>({ mark: '100000' }));
   let most: string | null = '250.5';
+  let says: Preview['problems'] = [];
   const open = vi.fn(),
     plug = partial<Plug>({
       mode: 'test',
@@ -854,7 +855,7 @@ function marginSheet() {
         if (most === null) return partial<Preview>({ problems: [], liquidation });
         const above = cmp(amount, most) > 0;
         return partial<Preview>({
-          problems: above ? [{ field: 'size', weight: 'stops', words: 'Too much' }] : [],
+          problems: above ? [{ field: 'size', weight: 'stops', words: 'Too much' }, ...says] : says,
           liquidation,
           ownMargin: {
             asset: 'USDC',
@@ -894,6 +895,10 @@ function marginSheet() {
     },
     limit(next: string | null) {
       most = next;
+      show();
+    },
+    problems(next: Preview['problems']) {
+      says = next;
       show();
     },
     close() {
@@ -967,6 +972,39 @@ test('Most follows the limit through Review until a typed amount or a percentage
     limit('253');
     expect(field().value).toBe('130');
     expect(marked()).toEqual(['20%']);
+  } finally {
+    close();
+  }
+});
+
+// Catches: Review off under a valid amount while the line over it only says how much can come out, and why stands out of sight under the chart (#21095).
+test('Review of a margin is on while the trade is read again, and where it is off the line over it says why, once', () => {
+  const { field, button, problems, close, box } = marginSheet(),
+    over = () => box.querySelector('.f-go .f-note')!.textContent!,
+    off = () => button('Review').getAttribute('aria-disabled') === 'true',
+    times = (words: string) => box.textContent!.split(words).length - 1;
+  try {
+    expect(over()).toContain('can come out');
+    type(field(), '50');
+    act(() => field().blur());
+    expect(off()).toBe(false);
+    problems([{ field: 'market', weight: 'warns', words: 'Checking what is open in BTC.', reading: true }]);
+    expect(off()).toBe(false);
+    expect(over()).toContain('can come out');
+    expect(times('Checking what is open in BTC.')).toBe(1);
+    problems([{ field: 'account', weight: 'stops', words: "What this trade holds can't be read right now." }]);
+    expect(off()).toBe(true);
+    expect(over()).toBe("What this trade holds can't be read right now.");
+    expect(times("What this trade holds can't be read right now.")).toBe(1);
+    problems([]);
+    expect(off()).toBe(false);
+    type(field(), '300');
+    act(() => field().blur());
+    expect(off()).toBe(true);
+    expect(over()).toBe('Too much');
+    // Nothing typed yet is no mistake: the line says what can come out.
+    type(field(), '');
+    expect(over()).toContain('can come out');
   } finally {
     close();
   }

@@ -701,8 +701,12 @@ export function createOrders(deps: OrdersDeps) {
     const since = had && now - had.seen < LOOKED_AT_MS ? had.since : now;
     doubts.set(market ?? '', { since, seen: now });
     const say = (words: string, more: Partial<Problem> = {}): Problem => ({ field: 'market', words, weight: 'stops', ...more });
-    if (!(market ? silent.has(market) : silent.size > 0) && now - since < CHECK_MS)
-      return { ...from, problems: [say(`Checking what is open${market ? ` in ${coinOf(market)}` : ''}.`, { reading: true })] };
+    if (!(market ? silent.has(market) : silent.size > 0) && now - since < CHECK_MS) {
+      const checking = `Checking what is open${market ? ` in ${coinOf(market)}` : ''}.`;
+      // A change of margin names no size, and its limit is asked for by itself. Its review reads the trade again, so nobody waits for this one (#21095).
+      if (from.ownMargin) return { ...from, problems: [...from.problems, say(checking, { reading: true, weight: 'warns' })] };
+      return { ...from, problems: [say(checking, { reading: true })] };
+    }
     const unread = "Your account can't be read right now.";
     if (from.problems.some((one) => one.weight === 'stops')) return { ...from, problems: [say(unread)] };
     const at = market ? known.get(market)?.at : undefined;
