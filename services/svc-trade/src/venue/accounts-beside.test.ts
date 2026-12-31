@@ -186,7 +186,7 @@ it('borrows on a coin and pays back through the door, each wish once', async () 
     kind: 'borrow',
     asset: 'USDC',
     amount: a('300'),
-    behind: { asset: 'BTC', most: a('0.03') },
+    behind: { asset: 'BTC', amount: a('0.03') },
     moveKey: 'loan:one',
   };
   const repay: VenueIntent = { kind: 'repay', asset: 'USDC', amount: a('300'), moveKey: 'repay:one' };
