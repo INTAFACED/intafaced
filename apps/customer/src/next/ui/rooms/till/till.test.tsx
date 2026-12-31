@@ -206,10 +206,13 @@ it('adds up only what is there for good today, less what goes back, and never ca
       one({ amount: '99', final: false }),
       one({ amount: '7', at: old }),
       one({ amount: '8', kind: 'member' }),
+      one({ amount: '4.5', stray: true }),
     ],
     day = dayOf({ came, more: 0, since: old }, now);
   expect(day).toMatchObject({ took: '16.85', returned: '12.35', kept: '4.5', unsure: 1, partly: false });
   expect(day.sales).toHaveLength(3);
+  // Money nobody said yes to is no sale: it stands apart, in none of the figures.
+  expect(day.strays).toHaveLength(1);
   expect(dayOf({ came, more: 2, since: old }, now).partly).toBe(true);
   expect(dayOf({ came, more: 0, since: new Date(now).toISOString() }, now).partly).toBe(true);
 });

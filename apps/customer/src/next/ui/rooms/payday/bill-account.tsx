@@ -6,7 +6,7 @@ import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { useAsked, useOne } from '../family.tsx';
-import { readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
+import { datesOf, readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
 import { billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillSeed } from './named-bill.ts';
 
 export const billTime = (n: number) => dayDate(n) + ', ' + clockTime(n);
@@ -26,7 +26,8 @@ export function useBankDesk() {
 }
 type Review = Awaited<ReturnType<typeof prepareBill>>;
 export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Desk; refresh: () => Promise<void> }) {
-  const recipient = desk.home.payees.find((p) => p.id === order.payee);
+  const recipient = desk.home.payees.find((p) => p.id === order.payee),
+    dates = datesOf(order);
   const [ask, review] = useState(false),
     act = useOne();
   return (
@@ -38,13 +39,7 @@ export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Des
         {receiptLine(order)}
         {order.leavesMs ? ' New recipient. Leaves ' + billTime(Number(order.leavesMs)) + '.' : ''}
       </p>
-      {order.leftMs || order.arrivedMs ? (
-        <p>
-          {[order.leftMs && 'Sent ' + billTime(Number(order.leftMs)), order.arrivedMs && 'arrived ' + billTime(Number(order.arrivedMs))]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-      ) : null}
+      {dates ? <p>{dates}</p> : null}
       <details>
         <summary>Details</summary>Transfer {order.id}
       </details>

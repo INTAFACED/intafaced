@@ -10,6 +10,7 @@ import {
   recentPayment,
   checkInvoice,
   checkoutIn,
+  datesOf,
   inspect,
   keys,
   readInvoice,
@@ -67,14 +68,14 @@ function Receipt({
   const [confirming, confirm] = useState(false),
     action = useOne();
   const { leave } = useContext(HouseIs);
-  const recipient = home.payees.find((p) => p.id === order.payee);
+  const recipient = home.payees.find((p) => p.id === order.payee),
+    dates = datesOf(order);
   return (
     <div className="inv-block" role="status">
       <strong className="inv-who">{recipient?.name ?? 'Recipient details unavailable'}</strong>
       <p>Invoice {order.reference}</p>
       {recipient ? <p>Account •••• {recipient.tail}</p> : null}
-      {order.leftMs ? <p>Left {dateOf(order.leftMs)}</p> : null}
-      {order.arrivedMs ? <p>Arrived {dateOf(order.arrivedMs)}</p> : null}
+      {dates ? <p>{dates}</p> : null}
       <Sum>{local(order.currency, order.minor)}</Sum>
       <strong>{receiptLine(order)}</strong>
       <p>From Spending · ${fromMinor(order.debit)}</p>

@@ -4,6 +4,7 @@ import {
   recentPayment,
   checkInvoice,
   checkoutIn,
+  datesOf,
   dueDay,
   inspect,
   priceOf,
@@ -110,4 +111,12 @@ it('asks for a new yes for the same amount and recipient within one minute', () 
   const cancelled = { ...later, stage: 'cancelled' as const };
   const third = { ...one, id: 'third', dueMs: '0', repeatedFrom: later.id };
   expect(recentPayment([third, cancelled, one], one, 60000)).toBe(one);
+});
+it('says the day printed on the bill beside when its money went and came', () => {
+  const at = String(new Date(2099, 0, 12, 9, 5).getTime());
+  expect(datesOf({ invoiceDueDay: '2099-01-15' })).toBe('Due 15 Jan 2099');
+  expect(datesOf({ invoiceDueDay: '2099-01-15', leftMs: at })).toMatch(/^Due 15 Jan 2099 · sent 12 Jan 2099, 09:05/);
+  // An older transfer has no such day, and then nobody invents one.
+  expect(datesOf({ leftMs: at, arrivedMs: at })).toMatch(/^Sent 12 Jan 2099, .* · arrived 12 Jan 2099/);
+  expect(datesOf({})).toBeNull();
 });

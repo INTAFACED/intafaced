@@ -1,6 +1,7 @@
 import { clockTime as clock } from '../../../../shared/time.ts';
 import { useCallback, useState, type JSX } from 'react';
 import { cmp, plain } from '../../../base/dec.ts';
+import { NOT_YET } from '../../../base/known.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
@@ -140,10 +141,13 @@ function Pay({ sales, page, until, plug }: { sales: TillPart['sales']; page: Pag
     useCallback(() => sales.cards?.offer(page.amount, page.shop ?? 'Shop') ?? Promise.resolve(null), [sales.cards, page.shop, page.amount]),
     15000,
   );
-  const spend = useKnown(plug.spend?.now),
+  const read = useLive(plug.spend?.now ?? NOT_YET),
+    // What can't be read says so, and holds nobody up who can still choose. Only while it is being read is there something to wait for.
+    reading = !!plug.spend && read.is === 'loading',
+    spend = 'value' in read ? read.value : null,
     // A pocket that isn't told is empty. One that is told as null couldn't be read, and is never a zero.
     lies = (pocket: 'spending' | 'wallet'): string | null | undefined => {
-      if (!spend) return plug.spend ? undefined : null;
+      if (!spend) return reading ? undefined : null;
       const one = spend.parts.find((part) => part.pocket === pocket);
       return one ? one.amount : '0';
     },
@@ -152,7 +156,7 @@ function Pay({ sales, page, until, plug }: { sales: TillPart['sales']; page: Pag
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
     of = { card: afterSays(lies('spending'), page.amount), wallet: afterSays(lies('wallet'), page.amount) };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
-  if (!picked && !asking && (spend || !plug.spend)) pick(card && (!of.card.short || of.wallet.short) ? 'card' : 'wallet');
+  if (!picked && !asking && !reading) pick(card && (!of.card.short || of.wallet.short) ? 'card' : 'wallet');
   const off = !!busy || !picked || of[picked].short || (picked === 'card' && !card);
   if (sent) return <p role="status">Checking payment…</p>;
   return (
