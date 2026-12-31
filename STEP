@@ -1,8 +1,12 @@
 const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 600)); } };
-globalThis.hold = async (p, name, ms = 2300) => { const b = p.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
-await tried('hold', async () => { await globalThis.hold(page, /Hold to pay/); await page.waitForTimeout(12000); await t.snap('w2-paid'); return (await kit.squash(page.locator('main').last())).slice(0, 700); });
-await tried('long', () => t.long('BTC', 600));
-await tried('limit', () => t.long('ETH', 300, { limit: '1500', stop: '1400' }));
-out.push(kit.bookLine(await kit.venueBook(user)));
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
+const hand = page.locator('.y-hand').last(), said = async (n = 900) => (await kit.squash(hand)).slice(0, n);
+await tried('add passkey', async () => {
+  await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(4000);
+  await page.getByRole('button', { name: /^Add a passkey/ }).last().click(); await page.waitForTimeout(2000);
+  await page.getByRole('button', { name: 'Make my passkey' }).click(); await page.waitForTimeout(3000);
+  const pw = page.getByLabel(/^Your password/); if (await pw.count()) { await pw.fill(t.who?.password ?? ''); }
+  await t.snap('k4-key'); return said();
+});
+out.push('who keys: ' + Object.keys(t.who ?? {}).join(' ') + ' | ' + Object.keys(t).join(' '));
 return out.join('\n');
