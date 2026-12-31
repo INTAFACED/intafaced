@@ -1,1 +1,3 @@
-return await t.out(200);
+const p = await open('phone'); const pg = p.k;
+await pg.getByRole('button',{name:'Add',exact:true}).first().click({timeout:8000}); await pg.waitForTimeout(2000);
+return (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900) + ' ### ' + JSON.stringify(await pg.locator('input').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.placeholder])));
