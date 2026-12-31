@@ -1,4 +1,6 @@
 await page.getByRole('button', { name: 'Your account' }).click();
+await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /^Your wallet/ }).last().click();
 await page.waitForTimeout(3000);
-await t.snap('account');
-return (await kit.pressable(page)).split('button "Your account"')[1];
+await t.snap('wallet-page');
+return (await page.locator('body').innerText()).slice(-900).replace(/0x[0-9a-fA-F.…]+/g, '0x…');
