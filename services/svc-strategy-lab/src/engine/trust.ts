@@ -36,6 +36,7 @@ const NO_LUCK: Record<Exclude<NoLuck, 'trades'>, string> = {
 
 /** What one test found. Stored with it; the judgement is made when it is read, because later tries change it. */
 export interface Facts {
+  readonly weekend?: string | null;
   readonly kind: 'try' | 'final';
   readonly start: string;
   readonly net: string;
@@ -99,6 +100,7 @@ export function returnsOf(start: Amount, closes: readonly Amount[]): number[] {
 }
 
 export function factsOf(e: {
+  readonly weekend?: string | null;
   readonly kind: 'try' | 'final';
   readonly start: Amount;
   readonly bars: readonly Candle[];
@@ -128,6 +130,7 @@ export function factsOf(e: {
     return s + (t.long ? 1 : -1) * approx(t.entry.size) * (until - t.entry.at);
   }, 0);
   return {
+    ...(e.weekend ? { weekend: e.weekend } : {}),
     kind: e.kind,
     start: formatAmount(start),
     net: formatAmount(result.end - start),
@@ -450,5 +453,7 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried, noUnseen: NoU
         ? `It ${made(net)} ${paid} on days it had not seen. Nothing here speaks against it. That is not proof that it works.${open}`
         : `It ${made(net)} ${paid}, and nothing here speaks against it. That is not proof that it works. The final check on days it has not seen is harder.${open}`,
   };
+  // Informational only. A benchmark cannot improve or weaken the verdict on the actual test.
+  if (f.weekend) add('weekend_paper', 'watch', f.weekend);
   return { verdict, says: says[verdict], checks, luckIn100: f.luckIn100, realCosts };
 }

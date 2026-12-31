@@ -369,7 +369,13 @@ describe('whoever holds a main key finds its account', () => {
         await act(async () => button(FIND)!.click());
         return document.querySelector('.y-say[role=status]')?.textContent;
       };
-    expect(await press({})).toContain('no protected account listens to it');
+    expect(await press({ mine: is([]) })).toContain('no protected account listens to it');
+    // Catches: a person who puts away the key that brings them back, because a list that couldn't be read said that nothing belongs to it.
+    const old = <T,>(value: T) => still<T>({ is: 'old', value, at: 0 });
+    for (const unread of [{ mine: old([]) }, { mine: is([]), accounts: old([]) }, { mine: still<never>({ is: 'loading' }) }]) {
+      expect(await press(unread)).toContain('can’t be read yet. Keep it');
+      expect(document.body.textContent).not.toContain('listens to it');
+    }
     expect(await press({ mine: is([{ ...request, account: mine, newKey: KEY }]) })).toContain('you asked your friends to bring you back');
     expect(await press({ accounts: still({ is: 'loading' }) })).toContain('can’t be read yet');
     const findKey = async () => ({ refused: 'x', words: 'Your device has none, TEST.' });
@@ -379,6 +385,46 @@ describe('whoever holds a main key finds its account', () => {
     expect(document.body.textContent).toContain('Your device has none, TEST.');
     expect(document.body.textContent).not.toContain('listens to it');
   });
+  // Catches: somebody at the last step who is sent to the key they lost, and a press on that old key that says nothing (31 Dec 2026).
+  it('names the new key where the new one takes the account over', async () => {
+    const [OLD, NEW, THIRD] = ['1', '2', '3'].map((one) => `0x${one.repeat(40)}`) as [string, string, string],
+      say = async (what: 'key lost' | 'kept money', found: string, more: Partial<Account>): Promise<string> => {
+        await act(async () => root.render(<i />));
+        const findKey = vi.fn(async () => ({ address: found, copied: false, made: 0 }));
+        await show({ findKey, accounts: some(account({ owner: OLD, ...more })) }, what, vi.fn(), '0xacc');
+        await act(async () => button(FIND)!.click());
+        expect(findKey).toHaveBeenCalledTimes(1);
+        return (
+          /That is (your old|another) main key.*?(take that one|one of these|take the other)\./.exec(document.body.textContent!)?.[0] ?? ''
+        );
+      },
+      open = { now: 100, next: { ...claim, key: NEW, from: 50, yours: true } };
+    expect(await say('key lost', THIRD, open)).toMatch(/another main key, 0x3333.*your new one, 0x2222.*take that one/);
+    expect(await say('key lost', OLD, open)).toMatch(/your old main key, 0x1111.*your new one, 0x2222/);
+    expect(await say('key lost', NEW, open)).toBe('');
+    // Nobody here knows whose claim that is: both keys are named, and either is right.
+    const theirs = { now: 100, next: { ...claim, key: NEW, from: 50, yours: false } };
+    expect(await say('kept money', THIRD, theirs)).toMatch(/listens to 0x1111.*0x2222.* asks to take it over.*one of these/);
+    expect(await say('kept money', OLD, theirs)).toBe('');
+    expect(await say('kept money', THIRD, {})).toMatch(/listens to 0x1111…1111\. .*take the other/);
+  });
+});
+// Catches: an address to pay into on a network of ours, where nothing that somebody sends from outside ever arrives (31 Dec 2026).
+it('gives no address to send to where one press fills the wallet', async () => {
+  const open = async (more: Partial<Offer>): Promise<string> => {
+    await act(async () => root.render(<i />));
+    const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, ...more }));
+    await show({ accounts: some(account({ key: 'main' })), offer, fuel: is({ asset: 'ETH', has: '0', low: true }) }, 'kept money');
+    await act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.k-list .y-row')].find((one) => one.textContent!.startsWith('Send in'))!.click(),
+    );
+    return document.body.textContent!;
+  };
+  expect(await open({})).toContain('from any wallet');
+  expect(await open({ onlySigns: true })).toContain('Send some ETH to');
+  const ours = await open({ walletFill: '3000', onlySigns: true });
+  expect(ours).not.toMatch(/from any wallet|Copy the address|Send some ETH/);
+  expect(ours).toContain('Fill my wallet');
 });
 // Catches: a person who sends the fee to a wallet of theirs that doesn't pay it, and one who shows their face twice before they hear no (31 Dec 2026).
 it('asks for the fee only where the main key pays it, and for a face only where a key can come of it', async () => {
