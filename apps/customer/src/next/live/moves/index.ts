@@ -2,7 +2,8 @@
 import { slippageLimit, venueApi } from '../../../features/trade/plain';
 import { venueConvertApi, type ConvertPair } from '../../../features/trade/venue-convert-api';
 import { reloadAllVenueReads } from '../../../features/trade/venue/venue-reads';
-import type { Draft, Holding, Live, Preview, Problem } from '../../plug';
+import type { Dec, Draft, Holding, Live, Preview, Problem } from '../../plug';
+import type { Behind } from '../../plug/spend';
 import { ALLOW, type Allow, type Offered, type createAccess } from '../access';
 import * as account from '../account';
 import { standing } from '../act';
@@ -86,6 +87,7 @@ function around(pair: ConvertPair, side: CoinSide, ownBps: string | null): Aroun
 
 export function createMoves({
   payday,
+  feels,
   access,
   asksThem,
   offer,
@@ -95,6 +97,8 @@ export function createMoves({
   holdings,
 }: {
   readonly payday?: import('../../plug/payday.ts').PaydayGuard;
+  /** What the open trades feel when so much leaves trading. Null: nobody can tell yet. */
+  readonly feels?: (out: Dec) => Behind | null;
   readonly access: ReturnType<typeof createAccess>;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem: () => boolean;
@@ -259,6 +263,12 @@ export function createMoves({
     coins,
     stops,
     owned: createOwned(holdings),
-    sending: joinSending({ ...(payday ? { payday } : {}), acting: access.acting, status: access.status, whileAsked }),
+    sending: joinSending({
+      ...(payday ? { payday } : {}),
+      ...(feels ? { feels } : {}),
+      acting: access.acting,
+      status: access.status,
+      whileAsked,
+    }),
   };
 }

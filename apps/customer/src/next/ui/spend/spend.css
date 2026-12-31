@@ -1,0 +1,66 @@
+/* The one figure Money opens with. What everything comes to stands beside it, smaller. */
+.money .m-spend {
+  flex: 0 1 auto;
+  min-width: 250px;
+  max-width: 420px;
+  & .from {
+    color: var(--w3);
+  }
+  & button {
+    font: inherit;
+    font-weight: 560;
+    color: var(--w1);
+    text-align: start;
+    margin-inline-start: 8px;
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--t1), 0.3);
+    text-underline-offset: 3px;
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+  /* The second line is nothing but a press, and begins where the first one does. */
+  & .from + .from button {
+    margin-inline-start: 0;
+  }
+}
+.money .m-total.spends {
+  align-items: flex-start;
+}
+.money .m-total.spends .m-rest {
+  display: contents;
+}
+.money .m-total.spends .m-all {
+  min-width: 150px;
+  max-width: 230px;
+  & strong {
+    font-size: 21px;
+    line-height: 27px;
+    letter-spacing: -0.018em;
+  }
+}
+.ph .ph-spend .from {
+  /* Room for two lines from the beginning, so that nothing below jumps once it is read. */
+  min-height: 36px;
+  padding: 5px 10px 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w2);
+  text-wrap: pretty;
+  & button {
+    position: relative;
+    margin-inline-start: 8px;
+    font-weight: 560;
+    color: var(--w1);
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--t1), 0.3);
+    text-underline-offset: 3px;
+  }
+  /* A thumb hits 44 px, whatever is drawn. */
+  & button::before {
+    content: '';
+    position: absolute;
+    inset: -13px -6px;
+  }
+}

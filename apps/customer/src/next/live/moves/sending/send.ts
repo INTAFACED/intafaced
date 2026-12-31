@@ -45,6 +45,7 @@ import { accountStanding } from '../../../../shared/account-stands';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
+import type { Behind } from '../../../plug/spend';
 import { noAnswer, passes, refusedAs, said as cleanWords, shown, type Refusal } from '../../orders/words';
 import { alone as inTurn, type Locks } from './alone';
 import { begun, BookUnread, ofAccount, open, WALLET_MS, type Book, type Entry } from './book';
@@ -154,6 +155,8 @@ export interface SendingDeps {
   /** What a screen shows before anybody presses: what is known this moment, or why it isn't. */
   readonly glance: {
     readonly out: () => OutFacts | Why;
+    /** What the open trades feel when so much leaves trading. Null: nobody can tell yet. */
+    readonly feels?: (out: Dec) => Behind | null;
     readonly in: () => InFacts | Why;
     readonly till: () => TillFacts | Why;
     readonly purses: () => readonly Purse[] | Why;
@@ -383,7 +386,10 @@ export function createSending(deps: SendingDeps) {
     if (draft.from === 'spending' || draft.to === 'spending') return previewSpending(draft);
     const out = draft.from === 'trading' ? glance.out() : null;
     const into = out === null ? glance.in() : null;
-    if (out) return 'why' in out ? stopped('account', out.why) : previewOf(draft, wayOut(out), { places: glance.places(), held: out.held });
+    if (out)
+      return 'why' in out
+        ? stopped('account', out.why)
+        : previewOf(draft, wayOut(out), { places: glance.places(), held: out.held, feels: glance.feels });
     return 'why' in into! ? stopped('account', into.why) : previewOf(draft, wayIn(into!), { places: glance.places() });
   }
 
@@ -407,7 +413,9 @@ export function createSending(deps: SendingDeps) {
       const out = glance.out();
       if ('why' in out) return stopped('account', out.why);
       const way = outToSpending(out, till);
-      return way ? previewOf(draft, way, { places: glance.places(), held: out.held }) : stopped('account', NO_TILL.words);
+      return way
+        ? previewOf(draft, way, { places: glance.places(), held: out.held, feels: glance.feels })
+        : stopped('account', NO_TILL.words);
     }
     if (draft.from === 'wallet') {
       const purses = glance.purses();
@@ -435,7 +443,9 @@ export function createSending(deps: SendingDeps) {
     if (stays(status())) return stopped('account', PLAY.words);
     if (glance.verified() === false) return stopped('account', UNVERIFIED.words);
     const out = glance.out();
-    return 'why' in out ? stopped('account', out.why) : previewOf(draft, wayOut(out, true), { places: glance.places(), held: out.held });
+    return 'why' in out
+      ? stopped('account', out.why)
+      : previewOf(draft, wayOut(out, true), { places: glance.places(), held: out.held, feels: glance.feels });
   }
   function payTo(draft: ToSomebody): MoneyPreview {
     const purses = glance.purses();
@@ -669,7 +679,7 @@ export function createSending(deps: SendingDeps) {
     const goes = till ? outToSpending(facts, till) : wayOut(facts, to !== null);
     const way = till ? facts.ways.find((one) => one.chainId === till.door.chainId) : facts.way;
     if (!goes || !way) return NO_TILL;
-    const view = previewOf(draft, goes, { places: glance.places(), held: facts.held });
+    const view = previewOf(draft, goes, { places: glance.places(), held: facts.held, feels: glance.feels });
     const stops = stopOf(view);
     if (stops) return stops;
     const { networkFee, beside } = costOf(way)!;

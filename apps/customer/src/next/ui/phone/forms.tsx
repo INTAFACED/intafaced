@@ -2157,6 +2157,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
         />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
+        <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {isDip ? (
           <div className="ph-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
@@ -2303,6 +2304,7 @@ export function SendForm({
         </label>
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
+        <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {/* each danger comes as a warning too, and the first of them stands above */}
         {way?.dangers
           .filter((d) => d !== bad?.words)

@@ -38,7 +38,7 @@ import { soonOf, type Soon } from './pace';
 import { nodeFor, pay, paysItself } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
-import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
+import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
 import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
 
 const READING: Why = { why: 'Still being read. One moment.' };
@@ -283,6 +283,7 @@ async function passedOn(address: string, chainId: number): Promise<readonly Pass
 
 export interface SendingJoins {
   readonly payday?: import('../../../plug/payday.ts').PaydayGuard;
+  readonly feels?: NonNullable<SendingDeps['glance']['feels']>;
   readonly acting: () => Acting;
   readonly status: () => VenueUp | null;
   /** Reads what a screen rests on for as long as somebody keeps asking for it. */
@@ -345,7 +346,7 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   return { value, at: Date.now() };
 });
 
-export function joinSending({ payday, acting, status, whileAsked }: SendingJoins) {
+export function joinSending({ payday, feels, acting, status, whileAsked }: SendingJoins) {
   const priced = whileAsked(
     derive((get) => {
       const now = get(quotes);
@@ -384,6 +385,7 @@ export function joinSending({ payday, acting, status, whileAsked }: SendingJoins
       return now.ok ? (now.data?.credits ?? null) : null;
     },
     glance: {
+      ...(feels ? { feels } : {}),
       out: whileAsked(outNow),
       in: whileAsked(inNow),
       till: whileAsked(tillGlance),

@@ -25,6 +25,8 @@ import { useCountedOn } from '../from-wallet/form.ts';
 import { PhoneFromWallet } from '../from-wallet/phone.tsx';
 import { usePay } from '../pay/here.ts';
 import { PhonePeople } from '../pay/phone.tsx';
+import { PhoneSpend } from '../spend/phone.tsx';
+import { useSpend } from '../spend/said.ts';
 import { came, saidOf } from './add.tsx';
 import { Line, Presses, Title, Tube, useLines } from './home.tsx';
 import { useOpens } from './opens.ts';
@@ -558,44 +560,49 @@ export function MoneyRoom(): JSX.Element {
         ).size,
     ),
   );
+  const spend = useSpend();
   return (
     <div className="money">
-      <Lead
-        label={onlyByName ? 'Can be paid by name now' : (left?.label ?? 'Can leave now')}
-        figure={
-          <>
-            {main}
-            {cents ? <i>{`.${cents}`}</i> : null}
-          </>
-        }
-      >
-        {lost ? (
-          <span>It can’t be read right now</span>
-        ) : ready.length || byName || held.length || unread.length || unsaid.length ? (
-          <>
-            {ready.map((x) => (
-              <span key={x.where}>
-                {cash(x.worth)} {USABLE[x.where]}
-              </span>
-            ))}
-            {byName ? <span>{cash(byName.part)} to pay by name</span> : null}
-            {cmp(less, '0') > 0 ? <span>less {cash(less)} rounding</span> : null}
-            {held.map((x) => (
-              <span key={x.id}>
-                {cash(x.amount)} {x.words}
-              </span>
-            ))}
-            {unread.map((p) => (
-              <span key={p.where}>{WHERE[p.where][0]} not read</span>
-            ))}
-            {unsaid.map((x) => (
-              <span key={x.where}>{WHERE[x.where][0]} not known</span>
-            ))}
-          </>
-        ) : (
-          ' '
-        )}
-      </Lead>
+      {spend ? (
+        <PhoneSpend said={spend} />
+      ) : (
+        <Lead
+          label={onlyByName ? 'Can be paid by name now' : (left?.label ?? 'Can leave now')}
+          figure={
+            <>
+              {main}
+              {cents ? <i>{`.${cents}`}</i> : null}
+            </>
+          }
+        >
+          {lost ? (
+            <span>It can’t be read right now</span>
+          ) : ready.length || byName || held.length || unread.length || unsaid.length ? (
+            <>
+              {ready.map((x) => (
+                <span key={x.where}>
+                  {cash(x.worth)} {USABLE[x.where]}
+                </span>
+              ))}
+              {byName ? <span>{cash(byName.part)} to pay by name</span> : null}
+              {cmp(less, '0') > 0 ? <span>less {cash(less)} rounding</span> : null}
+              {held.map((x) => (
+                <span key={x.id}>
+                  {cash(x.amount)} {x.words}
+                </span>
+              ))}
+              {unread.map((p) => (
+                <span key={p.where}>{WHERE[p.where][0]} not read</span>
+              ))}
+              {unsaid.map((x) => (
+                <span key={x.where}>{WHERE[x.where][0]} not known</span>
+              ))}
+            </>
+          ) : (
+            ' '
+          )}
+        </Lead>
+      )}
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
       {waits.length ? (

@@ -1,0 +1,150 @@
+// @vitest-environment happy-dom
+import { act, type JSX } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { still } from '../../base/still.ts';
+import type { Known, Market, Plug, Position } from '../../plug.ts';
+import type { Place } from '../../plug/money.ts';
+import type { FromTrading, SpendNow } from '../../plug/spend.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { Opens } from '../phone/opens.ts';
+import { GlassSpend } from './glass.tsx';
+import { PhoneSpend } from './phone.tsx';
+import { useSpend } from './said.ts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T,
+  known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: Date.now() });
+const NOW: SpendNow = {
+    now: '1516.4',
+    atShop: '312.4',
+    stillComing: '0',
+    bills: null,
+    parts: [
+      { pocket: 'spending', amount: '312.4' },
+      { pocket: 'wallet', amount: '1204' },
+    ],
+  },
+  TRADING: FromTrading = {
+    most: '1021',
+    arrives: '1020',
+    fee: '1',
+    to: 'spending',
+    held: 'trades',
+    words: null,
+    next: { market: 'BTC-PERP', stop: '61200', first: false, more: '480' },
+  };
+let host: HTMLDivElement, root: Root;
+beforeEach(() => {
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+const opened = vi.fn();
+function Shown({ phone }: { phone: boolean }): JSX.Element {
+  const said = useSpend();
+  return !said ? <i>none</i> : phone ? <PhoneSpend said={said} /> : <GlassSpend said={said} />;
+}
+function draw(
+  now: Known<SpendNow | null>,
+  trading: Known<FromTrading | null> = known(TRADING),
+  phone = false,
+  sides: readonly Position['side'][] = ['long'],
+): string {
+  const plug = partial<Plug>({
+    spend: { now: still(now), trading: still(trading), mayLeave: () => true },
+    money: partial<NonNullable<Plug['money']>>({ places: still(known([partial<Place>({ where: 'trading', value: '3000' })])) }),
+    markets: still(known([partial<Market>({ id: 'BTC-PERP', name: 'BTC', base: 'BTC', priceStep: () => '1' })])),
+    positions: still(known(sides.map((side, i) => partial<Position>({ market: i ? 'ETH-PERP' : 'BTC-PERP', side })))),
+  });
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, open: (_lane, _at, _id, page) => opened(page) })}>
+        <Opens.Provider value={((page: unknown) => opened(page)) as never}>
+          <Shown phone={phone} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+  return host.textContent ?? '';
+}
+const press = (words: string): void => act(() => [...host.querySelectorAll('button')].find((x) => x.textContent?.includes(words))!.click());
+
+it.each([false, true])('says what can be spent, where it lies, and what trading could add (phone: %s)', (phone) => {
+  const text = draw(known(NOW), known(TRADING), phone);
+  expect(text).toContain('You can spend$1,516.40');
+  expect(text).toContain('$312.40 in Spending');
+  expect(text).toContain('$1,204.00 in your wallet');
+  expect(text).toContain('Trading can add $1,021.00, $1 of it is the fee. Every trade still reaches its auto-sell');
+  press('Bring it over');
+  expect(opened).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '1021' });
+  press('Move the BTC auto-sell to 61,200: $480.00 more');
+  expect(opened).toHaveBeenLastCalledWith({ k: 'sure', draft: { do: 'protect', market: 'BTC-PERP', stop: '61200', target: 'keep' } });
+});
+it('names a pocket that can’t be read, and offers no move of an unknown amount', () => {
+  const text = draw(
+    known({
+      now: '100',
+      atShop: null,
+      stillComing: '0',
+      bills: null,
+      parts: [
+        { pocket: 'spending', amount: null },
+        { pocket: 'wallet', amount: '100' },
+      ],
+    }),
+    known({ most: null, arrives: null, fee: null, to: null, held: 'unread', words: 'I can’t see the account now.', next: null }),
+  );
+  expect(text).toContain('Spending can’t be read right now');
+  expect(text).toContain('I can’t see the account now.');
+  expect(host.querySelector('button')).toBeNull();
+});
+it('says what is missing where a trade has no stop', () => {
+  const text = draw(
+    known(NOW),
+    known({ ...TRADING, most: '0', arrives: '0', held: 'missing', words: 'BTC has no auto-sell.', next: null }),
+  );
+  expect(text).toContain('Trading can add nothing yet. BTC has no auto-sell.');
+});
+it('says where the money is when nothing of it can be spent, and says so while trading is still read', () => {
+  const none = known<SpendNow>({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet', amount: '0' }] });
+  const text = draw(none, { is: 'loading' });
+  expect(text).toContain('You can spend$0.00');
+  expect(text).toContain('Nothing to pay with outside trading yet');
+  expect(text).toContain('Reading what trading can add…');
+  expect(host.querySelector('button')).toBeNull();
+});
+it('never writes a sum that isn’t known, or an old one as if it were of now', () => {
+  expect(draw({ is: 'loading' })).toContain('You can spend…');
+  expect(draw({ is: 'unknown', why: 'What you can spend can’t be read right now.' })).toContain('–What you can spend can’t be read');
+  expect(draw({ is: 'old', value: NOW, at: Date.now() - 3_600_000, since: Date.now() - 3_600_000 } as Known<SpendNow>)).toMatch(
+    /^You could spend /,
+  );
+});
+it('names what is on its way, and leaves it out of the sum', () => {
+  const text = draw(known({ ...NOW, stillComing: '499' }));
+  expect(text).toContain('You can spend$1,516.40');
+  expect(text).toContain('$499.00 is on its way');
+});
+it('says what lies aside for bills, so that nobody looks for it in the sum', () => {
+  const rent = { amount: '900', many: 1, name: 'Rent', due: Date.UTC(2027, 0, 1) };
+  expect(draw(known({ ...NOW, bills: rent }))).toContain('$900.00 is set aside for Rent on 1 Jan');
+  expect(draw(known({ ...NOW, bills: { ...rent, many: 3 } }), known(TRADING), true)).toContain('$900.00 is set aside for 3 bills');
+});
+it.each([
+  [['short'], 'its auto-close'],
+  [['short', 'short'], 'its auto-close'],
+  [['long', 'short'], 'its auto-sell or auto-close'],
+  [['short', 'long'], 'its auto-sell or auto-close'],
+] as const)('calls what ends each trade by its own name (%s)', (sides, name) => {
+  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, sides)).toMatch(new RegExp(`Every trade still reaches ${name}(?! or)`));
+});
+it('promises nothing about trades where none is open', () => {
+  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, [])).toMatch(/\$1 of it is the feeBring it over$/);
+});
+it('leaves the room as it is for whoever has no account here', () => {
+  expect(draw(known(null))).toBe('none');
+});
