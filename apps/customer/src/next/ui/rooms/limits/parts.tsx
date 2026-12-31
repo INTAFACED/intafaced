@@ -74,7 +74,9 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
     return (
       <div className="lm-now">
         <Sum>No limit</Sum>
-        <p className="rk-note">{sign(ward.wentOut) > 0 ? `${cash(ward.wentOut)} went in the last 24 hours.` : 'Set one below.'}</p>
+        <p className="rk-note">
+          {sign(ward.wentOut) > 0 ? `${cash(ward.wentOut)} went or can still go within 24 hours.` : 'Set one below.'}
+        </p>
       </div>
     );
   const part = Math.min(1, toPixel(ward.wentOut) / toPixel(ward.day));
@@ -87,7 +89,7 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
       </div>
       <p className="rk-note">
         {sign(ward.wentOut) > 0
-          ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used.`
+          ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used or promised.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first
           ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.`

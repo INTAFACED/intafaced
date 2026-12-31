@@ -255,6 +255,8 @@ export const outcomeSchema = z.object({
   final: z.boolean(),
   /** Of a link: where to go on with it. */
   code: z.string().nullable(),
+  /** It was signed and then turned down, also long after the press. The signature is gone, so nothing goes unless they sign again. Null: it wasn't. */
+  refused: z.object({ code: z.string(), words: z.string() }).nullable().optional(),
 });
 export type Outcome = z.infer<typeof outcomeSchema>;
 

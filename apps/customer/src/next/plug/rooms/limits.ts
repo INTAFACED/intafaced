@@ -8,6 +8,7 @@ export interface Ward {
   readonly day: Dec | null;
   /** The app's own, which nobody gets above. */
   readonly most: Dec | null;
+  /** What went in the last 24 hours together with what can still go beside it. It may not have left yet. */
   readonly wentOut: Dec;
   /** So much can still leave now, by the same rule that refuses. Null: there is no limit. */
   readonly left: Dec | null;
