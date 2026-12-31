@@ -59,6 +59,7 @@ import type { Mark } from '../columns/chart.tsx';
 import { buysWith } from '../../base/free-in.ts';
 import { placesOf, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
+import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
@@ -74,7 +75,6 @@ import {
   stepOf,
   useDoor,
   useStepOf,
-  useTrouble,
   tone,
   typedNumber,
   useAsset,

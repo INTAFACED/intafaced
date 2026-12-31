@@ -31,6 +31,7 @@ import { OrderNote } from '../columns/note.tsx';
 import { buysWith } from '../../base/free-in.ts';
 import { sells, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
+import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
@@ -48,7 +49,6 @@ import {
   stepOf,
   useDoor,
   useStepOf,
-  useTrouble,
   tone,
   typedNumber,
   useAsset,

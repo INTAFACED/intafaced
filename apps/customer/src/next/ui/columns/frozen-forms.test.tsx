@@ -43,7 +43,13 @@ const plugOf = (is: Standing['is']): Plug =>
     quote: () => live(partial<Quote>({ mark: '1600', bid: '1599.9', ask: '1600.1', change24h: '0' })),
     book: () => live({ bids: [], asks: [] }),
     candles: () => Object.assign(live([]), { older: async () => false }),
-    preview: () => partial<Preview>({ problems: [first], before: partial<Preview['before']>({}), after: partial<Preview['after']>({}) }),
+    preview: () =>
+      partial<Preview>({
+        problems: [first],
+        liquidation: { before: null, after: null },
+        before: partial<Preview['before']>({}),
+        after: partial<Preview['after']>({}),
+      }),
     daily: partial<NonNullable<Plug['daily']>>({
       asset: () =>
         live(
