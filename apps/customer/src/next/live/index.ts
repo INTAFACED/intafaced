@@ -638,8 +638,8 @@ const settled: NonNullable<AlonePart['settled']> = {
   add(name) {
     settledIdeas.look();
     const now = settledIdeas.read(),
-      all = 'value' in now ? now.value : [];
-    if (!all.includes(name)) settledIdeas.set([...all, name].slice(-200));
+      names = 'value' in now ? now.value : [];
+    if (!names.includes(name)) settledIdeas.set([...names, name].slice(-200));
   },
 };
 const also = createAlso({ alone: byItself, fromWallet, pay });
