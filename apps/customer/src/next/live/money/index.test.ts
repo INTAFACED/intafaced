@@ -90,6 +90,13 @@ let opens: () => Page;
 let load: Page;
 /** Opens it anew, with nothing left of what the one before knew. */
 const reload = () => void (load = opens());
+/** With the file here, each read below tests what the account knows, even when it is still loading. */
+async function openStatements() {
+  const rooms = await load('./rooms');
+  await rooms.monthly.get();
+  return rooms;
+}
+
 beforeAll(async () => {
   opens = await moneyPages({ '../services': services() }, { '../../../features/trade/venue/shared-read': reads });
 });
@@ -1524,7 +1531,7 @@ describe('whose money it is', () => {
       w.answers.set('p:0xann:true', ok([{ ...held, liquidationPrice: { known: false } }]));
       read(['12-24T11:59', '100'], ['12-24T12:00', '115'], '118', 1_000);
 
-      const [then, { moneyWith }] = [await load('./then'), await load('./rooms')];
+      const [then, { moneyWith }] = [await load('./then'), await openStatements()];
       const seen = () => {
         const [papers, day] = [moneyWith().statements.read(), then.change('1D', 'place').read()];
         return [
@@ -1573,7 +1580,7 @@ describe('whose money it is', () => {
       w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
       const asked: { opening: unknown; months: { id: string; start: string; end: string; made: string }[] }[] = [];
       w.api.set({ call: (_record: unknown, input: (typeof asked)[number]) => Promise.resolve({ ok: true, data: asked.push(input) }) });
-      const { moneyWith } = await load('./rooms');
+      const { moneyWith } = await openStatements();
       const { statements } = moneyWith();
       const seen = () => {
         const now = statements.read();
@@ -2035,7 +2042,7 @@ describe('whose money it is', () => {
     w.answers.set('passage', no);
     w.answers.set('wallet', ok({ rows: [{ symbol: 'ETH', token: null, amount: '0' }], unread: [] }));
     w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
-    const [then, { moneyWith }] = [await load('./then'), await load('./rooms')];
+    const [then, { moneyWith }] = [await load('./then'), await openStatements()];
     const why = 'What moved in your wallet on Base Sepolia couldn’t be read';
     // the deposit of five days ago may have come from there, so nothing is said about the time before it
     const worth = then.worth('1W', 'everything').read();
@@ -2066,7 +2073,7 @@ describe('whose money it is', () => {
     w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
     // the first month was kept while the list still told all of it
     w.answers.set('months', ok({ opening: { at: ago(6.9), value: '0', made: '0', prices: [] }, months: [] }));
-    const [then, { moneyWith }] = [await load('./then'), await load('./rooms')];
+    const [then, { moneyWith }] = [await load('./then'), await openStatements()];
     const worth = then.worth('1W', 'everything').read();
     expect('value' in worth && worth.value.map((one) => one.v)).toEqual(line);
     expect(then.change('1W', 'everything').read()).toEqual({ is: 'unknown', why });
@@ -2083,7 +2090,7 @@ describe('whose money it is', () => {
     w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
     const at = new Date(Date.now() - 6.9 * 86_400_000).toISOString();
     w.answers.set('months', ok({ opening: { at, value: '250', made: '0', prices: [] }, months: [] }));
-    const { moneyWith } = await load('./rooms');
+    const { moneyWith } = await openStatements();
     expect(moneyWith().statements.read()).toEqual({
       is: 'unknown',
       why: 'Your wallet on Base Sepolia couldn’t be read, so it isn’t counted here.',
@@ -2101,7 +2108,7 @@ describe('whose money it is', () => {
       w.answers.set(`perps-account-history:0xann:${range}`, ok({ pnl: line('0'), accountValue: line('10000') }));
     const up = { venue: { id: 'v', displayName: 'Practice', practice: true }, chainId: 84532, deposit: null };
     w.venueSays.set({ value: up, at: 1 });
-    const { moneyWith } = await load('./rooms');
+    const { moneyWith } = await openStatements();
     expect(moneyWith().statements.read()).toEqual({ is: 'unknown', why: 'Your first month has only just begun.' });
   });
   it.each([
@@ -2188,11 +2195,53 @@ describe('whose money it is', () => {
     expect(money.years!.read().is).toBe('unknown');
   });
 
+  // Catches: a chart fetching the statement file, or the command box never finding any months until Money has opened.
+  it('brings statements on the first direct request, even for someone who only uses search', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { moneyWith, monthly } = await load('./rooms');
+    const money = moneyWith();
+    const fetch = vi.spyOn(monthly, 'get');
+    expect(money.preparedStatements!.read()).toEqual({ is: 'loading' });
+    expect(money.days!('1M').read()).toMatchObject({ is: 'known' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(monthly.here()).toBeNull();
+    expect(money.statements.read()).toEqual({ is: 'loading' });
+    expect(fetch).toHaveBeenCalledOnce();
+    await monthly.get();
+    expect(monthly.here()).not.toBeNull();
+    expect(money.statements.read().is).toBe('known');
+    expect(money.preparedStatements!.read()).toEqual(money.statements.read());
+  });
+
+  // Catches: a second person seeing the first person's month as that file arrives.
+  it('reads the months for the person here when they arrive', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { moneyWith, monthly } = await load('./rooms');
+    const money = moneyWith();
+    expect(monthly.here()).toBeNull();
+    const arrived = new Promise<void>((resolve) => {
+      onTestFinished(money.statements.watch(resolve));
+    });
+    w.userId.set('ben');
+    w.owner.set({ address: '0xben', unknown: false });
+    await arrived;
+    expect(monthly.here()).not.toBeNull();
+    expect(money.statements.read()).toEqual({ is: 'loading' });
+    w.userId.set('ann');
+    w.owner.set({ address: '0xann', unknown: false });
+    expect(money.statements.read()).toMatchObject({
+      is: 'known',
+      value: expect.arrayContaining([expect.objectContaining({ end: '1020.5' })]),
+    });
+  });
+
   // Catches: the list, the days or the people of the last person who used this browser on the screen of the next one.
   it('opens the money rooms only to the person they belong to, and names the list that is silent', async () => {
     account('0xann', 'ann', '1020.5');
     history('0xann');
-    const { moneyWith } = await load('./rooms');
+    const { moneyWith } = await openStatements();
     const money = moneyWith();
     const list = money.activity({ what: 'money' });
     expect(money.activity({ what: 'money' })).toBe(list);
@@ -2226,7 +2275,7 @@ describe('whose money it is', () => {
     w.answers.set('next-money-own-moves:ann', ok([]));
     w.answers.set('next-money-spent:ann', ok({ rows: [], more: false }));
     w.answers.set('next-money-pay-yourself:ann', ok({ payIn: { unset: 'not_set' }, partnerFee: null, credits: [] }));
-    const [then, { moneyWith }] = [await load('./then'), await load('./rooms')];
+    const [then, { moneyWith }] = [await load('./then'), await openStatements()];
     const [change, worth] = [then.change('1W', 'everything').read(), then.worth('1W', 'everything').read()];
     expect(change).toMatchObject({
       is: 'known',
@@ -2270,7 +2319,7 @@ describe('whose money it is', () => {
     w.answers.set('next-money-spaces:ann', no);
     w.readings.clear();
     reload();
-    const blind = (await load('./rooms')).moneyWith().statements.read();
+    const blind = (await openStatements()).moneyWith().statements.read();
     if (!('value' in blind)) throw new Error(blind.is);
     expect(blind.value[0]).toMatchObject({
       out: now.value[0]!.out,
@@ -2287,7 +2336,7 @@ describe('whose money it is', () => {
     w.answers.set('next-money-own-moves:ann', no);
     w.readings.clear();
     reload();
-    const alone = (await load('./rooms')).moneyWith().statements.read();
+    const alone = (await openStatements()).moneyWith().statements.read();
     if (!('value' in alone)) throw new Error(alone.is);
     expect(alone.value).toMatchObject([{ in: '1000', out: '-300', end: '700' }]);
     expect([...w.readings.keys()].some((key) => key.startsWith('next-money-spending-past:'))).toBe(false);
@@ -2302,7 +2351,7 @@ describe('whose money it is', () => {
     w.answers.set('next-money-own-moves:ann', ok([]));
     w.answers.set('next-money-pay-yourself:ann', ok({ payIn: { unset: 'not_set' }, partnerFee: null, credits: [] }));
     w.answers.set('next-money-spent:ann', ok({ rows: [], more: false }));
-    const { statements } = (await load('./rooms')).moneyWith();
+    const { statements } = (await openStatements()).moneyWith();
     expect(statements.read().is).toBe('loading');
     const [asked] = [...w.readings.keys()].filter((key) => key.startsWith('next-money-spending-past:'));
     const moments = asked!.split(':')[1]!.split(' ').map(Number);
@@ -2382,11 +2431,26 @@ describe('whose money it is', () => {
     its(ok({ rows, more: true }));
     expect((await seen()).missing.join()).toContain('Only your last 2 payments by card and by bank are here');
   });
+  // Catches: a file with the next person's entries if they sign in while the spreadsheet code loads.
+  it('refuses an export across a change of account', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { moneyWith } = await load('./rooms');
+    const money = moneyWith();
+    const file = money.file({ activity: {} });
+    w.userId.set('ben');
+    w.owner.set({ address: '0xben', unknown: false });
+    account('0xben', 'ben', '1020.5');
+    history('0xben');
+    expect(await file).toMatchObject({ refused: 'money.unread' });
+    expect(await money.file({ activity: {} })).toHaveProperty('text');
+  });
+
   // Catches: a statement of money that isn't real handed to somebody who can't know it, and one of real money that says it isn't.
   it('says in a file that the money isn’t real, exactly where it isn’t', async () => {
     account('0xann', 'ann', '1020.5');
     history('0xann');
-    const { moneyWith } = await load('./rooms');
+    const { moneyWith } = await openStatements();
     const money = moneyWith();
     const listed = money.statements.read();
     if (!('value' in listed)) throw new Error(listed.is);
@@ -2413,7 +2477,7 @@ describe('whose money it is', () => {
     account('0xann', 'ann', '1020.5');
     history('0xann');
     w.answers.set('next-fills-all:0xann', no);
-    const { moneyWith } = await load('./rooms');
+    const { moneyWith } = await openStatements();
     const money = moneyWith();
     const why = 'Your trades at the exchange couldn’t be read';
     expect(money.activity().read()).toMatchObject({
@@ -2480,7 +2544,7 @@ describe('whose money it is', () => {
   ])('adds nothing up while the balance has what just %s and no list does', async (_what, dollars, list, line, sums) => {
     account('0xann', 'ann', dollars);
     traded();
-    const [{ moneyWith }, then] = [await load('./rooms'), await load('./then')];
+    const [{ moneyWith }, then] = [await openStatements(), await load('./then')];
     const money = moneyWith();
     const all = money.activity({ what: 'all' });
     expect(all.read()).toMatchObject({ value: { sums: null, coming: ['What came in or went out just now is still being read'] } });
@@ -2827,7 +2891,7 @@ describe('whose money it is', () => {
     w.answers.set('wallet', dollars('491'));
     const asked: { months: { id: string; end: string }[] }[] = [];
     w.api.set({ call: (_record: unknown, input: (typeof asked)[number]) => Promise.resolve({ ok: true, data: asked.push(input) }) });
-    const [{ change }, { moneyWith }, { have }] = [await load('./then'), await load('./rooms'), await load('./index')];
+    const [{ change }, { moneyWith }, { have }] = [await load('./then'), await openStatements(), await load('./index')];
     const { listed } = await load('./lists');
     const { statements, file } = moneyWith();
     const week = change('1W', 'everything');
