@@ -83,7 +83,11 @@ it.skipIf(process.env.BESIDE_MONEY === '1')(
     });
 
     // Each of them, once, to the same person, for the same amount, with the same words.
-    const after = await Promise.all(before.map(async (row) => ({ row, now: await money.people.read(row.key) })));
+    const told = () => Promise.all(before.map(async (row) => ({ row, now: await money.people.read(row.key) })));
+    // svc-money looks at the network by itself, in rounds: the two that had arrived before are arrived there too after its next one.
+    const after = await until('both that arrived to have arrived there', told, {
+      good: (all) => all.filter(({ now }) => now?.state === 'arrived').length === 2,
+    });
     expect(after.filter(({ now }) => now === null)).toEqual([]);
     expect(before).toHaveLength(8);
     for (const { row, now } of after) expect(usd(Number(now?.amount))).toBe(BigInt(row.units));
