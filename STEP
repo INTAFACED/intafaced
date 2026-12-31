@@ -1,13 +1,5 @@
-const p = await open('phone'); const pg = p.k;
-const read = async () => { const s = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const m = (re) => (re.exec(s) ?? [])[1]; return { total: m(/Everything you have \| (\$[\d,.]+)/), wallet: m(/Dollars in your wallet \| (\$[\d,.]+)/), prot: m(/Protected money[^$]{0,60}(\$[\d,.]+)/) }; };
-await t.go('/home'); await page.waitForTimeout(5000);
-const box = pg.getByRole('textbox',{name:'How much to send in'});
-if (!await box.count()) await pg.getByRole('button',{name:'Send in',exact:true}).last().click({timeout:5000});
-await box.fill('30',{timeout:8000}); await pg.getByRole('button',{name:'Look at it once more'}).click({timeout:8000}); await pg.waitForTimeout(4000);
-const c = pg.getByRole('checkbox',{name:/I am not located/}); if (await c.count()) await c.check({timeout:5000}); await pg.waitForTimeout(500);
-const seen = [['before', await read()]];
-const b = pg.getByRole('button',{name:'Hold to send it in'}); await b.scrollIntoViewIfNeeded(); await pg.waitForTimeout(300);
-const r = await b.boundingBox(); await pg.mouse.move(r.x+r.width/2,r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up();
-const t0 = Date.now(); let last = '';
-while (Date.now()-t0 < 18000) { const v = await read(); const k = `${v.total?.slice(0,-2)} ${v.wallet} ${v.prot}`; if (k !== last) { last = k; seen.push([Math.round((Date.now()-t0)/100)/10, v]); if (seen.length===3) await page.screenshot({ path: '/tmp/w20695/gh/mid.png' }).catch(()=>{}); } await page.waitForTimeout(250); }
-return JSON.stringify(seen) + ' ## ' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(150,900);
+const p = await open('phone'); if (p.k) { await p.k.close(); }
+await t.go('/home'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/Order from your own wallet/}).click({timeout:8000}); await page.waitForTimeout(6000);
+await t.snap('wallet-order');
+return page.url().replace(/^https?:\/\/[^/]+/,'') + ' ' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500) + ' ### ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x).join(' / ').slice(-500);
