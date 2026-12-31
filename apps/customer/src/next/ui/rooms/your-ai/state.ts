@@ -73,7 +73,7 @@ export const STOPPED: Record<Stop['reason'], string> = {
   daily_loss: 'it reached its limit for a day',
   total_loss: 'it reached its limit in all',
   person_daily_loss: 'you reached your own limit for a day',
-  unprotected: 'a trade had no stop',
+  unprotected: 'a trade had no auto-sell',
   strategy_failed: 'the idea itself broke',
   day_unread: 'what it lost that day couldn’t be read',
   service_away: 'the service was away',

@@ -8,12 +8,13 @@ import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { Letter, Sum, brief, canUse, useAsked } from '../family.tsx';
+import { receiptLine } from './received-invoice.ts';
+import { Letter, Sum, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { splitSays, billSays, codeSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
+import { shopSays, splitSays, billSays, codeSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
 
 /** What a press in this room can begin. */
 export interface Begins {
@@ -76,11 +77,11 @@ const canSay = (now: PayNow | null, besides: Dec | null): string =>
     : (now.off ??
       (now.most === null
         ? 'Your wallet can’t be read right now. We keep asking.'
-        : now.saved
+        : now.saved !== undefined
           ? splitSays({
               bills: null,
               parts: [
-                { pocket: 'wallet', amount: now.most === null ? null : sub(now.most, now.saved) },
+                { pocket: 'wallet', amount: sub(now.most, now.saved ?? '0') },
                 { pocket: 'savings', amount: now.saved },
               ],
             })
@@ -319,14 +320,12 @@ export const Examples = ({ press }: { press?: (line: string) => void }): JSX.Ele
     })}
   </div>
 );
-export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart['bank']; invoice: () => void }): JSX.Element {
+export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart['bank']; invoice: (id: string) => void }): JSX.Element {
   const invoices = useAsked(
-    useCallback(async () => {
-      const home = await bank.home();
-      return Boolean(home?.directory.length && home.invoices);
-    }, [bank]),
-    null,
+    useCallback(() => bank.home(), [bank]),
+    8000,
   );
+  const home = invoices.is;
   const plug = usePlug(),
     links = useKnown(plug.pay?.now)?.links,
     hasTill = useKnown(plug.more?.rooms)?.some((one) => one.name === 'till'),
@@ -343,8 +342,28 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
           {why}
         </Go>
       ))}
-      {invoices.is ? (
-        <Go press={invoice} face={mark('out')} title="Pay an invoice">
+      {home?.orders
+        .filter(
+          (o) =>
+            o.reference &&
+            (o.stage === 'waiting' ||
+              o.stage === 'reserved' ||
+              o.stage === 'cancelling' ||
+              o.stage === 'review' ||
+              o.stage === 'submitting'),
+        )
+        .map((o) => (
+          <Go
+            key={o.id}
+            press={() => invoice(o.plan)}
+            face={mark('out')}
+            title={`${home.payees.find((p) => p.id === o.payee)?.name ?? 'Invoice'} · ${o.reference}`}
+          >
+            ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o)}
+          </Go>
+        ))}
+      {home?.directory.length && home.invoices ? (
+        <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
           Check the bank account and pay now or on the due day.
         </Go>
       ) : null}
@@ -367,7 +386,12 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
       useCallback(() => engine.card.tillReady(), [engine]),
       30_000,
     ),
-    card = cards.is?.find((x) => x.status !== 'closed') ?? null;
+    card = cards.is?.find((x) => x.status !== 'closed') ?? null,
+    id = card?.status === 'active' ? card.id : null,
+    report = useAsked(
+      useCallback(async () => (id ? engine.card.report(id) : undefined), [engine, id]),
+      id ? 3000 : null,
+    );
   return (
     <button type="button" className="py-shop" onClick={() => leave?.({ room: 'more', part: 'card' })}>
       <Plate engine={engine.card} card={card ?? undefined} name={card ? card.purpose?.trim() || 'Everyday' : undefined} />
@@ -375,9 +399,11 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
         <b>At a shop</b>
         <small>
           {card
-            ? card.status === 'active'
-              ? `Your card pays up to ${brief(card.perAuthorizationLimit)} at once.`
-              : 'Your card is frozen.'
+            ? cards.lost !== null || report.lost !== null
+              ? 'Your card can’t be read right now.'
+              : id && !report.is
+                ? 'Reading your card'
+                : shopSays(card, report.is)
             : cards.is
               ? makes.is === true
                 ? 'Your card lies ready. One press makes it yours.'

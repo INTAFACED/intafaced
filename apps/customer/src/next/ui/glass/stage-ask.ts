@@ -16,7 +16,8 @@ import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
-import { alsoNow, coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also.ts';
+import { alsoNow } from '../../base/also.ts';
+import { coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also-said.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { POLITE, readPay } from '../../base/pay-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -119,6 +120,7 @@ const NAMED = String.raw`([\p{L}\p{N}][\p{L}\p{N}.&'-]*?(?: [\p{L}\p{N}][\p{L}\p
   TIME = /\b(?:\p{L}+day|januar\w*|februar\w*|march|april|june|july|august|(?:septem|octo|novem|decem)ber)\b/iu;
 /** "My last SOL trade", "mein letzter SOL-Trade": the coin whose last trade is asked for. Null: that isn't the question, or no coin is named. */
 export function lastNamed(plug: Plug, text: string): Asset | null {
+  if (!text.trim()) return null;
   const t = text
       .trim()
       .replace(/[’‘`]/g, "'")
@@ -133,6 +135,8 @@ export function lastNamed(plug: Plug, text: string): Asset | null {
 }
 /** "When did I buy SOL": the coin, which way, and Activity's own lists of just that, one for each of its markets. Null: that isn't the question. */
 export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; lists: readonly Live<Activity>[]; key: string } | null {
+  // An empty line names nothing, and every way to write a market isn't worked out for it: it stands on Home from the first picture.
+  if (!text.trim()) return null;
   const said = dealAsked(marketsOf(plug), text),
     asset = said && thingOf(plug, said.markets, said.word),
     money = plug.money;
@@ -144,6 +148,11 @@ export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; l
         key: `${said.way} ${asset.markets.join()}`,
       }
     : null;
+}
+/** What the first letter needs of every market, worked out before somebody types it. Once is enough for each list of markets. */
+export function readsAhead(plug: Plug): void {
+  marketsOf(plug);
+  lastNamed(plug, 'my last trade');
 }
 const HOW_THEY_WENT =
   /^(?:how|what)\b.*\bmy\b.*\btrades\b|^(?:how much|what) (?:did|have) (?:i|my)\b.*\b(?:make|made|lose|lost|earn(?:ed)?|gain(?:ed)?)\b/i;
@@ -1111,6 +1120,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         asset = a && Number(has(a)) && mayGo.includes(a.symbol) ? a.symbol : undefined,
         stays = a && !asset && Number(has(a)) ? staysHome(plug) : null,
         amount = goes(asset),
+        /** What the form is filled in with stands on the line that opens it. */
+        what = !amount ? (asset ?? 'money') : asset && asset !== 'USDC' ? `${exactWords(amount)} ${asset}` : inSum(amount),
         // The form says it as well; here it stands before anything is opened.
         why =
           who && amount
@@ -1124,7 +1135,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           ? of(
               deed,
               null,
-              `Send ${asset ?? (amount ? `$${amount}` : 'money')} to ${who.name ?? short(who.address)}`,
+              `Send ${what} to ${who.name ?? short(who.address)}`,
               why ?? (amount ? 'You see the review before anything is sent.' : 'Say how much.'),
               { k: 'send', to: who.address, name: who.name, ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) },
               amount ? 'Go on' : 'Say how much',
@@ -1133,7 +1144,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           : of(
               deed,
               null,
-              `Send ${asset ?? 'money'} to somebody`,
+              `Send ${what} to somebody`,
               meant.length > 1
                 ? `${meant.length} people are called that. Choose who.`
                 : /\b0x/.test(rest)

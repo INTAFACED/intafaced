@@ -59,7 +59,9 @@ pub(super) fn decide(
         let Some(end) = end else {
             return Decision::Wait;
         };
-        if start <= due && due < end && reviewed.is_none_or(|at| at < end) {
+        // A transfer still here when a pause starts needs a new decision,
+        // even when its scheduled time was before that pause.
+        if due <= now && start <= now && reviewed.unwrap_or(due).max(due) < end {
             return Decision::Missed(end);
         }
     }
@@ -129,21 +131,35 @@ pub(super) fn dispatch(
     due: i64,
     reviewed: Option<i64>,
 ) -> Result<Option<String>, Refusal> {
+    dispatch_with_reserve(tx, checks, held, id, (request, None), due, reviewed)
+}
+
+/// A missed bill can still need its reservation. Nothing is posted until the
+/// same new-payee and daily decisions have cleared both legs.
+pub(super) fn dispatch_with_reserve(
+    tx: &mut postgres::Transaction<'_>,
+    checks: &Checks,
+    held: &Held<'_>,
+    id: &str,
+    (request, reserve): (&MoveRequest, Option<&MoveRequest>),
+    due: i64,
+    reviewed: Option<i64>,
+) -> Result<Option<String>, Refusal> {
     let now = checks.now;
     if let Some(m) = held.move_by_key(&request.key) {
         if m.amount != request.amount || m.from != request.from || m.to != request.to {
             return Err(crate::partner::partner_down());
         }
-        super::new_payee::record(tx, id, m.moved_at, false)?;
+        super::new_payee::record(tx, id, m.moved_at, held.paid_early(&m.key))?;
         return Ok(Some(m.id));
     }
     checks.send.clone()?;
     let pauses = checks.history.as_ref().map_err(Clone::clone)?;
-    let Some(early) = super::new_payee::ready(tx, id, now, pauses, due, reviewed)? else {
+    let Some(allowance) = super::new_payee::ready(tx, id, now, pauses, due, reviewed)? else {
         return Ok(None);
     };
     let posted = held
-        .pay_dated(tx, request, now, early, reviewed.is_some())
+        .pay_dated(tx, request, reserve, now, allowance)
         .or_else(|err| {
             held.move_by_key(&request.key)
                 .filter(|m| {
@@ -151,7 +167,12 @@ pub(super) fn dispatch(
                 })
                 .ok_or(err)
         })?;
-    super::new_payee::record(tx, id, posted.moved_at, early)?;
+    super::new_payee::record(
+        tx,
+        id,
+        posted.moved_at,
+        allowance == crate::partner::door::Allowance::DatedToday,
+    )?;
     Ok(Some(posted.id))
 }
 
@@ -170,24 +191,30 @@ mod tests {
         assert_eq!(first_day(12 * hour, &history), 37 * hour);
     }
     #[test]
-    fn a_worker_can_miss_every_pause_but_not_the_due_instant() {
+    fn an_unsent_bill_needs_review_after_the_latest_pause() {
         let h = Pauses {
             observed: 500,
             periods: vec![(20, Some(21)), (100, Some(150)), (200, Some(300))],
         };
-        assert_eq!(decide(Some(&h), 1, 20, None, 500), Decision::Missed(21));
+        assert_eq!(decide(Some(&h), 1, 20, None, 500), Decision::Missed(300));
         assert_eq!(decide(Some(&h), 1, 20, Some(500), 500), Decision::Ready);
-        assert_eq!(decide(Some(&h), 1, 150, None, 500), Decision::Ready);
+        assert_eq!(decide(Some(&h), 1, 150, None, 500), Decision::Missed(300));
+        assert_eq!(
+            decide(Some(&h), 1, 20, Some(151), 500),
+            Decision::Missed(300)
+        );
+        assert_eq!(decide(Some(&h), 1, 20, Some(300), 500), Decision::Ready);
+        assert_eq!(decide(Some(&h), 1, 300, None, 500), Decision::Ready);
         assert_eq!(decide(Some(&h), 1, 700, None, 500), Decision::Ready);
         assert_eq!(decide(None, 1, 700, None, 500), Decision::Unknown);
         assert_eq!(first_day(1, &h), 1 + NEW_PAYEE_WAIT_MS + 151);
         assert_eq!(first_day(130, &h), 130 + NEW_PAYEE_WAIT_MS + 120);
         assert_eq!(
             decide(Some(&h), 1, 20, None, 500 + 2 * NEW_PAYEE_WAIT_MS),
-            Decision::Missed(21)
+            Decision::Missed(300)
         );
         assert_eq!(
-            decide(Some(&h), 1, 150, None, 500 + 2 * NEW_PAYEE_WAIT_MS),
+            decide(Some(&h), 1, 300, None, 500 + 2 * NEW_PAYEE_WAIT_MS),
             Decision::Expired
         );
     }

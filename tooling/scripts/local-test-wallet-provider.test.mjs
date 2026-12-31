@@ -11,6 +11,9 @@ import { asksFirst, createTestWalletProvider, loadViemAccounts, serveTestWalletP
 
 const ORIGIN = 'http://localhost:3210';
 const accounts = await loadViemAccounts();
+const { parseTransaction: parse } = await import(
+  pathToFileURL(createRequire(new URL('../../services/svc-protocol/package.json', import.meta.url)).resolve('viem')).href
+);
 const sha256 = (d) => createHash('sha256').update(d).digest();
 
 function passkey(id = 'cred-a') {
@@ -307,12 +310,21 @@ function waitingLine() {
     if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_getTransactionCount') return `0x${mined.toString(16)}`;
     if (method === 'eth_getTransactionByHash') return pool.has(params[0]) ? { hash: params[0] } : null;
-    if (method !== 'eth_sendRawTransaction') return '0xc350';
+    if (method !== 'eth_sendRawTransaction') return `0x${price.toString(16)}`;
     await new Promise((resolve) => setImmediate(resolve));
     const hash = accounts.keccak256(params[0]);
     handed.push(hash);
     if (says === 'nothing') throw new Error('The operation was aborted due to timeout');
     if (says !== 'yes' && says !== 'yes, and nobody hears it') throw Object.assign(new Error(says), { isAnswer: true });
+    // What has a number gives it up only to one that pays a tenth more of both.
+    const [one, has] = [parse(params[0]), [...pool].find(([, raw]) => parse(raw).nonce === parse(params[0]).nonce)];
+    if (has && has[0] !== hash) {
+      const old = parse(has[1]);
+      const isLess = (fee) => one[fee] * 10n < old[fee] * 11n;
+      if (isLess('maxFeePerGas') || isLess('maxPriorityFeePerGas'))
+        throw Object.assign(new Error('replacement transaction underpriced'), { isAnswer: true });
+      pool.delete(has[0]);
+    }
     pool.set(hash, params[0]);
     if (says !== 'yes') throw new Error('The operation was aborted due to timeout');
     return hash;
@@ -320,11 +332,27 @@ function waitingLine() {
   /** What it was given, in this order, and what it does with the next ones. */
   const handed = [];
   let says = 'yes';
-  return { pool, handed, rpc, does: (what) => (says = what), forget: (hash) => pool.delete(hash), mine: () => (mined += 1) };
+  let price = 50_000n;
+  return {
+    asks: (what) => (price = what),
+    pool,
+    handed,
+    rpc,
+    does: (what) => (says = what),
+    forget: (hash) => pool.delete(hash),
+    mine: () => (mined += 1),
+  };
 }
-const paying = (provider, walletId) => (nonce, to) => {
+const paying = (provider, walletId) => (nonce, to, urgent) => {
   const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
-  const transaction = { chainId: 84532, to: `0x${to.repeat(20)}`, data: '0x', value: '0x1', nonce };
+  const transaction = {
+    chainId: 84532,
+    to: `0x${to.repeat(20)}`,
+    data: '0x',
+    value: '0x1',
+    nonce,
+    ...(urgent === undefined ? {} : { urgent }),
+  };
   return provider.act('sendtx', { walletId, ticket, payload: { transaction } });
 };
 const walletAt = (how) => {
@@ -426,9 +454,7 @@ test('one that went in without a word is told of before the same is paid again, 
   assert.equal((await pay(0, 'aa')).status, 503);
   [isAway] = [false, line.does('yes'), line.mine()];
   assert.equal((await pay(1, 'bb')).status, 200, 'something else goes on');
-  const told = await pay(2, 'aa');
-  assert.equal(told.body.error, 'already_waiting');
-  assert.ok(told.body.agoMs >= 0 && told.body.agoMs < 60_000, 'and when that was');
+  assert.equal((await pay(2, 'aa')).body.error, 'already_waiting');
   assert.equal((await pay(2, 'aa')).status, 200);
   assert.equal(line.pool.size, 3);
 });
@@ -472,6 +498,84 @@ test('what can’t be written down doesn’t go out', async () => {
   assert.equal(line.handed.length, 0);
   isFull = false;
   assert.equal((await pay(0, 'aa')).status, 200);
+});
+
+// Catches: a stop that stands behind a payment that hangs, and a payment that gave way to one and goes out later all the same, or twice.
+test('an urgent one takes the place of what hangs, and what gave way is never paid beside it', async () => {
+  let time = Date.UTC(2026, 11, 31);
+  const line = waitingLine();
+  const { provider, pay } = walletAt({ rpc: line.rpc, now: () => time });
+  const [hangs, behind] = [await pay(0, 'aa'), await pay(1, 'bb')];
+  const stop = await pay(0, 'cc', true);
+  assert.deepEqual([stop.status, stop.body.again, line.handed.length], [200, false, 3], 'at the first try');
+  assert.deepEqual([...line.pool.keys()].sort(), [stop.body.hash, behind.body.hash].sort(), 'one for each number');
+  // Pressed again it is the same one, and on a network that asks for more it pays more, in the same place.
+  assert.deepEqual([(await pay(0, 'cc', true)).body.hash, line.pool.size], [stop.body.hash, 2]);
+  line.asks(500_000n);
+  const dearer = await pay(0, 'cc', true);
+  assert.deepEqual([dearer.status, line.pool.size, line.pool.has(stop.body.hash)], [200, 2, false]);
+  line.asks(50_000n);
+  // What gave way can still be somewhere, so the same isn't signed under another number. Started again, it still knows.
+  const again = walletAt({ rpc: line.rpc, now: () => time, saved: JSON.parse(JSON.stringify(provider.snapshot())) });
+  for (const one of [pay, again.pay]) assert.equal((await one(2, 'aa')).body.error, 'already_waiting');
+  assert.equal((await pay(0, 'aa')).body.error, 'number_used');
+  assert.equal(line.pool.has(hangs.body.hash), false);
+  line.mine();
+  line.mine();
+  assert.equal((await pay(2, 'aa')).status, 200, 'once the other one is in, it can be paid');
+  assert.equal(line.pool.size, 3);
+});
+
+// Catches: a stop that hears "you did this before", or "we don’t know yet", because of one of its own that never came through.
+test('an urgent one goes also when the same is out under another number, or nobody answered about it', async () => {
+  const line = waitingLine();
+  const { pay } = walletAt({ rpc: line.rpc });
+  await pay(0, 'aa');
+  assert.equal((await pay(1, 'cc', true)).status, 200);
+  assert.equal((await pay(0, 'cc', true)).status, 200);
+  assert.equal(line.pool.size, 2);
+  line.does('nothing');
+  assert.equal((await pay(0, 'dd', true)).status, 503);
+  line.does('yes');
+  assert.equal((await pay(0, 'dd', true)).status, 200);
+  assert.equal(line.pool.size, 2);
+  // One that is in a block is told as that, also when a block came between the look and the press.
+  const last = await pay(0, 'dd', true);
+  line.mine();
+  assert.equal((await pay(0, 'dd', true)).body.hash, last.body.hash);
+  assert.equal((await pay(0, 'ee', true)).body.error, 'number_used');
+});
+
+// Catches: a stop that stays out because something was sent with this key elsewhere, and nobody here knows what that one pays.
+test('an urgent one finds out what it takes when it can’t be read, and gives up where only money is missing', async () => {
+  const line = waitingLine();
+  const elsewhere = walletAt({ rpc: line.rpc });
+  line.asks(900_000n);
+  await elsewhere.pay(0, 'aa');
+  line.asks(50_000n);
+  const saved = { ...JSON.parse(JSON.stringify(elsewhere.provider.snapshot())), sent: {} };
+  const { pay } = walletAt({ rpc: line.rpc, saved });
+  const stop = await pay(0, 'cc', true);
+  assert.deepEqual([stop.status, [...line.pool.keys()]], [200, [stop.body.hash]]);
+  const before = line.handed.length;
+  line.does('insufficient funds for gas * price + value');
+  assert.equal((await pay(0, 'dd', true)).body.error, 'chain_refused');
+  assert.equal(line.handed.length, before + 1);
+  // What the node turned away is in nobody's place, so pressing it once more costs no more than the first time.
+  assert.equal((await pay(0, 'dd', true)).body.error, 'chain_refused');
+  assert.equal(new Set(line.handed.slice(before)).size, 1);
+});
+
+// Catches: an urgent call that skips the question whether this person is frozen, or a page that says "urgent" in a way nobody meant.
+test('an urgent one is asked about like every other', async () => {
+  const line = waitingLine();
+  let mayGo = false;
+  const { pay } = walletAt({ rpc: line.rpc, mayGo: async () => mayGo });
+  assert.equal((await pay(0, 'cc', true)).body.error, 'kept_back');
+  assert.equal(line.handed.length, 0);
+  mayGo = true;
+  assert.equal((await pay(0, 'cc', 'yes')).status, 400);
+  assert.equal((await pay(0, 'cc', true)).status, 200);
 });
 
 const transfer = (net) => ({ message: { hyperliquidChain: net } });

@@ -110,14 +110,12 @@ describe('#13163 a send whose answer was lost', () => {
   it('says that the very same one went out before, and that nobody knows, each in its own words', async () => {
     const answers = [
       { status: 422, body: { error: 'already_waiting' } },
-      { status: 422, body: { error: 'already_waiting', agoMs: 60_000 } },
       { status: 503, body: { error: 'not_known' } },
     ];
     const client = testProviderClient({ post: async () => answers.shift() ?? null, ticket: 'of this wallet' });
     const press = () => client.sendTransaction('w1', { chainId: route.chainId, to: route.token, data: '0x', value: '0x1', nonce: 0 });
-    expect([await press(), await press(), await press()]).toEqual([
+    expect([await press(), await press()]).toEqual([
       { ok: false, failure: 'twice' },
-      { ok: false, failure: 'twice', at: expect.closeTo(Date.now() - 60_000, -4) },
       { ok: false, failure: 'down' },
     ]);
   });

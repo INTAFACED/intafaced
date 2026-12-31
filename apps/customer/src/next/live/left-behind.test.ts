@@ -13,6 +13,8 @@ const partial = <T>(one: Partial<T>): T => one as T;
 const NEXT = join(import.meta.dirname, '..');
 /** Leaves with a sign-out. A new name belongs here, or with its reason in `STAYS`. */
 const GOES = [
+  // The parts of their last morning: a limit in it is an amount of money.
+  'morning',
   'alone-asks',
   'real-trades-address',
   'desk:receipt:*',
@@ -20,6 +22,9 @@ const GOES = [
   'desk:one-click*',
   // Which market and side they last looked at their results of.
   'desk:results',
+  // How the list of a public address stands. Held in memory only, and gone with another address.
+  'desk:realSort',
+  'desk:realTab',
   'from-wallet-goings',
   'from-wallet-halts',
   'lab-going',
@@ -62,6 +67,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'enter/shown-ahead.ts': 'nobody’s',
   'frame/first.ts': 'nobody’s',
   'frame/index.ts': 'desk:stood',
+  'get-paid/invite.ts': 'stays until it is used: whoever comes by a link has no account yet, and it names nobody',
   'live/candles-kept.ts': 'nobody’s',
   'live/copy/kept.ts': 'this tab only',
   'live/door/guest-letter.ts': 'this tab only',

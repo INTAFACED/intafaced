@@ -15,5 +15,11 @@ Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`).
   more (svc-dex's `order.createTrigger`: p50 43 ms against the TypeScript's 8 ms). Node's HTTP server sets `noDelay` by
   default, so the TypeScript services never waited.
 
-From the repository root, `diff -ru /path/to/tiny_http-0.12.2/src crates/vendor/tiny_http/src` should show
-only the change to `Listener::accept` in `connection.rs`.
+- **Local request limits (project-state#5988).** The socket and HTTP framing live here. The service receives
+  an already complete request, including for chunked bodies and clients that ask for 100 Continue. The
+  connection task applies a five-second idle timeout and a thirty-second budget per request. Headers
+  have 64 KiB and each decoded body has 1 MiB, matching the usual edge setting. The HTTP services use
+  ordinary request and response bodies. They do not use this server for protocol upgrades.
+
+From the repository root, compare the upstream src directory with `crates/vendor/tiny_http/src`.
+The local changes are in `connection.rs`, `lib.rs`, `client.rs` and `request.rs`.

@@ -35,16 +35,18 @@ import { registerTestGiftDoor } from './test-gift/door.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
-import { practiceDollars, practiceFees, practiceFromSetting } from './keeper/practice.js';
+import { practiceDollars, practiceFees, practiceFromSetting, practiceKeyFees } from './keeper/practice.js';
 import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
 import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
 import { keeperClient } from './keeper/look.js';
 import { protectedAccountUse } from './keeper/use.js';
+import { registerWalletOwners } from './keeper/wallet-owners.js';
 import { registerKeptBackDoor } from './keeper/kept-back-door.js';
 import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { postgresSendNotes } from './keeper/sends.js';
+import { whichWallet } from './keeper/which-wallet.js';
 import { postgresVouchStore } from './keeper/vouch.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -165,7 +167,9 @@ const protectedAccountUses = protectedAccountUse({
     }),
     peopleOf: postgresPeopleOf(db.sql),
   }),
+  whichWallet: whichWallet({ made: (userId) => testWallets(userId), all: (userId) => heldWallets(userId) }),
   sends: postgresSendNotes(db.sql),
+  feeWhileFrozen: async (userId, of) => (await keeperPractice?.keyFees(userId, of)) ?? null,
 });
 /** Every wallet this person is known to hold: the one we made for them, a second one, and each they connected with a signature. */
 const heldWallets = async (userId: string): Promise<string[]> => {
@@ -210,11 +214,17 @@ const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
 const secondWallets = shortcuts.testWalletWithoutPasskey ? postgresSecondWallets(db.sql) : null;
 const madeWallets = async (userId: string): Promise<string[]> =>
   (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) => (one ? [one.address] : []));
+/** Those that send through us, each payment once. A wallet of any other provider only signs. */
+const testWallets = async (userId: string): Promise<string[]> =>
+  (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) =>
+    one?.provider === 'test' ? [one.address] : [],
+  );
 /** The fee is paid where the contract stands, whatever other networks this service reads. */
 const practiceNode = keeperNodeOf([...keepers.keys()][0] ?? env.PROTOCOL_CHAIN_ID) ?? env.PROTOCOL_RPC_URL;
 const keeperPractice = practiceFromSetting(env.PROTOCOL_ACCOUNT_KEEPER_PRACTICE, practiceNode)
   ? {
       fees: practiceFees({ node: practiceNode, walletsOf: madeWallets }),
+      keyFees: practiceKeyFees({ node: practiceNode }),
       dollars: practiceDollars({ node: practiceNode, places: protectedAccountPlaces, walletsOf: madeWallets }),
     }
   : null;
@@ -355,6 +365,13 @@ registerTestGiftDoor(app, {
   store: testGifts,
 });
 
+registerWalletOwners(app, {
+  chainId: env.PROTOCOL_CHAIN_ID,
+  secret: env.INTERNAL_SERVICE_SECRET,
+  readSecret: env.PROTOCOL_WALLET_OWNER_READ_SECRET,
+  s2s: doorS2s,
+  peopleOf: postgresPeopleOf(db.sql),
+});
 registerKeptBackDoor(app, {
   open: keepers.size > 0,
   secret: env.INTERNAL_SERVICE_SECRET,

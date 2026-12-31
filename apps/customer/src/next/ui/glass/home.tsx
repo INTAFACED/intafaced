@@ -14,6 +14,7 @@ import { opens } from '../../base/opens.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import { limitAsked } from '../../base/day-limit.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
+import { calls } from '../../base/calls.ts';
 import { coverOf } from '../../base/cover.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -81,7 +82,7 @@ import {
 } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
-import { Title, Track } from './parts.tsx';
+import { Fits, Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { Below } from './below.tsx';
 import { notYet } from './reach.ts';
@@ -451,7 +452,7 @@ function GlassBody({
       <div className="own" ref={own} data-ahead="own">
         {visits ? null : (
           <Pane
-            className={`coins${few ? ' few' : ''}`}
+            className={`coins${few ? ' few' : ''}${coins.some((h) => (h.name ?? '').length > 12) ? ' long' : ''}`}
             label={holdingsTitle}
             style={{ minHeight: volumeBelow || (few && reading) ? ownHeight : undefined }}
           >
@@ -1131,7 +1132,7 @@ const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh
 );
 const summed = (all: readonly (Dec | null | undefined)[]): Dec | null =>
   all.length && all.every((x) => x) ? (all as Dec[]).reduce((a, b) => add(a, b)) : null;
-const Have = memo(function Have({ asset, name }: { asset: string; name: string }): JSX.Element {
+export const Have = memo(function Have({ asset, name }: { asset: string; name: string }): JSX.Element {
   const plug = usePlug(),
     a = known(plug.daily?.asset(asset).read()),
     id = a?.id ?? asset,
@@ -1164,7 +1165,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
     <Item to={{ k: 'coin', id: asset }} className={`have${then ? ' would' : ''}`}>
       <Face of={asset} />
       <span className="name">
-        <span>{name}</span>
+        <Fits of={name} short={calls({ name, symbol: asset }).brief} />
         <small data-own>
           {scenario ? (
             at ? (

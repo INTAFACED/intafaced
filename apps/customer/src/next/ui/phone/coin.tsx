@@ -1,5 +1,6 @@
 import { trailShown } from '../../base/trail.ts';
 import { madeInCents } from '../../base/total.ts';
+import { SpreadRows } from '../columns/spread';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
@@ -39,6 +40,7 @@ import {
   useStep,
 } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
+import { ReadyHere } from '../columns/ready-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
 import { useOnce, useSellUnread, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
@@ -232,8 +234,10 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ) : null}
           </span>
         </div>
+        {future && <SpreadRows plug={plug} market={future} />}
         <Aged id={a.main} told />
         <LateHere markets={a.markets} />
+        <ReadyHere markets={a.markets} review={(draft) => go(sure(draft))} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
           <Picture a={a} market={future} span={span} spot={spot} />

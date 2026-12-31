@@ -1,3 +1,4 @@
+import { overviews } from '@intafaced/savings-contract/examples';
 import { describe, expect, it } from 'vitest';
 import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
@@ -5,6 +6,7 @@ import type { PayItem } from '../../plug/pay.ts';
 import type { DueBill } from '../../plug/payday.ts';
 import type { Account } from '../../plug/protected.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
+import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import { leftOf, listed, type Left, type LeftFrom } from './left.ts';
 
 const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'known', value, at: 1 }),
@@ -157,24 +159,24 @@ describe('what a freeze leaves', () => {
       unread: false,
     });
     // Opening the account brings no stop back.
-    expect(names(leftOf({ standing }, false)).decide).toEqual(['BTC has no stop any more']);
+    expect(names(leftOf({ standing }, false)).decide).toEqual(['BTC has no auto-sell any more']);
     const left = leftOf(
       {
         standing,
         alone: known({
           ...NOW,
           acts: [{ id: 'r', kind: 'wallet', name: null, state: 'on', wallet: '0x1' }],
-          stays: ['Stops that protect a coin in your wallet'],
+          stays: ['Auto-sells that protect a coin in your wallet'],
         }),
       },
       true,
     );
     expect(names(left).decide).toEqual([
-      'BTC has no stop any more',
+      'BTC has no auto-sell any more',
       'Your order to buy 0.5 ETH at 2,100 can still fill',
       '1 repeated buy from your own wallet',
     ]);
-    expect(names(left).runs).toEqual(['Stops that protect a coin in your wallet']);
+    expect(names(left).runs).toEqual(['Auto-sells that protect a coin in your wallet']);
   });
   // Catches: an open trade that nobody mentions, because "new trades are stopped" sounds as if none were left.
   it('says that open trades go on, with the stop each has, and asks about those without one', () => {
@@ -182,7 +184,7 @@ describe('what a freeze leaves', () => {
     expect(one.runs).toEqual([
       expect.objectContaining({
         name: '0.01172 BTC long, $596.55 now',
-        more: 'It stays open. Its stop at 49,883 lies at the exchange and still closes it.',
+        more: 'It stays open. Its auto-sell at 49,883 lies at the exchange and still closes it.',
       }),
     ]);
     const all = [
@@ -192,8 +194,8 @@ describe('what a freeze leaves', () => {
       ],
       left = leftOf({ trades: known(all) }, true);
     expect(left.decide.map((x) => x.more)).toEqual([
-      'It stays open and has no stop, so nothing closes it when the price rises. You can close it.',
-      'It stays open. Whether its stop still stands can’t be read right now. You can close it.',
+      'It stays open and has no auto-close, so nothing closes it when the price rises. You can close it.',
+      'It stays open. Whether its auto-sell still stands can’t be read right now. You can close it.',
     ]);
     // Before the press nothing is asked yet, and all of them still stand there.
     expect(leftOf({ trades: known(all) }, false).runs).toHaveLength(3);
@@ -203,9 +205,9 @@ describe('what a freeze leaves', () => {
       orders: [],
       unread: false,
     });
-    expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no stop any more']);
+    expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no auto-close any more']);
     expect(names(leftOf({ trades: known(['A', 'B', 'C', 'D', 'E'].map((x) => trade(`${x}-PERP`))) }, true)).runs).toEqual([
-      '5 open trades, each with its stop',
+      '5 open trades, each with its auto-sell',
     ]);
     expect(leftOf({ trades: { is: 'unknown', why: '' } }, true).unread).toEqual(['your open trades']);
   });
@@ -274,8 +276,31 @@ describe('what a freeze leaves', () => {
     // Nothing in it, or nothing can leave: no alarm about it. What a key asked for before stands first.
     expect(of({ inside: '0' })).toMatchObject({ decide: [], runs: [] });
     expect(of({ restsUntil: 5 })).toMatchObject({ decide: [], runs: [] });
-    expect(of({ waiting: [{ id: '1', deed: { what: 'unknown' }, from: 1, until: 2 }] }).decide.map((x) => x.id)).toEqual(['kept asks 0xacc', 'kept 0xacc']);
+    expect(of({ waiting: [{ id: '1', deed: { what: 'unknown' }, from: 1, until: 2 }] }).decide.map((x) => x.id)).toEqual([
+      'kept asks 0xacc',
+      'kept 0xacc',
+    ]);
     expect(leftOf({ kept: { is: 'unknown', why: '' } }, true).unread).toEqual(['your protected money']);
+  });
+  // Catches: savings that nobody mentions after a freeze, so that whoever has money there doesn't know whether it is still theirs.
+  it('says what becomes of savings, and never nothing where they can’t be read', () => {
+    const now = (state: SavingsNow['state'], worth: string | null) =>
+        known({ state, savings: worth === null ? null : { ...overviews.on.savings!, worth } }),
+      of = (savings: LeftFrom['savings'], frozen = true) => leftOf({ savings }, frozen),
+      [it] = of(now('on', '401.459')).runs;
+    // To the cent below: nobody reads a cent that isn't there.
+    expect(it!.name).toBe('$401.45 in savings');
+    expect(it!.more).toMatch(/Nothing goes in and nothing comes back by itself\. Switch savings off, and it comes back to your wallet\.$/);
+    expect(it!.at).toEqual({ room: 'more', part: 'savings' });
+    // Catches: "nothing comes back by itself" and "switch it off" to somebody who had switched it off, while it was still coming back.
+    expect(of(now('stopping', '401.45')).runs[0]!.more).toMatch(/^It’s off\. .* still comes back to your wallet by itself/);
+    // Without a yes that still holds nothing can be brought back by a press, so nobody is told that it can.
+    expect(of(now('must_sign', '401.45')).runs[0]!.more).not.toMatch(/Switch/);
+    for (const state of ['on', 'stopping', 'must_sign'] as const)
+      expect(of(now(state, null))).toMatchObject({ runs: [], unread: ['your savings'] });
+    expect(of({ is: 'unknown', why: '' }).unread).toEqual(['your savings']);
+    for (const none of [of(now('off', null)), of(now('off', '0'))]) expect([none.runs, none.unread]).toEqual([[], []]);
+    expect(of(now('on', '401.45'), false).runs).toEqual([]);
   });
   // Catches: "it may have left already" over a payment that they stopped themselves a moment ago.
   it('says of a payment they stopped that it can still go out until that is certain', () => {
@@ -296,12 +321,7 @@ describe('what a freeze leaves', () => {
       },
       true,
     );
-    expect(left.unread).toEqual([
-      'repeated buys',
-      'your card purchases',
-      'your payments to people',
-      'your stops and orders at the exchange',
-    ]);
+    expect(left.unread).toEqual(['repeated buys', 'your card purchases', 'your payments to people', 'what waits at the exchange']);
     expect(left.loading).toBe(true);
     expect(names(left).runs).toEqual(['$40 to @maya · Dinner']);
     expect(listed(left.unread.slice(0, 2))).toBe('repeated buys and your card purchases');
