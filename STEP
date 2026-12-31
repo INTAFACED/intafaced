@@ -1,9 +1,8 @@
-await page.reload(); await page.waitForTimeout(8000);
-const s=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
-const second = {hasNoAnswer: s.includes('the Lab has no answer from it'), b: (await page.getByRole('button').evaluateAll(b=>b.map(x=>x.textContent+(x.disabled?' [off]':'')))).filter(x=>/^Test|Start/.test(x))};
 const p = globalThis.p, pg = p.page;
-let out='', n=0;
-for (; n<24; n++) { await pg.waitForTimeout(10000); out=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); if (/After costs|You can start it again|No answer/.test(out.slice(out.indexOf('Uses $250')))) break; }
-await p.snap('phone-done');
-const i=out.indexOf('Uses $250');
-return {second, waited:(n+1)*10, phone: out.slice(i,i+500), confirms: globalThis.posts2.length};
+const look = async(x)=>{ await x.reload(); await x.waitForTimeout(9000); const s=(await x.locator('body').innerText()).replace(/\n+/g,' / '); const i=s.indexOf('Uses $250'); return {s: s.slice(i,i+180), testButtons: await x.getByRole('button', {name:/^Test the first/}).count()}; };
+const phone = await look(pg); await p.snap('phone-done-reload');
+const laptop = await look(page); await t.snap('laptop-done-reload');
+await t.ask('my ideas').catch(()=>{});
+await page.goto(new URL('/my/ai', page.url()).href); await page.waitForTimeout(3000);
+const ideas = await page.evaluate(async()=>{ const r = await fetch('/api/lab/v1/ideas'); return {s:r.status, t:(await r.text()).slice(0,200)} });
+return {phone, laptop, ideas};
