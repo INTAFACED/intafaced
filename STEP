@@ -1,4 +1,5 @@
-t = await home('phone'); const p = t.page; const say = async (n,k=900) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
-await p.getByRole('button',{name:'Review',exact:true}).click(); await kit.wait(1500); await say('51-review');
-print(String(await kit.pressable(p)).slice(0,900));
-const b = p.getByRole('button',{name:/^(Long|Buy|Open|Hold|Send|Yes)/}).last(); print('last button', await b.innerText().catch(()=>'-'));
+t = await open('phone'); const p = t.page; const say = async (n,k=900) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
+print(await t.long('ETH', 1000, { stop: 1560 })); await kit.wait(1500); await say('52-after-first-trade',1200);
+await p.goto('/home'); await kit.wait(2500); await say('53-home-with-trade',1500);
+await p.goto('/coin/ETH'); await kit.wait(2500); print(String(await kit.pressable(p)).slice(0,1200));
+await p.locator('button[aria-label*="lert" i], button:has-text("Tell me")').first().click({timeout:4000}).catch(e=>print('no bell', String(e).slice(0,120))); await kit.wait(1200); await say('54-alert',900);
