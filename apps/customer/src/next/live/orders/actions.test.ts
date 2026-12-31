@@ -1604,7 +1604,7 @@ describe('an order that was placed on the exchange’s own site', () => {
     const tab = x.tab();
     const there = x.placeThere(limit('45000'));
     const one = await reviewed(tab, { do: 'cancel', market: BTC, orders: [there.venueOrderId!] });
-    expect(one.words).toBe('Cancel your BTC order at 45,000.');
+    expect(one.words).toBe('Cancel your order: buy 0.4 BTC at 45,000.');
     expect(await running(tab.send(one))).toMatchObject({ result: 'accepted' });
     expect(x.resting(BTC)).toEqual([]);
 

@@ -69,6 +69,7 @@ import {
   NO_WALLET,
   NOT_HERE,
   OTHER,
+  HELD_BACK,
   meaning,
   overruled,
   refusalOf,
@@ -195,7 +196,11 @@ interface Sealed {
 /** What the account may wait with, so that the same thing has to be confirmed a second time. */
 const TWICE: ReadonlySet<ProtectedOrder['do']> = new Set(['pay', 'finish', 'limit', 'cap', 'guardians', 'heir', 'move key', 'leave']);
 /** What our service surely didn't hand in. Any other answer may have come after it did. */
-const NOT_TAKEN: ReadonlySet<string> = new Set(['protocol.protected_account_call_refused', 'protocol.protected_account_too_many']);
+const NOT_TAKEN: ReadonlySet<string> = new Set([
+  'protocol.protected_account_call_refused',
+  'protocol.protected_account_too_many',
+  ...HELD_BACK,
+]);
 /**
  * The contract on each network where money has value. An owner writes it here once it was looked at from outside. Without it nothing is signed there,
  * whatever our service names. On a network whose coins are worth nothing the contract is made anew each time, so the service names it.
@@ -545,12 +550,22 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   const land = (from: string): void => flights.set(flown().filter((one) => !same(one.from, from)));
 
   type Came = 'done' | 'failed' | 'lost';
-  async function landing(chainId: number, hash: string, resend: (() => Promise<unknown>) | null, gone: () => boolean): Promise<Came> {
+  async function landing(
+    chainId: number,
+    hash: string,
+    resend: (() => Promise<ApiResult<unknown>>) | null,
+    gone: () => boolean,
+  ): Promise<Came> {
+    let again = resend;
     for (let n = 1; n <= LOOKS; n += 1) {
       const now = await api().landed(chainId, hash);
       if (now.ok && (now.data.state === 'done' || now.data.state === 'failed')) return now.data.state;
       if (gone()) return 'lost';
-      if (resend && now.ok && now.data.state === 'unseen' && n % AGAIN_EVERY === 0) await resend();
+      if (again && now.ok && now.data.state === 'unseen' && n % AGAIN_EVERY === 0) {
+        const said = await again();
+        // Frozen since: it never goes in again by itself, also when they open everything a moment later.
+        if (!said.ok && HELD_BACK.has(said.code ?? '')) again = null;
+      }
       await wait(STEP_MS);
     }
     return 'lost';

@@ -1,0 +1,19 @@
+import type { Sql } from 'postgres';
+import type { FreezeDeps } from './while-frozen.js';
+
+/**
+ * Each wallet as it was recorded: made by us, the second one, or connected with a signature and not taken back since. A key that somebody only showed
+ * counts for the account it owns now and for nothing else, so whoever holds a stolen everyday key can't hold up the owner with a freeze of their own.
+ */
+export function postgresPeopleOf(sql: Sql): FreezeDeps['peopleOf'] {
+  return async ({ chainId, signer, account }) => {
+    const wallet = signer.toLowerCase();
+    const rows = await sql<{ person: string }[]>`
+      SELECT user_id::text AS person FROM protocol.embedded_wallets WHERE lower(address) = ${wallet}
+      UNION SELECT user_id::text FROM protocol.second_wallets WHERE lower(address) = ${wallet}
+      UNION SELECT user_id::text FROM protocol.venue_wallet_connections WHERE lower(address) = ${wallet} AND revoked_at IS NULL
+      UNION SELECT user_id::text FROM protocol.followed_accounts
+        WHERE chain_id = ${chainId} AND account = ${account?.at ?? ''} AND ${account?.owner ?? ''} = ANY (keys)`;
+    return rows.map((row) => row.person);
+  };
+}

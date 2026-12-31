@@ -1,0 +1,390 @@
+/* The Get paid room: what arrived and the line that makes a link, then what came in, then the links themselves. */
+.glass main.rm[data-room='get-paid'] {
+  display: grid;
+}
+.gr {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.glass .gr {
+  display: grid;
+  grid-template-columns: minmax(400px, 1.15fr) minmax(320px, 1fr) minmax(300px, 0.9fr);
+  gap: 11px;
+  min-height: 0;
+  place-self: center;
+  width: min(100%, 1900px);
+  height: min(100%, 1060px);
+  &.two {
+    grid-template-columns: minmax(400px, 560px) minmax(300px, 420px);
+    justify-content: center;
+  }
+  &.one,
+  &.fresh {
+    grid-template-columns: minmax(0, 560px);
+    justify-content: center;
+  }
+  &.one {
+    align-content: center;
+  }
+  &.fresh:has(> :nth-child(2)) {
+    grid-template-columns: minmax(400px, 560px) minmax(300px, 420px);
+  }
+}
+.gr-col {
+  display: contents;
+}
+.glass .gr-col {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+  min-height: 0;
+  & > * {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: hidden auto;
+  }
+}
+.gr-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px 22px;
+  color: var(--w2);
+}
+.gr.one > :not(.gr-main) {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  padding: 18px 20px;
+}
+.ph .gr .gr-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 16px;
+}
+/* The phone has its own way back above the pane. */
+.ph .gr-top {
+  display: none;
+}
+.gr-in,
+.gr-in > form {
+  display: grid;
+  gap: 11px;
+}
+.gr-in {
+  padding: 2px 18px 18px;
+  color: var(--w2);
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & textarea {
+    width: 100%;
+    padding: 10px 12px;
+    font: inherit;
+    font-size: max(13px, var(--rk-read));
+    line-height: 1.5;
+    color: var(--w1);
+    resize: vertical;
+    background: rgba(var(--g0), 0.34);
+    border: 0;
+    border-radius: var(--r);
+    outline: 0;
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.17);
+    user-select: text;
+    cursor: text;
+    &:focus {
+      box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+    }
+  }
+}
+.ph .gr-in {
+  padding: 2px 16px 16px;
+  & textarea {
+    font-size: 16px;
+  }
+}
+.gr .press {
+  width: 100%;
+}
+.gr-does {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.gr-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.gr-sum {
+  & h2 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & .rk-sum {
+    margin: 1px 0 3px;
+  }
+}
+.gr-asks {
+  font-size: 17px;
+  line-height: 23px;
+  font-weight: 600;
+  color: var(--w1);
+  text-wrap: balance;
+}
+.gr-sell {
+  display: grid;
+  gap: 12px;
+}
+.gr-lines {
+  display: grid;
+  margin: 0 -10px;
+  & > button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1px 16px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    text-align: left;
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+  }
+  & b {
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+/* What was understood, and the press that makes it. */
+.gr-said {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+  & .press {
+    flex: none;
+    width: auto;
+  }
+}
+/* The link, in its own size, with the code small beside it. */
+.gr-link {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  & > div {
+    display: grid;
+    gap: 7px;
+    justify-items: start;
+    min-width: 0;
+  }
+  & code {
+    font: inherit;
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+    user-select: text;
+    cursor: text;
+  }
+}
+.gr-few {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gr a.m-copy {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.gr-code {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  border-radius: 8px;
+  background: #f4f4f4;
+  fill: #101010;
+}
+.gr-try {
+  display: grid;
+  gap: 9px;
+  justify-items: start;
+  padding-top: 14px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.14);
+}
+/* One payment, one link, one member. */
+.gr-list > .rk-note {
+  padding: 0 18px 12px;
+}
+.gr-list > .gr-row {
+  width: calc(100% - 16px);
+  margin: 0 8px;
+}
+.gr-list > .gr-row:last-child {
+  margin-bottom: 10px;
+}
+.gr-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  text-align: left;
+  &:is(button):hover:not(:disabled) {
+    background: rgba(var(--t3), 0.06);
+  }
+  &.gr-way {
+    width: 100%;
+    padding: 12px 18px;
+  }
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & > .much {
+    flex: none;
+    text-align: right;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+    &.wraps {
+      white-space: normal;
+    }
+    &.dim,
+    &.none {
+      color: var(--w3);
+    }
+    &.none {
+      text-decoration: line-through;
+    }
+    &.in {
+      color: rgb(var(--u));
+    }
+  }
+  & small {
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+  & > span:not(.much) small {
+    white-space: normal;
+  }
+  & > svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    color: var(--w4);
+  }
+}
+.ph .gr-list > .rk-note {
+  padding: 0 16px 14px;
+}
+.ph .gr-row {
+  min-height: 56px;
+}
+.ph .gr-list > .gr-row {
+  width: calc(100% - 8px);
+  margin-inline: 4px;
+}
+.gr-from {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  & b,
+  & small {
+    display: block;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+.gr-facts {
+  display: grid;
+  gap: 8px;
+  font-size: var(--rk-read);
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  & dt {
+    color: var(--w3);
+  }
+  & dd {
+    min-width: 0;
+    text-align: right;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  & code {
+    font: inherit;
+    font-size: var(--rk-small);
+  }
+}
+.gr .gr-chat {
+  display: block;
+  padding: 16px 18px 18px;
+  & header .press {
+    width: auto;
+    margin-left: auto;
+  }
+}
+@media (max-width: 1180px) {
+  .glass main.rm[data-room='get-paid'] {
+    overflow: hidden auto;
+  }
+  .glass .gr,
+  .glass .gr.two {
+    grid-template-columns: minmax(0, 620px);
+    grid-auto-rows: max-content;
+    height: auto;
+    place-self: start center;
+  }
+}
+.ph .rm .gr-chat header .press:not(em) {
+  --bh: 36px;
+  --bf: 14px;
+}
