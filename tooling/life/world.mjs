@@ -107,7 +107,9 @@ export const tell = (name, words) =>
   });
 
 /** The bank stops where it stands and starts again with what it wrote down. */
-export async function restartBank({ how = 'SIGKILL' } = {}) {
+let dying = Promise.resolve();
+export const restartBank = (o) => (dying = dying.catch(() => {}).then(() => again(o)));
+async function again({ how = 'SIGKILL' } = {}) {
   if (!runs.bank) {
     // Whoever started it: the stack, or this world a step ago.
     const pid = Number(execFileSync('pgrep', ['-f', 'crates/svc-bank/dist/svc-bank'], { encoding: 'utf8' }).trim().split('\n').at(-1));
@@ -193,8 +195,42 @@ export async function cardFirm() {
   const { events } = await asked(at(RAILS.issuer) + url, { headers: { 'issuer-signature': `t=${stamp},v1=${v1}` } });
   return events.map((e) => ({ ...JSON.parse(e.payload), result: e.result && JSON.parse(e.result), delivered: e.delivered }));
 }
+/**
+ * How the day goes for whoever presses. `well`: once, and the answer comes. `lost`: it arrives, the answer doesn't, and they press again.
+ * `twice`: two devices at the same moment. `restart`: the bank dies in the middle of it, and they press until somebody answers.
+ */
+export const day = (globalThis.lifeDay ??= { is: 'well', cuts: 0 });
+async function pressed(send) {
+  if (day.is === 'lost') {
+    await send().catch(() => null);
+    return send();
+  }
+  if (day.is === 'twice') {
+    const both = await Promise.allSettled([send(), send()]);
+    const one = both.find((x) => x.status === 'fulfilled');
+    if (one) return one.value;
+    throw both[0].reason;
+  }
+  if (day.is !== 'restart') return send();
+  const dies = wait(Math.floor(Math.random() * 25)).then(() => restartBank());
+  day.cuts++;
+  const first = await send().catch((e) => e);
+  await dies;
+  return first instanceof Error || first?.status >= 500 ? patient(send) : first;
+}
+/** Nobody answers for a moment while the bank starts again. What it refuses, it refuses for good. */
+async function patient(send) {
+  let last;
+  for (const end = Date.now() + 20_000; Date.now() < end; await wait(300)) {
+    last = await send().catch((e) => e);
+    if (!(last instanceof Error ? !(last.status < 500) : last?.status >= 500)) break;
+  }
+  if (last instanceof Error) throw last;
+  return last;
+}
 /** A shop's terminal: it asks, takes, gives back. The same id is the same event. */
-export async function terminal(event) {
+export const terminal = (event) => pressed(() => toFirm(event));
+async function toFirm(event) {
   const raw = JSON.stringify(event);
   const stamp = Math.floor(Date.now() / 1000);
   const v1 = createHmac('sha256', readFileSync(keyFile('issuer'))).update(`${stamp}.${raw}`).digest('hex');
@@ -249,6 +285,13 @@ export function person(t, name, kept = {}) {
     if (r.status === 200) return r.body;
     throw Object.assign(new Error(`${room}${route} ${r.status}: ${r.text.slice(0, 300)}`), { status: r.status, answer: r.body });
   };
+  // Who the person is and lets in stays out of the bad day: that is another room's test.
+  const write = trpc('bank', 'write');
+  const read = trpc('bank', 'read');
+  const room = (name) => {
+    const ask = rest(name);
+    return (route, body) => (body ? pressed(() => ask(route, body)) : ask(route));
+  };
   return {
     t,
     name,
@@ -259,11 +302,11 @@ export function person(t, name, kept = {}) {
     get address() {
       return (t.user ?? t.wallet()?.address)?.toLowerCase();
     },
-    read: trpc('bank', 'read'),
-    write: trpc('bank', 'write'),
+    read: (route, input) => (day.is === 'restart' ? patient(() => read(route, input)) : read(route, input)),
+    write: (route, input) => pressed(() => write(route, input)),
     module: trpc,
-    pay: rest('people-pay'),
-    sell: rest('get-paid'),
+    pay: room('people-pay'),
+    sell: room('get-paid'),
   };
 }
 

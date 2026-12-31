@@ -109,7 +109,7 @@ export const LIFE = [
   {
     name: 'rent is set aside',
     async run({ me, ids }) {
-      ids.rent = { id: randomUUID(), name: 'Rent', amount: '120', dueAt: `${new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)}T00:00:00.000Z` };
+      ids.rent ??= { id: randomUUID(), name: 'Rent', amount: '120', dueAt: `${new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)}T00:00:00.000Z` };
       await me.write('payYourself.bill', { action: 'reserve', ...ids.rent });
     },
     after: (s) => s.parts['Spending, set aside'] === dollars(120),
@@ -117,7 +117,7 @@ export const LIFE = [
   {
     name: 'they take a card',
     async run({ me, ids, life }) {
-      const one = await me.write('cards.issue', { cardId: randomUUID(), assetId: 'USDC', cardType: 'virtual', perAuthorizationLimit: '200', designId: 'tiger' });
+      const one = await me.write('cards.issue', { cardId: (ids.cardId ??= randomUUID()), assetId: 'USDC', cardType: 'virtual', perAuthorizationLimit: '200', designId: 'tiger' });
       ids.card = one.id;
       life.cards.push(one.id);
     },
@@ -125,7 +125,7 @@ export const LIFE = [
   {
     name: 'a shop asks their card',
     async run(w) {
-      w.ids.buy = `shop-${randomUUID()}`;
+      w.ids.buy ??= `shop-${randomUUID()}`;
       const { approved } = await cardAsk(w, 'ask', w.ids.buy, 23.5, { shop: cafe });
       if (!approved) throw new Error('a shop within free Spending was refused');
     },
@@ -139,7 +139,7 @@ export const LIFE = [
   {
     name: 'a stall shows a QR code, and they pay it',
     async run(w) {
-      const bill = { id: randomUUID(), shop: 'Warung', category: '5814', minor: '1275' };
+      const bill = { id: (w.ids.bill ??= randomUUID()), shop: 'Warung', category: '5814', minor: '1275' };
       await w.friend.write('cards.openBill', bill);
       await w.me.write('cards.payBill', { ...bill, cardId: w.ids.card });
       const paid = (p) => until('the bill is paid', async () => (await p.read('cards.bill', { id: bill.id })).state === 'paid', { seconds: 40 });
@@ -151,9 +151,9 @@ export const LIFE = [
     name: 'the landlord gets a bank transfer',
     seconds: 90,
     async run({ me, ids }) {
-      const saved = await me.write('bankPay.save', { id: randomUUID(), name: 'Test Cottage', country: 'GB', bank: '000000', account: '00000001' });
+      const saved = await me.write('bankPay.save', { id: (ids.payee ??= randomUUID()), name: 'Test Cottage', country: 'GB', bank: '000000', account: '00000001' });
       const quote = await me.read('bankPay.quote', { payee: saved.id, minor: '8000' });
-      ids.order = randomUUID();
+      ids.order ??= randomUUID();
       await me.write('bankPay.schedule', { ...quote, id: ids.order, source: 'new', firstMs: String(Date.now() + 1500), cadence: 'once', times: '1' });
       await until('it is at the landlord', async () => (await me.read('bankPay.orders')).find((o) => o.id === ids.order)?.stage === 'arrived', { seconds: 80, every: 1000 });
     },
@@ -173,8 +173,9 @@ export const LIFE = [
     name: 'a stranger buys from their link',
     async run(w) {
       await w.kit.room('get-paid');
-      const offer = await w.me.sell('/offers', { id: randomUUID(), title: 'One hour', amount: '40', kind: 'once' });
-      await buy(offer.code, '40');
+      const offer = await w.me.sell('/offers', { id: (w.ids.offer ??= randomUUID()), title: 'One hour', amount: '40', kind: 'once' });
+      if (!w.ids.bought) await buy(offer.code, '40');
+      w.ids.bought = true;
     },
     after: (s) => s.came_in['paid to them'] === dollars(40),
   },
@@ -221,9 +222,11 @@ export const LIFE = [
     seconds: 60,
     async run({ me }) {
       const { withdrawable, free } = await exchange(me.address, '/account-summary');
+      await toMoney(me);
       await me.t.out(Math.floor(Number(withdrawable ?? free)));
     },
-    after: (s) => s.parts.trading < 1_000_000n && s.parts['on its way'] === 0n,
+    // Less than a withdrawal costs stays behind.
+    after: (s) => s.parts.trading < 2_000_000n && s.parts['on its way'] === 0n,
   },
 ];
 
@@ -259,12 +262,18 @@ export async function assistant(p, wish) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const pairing = publicKey.export({ format: 'jwk' }).x;
   const says = p.module('identity', 'write');
+  const ask = (words) => {
+    const at = Date.now();
+    const body = JSON.stringify(words);
+    const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${body}`), privateKey).toString('base64url');
+    return says('assistant.ask', { pairing, at, body, signature });
+  };
   const { invite } = await says('assistant.decide', { action: 'invite' });
-  await says('assistant.decide', { action: 'pair', pairing, until: new Date(Date.now() + 36e5).toISOString(), invite: invite.id });
-  const at = Date.now();
-  const body = JSON.stringify(wish);
-  const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${body}`), privateKey).toString('base64url');
-  const said = await says('assistant.ask', { pairing, at, body, signature });
+  // It knocks with its key, and only the owner's yes to that key opens.
+  await ask({ tool: 'hello', invite: invite.id });
+  const opened = await says('assistant.decide', { action: 'pair', pairing, until: new Date(Date.now() + 36e5).toISOString(), invite: invite.id });
+  if (!opened.ok) throw new Error(`the owner's yes was refused: ${opened.reason}`);
+  const said = await ask(wish);
   if (!said.ok) throw new Error(`the assistant was refused: ${said.reason}`);
 }
 
