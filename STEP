@@ -1,6 +1,9 @@
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(4000);
-const add = page.getByText('+ Add bill').first();
-print('add buttons ' + await page.getByText('+ Add bill').count());
-await add.scrollIntoViewIfNeeded().catch(() => {}); await add.click(); await page.waitForTimeout(500);
-print(await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.outerHTML.slice(0, 170)).join('\n')));
-await t.snap('bill-form');
+await page.getByPlaceholder('Rent on the 1st').fill('Rent'); await page.getByPlaceholder('2500').first().fill('9900');
+await page.locator('input[type=number][max="45"]').fill('4');
+await t.snap('bill-filled');
+print(await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.trim()).filter((x) => /bill|save|add/i.test(x)).join(' | ')));
+const save = page.getByRole('button', { name: /^(Save bill|Save|Add|Add bill)$/ }).last(); await save.click(); await page.waitForTimeout(2500);
+const ask = async (r) => { await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.getByRole('combobox').first().fill(r); await page.waitForTimeout(2200); };
+await ask('long btc 5000 stop 2%'); await t.snap('home-short');
+print('SHORT ' + await page.evaluate(() => [...document.querySelectorAll('.found .a-words')].map((x) => x.innerText).join(' | ')));
+for (const r of ['can i afford another 1000 on btc','how is my sol trade doing','how much do i lose if sol drops to 58','put 200 bucks on eth going up and get me out if it drops 3 percent']) { await ask(r); print(r + ' => ' + await page.evaluate(() => (document.querySelector('.found')?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 260))); }
