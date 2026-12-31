@@ -1,5 +1,2 @@
-await page.getByLabel('24h: any, at least or at most, above or below').selectOption('above'); await page.waitForTimeout(500);
-await page.getByLabel('Name of this scan').fill('Green now'); await page.getByRole('button',{name:'Save',exact:true}).click(); await page.waitForTimeout(1500);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('green now charts'); await page.waitForTimeout(2000);
-print(await page.locator('[role=option]').allInnerTexts());
-print(await t.snap('green-preview'));
+const list = () => page.evaluate(()=>[...document.querySelectorAll('section.chart')].map((c,i)=>(i+1)+': '+c.dataset.market));
+print('before', await list()); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); print('after', await list()); print(await t.snap('green-opened'));
