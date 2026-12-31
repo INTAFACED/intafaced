@@ -417,7 +417,7 @@ fn datetime_or_null(j: &Json, key: &str) -> Option<Option<String>> {
     }
 }
 
-/// Whether anything holds the account up, for whoever signs from its wallet. The bank asks each of the two by itself, and only checks that it is sound.
+/// A pause told along with the freeze is only checked for being sound. The bank asks about it at its own door, in `stopped`.
 fn paused_ok(j: &Json) -> bool {
     keys_are(j, &["now", "changedAt"])
         && bool_of(j, "now").is_some()
