@@ -1,6 +1,9 @@
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
-await page.waitForTimeout(9000);
-await t.snap('after-let');
-const txt = await page.locator('body').innerText();
-const i = txt.indexOf('How much may it use'); 
-return txt.slice(i>0?i-600:0, i>0?i+2500:3000) + '\n---\n' + await kit.pressable(page);
+await t.snap('running');
+await t.go('/money');
+await page.waitForTimeout(5000);
+await t.snap('money-running');
+const a = await page.locator('body').innerText();
+let p = await home('phone');
+await p.go('/money');
+await page.waitForTimeout(100);
+return a.slice(0,1800);
