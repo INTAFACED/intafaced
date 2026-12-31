@@ -241,6 +241,32 @@
   "GET /api/notify/trpc/notify.targets": {"at":1798353627360,"status":200,"body":{"result":{"data":[]}}},
   "GET /api/notify/trpc/notify.unreadCount": {"at":1798353627408,"status":200,"body":{"result":{"data":{"count":0}}}},
   "GET /api/notify/trpc/telegram.status": {"at":1798353627360,"status":200,"body":{"result":{"data":{"state":"unlinked","bot":"@intafaced_test_bot","test":true,"profitTarget":null}}}},
+  "GET /api/onchain/v1/desk": {
+   "at": 1798712466625,
+   "status": 200,
+   "body": {
+    "chainId": 11155111,
+    "testnet": true,
+    "fee": {"bps":2,"recipient":"0x1000000000000000000000000000000000000003","label":"TEST"},
+    "tokens": [{"symbol":"USDC","address":"0x1000000000000000000000000000000000000004","decimals":6,"feed":"0x1000000000000000000000000000000000000005","maxPriceAge":90000},{"symbol":"WETH","address":"0x1000000000000000000000000000000000000006","decimals":18,"feed":"0x1000000000000000000000000000000000000007","maxPriceAge":7200}],
+    "contracts": {
+     "settlement": "0x1000000000000000000000000000000000000008",
+     "vaultRelayer": "0x1000000000000000000000000000000000000009",
+     "composable": "0x1000000000000000000000000000000000000010",
+     "poller": "0x1000000000000000000000000000000000000011",
+     "accounts": "0x1000000000000000000000000000000000000012",
+     "stopOrder": "0x1000000000000000000000000000000000000013",
+     "repeatOrder": "0x1000000000000000000000000000000000000014"
+    },
+    "limits": {"maxOffMarketBps":500,"maxToleranceBps":500,"maxOpenForSeconds":3600,"maxParts":1000},
+    "head": {"block":"108","time":1798712465},
+    "countedTo": "107",
+    "relay": "on",
+    "practice": {"gives":[{"symbol":"USDC","amount":"10000"},{"symbol":"WETH","amount":"5"},{"symbol":"ETH","amount":"1"}]}
+   }
+  },
+  "GET /api/onchain/v1/wallets": {"at":1798712466625,"status":200,"body":{"wallets":[]}},
+  "GET /api/people-pay/v1/overview": {"at":1798712466629,"status":200,"body":{"standing":{"coin":"USDC","network":"Base Sepolia","chainId":84532,"token":"0x000000000000000000000000000000000000d011","service":"on","links":true,"seesNetwork":true,"asOf":"2026-12-31T10:21:03.000Z","settlesIn":220},"toAnswer":[],"sent":[],"received":[],"asked":[],"bills":[],"repeats":[],"links":[],"held":"0","free":"0"}},
   "GET /api/protocol/trpc/amm.pairs": {
    "at": 1798353627372,
    "status": 200,
@@ -294,6 +320,33 @@
       "gasSponsor": {"set":false,"code":"wallet.gas_sponsor_unset"}
      }
     }
+   }
+  },
+  "GET /api/protocol/trpc/protectedAccount.followed": {"at":1798712466551,"status":200,"body":{"result":{"data":{"accounts":[]}}}},
+  "GET /api/protocol/trpc/protectedAccount.held {\"chainId\":84532,\"owner\":\"0x1000000000000000000000000000000000000002\"}": {"at":1798712466552,"status":200,"body":{"result":{"data":{"accounts":[]}}}},
+  "GET /api/protocol/trpc/protectedAccount.where": {"at":1798712466383,"status":200,"body":{"result":{"data":{"places":[{"state":"ready","chainId":84532,"keeper":"0x1000000000000000000000000000000000000018","waits":{"slow":60,"recovery":90,"appeal":60,"overrule":150,"silence":120,"notice":100},"dollars":[{"token":"0x000000000000000000000000000000000000d011","symbol":"TESTUSD","decimals":6}],"fills":"3000"}]}}}},
+  "GET /api/rooms": {"at":1798712466262,"status":200,"body":{"rooms":{"TABLE":[["name","page"],["name"]],"rows":[[0,"record","https://record.local-test.invalid"],[0,"payouts","https://payouts.local-test.invalid"],[0,"desks","https://desks.local-test.invalid"],[1,"bank"],[1,"lab"],[1,"follow"],[1,"people-pay"],[1,"get-paid"],[1,"savings"],[1,"money"],[1,"onchain"]]}}},
+  "GET /api/savings/v1/overview": {
+   "at": 1798712470113,
+   "status": 200,
+   "body": {
+    "asOf": {"block":"147","at":"2026-12-31T10:21:08.000Z"},
+    "coin": "USDC",
+    "network": "Base Sepolia",
+    "dollars": {"chainId":84532,"token":"0x000000000000000000000000000000000000d011"},
+    "at": ["0x1000000000000000000000000000000000000019","0x1000000000000000000000000000000000000020"],
+    "practice": true,
+    "state": "off",
+    "plan": null,
+    "canSignStop": false,
+    "free": "0",
+    "savings": {"worth":"0","canLeaveNow":"0","why":null,"earned":"0","putIn":"0","takenOut":"0","lostAt":null},
+    "rate": {"percent":"3.2999","paidBy":"practice","poolHas":"100000.013603","poolLent":"66000"},
+    "next": null,
+    "walletOff": false,
+    "offers": {"from":null,"keep":"100","most":"10000","leastMove":"10"},
+    "moves": [],
+    "practiceDay": "calm"
    }
   },
   "GET /api/support/trpc/listMine {\"limit\":200}": {"at":1798353627401,"status":200,"body":{"result":{"data":[]}}},
@@ -467,6 +520,8 @@
    }
   },
   "GET /api/trade/trpc/keptMonths.list {\"account\":\"intafaced-practice:0x1000000000000000000000000000000000000002:1\"}": {"at":1798353586257,"status":200,"body":{"result":{"data":{"opening":null,"months":[]}}}},
+  "GET /api/trade/trpc/notes.list {\"account\":\"intafaced-practice:0x1000000000000000000000000000000000000002:1\"}": {"at":1798712461595,"status":200,"body":{"result":{"data":{"notes":[]}}}},
+  "GET /api/trade/trpc/strategyRuns.list {}": {"at":1798712466488,"status":200,"body":{"result":{"data":{"runs":[],"asOf":"2026-12-31T10:21:06.429Z"}}}},
   "GET /api/trade/trpc/tradeLimit.get {\"owner\":\"0x1000000000000000000000000000000000000002\"}": {"at":1798353627475,"status":200,"body":{"result":{"data":{"venue":{"id":"intafaced-practice","name":"Practice","test":true},"owner":"0x1000000000000000000000000000000000000002","active":null,"pending":null,"countsFrom":null,"counted":null}}}},
   "GET /api/v1/venue/account-history?owner=0x1000000000000000000000000000000000000002&range=all": {
    "at": 1798353627646,
@@ -547,7 +602,7 @@
   "GET /api/v1/venue/agents?owner=0x1000000000000000000000000000000000000002": {
    "at": 1798353569188,
    "status": 200,
-   "body": {"venueId":"intafaced-practice","account":"1","value":[{"address":"0x1000000000000000000000000000000000000015","name":"trading-session","validUntil":"2027-03-27T06:36:59.883Z"},{"address":"0x1000000000000000000000000000000000000016","name":"protections","validUntil":"2027-03-27T06:37:37.264Z"}],"asOf":"2026-12-27T06:39:29.151Z","reportedAt":"2026-12-27T06:39:29.151Z"}
+   "body": {"venueId":"intafaced-practice","account":"1","value":[{"address":"0x1000000000000000000000000000000000000018","name":"trading-session","validUntil":"2027-03-27T06:36:59.883Z"},{"address":"0x1000000000000000000000000000000000000019","name":"protections","validUntil":"2027-03-27T06:37:37.264Z"}],"asOf":"2026-12-27T06:39:29.151Z","reportedAt":"2026-12-27T06:39:29.151Z"}
   },
   "GET /api/v1/venue/arrivals?owner=0x1000000000000000000000000000000000000002": {"at":1798353627472,"status":200,"body":{"venueId":"intafaced-practice","account":"1","value":[],"asOf":"2026-12-27T06:40:27.420Z","reportedAt":"2026-12-27T06:40:27.420Z"}},
   "GET /api/v1/venue/balances?owner=0x1000000000000000000000000000000000000002": {
@@ -29940,7 +29995,7 @@
     "reportedAt": "2026-12-27T06:40:31.266Z"
    }
   },
-  "GET /api/v1/venue/protection-agent?owner=0x1000000000000000000000000000000000000002": {"at":1798353627699,"status":200,"body":{"agentAddress":"0x1000000000000000000000000000000000000016","agentName":"protections","approved":true,"validUntil":"2027-03-27T06:37:37.264Z","renewBefore":"2027-03-13T06:37:37.264Z","needsRenewal":false,"activeUses":0,"otherUses":0,"waitingExits":2,"revokePending":false}},
+  "GET /api/v1/venue/protection-agent?owner=0x1000000000000000000000000000000000000002": {"at":1798353627699,"status":200,"body":{"agentAddress":"0x1000000000000000000000000000000000000019","agentName":"protections","approved":true,"validUntil":"2027-03-27T06:37:37.264Z","renewBefore":"2027-03-13T06:37:37.264Z","needsRenewal":false,"activeUses":0,"otherUses":0,"waitingExits":2,"revokePending":false}},
   "GET /api/v1/venue/protections?owner=0x1000000000000000000000000000000000000002": {
    "at": 1798353627474,
    "status": 200,
@@ -30081,7 +30136,7 @@
     "venueId": "intafaced-practice",
     "owner": "0x1000000000000000000000000000000000000002",
     "current": null,
-    "elsewhere": [{"sessionId":"00000000-0000-4000-8000-000000000007.1","startedAt":"2026-12-27T06:36:59.898Z","validUntil":"2027-03-27T06:36:59.883Z","agentAddress":"0x1000000000000000000000000000000000000015","signedIn":true}],
+    "elsewhere": [{"sessionId":"00000000-0000-4000-8000-000000000007.1","startedAt":"2026-12-27T06:36:59.898Z","validUntil":"2027-03-27T06:36:59.883Z","agentAddress":"0x1000000000000000000000000000000000000018","signedIn":true}],
     "next": {"replaces":null},
     "places": {"limit":3,"heldBy":[],"full":false},
     "lastsSeconds": 7776000,
@@ -30089,7 +30144,7 @@
     "asOf": "2026-12-27T06:40:27.546Z"
    }
   },
-  "GET /api/v1/venue/spot-agent?owner=0x1000000000000000000000000000000000000002": {"at":1798353569188,"status":200,"body":{"agentAddress":"0x1000000000000000000000000000000000000016","agentName":"protections","approved":true,"validUntil":"2027-03-27T06:37:37.264Z","renewBefore":"2027-03-13T06:37:37.264Z","needsRenewal":false,"activeUses":0,"otherUses":0,"waitingExits":2,"revokePending":false}},
+  "GET /api/v1/venue/spot-agent?owner=0x1000000000000000000000000000000000000002": {"at":1798353569188,"status":200,"body":{"agentAddress":"0x1000000000000000000000000000000000000019","agentName":"protections","approved":true,"validUntil":"2027-03-27T06:37:37.264Z","renewBefore":"2027-03-13T06:37:37.264Z","needsRenewal":false,"activeUses":0,"otherUses":0,"waitingExits":2,"revokePending":false}},
   "GET /api/v1/venue/spot-orders?owner=0x1000000000000000000000000000000000000002": {"at":1798353631310,"status":200,"body":{"orders":[]}},
   "GET /api/v1/venue/status": {
    "at": 1798353627474,
@@ -30116,8 +30171,8 @@
     "chainId": 84532,
     "deposit": {"chainId":84532,"token":"0x000000000000000000000000000000000000d011","tokenDecimals":6,"address":"0x00000000000000000000000000000000de905170","asset":"USDC","minimum":"5","confirmations":3,"network":"TEST chain","warning":null,"credits":"sender","arrivalSeconds":60},
     "walletReads": null,
-    "builder": {"address":"0x1000000000000000000000000000000000000017","feeBps":"0.5"},
-    "builderAddress": "0x1000000000000000000000000000000000000017",
+    "builder": {"address":"0x1000000000000000000000000000000000000020","feeBps":"0.5"},
+    "builderAddress": "0x1000000000000000000000000000000000000020",
     "closeSlippageBps": 1000,
     "routes": false,
     "venues": [{"venueId":"intafaced-practice","displayName":"Practice","test":true,"health":{"state":"up","since":"2026-12-27T06:36:57.901Z","reason":null,"checkedAt":"2026-12-27T06:37:38.610Z"},"positionModes":["one_way"],"positionMoves":false,"marginAsset":"USDC","subAccountAssets":null,"withdrawalChainId":84532}]
