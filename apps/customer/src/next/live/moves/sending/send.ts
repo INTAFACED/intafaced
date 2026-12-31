@@ -48,6 +48,7 @@ import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
 import { noAnswer, passes, refusedAs, said as cleanWords, shown, type Refusal } from '../../orders/words';
 import { alone as inTurn, type Locks } from './alone';
+import { FROZEN, FROZEN_SPENDING } from './frozen';
 import { begun, BookUnread, ofAccount, open, WALLET_MS, type Book, type Entry } from './book';
 import {
   AGAIN,
@@ -152,6 +153,8 @@ export interface SendingDeps {
   readonly contract: (chainId: number, address: string) => Promise<boolean | null>;
   /** Whether this person is verified as far as sending out of trading asks. Null: that couldn't be read. */
   readonly verified: () => Promise<boolean | null>;
+  /** Whether they froze their account, asked anew. Null: nobody can say, and the wallet we made asks once more before it signs. */
+  readonly frozen: () => Promise<boolean | null>;
   /** What left this wallet on a network. Null: nobody here lists that network. */
   readonly passed: (owner: string, chainId: number) => Promise<readonly Passed[] | null>;
   /** What Spending says this second, less what these moves have taken out of it without an answer. */
@@ -167,6 +170,7 @@ export interface SendingDeps {
     /** What lies in the wallet under a dollar's name and isn't one that the exchange takes. */
     readonly others: () => readonly { readonly asset: string; readonly amount: Dec }[];
     readonly verified: () => boolean | null;
+    readonly frozen: () => boolean | null;
     readonly places: () => readonly Place[] | null;
     /** What a coin is worth now. Null: nobody says. */
     readonly price: (coin: string) => Dec | null;
@@ -220,6 +224,7 @@ const NO_LIMIT = unread('The exchange doesn’t say how much may leave, so nothi
 export const UNVERIFIED = no('next.unverified', 'Until your identity is verified, money leaves trading only to your own wallet.');
 const NO_GAS_PRICE = no('next.fee_unknown', 'The network doesn’t say what it takes right now. Nothing left. Try again in a moment.');
 export const UNANSWERED = 'We didn’t hear back. We are asking the exchange, and nothing sends it again.';
+const frozenIn = ({ from }: MoneyDraft): Refusal => no('next.frozen', from === 'spending' ? FROZEN_SPENDING : FROZEN);
 const LOOK_AGAIN = 'Look again. Nothing left.';
 const ELSE = `Another account stands here now. ${LOOK_AGAIN}`;
 const NO_ACCOUNT = unread('Which account this goes to couldn’t be read. Nothing left. Try again in a moment.');
@@ -386,6 +391,7 @@ export function createSending(deps: SendingDeps) {
   function preview(draft: MoneyDraft): MoneyPreview {
     const elsewhere = notHere(draft);
     if (elsewhere) return elsewhere;
+    if (glance.frozen() && draft.from !== 'trading') return stopped('account', frozenIn(draft).words);
     if (draft.do === 'send') return previewTo(draft);
     if (stays(status()) && (draft.from === 'trading' || draft.to === 'trading')) return stopped('account', PLAY.words);
     if (draft.from === 'spending' || draft.to === 'spending') return previewSpending(draft);
@@ -546,6 +552,7 @@ export function createSending(deps: SendingDeps) {
     if (stays(up) && (draft.from === 'trading' || (draft.do === 'move' && draft.to === 'trading'))) return PLAY;
     const { owner } = acting();
     if (!owner) return NO_WALLET;
+    if (draft.from !== 'trading' && (await deps.frozen()) === true) return frozenIn(draft);
     const rows = walletRows(owner);
     if (isRefusal(rows)) return rows;
     const to = draft.do === 'send' ? readTo(draft.to, owner) : null;

@@ -4,6 +4,7 @@ import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../featu
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
+import { FROZEN } from './frozen';
 import type { Node, Paid, Pay } from './send';
 
 const ours = (address: string) => {
@@ -42,6 +43,8 @@ const WORDS: Readonly<Record<ClientFailure, string>> = {
   unsupported: 'Your wallet can’t send this. Nothing left.',
   spent: 'The service that keeps your wallet has reached its limit for now. Nothing left. Try again later.',
   chain: 'The network turned it down before it was sent. Nothing left.',
+  frozen: FROZEN,
+  freeze_unread: 'We couldn’t check whether your account is frozen, so nothing left your wallet. Try again in a moment.',
   in_doubt: 'An earlier payment from your wallet has no answer yet. Nothing more was sent.',
   twice: 'You sent exactly this before, and it went out or still can. Nothing more was sent. Look at where that one is first.',
 };
@@ -50,7 +53,8 @@ const no = (refused: string, words: string): Extract<Paid, { is: 'no' }> => ({ i
 export const pay: Pay = async (call, owner, count, how) => {
   const own = ours(owner);
   if (own?.wallet && own.provider) {
-    const client = embeddedWalletClient(own.provider, own.wallet, createEmbeddedWalletApi(api.read()).read);
+    const wallets = createEmbeddedWalletApi(api.read());
+    const client = embeddedWalletClient(own.provider, own.wallet, wallets.read, wallets.ticket);
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
     const sent = await client.sendTransaction(own.wallet.providerWalletId, {
       ...call,

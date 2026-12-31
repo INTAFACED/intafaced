@@ -104,6 +104,26 @@ describe('from trading into Spending', () => {
     expect(lies(w)).toEqual(['800', '300', '2599']);
   });
 
+  // Catches: a page that lets somebody go all the way to the wallet, although nothing leaves it while their account is frozen.
+  it.each<[MoneyDraft, string]>([
+    [go('wallet', 'spending'), 'Nothing leaves your wallet.'],
+    [go('wallet', 'trading'), 'Nothing leaves your wallet.'],
+    [{ do: 'send', asset: 'USDC', amount: '20', from: 'wallet', to: `0x${'ab'.repeat(20)}` }, 'Nothing leaves your wallet.'],
+    [go('spending', 'wallet'), 'Nothing leaves Spending.'],
+  ])('says before the press that a frozen account pays nothing: %o', async (draft, words) => {
+    const w = world({ wallet: '300' });
+    const tab = w.tab();
+    w.state.frozen = true;
+    expect(tab.preview(draft).problems[0]!.words).toBe(`Your account is frozen. ${words}`);
+    expect(await tab.review(draft)).toEqual({ refused: 'next.frozen', words: `Your account is frozen. ${words}` });
+    expect([w.state.prompts, w.kept().length]).toEqual([0, 0]);
+    // Nobody can say: the wallet itself asks before it signs.
+    for (const frozen of [null, false]) {
+      w.state.frozen = frozen;
+      expect(await tab.review(draft)).not.toMatchObject({ refused: 'next.frozen' });
+    }
+  });
+
   it('finds a lost answer again and pays nothing twice', async () => {
     const w = start();
     Object.assign(w.state, { outOn: 84_532, submit: 'cut after' });

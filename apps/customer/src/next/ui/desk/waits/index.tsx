@@ -1,5 +1,6 @@
 /** Orders that wait for the market: which ones somebody has. What they look like comes with the first one (`row.tsx`). */
 import { still } from '../../../base/still';
+import { isReady } from '../../../base/wait-lines';
 import { useMemo, type ComponentProps } from 'react';
 import type { Live } from '../../../plug';
 import type { Wait } from '../../../plug/waits';
@@ -38,7 +39,7 @@ export function WaitRow({ wait }: { wait: Wait }) {
 /** The first one that has happened. */
 export function useReady() {
   const all = useWaits(),
-    first = all.find((w) => w.state === 'ready' && w.draft);
-  return { first, more: all.filter((w) => w.state === 'ready' && w.draft).length - 1 };
+    first = all.find(isReady);
+  return { first, more: all.filter(isReady).length - 1 };
 }
 export const Ready = later<ComponentProps<typeof import('./row').Ready>>(() => import('./row').then((m) => m.Ready));

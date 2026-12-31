@@ -180,22 +180,7 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     await w.signal(run, 'long');
     await w.first.runs.tick();
     const stop = `${(await w.first.store.ordersOf(run))[0]?.actionKey}:stop_loss`;
-    const { prepared, actionKey } = await w.first.door.prepare(w.person, {
-      owner: w.owner,
-      subAccount: run.subAccount,
-      signer: {
-        role: 'owner',
-        address: w.owner,
-      },
-      actionKey: `test:cancel:${run.runId}`,
-      intent: {
-        kind: 'cancel_order',
-        symbol: 'BTC-PERP',
-        clientOrderKey: stop,
-      },
-      removesStop: true,
-    });
-    await w.first.door.submit(w.person, actionKey, await w.sign(prepared));
+    await w.atTheExchange({ kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: stop }, run.subAccount);
     expect((await w.look(run.subAccount)).stops).toEqual([]);
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'unprotected' });
