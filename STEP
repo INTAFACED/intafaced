@@ -1,4 +1,5 @@
 const b=globalThis.b;
-const h=b.page.getByRole('button',{name:/Hold to pay/}); const bb=await h.boundingBox(); await b.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await b.page.mouse.down(); await b.page.waitForTimeout(3000); await b.page.mouse.up();
-await b.page.waitForTimeout(30000); await b.snap('b-paid');
-return (await b.page.locator('body').innerText()).slice(90,900);
+await b.page.waitForTimeout(45000); await b.snap('b-paid');
+const buyer=(await b.page.locator('body').innerText()).slice(90,900);
+await page.goto('https://app.local-test.invalid/my/till/sale/aIqjaqxQeDA3Bfz1'); await page.waitForTimeout(9000); await t.snap('seller-paid');
+return buyer+'\n---SELLER---\n'+(await page.locator('body').innerText()).slice(90,1200);
