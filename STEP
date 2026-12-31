@@ -1,4 +1,4 @@
-await t.ask('long btc 5000 stop 2%'); await t.draws(20);
+for (let k=0;k<3;k++) await page.keyboard.press('Escape'); await t.draws(10);
+await t.ask('long btc 5000 stop 2%'); await t.draws(30);
 await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('w-desk-review');
-await page.keyboard.press('Escape');
 return 'ok';
