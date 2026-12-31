@@ -22,7 +22,7 @@ import { CONFLICT } from '../../../features/watchlists/rebase';
 import { callAs, type ApiClient } from '../../../shared/api';
 import type { Follow } from '../kept';
 import type { Store } from '../store';
-import { pieceName, pieceOf, same, wayOf, type Pieces, type Way } from './parts';
+import { pieceName, pieceOf, same, TICKET, wayOf, type Pieces, type Way } from './parts';
 
 /** A hand that drags an edge writes many times. */
 const WAIT_MS = 1_500;
@@ -102,6 +102,8 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
   let seen: { readonly user: string; readonly records: Map<SetupNamespace, { version: number; value: SetupValue }> } | null = null;
   let queue: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Somebody has pressed something on this page since they came. */
+  let touched = false;
   const waits = new Set<SetupNamespace>();
   /** Something here may not be in the account yet. */
   const owed = new Set<SetupNamespace>(SETUP_NAMESPACES);
@@ -233,7 +235,8 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
     showAll(ns, still);
   }
   function showAll(ns: SetupNamespace, still: boolean): void {
-    for (const [name, all] of looks) if (wayOf(name)?.in === ns && !(still && name === 'desk:boxes')) for (const look of all) look();
+    for (const [name, all] of looks)
+      if (wayOf(name)?.in === ns && !(still && name === 'desk:boxes') && !(touched && TICKET.has(name))) for (const look of all) look();
   }
 
   /** One record: what the account has comes here, and what is newer here goes there. */
@@ -307,7 +310,10 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
   function start(): () => void {
     let looked = 0,
       pressed = 0;
-    const hand = (): void => void (pressed = now());
+    const hand = (): void => {
+      pressed = now();
+      touched = true;
+    };
     const look = (still: boolean): void => {
       looked = now();
       void run(SETUP_NAMESPACES, { ask: true, still });
@@ -322,6 +328,7 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
       clearTimeout(timer);
       waits.clear();
       seen = null;
+      touched = false;
       for (const ns of SETUP_NAMESPACES) owed.add(ns);
       look(false);
     });

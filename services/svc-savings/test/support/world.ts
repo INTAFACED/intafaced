@@ -50,9 +50,9 @@ const PAY = parseAbi([
 const SHOP: Address = `0x${'5e'.repeat(20)}`;
 
 /** As the beta gives a room its database: one schema, few connections, and no right to anything else. */
-async function itsOwn(url: string): Promise<string> {
+async function itsOwn(url: string, services: number): Promise<string> {
   const sql = postgres(url, { max: 1, onnotice: () => undefined });
-  await sql`CREATE ROLE svc_savings LOGIN PASSWORD 'test' CONNECTION LIMIT 5`;
+  await sql.unsafe(`CREATE ROLE svc_savings LOGIN PASSWORD 'test' CONNECTION LIMIT ${5 * services}`);
   await sql`CREATE SCHEMA savings AUTHORIZATION svc_savings`;
   await sql.end();
   return Object.assign(new URL(url), { username: 'svc_savings', password: 'test' }).href;
@@ -73,9 +73,10 @@ export class World {
     readonly env: Record<string, string>,
   ) {}
 
-  static async create(more: Record<string, string> = {}): Promise<World> {
+  /** `services`: how many of ours run at once. The beta's limit is for one. Two that share it are refused now and then, and then see nothing. */
+  static async create(more: Record<string, string> = {}, services = 1): Promise<World> {
     const [chain, server, port, walletsPort] = await Promise.all([startChain(), startPostgres('savings'), freePort(), freePort()]);
-    const [database, moneyDatabase] = [await itsOwn(await server.database('savings_test')), await server.database('money_test')];
+    const [database, moneyDatabase] = [await itsOwn(await server.database('savings_test'), services), await server.database('money_test')];
     const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
       cwd: HERE,
       encoding: 'utf8',

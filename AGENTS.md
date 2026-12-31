@@ -15,7 +15,7 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 7. **The owner alone decides** on deploys, real funds, live credentials, secrets and keys (test ones too), purchases and contact with anyone outside. Test money needs no question until the launch (project-state decision PR #5549). A merge is not a launch, and launch hardening has to pass before real money moves. This repository is public: no private or business detail and no security hole goes into a file, pull request, issue or comment here.
 8. **The product and our claims are honest.** No invented balance, book, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in (a price, limit, fee, sanctions list or provider) stays blank, and the app refuses with a typed error. Only a test stack or the design kit's page may use a made-up value, marked TEST in the settings; a customer never sees one, nor the word TEST. A test stack holds only test data, never a real account or a real person's data. A claim in a pull request comes with the output that shows it.
 
-See [how a trader’s work fits together](docs/agents/product.md) for behaviour across screens, actions and recovery, with links to the code and walks.
+**Before you plan or change something a person can do, ask for it:** `node tooling/features/feature.mjs "<name>"`, or with a file before you change that file. It prints what must never change, what exists already and every place the change reaches ([how](docs/agents/features.md)). A finished feature brings its record in the same pull request. What holds across features, with links to the code and walks: [how a trader’s work fits together](docs/agents/product.md).
 
 ## What the owner decided
 
