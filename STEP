@@ -1,7 +1,4 @@
-await kit.price('BTC', 60000);
-t = await home('phone'); 
-let r; try { r = await t.long('BTC', 500, {stop:false}); } catch(e) { r=e.message.slice(0,500); }
-await t.page?.waitForTimeout?.(1000);
-await t.snap('01-after-long');
 const pg = t.page || page;
-return {r, text:(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700), press:(await kit.pressable(pg)).slice(0,1500)};
+await pg.getByText('Set auto-sell').first().click(); await pg.waitForTimeout(2500);
+await t.snap('02-phone-home-set');
+return {text:(await pg.locator('dialog[open], [role=dialog]').last().innerText().catch(()=> pg.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,900)};
