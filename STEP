@@ -1,6 +1,5 @@
-t=await home('phone'); page=t.page;
-if(!await page.getByRole('button',{name:'Worth',exact:true}).count()){ if(!page.url().includes('/coin/BTC')) await page.goto(new URL('/coin/BTC', page.url()).href); await page.waitForTimeout(5000); await page.getByRole('button',{name:'Long',exact:true}).click(); await page.waitForTimeout(4000); }
-await page.getByRole('button',{name:'Worth',exact:true}).click(); await page.waitForTimeout(2500);
-print(await page.locator('input:visible:not([type=checkbox])').evaluateAll(x=>x.map(i=>i.value)));
-await t.snap('long-worth');
-print(await page.getByRole('button',{name:/Review/}).evaluateAll(x=>x.map(i=>i.innerText+(i.disabled?' off':''))));
+await page.goto(new URL('/trade/futures/BTC-PERP', page.url()).href); await page.waitForTimeout(7000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
+await page.keyboard.type('btc leaders charts and notify'); await page.waitForTimeout(3000);
+print((await page.getByRole('dialog').first().innerText()).replace(/\n+/g,' ').slice(0,900));
+await t.snap('leaders');
