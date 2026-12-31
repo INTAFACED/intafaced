@@ -1,9 +1,4 @@
 page.setDefaultTimeout(8000);
-await page.unroute(/__test-wallet-provider/);
-await page.reload(); await page.waitForTimeout(7000);
-const read = async (p) => (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-const w = page.getByRole('button', { name: /^Wallet orders/ }); await w.click().catch(() => {}); await page.waitForTimeout(4000);
-let y = await read(page); await t.snap('l-list-after'); print('LAPTOP:', y.slice(y.lastIndexOf('On our own network')).slice(0,300));
-const p = await open('phone'); await p.page.reload(); await p.page.waitForTimeout(7000);
-const pw = p.page.getByRole('button', { name: /^Wallet orders/ }); await pw.scrollIntoViewIfNeeded().catch(() => {}); await pw.click().catch((e) => print(e.message.slice(0,80))); await p.page.waitForTimeout(4000);
-y = await read(p.page); await p.snap('p-list-after'); print('PHONE:', y.slice(y.indexOf('On our own network')).slice(0,300));
+const b = (await page.getByRole('button').allInnerTexts()).filter((x) => /wallet|Buy ETH|order/i.test(x)).join(' ; ').replace(/\n/g,' '); print(b.slice(0,400));
+const w = page.getByRole('button', { name: /^Wallet orders/ }); if (await w.count()) await w.click().catch((e) => print(e.message.slice(0,200))); await page.waitForTimeout(5000);
+const y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-list-after'); const i = y.lastIndexOf('On our own network'); print('LAPTOP:', i < 0 ? 'list not open' : y.slice(i).slice(0,300));
