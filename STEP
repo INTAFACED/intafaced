@@ -1,12 +1,6 @@
-await page.getByRole('button',{name:'$1,000'}).click();
-await page.getByRole('button',{name:'5%'}).first().click();
-await page.getByRole('button',{name:'Write why you take this trade'}).click();
-await page.getByLabel('Setup').fill('Breakout');
-await page.getByLabel('Why this trade').fill('Third test of the high.');
-await page.waitForTimeout(500);
-await t.snap('m3-note-typed');
-// go on to review without pressing Save
-await page.getByRole('button',{name:/Review/}).click();
-await page.waitForTimeout(3000);
-await t.snap('m4-review');
-return (await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).slice(-12).join(' | ');
+const b = page.getByRole('button',{name:/Hold to long/});
+const bb = await b.boundingBox();
+await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(8000);
+await t.snap('m5-after-long');
+return {txt: (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-1500)};
