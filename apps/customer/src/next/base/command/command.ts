@@ -351,6 +351,8 @@ export class Command {
       plug.watchlist,
       ...(plug.trades ? [plug.trades] : []),
       ...(m?.trades ? [m.trades] : []),
+      // Nobody else may have asked for them: on Home the first question about a setup would find none.
+      ...(plug.notes ? [plug.notes.read] : []),
     ])
       this.off.push(l.watch(look));
     this.off.push(this.mine.watch(look));

@@ -12,6 +12,7 @@ import type {
   Group,
   Member,
   Morning,
+  MyTrading,
   Needs,
   Offer,
   Page,
@@ -20,10 +21,31 @@ import type {
   Purchase,
   Sale,
   Seat,
+  Trading,
 } from '@intafaced/get-paid-contract';
 import type { Dec, Live, Refused } from '../../plug';
 
-export type { Ahead, Arrived, Back, Came, Chat, Every, Group, Member, Morning, Needs, Offer, Page, Payment, PracticeChat, Purchase, Sale, Seat };
+export type {
+  Ahead,
+  Arrived,
+  Back,
+  Came,
+  Chat,
+  Every,
+  Group,
+  Member,
+  Morning,
+  MyTrading,
+  Needs,
+  Offer,
+  Page,
+  Payment,
+  PracticeChat,
+  Purchase,
+  Sale,
+  Seat,
+  Trading,
+};
 
 export type Done<T> = { readonly done: T } | Refused;
 /** `opened`: when the form was opened. The same form sent again, whatever happened to the answer, is the same link. */
@@ -49,6 +71,8 @@ export type PracticeAct =
 export interface GetPaidPart {
   /** Who is signed in. Null: nobody. */
   readonly user: { read(): string | null; watch(tell: () => void): () => void };
+  /** The wallet that is open here, in lower case. Null: none. */
+  readonly wallet: { read(): string | null; watch(tell: () => void): () => void };
   /** What came in since yesterday, what needs them, what they sell and what they buy. Read again every few seconds while somebody looks. */
   readonly morning: Live<Morning>;
   /** Who is in one of their offers, or paid it. */
@@ -79,6 +103,9 @@ export interface GetPaidPart {
   bring(offer: string, people: readonly { readonly name: string; readonly paidUntil: number }[]): Promise<Done<readonly Member[]>>;
   /** Somebody else came by the link that was meant for this member. They are out, and the right one gets a new link. Not once it was paid for. */
   inviteAgain(offer: string, member: string): Promise<Done<readonly Member[]>>;
+  /** Everybody who opens a link of theirs sees what they made or lost with the wallet that is open here. It signs that it is theirs. */
+  showTrading(): Promise<Done<MyTrading>>;
+  hideTrading(): Promise<Done<MyTrading>>;
   /** Never more than `Came.left`. The same amount of what was left goes back once, on however many devices it is pressed. */
   giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
 
@@ -91,7 +118,9 @@ export interface GetPaidPart {
    */
   buy(
     page: Page,
-    how: { readonly months: number; readonly opened: number } & ({ readonly invite?: undefined } | { readonly invite: string; readonly begins: number }),
+    how: { readonly months: number; readonly opened: number } & (
+      { readonly invite?: undefined } | { readonly invite: string; readonly begins: number }
+    ),
   ): Promise<Done<Purchase>>;
   /** Signs more months, or the lower price. */
   renew(purchase: Purchase, months: number): Promise<Done<Purchase>>;

@@ -549,9 +549,9 @@ test.each([
         state: 'runs',
         every: 'week',
         each: [
-          { at: now - week, state: 'arrived' },
-          { at: now - 1000, state },
-          { at: now + week, state: 'planned' },
+          { id: 'a', at: now - week, state: 'arrived' },
+          { id: 'b', at: now - 1000, state },
+          { id: 'c', at: now + week, state: 'planned' },
         ],
       }),
     ),
@@ -585,8 +585,8 @@ test.each([
             state: 'runs',
             every: 'week',
             each: [
-              { at: Date.now() - 4 * 86_400_000, state: 'arrived' },
-              { at: next, state: 'planned' },
+              { id: 'a', at: Date.now() - 4 * 86_400_000, state: 'arrived' },
+              { id: 'b', at: next, state: 'planned' },
             ],
           }),
         ],
@@ -603,6 +603,49 @@ test.each([
     expect([...box.querySelectorAll('button')].map((b) => b.textContent ?? '')).toEqual([expect.stringMatching(/^Hold to pay/)]);
   },
 );
+
+// Catches: the missed time of a repeat, paid by hand, called a payment on top of that repeat.
+test.each([
+  ['the phone', PhoneSurePay, true],
+  ['the phone', PhoneSurePay, false],
+  ['the Mac', GlassSurePay, true],
+  ['the Mac', GlassSurePay, false],
+] as const)('a time of a repeat that was kept back is named as that one, and as no payment beside it, on %s', async (_face, Sure, more) => {
+  const [missed, next] = [Date.now() - 86_400_000, Date.now() + 6 * 86_400_000],
+    draft = { do: 'answer', item: 'p1' } as const,
+    r = partial<PayReviewed>({
+      id: 'p1',
+      draft,
+      to: ana,
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [],
+      runs: [
+        item({
+          id: 'r1',
+          kind: 'repeat',
+          way: 'out',
+          amount: '20',
+          state: 'runs',
+          every: 'week',
+          each: [
+            { id: 'p1', at: missed, state: 'not paid', heldBack: true },
+            ...(more ? [{ id: 'p2', at: next, state: 'planned' as const }] : []),
+          ],
+        }),
+      ],
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    });
+  await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+  const after = more ? `The next one goes by itself on ${fullDay(next)}.` : 'No other one follows.';
+  await vi.waitFor(() => expect(box.textContent).toContain(`This is the payment of ${fullDay(missed)} that wasn’t made. ${after}`));
+  expect(box.textContent).not.toContain('on top of that');
+});
 
 // Catches: "you opened it on another device" to somebody who only signed out and in, and "try it again" where nothing can be tried again.
 test.each([

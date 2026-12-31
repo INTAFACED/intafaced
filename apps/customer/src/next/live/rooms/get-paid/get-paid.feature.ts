@@ -31,5 +31,6 @@ export default {
     'services/svc-get-paid/test/promises.test.ts',
     'services/svc-get-paid/test/beside.test.ts',
     'services/svc-get-paid/test/address.test.ts',
+    'services/svc-get-paid/test/trading.test.ts',
   ],
 } satisfies Feature;

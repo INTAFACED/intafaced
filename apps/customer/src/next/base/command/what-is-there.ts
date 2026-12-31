@@ -100,6 +100,8 @@ function added(text: string): Added | null {
       ? { word: more[2], twice: false, much: more[1], side: more[3] as Added['side'] }
       : null;
 }
+/** It speaks of a trade that is open, and wants it larger. */
+export const growsTrade = (text: string): boolean => added(text) !== null;
 const heldBy = (s: Seen, names: Shelf, { word, side }: Added): Position | undefined => {
   const open = list(s.plug.positions).filter((x) => !side || x.side === side),
     m = word ? marketBy(s, names, word) : null;

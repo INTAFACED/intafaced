@@ -521,6 +521,7 @@ export const PROTECTED_ACCOUNT_WARNINGS = [
   'silence',
   'unfollowed',
   'left_out',
+  'own_account',
 ] as const;
 
 export const protocolProtectedAccountWarned = defineEvent(

@@ -412,3 +412,34 @@ it('the same question at two copies at once, with lines that are cut, has one an
     expect(purse.promised).toBe(last.ok ? '8' : '0');
   }
 });
+
+// Catches: a payment that stands as open for five minutes on a new network, or for everybody while the savings contract is new, because the last final block
+// is older than a contract and one question about it stops the whole round.
+it.each(['the dollars', 'the savings'] as const)(
+  'sees at once what arrived, also while %s came after the last final block',
+  async (what) => {
+    const s = await world();
+    const wallet = s.wallet();
+    const [userId, door] = [s.someone(), s.door('people-pay')];
+    const contract = what === 'the dollars' ? s.usdc : s.savings;
+    contract.since = s.network.newest.number + (what === 'the dollars' ? 0 : 3);
+    s.give(wallet, '10');
+    const run: Terms = { ...terms(s, '3'), to: s.savings.address, what: { kind: 'saving', title: '', payee: null } };
+    if (what === 'the savings') expect((await s.door('save').take({ userId, wallet, takes: [run] })).ok).toBe(true);
+    const one = terms(s, '4');
+    expect((await door.take({ userId, wallet, takes: [one] })).ok).toBe(true);
+    await s.pay(wallet, one);
+    await s.look();
+    expect(await door.read({ userId, wallet, key: one.key })).toMatchObject({ state: 'arrived', fact: { amount: '4' } });
+    if (what === 'the savings') {
+      await s.network.blocks(3);
+      s.savings.allow(hexOf(wallet));
+      s.savings.put(wallet, run, toUnits('3'));
+      await s.network.blocks(1);
+      await s.look();
+      expect(await s.door('save').read({ userId, wallet, key: run.key })).toMatchObject({ state: 'arrived', fact: { amount: '3' } });
+    }
+    await s.pass(200);
+    expect(await door.read({ userId, wallet, key: one.key })).toMatchObject({ state: 'final' });
+  },
+);

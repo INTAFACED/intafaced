@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { still } from '../../base/known.ts';
 import { clockTime } from '../../base/shared.ts';
 import { cell } from '../../live/cell.ts';
-import type { Account, Draft, Known, Market, Plug, Preview, Quote, Said, Who } from '../../plug.ts';
+import type { Account, Draft, Known, Market, Order, Plug, Preview, Quote, Said, Who } from '../../plug.ts';
 import type { Asset, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Times } from '../columns/times.tsx';
@@ -213,7 +213,7 @@ it('names one minute everywhere when a last price still comes in offline', () =>
 });
 
 /** Types into the phone's Search, as a keyboard does, and lets its files and its answer come. */
-async function types(words: string) {
+async function types(words: string, finds = /48,816|Bitcoin|coins rose/) {
   const field = box.querySelector('input')!;
   await act(async () => {
     field.focus();
@@ -221,7 +221,7 @@ async function types(words: string) {
     field.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.dynamicImportSettled();
   });
-  await vi.waitFor(() => act(async () => expect(found()).toMatch(/48,816|Bitcoin|coins rose/)));
+  await vi.waitFor(() => act(async () => expect(found()).toMatch(finds)));
 }
 const found = () => box.querySelector('.found')?.textContent ?? '';
 const SEARCH = (plug: Plug) => (
@@ -281,6 +281,36 @@ it('says over the list of what Search found that its prices are old', async () =
   expect(note()).toBe(`Offline, prices of ${clockTime(NOON)}`);
   net(true);
   expect(note()).toBeNull();
+  page.end();
+});
+
+// Catches: rows that only share a word with what was typed, and no line that says where it is (walked on the beta, 31 Dec 2026).
+it('says over the nearest rows that what was typed is on the desk', async () => {
+  const page = draw(SEARCH);
+  await types('save layout', /That is on the desk, on a computer\. Here:/);
+  await types('btc');
+  expect(found()).not.toContain('on the desk');
+  page.end();
+});
+
+// Catches: a dash for every price of an order that is moved, because its draft names the order and no coin (walked on the beta, 31 Dec 2026).
+it('knows the coin and the prices of an order that is moved', () => {
+  const page = draw((plug) => {
+    const orders = still(known([partial<Order>({ id: 'one', market: 'BTC-PERP', side: 'buy', kind: 'limit', price: '48000' })])),
+      of: Plug = {
+        ...plug,
+        orders,
+        preview: () => partial<Preview>({ problems: [], price: '47500', size: '0.01', before: unread, after: unread }),
+      };
+    return (
+      <HouseIs.Provider value={partial<House>({ plug: of })}>
+        <DraftSum draft={{ do: 'change order', orderId: 'one', price: '47500' }} />
+      </HouseIs.Provider>
+    );
+  });
+  expect(box.textContent).toContain('0.01 BTC');
+  expect(box.textContent).toContain('Your price47,500');
+  expect(box.textContent).not.toMatch(/Price now|–/);
   page.end();
 });
 

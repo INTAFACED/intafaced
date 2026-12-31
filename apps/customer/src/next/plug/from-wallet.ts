@@ -149,6 +149,8 @@ export interface WalletOrder {
   /** Why it stands like that, in a sentence. */
   words: string | null;
   stuck?: Stuck;
+  /** Nobody has said yet that they took it. An answer can have been lost, so it may be out all the same. */
+  unsent?: true;
   /**
    * The wallet allows less than what waits there can still take, so not all of it can trade. `to`: what it would allow after `raise`, for everything of
    * theirs that sells the same coin in the same way, together.
