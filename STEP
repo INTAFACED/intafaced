@@ -1,10 +1,5 @@
-const q = globalThis.buyer; globalThis.payUrl = q.url(); await q.close();
-t = await home('laptop'); await t.go('/money'); await t.draws(60);
-await t.ask(`send 2.50 to ${globalThis.addr0}`); await t.draws(30); await page.keyboard.press('Enter'); await t.draws(60);
-await page.getByRole('textbox',{name:/last four/i}).fill(globalThis.addr0.slice(-4), {timeout:20000});
-await page.getByRole('checkbox',{name:/not located/i}).check({timeout:20000});
 const b = page.getByRole('button',{name:/^Hold to send \$2\.50/}).first();
 await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
 await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(8000);
+await page.waitForTimeout(25000);
 print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').match(/Arrived.{0,60}|What moved lately.{0,120}/g)?.join(' | '));
