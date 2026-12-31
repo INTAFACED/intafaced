@@ -14,6 +14,9 @@ use crate::errors::{Refusal, to_trpc};
 use crate::partner::refuse;
 use crate::partner::router::Wiring as PartnerWiring;
 
+/// What open purchases hold, as a pot of its own.
+const CARD_HOLDS: &str = "card-holds:";
+
 fn feature_words(feature: &str) -> &'static str {
     match feature {
         "currencies" => "currency accounts",
@@ -165,7 +168,7 @@ fn spaces_list(
             continue;
         };
         let mut held = main.clone();
-        let id = format!("card-holds:{asset_id}");
+        let id = format!("{CARD_HOLDS}{asset_id}");
         held.account.space_id = Some(id.clone());
         held.amount = main.amount.map(|_| amount);
         reports.push(held);
@@ -320,6 +323,7 @@ fn spaces_list(
         views.push((s, balance, held_at));
     }
     let bills = space::bills_pots(store, user_id)?;
+    let reasons = set_aside(store, user_id, views.iter().map(|(s, ..)| s.id.as_str()))?;
     let now = money.now;
     Ok(Json::Array(
         views
@@ -351,10 +355,56 @@ fn spaces_list(
                     },
                 ));
                 f.push(("heldAt".to_owned(), held_at.unwrap_or(Json::Null)));
+                if let Some(why) = reasons.get(&s.id) {
+                    f.push(("setAside".to_owned(), why.clone()));
+                }
                 Json::Object(f)
             })
             .collect(),
     ))
+}
+
+/// What the money in a pot waits for, by the pot's id: a bill with its own name and day, or the shops of open purchases. The owner set it
+/// aside or paid with it, so no screen may say that the bank keeps it back.
+fn set_aside<'a>(
+    store: &Store,
+    user_id: &str,
+    pots: impl Iterator<Item = &'a str>,
+) -> Result<std::collections::HashMap<String, Json>, Refusal> {
+    let mut all = std::collections::HashMap::new();
+    let mut bills = Vec::new();
+    for pot in pots {
+        if pot.starts_with(CARD_HOLDS) {
+            all.insert(pot.to_owned(), Json::obj([("for", Json::str("card"))]));
+        } else if let Some(bill) = crate::partner::door::pot_for(pot) {
+            bills.push((pot.to_owned(), bill.to_owned()));
+        }
+    }
+    if bills.is_empty() {
+        return Ok(all);
+    }
+    let ids: Vec<&str> = bills.iter().map(|(_, bill)| bill.as_str()).collect();
+    let rows = with(store, |c| {
+        c.query(
+            "SELECT id::text, label, (extract(epoch FROM due_at) * 1000)::bigint FROM bank.dated_bills \
+             WHERE user_id = $1 AND id::text = ANY($2)",
+            &[&user_id, &ids],
+        )
+        .map_err(|e| space::pg(&e))
+    })?;
+    let named: std::collections::HashMap<String, (String, i64)> = rows
+        .iter()
+        .map(|r| (r.get(0), (r.get(1), r.get(2))))
+        .collect();
+    for (pot, bill) in bills {
+        let mut why = vec![("for".to_owned(), Json::str("bill"))];
+        if let Some((name, due)) = named.get(&bill) {
+            why.push(("name".to_owned(), Json::str(name.clone())));
+            why.push(("dueAt".to_owned(), Json::str(Instant(*due).iso())));
+        }
+        all.insert(pot, Json::Object(why));
+    }
+    Ok(all)
 }
 
 fn owned(store: &Store, user_id: &str, space_id: &str) -> Result<Space, Refusal> {
@@ -367,7 +417,7 @@ pub fn serves(path: &str) -> bool {
     matches!(
         path.split_once('.').map_or(path, |(a, _)| a),
         "spaces" | "sharedPots" | "currencies" | "assets"
-    ) || path == "partnerHolds"
+    ) || matches!(path, "partnerHolds" | "partnerPast")
 }
 
 pub fn answer(
@@ -589,6 +639,7 @@ pub fn answer(
             )
         }
         "partnerHolds" => home::partner_holds(&money, user),
+        "partnerPast" => home::partner_past(&money, user, input),
         "assets.list" => home::assets_list(w.ledger.as_ref()),
         other => Err(Refusal::Trpc(TrpcError::plain(
             "INTERNAL_SERVER_ERROR",

@@ -122,11 +122,16 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   await Promise.all([post(clear), post(clear)]);
   assert.equal(seen.filter((x) => x.id === 'D').length, 2);
   await control({ advance: 86400000 });
-  await post({ id: 'E', is: 'refund', ask: 'A', minor: '200' });
+  const receipt = (id) => get('/history?id=' + id);
+  unavailable.add('E');
+  assert.equal((await post({ id: 'E', is: 'refund', ask: 'A', minor: '200' })).status, 503);
+  assert.equal((await receipt('E')).delivered, 0);
+  unavailable.delete('E');
+  await control({ recover: true });
+  assert.equal(JSON.parse((await receipt('E')).result).received, true);
   assert.equal((await get('/statement?day=' + day)).events.length, 4);
   assert.notEqual((await get('/history?id=E')).day, day);
 
-  const receipt = (id) => get('/history?id=' + id);
   assert.equal((await get('/history?id=D')).delivered, 1);
   assert.equal((await get('/history?id=E')).delivered, 1);
   unavailable.add('advice:F');

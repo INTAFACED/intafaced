@@ -689,10 +689,17 @@ export interface Example {
 export type Size =
   { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec; atReach?: boolean } | { in: 'free'; amount: Dec };
 
+/** One of several targets: its price, and how much of the trade it closes there: "0.5" is half. */
+export interface Aim {
+  at: Dec;
+  share: Dec;
+}
+
 /** What a person is about to do. A new trade always says something about its stop: a price, or 'none' in so many words. */
 export type Draft = /** `wait`: the waiting order it carries out. Once it went out, that one is over. */ { wait?: string } & (
   | {
       do: 'open';
+      spread?:SpreadTerms;
       market: MarketId;
       side: Side;
       size: Size;
@@ -709,6 +716,11 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       /** The stop follows the price this far behind it. `stop` is then where it begins, which the engine works out again itself. */
       trail?: Trail;
       target: Dec | 'none';
+      /**
+       * Several targets, or one for a part of the trade. Together they close no more than all of it, and what is left waits for the stop. With them `target` is
+       * the one the price meets first. Only where `Plug.manyTargets` says so. A market order never fills them all at once: each is an order of its own.
+       */
+      targets?: readonly Aim[];
       /**
        * Only counts when it adds to a position that has a stop, and brings none of its own: whether the added part gets that stop too, signed
        * together with the order. `as meant`: yes where the old stop is for all of the position, no where it is for a part. Absent: nobody asks,
@@ -771,8 +783,18 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'flip'; market: MarketId }
   /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
-  /** `trail`: the stop follows the price, and `stop` is where it begins, as for a new trade. `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
-  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true; trail?: Trail }
+  /** `trail`: the stop follows the price, and `stop` is where it begins, as for a new trade. `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said.
+   * `targets`: as for a new trade, of what is open now. `of`: only this one of several moves to the new price, for as much as it closes, and the others stay. */
+  | {
+      do: 'protect';
+      market: MarketId;
+      stop: Dec | 'entry' | 'none' | 'keep';
+      target: Dec | 'none' | 'keep';
+      nearer?: true;
+      trail?: Trail;
+      targets?: readonly Aim[];
+      of?: string;
+    }
   /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
   | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
@@ -893,6 +915,9 @@ export interface Preview {
   /** The stop and the target that stand on the position afterwards; null inside: there is none. Null: no position is left. `ifStop` and
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
+  /** Only with several targets, or one for a part: each with what it closes, the nearest first, and what that part alone makes there, fees paid.
+   * `ahead`: counted from the price of now, as for a trade that is open. */
+  targets?: readonly { at: Dec; size: Dec; makes: Dec | null; ahead?: true }[];
   /** The stop follows the price: `exits.stop` is where it begins. */
   trail?: Trail;
   /**
@@ -1139,6 +1164,11 @@ export interface Underway {
   stop: AbortSignal;
   /** It is leaving now. It can't be taken back, and only its answer ends it. */
   left(): void;
+  /**
+   * Nobody read its review: one press with one-click trading on (`base/at-once.ts`). The engine and our service then take one limit order with its own
+   * stop and target, worth $10,000 at most, and answer anything else with a code of `REVIEWED_INSTEAD`. Nothing was sent then.
+   */
+  atOnce?: true;
 }
 
 /**
@@ -1232,7 +1262,11 @@ export interface OwnWallet {
   address(): Promise<string | null>;
 }
 
+export interface SpreadTerms {minutes:number; vary:boolean}
+export type Spread=import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
 export interface Plug {
+  /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
+  spreads?:{orders:Live<readonly Spread[]>; change(row:Spread,action:'stop'|'pause'|'resume'):Promise<boolean>};
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
   editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<import('./plug/payday.ts').PaydayReply>;
   payFills?: Live<readonly Fill[]>;
@@ -1242,6 +1276,8 @@ export interface Plug {
 
   /** The exchange itself lets a stop follow the price. Absent or false: no screen offers it. */
   trails?: Live<boolean>;
+  /** The exchange takes several targets, each for a part. Absent or false: no screen offers it. */
+  manyTargets?: Live<boolean>;
 
   who: Live<Who>;
   markets: Live<readonly Market[]>;

@@ -22,3 +22,14 @@ it('uses current positions for a job, and requires a confirmed empty exchange be
   expect(runState(stopped, snapshot({ ...run, holds: null }), 1001)).toBe('unknown');
   expect(runState(stopped, snapshot(run), 30000)).toBe('unknown');
 });
+
+it('ages the list separately from the last trading figures and a failed read', () => {
+  const job = partial<AssistantJob>({ id: 'J' });
+  const run = partial<AloneRun>({ id: 'J', state: 'running', made: { at: 1000, today: '0', total: '0', worth: '500' } });
+  const before = { is: 'known' as const, at: 1000, value: [run] };
+  const later = { ...before, at: 21000 };
+  expect(runState(job, before, 21000)).toBe('unknown');
+  expect(runState(job, later, 21000)).toBe('running');
+  expect(later.value[0]?.made?.at).toBe(1000);
+  expect(runState(job, { ...later, is: 'old' }, 21001)).toBe('unknown');
+});

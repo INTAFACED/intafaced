@@ -5,10 +5,21 @@ import { Head, Main, Refusal, Secret, submit, useOrder, type Enter } from './par
 import { typed } from './typed.ts';
 
 type At = Extract<Door, { at: 'about you' }>;
-/** "24121990" reads "24 12 1990" while it is typed. A date somebody writes in another way stays as it is. */
+/**
+ * "24121990" reads "24 12 1990" while it is typed, and "5 3 1994" reads "05 03 1994": no day begins with a 5, and a space, dot,
+ * slash or dash ends one. Whatever begins with the year, as a browser fills it in, stays as it is.
+ */
 const dated = (typed: string): string => {
-  const n = typed.replace(/\s/g, '');
-  return /^\d*$/.test(n) ? [n.slice(0, 2), n.slice(2, 4), n.slice(4, 8)].filter(Boolean).join(' ') : typed;
+  if (/[^\d\s./-]|^\d{4}[./-]/.test(typed)) return typed;
+  let rest = typed.replace(/[./-]/g, ' ');
+  const next = (most: number): string => {
+    const [all, one = '', two = ''] = /^\s*(\d?)(\d?)/.exec(rest)!;
+    const alone = one > '0' && (Number(one) > most || (!two && /^\s/.test(rest.slice(all.length))));
+    rest = rest.slice(all.length - (alone ? two.length : 0));
+    return alone ? `0${one} ` : one + two;
+  };
+  const [day, month, year] = [next(3), next(1), rest.replace(/\s/g, '').slice(0, 4)];
+  return [day, month, year].reduce((all, part) => (all && part && !all.endsWith(' ') ? `${all} ${part}` : all + part));
 };
 
 function Field({ label, wrong, children }: { label: string; wrong: boolean; children(id: string): ReactNode }): JSX.Element {

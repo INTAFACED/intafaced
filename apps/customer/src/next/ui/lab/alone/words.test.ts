@@ -348,7 +348,8 @@ it('says behind as plainly as ahead', () => {
   const test = ['2', '-1', '2', '-1', '2', '-1', '2', '-1'],
     all = (n: number, one: string): string[] => Array.from({ length: n }, () => one);
   expect(besideWords([], test).tone).toBe('');
-  expect(besideWords(['-1'], test).tone).toBe('');
+  // The headline above it says "Too early to say" already (`madeOf`), so this one only counts.
+  expect(besideWords(['-1'], test)).toEqual({ tone: '', words: `After 1 trade: −1.00% a trade, and its test +0.50%.` });
   expect(besideWords(all(6, '-1'), test)).toMatchObject({
     tone: 'down',
     words: expect.stringMatching(/^Much worse than its test/) as string,

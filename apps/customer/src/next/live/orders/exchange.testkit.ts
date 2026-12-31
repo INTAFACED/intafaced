@@ -97,6 +97,7 @@ export function exchange() {
     movesInPlace: false,
     /** It lets a stop follow the price. */
     trails: false,
+    severalTargets: false,
     cancelsPerAction: 20,
     /** The exchange turns down the cancel of this one order, and takes the others that were asked for with it. */
     keeps: null as string | null,
@@ -111,6 +112,10 @@ export function exchange() {
     stopsAllowed: true,
     /** The most this wallet agreed to as our fee, in hundredths of a percent. */
     feeAgreed: '1',
+    /** Every order our service was told goes out at one press, without its review. */
+    atOnce: [] as { amount: string; price: string; most: string | undefined }[],
+    /** What our service answers to such an order. Null: it takes it. */
+    atOnceNo: null as string | null,
     /** What our own engine says it still has to set on the parts of an entry that filled. */
     owed: [] as OwedExit[],
     /** Where the exchange says it would close the position by force after an order. Undefined: it doesn't say. */
@@ -363,7 +368,9 @@ export function exchange() {
         legs: [
           leg,
           ...exits.map((one) =>
-            nothing ? refusal('bad', 'its entry did not fill') : place({ ...one, amount: rests ? one.amount : leg.order!.filled }, rests),
+            nothing
+              ? refusal('bad', 'its entry did not fill')
+              : place({ ...one, amount: rests ? one.amount : str(min(dec(one.amount)!, dec(leg.order!.filled)!)) }, rests),
           ),
         ],
       };
@@ -609,12 +616,20 @@ export function exchange() {
       actionKey,
       reviewedAt,
       removesStop,
+      instant,
+      instantMaxQuote,
     }: {
       intent: Intent;
       actionKey: string;
       reviewedAt?: string;
       removesStop?: boolean;
+      instant?: boolean;
+      instantMaxQuote?: string;
     }) => {
+      if (instant) {
+        if (state.atOnceNo) return { ok: false as const, reason: 'refused' as const, code: state.atOnceNo, message: 'TEST' };
+        state.atOnce.push({ amount: intent.amount, price: intent.price, most: instantMaxQuote });
+      }
       if (intent.kind === 'cancel_orders') {
         cancels.push(removesStop === true);
         if (removesStop !== true && losesStop(intent.orders!))
@@ -784,6 +799,7 @@ export function exchange() {
         closeSlippageBps: 1000,
         exitsWithEntry: true,
         ...(state.trails ? { trailsStops: true } : {}),
+        ...(state.severalTargets ? { severalTargets: true } : {}),
         cancelsPerAction: state.cancelsPerAction,
       }),
       acting: () => ({

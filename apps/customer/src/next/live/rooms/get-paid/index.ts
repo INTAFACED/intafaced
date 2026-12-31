@@ -370,6 +370,7 @@ export function createGetPaid(
     members: membersOf,
     sale: saleOf,
     page: pageOf,
+    freshPage,
     doing,
     urlOf: (code, invite) => `${origin()}/pay/${code}${invite ? `?for=${encodeURIComponent(invite)}` : ''}`,
     make,

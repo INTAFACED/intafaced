@@ -587,14 +587,17 @@ pub fn send(d: &Deps<'_>, i: &SendInput<'_>) -> Result<Sent, Box<SendFailed>> {
         None => Some(Amount::ZERO),
     };
 
-    if with(d.store, |c| by_id(c, i.transfer_id))?.is_none() {
+    let handles = if with(d.store, |c| by_id(c, i.transfer_id))?.is_none() {
         crate::kyc_gates::assert_capability_active(
             d.w.kyc_gates.as_deref(),
             i.actor_user_id,
             crate::kyc_gates::transfer_capability_for_asset(&from.asset_id),
             "a send",
         )?;
-    }
+        Some(snapshot_handles(d, i.actor_user_id, to_user_id))
+    } else {
+        None
+    };
 
     let reserved = in_tx(d.store, |tx| {
         lock_sender(tx, i.actor_user_id, &from.asset_id)?;
@@ -605,7 +608,7 @@ pub fn send(d: &Deps<'_>, i: &SendInput<'_>) -> Result<Sent, Box<SendFailed>> {
             return Ok(existing);
         }
         let fee = terms::assert_within_terms(tx, i.actor_user_id, &from.asset_id, i.amount, now)?;
-        let (from_handle, to_handle) = snapshot_handles(d, i.actor_user_id, to_user_id);
+        let (from_handle, to_handle) = handles.ok_or_else(|| transfer_conflict(i.transfer_id))?;
         let rows = tx
             .query(
                 &format!(
@@ -801,13 +804,13 @@ fn hold_for_review(
         return Ok(None);
     };
     moves::assert_can_receive(d, ask.to_user_id)?;
+    let (from_handle, to_handle) = snapshot_handles(d, ask.actor_user_id, ask.to_user_id);
     let held = in_tx(d.store, |tx| {
         lock_sender(tx, ask.actor_user_id, ask.asset_id)?;
         if by_id(tx, transfer_id)?.is_some() {
             return Ok(None);
         }
         terms::assert_within_terms(tx, ask.actor_user_id, ask.asset_id, ask.amount, d.now)?;
-        let (from_handle, to_handle) = snapshot_handles(d, ask.actor_user_id, ask.to_user_id);
         tx.execute(
             &format!(
                 "INSERT INTO bank.personal_send_reviews ( \

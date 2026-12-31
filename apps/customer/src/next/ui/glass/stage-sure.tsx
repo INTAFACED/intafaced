@@ -1,4 +1,5 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
+import { Affords } from '../columns/afford.tsx';
 import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
 import { missingSays, worthName } from '../../base/aside.ts';
@@ -113,6 +114,8 @@ const Sentences = ({ of }: { of: readonly (readonly [says: string, amount?: stri
     ))}
   </>
 );
+/** Targets that leave a part of the trade open have no sum: one says what it makes, of several each says so below. */
+const partsMake = (all: NonNullable<Preview['targets']>): string => (all.length === 1 ? makes(all[0]!.makes) : `${all.length} parts`);
 /** What it would do at its two ends, in the same two places as in the form. */
 export function Ends({
   v,
@@ -136,7 +139,7 @@ export function Ends({
     s = stop.at,
     t = target.at,
     far = s ? aheadAt(v, 'stop') : null,
-    near = t ? aheadAt(v, 'target') : null,
+    near = !!t && (aheadAt(v, 'target') !== null || !!v.targets?.some((one) => one.ahead)),
     past = { stop: s ? sinceAt(v, 'stop') : null, target: t ? sinceAt(v, 'target') : null };
   return (
     <div className="ends read">
@@ -162,12 +165,17 @@ export function Ends({
       {target.held ? null : (
         <div className={`end${t ? '' : ' none'}`}>
           <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Target'}</span>
-          <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
+          <strong className={t ? tone(target.makes) : ''}>
+            {t ? (v.targets && target.makes === null ? partsMake(v.targets) : makes(target.makes)) : 'None'}
+          </strong>
           <small>
             {t ? (
               <Sentences
                 of={[
-                  [`${near ? 'from now, ' : ''}at ${priced(m, t)}`],
+                  ...(v.targets?.map((one, i): readonly [says: string, amount?: string] => {
+                    const says = `${near && i === 0 ? 'from now, ' : ''}${many(one.size, 8)} at ${priced(m, one.at)}`;
+                    return one.makes === null ? [says] : [says, makes(one.makes)];
+                  }) ?? [[`${near ? 'from now, ' : ''}at ${priced(m, t)}`] as const]),
                   ...(target.limit ? [[STOP_SAYS.limit(priced(m, target.limit.price)), makes(target.limit.makes)] as const] : []),
                   ...(past.target ? [[STOP_SAYS.since, makes(past.target)] as const] : []),
                 ]}
@@ -212,6 +220,7 @@ function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: st
     /** A trade that isn't open yet has nothing at the exchange that its lines could be taken for. */ yet = (what: 'stop' | 'target') =>
       both ? null : { moves: others(all).some((l) => l.kind === what) },
     stop = s && (both || (draft.do === 'protect' && draft.stop !== 'keep')) ? s : null,
+    fromHere = aheadAt(v, 'target') !== null || !!v.targets?.some((one) => one.ahead),
     target = t && (both || (draft.do === 'protect' && draft.target !== 'keep')) ? t : null;
   useShown({
     market,
@@ -228,17 +237,13 @@ function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: st
             },
           ]
         : []),
-      ...(target
-        ? [
-            {
-              id: 'new:target',
-              price: target,
-              word: onLine('target', yet('target'), ends[1].makes && makes(ends[1].makes), !!aheadAt(v, 'target')),
-              kind: 'target' as const,
-              bright: true,
-            },
-          ]
-        : []),
+      ...(target ? (v.targets ?? [{ at: target, makes: ends[1].makes }]) : []).map((one, i) => ({
+        id: i ? `new:target:${i + 1}` : 'new:target',
+        price: one.at,
+        word: onLine('target', yet('target'), one.makes && makes(one.makes), fromHere),
+        kind: 'target' as const,
+        bright: true,
+      })),
     ],
     bands: [...(stop ? [{ to: stop, good: false }] : []), ...(target ? [{ to: target, good: true }] : [])],
   });
@@ -356,6 +361,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             take={state === 'read' ? cutTo : undefined}
           />
         ) : null}
+        <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} className="say-so" />
       </Lead>
       {v && draft.do !== 'cancel' ? (
         <Ends

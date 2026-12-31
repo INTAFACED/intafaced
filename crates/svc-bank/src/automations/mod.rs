@@ -1,5 +1,6 @@
 pub mod auto_invest;
 pub mod bank;
+mod dated;
 pub(crate) mod new_payee;
 pub mod own_moves;
 pub mod pay_yourself;

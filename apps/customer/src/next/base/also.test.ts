@@ -27,11 +27,13 @@ const GO: Walk = { is: 'go', words: 'You can go', line: 'Your auto-sell is hit f
 it('says what an idea can still lose before it stops itself, and never less than it can', () => {
   expect(most({})).toBe('10');
   expect(most({ made: { today: '-4', total: '-4', worth: '496', at: 1 } })).toBe('6');
-  // a gain of today is no room for a larger loss, and the limit for all of it can be the nearer one
-  expect(most({ made: { today: '7', total: '7', worth: '507', at: 1 } })).toBe('10');
+  // Catches: "can lose about $10" of one that won $7 today: it stops itself at $10 below where the day began, so $17 from now (31 Dec 2026).
+  expect(most({ made: { today: '7', total: '7', worth: '507', at: 1 } })).toBe('17');
+  // The limit for all of it can be the nearer one.
   expect(most({ made: { today: '0', total: '-17', worth: '483', at: 1 } })).toBe('3');
   expect(most({ made: { today: '-12', total: '-12', worth: '488', at: 1 } })).toBe('0');
-  expect(most({ made: null })).toBe('10');
+  // Nobody knows what it won, so nobody knows how much of that can go.
+  expect(most({ made: null })).toBe(null);
 });
 it('counts one that is over by its stop, and says nothing where nothing protects what it holds', () => {
   const held = { side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '2.5' } } as const;

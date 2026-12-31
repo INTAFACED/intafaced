@@ -10,11 +10,19 @@ import {
   type Hex,
   type TransactionSerialized,
 } from 'viem';
-import { FeeCapTooLowError, InsufficientFundsError, IntrinsicGasTooHighError, IntrinsicGasTooLowError, TipAboveFeeCapError } from 'viem';
+import {
+  FeeCapTooLowError,
+  InsufficientFundsError,
+  IntrinsicGasTooHighError,
+  IntrinsicGasTooLowError,
+  NonceTooLowError,
+  TipAboveFeeCapError,
+} from 'viem';
 import { getNodeError } from 'viem/utils';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
 import type { Keeper, KeeperClient } from './look.js';
+import { isUrgent, sendOf, type Noted, type OneSend } from './sends.js';
 
 const { abi } = loadArtifact('AccountKeeper');
 /** The dearest calls, `make` and `take` with ten guardians, take about a tenth of this. */
@@ -49,8 +57,52 @@ export function refusedBecause(data: Hex): ProtectedAccountCheck {
   return { is: 'refused', why: 'unknown' };
 }
 
-/** Tries the call on the newest block, and says what sending it takes. */
-export async function checkCall({ client, keeper }: Keeper, from: Address, data: Hex): Promise<ProtectedAccountCheck> {
+/** More than this takes the place of another one: a node wants a tenth more of both. */
+const above = (fee: bigint): bigint => (fee * 9n) / 8n + 1n;
+/**
+ * What an urgent one pays, so that it takes the place of whatever has its number. `there`: what we handed in with that number, the oldest first, and null
+ * while that can't be read. Nobody tells what an unknown one pays, nor how much was too low, so then it is twice as much.
+ */
+export function feeAhead(
+  now: { readonly maxFeePerGas: bigint; readonly maxPriorityFeePerGas: bigint },
+  there: readonly Noted[] | null,
+  isTaken: boolean,
+): { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } {
+  const all = there ?? [];
+  if (all.length === 0 && !isTaken) return now;
+  const isBlind = all.length === 0 || all.at(-1)?.tooLow === true;
+  const rise = (fee: bigint, of: readonly bigint[]): bigint => {
+    const most = of.reduce((a, b) => (a > b ? a : b), isBlind ? fee : 0n);
+    const wants = isBlind ? 2n * most + 1n : above(most);
+    return wants > fee ? wants : fee;
+  };
+  const tip = rise(
+    now.maxPriorityFeePerGas,
+    all.map((one) => one.maxPriorityFeePerGas),
+  );
+  const each = rise(
+    now.maxFeePerGas,
+    all.map((one) => one.maxFeePerGas),
+  );
+  return { maxFeePerGas: each > tip ? each : tip, maxPriorityFeePerGas: tip };
+}
+
+/** Never the very same signature as before: that one may have given way to a stop, and is handed in no more. */
+function unlike<F extends { readonly maxFeePerGas: bigint }>(now: F, there: readonly Noted[]): F {
+  let each = now.maxFeePerGas;
+  while (there.some((one) => one.maxFeePerGas === each)) each += 1n;
+  return { ...now, maxFeePerGas: each };
+}
+
+/**
+ * Tries the call on the newest block, and says what sending it takes. A stop and a sign of life take the first number that no block has, whatever waits
+ * there; everything else comes behind it. `there`: what we handed in with a number.
+ */
+export async function checkCall(
+  { client, keeper }: Keeper,
+  { from, data }: { readonly from: Address; readonly data: Hex },
+  there: (nonce: number) => Promise<readonly Noted[]> = () => Promise.resolve([]),
+): Promise<ProtectedAccountCheck> {
   const call = { account: from, to: keeper, data };
   try {
     await client.call(call);
@@ -59,7 +111,7 @@ export async function checkCall({ client, keeper }: Keeper, from: Address, data:
     if (revert) return refusedBecause(revert);
     throw err;
   }
-  const [gas, fees, nonce, settled, has] = await Promise.all([
+  const [gas, asks, pending, settled, has] = await Promise.all([
     // On the same block as the call above. Nodes else count in what still waits, and then the same thing pressed twice looks like a node that fails.
     client.estimateGas({ ...call, blockTag: 'latest' }),
     client.estimateFeesPerGas(),
@@ -67,12 +119,16 @@ export async function checkCall({ client, keeper }: Keeper, from: Address, data:
     client.getTransactionCount({ address: from, blockTag: 'latest' }),
     client.getBalance({ address: from }),
   ]);
+  const urgent = isUrgent(data);
+  const nonce = urgent ? settled : pending;
+  // Our notes only make a stop dearer, so without them it still goes. Everything else waits until they can be read.
+  const fees = urgent ? feeAhead(asks, await there(nonce).catch(() => null), pending > settled) : unlike(asks, await there(nonce));
   // The gas is read a block before it is used, and a payment into a fresh slot takes more then.
   const most = (gas * 13n) / 10n;
   return {
     is: 'good',
     nonce,
-    ahead: Math.max(0, nonce - settled),
+    ahead: Math.max(0, pending - settled),
     gas: String(most),
     maxFeePerGas: String(fees.maxFeePerGas),
     maxPriorityFeePerGas: String(fees.maxPriorityFeePerGas),
@@ -103,6 +159,13 @@ export async function wrongWith(raw: Hex, chainId: number, keeper: Address): Pro
   }
 }
 
+/** Whose key signed it, what it asks of the contract, and how it stands in line. */
+export async function signedCall(raw: Hex, keeper: Address): Promise<{ from: Address; data: Hex; one: OneSend }> {
+  if (!isSigned(raw)) throw new Error('not a signed transaction');
+  const from = await recoverTransactionAddress({ serializedTransaction: raw });
+  return { from, data: parseTransaction(raw).data ?? '0x', one: sendOf(raw, keeper) };
+}
+
 /**
  * What a node says about the transaction itself, by which it can't be on its way: nobody pays its fee, or its figures are wrong. Every other answer says
  * nothing about where it is. A node that is busy may have passed it on, one that is behind knows neither it nor its number, and `nonce too low` is also
@@ -115,8 +178,22 @@ function neverWent(err: unknown): boolean {
   return NEVER_WENT.some((one) => said instanceof one);
 }
 
-/** Hands it to the network. The same one twice goes in once, and both times this says so. It throws while nobody can say whether it went. */
-export async function handIn(client: KeeperClient, raw: Hex): Promise<{ hash: Hex } | { refused: string }> {
+/** Another one has its number and pays as much, or its number is over: this very signature gets in nowhere. */
+export function lostItsPlace(err: unknown): 'too low' | 'over' | null {
+  if (!(err instanceof BaseError)) return null;
+  const said = `${err.message}\n${err.details}`;
+  return /underpriced/i.test(said) ? 'too low' : getNodeError(err, {}) instanceof NonceTooLowError ? 'over' : null;
+}
+
+/**
+ * Hands it to the network. The same one twice goes in once, and both times this says so. It throws while nobody can say whether it went. `mayGo` is asked
+ * in the last moment, and only for one that the network doesn't know yet: nobody can take back one that is there.
+ */
+export async function handIn<H = never>(
+  client: KeeperClient,
+  raw: Hex,
+  mayGo: () => Promise<H | null> = () => Promise.resolve(null),
+): Promise<{ hash: Hex } | { refused: string } | { held: H }> {
   const hash = keccak256(raw);
   const known = () =>
     client.getTransaction({ hash }).then(
@@ -124,6 +201,8 @@ export async function handIn(client: KeeperClient, raw: Hex): Promise<{ hash: He
       () => false,
     );
   if (await known()) return { hash };
+  const held = await mayGo();
+  if (held !== null) return { held };
   try {
     return { hash: await client.sendRawTransaction({ serializedTransaction: raw }) };
   } catch (err) {

@@ -27,6 +27,8 @@ import { besideTheirs } from './looked-at.ts';
 import { label, type Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
 import { myResults } from './my-results.ts';
+import { trailLine, watchLine } from './newer-lines.ts';
+import { realMoney } from './plain-questions.ts';
 import { priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
@@ -879,7 +881,8 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     ? mine(s, t)
     : n !== null
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
-      : (mine(s, t) ??
+      : (realMoney(s, t) ??
+        mine(s, t) ??
         myResults(s, names, t) ??
         shareOf(s, t) ??
         slip(s, names, t) ??
@@ -1337,6 +1340,8 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
 export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   doneLine(s, names, text) ??
   limitLine(s, text) ??
+  trailLine(s, names, text) ??
+  watchLine(s, names, text) ??
   moveLine(s, names, text) ??
   waitLine(s, names, text) ??
   alertLine(s, names, text) ??

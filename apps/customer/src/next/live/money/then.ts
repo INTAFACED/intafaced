@@ -20,6 +20,7 @@ import { coinsBehind, have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
 import { pinnedIn, type Pins } from './months';
 import { pins } from './months-kept';
+import { WITHOUT_SPENDING } from './months-spending';
 import type { Leg, Moved } from './moved';
 import {
   cameIn,
@@ -47,7 +48,7 @@ import { spending, wallet } from './reads';
 import { isHere, whichOne } from './settled';
 import { unlisted } from './unlisted';
 
-/** `recorded`: everything but Spending, whose past nobody keeps. For what has to be exact on paper. */
+/** `recorded`: everything but Spending, which the bank keeps and `months-spending.ts` lays over it. For what has to be exact on paper. */
 export type Of = Counted | 'recorded';
 /** What only the exchange tells: nothing of it lies in a wallet or in Spending. */
 const atExchange = (of: Of) => of === 'trading' || of === 'place';
@@ -289,8 +290,6 @@ const IDEAS_AS_NOW = 'Not everything your ideas made is listed, so the rest of i
 const SAVINGS_AS_NOW = 'What your savings earned counts here as it is now, and not on the day it came.';
 const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now: what was in it before isn’t recorded.';
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
-/** Nobody keeps what lay in it before, so on paper it is a place outside, and the sums have to say so. */
-const WITHOUT_SPENDING = 'Spending isn’t in here: what you move there counts as gone out.';
 /** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
 const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
   'Money in a sub-account or a vault isn’t counted here.': ['sub_account', 'vault'],
@@ -343,7 +342,7 @@ const spent = (get: Get, holdings: readonly Holding[]): boolean =>
 const isUnlisted = (place: 'protected' | 'ideas' | 'savings', holdings: readonly Holding[], moved: readonly Moved[]): boolean =>
   [...unexplained(place, holdings, moved).values()].some((one) => one !== ZERO);
 
-const usesSpending = perObject((moved: readonly Moved[]) => moved.some((one) => one.legs.some((leg) => leg.where === 'spending')));
+export const usesSpending = perObject((moved: readonly Moved[]) => moved.some((one) => one.legs.some((leg) => leg.where === 'spending')));
 
 /** All that a past is counted from but the prices of each coin, and what of them isn't at hand. */
 interface Ground {

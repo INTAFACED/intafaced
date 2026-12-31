@@ -32,6 +32,8 @@ import {
   type UserVenuePracticeRuns,
   type AccountCopyFrom,
   type AccountBefore,
+  type AccountTrades,
+  type AccountTradesAsk,
   type AccountReading,
   type AccountCopyPast,
   type AccountCopyUndo,
@@ -153,6 +155,7 @@ import { coinOf, coinSymbol, COIN_UNIT, isOwnable, tradedAs } from './coins.js';
 import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
+import { RealTrades, type TradeReads } from './real-trades.js';
 import { lands, PracticeRuns, type RunSeen } from './runs.js';
 import { bookedNet } from './earnings.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
@@ -194,7 +197,7 @@ import { withdrawalRoom } from './withdrawal-room.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
 /** Everything that is asked about a public account of the real exchange. */
-export type PublicReads = AddressReads & BookReads & PastReads;
+export type PublicReads = AddressReads & BookReads & PastReads & TradeReads;
 
 export interface PracticeVenueOptions extends PracticeOptions {
   readonly appEnv: string | null | undefined;
@@ -379,6 +382,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly books: BorrowedBooks | null;
   /** Under this name the lent accounts are looked at ahead. Nobody else can ask under it, because no reply of ours holds it. */
   private readonly lending = `lent:${randomUUID()}`;
+  private readonly realTrades: RealTrades | null;
   private readonly pasts: AccountPasts | null;
   private readonly runs: PracticeRuns;
   private readonly interest: KeptInterest | null;
@@ -464,6 +468,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           took: options.took,
           warn: (message) => options.warn?.(message),
         })
+      : null;
+    this.realTrades = options.addresses
+      ? new RealTrades(options.addresses, { now: () => this.clock().getTime(), warn: (message) => options.warn?.(message) })
       : null;
     this.pasts = options.addresses
       ? new AccountPasts(options.addresses, {
@@ -1588,13 +1595,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         if (there.length >= SUB_ACCOUNTS) this.refuse('venue_rejected', `there are at most ${SUB_ACCOUNTS} accounts beside yours`);
         return;
       }
-      case 'sub_account_transfer':
+      case 'sub_account_transfer': {
         if (intent.asset !== ASSET) this.refuse('not_offered', `only ${ASSET} moves between your accounts: sell a coin first`);
         if (toMoney(intent.amount) !== intent.amount) this.refuse('venue_rejected', 'a move has at most 6 decimal places');
-        this.besideOf(state, intent.subAccount);
+        const beside = this.besideOf(state, intent.subAccount);
         // One that was made already is told what became of it, whatever the account could spare by now.
-        if (!arrived && !this.store.ownMoveAsked(state.no, intent.moveKey.trim())) this.checkSpares(state, intent);
+        if (!arrived && !this.store.ownMoveAsked(state.no, intent.moveKey.trim())) this.checkSpares({ main: state, beside }, intent);
         return;
+      }
       case 'cancel_order':
       case 'update_isolated_margin':
       case 'revoke_agent':
@@ -1735,7 +1743,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       if (before) return this.movedAlready(no, { before, prepared, intent, digest });
       return this.changeBoth([no, beside.no], (mainTx, besideTx) => {
         const [from, to] = into ? [mainTx, besideTx] : [besideTx, mainTx];
-        this.checkSpares(mainTx.state, intent);
+        this.checkSpares({ main: mainTx.state, beside: besideTx.state }, intent);
         const leaves = atLeastZero(this.leavesOf(from.state, this.riskNow(from.state)));
         if (compare(intent.amount, leaves) > 0)
           this.refuse(
@@ -2071,12 +2079,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
     const free = atLeastZero(r.free);
     const raw = toMoney(atLeastZero(this.leavesOf(s, r)));
-    const customer = this.protectsWithdrawals && account.subAccount === null;
+    const beside = account.subAccount !== null;
+    // Of an account beside the main one all may go home as long as nothing is open there.
+    const customer = this.protectsWithdrawals && (!beside || s.positions.size + s.orders.size > 0);
     // The largest venue amount remains exact when it is safe down to the last millionth.
     // Omit an unread amount rather than suggesting there is nothing to withdraw.
-    const room = customer && this.paysOn ? this.roomToWithdraw(s, raw) : null;
+    const room = customer && (this.paysOn || beside) ? this.roomToWithdraw(s, raw, beside ? ZERO : undefined) : null;
     const withdrawable = customer && !room?.allowed ? room?.most : raw;
-    const strategies = account.subAccount === null ? this.strategiesOf(s) : null;
+    const strategies = beside ? null : this.strategiesOf(s);
     return this.priced(s, {
       asset: ASSET,
       equity: r.equity,
@@ -2084,7 +2094,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       hasPlacedOrder: this.store.hasPlacedOrder(s.owner),
       free,
       // The fee comes out of what arrives. Money of an account beside the main one can go home also where nothing is paid out.
-      ...((this.paysOn || account.subAccount !== null) && withdrawable != null ? { withdrawable } : {}),
+      ...((this.paysOn || beside) && withdrawable != null ? { withdrawable } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, atLeastZero(p.position.margin)), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },
@@ -2343,16 +2353,27 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.venue.id === PRACTICE_VENUE_ID;
   }
 
-  /** Dollars that go to an account beside the main one stand behind its trades no longer, just like those that are paid out. */
-  private checkSpares(main: AccountState, { direction, amount }: SubAccountTransferIntent): void {
-    if (!this.protectsWithdrawals || direction !== 'into_sub_account') return;
-    const room = this.roomToWithdraw(main, amount, ZERO);
+  /**
+   * Dollars that go from one of a person's accounts to another stand behind the first one's trades no longer, just like those that are paid out.
+   * An account with nothing open is asked nothing: what nobody can read right now never keeps money there that no trade needs.
+   */
+  private checkSpares(
+    { main, beside }: { readonly main: AccountState; readonly beside: AccountState },
+    { direction, amount }: SubAccountTransferIntent,
+  ): void {
+    const into = direction === 'into_sub_account';
+    const from = into ? main : beside;
+    if (!this.protectsWithdrawals || (!from.positions.size && !from.orders.size)) return;
+    const room = this.roomToWithdraw(from, amount, ZERO);
     if (room?.allowed) return;
+    if (room?.most == null)
+      this.refuse(
+        'insufficient_balance',
+        `How much ${into ? 'your open trades' : 'the trades on this account'} can spare is not known right now.${into ? '' : ' Close them first, or ask again in a moment.'}`,
+      );
     this.refuse(
       'insufficient_balance',
-      room?.most == null
-        ? 'How much your open trades can spare is not known right now.'
-        : `Your open trades can spare up to ${formatAmount(room.most)} ${ASSET}.${room.why ? ` ${room.why}` : ''}`,
+      `${into ? 'Your open trades' : 'The trades on this account'} can spare up to ${formatAmount(room.most)} ${ASSET}.${room.why ? ` ${room.why}` : ''}${into ? '' : ' For the rest, close what is open there first.'}`,
     );
   }
 
@@ -2607,6 +2628,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async visitorBefore(visitor: string, reading: string): Promise<AsOf<AccountBefore | null>> {
     return this.asOf(this.copying().beforeFor(visitor, reading));
+  }
+
+  async visitorTrades(visitor: string, ask: AccountTradesAsk): Promise<AsOf<AccountTrades | null>> {
+    return this.asOf((this.realTrades ?? this.refuse('not_offered', 'no public account is read here')).tell(visitor, ask));
   }
 
   async accountBefore(account: UserVenueAccount, reading: string): Promise<AsOf<AccountBefore | null>> {
