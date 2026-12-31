@@ -247,6 +247,15 @@ describe('one confirmation takes money out once', () => {
     expect(await tab.review(out('20'))).toMatchObject({ refused: 'next.held' });
   });
 
+  // Catches: a form that only says how much may leave, while the exchange has said which order keeps the rest.
+  it('says why no more may leave, where the exchange says it', async () => {
+    const w = world({ trading: '50' }),
+      reason = 'Your waiting ETH order can open a trade, so up to $303.30 stays behind it.';
+    Object.assign(w.state, { keeps: [reason] });
+    expect(await words(w.tab(), out('60'))).toBe(`50 USDC may leave trading now. ${reason}`);
+    expect(await words(w.tab(), out('30'))).not.toContain(reason);
+  });
+
   it('goes on with the same withdrawal when the confirmation ran out, under the key it was made with', async () => {
     const w = world();
     w.state.approvalGood = false;

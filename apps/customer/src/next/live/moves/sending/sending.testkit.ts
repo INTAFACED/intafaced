@@ -86,6 +86,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     fast: null as Fast[] | null,
     hides: [] as number[],
     limit: true,
+    /** Why no more may leave, in the exchange's own sentences. */
+    keeps: [] as string[],
     practice: false,
     /** Where the exchange says it takes dollars in, beside what kind it is. */
     takesIn: false,
@@ -275,6 +277,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     free: str(state.trading),
     usedMargin: state.margin,
     ...(state.limit ? { withdrawable: str(state.trading) } : {}),
+    ...(state.keeps.length ? { heldBack: state.keeps.map((words) => ({ what: 'order', symbol: 'ETH-PERP', upTo: null, words })) } : {}),
   });
   const route = () => ({
     chainId: 84_532,
