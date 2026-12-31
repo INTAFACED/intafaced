@@ -413,6 +413,7 @@ impl BankDoor {
         f(&crate::automations::Deps {
             t: &t,
             w: &self.automations,
+            monthly_bills: self.transfer_bank.as_ref().is_some_and(|b| b.monthly),
         })
     }
 
@@ -573,7 +574,18 @@ impl BankDoor {
                 .unwrap_or_else(|| Err(not_ported(Slice::Ramps))),
             Slice::Automations if ctx.call.path.starts_with("bankPay.") => {
                 let Some(bank) = self.transfer_bank.as_ref() else {
-                    return Err(no_transfer_bank());
+                    return self
+                        .automations_deps(ctx.now, |d| crate::automations::bank::offline(d, ctx))
+                        .map_or_else(
+                            || Err(no_transfer_bank()),
+                            |answer| {
+                                answer.map(Some).map_err(|r| {
+                                    crate::errors::to_trpc(r, || {
+                                        service_kit::approvals::random_uuid().unwrap_or_default()
+                                    })
+                                })
+                            },
+                        );
                 };
                 self.automations_deps(ctx.now, |d| bank.answer(d, ctx))
                     .map(Some)
