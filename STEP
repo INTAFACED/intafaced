@@ -1,21 +1,21 @@
 globalThis.P = print;
 {
-/* A day's limit, and what waits: over it, inside it, finished after its wait. */
-const p = O.page; await mine(p); await back(p,'600'); await O.snap('f1-over-the-day'); await mine(p); await back(p,'30'); await mine(p); P('AFTER 30', await say(p,200), 'inside', await usd(safe));
-
-
-}
-{
-/* What was asked for is done after its wait, each by its own button. */
-const p = O.page; await mine(p); await raise(p,'900'); const t0 = Date.now(); while (Date.now()-t0 < 66000) await p.waitForTimeout(2000);
-globalThis.doIt = async (re, tag) => { await mine(p); const part = k(p).locator('.k-warn > div').filter({ hasText: re }).first(); await part.getByRole('button',{name:'It was me, do it now'}).click(); await p.waitForTimeout(7000); P('DO IT', (await part.innerText()).replace(/\n+/g,' / ').slice(0,500)); await hold(p, part, /^Hold/); await p.waitForTimeout(14000); await mine(p); P('DONE', tag, await say(p,260), 'inside', await usd(safe), 'wallet', await usd(O.address)); await O.snap(tag); };
-await doIt(/900 USDC a day can leave/, 'f2-limit-is-900'); await doIt(/600 USDC go to/, 'f3-the-600-went'); await back(p,'200');
+/* The same person on their laptop. */
+const st = (await O.keep()).state; st.cookies = st.cookies.filter(c=>c.name!=='ifc_rt'); st.origins = [];
+globalThis.L = await kit.openTester({ size:'laptop', state: st, credentials: [], shotName:(x)=>`laptop-${x}.webp` }); L.address = O.address; P('in', await kit.comeIn(L, O.who)); const q = L.page; await openKept(q); await L.snap('m1-open'); await mine(q); await L.snap('m2-protected'); P('LAPTOP', await say(q,600)); await row(q,'Everyday wallet').click(); await q.waitForTimeout(2500); await L.snap('m3-everyday'); await mine(q); await back(q,'20'); await mine(q); await sendIn(q,'20'); await L.snap('m4-in-again'); P('inside', await usd(safe));
+await raise(O.page,'5000'); await mine(q); P('LAPTOP SEES', await say(q,400)); const b = k(q).getByRole('button',{name:'Stop it'}); P('stop on the laptop', await b.count()); await L.snap('m5-what-waits');
 
 }
 {
-/* The new button on the device that holds no key, and what they are told; then payments are stopped and money can't go in. */
-const p = O.page; await p.goto(U+'/my/limits'); await p.waitForTimeout(6000); P('ROOM', (await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1100)); await O.snap('o1-room');
-await p.getByRole('button',{name:'Stop now'}).last().click(); await p.waitForTimeout(4000); await mine(p); await sendIn(p,'10').catch(e=>P('send in', String(e).slice(0,120))); P('SEND IN WHILE STOPPED', await say(p,700), 'inside', await usd(safe), 'wallet', await usd(O.address)); await O.snap('o2-in-while-stopped');
-await mine(p); await back(p,'20').catch(e=>P('back', String(e).slice(0,120))); P('BACK WHILE STOPPED inside', await usd(safe), 'wallet', await usd(O.address));
+const MAIN = await ownerOf(), set = (a, x) => ask('anvil_setBalance',[a,'0x'+BigInt(Math.round(x*1e18)).toString(16)]);
+await raise(O.page,'5000'); await set(MAIN, 0.000001); await hangs(O,'30'); setTimeout(()=>void ask('evm_setIntervalMining',[2]), 26000); await stopWatch(O,'a1-main-key-short-and-payment-hangs');
+P('A1 waits', /can leave \//.test(await say(O.page,120)), 'main has', await eth(MAIN), 'pool', JSON.stringify(await pool()), await txs(O.address));
+
+}
+{
+const MAIN = await ownerOf(), set = (a, x) => ask('anvil_setBalance',[a,'0x'+BigInt(Math.round(x*1e18)).toString(16)]);
+await calm(); await raise(O.page,'5000'); await set(MAIN, 0.0001); await hangs(O,'30'); await busy(30); await set(O.address, 0.006); await O.page.waitForTimeout(4000); await stopWatch(O,'a2-busy-and-wallet-nearly-empty');
+P('A2', 'main has', await eth(MAIN), 'wallet has', await eth(O.address), await txs(O.address)); await calm(); await set(O.address, 1);
+await mine(O.page); await O.snap('a3-after'); P('AFTER', await say(O.page,300));
 
 }
