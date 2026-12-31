@@ -25,12 +25,12 @@ it('hands over what only the desk has', () => {
   ]);
   expect(handed('arrange')).toEqual([
     'hide order book',
+    'full screen chart',
     'add a widget',
     'save layout',
     'hotkeys',
     'bigger text',
     'reset layout',
-    'full screen chart',
   ]);
 });
 // Catches: an order, a payment or an answer about somebody's own money that Home could give itself, sent away to another page.
