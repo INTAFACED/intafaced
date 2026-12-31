@@ -442,7 +442,7 @@ fn an_account_that_is_open_and_still_empty_is_there_to_send_money_to() {
         .execute("UPDATE bank.spaces SET removed_at=now()", &[])
         .unwrap();
     assert_eq!(listed(), []);
-    let fund = r#"{"fundId":"first","assetId":"USDC","amount":"5"}"#;
+    let fund = r#"{"fundId":"fund-first-usdc","assetId":"USDC","amount":"5"}"#;
     assert_eq!(mutate(&b, ADA, "testPartner.fund", fund).0, 200);
     assert_eq!(listed(), [("\"USDC\"".to_owned(), "\"5\"".to_owned())]);
 }
