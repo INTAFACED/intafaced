@@ -15,7 +15,8 @@ export function Till(props: ScreenProps<TillPart>): JSX.Element {
       <Pane className="till-box" label={pays ? 'Pay a shop' : 'Take a payment'}>
         <Counter {...props} typing={typing} />
       </Pane>
-      {day && !pays ? (
+      {/* An empty day beside a code that waits says nothing the code doesn't. */}
+      {day && !pays && (props.at === '' || anyIn(day)) ? (
         <Pane className="till-box">
           <Today day={day} to={props.to} />
           {props.at === '' && !anyIn(day) ? <TheyRead typed={typed} /> : null}

@@ -45,7 +45,8 @@ export function BankLine({
   again?: { label: string; fill(bill: BillAgain): void } | undefined;
 }) {
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
-    dates = datesOf(order),
+    // The day beside the line is the invoice's own already.
+    dates = datesOf(order.invoiceDueDay === dayIn(Number(order.dueMs), shownZone()) ? { ...order, invoiceDueDay: undefined } : order),
     // A month they left out isn't the newest one. Once all of it is stopped, only the newest says so.
     later = desk.home.orders.some(
       (o) => o.plan === order.plan && (o.stage !== 'cancelled' || order.monthly?.stopped) && Number(o.dueMs) > Number(order.dueMs),
