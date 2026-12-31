@@ -349,7 +349,7 @@ export function billWords(b: DueBill, now = Date.now()): string {
       ? 'Reserved in Spending · due now. Waiting for the bank receipt.'
       : 'Reserved in Spending · already excluded from what you can spend.';
   if (b.stage === 'waiting' && b.why === 'day' && !due)
-    return 'Today’s limit for bills is used up. We set it aside tomorrow. Keep it free until then.';
+    return 'The bill limit is used up. We’ll set this aside as soon as there’s room under the limit. Keep the money free until then.';
   if (b.stage === 'waiting')
     return due
       ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically.'
