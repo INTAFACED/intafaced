@@ -132,6 +132,11 @@ export const overviewSchema = z.object({
   canSignStop: z.boolean(),
   /** What the wallet has, without what is promised to somebody. Null: nobody can say right now. */
   free: sumSchema.nullable(),
+  /**
+   * What other payments still need, of `free` and of what is coming out of savings together: those that wait for money from savings, and for two minutes
+   * those that were told it is there and haven't paid. It can be more than `free`. Another payment has only what is left. Null: nobody can say right now.
+   */
+  spokenFor: sumSchema.nullable(),
   /** Null: nobody can say right now. That is never the same as nothing. */
   savings: holdingSchema.nullable(),
   rate: rateSchema.nullable(),
