@@ -4,9 +4,9 @@ import { isAbsolute, join } from 'node:path';
 import type { Principal } from '@intafaced/auth';
 
 const art = new Map([
-  ['/api/v1/bank/card-art/dragon', 'card-dragon.webp'],
-  ['/api/v1/bank/card-art/tiger', 'card-tiger.webp'],
-  ['/api/v1/bank/card-art/wolf', 'card-wolf.webp'],
+  ['/api/bank/card-art/dragon', 'card-dragon.webp'],
+  ['/api/bank/card-art/tiger', 'card-tiger.webp'],
+  ['/api/bank/card-art/wolf', 'card-wolf.webp'],
 ]);
 const maxSize = 1024 * 1024;
 

@@ -18,7 +18,6 @@ export const UPSTREAMS: readonly Upstream[] = [
   { prefix: '/api/v1/stream/token', module: 'trade', envVar: 'IDENTITY_URL', devUrl: 'http://localhost:4002', preservePath: true },
   { prefix: '/api/agents', module: 'agents', envVar: 'AGENTS_URL', devUrl: 'http://localhost:4008' },
   { prefix: '/api/bank', module: 'bank', envVar: 'BANK_URL', devUrl: 'http://localhost:4009' },
-  { prefix: '/api/v1/bank/card-art', module: 'bank', envVar: 'BANK_URL', devUrl: 'http://localhost:4009' },
   { prefix: '/api/p2p', module: 'p2p', envVar: 'P2P_URL', devUrl: 'http://localhost:4007' },
   { prefix: '/api/pay', module: 'pay', envVar: 'PAY_URL', devUrl: 'http://localhost:4006' },
   { prefix: '/api/protocol', module: 'protocol', envVar: 'PROTOCOL_URL', devUrl: 'http://localhost:4012' },
