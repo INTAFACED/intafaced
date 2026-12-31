@@ -1,4 +1,10 @@
-await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await page.waitForTimeout(10000);
-await t.snap('opened');
-const x = await page.locator('body').innerText();
-return 'still frozen: '+x.includes('Everything is frozen')+' frozenChip:'+(await page.getByRole('button',{name:'Frozen'}).count())+'\n'+x.split('\n').slice(0,30).join(' / ');
+const money = async () => { await t.go('/money'); await page.waitForTimeout(5000); const x = await page.locator('main, body').first().innerText(); return x.split('\n').slice(8,22).join(' / ') + ' || ideas: ' + (x.match(/Your ideas\n[^\n]*\n[^\n]*/)||[''])[0].replace(/\n/g,' '); };
+const before = await money();
+await t.go('/lab'); await page.waitForTimeout(2500);
+const x = await page.locator('main, body').first().innerText(); const i = x.search(/What traded by itself|Trading by itself/);
+const state = x.slice(i, i+200);
+await page.locator('main button', { hasText: /Over since/ }).first().click(); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:'Bring its $500.00 back'}).click(); await page.waitForTimeout(3000);
+await t.snap('bring-back');
+const y = await page.locator('main, body').first().innerText(); 
+return 'BEFORE '+before+'\nSTATE '+state+'\nAFTER PRESS '+y.slice(y.indexOf('Back'), y.indexOf('Back')+900)+'\n---\n'+(await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,300);
