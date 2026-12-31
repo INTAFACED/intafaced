@@ -1,1 +1,1 @@
-const route=await page.evaluate(()=>location.pathname+location.search);print(route);const phone=await open('phone');await phone.go(route);await phone.snap('assistant-phone');
+const phone=await open('phone');await phone.go('/uc/account');print(Object.keys(phone).slice(0,29));if(phone.page){await phone.page.getByText('Keys and your AI',{exact:true}).first().click({timeout:3500});await phone.page.getByPlaceholder('From the access tool').waitFor({timeout:5000});await phone.snap('phone-pairing')}
