@@ -1,10 +1,8 @@
-await page.goto('https://app.local-test.invalid/uc/account');
-await t.draws(30);
-await page.getByRole('button', { name: /^Open it again/ }).first().click();
-await t.draws(10);
-await page.getByRole('button', { name: 'Open it', exact: true }).click();
+await page.getByRole('button', { name: 'Confirm with my passkey' }).click();
 await t.draws(40); await page.waitForTimeout(5000);
-await t.snap('open-it');
 const body = await page.locator('body').innerText();
-const i = body.lastIndexOf('What happened');
-return body.slice(i, i+700) + '\n--- frozen=' + /Your account is frozen/.test(body);
+await page.goto('https://app.local-test.invalid/my/savings');
+await t.draws(40);
+await t.snap('savings-open-off');
+const b = page.getByRole('button', { name: /^(Switch on|Switch it on again|Change it)$/ });
+return 'frozen after confirm=' + /Your account is frozen/.test(body) + '\n' + (await page.locator('body').innerText()).slice(0,800) + '\n disabled=' + ((await b.count()) ? await b.first().isDisabled() : 'none');
