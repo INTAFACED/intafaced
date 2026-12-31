@@ -125,7 +125,8 @@ export async function groupOf(app: App, g: GroupRow): Promise<Group> {
     state: waits ? 'waits' : g.trouble === null ? 'ready' : 'trouble',
     says: g.trouble,
     // While the chat doesn't answer, the rest of the page still does.
-    door: waits && chat ? await chat.bringDoor(g.code).catch(() => null) : null,
+    // Discord lets a bot in only by its own link, so it is needed again when somebody has taken it out.
+    door: chat && (waits || (g.chat === 'discord' && g.trouble !== null)) ? await chat.bringDoor(g.code).catch(() => null) : null,
     channelDoor: waits && chat && g.chat === 'telegram' ? await chat.door(g.code).catch(() => null) : null,
     createdAt: g.created_at.toISOString(),
   };
@@ -492,6 +493,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     },
     offers: views,
     groups: await Promise.all(groups.map((g) => groupOf(app, g))),
+    chats: [...app.chats.keys()],
     buys: await purchasesOf(app, bought),
     practice: app.practice !== null,
     example: app.practice?.example ?? null,
