@@ -59,7 +59,7 @@ function testPayIn(chain) {
   };
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain, cardIssuer }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({
   name: 'bank',
   rust: true,
   env: () => ({
@@ -80,7 +80,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_SHARED_POT_PEOPLE_CAP: testValue('BANK_SHARED_POT_PEOPLE_CAP'),
     BANK_ACCOUNT_DETAILS_CURRENCIES: testValue('BANK_ACCOUNT_DETAILS_CURRENCIES'),
     BANK_CARD_ISSUER: 'card-sim',
-    ...cardIssuer,
     ...addressBookCap(),
     ...offrampCooling(),
     BANK_DESTINATION_SANCTIONS: LOCAL_TEST_SANCTIONED_DESTINATION,

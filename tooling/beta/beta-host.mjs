@@ -20,6 +20,7 @@ import { ghDeps } from './beta-reports.mjs';
 import { RETENTION_MS, REWIND_SETTINGS, hostRecords, keptBuilds, pruneExpired } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
+import { counterSwitch } from '../scripts/test-card-counter.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readKernelStart, readProcessIdentity } from '../scripts/local-test-state.mjs';
@@ -172,6 +173,7 @@ export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
     ...betaStackSettings(ceiling),
     ...partSettings('on'),
     LOCAL_STACK_USER_VENUE: betaUserVenue(paths),
+    LOCAL_STACK_BETA_CARD_COUNTER: counterSwitch(paths.root),
     ...(PARTNER_DESK && leadersPartOn(paths) ? { LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${PARTNER_DESK.port}` } : {}),
   };
   const email = ownerWalkEmail(paths);

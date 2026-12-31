@@ -123,6 +123,7 @@ import {
   walletProviderNodes,
 } from './local-test-venue.mjs';
 import { builtFileOf, makeOneFiles, oneFileKey, oneFileOf } from './one-file.mjs';
+import { allowCounter } from './test-card-counter.mjs';
 import { walletNodesWith } from '../beta/beta-rooms-list.mjs';
 import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, walletNodeUrls } from './local-test-wallet-provider.mjs';
@@ -2033,8 +2034,8 @@ async function startServices(all, { chain = testChain(), start = startNodeServic
   await Promise.all(started.values());
 }
 
-function cardIssuerSettings() {
-  if (process.env.LOCAL_STACK_TEST_CARD_ISSUER !== 'on' || publicOrigin()) return {};
+function cardIssuerSettings(bank) {
+  if (!allowCounter({ origin: publicOrigin(), home: os.homedir(), repo: REPO, state: STATE, env: process.env, bank })) return {};
   return {
     RAIL_ISSUER: 'stand-in',
     RAIL_MAKER: 'stand-in',
@@ -2043,11 +2044,21 @@ function cardIssuerSettings() {
   };
 }
 
-async function startCardIssuer() {
-  const settings = cardIssuerSettings();
-  if (!settings.RAIL_ISSUER) return;
+async function startCardIssuer(bank) {
   const name = 'test-card-issuer',
     port = PORTS[name];
+  if (!bank?.RAIL_ISSUER) {
+    const previous = readProcs()[name];
+    if (previous && ownedAlive(previous)) await stopProc(name, previous);
+    return;
+  }
+  // Keep all bank and host credentials out of this child's environment.
+  const settings = {
+    RAIL_ISSUER: bank.RAIL_ISSUER,
+    RAIL_MAKER: bank.RAIL_MAKER,
+    RAIL_ISSUER_URL: bank.RAIL_ISSUER_URL,
+    RAIL_ISSUER_SECRET_FILE: bank.RAIL_ISSUER_SECRET_FILE,
+  };
   const file = path.join(REPO, 'packages/pretend-rails/src/issuer.mjs');
   const build = crypto
     .createHash('sha256')
@@ -2074,7 +2085,6 @@ async function startCardIssuer() {
 
 function serviceDefs(secrets) {
   const ctx = {
-    cardIssuer: cardIssuerSettings(),
     c: (name, port) => commonEnv(secrets, name, port),
     secrets,
     dbUrl,
@@ -2097,7 +2107,17 @@ function serviceDefs(secrets) {
   };
   return SERVICES.map((service) => {
     const def = service(ctx);
-    return { ...def, env: () => ({ ...def.env(), ...testMoneyLimits(def.name, ctx.PUBLIC_ORIGIN) }) };
+    return {
+      ...def,
+      env: () => {
+        const env = { ...def.env(), ...testMoneyLimits(def.name, ctx.PUBLIC_ORIGIN) };
+        if (def.name !== 'bank') return env;
+        // The issuer configuration is made here only. No service definition
+        // can bring an alternate endpoint or a signing file into this path.
+        if (Object.keys(env).some((key) => key.startsWith('RAIL_'))) throw new Error('Unexpected card service setting');
+        return { ...env, ...cardIssuerSettings(env) };
+      },
+    };
   });
 }
 
@@ -3908,7 +3928,7 @@ async function cmdStart(flags) {
   if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
     fail('customer build missing; run with --rebuild');
 
-  if (on('bank') && has('bank')) await startCardIssuer();
+  if (has('bank')) await startCardIssuer(wanted.find((d) => d.name === 'bank')?.env());
 
   const printFooter = () => {
     say('');
