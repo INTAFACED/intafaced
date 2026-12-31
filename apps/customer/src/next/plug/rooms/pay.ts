@@ -17,7 +17,14 @@ export interface ShopCode {
   name: string | null;
   amount: string | null;
 }
+export interface PayTarget {
+  kind:'bill'|'person'|'address'|'shop'|'unknown';
+  value:string;
+  shop?:ShopCode;
+}
 export interface PayPart {
+  identify(text:string):PayTarget;
+  tillReady():Promise<boolean>;
   card: CardPart;
   scan(code: string): ShopCode | null;
   open(terms: Terms): Promise<TillBill>;
