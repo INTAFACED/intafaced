@@ -1,3 +1,2 @@
 globalThis.P = print;
-const r = N.page; await r.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__links.push(x); }; }); await k(r).getByRole('button',{name:'Copy the link for them'}).last().click(); await r.waitForTimeout(1500); globalThis.hl = await r.evaluate(()=>window.__links.at(-1)); print(String(hl).replace(/0x\w{40}/g,'0x…'));
-const h = HEIR.page; await h.goto(hl); await h.waitForTimeout(8000); print('HEIR', await fs(HEIR, 1200)); print((await h.locator('button:visible').allInnerTexts()).slice(-5)); await HEIR.snap('3-link');
+const h = HEIR.page; await h.waitForTimeout(3000); print('STILL', (await fs(HEIR, 200))); await h.getByRole('button',{name:'I help them'}).last().click(); await h.waitForTimeout(6000); print('HEIR', await fs(HEIR, 1500)); print((await h.locator('button:visible').allInnerTexts()).slice(-5)); await HEIR.snap('4-heir');
