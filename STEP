@@ -1,22 +1,17 @@
 const n = kit.phone().length;
-// EMA alert on 1m, as soon as it happens
 const ask = page.locator('.askAlert');
-if (!(await ask.count())) { await page.getByRole('button', { name: 'Exponential average settings' }).first().click(); await page.getByRole('button', { name: 'Alert me…' }).first().click(); await page.waitForTimeout(800); }
-await ask.getByRole('button', { name: 'Cancel' }).click();
-// draw a line by hand
-await page.getByRole('button', { name: 'Draw' }).first().click();
-await page.waitForTimeout(400);
-await t.snap('draw-menu');
-await page.getByRole('button', { name: /^Line/ }).first().click({ timeout: 4000 }).catch((e) => print(String(e).slice(0, 300)));
-await page.waitForTimeout(400);
-const b = await page.locator('.plot').first().boundingBox();
-const [x1, y1, x2, y2] = [b.x + 150, b.y + 120, b.x + 380, b.y + 160];
-await page.mouse.click(x1, y1); await page.waitForTimeout(300);
-await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 5 });
-await page.mouse.click(x2, y2); await page.waitForTimeout(800);
-await t.snap('line');
-const tools = await page.locator('.picked button').evaluateAll((all) => all.map((x) => x.getAttribute('aria-label')));
-await page.getByRole('button', { name: 'Alert me when the price meets it' }).click({ timeout: 4000 }).catch((e) => print(String(e).slice(0, 300)));
-await page.waitForTimeout(1200);
-await t.snap('line-alert');
-return { tools, says: await page.locator('.askAlert .cond-says').innerText().catch((e) => String(e).slice(0, 100)) };
+await ask.getByRole('button', { name: 'As soon as it happens' }).click();
+await ask.getByRole('button', { name: 'Goes above' }).click();
+await ask.getByRole('button', { name: 'Every time' }).click();
+await ask.getByRole('button', { name: 'Set the alert' }).click();
+await page.waitForTimeout(3500);
+const set = await page.locator('.alertsBox').innerText();
+const shell = await page.evaluate(() => document.querySelector('[role=status].toast, .toast')?.innerText ?? '');
+const seen = [];
+for (const p of [3010, 2900, 3020]) {
+  await kit.price('ETH', p);
+  await page.waitForTimeout(9000);
+  seen.push([p, kit.phone().slice(n).filter((m) => m.kind.startsWith('alert')).map((m) => m.body.slice(60))]);
+}
+await t.snap('after-line');
+return { set, shell, seen, box: await page.locator('.alertsBox').innerText() };
