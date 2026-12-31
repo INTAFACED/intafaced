@@ -46,7 +46,7 @@ const readOf = <T,>(at: { is: T | null | undefined; lost: number | null }): Know
       ? { is: 'loading' }
       : { is: 'unknown', why: '' };
 /** `when`: before the press, while it is frozen, or once it is open again. Then only what still waits for a decision is asked for, and nothing else is loaded. */
-function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } {
+function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolean; again(): void } {
   const plug = usePlug(),
     frozen = when === 'frozen',
     all = when !== 'after',
@@ -104,7 +104,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
     },
     frozen,
   );
-  return { ...left, bankAway: bank.is?.unavailable, again: () => void bank.again() };
+  return { ...left, bankAway: bank.is?.unavailable === true, again: () => void bank.again() };
 }
 /** Stops one that waits, asked once more first. What came of it stands in its place, and never more than the answer said. */
 function StopOne({ how, again }: { how: Stop; again: () => void }): JSX.Element {
