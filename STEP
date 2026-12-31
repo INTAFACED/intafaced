@@ -1,21 +1,21 @@
-const at = [], t0 = Date.now();
-let lost = false;
-await page.route('**/api/rooms', async (route) => {
-  at.push(Date.now() - t0);
-  if (!lost) { lost = true; await route.abort(); } else await route.continue();
-});
-page.on('response', (r) => { if (r.url().includes('/api/rooms')) print('answer', r.status(), 'at', Date.now() - t0); });
-await page.reload();
-for (let i = 0; i < 100 && !at.length; i++) await page.waitForTimeout(100);
-const pick = async () => (await page.evaluate(() => document.body.innerText)).split('\n').filter((l) => /payout desk|partner desk|trader’s record|can’t check|Checking whether/i.test(l)).join(' | ');
-await t.ask('payout');
-for (let s = 0; s <= 40; s += 5) {
-  print('t+', Date.now() - t0, 'asked', at.join(','), '::', await pick());
-  if (s === 10) await t.snap('laptop-10s');
-  await page.waitForTimeout(5000);
+for (let n = 1; n <= 3; n++) {
+  const at = [], t0 = Date.now();
+  let lost = false, answered = null;
+  await page.route('**/api/rooms', async (route) => {
+    at.push(Date.now() - t0);
+    if (!lost) { lost = true; await route.abort(); } else await route.continue();
+  });
+  const on = (r) => { if (r.url().includes('/api/rooms') && answered === null) answered = Date.now() - t0; };
+  page.on('response', on);
+  await page.reload();
+  for (let i = 0; i < 100 && !at.length; i++) await page.waitForTimeout(100);
+  await t.ask('payout');
+  const warned = async () => (await page.evaluate(() => document.body.innerText)).includes('can’t check right now whether this is open');
+  const first = await warned(), firstAt = Date.now() - t0;
+  let gone = null;
+  while (Date.now() - t0 < 20000) { if (!(await warned())) { gone = Date.now() - t0; break; } await page.waitForTimeout(250); }
+  print('run', n, 'asked', at.join(','), 'answered', answered, 'warned at', firstAt, first, 'gone at', gone);
+  page.off('response', on);
+  await page.unroute('**/api/rooms');
+  await page.keyboard.press('Escape');
 }
-await t.snap('laptop-40s');
-await page.keyboard.press('Escape');
-await t.ask('partner');
-print('typed anew ::', await pick());
-await t.snap('laptop-anew');
