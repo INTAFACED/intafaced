@@ -1,7 +1,4 @@
-await page.getByRole('button',{name:'Open it',exact:true}).click(); await page.waitForTimeout(7000);
-await t.snap('opened');
-let x = await page.locator('body').innerText();
-const open = !x.includes('Everything is frozen');
-await t.go('/lab'); await page.waitForTimeout(3000);
-x = await page.locator('main, body').first().innerText(); const i = x.search(/Trading by itself|What traded by itself/);
-return 'open:'+open+'\n'+new URL(page.url()).pathname+'\n'+x.slice(Math.max(0,i), Math.max(0,i)+2000)+'\n---\n'+(await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
+const head = (await page.locator('header').first().innerText().catch(()=>'' )) || (await page.locator('body').innerText()).slice(0,200);
+await page.locator('main button', { hasText: /Over since/ }).first().click(); await page.waitForTimeout(2500);
+await t.snap('run-opened');
+return head + '\nfrozenShown:' + (await page.getByRole('button',{name:'Frozen'}).count()) + '\n---\n' + (await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,300);
