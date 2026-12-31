@@ -1,0 +1,4 @@
+page.setDefaultTimeout(25000);
+const T0=Date.now();
+for (const [c,s,n,o] of [['BTC','long',510,{target:53000}],['ETH','long',400,{}],['SOL','short',300,{}]]) { const a=Date.now(); try { print(c, String(await t[s](c,n,o)).slice(0,160), Date.now()-a); } catch(e){ print('ERR',c,String(e).slice(0,300), Date.now()-a); } }
+print(kit.bookLine(await kit.venueBook(user)), Date.now()-T0, page.url());
