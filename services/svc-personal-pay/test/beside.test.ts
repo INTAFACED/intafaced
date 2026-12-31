@@ -325,6 +325,33 @@ it('what somebody said about their wallet holds for a friend as well, and the no
   expect(await w.balance(kim)).toBe(usd(10));
 });
 
+// Catches: a payment that somebody signed while payments were stopped, whoever that was, and that goes by itself as soon as they go again.
+it('what was signed before payments went again never goes by itself, and goes once they say yes again', async () => {
+  const [ray, sam] = [await w.person('ray', { dollars: 20 }), await w.person('sam')];
+  const [before, during] = [await made(ray, { to: 'sam', amount: '3' }), await made(ray, { to: 'sam', amount: '7' })];
+  const key = privateKeyToAccount(generatePrivateKey());
+  const { link, toSign } = await w.ok(ray, call.LINKS_CREATE, {
+    body: { id: randomUUID(), claimKey: key.address, amount: '2', note: '', openForDays: 7 },
+  });
+  const byLink = { at: { code: link.code }, body: await w.sign(ray, toSign) };
+  line.isCut = /takes$/;
+  expect(await w.ok(ray, call.PAYMENT_SIGN, before)).toMatchObject({ state: 'sending' });
+  await say(ray, 'off');
+  expect(await w.ok(ray, call.PAYMENT_SIGN, during)).toMatchObject({ state: 'sending' });
+  expect(await w.ok(ray, call.LINK_SIGN, byLink)).toMatchObject({ state: 'sending' });
+  await say(ray, 'on');
+  line.isCut = null;
+  for (const one of [before, during]) await w.until('the no to come', () => w.payment(ray, one.at.id), 'to_sign');
+  await w.until('the no to come', () => w.link(ray, link.code), 'to_sign');
+  await w.rounds(3);
+  expect(await w.ok(ray, call.OUTCOME_READ, { at: during.at })).toMatchObject({ answer: 'not_paid' });
+  expect([await w.balance(ray), await w.balance(sam), (await purse(ray)).promised]).toEqual([usd(20), 0n, '0']);
+  await w.ok(ray, call.PAYMENT_SIGN, during);
+  await w.until('it to arrive', () => w.payment(ray, during.at.id), 'arrived');
+  await w.rounds(3);
+  expect([await w.balance(ray), await w.balance(sam)]).toEqual([usd(13), usd(7)]);
+});
+
 // Catches: a no that comes long after the press and that nobody ever hears of, so that a payment that never goes looks as if it were on its way.
 it('a no that comes late says why, and nothing goes until they sign again', async () => {
   const [una, vic] = [await w.person('una', { dollars: 100 }), await w.person('vic')];
