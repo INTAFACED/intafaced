@@ -1,4 +1,6 @@
-await page.locator('button:visible', { hasText: /^\$100$/ }).first().click(); await page.waitForTimeout(5000);
-const b = (await page.locator('body').innerText());
-await t.snap('leave-set');
-return { body: b.slice(b.indexOf('What can leave'), b.indexOf('What can leave')+700), btns: JSON.stringify(await kit.pressable(page)).slice(-500) };
+await page.getByRole('button', { name: '$100 a day' }).click(); await page.waitForTimeout(8000);
+const a = (await page.locator('body').innerText()); 
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(9000);
+await page.locator('button:visible', { hasText: /^\$500$/ }).first().click().catch(e=>console.log('500', e.message.slice(0,100))); await page.waitForTimeout(3000);
+const c = (await page.locator('body').innerText());
+return { lim: a.slice(a.indexOf('What can leave'), a.indexOf('What can leave')+300), pay: c.slice(c.indexOf('You can spend'), c.indexOf('Also between')), btns: JSON.stringify(await kit.pressable(page)).slice(-600) };
