@@ -1862,7 +1862,6 @@ pub static CALLS: [Call; 128] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Automations,
         has_input: false,
