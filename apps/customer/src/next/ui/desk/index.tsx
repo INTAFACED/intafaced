@@ -1358,8 +1358,8 @@ function WorkspaceApp({
                     limitTo(null);
                     instruct(null);
                   }}
-                  refused={(draft) => {
-                    if ('market' in draft && draft.market) drafts.refused(draft.market);
+                  refused={(draft, press) => {
+                    if ('market' in draft && draft.market) drafts.refused(draft.market, press, modal.draft);
                   }}
                   draft={modal.draft}
                   close={shutModal}
