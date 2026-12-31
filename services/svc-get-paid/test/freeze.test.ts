@@ -90,7 +90,8 @@ describe('whoever has frozen everything', () => {
     w.frozen.add(sam.id);
     const { toSign } = await w.ok(sam, call.BUY_STOP, { params: { id }, body: {} });
     await w.ok(sam, call.BUY_STOP_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
-    await w.until('the next week to be stopped', sam, id, (p) => ['stopping', 'stopped'].includes(p.payments[1]?.state ?? ''));
+    // In a block, and not only on its way: what comes into one later is not made certain by the next line.
+    await w.until('the next week to be stopped', sam, id, (p) => p.payments[1]?.state === 'stopping' && p.payments[1].transaction !== null);
     await w.finish();
     await w.until('that to be certain', sam, id, (p) => p.payments[1]?.state === 'stopped');
     w.frozen.clear();
