@@ -5,7 +5,7 @@ export default {
   called: ['settings sync', 'desks on another computer', 'keep my layout'],
   for: 'Whoever signs in on another computer or phone finds their desks, charts, drawings, keys, scans and own words as they left them.',
   never: [
-    'Only names in FOLLOWS leave the browser: never an order, a permission, an approval or a key.',
+    'Only names in FOLLOWS leave the browser: never an order, the leverage picked for one, a permission, an approval or a key.',
     'Two computers never wipe each other: the newest change counts, piece by piece.',
     'The browser opens first and asks afterwards.',
   ],
