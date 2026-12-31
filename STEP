@@ -1,7 +1,3 @@
-const W=globalThis.W??=await import(`${process.cwd()}/tooling/life/world.mjs`), S=globalThis.S??=await import(`${process.cwd()}/tooling/life/steps.mjs`), P=globalThis.P??=await import(`${process.cwd()}/tooling/life/parts.mjs`);
-const w=globalThis.w??=await P.begin(t,kit); globalThis.me=w.me; print('begun');
-globalThis.body=async()=>(await kit.squash(page.locator('body')));
-await t.out(1200); await S.move(w.me,'Your wallet','Spending','600'); print('moved');
-await W.until('there',async()=>Number(await S.free(w.me))>=600,{seconds:60,every:1000}).catch(e=>print(e.message)); print('free in Spending',await S.free(w.me));
-print('card',JSON.stringify(await S.takeCard(w.me)).slice(0,400)); await t.snap('a1-card');
-await t.go('/money'); await kit.wait(2000); print((await body()).slice(0,1800)); await t.snap('a2-money');
+await page.goto('/my/pay'); await t.settle(); await kit.wait(2500); print('PAY ROOM',(await body()).slice(0,1500)); print(await kit.pressable(page)); await t.snap('a3-pay');
+await page.goto('/money'); await t.settle(); await page.getByRole('button',{name:'Pay somebody',exact:true}).click(); await kit.wait(1200); print('SHEET',await kit.squash(S.pane(page))); await t.snap('a4-paysheet');
+await page.goto('/uc/account'); await t.settle(); await kit.wait(2000); print('ACCOUNT',(await body()).slice(0,1500));
