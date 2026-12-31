@@ -1,2 +1,16 @@
-const p = await home('phone'); const pg = p.page ?? p; print(Object.keys(p).slice(0, 20).join(','));
-await p.page.waitForSelector('.tiles .tile .t-top b', { timeout: 30000 }); await p.page.locator('.tiles').first().scrollIntoViewIfNeeded(); await p.page.waitForTimeout(1200); await p.snap('phone');
+// The digits in a name are no amount, before it is known whether somebody can be paid by name.
+const lines = ['pay @trader_783165a38938 0.5 every day', 'pay @trader_783165a38938 0.5', 'send to @trader_783165a38938', 'send €20 to @ana9', 'send 20 to ana'];
+for (const size of ['laptop', 'phone']) {
+  const w = await open(size);
+  const h = await w.holdBack('overview');
+  await w.page.goto(new URL('/money', w.page.url()).href);
+  await kit.settlePage?.(w.page);
+  let i = 0;
+  for (const line of lines) {
+    print(`${size} HELD "${line}" => ${await w.ask(line)}`);
+    if (i++ < 2) print(await w.snap(`held-${i}`));
+    if (size === 'laptop') await w.page.keyboard.press('Escape');
+  }
+  print(`${size} held ${h.times()} times; asked: ${JSON.stringify(h.asked ?? null)}`);
+  await h.letGo();
+}
