@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { Chat } from '@intafaced/get-paid-contract';
 import type { Sql } from './db.js';
-import type { FreezeReader } from '@intafaced/feature-kit';
+import type { FreezeReader, WalletOwnersReader } from '@intafaced/feature-kit';
 import type { Settings } from './env.js';
 import type { ChatAdapter } from './chat/types.js';
 import type { Head, Network } from './network.js';
@@ -16,6 +16,8 @@ export interface App {
   readonly who: WhoOf;
   /** Asked each time, right before something of theirs goes out. */
   readonly freeze: FreezeReader;
+  /** Whose accounts a wallet belongs to, for whoever pays without having signed in. */
+  readonly wallets: WalletOwnersReader;
   readonly settings: Settings['env'];
   readonly log: Pick<FastifyBaseLogger, 'warn' | 'error' | 'info'>;
   /** The chats that a doorman of ours can work in. One whose key or address is blank isn't there. */

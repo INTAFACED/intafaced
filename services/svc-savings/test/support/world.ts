@@ -315,16 +315,14 @@ export class World {
     if (this.running === null) throw new Error('nothing runs');
     const { app } = this.running;
     const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
-    // Its time is one second after the last block, and that second has to be over: the network goes by this machine's clock.
-    const picture = await until('the last block to be a while ago', async () => (row === undefined ? null : pictureOf(app, row)), {
-      good: (seen) => seen !== null && Date.now() / 1_000 > Number(seen.head.newest.time) + 3,
-    });
+    const picture = row === undefined ? null : await pictureOf(app, row);
     if (picture === null) throw new Error('nobody is there');
     // At once: nobody may see it with the time that it would have had.
     await transact(app.sql, async (tx) => {
       const id = await write(app, tx, { picture, move: { way: 'in', because: 'level', units: into } });
-      await tx`UPDATE moves SET before = ${picture.head.newest.time + 1n} WHERE id = ${id}`;
+      await tx`UPDATE moves SET before = ${picture.head.newest.time} WHERE id = ${id}`;
     });
+    await this.chain.wait(20n);
   }
   /** As if so many seconds had passed since everything that this person did and that was done for them. */
   async waited(who: Human, seconds: number): Promise<void> {

@@ -114,12 +114,16 @@ it('after the thaw it waits as if the money had just come, also the first time',
   await until('the freeze to be noticed', () => w.held(deb), { good: (at) => at !== null });
   await w.waited(deb, 3_600);
   await w.rounds(deb);
-  w.identity.asked = () => undefined;
-  const thaw = Date.now();
+  // The last time that they were told of the freeze.
+  let told = 0;
+  w.identity.asked = (who) => {
+    if (who === deb.id && w.identity.frozen.has(who)) told = Date.now();
+  };
+  await until('the freeze to be told once more', () => told, { good: (at) => at > 0 });
   w.identity.frozen.clear();
   await w.settled(deb);
   const [first] = (await w.see(deb)).moves.filter((move) => move.way === 'in').slice(-1);
-  expect(Date.parse(first?.at ?? '')).toBeGreaterThanOrEqual(thaw + 1_000);
+  expect(Date.parse(first?.at ?? '')).toBeGreaterThanOrEqual(told + 1_000);
 });
 
 // Catches: money laid aside for a move that nobody may send.

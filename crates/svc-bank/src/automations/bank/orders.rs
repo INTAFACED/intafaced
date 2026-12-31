@@ -31,6 +31,10 @@ fn select() -> String {
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 pub(super) const RETRY_MS: i64 = 15_000;
+/// A phone can be slightly ahead of the bank when the owner presses Pay now.
+pub(super) fn immediate(due: i64, at: i64) -> bool {
+    due <= at.saturating_add(1_000)
+}
 const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped')";
 #[derive(PartialEq, Eq)]
 struct Order {
@@ -360,7 +364,7 @@ impl Order {
                 Err(Refusal::Bank(b))
                     if b.row.code == "bank.partner_insufficient_funds"
                         && self.stage == "waiting"
-                        && self.due <= d.now().0
+                        && immediate(self.due, d.now().0)
                         && self.reviewed.is_none() =>
                 {
                     self.save(d, "cancelled")?;
@@ -368,7 +372,7 @@ impl Order {
                 }
                 Err(e)
                     if self.goes_now
-                        && (self.reference.is_none() || self.due <= self.set_up.0)
+                        && (self.reference.is_none() || immediate(self.due, self.set_up.0))
                         && self.reviewed.is_none()
                         && self.stage == "waiting"
                         && over_the_day(&e) =>
@@ -453,11 +457,18 @@ impl Order {
                 if decision == Decision::Unknown {
                     return Err(unavailable());
                 }
-                if self.stage == "review"
-                    || decision != Decision::Ready
-                    || allowed.is_err()
-                    || checks.send.is_err()
-                {
+                if self.stage == "review" || decision != Decision::Ready {
+                    self.save(d, "cancelling")?;
+                } else if let Err(reason) = allowed.and(checks.send.clone()) {
+                    // Only a definite refusal ends this instruction. Keep the
+                    // original reference for the next lookup after a lost read.
+                    if !matches!(&reason, Refusal::Bank(b) if matches!(b.row.code,
+                        "bank.security_locked" | "bank.account_frozen_self"
+                        | "bank.sender_cannot_send" | "bank.capability_inactive"
+                        | "bank.capability_required" | "bank.extra_controls_pending"))
+                    {
+                        return Err(reason);
+                    }
                     self.save(d, "cancelling")?;
                 }
                 Ok(())
