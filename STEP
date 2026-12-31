@@ -1,1 +1,4 @@
-print('via-print', page.url(), JSON.stringify(page.viewportSize()))
+await page.getByRole('button',{name:/^History/}).or(page.getByRole('tab',{name:/^History/})).first().click();
+await t.draws(5);
+const h = await kit.pressable(page); print(h.toString().slice(0,4000));
+await t.snap('history-laptop');
