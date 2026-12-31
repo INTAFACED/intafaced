@@ -585,6 +585,22 @@ export class RunsJudge {
           isNegative(one.size) === isNegative(next) &&
           compare(sizeOf(next), sizeOf(one.size)) <= 0,
       );
+    if (!isTold)
+      console.log(
+        'JUDGED',
+        JSON.stringify({
+          now: this.now,
+          decided,
+          last,
+          word,
+          next: formatAmount(next),
+          all: all.slice(-6).map(({ at, says }) => ({
+            at,
+            asOf: says.asOfMs,
+            wants: says.wants.map((o) => [o.symbol, o.id.split(':').at(-1), formatAmount(o.size), o.opensUntilMs]),
+          })),
+        }),
+      );
     this.must(
       isTold,
       `${short(run)} would hold ${formatAmount(next)} ${symbol} with ${key}, and that isn't what was last said about their trader`,
