@@ -1,2 +1,3 @@
+await page.getByRole('button',{name:'Close'}).first().click(); await page.waitForTimeout(1000);
 await page.getByRole('button',{name:/Everything you can do/}).click(); await page.waitForTimeout(2500);
 return {url:page.url(), a:(await page.locator('body').innerText()).slice(-4000)};
