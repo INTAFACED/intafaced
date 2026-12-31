@@ -31,6 +31,9 @@ pub struct Withdrawal {
     pub tx_hash: String,
 }
 pub trait RealisedSource: Send + Sync {
+    fn can_skip(&self, _user_id: &str, _key: &str) -> bool {
+        false
+    }
     fn completed(&self, _user_id: &str, _key: &str) -> Option<Withdrawal> {
         None
     }
@@ -63,7 +66,45 @@ pub struct TradeRealised {
     fetch: Box<dyn Fetch>,
 }
 
+fn can_skip(view: &Json) -> bool {
+    matches!(view.get("proof"), Some(Json::Null))
+        && matches!(view.get("state"),Some(Json::String(s)) if matches!(s.as_str(),"none"|"unsent"|"refused"))
+}
 impl TradeRealised {
+    fn payday(&self, user_id: &str, key: &str) -> Option<Json> {
+        if !self.weekly {
+            return None;
+        }
+        let target = format!(
+            "/internal/venue/realised?userId={}&payday={}",
+            form_encode(user_id),
+            form_encode(key)
+        );
+        let mut headers = self
+            .signer
+            .sign("", "GET", &target, "application/json")
+            .ok()?;
+        headers.insert(
+            0,
+            ("content-type".to_owned(), "application/json".to_owned()),
+        );
+        let res = self
+            .fetch
+            .fetch(&HttpRequest {
+                method: "GET".into(),
+                url: format!("{}{target}", self.base),
+                headers,
+                body: None,
+                timeout_ms: Some(2_000),
+                refuse_redirect: true,
+            })
+            .ok()?;
+        if !res.ok() {
+            return None;
+        }
+        json::parse(&res.body).ok()
+    }
+
     pub fn new(trade_url: &str, signer: CallSigner, fetch: Box<dyn Fetch>) -> TradeRealised {
         TradeRealised {
             weekly: false,
@@ -152,38 +193,12 @@ fn code_shape(c: &str) -> bool {
 }
 
 impl RealisedSource for TradeRealised {
+    fn can_skip(&self, user_id: &str, key: &str) -> bool {
+        self.payday(user_id, key)
+            .is_some_and(|view| can_skip(&view))
+    }
     fn completed(&self, user_id: &str, key: &str) -> Option<Withdrawal> {
-        if !self.weekly {
-            return None;
-        }
-        let target = format!(
-            "/internal/venue/realised?userId={}&payday={}",
-            form_encode(user_id),
-            form_encode(key)
-        );
-        let mut headers = self
-            .signer
-            .sign("", "GET", &target, "application/json")
-            .ok()?;
-        headers.insert(
-            0,
-            ("content-type".to_owned(), "application/json".to_owned()),
-        );
-        let res = self
-            .fetch
-            .fetch(&HttpRequest {
-                method: "GET".into(),
-                url: format!("{}{target}", self.base),
-                headers,
-                body: None,
-                timeout_ms: Some(2_000),
-                refuse_redirect: true,
-            })
-            .ok()?;
-        if !res.ok() {
-            return None;
-        }
-        let parsed = json::parse(&res.body).ok()?;
+        let parsed = self.payday(user_id, key)?;
         let body = parsed.get("proof")?;
         let text = |k: &str| match body.get(k) {
             Some(Json::String(s)) => Some(s.as_str()),
@@ -406,4 +421,20 @@ mod tests {
             REALISED_UNREAD
         );
     }
+}
+
+#[test]
+fn skip_needs_a_known_unsent_week() {
+    for state in ["none", "unsent", "refused", "on_its_way", "done", ""] {
+        let answer = Json::obj([("state", Json::str(state)), ("proof", Json::Null)]);
+        assert_eq!(
+            can_skip(&answer),
+            matches!(state, "none" | "unsent" | "refused")
+        );
+    }
+    assert!(!can_skip(&Json::obj([("proof", Json::Null)])));
+    assert!(!can_skip(&Json::obj([
+        ("state", Json::str("none")),
+        ("proof", Json::str("sent"))
+    ])));
 }
