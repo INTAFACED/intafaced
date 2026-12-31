@@ -70,7 +70,7 @@ it.each([false, true])('says what can be spent, where it lies, and what trading 
   expect(text).toContain('You can spend$1,516.40');
   expect(text).toContain('$312.40 in Spending');
   expect(text).toContain('$1,204.00 in your wallet');
-  expect(text).toContain('Trading can add $1,020.00');
+  expect(text).toContain('Trading can add $1,020.00, and every trade still reaches its auto-sell');
   press('Bring it over');
   expect(opened).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '1021' });
   press('Move the BTC auto-sell to 61,200: $480.00 more');
@@ -98,6 +98,14 @@ it('says what is missing where a trade has no stop', () => {
     known({ ...TRADING, most: '0', arrives: '0', held: 'missing', words: 'BTC has no auto-sell.', next: null }),
   );
   expect(text).toContain('Trading can add nothing yet. BTC has no auto-sell.');
+});
+it('says where the money is when nothing of it can be spent, and says so while trading is still read', () => {
+  const none = known<SpendNow>({ now: '0', card: null, parts: [{ pocket: 'wallet', amount: '0' }] });
+  const text = draw(none, { is: 'loading' });
+  expect(text).toContain('You can spend$0.00');
+  expect(text).toContain('All your money is in trading');
+  expect(text).toContain('Reading what trading can add…');
+  expect(host.querySelector('button')).toBeNull();
 });
 it('never writes a sum that isn’t known, or an old one as if it were of now', () => {
   expect(draw({ is: 'loading' })).toContain('You can spend…');

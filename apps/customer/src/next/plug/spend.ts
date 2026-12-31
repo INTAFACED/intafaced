@@ -20,9 +20,9 @@ export interface FromTrading {
   readonly arrives: Dec | null;
   /** Where it arrives. */
   readonly to: 'spending' | 'wallet' | null;
-  /** What holds back the rest. `free`: the exchange itself. `trades`: their way to their stops. `small`: less than one withdrawal takes. */
-  readonly held: 'free' | 'trades' | 'missing' | 'small' | 'unread';
-  /** Where a trade isn't ready, or something can't be read. */
+  /** What holds back the rest. `free`: the exchange itself. `trades`: their way to their stops. `small`: less than one withdrawal takes. `shut`: money can't leave there at all. */
+  readonly held: 'free' | 'shut' | 'trades' | 'missing' | 'small' | 'unread';
+  /** Where a trade isn't ready, nothing can leave, or something can't be read. */
   readonly words: string | null;
   /** The one stop that would let more leave. `first`: that trade has no stop for all of it yet. `more`: so much more would arrive. */
   readonly next: { readonly market: MarketId; readonly stop: Dec; readonly first: boolean; readonly more: Dec } | null;

@@ -72,6 +72,13 @@ describe('what can be paid with now', () => {
     expect(said?.now).toBe('100');
     expect(said?.card).toBeNull();
     expect(said?.parts[0]).toEqual({ pocket: 'spending', amount: null });
+    // Its money is there, and what may leave of it wasn't said.
+    const check: Place['stuck'] = [partial<Place['stuck'][number]>({ why: 'check', amount: '80' })];
+    const unsaid = pocketsOf(
+      { places: [place('spending', '0', { value: '80', stuck: check }), place('wallet', '100')], holdings: [coin('USDC', '100')] },
+      NO_PAY,
+    );
+    expect(unsaid?.parts[0]).toEqual({ pocket: 'spending', amount: null });
     const old = [place('wallet', '100', { read: 'old', at: Date.now() - 3_600_000 })];
     expect(pocketsOf({ places: old, holdings: [coin('USDC', '100')] }, NO_PAY)).toBeNull();
   });
@@ -141,6 +148,20 @@ describe('what trading could add', () => {
     own = long(200, [stop]);
     expect(said(part({ ways: still<never>({ is: 'loading' }) }))).toMatchObject({ most: null, held: 'unread' });
     expect(said(part({ withdrawable: () => null }))).toMatchObject({ most: null, held: 'unread' });
+  });
+  it('asks the trades, and not the way out, where the free money is too little for one withdrawal', () => {
+    own = long(200, []);
+    const short = still<readonly Way[]>(known([{ ...OUT, off: { words: 'Too little is free.', until: null } }]));
+    expect(said(part({ ways: short, withdrawable: () => '0' }))).toMatchObject({ most: '0', held: 'missing' });
+    own = long(200, [stop]);
+    expect(said(part({ ways: short, withdrawable: () => '0' }))).toMatchObject({ most: '0', held: 'small', words: null });
+  });
+  it('says why nothing can leave where the way out is shut for good', () => {
+    own = long(200, [stop]);
+    const shut = still<readonly Way[]>(known([{ ...OUT, off: { words: 'It isn’t real money.', until: null, closed: true } }]));
+    const one = part({ ways: shut });
+    expect(said(one)).toMatchObject({ most: '0', held: 'shut', words: 'It isn’t real money.' });
+    expect(one.mayLeave('5')).toBe(false);
   });
   it('is loading until the account is read, and sends nothing', () => {
     expect(part().trading.read().is).toBe('loading');

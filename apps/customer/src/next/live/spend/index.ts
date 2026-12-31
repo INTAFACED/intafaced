@@ -55,7 +55,9 @@ function inWallet(place: Place, holdings: Have['holdings'], pay: Known<PayNow>):
 
 /** Spending as its own partner tells it, and the dollars in the own wallet. */
 export function pocketsOf({ places, holdings }: Pick<Have, 'places' | 'holdings'>, pay: Known<PayNow>): SpendNow | null {
-  const silent = (one: Place): boolean => one.read === 'unknown' || (one.read === 'old' && Date.now() - one.at >= LATE_MS);
+  // Where what may leave couldn't be read, all of it waits for that check: its zero is no figure.
+  const silent = (one: Place): boolean =>
+    one.read === 'unknown' || (one.read === 'old' && Date.now() - one.at >= LATE_MS) || one.stuck.some(({ why }) => why === 'check');
   const at = (where: 'spending' | 'wallet') => places.find((one) => one.where === where && !one.aside);
   const [spending, wallet] = [at('spending'), at('wallet')];
   const { now, card, parts } = spendable({
@@ -79,13 +81,19 @@ interface Out {
   readonly way: Leaving;
   readonly to: 'spending' | 'wallet';
 }
-function outOf(ways: readonly Way[] | null, free: Dec | null): Out | null {
+/**
+ * One that is shut for good says why. One that only waits for more free money is still the way: what holds that money is exactly what is asked here.
+ * Null: none could be read.
+ */
+function outOf(ways: readonly Way[] | null, free: Dec | null): Out | { readonly shut: string } | null {
+  const all = ways?.filter((one) => one.from === 'trading' && isDollar(one.asset)) ?? [];
   for (const to of ['spending', 'wallet'] as const) {
-    const way = ways?.find((one) => one.from === 'trading' && one.to === to && !one.off && isDollar(one.asset));
+    const way = all.find((one) => one.to === to && !one.off?.closed);
     const fee = dec(way?.fee);
-    if (way && fee !== null) return { to, way: { free: dec(free), fee, least: dec(way.least), most: dec(way.most) } };
+    if (way && fee !== null) return { to, way: { free: dec(free), fee, least: dec(way.least), most: null } };
   }
-  return null;
+  const shut = all.length > 0 && all.every((one) => one.off?.closed) ? all[0]?.off : null;
+  return shut ? { shut: shut.words } : null;
 }
 const NOBODY = { is: 'known', value: null, at: 0 } as const;
 const UNREAD: FromTrading = { most: null, arrives: null, to: null, held: 'unread', words: null, next: null };
@@ -104,6 +112,7 @@ export function createSpend({ mine, pay, have, ways, withdrawable, around, worst
     const { own, out, days } = now;
     const known = (value: FromTrading): Known<FromTrading> => ({ is: 'known', value, at: own.at ?? own.now });
     if (!out) return known({ ...UNREAD, words: 'I can’t read right now how money leaves trading.' });
+    if ('shut' in out) return known({ ...UNREAD, most: '0', arrives: '0', held: 'shut', words: out.shut });
     const walk = walkOf(own, days);
     if (walk.is === 'cant tell') return known({ ...UNREAD, words: walk.line });
     const { sight, marketOf } = lookAt(own);
@@ -132,7 +141,7 @@ export function createSpend({ mine, pay, have, ways, withdrawable, around, worst
     mayLeave(out) {
       const now = asked((one) => one.read());
       const amount = dec(out);
-      if (!now?.out || amount === null || walkOf(now.own, now.days).is !== 'go') return false;
+      if (!now?.out || 'shut' in now.out || amount === null || walkOf(now.own, now.days).is !== 'go') return false;
       return mayLeave(lookAt(now.own).sight, now.out.way, amount);
     },
   };

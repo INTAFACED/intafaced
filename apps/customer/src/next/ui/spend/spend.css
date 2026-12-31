@@ -33,6 +33,9 @@
 }
 .ph .ph-spend .from {
   display: grid;
+  /* Room for its press from the beginning, so that nothing below jumps once it is read. */
+  min-height: 68px;
+  align-content: start;
   justify-items: start;
   padding: 6px 10px 0;
   font-size: 13px;

@@ -49,22 +49,28 @@ function nowSaid(now: Known<SpendNow | null>): Omit<Said, 'trading'> | null {
 export function useSpend(): Said | null {
   const plug = usePlug(),
     now = nowSaid(useLive<SpendNow | null>(plug.spend?.now ?? NOT_YET)),
-    from = useKnown(plug.spend?.trading),
+    told = useLive<FromTrading | null>(plug.spend?.trading ?? NOT_YET),
+    from = 'value' in told ? told.value : null,
     lies = useKnown(plug.money?.places)?.find((one) => one.where === 'trading'),
     next = from?.next ?? null,
     market = useMarket(next?.market),
-    side = useKnown(plug.positions)?.find((one) => one.market === next?.market)?.side;
+    trades = useKnown(plug.positions) ?? [],
+    side = trades.find((one) => one.market === next?.market)?.side;
   if (!plug.spend || !now) return null;
   // Whoever has nothing in trading hears nothing about it.
-  if (!from || !lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
+  if (!lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
+  const parts = now.parts.length ? now.parts : now.figure === cash('0') ? ['All your money is in trading'] : now.parts;
+  if (told.is === 'loading') return { ...now, parts, trading: { words: 'Reading what trading can add…', bring: null, free: null } };
+  if (!from) return { ...now, parts, trading: null };
   const stop =
     next && market && side
       ? `${next.first ? 'Set' : 'Move'} the ${idOf(plug, market.id)} ${stopNoun(side)} to ${waitsAt(market, next.stop)}`
       : null;
   return {
     ...now,
+    parts,
     trading: {
-      words: wordsOf(from),
+      words: wordsOf(from, [...new Set(trades.map((one) => stopNoun(one.side)))].sort().reverse().join(' or ')),
       bring:
         from.to && from.most !== null && cmp(from.arrives ?? '0', '0') > 0
           ? { k: 'shift', from: 'trading', to: from.to, amount: from.most }
@@ -79,9 +85,11 @@ export function useSpend(): Said | null {
     },
   };
 }
-function wordsOf({ arrives, held, words }: FromTrading): string {
+/** `stops`: what ends their open trades, by name. Empty: none is open. */
+function wordsOf({ arrives, held, words }: FromTrading, stops: string): string {
   if (arrives === null) return words ?? 'What trading could add can’t be read right now.';
-  if (cmp(arrives, '0') > 0) return `Trading can add ${cash(arrives)}, and every trade still reaches its stop`;
+  if (cmp(arrives, '0') > 0) return `Trading can add ${cash(arrives)}${stops ? `, and every trade still reaches its ${stops}` : ''}`;
   if (held === 'missing') return `Trading can add nothing yet. ${words ?? ''}`.trim();
+  if (held === 'shut' && words) return words;
   return held === 'trades' ? 'Trading can add nothing: your trades need all of it' : 'Trading has nothing free to add';
 }
