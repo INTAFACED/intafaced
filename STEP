@@ -1,13 +1,7 @@
-const p = await home('phone'); const pg=p.page;
-await pg.waitForTimeout(6000);
-const out={};
-for (const q of ['what if everything falls 10%','am I safe']) {
-  const box = pg.getByRole('combobox',{name:'Search or say what to do'});
-  await box.click(); await box.pressSequentially(q,{delay:40}); await pg.waitForTimeout(4000);
-  await p.snap('phone-ask2-'+q.replace(/[^a-z0-9]+/gi,'-'));
-  const txt=(await pg.locator('body').innerText());
-  out[q]={head: txt.slice(0,260), lines: txt.match(/[^\n]*(falls|idea|Ideas|Yes\.|No\.)[^\n]*/g)};
-  await box.fill(''); await pg.keyboard.press('Escape'); await pg.waitForTimeout(1500);
-  const b=pg.getByRole('button',{name:'Back to now'}); if (await b.count()) await b.first().click();
-}
-return out;
+const seen=new Set();
+const on = r => { const u=r.url().replace(/^https?:\/\/[^/]+/,''); if (/run|alone|strateg|lab|quant|idea/i.test(u) && !/\.(js|css|webp|png|woff)/.test(u)) seen.add(u.split('?')[0]); };
+page.on('request', on);
+await page.goto(new URL('/home', page.url()).href);
+await page.waitForTimeout(12000);
+page.off('request', on);
+return [...seen];
