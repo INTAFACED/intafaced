@@ -64,6 +64,9 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
       off: string | null = null,
     ): void => void out[under].push({ id, title, sign, tells, go, on, off });
   if (!leave) return [];
+  add('trade', 'buy', 'Buy a coin', 'dollar', 'Every coin, share and index, each with what it costs before you say yes.', () =>
+    open({ k: 'markets', buy: true }),
+  );
   for (const { name, title, sign, tells, under } of more) {
     const now = goes.find(({ room }) => room.name === name)?.now;
     add(under, name, title, sign, now ?? tells, () => leave({ room: 'more', part: name }), !!now);
@@ -97,6 +100,9 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
   if (!more.some(({ name }) => name === 'pay'))
     add('pay', 'people', 'Send money', 'out', 'To a friend by name, or to any address.', () => open({ k: 'people' }));
   add('pay', 'add', 'Add money', 'in', 'From a wallet of yours, or from somebody else.', () => open({ k: 'add' }));
+  add('pay', 'withdraw', 'Withdraw', 'between', 'To your own wallet, or on to any address.', () =>
+    open({ k: 'shift', from: 'trading', to: 'wallet' }),
+  );
   add('keep', 'taxes', 'For your taxes', 'check', 'Each year’s gains, fees and funding, as a file.', () => open({ k: 'taxes' }));
   return TITLES.map(([under, title]) => ({
     under,
