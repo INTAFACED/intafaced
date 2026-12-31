@@ -25,6 +25,7 @@ interface World {
   units: bigint;
   door: boolean | null;
   seat: SeatIs;
+  seatSeen: boolean;
   has: bigint;
   stopAsked: boolean;
   offer: Case['offer'];
@@ -46,6 +47,7 @@ function live(seed: number): readonly Taken[] {
     units: PRICE,
     door: group ? true : null,
     seat: 'none',
+    seatSeen: true,
     has: PRICE * BigInt(to(8)),
     stopAsked: false,
     offer: 'open',
@@ -61,6 +63,9 @@ function live(seed: number): readonly Taken[] {
       dead: false,
       shortSince: null,
       paused: false,
+      willing: true,
+      wasSent: false,
+      excused: false,
       seen: null,
       outcome: null,
     })),
@@ -76,6 +81,10 @@ function live(seed: number): readonly Taken[] {
     if (chance(0.1)) w.has = PRICE * BigInt(to(8));
     if (chance(0.02)) w.units = chance(0.4) ? PRICE / 2n : PRICE * 2n;
     if (group && chance(0.1)) w.door = chance(0.75);
+    // The chat has just answered, or not for a while.
+    w.seatSeen = chance(0.9);
+    // Somebody sends one by themselves that nobody signed here.
+    if (chance(0.02)) w.payments = w.payments.map((p) => (!p.signed && p.outcome === null && chance(0.3) ? { ...p, outcome: 'paid' } : p));
     if (chance(0.01)) w.offer = chance(0.5) ? 'closed' : 'ended';
     if (group && chance(0.35)) w.seat = w.seat === 'in' ? (chance(0.1) ? 'left' : 'in') : 'asked';
     if (chance(0.01)) {
@@ -87,7 +96,12 @@ function live(seed: number): readonly Taken[] {
 
     const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, grace, trust };
     const v = judge(it);
-    const known = w.payments.filter(landed);
+    for (const id of v.excuses) {
+      const p = w.payments.find((x) => x.id === id)!;
+      const ours = p.signed && p.willing && !p.stopAsked && !w.stopAsked && w.now >= p.validBefore && (!group || w.seat === 'in');
+      must(ours && p.units <= w.units && !v.send.has(id), `seed ${seed}, step ${step}, payment ${id}: free for no reason`);
+    }
+    const known = w.payments.filter((p) => landed(p) || p.excused || v.excuses.has(p.id));
     const paid = known.flatMap((p) => p.covers ?? []);
 
     // Nobody who has paid stands outside, and nobody stays in for longer than the grace.
@@ -103,7 +117,7 @@ function live(seed: number): readonly Taken[] {
       must(p.validAfter < w.now && w.now < p.validBefore, says);
       must(p.units <= w.units, `${says}: more than it costs`);
       must(v.mayBeIn && !v.dies.has(id) && !v.held.has(id), says);
-      must(!group || (w.seat === 'in' && w.door === true), `${says}: charged outside`);
+      must(!group || (w.seat === 'in' && w.door === true && w.seatSeen), `${says}: charged outside`);
       must(!paid.some((c) => c.from < p.covers!.until && p.covers!.from < c.until), `${says}: the same month twice`);
     }
     // While the network can't be seen, nothing is sent, nothing dies and nobody is judged.
@@ -111,6 +125,7 @@ function live(seed: number): readonly Taken[] {
     must(blind.send.size + blind.dies.size === 0 && !blind.mayBeIn && blind.state === 'unclear', `seed ${seed}: judged blind`);
 
     // The service writes down what it was told before anything else.
+    w.payments = w.payments.map((p) => (v.excuses.has(p.id) ? { ...p, excused: true } : p));
     w.payments = w.payments.map((p) => (v.dies.has(p.id) ? { ...p, dead: true } : p));
     if (!v.mayBeIn && w.seat === 'in') w.seat = 'out';
     else if (v.mayBeIn && w.seat === 'asked' && w.door === true) w.seat = 'in';
@@ -118,7 +133,7 @@ function live(seed: number): readonly Taken[] {
       if (chance(0.3)) continue; // it got lost, or the service was killed
       w.payments = w.payments.map((p) => {
         if (p.id !== id) return p;
-        if (w.has < p.units) return { ...p, shortSince: p.shortSince ?? w.now };
+        if (w.has < p.units) return { ...p, shortSince: p.shortSince ?? w.now, willing: false };
         w.has -= p.units;
         taken.push({ n: p.n, at: w.now });
         return { ...p, seen: 'paid', outcome: chance(0.7) ? 'paid' : null, shortSince: null };
@@ -151,6 +166,9 @@ it('a payment that is dead is never sent again, however much money comes', () =>
     dead: true,
     shortSince: null,
     paused: false,
+    willing: true,
+    wasSent: false,
+    excused: false,
     seen: null,
     outcome: null,
   };
@@ -160,6 +178,7 @@ it('a payment that is dead is never sent again, however much money comes', () =>
     offer: 'open',
     door: true,
     seat: 'in',
+    seatSeen: true,
     seatAt: null,
     freeUntil: 0n,
     stopAsked: false,

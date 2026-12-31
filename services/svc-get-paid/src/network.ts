@@ -157,6 +157,11 @@ export class Network {
       this.client.getBlock({ blockTag: 'latest' }),
       this.client.getBlock({ blockTag: 'finalized' }),
     ]);
+    // Read the named block again, independently of the moving 'latest' tag.
+    const same = await this.client.getBlock({ blockHash: newest.hash });
+    if (same.number !== newest.number || same.hash !== newest.hash || same.timestamp !== newest.timestamp)
+      throw new Error('the network gave two answers for the same block');
+    if (final.number > newest.number || final.timestamp > newest.timestamp) throw new Error('the final block is ahead of the latest');
     const { number, hash, parentHash, timestamp } = final;
     return { block: newest.number, time: newest.timestamp, final: { number, hash, parentHash, time: timestamp } };
   }
