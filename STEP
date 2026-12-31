@@ -1,13 +1,31 @@
+const w=t.w,p=page;
 const {sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
-const {exchange}=await import(process.cwd()+'/tooling/life/world.mjs');const w=t.w;
-print('TIME since',(Date.now()-t.fridayPressed)/1000,new Date().toISOString());
-for(const delay of [0,14000]){
- await page.waitForTimeout(delay);
- const s=await sum(w.me,w.life);print('BALANCE',line(s));
- const plan=await w.me.read('payYourself.summary');
- print('PAYDAY moves',plan.moves.map(x=>[x.amount,x.status,x.preparedAt,x.completedAt]));
- const d=await exchange(w.me.address,'/departures');print('RESULT departures',d.map(x=>[x.amount,x.accountFee,x.status,x.at]));
-}
-await t.go('/my/pay');await page.waitForTimeout(3400);print('MONEY Pay',await page.locator('.py-can').allInnerTexts());await t.snap('22a-pay');
-await t.go('/money');await page.waitForTimeout(3700);print('MONEY',t.publicText(await page.locator('body').innerText()).split('\n').filter(l=>/Spending|spend|trading|wallet|set aside|Kept back|\$[\d,.]+/.test(l)).slice(0,35));await t.snap('22b-balances');
-await t.go('/money/activity');await page.waitForTimeout(2800);print('RESULT Activity',t.publicText((await page.locator('body').innerText())).split('\n').filter(s=>/Spending|on its way|\$95[01]|moved|withdraw|sent/i.test(s)).slice(0,16));await t.snap('22c-activity');
+const state=async label=>{const s=await sum(w.me,w.life);print('BALANCE '+label,line(s));return s};
+const plan=page.locator('.pd-plan:visible').first();
+const today=new Date(),due=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()+1));
+const date=due.toISOString().slice(0,10);t.rentDue=due.getTime();
+const current=await state('initial');
+if(current.parts['Spending, free']<837250000n)throw Error('Check current free Spending before any bill');
+await t.openPlan();
+const form=plan.locator('details').filter({hasText:'Set aside a bill'}).first();
+const startBill=async(name,amount,d,n)=>{
+ if(await plan.locator('.pd-line').filter({hasText:name}).count())throw Error('Already exists');
+ if(!await form.evaluate(e=>e.open))await form.locator('summary').click();
+ await form.getByLabel('Bill name').fill(name);await form.getByLabel('Bill in dollars').fill(amount);await form.getByLabel(/Due date/).fill(d);await page.waitForTimeout(500);await t.snap(n+'-bill');
+ await form.getByText('Review bill',{exact:true}).click();await page.waitForTimeout(500);
+ const check=plan.locator('.pd-check');await t.snap(n+'-review');
+ const text=await check.innerText();print('BILL',text);
+ if(!text.includes(name)||!text.includes(d))throw Error('Check the proposed date and label');
+ const before=Date.now();await check.getByRole('button',{name:'Confirm',exact:true}).click();
+ const row=plan.locator('.pd-line').filter({hasText:name}).first();
+ await row.waitFor({timeout:24000});print('TIME '+name,(Date.now()-before)/1000,await row.innerText());
+ await page.waitForTimeout(1400);await t.snap(n+'-reserved');await state(name);return row;
+};
+await startBill('Rent','800',date,'23');
+const row=await startBill('Laundry','37.25',date,'24');
+await row.getByRole('button',{name:'Cancel bill'}).click();await page.waitForTimeout(700);await t.snap('25-cancel');
+const check=plan.locator('.pd-check');if(!(await check.innerText()).includes('Laundry'))throw Error('Wrong bill');
+const start=Date.now();await check.getByRole('button',{name:'Confirm',exact:true}).click();
+await plan.getByText(/Cancelled|cancelled/i).first().waitFor({timeout:15000}).catch(()=>{});
+print('TIME release',(Date.now()-start)/1000,t.publicText(await plan.innerText()).slice(-630));await t.snap('26-release');await state('released');
+await t.go('/my/pay');await page.waitForTimeout(3500);print('MONEY',await page.locator('.py-can').allInnerTexts());await t.snap('27-pay');await t.go('/money');await page.waitForTimeout(3100);await t.snap('28-protected');
