@@ -1,5 +1,5 @@
-// node hand.mjs run tooling/life/restart.js --branch <branch> --own-prices
+// node hand.mjs run tooling/life/twice-first.js --branch <branch> --own-prices
 /* global t, kit */
 const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { faults } = await live({ t, kit, print, goes: 'restart' });
+const { faults } = await live({ t, kit, print, goes: 'twice', bad: 'first' });
 if (faults.length) throw new Error(`${faults.length} steps don't hold`);

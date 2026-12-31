@@ -141,9 +141,12 @@ export const LIFE = [
   {
     name: 'a shop asks their card',
     async run(w) {
+      // A purchase that was refused stays refused, and the person taps again: that is a new one.
       w.ids.buy ??= `shop-${randomUUID()}`;
       const { approved } = await cardAsk(w, 'ask', w.ids.buy, 23.5, { shop: cafe });
-      if (!approved) throw new Error('a shop within free Spending was refused');
+      if (approved) return;
+      w.ids.buy = null;
+      throw new Error('a shop within free Spending was refused');
     },
     after: (s) => s.parts['Spending, set aside'] === dollars(143.5),
   },
