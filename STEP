@@ -1,2 +1,5 @@
-await t.draws(30);
-return (await page.locator('body').innerText()).slice(280,2600)+'\n'+JSON.stringify(await kit.pressable(page)).slice(300,900)
+await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,8000));
+const b = page.getByRole('button',{name:'Test the first 63 days'});
+if (await b.count()) { await b.click(); await new Promise(r=>setTimeout(r,45000)); }
+await t.draws(30); await t.snap('g-test1b');
+return (await page.locator('body').innerText()).slice(280,2200)
