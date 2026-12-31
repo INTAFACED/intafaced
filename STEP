@@ -1,8 +1,13 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-const card = () => page.locator('.atPointer').allInnerTexts();
-await page.mouse.move(690, 149); await page.waitForTimeout(500); print(await card());
-await page.mouse.down(); await page.waitForTimeout(300);
-for (const y of [153, 158, 163, 168, 173]) { await page.mouse.move(690, y); await page.waitForTimeout(250); print(y, await card()); }
-await page.screenshot({ path: '/tmp/orders-drag.png' });
-await page.mouse.up(); await page.waitForTimeout(1500);
-print((await page.getByRole('dialog').first().innerText().catch(() => 'no dialog')).slice(0, 600));
+await page.getByRole('dialog').first().getByRole('button', { name: /^Set BTC target/ }).click();
+await page.waitForTimeout(4000);
+print((await kit.venueBook(user)).orders.map((o) => [o.origin, o.amount, o.trigger.price, o.trigger.state]));
+print((await page.getByRole('dialog').first().innerText().catch(() => 'no dialog')).slice(0, 400));
+await page.getByRole('button', { name: /^Done/ }).first().click();
+for (let i = 0; i < 4; i++) {
+  await page.waitForTimeout(700);
+  await page.mouse.move(690 + i, 149); await page.waitForTimeout(150); await page.mouse.down();
+  await page.mouse.move(690 + i, 160, { steps: 4 }); await page.mouse.move(690 + i, 174, { steps: 8 }); await page.waitForTimeout(300); await page.mouse.up();
+  await page.waitForTimeout(1200);
+  print(i, (await page.getByRole('dialog').first().innerText().catch(() => 'no dialog')).slice(0, 40));
+  await page.keyboard.press('Escape');
+}
