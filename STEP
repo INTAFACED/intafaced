@@ -1,12 +1,10 @@
 try{
-if(t.firstFriday||t.tradeOpened)throw Error('Already pressed');const words=await t.tail('L');print('CHECK',words.slice(0,295));
-if(words.includes('Change my Friday')||!words.includes('Choose my Friday'))throw Error('Review before continuing');
-if(!await t.button('L','Fixed amount').isVisible())await t.tap('L','Choose my Friday');await t.press('L','Fixed amount');await page.getByLabel('Dollars to receive').first().fill('950');await t.press('L','Set my Friday');await page.waitForTimeout(350);
-if(t.firstFriday||!(await t.tail('L')).includes('Prepare up to $950.00'))throw Error('Check amount first');t.firstFriday=true;
-await t.press('L','Confirm');await page.getByText('Change my Friday',{exact:true}).waitFor({timeout:16000});await t.photo('L','03-rule');print('RULE',(await t.tail('L')).slice(0,372));await t.press('L','Close');await page.waitForTimeout(850);await t.photo('L','04-money-here');print('COUNT',(await t.facts('L',null))[2].slice(0,302));
-await kit.price('BTC',60000);if(t.tradeOpened)throw Error('Already opened');t.tradeOpened=Date.now();await t.long('BTC',6000,{stop:false});await t.photo('L','05-bought');
-await kit.price('BTC',71000);await page.waitForTimeout(1800);await t.photo('L','06-win');await t.close('BTC');await page.waitForTimeout(2000);t.flat=true;await t.photo('L','07-closed');await t.go('/money');await page.waitForTimeout(2400);await t.photo('L','08-after');
-print('CLOSED',(await t.facts('L',null))[2].slice(0,465));
-await t.tap('L',/Would rent be covered/);await page.waitForTimeout(1700);await t.photo('L','09-mine');print('RULE2',(await t.tail('L')).slice(0,815));
+if(!t.flat||t.fridayJump)throw Error('Check practice trade');const body=await t.tail('L');if(!body.includes('1 Jan 2027, 00:00'))throw Error('Confirm run date');
+t.sums=async(who,label)=>{const a=(await t.facts(who,null))[2];if(label)await t.photo(who,label);return a.split('\n').filter(l=>/\$|Spending|Pay yourself|trading|available|to spend|rent|kept|bill|money back/i.test(l)).slice(0,19)};
+print('BEFORE',await t.sums('L','10-before-friday'));print('PHONE',await t.sums('P','11-before-friday'));
+const due=new Date('2027-01-01T00:00:03Z');if(due.getTime()<=Date.now())throw Error('Need a future test Friday');t.fridayJump=true;await kit.clock(due.toISOString());const start=Date.now();
+const review=t.button('L','Review payday'),ok=await review.waitFor({timeout:65000}).then(()=>true,()=>false);
+print('OFFER',ok,(Date.now()-start)/1000,(await t.tail('L')).slice(0,780));await t.photo('L','12-offer');
+if(ok){await t.press('L','Review payday');await page.waitForTimeout(950);await t.photo('L','13-review');print('REVIEW',(await t.tail('L')).slice(0,945));}
 
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
