@@ -42,6 +42,7 @@ const RUN: AloneRun = {
   ended: 2,
   why: 'You stopped it.',
   ownLimit: false,
+  byItself: false,
   signals: [],
   log: [],
 };
@@ -143,6 +144,33 @@ it('has their wallet close what is still open once the permission of an idea is 
   await show(<One />);
   await press('Stop it and close with your wallet');
   expect(did).toEqual(['stop r', 'back r and close']);
+});
+
+// Catches: a list of ended ideas that doesn't say why each one ended, and money of an older one cut off its end (#21003).
+it('says in the list why each one ended, in the words of its own page, and keeps every one whose money still lies there', async () => {
+  const why = 'What you let it lose in total is used up.',
+    empty = { ...RUN, made: null, worth: null },
+    all = [
+      { ...empty, id: 'a', why },
+      { ...empty, id: 'b' },
+      { ...empty, id: 'c' },
+      { ...empty, id: 'd' },
+      { ...empty, id: 'e', why: null },
+      { ...RUN, id: 'f', name: 'The old one' },
+    ];
+  const List = ({ most }: { most: number }): JSX.Element => (
+    <AloneList alone={useAlone(plugWith({ runs: still(known(all)) }))} most={most} stops={false} />
+  );
+  await show(<List most={4} />);
+  const rows = (): string[] => [...box.querySelectorAll('.lab-idea')].map((one) => one.textContent ?? '');
+  expect(rows()).toHaveLength(4);
+  expect(rows()[0]).toContain('The old one');
+  expect(rows()[1]).toContain(why);
+  expect(rows()[2]).toContain('You stopped it.');
+  await show(<List most={6} />);
+  expect(rows().at(-1)).toContain('Why it ended can’t be read right now.');
+  await show(<RunHead run={all[0]!} result={null} />);
+  expect(box.textContent).toContain(why);
 });
 
 const Stops = ({ run }: { run: AloneRun }): JSX.Element => (

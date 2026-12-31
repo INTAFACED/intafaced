@@ -49,6 +49,7 @@ import {
 import { known, placePage } from './trail.ts';
 import { useKept } from './kept.ts';
 import { useNearest } from './nearest.ts';
+import { useIdeasAt } from './ideas-at.ts';
 import { SOME, Why, notKnownOf, useCoinUnread } from './state.tsx';
 
 const SPANS = [
@@ -138,6 +139,27 @@ export function useMarks(a: Asset | null): readonly Mark[] {
         out.push({ price: x.price, word: isOpen(x) ? `Alert, ${alertStateShort(x)}` : 'Alert', kind: 'alert' });
     return out;
   });
+}
+/** What an idea of theirs does with this coin, without them. A press opens that idea. */
+function CoinIdeas({ a }: { a: Asset }): JSX.Element | null {
+  const { all, unread, open } = useIdeasAt(a.markets);
+  if (!all.length && !unread) return null;
+  return (
+    <>
+      <Part name={all.length > 1 ? 'Your ideas trade it' : all.length ? 'Your idea trades it' : 'Your ideas'} />
+      {all.map((x) => (
+        <Row
+          key={x.id}
+          id={`idea:${x.id}`}
+          {...(open ? { press: () => open(x.id) } : {})}
+          face={<Sign of="chart" />}
+          name={x.name}
+          more={x.says}
+        />
+      ))}
+      {unread ? <Words>{unread}</Words> : null}
+    </>
+  );
 }
 const PLACE = {
   wallet: 'your wallet',
@@ -361,6 +383,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           {waits.left ? <Row id="orders:all" press={waits.open} name={`${many(String(waits.left))} more, further away`} /> : null}
         </>
       ) : null}
+      <CoinIdeas a={a} />
       {alerts.length ? (
         <>
           <Part name="Tells you" a="at" b="" c="away" />

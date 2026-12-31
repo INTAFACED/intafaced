@@ -1,10 +1,10 @@
 /** Out of what the ideas, the wallet's orders and the payments say: what of it goes on, and what each idea can still lose (`plug/also.ts`). */
 import type { Dec, Known } from '../plug.ts';
 import type { AloneRun } from '../plug/alone.ts';
-import type { Also } from '../plug/also.ts';
+import type { Also, EndedIdea } from '../plug/also.ts';
 import type { WalletOrder } from '../plug/from-wallet.ts';
 import type { PayItem } from '../plug/pay.ts';
-import { add, cmp, sign, sub } from './dec.ts';
+import { add, cmp, round, sign, sub } from './dec.ts';
 
 /** What is over and holds nothing is of the past. One that waits for their wallet has begun nothing. */
 const goesOn = (run: AloneRun): boolean =>
@@ -25,9 +25,59 @@ function mostOf(run: AloneRun): Dec | null {
     '0',
   );
 }
+/** Without a figure that moves with every read, so that no screen is drawn again for nothing. One whose account went to a newer one has nothing there. */
+const endedOf = (run: AloneRun): readonly EndedIdea[] => {
+  const { id, name, coin, why, ended, worth, holds, closing, leaving, needsThem, unread } = run;
+  return run.byItself && (worth !== null || unread)
+    ? [{ id, name, coin, why, ended, worth, holds, closing, leaving, needsThem, unread }]
+    : [];
+};
 /** A payment that repeats and still goes out. */
 const repeats = (x: PayItem): boolean => x.kind === 'repeat' && x.way === 'out' && !x.final && x.state === 'runs';
 const waits = (x: WalletOrder): boolean => ['waits', 'runs', 'getting ready'].includes(x.state);
+
+/** What an idea holds, in half a sentence. Null: it isn't known, which doesn't mean that it holds nothing. */
+export const holdingOf = (holds: AloneRun['holds']): string | null =>
+  holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
+/** What lies in the account of one that is over, in the whole cents that come back. Null: nobody can say it right now. */
+export const liesIn = ({ worth }: Pick<EndedIdea, 'worth'>): Dec | null => worth && round(worth, 2, 'floor');
+/** What Home remembers once there is nothing more to say about it. One whose trade only their wallet can close is told again: that is news. */
+export const settledAs = (idea: Pick<EndedIdea, 'id' | 'needsThem'>): string => (idea.needsThem ? `${idea.id}:open` : idea.id);
+/** Its account was seen empty, so while it can't be read nobody is told that money may lie there. */
+export const emptyAs = ({ id }: Pick<EndedIdea, 'id'>): string => `${id}:empty`;
+const isBusy = (one: EndedIdea): boolean => one.closing || one.leaving || !!one.holds?.length;
+/** Nothing of theirs lies there any more, and nothing of it still has to end. */
+export const isEmpty = (one: EndedIdea): boolean => !isBusy(one) && one.worth !== null && sign(liesIn(one)!) <= 0;
+/** The ended ideas that Home still speaks of: their money waits, or can, and they haven't put the notice away. */
+export const endedNow = ({ ended }: Pick<Also, 'ended'>, settled: readonly string[]): readonly EndedIdea[] =>
+  ended.filter(
+    (one) => !isEmpty(one) && !settled.includes(settledAs(one)) && (one.worth !== null || isBusy(one) || !settled.includes(emptyAs(one))),
+  );
+
+/** What came of bringing it back. `sum`: the amount as it is written. Null: nothing was there. */
+export const backWords = (sum: string | null): string =>
+  sum === null ? 'Nothing is there any more.' : `${sum} is back with the rest of your money.`;
+export const ALONE_LOST = 'That didn’t work. Look at what stands here before you press again.';
+
+/** An idea of theirs that trades one coin, or still ends there: its name, and what it does now. */
+export interface IdeaHere {
+  readonly id: string;
+  readonly name: string;
+  readonly says: string;
+}
+function doesNow(run: AloneRun): string {
+  const has = holdingOf(run.holds),
+    holds = has === null ? 'What it holds can’t be read right now' : has ? `Holds ${has}` : 'Holds nothing now';
+  if (run.state === 'running')
+    return run.permission?.over
+      ? `Its permission ended, so it opens nothing until you let it go on. ${holds}`
+      : `Trades by itself. ${holds}`;
+  if (run.leaving) return 'Stopped, and its last order has no answer yet';
+  return run.closing ? 'Stopped, and still closing' : `Over. ${holds}${run.needsThem ? ', and only your wallet can close that' : ''}`;
+}
+/** `markets`: every market of that coin. */
+export const ideasAt = ({ ideas }: Pick<Also, 'ideas'>, markets: readonly string[]): readonly IdeaHere[] =>
+  ideas.flatMap(({ run }) => (markets.includes(`${run.coin}-PERP`) ? [{ id: run.id, name: run.name, says: doesNow(run) }] : []));
 
 /** Undefined: that part isn't there for them, so there is nothing to read. */
 export function alsoOf(from: {
@@ -44,6 +94,8 @@ export function alsoOf(from: {
   if (runs.some(isUnread)) unread.push(runs.length === 1 ? 'What your idea holds' : 'What one of your ideas holds');
   return {
     ideas: runs.filter(goesOn).map((run) => ({ run, most: mostOf(run) })),
+    ended: runs.flatMap(endedOf),
+    ideasUnread: from.runs?.is === 'unknown',
     orders: of(from.orders, 'Your orders from your wallet').filter(waits),
     pays: of(from.pays, 'Your repeated payments').filter(repeats),
     unread,

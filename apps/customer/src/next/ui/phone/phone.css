@@ -1270,6 +1270,16 @@ body {
     --bf: 13px;
   }
 }
+.ph .idea-ended {
+  & .idea-acts {
+    display: grid;
+    gap: 8px;
+  }
+  & .one-line-body > .words {
+    margin: 0;
+    padding: 0;
+  }
+}
 .ph .calm .words {
   color: var(--w3);
 }

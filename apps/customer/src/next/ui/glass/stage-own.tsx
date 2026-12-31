@@ -43,6 +43,7 @@ import {
   rough,
 } from '../columns/kit.tsx';
 import { isUnread, sells, staysInWallet } from '../columns/can.ts';
+import { useIdeasAt } from '../columns/ideas-at.ts';
 import { LateHere } from '../columns/late-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
 import { useNearest } from '../columns/nearest.ts';
@@ -153,6 +154,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         {p ? <TradeCard market={p.market} a={a} /> : null}
         <Waits a={a} />
         <CoinWalletOrders coin={a.symbol} />
+        <CoinIdeas a={a} />
         <Usual a={a} />
         <Did a={a} />
         {a.about ? (
@@ -165,6 +167,20 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         <More a={a} />
       </div>
     </>
+  );
+}
+
+/** What an idea of theirs does with this coin, without them. A press opens that idea. */
+function CoinIdeas({ a }: { a: Asset }): JSX.Element | null {
+  const { all, unread, open } = useIdeasAt(a.markets);
+  if (!all.length && !unread) return null;
+  return (
+    <Group name={all.length > 1 ? 'Your ideas trade it' : all.length ? 'Your idea trades it' : 'Your ideas'}>
+      {all.map((x) => (
+        <Line key={x.id} {...(open ? { press: () => open(x.id) } : {})} face={<Sign of="chart" />} name={x.name} more={x.says} />
+      ))}
+      {unread ? <Say>{unread}</Say> : null}
+    </Group>
   );
 }
 

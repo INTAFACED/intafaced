@@ -33,7 +33,7 @@ import { createCopy } from './copy';
 import { createRuns } from './copy/runs';
 import { later } from './later';
 import { followLater } from './follow-later';
-import type { AloneAsk } from '../plug/alone';
+import type { AloneAsk, AlonePart } from '../plug/alone';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
 import { createAlso, ownIdeas, withAlso } from './also';
@@ -630,6 +630,18 @@ const byItself = countsIdeas(
     }),
   ),
 );
+/** Which ended ideas Home has nothing more to say about. Another tab may have added one, so it is read again before one is written. */
+const settledIdeas = kept<readonly string[]>('ideas-settled', []);
+const settled: NonNullable<AlonePart['settled']> = {
+  read: settledIdeas.read,
+  watch: settledIdeas.watch,
+  add(name) {
+    settledIdeas.look();
+    const now = settledIdeas.read(),
+      all = 'value' in now ? now.value : [];
+    if (!all.includes(name)) settledIdeas.set([...all, name].slice(-200));
+  },
+};
 const also = createAlso({ alone: byItself, fromWallet, pay });
 const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
 
@@ -1246,7 +1258,7 @@ const plug: Plug = {
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
     owner,
   ),
-  alone: byItself,
+  alone: { ...byItself, settled },
   also,
   lab: labLater(labEngine),
   follow: followLater(

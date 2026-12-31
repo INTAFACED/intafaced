@@ -15,6 +15,8 @@ const at = (iso: string): number => Date.parse(iso);
 const atOf = (iso: string | null): number | null => (iso === null ? null : at(iso));
 export const coinOf = (symbol: string): string => symbol.replace(/-PERP$/, '');
 
+/** These ends are their own press. Any other one, a new one too, is told to them. */
+const BY_THEM: ReadonlySet<string> = new Set(['user_stop', 'liquidated', 'account_frozen']);
 /** What lies in its account. That is known also while what it made today isn't. */
 const worthOf = (r: RunView): Dec | null => r.made?.worth ?? r.worth ?? null;
 /** An account goes to the next run once it is empty. So one of them speaks for what lies there: the newest that ever began, or else the newest. */
@@ -46,6 +48,7 @@ export const runOf = (r: RunView, all: readonly RunView[]): AloneRun => ({
   ended: atOf(r.stoppedAt),
   why: r.ended?.words ?? null,
   ownLimit: r.ended?.why === 'person_daily_loss',
+  byItself: r.state === 'over' && r.ended !== null && !BY_THEM.has(r.ended.why),
   signals: r.signals.map((one) => ({
     at: at(one.candle),
     wants: one.target,

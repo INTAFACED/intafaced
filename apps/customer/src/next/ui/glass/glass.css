@@ -1044,6 +1044,15 @@ body {
     --bp: 14px;
     --bf: 12px;
   }
+  & .idea-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  & .one-line-body > .words {
+    margin: 0;
+    padding: 0;
+  }
   & .need .name small {
     display: block;
     margin: 0;

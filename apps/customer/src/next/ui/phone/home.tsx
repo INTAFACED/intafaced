@@ -43,6 +43,7 @@ import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts
 import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { EndedIdeas } from '../columns/ended-idea.tsx';
 import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
@@ -559,6 +560,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           ) : need.length || (!first.visible && (calm || calmBefore)) ? (
             <Needs all={need} trades={trades.length > 0} />
           ) : null}
+          {reading ? null : <EndedIdeas Pane={Pane} Title={Title} />}
           <Received />
         </>
       ) : null}

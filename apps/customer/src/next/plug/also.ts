@@ -16,8 +16,17 @@ export interface AlsoIdea {
    */
   readonly most: Dec | null;
 }
+/** One that ended by itself, for as long as its account is its own. */
+export type EndedIdea = Pick<
+  AloneRun,
+  'id' | 'name' | 'coin' | 'why' | 'ended' | 'worth' | 'holds' | 'closing' | 'leaving' | 'needsThem' | 'unread'
+>;
 export interface Also {
   readonly ideas: readonly AlsoIdea[];
+  /** Those that ended by themselves, the newest first, also once their money is back. */
+  readonly ended: readonly EndedIdea[];
+  /** Their ideas couldn't be read, so one may trade, or have ended, without anybody saying so. */
+  readonly ideasUnread: boolean;
   readonly orders: readonly WalletOrder[];
   readonly pays: readonly PayItem[];
   /** What couldn't be read, as a sentence begins with it: "What your ideas trade". */
