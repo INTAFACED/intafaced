@@ -1,6 +1,6 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { isZero, sub } from '../../../base/dec.ts';
+import { cmp, isZero, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -41,12 +41,20 @@ export function Can(): JSX.Element {
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
   const { pay, spend } = usePlug(),
     now = useKnown(pay?.now),
-    besides = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null;
+    besides = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
+    { leave } = useContext(HouseIs),
+    /** Only where it is what holds them back. */
+    today = now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can send now</h2>
-      <Sum>{now ? canUse(now.most) : '…'}</Sum>
+      <Sum>{now ? canUse(today ? today.left : now.most) : '…'}</Sum>
       <p className="rk-note">{after ?? canSay(now, besides)}</p>
+      {today ? (
+        <button type="button" className="m-copy py-add" onClick={() => leave?.({ room: 'more', part: 'limits' })}>
+          Your limit for a day
+        </button>
+      ) : null}
     </div>
   );
 }
