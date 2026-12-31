@@ -96,6 +96,17 @@ const preview = (d: Draft): Preview =>
 const CHANGE = live(
   partial<Change>({ from: '11988', to: '12000', deposits: '0', withdrawals: '0', trading: '14', coins: '0', funding: '-1', fees: '-1' }),
 );
+const ETHER = {
+  id: 'ETH',
+  symbol: 'ETH',
+  name: 'Ethereum',
+  group: 'crypto',
+  main: 'ETH-PERP',
+  future: 'ETH-PERP',
+  own: null,
+  about: null,
+  markets: ['ETH-PERP'],
+};
 export const plug = partial<Plug>({
   mode: 'test',
   trails: live(true),
@@ -176,8 +187,14 @@ export const plug = partial<Plug>({
     results: () => live(partial({ fees: '-3', funding: '1' })) as never,
   }),
   daily: partial<MarketsPart>({
-    assets: live([]),
-    asset: () => live(null) as never,
+    board: live(
+      partial({
+        rows: { ETH: partial({ day: '0.02', counts: true }) as never },
+        groups: [{ group: 'crypto', count: 3, rose: 2, fell: 1, middle: '0.02', volume: '1' }],
+      }),
+    ) as never,
+    assets: live([ETHER]) as never,
+    asset: (id: string) => live(/^ETH\b/.test(id) ? ETHER : null) as never,
     find: () => [],
     alerts: { ...live({ list: [] }), ways: live([]), look: () => ({ way: 'up', away: '0.1', problem: null }) } as never,
     lists: live([]) as never,

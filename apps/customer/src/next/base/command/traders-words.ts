@@ -41,14 +41,6 @@ const SAME: readonly (readonly [RegExp, string])[] = [
     'done for today',
   ],
   [
-    /^(?:is|are) (?:the )?(?:markets?|crypto|everything) (?:up|down|green|red)(?: or (?:up|down|green|red))?(?: (?:today|right now|now))?$/,
-    'what moved most today',
-  ],
-  [
-    /^(?:how(?:['’]?s| is| are)|what(?:['’]?s| is)) (?:the )?(?:markets?|crypto)(?: (?:doing|looking|like|up to))?(?: (?:today|right now|now))?$/,
-    'what moved most today',
-  ],
-  [
     new RegExp(String.raw`^(?:change|set|put|switch|turn|move) (?:my |the )?leverage (?:(?:on|for|of) ${COIN} )?(?:to |at )?(\d+) ?x$`),
     'leverage $2x $1',
   ],
@@ -68,6 +60,42 @@ const SAME: readonly (readonly [RegExp, string])[] = [
     'close half $1',
   ],
   [/^scale in to (.+)$/, 'scale into $1'],
+  // Said of the price that has to come first, and then of the size: "buy when eth drops to 1500 for $200 stop 5%".
+  [
+    new RegExp(
+      String.raw`^(buy|long|short|sell) (?:when|if|once) ${COIN} ((?:drops?|falls?|goes|gets|rises?|climbs?|comes|is|hits|reaches|breaks)(?: (?:back|down|up|above|below|over|under|to|at))*) (\$?\d[\d.,]*k?) (?:for|with|of|worth) (\$?\d[\d.,]*k?.*)$`,
+    ),
+    'if $2 $3 $4 $1 $2 $5',
+  ],
+  [new RegExp(String.raw`^(?:go )?all[- ]?in(?: on| with)? ${COIN}$`), 'long $1 100%'],
+  [
+    new RegExp(
+      String.raw`^(buy|long|short) ${COIN} (?:with|for|using) half (?:of )?(?:my |the )?(?:balance|money|account|cash|funds)?(.*)$`,
+    ),
+    '$1 $2 50% of my balance$3',
+  ],
+  [new RegExp(String.raw`^${COIN} funding rates?$|^funding rates? (?:on|of|for) ${COIN}$`), '$1$2 funding'],
+  [new RegExp(String.raw`^${COIN} (?:24 ?h(?:ours?)?|daily|day) volume$`), '$1 volume'],
+  [new RegExp(String.raw`^(?:what(?:['’]?s| is) ${COIN} (?:trading|priced|quoted)(?: at)?|what price is ${COIN}(?: at)?)$`), '$1$2 price'],
+  [
+    new RegExp(
+      String.raw`^how much (?:do i pay|does it cost|is it) to hold (?:an? |my )?${COIN}(?: (?:long|short|trade|position))?(?: (?:overnight|for a day|a day|open))?$`,
+    ),
+    '$1 funding',
+  ],
+  [new RegExp(String.raw`^(?:what(?:['’]?s| is) )?my (?:average )?entry(?: price)? (?:on|in|for|of) ${COIN}$`), 'entry $1'],
+  [
+    new RegExp(String.raw`^how(?:['’]?s| is) my ${COIN} (?:trade|position|long|short)(?: (?:doing|going|looking))?(?: (?:now|today))?$`),
+    'my $1',
+  ],
+  [/^(?:lock in|secure|protect) (?:my |the |some )?(?:profits?|gains?|winnings?)$/, 'stop to entry'],
+  [/^how (?:much )?leveraged am i$/, 'what is my leverage'],
+  [/^undo (?:that|it|this|the last (?:one|thing|change))$/, 'undo'],
+  [
+    /^(?:add|top up|put in)(?: another)? (\$?\d[\d.,]*k?)(?: ?(?:usdc?|dollars?|bucks))?(?: (?:to|into) (?:my )?(?:account|wallet|balance))?$/,
+    'deposit $1',
+  ],
+  [/^pay (?:my|the) (rent|bills?|landlord|invoices?|phone|electricity|insurance)$/, 'pay rent'],
   [/^(?:show (?:me )?)?(?:what(?:['’]?s| is) )?(?:the )?(?:bid ?\/? ?ask )?spread(?: (?:on|of|for|in) [a-z]\w*)?$/, 'order book'],
   [
     /^(?:show (?:me )?)?(?:the )?(?:biggest|largest|big|huge|block|whale) (?:trades?|orders?|buys?|sells?|alerts?|prints?)(?: (?:on|in|of|for) [a-z]\w*)?(?: (?:today|now|right now))?$/,

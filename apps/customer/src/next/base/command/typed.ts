@@ -30,6 +30,7 @@ import { myNotes } from './my-notes.ts';
 import { myResults } from './my-results.ts';
 import { trailLine, watchLine } from './newer-lines.ts';
 import { targetsLine } from './several-targets.ts';
+import { term } from './terms.ts';
 import { addLine, orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
 import { priceWord, whichDollars } from './numbers.ts';
@@ -886,7 +887,8 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     ? mine(s, t)
     : n !== null
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
-      : (realMoney(s, t) ??
+      : (term(asked) ??
+        realMoney(s, t) ??
         mine(s, t) ??
         myResults(s, names, t) ??
         myNotes(s, names, t) ??

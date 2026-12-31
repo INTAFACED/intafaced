@@ -44,6 +44,7 @@ import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
+import { term } from './terms.ts';
 import { addsTo, changesOrder } from './what-is-there.ts';
 import { ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
@@ -1157,6 +1158,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
+  // "What is a stop loss" is about the word, and nothing of their own answers it.
+  const word = term(raw) && typedRow(s, names, text);
+  if (word) return [{ title: 'Answer', rows: [word] }];
   const mine = ownTrades(s, names, text);
   if (mine) return [mine];
   // Activity answers it beside the list. No row stands there, so nothing in the sentence can become an order.

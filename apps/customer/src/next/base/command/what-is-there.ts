@@ -76,7 +76,7 @@ export function orderLine(s: Seen, names: Shelf, text: string): Row | null {
 const TRADE = '(?:position|trade|long|short)',
   DOUBLES = new RegExp(String.raw`^(?:please )?double (?:(?:up )?(?:on )?)?(?:my |the )?(?:${COIN} )??(?:${TRADE}|it)?$`),
   ADDS = new RegExp(
-    String.raw`^(?:please )?add (?:(\$?\d[\d.,]*k?(?: ?(?:usdc?|dollars?|bucks|[a-z]+))?) )?(?:more )?to (?:my |the )?(?:${COIN} )??${TRADE}$`,
+    String.raw`^(?:please )?add (?:(\$?\d[\d.,]*k?(?: ?(?:usdc?|dollars?|bucks|(?!(?:margin|stop|sl|target|tp|leverage|x|percent)\b)[a-z]+))?) )?(?:more )?to (?:my |the )?(?:${COIN} )??${TRADE}$`,
   );
 interface Added {
   /** The coin that was named, as it was typed. */
@@ -103,7 +103,10 @@ export function addsTo(s: Seen, names: Shelf, text: string): string | null {
   const a = added(text),
     held = a && heldBy(s, names, a.word);
   if (!held) return null;
-  const base = (names.by.get(held.market)?.base ?? held.market).toLowerCase();
+  const base = (names.by.get(held.market)?.base ?? held.market).toLowerCase(),
+    unit = /[a-z]+$/.exec(a.much?.replace(/^(\$?[\d.,]+)k$/, '$1') ?? '')?.[0];
+  // Money, or the coin itself. Any other word after the number is about something else, such as the margin behind the trade.
+  if (unit && unit !== base && !/^(?:usdc?|dollars?|bucks)$/.test(unit)) return null;
   return `${held.side} ${base}${a.twice ? ` ${held.size} ${base}` : a.much ? ` ${a.much}` : ''}`;
 }
 /** The same where it isn't clear which trade is meant, or there is none. */

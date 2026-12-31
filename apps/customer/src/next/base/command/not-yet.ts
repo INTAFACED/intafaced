@@ -19,10 +19,22 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
     'markets technicals',
   ],
   [
-    /\b(?:news|headlines|cpi|fomc)\b|\b(?:fed|ecb) (?:meeting|decision|minutes|speech)|\b(?:rate|interest rate) (?:decision|cut|hike)s?\b|^why(?: is| are|['’]s| did| has)(?: the)? (?!my\b|i\b|it\b)[\w ]{2,20}? (?:up|down|so high|so low|falling|rising|dropping|pumping|dumping|crashing|mooning|tanking|gone? (?:up|down)|going (?:up|down)|go (?:up|down)|drop|fall|dump|pump|crash)(?: (?:today|now|so much|this much|again))*$|\b(?:economic|macro|earnings|events?) calendar\b|\bearnings (?:dates?|season)\b/,
+    /\b(?:news|headlines|cpi|fomc)\b|\b(?:fed|ecb) (?:meeting|decision|minutes|speech)|\b(?:rate|interest rate) (?:decision|cut|hike)s?\b/,
     'No news here yet',
     [],
     'markets pulse technicals alert',
+  ],
+  [
+    /^(?:please )?(?:remind|wake|ping|tell) me(?: to .{2,40})? (?:at \d{1,2}(?::\d\d)? ?(?:am|pm|o['’]?clock)?|in (?:an?|half an|\d+) (?:hours?|minutes?|mins?|h|m))(?: (?:to|that) .+)?$|^(?:set (?:an? )?)?(?:timers?|reminders?)$/,
+    'No reminder at a time yet. An alert follows the price',
+    ['alert {coin} '],
+    'alert',
+  ],
+  [
+    /^(?:(?:place |make |use )?(?:an? )?(?:oco|bracket|one cancels (?:the )?other)(?: orders?)?)(?: (?:on|for|in))?(?: \w+)?$/,
+    'Every trade here can carry its stop and its target, and one ends the other',
+    ['long {coin} risk $100 stop 2% target 4%'],
+    'order',
   ],
   [
     /\bnew(?:est|ly)? (?:listings?|listed|coins?|tokens?|markets?)\b|\bjust listed\b/,

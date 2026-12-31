@@ -98,6 +98,13 @@ it.each<[string, Seen, string | null]>([
   ['double my position', seenOf([]), null],
   ['add eth to my watchlist', LONG, null],
   ['add $500 to my account', LONG, null],
+  ['add 0.5 eth to my eth long', LONG, 'long eth 0.5 eth'],
+  ['add 2k to my eth long', LONG, 'long eth 2k'],
+  // About the money behind it, its stop, or another coin.
+  ['add 20 margin to my eth long', LONG, null],
+  ['add $20 margin to my position', LONG, null],
+  ['add 3000 stop to my eth long', LONG, null],
+  ['add 1 btc to my eth long', LONG, null],
 ])('“%s”', (text, s, line) => expect(addsTo(s, marketsOf(s.plug), text)).toBe(line));
 
 it.each([
@@ -106,7 +113,11 @@ it.each([
   ['change my leverage on eth to 5x', 'leverage 5x eth'],
   ['set leverage to 5x on eth', 'leverage 5x eth'],
   ['go cross', 'cross margin'],
-  ['how is the market doing today?', 'what moved most today'],
+  ['buy when eth drops to 1500 for $200 stop 5%', 'if eth drops to 1500 buy eth $200 stop 5%'],
+  ['all in on eth', 'long eth 100%'],
+  ['buy btc with half my balance stop 2%', 'buy btc 50% of my balance stop 2%'],
+  ['eth funding rate', 'eth funding'],
+  ['what is sol trading at?', 'sol price'],
 ])('“%s” is “%s”', (typed, means) => expect(tradersWords(typed)).toBe(means));
 it.each([
   'i lost my phone',
