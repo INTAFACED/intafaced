@@ -1,5 +1,7 @@
-await page.getByRole('button', { name: 'Make my passkey' }).click();
-await page.waitForTimeout(8000);
-await t.snap('passkey-made');
+await page.getByRole('button', { name: 'Not now' }).click().catch(()=>{});
+await page.waitForTimeout(1000);
+await page.getByRole('button', { name: /^Freeze everything/ }).first().click();
+await page.waitForTimeout(1500);
 const s = await page.locator('body').innerText();
-return s.slice(-900) + '\n' + (s.match(/passkey[^\n]*/gi)||[]).join(' | ');
+const a = s.lastIndexOf('Freeze everything');
+return Object.keys(user).join(',') + '\n' + s.slice(a, a+900) + '\npw fields ' + await page.locator('input[type=password]:visible').count();
