@@ -1,12 +1,11 @@
-const ph = await open('phone'); const p = ph.page;
-await page.getByRole('button',{name:/^Buy BTC on the 5 minute/}).first().click(); await page.waitForTimeout(6000);
-const b1 = page.getByRole('button',{name:/^Bring its .* back$/}), b2 = p.getByRole('button',{name:/^Bring its .* back$/});
-print('buttons', await b1.allInnerTexts(), await b2.allInnerTexts());
-const acts=[]; for (const [n,pg] of [['laptop',page],['phone',p]]) pg.on('request', r=>{ if (r.method()==='POST') { const u=r.url().replace(/.*\/trpc\//,'').slice(0,60); if (/strateg|venue/i.test(u)) acts.push(`${n} ${Date.now()%100000} ${u}`); } });
-await Promise.all([b1.first().click(), b2.first().click()]);
-await page.waitForTimeout(15000);
-for (const [n,pg] of [['L',page],['P',p]]) { const x=await pg.locator('body').innerText(); print(n, x.slice(x.search(/See its test/), x.search(/See its test/)+420).replace(/\n+/g,' / '), '|| buttons:', (await pg.locator('button:visible').allInnerTexts()).filter(s=>/back|Close|wallet/i.test(s))); }
-print(acts.join('\n'));
-await t.snap('brought'); await ph.snap('phone-brought');
-await ph.go('/home').catch(async()=>{await p.getByText('Home').last().click();}); await p.waitForTimeout(8000);
-const h = await p.locator('body').innerText(); print('PHONE HOME', h.slice(0,900).replace(/\n+/g,' / '));
+await page.goto(page.url().replace(/(\.invalid)\/.*$/,'$1/lab')); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/^Buy BTC on the 5 minute/}).last().click(); await page.waitForTimeout(5000);
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/trade|test|anyway|Start|Let/i.test(x)).join(' | '));
+await page.getByRole('button',{name:/Let it trade (by itself|anyway)|Start another one/}).first().click(); await page.waitForTimeout(4000);
+const sk = page.getByText('I know that is too little to go by'); if (await sk.count()) await sk.first().click();
+const ins = page.locator('input:visible'); let k=0; const vals=['500','400','100','200'];
+for (let i=0;i<await ins.count() && k<4;i++){ const e=ins.nth(i); if ((await e.getAttribute('aria-label'))==='Search or say what to do' || (await e.getAttribute('type'))==='checkbox') continue; await e.fill(vals[k++]); }
+await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^(Let it trade|Start another one)$/}).last().click();
+for (let i=0;i<40;i++){ await page.waitForTimeout(3000); const x=await page.locator('body').innerText(); if (/It holds [\d.]+ BTC/.test(x)) break; }
+const x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Stop it'), x.indexOf('Stop it')+400).replace(/\n+/g,' / '));
