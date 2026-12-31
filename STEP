@@ -1,4 +1,9 @@
-const o = new URL(page.url()).origin; globalThis.o = o; globalThis.codes = []; globalThis.gaps = [];
-for (const what of ['Field guide', 'Chart notes', 'One hour']) { await t.go('/my/get-paid'); const box = page.getByLabel('What you sell, and for how much'); await box.waitFor(); await box.fill(what + ' $5'); await kit.wait(250);
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); const a = page.getByRole('link', { name: 'See what they see' }); await a.waitFor(); globalThis.codes.push({ code: (await a.getAttribute('href')).split('/').pop(), url: page.url() }); }
-const b = await kit.another(); globalThis.b = b; globalThis.p = b.page; print(await b.out(100)); print(JSON.stringify(globalThis.codes));
+const { p, o, codes } = globalThis;
+for (const { code, url } of codes) {
+ await page.goto(url); await page.getByText('Nobody has paid yet').waitFor({ timeout: 20000 });
+ await p.goto(o + '/my/get-paid/buy-' + code); const el = p.getByRole('button', { name: /^Hold to/ }); await el.waitFor({ timeout: 30000 }); await kit.wait(700);
+ const bb = await el.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); const from = Date.now(); await p.mouse.down(); const up = kit.wait(2600).then(() => p.mouse.up());
+ const when = (l) => l.waitFor({ timeout: 30000 }).then(() => Date.now() - from, () => 9e9);
+ const [buyer, seller] = await Promise.all([when(p.getByText(/It has reached/)), page.getByText('Nobody has paid yet').waitFor({ state: 'detached', timeout: 30000 }).then(() => Date.now() - from, () => 9e9)]); await up;
+ globalThis.gaps.push([buyer, seller, seller - buyer]); }
+print(JSON.stringify(globalThis.gaps));
