@@ -1,6 +1,9 @@
-const txt = async (n = 2500) => (await page.locator('main').innerText().catch(() => page.locator('body').innerText())).slice(0, n);
+await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
+await t.out(500);
 await t.go('/');
-await page.getByRole('button', { name: 'Pay', exact: true }).or(page.getByRole('link', { name: 'Pay', exact: true })).first().click();
-await page.waitForTimeout(4000);
-await t.snap('pay-room');
-return { url: page.url(), text: await txt(), press: await kit.pressable(page) };
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
+await page.getByRole('tab', { name: 'People' }).click();
+await page.waitForTimeout(2500);
+await t.snap('people');
+const d = () => page.locator('[role=dialog]').last().innerText().catch(()=>page.locator('body').innerText());
+return { text: (await d()).slice(0,1500), press: await kit.pressable(page) };
