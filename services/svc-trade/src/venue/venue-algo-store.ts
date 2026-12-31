@@ -14,6 +14,7 @@ export interface VenueAlgoOrder {
   readonly clientKey: string;
   readonly kind: 'twap';
   readonly spreadBps?: number;
+  readonly stop?: { readonly trigger: Amount; readonly worst: Amount };
   readonly varySize?: boolean;
   readonly paused?: boolean;
   readonly symbol: string;
@@ -124,6 +125,8 @@ const Row = z.object({
   client_key: z.string(),
   kind: z.literal('twap'),
   spread_bps: z.number().int().nullable(),
+  spread_stop: z.string().nullable(),
+  spread_worst: z.string().nullable(),
   vary_size: z.boolean(),
   paused: z.boolean(),
   symbol: z.string(),
@@ -159,6 +162,7 @@ function fromRow(r: Row): VenueAlgoOrder {
     owner: r.owner,
     clientKey: r.client_key,
     kind: r.kind,
+    ...(r.spread_stop === null ? {} : { stop: { trigger: parseAmount(r.spread_stop), worst: parseAmount(r.spread_worst!) } }),
     ...(r.spread_bps === null ? {} : { spreadBps: r.spread_bps, varySize: r.vary_size, paused: r.paused }),
     symbol: r.symbol,
     side: r.side,
@@ -215,11 +219,11 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
     await sql`
       INSERT INTO trade.user_venue_algo_orders
         (id, user_id, venue_id, owner, client_key, kind, symbol, side, total_qty, duration_ms, slice_interval_ms, lot_size,
-         plan, next_slice, limit_price, trigger_price, trigger_above, triggered_at, agent_address, region, status, created_at, updated_at, spread_bps, vary_size)
+         plan, next_slice, limit_price, trigger_price, trigger_above, triggered_at, agent_address, region, status, created_at, updated_at, spread_bps, vary_size, spread_stop, spread_worst)
       VALUES (${p.id}, ${p.userId}, ${p.venueId}, ${p.owner}, ${p.clientKey}, ${p.kind}, ${p.symbol}, ${p.side},
         ${formatAmount(p.totalQty)}, ${p.durationMs}, ${p.sliceIntervalMs}, ${formatAmount(p.lotSize)},
         ${sql.json(p.plan.map((q) => formatAmount(q)))}, ${p.nextSlice}, ${fmt(p.limitPrice)}, ${fmt(p.triggerPrice)},
-        ${p.triggerAbove}, ${p.triggeredAt}, ${p.agentAddress}, ${p.region}, ${p.status}, ${p.createdAt}, ${p.updatedAt}, ${p.spreadBps ?? null}, ${p.varySize ?? false})
+        ${p.triggerAbove}, ${p.triggeredAt}, ${p.agentAddress}, ${p.region}, ${p.status}, ${p.createdAt}, ${p.updatedAt}, ${p.spreadBps ?? null}, ${p.varySize ?? false}, ${fmt(p.stop?.trigger ?? null)}, ${fmt(p.stop?.worst ?? null)})
       ON CONFLICT DO NOTHING`;
     const rows = rowsOf(
       await sql`SELECT * FROM trade.user_venue_algo_orders WHERE user_id = ${p.userId} AND owner = ${p.owner} AND client_key = ${p.clientKey}`,
