@@ -1,4 +1,5 @@
-const o = globalThis.o; await kit.wait(20000); await t.go('/my/get-paid/trading'); await kit.wait(3000); await t.snap('oh-after'); print('AFTER', (await page.locator('body').innerText()).slice(60, 800));
-const seen = await page.waitForResponse((r) => r.url().includes('/v1/morning'), { timeout: 15000 }); const m = await seen.json(); print(m.example, JSON.stringify(m.trading));
-await page.goto(o + '/my/get-paid/buy-' + m.example); await kit.wait(4000); await t.snap('oh-mira'); print('MIRA', (await page.locator('body').innerText()).slice(60, 900));
-await page.goto(o + '/pay/' + m.example); await kit.wait(4000); await t.snap('oh-mira-open'); print('OPEN', (await page.locator('body').innerText()).slice(0, 900));
+const o = globalThis.o; await t.go('/my/get-paid/trading'); await kit.wait(4000); await t.snap('oh-after'); print('AFTER', (await page.locator('body').innerText()).slice(60, 800));
+const ph = await home('phone'); const q = ph.page ?? page;
+await q.goto(o + '/my/get-paid/trading'); await kit.wait(4000); await ph.snap('oh-phone-trading');
+await q.goto(o + '/my/get-paid/buy-67G5R2m_U7PFdczt'); await kit.wait(4000); await ph.snap('oh-phone-mira'); print(await q.evaluate(() => [innerWidth, document.documentElement.scrollWidth]));
+await q.goto(o + '/pay/67G5R2m_U7PFdczt'); await kit.wait(4000); await ph.snap('oh-phone-open'); print(await q.evaluate(() => [innerWidth, document.documentElement.scrollWidth]));
