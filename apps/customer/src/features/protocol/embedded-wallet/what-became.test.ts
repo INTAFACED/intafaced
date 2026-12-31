@@ -222,7 +222,7 @@ describe('what became of a number, in a wallet that they brought', () => {
     expect(await fateOf(brought(net), callOf(one), { nonce: 0, there: is })).toMatchObject({ is: 'done' });
     // What it does isn't there, and the count alone doesn't say how deep the other one is.
     expect(await fateOf(brought(net), callOf(one), { nonce: 0, there: isnt })).toMatchObject({ is: 'waits' });
-    expect(await fateOf(brought(net), callOf(one), { nonce: 5, there: async () => null })).toMatchObject({ is: 'waits' });
+    expect(await fateOf(brought(net), callOf(one), { nonce: 1, there: async () => null })).toMatchObject({ is: 'waits' });
   });
   // Catches: any other word than "nobody can say" where a question gets no answer, whichever of them it is.
   it('never says that it can’t go in where one question had no answer', async () => {

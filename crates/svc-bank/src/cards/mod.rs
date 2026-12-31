@@ -5,6 +5,7 @@ pub mod moves;
 pub mod network;
 mod purpose;
 pub mod reads;
+pub(crate) mod room;
 pub mod router;
 pub mod step_up;
 pub mod terms;

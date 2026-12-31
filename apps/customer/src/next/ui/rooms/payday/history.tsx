@@ -165,16 +165,24 @@ function Sample({ words }: { words: string }): JSX.Element {
   });
   return (
     <>
-      {!show ? <p role="status">{words}</p> : null}
-      <button type="button" onClick={() => set(!show)}>
-        {show ? 'Close example' : 'Try an example'}
-      </button>
-      {show ? (
+      {!show ? (
         <>
-          <p>Example · made-up trades and cash</p>
-          <Plan past={{ from: today - 42 * DAY, trades, open: [], fills: [], withdrawals: [] }} outside={false} sample />
+          <p role="status">{words}</p>
+          <button type="button" onClick={() => set(true)}>
+            Try an example
+          </button>
         </>
-      ) : null}
+      ) : (
+        <>
+          <p className="pd-example">
+            Example · made-up trades and cash
+            <button type="button" onClick={() => set(false)}>
+              Close example
+            </button>
+          </p>
+          <Plan past={{ from: today - 42 * DAY, trades, open: [], fills: [], withdrawals: [] }} outside={false} />
+        </>
+      )}
     </>
   );
 }
@@ -182,13 +190,11 @@ function Sample({ words }: { words: string }): JSX.Element {
 function Plan({
   past,
   outside,
-  sample = false,
   gaps = [],
   missingMoves = false,
 }: {
   past: PastPay;
   outside: boolean;
-  sample?: boolean;
   gaps?: readonly string[];
   missingMoves?: boolean;
 }): JSX.Element {
@@ -255,7 +261,7 @@ function Plan({
         </span>
       </label>
       <p className="pd-note">
-        {sample ? 'Example' : outside ? 'Public trades · before funding' : 'Your closed trades'} ·{' '}
+        {outside ? 'Public trades before funding. ' : ''}
         {result?.ifDueNow ? 'Bill tested as due now. ' : ''}Estimate only. Nothing moves.
       </p>
       <details className="pd-options">
