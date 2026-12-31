@@ -411,6 +411,14 @@ impl Held<'_> {
         self.partner.lock().moves(user_id, q)
     }
 
+    pub fn passed_until(
+        &self,
+        user_id: &str,
+        moments: &[Instant],
+    ) -> Result<Vec<std::collections::BTreeMap<String, super::past::Passed>>, Refusal> {
+        self.partner.lock().passed_until(user_id, moments)
+    }
+
     pub fn record(&self, user_id: &str) -> Vec<Move> {
         self.partner.lock().book.person(user_id).to_vec()
     }

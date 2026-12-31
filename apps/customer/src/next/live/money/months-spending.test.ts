@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { dec, str, sumOf, ZERO } from '../../../data/decimal';
+import type { Holding } from '../../plug';
+import type { Statement } from '../../plug/money';
+import type { Moved } from './moved';
+import { withSpendingOf, WITHOUT_SPENDING } from './months-spending';
+
+const [DEC, JAN, FEB] = [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1), Date.UTC(2027, 1, 1)];
+const day = (n: number) => JAN + n * 86_400_000;
+const month = (over: Partial<Statement>): Statement => ({
+  id: '2027-01',
+  name: 'January 2027',
+  from: JAN,
+  to: day(3),
+  running: true,
+  start: '0',
+  in: '0',
+  out: '0',
+  trading: '0',
+  coins: '0',
+  funding: '0',
+  fees: '0',
+  end: '0',
+  ...over,
+});
+const own = (at: number, spending: string, other: string, fee: [string, 'trading' | 'spending'] | null = null) =>
+  ({
+    kind: 'own',
+    at,
+    legs: [
+      { where: 'spending', asset: 'USDC', amount: dec(spending)! },
+      { where: 'trading', asset: 'USDC', amount: dec(other)! },
+    ],
+    fee: fee && { where: fee[1], asset: 'USDC', amount: dec(fee[0])! },
+  }) as unknown as Moved;
+const said = (...of: [number, string, string][]) => ({
+  held: true as const,
+  moments: of.map(([at, came, left]) => ({ at: new Date(at).toISOString(), assets: [{ assetId: 'USDC', came, left }] })),
+});
+const lies = (amount: string, asset = 'USDC') => [{ where: 'spending', asset, amount, value: amount }] as unknown as Holding[];
+const LINES = ['start', 'in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'rounding', 'corrected'] as const;
+const whole = (...of: Parameters<typeof withSpendingOf>) => {
+  const all = withSpendingOf(...of);
+  for (const one of all) expect(str(sumOf(LINES.map((line) => dec(one[line]) ?? ZERO)))).toBe(one.end);
+  return all;
+};
+const payday = month({ start: '11115.18', out: '-950', fees: '-1', end: '10164.18', note: WITHOUT_SPENDING });
+
+describe('Spending in a month', () => {
+  // Catches: "Went out −$950.00" and "You have now $10,164.18" for somebody who moved $950 into their own Spending and has $10,315.18 on the same page.
+  it('says only what was really paid went out, and ends with everything they have', () => {
+    const [now] = whole({
+      months: [payday],
+      said: said([JAN, '0', '0'], [FEB, '950', '799']),
+      at: [FEB, JAN],
+      moved: [own(day(1), '950', '-951', ['1', 'trading'])],
+      holdings: lies('151'),
+    });
+    expect(now).toEqual({ ...payday, out: '-799', end: '10315.18', note: undefined });
+    expect(now).not.toHaveProperty('note');
+  });
+
+  // Catches: money on its way into Spending told as gone until the bank has seen it.
+  it('loses nothing while the money is on its way', () => {
+    const [now] = whole({
+      months: [payday],
+      said: said([JAN, '0', '0'], [FEB, '0', '0']),
+      at: [FEB, JAN],
+      moved: [own(day(1), '950', '-951', ['1', 'trading'])],
+      holdings: lies('950'),
+    });
+    expect(now).toMatchObject({ in: '0', out: '0', fees: '-1', end: '11114.18' });
+  });
+
+  it('counts what somebody else paid in and what came back out into the own wallet, with its fee', () => {
+    const [now] = whole({
+      months: [month({ start: '100', in: '49', end: '149' })],
+      said: said([JAN, '20', '0'], [FEB, '3020', '80']),
+      at: [FEB, JAN],
+      moved: [own(day(1), '-50', '49', ['1', 'spending']), own(day(-1), '20', '-20')],
+      holdings: lies('2940'),
+    });
+    expect(now).toMatchObject({ start: '120', in: '3000', out: '-30', fees: '-1', end: '3089' });
+  });
+
+  // Catches: a month that is over ending on what lies in Spending today, or the next one beginning with something else.
+  it('ends one month with what the next one begins with', () => {
+    const over = month({
+      id: '2026-12',
+      from: DEC,
+      to: JAN,
+      running: false,
+      start: '500',
+      out: '-100',
+      end: '400',
+      note: `Early. ${WITHOUT_SPENDING}`,
+    });
+    const [now, then] = whole({
+      months: [month({ start: '400', end: '400' }), over],
+      said: said([DEC, '0', '0'], [JAN, '100', '30'], [FEB, '100', '45.5']),
+      at: [FEB, JAN, DEC],
+      moved: [own(DEC + 5, '100', '-100')],
+      holdings: lies('54.5'),
+    });
+    expect(then).toMatchObject({ start: '500', in: '0', out: '-30', end: '470', note: 'Early.' });
+    expect(now).toMatchObject({ start: '470', in: '0', out: '-15.5', end: '454.5' });
+  });
+
+  it('leaves the months as they are kept where the past of Spending isn’t known in dollars', () => {
+    const all = { months: [payday], at: [FEB, JAN], moved: [], holdings: lies('5') };
+    const euros = said([JAN, '0', '0'], [FEB, '5', '0']);
+    euros.moments[1]!.assets[0]!.assetId = 'EUR';
+    expect(withSpendingOf({ ...all, said: euros })).toBe(all.months);
+    expect(withSpendingOf({ ...all, said: said([JAN, '0', '0']) })).toBe(all.months);
+    expect(withSpendingOf({ ...all, said: said([JAN, '0', '0'], [FEB, '5', '0']), holdings: lies('5', 'EUR') })).toBe(all.months);
+  });
+});

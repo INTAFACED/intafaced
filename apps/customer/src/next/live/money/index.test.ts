@@ -2229,9 +2229,27 @@ describe('whose money it is', () => {
     if (!('value' in now)) throw new Error(now.is);
     expect(now.value[0]).toMatchObject({ end: '1020.5', note: expect.stringContaining('Spending isn’t in here') });
     // Catches: the statement omits why a transfer to Spending appears as money out (#17645).
-    expect(now.value[0]!.note).toContain('what you move there counts as gone out');
+    expect(now.value[0]!.note).toContain('counts as gone out');
     expect('value' in change && change.value.note).not.toContain('counts as gone out');
     expect(now.value.at(-1)!.start).toBe('0');
+
+    // Catches: a month that ends on another sum than "Everything you have", though the bank knows what lay in Spending.
+    const month = new Date(`${now.value[0]!.id}-01T00:00:00Z`);
+    const ends = [month.setUTCMonth(month.getUTCMonth() + 1), ...now.value.map((one) => one.from)];
+    const at = (moment: number, came: string) => ({
+      at: new Date(moment).toISOString(),
+      assets: [{ assetId: 'USDC', came, left: '0' }],
+    });
+    const moments = ends.map((moment, i) => at(moment, i === ends.length - 1 ? '0' : '300'));
+    w.answers.set(`next-money-spending-past:${ends.join(' ')}:ann`, ok({ held: true, moments }));
+    w.readings.clear();
+    reload();
+    const again = (await load('./rooms')).moneyWith().statements.read();
+    if (!('value' in again)) throw new Error(again.is);
+    expect(again.value[0]).toMatchObject({ end: '1320.5' });
+    expect(again.value[0]!.note ?? '').not.toContain('Spending');
+    expect(again.value.at(-1)).toMatchObject({ start: '0' });
+    expect(again.value.map((one) => Number(one.in)).reduce((x, y) => x + y)).toBe(1300);
   });
   // Catches: a statement of money that isn't real handed to somebody who can't know it, and one of real money that says it isn't.
   it('says in a file that the money isn’t real, exactly where it isn’t', async () => {

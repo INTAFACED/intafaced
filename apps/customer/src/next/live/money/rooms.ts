@@ -33,18 +33,19 @@ import {
   type Row,
 } from './activity';
 import { copyStands } from './copied';
-import { flying, gaps, mayLeave, places } from './index';
+import { flying, gaps, have, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { recalled } from './recalled';
 import { keptAlone, monthsOf } from './months';
+import { spendingThen, withSpendingOf } from './months-spending';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
 import { within, type Past } from './past';
 import { depositRoute, intoSpending, spending, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled, whichOne } from './settled';
-import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
+import { answer, beganBy, holdsOn, paidAt, pastFor, usesSpending } from './then';
 import { unlisted, unlistedInWallet } from './unlisted';
 import { waysOf } from './ways';
 
@@ -335,7 +336,8 @@ const COUNTED_ANEW = 'The months that are kept for you can’t be read right now
 const monthsNow = kept(({ past, months }: { past: Past; months: KeptMonths | null }) =>
   months ? monthsOf(past, months) : monthsOf({ ...past, note: past.note === null ? COUNTED_ANEW : `${COUNTED_ANEW} ${past.note}` }, UNREAD),
 );
-const statements = part((get): Answer<readonly Statement[]> => {
+/** Every place but Spending, as the months are kept. */
+const paper = part((get): Answer<readonly Statement[]> => {
   const [past, own] = [answer(get(pastFor('ALL recorded'))), get(keptMonths)];
   // Nothing is said while the past, or a price of it, is still being read: a month would begin with now.
   if (!get(settled) || own === 'loading' || (has(past) && past.value.waiting)) return LOADING;
@@ -354,6 +356,17 @@ const statements = part((get): Answer<readonly Statement[]> => {
     return { missing: 'unread', why: past.value.stopped ?? 'Your first month has only just begun.' };
   if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
   return { ...past, value };
+});
+const whole = kept(withSpendingOf);
+/** The same with Spending in them. While the bank can't tell its past, the months stay as they are kept, and their note says what is missing. */
+const statements = part((get): Answer<readonly Statement[]> => {
+  const told = answer(get(paper));
+  if (!has(told) || told.value.length === 0) return told;
+  const [bank, lists, seen] = [spending(get), get(listed), answer(get(have))];
+  if (!has(lists) || !has(seen) || seen.value.copied || (bank === null && !usesSpending(lists.value.moved))) return told;
+  const { now, at } = spendingThen(get, told.value);
+  if (!has(now)) return now.missing === 'loading' ? LOADING : told;
+  return { ...told, value: whole({ months: told.value, said: now.value, at, moved: lists.value.moved, holdings: seen.value.holdings }) };
 });
 const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
 const years = part((get): Answer<readonly Year[]> => {

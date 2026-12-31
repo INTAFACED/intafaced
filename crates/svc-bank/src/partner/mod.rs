@@ -3,6 +3,7 @@ pub mod custody;
 pub mod desks;
 pub mod door;
 pub mod journal;
+pub mod past;
 pub mod pay_in;
 pub mod record;
 pub mod router;
