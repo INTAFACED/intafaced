@@ -1,3 +1,2 @@
-await t.go('/money');
-await t.snap('money');
-print((await kit.pressable(page)).slice?.(0,3000) ?? '');
+await page.getByRole('button', { name: /Move it to your wallet/ }).first().click(); await kit.wait(1500);
+await t.snap('move'); print((await kit.pressable(page)).slice(-900)); print((await page.locator('main').innerText()).slice(0,1500));
