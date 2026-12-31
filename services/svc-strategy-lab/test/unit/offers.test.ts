@@ -44,6 +44,15 @@ describe('a sentence that is not understood gets ideas near it', () => {
     const chosen = { from: 'words', text: 'SOL buy when volume is higher than yesterday, stop 3%', settings: { interval: '1h' } } as const;
     for (const no of [helpless, chosen]) expect(told(offersFor(no))).not.toContain('once a day');
   });
+  // There "1h" is part of the rule and no length of candles: "in 1d" would be another idea, and the offer would not say so.
+  it.each([
+    'SOL buy when volume is higher than yesterday and it falls 2% in 1h, stop 3%',
+    'SOL buy after a red day and when it is up 2% in 1 hour, stop 3%',
+    'SOL buy when it falls 2% in 1h and closes in the bottom 10% of its daily range, stop 3%',
+    'SOL buy after a red day, sell after 1h, stop 3%',
+  ])('never makes a day of an hour that is part of the rule: %s', (typed) => {
+    expect(offersFor(typed).filter(({ text }) => /1d/.test(text))).toEqual([]);
+  });
 
   // #20713: ME, PEOPLE and NEAR are markets too, and small talk with such a word in it was never left out.
   it.each([

@@ -258,7 +258,9 @@ function withDays(request: DraftRequest, listed: readonly string[]): Offer[] | n
   for (const { 0: said, index } of request.text.matchAll(SHORT_CANDLES)) {
     const text = `${request.text.slice(0, index)}1d${request.text.slice(index + said.length)}`;
     try {
-      if (draftFrom({ ...request, text }, listed).strategy.interval === '1d')
+      const { strategy, notNamed } = draftFrom({ ...request, text }, listed);
+      // "Falls 2% in 1h" is part of the rule: there a day would be another idea, and it names no candles.
+      if (strategy.interval === '1d' && !notNamed.includes('interval'))
         return [near(text, `You wrote “${said}”. Here it looks at the price once a day.`)];
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
