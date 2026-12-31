@@ -1,3 +1,4 @@
 const ph = await home('phone'); const p = ph.page;
-await p.getByRole('button', { name: 'Money', exact: true }).click(); await p.waitForTimeout(5000); await ph.snap('money-later');
-return { rows: (await p.locator('body').innerText()).match(/[^\n]*(Stopped|final|orders? from)[^\n]*/gi)?.slice(0,10), names: await kit.pressable(p) };
+await p.getByRole('button', { name: 'Money', exact: true }).click(); await p.waitForTimeout(4000);
+await p.getByRole('button', { name: 'From your wallet' }).click(); await p.waitForTimeout(5000); await ph.snap('from-wallet-later');
+return { rows: (await p.locator('body').innerText()).match(/[^\n]*(Stopped|final|Buy ETH|for \$)[^\n]*/gi)?.slice(0,10), names: await kit.pressable(p) };
