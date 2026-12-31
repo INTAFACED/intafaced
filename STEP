@@ -1,4 +1,6 @@
 t = await home('laptop'); const page = t.page;
+await t.go('/my/pay'); await page.waitForTimeout(1500);
+await page.getByLabel('Who or what you pay').fill('trader_20b31cb58ad6 15'); await page.waitForTimeout(2500); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
 await page.getByRole('button',{name:'Every week',exact:true}).click(); await page.waitForTimeout(500);
 await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
 const h = page.getByRole('button',{name:'Hold to pay'}); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
