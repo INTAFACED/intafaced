@@ -1,4 +1,3 @@
 try{
-t.toPlan=async()=>{await t.go('/money');await page.waitForTimeout(3200);await t.tap('L',/Would rent be covered|Review payday/);await page.waitForTimeout(1250)};
-await t.toPlan();print('PLAN',(await t.plan('L')).slice(0,579));await t.views.P.go('/my/pay');await t.p.waitForTimeout(2200);print('P',(await t.facts('P',null))[2].slice(0,1505));await t.shield('P','32-pay');await t.tap('P','Pay an invoice');await t.p.waitForTimeout(1550);await t.shield('P','33-bank');print('FORM',(await t.facts('P',null))[2].slice(0,680),await t.fields('P'));
+print('L menus',(await page.getByRole('button').allInnerTexts()).filter(l=>/rent|bill|Yourself|Pay yourself|Friday/i.test(l)));await t.shield('L','32-on-money');await t.views.P.go('/my/pay');await t.p.waitForTimeout(2200);print('PHONE',(await t.facts('P',null))[2].slice(520,1060));await t.shield('P','32-pay');await t.tap('P','Pay an invoice');await t.p.waitForTimeout(1550);await t.shield('P','33-bank');print('FORM',(await t.facts('P',null))[2].slice(0,710),await t.fields('P'));
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
