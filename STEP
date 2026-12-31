@@ -1,9 +1,17 @@
-const b = page.getByRole('button',{name:/^Hold to send \$12\.34/}).first();
-const box = await b.boundingBox();
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await t.draws(200);
-const hide = s => s.replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…');
-const x = hide((await page.locator('body').innerText()).replace(/\n/g,' '));
-print((x.match(/What moved lately.{0,220}/)||[''])[0]);
-print((x.match(/Your wallet.{0,120}/g)||[]).slice(-1)[0]);
-print(x.slice(-600));
+const vals = await page.locator('input, [role=combobox]').evaluateAll(e=>e.map(i=>i.value||''));
+let a = (vals.join(' ').match(/0x[0-9a-fA-F]{40}/)||[])[0];
+if (!a) { const h = await page.content(); const m = h.match(/sent to this address[\s\S]{0,10}/); a = null; }
+print('address in the box:', !!a);
+const inputs = await page.locator('input:visible').evaluateAll(e=>e.map(i=>i.type+' '+(i.getAttribute('aria-label')||i.placeholder||i.closest('label')?.textContent||'').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(0,60)));
+print(JSON.stringify(inputs));
+if (a) {
+  await page.getByLabel(/last four/i).fill(a.slice(-4));
+  await page.getByRole('checkbox').filter({visible:true}).last().check().catch(e=>print('check',e.message.slice(0,200)));
+  await t.draws(20);
+  const b = page.getByRole('button',{name:/^Hold to send \$12\.34/}).first();
+  await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
+  await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+  await t.draws(300);
+  const x = (await page.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…');
+  print(x.slice(-500));
+}
