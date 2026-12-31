@@ -1,5 +1,4 @@
-t = await open('phone'); const p = t.page; const say = async (n,k=1000) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
-await p.goto('/uc/account'); await kit.wait(2000); let x=(await p.locator('body').innerText()); print('mail line:', /Code to [^\n]+/.exec(x)?.[0], '| wallet:', x.slice(x.indexOf('Your wallet'), x.indexOf('Your wallet')+80).replace(/\n/g,' | '));
-const f = p.getByText('Open the starting screen on Home').first(); await f.click(); await kit.wait(2500); await say('07-first-look-again',400);
-const s = p.getByRole('button',{name:/See it/}); print('See it there:', await s.count());
-if (await s.count()) { await s.first().click(); await kit.wait(2500); await say('08-see-it',900); print(String(await kit.pressable(p)).slice(-500)); }
+t = await open('phone'); const p = t.page; const say = async (n,k=900) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
+await kit.btn(p,'Review').first().click(); await kit.wait(2000); await say('09-review',900); print(String(await kit.pressable(p)).slice(-300));
+const L = await open('laptop'); const q = L.page; await q.goto('/my/ai'); await kit.wait(2500); print('\nAI laptop', await L.snap('20-ai')); print((await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1300));
+await q.goto('/home'); await kit.wait(2500); print('\nHOME laptop', await L.snap('21-home')); print((await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
