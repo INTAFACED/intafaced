@@ -31,6 +31,8 @@ test('the local test bank and the designated public test site use only their own
   assert.equal(local.RAIL_ISSUER, 'stand-in');
   assert.equal(local.RAIL_ISSUER_URL, 'http://127.0.0.1:' + PORTS[issuer]);
   assert.equal(localTestServiceEnvs().find((x) => x.name === 'bank').env.RAIL_ISSUER_URL, local.RAIL_ISSUER_URL);
+  const composeBank = localTestServiceEnvs(undefined, { compose: true }).find((x) => x.name === 'bank').env;
+  for (const key of Object.keys(local)) assert.equal(composeBank[key], undefined);
   assert.deepEqual(testCardBank(bank, PUBLIC_ORIGIN), local);
   assert.deepEqual(testCardBank(bank, 'https://example.com'), {});
   assert.deepEqual(testCardBank(bank, PUBLIC_ORIGIN + '.example.com'), {});

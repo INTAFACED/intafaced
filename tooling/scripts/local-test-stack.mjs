@@ -2128,7 +2128,7 @@ function issuerPart() {
   return part;
 }
 
-function serviceDefs(secrets) {
+function serviceDefs(secrets, { compose = false } = {}) {
   const ctx = {
     c: (name, port) => commonEnv(secrets, name, port),
     secrets,
@@ -2156,7 +2156,7 @@ function serviceDefs(secrets) {
       ...def,
       env: () => {
         const env = { ...def.env(), ...testMoneyLimits(def.name, ctx.PUBLIC_ORIGIN) };
-        return def.name === 'bank' ? cardBankEnv(env, ctx.PUBLIC_ORIGIN, secrets === PLAN_SECRETS ? null : STATE) : env;
+        return !compose && def.name === 'bank' ? cardBankEnv(env, ctx.PUBLIC_ORIGIN, secrets === PLAN_SECRETS ? null : STATE) : env;
       },
     };
   });
@@ -4590,8 +4590,8 @@ async function cmdSeedOwnRecord(rawArgs) {
   say(`  ledger tx ${posted.txId ?? JSON.stringify(posted)}`);
 }
 
-export function localTestServiceEnvs(secrets = PLAN_SECRETS) {
-  return serviceDefs(secrets).map((service) => ({ name: service.name, env: service.env() }));
+export function localTestServiceEnvs(secrets = PLAN_SECRETS, options) {
+  return serviceDefs(secrets, options).map((service) => ({ name: service.name, env: service.env() }));
 }
 
 function runningAsCli() {
