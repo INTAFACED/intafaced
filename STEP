@@ -1,12 +1,10 @@
-await page.locator('.replay button').last().click();
-print('replay bar left', await page.locator('.replay').count());
-await t.go('/activity');
-await page.locator('.a-lead').first().waitFor({timeout:30000});
-await page.waitForTimeout(6000);
-print((await page.locator('.a-lead').first().innerText()).replace(/\n+/g,' | ').slice(0,500));
+await page.getByRole('button',{name:'Close'}).first().click();
+await page.getByRole('button',{name:'Activity',exact:true}).first().click();
+await page.waitForTimeout(8000);
+print((await page.locator('.a-lead:visible').first().innerText()).replace(/\n+/g,' | ').slice(0,500));
 await t.snap('activity');
 const ph=await home('phone'); 
-await ph.go('/activity').catch(e=>print('go: '+e.message.slice(0,200)));
+await ph.page.getByRole('button',{name:'Activity'}).or(ph.page.getByRole('link',{name:'Activity'})).first().click();
 await ph.page.locator('.activity').first().waitFor({timeout:30000});
 await ph.page.waitForTimeout(6000);
 print((await ph.page.locator('.activity').first().innerText()).replace(/\n+/g,' | ').slice(0,700));
