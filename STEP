@@ -1,6 +1,5 @@
 const s = globalThis.__second, p = s.page;
-await s.snap('overlay');
-await p.getByRole('button',{name:'Go on'}).click(); await p.waitForTimeout(4000);
-await s.snap('frozen-account');
-print(await kit.pressable(p).then(x=>x.slice(0,900)));
-print((await p.locator('body').innerText()).match(/[^\n]*(frozen|Open it|wasn|Not paid)[^\n]*/gi));
+await p.getByRole('button',{name:'paytwo_34 Frozen'}).click(); await p.waitForTimeout(3500);
+await p.getByRole('button',{name:/^Open it again/}).first().click(); await p.waitForTimeout(3000);
+await s.snap('open-it');
+print(await kit.pressable(p).then(x=>x.match(/button "[^"]*(Open|Hold)[^"]*"/gi)), await p.locator('input[type=password]').count());
