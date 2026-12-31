@@ -95,9 +95,11 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
                     <>
                       <Part name="Pay yourself" />
                       <Words>{words}</Words>
-                      <button type="button" className="go" onClick={() => open(to, at)}>
-                        {button}
-                      </button>
+                      <div className="pay-my">
+                        <button type="button" className="go" onClick={() => open(to, at)}>
+                          {button}
+                        </button>
+                      </div>
                     </>
                   )}
                 />

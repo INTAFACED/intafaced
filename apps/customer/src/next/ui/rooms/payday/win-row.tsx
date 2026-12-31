@@ -7,6 +7,7 @@ import type { Deal } from '../../../plug/deal.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { winPays, type WinPays } from './win-pays.ts';
+import './win-row.css';
 
 /** What it does, the words on the button, and where that button leads. */
 type Draw = (words: ReactNode, button: ReactNode, to: Page) => JSX.Element;
