@@ -1,8 +1,3 @@
-await page.waitForTimeout(6000); await t.draws(20);
-await page.keyboard.press('Control+k'); await t.draws(10);
-await page.keyboard.type('I wish the chart moved less'); await t.draws(30); await page.waitForTimeout(500); await t.draws(20);
-const seen=[];
-await page.keyboard.press('Enter');
-for (let i=0;i<10;i++){ await page.waitForTimeout(500); await t.draws(12); seen.push((await page.locator('body').innerText()).split('\n').filter(l=>/Sent\.|didn’t reach|Keep trading/i.test(l)).join('|')); if(seen.at(-1)) break; }
-await t.snap('z-home-sent3');
-return {seen, open: await page.getByText('It goes to us as a letter').count()};
+await page.waitForTimeout(1500); await t.draws(60); await page.waitForTimeout(1000); await t.draws(30);
+await t.snap('z-home-after');
+return {open: await page.getByText('It goes to us as a letter').count(), toast: await page.getByText('Sent. Keep trading.').count(), field: await page.getByRole('combobox').first().inputValue().catch(()=>null)};
