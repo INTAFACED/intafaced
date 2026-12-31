@@ -113,7 +113,7 @@ async function writeDown(
     await enough(BigInt(row.units));
     const ours = promises === null ? null : await promises.next(tx);
     const [done] = await tx`
-        UPDATE links SET ${ours === null ? tx`signature = ${signature}` : tx`asked_signature = ${signature}, take_no = ${ours}`}, signed_at = now()
+        UPDATE links SET ${ours === null ? tx`signature = ${signature}` : tx`asked_signature = ${signature}, take_no = ${ours}`}, signed_at = now(), said_no = NULL
         WHERE id = ${row.id} AND NOT is_signed AND outcome IS NULL RETURNING id`;
     if (!done) throw tooLate();
     return ours;

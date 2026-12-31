@@ -48,7 +48,7 @@ export const unseen = () =>
     'We can’t see the network right now. Try again in a moment. However often you press, it goes out only once.',
   );
 /** The signature is gone, so each of these is true for good. */
-const saidNo = (code: TakeNo): Error => {
+export const saidNo = (code: TakeNo): Error => {
   switch (code) {
     case 'money.not_enough':
       return new Refusal('personal_pay.not_enough', 'There isn’t enough in your wallet for this.');
@@ -143,8 +143,8 @@ export class Promises {
         await tx`UPDATE links SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
       } else {
         // Whoever signs again asks a new question, also about one that had its yes before a freeze.
-        await tx`UPDATE payments SET ${none}, kept_no = NULL WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL`;
-        await tx`UPDATE links SET ${none} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`;
+        await tx`UPDATE payments SET ${none}, kept_no = NULL, said_no = ${said.code} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL`;
+        await tx`UPDATE links SET ${none}, said_no = ${said.code} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`;
       }
     });
     if (!said.ok) throw saidNo(said.code);
