@@ -1,3 +1,3 @@
 globalThis.P = print;
-const h = HEIR.page; await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(8000); print('HEIR', await say(h, 1200)); print((await btns(h)).slice(-300)); await HEIR.snap('2-helped');
-const r = N.page; await row(r,'Heir').click(); await r.waitForTimeout(2500); print('OWNER HEIR', (await say(r,1300)).slice(300)); print(await k(r).locator('button').allInnerTexts());
+const r = N.page; await r.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__links.push(x); }; }); await k(r).getByRole('button',{name:'Copy the link for them'}).last().click(); await r.waitForTimeout(1500); globalThis.hl = await r.evaluate(()=>window.__links.at(-1)); print(String(hl).replace(/0x\w{40}/g,'0x…'));
+const h = HEIR.page; await h.goto(hl); await h.waitForTimeout(8000); print('HEIR', await fs(HEIR, 1200)); print((await h.locator('button:visible').allInnerTexts()).slice(-5)); await HEIR.snap('3-link');
