@@ -57,7 +57,6 @@ export async function payFriend(p, handle, amount, note) {
   const { page } = p.t;
   await toMoney(p);
   await page.getByRole('button', { name: 'Pay somebody', exact: true }).click();
-  await pane(page).locator('input[inputmode=decimal]').first().fill(String(amount));
   const to = pane(page).getByRole('textbox', { name: 'To', exact: true });
   await to.fill(`@${handle}`);
   await to.press('Enter');
@@ -66,7 +65,18 @@ export async function payFriend(p, handle, amount, note) {
   if (await found.isVisible().catch(() => false)) await found.click();
   await pane(page).getByPlaceholder('Say what it is for').fill(note);
   const go = pane(page).locator('button.m-go').first();
-  await until('the payment can be reviewed', () => go.isEnabled(), { seconds: 20 });
+  const much = pane(page).locator('input[inputmode=decimal]').first();
+  await until(
+    'the payment can be reviewed',
+    async () => {
+      if (Number(await much.inputValue()) !== Number(amount)) await much.fill(String(amount));
+      await wait(300);
+      return go.isEnabled();
+    },
+    { seconds: 20 },
+  ).catch(async (e) => {
+    throw new Error(`${e.message}: ${await text(pane(page))}`);
+  });
   await go.click();
   const hold = page.getByRole('button', { name: /^Hold to/ }).last();
   await hold.waitFor({ timeout: 15_000 });

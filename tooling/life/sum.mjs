@@ -48,16 +48,25 @@ export async function sum(p, life) {
   const flying = all(left, (d) => cents(d.amount)) - landed;
   const came = all(arrivals, (a) => cents(a.amount));
 
+  // What the partner took out for the wallet, and what of it the network already has there. Its sender is known from the first one the bank names.
+  const taken = all(partner, (x) => (x.from_user === p.id && x.to_user === 'partner:chain-out' ? cents(x.amount) : 0n));
+  if (taken && !life.payer)
+    for (const { deliveryTx } of await p.read('ownMoves.list', { limit: 100 })) {
+      const it = mine.find((x) => x.to === me && x.tx === deliveryTx?.toLowerCase());
+      if (it) life.payer = it.from;
+    }
+  const home = all(mine, (x) => (life.payer && x.to === me && x.from === life.payer ? x.amount : 0n));
+
   // the network: what of the wallet's went to Spending, to trading, to somebody else, and what somebody else paid in
   const bridge = life.bridge;
   const out = all(mine, (x) => (x.from === me && x.to !== life.route && x.to !== bridge ? x.amount : 0n));
   const toBridge = all(mine, (x) => (x.from === me && x.to === bridge ? x.amount : 0n));
-  const paidIn = all(mine, (x) => (x.to === me && x.from !== life.exchange && !life.homeward?.has(x.tx) ? x.amount : 0n));
+  const paidIn = all(mine, (x) => (x.to === me && x.from !== life.exchange && x.from !== life.payer ? x.amount : 0n));
 
   // the partner: what it says it holds, and what came in there from the network
   const credited = all(partner, (m) => (m.kind === 'pay_in' && m.to_user === p.id ? cents(m.amount) : 0n));
   const gifts = all(partner, (m) => (m.kind === 'fund' && m.to_user === p.id ? cents(m.amount) : 0n));
-  const spending = cents(s.free) + cents(s.beside) + cents(s.leaving);
+  const spending = cents(s.free) + cents(s.beside);
 
   // the firms outside
   const cards = all(firm, (e) =>
@@ -69,10 +78,9 @@ export async function sum(p, life) {
   const parts = {
     trading: cents(summary.equity),
     wallet,
-    'on its way': flying + (got(routed, life.route) - credited) + (toBridge - came),
+    'on its way': flying + (got(routed, life.route) - credited) + (toBridge - came) + (taken - home),
     'Spending, free': cents(s.free),
     'Spending, set aside': cents(s.beside),
-    'Spending, leaving': cents(s.leaving),
     'paid from the wallet': out,
     'paid by card': cards,
     'paid by the bank': rent,
