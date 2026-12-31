@@ -70,6 +70,8 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
   const put = async (tx: Db, moveId: string | null): Promise<Decided> => {
     const row = { id: randomUUID(), user_id: person.user_id, given, need: need.toString(), move_id: moveId };
     await tx`INSERT INTO fills ${tx(row)}`;
+    // From now on it waits for them: what lies above their level goes in only after a new wait.
+    await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
     return { row };
   };
   const inTurn = (work: (tx: Db) => Promise<Decided>) =>

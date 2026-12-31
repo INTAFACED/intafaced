@@ -96,8 +96,15 @@ const secondsSince = (at: Date | null | undefined): number => (at == null ? Infi
 /** Between how things are and how the person wants them. Null: nothing moves. */
 type Wish = { readonly move: NewMove } | { readonly over: 'since' | 'no' } | null;
 
+/** When something of theirs last moved, or they last asked for money to pay with. */
+interface Last {
+  readonly out: Date | null;
+  /** Under the plan that holds now. */
+  readonly in: Date | null;
+  readonly asked: Date | null;
+}
 /** What there is to do for one person now. Everything it goes by is of one block, and nothing is on its way. */
-async function wish(app: App, picture: Picture, last: { readonly out: Date | null; readonly in: Date | null }): Promise<Wish> {
+async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   const { plan, position, person } = picture;
   const { settings } = app;
   if (plan === undefined || picture.going.length > 0) return null;
@@ -123,8 +130,10 @@ async function wish(app: App, picture: Picture, last: { readonly out: Date | nul
   if (units < settings.least) return person.over_since === null ? null : { over: 'no' };
   if (person.over_since === null) return { over: 'since' };
   const settle = settings.env.SAVINGS_SETTLE_SECONDS;
-  // The first time right after it was switched on: they are looking.
-  const isFirst = last.in === null;
+  // What they were told is there to pay with stays there, whatever else they changed since.
+  if (secondsSince(last.asked) < settle) return null;
+  // The first time, right after it was switched on: they are looking.
+  const isFirst = last.in === null && secondsSince(plan.signed_at) < settle;
   const ready = isFirst || (secondsSince(person.over_since) >= settle && secondsSince(last.out) >= settle);
   return ready ? { move: { way: 'in', because: 'level', units } } : null;
 }
@@ -134,10 +143,11 @@ export async function level(app: App, person: PersonRow): Promise<void> {
   const picture = await pictureOf(app, person);
   if (picture === null || picture.plan === undefined) return;
   const { sql } = app;
-  const [last] = await sql<{ out: Date | null; in: Date | null }[]>`
-    SELECT max(created_at) FILTER (WHERE way = 'out') AS out, max(created_at) FILTER (WHERE way = 'in' AND plan_id = ${picture.plan.id}) AS in
+  const [last] = await sql<Last[]>`
+    SELECT max(created_at) FILTER (WHERE way = 'out') AS out, max(created_at) FILTER (WHERE way = 'in' AND plan_id = ${picture.plan.id}) AS in,
+      (SELECT max(created_at) FROM fills WHERE user_id = ${person.user_id}) AS asked
     FROM moves WHERE user_id = ${person.user_id}`;
-  const what = await wish(app, picture, last ?? { out: null, in: null });
+  const what = await wish(app, picture, last ?? { out: null, in: null, asked: null });
   if (what === null) return;
   await transact(sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
@@ -152,6 +162,9 @@ export async function level(app: App, person: PersonRow): Promise<void> {
     if (again === undefined || (await openMoves(tx, person.user_id)).length > 0) return;
     // A move that landed since our look is in no list of open ones, and what we saw is from before it.
     if (await landedAfter(tx, person, picture)) return;
+    // They asked for money to pay with since our look: the wait began anew, and this would take it from under them.
+    const [now] = await tx<{ over_since: Date | null }[]>`SELECT over_since FROM people WHERE user_id = ${person.user_id}`;
+    if (what.move.way === 'in' && now?.over_since?.getTime() !== person.over_since?.getTime()) return;
     await write(app, tx, { picture, move: what.move });
     await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
   });
