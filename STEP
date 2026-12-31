@@ -1,2 +1,1 @@
-await t.snap('01-start');
-console.log((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000));
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500);
