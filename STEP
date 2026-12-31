@@ -1,0 +1,12 @@
+await kit.price('ETH', 3000);
+const b = page.getByRole('button', { name: 'Open the desk' }).first(); if (await b.isVisible().catch(() => false)) { await b.click(); await page.waitForTimeout(6000); }
+await page.keyboard.press('Control+k'); await page.waitForTimeout(900);
+await page.keyboard.type('if ETH-PERP rises to 3100, buy $500 stop 2%', { delay: 10 }); await page.waitForTimeout(3000); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await page.keyboard.press('Escape');
+const origin = new URL(page.url()).origin;
+const ph = await open('phone'); const pp = ph.page; await pp.goto(origin + '/'); await pp.waitForTimeout(7000); await ph.snap('home-waiting');
+const text = async () => (await pp.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
+print('WAITING HOME: ' + (await text()).slice(0, 700));
+await pp.goto(origin + '/trade/futures?symbol=ETH-PERP&wait=x'); await pp.waitForTimeout(6000); await ph.snap('coin-waiting'); print('WAITING COIN: ' + (await text()).slice(0, 500));
+await kit.price('ETH', 3120); await page.waitForTimeout(20000);
+await ph.snap('coin-ready'); print('READY COIN: ' + (await text()).slice(0, 500));
+await pp.goto(origin + '/'); await pp.waitForTimeout(7000); await ph.snap('home-ready'); print('READY HOME: ' + (await text()).slice(0, 600));
