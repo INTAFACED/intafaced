@@ -45,7 +45,7 @@ describe('who follows which protected account (Postgres)', () => {
     expect([await add(1), await add(2)]).toEqual([true, false]);
     // Followed for a month and noted today is noted today.
     await db.sql`UPDATE protocol.followed_accounts SET created_at = now() - interval '30 days' WHERE user_id = ${ALICE}`;
-    expect([await noted(), await own.keyOf(place)]).toEqual([undefined, null]);
+    expect([await noted(), await own.keyOf(place)]).toEqual([null, null]);
     await own.note(place, at(11));
     // The list was full, so the other one is nowhere.
     await own.note({ ...place, account: at(2) }, at(11));
@@ -68,14 +68,14 @@ describe('who follows which protected account (Postgres)', () => {
     await own.forget(place, at(11));
     expect(await own.keyOf(place)).toBe(at(12).toLowerCase());
     await own.forget(place, at(12));
-    expect([await noted(), await own.keyOf(place)]).toEqual([undefined, null]);
+    expect([await noted(), await own.keyOf(place)]).toEqual([null, null]);
     await own.note(place, at(12));
     expect(await own.keyOf(place)).toBeNull();
     await age(24);
     await store.remove(place);
     expect(await own.keyOf(place)).toBeNull();
     await add(1);
-    expect([await noted(), await own.keyOf(place)]).toEqual([undefined, null]);
+    expect([await noted(), await own.keyOf(place)]).toEqual([null, null]);
     await cleanup();
   });
 

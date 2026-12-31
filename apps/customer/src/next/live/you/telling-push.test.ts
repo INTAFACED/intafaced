@@ -13,7 +13,8 @@ import { channelState } from '../../../features/notifications/screen/prefs';
 import { clearPushOwner, readPushOwner, writePushOwner, type PushHost } from '../../../features/notifications/screen/push-device';
 import { createAlerts } from '../alerts';
 import { cell } from '../cell';
-import { disconnectPushForSignOut, reconcilePushOwner, tellingOf, type Told } from './telling';
+import { disconnectPushForSignOut, reconcilePushOwner, type Told } from './telling';
+import { tellingOf } from './telling-words';
 import { disablePushDevice, enablePushDevice } from './telling-sends';
 
 const VAPID_KEY = Buffer.alloc(65, 9).toString('base64url');

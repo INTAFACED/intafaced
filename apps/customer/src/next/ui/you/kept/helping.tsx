@@ -135,7 +135,7 @@ function One({ of, phone, go }: { of: Helped; phone: boolean; go(act: Act): void
         </small>
       </h3>
       <p className={now.worry ? 'k-key copied' : 'k-key'}>
-        <Mark of={now.worry ? 'alarm' : 'check'} />
+        <Mark of={now.worry ? 'alarm' : of.guardian || of.heir ? 'check' : 'what'} />
         <span>
           <b>{now.head}</b>
           <small>{now.words}</small>

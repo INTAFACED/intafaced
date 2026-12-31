@@ -15,6 +15,9 @@ export const times = (amount: string, count: number): string => formatAmount(mul
 export const total = (amounts: readonly string[]): string => formatAmount(add(amounts.map(parseAmount)));
 export const PER: Record<Every, string> = { month: 'a month', week: 'a week', minute: 'a minute' };
 export const NEXT: Record<Every, string> = { month: 'the next month', week: 'the next week', minute: 'the next minute' };
+/** Behind a price: ", the first 7 days free". */
+export const firstFree = (days: number): string =>
+  days === 0 ? '' : days === 1 ? ', the first day free' : `, the first ${days} days free`;
 export const CHAT = { telegram: 'Telegram', discord: 'Discord' } as const;
 const units = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 export const counted: Record<Every, (n: number) => string> = {
@@ -86,6 +89,9 @@ export function firstOf({ payments: [first], amount, seat }: Pick<Purchase, 'pay
     ? `You have paid until ${when(first.startsAt)}. The first ${sum(amount)} leaves your wallet on that day, and nothing before it.`
     : `The time that you had paid for is over, so the first ${sum(amount)} leaves your wallet ${seat === null ? 'now' : 'once you are in'}.`;
 }
+/** Their link says free days, and they had those by another purchase. */
+export const freeUsed = (amount: string): string =>
+  `You had your free days here already, so the first ${sum(amount)} goes now. Look at it once more and press again. Nothing was signed.`;
 export const INVITE_USED =
   'Somebody has signed with this link already, or your leader has made you a new one. Ask them for it. Nothing was charged.';
 /** Something of it has come. In their free days somebody is a member and has paid nothing yet. */
@@ -110,6 +116,8 @@ export function standing(p: Purchase): string {
         ? `This hasn’t gone. The wallet hasn’t got ${sum(p.amount)} any more: something else was paid from it first. Put it back, and it goes by itself.`
         : `${sum(p.amount)} is on its way to ${who(p.leader.handle)}.`;
     case 'on':
+      if (p.kind === 'member' && !hasPaid(p) && p.next !== null && p.asks === 'cheaper')
+        return `You’re a member. It costs less now, ${sum(p.amount)}. Sign the lower price before ${when(p.next.at, every)}, or your place ends after that day.`;
       if (p.kind === 'member' && !hasPaid(p) && p.next !== null)
         return `You’re a member. The first payment goes on ${when(p.next.at, every)}, and nothing before it.`;
       return p.kind === 'member'
@@ -118,7 +126,8 @@ export function standing(p: Purchase): string {
           ? `It has reached ${who(p.leader.handle)}, and is certain in a moment.`
           : `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} has it.`;
     case 'short': {
-      const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
+      const out = p.outAt === null || (seat !== null && seat.state !== 'in') ? '' : ` You stay in until ${when(p.outAt, every)}.`;
+      if (p.asks === 'cheaper') return `It costs less now, ${sum(p.amount)}. Nothing goes until you have signed the lower price.${out}`;
       return `This ${every ?? 'month'} isn’t paid yet.${out}`;
     }
     case 'paused': {

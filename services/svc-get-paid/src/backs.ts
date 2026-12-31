@@ -95,10 +95,12 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
       // On another device they may have given some of it back meanwhile. What they decided on here was more than is left now.
       if (back.left_units !== null && left < BigInt(back.left_units)) throw changed(left);
       await enough(BigInt(back.units));
+      // It is asked right away, for whoever waits here. The rounds ask only what got no answer, so that a no is said to them.
       no = promises === null ? null : await promises.next(tx);
       const done = await tx`
         UPDATE payments SET signature = ${good.get(back.id) ?? null}, signed_at = now(),
-          by_user = ${who.id}, asks = ${no !== null}, take_no = ${no}, no_code = NULL
+          by_user = ${who.id}, asks = ${no !== null}, take_no = ${no}, asked_units = ${no === null ? null : back.units}, no_code = NULL,
+          sent_at = ${no === null ? null : tx`now()`}
         WHERE id = ${back.id} AND outcome IS NULL AND seen IS NULL RETURNING id`;
       if (done.length === 0) throw over('It changed at this very moment. Look at it again.');
     });

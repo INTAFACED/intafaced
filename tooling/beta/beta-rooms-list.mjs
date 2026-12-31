@@ -57,6 +57,7 @@ const practiceExchange = await (async () => {
  * name in `~/.intafaced/beta/rooms/<name>.env` on the box wins, without a restart of anything else.
  * `shares` are secrets of the stack for one call between a service and that room. A room gets no other.
  * `asks` names settings that are the address of another room of this list. Where that one doesn't run, the setting is blank.
+ * `needs` names those of them that it can't be without: it opens on the beta together with that room or after it, whatever its own line says.
  * `hears` names settings that list rooms this one waits to hear from, each word with its room. One that doesn't run is left out.
  * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
  * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
@@ -303,6 +304,7 @@ const EVERY_ROOM = [
     },
     // Without it nobody could say whether a dollar is promised already, so it doesn't start.
     asks: { SAVINGS_MONEY_URL: 'money' },
+    needs: ['money'],
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
   },
   {
@@ -325,8 +327,9 @@ const EVERY_ROOM = [
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
-    // As people-pay: whether a dollar is promised already by another part of the app.
+    // Whether a dollar is promised already by another part of the app. Without it the service doesn't start.
     asks: { GET_PAID_MONEY_URL: 'money', GET_PAID_RECORD_URL: 'record' },
+    needs: ['money'],
     // svc-identity says for this word whether somebody has frozen everything of theirs.
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // The chat with the doorman in it, and the made-up people who buy.
@@ -431,7 +434,8 @@ export const ROOMS = Object.freeze(roomsIn());
 
 /** Those the beta itself runs. What one of them would ask of a room that waits is blank. */
 export const onBeta = (rooms = ROOMS) => {
-  const running = rooms.filter((room) => !room.waitsOnBeta);
+  const opens = (room) => !room.waitsOnBeta && (room.needs ?? []).every((name) => rooms.some((one) => one.name === name && opens(one)));
+  const running = rooms.filter(opens);
   const runs = (name) => running.some((room) => room.name === name);
   return running.map((room) => {
     const blank = Object.entries(room.asks ?? {}).flatMap(([name, other]) => (runs(other) ? [] : [[name, '']]));
