@@ -26,6 +26,8 @@ import {
   resolveReplay,
   resolveSession,
   runWhatIf,
+  saidDuring,
+  typedWords,
 } from './beta-rewind.mjs';
 
 let sharedBrowser = null;
@@ -1416,6 +1418,95 @@ test('the starred markets come back, and a press that lands elsewhere is called 
   const [told] = other.divergences.filter((d) => d.kind === 'other_page');
   assert.deepEqual([told.recorded, told.replayed], ['/coin/SOL-PERP', '/coin/ZEC-PERP']);
   assert.match(formatReport(other), /WRONG PAGE: .*now \/coin\/ZEC-PERP, recorded \/coin\/SOL-PERP.* not the moment/);
+});
+
+// Catches: a replay that shows an empty Search, or a page nobody opened, where somebody sent us a sentence (#21444).
+test('a sentence they sent stands in Search again, and an Enter after words nobody kept is left out', async () => {
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><body><input id="find"><output></output><script>
+    const out = document.querySelector('output');
+    document.querySelector('#find').onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      const words = e.target.value;
+      if (!words) throw new Error('took the first suggestion');
+      dispatchEvent(new CustomEvent('intafaced:felt', { detail: { words, answer: (ok) => {
+        out.textContent = (ok ? 'Sent: ' : 'It did not reach us: ') + words;
+        if (words !== 'weird: the stop jumped') throw new Error('other words');
+        throw new Error('sent');
+      } } }));
+    };
+  </script></body></html>`);
+  const target = { tag: 'input', cssPath: '#find' };
+  const words = 'weird: the stop jumped';
+  const startedAtMs = 1_760_000_000_000;
+  const input = (seq, length) => ({ kind: 'ui.input', seq, tMs: 100 + seq * 10, redacted: true, length, target });
+  const tape = makeBaseTape(
+    [input(1, 1), input(2, 7), input(3, words.length), { kind: 'ui.key', seq: 4, tMs: 200, key: 'Enter', target }],
+    { startedAtMs },
+  );
+  const replay = (said) => replayTape({ tape, said, distDir, browser: sharedBrowser });
+  const sent = await replay([{ time: startedAtMs + 260, words }]);
+  assert.deepEqual(sent.divergences, []);
+  assert.deepEqual(
+    sent.faults.map((f) => /other words|sent/.exec(f.message)?.[0]),
+    ['sent'],
+  );
+  const unknown = await replay([]);
+  assert.deepEqual(unknown.faults, []);
+  assert.deepEqual(
+    unknown.divergences.map((d) => [d.kind, d.seq]),
+    [['words_not_kept', 1]],
+  );
+  assert.match(formatReport(unknown), /WORDS LEFT OUT/);
+  assert.doesNotMatch(formatReport(unknown), /A PRESS WAS LOST/);
+});
+
+test('each sentence takes only its own typing, and only its sender gets it back', () => {
+  const at = { cssPath: '#find' };
+  const input = (seq, tMs, length) => ({ kind: 'ui.input', seq, tMs, redacted: true, length, target: at });
+  const enter = (seq, tMs) => ({ kind: 'ui.key', seq, tMs, key: 'Enter' });
+  const events = [input(1, 100, 3), enter(2, 200), input(3, 5_000, 2), input(4, 5_100, 5), enter(5, 5_200), input(6, 5_900, 1)];
+  assert.deepEqual(
+    [...typedWords(events, [{ atMs: 5_300, words: 'weird' }])],
+    [
+      [3, 'we'],
+      [4, 'weird'],
+    ],
+  );
+  const dir = path.join(makeTempDir('rewind-said-'), 'rewind');
+  fs.mkdirSync(dir);
+  const salt = new RewindStore({ dir }).getSalt();
+  const line = (viewer, words) => JSON.stringify({ time: 7, viewer, words });
+  fs.writeFileSync(path.join(dir, '..', 'felt.log'), [line('one', 'weird: mine'), line('two', 'weird: theirs'), 'torn'].join('\n'));
+  assert.deepEqual(saidDuring({ actor: actorHash(salt, 'one') }, dir), [{ time: 7, words: 'weird: mine' }]);
+});
+
+test('a press meets the page at rest, and a page that goes back by itself is not sent there twice', async () => {
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><body><style>
+    #sheet { position: fixed; inset: 0; background: #222 } #x { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px }
+    </style><button id="under" style="position:fixed;top:10px;right:10px;width:40px;height:40px">under</button><script>
+    history.replaceState(null, '', '/home');
+    history.pushState(null, '', '/coin/BTC-PERP');
+    document.querySelector('#under').onclick = () => { throw new Error('pressed what lay under it'); };
+    const sheet = Object.assign(document.createElement('div'), { id: 'sheet', innerHTML: '<button id="x">x</button>' });
+    const later = (ms) => sheet.animate([], { duration: ms }).finished;
+    sheet.querySelector('#x').onclick = () => {
+      if (coming.playState === 'running') throw new Error('pressed while it came in');
+      later(150).then(() => history.back());
+    };
+    let went = 0;
+    addEventListener('popstate', () => { sheet.remove(); if (++went > 1 || history.length > 3) throw new Error('sent twice'); });
+    document.body.append(sheet);
+    const coming = sheet.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 1500 });
+  </script></body></html>`);
+  const events = [
+    { kind: 'ui.nav', seq: 1, tMs: 5, route: '/home' },
+    { kind: 'ui.nav', seq: 2, tMs: 8, route: '/coin/BTC-PERP' },
+    { kind: 'ui.press', seq: 3, tMs: 9_000, target: { tag: 'button', cssPath: '#x', x: 1250, y: 30 }, durationMs: 1, movedPx: 0 },
+    { kind: 'ui.nav', seq: 4, tMs: 9_050, route: '/home' },
+  ];
+  const result = await replayTape({ tape: makeBaseTape(events, { initialRoute: '/desk' }), distDir, browser: sharedBrowser });
+  assert.deepEqual(result.faults, []);
+  assert.deepEqual(result.divergences, []);
 });
 
 // Catches: a visit of an hour that no longer fits in memory, so that its moment can't be shown; and a moment that lost what

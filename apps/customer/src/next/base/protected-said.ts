@@ -25,11 +25,10 @@ export const ONLY_OPEN_FRIEND =
 /** While they have frozen everything: what our service holds back until they open it again, and what works all the same. */
 export const FROZEN_HOLDS =
   'You froze everything. Until you open it again, our app takes nothing out of your protected money and loosens nothing.';
-export const FROZEN_WORKS =
-  'You can still stop something, switch the everyday wallet off, get back in with your friends and send money in.';
+export const FROZEN_WORKS = 'You can still stop something, switch the everyday wallet off and get back in with your friends.';
 /** A freeze is ours and the network knows nothing of it, so nobody may count on more. */
 export const FROZEN_REACH =
-  'Whoever has a key of yours and goes to the network without our app isn’t stopped by this. Only your limit a day and the waits hold them. If somebody has your everyday wallet, switch it off as well.';
+  'The wallet we made for you gives nothing away meanwhile. Whoever has your main key and goes to the network without our app isn’t stopped by this: only your limit a day and the waits hold them. The same goes for a wallet that you brought, or whose key you took out. If somebody may have that one, switch it off as well.';
 /** At an account that is there, where the wallet that is open here only signs. */
 export const CANT_SEND = 'Your wallet can’t send this yet.';
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */

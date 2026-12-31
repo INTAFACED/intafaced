@@ -6,6 +6,7 @@ import type { MarketId, Position, Refused, Time, Trade } from '../plug';
 import { CHANGED, type Noted, type Notes, type Opened, type TradeNote } from '../plug/notes';
 import * as account from './account';
 import { asKnown } from './market';
+import { isUnconnected } from './money/copied';
 import { accountOf } from './money/months-kept';
 import { everyTrade, everyUntold } from './money/rooms';
 import { answered, api, owner, read, userId } from './services';
@@ -64,7 +65,7 @@ const whose = derive((get): string | null => {
 const standing = derive((get): Answer<readonly TradeNote[]> => {
   if (get(userId) === null) return { missing: 'unread', why: 'Sign in to see your notes.' };
   const one = get(whose);
-  if (one === null) return LOADING;
+  if (one === null) return isUnconnected(get) ? { value: [], at: Date.now() } : LOADING;
   const now = answered(get(lists(one)));
   const { whose: of, of: changed } = get(wrote);
   if (of !== one) return map(now, (value) => value.notes);
@@ -129,7 +130,8 @@ async function write(note: Parameters<Notes['write']>[0], was: TradeNote | null,
     .call(TRADE_NOTES_WRITE, input)
     .catch(() => null);
   if (done?.ok) {
-    say(one, note.trade, done.data.note);
+    // A note that waits for its trade is named there, by our service's clock: this device's may be wrong.
+    say(one, done.data.note?.trade ?? note.trade, done.data.note);
     return { ok: true };
   }
   if (done?.code === 'trade.note_changed') {

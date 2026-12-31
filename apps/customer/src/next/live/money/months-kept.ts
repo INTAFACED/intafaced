@@ -4,7 +4,9 @@ import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueStatus } from '../services';
 import { derive, has, perKey, type Get, type Store } from '../store';
-import { NO_PINS, pinsOf, type Months, type Pins } from './months';
+import { isUnconnected } from './copied';
+import { NO_PINS, pinsOf, type Pins } from './months-shared';
+import type { Months } from './months';
 
 const EVERY_MS = 10 * 60_000;
 /**
@@ -42,12 +44,12 @@ export interface Kept {
   /** Null: our service doesn't answer, so nobody knows what it keeps. */
   readonly months: KeptMonths | null;
 }
-/** Null: nobody is signed in, or they have no wallet yet. */
+/** Null: nobody is signed in, or they have no wallet yet, or one that isn't connected for trading. */
 export const keptMonths: Store<Kept | 'loading' | null> = derive((get) => {
   const [user, { address }] = [get(userId), get(owner)];
   if (user === null || address === null) return null;
   const one = accountOf(get, address);
-  if (one === null) return 'loading';
+  if (one === null) return isUnconnected(get) ? null : 'loading';
   const whose = `${user} ${one}`;
   const now = answered(get(lists(whose)));
   if (has(now)) return { whose, months: now.value };

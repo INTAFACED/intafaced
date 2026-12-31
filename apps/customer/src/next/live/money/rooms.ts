@@ -1,52 +1,44 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
-import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedures';
 import { dec, str, times, ZERO } from '../../../data/decimal';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { Dec, Live, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
-import type { Activity, ActivityAsk, Drawn, Fees, Money, MoneyPreview, Move, Rate, Somebody, Statement, Way, Year } from '../../plug/money';
+import type { Activity, ActivityAsk, Drawn, Fees, Money, MoneyPreview, Move, Rate, Somebody, Way, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
+import { later } from '../later';
 import { feesIn } from '../rest/fees';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
-import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
+import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
-  activityFile,
   activityOf,
   begins,
   bookedOf,
   coinsSold,
   daysOf,
-  NOT_REAL,
   resultsBaseOf,
   resultsFromBase,
   rowsOf,
-  statementFile,
   uncounted,
-  tradesFile,
-  yearFile,
   yearsOf,
   type Row,
 } from './activity';
-import { copyStands } from './copied';
-import { becauseOf, flying, gaps, have, mayLeave, places } from './index';
+import { COPY_UNREAD, copyStands } from './copied';
+import { becauseOf, flying, gaps, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
-import { keep, keptMonths } from './months-kept';
 import { recalled } from './recalled';
-import { keptAlone, monthsOf } from './months';
-import { spendingThen, withSpendingOf } from './months-spending';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
-import { within, type Past } from './past';
+import { within } from './past';
 import { depositRoute, intoSpending, spending, wallet, summary as paydaySummary } from './reads';
-import { isHere, settled, whichOne } from './settled';
-import { answer, beganBy, holdsOn, paidAt, pastFor, usesSpending } from './then';
+import { isHere, settled } from './settled';
+import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
 import { unlisted, unlistedInWallet } from './unlisted';
 import { waysOf } from './ways';
 
@@ -77,11 +69,14 @@ interface Told {
 /** What no list here tells, by name: a network nobody reads, and what lies before the first line. */
 function missing(get: Get, lists: Listed): string[] {
   const main = get(venueStatus).up?.chainId;
-  return lists.passages.flatMap(({ network, chainId, from, coins }) => [
+  const closed = lists.gaps.flatMap((one) => (one.unconnected ? [one.words] : []));
+  const beside = lists.orders?.note ? [lists.orders.note] : [];
+  const networks = lists.passages.flatMap(({ network, chainId, from, coins }) => [
     ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`What moves in your wallet on ${network} isn’t listed`] : []),
     ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
     ...(from !== null && coins ? [`On ${network} only ${coins.join(', ')} is listed`] : []),
   ]);
+  return [...closed, ...networks, ...beside];
 }
 /** The first list without which nobody knows what was booked. What was paid in is no part of it. `trades`: only what the trades alone are made of. */
 const unbooked = ({ silent }: Pick<Told, 'silent'>, trades = false): string | null =>
@@ -121,11 +116,19 @@ const told = derive((get): Answer<Told> => {
   // while nothing is there yet, "nothing has happened" would be wrong
   if (late && moved.length === 0) return LOADING;
   const copied = copyStands(get);
-  if (!has(copied)) return copied;
+  if (!has(copied) && copied.missing === 'loading') return LOADING;
+  // each line is right whosever account it is. Only what they come to isn't: beside a copy the person's own are in no sum
+  const isCopied = has(copied) && copied.value;
+  const { orders } = lists.value;
+  const ours: Listed['gaps'] = [
+    ...(has(copied) ? [] : [{ of: 'trading' as const, words: COPY_UNREAD }]),
+    ...(orders?.unread ? [{ of: 'orders' as const, words: orders.unread }] : []),
+  ];
+  const gaps = [...lists.value.gaps, ...ours];
   return {
     ...lists,
     value: {
-      rows: inFlight(lined({ moved, price, trades, fills, copied: copied.value }), flies(get)),
+      rows: inFlight(lined({ moved, price, trades, fills, copied: isCopied }), flies(get)),
       trades,
       ended,
       untold,
@@ -133,11 +136,11 @@ const told = derive((get): Answer<Told> => {
       gaps: missing(get, lists.value),
       coming: [
         ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
-        ...lists.value.gaps.map((one) => one.words),
+        ...gaps.flatMap((one) => (one.unconnected ? [] : [one.words])),
       ],
-      silent: copied.value ? lists.value.gaps.filter((one) => one.of === 'trading') : lists.value.gaps,
+      silent: isCopied ? gaps.filter((one) => one.of === 'trading') : gaps,
       late,
-      likely: !copied.value && hasLikely(moved),
+      likely: !isCopied && hasLikely(moved),
       fills: fills.length,
     },
   };
@@ -181,7 +184,7 @@ const JUST_NOW = 'What came in or went out just now is still being read';
 const isJustNow = (get: Get, { likely }: Pick<Told, 'likely'>): boolean => [get(unlisted), get(unlistedInWallet), likely].some(Boolean);
 
 const PAGE = 100;
-type Shown = { count: number; whole: boolean; today: Time };
+type Shown = { count: number; whole: boolean; today: Time; unconnected: boolean };
 const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> } => {
   const ask = JSON.parse(key) as ActivityAsk;
   let many = PAGE;
@@ -193,21 +196,29 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
       return () => void watchers.delete(onChange);
     },
   };
-  // what trades and funding come to needs only the lists of the exchange
+  // what trades and funding come to needs only the lists of the exchange, and of the orders from their own wallet
   const only = ask.what === 'trades' || ask.what === 'funding' || ask.market !== undefined;
-  const found = kept(({ rows, trades, count, gaps, coming, whole, today }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
-    const { sums, ...all } = activityOf(rows, ask, count, gaps, today, trades);
-    // each line is right by itself, and what they come to together is only said once all of them are here
-    return { ...all, sums: whole ? sums : null, ...(coming.length > 0 ? { coming } : {}) };
-  });
+  const found = kept(
+    ({ rows, trades, count, gaps, coming, whole, today, unconnected }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
+      const { sums, ...all } = activityOf(rows, ask, count, gaps, today, trades);
+      // each line is right by itself, and what they come to together is only said once all of them are here
+      return { ...all, sums: whole ? sums : null, ...(coming.length > 0 ? { coming } : {}), ...(unconnected ? { unconnected } : {}) };
+    },
+  );
   const lines = part((get) => {
     const count = get(shown);
     return map(get(told), (now) => {
       const { rows, gaps, late } = now;
       const just = !only && isJustNow(get, now);
       const coming = just ? [...now.coming, JUST_NOW] : now.coming;
-      const whole = !late && !just && (only ? unbooked(now, true) === null : now.silent.length === 0);
-      return found({ rows, trades: now.trades, count, gaps, coming, whole, today: begins(Date.now(), 'day') });
+      const whole =
+        !late &&
+        !just &&
+        (only
+          ? !now.silent.some((one) => !one.came && (one.of === 'trading' || (one.of === 'orders' && ask.what !== 'funding')))
+          : now.silent.length === 0);
+      const unconnected = now.silent.some((one) => one.unconnected);
+      return found({ rows, unconnected, trades: now.trades, count, gaps, coming, whole, today: begins(Date.now(), 'day') });
     });
   });
   return {
@@ -314,65 +325,32 @@ export const drawn = part((get): Answer<Drawn> => {
   return out === null ? { ...now, value: drawnOf({ rows, trades, untold, gaps, today: begins(Date.now(), 'day') }) } : unread(out);
 });
 
-/** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
-const STANDS_MS = 20_000;
-interface Standing {
-  /** Whose it is, and after which month. */
-  readonly whose: string;
-  readonly corrected: Dec;
-  readonly value: readonly Statement[];
-  readonly other: Dec;
-  readonly since: Time;
-}
-let standing: Standing | null = null;
-function standingNow(whose: string, corrected: Dec, value: readonly Statement[]): readonly Statement[] {
-  const last = standing?.whose === whose ? standing : null;
-  const since = last?.other === corrected ? last.since : Date.now();
-  const waits = last && corrected !== '0' && corrected !== last.corrected && Date.now() - since < STANDS_MS;
-  standing = waits ? { ...last, other: corrected, since } : { whose, corrected, value, other: corrected, since };
-  return standing.value;
-}
-const UNREAD: KeptMonths = { opening: null, months: [] };
-const COUNTED_ANEW = 'The months that are kept for you can’t be read right now, so these figures were counted anew.';
-const monthsNow = kept(({ past, months }: { past: Past; months: KeptMonths | null }) =>
-  months ? monthsOf(past, months) : monthsOf({ ...past, note: past.note === null ? COUNTED_ANEW : `${COUNTED_ANEW} ${past.note}` }, UNREAD),
-);
-/** Every place but Spending, as the months are kept. */
-const paper = part((get): Answer<readonly Statement[]> => {
-  const [past, own] = [answer(get(pastFor('ALL recorded'))), get(keptMonths)];
-  // Nothing is said while the past, or a price of it, is still being read: a month would begin with now.
-  if (!get(settled) || own === 'loading' || (has(past) && past.value.waiting)) return LOADING;
-  if (!has(past))
-    return past.missing === 'loading' || !own?.months?.months.length
-      ? past
-      : { value: keptAlone(own.months, past.why).statements, at: Date.now() };
-  const { statements: told, next, corrected } = monthsNow({ past: past.value, months: own?.months ?? null });
-  const value = standingNow(`${whichOne(get)} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected, told);
-  if (value !== told) return { ...past, value, late: true };
-  // whoever has a first month that is kept has months: an empty list would tell them that no money ever came
-  if (told.length === 0 && own?.months?.opening)
-    return { missing: 'unread', why: past.value.stopped ?? past.value.note ?? 'Some prices of that time are missing.' };
-  // nor whoever has money and no month yet: the exchange's record of a new account begins half a minute later
-  if (told.length === 0 && (past.value.moments.at(-1)?.worth ?? ZERO) > ZERO)
-    return { missing: 'unread', why: past.value.stopped ?? 'Your first month has only just begun.' };
-  if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
-  return { ...past, value };
+/** Charts use the kept prices, but only a page showing months needs to prepare the statements. */
+// A room already mounted behind another listens for the first real request, without making one of its own.
+let reveal: (statements: Money['statements']) => void;
+const requested = new Promise<Money['statements']>((resolve) => {
+  reveal = resolve;
 });
-const whole = kept(withSpendingOf);
-/** The same with Spending in them. While the bank can't tell its past, the months stay as they are kept, and their note says what is missing. */
-const statements = part((get): Answer<readonly Statement[]> => {
-  const told = answer(get(paper));
-  if (!has(told) || told.value.length === 0) return told;
-  const [bank, lists, seen] = [spending(get), get(listed), answer(get(have))];
-  if (!has(lists) || !has(seen) || seen.value.copied || (bank === null && !usesSpending(lists.value.moved))) return told;
-  // what lies there now is in no total while it can't be read, and zero isn't what lies there
-  if (bank !== null && !has(bank)) return bank.missing === 'loading' ? LOADING : told;
-  // without one of the lists, a move out of the person's own trading would read as money from somebody else. The picture can be of the moment before
-  if (lists.value.gaps.length > 0 || seen.value.gaps.some(({ id }) => id === 'between' || id === 'spending')) return told;
-  const { now, at } = spendingThen(get, told.value);
-  if (!has(now)) return now.missing === 'loading' ? LOADING : told;
-  return { ...told, value: whole({ months: told.value, said: now.value, at, moved: lists.value.moved, holdings: seen.value.holdings }) };
+export const monthly = later(async () => {
+  const part = await import('./statements');
+  reveal(part.statements);
+  return part;
 });
+const months = monthly.live((part) => part.statements);
+const behind = lazyLive(() => requested);
+const preparedStatements: typeof months = {
+  read: () => (monthly.here()?.statements ?? behind).read(),
+  watch: behind.watch,
+};
+const statements: typeof months = {
+  watch: months.watch,
+  read() {
+    // Search asks directly without watching. Fetch the code alone, never an account's answer in advance.
+    if (!monthly.here()) void monthly.get().catch(() => undefined);
+    return months.read();
+  },
+};
+
 const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
 const years = part((get): Answer<readonly Year[]> => {
   const now = get(told);
@@ -512,9 +490,14 @@ const ready = <T>(one: Live<T>): T | null => {
   const now = one.read();
   return 'value' in now ? now.value : null;
 };
-function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
+async function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
+  const who = () => account.whose((one) => one.read());
+  const before = who();
+  const saved = await import('./files').catch(() => null);
+  if (!saved || before !== who()) return NOT_YET;
+  const { activityFile, tradesFile, yearFile, statementFile, NOT_REAL } = saved;
   const says = venueSays.read();
-  if (!has(says)) return Promise.resolve(NOT_YET);
+  if (!has(says)) return NOT_YET;
   const paper = (name: string, text: string): Paper => ({
     name: `intafaced-${name}.csv`,
     type: CSV,
@@ -523,18 +506,18 @@ function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
   const now = told.read();
   if ('statement' in of) {
     const one = ready(statements)?.find((row) => row.id === of.statement);
-    return Promise.resolve(one ? paper(one.id, statementFile(one)) : NOT_YET);
+    return one ? paper(one.id, statementFile(one)) : NOT_YET;
   }
   if ('year' in of) {
     const one = ready(years)?.find((row) => row.id === of.year);
-    return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET);
+    return one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET;
   }
-  if ('trades' in of) return Promise.resolve(paper('trades', tradesFile(of.trades, of.gaps)));
-  if (!has(now)) return Promise.resolve(NOT_YET);
+  if ('trades' in of) return paper('trades', tradesFile(of.trades, of.gaps));
+  if (!has(now)) return NOT_YET;
   const { rows, gaps: left } = now.value;
   const coming = isJustNow((one) => one.read(), now.value) ? [...now.value.coming, JUST_NOW] : now.value.coming;
   const all = activityOf(rows, of.activity, rows.length, [...coming, ...left], Date.now(), now.value.trades);
-  return Promise.resolve(paper('activity', activityFile(coming.length > 0 ? { ...all, sums: null } : all)));
+  return paper('activity', activityFile(coming.length > 0 ? { ...all, sums: null } : all));
 }
 
 // ---------------------------------------------------------------- all of it
@@ -578,6 +561,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   cut: everyOne((now) => now.fills >= MOST_FILLS),
   activity,
   statements,
+  preparedStatements,
   years,
   file,
   fees,

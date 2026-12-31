@@ -115,6 +115,7 @@ export const WHILE_FROZEN: Readonly<
   vault_transfer: 'money',
   staking_transfer: 'money',
   staking_delegate: 'money',
+  borrow: 'money',
   approve_agent: 'gives',
   place_order: 'orders',
   place_orders: 'orders',
@@ -132,6 +133,7 @@ export const WHILE_FROZEN: Readonly<
   schedule_cancel: 'goes on: it takes orders back',
   revoke_agent: 'goes on: it ends what somebody else may do',
   create_sub_account: 'goes on: it is empty, and no money goes there',
+  repay: 'goes on: it makes a debt smaller, and what it frees stays in the account',
   approve_builder_fee: 'goes on: only we can take that fee, and only for an order',
 };
 export const movesMoneyAway = ({ kind }: Pick<VenueIntent, 'kind'>): boolean => WHILE_FROZEN[kind] === 'money';

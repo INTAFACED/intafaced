@@ -4,9 +4,21 @@
  */
 import { useMemo } from 'react';
 import { isRecord } from '@intafaced/contracts/guards';
-import { cmp } from '../../../base/dec';
+import {
+  isScanCondition,
+  SCAN_FLOORS,
+  SCAN_METRICS,
+  SCAN_MOST,
+  SCAN_WAYS,
+  SCAN_WHICH,
+  type ScanCondition,
+  type ScanFloor,
+  type ScanMetric,
+  type ScanWhich,
+} from '@intafaced/contracts/scan-rules';
+import { amountOf, matchOf, meets, poolOf, SCAN_HOW, scanConditionWords, wantOf, type ScanHow } from '@intafaced/conditions/scan-match';
 import type { Place } from '../../../base/command';
-import type { Dec, Live, Market, Plug } from '../../../plug';
+import type { Live, Market, Plug } from '../../../plug';
 import { groups, ids, type Id } from '../boxes/layout';
 import type { Store } from '../boxes/store';
 import { clock, compact, pct, usePlug, useStored, val } from '../core';
@@ -21,22 +33,16 @@ export const GROUPS: Record<Market['group'], string> = {
   commodity: 'Commodities',
   currency: 'Currencies',
 };
-/** What must have been traded in 24 hours, in dollars: under it a single order makes an extreme. */
-export const FLOORS = [0, 1e6, 1e7, 1e8] as const;
-export type Floor = (typeof FLOORS)[number];
+export const FLOORS = SCAN_FLOORS;
+export type Floor = ScanFloor;
 export const FLOOR_WORDS = ['Any volume', '$1M+', '$10M+', '$100M+'] as const;
-export type Which = 'all' | 'list' | 'held' | Market['group'];
-const WHICH: readonly Which[] = ['all', 'list', 'held', ...(Object.keys(GROUPS) as Market['group'][])];
-
-/** Only what the scanner reads for every market. */
-export const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open', 'interest', 'btc4h', 'volumeChange', 'rsi'] as const;
-export type Metric = (typeof METRICS)[number];
-export interface Condition {
-  of: Metric;
-  way: 'least' | 'most' | 'above' | 'below';
-  /** As it is typed: 2 is 2%, 2× or $2M. */
-  than: number;
-}
+export type Which = ScanWhich;
+export const METRICS = SCAN_METRICS;
+export type Metric = ScanMetric;
+export type Condition = ScanCondition;
+export const MOST = SCAN_MOST;
+export { amountOf, matchOf, wantOf };
+export const conditionWords = scanConditionWords;
 /** What a panel holds. Every part may be missing or, from another version, unknown. */
 export interface ScannerChosen {
   span?: Span;
@@ -58,7 +64,6 @@ export interface Scan {
 }
 
 const oneOf = <T>(all: readonly T[], v: unknown, first: T): T => (all.includes(v as T) ? (v as T) : first);
-export const MOST = 100_000;
 const unavailable = (field: string) => `Unsupported scan rule (${field}). The original is unchanged.`;
 /** Missing fields use the defaults from before named scans. Never substitute those for an explicit rule. */
 export function settled(raw: unknown): Settled {
@@ -83,15 +88,14 @@ export function settled(raw: unknown): Settled {
         !metric ||
         when.some((w) => w.of === metric) ||
         Object.keys(rule).some((k) => !['of', 'way', 'than'].includes(k)) ||
-        (way !== 'least' && way !== 'most' && way !== 'below' && way !== 'above') ||
-        (metric === 'volumeChange' && (than !== 0 || way !== 'above')) ||
+        !SCAN_WAYS.some((w) => w === way) ||
         typeof than !== 'number' ||
-        !(Math.abs(than) <= MOST)
+        !isScanCondition({ of: metric, way: way as Condition['way'], than })
       ) {
         invalid.add(typeof of === 'string' && of ? of : 'condition');
         continue;
       }
-      when.push({ of: metric, way, than });
+      when.push({ of: metric, way: way as Condition['way'], than });
     }
     when.sort((a, b) => METRICS.indexOf(a.of) - METRICS.indexOf(b.of));
   }
@@ -99,7 +103,7 @@ export function settled(raw: unknown): Settled {
     span: oneOf(SPANS, x['span'], 1),
     sort: oneOf(SORTS, x['sort'], 'turnover'),
     up: x['up'] === true,
-    which: oneOf(WHICH, x['which'], 'all'),
+    which: oneOf(SCAN_WHICH, x['which'], 'all'),
     floor: oneOf(FLOORS, x['floor'], 1e6),
   };
   for (const [key, value] of Object.entries(fields)) if (key in x && x[key] !== value) invalid.add(key);
@@ -143,139 +147,87 @@ export const opened = (scan: Scan): ScannerChosen => ({ ...scan.set, scan: scan.
 
 // ---------------------------------------------------------------- does a market match, and why
 
-/** Said and compared alike: what reads "+2.00%" is at least 2%. */
-const round = (v: number, digits: number): number => Number(v.toFixed(digits));
-const num = (v: Dec | null): number | null => (v === null || !Number.isFinite(Number(v)) ? null : Number(v));
-interface How {
-  name(span: Span): string;
-  unit: '%' | '×' | '$M' | '';
+interface How extends ScanHow {
   /** What stands there when somebody first asks for it. */
   first: number;
-  read(row: Row): number | null;
   show(row: Row): string;
   /** Why it can be missing. */
   missing: string;
 }
-const share = (v: number | null, digits: number): number | null => (v === null ? null : round(v * 100, digits));
 export const HOW: Record<Metric, How> = {
   btc4h: {
-    name: () => 'BTC · 4h close',
-    unit: '%',
+    ...SCAN_HOW.btc4h,
     first: 0,
-    read: (row) => (row.btc4h === null ? null : row.btc4h * 100),
     show: (row) => pct(row.btc4h),
     missing: 'four consecutive hours of closes against BTC aren’t known',
   },
   volumeChange: {
-    name: () => 'Vol vs prior 1h',
-    unit: '',
+    ...SCAN_HOW.volumeChange,
     first: 0,
-    read: (row) => row.volumeChange,
     show: (row) => (row.volumeChange! > 0 ? 'rising' : row.volumeChange! < 0 ? 'falling' : 'flat'),
     missing: 'volume for both of the last two closed hours isn’t known',
   },
   rsi: {
-    name: () => 'RSI 14 · 1h',
-    unit: '',
+    ...SCAN_HOW.rsi,
     first: 40,
-    read: (row) => row.rsi,
     show: (row) => row.rsi!.toFixed(2),
     missing: 'RSI needs at least 15 consecutive hourly closes',
   },
   strength: {
-    name: (span) => `vs BTC ${span}h`,
-    unit: '%',
+    ...SCAN_HOW.strength,
     first: 2,
-    read: (row) => share(row.strength, 2),
     show: (row) => pct(row.strength),
     missing: 'its earlier price isn’t known',
   },
   turnover: {
-    name: () => 'Vol 1h',
-    unit: '×',
+    ...SCAN_HOW.turnover,
     first: 2,
-    read: (row) => (row.turnover === null ? null : round(row.turnover, 1)),
     show: (row) => row.turnover!.toFixed(1) + '×',
     missing: 'its trading by the hour isn’t known',
   },
   range: {
-    name: () => '24h range',
-    unit: '%',
+    ...SCAN_HOW.range,
     first: 90,
-    read: (row) => share(row.range, 0),
     show: (row) => Math.round(row.range! * 100) + '%',
     missing: 'its low and high of the day aren’t known',
   },
   day: {
-    name: () => '24h',
-    unit: '%',
+    ...SCAN_HOW.day,
     first: 5,
-    read: (row) => share(num(row.day), 2),
     show: (row) => pct(row.day),
     missing: 'its change of 24 hours isn’t known',
   },
   funding: {
-    name: () => 'Funding/yr',
-    unit: '%',
+    ...SCAN_HOW.funding,
     first: 10,
-    read: (row) => share(row.funding, 1),
     show: (row) => pct(row.funding, 1),
     missing: 'its funding isn’t known',
   },
   open: {
-    name: () => 'Open interest',
-    unit: '$M',
+    ...SCAN_HOW.open,
     first: 10,
-    read: (row) => {
-      const v = num(row.open);
-      return v === null ? null : round(v / 1e6, 2);
-    },
     show: (row) => compact(row.open),
     missing: 'its open interest isn’t known',
   },
   interest: {
-    name: (span) => `OI ${span}h`,
-    unit: '%',
+    ...SCAN_HOW.interest,
     first: 5,
-    // A change over two hours answers nothing about 24, either way.
-    read: (row) => (row.interestWhole ? share(row.interest, 2) : null),
     show: (row) => pct(row.interest),
     missing: 'its open interest wasn’t noted for that long yet',
   },
 };
-export const amountOf = ({ of, than }: Pick<Condition, 'of' | 'than'>): string => {
-  const { unit } = HOW[of],
-    v = String(than).replace('-', '−');
-  return unit === '$M' ? `$${v}M` : v + unit;
-};
 const SIGNS = { least: '≥', most: '≤', above: '>', below: '<' };
 export const signOf = (one: Condition): string => (one.of === 'volumeChange' ? 'rising' : SIGNS[one.way] + amountOf(one));
-export const wantOf = (one: Condition): string =>
-  one.of === 'volumeChange' ? 'rising' : `${one.way === 'least' || one.way === 'most' ? 'at ' : ''}${one.way} ${amountOf(one)}`;
-function meets(value: number | null, { way, than }: Condition) {
-  if (value === null) return null;
-  switch (way) {
-    case 'above':
-      return value > than;
-    case 'below':
-      return value < than;
-    case 'least':
-      return value >= than;
-    case 'most':
-      return value <= than;
-  }
-}
 export function sourceHours(row: Row, of: Metric): string {
   if (of === 'interest') return row.interestFrom === null ? '' : `since ${clock(row.interestFrom)}`;
   const end = row.closedAt;
   if (end === null) return '';
   const start = of === 'btc4h' ? end - 4 * HOUR : of === 'volumeChange' ? end - 2 * HOUR : of === 'rsi' ? row.rsiFrom : null;
-  if (start === null) return '';
+  if (start === null) return of === 'rsi' && row.rsi !== null ? `a week of closes to ${clock(end)}` : '';
   return of === 'volumeChange'
     ? `${clock(end - HOUR)}–${clock(end)} vs ${clock(start)}–${clock(end - HOUR)}`
     : `closes ${clock(start)}–${clock(end)}`;
 }
-export const conditionWords = (one: Condition, span: Span): string => `${HOW[one.of].name(span)} ${wantOf(one)}`;
 
 export interface Reason {
   of: Metric;
@@ -293,7 +245,7 @@ export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Rea
     const how = HOW[one.of],
       v = how.read(row);
     // Near a strict cut, don't explain a match as “40.00 < 40” or “0.00% > 0%”.
-    const near = (one.of === 'rsi' || one.of === 'btc4h') && v !== null && v !== one.than && round(v, 2) === one.than;
+    const near = (one.of === 'rsi' || one.of === 'btc4h') && v !== null && v !== one.than && Number(v.toFixed(2)) === one.than;
     return {
       of: one.of,
       meets: meets(v, one),
@@ -305,29 +257,13 @@ export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Rea
     };
   });
 }
-/** Yes only where every condition is known and met. One that isn't met settles it, whatever else is unknown. */
-export function matchOf(row: Row, when: readonly Condition[]): 'yes' | 'no' | 'unknown' {
-  let unknown = false;
-  for (const one of when) {
-    const result = meets(HOW[one.of].read(row), one);
-    if (result === null) unknown = true;
-    else if (!result) return 'no';
-  }
-  return unknown ? 'unknown' : 'yes';
-}
 /** Search must rank the same listings as the scanner, before the scanner holds rows under a pointer. */
 export function scanPool(
   every: readonly Row[],
   { which, floor }: Pick<Settled, 'which' | 'floor'>,
   mine: { has(id: string): boolean } | null,
 ) {
-  return marked(
-    mine
-      ? every.filter((row) => mine.has(row.id))
-      : every.filter(
-          (row) => (which === 'all' || row.m.group === which) && (!floor || (row.volume != null && cmp(row.volume, String(floor)) >= 0)),
-        ),
-  );
+  return marked(poolOf(every, { which, floor }, mine));
 }
 export function matching(pool: readonly Row[], { when, sort, up, unsupported }: Settled) {
   if (unsupported) return [];
@@ -494,7 +430,7 @@ export function scanPlaces(
   open: (scan: Scan) => void,
   gone: () => void,
   charts?: (scan: Scan, note: string) => Place,
-  notify?: (scan: Scan) => NonNullable<Place['notify']> & { on: boolean },
+  notify?: (scan: Scan) => NonNullable<Place['notify']> & { on: boolean; away?: boolean },
 ): Place[] {
   const all = newest(),
     named = (one: Scan): readonly Scan[] => all.filter((x) => x.name.toLowerCase() === one.name.toLowerCase());
@@ -506,7 +442,7 @@ export function scanPlaces(
     const twins = named(one).filter((x) => !x.set.unsupported);
     if (twins.find((x) => alike(x.set, one.set) && JSON.stringify(x.charts) === JSON.stringify(one.charts)) !== one) return [];
     const watch = one.set.when.length ? notify?.(one) : undefined,
-      state = watch && (watch.on ? 'Watching on this desk' : 'Watch off'),
+      state = watch && (!watch.on ? 'Watch off' : watch.away ? 'Watched, also with the app closed' : 'Watching on this desk'),
       { all: every, main } = wordsOf(one.set),
       others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
       apart = every.filter((word) => !others.every((x) => x.includes(word))),

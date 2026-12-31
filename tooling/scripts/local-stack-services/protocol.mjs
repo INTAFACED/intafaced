@@ -2,9 +2,9 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PQ_RELAY_URL } from '../local-test-chain.mjs';
-import { walletNodesWith } from '../../beta/beta-rooms-list.mjs';
+import { edgeRooms, walletNodesWith } from '../../beta/beta-rooms-list.mjs';
 import { TEST_CHAIN_ID } from '../local-test-facts.mjs';
-import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../local-test-venue.mjs';
+import { HL_TESTNET_WALLET_NODE, TEST_VENUE_DEPOSIT_ADDRESS, userVenueKind, walletProviderNodes } from '../local-test-venue.mjs';
 import { NO_PASSKEY, REMEMBERED, shortWayIn } from '../short-way-in.mjs';
 
 export function venueConnectionTtl(raw) {
@@ -16,6 +16,21 @@ export function venueConnectionTtl(raw) {
 
 /** No lawyer has seen it (project-state#5620). What says so is the version, `TEST-…` or `draft-…`: svc-protocol starts with one of those on a test stack alone. */
 const NOT_THERE = 'I am not located in, or acting for anyone in, a region where this service is not available.';
+
+/** `HL_TESTNET_DEPOSIT_ROUTE` of `@intafaced/venue-hyperliquid`. A test compares the two. */
+export const HL_TESTNET_TAKES_IN = Object.freeze({
+  chainId: HL_TESTNET_WALLET_NODE.chainId,
+  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+  to: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
+});
+
+/** Where svc-money runs, a wallet we made asks it before it signs a payment. What goes to trading or into their Spending is no payment. */
+export function counted({ moneyRooms }, chain, { MONEY_URL } = edgeRooms()) {
+  if (!MONEY_URL || !moneyRooms || !chain?.usdToken) return {};
+  const here = { chainId: TEST_CHAIN_ID, token: chain.usdToken };
+  const dollars = { ...here, trading: [{ ...here, to: TEST_VENUE_DEPOSIT_ADDRESS }, HL_TESTNET_TAKES_IN], spending: 'TEST' };
+  return { PROTOCOL_MONEY_URL: MONEY_URL, PROTOCOL_MONEY_SECRET: moneyRooms, PROTOCOL_DOLLARS: JSON.stringify(dollars) };
+}
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, PUBLIC_ORIGIN }) => ({
   name: 'protocol',
@@ -37,6 +52,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
           : 'TEST-1',
       PROTOCOL_REPRESENTATION_TEXT: PUBLIC_ORIGIN ? NOT_THERE : `TEST representation, not counsel's wording: ${NOT_THERE}`,
       PROTOCOL_WALLET_OWNER_READ_SECRET: secrets.moneyRooms,
+      ...counted(secrets, chain),
       PROTOCOL_WALLET_SESSION_SECRET: `TEST-${createHash('sha256').update(`protocol wallet session\0${secrets.internal}`).digest('hex')}`,
       PROTOCOL_WALLET_SESSION_TTL_SECONDS: '3600',
       PROTOCOL_WALLET_SESSION_ORIGINS: [CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, ...(PUBLIC_ORIGIN ? [PUBLIC_ORIGIN] : [])].join(','),
@@ -51,12 +67,13 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       ...(process.env.LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS === 'off'
         ? {}
         : { PROTOCOL_WALLET_SANCTIONS: 'TEST:0xe6d1aB28c0f3477FdBdAC2df19743CEae59e8A83' }),
+      // Whether somebody's account is paused, asked right before a wallet of ours signs and before anything goes to protected money.
+      IDENTITY_URL: urlOf('identity'),
       ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'off'
         ? {}
         : process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
           ? {
               PROTOCOL_EMBEDDED_WALLET_PROVIDER: 'turnkey',
-              IDENTITY_URL: urlOf('identity'),
               PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
               ...(() => {
                 // Whatever else is there, the stack's own TEST chain is one of them: play money and protected money lie on it. A room that plays a
@@ -90,8 +107,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
         ? {
             PROTOCOL_ACCOUNT_KEEPERS: JSON.stringify({ [TEST_CHAIN_ID]: chain.accountKeeper }),
             PROTOCOL_ACCOUNT_KEEPER_PRACTICE: 'on',
-            // Whether somebody has frozen their account, asked right before anything goes to it.
-            IDENTITY_URL: urlOf('identity'),
           }
         : {}),
       ...(chain?.accountFactory && chain?.accountImplementation

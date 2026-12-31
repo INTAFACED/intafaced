@@ -18,6 +18,7 @@ import type {
   Refused,
   Reviewed,
   Setting,
+  Told,
   Underway,
 } from '../../plug';
 import { keeper } from '../../live/kept';
@@ -227,6 +228,8 @@ describe('one-click trading', () => {
     expect(AGREED).toContain(AT_ONCE_MOST);
     await click(button('Keep it off'));
     expect(document.querySelector('.oneClick')).toBeNull();
+    // The sentence stands under the key, never against its last word.
+    expect(document.querySelector('.ticketPreferences > small')!.previousElementSibling!.className).toBe('spread');
     expect(sent).toEqual([]);
   });
 
@@ -343,6 +346,30 @@ describe('one-click trading', () => {
     await later(6_100);
     expect(said()).toContain('Not sent');
     expect(sent).toHaveLength(1);
+  });
+  // Catches: "no answer yet" standing on after the answer came, or going away with the answer to another press.
+  it('stops saying that there is no answer once there is one, and only to its own press', async () => {
+    const told = feed<readonly Told[]>([]);
+    plug = Object.assign(makePlug(), { told });
+    await render();
+    answers = async (_, underway) => (underway?.left(), { result: 'unanswered', words: 'TEST no answer yet', presses: ['mine'] });
+    await ready();
+    await click(key());
+    await later(15_000);
+    expect(said()).toBe('TEST no answer yet');
+    const other: Told = { market: market.id, at: Date.now(), review: 'other', words: 'TEST rests', reached: true };
+    await act(async () => told.set([other]));
+    expect(said()).toBe('TEST no answer yet');
+    await act(async () => told.set([other, { ...other, review: 'mine' }]));
+    expect(document.querySelector('.oneClickSaid')).toBeNull();
+    // The next press has a line of its own again, at a price of now.
+    await act(async () => quotes.set(partial<Quote>({ mark: '100', last: '100', bid: '99.95', ask: '100.05' })));
+    answers = async (_, underway) => (underway?.left(), rests);
+    await later(600);
+    await click(key());
+    await later(10);
+    expect(said()).toContain('Placed');
+    expect(sent).toHaveLength(2);
   });
   it('takes back an order that was still on its way when it was asked to', async () => {
     let answer!: (out: Outcome) => void;

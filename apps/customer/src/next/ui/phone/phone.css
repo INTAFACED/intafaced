@@ -1415,7 +1415,8 @@ body {
 }
 /* The trades behind a line stand under its name. */
 .ph .results .ended {
-  padding-inline-start: 37px;
+  --set-in: 37px;
+  padding-inline-start: var(--set-in);
 }
 .ph .markets .filter .lens {
   --bh: 36px;
@@ -1625,6 +1626,15 @@ body {
   --bh: 44px;
   --bp: 18px;
   --bf: 12.5px;
+}
+/* A card is no column, so there the button finds the middle by itself. Behind a line it takes back half of the step its trades are set in. */
+.ph .results .further {
+  display: flex;
+  width: fit-content;
+  margin: 4px auto;
+}
+.ph .results .ended .further {
+  inset-inline-start: calc(var(--set-in) / -2);
 }
 
 /* ---- the total, small, and what blurs under the clock */
@@ -3799,6 +3809,13 @@ body {
     white-space: normal;
     color: var(--w3);
   }
+}
+/* The sheet has no padding of its own: each part of it keeps its own distance from the edge. */
+.ph .spreadField {
+  padding: 6px var(--pad);
+}
+.ph .spreadRows > .spreadLine {
+  padding-inline: var(--pad);
 }
 .ph .f-say {
   padding: 6px var(--pad) 0;

@@ -160,6 +160,28 @@ export const purseSchema = z.object({
 });
 export type Purse = z.infer<typeof purseSchema>;
 
+/** Something that a wallet is about to sign, and that pays somebody or lets them fetch: a transaction with its own number, an order to the exchange to pay
+ * out, or a signature that others hand in. */
+export const leavesSchema = z
+  .object({
+    userId: userSchema,
+    send: z
+      .object({
+        /** What it is paid out of. */
+        from: z.enum(['wallet', 'trading']),
+        wallet: walletSchema,
+        /** Its number among the wallet's own, or the one that the exchange takes only once. */
+        nonce: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        to: walletSchema,
+        /** In dollars. Null: it is another coin. */
+        amount: payAmountSchema.nullable(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type Leaves = z.infer<typeof leavesSchema>;
+
 /** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
 const transferSchema = promiseSchema.shape.fact.unwrap();
 /** What somebody paid out of their wallet, for themselves to read. */
@@ -186,8 +208,10 @@ export const wardSchema = z.object({
   most: sumSchema.nullable(),
   /** What was agreed to in the last 24 hours, and what of earlier has begun in them. */
   used: sumSchema,
-  /** When each part of it stops counting, the first one first. */
-  frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
+  /** So much can still be agreed to now, and not a cent more. What is agreed to for tonight is kept free. Null: there is no limit. */
+  left: sumSchema.nullable(),
+  /** When more fits again, the first one first, and how much more than before. */
+  frees: dayLeftSchema.shape.frees,
   /** A higher one, or none at all, that was asked for and doesn't hold yet. */
   next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable(),
 });
@@ -209,3 +233,14 @@ export const receiptsSchema = z.object({
   next: z.string().nullable(),
 });
 export type Receipts = z.infer<typeof receiptsSchema>;
+
+/** A transaction by its own name. The lists that read a network don't say which number a transfer has in it. */
+export const transactionSchema = z.string().regex(/^0x[0-9a-f]{64}$/);
+export const forSchema = z.object({
+  /** The payments of theirs that it carried. */
+  paid: z.array(receiptSchema),
+  /** The payments of theirs that it gave back, or a part of them: `refundedBy` says how much. */
+  refundOf: z.array(receiptSchema),
+});
+/** What one transaction was for, for whoever paid. Both empty: no payment of theirs in this app was in it. */
+export type WhatFor = z.infer<typeof forSchema>;

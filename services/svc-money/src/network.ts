@@ -164,4 +164,40 @@ export class Network {
     }
     throw new Error('the token has taken the number, and the block that shows it can’t be found');
   }
+
+  /** How many transactions of its own a wallet had sent, up to and with this block. */
+  private sent = async (wallet: Address, hash: Hex): Promise<bigint> =>
+    BigInt(await this.client.getTransactionCount({ address: wallet, blockHash: hash, requireCanonical: true }));
+  /**
+   * How many dollars left a wallet in its transaction of this number. Null: as of this block it has sent none under it yet. The very block where the count
+   * goes past the number is looked for, and there both sides of it are proven by hash, so a node that is behind can't make it a zero.
+   */
+  async wentUnder({ wallet, number }: { wallet: Address; number: bigint }, after: bigint, at: Block): Promise<bigint | null> {
+    if ((await this.sent(wallet, at.hash)) <= number) return null;
+    let [low, high]: [bigint, BlockName] = [after, at];
+    while (high.number - low > 1n) {
+      const { number: middle, hash } = await this.client.getBlock({ blockNumber: (low + high.number) / 2n });
+      if (!(await this.under({ number: middle, hash }, at))) throw new Error('that block isn’t on the branch that was asked about');
+      if ((await this.sent(wallet, hash)) > number) high = { number: middle, hash };
+      else low = middle;
+    }
+    const block = await this.client.getBlock({ blockHash: high.hash });
+    // It was gone before anybody asked for it here, so nothing that was asked for can go under it.
+    if ((await this.sent(wallet, block.parentHash)) > number) return 0n;
+    const moved = await this.client.getContractEvents({
+      address: this.token,
+      abi: TOKEN_ABI,
+      eventName: 'Transfer',
+      args: { from: wallet },
+      blockHash: high.hash,
+      strict: true,
+    });
+    const its = await Promise.all(
+      moved.map(async (one) => {
+        const { from, nonce } = await this.client.getTransaction({ hash: one.transactionHash });
+        return lowerHex(from) === wallet && BigInt(nonce) === number ? one.args.value : 0n;
+      }),
+    );
+    return its.reduce((a, b) => a + b, 0n);
+  }
 }

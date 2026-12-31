@@ -78,6 +78,8 @@ describe('assertSignerMaySign', () => {
     { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: '0xabc', amount: 1n, price: 1n },
     { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'order:u:1' },
     { kind: 'withdraw', asset: withdrawalAssetOf({}, 'USDC'), amount: 1n, destination: '0xowner', withdrawalKey: 'withdraw:u:1' },
+    { kind: 'borrow', asset: 'USDC', amount: 1n, behind: { asset: 'BTC', most: 1n }, moveKey: 'loan:u:1' },
+    { kind: 'repay', asset: 'USDC', amount: 1n, moveKey: 'repay:u:1' },
     { kind: 'approve_builder_fee', builder: '0xbuilder', maxFeeBps: 1n },
     { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' },
     { kind: 'approve_agent', agentAddress: '0xagent', agentName: 'bot', validUntil: null },
@@ -103,13 +105,15 @@ describe('assertSignerMaySign', () => {
     },
   );
 
-  it('keeps withdrawal, a send to another account, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move and every staking action owner-only', () => {
+  it('keeps withdrawal, a send to another account, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move, a loan and every staking action owner-only', () => {
     expect([...OWNER_ONLY_INTENTS].sort()).toEqual([
       'approve_agent',
       'approve_builder_fee',
+      'borrow',
       'create_sub_account',
       'market_margin_transfer',
       'move_position',
+      'repay',
       'revoke_agent',
       'set_account_mode',
       'set_position_mode',

@@ -108,6 +108,9 @@ import {
   type VenueFeeStatus,
   type VenueFundingRow,
   type VenueIntent,
+  type BorrowIntent,
+  type RepayIntent,
+  type UserVenueLoan,
   type VenueLegOutcome,
   type VenueMarginMode,
   type VenueMarksListener,
@@ -151,6 +154,7 @@ import {
 } from './account.js';
 import type { ChainAccounts, ChainNow, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
+import { lend, loanView, payBack, rateAt, standsBehind, tooLittle, toPledge } from './loans.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable, tradedAs } from './coins.js';
 import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
@@ -1603,6 +1607,17 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         if (!arrived && !this.store.ownMoveAsked(state.no, intent.moveKey.trim())) this.checkSpares({ main: state, beside }, intent);
         return;
       }
+      case 'borrow':
+      case 'repay': {
+        if (intent.kind === 'borrow' && !this.options.lends) this.refuse('not_offered', 'nothing is lent here yet');
+        if (intent.asset !== ASSET) this.refuse('not_offered', `only ${ASSET} is lent and paid back`);
+        if (toMoney(intent.amount) !== intent.amount) this.refuse('venue_rejected', 'a loan has at most 6 decimal places');
+        if (intent.kind === 'repay') return;
+        if (!standsBehind(intent.behind.asset)) this.refuse('not_offered', `nothing is lent on ${intent.behind.asset}`);
+        const little = tooLittle(intent.amount);
+        if (little) this.refuse('order_below_venue_min', little);
+        return;
+      }
       case 'cancel_order':
       case 'update_isolated_margin':
       case 'revoke_agent':
@@ -1807,9 +1822,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         ? (Array.isArray(intent.orders) ? intent.orders : []).map((order) => order?.symbol)
         : intent.kind === 'place_order' || intent.kind === 'replace_order' || intent.kind === 'move_trigger'
           ? [intent.symbol]
-          : intent.kind === 'update_isolated_margin' || intent.kind === 'update_leverage' || intent.kind === 'withdraw'
+          : intent.kind === 'update_isolated_margin' ||
+              intent.kind === 'update_leverage' ||
+              intent.kind === 'withdraw' ||
+              intent.kind === 'repay'
             ? []
-            : null;
+            : intent.kind === 'borrow'
+              ? [intent.behind.asset].filter(isOwnable).map(coinSymbol)
+              : null;
     if (intent.kind === 'sub_account_transfer') {
       const main = this.of(account);
       return new Set([main, this.besideOf(main, intent.subAccount)].flatMap((state) => [...state.positions.keys()]));
@@ -1999,6 +2019,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           this.refuse('insufficient_balance', `${formatAmount(atLeastZero(add(leaves, amount)))} ${ASSET} of your money can leave`);
         return { definite: true, accepted: true, venueRef: nonce, order: null, asOf: this.clock() };
       }
+      case 'borrow':
+      case 'repay':
+        return this.loanMove(tx, intent, nonce);
       case 'create_sub_account': {
         const main = tx.state.no;
         const id = keccak256(toHex(`${this.venue.id}\u0000${this.store.epoch}\u0000${main}\u0000${nonce}`)).slice(0, 42);
@@ -2035,6 +2058,63 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       default:
         return this.refuse('not_offered', `${intent.kind} is not offered here`);
     }
+  }
+
+  /** The same wish signed again, as after an answer that was lost, is told what became of the first one. */
+  private loanMove(tx: AccountChange, intent: BorrowIntent | RepayIntent, nonce: string): VenueSubmitOutcome {
+    const { asset, amount } = intent;
+    const asked = intent.moveKey.trim();
+    const done = (venueRef: string) => ({ definite: true, accepted: true, venueRef, order: null, asOf: this.clock() }) as const;
+    const before = this.store.ownMoveAsked(tx.state.no, asked);
+    if (before) {
+      const isSame =
+        intent.kind === 'borrow'
+          ? before.direction === 'in' && before.amount === amount
+          : before.direction === 'out' && before.amount <= amount;
+      if (before.with !== 'loan' || !isSame)
+        this.refuse('venue_rejected', 'this was already done with other terms: a new one has a key of its own');
+      return done(before.moveId.slice(OWN_MOVE.length));
+    }
+    if (intent.kind === 'repay') {
+      if (!tx.state.loan || tx.state.loan.owed === ZERO) this.refuse('venue_rejected', 'nothing is owed here');
+      const paid = payBack(tx, { asset, amount, nonce, asked }, this.loanPrice);
+      const leaves = this.leavesOf(tx.state, this.riskNow(tx.state));
+      if (leaves < ZERO)
+        this.refuse(
+          'insufficient_balance',
+          `${formatAmount(atLeastZero(add(leaves, paid)))} ${ASSET} of your money is free to pay it back with`,
+        );
+      return done(nonce);
+    }
+    const coin = intent.behind.asset;
+    if (rateAt(this.loanRate, tx.now.getTime()) === null)
+      this.refuse('feed_stale', 'What a loan costs now is not known, so nothing is lent.');
+    const more = toPledge(tx.state.loan, { amount, coin }, this.loanPrice);
+    if (more === null) return this.refuse('feed_stale', `The live price of ${coin} is not known right now, so nothing is lent.`);
+    const free = freeCoin(tx.state, coin);
+    if (compare(more, free) > 0)
+      this.refuse(
+        'insufficient_balance',
+        `${formatAmount(more)} ${coin} would have to stand behind it, and ${formatAmount(atLeastZero(free))} is free`,
+      );
+    if (compare(more, intent.behind.most) > 0)
+      this.refuse(
+        'venue_rejected',
+        `the price moved: it takes ${formatAmount(more)} ${coin} now, and you agreed to ${formatAmount(intent.behind.most)}`,
+      );
+    lend(tx, { asset, amount, coin, more, nonce, asked });
+    return done(nonce);
+  }
+
+  /** Null: nothing is lent here, and nothing is owed. */
+  async loan(account: UserVenueAccount): Promise<AsOf<UserVenueLoan>> {
+    const s = this.mainOf(account);
+    if (!this.options.lends && !s.loan) this.refuse('not_offered', 'nothing is lent here yet');
+    const yearly = this.options.lends ? rateAt(this.loanRate, this.clock().getTime()) : null;
+    return this.about(
+      s,
+      loanView(s.loan, { asset: ASSET, yearly, free: (coin) => atLeastZero(freeCoin(s, coin)), priceOf: this.loanPrice }),
+    );
   }
 
   private readonly removals = new Map<number, number>();
@@ -2150,13 +2230,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       .map(({ symbol, side, margin }) => ({ symbol, side, margin: atLeastZero(margin) }))
       .sort((a, b) => a.symbol.localeCompare(b.symbol));
     const marginFor = positions.length > 0 && locked > ZERO ? { amount: lockedBy.margin, positions } : undefined;
+    // Said wherever something could be borrowed, also when it is nothing: then nobody has to ask whether a debt was left out.
+    const owed = s.loan?.owed ?? (this.options.lends ? ZERO : null);
     const coins = [...s.coins]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([asset, total]): UserVenueBalance => {
         const free = freeCoin(s, asset);
         return { asset, free, locked: sub(total, free), total };
       });
-    return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }, ...coins]);
+    return this.priced(s, [
+      { asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}), ...(owed === null ? {} : { owed }) },
+      ...coins,
+    ]);
   }
 
   /** Here every figure is our own, so what is free is always known. */
@@ -2482,6 +2567,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           positions: risk.positions.map((p) => this.viewOf(p)),
           equity: risk.equity,
           free: toMoney(atLeastZero(this.leavesOf(state, risk))),
+          idle: atLeastZero(risk.free),
           subAccountsInUse,
           market: (symbol) => this.market(symbol),
           fee: (m) => {
@@ -2642,12 +2728,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   // A public account of the real exchange, as play money
 
   private standing(owner: string): Standing {
-    const { no, used } = this.accountOf(owner);
+    const { no, used, loan } = this.accountOf(owner);
     const copy = this.store.copyOf<KeptCopy>(no);
     return {
       no,
       traded: used || this.store.hasPast(no),
       moving: this.store.moving(no) || lands(this.store.landing(no), this.clock().getTime()),
+      owes: loan !== undefined && loan.owed > ZERO,
       copy: copy && { ...toldOf(copy.body), past: this.pastTold(no, copy.body.address !== null) },
       before: copy?.before ?? null,
     };
@@ -2976,7 +3063,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const outcome = this.store.action(main.no, nonce)?.outcome;
     const ref = outcome?.definite && outcome.accepted ? outcome.venueRef : nonce;
     const move = this.store.ownMove(main.no, `${OWN_MOVE}${ref}`);
-    if (!move) return this.about(main, null);
+    if (move?.with !== 'sub_account') return this.about(main, null);
     const { asset, amount, place, movedAt } = move;
     const direction = move.direction === 'out' ? 'into_sub_account' : 'out_of_sub_account';
     return this.about(main, { nonce: ref ?? nonce, subAccount: place, direction, asset, amount, status: 'done', settledAt: movedAt });

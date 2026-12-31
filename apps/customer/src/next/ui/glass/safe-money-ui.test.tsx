@@ -169,6 +169,7 @@ function makePlug(over: {
     who: live<Who>({ as: 'person', name: 'Trader', blocked: null }),
     bills: Object.assign(live<readonly Bill[]>(over.bills ?? []), { set: vi.fn() }),
     holdings: live([]),
+    positions: live([]),
     account: live(partial({ equity: '5000', free: '5000', withdrawable: '5000', marginUsed: '0', openProfit: '0' })),
     markets: live([]),
     money,

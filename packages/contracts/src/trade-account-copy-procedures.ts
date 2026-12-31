@@ -19,7 +19,7 @@ export const ACCOUNT_READ_FAILURES = [
   /** Said to somebody without an account who asked again and again. */
   'too_often',
 ] as const;
-export const ACCOUNT_COPY_REFUSALS = ['has_traded', 'money_on_its_way', 'read_again'] as const;
+export const ACCOUNT_COPY_REFUSALS = ['has_traded', 'money_on_its_way', 'still_owed', 'read_again'] as const;
 
 /** Every amount is in dollars unless it says otherwise. */
 const source = {

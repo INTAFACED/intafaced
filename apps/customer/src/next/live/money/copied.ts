@@ -16,13 +16,16 @@ export interface Which {
   /** When the copied account was read at its own exchange. Absent: this is no copy. */
   readonly readAt?: number;
 }
-let which: Store<Known<Which>> | null = null;
+/** Null: the wallet isn't connected for trading, so nothing of its account is here, and no copy either. */
+let which: Store<Known<Which | null>> | null = null;
 /** Said once, where the page is put together (`live/index.ts`). */
-export const asksWhich = (one: Store<Known<Which>>): void => void (which = one);
+export const asksWhich = (one: Store<Known<Which | null>>): void => void (which = one);
 
 /** Said by the exchange itself, and true for as long as the page is open: while it is silent, the last whole sum still has to know what it was made of. */
 let practice = false;
 
+/** What a list and a total say that go on without knowing it, without the full stop. */
+export const COPY_UNREAD = 'Whether this is a copied account couldn’t be read';
 /** Before this is known no sum stands: with the person's own wallet in it, it would be the total of nobody. */
 export const copyStands = (get: Get): Answer<boolean> => map(whichStands(get), (one) => one?.copy ?? false);
 
@@ -32,7 +35,7 @@ export function copyReadAt(get: Get): number | null {
   return has(now) ? (now.value?.readAt ?? null) : null;
 }
 
-/** Null: nobody can copy an account there, so there is only ever this one. */
+/** Null: nobody can copy an account there, so there is only ever this one. Or the wallet isn't connected for trading, and then none can stand here. */
 function whichStands(get: Get): Answer<Which | null> {
   const { up } = get(venueStatus);
   if (up) practice = up.venue.practice === true;
@@ -41,11 +44,17 @@ function whichStands(get: Get): Answer<Which | null> {
   const { address } = get(owner);
   if (address === null) return { value: null, at: Date.now() };
   const said = get(which);
-  if (said.is === 'unknown') return { missing: 'unread', why: 'Whether this is a copied account can’t be read right now.' };
+  if (said.is === 'unknown') return { missing: 'unread', why: `${COPY_UNREAD}.` };
   if (said.is === 'loading') return LOADING;
   // the exchange can know of another account before our service has said what it is
   const stands = get(account.standing(address));
-  return stands !== null && stands !== said.value.account ? LOADING : { value: said.value, at: said.at };
+  return stands !== null && stands !== said.value?.account ? LOADING : { value: said.value, at: said.at };
+}
+
+/** The wallet isn't connected for trading, so no account of it will ever answer here: what is kept for an account is then none, and nothing to wait for. */
+export function isUnconnected(get: Get): boolean {
+  const now = whichStands(get);
+  return practice && which !== null && get(owner).address !== null && has(now) && now.value === null;
 }
 
 const NONE: ReadonlySet<string> = new Set();

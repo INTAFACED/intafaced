@@ -1,18 +1,8 @@
-import { parseChainId, toHexChainId, type Eip1193Provider, type WalletInfo } from '../../../shared/eip1193';
+import { parseChainId, ProviderRpcError, toHexChainId, type Eip1193Provider, type WalletInfo } from '../../../shared/eip1193';
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import type { ChainReadMethod, ClientFailure, EmbeddedWalletClient } from './provider-client';
 
 /** External: EIP-1193 error codes: 4001 rejected, 4100 unauthorised, 4200 unsupported, 4900/4901 disconnected. */
-class ProviderRpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'ProviderRpcError';
-  }
-}
-
 const USER_REJECTED = 4001;
 const UNAUTHORIZED = 4100;
 const UNSUPPORTED_METHOD = 4200;
@@ -47,6 +37,21 @@ function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcE
       return new ProviderRpcError(INTERNAL, 'You sent exactly this before, and it went out or still can. Nothing more was sent.');
     case 'chain':
       return new ProviderRpcError(INTERNAL, 'The chain refused this transaction before it was sent. Nothing was sent.');
+    case 'frozen':
+      return new ProviderRpcError(UNAUTHORIZED, 'Your account is frozen. Nothing leaves your wallet.');
+    case 'sign_in_again':
+      return new ProviderRpcError(UNAUTHORIZED, 'This needs a fresh sign-in. Nothing was signed or sent.');
+    case 'freeze_unread':
+      return new ProviderRpcError(
+        DISCONNECTED,
+        'We couldn’t check whether your account is frozen, so nothing left your wallet. Try again.',
+      );
+    case 'off':
+      return new ProviderRpcError(UNAUTHORIZED, 'You stopped payments from your wallet. Nothing left it.');
+    case 'over_day':
+      return new ProviderRpcError(UNAUTHORIZED, 'That is more than your limit for a day lets go now. Nothing left your wallet.');
+    case 'limit_unread':
+      return new ProviderRpcError(DISCONNECTED, 'We couldn’t check your limit for a day, so nothing left your wallet. Try again.');
     case 'spent':
       return new ProviderRpcError(INTERNAL, 'The wallet provider refused this request. Nothing was signed or sent.');
     case 'busy':

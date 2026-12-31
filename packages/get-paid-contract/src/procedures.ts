@@ -7,6 +7,7 @@ import {
   backToSignSchema,
   cardSaleSchema,
   centsSchema,
+  arrivedSchema,
   chatSchema,
   codeSchema,
   everySchema,
@@ -61,6 +62,8 @@ const BUY = {
   'get_paid.not_enough': 'CONFLICT',
   /** They have this already. `id` of it is in their list. */
   'get_paid.have_it': 'CONFLICT',
+  /** A sale at a till is over in minutes, a kept place belongs to one wallet, and where the money is real a page makes no wallet. */
+  'get_paid.no_exchange': 'CONFLICT',
 } as const;
 const SIGN = {
   ...INPUT,
@@ -309,6 +312,30 @@ export const GROUP_READ = defineProcedure({
   output: groupSchema,
 });
 
+/** What Discord gives somebody who said yes to us there: a code of its own that works once, and which door of ours it was for. */
+const back = z.object({ chat: chatSchema, code: z.string().min(1).max(200), state: z.string().min(1).max(40) }).strict();
+const backSamples = [
+  { verdict: 'accept', input: { chat: 'discord', code: 'NhhvTDYsFcdgNLnnLijcl7Ku7bEEeee', state: 'abcdefghijkl' } },
+  { verdict: 'refuse', input: { chat: 'discord', code: '', state: 'abcdefghijkl' } },
+] as const;
+const arrive = { ...base, method: 'POST', input: back, output: arrivedSchema, samples: backSamples } as const;
+/** A leader comes back from letting our bot into a server. Only whoever asked for this group can give it one. */
+export const GROUP_ARRIVE = defineProcedure({
+  ...arrive,
+  name: 'get_paid.groups.arrive',
+  path: '/v1/arrive',
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...CHAT, ...NOT_FOUND, ...OVER },
+});
+/** A member comes back from the chat, in whichever browser it opened. */
+export const OPEN_ARRIVE = defineProcedure({
+  ...arrive,
+  name: 'get_paid.open.arrive',
+  path: '/v1/open/arrive',
+  access: open,
+  refusals: { ...INPUT, ...CHAT, ...NOT_FOUND, ...OVER },
+});
+
 // What a buyer does: signed in, and once more for anybody.
 
 const readPage = { ...base, method: 'GET', params: byCode, output: pageSchema } as const;
@@ -347,10 +374,12 @@ export const OPEN_BUYS_CREATE = defineProcedure({
   params: byCode,
   access: open,
   refusals: { ...BUY, 'get_paid.key_missing': 'UNAUTHORIZED' },
-  input: z.object({ id: idSchema, wallet: addressSchema, name: titleSchema.optional(), invite }).strict(),
+  /** `later`: the money comes to this wallet from an exchange once it is signed, so nobody asks for it now. */
+  input: z.object({ id: idSchema, wallet: addressSchema, name: titleSchema.optional(), invite, later: z.boolean().optional() }).strict(),
   output: purchaseToSignSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, wallet: WALLET } },
+    { verdict: 'accept', input: { id: ID, wallet: WALLET, later: true } },
     { verdict: 'refuse', input: { id: ID } },
   ],
 });
@@ -468,6 +497,47 @@ const [doorMine, doorTheirs] = both(
 export const BUY_DOOR = defineProcedure(doorMine);
 export const OPEN_BUY_DOOR = defineProcedure(doorTheirs);
 
+/** What is left at the address of a purchase goes to another one, all of it or less. The wallet that the page made signs it. */
+export const OPEN_REST_CREATE = defineProcedure({
+  ...base,
+  name: 'get_paid.open.rests.create',
+  method: 'POST',
+  path: '/v1/open/buys/:id/rest',
+  params: byId,
+  access: open,
+  refusals: {
+    ...KEY,
+    ...INPUT,
+    ...NOT_FOUND,
+    ...NETWORK,
+    ...MAKE,
+    ...OVER,
+    /** Something of it has moved, or is signed for a payment. */
+    'get_paid.not_enough': 'CONFLICT',
+    /** Nobody gets it there. */
+    'get_paid.address_wrong': 'BAD_REQUEST',
+  },
+  input: z.object({ id: idSchema, to: addressSchema, amount: amountSchema }).strict(),
+  output: wordsSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID, to: WALLET, amount: '8.5' } },
+    { verdict: 'refuse', input: { id: ID, to: 'my exchange', amount: '8.5' } },
+  ],
+});
+/** `:id` is the purchase, and each signature says which transfer it is for. */
+export const OPEN_REST_SIGN = defineProcedure({
+  ...base,
+  name: 'get_paid.open.rests.sign',
+  method: 'POST',
+  path: '/v1/open/buys/:id/rest/sign',
+  params: byId,
+  access: open,
+  refusals: { ...KEY, ...INPUT, ...NOT_FOUND, ...NETWORK, ...SIGNATURE, ...OVER, 'get_paid.not_enough': 'CONFLICT' },
+  input: signatures,
+  output: purchaseSchema,
+  samples: signaturesSamples,
+});
+
 // What the service that keeps the cards says about a sale. No front door leads here.
 
 const cards = { ...base, method: 'POST', access: { caller: 'service', callers: ['svc-bank'] }, output: cardSaleSchema } as const;
@@ -565,6 +635,8 @@ export const practiceChatSchema = z.object({
   people: z.array(z.object({ name: z.string(), is: z.enum(['owner', 'doorman', 'member', 'asking', 'out']), me: z.boolean() })),
   said: z.array(z.object({ from: z.string(), words: z.string() })),
   faults: z.object({ slow: z.boolean(), wait: z.boolean(), lost: z.boolean(), noRights: z.boolean() }),
+  /** The chat sends whoever opened the door back to a page of ours with this, as Discord does. */
+  back: back.nullable(),
 });
 export type PracticeChat = z.infer<typeof practiceChatSchema>;
 /** Opens a door of the practice chat, as an app on a phone would: whoever has the link is whoever they are there. */
@@ -578,7 +650,7 @@ export const PRACTICE_CHAT = defineProcedure({
   input: z
     .object({
       /** The door that the group or the purchase gave. */
-      door: z.string().max(300),
+      door: z.string().max(800),
       /** Which practice account. The browser makes it, so two people are never the same one. */
       account: buyerAccount(),
       do: z.enum(['look', 'open', 'open_channel', 'join', 'leave', 'remove_doorman', 'let_doorman_back', 'slow', 'wait', 'lost', 'well']),

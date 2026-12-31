@@ -34,11 +34,32 @@ export const oneAtATime = (tx: Db, what: string) => tx`SELECT pg_advisory_xact_l
  * A payment for a later month counts from its first day. `after`: also what left it after this
  * block.
  */
-async function heldBy(db: Db, wallet: Address, { before, after }: { before: bigint; after: bigint }): Promise<bigint> {
+export async function heldBy(db: Db, wallet: Address, { before, after }: { before: bigint; after: bigint }): Promise<bigint> {
   const [row] = await db<{ units: string }[]>`
-    SELECT coalesce(sum(greatest(units, (SELECT max(was) FROM unnest(was_units) was))), 0)::text AS units FROM payments WHERE from_wallet = ${wallet} AND signature IS NOT NULL AND dead_at IS NULL
+    SELECT coalesce(sum(greatest(units, (SELECT max(was) FROM unnest(was_units) was))), 0)::text AS units FROM payments WHERE from_wallet = ${wallet} AND signature IS NOT NULL AND dead_at IS NULL AND NOT waits
       AND valid_after < ${before} AND ((outcome IS NULL AND seen IS NULL) OR (seen = 'paid' AND seen_block > ${after}))`;
   return BigInt(row?.units ?? '0');
+}
+/**
+ * What lies at an address that a page made and is for nothing that is signed. Here a later month counts too, because that is what it was sent for, and what
+ * waits for the rest of its money counts as well: whoever wants that back stops it first. What somebody stopped and we never sent can't go any more.
+ */
+export async function freeAt(db: Db, wallet: Address, { has, block }: { has: bigint; block: bigint }): Promise<bigint> {
+  const [row] = await db<{ units: string }[]>`
+    SELECT coalesce(sum(greatest(units, (SELECT max(was) FROM unnest(was_units) was))), 0)::text AS units FROM payments
+    WHERE from_wallet = ${wallet} AND signature IS NOT NULL AND dead_at IS NULL
+      AND ((outcome IS NULL AND seen IS NULL AND (stop_asked_at IS NULL OR was_sent)) OR (seen = 'paid' AND seen_block > ${block}))`;
+  const left = has - BigInt(row?.units ?? '0');
+  return left > 0n ? left : 0n;
+}
+/** What a wallet has in the newest block that we know, or null when nobody says. */
+export async function lies(app: App, wallet: Address): Promise<{ readonly has: bigint; readonly block: bigint } | null> {
+  if (app.head === null) return null;
+  const { block } = app.head;
+  return app.network.balanceAt(wallet, block).then(
+    (has) => ({ has, block }),
+    () => null,
+  );
 }
 class TooLittle extends Refusal {
   /** Only what it takes. What a wallet has left is nobody's to read who merely names it. */

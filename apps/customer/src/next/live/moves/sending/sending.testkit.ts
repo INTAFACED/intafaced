@@ -116,7 +116,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     connected: true,
     proof: 'passkey' as 'passkey' | 'code' | 'none',
     approvalGood: true,
-    wallet_: 'signs' as 'signs' | 'turns down' | 'lost after' | 'lost before',
+    wallet_: 'signs' as 'signs' | 'turns down' | 'had it' | 'lost after' | 'lost before',
     onWallet: null as null | (() => void),
     onSubmit: null as null | (() => void),
     keeps: true,
@@ -130,6 +130,9 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     known: { to: [] as string[], whole: true },
     contract: false as boolean | null,
     verified: true as boolean | null,
+    frozen: false as boolean | null,
+    /** Why svc-money lets nothing leave the wallet now. */
+    holds: null as string | null,
     /** Somebody lists what leaves the wallet. */
     lists: true,
     /** What else left the wallet, from another device. */
@@ -382,6 +385,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     state.onWallet?.();
     if (state.wallet_ === 'turns down')
       return { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' };
+    if (state.wallet_ === 'had it')
+      return { is: 'no', refused: 'wallet.twice', words: 'You sent exactly this before.', at: Date.now() - 3 * 60_000 };
     if (state.wallet_ === 'lost before') return { is: 'lost' };
     // the network takes one payment under each number
     if (chain.count !== count)
@@ -549,6 +554,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       known: async () => state.known,
       contract: async () => state.contract,
       verified: async () => state.verified,
+      frozen: async () => state.frozen,
+      limit: async () => state.holds,
       till: async (rows: Parameters<typeof gone>[1]) =>
         state.bank === 'down' ? { refused: 'x', words: 'Spending is away.' } : tillNow(rows),
       credits: async () => (state.bank === 'down' ? null : bank.came),
@@ -558,6 +565,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         purses,
         others: () => state.namesakes,
         verified: () => state.verified,
+        frozen: () => state.frozen,
         out: () => {
           const waits = gone('trading', kept.list(), listNow() as never, Date.now());
           return (

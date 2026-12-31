@@ -4,7 +4,7 @@ import type { App } from './app.js';
 import { count, countedTo } from './book.js';
 import { movesWhere, planOf, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { heldFor } from './held.js';
-import { carry, level, promise } from './moves.js';
+import { carry, hold, letGo, level, promise, waitsAnew } from './moves.js';
 import type { Head } from './network.js';
 import type { Practice } from './practice.js';
 import { inTurn, type Sender, type Still } from './sender.js';
@@ -13,6 +13,8 @@ import { inTurn, type Sender, type Still } from './sender.js';
 const AT_ONCE = 8;
 /** Two blocks may differ by a little in what time they say. */
 const SLACK = 15n;
+/** What went out so soon after it was decided went out for the first time. */
+const FIRST_MS = 10_000;
 
 /**
  * Looks at the network again and again: writes down what it shows, decides what each person's money does next, and sends it. Nothing is remembered that the
@@ -95,24 +97,21 @@ export class Watch {
     }
   }
 
-  private open = (): Promise<readonly MoveRow[]> =>
-    movesWhere(this.app.sql, this.app.sql`WHERE m.over IS NULL AND r.run IS NULL ORDER BY m.way = 'in', m.created_at LIMIT 1000`);
+  /** `given up`: with those that we don't send any more, and that the network could still take. */
+  private open = (which?: 'given up'): Promise<readonly MoveRow[]> => {
+    const { sql } = this.app;
+    return movesWhere(
+      sql,
+      sql`WHERE m.over IS NULL AND r.run IS NULL ${which === undefined ? sql`AND m.gave_up IS NULL` : sql``} ORDER BY m.way = 'in', m.created_at LIMIT 1000`,
+    );
+  };
 
   /** What can't happen any more is over, and what did happen gets its fee. */
-  private async end({ newest }: Head): Promise<void> {
+  private async end(head: Head): Promise<void> {
     const { sql, network, log } = this.app;
-    await sideBySide(await this.open(), async (move) => {
+    await sideBySide(await this.open('given up'), async (move) => {
       try {
-        const never = move.sent_tx === null;
-        // It would have failed, so it was never sent, and it never will be.
-        const refused = never && move.problem === 'refused';
-        if (!refused && newest.time < move.before + SLACK) return;
-        // Taken, and our books will show it: a node that leaves something out says nothing about what happened.
-        if (!never && (await network.taken(move, newest))) return;
-        // What was promised for it is free again by itself: once the network can't take its number any more.
-        await sql`
-          UPDATE moves SET over = ${refused && move.way === 'out' ? 'pool_short' : 'ran_out'}
-          WHERE id = ${move.id} AND over IS NULL AND (sent_tx IS NULL) = ${never}`;
+        await (move.sent_tx === null ? this.endUnsent(move, head) : this.endSent(move, head));
       } catch (err) {
         log.warn({ err: messageOf(err), move: move.id }, 'a move could not be read');
       }
@@ -122,6 +121,40 @@ export class Watch {
       const fee = tx === null ? null : await network.fee(tx).catch(() => null);
       if (fee !== null) await sql`UPDATE moves SET fee_wei = ${fee.toString()} WHERE id = ${id}`;
     });
+  }
+
+  /** Nobody ever had it, so our own word that it is over is enough. */
+  private async endUnsent(move: MoveRow, { newest }: Head): Promise<void> {
+    const refused = move.problem === 'refused';
+    if (!refused && newest.time < move.before + SLACK) return;
+    const [over] = await this.app.sql`
+      UPDATE moves SET over = ${refused && move.way === 'out' ? 'pool_short' : 'ran_out'}
+      WHERE id = ${move.id} AND over IS NULL AND sent_tx IS NULL RETURNING id`;
+    if (over !== undefined) await letGo(this.app, move);
+  }
+  /**
+   * The network has had it. It is over once a block that nothing can take back is past its time and doesn't have it: the newest one can be wrong about the
+   * time, and can be replaced. Whoever waits hears earlier that it won't come: then we give it up, and what comes out next takes its number.
+   */
+  private async endSent(move: MoveRow, { newest, final }: Head): Promise<void> {
+    const { sql, network } = this.app;
+    // Taken, and our books will show it: a node that leaves something out says nothing about what happened.
+    if (await network.taken(move, newest)) return;
+    const isShort = move.way === 'out' && move.problem === 'refused';
+    const why = isShort ? 'pool_short' : 'ran_out';
+    if (final.time >= move.before && !(await network.taken(move, final)))
+      await sql`UPDATE moves SET over = COALESCE(gave_up, ${why}) WHERE id = ${move.id} AND over IS NULL`;
+    else if (move.gave_up !== null) return;
+    else if (isShort || newest.time >= move.before + SLACK)
+      await sql`UPDATE moves SET gave_up = ${why} WHERE id = ${move.id} AND over IS NULL AND gave_up IS NULL AND sent_tx = ${move.sent_tx}`;
+    // It failed in its block. The first time we look at once why, because somebody may be waiting for it.
+    else if (
+      move.sent_tx !== null &&
+      move.sent_at !== null &&
+      move.sent_at.getTime() - move.created_at.getTime() < FIRST_MS &&
+      (await network.failed(move.sent_tx))
+    )
+      await sql`UPDATE moves SET sent_at = NULL WHERE id = ${move.id} AND over IS NULL AND sent_tx = ${move.sent_tx}`;
   }
 
   /** What is signed and decided, one after the other. Sending twice is harmless: our contract takes each number once. */
@@ -136,12 +169,12 @@ export class Watch {
     const isDue = (move: MoveRow) =>
       move.before > newest.time &&
       (move.sent_at === null || Date.now() - move.sent_at.getTime() > app.settings.env.SAVINGS_RETRY_SECONDS * 1_000);
-    const [outs, ins] = [
-      (await this.open()).filter((m) => m.way === 'out' && isDue(m)),
-      (await this.open()).filter((m) => m.way === 'in' && isDue(m)),
-    ];
+    const open = await this.open();
+    // Asked in each round, so that what hangs while they are held doesn't go once they aren't.
+    for (const move of open) if (!isDue(move)) await this.may(move);
+    const [outs, ins] = (['out', 'in'] as const).map((way) => open.filter((move) => move.way === way && isDue(move)));
     // First what somebody may be waiting for.
-    for (const move of outs) if (await this.may(move)) await this.sendMove(move, still);
+    for (const move of outs ?? []) if (await this.may(move)) await this.sendMove(move, still);
 
     const plans = await sql<PlanRow[]>`SELECT * FROM plans WHERE signature IS NOT NULL AND (
         (stop_signature IS NOT NULL AND (stop_sent_at IS NULL OR stop_sent_at < ${due}))
@@ -171,7 +204,7 @@ export class Watch {
         (await network.mayTake(plan.wallet, at));
       if (await holds(newest)) {
         if (await holds(final)) await sql`UPDATE plans SET allow_sent_at = 'infinity' WHERE id = ${plan.id}`;
-      } else if ((await heldFor(app, plan.user_id)) === null)
+      } else if (await this.isOpen(plan.user_id))
         await runner.submit(
           {
             to: network.savings,
@@ -186,22 +219,29 @@ export class Watch {
           {
             still,
             write: async () => (await sql`UPDATE plans SET allow_sent_at = now() WHERE id = ${plan.id} RETURNING id`).length === 1,
+            last: async () => {
+              if (await this.isOpen(plan.user_id)) return true;
+              await sql`UPDATE plans SET allow_sent_at = ${plan.allow_sent_at} WHERE id = ${plan.id}`;
+              return false;
+            },
             fail: async () => undefined,
           },
         );
     }
-    for (const move of ins) if ((await promise(app, move)) && (await this.may(move))) await this.sendMove(move, still);
+    // Asked before anything is laid aside for it.
+    for (const move of ins ?? []) if ((await this.may(move)) && (await promise(app, move))) await this.sendMove(move, still);
   }
 
-  /** The last question before it goes out. One that somebody froze before that never happens; what the network has already nobody can call back. */
+  private async isOpen(userId: string): Promise<boolean> {
+    const held = await heldFor(this.app, userId);
+    if (held !== null) await waitsAnew(this.app.sql, userId);
+    return held === null;
+  }
+  /** Whether it may go. One that is held now never goes, also not once they aren't held any more. */
   private async may(move: MoveRow): Promise<boolean> {
     if (move.because !== 'level') return true;
     const held = await heldFor(this.app, move.user_id);
-    if (held === 'frozen' && move.sent_tx === null) {
-      const { sql } = this.app;
-      await sql`UPDATE moves SET over = 'frozen' WHERE id = ${move.id} AND over IS NULL AND sent_tx IS NULL`;
-      if (move.way === 'in') await sql`UPDATE people SET over_since = NULL WHERE user_id = ${move.user_id}`;
-    }
+    if (held !== null) await hold(this.app, move, held);
     return held === null;
   }
 
@@ -209,10 +249,21 @@ export class Watch {
     const { sql, network } = this.app;
     const [plan] = await sql<PlanRow[]>`SELECT * FROM plans WHERE id = ${move.plan_id}`;
     if (!plan || plan.signature === null) throw new Error('a move without a signed plan');
-    const words = { plan: planOf(plan), signature: plan.signature, run: move.run, amount: BigInt(move.units), before: move.before };
-    // Switched off, whatever the pool has is welcome. For a payment it is all that was asked for, or nothing.
-    const all = { ...words, amount: move.because === 'off' ? 0n : words.amount };
-    const data = move.way === 'in' ? putInCall(words) : move.everything ? bringAllCall(all) : bringBackCall(words);
+    const [units, least] = [BigInt(move.units), BigInt(move.least)];
+    const words = { plan: planOf(plan), signature: plan.signature, run: move.run, amount: units, before: move.before };
+    // What the pool has now can be less than when it was decided. The payment comes first, and what stays ready is what is left of it.
+    const paysNow = async (): Promise<bigint> => (await network.position(plan.pool, plan.wallet, await network.newest())).pays;
+    const amountNow = async (): Promise<bigint> => {
+      const pays = await paysNow();
+      return pays < units && pays >= least ? pays : units;
+    };
+    // Switched off, whatever the pool has is welcome.
+    const data =
+      move.way === 'in'
+        ? putInCall(words)
+        : move.everything
+          ? bringAllCall({ ...words, amount: least })
+          : bringBackCall({ ...words, amount: least < units ? await amountNow() : units });
     await this.runner.submit(
       { to: network.savings, data },
       {
@@ -220,10 +271,28 @@ export class Watch {
         // Never into savings that were switched off a moment ago: this row says so before anything goes out.
         write: async (tx) =>
           (
-            await sql`UPDATE moves m SET sent_tx = ${tx}, sent_at = now(), problem = NULL WHERE id = ${move.id} AND over IS NULL
+            await sql`UPDATE moves m SET sent_tx = ${tx}, sent_at = now(), problem = NULL WHERE id = ${move.id} AND over IS NULL AND gave_up IS NULL
               AND (way = 'out' OR EXISTS (SELECT 1 FROM plans p WHERE p.id = m.plan_id AND p.off_at IS NULL)) RETURNING id`
           ).length === 1,
-        fail: (why) => sql`UPDATE moves SET problem = ${why} WHERE id = ${move.id} AND over IS NULL`,
+        // A freeze that comes later than this finds it handed to the network, or as good as: nothing lies between the answer and the sending.
+        last: async () => {
+          if (move.because !== 'level') return true;
+          const held = await heldFor(this.app, move.user_id);
+          if (held === null) return true;
+          await sql`UPDATE moves SET sent_tx = ${move.sent_tx}, sent_at = ${move.sent_at} WHERE id = ${move.id}`;
+          await hold(this.app, move, held);
+          return false;
+        },
+        fail: async (why) => {
+          // It has happened, and our books will show it. Or the pool has less than we asked for and enough for the payment: the next round asks for that.
+          const isLater =
+            why === 'refused' &&
+            (await network
+              .taken(move, await network.newest())
+              .then(async (is) => is || (move.because === 'payment' && (await paysNow()) >= least))
+              .catch(() => true));
+          await sql`UPDATE moves SET problem = ${isLater ? 'network' : why} WHERE id = ${move.id} AND over IS NULL`;
+        },
       },
     );
   }

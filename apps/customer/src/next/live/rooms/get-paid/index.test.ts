@@ -58,6 +58,7 @@ async function sale(change: { to?: string; value?: string; inDays?: number } = {
     asks: null,
     off: '0',
     seat: null,
+    address: null,
     can: ['sign'],
     createdAt: iso(now),
     payments: starts.map((at, i) => ({
@@ -305,4 +306,27 @@ it('one link for each form, and the link says whom a leader brought', async () =
   expect(asked[0]?.body).not.toHaveProperty('opened');
   expect(part.urlOf(CODE)).toBe(`https://here.test/pay/${CODE}`);
   expect(part.urlOf(CODE, 'abc')).toBe(`https://here.test/pay/${CODE}?for=abc`);
+});
+
+// Catches: a leader's yes told to the door that anybody may knock at, or a member sent to the one that asks who the leader is.
+it.each([
+  ['a leader who lets the bot in', 'bot%20identify', '/v1/arrive'],
+  ['a member who comes in', 'identify%20guilds.join', '/v1/open/arrive'],
+])('%s is brought back to our own page, and the chat is looked at again', async (_, scope, page) => {
+  const back = { chat: 'discord', code: 'once', state: 'word' },
+    chat = {
+      chat: 'discord',
+      title: 'The floor',
+      people: [],
+      said: [],
+      faults: { slow: false, wait: false, lost: false, noRights: false },
+    };
+  const { part, asked } = room((path, body) => {
+    if (!path.endsWith('/chat')) return ok({ says: 'You are in.', link: null, code: CODE, group: null });
+    return ok({ ...chat, back: (body as { do: string }).do === 'open' ? back : null });
+  });
+  const said = await part.practice.chat(`https://discord.test/oauth2/authorize?scope=${scope}`, 'open');
+  expect(said).toMatchObject({ done: { title: 'The floor', says: 'You are in.' } });
+  expect(asked.map((a) => a.path)).toEqual(['/v1/open/practice/chat', page, '/v1/open/practice/chat']);
+  expect(asked[1]?.body).toEqual(back);
 });

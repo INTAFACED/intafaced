@@ -5,7 +5,9 @@ import {
   carrySchema,
   dayLeftSchema,
   elsewhereSchema,
+  forSchema,
   keySchema,
+  leavesSchema,
   openSchema,
   payAmountSchema,
   promiseSchema,
@@ -228,6 +230,31 @@ export const MONEY_DAY_READ = defineProcedure({
   ],
 });
 
+const send = { wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5' } as const;
+/**
+ * Asked right before a wallet that we made signs something that pays somebody by itself, without any part of the app that takes promises. `send` null: it is
+ * a signature that others hand in. `nonce`: the number of the transaction. Under one number only one can ever go, so the highest that was asked for under it
+ * counts, once, and none of it any more when the network shows that the number went on something else. `amount` null: it isn't dollars, so only "off" stops it.
+ */
+export const MONEY_LEAVES = defineProcedure({
+  ...base,
+  access: { caller: 'service', callers: ['svc-protocol'] },
+  name: 'money.leaves.ask',
+  path: '/s2s/v1/leaves',
+  refusals: { ...CALL, ...UNSEEN },
+  input: leavesSchema,
+  /** `no` null: it may be signed. `left`: how much of the day there is after this. `again`: from when on it fits. */
+  output: z.object({ no: z.enum(['off', 'over_day']).nullable(), left: sumSchema.nullable(), again: z.string().datetime().nullable() }),
+  samples: [
+    { verdict: 'accept', input: { userId: NINA, send } },
+    { verdict: 'accept', input: { userId: NINA, send: { ...send, amount: null } } },
+    { verdict: 'accept', input: { userId: NINA, send: null } },
+    { verdict: 'refuse', input: { userId: NINA } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...send, nonce: -1 } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...send, amount: '0' } } },
+  ],
+});
+
 /** Behind the front door's `/api/money`: each is one signed-in person's own. */
 const mine = { service: 'svc-money', transport: 'http', access: { caller: 'signedIn' } } as const;
 const WHO = { 'money.sign_in': 'UNAUTHORIZED' } as const;
@@ -240,6 +267,15 @@ export const MONEY_RECEIPTS = defineProcedure({
   path: '/v1/receipts',
   refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
   output: receiptsSchema,
+});
+/** `?transaction=` is one that any other list of theirs shows. */
+export const MONEY_FOR = defineProcedure({
+  ...mine,
+  name: 'money.receipts.for',
+  method: 'GET',
+  path: '/v1/for',
+  refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
+  output: forSchema,
 });
 /** What can still leave their wallet, and what they have said about that. */
 export const MONEY_OPEN = defineProcedure({

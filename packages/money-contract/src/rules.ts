@@ -211,14 +211,15 @@ export const wardOf = (said: Said, counted: readonly Counted[], when: When): War
   const { now, most } = when;
   const [day, waits] = [dayNow(said, when), said.next !== null && Date.parse(said.next.from) > now ? said.next : null];
   const next = waits && lowest(waits.day, most.day);
-  const today = counted.filter(({ at }) => at <= now);
+  const { left, frees } = leftIn(day, counted, now);
   return {
     off: said.offSince !== null,
     offSince: said.offSince,
     day: day === null ? null : toAmount(day),
     most: most.day === null ? null : toAmount(most.day),
     used: toAmount(usedBy(counted, now)),
-    frees: today.map(({ at, units }) => ({ from: new Date(at + DAY_MS).toISOString(), amount: toAmount(units) })),
+    left,
+    frees,
     next: waits && { day: next === null ? null : toAmount(next), from: waits.from },
   };
 };

@@ -27,6 +27,8 @@ export default {
     'apps/customer/src/next/live/rooms/get-paid/index.test.ts',
     'services/svc-get-paid/test/selling.test.ts',
     'services/svc-get-paid/test/members.test.ts',
+    'services/svc-get-paid/test/discord.test.ts',
     'services/svc-get-paid/test/promises.test.ts',
+    'services/svc-get-paid/test/address.test.ts',
   ],
 } satisfies Feature;

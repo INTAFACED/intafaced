@@ -19,6 +19,7 @@ import {
   againWith,
   againWords,
   besideWords,
+  bigWords,
   closedOf,
   closedWon,
   dayOver,
@@ -26,41 +27,42 @@ import {
   endedBecause,
   everyOf,
   FIELDS,
-  headOf,
   firstLook,
   forcedWords,
+  haveWords,
+  headOf,
   isDone,
   isPicked,
   keptOf,
   kindsOf,
-  bigWords,
   knowOf,
   lossOf,
-  madeOf,
   madeCents,
-  madeZero,
+  madeOf,
   madeWith,
-  noLane,
+  madeZero,
   mayStop,
-  onlyLeaving,
-  openWords,
   meanOf,
   namedOf,
+  noLane,
+  onlyLeaving,
+  openWords,
   paceOf,
-  haveWords,
+  paySays,
+  stillPays,
   picksFor,
   roomWords,
   sentence,
-  signWords,
   SIGNS,
+  signWords,
   STEP_MS,
   testedOf,
   testedWon,
   tradesInCents,
+  type Field,
   typedAs,
   unexplainedWords,
   whyNot,
-  type Field,
 } from './words.ts';
 
 /** Where a press leaves no words behind, what came of it is the headline. */
@@ -110,7 +112,7 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
   if (alone.inAssistant?.(test.id))
     return (
       <div className="alone-offer">
-        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+        <span>You chose the limits and end time in Your AI. If you can’t continue there, you can take it back here.</span>
         <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.takeBack(test.id)}>
           Take it back
         </button>
@@ -830,7 +832,7 @@ export function StopIt({
         </button>
       ) : null}
       {goesOn && !lab ? null : goesOn && alone.inAssistant?.(test) ? (
-        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+        <span>You chose the limits and end time in Your AI. If you can’t continue there, you can take it back here.</span>
       ) : goesOn && lab ? (
         <button
           type="button"
@@ -1026,13 +1028,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
     // What couldn't be read may hold something as well.
     holds =
       now.unread.length > 0 || (alone.list?.some((one) => one.state === 'running' && (one.holds === null || one.holds.length > 0)) ?? true),
-    stays = [
-      ...now.pays.map(
-        (one) =>
-          `${exact(one.amount, false)} every ${one.every} to ${one.to ?? 'somebody'}. ${one.stopping ? 'You stopped it, and one last payment may still go out.' : 'It ends where you pay people.'}`,
-      ),
-      ...now.stays.map((one) => `${one}.`),
-    ];
+    stays = [...now.pays.map(paySays), ...now.stays.map((one) => `${one}.`)];
   return (
     <div className="alone-all">
       <div className="lab-answer">
@@ -1048,7 +1044,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
               ? 'The permission to trade there is gone, so nobody can close it for you until you sign once. A stop at the exchange still works.'
               : now.tradesNothing
                 ? now.pays.length
-                  ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`
+                  ? stillPays(now.pays)
                   : now.hasAssistantAccess && !now.unread.length
                     ? 'No orders are running on their own.'
                     : 'Whether a payment of yours repeats can’t be checked right now.'

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Page, Payment, Purchase } from '@intafaced/get-paid-contract';
+import type { Arrived, Page, Payment, Purchase } from '@intafaced/get-paid-contract';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -8,10 +8,10 @@ vi.mock('../ui/glass/pool', () => ({
   Pool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Pane: ({ children, className }: { children: ReactNode; className?: string }) => <section className={className}>{children}</section>,
 }));
-import { boughtHere, madeKey, privateLink, rememberBought } from './calls';
+import { addressKeys, boughtHere, keepAddress, madeKey, privateLink, rememberBought } from './calls';
 import { inviteFor, keepInvite } from '../get-paid/invite';
 import { PayPage } from './page';
-import { openMade } from './wallets';
+import { openAddress, openMade } from './wallets';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const CODE = 'abcdefghijkl',
@@ -72,6 +72,7 @@ const purchase = (more: Partial<Purchase> = {}): Purchase => ({
   off: '0',
   seat: { chat: 'telegram', title: 'The room', state: 'in', door: null },
   payments: [payment()],
+  address: null,
   can: ['stop'],
   createdAt: AT,
   ...more,
@@ -80,13 +81,13 @@ const purchase = (more: Partial<Purchase> = {}): Purchase => ({
 let root: Root | null = null;
 const asked: { path: string; key: string | null; body: string }[] = [];
 /** Opens the page at this address, with a service that says this. Null: it can't be reached. */
-async function open(address: string, says: { page: Page | null | 404; purchase?: Purchase }): Promise<HTMLElement> {
+async function open(address: string, says: { page: Page | null | 404; purchase?: Purchase; arrived?: Arrived }): Promise<HTMLElement> {
   history.replaceState(null, '', address);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (path: string, { headers, body = '' }: { headers: Record<string, string>; body?: string }) => {
       asked.push({ path, key: headers['x-get-paid-key'] ?? null, body });
-      const of = path.includes('/buys/') ? (says.purchase ?? 404) : says.page;
+      const of = path.includes('/buys/') ? (says.purchase ?? 404) : (says.arrived ?? says.page);
       if (of === null) throw new TypeError('fetch failed');
       return of === 404
         ? new Response(JSON.stringify({ error: { code: 'get_paid.not_found', message: 'There is nothing here.' } }), { status: 404 })
@@ -97,7 +98,7 @@ async function open(address: string, says: { page: Page | null | 404; purchase?:
   document.body.append(at);
   root = createRoot(at);
   await act(async () => root?.render(<PayPage />));
-  await sees(() => expect(at.textContent).not.toContain('Opening'));
+  await sees(() => expect(at.textContent).not.toMatch(/Opening/));
   return at;
 }
 /** It ends a test that waits for something that never comes, on a busy machine too. */
@@ -114,6 +115,7 @@ const button = (at: HTMLElement, words: string) => [...at.querySelectorAll('butt
 beforeEach(() => {
   keepInvite(CODE, null);
   localStorage.clear();
+  localStorage.setItem('if.getpaid.addresses', '[]');
   asked.length = 0;
 });
 afterEach(async () => {
@@ -293,7 +295,8 @@ test('pressed again after a lost answer it finds what was signed, and signs noth
     await act(async () => pays()?.click());
     await sees(() => expect(calls.filter((c) => c.path.endsWith('/buys'))).toHaveLength(times));
   }
-  await sees(() => expect(pays()).toBeUndefined());
+  // To its end: the button goes as soon as it says that it works, and what the press still does would use up the place of the next test.
+  await sees(() => expect(at.textContent).toContain('You’re in'));
   const [made, again] = calls.filter((c) => c.path.endsWith('/buys'));
   expect(again?.body.id).toBe(made?.body.id);
   expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]);
@@ -457,4 +460,169 @@ test('a sale at a till names the shop, who that is, and until when', async () =>
   await sees(() => expect(at.querySelector('.gp-who b')?.textContent).toBe('Corner Café'));
   expect(at.querySelector('.gp-who small')?.textContent).toMatch(/^@\w+ gets paid here/);
   expect(at.textContent).toContain('Can be paid until');
+});
+
+// Catches: a code that lets somebody in, left in the address, asked with twice, or told as if it had worked when nobody said yes.
+test('whoever said yes in Discord comes back once, and is led to the group and to what they pay for', async () => {
+  const arrived = { says: 'You are in “The room”.', link: 'https://discord.test/channels/1', code: CODE, group: null };
+  const at = await open('/pay/discord?code=once&state=word', { page: null, arrived });
+  expect(at.textContent).toContain(arrived.says);
+  expect(asked.map((a) => [a.path.replace(/^.*\/v1/, '/v1'), JSON.parse(a.body)])).toEqual([
+    ['/v1/open/arrive', { chat: 'discord', code: 'once', state: 'word' }],
+  ]);
+  expect(location.pathname + location.search).toBe('/pay/discord');
+  expect([...at.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([arrived.link, `/pay/${CODE}`]);
+});
+test('whoever said no in Discord is told that nothing has changed', async () => {
+  const at = await open('/pay/discord?error=access_denied&state=word', { page: null });
+  expect(at.textContent).toContain('Discord sent nobody back with a yes, so nothing has changed.');
+  expect(asked).toEqual([]);
+});
+// Catches: what a leader brings from Discord, dropped by the app, which keeps only the path when it opens.
+test('a leader who let the bot in goes on to their room, with what Discord gave them in its path', async () => {
+  const replace = vi.spyOn(location, 'replace').mockImplementation(() => undefined);
+  await open('/pay/discord/group?code=on%2Fce&state=wo-rd&guild_id=1', { page: null });
+  expect(replace.mock.calls).toEqual([['/my/get-paid/discord-on%2Fce.wo-rd']]);
+  expect(asked).toEqual([]);
+  replace.mockRestore();
+});
+
+/** What an address of theirs has, as the service says it. */
+const there = (wallet: string, more: Partial<NonNullable<Purchase['address']>> = {}): Purchase['address'] => ({
+  wallet: wallet.toLowerCase(),
+  has: '0',
+  misses: '50',
+  until: AT,
+  rest: '0',
+  sent: [],
+  ...more,
+});
+const waits = (wallet: string, more: Partial<NonNullable<Purchase['address']>> = {}): Purchase =>
+  purchase({
+    kind: 'once',
+    every: null,
+    seat: null,
+    state: 'to_fund',
+    paidUntil: null,
+    payments: [payment({ state: 'held', why: 'funds' })],
+    address: there(wallet, more),
+  });
+const oneTime = (more: Partial<Page> = {}): Page => page({ kind: 'once', every: null, months: 1, group: null, ...more });
+
+// Catches: an address on the screen whose key somebody else has. Whoever made the link could take out what is sent there.
+test('the address is shown only where it was made, and one that came by a link says to send it from there', async () => {
+  // They have tried it with a wallet made here before. That one has nothing to do with this.
+  await openMade();
+  const { address } = await openAddress(CODE);
+  rememberBought(CODE, { id: ID, key: KEY });
+  const at = await open(`/pay/${CODE}`, { page: oneTime(), purchase: waits(address, { has: '42', misses: '8' }) });
+  await sees(() => expect(at.textContent).toContain(address.toLowerCase()));
+  expect(at.textContent).toContain('$8 is missing');
+  await act(async () => root?.unmount());
+
+  const link = privateLink(CODE, { id: ID, key: KEY }, addressKeys(CODE)[0]?.key);
+  // Another browser: it knows nothing of any of this.
+  localStorage.clear();
+  localStorage.setItem('if.getpaid.addresses', '[]');
+  const there = await open(new URL(link).pathname + new URL(link).hash, { page: oneTime(), purchase: waits(address) });
+  await sees(() => expect(there.textContent).toContain('begun in another browser'));
+  expect(there.textContent).not.toContain(address.toLowerCase());
+  expect(location.hash).toBe('');
+  // What is bought next by this link gets an address that nobody else has the key of.
+  expect((await openAddress(CODE)).address).not.toBe(address);
+  expect(addressKeys(CODE)).toHaveLength(2);
+});
+
+// Catches: the last key to somebody's money written over by the next one.
+test('no address takes the place of another', async () => {
+  const [one, other] = [await openAddress(CODE), await openAddress(CODE)];
+  expect(other.address).toBe(one.address);
+  keepAddress({ code: CODE, key: `0x${'2'.repeat(64)}`, here: false });
+  expect((await openAddress(CODE)).address).toBe(one.address);
+  expect(addressKeys(CODE)).toHaveLength(2);
+});
+
+// Catches: what is left sent anywhere but to where they said, or a yes of the wallet to something they didn't read.
+test('what is left goes where they say, and nothing else is signed', async () => {
+  const { address } = await openAddress(CODE);
+  rememberBought(CODE, { id: ID, key: KEY });
+  const mine = `0x${'cd'.repeat(20)}`;
+  const calls: { path: string; body: string }[] = [];
+  const now = waits(address, { has: '58.5', misses: '0', until: null, rest: '8.5' });
+  const over = { ...now, state: 'over' as const };
+  let to = `0x${'ee'.repeat(20)}`;
+  const at = await open(`/pay/${CODE}`, { page: oneTime(), purchase: over });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { body = '{}' }: { body?: string }) => {
+      calls.push({ path, body });
+      if (path.endsWith('/rest')) {
+        const [first] = await toSign(address);
+        const { id } = JSON.parse(body);
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:number:${id}`));
+        const nonce = `0x${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+        const data = first!.sign.typedData;
+        const message = {
+          ...data.message,
+          to,
+          value: '8500000',
+          validAfter: '0',
+          validBefore: String(Math.floor(Date.now() / 1000) + 86_000),
+          nonce,
+        };
+        return new Response(JSON.stringify({ toSign: [{ id, typedData: { ...data, message } }] }));
+      }
+      return new Response(JSON.stringify(path.includes('/pages/') ? oneTime() : over));
+    }),
+  );
+  const input = () => at.querySelector<HTMLInputElement>('input[aria-label="Where it goes"]');
+  await sees(() => expect(input()).not.toBeNull());
+  const send = async () => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input(), mine);
+      input()?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await sees(() => expect(button(at, 'Send me $8.50')?.disabled).toBe(false));
+    await act(async () => button(at, 'Send me $8.50')?.click());
+  };
+  await send();
+  await sees(() => expect(at.textContent).toContain('pays somebody else'));
+  expect(calls.some((c) => c.path.endsWith('/rest/sign'))).toBe(false);
+  to = mine;
+  await send();
+  await sees(() => expect(calls.some((c) => c.path.endsWith('/rest/sign'))).toBe(true));
+  const key = addressKeys(CODE)[0]?.key ?? '';
+  for (const c of calls) expect(`${c.path} ${c.body}`).not.toContain(key.slice(2));
+});
+
+// Catches: "it has arrived" to somebody in their free days, who then never sends it and is put out.
+test('in free days nothing has arrived yet, and the address stands there with the sum and the day', async () => {
+  const { address } = await openAddress(CODE);
+  rememberBought(CODE, { id: ID, key: KEY });
+  const free = purchase({
+    every: 'month',
+    next: { at: '2027-01-07T05:00:00.000Z', amount: '50', soon: false },
+    payments: [payment({ state: 'planned' })],
+    address: there(address, { until: null }),
+  });
+  const at = await open(`/pay/${CODE}`, { page: page({ every: 'month', freeDays: 7 }), purchase: free });
+  await sees(() => expect(at.textContent).toContain('Send $50 by 7 Jan'));
+  expect(at.textContent).toContain(address.toLowerCase());
+  expect(at.textContent).not.toContain('has arrived');
+});
+
+// Catches: whoever began from an exchange once can pay by this link in no other way any more.
+test('after one from an exchange that came to nothing, they choose anew how they pay, and what is left stays theirs to send on', async () => {
+  const { address } = await openAddress(CODE);
+  rememberBought(CODE, { id: ID, key: KEY });
+  const over = { ...waits(address, { has: '20', misses: '0', until: null, rest: '20' }), state: 'over' as const, can: [] };
+  const at = await open(`/pay/${CODE}`, { page: oneTime(), purchase: over });
+  const chooses = () => sees(() => expect(at.textContent).toContain('Bought it on another device?'));
+  await chooses();
+  await press(at, 'Pay from an exchange');
+  await sees(() => expect(button(at, 'Show me the address')).toBeDefined());
+  await act(async () => at.querySelector<HTMLButtonElement>('.gp-payer')?.click());
+  await chooses();
+  expect(button(at, 'Pay with your INTAFACED account')).toBeDefined();
+  expect(button(at, 'Send me $20')).toBeDefined();
 });
