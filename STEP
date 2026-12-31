@@ -1,2 +1,7 @@
-await page.waitForTimeout(5000); await t.snap('l-half2');
-print(String(t.sends), ' TEXT ', (await page.locator('[role=dialog]').first().innerText()).replace(/\n+/g,' | ').slice(-600));
+const d = page.getByRole('dialog', { name: /ETH/ }).first();
+await d.getByRole('button', { name: 'Ethereum' }).click().catch(() => {}); await page.waitForTimeout(1500);
+await d.getByRole('tab', { name: 'Sell' }).click(); await page.waitForTimeout(1000);
+await d.getByRole('tab', { name: 'From my wallet' }).click(); await page.waitForTimeout(3000);
+await t.snap('l-sell');
+print((await d.innerText()).replace(/\n+/g,' | ').split('From my wallet').pop().slice(0,700));
+print((await d.getByRole('tab').allInnerTexts()).join(','));
