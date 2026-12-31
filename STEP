@@ -1,3 +1,2 @@
-globalThis.L=async(n=40)=>PG.locator('button,input').filter({visible:true}).evaluateAll((l,n)=>l.map((x)=>(x.innerText||x.placeholder||x.name||x.type).replace(/\s+/g,' ').slice(0,40)).filter(Boolean).slice(-n).join(' | '),n);
-await press(/^Sign in again/); await kit.wait(3000); print((await B()).slice(0,500)); print(await L()); 
-const k=PG.getByRole('button',{name:/passkey/i}).filter({visible:true}).first(); if(await k.count()){ await k.click(); await kit.wait(6000); print('IN', PG.url(), (await B()).slice(0,900)); await t.snap('in-frozen'); }
+await PG.locator('input').filter({visible:true}).last().fill('trader_6e6ecd67a4e6'); await press(/^Passkey$/); await kit.wait(6000); print('IN', PG.url(), (await B()).slice(0,900)); await t.snap('in-frozen');
+await PG.goto(new URL('/trade/futures?symbol=BTC-PERP',PG.url()).href); await kit.wait(8000); print((await L(200)).match(/.{0,200}(Cross|1×).{0,300}/)?.[0]); await t.snap('desk-frozen');
