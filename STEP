@@ -1,4 +1,4 @@
-const IDEAS = ["Buy SOL when RSI is at its lowest in 20 candles, stop 3%", "Buy SOL when the 14 RSI is at its lowest of the last 30 candles, stop 3%", "Buy SOL when volume is the highest of the last 10 candles, stop 3%"];
+const IDEAS = ["Buy SOL when RSI is the lowest in 50 candles, stop 3%", "Buy SOL when RSI makes a 20 candle low, stop 3%", "Buy SOL when the RSI of the last 14 candles is at its lowest in 30 days, stop 3%"];
 const p = t.page; p.setDefaultTimeout(5000); const m = () => p.locator('main').last();
 const read = async (say) => {
   const no = m().getByRole('button', { name: /No, change the words|Change the words/ }); if (await no.count()) { await no.first().click(); await p.waitForTimeout(250); }
@@ -9,5 +9,3 @@ const read = async (say) => {
   print('## ' + say + ' >> ' + cut.replace(/\n+/g, ' | ').replace(/^Test an idea \| Your idea, in your own words or as Pine code \| (This is what will be tested. Is it what you meant\? \| )?/, '').split(' | Or begin')[0].slice(0, 600));
 };
 for (const s of IDEAS) await read(s).catch((e) => print('## ' + s + ' ERR ' + e.message.slice(0, 200)));
-await read('Opening range breakout: buy SOL when price crosses above 150, stop 5%, fees: 0.05% per side');
-print((await m().innerText()).split(/Every trade|Each trade uses/).slice(1).join(' ').replace(/\n+/g, ' | ').slice(0, 700));
