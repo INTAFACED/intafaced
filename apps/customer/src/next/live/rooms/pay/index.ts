@@ -1,6 +1,5 @@
 import { BANK_CARDS_OPEN_BILL, BANK_CARDS_BILL, BANK_CARDS_PAY_BILL } from '@intafaced/contracts/bank-cards-2-procedures';
-import { identify } from './identify.ts';
-import { readShop } from '@intafaced/rail-kit';
+import { counter, identify } from './identify.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { PayPart, TillBill } from '../../../plug/rooms/pay.ts';
 import { createCard } from '../card/index.ts';
@@ -18,7 +17,8 @@ export function createPay(deps: CheckoutDeps): PayPart {
     card,
     identify: (text) => identify(text, location.origin),
     tillReady: card.tillReady,
-    scan: readShop,
+    scan: counter.inspect,
+    ways: (bill) => counter.bill(bill, Date.now()),
     open: (terms) => ask(() => api().call(BANK_CARDS_OPEN_BILL, terms)),
     look: (id) => ask(() => api().call(BANK_CARDS_BILL, { id })),
     async confirm({ id, shop, category, minor }, cardId) {

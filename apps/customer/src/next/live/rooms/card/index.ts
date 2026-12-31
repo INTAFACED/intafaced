@@ -1,3 +1,4 @@
+import { tryPhone, tryTaps } from '@intafaced/rail-kit';
 import { trial } from './try.ts';
 import {
   BANK_CARDS_LIST,
@@ -5,7 +6,7 @@ import {
   BANK_CARDS_PROGRAMME,
   BANK_CARDS_PARTNER_HELD,
 } from '@intafaced/contracts/bank-cards-procedures';
-import { BANK_CARDS_ISSUE, BANK_CARDS_CHANGE_LIMITS } from '@intafaced/contracts/bank-cards-2-procedures';
+import { BANK_CARDS_SAMPLE, BANK_CARDS_ISSUE, BANK_CARDS_CHANGE_LIMITS } from '@intafaced/contracts/bank-cards-2-procedures';
 import { cardFinish as finish } from '@intafaced/contracts/bank-cards-procedures';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import { explainNotices, why } from './notices.ts';
@@ -39,6 +40,16 @@ export function createCard({ userId, api, again, alone, address, moved }: Checko
   };
   const engine: CardPart = {
     ...trial({ api, userId, moved }),
+    offline: tryTaps,
+    phone: tryPhone,
+    async sample(cardId, action) {
+      const check = signed();
+      const answer = await api().call(BANK_CARDS_SAMPLE, { cardId, action });
+      check();
+      if (!answer.ok || answer.data.simulated !== true)
+        throw new Error('Couldn’t confirm your test sample. Check its status before trying again.');
+      return answer.data.state;
+    },
     categories: [
       { code: '5411', name: 'Groceries' },
       { code: '5812', name: 'Restaurants' },

@@ -11,7 +11,13 @@ export interface TillBill extends Terms {
   seller: boolean;
   cardId: string | null;
 }
+export interface ShopWay {
+  way:'qr'|'card'|'bank';
+  totalMinor:string|null;
+  why:string|null;
+}
 export interface ShopCode {
+  ways:readonly ShopWay[];
   scheme: string;
   currency: string;
   name: string | null;
@@ -23,6 +29,7 @@ export interface PayTarget {
   shop?:ShopCode;
 }
 export interface PayPart {
+  ways(bill:TillBill):readonly ShopWay[];
   identify(text:string):PayTarget;
   tillReady():Promise<boolean>;
   card: CardPart;
