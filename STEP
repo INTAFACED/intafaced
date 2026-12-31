@@ -1,3 +1,4 @@
-await page.keyboard.press('Escape');
-print(await page.evaluate(() => document.body.innerText.slice(0,3000)));
-print(await page.locator('button:visible, a:visible').evaluateAll(es => es.map(e => (e.innerText||e.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ')).filter(Boolean).slice(0,80).join(' | ')));
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button', {name:/^Ethereum.*Buy$/}).or(page.getByRole('button',{name:'Buy'}).nth(1)).first().click(); await page.waitForTimeout(3000);
+print((await page.evaluate(() => document.body.innerText)).slice(0,2200));
+await t.snap('buy-eth');
