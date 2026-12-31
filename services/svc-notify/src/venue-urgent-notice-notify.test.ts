@@ -748,7 +748,7 @@ describe('one order is one notice', () => {
       partial<NonNullable<ConstructorParameters<typeof NotifyService>[2]>>({
         dispatcher: partial<NotificationDispatcher>({
           dispatch: async (row, opts) => {
-            if (opts?.outOfApp) pushed.push({ ...renderInboxCopy(row, 'en'), ...{ tag: tagOf(row).tag } });
+            if (opts?.outOfApp) pushed.push({ ...renderInboxCopy(row, 'en'), tag: tagOf(row).tag });
             return { notificationId: row.id, outcomes: [], retry: false };
           },
         }),
@@ -771,10 +771,9 @@ describe('one order is one notice', () => {
     await bus.publish('venueOrderFilled', piece(4, true));
     // the same end, read again
     await bus.publish('venueOrderFilled', piece(4, true));
-    expect(pushed.slice(1).map(({ title, body }) => [title, body])).toEqual([
-      ['Your spread order is done, ANT-PERP', 'buy 4 of 4 on ANT-PERP at 3.02.'],
-      ...pushed.slice(2).map(({ title, body }) => [title, body]),
-    ]);
+    expect(new Set(pushed.slice(1).map(({ title, body }) => `${title}: ${body}`))).toEqual(
+      new Set(['Your spread order is done, ANT-PERP: buy 4 of 4 on ANT-PERP at 3.02.']),
+    );
     // one name for one message: the end stands beside the start and rings, and told twice it is still one
     expect(new Set(pushed.map(({ tag }) => tag)).size).toBe(2);
   });
