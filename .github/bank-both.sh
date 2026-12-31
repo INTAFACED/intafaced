@@ -1,5 +1,5 @@
 set -uo pipefail
-ONE=0c59f0e53d21a495f04db8f7a239d9dea10f3a8e
+ONE=b141f2258035fb926b768958f38363d1d4974a61
 D="$RUNNER_TEMP/days"; mkdir -p "$D"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
 cat > "$RUNNER_TEMP/cert.pem" <<"PEM"
 -----BEGIN CERTIFICATE-----
@@ -25,7 +25,7 @@ PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf "$RUNNER_TEMP/banks/bank.tgz" -C "/tmp/bank-$ONE"; fi
 cd packages/money-judge
-B=/tmp/bank-b141f2258035fb926b768958f38363d1d4974a61; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3 --money ../../services/svc-money"
+B=/tmp/bank-$ONE; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3 --money ../../services/svc-money"
 echo "$B" > $O/which.txt
 timeout 1300 $R --from $((MACHINE * 1000 + 80300)) --days ${DAYS:-24} --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
 
