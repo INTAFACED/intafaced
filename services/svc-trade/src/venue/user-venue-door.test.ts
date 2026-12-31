@@ -513,6 +513,7 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
       },
       warned: async () => [],
       holding: async () => [],
+      pausing: async () => [],
     };
     const tradeStore: TradeLimitStore = {
       get: async () => {

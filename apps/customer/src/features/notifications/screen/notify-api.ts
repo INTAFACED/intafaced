@@ -385,13 +385,14 @@ export type NewWait = ProcedureInput<typeof NOTIFY_CREATE_WAIT>;
 const sortedPlan = (plan: NewWait['wait']['plan']) => JSON.stringify(Object.entries(plan).sort(([a], [b]) => a.localeCompare(b)));
 /** The same order, agreed for the same position, that still waits. */
 const waitsAs =
-  ({ symbol, direction, targetPrice, wait }: NewWait) =>
+  ({ symbol, direction, targetPrice, watch, wait }: NewWait) =>
   (row: PriceAlert): boolean =>
     row.status === 'active' &&
     (!row.expiresAt || Date.parse(row.expiresAt) > Date.now()) &&
     row.marketId === symbol &&
-    row.direction === direction &&
-    canonicalPrice(row.targetPrice) === canonicalPrice(targetPrice) &&
+    (watch || targetPrice === undefined
+      ? sameWatch(row.watch ?? null, watch ?? null)
+      : !row.watch && row.direction === direction && canonicalPrice(row.targetPrice) === canonicalPrice(targetPrice)) &&
     !!row.wait &&
     !row.wait.fired &&
     !row.wait.answer &&

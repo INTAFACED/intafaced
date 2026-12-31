@@ -12,6 +12,7 @@ import type { Where } from '../../plug/money.ts';
 import { inCents } from '../../base/total.ts';
 import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../../base/free-in.ts';
+import { BecauseOf } from '../columns/because.tsx';
 import { NOT_SAID, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, gets, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
@@ -331,6 +332,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           )}
         </span>
       </div>
+      <BecauseOf of={p.because} />
       {trades ? <Past points={points} range={range} of={plug.worth(range, 'place')} /> : null}
       <nav className="s-do" aria-label="What you can do">
         {where === 'wallet' ? act('Add money', { k: 'add' }) : null}

@@ -236,6 +236,36 @@ const typeIntoFocus = (value: string) =>
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
+// Catches: using the loss itself as the spread budget, or silently dropping its stop.
+test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%s"', async (loss) => {
+  document.getElementById('root')!.dataset.moneyMode = 'test';
+  left = {
+    mode: 'practice',
+    book: () => NOT_YET,
+    spreads: { orders: live([]), change: async () => true },
+    quote: () => live({ ...quote, high24h: '104', low24h: '96' }),
+    account: live({ ...account, hasPlacedOrder: false }),
+  };
+  await showTicket();
+  expect(sizeIn().textContent).toBe('Loss');
+  await press('Details');
+  const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!;
+  act(() => field.focus());
+  if (loss) await typeIntoFocus(loss);
+  const prior = asked.at(-1);
+  await act(async () => document.querySelector<HTMLInputElement>('.spreadField input')!.click());
+  expect(sizeIn().textContent).toBe('USDC');
+  expect(box().value).toBe(loss ? '499.7335' : '');
+  if (loss)
+    expect(asked.at(-1)).toMatchObject({
+      do: 'open',
+      size: { in: 'quote', amount: '499.7335' },
+      spread: { minutes: 30 },
+      stop: prior?.do === 'open' ? prior.stop : '',
+    });
+  expect(review).not.toHaveBeenCalled();
+});
+
 // Catches: a new ticket turning a loss budget into a reviewable order value. Both sizes are valid decimals and use different units.
 test('a fresh practice ticket waits for a size after the first order and remembers only the chosen unit', async () => {
   document.getElementById('root')!.dataset.moneyMode = 'test';
@@ -1892,7 +1922,7 @@ describe('several targets', () => {
     press1('+ Target');
     await write(field('Target price'), '104');
     press1('+ Another target');
-    expect([field('Target 1 price').value, field('Target 2 price').value]).toEqual(['104', '108']);
+    expect([field('Target 1').value, field('Target 2').value]).toEqual(['104', '108']);
     await send();
     expect(reviewed()).toMatchObject({
       target: '104',

@@ -1,7 +1,7 @@
 import { overviews } from '@intafaced/savings-contract/examples';
 import { expect, it } from 'vitest';
 import type { SavingsNow } from '../../../plug/rooms/savings.ts';
-import { firstMove, nextSays } from './words.ts';
+import { firstMove, heldSays, nextSays } from './words.ts';
 
 const NOW = Date.parse('2026-12-31T08:04:00Z');
 const next = (from: string, again = false): SavingsNow => ({
@@ -26,4 +26,19 @@ it('says when money goes in, and what became of it when that time has passed', (
     /the network didn’t take it\. It’s in your wallet, and we try again at about \d\d:\d\d\.$/,
   );
   expect(nextSays({ ...next('08:05:00'), walletOff: true }, NOW)).toBeNull();
+});
+
+// Catches: "$400 goes in at 16:10" for somebody whose account is frozen, or a freeze that nobody could look up shown as if there were one.
+it('promises no move while the account is frozen, and says which of the two it is', () => {
+  const plan = overviews.on.plan;
+  expect(nextSays({ ...next('08:14:00'), held: 'frozen' }, NOW)).toBeNull();
+  expect(nextSays({ ...next('08:14:00'), held: 'unanswered' }, NOW)).toBeNull();
+  // With savings off there is no plan, and the form is all that they read.
+  expect(firstMove({ ...overviews.off, free: '500', held: 'frozen' }, '100')).toMatch(/^Your account is frozen, so nothing can go in\./);
+  expect(firstMove({ ...overviews.off, free: '500', held: 'unanswered' }, '100')).toMatch(/Until we can, nothing goes in\.$/);
+  expect(heldSays({ ...overviews.on, plan, held: 'frozen' })).toMatch(
+    /^Your account is frozen, .*Switch savings off, and it all comes back/,
+  );
+  expect(heldSays({ ...overviews.on, plan, held: 'unanswered' })).toMatch(/^We can’t check right now/);
+  expect(heldSays({ ...overviews.on, plan, held: null })).toBeNull();
 });

@@ -12,7 +12,7 @@ import { exact } from '../columns/cents.ts';
 import { many } from '../columns/kit.tsx';
 import { EVERY, nameOf, priceWords, short, sum, what } from './name.ts';
 
-export { EVERY, failsWords, nameOf, priceWords, short, sum } from './name.ts';
+export { EVERY, failsWords, nameOf, priceWords, short, sum, waitsWell } from './name.ts';
 /** A promise, or a guess: never more than it is, and with no more digits than somebody reads. The rest of them would only be cut off. */
 export function about(x: Sum): string {
   const zeros = /^0\.(0*)/.exec(x.amount)?.[1]?.length ?? -1;
@@ -283,8 +283,6 @@ export function underOf(x: WalletOrder): string {
   return state;
 }
 export const isOver = (x: WalletOrder): boolean => x.final || ['stopped', 'ended', 'refused'].includes(x.state);
-/** It stands for them as it should, and nothing has to be looked at. */
-export const waitsWell = (x: WalletOrder): boolean => !x.stuck && ['waits', 'runs', 'getting ready'].includes(x.state);
 export const DOES: Record<Exclude<WalletAct, 'go on'>, string> = {
   stop: 'Stop it',
   drop: 'Put it away',

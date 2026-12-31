@@ -117,13 +117,17 @@ export type ProtectedAccountView = z.infer<typeof protectedAccountViewSchema>;
 
 /**
  * Why a call can't be made now. `frozen`: whoever asks has frozen their account, and `freeze unread`: nobody could say whether they have. Then our service
- * hands in nothing that takes money out or loosens the account. The rest is the contract's own answer. `too soon` says from when it won't, `disputed` until when it is open whose account this is, `over limit` how much would still go.
+ * hands in nothing that takes money out or loosens the account. `brought wallet` and `heir`: it would go with a wallet that can't be that yet (`lets` of the
+ * place), and `wallet unread`: nobody could say whose wallet it is. The rest is the contract's own answer. `too soon` says from when it won't, `disputed` until when it is open whose account this is, `over limit` how much would still go.
  */
 export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
   z.object({
     is: z.literal('good'),
     nonce: z.number().int().nonnegative(),
-    /** So many that this key sent before are with the network and in no block yet. `nonce` comes after them. */
+    /**
+     * So many that this key sent before are with the network and in no block yet. `nonce` comes after them, but a stop and a sign of life take the first
+     * number that no block has, with a fee that puts them in the place of what waits there.
+     */
     ahead: z.number().int().nonnegative(),
     gas: units,
     maxFeePerGas: units,
@@ -133,7 +137,21 @@ export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
     costs: units,
   }),
   z.discriminatedUnion('why', [
-    z.object({ is: z.literal('refused'), why: z.enum(['not yours', 'not allowed', 'not paid', 'unknown', 'frozen', 'freeze unread']) }),
+    z.object({
+      is: z.literal('refused'),
+      why: z.enum([
+        'not yours',
+        'not allowed',
+        'not paid',
+        'unknown',
+        'frozen',
+        'freeze unread',
+        'still out',
+        'brought wallet',
+        'heir',
+        'wallet unread',
+      ]),
+    }),
     z.object({ is: z.literal('refused'), why: z.literal('too soon'), from: time }),
     z.object({ is: z.literal('refused'), why: z.literal('disputed'), until: time }),
     z.object({ is: z.literal('refused'), why: z.literal('over limit'), left: units }),
@@ -205,7 +223,9 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
   path: 'protectedAccount.send',
   /**
    * `call_refused`: it surely isn't on its way. `frozen` and `freeze_unread`: this time it wasn't handed in, because the account is frozen or nobody
-   * could say whether it is. After any other answer it can be on its way.
+   * could say whether it is. `brought_wallet`, `heir_later` and `wallet_unread`: the same for a wallet that can't be the everyday one or the owner yet.
+   * `still_out`: the same thing was handed in before under another number and can still go through. `gave_way`: a stop took its
+   * place. `fee_too_low`: a stop needs a higher fee to take the place of what waits there. After any other answer it can be on its way.
    */
   refusals: {
     ...AWAY,
@@ -213,6 +233,12 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
     'protocol.protected_account_too_many': 'TOO_MANY_REQUESTS',
     'protocol.protected_account_frozen': 'PRECONDITION_FAILED',
     'protocol.protected_account_freeze_unread': 'PRECONDITION_FAILED',
+    'protocol.protected_account_brought_wallet': 'PRECONDITION_FAILED',
+    'protocol.protected_account_heir_later': 'PRECONDITION_FAILED',
+    'protocol.protected_account_wallet_unread': 'PRECONDITION_FAILED',
+    'protocol.protected_account_still_out': 'PRECONDITION_FAILED',
+    'protocol.protected_account_gave_way': 'PRECONDITION_FAILED',
+    'protocol.protected_account_fee_too_low': 'PRECONDITION_FAILED',
   },
   input: z.object({ chainId, signed: hex.max(16_384) }),
   output: z.object({ hash }),

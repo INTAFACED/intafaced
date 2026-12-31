@@ -79,6 +79,16 @@ function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, 
     : HOLDS;
 }
 export function standsNow(draft: Draft, now: Seen): Now {
+  // A schedule never rests on the exchange. Its absence there says nothing about its next piece.
+  if (draft.do === 'open' && draft.spread)
+    return {
+      ...OPEN,
+      title: 'Spread order received',
+      words:
+        draft.stop === 'none'
+          ? 'Follow fills or stop the rest on Home or in Open orders. No stop covers new fills automatically.'
+          : 'Follow fills or stop the rest on Home or in Open orders. Stopping the spread keeps the stop on what filled.',
+    };
   const { b, read, settled, held, ended, became, side, filled, rests, told } = now,
     over: Now = { ...OPEN, title: `${b} is closed`, words: 'The trade has ended since.' };
   switch (draft.do) {

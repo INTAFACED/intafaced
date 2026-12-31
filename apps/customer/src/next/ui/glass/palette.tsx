@@ -3,6 +3,7 @@
  * draws under it (`found.tsx`) comes a moment after the page stands, and until then every letter is kept.
  */
 import {
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -28,6 +29,7 @@ import { Sign } from '../columns/kit.tsx';
 import { useOnLayout } from '../columns/kept.ts';
 import { later, type Way } from '../columns/later.tsx';
 import { coinOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
+import { useSaid } from '../said.ts';
 import { useExample, useFirstLine } from '../first/entry.ts';
 import { labLeads } from '../../base/lab-of.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
@@ -111,20 +113,27 @@ export function Palette({
     keep = useRef<HTMLSpanElement>(null),
     s = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
     [own, pick] = useState<{ text: string; i: number } | null>(null);
+  /**
+   * Built behind the desk, Search is drawn once Home stands and nobody needs the page. In the press that leads Home it would be one more thing to wait for,
+   * and right after it the next press would wait. Whoever opens it has it at once.
+   */
+  const [draws, draw] = useState(() => !document.querySelector('.summit'));
+  if (s.open && !draws) draw(true);
   const found = Found.useWay(s.open),
     /** The keys that need something to choose from. */ hands = useRef<Hands | null>(null);
   // Home's header mounts before the wide dock. Ask for Search first so its files don't queue behind the chart and trade sheet.
   // Elsewhere, or on a thin line, leave the first requests to the page itself.
   useEffect(() => {
-    if (home && !thinLine()) return Found.near();
+    if (home && draws && !thinLine()) return Found.near();
     const over = new AbortController();
     void freeMoments(over.signal)().then(() => {
       if (over.signal.aborted) return;
       over.abort();
       Found.near();
+      startTransition(() => draw(true));
     });
     return () => over.abort();
-  }, [home]);
+  }, [home, draws]);
   const { suggestion, placeholder } = useExample(plug);
   const markets = known(useLive(plug.markets)) ?? [];
   const voice = useVoice({
@@ -195,6 +204,7 @@ export function Palette({
     pick(null);
     field.current?.blur();
   };
+  useSaid(s.open ? s.hint : null, shut);
   const came = useRef(again);
   useOnLayout([again], () => {
     // Once for each time they come back, and not when the page is only shown again.
@@ -391,7 +401,7 @@ export function Palette({
             <kbd>{s.open ? 'Esc' : keys('mod+K')}</kbd>
           </label>
         </Pane>
-        {found.is ? (
+        {found.is && (draws || s.open) ? (
           <found.is
             {...{ plug, go, held: cmd.c, s, home, reviewing, own, pick, voice, suggestion, field, line, keep, hands, shut, show }}
           />

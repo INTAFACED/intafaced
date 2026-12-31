@@ -174,7 +174,14 @@ describe('one daily limit for everything a person trades, by hand and by itself'
       noteReached: (key, at, since) => w.personLimits.noteReached(key, at, since),
     });
     const keys = partial<OwnRuleWatchDeps['keys']>({ signingKeyFor: async () => null });
-    const watch = new OwnRuleWatch({ door: w.first.door, limits, coolDowns: { holding: async () => [] }, keys, now: w.now, days });
+    const watch = new OwnRuleWatch({
+      door: w.first.door,
+      limits,
+      coolDowns: { holding: async () => [], pausing: async () => [] },
+      keys,
+      now: w.now,
+      days,
+    });
     // A price on the other account is a little older than here.
     const positions = w.venue.positions.bind(w.venue);
     vi.spyOn(w.venue, 'positions').mockImplementation(async (account, opts) => {
@@ -201,7 +208,14 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     });
     const keys = partial<OwnRuleWatchDeps['keys']>({ signingKeyFor: async () => null });
     const days = new PersonDayCounter();
-    const watch = new OwnRuleWatch({ door: w.first.door, limits, coolDowns: { holding: async () => [] }, keys, now: w.now, days });
+    const watch = new OwnRuleWatch({
+      door: w.first.door,
+      limits,
+      coolDowns: { holding: async () => [], pausing: async () => [] },
+      keys,
+      now: w.now,
+      days,
+    });
     await watch.tick();
     expect(await reachedAt(w)).toBeNull();
     w.price(56_000);

@@ -294,3 +294,59 @@ export interface AccountCopyForget {
   /** The copy (`stands`) whose address is forgotten. When another account stands there by now, nothing happens. */
   readonly stands: string;
 }
+
+/** What somebody asks about the trades of a public address. `address` null: how far the last one is. `seen`: the version they have already. */
+export interface AccountTradesAsk {
+  readonly address: string | null;
+  readonly seen: number | null;
+}
+export type AccountTradesFailure =
+  | 'not_an_address'
+  /** The exchange itself says that nothing was ever traded from there. */
+  | 'no_trades'
+  | 'no_answer'
+  | 'unreadable'
+  | 'too_many_waiting';
+
+/** One trade in futures from flat to flat. */
+export type AccountWholeTrade = AccountClosedTrade & {
+  readonly trade: AccountTradeBefore;
+  /** The exchange closed it by force with its last fill. */
+  readonly liquidated: boolean;
+  /**
+   * What holding it cost or brought, as far as it is surely its own. `whole` false: on some of its days another trade stood in the same market, and the
+   * exchange tells one figure for both. That one is in `fundingApart`. Absent: not known, or not yet.
+   */
+  readonly held?: { readonly heldPaid: Amount; readonly whole: boolean };
+};
+
+/** Every finished trade in futures that the exchange still tells of a public address, to look at only. Nothing of it is ever anybody's account here. */
+export interface AccountTrades {
+  /** The address the trades are of. Another one than was typed when that was a key that only trades (`byKey`). */
+  readonly address: string;
+  readonly byKey: boolean;
+  /** Other accounts of the same person there. Their trades are not in these. Only looked for where this one has none. */
+  readonly others: readonly { readonly name: string; readonly address: string }[];
+  /** `reading`: nothing is known yet. `here`: what stands in it is right, and `coming` says what is still added. */
+  readonly state: 'reading' | 'here' | 'failed';
+  readonly failure: AccountTradesFailure | null;
+  /** Grows with every change, so nobody is sent the same list twice. */
+  readonly version: number;
+  /** What is still being read. Null: nothing. */
+  readonly coming: 'older' | 'funding' | null;
+  /** The oldest fill that is read. No fill since then is missing. */
+  readonly tradesFrom: Date | null;
+  /** The exchange lists older ones, and they couldn't be read. */
+  readonly olderUnread: boolean;
+  /** The newest first. Null: they are those of the version that was seen. */
+  readonly trades: readonly AccountWholeTrade[] | null;
+  /** Ended trades that began before `tradesFrom`, or paid a fee in something else than dollars. They are in no trade above. */
+  readonly cut: number;
+  readonly open: number;
+  /** What the fills in futures made after their dollar fees and that is in none of the trades above. Together they are all of them, to the last digit. */
+  readonly apartResult: Amount;
+  /** What holding cost since the first of these trades and that is in none of them. Null: not known, or not yet. */
+  readonly fundingApart: Amount | null;
+  /** Coins that were bought or sold themselves. They are no trade here. */
+  readonly coinFills: number;
+}

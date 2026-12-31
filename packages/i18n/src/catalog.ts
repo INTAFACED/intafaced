@@ -200,6 +200,9 @@ export const en = {
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
+  'notify.trade.spread_fill.title': 'Your spread order started, {symbol}',
+  'notify.trade.spread_fill.title_done': 'Your spread order is done, {symbol}',
+  'notify.trade.spread_fill.body': '{side} {qty} of {ofTotal} on {marketId} at {price}.',
   'notify.trade.venue_exit.stop_loss.title': 'Your auto-close (stop loss) filled, {symbol}',
   'notify.trade.venue_exit.stop_loss.title_test': 'Your auto-close (stop loss) filled, {symbol}',
   'notify.trade.venue_exit.stop_loss.title_long': 'Your auto-sell filled, {symbol}',
@@ -478,6 +481,18 @@ export const en = {
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.closed.gone.late.body':
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.watched.ready.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.watched.ready.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.watched.smaller.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
+  'notify.wait.watched.smaller.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
+  'notify.wait.watched.gone.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.watched.gone.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.reached.ready.body':
     '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
   'notify.wait.reached.ready.late.body':

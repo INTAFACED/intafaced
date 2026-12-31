@@ -19,6 +19,7 @@ export type Popup =
   | { trade: string }
   | 'keyGuide'
   | 'lists'
+  | 'real'
   | 'signIn'
   | 'search'
   | 'settings'
@@ -27,6 +28,7 @@ export type Popup =
   | 'flow'
   | 'watch'
   | 'account'
+  | 'oneClick'
   | { edit: Position | Order; stop?: Dec }
   | { margin: Position }
   | { receipt: import('./after/receipt').Kept }
@@ -224,7 +226,7 @@ export const called = (id: string) => (id.includes(':') ? base(id) : id);
 export const marketName = (m: Market) => m.name || m.base;
 const NONE: Known<null> = { is: 'known', value: null, at: 0 };
 const NO_LIVE: Live<null> = { read: () => NONE, watch: () => () => {} };
-const ACCOUNT_SCOPED = new Set(['receipt']);
+const ACCOUNT_SCOPED = new Set(['receipt', 'one-click']);
 
 /**
  * Identity of the trading account currently in view (user, wallet, copy, or watched address).

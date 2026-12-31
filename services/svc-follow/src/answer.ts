@@ -62,6 +62,7 @@ const day = (atMs: number): string => {
 };
 const seconds = (n: number): string => (n >= 60 && n % 60 === 0 ? many(n / 60, 'minute') : many(n, 'second'));
 
+type Unknown = FollowAnswer['unknown'][number];
 const CANNOT: Readonly<Record<NonNullable<FollowAnswer['cannot']>, string>> = {
   never_used: 'Nobody has ever traded with this address there.',
   trading_key: 'This address is a key that trades for another account. Paste the address of that account.',
@@ -109,6 +110,17 @@ const NAMES = {
   exchangeFee: 'exchange_fee',
   appFee: 'app_fee',
 } as const satisfies Record<Step, FollowAnswer['steps'][number]['step']>;
+
+/** After their first sentence these go on about the two ends, or about what would have been left. */
+const TELLS_OF_ENDS: ReadonlySet<Unknown['what']> = new Set(['forced', 'stop', 'funding', 'own_margin', 'their_money']);
+/**
+ * The notes of an answer that nobody can say. It has no ends and no fall, so no note may name one: such a figure rests on the very guess that was
+ * refused. Kept answers still have them, so they go through here as well.
+ */
+export const notesWithoutEnds = (notes: readonly Unknown[]): Unknown[] =>
+  notes
+    .filter(({ what }) => what !== 'falls_between')
+    .map((note) => (TELLS_OF_ENDS.has(note.what) ? { ...note, words: note.words.replace(/(?<=\.) .*$/s, '') } : note));
 
 export function cannotAnswer(
   cannot: NonNullable<FollowAnswer['cannot']>,
@@ -445,7 +457,6 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
   ];
 }
 
-type Unknown = FollowAnswer['unknown'][number];
 /** Nobody can know these about anybody. */
 const NEVER_KNOWN: readonly Unknown[] = [
   { what: 'future', count: null, words: 'All of this has already happened. It doesn’t say what comes next.' },
@@ -597,7 +608,7 @@ function unknown(got: Answer, { reading, sum, gapsUnknown, stopFails }: Rests): 
       count: got.guessed?.positions ?? null,
       words: `How much money stood behind their futures when they opened ${many(got.guessed?.positions ?? 1, 'position')}: some of it came or left without a word, or much of it was in coins or somewhere else.${got.guessed ? ` By the other possible amount you would have been left with ${dollars(got.guessed.otherLeft)}.` : ''}`,
     },
-    got.cannot === null && {
+    {
       what: 'falls_between',
       count: null,
       words: `How deep you were down between two looks. We look every hour, after every order and after every payment. With every price in between at its worst at once it was ${percentLost(follower.worstFallInside)}.`,
@@ -620,7 +631,7 @@ const told = (value: Amount | null): string | null => (value === null ? null : f
 /** The answer as it leaves the service. The sum decides, and here nothing is worked out but the first step and the words. */
 export function answerOf(got: Answer, rests: Rests): FollowAnswer {
   const { sum, terms } = rests;
-  if (got.cannot !== null) return { ...cannotAnswer(got.cannot, terms, got), unknown: unknown(got, rests) };
+  if (got.cannot !== null) return { ...cannotAnswer(got.cannot, terms, got), unknown: notesWithoutEnds(unknown(got, rests)) };
   const { follower, between, theyMade } = got;
   const { onYourMoney, trader } = theirs(theyMade, sum);
   const instead = bitcoinAt(got, rests);

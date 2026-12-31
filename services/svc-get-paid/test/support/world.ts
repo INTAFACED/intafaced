@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
+import type { ServiceName } from '@intafaced/contracts/service-keys';
 import {
   freePort,
   pretendFrontDoor,
@@ -314,6 +316,21 @@ export class World {
     });
     const json: unknown = await answer.json();
     return { status: answer.status, json };
+  }
+  /** One call as another service of ours. */
+  async says(service: ServiceName | null, record: ProcedureRecord, body: unknown) {
+    const text = JSON.stringify(body);
+    const url = new URL(`${this.url}${record.transport === 'http' ? record.path : ''}`);
+    const kind = 'application/json';
+    const legacySecret = this.env.INTERNAL_SERVICE_SECRET ?? '';
+    const sign = service === null ? null : serviceCallSigner({ service, audience: 'svc-get-paid', legacySecret, s2s: undefined });
+    const answer = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': kind, ...sign?.(text, { method: 'POST', url, contentType: kind }) },
+      body: text,
+    });
+    const json: unknown = await answer.json();
+    return { status: answer.status, json, code: `${answer.status} ${JSON.stringify(json).match(/"code":"([^"]+)"/)?.[1] ?? ''}` };
   }
   async ok<T>(who: Human | Stranger | null, record: ProcedureRecord & { readonly output: z.ZodType<T> }, more: Asked = {}): Promise<T> {
     const { status, json } = await this.ask(who, record, more);

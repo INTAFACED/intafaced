@@ -4,7 +4,8 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { assistantReview, type AssistantReview } from '@intafaced/contracts/identity-assistant-procedures';
 import type { STRATEGY_RUNS_START } from '@intafaced/contracts/trade-strategy-runs-procedures';
 
-export type ReviewRead = (userId: string, id: string) => Promise<AssistantReview | null>;
+/** `over`: that job goes on never again. Null: not reviewed as it stands now. It throws where nobody can say. */
+export type ReviewRead = (userId: string, id: string) => Promise<AssistantReview | 'over' | null>;
 const reply = z.strictObject({ userId: z.uuid(), id: z.uuid(), review: assistantReview });
 export function createReviewRead(
   base: string,
@@ -19,7 +20,9 @@ export function createReviewRead(
       headers: sign('', { method: 'GET', url, contentType: '' }),
       signal: AbortSignal.timeout(3000),
     });
-    if (!response.ok) return null;
+    if (response.status === 410) return 'over';
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error('No answer about the reviewed job');
     const data = reply.parse(await response.json());
     return data.userId === userId && data.id === id ? data.review : null;
   };

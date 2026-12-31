@@ -1009,8 +1009,10 @@ export const venueOrderFilled = defineEvent(
       .min(1)
       .max(100)
       .optional(),
+    /** An order over time: these are fills of its pieces. `last`: the last piece is among them. */
+    spread: z.object({ total: amountSchema, last: z.boolean() }).optional(),
   }),
-  "The new fills of one order of a person on their venue account, spot or perpetual, as far as one reading found them. svc-trade's balance watch publishes the fills it has not seen before it records them, republishing until recorded; consumers dedupe on (fillKey). An order that fills over several readings comes several times: orderKey is the same each time, and a fill can come twice after a stop, so whoever adds up an order goes by the fillId of its fills. An order the venue doesn't name comes fill by fill, without orderKey. result, fee and stillOpen come with what made a perpetual position smaller, as the venue states them; one it did not state is left out.",
+  "The new fills of one order of a person on their venue account, spot or perpetual, as far as one reading found them. svc-trade's balance watch publishes the fills it has not seen before it records them, republishing until recorded; consumers dedupe on (fillKey). An order that fills over several readings comes several times: orderKey is the same each time, and a fill can come twice after a stop, so whoever adds up an order goes by the fillId of its fills. An order the venue doesn't name comes fill by fill, without orderKey. The pieces of an order over time are one order here: orderKey is the same for all of them, and spread says what the whole order wants. result, fee and stillOpen come with what made a perpetual position smaller, as the venue states them; one it did not state is left out.",
 );
 
 export const venueCopyClosed = defineEvent(

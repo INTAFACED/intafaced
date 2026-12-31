@@ -114,4 +114,4 @@ export const read: Connector['read'] = async (lab, idea) => {
   return { ok: true, draft: d };
 };
 
-export { membership } from '../../../base/assistant-membership.ts';
+export { membership, membershipCheck } from '../../../base/assistant-membership.ts';

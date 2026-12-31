@@ -97,6 +97,9 @@ export function fitsIn({ dir, size }: Sized, book: PublicBook, { mark, step }: {
  * `aside` is there for a rate that turns: in 73,504 stretches of eight hours the rest was 0.32 % too little at the worst.
  */
 const COST = { times: 3n, least: parse('0.0001'), most: parse('0.005'), aside: parse('0.0035') };
+/** What holding a position for so many hours may cost, as a share of its value. */
+export const holdShare = (funding: Amount, dir: Dir, hours: number): Amount =>
+  hours === 0 ? 0n : min(COST.most, max(COST.least, COST.times * BigInt(dir) * funding)) * BigInt(hours) + COST.aside;
 /**
  * The same account at the end of the night, its funding paid. What is received may turn, so it never counts. A short that loses gets bigger
  * with the price, and so does what it pays: it counts as if it stood all night at its farthest stop, or at its forced close where no stop
@@ -120,8 +123,7 @@ export function later(
         ? last
         : max(last, forcedCloseOf(place, look, { p: must(place.pos[i]), f: sums }) ?? 0n);
     };
-    const rate = min(COST.most, max(COST.least, COST.times * BigInt(p.dir) * (price?.funding ?? 0n)));
-    const share = hours === 0 ? 0n : rate * BigInt(hours) + COST.aside;
+    const share = holdShare(price?.funding ?? 0n, p.dir, hours);
     // A stop that `repairsOf` gives is at most five percent away, and a long can rise so far before it falls.
     const dearest = max(mul(max(mark, price?.index ?? 0n), parse('1.05')), farthest());
     const pays = mul(mul(p.size, dearest), share);

@@ -5,7 +5,6 @@ use super::{
 use crate::{
     cards::{Card, Deps, moves::Moves, room::at_a_shop},
     errors::Refusal,
-    locks::with_lock,
     partner::{CardStep, TestPartner, money_held_by},
     spaces::space::{pg, with},
 };
@@ -13,6 +12,10 @@ use postgres::Row;
 use service_kit::{json::Json, money::Amount};
 
 type Answer = Result<Option<Json>, Refusal>;
+pub(super) fn move_key(purchase: &str, id: &str, kind: &str) -> String {
+    format!("card.partner.notice:{purchase}:{id}:{kind}")
+}
+
 fn cents(n: i64) -> Amount {
     Amount::from_scaled(i128::from(n) * 10_000_000_000_000_000)
 }
@@ -109,8 +112,68 @@ fn refused(partner: &TestPartner, key: &str, e: Refusal) -> Result<String, Refus
 // Never process another message on this card until the last plan has a receipt.
 // A partner key already used before an interruption gets exactly the same move.
 mod retire;
-pub(crate) use retire::run as retire;
-fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Result<(), Refusal> {
+pub(crate) use retire::run as recover;
+// A saved hold needs an account decision taken *after* its posting. Leave
+// the card lock to get it. On return only the same pending event can use it.
+// Another delivery may already have finished the event in the meantime.
+fn ordered(
+    d: &Deps<'_>,
+    id: &str,
+    partner: &TestPartner,
+    issuing: bool,
+    prepare: impl Fn(&Deps<'_>, &Card) -> Result<bool, Refusal>,
+) -> Result<bool, Refusal> {
+    let mut prior = crate::cards::read_card(d, id)?;
+    let mut confirming: Option<String> = None;
+    for _ in 0..4 {
+        let mut pending = None;
+        let ready = d.with_card_lock(&prior, |local| {
+            let card = crate::cards::read_card(local, id)?;
+            if prior.user_id != card.user_id
+                || !card.simulated
+                || card.issuer != "card-sim"
+                || card.asset_id != "USDC"
+                || money_held_by(Some(partner), &card.user_id) != "partner"
+            {
+                return Ok(false);
+            }
+            if let Some(event) = finish(
+                local,
+                &card,
+                partner,
+                issuing,
+                confirming.as_deref(),
+                card != prior,
+            )? {
+                pending = Some((card, event));
+                return Ok(false);
+            }
+            if !prepare(local, &card)? {
+                return Ok(false);
+            }
+            if let Some(event) = finish(local, &card, partner, issuing, None, false)? {
+                pending = Some((card, event));
+                return Ok(false);
+            }
+            Ok(true)
+        })?;
+        let Some((card, event)) = pending else {
+            return Ok(ready);
+        };
+        prior = card;
+        confirming = Some(event);
+    }
+    Err(crate::partner::partner_down())
+}
+
+fn finish(
+    d: &Deps<'_>,
+    card: &Card,
+    partner: &TestPartner,
+    issuing: bool,
+    confirming: Option<&str>,
+    changed: bool,
+) -> Result<Option<String>, Refusal> {
     let row = with(d.store(), |c| {
         c.query_opt(
             "SELECT event_id,hold,capture,release,refund,body,purchase,held FROM bank.card_notices
@@ -119,7 +182,7 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Re
         )
         .map_err(|x| pg(&x))
     })?;
-    let Some(row) = row else { return Ok(()) };
+    let Some(row) = row else { return Ok(None) };
     let held = d.t.custody.bank_for(&card.user_id).ok_or_else(|| {
         crate::partner::refuse(
             "bank.partner_unset",
@@ -139,7 +202,7 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Re
             continue;
         }
         let purchase: String = row.get(6);
-        let key = format!("card.partner.notice:{purchase}:{id}:{kind}");
+        let key = move_key(&purchase, &id, kind);
         // An unread book could hold this very step already. Then nothing is decided, and the next notice finishes it.
         let made = {
             let state = partner.lock();
@@ -184,7 +247,7 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Re
             if let Some(why) = no {
                 return with(d.store(), |c| {
                     c.execute("UPDATE bank.card_notices SET hold=0, held=0,closed=true, reason=$2,done=true WHERE event_id=$1 AND NOT done",
-                    &[&id,&why]).map(|_|()).map_err(|x|pg(&x))
+                    &[&id,&why]).map(|_|None).map_err(|x|pg(&x))
                 });
             }
             continue;
@@ -217,6 +280,9 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Re
     // A reservation is not the approval. Only a completed ask can be read
     // back as a yes. Once that answer is saved, later settlement is unchanged.
     if row.get::<_, i64>(1) > 0 {
+        if confirming != Some(id.as_str()) {
+            return Ok(Some(id));
+        }
         let reason = crate::transfers::ports::assert_security_lock_open(
             d.t.custody.lock,
             &card.user_id,
@@ -226,6 +292,20 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Re
         .map(|err| match err {
             Refusal::Bank(b) => b.row.code,
             _ => "bank.security_lock_unavailable",
+        });
+        // Asking the account can itself outlast the shop's answer window.
+        // A resumed hold also passes here, even if its original posting succeeded.
+        let body: String = row.get(5);
+        let reason = reason.or_else(|| {
+            (changed || card.shown_status() != "active").then_some("bank.card_not_active")
+        });
+        let reason = reason.or_else(|| {
+            let until = service_kit::json::parse(&body)
+                .ok()
+                .and_then(|v| v.get("answerBy")?.as_whole());
+            until
+                .is_none_or(|t| t <= crate::door::system_now().0)
+                .then_some("deadline")
         });
         if let Some(reason) = reason {
             // Save the decision before returning the money. If interrupted,
@@ -239,7 +319,7 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Re
                 .map(|_| ())
                 .map_err(|e| pg(&e))
             })?;
-            return finish(d, card, partner, issuing);
+            return finish(d, card, partner, issuing, None, false);
         }
     }
     with(d.store(), |c| {
@@ -247,7 +327,7 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Re
             "UPDATE bank.card_notices SET done=true WHERE event_id=$1",
             &[&id],
         )
-        .map(|_| ())
+        .map(|_| None)
         .map_err(|x| pg(&x))
     })
 }
@@ -305,34 +385,35 @@ pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
         requested.id
     };
     let e = &Event { card: &id, ..*e };
-    with_lock(d.store(), "card-notice", &id, || {
-        let card = crate::cards::read_card(d, &id)?;
-        if !card.simulated
-            || card.issuer != "card-sim"
-            || card.asset_id != "USDC"
-            || money_held_by(Some(partner), &card.user_id) != "partner"
-        {
-            return Ok(None);
-        }
-        finish(d, &card, partner, true)?;
-        if let Some(old) = read(d, e)? {
-            return Ok(answer(e, &old));
+    let ready = ordered(d, &id, partner, true, |d, card| {
+        if read(d, e)?.is_some() {
+            return Ok(true);
         }
         let prior = previous(d, e)?;
-        let mut reason = None;
+        // The issuer keeps this event until it has a receipt. A refund can
+        // arrive before the original clearing, including after a restart.
+        if e.event == Notice::Refund && prior.is_none_or(|p| p.deadline == 0) {
+            return Err(crate::partner::refuse(
+                "bank.partner_unset",
+                "Waiting for the purchase to settle.",
+            ));
+        }
+        let mut reason = (matches!(e.event, Notice::Clear(_))
+            && prior.is_some_and(|p| p.closed && p.standby == 0))
+        .then_some("already_closed");
         let event = if matches!(e.event, Notice::Ask(_)) {
-            reason = decide(d, &card, e, partner)?;
+            reason = decide(d, card, e, partner)?;
             Notice::Ask(reason.is_none())
         } else {
             e.event
         };
         let Some(p) = plan(prior, event, e.cents, e.at) else {
-            return Ok(None);
+            return Ok(false);
         };
-        if !insert(d, e, p, reason)? {
-            return Ok(None);
-        }
-        finish(d, &card, partner, true)?;
-        Ok(read(d, e)?.and_then(|r| answer(e, &r)))
-    })
+        insert(d, e, p, reason)
+    })?;
+    if !ready {
+        return Ok(None);
+    }
+    Ok(read(d, e)?.and_then(|r| answer(e, &r)))
 }

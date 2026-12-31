@@ -4,7 +4,18 @@ import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protec
 import type { MainKeyFailure } from '../../../features/protocol/protected-account/main-key';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
-import { CANT_SEND, elsewhereWords, FROZEN_HOLDS, FROZEN_WORKS, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
+import {
+  BROUGHT_LATER,
+  CANT_SEND,
+  elsewhereWords,
+  FROZEN_HOLDS,
+  FROZEN_WORKS,
+  HEIR_LATER,
+  long,
+  NOT_OPEN,
+  NOT_YET,
+  restsWords,
+} from '../../base/protected-said';
 import type { Refused } from '../../plug';
 import type { Account, ProtectedOrder } from '../../plug/protected';
 import { said } from '../orders/words';
@@ -17,7 +28,26 @@ const FROZEN = `${FROZEN_HOLDS} Nothing was sent. ${FROZEN_WORKS}`;
 const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen, so nothing was sent. Try again in a moment.';
 /** What our service says when it holds something back for a freeze. */
 export const HELD_BACK: ReadonlySet<string> = new Set(['protocol.protected_account_frozen', 'protocol.protected_account_freeze_unread']);
+/** What our service says about one that a stop took the place of. */
+export const GAVE_WAY = 'protocol.protected_account_gave_way';
+export const STILL_OUT = no(
+  'protocol.protected_account_still_out',
+  'You confirmed the same thing before, and it can still go through. So it isn’t sent a second time. Look here again in a minute. If it still hasn’t happened then, do something else with your main key first, and then this once more.',
+);
+/** What our service says too when it hands nothing in for a wallet that can't be the everyday one, or the owner, yet. */
+export const BROUGHT = no('protocol.protected_account_brought_wallet', BROUGHT_LATER);
+export const NO_HEIR_YET = no('protocol.protected_account_heir_later', HEIR_LATER);
+export const WHOSE_UNREAD = no(
+  'protocol.protected_account_wallet_unread',
+  'We couldn’t check which wallet this is, so nothing was sent. Try again in a moment.',
+);
 const OWN: Readonly<Record<string, string>> = {
+  ...Object.fromEntries([BROUGHT, NO_HEIR_YET, WHOSE_UNREAD].map((one) => [one.refused, one.words])),
+  [GAVE_WAY]:
+    'A stop has taken the place of this since, so it wasn’t sent again. If you still want it, do it once more when the stop is through.',
+  [STILL_OUT.refused]: STILL_OUT.words,
+  'protocol.protected_account_fee_too_low':
+    'Something else is next in line and pays the network more, so this wasn’t taken yet. Press again: it goes with a higher fee.',
   'protocol.protected_account_frozen': FROZEN,
   'protocol.protected_account_freeze_unread': FREEZE_UNREAD,
   'protocol.protected_account_unavailable': 'The network can’t be read right now. Nothing was sent. Try again in a moment.',
@@ -178,6 +208,10 @@ export function whyNot(
         : 'This key has no say over the account any more.',
     );
   if (now.why === 'frozen') return no('protocol.protected_account_frozen', FROZEN);
+  if (now.why === 'still out') return STILL_OUT;
+  if (now.why === 'brought wallet') return BROUGHT;
+  if (now.why === 'heir') return NO_HEIR_YET;
+  if (now.why === 'wallet unread') return WHOSE_UNREAD;
   if (now.why === 'freeze unread') return no('protocol.protected_account_freeze_unread', FREEZE_UNREAD);
   if (now.why === 'not paid') return no('protected.not_paid', 'There isn’t that much in the account, or the coin refused to go there.');
   return no('protected.not_allowed', 'The account doesn’t allow this now. Nothing was sent.');

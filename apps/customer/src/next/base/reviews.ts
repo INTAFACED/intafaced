@@ -10,10 +10,11 @@ import type { Dec, Draft, Order, Position, Preview, Time } from '../plug';
 import type { AlsoRun } from '../plug/also';
 import type { RestOrder, Rules } from '../plug/rest';
 import { abs, add, cmp, div, isDec, mul, places, plain, round, sign, sub } from './dec';
-import { clock, money, price } from './format';
+import { money, price } from './format';
+import { HOUR, lasting, MINUTE, moment, said } from './moment.ts';
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+export { lasting, moment };
+
 /** The longest somebody can be done for, and how long a looser rule waits before it counts. */
 export const A_DAY = 24 * HOUR;
 /** The hour a new day begins for a person who said "done". Midnight would let somebody who stops at half past eleven go on after half an hour. */
@@ -26,7 +27,6 @@ const list = (all: readonly string[], most: number): string => {
   const shown = all.length > most ? [...all.slice(0, most - 1), `${all.length - most + 1} more`] : all;
   return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown.join('');
 };
-const said = (parts: readonly (string | false | 0)[]): string => parts.filter(Boolean).join(' ');
 
 /**
  * The draft as a title or a button may name it. Of "a stop on every trade" only the stops that the review let through count: a trade whose stop is
@@ -41,16 +41,6 @@ export function whatGoes(draft: Draft, seen: Pick<Preview, 'guards'> | null | un
     : { do: 'protect all', stops: set.map(({ market, stop }) => ({ market, stop })) };
 }
 
-/** "18:30" today and "tomorrow 06:00" after it, on the person's own clock. */
-export function moment(at: Time, now: Time): string {
-  const midnight = new Date(now);
-  midnight.setHours(24, 0, 0, 0);
-  const next = new Date(midnight);
-  next.setHours(24, 0, 0, 0);
-  const time = clock(at).slice(0, 5);
-  if (at < midnight.getTime()) return time;
-  return at < next.getTime() ? `tomorrow ${time}` : `in ${lasting(at - now)}`;
-}
 /**
  * When the day of a person's own limit begins anew, on their own clock. It begins at 00:00 UTC, for most people at another hour than midnight and often
  * on the very same day, so it always says which. Home and the lab both take it from here.
@@ -59,12 +49,6 @@ export const opensAt = (until: Time, now: Time): string => {
   const at = new Date(until);
   return at.getHours() === 0 && at.getMinutes() === 0 ? 'midnight' : moment(until, now);
 };
-/** "19 h 6 min", never shorter than it is. */
-export function lasting(ms: number): string {
-  const all = Math.max(1, Math.ceil(ms / MINUTE));
-  const [h, m] = [Math.floor(all / 60), all % 60];
-  return said([h && `${h} h`, m && `${m} min`]);
-}
 /** The next morning on the person's own clock. */
 export function morning(now: Time): Time {
   const at = new Date(now);

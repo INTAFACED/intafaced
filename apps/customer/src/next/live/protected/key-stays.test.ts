@@ -6,8 +6,8 @@
  * stop, and looks at everything that leaves the engine: each request, each thing that is kept, each word that is logged or shown. The key must be in none of it,
  * and neither may what the passkey answered, because the key can be worked out of that.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseTransaction, recoverTransactionAddress, toFunctionSelector } from 'viem';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keccak256, parseTransaction, recoverTransactionAddress, toFunctionSelector } from 'viem';
 import type { ProtectedAccountCheck, ProtectedAccountView } from '@intafaced/contracts/protocol-protected-account-use-procedures';
 import { passkeyDevice } from '../../../features/protocol/protected-account/passkeys.testkit';
 import { keyFrom } from '../../../features/protocol/protected-account/main-key';
@@ -17,6 +17,7 @@ import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
 import type { Protected, ProtectedOrder, Request, Settings } from '../../plug/protected';
 import { cell } from '../cell';
+import type { Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
 import type { Store } from '../store';
 import { createProtected, SLOW_WAIT, type ProtectedDeps } from '.';
@@ -66,12 +67,13 @@ let state: ProtectedAccountView['state'];
 /** Other accounts this person follows, by address, and what happened to each. */
 let more: Record<string, { state: ProtectedAccountView['state']; changes?: ProtectedAccountView['changes'] }>;
 let changes: ProtectedAccountView['changes'];
-let nextCheck: ProtectedAccountCheck | null;
+let nextCheck: ProtectedAccountCheck | 'away' | null;
 /** What the network says of what was handed in, and what the everyday wallet has for its fee. */
 let landed: 'unseen' | 'waiting' | 'done' | 'failed';
 let gas: bigint;
 /** What our service answers in place of handing it in, from which time on. */
 let holds: { from: number; code: string } | null;
+const turnedAway = new Set<string>();
 /** The wallets of the person: the one that is open, and the one this device remembers. */
 /** `elsewhere`: it asks another network of that name and number, where nothing stands at our address, or something else. Null: its node doesn't say. */
 let wallets: { open: string | null; known: string | null; sends?: false; elsewhere?: boolean | 'something else' | null };
@@ -97,8 +99,20 @@ let named: { chainId: number; keeper: string };
 /** Whose wallets our service was asked to fill, and whether it still does today. */
 const asksFill: Record<string, unknown>[] = [];
 let fillsToday = 5;
+/** What the everyday wallet was asked to send, and what it says instead of that it went. */
+const walletSent: { data: string; nonce: number; urgent: boolean }[] = [];
+let walletSays: Paid | null;
+/** How many of the everyday wallet the network has, with and without what waits. */
+let counts: { latest: number; pending: number };
+/** Whether the everyday wallet can take the place of what hangs in it. */
+let paysAhead = true;
+/** Another tab is at something with the same wallet or key. */
+let isBusy: boolean;
 /** Up to how much one press fills a wallet. Undefined: the network isn't ours, and whoever is outside can send there. */
 let fillsTo: string | undefined;
+/** What our service lets an account go with besides the wallet we made. The stories here are about all of it, as it comes. */
+let lets: ('brought wallet' | 'heir')[];
+let brought: boolean | null;
 const filled = vi.fn();
 const written: Record<number, string> = {};
 /** Our service knows no wallet of theirs that this very signature doesn't show. */
@@ -128,6 +142,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
             waits: { slow: 259_200, recovery: 172_800, appeal: 604_800, overrule: 864_000, silence: 7_776_000, notice: 1_209_600 },
             dollars: [],
             ...(fillsTo ? { fills: fillsTo } : {}),
+            ...(lets.length ? { lets } : {}),
           },
         ],
       };
@@ -189,13 +204,18 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
         whole: true,
       } satisfies ProtectedAccountView;
     case 'protectedAccount.check':
+      if (nextCheck === 'away') throw new Error('our service is away');
       return nextCheck ?? good;
     case 'protectedAccount.send':
       sent.push(String(input?.signed));
-      if (holds && sent.length >= holds.from) return new Refusal(holds.code);
+      if (holds && sent.length >= holds.from) {
+        turnedAway.add(keccak256(String(input?.signed) as `0x${string}`));
+        return new Refusal(holds.code);
+      }
+      turnedAway.clear();
       return { hash: `0x${'ab'.repeat(32)}` };
     case 'protectedAccount.landed':
-      return { state: landed };
+      return { state: landed === 'done' && turnedAway.has(String(input?.hash)) ? 'unseen' : landed };
     default:
       throw new Error(`nobody asked for ${path}`);
   }
@@ -260,6 +280,9 @@ beforeEach(() => {
   device.use();
   wallets = { open: WALLET, known: WALLET };
   [asksFill.length, fillsToday, askedInVain, fillsTo] = [0, 5, null, '3000'];
+  [lets, brought] = [['brought wallet', 'heir'], true];
+  [walletSent.length, walletSays, counts, isBusy] = [0, null, { latest: 0, pending: 0 }, false];
+  turnedAway.clear();
   filled.mockClear();
   [more, changes, waits, named] = [{}, [], [], { chainId: CHAIN, keeper: KEEPER }];
   for (const one of Object.keys(written)) delete written[Number(one)];
@@ -316,11 +339,13 @@ beforeEach(() => {
       return Response.json(batch ? answers : answers[0], { status: answers.some((one) => 'error' in one) ? 403 : 200 });
     },
   });
-  const node = async (method: string): Promise<unknown> => {
+  const node = async (method: string, params: unknown[]): Promise<unknown> => {
     if (method === 'eth_call' && wallets.elsewhere === null) throw new Error('its node is away');
     if (method === 'eth_call')
       return wallets.elsewhere === true ? '0x' : `0x${(wallets.elsewhere ? 1 : 259_200).toString(16).padStart(64, '0')}`;
-    return method === 'eth_getTransactionCount' ? '0x0' : `0x${gas.toString(16)}`;
+    return method === 'eth_getTransactionCount'
+      ? `0x${counts[params[1] === 'latest' ? 'latest' : 'pending'].toString(16)}`
+      : `0x${gas.toString(16)}`;
   };
   const deps: ProtectedDeps = {
     api: () => client,
@@ -330,6 +355,7 @@ beforeEach(() => {
     wallet: { read: () => wallets.open, watch: () => () => undefined },
     sends: { read: () => wallets.sends !== false, watch: () => () => undefined },
     made: () => false,
+    brought: { read: () => brought, watch: () => () => undefined },
     on: { read: () => CHAIN, watch: () => () => undefined },
     node: () => node,
     sign: async (request) => {
@@ -339,12 +365,14 @@ beforeEach(() => {
       signs.push({ primaryType, message: { ...message } });
       return { status: 'signed', signature: `0x${'1'.repeat(130)}` };
     },
-    pay: async (request, from, nonce) => {
+    pay: async (request, from, nonce, how) => {
       left.push(`paid ${textOf([request, from, nonce])}`);
-      return { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
+      walletSent.push({ data: request.data, nonce, urgent: how?.urgent === true });
+      return walletSays ?? { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
     },
     reach: async () => node,
-    alone: async (_, work) => ({ done: await work() }),
+    paysAhead: () => paysAhead,
+    alone: async (_, work) => (isBusy ? null : { done: await work() }),
     read,
     again,
     filled,
@@ -548,10 +576,15 @@ describe('what is signed is what the page said', () => {
   describe('and costs no more', () => {
     const rich = { ...good, has: `${BigInt(good.costs) * 5n}` },
       times = (n: bigint, by: bigint, of = rich) => ({ ...of, maxFeePerGas: String((2_000_000n * n) / by) }),
-      then = async (later: ProtectedAccountCheck, first: ProtectedAccountCheck = rich) => {
+      slowly: ProtectedOrder = { do: 'pay', account: SAFE, asset: 'ETH', amount: '2', to: SHOP, slowly: true },
+      then = async (
+        later: ProtectedAccountCheck,
+        first: ProtectedAccountCheck = rich,
+        order: ProtectedOrder = { do: 'stop', account: SAFE },
+      ) => {
         nextCheck = first;
         await mine();
-        const reviewed = await plug.review({ do: 'stop', account: SAFE });
+        const reviewed = await plug.review(order);
         if ('refused' in reviewed) throw new Error(reviewed.words);
         nextCheck = later;
         const out = await plug.send(reviewed);
@@ -564,7 +597,7 @@ describe('what is signed is what the page said', () => {
         };
       };
     it('takes no more than was shown when the network got a little busier', async () => {
-      const { out, costs } = await then(times(11n, 10n));
+      const { out, costs } = await then(times(11n, 10n), rich, slowly);
       expect(out.result).toBe('done');
       expect(costs).toHaveLength(1);
       expect(costs[0]).toBeLessThanOrEqual(BigInt(good.costs));
@@ -575,6 +608,17 @@ describe('what is signed is what the page said', () => {
       ['far more, and says it costs the same', { ...times(5_000n, 1n), costs: good.costs }],
       ['far more by the gas alone', { ...rich, gas: '90000000', costs: good.costs }],
     ])('sends nothing for %s', async (_, later) => {
+      const { out, costs, gifts } = await then(later, rich, slowly);
+      expect(out).toMatchObject({ result: 'refused', code: 'protected.dearer' });
+      expect([costs, gifts]).toEqual([[], []]);
+    });
+    // Catches: a stop signed with less than it takes to get into the place of what hangs, or for more than its review said.
+    it('says a little more for a stop, and signs what it takes up to that', async () => {
+      const { reviewed, out, costs } = await then(times(12n, 10n));
+      expect([reviewed.fee.amount, out.result]).toEqual(['0.00000225', 'done']);
+      expect(costs).toEqual([(BigInt(good.costs) * 12n) / 10n]);
+    });
+    it.each([times(13n, 10n), { ...times(5_000n, 1n), costs: good.costs }])('sends no stop for more than that', async (later) => {
       const { out, costs, gifts } = await then(later);
       expect(out).toMatchObject({ result: 'refused', code: 'protected.dearer' });
       expect([costs, gifts]).toEqual([[], []]);
@@ -719,7 +763,7 @@ describe('one press is one transaction', () => {
   });
 
   // Catches: a payment that goes twice after a sign-out, which takes with it what this browser knew of the first one.
-  it('sends nothing beside what the network still has of this key, and a stop comes right behind it', async () => {
+  it('sends nothing beside what the network still has of this key, but a stop', async () => {
     nextCheck = { ...good, nonce: 1, ahead: 1, has: `${BigInt(good.costs) * 4n}` };
     await alone();
     expect(await press(slowly)).toMatchObject({ result: 'refused', code: 'next.still_sending' });
@@ -728,15 +772,188 @@ describe('one press is one transaction', () => {
     expect(sent).toHaveLength(1);
   });
 
-  // Catches: a stop that has to wait for a payment, while somebody takes the money.
-  it('stops while a payment is still on its way', async () => {
-    nextCheck = { ...good, has: `${BigInt(good.costs) * 4n}` };
+  /** What our service says for a stop while something else has the first free number: that number, and a fee that takes its place. */
+  const ahead = (by: bigint): ProtectedAccountCheck => ({
+    ...good,
+    ahead: 1,
+    maxFeePerGas: String(2_000_000n * by),
+    has: `${BigInt(good.costs) * 40n}`,
+  });
+  const STOP = { do: 'stop', account: SAFE } satisfies ProtectedOrder;
+  const looks = async (order: ProtectedOrder) => {
+    const reviewed = await plug.review(order);
+    if ('refused' in reviewed) throw new Error(reviewed.words);
+    return reviewed;
+  };
+  const signed = () => sent.map((one) => parseTransaction(one as `0x02${string}`));
+
+  // Catches: a stop that lines up behind a payment that hangs, while somebody takes the money.
+  it('stops in the place of a payment that hangs, and the review says so', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 40n}` };
     await alone();
     landed = 'waiting';
+    expect((await looks(slowly)).instead).toBeUndefined();
     expect(await press(slowly)).toMatchObject({ result: 'unanswered' });
-    nextCheck = { ...nextCheck, nonce: 1, ahead: 1 };
-    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'unanswered' });
-    expect(sent.map((one) => parseTransaction(one as `0x02${string}`).nonce ?? 0)).toEqual([0, 1]);
+    nextCheck = ahead(2n);
+    const stop = await looks(STOP);
+    expect(stop.instead).toBe(true);
+    isBusy = true;
+    expect(await plug.send(stop)).toMatchObject({ result: 'unanswered' });
+    expect(signed().map((one) => [one.nonce ?? 0, one.maxFeePerGas])).toEqual([
+      [0, 2_000_000n],
+      [0, 4_000_000n],
+    ]);
+  });
+  // Catches: "Something you confirmed is still on its way" for a stop that hangs itself, however often it is pressed.
+  it('sends a stop again when it hangs itself, by the same review and by a new one', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 40n}` };
+    await alone();
+    const stop = await looks(STOP);
+    for (const state of ['waiting', 'unseen'] as const) {
+      landed = state;
+      expect(await plug.send(stop)).toMatchObject({ result: 'unanswered' });
+      expect(await press(STOP)).toMatchObject({ result: 'unanswered' });
+    }
+    // Each hands itself in again while nobody has seen it: that is the same one.
+    expect(new Set(signed().map((one) => one.nonce ?? 0))).toEqual(new Set([0]));
+    landed = 'done';
+    const usual = sent.length;
+    expect(await plug.send(stop)).toMatchObject({ result: 'done' });
+    expect(sent).toHaveLength(usual + 1);
+  });
+  // Catches: a no that is kept for its review for good, so that pressing again never sends.
+  it.each([
+    ['a stop', STOP],
+    ['a payment', slowly],
+  ])('sends %s that was refused when it is pressed again', async (_, order) => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 40n}` };
+    await alone();
+    const reviewed = await looks(order);
+    holds = { from: 1, code: 'protocol.protected_account_fee_too_low' };
+    expect(await plug.send(reviewed)).toMatchObject({ result: 'refused', words: expect.stringContaining('Press again') as string });
+    holds = null;
+    expect(await plug.send(reviewed)).toMatchObject({ result: 'done' });
+    expect(sent).toHaveLength(2);
+    // What went stays what it was.
+    expect(await plug.send(reviewed)).toMatchObject({ result: 'done' });
+    expect(sent).toHaveLength(2);
+  });
+  // Catches: a stop that isn't sent because our service can't say a second time what it takes.
+  it('stops with what it read for the review when it can’t be read again, and a payment waits', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 40n}` };
+    await alone();
+    const [stop, pays] = [await looks(STOP), await looks(slowly)];
+    nextCheck = 'away';
+    expect(await plug.send(pays)).toMatchObject({ result: 'refused' });
+    expect(sent).toHaveLength(0);
+    expect(await plug.send(stop)).toMatchObject({ result: 'done' });
+    expect(sent).toHaveLength(1);
+  });
+  it('says why the same thing isn’t sent beside an old one, before anybody signs and after', async () => {
+    const twin = 'protocol.protected_account_still_out';
+    nextCheck = { is: 'refused', why: 'still out' };
+    await alone();
+    expect(await press(slowly)).toMatchObject({ refused: twin, words: expect.stringContaining('can still go through') as string });
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 40n}` };
+    holds = { from: 1, code: twin };
+    expect(await press(slowly)).toMatchObject({ result: 'refused', code: twin });
+    expect(sent).toHaveLength(1);
+  });
+  // Catches: a payment that is handed in again for minutes after a stop took its place.
+  it('hands nothing in again that gave way to a stop', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 40n}` };
+    await alone();
+    [landed, holds] = ['unseen', { from: 2, code: 'protocol.protected_account_gave_way' }];
+    expect(await press(slowly)).toMatchObject({ result: 'unanswered' });
+    expect(sent).toHaveLength(2);
+  });
+
+  // Catches: a payment out of the everyday wallet that gives way to a gift nobody needs yet, or a stop that waits for one because its fee does.
+  it('lets the everyday wallet’s gift go ahead only when the stop needs it', async () => {
+    await alone();
+    nextCheck = { ...good, has: '0' };
+    expect(await press(STOP)).toMatchObject({ result: 'done' });
+    nextCheck = { ...good, has: good.costs };
+    expect(await press(STOP)).toMatchObject({ result: 'done' });
+    expect([walletSent.map(({ urgent }) => urgent), sent.length]).toEqual([[true, false], 2]);
+  });
+
+  describe('out of an everyday wallet that owns the account', () => {
+    const owned = async () => {
+      await known(plug.offer);
+      state = stateOf(WALLET, null, []);
+      expect(await plug.follow(SAFE)).toBe(true);
+      await vi.waitFor(async () => expect((await known(plug.accounts))[0]?.key).toBe('wallet'));
+    };
+    // Catches: a stop behind a payment that hangs, behind another tab, or after a no that never becomes a yes.
+    it.each([
+      ['a stop', STOP],
+      ['a sign of life', { do: 'alive', account: SAFE } satisfies ProtectedOrder],
+    ])('sends %s with the first free number and at once, whatever hangs', async (_, order) => {
+      await owned();
+      walletSays = { is: 'lost' };
+      expect(await press(slowly)).toMatchObject({ result: 'unanswered' });
+      [counts, isBusy, landed] = [{ latest: 1, pending: 3 }, true, 'waiting'];
+      expect(await press(slowly)).toMatchObject({ result: 'refused' });
+      const reviewed = await looks(order);
+      walletSays = { is: 'no', refused: 'wallet.in_doubt', words: 'An earlier payment from your wallet has no answer yet.' };
+      expect(await plug.send(reviewed)).toMatchObject({ result: 'refused', code: 'wallet.in_doubt' });
+      [walletSays, landed] = [null, 'done'];
+      expect(await plug.send(reviewed)).toMatchObject({ result: 'done' });
+      expect(walletSent.map(({ nonce, urgent }) => [nonce, urgent])).toEqual([
+        [0, false],
+        [1, true],
+        [1, true],
+      ]);
+    });
+    describe('that can’t take the place of what hangs yet', () => {
+      beforeAll(() => void (paysAhead = false));
+      afterAll(() => void (paysAhead = true));
+      // Catches: a stop under a number that is taken, with a fee for which the network never lets it in.
+      it('sends a stop right behind it, and promises nothing else', async () => {
+        await owned();
+        [counts, isBusy, nextCheck] = [{ latest: 1, pending: 3 }, true, { ...good, nonce: 1, ahead: 2 }];
+        const reviewed = await looks(STOP);
+        expect(reviewed.instead).toBeUndefined();
+        expect(await plug.send(reviewed)).toMatchObject({ result: 'done' });
+        expect(walletSent).toMatchObject([{ nonce: 3, urgent: false }]);
+      });
+    });
+    // Catches: the same payment twice, once the network forgot it together with what was before it.
+    it('sends the same payment in its old place or not at all, also after something else went first', async () => {
+      await owned();
+      walletSays = { is: 'lost' };
+      counts = { latest: 1, pending: 1 };
+      expect(await press(slowly)).toMatchObject({ result: 'unanswered' });
+      expect(await press(slowly)).toMatchObject({ result: 'unanswered' });
+      counts = { latest: 0, pending: 0 };
+      const twin = 'protocol.protected_account_still_out';
+      expect(await press(slowly)).toMatchObject({ code: twin });
+      expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'unanswered' });
+      expect(await press(slowly)).toMatchObject({ code: twin });
+      expect(walletSent.map(({ nonce }) => nonce)).toEqual([1, 1, 0]);
+      counts = { latest: 1, pending: 1 };
+      walletSays = null;
+      // The sign of life never said whether it went, so they look first.
+      expect(await press(slowly)).toMatchObject({ code: 'next.moved_on' });
+      expect(await press(slowly)).toMatchObject({ result: 'done' });
+      expect(walletSent.at(-1)).toMatchObject({ nonce: 1 });
+    });
+    // Catches: one that nobody knows any more because another one was turned down under its number, or because one before it went through.
+    it.each([
+      ['the wallet turned another one down', { latest: 2, pending: 2 }, { is: 'no', refused: 'wallet.refused', words: 'No.' }],
+      ['one before it went through', { latest: 0, pending: 0 }, null],
+    ] as const)('remembers it after %s', async (_, then, says) => {
+      await owned();
+      [walletSays, counts] = [{ is: 'lost' }, { latest: 2, pending: 2 }];
+      expect(await press(slowly)).toMatchObject({ result: 'unanswered' });
+      [walletSays, counts] = [says, then];
+      await press({ ...slowly, amount: '3' });
+      expect(walletSent).toHaveLength(2);
+      counts = { latest: 1, pending: 1 };
+      expect(await press(slowly)).toMatchObject({ code: 'protocol.protected_account_still_out' });
+      expect(walletSent).toHaveLength(2);
+    });
   });
 
   // Catches: a stop that never goes out because the everyday wallet, which a thief has emptied, can't fill up a main key that had enough.
@@ -787,6 +1004,27 @@ describe('one press is one transaction', () => {
     wallets = { ...wallets, sends: false };
     for (const one of [byKey, byWallet]) expect(await plug.send(one)).toMatchObject({ result: 'refused', code: 'protected.only_signs' });
     expect([sent.length, paid().length]).toEqual([1, 0]);
+  });
+
+  // Catches: a stop that never goes out because the wallet can't fill the main key up for five of them, though it has enough for this one (31 Dec 2026).
+  it('gives what this stop needs when the everyday wallet has too little to fill the main key up', async () => {
+    const costs = BigInt(good.costs),
+      gifts = () => paid().map((one) => BigInt(/"value":\s*"?(0x[0-9a-f]+)/i.exec(one)?.[1] ?? '0x0'));
+    nextCheck = { ...good, has: '100' };
+    await alone();
+    // Exactly enough to fill it up, and nothing left for the fee of giving it.
+    for (const holds of [costs * 2n, costs * 5n - 100n]) {
+      gas = holds;
+      expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
+      expect(gifts().at(-1)).toBe(costs - 100n);
+    }
+    gas = costs * 6n;
+    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
+    expect(gifts().at(-1)).toBe(costs * 5n - 100n);
+    gas = costs - 100n;
+    const said = await press({ do: 'stop', account: SAFE });
+    expect(said).toMatchObject({ result: 'refused', code: 'protected.no_fee' });
+    expect([sent.length, gifts().length]).toEqual([3, 3]);
   });
 
   it('says what is missing when the everyday wallet can’t pay the fee, and sends nothing', async () => {
@@ -929,6 +1167,75 @@ describe('what begins, only begins with a wallet that can send', () => {
     await mine();
     expect(await known(plug.offer)).not.toHaveProperty('notYet');
     expect(await plug.takesIn(SAFE)).toBe(true);
+  });
+});
+
+// Catches: an account that begins with a wallet that can pay twice, and an heir whose stop waits behind what hangs in theirs (31 Dec 2026).
+describe('while our service lets an account go only with the wallet we made', () => {
+  const as = (order: object) => ({ account: SAFE, ...order }) as ProtectedOrder,
+    starts = [
+      { do: 'protect', ...settings },
+      { do: 'take', as: 'new key', ...settings },
+      { do: 'everyday', wallet: WALLET },
+    ].map(as),
+    heirs = [{ do: 'inherit' }, { do: 'take', as: 'heir', ...settings, everyday: null }].map(as);
+  const mine = async () => {
+    await known(plug.offer);
+    const key = await plug.makeKey();
+    if ('refused' in key) throw new Error(key.words);
+    await owns(key.address);
+    engine.again();
+  };
+  beforeEach(() => void (lets = []));
+  it.each([
+    ['is one they brought', true, 'protocol.protected_account_brought_wallet'],
+    ['can’t be told from one we made', null, 'protocol.protected_account_wallet_unread'],
+  ] as const)('begins nothing with a wallet that %s, and keeps nobody from a stop or a way out', async (_, whose, refused) => {
+    await mine();
+    brought = whose;
+    for (const order of starts) expect([order.do, await plug.review(order)]).toEqual([order.do, expect.objectContaining({ refused })]);
+    expect(await plug.takesIn(SAFE)).toMatchObject({ refused });
+    engine.again();
+    await vi.waitFor(async () => expect((await known(plug.offer)).notYet).toMatchObject({ refused }));
+    nextCheck = { ...good, has: good.costs };
+    for (const order of [{ do: 'stop' }, { do: 'alive' }, { do: 'everyday', wallet: null }, { do: 'leave', to: SHOP }].map(as))
+      expect(await plug.review(order)).toMatchObject({ signs: 'main key' });
+    expect([sent.length, left.filter((one) => one.startsWith('paid ')).length]).toEqual([0, 0]);
+  });
+  it('begins with the one we made, and nobody asks or takes as an heir with any', async () => {
+    brought = false;
+    await mine();
+    expect(await known(plug.offer)).not.toHaveProperty('notYet');
+    expect((await known(plug.offer)).heirLater).toMatchObject({ refused: 'protocol.protected_account_heir_later' });
+    expect(await plug.review(as({ do: 'everyday', wallet: SHOP }))).toMatchObject({ signs: 'main key' });
+    for (const whose of [false, true]) {
+      brought = whose;
+      for (const order of heirs) expect(await plug.review(order)).toMatchObject({ refused: 'protocol.protected_account_heir_later' });
+    }
+  });
+  it('and lets an heir ask as soon as our service does', async () => {
+    [lets, brought] = [['heir'], false];
+    await mine();
+    state = { ...state!, heir: WALLET };
+    expect(await known(plug.offer)).not.toHaveProperty('heirLater');
+    expect(await plug.review(heirs[0]!)).toMatchObject({ signs: 'everyday wallet' });
+  });
+  it('says what our service refused, word for word as the page does, and keeps nothing of it as on its way', async () => {
+    brought = false;
+    await mine();
+    for (const [why, refused] of [
+      ['brought wallet', 'protocol.protected_account_brought_wallet'],
+      ['heir', 'protocol.protected_account_heir_later'],
+      ['wallet unread', 'protocol.protected_account_wallet_unread'],
+    ] as const) {
+      nextCheck = { is: 'refused', why };
+      expect(await plug.review(as({ do: 'everyday', wallet: SHOP }))).toMatchObject({ refused });
+      nextCheck = { ...good, has: good.costs };
+      holds = { from: sent.length + 1, code: refused };
+      expect(await press(as({ do: 'everyday', wallet: SHOP }))).toMatchObject({ result: 'refused', code: refused });
+      holds = null;
+      expect(await press(as({ do: 'everyday', wallet: null }))).toMatchObject({ result: 'done' });
+    }
   });
 });
 

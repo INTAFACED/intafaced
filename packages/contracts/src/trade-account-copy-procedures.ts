@@ -152,14 +152,14 @@ export const accountCopyViewSchema = z.object({
   refused: z.enum(ACCOUNT_COPY_REFUSALS).nullable(),
 });
 
-const refusals: Refusals = Object.freeze({
+export const refusals: Refusals = Object.freeze({
   'trade.account_copy_unavailable': 'SERVICE_UNAVAILABLE',
   'trade.account_copy_request_invalid': 'BAD_REQUEST',
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';
-const PUBLIC = '0x2222222222222222222222222222222222222222';
-const VISITOR = '11111111-1111-4111-8111-111111111111';
+export const PUBLIC = '0x2222222222222222222222222222222222222222';
+export const VISITOR = '11111111-1111-4111-8111-111111111111';
 
 /** What was read, and what stands here now. */
 export const ACCOUNT_COPY_GET = defineProcedure({
