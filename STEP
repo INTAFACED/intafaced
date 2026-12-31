@@ -1,5 +1,4 @@
-await page.locator('select.tapeFrom').selectOption('');
-await page.getByRole('button',{name:'Add a box'}).click();
-await page.waitForTimeout(1000);
-await t.snap('add-box');
-return await kit.pressable(page).then(s=>s.slice(0,200)) + '\n' + (await page.locator('[popover]:popover-open, [role=dialog]:visible, [role=menu]:visible').allInnerTexts()).join(' | ').replace(/\n/g,' ; ').slice(0,1500);
+await page.getByRole('button',{name:/^Scanner Strength/}).click();
+await page.waitForTimeout(1500);
+await t.snap('scanner-added');
+return await page.locator('.summit').first().evaluate(e=>[...e.querySelectorAll('[class*=scan]')].slice(0,5).map(x=>x.tagName+'.'+x.className).join(' , '));
