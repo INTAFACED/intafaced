@@ -32,6 +32,7 @@ export const STAYS: readonly string[] = [
   'one-line-push-offered',
   'one-line-noticed',
   'answers-read',
+  'ideas-settled',
   'desk:here',
   'desk:gap-read',
   'desk:trade-read',

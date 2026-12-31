@@ -4,6 +4,8 @@ A trader should be able to follow one idea from discovery to the last cent it ea
 
 These are **behaviour targets**. To describe a particular version, check its code and the result of the relevant journey on that version. A target may still lack a control or a test. The [app rules](../../AGENTS.md) govern what may be built and the [journey guide](build-slice.md) explains what a passing walk proves.
 
+**Before you plan a change, ask for the feature:** `pnpm feature "<name>"` prints its record, where it stands in the code now, and everything that shares a state with it ([how](features.md)).
+
 ## Follow the selection
 
 1. **Enter.** Identify the person, account, mode and permissions. Keep a public view, a practice copy and a replay distinct. A copy can have working orders. Clearing a watched address does not settle those orders. After an account change, an old review must never be actionable. Start at [routes](../../apps/customer/src/next/places.ts) and [account views](../../apps/customer/src/next/ui/account-scope.ts).
@@ -142,7 +144,7 @@ node tooling/walk/walk.mjs stop g<n>
 Three things that make a check lie:
 
 - **A press inside a chart's plot is a price press.** Select a chart by its interval button or from the keyboard.
-- **The size field has another name when an order is sized by its loss:** **How much can you lose?**
+- **The size field has another name when an order is sized by its loss:** **How much loss is okay?**
 - **A second window is not a second tab.** **Own window** in a panel's menu and **In its own window** under Desks belong to the desk that opened them. A tab shares only what the browser stores. For case 6 open a second page, save a different desk in each, and reload both. A component test proves neither, so say in the pull request which of them you ran.
 
 ## One action, several ways in

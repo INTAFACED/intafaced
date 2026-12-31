@@ -171,7 +171,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             <Against result={result} test={r} isOver={isDone(run)} />
           </>
         ) : (
-          <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>
+          <p className="words">{alone.missing}</p>
         )}
       </Pane>
       <div className="lab-side">
