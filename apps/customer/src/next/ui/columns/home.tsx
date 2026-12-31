@@ -2,7 +2,7 @@
 import type { Also } from '../../plug/also.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
 import { withOf } from '../pay/words.ts';
-import { nameOf as walletName, waitsWell } from '../from-wallet/words.ts';
+import { nameOf as walletName, waitsWell } from '../from-wallet/name.ts';
 import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
