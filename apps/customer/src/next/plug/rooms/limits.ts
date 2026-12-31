@@ -8,6 +8,7 @@ export interface Ward {
   readonly day: Dec | null;
   /** The app's own, which nobody gets above. */
   readonly most: Dec | null;
+  /** What went in the last 24 hours together with what can still go beside it. It may not have left yet. */
   readonly wentOut: Dec;
   /** So much can still leave now, by the same rule that refuses. Null: there is no limit. */
   readonly left: Dec | null;
@@ -22,11 +23,14 @@ export interface Paid {
   readonly title: string;
   /** What the one who is paid was called then. Null: whoever opens the link. */
   readonly payee: string | null;
-  readonly kind: 'person' | 'link' | 'purchase' | 'membership' | 'refund' | 'saving';
+  /** `signed`: the wallet signed it for somebody else to hand in, and no part of the app says what it is for. */
+  readonly kind: 'person' | 'link' | 'purchase' | 'membership' | 'refund' | 'saving' | 'signed';
   readonly amount: Dec;
   /** `on its way`: signed, and the network shows nothing of it. `later`: it can't be taken before `from`. `over`: it never left, and can't any more. */
   readonly state: 'later' | 'on its way' | 'arrived' | 'over';
   readonly from: Time | null;
+  /** When it can't go any more, for what was only signed. */
+  readonly until?: Time;
   readonly at: Time;
   /** What came back of it. "0": nothing. */
   readonly refunded: Dec;

@@ -3,7 +3,7 @@
 import { act, type ComponentProps, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Known, Live, Plug } from '../../../plug.ts';
+import type { Known, Live, Plug, Who } from '../../../plug.ts';
 import type { AlonePart, AloneRun } from '../../../plug/alone.ts';
 import type { LabDraft, LabIdea, LabPart, LabResult, LabRow, LabTest } from '../../../plug/lab.ts';
 import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
@@ -11,7 +11,7 @@ import type { Connector } from '../../../plug/rooms/ai.ts';
 import { still } from '../../../base/known.ts';
 import { day, HouseIs, hour, useKnown, type House } from '../../columns/kit.tsx';
 import { AsksToRun, type HoldTo } from './ask.tsx';
-import { commandOf, Connect, follow } from './connect.tsx';
+import { commandOf, Connect, follow, isUnwanted } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
 import { YourAI } from './laptop.tsx';
 import { YourAIPhone } from './phone.tsx';
@@ -501,7 +501,15 @@ function connecting() {
       begin: async () => ({ id: ID, file: 'intafaced-7a1c8a52.mjs', save }),
     }),
     done = vi.fn(),
-    more: Pick<ComponentProps<typeof Connect>, 'inbox' | 'engine' | 'done'> = { inbox, engine, done };
+    more: Pick<ComponentProps<typeof Connect>, 'inbox' | 'engine' | 'refuse' | 'done'> = { inbox, engine, refuse: vi.fn(), done },
+    plug = partial<Plug>({
+      who: still({ is: 'known', at: NOW, value: partial<Who>({ as: 'person' }) }),
+      person: partial<NonNullable<Plug['person']>>({
+        keys: still({ is: 'known', at: NOW, value: { assistant: inbox, list: [], most: null, permissions: [] } }),
+      }),
+      account: still({ is: 'loading' }),
+      markets: still({ is: 'loading' }),
+    });
   return {
     list,
     save,
@@ -510,6 +518,11 @@ function connecting() {
     waits: (pairing: string | null = null) =>
       act(async () => list.now({ enabled: true, jobs: [], invite: { id: ID, until: new Date(NOW + 300_000).toISOString(), pairing } })),
     open: (phone = false) => device(() => <Connect {...more} phone={phone} />),
+    /** The whole room, where this page makes way for the connection as soon as it stands in the list. */
+    room: (phone: boolean) => {
+      const Room = phone ? YourAIPhone : YourAI;
+      return device(() => <Room {...{ plug, engine }} at="" to={vi.fn()} door={vi.fn()} />, plug);
+    },
   };
 }
 const words = (host: HTMLElement) => [...host.querySelectorAll('.ai-words li')].map((one) => one.textContent);
@@ -624,6 +637,64 @@ it('says that it was connected on another device, and neither that it is off nor
   await act(async () => list.now({ enabled: true, jobs: [job] }));
   expect(laptop.says()).toContain('It was connected meanwhile');
   expect(laptop.says()).not.toMatch(/five minutes|Not connected/);
+});
+// Catches: "It's connected. Now tell it what you want" and not a word more, right after they said that the words differ (#21575).
+it.each([
+  ['laptop', 'the answer comes first', false, ['changed', 'list']],
+  ['laptop', 'the list comes first', false, ['list', 'changed']],
+  ['laptop', 'the answer is lost', false, ['unavailable', 'list']],
+  ['phone', 'the answer comes first', true, ['changed', 'list']],
+  ['phone', 'the list comes first', true, ['list', 'changed']],
+] as const)('says on the %s that what they refused was connected meanwhile, where %s', async (_, __, phone, order) => {
+  const { list, decide, waits, room } = connecting(),
+    here = room(phone),
+    fresh: AssistantJob = { id: ID, pairing: CODE, state: 'open', until: job.until, proposals: [] };
+  await here.draw();
+  await waits(CODE);
+  let answer: (reply: Awaited<ReturnType<AssistantInbox['decide']>>) => void = () => undefined;
+  decide.mockImplementationOnce(() => new Promise((tell) => void (answer = tell)));
+  await here.press('They don’t');
+  for (const next of order)
+    await act(async () => (next === 'list' ? list.now({ enabled: true, jobs: [fresh] }) : answer({ ok: false, reason: next })));
+  const warning = () => here.host.querySelector('[role=alert]')?.textContent ?? '';
+  expect(here.says()).toContain('It’s connected.');
+  expect(warning()).toContain('It was connected meanwhile');
+  expect(warning()).toContain('press “Disconnect” under “What it may do”');
+  expect(here.names()).toContain('Disconnect');
+  expect(here.host.querySelector('[aria-label="What it may do"]')).not.toBeNull();
+  // It stays until that connection is off, and goes with it.
+  await later(60_000);
+  expect(warning()).toContain('It was connected meanwhile');
+  await here.press('Disconnect');
+  expect(decide).toHaveBeenLastCalledWith({ action: 'end', id: ID });
+  await act(async () => list.now({ enabled: true, jobs: [{ ...fresh, state: 'ended' }] }));
+  expect(here.says()).not.toContain('It was connected meanwhile');
+});
+it('says nothing of the kind over a connection that nobody refused, or that they made after a refusal', async () => {
+  const { list, decide, waits, room } = connecting(),
+    here = room(false),
+    fresh: AssistantJob = { id: ID, pairing: CODE, state: 'open', until: job.until, proposals: [] };
+  await here.draw();
+  await waits(CODE);
+  await act(async () => list.now({ enabled: true, jobs: [fresh] }));
+  expect(here.says()).toContain('It’s connected.');
+  expect(here.host.querySelector('[role=alert]')).toBeNull();
+  await act(async () => list.now({ enabled: true, jobs: [] }));
+  await waits(CODE);
+  decide.mockResolvedValueOnce({ ok: false, reason: 'unavailable' });
+  await here.press('They don’t');
+  await here.press('They match');
+  await act(async () => list.now({ enabled: true, jobs: [fresh] }));
+  expect(here.says()).toContain('It’s connected.');
+  expect(here.host.querySelector('[role=alert]')).toBeNull();
+});
+it('knows a refused connection by its key, and by its being new where the key hadn’t come yet', () => {
+  const other = { ...job, id: 'other', pairing: 'o'.repeat(43) };
+  expect(isUnwanted(job, { pairing: CODE, beside: [] }, NOW)).toBe(true);
+  expect(isUnwanted(other, { pairing: CODE, beside: [] }, NOW)).toBe(false);
+  expect(isUnwanted(job, { pairing: null, beside: ['other'] }, NOW)).toBe(true);
+  expect(isUnwanted(other, { pairing: null, beside: ['other'] }, NOW)).toBe(false);
+  expect(isUnwanted(job, null, NOW)).toBe(false);
 });
 it('says that the time ran out where it did, also when the service took it from the list first', async () => {
   const { list, waits, open } = connecting(),

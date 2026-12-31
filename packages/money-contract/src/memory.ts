@@ -239,6 +239,7 @@ export class MemoryMoney {
       open: this.of(userId)
         .filter((one) => one.end === null)
         .map(receipt),
+      signed: [],
     });
     return {
       receipts: async () => this.of(userId).reverse().map(receipt),
