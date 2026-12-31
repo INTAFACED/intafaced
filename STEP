@@ -1,10 +1,7 @@
-await page.getByRole('tab',{name:'Activity'}).first().click();
-await page.waitForTimeout(8000);
-print((await page.locator('.a-lead:visible').first().innerText()).replace(/\n+/g,' | ').slice(0,500));
-await t.snap('activity');
-const ph=await home('phone'); 
-await ph.page.getByRole('tab',{name:'Activity'}).or(ph.page.getByRole('button',{name:'Activity'})).or(ph.page.getByRole('link',{name:'Activity'})).first().click();
-await ph.page.locator('.activity').first().waitFor({timeout:30000});
-await ph.page.waitForTimeout(6000);
-print((await ph.page.locator('.activity').first().innerText()).replace(/\n+/g,' | ').slice(0,700));
-await ph.snap('activity');
+for (const [size,pg] of [['laptop',(await open('laptop')).page],['phone',(await open('phone')).page]]) {
+  const btn = pg.getByRole('button',{name:/Save this list as a file/}).first();
+  if (!(await btn.count())) { print(size,'no save button visible'); continue; }
+  const [dl] = await Promise.all([pg.waitForEvent('download',{timeout:20000}), btn.click()]);
+  const s = await dl.createReadStream(); let csv=''; for await (const c of s) csv+=c;
+  print(size, csv.split('\n').filter(Boolean).map(r=>r.slice(0,160)).join('\n'));
+}
