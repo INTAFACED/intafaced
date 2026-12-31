@@ -692,7 +692,8 @@ class Story {
       asked: {
         ...asked,
         ...(follows && { followId: follows.followId }),
-        ...(terms && { limits: terms.limits }),
+        // Whoever follows them once more on the same terms has the money of those.
+        ...(terms && { money: terms.money, stopPercent: terms.stopPercent, limits: terms.limits }),
         testId: asked.source === 'strategy' ? (asked.testId ?? `test-${asked.runId}`) : null,
       },
       follows,
@@ -2015,10 +2016,10 @@ class Story {
         await this.tick(2);
       }
     };
-    const shares = (dollars = r.one([400, 600, 990])!) => open(['BTC'], () => way * dollars);
+    const shares = (dollars = r.one([400, 600, 990, 990])!) => open(['BTC'], () => way * dollars);
     const ways = new Map(this.apart.map((coin) => [coin, r.one([1, 1, -1])!]));
     const alone = async () => {
-      for (const [coin, its] of ways) await open([coin], () => its * r.one([500, 900, 960])!);
+      for (const [coin, its] of ways) await open([coin], () => its * r.one([500, 900, 900, 960])!);
     };
     const isSharedFirst = r.is(0.5);
     if (isSharedFirst) await shares();
