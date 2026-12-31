@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { hashMessage, hashTypedData, recoverMessageAddress, recoverTypedDataAddress, type TypedDataDefinition } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
 import { embeddedProvider } from './embedded-provider';
+import { walletOf } from './leaving';
+import { payWords } from './owner-words';
 import type { WalletDoor } from './owner-transaction';
 import { joinSignature, OWNER_PROVIDER_API, stampChallenge } from './owner-signer';
 import { ownerProviderClient, type WalletAssertion } from './provider-client';
@@ -153,7 +155,8 @@ describe('the owner’s provider signs after the person’s passkey', () => {
 
     const cases: Array<[Parameters<typeof provider>[0], string]> = [
       [{ status: 500 }, 'down'],
-      [{ status: 401 }, 'refused'],
+      [{ status: 401 }, 'other_passkey'],
+      [{ status: 403 }, 'refused'],
       [{ status: 429 }, 'busy'],
       [{ activityStatus: 'ACTIVITY_STATUS_FAILED' }, 'refused'],
       [{ key: generatePrivateKey() }, 'refused'],
@@ -190,6 +193,70 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       failure: 'refused',
     });
     expect(k.challenges).toHaveLength(0);
+  });
+
+  // Catches: a device with a passkey for signing in, one for the wallet and a main key that lets people guess, each time again.
+  describe('of several passkeys on one device', () => {
+    /** The keeper takes only the passkey that opens the wallet, and the person takes `takes` where the device lets them choose. */
+    const device = (wallet: { address: string; providerWalletId: string; credentialId?: string }) => {
+      const here = { takes: 'wallet', offered: [] as (readonly string[])[], says: true as boolean };
+      const client = ownerProviderClient({
+        door: DOOR,
+        wallet,
+        assert: async (_challenge, allow) => {
+          here.offered.push(allow);
+          return here.says ? { ok: true, data: { ...ASSERTION, credentialId: allow[0] ?? here.takes } } : { ok: false, failure: 'passkey' };
+        },
+        fetch: async (url, init) =>
+          JSON.parse(init.headers['X-Stamp-WebAuthn']!).credentialId === 'wallet'
+            ? provider().fetch(url, init)
+            : new Response('{"code":3,"message":"could not verify WebAuthN signature"}', { status: 401 }),
+      });
+      return { here, sign: () => client.signMessage(wallet.providerWalletId, 'm') };
+    };
+    const of = (n: number, credentialId?: string) => ({
+      address: ACCOUNT.address,
+      providerWalletId: `sub-org-${n}/wallet`,
+      ...(credentialId ? { credentialId } : {}),
+    });
+
+    it('offers only the one that our service noted, from the first time on', async () => {
+      const { here, sign } = device(of(11, 'wallet'));
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(here.offered).toEqual([['wallet']]);
+    });
+
+    it('says that another one was taken, lets them choose again, and from then on offers the one that opened it', async () => {
+      const { here, sign } = device(of(12));
+      here.takes = 'main key';
+      expect(await sign()).toEqual({ ok: false, failure: 'other_passkey' });
+      expect(payWords('other_passkey')).toContain('take the one called “wallet”');
+      here.takes = 'wallet';
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(here.offered).toEqual([[], [], ['wallet']]);
+    });
+
+    it('lets them choose once the noted one isn’t there or was turned away, and never leaves them without a way in', async () => {
+      const { here, sign } = device(of(13, 'gone'));
+      expect(await sign()).toEqual({ ok: false, failure: 'other_passkey' });
+      expect(await sign()).toMatchObject({ ok: true });
+      here.says = false;
+      expect(await sign()).toEqual({ ok: false, failure: 'passkey' });
+      here.says = true;
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(here.offered).toEqual([['gone'], [], ['wallet'], []]);
+    });
+
+    it('keeps nothing of it once they signed out', async () => {
+      walletOf('sam');
+      const { here, sign } = device(of(14));
+      expect(await sign()).toMatchObject({ ok: true });
+      walletOf(null);
+      walletOf('sam');
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(here.offered).toEqual([[], []]);
+    });
   });
 
   // Catches: omitting nothingSent when lazy viem loading fails before the passkey prompt, which makes embeddedProvider falsely tell the person "whether it signed or sent is not known"

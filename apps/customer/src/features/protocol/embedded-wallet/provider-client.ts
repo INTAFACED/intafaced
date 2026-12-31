@@ -30,6 +30,8 @@ export type ClientFailure =
   | 'down'
   | 'passkey'
   | 'refused'
+  /** The passkey they took isn't the one that opens this wallet. */
+  | 'other_passkey'
   | 'busy'
   | 'unsupported'
   /** The month's signatures are used up, also those kept to end things. */
@@ -172,6 +174,8 @@ function signsWith(part: () => Promise<Signs>): Pick<EmbeddedWalletClient, keyof
 export interface OwnerProviderWallet {
   address: string;
   providerWalletId: string;
+  /** The passkey that opens it, where our service noted it. */
+  credentialId?: string | undefined;
 }
 
 /** What our service knows of the transactions of this wallet. */

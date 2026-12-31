@@ -721,6 +721,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         off: false,
         over_day: false,
         limit_unread: false,
+        other_passkey: false,
         changed: heard.has('changed'),
         // The very same thing has another number, and can still go in there.
         twice: heard.has('twice') || [...knows(run), ...ours.notes()].some((one) => one.call === call && one.nonce !== nonce),

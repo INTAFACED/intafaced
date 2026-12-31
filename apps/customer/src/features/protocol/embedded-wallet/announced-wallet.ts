@@ -49,8 +49,8 @@ export function announcedWallet(
   const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${rdns}`;
   const kept = providers.get(key);
   if (kept) return kept;
-  const { address, providerWalletId } = wallet;
-  const client = makeClient(provider, { address, providerWalletId }, ...ways);
+  const { address, providerWalletId, credentialId } = wallet;
+  const client = makeClient(provider, { address, providerWalletId, ...(credentialId ? { credentialId } : {}) }, ...ways);
   if (!client) return null;
   const walletId = wallet.providerWalletId;
   const made: Announced = {
