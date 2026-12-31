@@ -1,6 +1,6 @@
-await page.getByRole('button', { name: /They match/ }).click();
-await page.waitForTimeout(7000);
-const tested = await ai('test', { market: 'BTC', interval: '1m', days: 2, rule: 'sma_above_hold', fast: 3, slow: 10, money: '200', order: '50', stopPercent: '5' });
-await page.waitForTimeout(8000);
-await t.snap('ai-job');
-return tested.slice(0, 600) + '\n' + (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(80, 1600) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ');
+await page.getByRole('button', { name: 'Test the first day' }).click();
+await page.waitForTimeout(15000);
+await t.snap('ai-tested');
+const read = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(60, 1800) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ');
+const until = new Date(Date.now() + 40 * 60_000).toISOString().replace(/\.\d+Z/, 'Z');
+return await read() + '\nUNTIL ' + until;
