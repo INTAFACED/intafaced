@@ -1335,7 +1335,20 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
 
     let first = call(&b, ADA, "payYourself.bill", &bill("13000000", "600")).ok();
     assert_eq!(field(&first, "stage"), Json::str("reserved"));
-    let second = call(&b, ADA, "payYourself.bill", &bill("14000000", "600")).ok();
+    let other = bill("14000000", "600");
+    // A duplicate is refused, even on a day with too little left. A different
+    // bill still has to wait for the next day's allowance.
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", &other).code(),
+        "bank.partner_move_conflict"
+    );
+    let second = call(
+        &b,
+        ADA,
+        "payYourself.bill",
+        &other.replace("Rent", "Tuition"),
+    )
+    .ok();
     assert_eq!(field(&second, "stage"), Json::str("waiting"));
     assert_eq!(field(&second, "why"), Json::str("day"));
 
