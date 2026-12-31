@@ -1,7 +1,6 @@
 const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' / ');
 const out = [];
-await page.getByRole('button', { name: '← Get paid' }).click(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /T Trading group/ }).click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /Trading group 0 members/ }).click(); await page.waitForTimeout(1500);
 await page.getByRole('button', { name: 'End it' }).click(); await page.waitForTimeout(1200);
 await t.snap('end-laptop');
 out.push('ASK ' + (await body()).split('Change it')[1]?.slice(0,500));
