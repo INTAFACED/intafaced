@@ -1,5 +1,6 @@
-await page.getByRole('button', { name: 'Make my passkey' }).click();
-await t.draws(20);
-await t.snap('passkey-made');
-const txt = await page.locator('body').innerText();
-return txt.slice(-700);
+await page.getByRole('button', { name: 'Not now' }).click();
+await t.draws(5);
+await page.getByRole('button', { name: /^Freeze everything/ }).click();
+await t.draws(8);
+await t.snap('freeze-ask2');
+return (await page.locator('body').innerText()).slice(-700) + '\n--- ' + (await page.locator('button:visible').allInnerTexts()).slice(-4).join(' | ');
