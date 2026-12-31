@@ -5,7 +5,6 @@ import { SpreadField, spreadBudget } from '../columns/spread';
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
 import { Condition, KINDS } from '../alerts/later.ts';
-import type { Alert } from '../../plug/markets.ts';
 import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
@@ -1916,7 +1915,8 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   const [text, set] = useState<string | null>(null),
     [note, write] = useState(''),
     [kind, choose] = useState('price'),
-    [follows, told] = useState<Alert | null>(null),
+    /** What stands now: an alert, or an order that waits for the same. */
+    [stood, told] = useState<{ title: string; words: string } | null>(null),
     [stands, stand] = useState<{ /** Null: it is still being saved. */ id: string | null; price: Dec; way: 'up' | 'down' } | null>(null),
     [no, refuse] = useState<string | null>(null),
     // Why an alert could not be taken away. It says nothing against the price in the form, so it never holds "Set it" back.
@@ -1991,13 +1991,13 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   const top = (title: string): JSX.Element => (
     <Top face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />} name={title} sub={name} market={market} />
   );
-  if (follows)
+  if (stood)
     return (
       <>
         <div className="sh-body">
-          {top('Your alert is set')}
+          {top(stood.title)}
           <p className="lead" role="status">
-            We tell you: {name}, {follows.on?.says ?? `at ${priced(m, follows.price)}`}.
+            {stood.words}
           </p>
           <div className="sh-end" />
         </div>
@@ -2011,7 +2011,12 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
       <div className="sh-body">
         {top('Tell me when')}
         <Chips of={KINDS} on={kind} set={choose} />
-        <Condition plug={plug} market={m} done={told} />
+        <Condition
+          plug={plug}
+          market={m}
+          done={(x) => told({ title: 'Your alert is set', words: `We tell you: ${name}, ${x.on?.says ?? `at ${priced(m, x.price)}`}.` })}
+          waits={(words) => told({ title: 'Your order waits', words })}
+        />
         <div className="sh-end" />
       </div>
     );

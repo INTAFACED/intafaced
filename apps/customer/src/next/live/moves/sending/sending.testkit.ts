@@ -130,6 +130,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     known: { to: [] as string[], whole: true },
     contract: false as boolean | null,
     verified: true as boolean | null,
+    frozen: false as boolean | null,
     /** Somebody lists what leaves the wallet. */
     lists: true,
     /** What else left the wallet, from another device. */
@@ -549,6 +550,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       known: async () => state.known,
       contract: async () => state.contract,
       verified: async () => state.verified,
+      frozen: async () => state.frozen,
       till: async (rows: Parameters<typeof gone>[1]) =>
         state.bank === 'down' ? { refused: 'x', words: 'Spending is away.' } : tillNow(rows),
       credits: async () => (state.bank === 'down' ? null : bank.came),
@@ -558,6 +560,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         purses,
         others: () => state.namesakes,
         verified: () => state.verified,
+        frozen: () => state.frozen,
         out: () => {
           const waits = gone('trading', kept.list(), listNow() as never, Date.now());
           return (

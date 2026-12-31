@@ -2,6 +2,7 @@ import { overviews } from '@intafaced/savings-contract/examples';
 import { describe, expect, it } from 'vitest';
 import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
+import type { Move } from '../../plug/money.ts';
 import type { PayItem } from '../../plug/pay.ts';
 import type { DueBill } from '../../plug/payday.ts';
 import type { Account } from '../../plug/protected.ts';
@@ -54,6 +55,24 @@ const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'kn
   });
 
 describe('what a freeze leaves', () => {
+  // Catches: the same rent twice, once as a bill that waits and once as money on its way, and one that only the moves know left out.
+  it('names a bill and a card purchase once, and keeps what only the moves know', () => {
+    const move = (id: string, words: string): Move =>
+        ({ id, kind: 'send', words, state: 'moving', canStop: false, now: { words: 'It waits.' } }) as Move,
+      moves = known([
+        move('spent:bill:b1', 'Set aside for Rent'),
+        move('spent:card:k9:c1', 'Payment to Corner Cafe'),
+        move('spent:bill:b2', 'Set aside for Power'),
+      ]),
+      card = known([{ id: 'c1', to: 'Corner Cafe', amount: '11.7', since: '2026-12-31T08:00:00Z' }]);
+    expect(names(leftOf({ moves, card, bills: bills(bill({})) }, true))).toEqual({
+      runs: ['$11.70 at Corner Cafe', 'Set aside for Power'],
+      decide: [],
+      waits: ['$800 for Rent'],
+    });
+    const unread = { is: 'unknown', why: '' } as const;
+    expect(names(leftOf({ moves, card: unread, bills: unread }, true)).runs).toHaveLength(3);
+  });
   // Catches: "frozen" over money that is still on its way out, and a payment that waits standing among those that left.
   it('keeps apart what goes on, what waits and what is over', () => {
     const left = leftOf(
@@ -273,6 +292,15 @@ describe('what a freeze leaves', () => {
     expect(of({}, false)).toMatchObject({ decide: [], runs: [{ id: 'kept 0xacc' }] });
     expect(of({ canTake: null }).decide[0]!.more).toContain('up to your limit a day');
     expect(of({ everyday: null })).toMatchObject({ decide: [], runs: [{ face: 'lock' }] });
+    // Catches: "whoever has your main key" to an heir whose wallet owns the account, and a wallet of ours that seems to be open to a thief.
+    expect(line!.more).toContain('The wallet we made for you gives nothing away either');
+    expect(line!.more).toContain('if you brought your everyday wallet, or took its key out');
+    expect(of({ everyday: null }).runs[0]!.more).toContain('Whoever has your main key can go');
+    for (const key of ['wallet', 'wallet, closed'] as const) {
+      const owned = of({ everyday: null, key }).runs[0]!.more;
+      expect(owned).toContain('The wallet that owns it gives nothing away either, if we made it for you');
+      expect(owned).not.toContain('main key');
+    }
     // Nothing in it, or nothing can leave: no alarm about it. What a key asked for before stands first.
     expect(of({ inside: '0' })).toMatchObject({ decide: [], runs: [] });
     expect(of({ restsUntil: 5 })).toMatchObject({ decide: [], runs: [] });
