@@ -160,6 +160,8 @@ export interface Offer {
   readonly onlySigns?: true;
   /** Why nothing can begin with the wallet that is here: no account, no inheriting, no address to pay into, and it isn't named. Absent: it can. */
   readonly notYet?: Refused;
+  /** Why nobody can ask for an account as its heir yet, though one can be named. Absent: they can. */
+  readonly heirLater?: Refused;
   readonly device: 'can hold it' | 'can’t';
   /** Whether people are found by their @name here. Else only by an address. */
   readonly byName: boolean;

@@ -2121,13 +2121,17 @@ fn changing_an_overdue_older_cap_keeps_the_first_friday_and_the_next() {
 
 #[test]
 fn a_missed_rent_stays_reserved_through_a_restart_until_its_owner_chooses() {
-    missed_rent("50", "80");
+    missed_rent("50", "80", false);
 }
 #[test]
 fn a_missed_large_rent_keeps_the_original_bill_allowance() {
-    missed_rent("1200", "1230");
+    missed_rent("1200", "1230", false);
 }
-fn missed_rent(amount: &str, balance: &str) {
+#[test]
+fn another_freeze_after_review_needs_a_fresh_choice() {
+    missed_rent("50", "80", true);
+}
+fn missed_rent(amount: &str, balance: &str, previous: bool) {
     use svc_bank::transfers::ports::{MemoryIdentity, Pauses};
     let Some(db) = db() else { return };
     set_now("2026-11-17T10:00:00Z");
@@ -2136,12 +2140,20 @@ fn missed_rent(amount: &str, balance: &str) {
     bill_funds(&b, balance);
     call(&b, ADA, "payYourself.bill", &instruction).ok();
     let due = at("2026-11-20T00:00:00Z").0;
+    let paused = if previous {
+        db.client()
+            .execute("UPDATE bank.dated_bills SET reviewed_ms=$1", &[&(due + 2)])
+            .unwrap();
+        due + 5
+    } else {
+        due
+    };
     let history = MemoryIdentity::default();
     history.pauses.lock().unwrap().insert(
         ADA.into(),
         Pauses {
             observed: 0,
-            periods: vec![(due, Some(due + 1))],
+            periods: vec![(paused, Some(paused + 1))],
         },
     );
     b.door = b.door.with_transfers(svc_bank::transfers::Wiring {
@@ -2153,12 +2165,15 @@ fn missed_rent(amount: &str, balance: &str) {
     });
     set_now("2026-11-25T10:00:00Z");
     tick_bills(&b);
-    assert_eq!(field(&rent(&b), "pause"), Json::str((due + 1).to_string()));
+    assert_eq!(
+        field(&rent(&b), "pause"),
+        Json::str((paused + 1).to_string())
+    );
     assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
     assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
     let review = instruction.replace(
         r#""reserve""#,
-        &format!(r#""resume","pause":"{}""#, due + 1),
+        &format!(r#""resume","pause":"{}""#, paused + 1),
     );
     assert_ne!(call(&b, BOB, "payYourself.bill", &review).0, 200);
     for changed in [

@@ -8,7 +8,7 @@ import type { Pocket, SpendNow } from '../../../plug/spend.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { nameIn } from '../../pay/my-code.tsx';
 import { cash } from '../../columns/kit.tsx';
-import { brief, fromMinor, useAsked } from '../family.tsx';
+import { brief, canUse, fromMinor, useAsked } from '../family.tsx';
 
 export type Meant =
   | { readonly is: 'nothing' }
@@ -136,6 +136,14 @@ export function billRoom(card: PocketCard | null, report: CardReport | null | un
     lacks = amount !== null && has !== null && cmp(amount, has) > 0,
     limited = spending !== null && has !== null && cmp(has, spending) < 0;
   return { has, spending, lacks, needsMoney: lacks && !limited && card?.status === 'active', why: limited ? report?.why : null };
+}
+/** The shop sees the smaller of the money that is free and the card's allowance. */
+export function shopSays(card: PocketCard, report: CardReport | undefined): string {
+  if (card.status === 'frozen') return 'Your card is frozen.';
+  if (card.status !== 'active') return 'Your card isn’t active.';
+  const { has } = billRoom(card, report, null, false);
+  if (has === null) return 'The amount this card can pay isn’t available right now.';
+  return isZero(has) ? 'This card can pay $0.00 right now.' : `This card can pay up to ${canUse(has)} now.`;
 }
 export function useBill(engine: PayPart, id: string) {
   const [pace, sets] = useState<number | null>(OPEN_MS),

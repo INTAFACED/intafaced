@@ -77,7 +77,7 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
-import { nodeFor, pay as payFrom, paysItself } from './moves/sending/pay';
+import { nodeFor, pay as payFrom, paysAhead, paysItself } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
@@ -111,6 +111,7 @@ import {
   beginAsVisitor,
   api,
   firstStep,
+  made as madeNow,
   madeWallet,
   owner,
   read,
@@ -153,6 +154,7 @@ const lacks = (one: Allow): boolean => {
   return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === one);
 };
 const orders = createOrders({
+  spreads: spreads.orders,
   api: () => api.read(),
   venue: () => venueApi(api.read()),
   status: access.status,
@@ -161,6 +163,8 @@ const orders = createOrders({
   moved(market) {
     lastPicture.moved();
     account.orderSent(market);
+    const now = spreads.orders.read();
+    if ('value' in now && now.value.some((s) => s.symbol === market) && connected()) reloadVenueReads(`next-spreads:${connected()}`);
     reloadAfterOrder(market);
   },
   standing,
@@ -556,6 +560,11 @@ const protectedEngine = later(() =>
       wallet: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
       sends: walletSends,
       made: paysItself,
+      paysAhead,
+      brought: derive((get) => {
+        const [open, own] = [get(walletNow).address?.toLowerCase(), get(madeNow)];
+        return open === undefined || own === null ? null : own.wallet?.address.toLowerCase() !== open;
+      }),
       on: derive((get) => get(walletNow).chainId),
       node: nodeFor,
       sign,
