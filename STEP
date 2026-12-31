@@ -1,7 +1,15 @@
-await page.getByRole('button', { name: 'Read it back to me' }).click();
 const names = async () => (await page.getByRole('button').filter({ visible: true }).allInnerTexts()).join(' | ').replace(/\n/g, ' ').slice(0, 900);
-await page.waitForTimeout(4000);
+const start = page.getByRole('button', { name: /^Let it trade/ }).first();
+await start.waitFor({ timeout: 40000 }).catch(() => {});
 print(await names());
-const test = page.getByRole('button', { name: /^Test|^Yes|Play it|Right/ }).filter({ visible: true }).first();
-if (await test.count()) { print('press', await test.innerText()); await test.click(); await page.waitForTimeout(15000); print(await names()); }
-await t.snap('lab-answer');
+if (!(await start.count())) { print((await page.locator('main.lab').innerText()).slice(0, 1200)); }
+else {
+  await start.click();
+  await page.locator('form.alone-start').waitFor();
+  await page.waitForTimeout(2500);
+  print('before typing:', await page.locator('#alone-about-money').innerText(), '//', await page.locator('form.alone-start footer p').first().innerText());
+  await page.getByRole('textbox', { name: 'It gets' }).fill('100');
+  await page.waitForTimeout(500);
+  print('100 typed:', await page.locator('#alone-about-money').innerText());
+  await t.snap('start-form');
+}
