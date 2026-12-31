@@ -1,9 +1,7 @@
 const q=p2.page;
-await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(1500);
-await q.getByRole('button',{name:/^Open it again/}).first().click(); await kit.wait(1000);
-await q.getByRole('button',{name:'Open it',exact:true}).click(); await kit.wait(1500);
-await q.getByRole('textbox',{name:/6 digits of your authenticator/}).fill(totp(p2.sec)); await q.getByRole('button',{name:'Confirm',exact:true}).click(); await kit.wait(3000);
-print((await q.locator('body').innerText()).slice(0,120).replace(/\n/g,' '));
-await q.goto('https://app.local-test.invalid/home'); await kit.wait(2000);
-await q.getByRole('button',{name:/Not paid: your account was frozen/}).first().click(); await kit.wait(2000);
-print(new Date().toISOString(), (await kit.pressable(q)).slice(0,300)); print((await q.locator('body').innerText()).slice(-600)); await p2.snap('c4');
+await q.getByRole('button',{name:/^Pay \$20 now/}).click(); await kit.wait(2500);
+print('REVIEW OF THE LATE ONE', (await q.locator('.g-pay, [role=dialog]').last().innerText().catch(()=>'')) || (await q.locator('body').innerText()).slice(-500)); await p2.snap('c5');
+await q.getByRole('button',{name:/^Hold to pay/}).last().click({delay:1500}); await kit.wait(6000);
+print('SENT',(await q.locator('body').innerText()).slice(-250)); 
+await q.getByRole('button',{name:'Close',exact:true}).first().click().catch(()=>{}); await kit.wait(500);
+await pay('Once'); print(new Date().toISOString(), (await q.locator('body').innerText()).slice(-700)); await p2.snap('review');
