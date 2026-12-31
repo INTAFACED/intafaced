@@ -62,6 +62,15 @@ type Job<'a> = Box<dyn Fn() -> Result<(), String> + Sync + 'a>;
 
 fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)> {
     let mut out: Vec<(&'static str, Job<'a>)> = Vec::new();
+    if timers::till_enabled(env) {
+        out.push((
+            "Test till",
+            Box::new(move || {
+                door.run_till_jobs()
+                    .map_err(|_| "The till will check the receipt again.".to_owned())
+            }),
+        ));
+    }
     if timers::bank_enabled(env) {
         out.push((
             "Test bank transfers",

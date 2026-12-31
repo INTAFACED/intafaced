@@ -9,11 +9,14 @@ export interface Kept {
   readonly room: Room;
   readonly userId: string;
   readonly wallet: string;
+  /** As they were signed last. */
   readonly terms: Terms;
+  /** Every amount that was signed under its number. Each signature stays good at the token, so the highest is what can leave the wallet. */
+  readonly signed: readonly bigint[];
   /** Null: nothing of it is certain yet. */
   readonly end: 'final' | 'stopped' | 'ran_out' | 'never_signed' | null;
-  /** The transfer, as long as its block stands. */
-  readonly fact: { readonly id: string; readonly at: bigint; readonly block: bigint } | null;
+  /** The transfer, as long as its block stands. `units`: what really moved. */
+  readonly fact: { readonly id: string; readonly at: bigint; readonly block: bigint; readonly units: bigint } | null;
   readonly takenAt: string;
 }
 /** What the network showed at one block. */
@@ -31,24 +34,31 @@ const released = ({ end }: Kept): boolean => end !== null && end !== 'final';
 /** It can still leave, and what the wallet had at that block doesn't show it: it moved in no block, or in a later one. */
 const stillToGo = (one: Kept, block: bigint): boolean => !released(one) && (one.fact === null ? one.end === null : one.fact.block > block);
 const sum = (all: readonly bigint[]): bigint => all.reduce((a, b) => a + b, 0n);
+const most = ({ signed }: Pick<Kept, 'signed'>): bigint => signed.reduce((a, b) => (a > b ? a : b), 0n);
 
 /** What can still leave this wallet now and hasn't in what it had at that block. */
 export const promisedNow = (kept: readonly Kept[], { block, time }: Pick<Seen, 'block' | 'time'>): bigint =>
-  sum(kept.filter((one) => stillToGo(one, block) && counts(one.terms, time)).map(({ terms }) => toUnits(terms.amount)));
+  sum(kept.filter((one) => stillToGo(one, block) && counts(one.terms, time)).map(most));
 
-const sameTerms = (a: Terms, b: Terms): boolean =>
-  toUnits(a.amount) === toUnits(b.amount) &&
+const second = (at: string | null): bigint | null => (at === null ? null : toSeconds(at));
+const sameButTheAmount = (a: Terms, b: Terms): boolean =>
   a.to === b.to &&
   a.toUser === b.toUser &&
   a.nonce === b.nonce &&
-  (a.validFrom === null ? null : toSeconds(a.validFrom)) === (b.validFrom === null ? null : toSeconds(b.validFrom)) &&
+  second(a.validFrom) === second(b.validFrom) &&
   toSeconds(a.diesAt) === toSeconds(b.diesAt) &&
   a.refunds === b.refunds;
 
-/** The same business with the same terms is the same promise. Its words don't count: somebody can have another name by now. */
-export function clash(kept: Kept | undefined, asked: { userId: string; wallet: string; terms: Terms }): TakeNo | null {
-  if (kept === undefined) return null;
-  return kept.userId === asked.userId && kept.wallet === asked.wallet && sameTerms(kept.terms, asked.terms) ? null : 'money.key_used';
+/**
+ * The same business with the same terms is the same promise. Its words don't count: somebody can have another name by now. A smaller amount under the same
+ * number is the same business for less: only one of the two signatures can ever be taken. An amount that was signed before says nothing new.
+ */
+export function again(kept: Kept, asked: { userId: string; wallet: string; terms: Terms }): 'same' | 'lower' | TakeNo {
+  if (kept.userId !== asked.userId || kept.wallet !== asked.wallet || !sameButTheAmount(kept.terms, asked.terms)) return 'money.key_used';
+  const units = toUnits(asked.terms.amount);
+  if (kept.signed.includes(units)) return 'same';
+  if (units > toUnits(kept.terms.amount)) return 'money.key_used';
+  return kept.end === null && kept.fact === null ? 'lower' : 'money.over';
 }
 
 export interface Asked {
@@ -66,17 +76,19 @@ export interface Asked {
   readonly refunded: ReadonlyMap<string, { readonly paid: Kept; readonly back: readonly Kept[] }>;
   readonly seen: Seen;
 }
-/** `fresh`: the ones to write down. Those that stand already aren't among them. */
-export function decide(asked: Asked): { readonly fresh: readonly Terms[] } | { readonly no: TakeNo } {
+/** `fresh`: the ones to write down. `lower`: those that stand already, and are for less from now on. */
+export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readonly lower: readonly Terms[] } | { readonly no: TakeNo } {
   const { room, userId, wallet, takes, open, known, numbers, refunded, seen } = asked;
-  const fresh: Terms[] = [];
+  const [fresh, lower]: [Terms[], Terms[]] = [[], []];
   const back = new Map<string, bigint>();
   for (const terms of takes) {
     const same = known.find((one) => one.terms.key === terms.key);
-    const no = clash(same, { userId, wallet, terms });
-    if (no !== null) return { no };
-    if (same !== undefined) {
+    // One that was let go because nobody had signed it was never anything: the same key can begin anew.
+    if (same !== undefined && same.end !== 'never_signed') {
+      const is = again(same, { userId, wallet, terms });
+      if (is !== 'same' && is !== 'lower') return { no: is };
       if (released(same)) return { no: 'money.over' };
+      if (is === 'lower') lower.push(terms);
       continue;
     }
     if (numbers.some((one) => one.terms.nonce === terms.nonce && !(one.room === room && one.terms.key === terms.key)))
@@ -86,9 +98,9 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[] } | { r
       const of = refunded.get(terms.refunds);
       if (of === undefined || of.paid.fact === null || of.paid.terms.to !== wallet || of.paid.wallet === wallet)
         return { no: 'money.refund_unknown' };
-      const before = back.get(terms.refunds) ?? sum(of.back.filter((one) => !released(one)).map((one) => toUnits(one.terms.amount)));
+      const before = back.get(terms.refunds) ?? sum(of.back.filter((one) => !released(one)).map((one) => one.fact?.units ?? most(one)));
       const all = before + toUnits(terms.amount);
-      if (all > toUnits(of.paid.terms.amount)) return { no: 'money.refund_too_much' };
+      if (all > of.paid.fact.units) return { no: 'money.refund_too_much' };
       back.set(terms.refunds, all);
     }
     fresh.push(terms);
@@ -96,7 +108,7 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[] } | { r
   const now = sum(fresh.filter((terms) => counts(terms, seen.time)).map((terms) => toUnits(terms.amount)));
   // What only goes on a later day is agreed to whatever the wallet has today.
   if (now > 0n && seen.has - promisedNow(open, seen) < now) return { no: 'money.not_enough' };
-  return { fresh };
+  return { fresh, lower };
 }
 
 export function promiseOf(one: Kept, time: bigint): MoneyPromise {
@@ -109,7 +121,7 @@ export function promiseOf(one: Kept, time: bigint): MoneyPromise {
     ...terms,
     state: over ? 'released' : end === 'final' ? 'final' : fact !== null ? 'arrived' : counts(terms, time) ? 'taken' : 'later',
     why: over ? end : null,
-    fact: fact === null || over ? null : { id: fact.id, at: toInstant(fact.at) },
+    fact: fact === null || over ? null : { id: fact.id, at: toInstant(fact.at), amount: toAmount(fact.units) },
     takenAt,
   };
 }

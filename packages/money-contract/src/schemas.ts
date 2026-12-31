@@ -122,8 +122,11 @@ export const promiseSchema = z.object({
   amount: sumSchema,
   state: promiseStateSchema,
   why: releasedWhySchema.nullable(),
-  /** The transfer that the network shows for it: `<chain>:<transaction>:<number of its log>`. The same transfer in another list is the same payment. */
-  fact: z.object({ id: z.string().regex(/^\d+:0x[0-9a-f]{64}:\d+$/), at: secondSchema }).nullable(),
+  /**
+   * The transfer that the network shows for it: `<chain>:<transaction>:<number of its log>`. The same transfer in another list is the same payment.
+   * `amount`: what really moved, which is one of the amounts that were signed under this number.
+   */
+  fact: z.object({ id: z.string().regex(/^\d+:0x[0-9a-f]{64}:\d+$/), at: secondSchema, amount: sumSchema }).nullable(),
   takenAt: z.string().datetime(),
 });
 export type MoneyPromise = z.infer<typeof promiseSchema>;

@@ -256,6 +256,7 @@
         "$TURBO_ROOT$/services/svc-notify/**",
         "$TURBO_ROOT$/services/svc-partner-desk/**",
         "$TURBO_ROOT$/services/svc-payout-desk/**",
+        "$TURBO_ROOT$/services/svc-protocol/**",
         "$TURBO_ROOT$/services/svc-trade/**",
         "$TURBO_ROOT$/services/svc-trader-record/**",
         "$TURBO_ROOT$/tooling/ci/test-results-reporter.*",
@@ -312,6 +313,7 @@
         "$TURBO_ROOT$/services/svc-notify/**",
         "$TURBO_ROOT$/services/svc-partner-desk/**",
         "$TURBO_ROOT$/services/svc-payout-desk/**",
+        "$TURBO_ROOT$/services/svc-protocol/**",
         "$TURBO_ROOT$/services/svc-trade/**",
         "$TURBO_ROOT$/services/svc-trader-record/**",
         "$TURBO_ROOT$/tooling/ci/test-results-reporter.*",
@@ -384,6 +386,16 @@
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
     },
+    "@intafaced/savings-pool#typecheck": {
+      "outputs": [],
+      "dependsOn": ["^build", "@intafaced/personal-pay-vault#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
+        "!$TURBO_ROOT$/**/*.tsbuildinfo"
+      ]
+    },
     "@intafaced/svc-identity#typecheck": {
       "outputs": [],
       "dependsOn": [
@@ -439,6 +451,8 @@
         "@intafaced/onchain-desk-contract#build",
         "@intafaced/personal-pay-contract#build",
         "@intafaced/personal-pay-vault#build",
+        "@intafaced/rail-kit#build",
+        "@intafaced/spendable#build",
         "@intafaced/strategy-lab-contract#build",
         "@intafaced/ui#build"
       ],
@@ -451,6 +465,8 @@
         "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/rail-kit/**",
+        "$TURBO_ROOT$/packages/spendable/**",
         "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
@@ -467,6 +483,8 @@
         "@intafaced/onchain-desk-contract#build",
         "@intafaced/personal-pay-contract#build",
         "@intafaced/personal-pay-vault#build",
+        "@intafaced/rail-kit#build",
+        "@intafaced/spendable#build",
         "@intafaced/strategy-lab-contract#build",
         "@intafaced/ui#build",
         "@intafaced/venue-contracts#build",
@@ -482,6 +500,8 @@
         "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/rail-kit/**",
+        "$TURBO_ROOT$/packages/spendable/**",
         "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "$TURBO_ROOT$/packages/venue-contracts/**",
@@ -569,6 +589,8 @@
         "@intafaced/money-math#build",
         "@intafaced/personal-pay-contract#build",
         "@intafaced/personal-pay-vault#build",
+        "@intafaced/rail-kit#build",
+        "@intafaced/spendable#build",
         "@intafaced/strategy-lab-contract#build",
         "@intafaced/ui#build"
       ],
@@ -581,6 +603,8 @@
         "$TURBO_ROOT$/packages/money-math/**",
         "$TURBO_ROOT$/packages/personal-pay-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/rail-kit/**",
+        "$TURBO_ROOT$/packages/spendable/**",
         "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "$TURBO_ROOT$/tooling/vitest/seeds.*",
@@ -606,6 +630,8 @@
         "@intafaced/i18n#build",
         "@intafaced/money-math#build",
         "@intafaced/personal-pay-vault#build",
+        "@intafaced/rail-kit#build",
+        "@intafaced/spendable#build",
         "@intafaced/strategy-lab-contract#build",
         "@intafaced/ui#build"
       ],
@@ -616,6 +642,8 @@
         "$TURBO_ROOT$/packages/i18n/**",
         "$TURBO_ROOT$/packages/money-math/**",
         "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/rail-kit/**",
+        "$TURBO_ROOT$/packages/spendable/**",
         "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "$TURBO_ROOT$/tooling/vitest/seeds.*",
@@ -633,6 +661,8 @@
         "@intafaced/onchain-desk-contract#build",
         "@intafaced/personal-pay-contract#build",
         "@intafaced/personal-pay-vault#build",
+        "@intafaced/rail-kit#build",
+        "@intafaced/spendable#build",
         "@intafaced/strategy-lab-contract#build",
         "@intafaced/ui#build",
         "@intafaced/venue-contracts#build",
@@ -648,6 +678,8 @@
         "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/rail-kit/**",
+        "$TURBO_ROOT$/packages/spendable/**",
         "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "$TURBO_ROOT$/packages/venue-contracts/**",
@@ -679,6 +711,7 @@
         "@intafaced/onchain-desk-contract#build",
         "@intafaced/personal-pay-contract#build",
         "@intafaced/personal-pay-vault#build",
+        "@intafaced/rail-kit#build",
         "@intafaced/strategy-lab-contract#build",
         "@intafaced/ui#build"
       ],
@@ -689,6 +722,7 @@
         "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/rail-kit/**",
         "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",

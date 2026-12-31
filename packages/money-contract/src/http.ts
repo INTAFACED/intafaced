@@ -1,0 +1,81 @@
+import { callHttpRecord } from '@intafaced/contracts/procedure-http';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
+import type { z } from 'zod';
+import { MoneyUnanswered, TAKE_NOS, type MoneyDoor, type TakeNo } from './door.js';
+import { MONEY_CARRY, MONEY_LET_GO, MONEY_PROMISE_READ, MONEY_PURSE, MONEY_TAKE, type ROOM_OF } from './procedures.js';
+
+export interface MoneyAddress {
+  readonly url: string;
+  /** Who asks. That decides whose promises these are. */
+  readonly service: keyof typeof ROOM_OF;
+  readonly secret: string;
+  readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
+  readonly timeoutMs?: number;
+}
+/** The service said no by name. */
+class Said extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = 'Said';
+  }
+}
+type HttpRecord = Parameters<typeof callHttpRecord>[0];
+
+const codeOf = (body: string): string | null => {
+  try {
+    const said: unknown = JSON.parse(body);
+    return typeof said === 'object' && said !== null && 'code' in said && typeof said.code === 'string' ? said.code : null;
+  } catch {
+    return null;
+  }
+};
+const isNo = (code: string): code is TakeNo => TAKE_NOS.some((one) => one === code);
+
+/** `MoneyDoor` over the network. Only a no that the service said by name is a no: whatever else happens, nobody knows, and the same call asks again. */
+export function moneyDoor({ url, service, secret, s2s, timeoutMs = 5_000 }: MoneyAddress): MoneyDoor {
+  const sign = serviceCallSigner({ service, audience: 'svc-money', legacySecret: secret, s2s });
+  async function ask<R extends HttpRecord>(record: R, input: z.input<R['input']>): Promise<z.output<R['output']>> {
+    // Ours to repair, and nothing was sent: it isn't the service that didn't answer.
+    record.input.parse(input);
+    try {
+      return await callHttpRecord(record, {
+        baseUrl: url,
+        input,
+        sign,
+        errorOf: (path, status, body) => {
+          const code = codeOf(body);
+          const named = code !== null && code !== 'money.unseen' && record.refusals[code] !== undefined;
+          return named ? new Said(code) : new MoneyUnanswered(`${path} answered ${status} ${code ?? ''}`);
+        },
+        fetcher: (to, init) => fetch(to, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
+      });
+    } catch (err) {
+      if (err instanceof Said || err instanceof MoneyUnanswered) throw err;
+      throw new MoneyUnanswered('it could not be asked', { cause: err });
+    }
+  }
+  const orNull = async <T>(answer: Promise<T>): Promise<T | null> => {
+    try {
+      return await answer;
+    } catch (err) {
+      if (err instanceof Said && err.code === 'money.not_found') return null;
+      throw err;
+    }
+  };
+  return {
+    take: async (what) => {
+      try {
+        const { promises } = await ask(MONEY_TAKE, what);
+        return { ok: true, promises };
+      } catch (err) {
+        if (err instanceof Said && isNo(err.code)) return { ok: false, code: err.code };
+        throw err;
+      }
+    },
+    carry: async (what) => void (await ask(MONEY_CARRY, what)),
+    read: (key) => orNull(ask(MONEY_PROMISE_READ, { key })),
+    letGo: (key) => orNull(ask(MONEY_LET_GO, { key, because: 'never_signed' })),
+    purse: (whose) => ask(MONEY_PURSE, whose),
+  };
+}

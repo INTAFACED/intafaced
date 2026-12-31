@@ -37,6 +37,7 @@ const AT_ONCE = 100;
  */
 export class Watch {
   private going = true;
+  private telling: Promise<void> | undefined;
   /** The contract for links couldn't be made because of us or the network. */
   private stuck = false;
   private round: Promise<void> = Promise.resolve();
@@ -58,6 +59,7 @@ export class Watch {
   async stop(): Promise<void> {
     this.going = false;
     await this.round;
+    await this.telling;
   }
   private async run(): Promise<void> {
     const { app } = this;
@@ -83,6 +85,8 @@ export class Watch {
     // Only once everything was read: until then nobody is told anything newer.
     app.head = head;
     app.sawAt = asked;
+    // Beside it: when nobody answers there, what is signed goes out all the same.
+    this.telling ??= app.promises?.round().finally(() => (this.telling = undefined));
     await this.send(head);
   }
 

@@ -2318,6 +2318,7 @@ const TRUE_NOW = `
 #h volume @ desk whole → $913M
 #… SOL → 11.528809 | 46.116238 | 47.306902 | 46.829974
 % free → 10% | 25% | 50%
+%, one month would need at least @ phone money → $3,200
 , # in fees @ glass home → $1.00
 , # in fees @ glass money → $1.00
 , # of equity from now if it fills at the auto-sell. → 4.6%
@@ -3821,6 +3822,7 @@ fell in ~. Median move @ glass markets → +1.8% | $1.46B | +2.0%
 for a loss of about → $39.56 | $61.72 | $61.01 | $60.93 | $59.23 | $59.32 | $1.18 | $1.16
 from now, at # @ glass sure → 47,100 | 55,500 | 158.00 | 140.00
 from now, at # @ glass trade → 47,100 | 55,500
+gained @ phone money → $17.72
 held ~ → +$83.94 | −$66.22
 in #h @ glass coin → 6.25 | 0.0321
 in #h @ glass home → +$498.77 | +3.65% | 0.0321 | $60.00 | $13,290.67 | $1.20
@@ -4574,7 +4576,9 @@ const TRUE_LATER = `
 , # went out → $146.25
 , for → 40%
 , or press on the chart → 1 | 2 | 3 | 5 | 10 | 20 | 40
+, paydays would have added @ phone money → $0
 , since you got in → +$592.50 | −$793.63 | −$137.10
+. Another @ phone money → $96.78
 . Only dollars can leave → $1,202.34
 A calm day: none of # moves twice as far as usual @ glass markets → 5
 AAVE @ glass place → $46.10
@@ -5347,6 +5351,7 @@ cross @ phone trade → 1× | 2× | 3× | 5× | 8× | 10× | 20× | 40×
 ending not known @ glass activity → +$83.94 | −$279.64 | −$66.22 | −$51.48 | +$137.80 | +$127.30 | +$116.80 | +$106.30 | +$95.80 | +$85.30 | +$74.80 | +$59.30 | +$54.80 | +$50.30 | +$45.80 | +$41.30 | +$36.80 | +$32.30 | −$107.20 | −$98.20 | −$89.20 | −$80.20 | −$71.20 | −$62.20 | −$53.20
 ending not known @ glass home → +$83.94 | −$279.64
 fell in ~. Median move @ glass markets → +1.8% | $1.46B
+gained @ phone money → $404.82
 held ~ → +$83.94 | −$51.48
 in #h @ glass home → 6.25
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
@@ -5397,6 +5402,7 @@ won → 3
 worst → −$116
 worth @ glass trade → $5,942.06 | $4,539.00
 worth @ phone trade → $4,590.00
+would have been @ phone money → $800
 ~ should receive → $146.25
 ~, ~ to ~, ~, held ~ @ glass deal → −$279.64 | −$66.22
 ~, ~ to ~, ~, held ~ @ phone deal → −$279.64
@@ -5510,7 +5516,9 @@ const TRUE_CALM = `
 #h low @ desk whole → 48,620 | −$33.97
 , # of equity. Its liquidation price isn’t known right now. → 1.9%
 , or press on the chart → 1 | 2 | 3 | 5 | 10 | 25 | 20
+, paydays would have added @ phone money → $0
 , since you got in → +$44.00 | −$101.00
+. Another @ phone money → $4.41
 . Only dollars can leave → $136.08
 A calm day: none of # moves twice as far as usual @ glass markets → 2
 Aave @ glass home → +3.12% | 1.1×
@@ -6094,6 +6102,7 @@ long @ glass place → +$17.62
 long @ glass trade → 1
 long @ glass trades → 1 | +$9.00 | +0.9%
 long @ phone place → +$17.62
+lost @ phone money → $24.80
 no trade ended @ glass activity → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42
 no trade ended @ glass home → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42 | 11 | 12 | 13
 now → $5,648.23
@@ -6118,6 +6127,7 @@ trade → +$9.00
 up to # → $1,005.00
 worth @ glass trade → $1,005.00
 worth @ phone trade → $1,025.10
+would have been @ phone money → $800
 you can lose about # if it falls # → $100.50 10%
 ~ received # → $41.50
 ~ was your best month, # → +$17.62

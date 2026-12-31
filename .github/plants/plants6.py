@@ -32,8 +32,13 @@ P=[
 ('nobody said yet whose it is',S+'pay.ts','const notSaid = (address: string): boolean => made.read() === null && !ours(address);','const notSaid = (address: string): boolean => made.read() === undefined && !ours(address);',ts),
 ('protected money beside one on its way',L+'protected/index.ts',"if (state !== 'waiting' && nonce <= one.nonce) return null;","return null;",tp),
 ('two get its place',G,'      if (put.length === 0) throw putAway();\n','',tg),
-('the place of one that is there',G,'      await notThere(tx, wallet, old);\n','',tg),
-('its own second question is a no',G,'if (of.instead !== undefined && !isKept)','if (of.instead !== undefined)',tg),
+('the place of one that is there',G,'    await notThere(tx, wallet, account, line);\n','',tg),
+('its own second question is a no',G,'old = own || of.instead === undefined ?','old = of.instead === undefined ?',tg),
+('the service looks for the last one alone',G,'await notThere(tx, wallet, account, line);','await notThere(tx, wallet, account, line.slice(-1));',tg),
+('the service keeps the last one alone',G,'[...((await lineOf(old)) ?? []), old]','[old]',tg),
+('one that is there is put away',G,'WHERE plan = ANY(${[...ids]}) AND account = ${account}','WHERE plan = ANY(${[...ids]}) AND account = ${wallet}',tg),
+('the page looks for the last one alone',F,'before: [...earlier, instead].map(','before: [instead].map(',tf),
+('nothing was ordered, by one that went on',F,"'Nothing more was ordered.'","'Nothing was ordered.'",tf),
 ]
 P+=[
 ('read below a block that is gone',W,'answers.includes(null) || !stands ? null : false','answers.includes(null) ? null : false',tw),

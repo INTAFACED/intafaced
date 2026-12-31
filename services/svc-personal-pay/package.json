@@ -17,6 +17,7 @@
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
+    "@intafaced/money-contract": "workspace:*",
     "@intafaced/personal-pay-contract": "workspace:*",
     "@intafaced/personal-pay-vault": "workspace:*",
     "fastify": "^5.12.10",
