@@ -1,7 +1,11 @@
-const {exchange,PORTS}=await import(process.cwd()+'/tooling/life/world.mjs');
-const venueId=(await (await fetch('http://127.0.0.1:'+PORTS['test-venue']+'/venue')).json()).venue.id;
-globalThis.actual=async()=>{const get=path=>exchange(user,path,{account:{owner:user,venueId,subAccount:t.acc},fresh:true});
-const [positions,orders]=await Promise.all([get('/positions'),get('/open-orders')]);return kit.bookLine({positions,orders});};
-const now=async()=>{const run=(await t.me.module('trade','read')('strategyRuns.list',{})).runs.find(x=>x.account===t.acc);print('service',run?.open,run?.state,run?.made?.asOf,'venue',await globalThis.actual());};await now();
-const list=async resp=>{if(!resp.url().includes('strategyRuns.list'))return;const v=await resp.json().catch(()=>null),r=v?.answers?.[0];print('batch',Object.keys(r??{}),Object.keys(r?.result?.data??{}),r?.result?.data?.runs?.[0]?.open?.length,r?.result?.data?.runs?.[0]?.made?.asOf);};
-page.on('response',list);await page.waitForTimeout(9300);page.off('response',list);await now();
+const view=async tag=>{
+const r=(await t.me.module('trade','read')('strategyRuns.list',{})).runs.find(x=>x.account===t.acc);
+print(tag,new Date().toISOString(),r?.state,r?.ended?.why,r?.trades,r?.open?.length,r?.isOnItsWay,r?.isClosing,r?.needsThem,await globalThis.actual());print('page',(await page.locator('.ai button').allTextContents()).slice(-4));await t.snap(tag);
+};
+await view('07-before-end');
+const remain=Date.parse(t.until)-Date.now();
+if(remain>25000){await page.waitForTimeout(remain-17000);await page.reload();await page.waitForTimeout(5800);await view('07-last-hold');}
+await page.waitForTimeout(Math.max(0,Date.parse(t.until)-Date.now()+3000));
+await view('08-ended');
+await page.waitForTimeout(12000);await view('09-settled');
+await page.reload();await page.waitForTimeout(6000);await view('10-reloaded');
