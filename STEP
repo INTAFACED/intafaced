@@ -1,10 +1,9 @@
 const p = p4;
-await p.getByRole('textbox',{name:/Your password/}).fill(who3.password);
-const hold = p.getByRole('button',{name:/Hold to freeze/});
-await hold.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
-await p.waitForTimeout(9000);
-let si; try { await kit.signIn({ ...t4, page: p }, who3); si='in'; } catch(e) { si = String(e.message).slice(0,300) }
-await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await p.waitForTimeout(2000);
-await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-frozen-home.png' });
-return { si, press:(await kit.pressable(p)).slice(0,1200) };
+await p.getByRole('button',{name:'Frozen'}).click(); await p.waitForTimeout(7000);
+await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-frozen-account.png' });
+const acct = (await p.getByRole('dialog').last().innerText()).slice(0,900);
+await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:/^Protected money \$/}).click(); await p.waitForTimeout(14000);
+const s = p.getByRole('dialog').last();
+await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-frozen-kept.png' });
+return { acct, kept:(await s.innerText()).slice(0,2200) };
