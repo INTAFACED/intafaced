@@ -1,13 +1,7 @@
-globalThis.log = globalThis.log ?? [];
-const ph = await open('phone'); globalThis.ph = ph;
-const tap = (who, p) => p.on('response', async (r) => { try {
-  const u = r.url(); if (!/overview|rpc|node/.test(u) && r.request().method() !== 'POST') return;
-  const s = await r.text();
-  if (/canLeaveNow/.test(s)) { const j = JSON.parse(s), o = j.result?.data ?? j.data ?? j; log.push([Date.now(), who, 'SAV', o.asOf?.block, 'free', o.free, 'can', o.savings?.canLeaveNow, 'worth', o.savings?.worth, 'sp', o.spokenFor, (o.moves||[]).slice(0,3).map((m)=>`${m.way}:${m.state}:${m.amount}`).join(' ')]); }
-  else if (/toAnswer/.test(s)) { const j = JSON.parse(s), o = j.result?.data ?? j.data ?? j; log.push([Date.now(), who, 'PAY', 'free', o.free, 'held', o.held, o.standing?.asOf]); }
-} catch {} });
-tap('L', page); tap('P', ph.page);
-await Promise.all([page.goto('https://app.local-test.invalid/my/pay'), ph.page.goto('https://app.local-test.invalid/my/pay')]); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).slice(0,900)); print(await kit.pressable(page));
-print('PHONE', (await ph.page.locator('body').innerText()).slice(0,900)); print(await kit.pressable(ph.page));
-print(log.slice(-6));
+await ph.page.getByRole('button',{name:/Money in a link/}).click();
+await page.getByRole('button',{name:/Money in a link/}).click(); await page.waitForTimeout(2500);
+print('PHONE', (await ph.page.locator('body').innerText()).slice(0,700)); print(await kit.pressable(ph.page));
+await page.getByRole('textbox',{name:/How much|Amount|\$/}).first().fill('70'); await page.waitForTimeout(1500);
+print('LAP', (await page.locator('body').innerText()).slice(0,900)); print(await kit.pressable(page));
+await page.getByRole('button',{name:/Review/}).first().click(); await page.waitForTimeout(3000);
+print('REV', (await page.locator('body').innerText()).slice(0,1200)); print(await kit.pressable(page));
