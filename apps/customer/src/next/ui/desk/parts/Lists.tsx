@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { MarketsPart, List, ListChange } from '../../../plug/markets';
 import { Card } from '../card';
 import { base, called, Buffered, Icon, Tool, useFeed, usePlug, useShell, val } from '../core';
+import './lists.css';
 
 /** A list file is a column of public market IDs, never the account. Import only known IDs. */
 export function Lists({ daily }: { daily: MarketsPart }) {
