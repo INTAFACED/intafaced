@@ -1,5 +1,6 @@
 const m = await home('phone'); const p = m.page;
-await p.getByRole('button', { name: /08:58/ }).first().click(); await p.waitForTimeout(3000);
+await p.goto('https://app.local-test.invalid/lab'); await p.waitForTimeout(5000);
+await p.getByRole('button', { name: /You froze your account/ }).first().click(); await p.waitForTimeout(3000);
 let s = await p.locator('body').innerText();
 const run = s.slice(0,400);
 await p.getByRole('button', { name: 'Bring its $500.00 back' }).click(); await p.waitForTimeout(6000);
