@@ -1,6 +1,1 @@
-t = await home('laptop'); const p = t.page;
-const el = p.locator('.price-total').filter({ visible: true }).first();
-const seen = []; p.on('response', async (r) => { if (r.url().includes('strategyRuns.list')) seen.push(r.url().split('?')[0].split('/').pop() + ' ' + ((/"open":(null|.{0,30})/.exec(await r.text().catch(() => '')) ?? [])[0])); });
-for (let i = 0; i < 15; i++) { await p.waitForTimeout(1000); if (/\$\d/.test(await el.innerText({ timeout: 1000 }).catch(() => ''))) break; }
-print('open ' + JSON.stringify(globalThis.laptopOpen) + ' | ' + (await el.innerText({ timeout: 1000 }).catch(() => 'none')).replace(/\s+/g, ' '));
-print(seen.join(' ; ')); await t.snap('laptop-read-again');
+print(JSON.stringify(globalThis.laptopOpen))
