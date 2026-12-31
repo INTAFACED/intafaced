@@ -13,7 +13,7 @@ import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
-import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
+import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
   activityOf,
@@ -307,7 +307,16 @@ export const drawn = part((get): Answer<Drawn> => {
 });
 
 /** Charts use the kept prices, but only a page showing months needs to prepare the statements. */
-export const monthly = later(() => import('./statements'));
+// A room already mounted behind another listens for the first real request, without making one of its own.
+let reveal: (statements: Money['statements']) => void;
+const requested = new Promise<Money['statements']>((resolve) => {
+  reveal = resolve;
+});
+export const monthly = later(async () => {
+  const part = await import('./statements');
+  reveal(part.statements);
+  return part;
+});
 const months = monthly.live((part) => part.statements);
 const statements: typeof months = {
   watch: months.watch,
@@ -528,7 +537,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   cut: everyOne((now) => now.fills >= MOST_FILLS),
   activity,
   statements,
-  preparedStatements: months,
+  preparedStatements: { read: months.read, watch: lazyLive(() => requested).watch },
   years,
   file,
   fees,
