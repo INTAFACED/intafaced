@@ -1033,6 +1033,7 @@ services:
       SERVICE_NAME: svc-money
       HTTP_PORT: '4062'
       DATABASE_URL: postgres://svc_money:${SVC_MONEY_DB_PASSWORD:-svc_money}@postgres:5432/intafaced
+      IDENTITY_URL: http://svc-identity:4002
     expose: ['4062']
     healthcheck: *healthcheck
     depends_on:

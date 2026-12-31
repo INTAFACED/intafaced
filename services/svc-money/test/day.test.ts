@@ -65,6 +65,22 @@ it('a day is any 24 hours, and a no says from when on it fits', async () => {
   expect(await hold(card(me, '800'))).toMatchObject({ ok: true, left: '0' });
 });
 
+// Catches: payments that all begin later, agreed to beside a full day, and a card that takes the same dollars once more before they go.
+it('what is agreed to for tonight leaves the card only the rest of the day', async () => {
+  const { me, pay } = rich();
+  const tonight = (amount: string): Terms => ({
+    ...payment(amount),
+    validFrom: new Date((Math.ceil(Date.now() / 1000) + 600) * 1000).toISOString(),
+  });
+  expect((await pay(tonight('700'))).ok).toBe(true);
+  expect(await pay(tonight('301'))).toEqual({ ok: false, code: 'money.over_day' });
+  expect(await pay(payment('301'))).toEqual({ ok: false, code: 'money.over_day' });
+  const { day } = await s.spending().read({ userId: me, asset: 'USDC' });
+  expect(day.left).toBe('300');
+  expect((await hold(card(me, '301'))).ok).toBe(false);
+  expect(await hold(card(me, '300'))).toMatchObject({ ok: true, left: '0' });
+});
+
 it('what is left before anybody asks goes through to the last cent, and not one more', async () => {
   const { me, pay, asks } = rich();
   const read = () => s.spending().read({ userId: me, asset: 'USDC' });

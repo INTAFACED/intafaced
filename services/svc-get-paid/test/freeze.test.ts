@@ -36,7 +36,7 @@ describe('whoever has frozen everything', () => {
     w.frozen.add(sam.id);
     await w.wait(WEEK + 60n);
     const now = await w.until('it to be paused', sam, id, (p) => p.payments[1]?.why === 'paused');
-    expect([now.state, now.payments[1]?.state]).toEqual(['short', 'held']);
+    expect([now.state, now.payments[1]?.state]).toEqual(['paused', 'held']);
     await w.rounds(5);
     expect(await paid(sam, maya)).toBe(1);
     // Their leader sees that it hasn't come, and not what they did with their account.
@@ -65,7 +65,7 @@ describe('whoever has frozen everything', () => {
     const offer = await w.offer(maya);
     const id = await w.buy(sam, offer.code);
     const payment = (await w.until('it to arrive', sam, id, (p) => p.state === 'on')).payments[0]?.id ?? '';
-    const back = (amount: string) => ({ params: { id: payment }, body: { id: randomUUID(), amount } });
+    const back = (amount: string) => ({ params: { id: payment }, body: { id: randomUUID(), amount, left: '50' } });
     const [first, second] = [back('20'), back('5')];
     const asked = await w.ok(maya, call.BACKS_CREATE, first);
     const later = await w.ok(maya, call.BACKS_CREATE, second);

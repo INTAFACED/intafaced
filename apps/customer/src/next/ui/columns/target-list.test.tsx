@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
+import { endAhead, endMakes } from '../../base/held.ts';
 import { still } from '../../base/known.ts';
 import type { Targets } from '../../base/use-targets.ts';
 import type { Account, Candle, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
@@ -101,4 +102,14 @@ it('a phone form with several targets has their rows and no price beside them', 
     'Target 2, how much it closes',
   ]);
   act(() => root.unmount());
+});
+
+// Catches: a dash at "At all targets", as soon as a part of the trade has none, though what each of them makes stood right above it.
+it('targets for a part have a sum as well, counted from now like each of them', () => {
+  const part = (makes: string | null, ahead?: true) => ({ at: '120', size: '0.3', makes, ...(ahead ? { ahead } : {}) });
+  const both = some<Preview>({ aheadIfTarget: null, ifTarget: null, targets: [part('12.2', true), part('36.94', true)] });
+  const trade = { coin: false, entry: '100' };
+  expect([endMakes(trade, 'target', both), endAhead(trade, 'target', both)]).toEqual(['49.14', '49.14']);
+  expect(endAhead(trade, 'stop', both)).toBeNull();
+  expect(endAhead(trade, 'target', some<Preview>({ targets: [part('12.2', true), part(null)] }))).toBeNull();
 });
