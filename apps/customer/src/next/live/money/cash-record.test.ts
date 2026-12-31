@@ -17,6 +17,7 @@ const bank = {
     { id: 'lunch', kind: 'card_held', amount: '-12.35', name: 'Lunch', ref: null },
   ].map((item, i) => ({ ...item, at: new Date(at + 2 * i).toISOString() })),
 };
+const emptySpending = { held: true as const, day, opening: '0', closing: '0', changes: [], fromAside: [] };
 const chain = {
   day,
   opens: { block: '1', at: '2026-12-31T23:59:59Z', wallet: '0', worth: '0' },
@@ -146,6 +147,12 @@ it('cancels only a transfer with the same reference, leaving its fee and a separ
   ).toHaveProperty('why');
 });
 
+it('requires a confirmed empty Spending day even if the other balances add up without it', () => {
+  const untouched = { ...chain, closes: chain.opens, earned: '0' };
+  expect(cashRecord(day, { held: false }, untouched, [], 'Base')).toEqual({ why: 'Spending history is unavailable.' });
+  expect(cashRecord(day, emptySpending, untouched, [], 'Base')).toMatchObject({ statement: { openingCash: '0', closingCash: '0' } });
+});
+
 it('counts a late withdrawal when the wallet receives it even across midnight', () => {
   const start = Date.parse(day + 'T00:00:00Z');
   const request: Movement = {
@@ -157,7 +164,7 @@ it('counts a late withdrawal when the wallet receives it even across midnight', 
   };
   const settled = [{ hash: 'ab', at: start }];
   const received = { ...chain, closes: { ...chain.closes, wallet: '999', worth: '0' }, earned: '0' };
-  const bank = { held: false } as const;
+  const bank = emptySpending;
   expect(cashRecord(day, bank, received, [request], 'Base', settled)).toMatchObject({
     statement: { openingCash: '0', closingCash: '999', changes: [{ words: 'From trading to wallet', amount: '999', at: start }] },
   });
@@ -165,7 +172,7 @@ it('counts a late withdrawal when the wallet receives it even across midnight', 
   expect(
     cashRecord(
       previous,
-      bank,
+      { ...bank, day: previous },
       { ...received, day: previous, closes: { ...chain.opens, wallet: '0', worth: '0' } },
       [request],
       'Base',
@@ -181,12 +188,12 @@ it('after midnight, keeps the available cent of interest without calling the fra
     closes: { ...chain.closes, wallet: '100', worth: '899.019694' },
     earned: '0.019634',
   };
-  expect(cashRecord(day, { held: false }, saved, [], 'Base')).toMatchObject({
+  expect(cashRecord(day, emptySpending, saved, [], 'Base')).toMatchObject({
     statement: { openingCash: '999', closingCash: '999.01', changes: [{ words: 'Savings earned', amount: '0.01' }] },
   });
   const kept = { ...chain, closes: { ...chain.closes, wallet: '100', worth: '898.999999' }, earned: '-0.000001' };
   expect(
-    cashRecord(day, { held: false }, kept, [move('arrival', '999', 'From trading'), move('save', '-899', 'To savings', '899')], 'Base'),
+    cashRecord(day, emptySpending, kept, [move('arrival', '999', 'From trading'), move('save', '-899', 'To savings', '899')], 'Base'),
   ).toMatchObject({
     statement: {
       openingCash: '0',
@@ -202,7 +209,7 @@ it('waits for a later block with the very same time, even if two payments cancel
   const pair = ['in', 'out'].map((id, i) => ({ ...move(id, i ? '5' : '-5', id), proof: { words: 'Receipt', value: id, link: null } }));
   const receipts = pair.map((m) => ({ at: when, hash: m.id, block: 12 }));
   const read = (block: string) =>
-    cashRecord(day, { held: false }, { ...pending, closes: { ...pending.closes, block } }, pair, 'Base', receipts);
+    cashRecord(day, emptySpending, { ...pending, closes: { ...pending.closes, block } }, pair, 'Base', receipts);
   expect(read('11')).toEqual({ why: expect.stringContaining('latest transfer') });
   expect(read('12')).toMatchObject({ statement: { through: when, closingCash: '0', changes: [{ amount: '-5' }, { amount: '5' }] } });
 });

@@ -6,7 +6,8 @@ import { staleSeconds, type App } from './app.js';
 import type { Db } from './db.js';
 import { Line } from './line.js';
 import type { Head, Trace } from './network.js';
-import { termsOf, wholes, type PaymentRow } from './rows.js';
+import { inTheirAccount } from './people.js';
+import { isGone, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
 
 /** The kill test stops the process here. Only a test sets it. */
@@ -145,9 +146,7 @@ export class Watch {
               UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
                 was_sent = was_sent OR coalesce(seen = 'paid', false),
                 outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
-          // What was to go back of it never will, so the seller's own money isn't kept for it any more.
-          if (outcome !== null && p.kind === 'pay')
-            await sql`UPDATE payments SET dead_at = now() WHERE back_of = ${p.id} AND kind = 'back' AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL`;
+          if (outcome !== null) await this.neverCame(p, outcome);
           return;
         }
         const { is, trace, units, time } = now;
@@ -157,11 +156,18 @@ export class Watch {
             UPDATE payments SET seen = ${is}, seen_units = ${units === null ? null : units.toString()}, seen_at = ${time}, seen_tx = ${trace.tx},
               seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL, short_since = NULL, outcome = ${outcome}
             WHERE id = ${p.id} AND outcome IS NULL`;
+        if (outcome !== null) await this.neverCame(p, outcome);
       } catch (err) {
         // The others go on. This one stays as it was, and nothing about it is said to be over.
         log.warn({ err: messageOf(err), payment: p.id }, 'a payment could not be read');
       }
     });
+  }
+  /** What was to go back of it never will, so the seller's own money isn't kept for it any more. */
+  private async neverCame(p: PaymentRow, outcome: NonNullable<PaymentRow['outcome']>): Promise<void> {
+    if (p.kind !== 'pay' || !isGone({ outcome })) return;
+    await this.app
+      .sql`UPDATE payments SET dead_at = now() WHERE back_of = ${p.id} AND kind = 'back' AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL`;
   }
   /** The first payment of a purchase whose money comes from an exchange. */
   private async lookForMoney(p: PaymentRow, { head, came }: { head: Head; came: boolean }): Promise<void> {
@@ -348,7 +354,10 @@ export class Watch {
     if (p.kind === 'back') return [p.owner];
     const [row] = await this.app.sql<{ user_id: string | null }[]>`SELECT user_id FROM members WHERE id = ${p.member_id}`;
     if (row?.user_id != null) return [row.user_id];
-    return this.app.wallets.ownersOf(termsOf(p).from);
+    const { from } = termsOf(p);
+    const owners = await this.app.wallets.ownersOf(from);
+    await inTheirAccount(this.app, from, owners);
+    return owners;
   }
 
   /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */

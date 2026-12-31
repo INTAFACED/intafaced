@@ -307,10 +307,10 @@ it('frees coins and lends on a second one right after a restart', async () => {
   await buys(w, who, 'BTC', '0.1', '61000');
   await buys(w, who, 'HYPE', '100', '41');
   done(await send(w, who, borrow('600')));
-  w.restart();
+  w.restart(() => (w.now += 1_000));
   done(await send(w, who, repay('300')));
   expect((await purse(w, who)).coin('BTC')?.locked).toBe(a('0.025'));
-  w.restart();
+  w.restart(() => (w.now += 1_000));
   for (const [coin, price] of [
     ['BTC', '60000'],
     ['HYPE', '40'],
@@ -331,6 +331,8 @@ it('takes no more than the debt at its own price, and looks after each hour of i
   priced(w, 16_000);
   expect((await loan(w, who)).owed).toBe(a('6000'));
   w.now += HOUR;
+  priced(w, 16_000);
+  expect((await loan(w, who)).owed).toBe(a('6000'));
   w.venue.tick();
   expect((await loan(w, who)).owed < a('6000')).toBe(true);
   w.close();

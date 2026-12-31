@@ -102,6 +102,7 @@ beforeEach(async () => {
       { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 25, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 25 }] },
     ],
     start: a('100000'),
+    lends: true,
     addresses: null,
     history: {
       candles: async () => [],
@@ -198,7 +199,7 @@ describe('in a frozen account', () => {
   // Catches: a loan that nobody can pay back while the account is frozen, because the wallet doesn't know our own words for it, and one that stays good for days.
   it('what the wallet is asked to sign for a loan is known as a pay-back that ends within minutes', async () => {
     restriction.selfFrozenUsers.add(USER);
-    const intent = { kind: 'repay', asset: 'USDC', amount: a('50'), moveKey: 'loan:while-frozen' } as const;
+    const intent = { kind: 'repay', asset: 'USDC', amount: a('50'), moveKey: 'loan:while-frozen', changes: 2 } as const;
     const { prepared } = await door.prepare(principal, { owner, signer: byWallet, intent });
     expect(signedPayBack(prepared.typedData as TestVenueTypedData, owner)).toEqual({
       ...intent,
