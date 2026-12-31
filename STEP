@@ -1,7 +1,7 @@
-const link = 'https://app.local-test.invalid/pay/EA5OU_f5zUmyzX37';
-const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
-const p2 = await ctx.newPage(); await p2.goto(link); await p2.bringToFront(); await p2.getByText(/Use a wallet made here/).waitFor({ timeout: 20000 });
-await p2.getByText(/Use a wallet made here/).dispatchEvent('click'); await p2.waitForTimeout(5000);
-const all = async (w) => print(w, JSON.stringify(await p2.getByRole('button').allInnerTexts()), (await p2.locator('body').innerText()).slice(0, 1300));
-await all('chosen');
-const sign = p2.getByRole('button', { name: /^(Sign|Join|Pay)/ }).first(); print('press', await sign.innerText()); await sign.dispatchEvent('click'); await p2.waitForTimeout(6000); await all('signed');
+const p2 = page.context().browser().contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('/pay/')); print('found', !!p2);
+const all = async (w) => print(w, p2.url(), JSON.stringify(await p2.getByRole('button').allInnerTexts()), (await p2.locator('body').innerText()).slice(250, 1100));
+await p2.getByRole('button', { name: 'Open Telegram' }).dispatchEvent('click'); await p2.waitForTimeout(3500); await all('chat');
+await p2.getByRole('button', { name: /^(Ask to join|Join)/ }).first().dispatchEvent('click').catch((e) => print(String(e).slice(0,150))); const t0 = Date.now();
+await p2.waitForTimeout(3000); const back = p2.getByRole('button', { name: 'Back', exact: true }); if (await back.count()) await back.first().dispatchEvent('click');
+await p2.getByText(/Paid until|You are in/).first().waitFor({ timeout: 40000 }).catch(() => print('not in')); print('in after', Date.now()-t0); await all('in');
+await p2.getByRole('button', { name: 'Stop', exact: true }).first().dispatchEvent('click'); await p2.waitForTimeout(6000); await all('stopped');
