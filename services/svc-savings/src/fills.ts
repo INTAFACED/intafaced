@@ -94,11 +94,14 @@ const waiting = (db: Db, outs: readonly MoveRow[]): Promise<readonly FillRow[]> 
     : db<FillRow[]>`SELECT * FROM fills WHERE move_id IN ${db(outs.map((move) => move.id))} ORDER BY created_at, id`;
 const sharesOf = (fills: readonly FillRow[]): bigint => fills.reduce((all, one) => all + BigInt(one.share), 0n);
 
-/** Those that were told a moment ago that their money is there. Whether they have paid with it since, only the wallet says. */
+/**
+ * Those that were told a moment ago that their money is there, and not that it won't come, even if it came after all. Whether they have paid with it since,
+ * only the wallet says.
+ */
 const told = (app: App, db: Db, userId: string): Promise<readonly FillRow[]> =>
   db<FillRow[]>`
     SELECT f.* FROM fills f LEFT JOIN moves m ON m.id = f.move_id LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way
-    WHERE f.user_id = ${userId} AND f.block IS NOT NULL AND (f.move_id IS NULL OR r.units >= f.least)
+    WHERE f.user_id = ${userId} AND f.block IS NOT NULL AND (f.move_id IS NULL OR (r.units >= f.least AND m.gave_up IS NULL))
       AND f.created_at > now() - make_interval(secs => ${app.settings.env.SAVINGS_PAYING_SECONDS}) ORDER BY f.created_at, f.id`;
 /** What was promised to others out of the wallet, without what goes into savings. */
 const laidOf = ({ going, left }: Picture, { has, free }: Purse): bigint =>

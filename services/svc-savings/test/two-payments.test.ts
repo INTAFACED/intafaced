@@ -93,6 +93,21 @@ it('they let the first one be: what lies in the wallet for it can pay the next',
   expect(await w.fill(gus, '400')).toMatchObject({ state: 'enough' });
   expect(await w.pay(gus, '400')).toBe(true);
 });
+// Catches: money kept back for a payment that was told no, so that one of the next two reads "it is there" about the same dollars as the other.
+it('told no, and it came after all: it is there for the next two, and both can be paid', async () => {
+  const lea = await w.saver(1_000, '0');
+  await w.chain.automine(false);
+  const id = await asks(lea, '400');
+  await w.lastMove(lea, 'it to be sent', (move) => move.sent_tx !== null);
+  line.ahead = 3_600n;
+  expect(await became(lea, id)).toMatchObject({ state: 'not_there' });
+  line.ahead = 0n;
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  await until('it to come after all', () => w.has(lea), { good: (has) => has === usd(400) });
+  for (const need of ['500', '500']) expect(await w.fill(lea, need)).toMatchObject({ state: 'there' });
+  expect([await w.pay(lea, '500'), await w.pay(lea, '500')]).toEqual([true, true]);
+});
 // Catches: a move for each payment where one brings enough for both.
 it('what comes back to stay ready in the wallet serves the second one, as far as it goes', async () => {
   const cid = await w.saver(1_000);
