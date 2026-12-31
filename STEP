@@ -14,6 +14,7 @@ const run = async (pg, shot, tag, phrase, answer) => {
   const c = await body(); const j = c.indexOf('Your idea, in your own words'); print(tag,'AFTER:', c.slice(j, j+700));
   await shot(tag+'-answered');
 };
-await run(page, t.snap, 'L3', 'Buy SOL when the RSI is below 30 and Elon’s dog says “go”, $200 per trade, stop 4%', 'volume is above 1000');
-await run(page, t.snap, 'L4', "Don't buy BTC when the RSI is above 70, stop 4%", 'Buy BTC when the RSI is below 70');
-await run(page, t.snap, 'L5', 'Buy SOL when whales are accumulating and the RSI is below 30, stop 4%', 'volume is above 1000');
+const p = await home('phone');
+await run(p.page, p.snap, 'P1', 'Buy SOL when the RSI is below 30 and whales are accumulating, stop 4%', 'volume is above 1000');
+await run(p.page, p.snap, 'P2', 'Buy SOL when the RSI is below 30 and the vibes on crypto Twitter are really very good today, stop 4%', 'volume is above 1000');
+await run(p.page, p.snap, 'P3', 'Buy SOL when the RSI is below 30 and Elon’s dog says “go”, $200 per trade, stop 4%', 'volume is above 1000');
