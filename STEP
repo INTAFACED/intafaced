@@ -9,13 +9,9 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='c95eb421'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-life.begun=10000000000n; const tr=async(w,f)=>{try{const r=await f();lap('--',w,show(r).slice(0,700));return r}catch(e){lap('--',w,'REFUSED',e.message.slice(0,300))}};
-const id=S.randomUUID; const U=globalThis.U??={bill:id(),card:id(),a1:id(),qr:id(),pay:id(),order:id()};
-await tr('rent set aside',()=>me.write('payYourself.bill',{action:'reserve',id:U.bill,name:'Rent',amount:'120',dueAt:new Date(Date.now()+3*864e5).toISOString().slice(0,10)+'T00:00:00.000Z'}));
-await kit.wait(4000); lap(await me.read('payYourself.summary').then(x=>x.bills)); await add('rent set aside');
-const c=await tr('card',()=>me.write('cards.issue',{cardId:U.card,assetId:'USDC',cardType:'virtual',perAuthorizationLimit:'200',purpose:'Every day',designId:'tiger'}));
-if(c&&!life.cards.includes(c.id)) life.cards.push(c.id); U.c=c?.id??U.c; await add('a card');
-await tr('shop asks',()=>W.terminal({is:'ask',id:'shop-'+U.a1,card:U.c,minor:'2350',currency:'USD',shop:{name:'Cafe',category:'5812',country:'US',online:true}}));
-await tr('held',()=>me.read('cards.partnerHeld',{cardId:U.c,limit:20})); await add('the shop holds');
-await tr('shop takes',()=>W.terminal({is:'cleared',id:'took-'+U.a1,ask:'shop-'+U.a1,card:U.c,minor:'2350',currency:'USD',last:true})); await add('the shop took it');
-await tr('part back',()=>W.terminal({is:'refund',id:'back-'+U.a1,ask:'shop-'+U.a1,card:U.c,minor:'850',currency:'USD'})); await add('part of it came back');
+life.begun=10000000000n; const tr=async(w,f)=>{try{const r=await f();lap('--',w,show(r).slice(0,900));return r}catch(e){lap('--',w,'REFUSED',e.message.slice(0,300))}};
+const s=await tr('landlord saved',()=>me.write('bankPay.save',{id:U.pay,name:'Test Cottage',country:'GB',bank:'000000',account:'00000001'}));
+const q=await tr('quote',()=>me.read('bankPay.quote',{payee:s?.id??U.pay,minor:'8000'}));
+if(q) await tr('transfer',()=>me.write('bankPay.schedule',{...q,id:U.order,source:'new',firstMs:String(Date.now()+1500),cadence:'once',times:'1'}));
+await add('sent to the landlord'); for(let i=0;i<9;i++){await kit.wait(4000); const o=await me.read('bankPay.orders').catch(e=>e.message); const S1=await add('landlord '+i); lap(o?.[0]?.state??o?.[0]?.stage??o); if((o?.[0]?.state??o?.[0]?.stage)==='arrived')break;}
+lap(await W.transferBank());
