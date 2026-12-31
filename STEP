@@ -1,1 +1,15 @@
-return page.url().slice(0,11);
+const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
+const out = {};
+const lines = async (p) => clean(await p.locator('body').innerText()).split('\n').map((l, i, a) => /^Buy ETH for \$\d+ at/.test(l) ? a.slice(i, i + 3).join(' | ') : null).filter(Boolean);
+await page.goto('https://app.local-test.invalid/money');
+await page.waitForTimeout(12000);
+out.laptop = await lines(page);
+await t.snap('gh-z-laptop');
+t = await home('phone');
+await t.page.goto('https://app.local-test.invalid/money');
+await t.page.waitForTimeout(12000);
+out.phone = await lines(t.page);
+if (!out.phone.length) out.phonePress = (await kit.pressable(t.page)).slice(0, 1500);
+await t.snap('gh-z-phone');
+out.at = new Date().toISOString();
+return out;
