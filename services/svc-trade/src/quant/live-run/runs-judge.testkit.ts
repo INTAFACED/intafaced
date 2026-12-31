@@ -431,7 +431,10 @@ export class RunsJudge {
     this.must(others.length === 0, `${key} leaves while ${others.map((one) => one.key).join()} is on its way`);
     this.orders.push({ run, key, prepared });
   }
-  /** While a copy trades, or still has something to close or to hear about, nobody trades on its account or moves its money by hand. */
+  /**
+   * While a copy trades, or still has something to close or to hear about, nobody trades on its account or moves its money by hand. On the account of an
+   * idea nobody does while it trades.
+   */
   private async isTheirAccount(prepared: PreparedVenueAction): Promise<void> {
     const { intent, account } = prepared;
     const place = ('subAccount' in intent ? intent.subAccount : account.subAccount)?.toLowerCase();
@@ -439,6 +442,13 @@ export class RunsJudge {
     const copy = await this.copyOn(place);
     if (copy !== null && (await this.hasNothingToDo(copy, place))) return;
     this.must(copy === null, `${intent.kind} by hand on the account of ${short(copy ?? '')}, a copy that may still send something`);
+    const idea = intent.kind === 'sub_account_transfer' ? await this.ideaOn(place, ['running', 'unknown']) : await this.ideaOn(place);
+    this.must(idea === null, `${intent.kind} by hand on the account of ${short(idea ?? '')}, an idea that trades`);
+  }
+  /** The idea that trades on this account, or is about to: once it is stopped, the account is its person's. */
+  async ideaOn(place: string, states: readonly string[] = ['signing', 'running', 'unknown']): Promise<string | null> {
+    const has = (one: Stored) => one.place === place.toLowerCase() && !this.trader.has(one.run_id) && states.includes(one.state);
+    return (await this.stored()).find(has)?.run_id ?? null;
   }
   /** Everything is stopped in the same moment, also one that was over and holds nothing: it is only asked to look once more. */
   async hasNothingToDo(run: string, place: string): Promise<boolean> {

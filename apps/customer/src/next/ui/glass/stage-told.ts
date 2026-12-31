@@ -1366,15 +1366,17 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     holdings = plug.holdings.read(),
     dangers = plug.dangers?.read(),
     gaps = plug.money?.gaps?.read(),
+    also = alsoIn(plug),
     missing: string[] =
       gaps?.is === 'known'
-        ? gaps.value.filter((g) => !g.aside && !g.id.startsWith('leaves-') && mayHold(g, a?.symbol)).map((g) => g.words)
+        ? gaps.value
+            .filter((g) => !g.aside && !(g.id === 'ideas' && also.ideasUnread) && !g.id.startsWith('leaves-') && mayHold(g, a?.symbol))
+            .map((g) => g.words)
         : gaps
           ? ['Some balances can’t be checked']
           : [],
     unsafe: Line[] = [],
     held: { p: Position; change: Dec; fees: boolean }[] = [],
-    also = alsoIn(plug),
     doubts = doubtsOf(also),
     // Of one coin only what is held of it counts: what an idea may still buy is no trade in it yet.
     ideas = (a ? holdersOf(also, coinAt(a)) : also.ideas).map((one) => (one.most === null ? one : { ...one, most: loseInCents(one.most) })),
@@ -1563,7 +1565,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         : held.length || guarded.length
           ? 'Estimated from now, including the exit fee.'
           : '',
-      ...(missing.length ? [`Not counted. ${missing.join(' ')}`] : []),
+      ...(missing.length ? [`Not counted. ${missing.map((words) => words.replace(/\.?$/, '.')).join(' ')}`] : []),
       held.length + guarded.length > 0 && held.every((x) => x.p.side === 'long')
         ? 'In a fast market an auto-sell can fill worse.'
         : held.length > 0 && guarded.length === 0 && held.every((x) => x.p.side === 'short')

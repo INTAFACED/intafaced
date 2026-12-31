@@ -975,10 +975,10 @@ class Story {
     this.judge.changed();
     await this.pass(1);
   }
-  /** On an account beside their main one. False: a copy trades there, so it was refused. */
+  /** On an account beside their main one. False: a copy or an idea trades there, so it was refused. */
   private async byTheirHand(what: string, intent: VenueIntent, place: string): Promise<boolean> {
     const { on } = this;
-    const copy = await this.judge.copyOn(place);
+    const [copy, idea] = [await this.judge.copyOn(place), await this.judge.ideaOn(place)];
     const isMove = intent.kind === 'sub_account_transfer';
     const answer = await this.asks(`by hand: ${what} ${place.slice(0, 6)}`, () => this.w.press(intent, isMove ? null : place, { on }));
     if ('no' in answer && answer.no.includes(COPY_HAS_IT)) {
@@ -989,6 +989,7 @@ class Story {
     }
     if ('no' in answer && answer.no.includes(IDEA_HAS_IT)) {
       this.count('hands off an idea');
+      this.must(this.isBusy || idea !== null, `${intent.kind} on ${place.slice(0, 6)} is refused for an idea, and none trades there`);
       await this.pass(1);
       return false;
     }

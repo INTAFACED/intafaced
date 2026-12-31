@@ -1,6 +1,6 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
-import { alsoNow } from '../../base/also.ts';
+import { alsoNow, sortsOf } from '../../base/also.ts';
 import { ideasMoved, type IdeaStopped } from '../../base/ideas-moved.ts';
 import { add, toPixel } from '../../base/dec.ts';
 import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type CoinThere, type IfMoved } from '../../base/if-moved.ts';
@@ -155,7 +155,7 @@ export const uncountedWords = (plug: Plug): string =>
   countedOf(plug) === 'reading'
     ? 'Reading your trades…'
     : accountCounted(plug) === 'all'
-      ? 'What your ideas hold can’t be read right now, so this isn’t known.'
+      ? `What your ${sortsOf(alsoNow(plug.also?.read()).ideas.map(({ run }) => run)) || 'ideas'} hold can’t be read right now, so this isn’t known.`
       : 'value' in plug.positions.read()
         ? 'Waiting for the newest figures. It comes back by itself.'
         : 'Your trades can’t be read right now, so this isn’t known.';

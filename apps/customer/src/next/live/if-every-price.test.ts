@@ -143,4 +143,12 @@ it('counts what an idea holds at each of those prices, and says nothing while th
   const dark = withIdea({ is: 'unknown', why: '' });
   expect(countedOf(dark)).toBe('unread');
   expect(uncountedWords(dark)).toBe('What your ideas hold can’t be read right now, so this isn’t known.');
+  // Catches: what a copied trader holds called an idea's.
+  const copied = withIdea({
+    is: 'known',
+    at: 0,
+    value: [partial<AloneRun>({ id: 'c', what: 'copy', coin: null, state: 'running', holds: null, made: null })],
+  });
+  expect(countedOf(copied)).toBe('unread');
+  expect(uncountedWords(copied)).toBe('What your copied traders hold can’t be read right now, so this isn’t known.');
 });

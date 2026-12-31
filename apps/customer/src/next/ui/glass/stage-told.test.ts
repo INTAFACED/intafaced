@@ -564,6 +564,13 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     );
     const dark = asked({ ...also({ unread: ['What your ideas trade'] }), positions: live([]) }, 'whats open', false);
     expect(dark).toMatchObject({ title: 'What you have open isn’t all known now', foot: 'What your ideas trade can’t be read right now.' });
+    // Catches: "What your ideas trade with couldn’t be read What your ideas trade can’t be read right now.": one thing twice, without a full stop (main, 31 Dec 2026).
+    const gap = (id: string, words: string) => ({ id, where: id, words }) as never;
+    const gaps = live([gap('bank', 'Your bank account couldn’t be read'), gap('ideas', 'What your ideas trade with couldn’t be read')]);
+    const lost = also({ unread: ['What your ideas trade'], ideasUnread: true, ideasRead: 'unread' });
+    expect(asked({ ...lost, money: partial<NonNullable<Plug['money']>>({ gaps, people: live([]) }) }, risk, false)?.foot).toContain(
+      'Not counted. Your bank account couldn’t be read. What your ideas trade can’t be read right now.',
+    );
   }
   // Catches: "down to the stop" about a short, whose stop stands above the price.
   expect(title(plug(trade('BTC-PERP', 'short', { trigger: '51000' })), risk)).toBe(
