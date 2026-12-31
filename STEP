@@ -1,7 +1,24 @@
-const t = await home();
-const before = (await kit.phone()).length;
 const out = {};
-out.add = await t.long('ETH', 500, { stop: false });
-for (let i = 0; i < 60; i++) { const g = (await kit.phone()).slice(before); if (g.some(m=>!/fill/.test(m.kind))) break; await new Promise(r=>setTimeout(r,5000)); }
-out.got = (await kit.phone()).slice(before);
+const form = async (size, level, name) => {
+  const h = await home(size);
+  await h.page.getByRole('button', { name: size === 'phone' ? /^BTC|^Bitcoin/ : /^BTC/ }).first().click();
+  await h.page.waitForTimeout(3000);
+  await h.page.getByRole('button', { name: 'Tell me at a price' }).first().click();
+  await h.page.getByRole('button', { name: 'Indicator, funding, more' }).click();
+  await h.page.locator('select').last().selectOption({ label: 'Funding an hour' });
+  await h.page.getByRole('button', { name: 'Goes above' }).click();
+  await h.page.getByRole('textbox', { name: 'The number' }).fill(level);
+  await h.page.getByRole('button', { name: 'Get an order ready' }).click();
+  await h.page.getByRole('textbox', { name: 'The order' }).fill('close half');
+  await h.page.waitForTimeout(3000);
+  await h.snap(name + '-form');
+  const t1 = (await h.page.locator('form').last().innerText()).split('Get an order ready').pop();
+  await h.page.getByRole('button', { name: 'Let it wait' }).click();
+  await h.page.waitForTimeout(3000);
+  await h.snap(name + '-done');
+  const b = await h.page.locator('body').innerText();
+  return { before: t1.slice(0,400), after: b.slice(Math.max(0, b.indexOf('Your order waits')), Math.max(0, b.indexOf('Your order waits')) + 250), has: b.includes('Your order waits') };
+};
+try { out.lap = await form('laptop', '0.03', 'l-bell'); } catch (e) { out.lapErr = e.message.slice(0,400); }
+try { out.phone = await form('phone', '0.04', 'p-bell'); } catch (e) { out.phoneErr = e.message.slice(0,400); }
 return out;
