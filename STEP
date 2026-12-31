@@ -1,10 +1,4 @@
-const tab = (n) => page.getByRole('button', { name: n }).or(page.getByRole('tab', { name: n })).filter({ visible: true }).first();
-await tab(/^Open orders/).click({ timeout: 5000 }).catch(e => print('oo ' + e.message.slice(0,200)));
-await page.getByRole('button', { name: /^Cancel/ }).filter({ visible: true }).first().click({ timeout: 5000 }).catch(e => print('cancel ' + e.message.slice(0,200)));
-await kit.wait(2000);
-await t.snap('cancelled');
-await tab(/^History/).click({ timeout: 5000 });
-await tab(/^Orders$/).click({ timeout: 5000 });
-await kit.wait(1500);
+await page.getByRole('button', { name: /^Fills$/ }).or(page.getByRole('tab', { name: /^Fills$/ })).filter({ visible: true }).first().click({ timeout: 5000 });
+await kit.wait(1000);
 print(await page.locator('.historyTable').filter({ visible: true }).allInnerTexts().then(x => x.join('\n---\n')));
-await t.snap('history-orders');
+await t.snap('history-fills');
