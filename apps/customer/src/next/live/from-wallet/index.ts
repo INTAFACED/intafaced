@@ -89,8 +89,8 @@ import { AWAY, refusalOf } from './words';
 const PATH = 'onchain';
 const DESK_MS = 60_000;
 const VIEW_MS = 10_000;
-/** A service that isn't there is asked again now and then. */
-const AWAY_MS = 60_000;
+/** One that didn't answer is asked again soon: somebody may have just ordered, and looks for it. */
+const AWAY_MS = 15_000;
 const ASKED_MS = 4_000;
 const REVIEW_MS = 90_000;
 const WAITS_MS = [800, 2_500];

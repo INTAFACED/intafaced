@@ -6,7 +6,7 @@ use crate::{
     locks::with_lock,
     partner::{
         AccountRef, MoveRequest, PARTNER_ID,
-        custody::{assert_posting_enabled, assert_stop_open},
+        custody::{Observed, assert_posting_enabled, assert_stop_open},
         pay_ins_account,
     },
 };
@@ -54,6 +54,7 @@ pub(super) fn view(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
 }
 fn post(
     d: &Deps<'_>,
+    observed: &Observed,
     user: &str,
     id: &str,
     cents: i64,
@@ -62,11 +63,12 @@ fn post(
     let main = AccountRef::main(user, "USDC");
     let amount = Amount::from_scaled(i128::from(cents) * 10000000000000000);
     let partner = d.t.partner.partner.as_ref().ok_or_else(unavailable)?;
-    let held = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
+    let custody = d.t.custody.observed(observed);
+    let held = custody.bank_for(user).ok_or_else(unavailable)?;
     let key = format!("incoming:{id}:credit");
     if !recall {
         assert_stop_open(d.store(), PARTNER_ID, "bank_move")?;
-        assert_posting_enabled(d.t.partner.freeze.as_ref(), d.store(), "bank_move", true)?;
+        assert_posting_enabled(observed, d.store(), "bank_move", true)?;
         let mut state = partner.lock();
         state.sure()?;
         state.receive(&main, &key, amount, d.now())?;
@@ -91,7 +93,13 @@ fn post(
     held.move_(&reversal, d.now())?;
     Ok("recalled")
 }
-fn apply(d: &Deps<'_>, user: &str, after: i64, event: &Json) -> Result<i64, Refusal> {
+fn apply(
+    d: &Deps<'_>,
+    observed: &Observed,
+    user: &str,
+    after: i64,
+    event: &Json,
+) -> Result<i64, Refusal> {
     let seq = super::positive_ms(field(event, "seq")?)?;
     let id = field(event, "ref")?;
     let cents = positive(field(event, "cents")?)?;
@@ -114,10 +122,10 @@ fn apply(d: &Deps<'_>, user: &str, after: i64, event: &Json) -> Result<i64, Refu
     })?;
     let stage = match (status, prior) {
         ("missing" | "different", None) => status,
-        ("matched", None) => post(d, user, id, cents, false)?,
+        ("matched", None) => post(d, observed, user, id, cents, false)?,
         ("recalled", Some(r)) if r.get::<_, String>(0) == user && r.get::<_, i64>(1) == cents => {
             match r.get::<_, String>(2).as_str() {
-                "credited" => post(d, user, id, cents, true)?,
+                "credited" => post(d, observed, user, id, cents, true)?,
                 "missing" | "different" => "recalled",
                 _ => return Err(invalid()),
             }
@@ -155,29 +163,40 @@ fn apply(d: &Deps<'_>, user: &str, after: i64, event: &Json) -> Result<i64, Refu
     })
 }
 fn sync(bank: &Bank, d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
-    with_lock(d.store(), "bank-incoming", user, || {
-        let row = with(d.store(), |c| {
-            c.query_one("UPDATE bank.receiving_accounts SET retry_ms=$2 WHERE user_id=$1 RETURNING owner::text,account,reference,last_seq",&[&user,&(d.now().0+15000)]).map_err(|e|pg(&e))
+    let row = with(d.store(), |c| {
+        c.query_one("UPDATE bank.receiving_accounts SET retry_ms=$2 WHERE user_id=$1 RETURNING owner::text,account,reference,last_seq",&[&user,&(d.now().0+15000)]).map_err(|e|pg(&e))
+    })?;
+    let mut after: i64 = row.get(3);
+    let result = bank.ask(Json::obj([
+        ("op", Json::str("arrivals")),
+        ("owner", Json::str(row.get::<_, String>(0))),
+        ("after", Json::str(after.to_string())),
+    ]))?;
+    if field(&result, "account")? != row.get::<_, String>(1)
+        || field(&result, "reference")? != row.get::<_, String>(2)
+    {
+        return Err(unavailable());
+    }
+    let Some(Json::Array(events)) = result.get("events") else {
+        return Err(unavailable());
+    };
+    for event in events {
+        let observed = d.t.custody.observe(user);
+        let next = with_lock(d.store(), "bank-incoming", user, || {
+            let current = with(d.store(), |c| {
+                c.query_one("SELECT last_seq FROM bank.receiving_accounts WHERE user_id=$1 AND owner=$2::text::uuid AND account=$3 AND reference=$4", &[&user,&row.get::<_,String>(0),&row.get::<_,String>(1),&row.get::<_,String>(2)]).map(|r|r.get::<_,i64>(0)).map_err(|e|pg(&e))
+            })?;
+            if current != after {
+                return Ok(None);
+            }
+            apply(d, &observed, user, after, event).map(Some)
         })?;
-        let mut after: i64 = row.get(3);
-        let result = bank.ask(Json::obj([
-            ("op", Json::str("arrivals")),
-            ("owner", Json::str(row.get::<_, String>(0))),
-            ("after", Json::str(after.to_string())),
-        ]))?;
-        if field(&result, "account")? != row.get::<_, String>(1)
-            || field(&result, "reference")? != row.get::<_, String>(2)
-        {
-            return Err(unavailable());
-        }
-        let Some(Json::Array(events)) = result.get("events") else {
-            return Err(unavailable());
+        let Some(next) = next else {
+            return Ok(());
         };
-        for event in events {
-            after = apply(d, user, after, event)?
-        }
-        Ok(())
-    })
+        after = next;
+    }
+    Ok(())
 }
 pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
     let rows = with(d.store(), |c| {
