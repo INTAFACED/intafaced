@@ -1,6 +1,16 @@
-await page.getByRole('button',{name:'Open the desk'}).first().click();
-await page.waitForTimeout(9000);
-print(page.url());
-await t.snap('desk');
-print((await page.locator('body').innerText()).slice(0,3000));
-for (const tb of await page.locator('table').all()) print('---', (await tb.innerText()).replace(/\n/g,' ').slice(0,900), '| selected:', await tb.locator('tr.selected').allInnerTexts());
+const fits = () => page.locator('table').filter({ hasText: 'At stop' }).first();
+const watch = async () => (await page.locator('body').innerText()).split('All markets')[1].split('Most traded')[0].replace(/\s+/g,' ');
+const state = async (label) => {
+  const h = (await page.locator('body').innerText()).match(/\n([A-Z0-9]+-PERP)\n([\d,.]+)/);
+  print(label, page.url().split('/').slice(3).join('/'), '| head', h && h.slice(1).join(' '), '| sel', (await fits().locator('tr.selected').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')), '| watch', await watch());
+};
+await state('start');
+for (const c of ['ETH','SOL','ZEC','BTC']) {
+  const t0 = Date.now();
+  await page.getByRole('row').filter({ hasText: new RegExp('^\\s*'+c+'\\b') }).first().click().catch(async e => { print('row press failed', c, e.message.slice(0,200)); });
+  await page.waitForFunction(c => document.body.innerText.includes(c + '-PERP'), c, { timeout: 15000 }).catch(()=>print('no head for', c));
+  print(c, 'ready ms', Date.now()-t0);
+  await page.waitForTimeout(1500);
+  await state(c);
+}
+await t.snap('after-switches');
