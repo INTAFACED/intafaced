@@ -222,7 +222,7 @@ export function Condition({ plug, market, first, edits, done, waits, close }: Co
   const orders = !edits && waits && plug.waits && market.kind === 'perp' ? plug.waits : null,
     then = orders && act !== null && watch ? orders.lookAt(watch, act, market.id) : null,
     ready = act === null ? !!ask && !problem : !!then?.ask;
-  const wait = async (): Promise<void> => {
+  const letWait = async (): Promise<void> => {
     if (!orders || !then?.ask || saves) return;
     save(true);
     say(null);
@@ -232,7 +232,7 @@ export function Condition({ plug, market, first, edits, done, waits, close }: Co
     else waits?.(`When ${then.words}: ${then.act}. You are asked first.`);
   };
   const go = async (): Promise<void> => {
-    if (act !== null) return wait();
+    if (act !== null) return letWait();
     if (!ask || problem || saves || !plug.daily) return;
     save(true);
     say(null);

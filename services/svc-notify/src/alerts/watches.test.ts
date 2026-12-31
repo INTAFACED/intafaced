@@ -109,9 +109,9 @@ function rig() {
   };
   const messages = async () =>
     (await inbox.list({ userId: USER, limit: 20, unreadOnly: false })).items.map((one) => renderInboxCopy(one, 'en'));
-  const wait = (watch: Watch, expiresAt?: Date) =>
+  const order = (watch: Watch, expiresAt?: Date) =>
     alerts.createWait({ userId: USER, marketId: 'ETH-PERP', watch, wait: BUY, ...(expiresAt ? { expiresAt } : {}) }, world.now);
-  return { alerts, world, hours, make, wait, price, look, messages, store };
+  return { alerts, world, hours, make, order, price, look, messages, store };
 }
 
 describe('an alert on more than one price', () => {
@@ -294,8 +294,8 @@ it('reads what the market says from the trade service, and nothing it doesn’t 
 describe('an order that waits for a condition', () => {
   // Catches: a condition that sends something or asks twice, asks as an alert instead of as an order, or can be taken by two pages.
   it('asks once when the hour closes with it, and one try gets the order', async () => {
-    const { alerts, wait, price, look, messages, store } = rig();
-    const made = await wait(RSI);
+    const { alerts, order, price, look, messages, store } = rig();
+    const made = await order(RSI);
     expect(made).toMatchObject({ kind: 'watch', watch: RSI, wait: { sentence: BUY.sentence, venue: 'v' } });
     expect((await alerts.evaluateDueAlerts(new Date(START))).fired).toBe(0);
     price(2800);
@@ -323,7 +323,7 @@ describe('an order that waits for a condition', () => {
   // Catches: an order that waits for ever, one set off by a close after its end, or an unreadable end told as "it did not happen".
   it('ends at its time, still judges the last close before it, and says when nobody could tell', async () => {
     const past = rig();
-    const quiet = await past.wait(RSI, new Date(TOP + HOUR + 60_000));
+    const quiet = await past.order(RSI, new Date(TOP + HOUR + 60_000));
     past.price(3010);
     await past.look(59);
     past.world.now = new Date(TOP + HOUR);
@@ -335,13 +335,13 @@ describe('an order that waits for a condition', () => {
     vi.setSystemTime(START);
     const last = rig();
     last.price(2800);
-    const made = await last.wait(RSI, new Date(TOP + HOUR + 2_000));
+    const made = await last.order(RSI, new Date(TOP + HOUR + 2_000));
     expect(await last.look(61)).toBe(1);
     expect((await last.store.get(USER, made.id))?.status).toBe('fired');
 
     vi.setSystemTime(START);
     const dark = rig();
-    const lost = await dark.wait(FUNDING, new Date(TOP + 40 * 60_000));
+    const lost = await dark.order(FUNDING, new Date(TOP + 40 * 60_000));
     dark.world.down = true;
     await dark.look(30);
     await dark.look(41);
@@ -354,8 +354,8 @@ describe('an order that waits for a condition', () => {
 
   // Catches: prices of another exchange than the one it was written on deciding about an order.
   it('is never judged on another exchange', async () => {
-    const { world, wait, price, look, store, alerts } = rig();
-    const { id } = await wait({ ...RSI, on: 'touch' });
+    const { world, order, price, look, store, alerts } = rig();
+    const { id } = await order({ ...RSI, on: 'touch' });
     await look(30);
     world.exchange = 'w';
     price(2700);
