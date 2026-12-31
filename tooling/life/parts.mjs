@@ -3,7 +3,7 @@
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { answered, cents, exchange, person, PORTS, restartBank, startRails, terminal, tool, until } from './world.mjs';
+import { answered, cents, exchange, person, PORTS, restartBank, startRails, tell, terminal, tool, until } from './world.mjs';
 import { move, payFriend, paydayNow, toMoney } from './steps.mjs';
 
 const dollars = (n) => BigInt(Math.round(n * 1e6));
@@ -197,6 +197,54 @@ export const LIFE = [
     after: (s) => s.parts['paid by the bank'] === dollars(100),
   },
   {
+    name: 'another bank sends their transfer back',
+    tells: { what: 'what the other bank sent back', dollars: '50.00' },
+    seconds: 60,
+    async run({ me, ids }) {
+      const at = () => me.read('bankPay.orders').then((all) => all.find((o) => o.id === ids.back)?.stage);
+      if (!ids.back) {
+        const saved = await me.write('bankPay.save', {
+          id: randomUUID(),
+          name: 'Test Return',
+          country: 'GB',
+          bank: '000000',
+          account: '00000002',
+        });
+        const quote = await me.read('bankPay.quote', { payee: saved.id, minor: '4000' });
+        ids.back = randomUUID();
+        await me.write('bankPay.schedule', {
+          ...quote,
+          id: ids.back,
+          source: 'new',
+          firstMs: String(Date.now() + 1500),
+          cadence: 'once',
+          times: '1',
+        });
+      }
+      await until('the other bank has it', async () => ['accepted', 'on_way', 'arrived', 'returned'].includes(await at()), {
+        seconds: 60,
+        every: 1000,
+      });
+      if (!ids.later) await tell('bank', { advance: 4 * 864e5 });
+      ids.later = true;
+      await until('it is back', async () => (await at()) === 'returned', { seconds: 90, every: 1000 });
+    },
+    after: (s) => s.parts['paid by the bank'] === dollars(100),
+  },
+  {
+    name: 'a client pays by bank',
+    tells: { what: 'the client', dollars: '75.00' },
+    seconds: 60,
+    async run(w) {
+      const { account, reference } = await w.me.write('bankPay.receive', {});
+      w.ids.client ??= `client-${randomUUID()}`;
+      const { ok } = await tell('bank', { incoming: { kind: 'deposit', ref: w.ids.client, account, cents: '7500', reference } });
+      if (!ok) throw new Error('the sending bank refused');
+      w.life.banked = dollars(75);
+    },
+    after: (s, w) => s.book.some((m) => m.key === `incoming:${w.ids.client}:credit`),
+  },
+  {
     name: 'a friend gets dinner money',
     tells: { what: 'the friend', dollars: '25.00' },
     run: ({ me, handle }) => payFriend(me, handle, 25, 'Dinner'),
@@ -220,6 +268,20 @@ export const LIFE = [
     after: (s) => s.came_in['paid to them'] === dollars(40),
   },
   {
+    name: 'and gets a part of it back',
+    tells: { what: 'what the buyer got back', dollars: '10.00' },
+    async run(w) {
+      const { me } = w;
+      const paid = (await me.sell('/morning')).came[0];
+      if (paid?.amount !== '40') throw new Error('the payment by link isn’t in their morning');
+      const { toSign } = await me.sell(`/payments/${paid.id}/back`, { id: (w.ids.gives ??= randomUUID()), amount: '10' });
+      const signatures = [];
+      for (const one of [toSign].flat()) signatures.push({ id: one.id, signature: await signs(me, one.typedData) });
+      await me.sell(`/backs/${w.ids.gives}/sign`, { signatures });
+    },
+    after: (s) => s.parts['paid from the wallet'] === dollars(35),
+  },
+  {
     name: 'their assistant prepares a payment, and they say yes',
     tells: { what: 'what the assistant prepared', dollars: '15.00' },
     async run(w) {
@@ -231,7 +293,7 @@ export const LIFE = [
         throw new Error(`the assistant prepared something else: ${JSON.stringify(ready)}`);
       await payFriend(me, ready.handle, ready.amount, 'From my assistant');
     },
-    after: (s) => s.parts['paid from the wallet'] === dollars(40),
+    after: (s) => s.parts['paid from the wallet'] === dollars(50),
   },
   {
     name: 'they stop everything',
@@ -249,6 +311,12 @@ export const LIFE = [
       const { approved } = await cardAsk(w, 'ask', `late-${randomUUID()}`, 1, { shop: cafe });
       if (approved) throw new Error('a stopped card paid');
     },
+  },
+  {
+    name: 'what a shop gives back still arrives',
+    tells: { what: 'what came back to the stopped card', dollars: '2.00' },
+    run: (w) => cardAsk(w, 'refund', `late-back-${w.ids.buy}`, 2, { ask: w.ids.buy }),
+    after: (s) => s.parts['paid by card'] === dollars(25.75),
   },
   {
     name: 'Spending comes home',
@@ -271,6 +339,13 @@ export const LIFE = [
     after: (s) => s.parts.trading < 2_000_000n && s.parts['on its way'] === 0n,
   },
 ];
+
+/** Their own wallet signs, as it does when the page asks it. */
+const signs = (p, typedData) =>
+  p.t.page.evaluate(
+    ([me, words]) => window.ethereum.request({ method: 'eth_signTypedData_v4', params: [me, words] }),
+    [p.address, JSON.stringify(typedData)],
+  );
 
 /** Somebody who knows a link and nothing else, with a key of their own. */
 export async function buy(code, amount) {

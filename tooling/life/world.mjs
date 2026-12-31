@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { cents, said } from './adds.mjs';
 
 const REPO = process.cwd();
 const load = (file) => import(pathToFileURL(path.join(REPO, file)).href);
@@ -19,19 +20,6 @@ const at = (port) => `http://127.0.0.1:${port}`;
 export const DOLLAR = '0x000000000000000000000000000000000000d011';
 const NODE = at(facts.CHAIN_PORTS.anvil);
 
-/** Dollars in millionths, whole numbers only. Anything finer is a finding by itself. */
-export const cents = (text) => {
-  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(text).trim());
-  if (!m) throw new Error(`"${text}" is no amount`);
-  const [, minus, whole, part = ''] = m;
-  if (/[1-9]/.test(part.slice(6))) throw new Error(`${text} is finer than a millionth of a dollar`);
-  const n = BigInt(whole) * 1_000_000n + BigInt(part.slice(0, 6).padEnd(6, '0'));
-  return minus ? -n : n;
-};
-export const said = (n) => {
-  const [minus, a] = n < 0n ? ['-', -n] : ['', n];
-  return `${minus}${a / 1_000_000n}.${String(a % 1_000_000n).padStart(6, '0')}`.replace(/0{1,4}$/, '');
-};
 export const until = async (what, ask, { seconds = 60, every = 300 } = {}) => {
   let last;
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(every)) {
@@ -190,6 +178,7 @@ export const transfers = async (address) => {
     to: `0x${l.topics[2].slice(26)}`,
     amount: BigInt(l.data),
     tx: l.transactionHash,
+    log: Number(l.logIndex),
   }));
 };
 /** What the card firm says of itself: each purchase, what it took and what came back. */
@@ -331,4 +320,4 @@ export function person(t, name, kept = {}) {
   };
 }
 
-export { PORTS, RAILS, STATE, wait, partner, answered, asked };
+export { cents, said, PORTS, RAILS, STATE, wait, partner, answered, asked };

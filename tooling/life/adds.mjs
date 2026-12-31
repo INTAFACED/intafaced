@@ -1,0 +1,74 @@
+// The one sum over a person's whole life with money. Every figure comes from whoever keeps that money: the exchange, the network, the partner's own
+// book, the card firm, the landlord's bank. What our app says of it is compared afterwards and never put into the sum.
+
+/** Dollars in millionths, whole numbers only. Anything finer is a finding by itself. */
+export const cents = (text) => {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(text).trim());
+  if (!m) throw new Error(`"${text}" is no amount`);
+  const [, minus, whole, part = ''] = m;
+  if (/[1-9]/.test(part.slice(6))) throw new Error(`${text} is finer than a millionth of a dollar`);
+  const n = BigInt(whole) * 1_000_000n + BigInt(part.slice(0, 6).padEnd(6, '0'));
+  return minus ? -n : n;
+};
+export const said = (n) => {
+  const [minus, a] = n < 0n ? ['-', -n] : ['', n];
+  return `${minus}${a / 1_000_000n}.${String(a % 1_000_000n).padStart(6, '0')}`.replace(/0{1,4}$/, '');
+};
+const all = (list, one) => list.reduce((n, x) => n + one(x), 0n);
+const some = (list, is, one = (x) => x.amount) => all(list, (x) => (is(x) ? one(x) : 0n));
+const firmCents = (n) => BigInt(n) * 10_000n;
+
+/**
+ * `out` is what each keeper answered, `life` what is known of the person: which addresses are whose, which cards are theirs, what they began with.
+ * `on its way`: it left one keeper and isn't at the next. It can be nothing but what one of them wrote down and the other hasn't yet.
+ */
+export function adds(out, life) {
+  const { me, id, route, exchange, payer } = life;
+  const net = [...new Map([...out.mine, ...out.routed].map((x) => [`${x.tx}:${x.log}`, x])).values()];
+  const book = out.book.filter((m) => m.from_user === id || m.to_user === id);
+  const money = (m) => cents(m.amount);
+
+  const won =
+    all(out.fills, (f) => cents(f.realisedPnl ?? '0') - cents(f.venueFee ?? '0') - cents(f.builderFee ?? '0')) +
+    all(out.funding, (f) => cents(f.amount));
+  // Trading to the network, the network to Spending, and Spending back to the wallet.
+  const flying = all(out.departures, money) - some(net, (x) => exchange && x.from === exchange && [me, route].includes(x.to));
+  const landing = some(net, (x) => x.to === route) - some(book, (m) => m.kind === 'pay_in' && m.to_user === id, money);
+  const homing =
+    some(book, (m) => m.from_user === id && m.to_user === 'partner:chain-out', money) -
+    some(net, (x) => payer && x.from === payer && x.to === me);
+  const parts = {
+    trading: cents(out.summary.equity),
+    wallet: out.wallet,
+    'on its way': flying + landing + homing,
+    'Spending, free': cents(out.standing.free),
+    'Spending, set aside': cents(out.standing.beside),
+    'paid from the wallet': some(net, (x) => x.from === me && x.to !== route),
+    'paid by card': all(out.firm, (e) => {
+      if (!life.cards.includes(e.card)) return 0n;
+      return e.is === 'cleared' ? firmCents(e.minor) : ['refund', 'won'].includes(e.is) ? -firmCents(e.minor) : 0n;
+    }),
+    'paid by the bank': some(
+      out.landlord,
+      (x) => !['returned', 'stopped', 'missing', 'conflict'].includes(x.state),
+      (x) => firmCents(x.debit) + firmCents(x.fee),
+    ),
+    'fees of a move': all(out.departures, (d) => cents(d.accountFee ?? '0')),
+  };
+  const came_in = {
+    'at the start': life.begun,
+    won,
+    'paid to them': some(net, (x) => x.to === me && x.from !== exchange && x.from !== payer),
+    // Whoever sent it by bank knows what they sent.
+    'paid into their account': life.banked ?? 0n,
+    gifts: some(book, (m) => m.kind === 'fund' && m.to_user === id, money),
+  };
+  const total = (o) => Object.values(o).reduce((a, b) => a + b, 0n);
+  return { off: total(parts) - total(came_in), parts, came_in, spending: parts['Spending, free'] + parts['Spending, set aside'], book };
+}
+const plus = (o) =>
+  Object.entries(o)
+    .filter(([, n]) => n)
+    .map(([k, n]) => `${k} ${said(n)}`)
+    .join(' + ');
+export const line = ({ off, parts, came_in }) => `${off === 0n ? 'ADDS UP' : `OFF BY ${said(off)}`} | ${plus(parts)} = ${plus(came_in)}`;
