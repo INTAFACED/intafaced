@@ -221,6 +221,48 @@ export const seldom = (): Past =>
     right: 60,
     markets: [{ coin: 'LTC', price: '104', lotDecimals: 2, gapBps: '1.6', moves: 260 }],
   });
+/**
+ * One trade that doubled its price, and $6,000 that came around then without a word: with it behind the trade the copy is a quarter as large as without.
+ */
+export const unexplained = (): Past => {
+  const bought = UNTIL - 60 * DAY_MS;
+  const [from, to] = [bought + HOUR_MS, bought + 2 * HOUR_MS];
+  const priceAt = (ms: number): Amount => $('100') + ($('100') * BigInt(Math.min(Math.max(ms, from), to) - from)) / BigInt(HOUR_MS);
+  const fill = { coin: 'AVAX', size: '60', fee: '0' };
+  const worth = [
+    { atMs: UNTIL - DAYS * DAY_MS, worth: '2000', made: '0' },
+    { atMs: bought + 5 * DAY_MS, worth: '14000', made: '6000' },
+    { atMs: UNTIL, worth: '14000', made: '6000' },
+  ];
+  return {
+    reading: {
+      knownFromMs: null,
+      role: 'account',
+      others: 0,
+      elsewhere: [],
+      fills: [
+        { ...fill, id: '1', side: 'buy', price: '100', before: '0', atMs: bought + 60_000 },
+        { ...fill, id: '2', side: 'sell', price: '200', before: '60', atMs: to + 60_000 },
+      ],
+      open: [],
+      openAtMs: UNTIL,
+      funding: [],
+      worth,
+      moves: [],
+      purse: { kept: 'apart', dollars: null, futures: worth, moves: [] },
+      rates: [],
+    },
+    markets: [{ coin: 'AVAX', lotDecimals: 2, exchangeFeeBps: '4.5', gapBps: '1', gone: false, margin: 'shared', steps: STEPS }],
+    bars: (_, { barMs, startMs, endMs }) => {
+      const rows: BarReading[] = [];
+      for (let openMs = Math.ceil(startMs / barMs) * barMs; openMs < endMs; openMs += barMs) {
+        const [open, close] = [text(priceAt(openMs)), text(priceAt(openMs + barMs))];
+        rows.push([openMs, open, close, open, close]);
+      }
+      return rows;
+    },
+  };
+};
 /** The exchange tells of the newest ten thousand trades only, and for a machine those are some days. */
 export const machine = (): Past =>
   trader({

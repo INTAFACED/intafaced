@@ -908,6 +908,8 @@ async function stopProc(name, rec) {
   process.kill(rec.pid, 'SIGTERM');
   for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) return 'stopped';
   if (ownedAlive(rec)) process.kill(rec.pid, 'SIGKILL');
+  // It holds its port and its files until it is gone, and whoever takes its place asks for them at once.
+  for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) break;
   return 'killed after 10s';
 }
 

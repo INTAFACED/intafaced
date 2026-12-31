@@ -82,6 +82,10 @@ new Worker(process.env.THREAD).once('message', () => server.listen(process.env.S
       { ...part('door', 'new'), after: ['money'] },
     ];
     let asked;
+    // Left by a switch that was cut off. Seven moves in a row then let the new part in beside the old one, and every open page was reloaded.
+    fs.mkdirSync(path.join(dir, 'warm'));
+    for (const name of ['money', 'tables'])
+      for (const end of ['ready', 'go']) fs.writeFileSync(path.join(dir, 'warm', `${name}.${end}`), '');
     const seams = {
       dir: path.join(dir, 'warm'),
       drain: 'door',
