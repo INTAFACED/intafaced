@@ -333,7 +333,7 @@ class Run {
       if (shown.state === 'active') expect(agreed, `${order.id} is shown as running`).toBe(true);
     }
     const missing = await this.missing();
-    for (const plan of this.view.plans.filter((p) => p.state === 'active' && p.parts.some((x) => x.funded && x.state === 'open')))
+    for (const plan of this.view.plans.filter((p) => p.state === 'active' && p.parts.some((x) => x.funded && x.state === 'open'))) {
       if (missing[plan.sellToken]! > 0n && !plan.note?.includes('cannot trade'))
         this.log.push(
           'SEEN ' +
@@ -364,8 +364,9 @@ class Run {
               (_, v: unknown) => (typeof v === 'bigint' ? String(v) : v),
             ),
         );
-    if (missing[plan.sellToken]! > 0n)
-      expect(plan.note, `${plan.id} has lost its money and the page does not say so`).toContain('cannot trade');
+      if (missing[plan.sellToken]! > 0n)
+        expect(plan.note, `${plan.id} has lost its money and the page does not say so`).toContain('cannot trade');
+    }
   }
 
   async go(): Promise<void> {
