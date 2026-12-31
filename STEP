@@ -1,0 +1,24 @@
+const acct = (n) => `0x${String(n).repeat(40)}`;
+const base = { symbol:'BTC-PERP', intervalMs:3600000, trades:false, isClosing:false, isOnItsWay:false, isCertain:true, open:[], orderValue:'50', stopPercent:'2', source:'strategy', testId:null, alertKeySince:null, limits:{maxOpen:'200',maxLeverage:'1',dailyLoss:'5',totalLoss:'10'}, limitsWaiting:null, made:null, permission:null, startedAt:'2026-12-30T10:00:00.000Z', stoppedAt:null, ended:null, signals:[], log:[], test:true };
+const runs = [
+  { ...base, runId:'12345671-1234-8123-9234-123456789abc', name:'Average cross', account:acct(5), state:'running', trades:true, worth:'500.162708' },
+  { ...base, runId:'12345672-1234-8123-9234-123456789abc', name:'Buy the dip', account:acct(6), state:'over', stoppedAt:'2026-12-31T10:00:00.000Z', ended:{why:'user_stop',words:'You stopped it.'}, worth:'499.628866' },
+  { ...base, runId:'12345673-1234-8123-9234-123456789abc', name:'Emptied', account:acct(7), state:'over', stoppedAt:'2026-12-31T09:00:00.000Z', ended:{why:'user_stop',words:'You stopped it.'}, worth:'0.008866' },
+];
+const body = { result:{ data:{ runs, asOf:new Date().toISOString() } } };
+let hits = 0;
+await page.route('**/api/**', async (route) => {
+  try {
+    const url = new URL(route.request().url()), parts = url.pathname.endsWith('/together') ? url.searchParams.getAll('ask') : null;
+    const is = (one) => one.split('?')[0].endsWith('strategyRuns.list');
+    if (!parts) { if (!is(url.pathname)) return route.fallback(); hits++; return route.fulfill({ json: body }); }
+    if (!parts.some(is)) return route.fallback();
+    const response = await route.fetch(), json = await response.json();
+    parts.forEach((one, i) => { if (is(one)) { hits++; json.answers[i] = { status:200, body }; } });
+    return route.fulfill({ response, json });
+  } catch (e) { console.log(String(e).slice(0,200)); }
+});
+print(await t.both('/more/ai', 'your-ai'));
+const text = await page.locator('body').innerText();
+print('hits', hits, page.url());
+print(text.split('\n').filter((l) => /account|back|Average cross|Buy the dip|Emptied/.test(l)).join('\n') || text.slice(0,800));
