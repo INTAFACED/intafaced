@@ -14,11 +14,28 @@ import { KINDS, marks } from './kinds.ts';
 vi.mock('../parts/index', async () => {
   const { KINDS } = await import('./kinds.ts');
   const { Linked } = await import('../parts/linked.tsx');
+  const { useShell } = await import('../core.tsx');
   /** Like the real one: another market is another form. */
   const Form = (): JSX.Element => {
     const [size, type] = useState('');
     return <input aria-label="Size" value={size} onChange={(e) => type(e.target.value)} />;
   };
+  /** As in History and Funding: their market names ask the desk itself, whatever group they stand in. */
+  const Name = ({ coin }: { coin: string }): JSX.Element => {
+    const { go } = useShell();
+    return (
+      <button data-coin={coin} onClick={() => go('desk', `${coin}-PERP`)}>
+        {coin}
+      </button>
+    );
+  };
+  const Events = ({ id, market }: { id: string; market: string }): JSX.Element => (
+    <section className="panel" data-panel={id} data-shows={market}>
+      {['BTC', 'ETH', 'SOL'].map((coin) => (
+        <Name key={coin} coin={coin} />
+      ))}
+    </section>
+  );
   const View = ({ id, market, show }: { id: string; market: string; show: (m: string) => void }): JSX.Element => {
     const frame = useContext(FrameContext);
     return (
@@ -39,7 +56,7 @@ vi.mock('../parts/index', async () => {
   return {
     default: Object.entries(KINDS)
       .filter(([kind]) => kind !== 'strip')
-      .map(([kind, one]) => ({ kind, ...one, first: undefined, view: View })),
+      .map(([kind, one]) => ({ kind, ...one, first: undefined, view: kind === 'history' || kind === 'funding' ? Events : View })),
   };
 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -78,18 +95,18 @@ const Hold = (): null => {
   bench = useBench();
   return null;
 };
-function ScanWindow(): JSX.Element {
+function SecondDesk({ desk }: { desk: string }): JSX.Element {
   const main = useBench(),
-    [scan] = useState(() => main.second('scan'));
+    [second] = useState(() => main.second(desk));
   return (
-    <BenchContext.Provider value={scan}>
+    <BenchContext.Provider value={second}>
       <div data-second>
         <Desk />
       </div>
     </BenchContext.Provider>
   );
 }
-function Page({ plug, scan }: { plug: Plug; scan: boolean }): JSX.Element {
+function Page({ plug, second }: { plug: Plug; second: string | null }): JSX.Element {
   const [market, turn] = useState('BTC-PERP');
   const go = (page: string, id?: string): void => {
     went.push(`${page} ${id}`);
@@ -101,16 +118,16 @@ function Page({ plug, scan }: { plug: Plug; scan: boolean }): JSX.Element {
         <Bench>
           <Hold />
           <Desk />
-          {scan && <ScanWindow />}
+          {second && <SecondDesk desk={second} />}
         </Bench>
       </Shell.Provider>
     </Engine.Provider>
   );
 }
-const opens = async (scan = false): Promise<void> => {
+const opens = async (second: string | null = null): Promise<void> => {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
-  await act(async () => root!.render(<Page plug={plugOf()} scan={scan} />));
+  await act(async () => root!.render(<Page plug={plugOf()} second={second} />));
 };
 const box = (kind: string, link: Box['link'] = 1, market: string | null = null): Box => ({ kind, link, market, chosen: undefined });
 /** One desk of their own: an order and a chart on BTC, a second chart for research, and the list. */
@@ -180,7 +197,7 @@ afterEach(async () => {
 
 // Catches: a separate Scan desk with no group marks silently moving a prepared order in the first window.
 it('names the shared order in a fresh Scan window and waits for an explicit switch', async () => {
-  await opens(true);
+  await opens('scan');
   const scan = document.querySelector('[data-second] [data-panel="scanner1"]')!,
     order = panel('ticket1'),
     size = order.querySelector('input')!,
@@ -192,7 +209,6 @@ it('names the shared order in a fresh Scan window and waits for an explicit swit
   });
   expect(mark.textContent).toContain('Order · BTC');
   await press(eth);
-  const question = () => document.querySelector('[data-second] dialog[open]');
   expect(question()?.textContent).toContain('from BTC-PERP to ETH-PERP');
   expect(went).toEqual([]);
   await press(question()?.querySelector('[data-start]'));
@@ -215,12 +231,148 @@ it('names the shared order in a fresh Scan window and waits for an explicit swit
 
 // Catches: a second window offering to switch the order after the first already moved on.
 it('drops an unanswered switch if the main order changes', async () => {
-  await opens(true);
+  await opens('scan');
   await press(document.querySelector('[data-second] [data-panel="scanner1"] [data-coin=ETH]'));
   expect(document.querySelector('dialog[open]')).toBeTruthy();
   await press(panel('chart1').querySelector('[data-coin=SOL]'));
   expect(document.querySelector('dialog[open]')).toBeNull();
   expect(went).toEqual(['desk SOL-PERP']);
+});
+
+/** Takes a panel into a window of its own, as Alt O does. The window is a stand-in that shares this page's document. */
+const takeOut = async (id: string): Promise<HTMLElement> => {
+  const stand = document.createElement('div');
+  stand.dataset.window = id;
+  stand.innerHTML = '<div class="deskWindow"></div>';
+  document.body.append(stand);
+  const own = new EventTarget();
+  let closed = false;
+  const win = partial<Window>({
+    get closed() {
+      return closed;
+    },
+    innerWidth: 900,
+    innerHeight: 600,
+    document: partial<Document>({
+      title: '',
+      querySelector: (s: string) => stand.querySelector(s),
+      documentElement: document.documentElement,
+    }),
+    addEventListener: own.addEventListener.bind(own),
+    removeEventListener: own.removeEventListener.bind(own),
+    close: () => void (closed = true),
+  });
+  bench.windows.set(id, win);
+  await act(async () => void bench.store.leave(id));
+  return stand;
+};
+const question = (): HTMLElement | null => document.querySelector<HTMLElement>('dialog[open]');
+const typed = async (id: string, text: string): Promise<HTMLInputElement> => {
+  const size = panel(id).querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, text);
+    size.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  return size;
+};
+/** Presses a market in the small window of a head. */
+const pickIn = async (opener: HTMLElement, coin: string): Promise<void> => {
+  const pop = opener.ownerDocument.getElementById(opener.getAttribute('popovertarget')!)!;
+  await act(async () => void pop.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' })));
+  await press([...pop.querySelectorAll('.pickRow')].find((b) => b.querySelector('b')?.textContent === coin));
+};
+const EVERY = Object.keys(KINDS).filter((kind) => kind !== 'strip');
+
+// Catches: a press on a position, a past order or a chart's market in another window taking a half-written order away in the first one.
+it.each(EVERY)('a %s in a window of its own asks before it moves the order', async (kind) => {
+  account = deskWith(kind);
+  await opens();
+  const size = await typed('ticket1', '777'),
+    win = await takeOut('list1'),
+    eth = () => win.querySelector('[data-coin=ETH]');
+  await press(eth());
+  expect(question()?.textContent).toContain('from BTC-PERP to ETH-PERP');
+  expect(win.contains(question())).toBe(true);
+  await press(question()?.querySelector('[data-start]'));
+  expect(question()).toBeNull();
+  expect([shows('ticket1'), size.value, size.isConnected, went]).toEqual(['BTC-PERP', '777', true, []]);
+  // The market that is already in the order needs no question.
+  await press(win.querySelector('[data-coin=BTC]'));
+  expect(question()).toBeNull();
+  expect([shows('ticket1'), size.isConnected]).toEqual(['BTC-PERP', true]);
+
+  went = [];
+  await press(eth());
+  await press(question()?.querySelector('.primary'));
+  expect(question()).toBeNull();
+  expect([shows('ticket1'), went]).toEqual(['ETH-PERP', ['desk ETH-PERP']]);
+});
+
+// Catches: a second desk that looks complete by itself moving the order of the first one.
+it.each(EVERY)('a %s on a second desk asks before it moves the order', async (kind) => {
+  account = deskWith(kind);
+  await opens('own-1');
+  const size = await typed('ticket1', '777'),
+    eth = () => document.querySelector('[data-second] [data-panel="list1"] [data-coin=ETH]');
+  await press(eth());
+  expect(document.querySelector('[data-second]')!.contains(question())).toBe(true);
+  expect([shows('ticket1'), size.value, size.isConnected, went]).toEqual(['BTC-PERP', '777', true, []]);
+  await press(question()?.querySelector('.primary'));
+  expect([shows('ticket1'), went]).toEqual(['ETH-PERP', ['desk ETH-PERP']]);
+});
+
+// Catches: the question also in front of somebody who works in the first window, or who put a chart in a group to look around freely.
+it('the first window and a chart in a research group change their market at once', async () => {
+  account = deskWith('positions');
+  await opens();
+  const size = await typed('ticket1', '777'),
+    win = await takeOut('chart2');
+  await press(win.querySelector('[data-coin=ETH]'));
+  await pickIn(win.querySelector<HTMLElement>('.boxMark')!, 'SOL');
+  await pickIn(win.querySelector<HTMLElement>('.boxMark')!, 'ETH');
+  expect(question()).toBeNull();
+  expect(win.querySelector<HTMLElement>('[data-panel]')!.dataset.shows).toBe('ETH-PERP');
+  expect([shows('ticket1'), size.value, size.isConnected, went]).toEqual(['BTC-PERP', '777', true, []]);
+  await press(panel('chart1').querySelector('[data-coin=SOL]'));
+  await press(panel('list1').querySelector('[data-coin=ETH]'));
+  expect(question()).toBeNull();
+  expect(went).toEqual(['desk SOL-PERP', 'desk ETH-PERP']);
+});
+
+// Catches: the market picker in a chart's head going round the question.
+it("the picker in a separate chart's head asks too", async () => {
+  account = deskWith('positions');
+  await opens();
+  const win = await takeOut('chart1');
+  await pickIn(win.querySelector<HTMLElement>('.boxMark')!, 'ETH');
+  expect(question()?.textContent).toContain('from BTC-PERP to ETH-PERP');
+  expect(went).toEqual([]);
+  // The group changed under the question: what it said no longer holds.
+  await act(async () => bench.store.link('@chart1', 2, 'BTC-PERP'));
+  expect(question()).toBeNull();
+  expect(shows('ticket1')).toBe('BTC-PERP');
+});
+
+// Catches: Positions in its own window losing its way back, or going back without a word over an order begun on the second market.
+it('a position asks on the way there and on the way back, and the desk returns as it was', async () => {
+  account = deskWith('positions');
+  await opens();
+  const win = await takeOut('list1'),
+    eth = () => win.querySelector('[data-coin=ETH]'),
+    before = bench.store.read().desk;
+  await press(eth());
+  expect(bench.store.read().turned).toBeNull();
+  await press(question()?.querySelector('.primary'));
+  expect(bench.store.read().turned).toMatchObject({ to: 'ETH-PERP', from: 'BTC-PERP' });
+  const size = await typed('ticket1', '42');
+  await press(eth());
+  expect(question()?.textContent).toContain('from ETH-PERP to BTC-PERP');
+  await press(question()?.querySelector('[data-start]'));
+  expect([shows('ticket1'), size.value, bench.store.read().turned?.to]).toEqual(['ETH-PERP', '42', 'ETH-PERP']);
+  await press(eth());
+  await press(question()?.querySelector('.primary'));
+  expect([shows('ticket1'), bench.store.read().turned, went]).toEqual(['BTC-PERP', null, ['desk ETH-PERP', 'desk BTC-PERP']]);
+  expect(bench.store.read().desk).toEqual(before);
 });
 
 // Catches: a list whose menu offers no other group, so a look at another market takes the market, the size and the stop of a half-written order away.
