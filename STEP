@@ -1,7 +1,5 @@
 globalThis.P = print;
 {
-const MAIN = await ownerOf(), set = (a, x) => ask('anvil_setBalance',[a,'0x'+BigInt(Math.round(x*1e18)).toString(16)]);
-await raise(O.page,'5000'); await set(MAIN, 0.000001); await hangs(O,'30'); setTimeout(()=>void ask('evm_setIntervalMining',[2]), 26000); await stopWatch(O,'a1-main-key-short-and-payment-hangs');
-P('A1 waits', /can leave \//.test(await say(O.page,120)), 'main has', await eth(MAIN), 'pool', JSON.stringify(await pool()), await txs(O.address));
+await mine(O.page); P("NOW", await say(O.page,330), "inside", await usd(safe), "wallet", await usd(O.address));
 
 }
