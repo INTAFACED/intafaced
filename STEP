@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:/Everything you can do/}).or(page.getByRole('link',{name:/Everything you can do/})).first().click();
-await page.waitForTimeout(2000);
-return { url: page.url().replace(/^https?:\/\/[^/]+/,''), text: (await page.locator('body').innerText()).slice(0,3500) };
+await page.getByRole('button',{name:'Close'}).click();
+await page.getByRole('button',{name:/Everything you can do/}).first().click();
+await page.waitForTimeout(2500);
+await t.snap('all');
+return { url: page.url().replace(/^https?:\/\/[^/]+/,''), text: (await page.locator('body').innerText()).slice(-3000) };
