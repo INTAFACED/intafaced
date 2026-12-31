@@ -1,4 +1,10 @@
 const sq = (s) => s.replace(/\s+/g, ' ').trim();
-print('phone page open:', String(t.page !== undefined && t.page !== page), page.url());
-print(sq(await page.locator('main.lab').last().innerText({ timeout: 5000 }).catch((e) => 'none: ' + String(e).slice(0, 80))).slice(0, 700));
-await t.snap('10-state');
+t = await home('phone');
+const p = t.page ?? page;
+await p.goto(new URL('/lab', p.url()).href);
+await p.locator('textarea').first().waitFor({ timeout: 30000 }).catch(() => {});
+await p.waitForTimeout(4000);
+const names = async () => (await p.getByRole('button').allInnerTexts()).map(sq).filter(Boolean).join(' | ').slice(0, 1100);
+print('AT', p.url(), 'width', String(p.viewportSize()?.width));
+print(await names());
+await t.snap('11-phone-lab');
