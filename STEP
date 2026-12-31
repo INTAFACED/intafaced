@@ -1,7 +1,0 @@
-const here = () => page.evaluate(() => { const e = document.querySelector('.oneClickHere'); if (!e) return 'none'; const card = e.parentElement, r = card.getBoundingClientRect(), s = getComputedStyle(card); const b = e.querySelector('button').getBoundingClientRect(); const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return JSON.stringify({ cls: card.className, r: [r.x, r.y, r.width, r.height].map(Math.round), op: s.opacity, vis: s.visibility, words: card.innerText.replace(/\s+/g, ' ').slice(0, 300), onTop: top?.closest('.oneClickHere') ? 'key' : top?.className }); });
-const c = await page.locator('canvas').first().boundingBox(); print(JSON.stringify(c));
-await page.mouse.move(700, 660); await page.waitForTimeout(800);
-await page.mouse.move(400, 430, { steps: 6 }); await page.waitForTimeout(1500);
-print("rest: " + (await here()));
-const k = page.locator('.oneClickHere button'); 
-if (await k.count()) { const b = await k.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 }); await page.waitForTimeout(400); print('at the key: ' + (await here())); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(1200); print((await page.evaluate(() => window.__oc.log.splice(0))).join('\n')); await t.snap('chart-placed'); }
