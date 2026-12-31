@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { Address } from 'viem';
 import type { App } from './app.js';
 import { paymentOf, type PromiseRow } from './db.js';
 import { proven, proveOn } from './network-state.js';
@@ -72,6 +73,7 @@ export class Watch {
       );
     }
     await this.held(head.final);
+    missed += await this.sends(head.final);
     [app.head, app.sawAt] = [head, asked];
     return missed;
   }
@@ -135,6 +137,29 @@ export class Watch {
     await this.app.sql`
       UPDATE promises SET seen = NULL, seen_tx = NULL, seen_log = NULL, seen_units = NULL, seen_block = NULL, seen_block_hash = NULL, seen_at = NULL, ended = ${late ? 'ran_out' : null}
       WHERE id = ${row.id} AND ended IS NULL`;
+  }
+
+  /** What became of a wallet's own transactions: once its number is gone for good, exactly what left under it counts. Later than a day nothing of it counts. */
+  private async sends(final: Block): Promise<number> {
+    const { sql, network, log } = this.app;
+    const open = await sql<{ wallet: Address; number: bigint; after_block: bigint }[]>`
+      SELECT wallet, number, after_block FROM sends WHERE went IS NULL AND at > now() - interval '2 days' ORDER BY at`;
+    let missed = 0;
+    // All of them in each round: one that never goes out holds up nobody else's.
+    for (let i = 0; i < open.length; i += AT_ONCE)
+      await Promise.all(
+        open.slice(i, i + AT_ONCE).map(async ({ wallet, number, after_block }) => {
+          try {
+            const went = await network.wentUnder({ wallet, number }, after_block, final);
+            if (went !== null)
+              await sql`UPDATE sends SET went = ${went.toString()} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL`;
+          } catch (err) {
+            missed++;
+            log.warn({ err }, 'what a wallet sent could not be read');
+          }
+        }),
+      );
+    return missed;
   }
 
   /** What contradicts something here holds up its wallet for as long as it can still go. */

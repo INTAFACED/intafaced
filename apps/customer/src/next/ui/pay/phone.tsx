@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 're
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft, PayItem } from '../../plug/pay.ts';
-import { Sign, useKnown, usePlug, useStep } from '../columns/kit.tsx';
+import { Sign, useCol, useKnown, usePlug, useStep } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { Anew } from '../columns/sure.tsx';
 import { Hold } from '../glass/hold.tsx';
@@ -424,6 +424,22 @@ function Often({ f }: { f: Form }): JSX.Element {
         </div>
       ) : null}
     </>
+  );
+}
+
+/** Money that comes over for a payment: the payment waits filled in under this sheet, and here is the way back to it. */
+export function GoOnPaying({ id, at }: { id: string; at: number }): JSX.Element | null {
+  const { from } = useCol(),
+    open = useOpens(),
+    moved = useKnown(usePlug().money?.moves)?.find((m) => m.id === id);
+  if (from !== 'surepay' && from !== 'pay') return null;
+  const here = moved?.state === 'arrived';
+  return (
+    <div className="pay-on nodrag">
+      <button type="button" className={here ? 'go' : 'go quiet'} onClick={() => open(null, at - 1)}>
+        {here ? 'Go on with your payment' : 'Back to your payment'}
+      </button>
+    </div>
   );
 }
 

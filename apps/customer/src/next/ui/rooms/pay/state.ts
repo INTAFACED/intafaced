@@ -282,13 +282,11 @@ export const sumOfBill = (bill: TillBill): string => cash(fromMinor(bill.minor))
 
 const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spending', savings: 'Savings' };
 /** Where it lies. A person is paid from the wallet, a card pays from Spending. What can't be read is named: the figure is without it. */
-export function splitSays({
-  today,
-  parts,
-  bills,
-  promised,
-  elsewhere,
-}: Pick<SpendNow, 'today' | 'parts' | 'bills' | 'promised' | 'elsewhere'>): string {
+export function splitSays(
+  { today, parts, bills, promised, elsewhere }: Pick<SpendNow, 'today' | 'parts' | 'bills' | 'promised' | 'elsewhere'>,
+  /** Then nothing goes out, and what the limit would let go is no news. */
+  frozen = false,
+): string {
   const there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
     unread = parts.filter((one) => one.amount === null).map((one) => POCKET[one.pocket]),
     earns = there.find((one) => one.pocket === 'savings'),
@@ -305,6 +303,6 @@ export function splitSays({
     signed = promised ? `${cash(promised)} more is promised already, to links and payments that haven’t left yet.` : '',
     beside = elsewhere ? `${cash(elsewhere)} more in your wallet is another coin or on another network, so it can’t pay by name.` : '',
     aside = bills ? `${cash(bills.amount)} more is set aside for ${bills.many === 1 ? bills.name : `${bills.many} bills`}.` : '';
-  const limit = today === undefined ? '' : limitSays(today, cash(today));
+  const limit = today === undefined || frozen ? '' : limitSays(today, cash(today));
   return [limit, lies || (missing ? '' : 'Nothing is there yet.'), missing, signed, beside, aside].filter(Boolean).join(' ');
 }

@@ -13,6 +13,7 @@ import {
   planSchema,
   quoteSchema,
   termsSchema,
+  tradesSchema,
   walletSchema,
 } from './schemas.js';
 
@@ -23,7 +24,7 @@ interface Exported {
 
 // Catches: an amount as a number, or an unlimited approval, that one side of a call takes and the other refuses; the types don't see samples.
 it("every record's samples get the same verdict from its zod schema and from its JSON export", () => {
-  expect(ONCHAIN_DESK_PROCEDURES).toHaveLength(22);
+  expect(ONCHAIN_DESK_PROCEDURES).toHaveLength(23);
   const exported = Object.assign(
     {},
     ...Object.values(procedureSchemaFiles(ONCHAIN_DESK_PROCEDURES)).map((text) => JSON.parse(text).procedures),
@@ -55,6 +56,7 @@ it('every example is an answer that the service could give', () => {
     [planSchema, Object.values(EXAMPLES.plans)],
     [actingSchema, Object.values(EXAMPLES.acting)],
     [outcomeSchema, Object.values(EXAMPLES.outcomes)],
+    [tradesSchema, Object.values(EXAMPLES.trades)],
   ];
   for (const [schema, answers] of all) for (const answer of answers) expect(schema.parse(answer)).toEqual(answer);
   // Each repeated order and stop is what its number is the hash of, as with a real one.

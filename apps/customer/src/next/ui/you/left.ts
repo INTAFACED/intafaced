@@ -206,6 +206,17 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       at: CARD,
     });
   for (const x of of(from.paid) ?? []) {
+    // It fell due while the account was frozen. What somebody asked them for goes the other way than the money.
+    if (x.heldBack && !x.final && x.way === (x.kind === 'ask' ? 'in' : 'out') && (x.state === 'not paid' || x.state === 'asked')) {
+      decide.push({
+        id: `paid ${x.id}`,
+        face: 'alarm',
+        name: `${short(x.amount)} to ${withOf(x)}${x.note ? ` · ${x.note}` : ''}`,
+        more: `Not paid: your account was frozen. ${frozen ? 'Once your account is open, pay it or leave it.' : 'Pay it now or leave it.'} Nothing happens by itself.`,
+        at: PAY,
+      });
+      continue;
+    }
     // What they asked somebody for brings money, and never takes any.
     if (x.way !== 'out' || x.cut || x.final || x.kind === 'ask' || x.kind === 'bill') continue;
     const to = x.kind === 'link' && !x.who ? 'whoever has your link' : withOf(x),

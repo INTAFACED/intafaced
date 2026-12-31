@@ -7,6 +7,7 @@ import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Chips, Letter, Sum, afterSays, fromMinor, useAsked, useOne } from '../family.tsx';
 import {
+  canStartInvoice,
   recentPayment,
   checkInvoice,
   checkoutIn,
@@ -166,7 +167,8 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   const similar = checked && home ? recentPayment(home.orders, checked.terms, when === 'now' ? Date.now() : checked.due) : undefined;
   const repeatKey = similar && checked ? [checked.terms.id, when, similar.id].join('/') : '';
   const needsRepeat = !!similar && repeat !== repeatKey;
-  const reading = home ? inspect(fields, home) : null;
+  const ready = !latest.lost && canStartInvoice(home);
+  const reading = ready && home ? inspect(fields, home) : null;
   const seller = checkoutIn(source, typeof window === 'undefined' ? '' : window.location.origin);
   const receipt = home?.orders.find((o) => o.reference && o.plan === (pending?.id ?? id)) ?? answer;
   const busy = action.busy !== null;
@@ -310,7 +312,8 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   );
   const changed = checked?.changed;
   const warning = action.bad ? <Refusal words={action.bad} /> : null;
-  const reviewing = home && !receipt && !pending && id === 'new' && !seller && checked;
+  const tracking = pending || id !== 'new';
+  const reviewing = ready && !receipt && !tracking && !seller && checked;
   return (
     <section className="py-invoice" aria-label="Pay invoice">
       <header>
@@ -318,14 +321,14 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
           Back to Pay
         </button>
       </header>
-      <h2>{receipt ? 'Invoice receipt' : checked ? 'Check the transfer' : 'Pay an invoice'}</h2>
+      <h2>{receipt ? 'Invoice receipt' : reviewing ? 'Check the transfer' : 'Pay an invoice'}</h2>
       {!home ? (
         <p className="rk-note">{home === null || latest.lost ? 'Bank payments are unavailable.' : 'Checking the bank…'}</p>
       ) : receipt ? (
         showReceipt(receipt, home)
-      ) : pending || id !== 'new' ? (
+      ) : tracking || !ready ? (
         <div className="inv-block">
-          <p>Checking the original transfer. Don’t pay again.</p>
+          <p>{tracking ? 'Checking the original transfer. Don’t pay again.' : 'Invoice payments are unavailable right now.'}</p>
           <button type="button" className="press" disabled={busy} onClick={() => void latest.again()}>
             Check again
           </button>

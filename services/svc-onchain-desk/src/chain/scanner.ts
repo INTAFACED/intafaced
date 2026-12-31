@@ -137,8 +137,8 @@ async function apply(app: App, tx: Db, e: ChainEvent): Promise<void> {
       return;
     case 'trade':
       await tx`
-        INSERT INTO fills (uid, digest, owner, sell_token, buy_token, sold, bought, block_number, tx_hash, log_index)
-        SELECT ${e.uid}, ${digestInUid(e.uid)}, ${e.owner}, ${e.sellToken}, ${e.buyToken}, ${e.sold.toString()}, ${e.bought.toString()}, ${e.block}, ${e.tx}, ${e.logIndex}
+        INSERT INTO fills (uid, digest, owner, sell_token, buy_token, sold, bought, block_number, block_time, tx_hash, log_index)
+        SELECT ${e.uid}, ${digestInUid(e.uid)}, ${e.owner}, ${e.sellToken}, ${e.buyToken}, ${e.sold.toString()}, ${e.bought.toString()}, ${e.block}, ${e.time}, ${e.tx}, ${e.logIndex}
         WHERE EXISTS (SELECT 1 FROM signed_orders WHERE uid = ${e.uid}) OR EXISTS (SELECT 1 FROM plans WHERE account = ${e.owner})
           OR EXISTS (SELECT 1 FROM elsewhere WHERE account = ${e.owner})
         ON CONFLICT DO NOTHING`;
@@ -417,6 +417,21 @@ export async function matchTrades(app: App): Promise<void> {
     }
     await app.sql`UPDATE fills SET looked_for = looked_for + 1 WHERE uid = ${fill.uid}`;
   }
+}
+
+/**
+ * Trades from before we wrote down when they happened, and whose block is no longer among those we keep. The network can't replace a final one, so any node
+ * may say what time it was then. No answer is no time: it is asked again the next time round.
+ */
+export async function timeTrades(app: App): Promise<void> {
+  const rows = await app.sql<{ n: bigint }[]>`
+    SELECT DISTINCT f.block_number AS n FROM fills f
+    WHERE f.block_time IS NULL AND f.block_number <= (SELECT final_number FROM scan_cursor WHERE chain_id = ${CHAIN.id})
+    ORDER BY n DESC LIMIT 20`;
+  if (rows.length === 0) return;
+  for (const block of await app.chain.headers(rows.map((row) => row.n)))
+    if (block !== null)
+      await app.sql`UPDATE fills SET block_time = ${block.time} WHERE block_number = ${block.number} AND block_time IS NULL`;
 }
 
 export async function writeOffer(app: App, { account, uid, plan }: { account: Address; uid: Hex; plan: Hex }): Promise<void> {

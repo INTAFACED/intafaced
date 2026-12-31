@@ -77,6 +77,7 @@ describe('whose a wallet is', () => {
     const pair = { sellToken: USDC.address, buyToken: WETH.address };
     const asks = (wallet: string, uid: string): ['GET' | 'POST', string, object?][] => [
       ['GET', `/v1/wallets/${wallet}`],
+      ['GET', `/v1/wallets/${wallet}/trades`],
       ['POST', `/v1/wallets/${wallet}/approval`, { to: 'nothing' }],
       ['POST', `/v1/wallets/${wallet}/withdrawal`, {}],
       ['POST', '/v1/quotes', { wallet, ...pair, sellAmount: '1', slippageBps: 50 }],

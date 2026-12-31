@@ -6,6 +6,7 @@ import {
   type VenueTickersRead,
 } from '@intafaced/contracts/trade-venue-door';
 import { MOST_PAST_MARKETS, PAST_STEPS, TRADE_PAST_PRICES, type PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
+import { baseOf, groupOf } from '@intafaced/conditions/scan-market';
 import { TRADE_HOURLY_RSI, type HourlyRsi } from '@intafaced/contracts/trade-hourly-rsi-procedures';
 import { TRADE_OPEN_INTEREST } from '@intafaced/contracts/trade-open-interest-procedures';
 import { dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
@@ -139,18 +140,6 @@ const CLOSED: Record<Exclude<VenueModeKey, 'OPEN' | 'LIMIT_ONLY'>, string> = {
   REDUCE_ONLY: 'Only closing a position works now.',
   DELISTING: 'This market is being removed.',
 };
-const GROUPS = { stocks: 'stock', indices: 'index', commodities: 'commodity', currencies: 'currency' } as const;
-/** The venue counts metals among the commodities. */
-const METALS = /^(?:[a-z]+:)?(?:GOLD|SILVER|COPPER|PLATINUM|PALLADIUM|ALUMINIUM|XAU|XAG)$/i;
-
-/** A market somebody else runs at the same exchange carries their name in front: `abc:GOLD` is gold. */
-const baseOf = (state: VenueMarketState): string => state.baseAsset.replace(/^[a-z0-9]+:/, '');
-function groupOf(state: VenueMarketState): Market['group'] {
-  const covers = state.session.known ? state.session.value.schedule?.covers : undefined;
-  if (covers) return covers === 'commodities' && METALS.test(state.baseAsset) ? 'metal' : GROUPS[covers];
-  return state.assetClass === 'equity' ? 'stock' : 'crypto';
-}
-
 type StepRule = Parameters<typeof priceStepOf>[0];
 const rules = new Map<MarketId, StepRule>();
 const steps = new Map<MarketId, (near: Dec) => Dec>();

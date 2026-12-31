@@ -35,7 +35,7 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
-import { moment } from '../../base/moment';
+import { dollars, limitSays } from './limit-says';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -1325,15 +1325,3 @@ const mustOf = (who: Payee | null): PayReviewed['must'] =>
       : who.was
         ? [{ id: 'renamed', words: `I mean @${who.handle}, who was called @${who.was}.` }]
         : [];
-/** "Your limit lets $300 go now, and $700 more from 14:05." */
-export const limitSays = ({ left, more }: NonNullable<PayNow['today']>, at = Date.now()): string => {
-  const next = more && `${dollars(more.amount)}${left === '0' ? '' : ' more'} from ${moment(more.from, at)}`;
-  return left === '0'
-    ? `Your limit lets nothing more go now.${next ? ` It lets ${next}.` : ''}`
-    : `Your limit lets ${dollars(left)} go now${next ? `, and ${next}` : ''}.`;
-};
-const dollars = (x: Dec): string => {
-  const [whole = '0', part = ''] = str(roundDown(dec(x)!)).split('.');
-  return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${part.padEnd(2, '0')}`;
-};
-const roundDown = (x: bigint): bigint => (x / 10n ** 16n) * 10n ** 16n;

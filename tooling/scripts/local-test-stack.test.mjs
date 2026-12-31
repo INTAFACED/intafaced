@@ -626,7 +626,7 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
   }
 }
 
-// Catches: a bank that asks a count which isn't running, and so refuses every payment, and one that doesn't ask it where it runs.
+// Catches: a bank or a wallet that asks a count which isn't running, and so refuses every payment, and one that doesn't ask it where it runs.
 {
   const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
   const { ROOMS, onBeta } = await import('../beta/beta-rooms-list.mjs');
@@ -648,6 +648,33 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
       opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined],
       'on the beta it opens with its room',
     );
+    // A test chain runs only beside a started stack, so here the wallet has no dollars to count, and asks nobody.
+    const wallet = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'protocol').env;
+    assert.equal(wallet.PROTOCOL_MONEY_URL, undefined);
+    const { counted, HL_TESTNET_TAKES_IN } = await import('./local-stack-services/protocol.mjs');
+    const [chain, here] = [{ usdToken: `0x${'d0'.repeat(20)}` }, { MONEY_URL: address }];
+    const { PROTOCOL_DOLLARS, ...set } = counted(PLAN_SECRETS, chain, here);
+    assert.deepEqual(set, { PROTOCOL_MONEY_URL: address, PROTOCOL_MONEY_SECRET: PLAN_SECRETS.moneyRooms });
+    assert.deepEqual(JSON.parse(PROTOCOL_DOLLARS), {
+      chainId: 84532,
+      token: chain.usdToken,
+      trading: [
+        { chainId: 84532, token: chain.usdToken, to: '0x00000000000000000000000000000000de905170' },
+        { chainId: 421614, token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5', to: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89' },
+      ],
+      spending: 'TEST',
+    });
+    // Catches: the exchange takes money in somewhere else one day, and stopping payments stops what goes to trading.
+    const exchange = ['core', 'http-server']
+      .map((name) => readFileSync(new URL(`../../packages/venue-hyperliquid/src/${name}.ts`, import.meta.url), 'utf8'))
+      .join();
+    for (const one of [HL_TESTNET_TAKES_IN.token, HL_TESTNET_TAKES_IN.to]) assert.ok(exchange.includes(`: '${one}',`), one);
+    assert.deepEqual(counted(PLAN_SECRETS, chain, {}), {}, 'a wallet asks no count that isn’t running');
+    // Catches: a shared process that hears that address only once the TEST chain is up, and goes down halfway with every part that has started.
+    const { collectPlannedHostUnits } = await import('./local-test-stack.mjs');
+    process.env.LOCAL_STACK_ROOMS = 'all';
+    const known = collectPlannedHostUnits(PLAN_SECRETS).filter(({ name }) => !['trade', 'edge'].includes(name));
+    assert.ok(known.some(({ env }) => Object.values(env).includes(address)));
   } finally {
     if (prior === undefined) delete process.env.LOCAL_STACK_ROOMS;
     else process.env.LOCAL_STACK_ROOMS = prior;

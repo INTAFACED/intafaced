@@ -331,6 +331,29 @@ it('refuses a Lab resume without the job terms before the first wallet signature
 });
 
 const LATER = '2099-01-01T00:00:00.000Z';
+it('lets the owner take back an assistant draft with no account and start again when assistants are off', async () => {
+  const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 } };
+  const browser = { asks: [original] };
+  const tab = tradesOf(STEPS, browser);
+  tab.world.answers = (path) => {
+    if (path === 'assistant.list') return { ok: true, data: { enabled: false, jobs: [] } };
+    if (path === 'strategyRuns.stop') return { ok: false, reason: 'error', status: 404, code: 'quant.run_not_found', message: '' };
+    return undefined;
+  };
+  await vi.waitFor(() => expect(tab.alone.runs.read()).toMatchObject({ value: [] }));
+  expect(tab.alone.begun(ASK.test)).toEqual(original);
+  expect(await tab.alone.start(ASK, () => undefined)).toMatchObject({
+    is: 'no',
+    begun: true,
+    words: expect.stringContaining('“Take it back” beside the test in Lab'),
+  });
+  expect(tab.signs).toEqual([]);
+  expect(await tab.alone.stop(original.id, true)).toEqual({ ok: true });
+  expect(tab.alone.begun(ASK.test)).toBeNull();
+  const next = { ...ASK, id: '8b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d' };
+  expect(await tab.alone.start(next, () => undefined)).toEqual({ is: 'trades', id: next.id });
+});
+
 it('keeps a waiting job until the owner has disconnected it', async () => {
   const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 2 } };
   const browser = { asks: [original] };

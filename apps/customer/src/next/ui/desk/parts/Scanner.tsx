@@ -424,7 +424,7 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     noted = feed.interest.from(look.at, span),
     covers = noted === null ? null : coversOf(look.at, noted, span),
     basis: Basis = { span, from, covers },
-    btc = quotes ? moveOf(BTC, quotes, days ?? {}, look.at, span) : null,
+    btc = quotes ? moveOf(BTC, { quotes, days: days ?? {}, now: look.at, span }) : null,
     ahead = pool?.filter((row) => row.strength !== null && row.id !== BTC) ?? [],
     lead = ahead.filter((row) => row.strength! > 0).length,
     usual = useMemo(() => middleOf(pool?.map((row) => row.turnover) ?? []), [pool]),

@@ -7,7 +7,7 @@ import {
   ACCOUNT_COPY_TAKE,
   ACCOUNT_LOOK_BOOKS,
 } from '@intafaced/contracts/trade-account-copy-procedures';
-import { accountChanged, accountStanding, accountTurn, watchAccountTurns } from '../../../shared/account-stands';
+import { accountChanged, accountStanding, accountTurn, UNCONNECTED, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Known, Live, Time } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
@@ -201,9 +201,9 @@ export function createCopy({
   grew,
   whole,
   pendingElsewhere,
-}: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
+}: CopyDeps): CopyPart & { readonly which: Store<Known<Which | null>> } {
   const now = cell<CopyNow>();
-  const which = cell<Which>();
+  const which = cell<Which | null>();
   let whose: string | null = null;
   let view: View | null = null;
   let pressed: Press | null = null;
@@ -216,6 +216,8 @@ export function createCopy({
   /** The last change of the account behind this address that was looked into, and how many presses are on their way. */
   let changedAt = 0;
   let pressing = 0;
+  /** The exchange had named an account behind this address when our service was asked for the last time. */
+  let hadAccount = false;
 
   const say = (value: CopyNow) => now.set({ is: 'known', value: (last = value), at: Date.now() });
   /** The account they were asked about, or the copy they wanted to clear, still stands there. */
@@ -304,6 +306,8 @@ export function createCopy({
         if (!running(answer.data)) return;
       } else if ((lost += 1) >= most) {
         coming(ALL_HERE);
+        // it said so itself: an account that this wallet isn't connected to can't stand here, copied or not
+        if (view === null && !answer.ok && answer.code === UNCONNECTED) which.set({ is: 'known', value: null, at: Date.now() });
         if (pressed) notSent(NOT_SENT);
         else now.set({ is: 'unknown', why: NOT_SENT });
         if (!pressed || view?.stands !== accountStanding(of)) void later(mine, of);
@@ -403,12 +407,17 @@ export function createCopy({
     const changes = address === null ? 0 : accountTurn(address);
     const elsewhere = address === whose;
     if (elsewhere) {
-      if (address === null || changes === changedAt) return;
+      if (address === null) return;
+      // a wallet that was just connected: what our service said before was about none, and its next try can be minutes away
+      const said = which.read();
+      const isFirst = 'value' in said && said.value === null && !hadAccount && accountStanding(address) !== null;
+      if (changes === changedAt && !isFirst) return;
       if (pressing > 0) return coming(NONE_YET);
       changedAt = changes;
       if (view?.stands === accountStanding(address)) return;
     }
     [whose, changedAt] = [address, changes];
+    hadAccount = address !== null && accountStanding(address) !== null;
     again = AGAIN_MS;
     view = null;
     pressed = null;

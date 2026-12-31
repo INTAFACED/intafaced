@@ -67,7 +67,8 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
     </div>
   );
 }
-function Link({ url }: { url: string }): JSX.Element {
+/** The link, as a code to scan and to copy. */
+export function Link({ url }: { url: string }): JSX.Element {
   const rows = useMemo(() => squareCode(url), [url]);
   return (
     <div className="gr-link">

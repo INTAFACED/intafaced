@@ -8,10 +8,10 @@ The judge keeps a book of its own. It is written only from what people meant and
 
 ## Two kinds of day
 
-|                    | The services                                                    | What stands beside them                                                                                                |
-| ------------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `src/play.ts`      | `svc-money` and `svc-personal-pay`, each alone or both together | the network from [pretend-chain](../pretend-chain/README.md)                                                           |
-| `src/bank/play.ts` | `svc-bank` with its Postgres                                    | the test card issuer from `packages/pretend-rails`, and the loop that gives people their test money back after a start |
+|                    | The services                                                    | What stands beside them                                                                                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/play.ts`      | `svc-money` and `svc-personal-pay`, each alone or both together | the network from [pretend-chain](../pretend-chain/README.md)                                                                                                                                                               |
+| `src/bank/play.ts` | `svc-bank` with its Postgres                                    | the test card issuer from `packages/pretend-rails`, and the loop that gives people their test money back after a start; a practice exchange and a pretend network for paydays; with `--money` a real `svc-money` beside it |
 
 ```sh
 pnpm turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-personal-pay
@@ -20,6 +20,7 @@ node dist/play.js --from 1 --days 20                                  # both ser
 node dist/play.js --part wallet-promises --from 7 --days 1 --log      # one day of one service, told step by step
 node dist/bank/play.js --program ../../target/debug/svc-bank --days 5 # the bank (cargo build -p svc-bank, and a nats-server)
 node dist/bank/play.js --program ../../target/debug/svc-bank --scenes all
+node dist/bank/play.js --program ../../target/debug/svc-bank --money ../../services/svc-money --days 5 # one limit over Spending and the wallet
 ```
 
 The same number is the same day as far as the dice go. What two requests do at the same moment is up to the machine, so a rare one can need a few tries.
@@ -45,6 +46,9 @@ At the bank (`src/bank/story.ts`):
 4. What the app says is so, also to somebody who looks right after a start.
 5. Nobody reads what is somebody else's alone.
 6. When the faults are over, everything gets settled, and whoever has money and a card can buy something.
+7. In any 24 hours no more leaves than the day allows, by card, bank transfer, link, bill and wallet together. Nobody sets more aside for bills than their own limit, and what goes to somebody never paid before stays within its own.
+
+Payday has two books: what the exchange really paid out, and what came in over the network. No week is offered on top of another, no dollar of profit twice, "sent" is only said of what the exchange finished, and each arrival is in Spending once and to the cent.
 
 ## Whether it would notice
 

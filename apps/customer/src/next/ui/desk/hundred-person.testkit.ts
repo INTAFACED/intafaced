@@ -54,7 +54,17 @@ const positions = live([
   }),
 ]);
 const orders = live([
-  partial<Order>({ id: 'order-one', market: 'BTC-PERP', side: 'buy', kind: 'limit', size: '1', filled: '0', price: '90', trigger: null }),
+  partial<Order>({
+    id: 'order-one',
+    market: 'BTC-PERP',
+    side: 'buy',
+    kind: 'limit',
+    size: '1',
+    filled: '0',
+    price: '90',
+    trigger: null,
+    role: 'entry',
+  }),
 ]);
 const account = live(partial<Account>({ equity: '10000', free: '8000', everything: '12000', openProfit: '20', marginUsed: '200' }));
 /** Two won and one lost: 60 and 20 against 40. */

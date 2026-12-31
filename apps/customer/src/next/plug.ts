@@ -1497,6 +1497,8 @@ export interface Plug {
 
   /** "If btc closes the hour below 44k, close half": orders that wait for the market. */
   waits?: import('./plug/waits.ts').Waits;
+  /** Saved scans that are watched with the app closed. Absent: only an open desk can watch one. */
+  scanAlerts?: import('./plug/scans.ts').ScanAlerts;
   /** What stands at the exchange when the last page closes, and what doesn't. */
   leaving?: Live<import('./plug/waits.ts').Leaving>;
   /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */

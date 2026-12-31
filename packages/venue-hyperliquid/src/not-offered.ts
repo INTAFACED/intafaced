@@ -30,6 +30,8 @@ export const NOT_OFFERED: Readonly<Record<Exclude<VenueIntent['kind'], BuiltInte
   move_trigger: 'moving a stop or target in place is not offered on this venue: its one-action change carries no builder fee',
   vault_transfer: 'a move into or out of a vault is not offered by this adapter yet',
   staking_transfer: 'a move into or out of staking is not offered by this adapter yet',
+  borrow: 'borrowing against a coin is not offered by this adapter yet: whether borrowed dollars may leave the exchange is not known',
+  repay: 'paying back a loan is not offered by this adapter yet',
   staking_delegate: 'delegating to a validator is not offered by this adapter yet',
 };
 

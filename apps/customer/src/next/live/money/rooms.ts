@@ -28,7 +28,7 @@ import {
   yearsOf,
   type Row,
 } from './activity';
-import { copyStands } from './copied';
+import { COPY_UNREAD, copyStands } from './copied';
 import { becauseOf, flying, gaps, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
@@ -69,11 +69,14 @@ interface Told {
 /** What no list here tells, by name: a network nobody reads, and what lies before the first line. */
 function missing(get: Get, lists: Listed): string[] {
   const main = get(venueStatus).up?.chainId;
-  return lists.passages.flatMap(({ network, chainId, from, coins }) => [
+  const closed = lists.gaps.flatMap((one) => (one.unconnected ? [one.words] : []));
+  const beside = lists.orders?.note ? [lists.orders.note] : [];
+  const networks = lists.passages.flatMap(({ network, chainId, from, coins }) => [
     ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`What moves in your wallet on ${network} isn’t listed`] : []),
     ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
     ...(from !== null && coins ? [`On ${network} only ${coins.join(', ')} is listed`] : []),
   ]);
+  return [...closed, ...networks, ...beside];
 }
 /** The first list without which nobody knows what was booked. What was paid in is no part of it. `trades`: only what the trades alone are made of. */
 const unbooked = ({ silent }: Pick<Told, 'silent'>, trades = false): string | null =>
@@ -113,11 +116,19 @@ const told = derive((get): Answer<Told> => {
   // while nothing is there yet, "nothing has happened" would be wrong
   if (late && moved.length === 0) return LOADING;
   const copied = copyStands(get);
-  if (!has(copied)) return copied;
+  if (!has(copied) && copied.missing === 'loading') return LOADING;
+  // each line is right whosever account it is. Only what they come to isn't: beside a copy the person's own are in no sum
+  const isCopied = has(copied) && copied.value;
+  const { orders } = lists.value;
+  const ours: Listed['gaps'] = [
+    ...(has(copied) ? [] : [{ of: 'trading' as const, words: COPY_UNREAD }]),
+    ...(orders?.unread ? [{ of: 'orders' as const, words: orders.unread }] : []),
+  ];
+  const gaps = [...lists.value.gaps, ...ours];
   return {
     ...lists,
     value: {
-      rows: inFlight(lined({ moved, price, trades, fills, copied: copied.value }), flies(get)),
+      rows: inFlight(lined({ moved, price, trades, fills, copied: isCopied }), flies(get)),
       trades,
       ended,
       untold,
@@ -125,11 +136,11 @@ const told = derive((get): Answer<Told> => {
       gaps: missing(get, lists.value),
       coming: [
         ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
-        ...lists.value.gaps.map((one) => one.words),
+        ...gaps.flatMap((one) => (one.unconnected ? [] : [one.words])),
       ],
-      silent: copied.value ? lists.value.gaps.filter((one) => one.of === 'trading') : lists.value.gaps,
+      silent: isCopied ? gaps.filter((one) => one.of === 'trading') : gaps,
       late,
-      likely: !copied.value && hasLikely(moved),
+      likely: !isCopied && hasLikely(moved),
       fills: fills.length,
     },
   };
@@ -173,7 +184,7 @@ const JUST_NOW = 'What came in or went out just now is still being read';
 const isJustNow = (get: Get, { likely }: Pick<Told, 'likely'>): boolean => [get(unlisted), get(unlistedInWallet), likely].some(Boolean);
 
 const PAGE = 100;
-type Shown = { count: number; whole: boolean; today: Time };
+type Shown = { count: number; whole: boolean; today: Time; unconnected: boolean };
 const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> } => {
   const ask = JSON.parse(key) as ActivityAsk;
   let many = PAGE;
@@ -185,21 +196,29 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
       return () => void watchers.delete(onChange);
     },
   };
-  // what trades and funding come to needs only the lists of the exchange
+  // what trades and funding come to needs only the lists of the exchange, and of the orders from their own wallet
   const only = ask.what === 'trades' || ask.what === 'funding' || ask.market !== undefined;
-  const found = kept(({ rows, trades, count, gaps, coming, whole, today }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
-    const { sums, ...all } = activityOf(rows, ask, count, gaps, today, trades);
-    // each line is right by itself, and what they come to together is only said once all of them are here
-    return { ...all, sums: whole ? sums : null, ...(coming.length > 0 ? { coming } : {}) };
-  });
+  const found = kept(
+    ({ rows, trades, count, gaps, coming, whole, today, unconnected }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
+      const { sums, ...all } = activityOf(rows, ask, count, gaps, today, trades);
+      // each line is right by itself, and what they come to together is only said once all of them are here
+      return { ...all, sums: whole ? sums : null, ...(coming.length > 0 ? { coming } : {}), ...(unconnected ? { unconnected } : {}) };
+    },
+  );
   const lines = part((get) => {
     const count = get(shown);
     return map(get(told), (now) => {
       const { rows, gaps, late } = now;
       const just = !only && isJustNow(get, now);
       const coming = just ? [...now.coming, JUST_NOW] : now.coming;
-      const whole = !late && !just && (only ? unbooked(now, true) === null : now.silent.length === 0);
-      return found({ rows, trades: now.trades, count, gaps, coming, whole, today: begins(Date.now(), 'day') });
+      const whole =
+        !late &&
+        !just &&
+        (only
+          ? !now.silent.some((one) => !one.came && (one.of === 'trading' || (one.of === 'orders' && ask.what !== 'funding')))
+          : now.silent.length === 0);
+      const unconnected = now.silent.some((one) => one.unconnected);
+      return found({ rows, unconnected, trades: now.trades, count, gaps, coming, whole, today: begins(Date.now(), 'day') });
     });
   });
   return {

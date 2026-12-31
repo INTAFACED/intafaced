@@ -36,7 +36,23 @@ export type ClientFailure =
   /** Nobody could say whether it is, so nothing goes either. */
   | 'freeze_unread'
   /** This one thing goes only right after signing in. */
-  | 'sign_in_again';
+  | 'sign_in_again'
+  /** They stopped payments from their wallet. */
+  | 'off'
+  /** More than their limit for a day lets go now. */
+  | 'over_day'
+  /** Nobody could say either of the two, so nothing goes. */
+  | 'limit_unread';
+
+/** Why the wallet keeps something back, by the words of whoever it asks before it signs. */
+const HELD: ReadonlyMap<unknown, ClientFailure> = new Map([
+  ['frozen', 'frozen'],
+  ['unanswered', 'freeze_unread'],
+  ['sign in again', 'sign_in_again'],
+  ['off', 'off'],
+  ['over day', 'over_day'],
+  ['limit unanswered', 'limit_unread'],
+]);
 
 export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
 
@@ -258,11 +274,7 @@ export function testProviderClient(
       // Whatever goes to protected money can also stay here for a reason of its own.
       if (done.status === 409) {
         const { why } = (done.body ?? {}) as { why?: unknown };
-        return {
-          ok: false,
-          failure:
-            why === 'frozen' ? 'frozen' : why === 'unanswered' ? 'freeze_unread' : why === 'sign in again' ? 'sign_in_again' : 'refused',
-        };
+        return { ok: false, failure: HELD.get(why) ?? 'refused' };
       }
       if (done.status !== 200) return { ok: false, failure: 'refused' };
       return { ok: true, data: done.body as T };

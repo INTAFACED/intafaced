@@ -17,6 +17,7 @@ import {
 import { toAmount as amountOf, toUnits } from '@intafaced/money-contract';
 import * as call from '@intafaced/savings-contract';
 import type { Fill, Overview, SignPart, ToSign } from '@intafaced/savings-contract';
+import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
 import postgres from 'postgres';
 import { encodeFunctionData, parseAbi, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
@@ -49,7 +50,7 @@ export interface Human {
 const PAY = parseAbi([
   'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
 ]);
-const SHOP: Address = `0x${'5e'.repeat(20)}`;
+export const SHOP: Address = `0x${'5e'.repeat(20)}`;
 
 /** As the beta gives a room its database: one schema, few connections, and no right to anything else. */
 async function itsOwn(url: string, services: number): Promise<string> {
@@ -167,7 +168,7 @@ export class World {
     this.running = null;
   }
   /** The same service in a process of its own, which a power cut ends the first time it gets to this point. `gone` says when. */
-  async untilPowerCut(point: StopPoint): Promise<{ gone: Promise<unknown> }> {
+  async untilPowerCut(point: StopPoint): Promise<{ gone: Promise<unknown>; end: () => void }> {
     const child = spawn(process.execPath, ['--import', 'tsx', 'test/support/killed-at.ts', point], {
       cwd: HERE,
       env: { ...process.env, ...this.env },
@@ -177,7 +178,7 @@ export class World {
     process.once('exit', () => child.kill('SIGKILL'));
     // It may be gone before anybody could ask it.
     await Promise.race([this.ready(), gone]);
-    return { gone };
+    return { gone, end: () => void child.kill('SIGKILL') };
   }
   async another(): Promise<{ running: Running; url: string }> {
     const port = String(await freePort());
@@ -244,6 +245,8 @@ export class World {
       const on = request(`${this.url}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {
         answer.resume().once('end', () => res.destroy());
       });
+      // The service may be away in that moment. Then nobody answers either.
+      on.once('error', () => res.destroy());
       req.pipe(on);
     });
     this.lines.push(line);
@@ -312,17 +315,22 @@ export class World {
   async goesInTooLate(who: Human, into: bigint): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
     const { app } = this.running;
-    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
-    // Its time is one second after the last block, and that second has to be over: the network goes by this machine's clock.
-    const picture = await until('the last block to be a while ago', async () => (row === undefined ? null : pictureOf(app, row)), {
-      good: (seen) => seen !== null && Date.now() / 1_000 > Number(seen.head.newest.time) + 3,
-    });
+    // Right after something else went in, what the wallet has free is still being counted, and the wait can begin once more.
+    let since: number | null = null;
+    const isSteady = async (): Promise<boolean> => {
+      const [before, now] = [since, (await this.own(who)).over_since?.getTime() ?? null];
+      since = now;
+      return now !== null && now === before;
+    };
+    await until('their wait to go on', isSteady, { good: (is) => is, everyMs: 400 });
+    const picture = await pictureOf(app, await this.own(who));
     if (picture === null) throw new Error('nobody is there');
     // At once: nobody may see it with the time that it would have had.
     await transact(app.sql, async (tx) => {
       const id = await write(app, tx, { picture, move: { way: 'in', because: 'level', units: into } });
-      await tx`UPDATE moves SET before = ${picture.head.newest.time + 1n} WHERE id = ${id}`;
+      await tx`UPDATE moves SET before = ${picture.head.newest.time} WHERE id = ${id}`;
     });
+    await this.chain.wait(20n);
   }
   /** What somebody reads when a move into savings is given up after their moves were read and before the rest is. Our own rounds stand still from here on. */
   async seenAsItEnds(who: Human, into: bigint): Promise<Overview> {
@@ -330,6 +338,8 @@ export class World {
     const { app, watch } = this.running;
     await watch.stop();
     app.sawAt = Date.now();
+    // The last round can have looked before their new money came, and ended the wait. The next one would begin it again.
+    await app.sql`UPDATE people SET over_since = now() WHERE user_id = ${who.id} AND over_since IS NULL`;
     const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
     const picture = row && (await pictureOf(app, row));
     if (!picture) throw new Error('nobody is there');
@@ -345,12 +355,24 @@ export class World {
     });
     return overviewOf({ ...app, sql }, row);
   }
+  /** Our own rounds stand still while `work` goes on, and each one happens when it is asked for. */
+  async roundsByHand(work: (round: () => Promise<void>) => Promise<void>): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { watch } = this.running;
+    await watch.stop();
+    try {
+      await work(() => watch.look());
+    } finally {
+      await this.pause();
+      await this.start();
+    }
+  }
   /** As if so many seconds had passed since everything that this person did and that was done for them. */
   async waited(who: Human, seconds: number): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
     const { sql } = this.running.app;
     await sql`UPDATE moves SET created_at = created_at - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
-    await sql`UPDATE people SET over_since = over_since - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
+    await sql`UPDATE people SET over_since = over_since - make_interval(secs => ${seconds}), held_at = held_at - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
   }
   /** Off, and signed, and everything is back. */
   async switchOff(who: Human): Promise<Overview> {
@@ -358,8 +380,8 @@ export class World {
     await this.ok(who, call.SAVINGS_OFF_SIGN, { body: { signature: (await this.signed(who, toSign))[0]?.signature } });
     return this.look(who, 'it to be off', (seen) => seen.state === 'off' && !seen.canSignStop);
   }
-  /** Looks after this person's level as often as it takes to begin a wait and to end it. Whatever could move by itself has moved after that. */
-  async rounds(who: Human): Promise<void> {
+  /** Looks after this person's level as often as it takes to begin a wait and to end it. */
+  async levels(who: Human): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
     const { app } = this.running;
     for (let i = 0; i < 4; i++) {
@@ -367,6 +389,10 @@ export class World {
       if (row === undefined) throw new Error('nobody is there');
       await level(app, row);
     }
+  }
+  /** Whatever could move by itself has moved after this. */
+  async rounds(who: Human): Promise<void> {
+    await this.levels(who);
     await this.look(who, 'nothing to be on its way', (seen) => !seen.moves.some((move) => move.state === 'sending'));
   }
   /** Their wallet is emptied down to nothing, by a payment. */
@@ -374,11 +400,54 @@ export class World {
     if (!(await this.pay(who, amountOf(await this.has(who))))) throw new Error('the payment was refused');
   }
   /** What stands in our own table about their moves, the oldest first. */
-  async moves(who: Human): Promise<Pick<MoveRow, 'way' | 'over' | 'sent_tx'>[]> {
+  async moves(who: Human): Promise<Pick<MoveRow, 'way' | 'over' | 'sent_tx' | 'gave_up'>[]> {
     if (this.running === null) throw new Error('nothing runs');
-    const rows = await this.running.app.sql<MoveRow[]>`SELECT way, over, sent_tx FROM moves WHERE user_id = ${who.id} ORDER BY created_at`;
-    return rows.map(({ way, over, sent_tx }) => ({ way, over, sent_tx }));
+    const rows = await this.running.app.sql<
+      MoveRow[]
+    >`SELECT way, over, sent_tx, gave_up FROM moves WHERE user_id = ${who.id} ORDER BY created_at`;
+    return rows.map(({ way, over, sent_tx, gave_up }) => ({ way, over, sent_tx, gave_up }));
   }
+  /** What our own table says of them. */
+  async own(who: Human): Promise<PersonRow> {
+    if (this.running === null) throw new Error('nothing runs');
+    const [row] = await this.running.app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+    if (row === undefined) throw new Error('nobody is there');
+    return row;
+  }
+  /** When we last heard that their account is frozen, or nobody could say. */
+  held = async (who: Human): Promise<Date | null> => (await this.own(who)).held_at;
+  /** Whether they have said yes to a plan. */
+  async hasSigned(who: Human): Promise<boolean> {
+    if (this.running === null) throw new Error('nothing runs');
+    return (await this.running.app.sql`SELECT 1 FROM plans WHERE user_id = ${who.id} AND signature IS NOT NULL`).length > 0;
+  }
+  /** Until the last thing we decided about their money is like this. */
+  lastMove = (who: Human, what: string, good: (move: Awaited<ReturnType<World['moves']>>[number]) => boolean): Promise<unknown> =>
+    until(what, async () => (await this.moves(who)).at(-1), { good: (move) => move !== undefined && good(move) });
+  /**
+   * The borrower of the practice pools lets them all be until `work` is over. `keeps`: he takes all but this much out of theirs. He is asked before a test
+   * holds up a call, because what he asks the network can go out together with that one, and he has his turn until he is answered.
+   */
+  async withPool(who: Human, work: (keeps: (dollars: number) => Promise<void>) => Promise<void>): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    const { borrowerKey } = app.settings;
+    const row = await this.own(who);
+    if (borrowerKey === null) throw new Error('nobody borrows there');
+    await app.sql.begin(async (tx) => {
+      // Whoever looks after the practice pools asks for the turn first.
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended('savings:practice', 0))`;
+      const pool = { address: row.pool, abi: PRACTICE_POOL_ABI } as const;
+      await work(async (dollars) => {
+        const cash = await this.chain.read.readContract({ ...pool, functionName: 'cash' });
+        const data = encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName: 'borrow', args: [cash - usd(dollars)] });
+        await this.chain.as(privateKeyToAccount(borrowerKey), row.pool, data);
+      });
+    });
+  }
+  /** What their practice pool could pay out this second. */
+  cash = async (who: Human): Promise<bigint> =>
+    this.chain.read.readContract({ address: (await this.own(who)).pool, abi: PRACTICE_POOL_ABI, functionName: 'cash' });
   practice = (who: Human, what: 'month' | 'dry' | 'calm' | 'loss'): Promise<Overview> => this.ok(who, call.SAVINGS_TRY, { body: { what } });
 
   /** As the app does before a payment that needs more than the wallet has free. */
@@ -390,9 +459,16 @@ export class World {
   }
   /** Another part of the app promises a payment out of the wallet. Null: it was refused. */
   async promise(who: Human, amount: string): Promise<{ nonce: Hex; diesAt: bigint } | null> {
-    const nonce = toHex(randomUUID().replaceAll('-', ''), { size: 32 });
-    const now = (await this.chain.read.getBlock()).timestamp;
-    const diesAt = now + 3_600n;
+    const terms = await this.order();
+    return (await this.takes(who, amount, terms)) === null ? terms : null;
+  }
+  /** A number for one payment, and until when it can be fetched. */
+  async order(): Promise<{ nonce: Hex; diesAt: bigint }> {
+    const { timestamp } = await this.chain.read.getBlock();
+    return { nonce: toHex(randomUUID().replaceAll('-', ''), { size: 32 }), diesAt: timestamp + 3_600n };
+  }
+  /** Asks svc-money to lay it aside. The same number again is the same payment. Null: done. Else why not. */
+  async takes(who: Human, amount: string, { nonce, diesAt }: { nonce: Hex; diesAt: bigint }): Promise<string | null> {
     const take = {
       key: `order:${nonce}`,
       amount,
@@ -405,7 +481,7 @@ export class World {
       refunds: null,
     };
     const said = await this.money.shop.take({ userId: who.id, wallet: lowerHex(who.wallet.address), takes: [take] });
-    return said.ok ? { nonce, diesAt } : null;
+    return said.ok ? null : said.code;
   }
   /** What the wallet can still promise. */
   async free(who: Human): Promise<bigint> {
@@ -415,7 +491,11 @@ export class World {
   async pay(who: Human, amount: string): Promise<boolean> {
     const promised = await this.promise(who, amount);
     if (promised === null) return false;
-    const { nonce, diesAt } = promised;
+    await this.collect(who, amount, promised);
+    return true;
+  }
+  /** Somebody sends what was promised to them. It fails when the network refuses it. */
+  async collect(who: Human, amount: string, { nonce, diesAt }: { nonce: Hex; diesAt: bigint }): Promise<void> {
     const message = { from: who.wallet.address, to: SHOP, value: units(amount), validAfter: 0n, validBefore: diesAt, nonce };
     const signature = await who.wallet.signTypedData({
       domain: { name: 'TEST USD', version: '1', chainId: 84532, verifyingContract: USD },
@@ -434,7 +514,6 @@ export class World {
     });
     const args = [message.from, message.to, message.value, message.validAfter, message.validBefore, nonce, signature] as const;
     await this.chain.stranger(USD, encodeFunctionData({ abi: PAY, functionName: 'transferWithAuthorization', args }));
-    return true;
   }
 }
 

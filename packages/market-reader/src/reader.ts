@@ -1,4 +1,4 @@
-import { add, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   amt,
   arr,
@@ -493,6 +493,17 @@ export class MarketReader {
     const { answer } = this.info.ask({ type: 'fundingHistory', coin, startMs, endMs }, 'follow', signal);
     const rows = this.rowsOf('funding rates', await answer, fundingOf);
     return { rows, isFull: rows.length >= FUNDINGS_PER_READ };
+  }
+
+  /** What borrowed dollars cost there a year right now, as a part of one. */
+  async loanRate(signal?: AbortSignal): Promise<string> {
+    this.mustBeOpen();
+    const { answer } = this.info.ask({ type: 'borrowLendReserveState' }, 'owed', signal);
+    const rate = str(obj(await answer, 'loan rate').borrowYearlyRate, 'loan rate');
+    const yearly = amt(rate, 'loan rate');
+    if (yearly < ZERO || compare(yearly, MOST_LOAN_RATE) > 0)
+      throw new MarketReaderError('down', `no rate a loan has there: ${rate.slice(0, 40)}`);
+    return rate;
   }
 
   status(): MarketReaderStatus {
@@ -1360,6 +1371,9 @@ function candleOf(raw: Json): RealCandle {
     volume: figure('v'),
   };
 }
+
+/** External: with all of its dollars lent, 5% and 95% more. */
+const MOST_LOAN_RATE = parseAmount('1');
 
 function fundingOf(raw: Json): RealFunding {
   const row = obj(raw, 'funding rate');

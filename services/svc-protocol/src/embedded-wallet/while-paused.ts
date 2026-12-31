@@ -1,6 +1,7 @@
 import type { Pause, PauseReader, SignInReader } from '@intafaced/feature-kit';
 import type { Held } from '../keeper/while-frozen.js';
 import type { NotWith } from '../keeper/which-wallet.js';
+import type { Stopped } from './what-leaves.js';
 
 export interface Transaction {
   readonly chainId: number;
@@ -8,11 +9,19 @@ export interface Transaction {
   readonly to: string;
   readonly value: string;
   readonly data: string;
+  /** Its number among the wallet's own. */
+  readonly nonce: number;
 }
 /** What a wallet that we made is asked to do. `key`: its key is taken out, or somebody else's passkey opens it from now on. */
 export type Act =
   | ({ readonly is: 'transaction' } & Transaction)
-  | { readonly is: 'typed'; readonly primaryType: string; readonly types: Readonly<Record<string, unknown>> }
+  | {
+      readonly is: 'typed';
+      readonly from: string;
+      readonly primaryType: string;
+      readonly types: Readonly<Record<string, unknown>>;
+      readonly message: Readonly<Record<string, unknown>>;
+    }
   | { readonly is: 'message' }
   | { readonly is: 'key' };
 /** What somebody who is signed in was given instead of a passkey: when, and in which session. */
@@ -24,7 +33,7 @@ export interface Ticket {
  * `old ticket`: it was given out before the account was paused, or before it came back. `signed out`: whoever it was given to has signed out since, there or
  * everywhere. `sign in again`: this one thing goes only right after a sign-in.
  */
-export type StaysHere = Held | NotWith | 'old ticket' | 'signed out' | 'sign in again';
+export type StaysHere = Held | NotWith | Stopped | 'old ticket' | 'signed out' | 'sign in again';
 /** So long after signing in the key can be taken out. */
 export const FRESH_MS = 10 * 60_000;
 
@@ -64,6 +73,8 @@ export function whilePaused(deps: {
   /** The contract for protected accounts on that network. It has a rule of its own for what goes there. */
   readonly keeperOn: (chainId: number) => string | undefined;
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
+  /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. */
+  readonly pays: (userId: string, act: Act) => Promise<Stopped | null>;
 }) {
   const toKeeper = (act: Transaction): boolean =>
     isNothing(act.value) && act.to.toLowerCase() === deps.keeperOn(act.chainId)?.toLowerCase();
@@ -83,6 +94,6 @@ export function whilePaused(deps: {
     if (known === null || signIn === 'unanswered') return 'unanswered';
     if (known.now) return 'frozen';
     const isFresh = signIn !== null && (deps.now ?? Date.now)() - Date.parse(signIn.since) <= FRESH_MS;
-    return act.is === 'key' && !isFresh ? 'sign in again' : null;
+    return act.is === 'key' && !isFresh ? 'sign in again' : deps.pays(userId, act);
   };
 }

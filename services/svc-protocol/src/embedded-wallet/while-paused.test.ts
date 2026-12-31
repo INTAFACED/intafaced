@@ -18,6 +18,7 @@ let pause: Pause | 'nobody can say';
 let signIn: { userId: string; isOpen: boolean; since: string } | null | 'nobody can say';
 let now: number;
 const keptBack = vi.fn(async (): Promise<'frozen' | null> => null);
+const pays = vi.fn(async (): Promise<'off' | 'over day' | null> => null);
 const deps = {
   pauses: {
     paused: async () => {
@@ -34,6 +35,7 @@ const deps = {
   now: () => now,
   keeperOn: (chainId: number) => (chainId === 84_532 ? KEEPER : undefined),
   keptBack,
+  pays,
 };
 const asks = (act: Act, ticketAt: Date | null = SINCE) => whilePaused(deps)(ME, act, ticketAt && { at: ticketAt, sessionId: SESSION });
 beforeEach(() => {
@@ -41,6 +43,7 @@ beforeEach(() => {
   signIn = { userId: ME, isOpen: true, since: BEGAN.toISOString() };
   now = SINCE.getTime();
   keptBack.mockReset().mockResolvedValue(null);
+  pays.mockReset().mockResolvedValue(null);
 });
 
 const abi = parseAbi([
@@ -55,10 +58,18 @@ const goes = (more: Partial<Transaction>): Act => ({
   to: COIN,
   value: '0x0',
   data: '0x',
+  nonce: 7,
   ...more,
 });
 const field = (all: string) => all.split(',').map((one) => ({ type: one.split(' ')[0]!, name: one.split(' ')[1]! }));
-const typed = (primaryType: string, fields: string): Act => ({ is: 'typed', primaryType, types: { [primaryType]: field(fields) } });
+const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>): Act => ({
+  is: 'typed',
+  from: `0x${'44'.repeat(20)}`,
+  primaryType,
+  types,
+  message: {},
+});
+const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
 const approve = (units: bigint): Hex => encodeFunctionData({ abi, functionName: 'approve', args: [SHOP, units] });
 
 /** One for every road on which money, or a right to it, leaves a wallet in the app. */
@@ -172,12 +183,28 @@ it.each<[string, Act]>([
   ['of another kind', goes({ data: `0xa9059cbb${approve(0n).slice(10)}` })],
   ['with other fields', typed('TakeBack', 'address to,uint256 value')],
   ['with one field more', typed('CancelAuthorization', 'address authorizer,bytes32 nonce,address to')],
-  ['without its fields', { is: 'typed', primaryType: 'TakeBack', types: {} }],
-  ['with fields that aren’t any', { is: 'typed', primaryType: 'TakeBack', types: { TakeBack: [null] } }],
-  ['by the name of something every object has', { is: 'typed', primaryType: 'constructor', types: { constructor: [] } }],
+  ['without its fields', withTypes('TakeBack', {})],
+  ['with fields that aren’t any', withTypes('TakeBack', { TakeBack: [null] })],
+  ['by the name of something every object has', withTypes('constructor', { constructor: [] })],
 ])('something that looks like taking back, %s, stays', async (_, act) => {
   pause = { now: true, changedAt: BEGAN };
   expect(await asks(act)).toBe('frozen');
+});
+
+// Catches: a payment that counts for the day although it was never signed, and one that is signed without the count being asked.
+it('asks last what its person said about payments, and only for what would be signed otherwise', async () => {
+  const payment = goes({ to: SHOP, value: '0x1' });
+  pays.mockResolvedValueOnce('over day');
+  expect(await asks(payment)).toBe('over day');
+  expect(pays).toHaveBeenLastCalledWith(ME, payment);
+  pays.mockClear();
+  pause = { now: true, changedAt: BEGAN };
+  expect(await asks(payment)).toBe('frozen');
+  pause = { now: false, changedAt: null };
+  expect(await asks(goes({ data: approve(0n) }))).toBeNull();
+  signIn = null;
+  expect(await asks(payment)).toBe('signed out');
+  expect(pays).not.toHaveBeenCalled();
 });
 
 describe('protected money', () => {

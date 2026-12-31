@@ -1,10 +1,16 @@
 import { randomUUID } from 'node:crypto';
+import { lowerHex } from '@intafaced/feature-kit';
 import * as call from '@intafaced/get-paid-contract';
+import { toInstant } from '@intafaced/money-contract';
+import { keccak256, toHex } from 'viem';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { storySeeds } from '../../../tooling/vitest/seeds.mjs';
 import { keyHash, ownId } from '../src/ids.js';
-import { toUnits } from '../src/money.js';
-import { newKey } from './practice-town/people.js';
+import { toAmount, toUnits } from '../src/money.js';
+import { Network } from '../src/network.js';
+import { newKey, signWith } from './practice-town/people.js';
+import { USD } from './support/chain.js';
+import type { Money } from './support/money.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
 /**
@@ -13,7 +19,13 @@ import { until, usd, World, type Human, type Stranger } from './support/world.js
  *
  * RUNS sets how many, and SEED where to begin. A failure names its seed: SEED=<it> RUNS=1 repeats it. STEPS makes each of them longer.
  */
-const ABOUT = ['services/svc-get-paid', 'packages/get-paid-contract', 'packages/feature-kit'];
+const ABOUT = [
+  'services/svc-get-paid',
+  'services/svc-money',
+  'packages/money-contract',
+  'packages/get-paid-contract',
+  'packages/feature-kit',
+];
 /** Each of these showed something. They stay the stories they were. */
 const FAILED = [605311, 525306303, 525306304, 956349296];
 const SEEDS = storySeeds({
@@ -25,6 +37,7 @@ const SEEDS = storySeeds({
 const STEPS = Number(process.env.STEPS ?? 24);
 const WEEK = 7n * 86_400n;
 const PRICE = 19_990_001n;
+const FRIEND = `0x${'5e'.repeat(20)}` as const;
 
 /** The same number again and again gives the same storm. */
 function dice(seed: number): (below: number) => number {
@@ -38,9 +51,12 @@ function dice(seed: number): (below: number) => number {
 }
 
 let w: World;
+let money: Money;
+let network: Network;
 beforeAll(async () => {
   w = await World.create();
-  await w.startApart();
+  money = await w.withMoney();
+  network = await Network.open({ node: w.chain.url, token: USD, chainId: 84532, name: 'TEST', explorer: null });
 });
 afterAll(() => w.stop());
 
@@ -83,6 +99,11 @@ describe('a storm', () => {
     'seed %i: the list is the chain, nobody is charged twice, and nobody who is out',
     async (seed) => {
       const roll = dice(seed);
+      // Every other storm has svc-money in it, and the one after it finds what was signed before.
+      const isAsked = !FAILED.includes(seed) && seed % 2 === 0;
+      w.env.GET_PAID_MONEY_URL = isAsked ? money.url : '';
+      await w.killApart();
+      await w.startApart();
       const told: string[] = [];
       const later = dice(~seed);
       /** One in four thinks about it before they sign, for an hour or for days. */
@@ -95,7 +116,13 @@ describe('a storm', () => {
       const { offer, leaderIn } = await w.club(maya, { every: 'week', amount: '19.990001' });
       const buyers: Buyer[] = [];
       for (let i = 0; i < 5; i++)
-        buyers.push(buyer(i > 2 && !FAILED.includes(seed) ? await w.person(`b_${i}`, 400) : await w.stranger(400)));
+        buyers.push(
+          buyer(
+            i > 2 && !FAILED.includes(seed) ? await w.person(`b_${i}`, 400) : await w.stranger(i === 0 && !FAILED.includes(seed) ? 0 : 400),
+          ),
+        );
+      /** Pays from an exchange: has signed before there is any money, and gets it whenever the storm says so. */
+      const [sends] = buyers;
       const purchase = (b: Buyer) => surely(() => w.read(b.who, b.id ?? ''));
       const comes = async (b: Buyer) => {
         const seat = (await purchase(b))?.seat;
@@ -111,7 +138,7 @@ describe('a storm', () => {
           if (b.id !== null) return comes(b);
           // One id for one press, however often it is pressed. The answer to a yes that was heard can be lost.
           const id = randomUUID();
-          await surely(() => w.buy(b.who, offer.code, { id }, thinks));
+          await surely(() => w.buy(b.who, offer.code, { id, ...(b === sends && !FAILED.includes(seed) ? { later: true } : {}) }, thinks));
           const made = await surely(() => w.read(b.who, id));
           if (made !== null && made.payments.some((p) => p.state !== 'to_sign')) b.id = id;
         },
@@ -180,6 +207,46 @@ describe('a storm', () => {
         'nobody says who has': async () => void (w.silent = !w.silent),
       };
       if (!FAILED.includes(seed)) Object.assign(kinds, freezing);
+      let sent = 0;
+      /** The other part of the app that pays from the same wallets. */
+      const beside: typeof kinds = {
+        'pays a friend': async ({ who }) => {
+          const human = 'browser' in who ? maya : who;
+          const [units, now] = [BigInt(1 + roll(60_000_000)), (await w.chain.read.getBlock()).timestamp];
+          const from = lowerHex(human.wallet.address);
+          const terms = {
+            from,
+            to: FRIEND,
+            units,
+            was: [],
+            validAfter: 0n,
+            validBefore: now + 3_600n,
+            nonce: keccak256(toHex(`${seed} ${++sent}`)),
+          };
+          const one = {
+            key: `payment:${terms.nonce}`,
+            amount: toAmount(units),
+            to: FRIEND,
+            toUser: null,
+            nonce: terms.nonce,
+            refunds: null,
+          };
+          const more = { validFrom: null, diesAt: toInstant(terms.validBefore), what: { kind: 'person' as const, title: '', payee: null } };
+          const said = await money.people.take({ userId: human.id, wallet: from, takes: [{ ...one, ...more }] }).catch(() => null);
+          if (!said?.ok) return;
+          // Whoever has a yes can count on it: whatever anybody buys at the same time, this one goes.
+          const signature = await signWith(human.wallet, network.payData(terms));
+          await w.chain.stranger(USD, network.payCall(terms, signature)).catch((err: unknown) => {
+            throw new Error(`${toAmount(units)} was promised to a friend and isn’t there: ${told.join(', ')}`, { cause: err });
+          });
+        },
+        'svc-money is away': () => money.kill(),
+        'svc-money dies and comes back': async () => {
+          await money.kill();
+          await money.start();
+        },
+      };
+      if (isAsked) Object.assign(kinds, beside);
       const names = Object.keys(kinds);
       let away = false;
       for (const b of buyers) await kinds.buys?.(b).then(() => comes(b));
@@ -193,6 +260,7 @@ describe('a storm', () => {
           if (roll(2) === 0) await w.startTown().then(() => (away = false));
           else if (/comes|leaves|buys|chat/.test(what)) continue;
         }
+        if (isAsked && !money.lives && roll(2) === 0) await money.start();
         await kinds[what]?.(b);
         away ||= what === 'the chat is away';
       }
@@ -201,6 +269,7 @@ describe('a storm', () => {
       await freezing['they thaw it']?.(buyer(maya));
       w.silent = false;
       if (away) await w.startTown();
+      if (!money.lives) await money.start();
       await w.killApart();
       await w.startApart();
       await surely(() => w.chat(leaderIn, `${w.env.GET_PAID_TELEGRAM_LINK}/x?startgroup=none`, 'well'));
@@ -299,6 +368,7 @@ describe('a storm', () => {
         for (const v of paid) came += v;
         for (const v of back) went += v;
       }
+      for (const v of await w.chain.transfers(maya.wallet.address, FRIEND)) went += v;
       expect(await w.balance(maya), story).toBe(came - went);
       expect(came > 0n, story).toBe(true);
     },

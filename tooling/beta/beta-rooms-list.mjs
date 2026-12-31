@@ -265,7 +265,7 @@ const EVERY_ROOM = [
       MONEY_RPC_URL: here(chain.gate),
       MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
       // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
-      MONEY_ROOMS: 'people-pay,save',
+      MONEY_ROOMS: 'people-pay,get-paid,save',
       // Whether somebody has frozen everything of theirs.
       IDENTITY_URL: here(stack.identity),
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
@@ -275,7 +275,7 @@ const EVERY_ROOM = [
       NATS_URL: `nats://127.0.0.1:${stack.nats}`,
       NATS_STREAM_PREFIX: 'LOCAL_TEST',
     },
-    hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', save: 'savings' } },
+    hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', 'get-paid': 'get-paid', save: 'savings' } },
   },
   {
     name: 'savings',
@@ -319,9 +319,12 @@ const EVERY_ROOM = [
     settings: {
       GET_PAID_PRACTICE: 'on',
       GET_PAID_COIN: 'USDC',
+      GET_PAID_MONEY_URL: here(4062),
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
+    // As people-pay: whether a dollar is promised already by another part of the app.
+    asks: { GET_PAID_MONEY_URL: 'money' },
     // svc-identity says for this word whether somebody has frozen everything of theirs.
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // The chat with the doorman in it, and the made-up people who buy.

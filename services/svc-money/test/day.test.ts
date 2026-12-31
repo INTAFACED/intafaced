@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { dayDoor, toUnits, type DayAnswer, type TakeAnswer, type Terms } from '@intafaced/money-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Service } from './support/world.js';
@@ -34,6 +35,7 @@ const rich = () => {
 const age = async (me: string, by: string) => {
   const { sql } = s.running.app;
   await sql`UPDATE elsewhere SET at = at - ${by}::interval WHERE user_id = ${me}`;
+  await sql`UPDATE sends SET at = at - ${by}::interval WHERE user_id = ${me}`;
   await sql`UPDATE promises SET taken_at = taken_at - ${by}::interval WHERE user_id = ${me}`;
 };
 
@@ -104,6 +106,8 @@ it('what is left before anybody asks goes through to the last cent, and not one 
   await asks.day('600');
   const lowered = (await read()).day;
   expect([lowered.left, lowered.frees.map(({ amount }) => amount)]).toEqual(['0', ['33.333333', '566.666667']]);
+  // Catches: "It lets $1,000 from tomorrow" with a limit of 600. The room and the review of a payment to an address read this one.
+  expect((await asks.open()).ward).toMatchObject({ day: '600', left: '0', frees: lowered.frees });
 });
 
 it('a bill counts for itself, and nobody lifts their limit above ours or within the day', async () => {
@@ -194,4 +198,128 @@ it('receipts come in pages, the newest first, each once', async () => {
   for (const from of [0, 60]) await s.door('people-pay').carry({ rows: rows.slice(from, from + 60), last: true });
   const seen = (await asks.receipts()).map(({ id }) => id);
   expect(seen).toEqual(rows.map(({ key }) => `people-pay/${key}`).reverse());
+});
+
+const SHOP = `0x${'5e'.repeat(20)}`;
+const sends = (userId: string, wallet: string, nonce: number, amount: string | null) =>
+  s.leaves().ask({ userId, send: { from: 'wallet', wallet, nonce, to: SHOP, amount } });
+const used = async (asks: ReturnType<typeof rich>['asks']) => (await asks.open()).ward.used;
+
+// Catches: a limit for a day that whoever holds the phone gets around by sending to an address.
+it('counts what a wallet sends to an address by itself, together with everything else', async () => {
+  const { me, wallet, pay, asks } = rich();
+  expect(await sends(me, wallet, 0, '600')).toMatchObject({ no: null, left: '400' });
+  expect((await hold(card(me, '401'))).ok).toBe(false);
+  expect(await pay(payment('401'))).toEqual({ ok: false, code: 'money.over_day' });
+  const no = await sends(me, wallet, 1, '401');
+  expect(no).toMatchObject({ no: 'over_day', left: '400' });
+  expect(Date.parse(no.again ?? '')).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+  expect(await used(asks)).toBe('600');
+  s.transfer(wallet, SHOP, '600');
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('600');
+  await age(me, '25 hours');
+  expect(await sends(me, wallet, 1, '1000')).toMatchObject({ no: null, left: '0' });
+});
+
+it('counts the same transaction once, however often it is asked for, and at the highest that was asked for under its number', async () => {
+  const { me, wallet, asks } = rich();
+  for (const amount of ['300', '300', '500', '200']) expect((await sends(me, wallet, 0, amount)).no).toBeNull();
+  expect(await used(asks)).toBe('500');
+  await Promise.all(Array.from({ length: 10 }, () => sends(me, wallet, 0, '500')));
+  expect(await used(asks)).toBe('500');
+  expect((await sends(me, wallet, 0, '1000.01')).no).toBe('over_day');
+  expect(await used(asks)).toBe('500');
+});
+
+it('of two sends of 600 at the same moment exactly one goes', async () => {
+  const { me, wallet } = rich();
+  const both = await Promise.all([sends(me, wallet, 0, '600'), sends(me, wallet, 1, '600')]);
+  expect(both.map((one) => one.no).sort()).toEqual([null, 'over_day'].sort());
+});
+
+// Catches: a day's limit that whoever holds the phone gets around by paying out of trading.
+it('counts what trading pays somebody with everything else, and the same number once', async () => {
+  const { me, wallet, asks } = rich();
+  const pays = (nonce: number, amount: string | null, to = SHOP) =>
+    s.leaves().ask({ userId: me, send: { from: 'trading', wallet, nonce, to, amount } });
+  const both = await Promise.all([pays(1798726750251, '600'), pays(1798726750252, '600')]);
+  expect(both.map(({ no }) => no).sort()).toEqual([null, 'over_day'].sort());
+  const went = both[0]?.no === null ? 1798726750251 : 1798726750252;
+  for (let i = 0; i < 3; i++) expect(await pays(went, '600')).toMatchObject({ no: null, left: '400' });
+  expect(await used(asks)).toBe('600');
+  // The exchange takes a number once. Another payment under it is another payment.
+  await expect(pays(went, '601')).rejects.toThrow();
+  await expect(pays(went, '600', `0x${'ee'.repeat(20)}`)).rejects.toThrow();
+  expect((await sends(me, wallet, 0, '400.01')).no).toBe('over_day');
+  expect((await sends(me, wallet, 0, '400')).no).toBeNull();
+  // Another coin isn't counted, and "off" stops that too.
+  expect((await pays(5, null)).no).toBeNull();
+  await asks.off();
+  for (const amount of ['1', null]) expect((await pays(6, amount)).no).toBe('off');
+});
+
+// Catches: money that never left and eats up their day, and money that counts no more while it can still go.
+it('frees what never left, once the network shows that its number went on something else, and not before', async () => {
+  const { me, wallet, asks } = rich();
+  expect((await sends(me, wallet, 0, '900')).no).toBeNull();
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('900');
+  s.transfer(wallet, SHOP, '20');
+  await s.network.blocks(1);
+  await s.look();
+  // It is in a block that can still be taken back.
+  expect(await used(asks)).toBe('900');
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('20');
+  // And its number says nothing any more: whatever is asked for under it goes nowhere.
+  expect((await sends(me, wallet, 0, '900')).no).toBeNull();
+  expect(await used(asks)).toBe('20');
+});
+
+it('says exactly what left under each number, also where several went in one block and others paid from the wallet beside it', async () => {
+  const { me, wallet, pay, asks } = rich();
+  for (const [nonce, amount] of [
+    ['0', '10'],
+    ['1', '20'],
+    ['2', '30'],
+  ] as const)
+    await sends(me, wallet, Number(nonce), amount);
+  const byName = payment('5');
+  expect((await pay(byName)).ok).toBe(true);
+  s.transfer(wallet, SHOP, '10');
+  s.transfer(wallet, SHOP, '7');
+  await s.send(wallet, byName);
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('52');
+  const rows = await s.running.app.sql<{ went: string | null }[]>`SELECT went FROM sends WHERE user_id = ${me} ORDER BY number`;
+  expect(rows.map((row) => row.went)).toEqual(['10000000', '7000000', null]);
+});
+
+it('lets nothing go once its person stopped payments, in dollars or not, and goes on when they turn them on again', async () => {
+  const { me, wallet, asks } = rich();
+  await asks.off();
+  for (const amount of ['1', null]) expect((await sends(me, wallet, 0, amount)).no).toBe('off');
+  expect((await s.leaves().ask({ userId: me, send: null })).no).toBe('off');
+  await asks.on();
+  for (const amount of [null, '1']) expect((await sends(me, wallet, 0, amount)).no).toBeNull();
+  expect((await s.leaves().ask({ userId: me, send: null })).no).toBeNull();
+  expect(await used(asks)).toBe('1');
+});
+
+it('only whoever keeps the wallets may ask, and a wallet stays with the person who asked for its number', async () => {
+  const [mine, other] = [rich(), rich()];
+  expect((await sends(mine.me, mine.wallet, 0, '1')).no).toBeNull();
+  await expect(sends(other.me, mine.wallet, 0, '1')).rejects.toThrow('money.input_invalid');
+  const body = JSON.stringify({ userId: mine.me, send: null });
+  const said = await fetch(`${s.url}/s2s/v1/leaves`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-bank', s.secret, body) },
+    body,
+  });
+  expect(said.status).toBe(401);
 });

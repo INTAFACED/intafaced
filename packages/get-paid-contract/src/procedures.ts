@@ -62,6 +62,8 @@ const BUY = {
   'get_paid.not_enough': 'CONFLICT',
   /** They have this already. `id` of it is in their list. */
   'get_paid.have_it': 'CONFLICT',
+  /** A sale at a till is over in minutes, a kept place belongs to one wallet, and where the money is real a page makes no wallet. */
+  'get_paid.no_exchange': 'CONFLICT',
 } as const;
 const SIGN = {
   ...INPUT,
@@ -73,6 +75,8 @@ const SIGN = {
   /** The same wallet signed another one of these a moment ago. */
   'get_paid.have_it': 'CONFLICT',
 } as const;
+/** They stopped payments from the wallet that the app gave them, or no more can leave it in a day. */
+const WARD = { 'get_paid.wallet_off': 'CONFLICT', 'get_paid.over_day': 'CONFLICT' } as const;
 /** Whoever froze everything of theirs signs nothing new away. `account_unseen`: nobody can say right now whether they have, so nothing is signed either. */
 const FREEZE = { 'get_paid.frozen': 'CONFLICT', 'get_paid.account_unseen': 'SERVICE_UNAVAILABLE' } as const;
 const STOP = { ...INPUT, ...NOT_FOUND, ...SIGNATURE, ...OVER } as const;
@@ -280,7 +284,7 @@ export const BACK_SIGN = defineProcedure({
   path: '/v1/backs/:id/sign',
   params: byId,
   access: signedIn,
-  refusals: { ...WHO, ...SIGN, ...FREEZE, 'get_paid.more_than_came': 'CONFLICT' },
+  refusals: { ...WHO, ...SIGN, ...FREEZE, ...WARD, 'get_paid.more_than_came': 'CONFLICT' },
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,
@@ -372,10 +376,12 @@ export const OPEN_BUYS_CREATE = defineProcedure({
   params: byCode,
   access: open,
   refusals: { ...BUY, 'get_paid.key_missing': 'UNAUTHORIZED' },
-  input: z.object({ id: idSchema, wallet: addressSchema, name: titleSchema.optional(), invite }).strict(),
+  /** `later`: the money comes to this wallet from an exchange once it is signed, so nobody asks for it now. */
+  input: z.object({ id: idSchema, wallet: addressSchema, name: titleSchema.optional(), invite, later: z.boolean().optional() }).strict(),
   output: purchaseToSignSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, wallet: WALLET } },
+    { verdict: 'accept', input: { id: ID, wallet: WALLET, later: true } },
     { verdict: 'refuse', input: { id: ID } },
   ],
 });
@@ -437,8 +443,8 @@ export const OPEN_BUY_READ = defineProcedure(readTheirs);
 const SIGNING = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
 const [signMine, signTheirs] = both(
   { name: 'sign', path: '/sign' },
-  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...FREEZE } },
-  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE } },
+  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...FREEZE, ...WARD } },
+  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE, ...WARD } },
 );
 export const BUY_SIGN = defineProcedure(signMine);
 export const OPEN_BUY_SIGN = defineProcedure(signTheirs);
@@ -492,6 +498,47 @@ const [doorMine, doorTheirs] = both(
 );
 export const BUY_DOOR = defineProcedure(doorMine);
 export const OPEN_BUY_DOOR = defineProcedure(doorTheirs);
+
+/** What is left at the address of a purchase goes to another one, all of it or less. The wallet that the page made signs it. */
+export const OPEN_REST_CREATE = defineProcedure({
+  ...base,
+  name: 'get_paid.open.rests.create',
+  method: 'POST',
+  path: '/v1/open/buys/:id/rest',
+  params: byId,
+  access: open,
+  refusals: {
+    ...KEY,
+    ...INPUT,
+    ...NOT_FOUND,
+    ...NETWORK,
+    ...MAKE,
+    ...OVER,
+    /** Something of it has moved, or is signed for a payment. */
+    'get_paid.not_enough': 'CONFLICT',
+    /** Nobody gets it there. */
+    'get_paid.address_wrong': 'BAD_REQUEST',
+  },
+  input: z.object({ id: idSchema, to: addressSchema, amount: amountSchema }).strict(),
+  output: wordsSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID, to: WALLET, amount: '8.5' } },
+    { verdict: 'refuse', input: { id: ID, to: 'my exchange', amount: '8.5' } },
+  ],
+});
+/** `:id` is the purchase, and each signature says which transfer it is for. */
+export const OPEN_REST_SIGN = defineProcedure({
+  ...base,
+  name: 'get_paid.open.rests.sign',
+  method: 'POST',
+  path: '/v1/open/buys/:id/rest/sign',
+  params: byId,
+  access: open,
+  refusals: { ...KEY, ...INPUT, ...NOT_FOUND, ...NETWORK, ...SIGNATURE, ...OVER, 'get_paid.not_enough': 'CONFLICT' },
+  input: signatures,
+  output: purchaseSchema,
+  samples: signaturesSamples,
+});
 
 // What the service that keeps the cards says about a sale. No front door leads here.
 

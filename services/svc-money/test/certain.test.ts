@@ -48,7 +48,7 @@ const isOver = ({ state }: MoneyPromise): boolean => state === 'final' || state 
 function truth(s: Service, wallet: string, { nonce, diesAt }: Terms): string {
   const fate = s.usdc.fate(hexOf(wallet), hexOf(nonce));
   if (fate !== null) return fate === 'used' ? 'final' : 'stopped';
-  return Date.parse(diesAt) / 1_000 <= s.network.seconds - 60 ? 'ran_out' : 'taken';
+  return Date.parse(diesAt) / 1_000 <= Math.floor(s.network.final.ms / 1_000) ? 'ran_out' : 'taken';
 }
 
 const FIRST = Number(process.env.STORY ?? 1);
