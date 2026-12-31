@@ -4,7 +4,8 @@ import type { AssistantRunState, TestIdea } from '../../../plug/rooms/ai.ts';
 import type { AloneRun } from '../../../plug/alone.ts';
 import type { Dec } from '../../../plug.ts';
 import type { LabResult } from '../../../plug/lab.ts';
-import { answerOf } from '../../lab/words.ts';
+import { answerOf, exact } from '../../lab/words.ts';
+import { liesIn } from '../../../base/also-said.ts';
 import { abs, round, sign } from '../../../base/dec.ts';
 import { short, sum } from '../../pay/words.ts';
 
@@ -87,12 +88,17 @@ export const STOPPED: Record<Stop['reason'], string> = {
   end_time: 'its time was over',
 };
 
+/** Whether a whole cent or more lies there. Less than that can't come back, and nothing offers to bring it. */
+export const hasCents = (worth: Dec): boolean => sign(liesIn({ worth })!) > 0;
+/** What lies in its account, in the whole cents that come back: the figure of the button that brings it, "$499.62" for 499.628866. */
+export const liesWords = (worth: Dec): string => exact(liesIn({ worth })!, false);
 /** A start that ended before it could trade, and what lies in its account. An amount that can't be read is left out. */
 function neverOf(worth: Dec | null, permission: boolean | null): string {
-  const lies = worth !== null && sign(worth) > 0 ? `${short(worth)} is still in its account` : '',
+  const lies = worth !== null && hasCents(worth) ? `${liesWords(worth)} is still in its account` : '',
     lists = permission ? 'the exchange still lists its permission' : '';
   if (lies || lists) return ['Over. It never traded', lies, lists].filter(Boolean).join(', and ');
-  return worth === null || permission === null ? 'Over. It never traded' : 'Over. It never traded and holds no money';
+  if (worth === null || permission === null) return 'Over. It never traded';
+  return `Over. It never traded and holds ${sign(worth) > 0 ? 'less than a cent' : 'no money'}`;
 }
 /**
  * One line for a job in the list, from what is known now. A review alone never says that something trades. `worth`: what lies in its account, null while

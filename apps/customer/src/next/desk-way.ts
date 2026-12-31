@@ -3,6 +3,7 @@
  * where the desk stands. The app draws one of them at a time, so the desk is built under the closed canvas, and then loads where it stands. On the way
  * back the desk that was left stands over Home until it is folded away (`enter/stays.ts`).
  */
+import { deskHere } from './base/fold-desk';
 import { pageZoom } from './base/page-zoom';
 import { dropSize, keepSize, RESTING, seen } from './base/rest';
 import { way } from './base/way';
@@ -73,14 +74,13 @@ function deskAsItIs(): { letGo(): void } {
   return { letGo: () => void (desk && !desk.matches(RESTING) && dropSize(desk)) };
 }
 
-export function openWay(): Way {
+export function openWay(hand = { x: -1, y: -1 }): Way {
   let run: Run | null = null,
     raf = 0,
     switching = false,
     leaves: ReturnType<typeof deskAsItIs> | null = null,
     pressed = { at: -ONE_PRESS, x: -1, y: -1 };
-  const been = { in: false, out: false },
-    hand = { x: -1, y: -1 };
+  const been = { in: false, out: false };
   const canvas = document.createElement('canvas'),
     over = document.createElement('div');
   over.hidden = true;
@@ -316,3 +316,5 @@ export function openWay(): Way {
     },
   };
 }
+
+deskHere(openWay);
