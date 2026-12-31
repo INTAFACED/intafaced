@@ -1,8 +1,4 @@
-const seen=[]; const on = async r => { if (r.request().method()!=='GET' && !r.url().includes('rpc.')) { let b=''; try{b=(await r.text()).slice(0,500)}catch{} seen.push(r.status()+' '+new URL(r.url()).pathname+' '+(r.status()>=400?b:'')); } };
-page.on('response', on);
-await page.getByRole('button',{name:'Show it these figures'}).click();
-await new Promise(r=>setTimeout(r,12000)); await t.draws(60);
-page.off('response', on);
-await t.snap('shared2');
+await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,8000)); await t.draws(60);
+await t.snap('after-share');
 const s = await one('status');
-return seen.join('\n')+'\n'+(await page.locator('.ai-back, main').first().innerText().catch(()=>'')).slice(-700)+'\n'+s.match(/"testProgress":"[^"]+"/)?.[0]
+return (await page.locator('body').innerText()).slice(200,3000)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,900)+'\n'+s.slice(-900)
