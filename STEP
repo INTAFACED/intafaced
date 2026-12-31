@@ -1,13 +1,5 @@
-const p = await home('phone'); p.page.setDefaultTimeout(8000);
-const had = await p.page.evaluate(() => { const k = Object.keys(localStorage).filter((x) => /from-wallet/.test(x)); k.forEach((x) => localStorage.removeItem(x)); return k.length; });
-print('notes removed', had); await p.page.reload(); await p.page.waitForTimeout(7000);
-const w = p.page.getByRole('button', { name: /^Wallet orders/ }); await w.scrollIntoViewIfNeeded(); await w.click(); await p.page.waitForTimeout(3000);
+const p = await open('phone'); p.page.setDefaultTimeout(8000);
 const read = async () => (await p.page.locator('body').innerText()).replace(/\n+/g,' | ');
-let y = await read(); await p.snap('p-list-half'); print('LIST:', y.slice(y.indexOf('On our own network')).slice(0,200));
-await p.page.getByRole('button', { name: /^Buy ETH for \$100, 4 times/ }).last().click(); await p.page.waitForTimeout(2500);
-y = await read(); await p.snap('p-half'); print('HALF:', y.slice(y.lastIndexOf('From your wallet')).slice(0,420));
-const b = await p.page.getByRole('button', { name: 'Hold to go on' }).boundingBox();
-await p.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.page.mouse.down(); await p.page.waitForTimeout(2500); await p.page.mouse.up();
-const got = [];
-for (let i = 0; i < 30; i++) { await p.page.waitForTimeout(1000); const x = await read(); const s = x.slice(x.lastIndexOf('From your wallet')).split(' | ').slice(1,3).join(' | ').slice(0,100); if (got.at(-1) !== s) got.push(s); if (/isn’t here/.test(x) || /Waits|1 of 4|Next|next/.test(s)) break; }
-await p.page.waitForTimeout(8000); const z = await read(); await p.snap('p-went-on'); print(got.join('\n'), '\ngone-line', /isn’t here/.test(z)); print('NOW:', z.slice(z.lastIndexOf('From your wallet')).slice(0,400));
+const w = p.page.getByRole('button', { name: /^Dollars for orders from your/ }); await w.click(); await p.page.waitForTimeout(5000);
+let y = await read(); await p.snap('p-dollars'); print('PAGE:', y.slice(-600));
+print((await p.page.getByRole('button').allInnerTexts()).filter((x) => /ETH|wallet|order|finish|allows/i.test(x)).join(' ; ').replace(/\n/g,' ').slice(0,500));
