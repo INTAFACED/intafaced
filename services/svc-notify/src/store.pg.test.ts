@@ -155,6 +155,10 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
       await Promise.all([filled('1', ['1', '2']), filled('2', ['2', '3']), filled('3', ['4'])]);
       expect((await filled('1', ['1', '2'])).inserted).toBe(false);
       expect(await shown()).toEqual(['1,2,3,4']);
+      // and they are written down once, not again in every message before it
+      expect(await sql!`SELECT id FROM notify.notifications WHERE user_id = ${ALICE} AND inbox_hidden AND params ? 'fills'`).toHaveLength(
+        0,
+      );
       expect(await store().unreadCount(ALICE)).toBe(1);
       expect(await shown(BOB)).toEqual(['7']);
     });

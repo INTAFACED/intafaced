@@ -16,8 +16,8 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 
 /** Minimal in-memory SQL double supporting the exact parameterized queries in `preferences.ts` + `preferences-router.ts`. */
-function createMemoryPreferencesSql(): Sql {
-  const rows = new Map<string, { version: number; value: unknown }>();
+function createMemoryPreferencesSql(there: readonly [string, { version: number; value: unknown }][] = []): Sql {
+  const rows = new Map(there);
   const receipts = new Map<string, { fingerprint: string; result: unknown }>();
 
   const exec = async (strings: TemplateStringsArray, ...params: unknown[]): Promise<unknown[]> => {
@@ -200,6 +200,18 @@ describe('svc-identity: what a person arranged for themselves', () => {
       const late = { namespace, value: {}, ifVersion: 0, clientRequestId: `another machine ${namespace}` };
       await expect(alice.set(late)).rejects.toThrow('preferences.version_conflict');
     }
+  });
+
+  // Catches: a record that an older desk left under this name. It failed every look, so those desks never followed their person.
+  it('takes what an older desk left there as nothing arranged, and writes over it at its version', async () => {
+    const left = { 'laptop-1': { left: ['markets', 'book'], right: ['ticket'] } };
+    const sql = createMemoryPreferencesSql([[`${ALICE}:trade.desk.layouts`, { version: 7, value: left }]]);
+    const { preferences } = createPreferencesRouter(sql).createCaller(personContext(ALICE));
+    const namespace = 'trade.desk.layouts';
+    expect(await preferences.get({ namespace })).toEqual({ namespace, version: 7, value: null });
+    const value: SetupValue = { 'desk:boxes#order': { at: 5, is: ['own-1'] } };
+    expect(await preferences.set({ namespace, value, ifVersion: 7, clientRequestId: 'the new one' })).toMatchObject({ version: 8, value });
+    expect(await preferences.get({ namespace })).toEqual({ namespace, version: 8, value });
   });
 
   it('refuses what is no setup, and one that is too large', async () => {

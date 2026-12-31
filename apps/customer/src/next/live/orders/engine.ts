@@ -37,6 +37,7 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient } from '../../../shared/api';
 import { inCompany, untilBeat } from '../../../shared/together';
+import { goodUntil } from '../../base/good-until';
 import { stopNoun } from '../../base/stop-words';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
 import type { Rules } from '../../plug/rest';
@@ -117,6 +118,11 @@ import {
 const PAGE = Math.round(performance.timeOrigin * 1000).toString(36);
 let reviews = 0;
 const REVIEW_MS = 30_000;
+/**
+ * One that only makes a trade smaller goes out this much longer: a slow account or a page that stood still never shuts the way out. It is judged on the
+ * newest account before it leaves, its size and its worst price stay what was read, and its key was made with it, so it never goes twice.
+ */
+const CLOSE_GOES_MS = 30_000;
 const LOOK_MS = 4_000;
 const LOOKED_AT_MS = 12_000;
 const AT_ONCE = 3;
@@ -138,6 +144,7 @@ const HEARD_MS = 3_000;
 export type Standing = Whole & { readonly at?: number | null; readonly summary?: VenueAccountSummary | null };
 
 export interface OrdersDeps {
+  readonly spreads?: Live<readonly import('../../plug').Spread[]>;
   /** Asked for each time: a renewed sign-in has a client of its own. */
   readonly api: () => ApiClient;
   readonly venue: () => VenueApi;
@@ -1080,6 +1087,23 @@ export function createOrders(deps: OrdersDeps) {
     each: readonly Ready[],
     { preview, words, wide, turned }: { preview: Preview; words: string; wide: boolean; turned?: readonly Turned[] },
   ): Reviewed {
+    if (draft.do === 'flip' || draft.do === 'close all' || (draft.do === 'close' && draft.kind === 'market')) {
+      const schedules = deps.spreads?.read();
+      if (schedules && 'value' in schedules) {
+        const whole = draft.do === 'flip' || dec(draft.share ?? '1') === SCALE;
+        for (const s of schedules.value) {
+          if (
+            (s.status !== 'active' && s.status !== 'sending') ||
+            !each.some(({ made }) => made.owner === s.owner && made.plan.market === s.symbol)
+          )
+            continue;
+          const unfilledQuantity = shown(str(sub(dec(s.totalQty)!, dec(s.filled)!)));
+          words += whole
+            ? ` This also stops your spread. ${unfilledQuantity} ${coinOf(s.symbol)} won’t be ${s.side === 'buy' ? 'bought' : 'sold'} unless already on its way. Any such fill closes too.`
+            : ` Your ${coinOf(s.symbol)} spread continues after this partial close.`;
+        }
+      }
+    }
     const changed = lastReviews.since(draft, each, turned);
     const from = each.reduce<number | null>(
       (first, one) => (one.from !== null && (first === null || one.from < first) ? one.from : first),
@@ -1088,13 +1112,15 @@ export function createOrders(deps: OrdersDeps) {
     // Two tabs can review the same market on the same tick. The shared book needs a distinct name for each review.
     const name = `${wide ? 'all' : each[0]!.made.plan.market}-${PAGE}-${Date.now().toString(36)}-${++reviews}`;
     const said = from === null ? words : `${words} Your account can't be read right now: this is how it was at ${clock(from)}.`;
+    const until = Date.now() + REVIEW_MS;
     const reviewed = frozen({
       id: name,
       draft,
       preview: structuredClone(wide ? preview : atMost(draft, preview)),
       words: said,
       // Counted from here, where it is shown, and not from when its reading began: a slow answer took that time from whoever reads it.
-      until: Date.now() + REVIEW_MS,
+      until,
+      ...(each.every(({ made: { plan } }) => plan.closes && !tradesCoins(plan.market)) ? { goesUntil: until + CLOSE_GOES_MS } : {}),
       ...(changed.length > 0 ? { changed } : {}),
     }) as Reviewed;
     made.set(reviewed, {
@@ -1247,7 +1273,7 @@ export function createOrders(deps: OrdersDeps) {
     underway?: Underway,
   ): Promise<Outcome> {
     // The one place that asks how old it is: at the press, and never while it is on its way.
-    if (Date.now() >= reviewed.until) return refused(REVIEW_OLD);
+    if (Date.now() >= goodUntil(reviewed)) return refused(REVIEW_OLD);
     const reads = wide ? oneMoment(each[0]!.owner) : undefined;
     const press = underway && onePress(underway);
     const answers = await Promise.all(
@@ -1735,8 +1761,9 @@ export function createOrders(deps: OrdersDeps) {
     // What was asked for is the order. If that one was refused, what went before it is told, and never called an accepted order.
     const failedAll = main === null || (!!stopped && !ordered && steps.some((step) => step.do === 'order'));
     // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again. So did one that saw
-    // that nothing is open any more, and then the page has begun to read as well. Another wallet's account says nothing about this press.
-    const looks = failedAll || reads || emptied || acting().owner !== mine.owner ? null : look(market);
+    // that nothing is open any more, and then the page has begun to read as well. Another wallet's account says nothing about this press. And whoever pressed
+    // without a review hears the exchange's own answer the moment it is there.
+    const looks = failedAll || reads || emptied || way.atOnce || acting().owner !== mine.owner ? null : look(market);
     if (looks)
       await within(
         looks.catch(() => null),

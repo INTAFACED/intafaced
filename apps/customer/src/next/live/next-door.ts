@@ -6,6 +6,8 @@ import { live } from './store';
 
 const WHY = 'What else is open can’t be read right now.';
 const EVERY_MS = 30_000;
+/** The links stay closed until we hear back. One lost answer should not cost the full refresh interval. */
+const RETRY_MS = 1_500;
 /** The front door answers within two seconds. Whoever waits longer is told that it can't be read. */
 const ANSWERS_WITHIN_MS = 5_000;
 
@@ -35,5 +37,5 @@ async function load(signal: AbortSignal): Promise<ApiResult<Dated>> {
 
 export const nextDoor = live<readonly NextDoor[]>(
   () => 'everybody',
-  (get) => answered(get(read<Dated>('next-next-door', load, EVERY_MS)), WHY),
+  (get) => answered(get(read<Dated>('next-next-door', load, EVERY_MS, undefined, RETRY_MS)), WHY),
 );

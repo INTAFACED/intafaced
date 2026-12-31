@@ -15,11 +15,24 @@ const row = z.object({
 export async function bankFreezes(sql: Sql, userId: string) {
   const rows = row.array().parse(
     await sql`
+   WITH owner AS (SELECT id,status,created_at,status_pauses FROM users WHERE id = ${userId}),
+   pauses AS (
+     SELECT since,lifted_at,state FROM account_self_freezes WHERE user_id IN (SELECT id FROM owner)
+     UNION ALL
+     SELECT locked_at,
+       CASE WHEN state='ended' THEN ended_at WHEN unlocks_at<=statement_timestamp() THEN unlocks_at ELSE ended_at END,
+       CASE WHEN state='ended' OR unlocks_at<=statement_timestamp() THEN 'lifted' ELSE 'frozen' END
+     FROM account_security_locks WHERE user_id IN (SELECT id FROM owner)
+     UNION ALL
+     SELECT lower(period),upper(period),CASE WHEN upper_inf(period) THEN 'frozen' ELSE 'lifted' END
+     FROM owner CROSS JOIN LATERAL unnest(status_pauses) AS entry(period)
+     UNION ALL
+     SELECT created_at,NULL,'frozen' FROM owner WHERE status='frozen' AND NOT coalesce(upper_inf(status_pauses),false)
+   )
    SELECT floor(extract(epoch FROM statement_timestamp()) * 1000)::bigint::text AS observed,
           floor(extract(epoch FROM f.since) * 1000)::bigint::text AS start,
           ceil(extract(epoch FROM f.lifted_at) * 1000)::bigint::text AS finish, f.state
-   FROM users u LEFT JOIN account_self_freezes f ON f.user_id = u.id
-   WHERE u.id = ${userId} ORDER BY f.since, f.id`,
+   FROM owner LEFT JOIN pauses f ON true ORDER BY f.since, f.lifted_at`,
   );
   const first = rows[0];
   if (!first) return null;
@@ -28,7 +41,11 @@ export async function bankFreezes(sql: Sql, userId: string) {
     if (r.state === null && r.start === null && r.finish === null && rows.length === 1) continue;
     if (!r.start || !r.state || (r.state === 'frozen') !== (r.finish === null) || (r.finish && Number(r.finish) < Number(r.start)))
       throw new Error('Inconsistent pause dates');
-    intervals.push({ sinceMs: r.start, untilMs: r.finish });
+    if (Number(r.start) > Number(first.observed) || Number(r.finish) > Number(first.observed) + 1) throw new Error('Future pause dates');
+    const last = intervals.at(-1);
+    if (last && (last.untilMs === null || Number(r.start) <= Number(last.untilMs))) {
+      if (!r.finish || (last.untilMs && Number(r.finish) > Number(last.untilMs))) last.untilMs = r.finish;
+    } else intervals.push({ sinceMs: r.start, untilMs: r.finish });
   }
   return { userId, observedMs: first.observed, intervals };
 }

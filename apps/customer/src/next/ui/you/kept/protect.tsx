@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Dec, Refused } from '../../../plug.ts';
-import { BY_ITSELF, CANT_SEND, ONLY_OPEN } from '../../../base/protected-said.ts';
+import { BY_ITSELF, CANT_SEND, NAMED_FOR_LATER, ONLY_OPEN } from '../../../base/protected-said.ts';
 import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
@@ -281,7 +281,9 @@ export function Setting({
           Who gets it when you are gone <small>you can leave this open</small>
         </h3>
         <Friends all={heir} set={(to) => typing({ heir: to })} most={1} />
-        {heir[0] ? (
+        {heir[0] && offer.heirLater ? (
+          <p className="y-say">You can name them now. {NAMED_FOR_LATER}.</p>
+        ) : heir[0] ? (
           <p className="y-say">
             {heir[0].name ?? 'They'} can ask for it once your main key was silent for {long(offer.waits.silence)}, and get it{' '}
             {long(offer.waits.notice)} later. One press from you ends that.

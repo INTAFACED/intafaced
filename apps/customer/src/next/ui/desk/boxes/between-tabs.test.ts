@@ -484,3 +484,16 @@ test('a delete right after the page opens holds', async () => {
   told(localStorage.getItem(KEY));
   expect(own(reload())).toEqual([]);
 });
+
+// Catches (#21134): each tab closes another small chart, and what one of them passed over is lost, so the chart both kept changes its market.
+test('small charts closed in two tabs leave the last one on its market', () => {
+  const [a, b] = [tab(), tab()];
+  for (const s of [a, b]) s.open('majors');
+  const last = (s: Store) => Object.values(s.read().desk.boxes).flatMap((x) => (x.kind === 'chart' && x.link === 0 ? [x.market] : []));
+  expect(last(b)).toEqual(['ETH', 'SOL', 'XRP']);
+  a.close(['chart2'], 'Chart');
+  b.close(['chart3'], 'Chart');
+  const again = reload();
+  again.open('majors');
+  expect(last(again)).toEqual(['XRP']);
+});

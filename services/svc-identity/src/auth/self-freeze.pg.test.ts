@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +87,29 @@ if (!available) {
     expect(Number(result?.observedMs)).toBeGreaterThanOrEqual(Number(result?.intervals[1]?.sinceMs));
     expect((await bankFreezes(db.sql, other.userId))?.intervals).toEqual([]);
     expect(await auth.selfFreezeState(other.userId)).toEqual({ userId: other.userId, frozen: false, since: null });
+  });
+  it('keeps a lock until its actual unlock and merges overlapping intervals for the bank', async () => {
+    const { userId } = await person();
+    await db.sql`INSERT INTO account_security_locks (user_id,set_by,set_by_user_id,locked_at)
+        VALUES (${userId},'self',${userId},'2026-01-01 00:00:00Z')`;
+    const history = async () => (await bankFreezes(db.sql, userId))?.intervals;
+    expect(await history()).toEqual([{ sinceMs: '1767225600000', untilMs: null }]);
+    await db.sql`UPDATE account_security_locks SET unlock_requested_at=locked_at,unlocks_at=locked_at+interval '10 minutes' WHERE user_id=${userId}`;
+    expect(await history()).toEqual([{ sinceMs: '1767225600000', untilMs: '1767226200000' }]);
+    await db.sql`UPDATE account_security_locks SET state='ended',ended_at=unlocks_at WHERE user_id=${userId}`;
+    await db.sql`INSERT INTO account_self_freezes (user_id,reason,since,state,lifted_at)
+      VALUES (${userId},'personal','2026-01-01 00:05:00Z','lifted','2026-01-01 00:15:00Z')`;
+    expect(await history()).toEqual([{ sinceMs: '1767225600000', untilMs: '1767226500000' }]);
+  });
+  it('keeps a status pause even when the bank first asks after the owner is active again', async () => {
+    const { userId } = await person();
+    const history = async () => (await bankFreezes(db.sql, userId))?.intervals;
+    await db.sql`UPDATE users SET status='frozen' WHERE id=${userId}`;
+    const open = await history();
+    expect(open).toEqual([{ sinceMs: expect.any(String), untilMs: null }]);
+    await db.sql`UPDATE users SET status='active' WHERE id=${userId}`;
+    expect(await history()).toEqual([{ sinceMs: open?.[0]?.sinceMs, untilMs: expect.any(String) }]);
+    expect(await bankFreezes(db.sql, randomUUID())).toBeNull();
   });
   const countLive = async (userId: string) => {
     const s = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM sessions WHERE user_id = ${userId} AND revoked = false`;

@@ -110,7 +110,7 @@ interface TableOf<T> {
   above?: ReactNode;
   omit?: (item: T) => boolean;
 }
-function Table<T>({ source, cols, empty, row, fresh, above, omit }: TableOf<T>) {
+export function Table<T>({ source, cols, empty, row, fresh, above, omit }: TableOf<T>) {
   const live = useFeed(source),
     items = omit ? val(live)?.filter((item) => !omit(item)) : val(live),
     begins = fresh ?? source,
@@ -506,6 +506,7 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
 }
 export function Activity({ funding = false, orders = false, rows = 12 }: { funding?: boolean; orders?: boolean; rows?: number }) {
   const p = usePlug(),
+    { popup } = useShell(),
     [tab, choose] = useState(orders && p.past ? 'Orders' : 'Fills');
   const guest = useGuest();
   const spreads = useSpreads(p);
@@ -527,6 +528,11 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
           onChange={choose}
           kind="under"
         />
+        {p.real && (tab === 'Results' || tab === 'Closed trades') ? (
+          <button className="resultsSave" title="What a public address you already trade with made and lost" onClick={() => popup('real')}>
+            See my real trades
+          </button>
+        ) : null}
       </div>
       {tab === 'Orders' && p.past ? (
         <Table

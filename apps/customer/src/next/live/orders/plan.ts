@@ -43,7 +43,7 @@ import {
 import { getsCents, paysCents } from '../moves/coin-figures';
 import { nearStep } from './so-far';
 import { targetWords } from './targets';
-import { stillWords, trailWords } from './trail';
+import { stillWords, trailOf, trailWords } from './trail';
 import { cents, coinOf, shown, type Refusal } from './words';
 
 /** One order of several that move in one press: the two steps that move it share this. Whatever becomes of it holds up no other. */
@@ -503,6 +503,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     price: order.price,
     timeInForce: order.lasts,
     reduceOnly: true,
+    ...(f.status.venue.practice && order.type === 'market' ? { practiceCloseSpread: order.whole } : {}),
     clientOrderKey: keys.close(owner, market.symbol, newDraft()),
     builderFee: null,
   };
@@ -617,13 +618,19 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
 /** Every old one that goes is named, so that nobody finds out afterwards. */
 function sayGone(all: readonly ExitChange[], side?: Side): string[] {
   return (['stop_loss', 'take_profit'] as const).flatMap((role) => {
-    const at = all.flatMap((one) =>
-      one.kind === 'drop' && one.role === role && replaced(one, all) ? [shown(one.order.trigger!.price)] : [],
-    );
+    const gone = all.flatMap((one) => (one.kind === 'drop' && one.role === role && replaced(one, all) ? [one.order] : []));
+    const where = [...new Set(gone.map((order) => shown(order.trigger!.price)))];
     // New ones for a part can stand at the same prices, so these have to be told apart.
     const old = all.some((one) => one.kind === 'place' && one.role === role && one.size !== undefined) ? 'old ' : '';
-    const [name, are] = at.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
-    return at.length === 0 ? [] : [`After that the ${name} at ${at.join(' and ')} ${are} cancelled.`];
+    const [name, are] = gone.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
+    if (gone.length === 0) return [];
+    const prices = where.length > 2 ? `${where.slice(0, -1).join(', ')} and ${where.at(-1)}` : where.join(' and ');
+    // Whoever takes a fixed price for one that followed reads that it stays there now.
+    const stays = gone.some(trailOf) && !all.some((one) => one.kind === 'place' && one.role === role && one.trail);
+    return [
+      ...(stays ? [`Your ${nameOf(role, side)} no longer follows the price.`] : []),
+      `After that the ${name} at ${prices} ${are} cancelled.`,
+    ];
   });
 }
 /** `after`: only once less than this is open. */

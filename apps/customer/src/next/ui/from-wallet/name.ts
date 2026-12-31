@@ -1,4 +1,4 @@
-/** What an order from somebody's own wallet is called. It stands apart from the rest that is said of one (`words.ts`), because the first picture needs the name alone. */
+/** What an order from somebody's own wallet is called. It stands apart from the rest that is said of one (`words.ts`), because the first picture needs only the name and whether the order is waiting normally. */
 import { cmp, plain, round } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Sum, WalletOrder } from '../../plug/from-wallet.ts';
@@ -29,3 +29,5 @@ export const failsWords = (x: WalletOrder): string =>
     : x.times
       ? `Your next ${x.coin} buy would be left out`
       : `Your ${x.coin} order can’t trade now`;
+/** It stands for them as it should, and nothing has to be looked at. */
+export const waitsWell = (x: WalletOrder): boolean => !x.stuck && ['waits', 'runs', 'getting ready'].includes(x.state);
