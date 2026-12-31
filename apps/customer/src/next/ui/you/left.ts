@@ -1,5 +1,7 @@
 /** What a freeze stopped, what still runs and why, what the person has to decide, and what waits. It adds nothing up and guesses nothing: what couldn't be read is named. */
-import type { Dec, Known } from '../../plug.ts';
+import type { Dec, Known, Position } from '../../plug.ts';
+import { coverOf } from '../../base/cover.ts';
+import { price } from '../../base/format.ts';
 import type { AloneNow } from '../../plug/alone.ts';
 import type { Move } from '../../plug/money.ts';
 import type { PayAct, PayItem } from '../../plug/pay.ts';
@@ -9,7 +11,7 @@ import type { LeftStanding } from '../../plug/person.ts';
 import type { Room } from '../../base/house.ts';
 import { kindsOf, namedOf } from '../lab/alone/words.ts';
 import { EVERY, fullDay, short, sum, withOf } from '../pay/words.ts';
-import { div } from '../../base/dec.ts';
+import { div, plain, round } from '../../base/dec.ts';
 
 /** How one that waits is stopped, with exactly what it is known by. */
 export type Stop =
@@ -26,7 +28,7 @@ export interface LeftLine {
   readonly id: string;
   readonly name: string;
   readonly more: string;
-  readonly face: 'out' | 'clock' | 'alarm';
+  readonly face: 'out' | 'clock' | 'alarm' | 'lock';
   /** Not there: it can't be stopped from here. */ readonly stop?: Stop;
   /** Only once the account is open. */ readonly missed?: Missed;
   /** Where somebody sees it or acts on it. */ readonly at: { readonly room: Room; readonly part?: string };
@@ -47,6 +49,7 @@ export interface LeftFrom {
   readonly bills?: Known<PaydayPlan> | undefined;
   readonly bank?: Known<Pick<BankHome, 'orders' | 'payees'>> | undefined;
   readonly standing?: Known<LeftStanding> | undefined;
+  readonly trades?: Known<readonly Position[]> | undefined;
   readonly alone?: Known<AloneNow> | undefined;
 }
 const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
@@ -56,6 +59,7 @@ const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   bills: 'your bills',
   bank: 'your bank payments',
   standing: 'your stops and orders at the exchange',
+  trades: 'your open trades',
   alone: 'what trades by itself',
 };
 const LEAVES = ['withdraw', 'move', 'send'];
@@ -67,6 +71,32 @@ const [CARD, PAY, MONEY, HOME, LAB, ACTIVITY] = [
   { room: 'lab' },
   { room: 'activity' },
 ] as const satisfies readonly LeftLine['at'][];
+/** A price or a size as the exchange has it, thousands apart and not rounded: "49,883", "0.01172". */
+const exactly = (a: Dec): string => price(plain(a), plain(a));
+const coinOf = (market: string): string => market.replace(/^.*:/, '').replace(/[-/].*$/, '');
+/** More trades than this are said in one line, so that they don't push down what somebody has to decide. */
+const EACH = 4;
+/** What becomes of an open trade, from its stop. `bare`: a price can take all of it, or nobody could say that it can't. */
+function tradeOf(p: Position): { readonly name: string; readonly more: string; readonly bare: boolean } {
+  const coin = coinOf(p.market),
+    worth = p.dollar && p.dollar !== 'USDC' ? '' : `, ${sum(round(p.value, 2, 'half-up'))} now`,
+    name = `${exactly(p.size)} ${coin} ${p.side}${worth}`,
+    cover = coverOf(p),
+    way = p.side === 'long' ? 'falls' : 'rises',
+    says = {
+      whole: () => `It stays open. Its stop at ${exactly((cover as { at: Dec }).at)} lies at the exchange and still closes it.`,
+      part: () => {
+        const { at, bare } = cover as { at: Dec; bare: Dec };
+        return `It stays open. Its stop at ${exactly(at)} closes only a part, and ${exactly(bare)} ${coin} has none. You can close it.`;
+      },
+      late: () =>
+        `It stays open. The exchange would close it by force before its stop at ${exactly((cover as { at: Dec }).at)}. You can close it.`,
+      fired: () => 'Its stop was reached, and the exchange is closing it.',
+      none: () => `It stays open and has no stop, so nothing closes it when the price ${way}. You can close it.`,
+      unread: () => 'It stays open. Whether its stop still stands can’t be read right now. You can close it.',
+    } as const;
+  return { name, more: says[cover.is](), bare: cover.is !== 'whole' && cover.is !== 'fired' };
+}
 /** A bill that fell due while the account was frozen: from then on only the person says what becomes of it. */
 const isAsked = (pause: string | undefined): boolean => /^\d+$/.test(pause ?? '');
 
@@ -96,7 +126,15 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       day = next === null ? '' : `${x.kind === 'repeat' ? 'Next on' : 'Set for'} ${fullDay(next)}. `;
     if (x.state === 'on its way' && x.waits !== 'frozen')
       runs.push({ id, face: 'out', name, more: frozen ? 'It left before you froze your account.' : 'It has left already.', at: PAY });
-    else if ((x.state === 'unsure' && x.waits !== 'frozen') || x.state === 'stopping')
+    else if (x.state === 'stopping')
+      runs.push({
+        id,
+        face: 'clock',
+        name,
+        more: `You stopped it, and the network has to confirm that. ${x.settles ? `That usually takes ${x.settles === 1 ? 'a minute' : `${x.settles} minutes`}. ` : ''}Until then it can still go out.`,
+        at: PAY,
+      });
+    else if (x.state === 'unsure' && x.waits !== 'frozen')
       runs.push({ id, face: 'out', name, more: 'It may have left already. Nobody can say yet.', at: PAY });
     else if (frozen)
       waits.push({
@@ -207,8 +245,25 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
     decide.push({
       id: `stop ${s.id}`,
       face: 'alarm',
-      name: `${s.coin} has no stop any more`,
-      more: `${s.size} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its stop at ${sum(s.price)} ended with the freeze. ${s.holds === 'coin' ? 'You can sell it.' : 'You can close it now.'}`,
+      name: `${coinOf(s.coin)} has no stop any more`,
+      more: `${exactly(s.size)} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its stop at ${exactly(s.price)} ended with the freeze. ${s.holds === 'coin' ? 'You can sell it.' : 'You can close it now.'}`,
+      at: HOME,
+    });
+  // One whose stop ended with the freeze stands above already.
+  const ended = new Set(at?.stops.filter((x) => x.holds !== 'coin').map((x) => coinOf(x.coin))),
+    trades = (of(from.trades) ?? [])
+      .filter((p) => !ended.has(coinOf(p.market)))
+      .map((p) => ({ id: `${p.market} ${p.side}`, ...tradeOf(p) })),
+    calm = trades.filter((x) => !x.bare);
+  for (const { id, name, more, bare } of trades)
+    if (bare && frozen) decide.push({ id: `trade ${id}`, face: 'alarm', name, more, at: HOME });
+    else if (bare || calm.length <= EACH) runs.push({ id: `trade ${id}`, face: bare ? 'alarm' : 'lock', name, more, at: HOME });
+  if (calm.length > EACH)
+    runs.push({
+      id: 'trades',
+      face: 'lock',
+      name: `${calm.length} open trades, each with its stop`,
+      more: 'They stay open. Their stops lie at the exchange and still close them.',
       at: HOME,
     });
   // Once the account is open, an order that waits for its price is an order like any other.
@@ -216,7 +271,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
     decide.push({
       id: `order ${o.id}`,
       face: 'alarm',
-      name: `Your order to ${o.side} ${o.size} ${o.coin} at ${sum(o.price)} can still fill`,
+      name: `Your order to ${o.side} ${exactly(o.size)} ${coinOf(o.coin)} at ${exactly(o.price)} can still fill`,
       more: `It lies at the exchange. ${o.stopCannotFollow ? 'What it opens would have no stop. ' : ''}You can take it back.`,
       at: HOME,
     });

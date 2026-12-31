@@ -33,6 +33,8 @@ function useRoom<T>(plug: Plug, name: string, wanted: boolean): { offered: boole
   return { offered, part, lost: lost || rooms.is === 'unknown' };
 }
 const LOST = still<never>({ is: 'unknown', why: '' });
+/** What was read of it still counts, and may not be all. */
+const unsure = <T,>(at: Known<T>): Known<T> => ('value' in at ? { is: 'old', value: at.value, at: 0 } : { is: 'unknown', why: '' });
 /** Something that is asked for, as something that is read. */
 const readOf = <T,>(at: { is: T | null | undefined; lost: number | null }): Known<T> =>
   at.is
@@ -49,10 +51,15 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
     // Bills and bank payments are kept by the same service: where it isn't, there are none of either.
     room = useRoom<PayPart>(plug, 'pay', !!plug.payPlan),
     pay = room.part?.bank,
+    cards = useAsked(
+      useCallback(async () => (card.part ? card.part.list() : null), [card.part]),
+      frozen ? 15_000 : null,
+    ),
     approved = useLive(card.part?.approved ?? (card.lost ? LOST : NOT_YET)),
     paid = useLive((all && plug.pay?.items) || NOT_YET),
     moves = useLive((all && plug.money?.moves) || NOT_YET),
     bills = useLive(plug.payPlan ?? NOT_YET),
+    trades = useLive((all && plug.positions) || NOT_YET),
     alone = useLive((frozen && plug.alone?.now) || NOT_YET),
     ask = when === 'before' ? undefined : plug.person?.leftStanding,
     at = useAsked(
@@ -69,14 +76,17 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       }, [pay]),
       frozen ? 15_000 : null,
     );
+  // Nobody reads that their card is stopped who never had one. One that is closed can still have a purchase on its way.
+  const none = !!cards.is && !cards.is.some((one) => one.status !== 'closed') && 'value' in approved && !approved.value.length;
   const left = leftOf(
     {
-      card: card.offered === false ? undefined : approved,
+      card: card.offered === false || none ? undefined : cards.lost === null ? approved : unsure(approved),
       paid: all && plug.pay ? paid : undefined,
       moves: all && plug.money ? moves : undefined,
       bills: plug.payPlan ? bills : undefined,
       bank: room.offered === false ? undefined : room.lost ? { is: 'unknown', why: '' } : readOf(bank),
       standing: ask ? readOf(at) : undefined,
+      trades: all ? trades : undefined,
       alone: frozen && plug.alone ? alone : undefined,
     },
     frozen,

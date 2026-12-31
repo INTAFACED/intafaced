@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
 import type { PayItem } from '../../plug/pay.ts';
 import type { DueBill } from '../../plug/payday.ts';
@@ -33,6 +34,16 @@ const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'kn
   }),
   bills = (...all: DueBill[]): LeftFrom['bills'] => known({ rule: null, moves: [], bills: all }),
   NOW: AloneNow = { off: true, tradesNothing: true, pays: [], acts: [], unread: [], wallets: [], stays: [] },
+  trade = (market: string, more: Partial<Position> = {}): Position =>
+    ({
+      market,
+      side: 'long',
+      size: '0.01172',
+      value: '596.548',
+      stop: { trigger: '49883.0', covers: '1' },
+      guardsRead: 'known',
+      ...more,
+    }) as Position,
   names = (of: Left): Record<'runs' | 'decide' | 'waits', string[]> => ({
     runs: of.runs.map((x) => x.name),
     decide: of.decide.map((x) => x.name),
@@ -159,10 +170,50 @@ describe('what a freeze leaves', () => {
     );
     expect(names(left).decide).toEqual([
       'BTC has no stop any more',
-      'Your order to buy 0.5 ETH at $2,100.00 can still fill',
+      'Your order to buy 0.5 ETH at 2,100 can still fill',
       '1 repeated buy from your own wallet',
     ]);
     expect(names(left).runs).toEqual(['Stops that protect a coin in your wallet']);
+  });
+  // Catches: an open trade that nobody mentions, because "new trades are stopped" sounds as if none were left.
+  it('says that open trades go on, with the stop each has, and asks about those without one', () => {
+    const one = leftOf({ trades: known([trade('BTC-PERP')]) }, true);
+    expect(one.runs).toEqual([
+      expect.objectContaining({
+        name: '0.01172 BTC long, $596.55 now',
+        more: 'It stays open. Its stop at 49,883 lies at the exchange and still closes it.',
+      }),
+    ]);
+    const all = [
+        trade('BTC-PERP'),
+        trade('ETH-PERP', { stop: null, side: 'short', size: '2' }),
+        trade('SOL-PERP', { stop: null, guardsRead: 'unknown' }),
+      ],
+      left = leftOf({ trades: known(all) }, true);
+    expect(left.decide.map((x) => x.more)).toEqual([
+      'It stays open and has no stop, so nothing closes it when the price rises. You can close it.',
+      'It stays open. Whether its stop still stands can’t be read right now. You can close it.',
+    ]);
+    // Before the press nothing is asked yet, and all of them still stand there.
+    expect(leftOf({ trades: known(all) }, false).runs).toHaveLength(3);
+    // A stop that ended with the freeze is said once, with its price.
+    const standing = known({
+      stops: [{ id: 's', coin: 'ETH-PERP', holds: 'short' as const, size: '2', price: '3100' }],
+      orders: [],
+      unread: false,
+    });
+    expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no stop any more']);
+    expect(names(leftOf({ trades: known(['A', 'B', 'C', 'D', 'E'].map((x) => trade(`${x}-PERP`))) }, true)).runs).toEqual([
+      '5 open trades, each with its stop',
+    ]);
+    expect(leftOf({ trades: { is: 'unknown', why: '' } }, true).unread).toEqual(['your open trades']);
+  });
+  // Catches: "it may have left already" over a payment that they stopped themselves a moment ago.
+  it('says of a payment they stopped that it can still go out until that is certain', () => {
+    const [it] = leftOf({ paid: known([paid({ kind: 'repeat', state: 'stopping', every: 'week', settles: 2 })]) }, true).runs;
+    expect(it!.more).toBe(
+      'You stopped it, and the network has to confirm that. That usually takes 2 minutes. Until then it can still go out.',
+    );
   });
   // Catches: a short, calm list because half of it didn't answer.
   it('names what couldn’t be read, also when an older answer stands there', () => {
