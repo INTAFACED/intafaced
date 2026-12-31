@@ -46,7 +46,7 @@ const all = (text, re) => [...(text ?? '').matchAll(re)].map((m) => m[1] ?? m[2]
 /** Each list the gate holds: where it stands, how it is read, and how few of them mean that the reading broke. */
 export function listsOf(read, files) {
   const plugs = files.filter(
-    (f) => f === `${NEXT}/plug.ts` || (f.startsWith(`${NEXT}/plug/`) && /\.ts$/.test(f) && !/\.(test|feature)\.ts$/.test(f)),
+    (f) => f === `${NEXT}/plug.ts` || (f.startsWith(`${NEXT}/plug/`) && f.endsWith('.ts') && !/\.(test|feature)\.ts$/.test(f)),
   );
   return {
     panels: {
