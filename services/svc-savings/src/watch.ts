@@ -70,13 +70,17 @@ export class Watch {
   async look(): Promise<void> {
     const { app } = this;
     const asked = Date.now();
+    app.log.info('step count');
     await count(app);
+    app.log.info('step counted');
     app.sawAt = asked;
     const head = await countedTo(app.sql);
     if (head === null) return;
     // Beside the rest: when nobody answers there, what comes out comes out all the same.
     await carry(app).catch((err: unknown) => app.log.warn({ err: messageOf(err) }, 'what we had promised could not be told'));
+    app.log.info('step end');
     await this.end(head);
+    app.log.info('step level');
     const people = await app.sql<
       PersonRow[]
     >`SELECT * FROM people p WHERE EXISTS (SELECT 1 FROM plans WHERE user_id = p.user_id AND signature IS NOT NULL)`;
@@ -88,7 +92,9 @@ export class Watch {
         app.log.warn({ err: messageOf(err), person: person.user_id }, 'somebody’s savings could not be looked at');
       }
     });
+    app.log.info('step send');
     await inTurn(app, 'sending', (still) => this.send(head, still));
+    app.log.info('step sent');
     if (this.practice !== null) {
       const { practice } = this;
       this.tending ??= inTurn(app, 'practice', () => practice.tend())

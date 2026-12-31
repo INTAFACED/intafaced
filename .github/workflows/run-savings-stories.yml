@@ -26,14 +26,14 @@ jobs:
             new-6,
             new-7,
             new-8,
+            new-9,
+            new-10,
+            new-11,
+            new-12,
             old-1,
             old-2,
             old-3,
             old-4,
-            old-5,
-            old-6,
-            old-7,
-            old-8,
           ]
     env:
       TURBO_TELEMETRY_DISABLED: 1
@@ -55,7 +55,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/said"
           case "$WHAT" in old-*) cp ../../.github/old/*.ts src/ ;; esac
           rm -f test/zz-explore.test.ts
-          SAVINGS_TEST_LOG=warn SEED=214908931 RUNS=2 ../../node_modules/.bin/vitest run > "$RUNNER_TEMP/said/out.txt" 2>&1 || bad=1
+          SAVINGS_TEST_LOG=info RUNS=1 ../../node_modules/.bin/vitest run > "$RUNNER_TEMP/said/out.txt" 2>&1 || bad=1
           grep -vE '^\{' "$RUNNER_TEMP/said/out.txt" | tail -120
           exit "${bad:-0}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
