@@ -1,12 +1,10 @@
 const count = (p) => p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes('drawings:')).map(([k, v]) => (v.match(/"shape":"level"/g) || []).length).join(','));
 const b = await page.context().newPage(); await b.setViewportSize(page.viewportSize()); await b.goto(page.url()); await b.waitForTimeout(6000);
-const draw = async (p, y) => { await p.bringToFront(); await p.getByRole('button', { name: 'Draw' }).first().click(); await p.getByText('Level', { exact: true }).first().click(); await p.mouse.click(350, y); await p.waitForTimeout(900); };
-const press = async (p, name) => { await p.bringToFront(); await p.getByRole('button', { name: 'Draw' }).first().click(); await p.getByRole('button', { name: new RegExp('^' + name) }).or(p.getByRole('menuitem', { name: new RegExp('^' + name) })).first().click(); await p.keyboard.press('Escape'); await p.waitForTimeout(900); };
+const menu = async (p, keys) => { await p.bringToFront(); await p.getByRole('button', { name: 'Draw' }).first().click(); const u = p.getByRole('button', { name: /^Undo/ }).first(); if (keys) { await u.focus(); await p.keyboard.press(keys); } else await u.click(); await p.keyboard.press('Escape'); await p.waitForTimeout(900); };
 const say = async (l) => print(l, 'A', await count(page), 'B', await count(b));
-await say('start'); await draw(page, 170); await draw(b, 560); await say('A drew, B drew');
-await press(page, 'Undo'); await say('A undo (only A line goes)');
-await page.bringToFront(); await t.snap('a-undone');
-await press(page, 'Redo'); await say('A redo');
-await press(b, 'Undo'); await say('B undo (only B line goes)');
-await press(b, 'Redo'); await say('B redo');
+await say('start');
+await menu(page, 'Control+Shift+z'); await say('A redo');
+await menu(b); await say('B undo');
+await menu(b, 'Control+Shift+z'); await say('B redo');
+await page.bringToFront(); await t.snap('a-end');
 await b.close();
