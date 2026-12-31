@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:'Let it trade anyway'}).click(); await page.waitForTimeout(3000);
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.search(/What its test found/i); print(b.slice(i, i+2000));
-print(await page.locator('input:visible, button:visible').evaluateAll(a=>a.map(e=>e.tagName+'|'+e.type+'|'+(e.innerText||e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||'')+(e.disabled?'|off':''))));
-await t.snap('form-laptop');
+await page.getByRole('button',{name:'I know it lost money'}).click();
+for (const [n,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:n,exact:true}).fill(v);
+await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(45000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+print(await page.getByRole('button').allInnerTexts());
+await t.snap('run-laptop');
