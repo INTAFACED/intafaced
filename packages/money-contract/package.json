@@ -27,9 +27,11 @@
     "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
     "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
     "test": "vitest run --passWithNoTests",
-    "clean": "rimraf dist .turbo"
+    "clean": "rimraf dist .turbo",
+    "procedures:write": "node ../contracts/scripts/procedure-registry.mjs . MONEY_PROCEDURES @intafaced/contracts/procedure"
   },
   "dependencies": {
+    "@intafaced/contracts": "workspace:*",
     "viem": "^2.58.14",
     "zod": "^4.6.7"
   },

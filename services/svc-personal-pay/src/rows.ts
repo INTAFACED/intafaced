@@ -37,6 +37,8 @@ export interface PaymentRow {
   readonly problem: string | null;
   /** What whoever pays had seen of a changed name when they got its words. */
   readonly saw_change: string | null;
+  /** When svc-money was asked about it. */
+  readonly promised_at: Date | null;
   readonly created_at: Date;
 }
 export interface PaymentView extends PaymentRow {

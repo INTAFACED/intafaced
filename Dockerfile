@@ -107,6 +107,7 @@ COPY packages/onchain-desk-solidity/package.json packages/onchain-desk-solidity/
 COPY packages/personal-pay-contract/package.json packages/personal-pay-contract/
 COPY packages/personal-pay-vault/package.json packages/personal-pay-vault/
 COPY services/svc-personal-pay/package.json services/svc-personal-pay/
+COPY services/svc-money/package.json services/svc-money/
 COPY services/svc-onchain-desk/package.json services/svc-onchain-desk/
 COPY packages/pretend-chain/package.json packages/pretend-chain/
 COPY services/svc-trader-record/package.json services/svc-trader-record/
