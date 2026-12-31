@@ -21,6 +21,11 @@
   overflow: auto;
   max-height: 145px;
 }
+/* A position table can scroll wider than its box. Wrap the spread within the box, less the cell padding. */
+.ledger td .spreadRows {
+  max-width: calc(100cqi - 24px);
+  white-space: normal;
+}
 .spreadRows > .spreadLine {
   padding: 7px 12px;
   column-gap: 8px;

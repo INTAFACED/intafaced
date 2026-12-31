@@ -111,7 +111,7 @@
   font-size: var(--pd-small);
   color: var(--w3);
 }
-.pd-sheet :is(input:not([type='checkbox']), select, textarea) {
+.pd-sheet :is(input:not([type='checkbox']), textarea) {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -135,12 +135,26 @@
     color: var(--w3);
   }
 }
-.pd-inline .pd-sheet :is(input, select, textarea) {
+.pd-inline .pd-sheet :is(input, textarea) {
   font-size: 16px;
 }
-.pd-sheet textarea {
-  height: 84px;
+/* One line until something is pasted, then as tall as that, to a point. */
+.pd-sheet .pd-grid textarea {
+  field-sizing: content;
+  height: auto;
+  min-height: var(--pd-field);
+  max-height: 180px;
   padding: 8px 11px;
+  line-height: 1.35;
+  resize: none;
+}
+@supports not (field-sizing: content) {
+  .pd-sheet .pd-grid textarea {
+    height: 84px;
+  }
+}
+.pd-sheet label:has(+ label > textarea) {
+  align-self: start;
 }
 .pd-grid,
 .pd-sheet form {
@@ -154,6 +168,10 @@
   & > .wide {
     grid-column: 1 / -1;
   }
+}
+/* What can't be pressed yet is quiet, never a black block. */
+.pd-sheet .press:disabled::before {
+  --under-foot: rgba(0, 0, 0, 0.18);
 }
 .pd-sheet .pd-grid > .press {
   --bh: var(--pd-field);
@@ -221,6 +239,53 @@ dialog.pd-sheet {
     cursor: default;
     opacity: 0.55;
   }
+}
+/* ---- whoever was paid before */
+.pd-past {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  & > span {
+    flex: 1 0 100%;
+    font-size: var(--pd-small);
+    color: var(--w3);
+  }
+}
+.pd-sheet .pd-past button {
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.2);
+  color: var(--w2);
+  font-size: var(--pd-small);
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  & small {
+    font-size: inherit;
+    font-weight: 500;
+    color: var(--w3);
+  }
+  &:hover {
+    color: var(--w1);
+  }
+  &[aria-pressed='true'] {
+    background: var(--plate);
+    box-shadow: inset 0 0 0 0.7px var(--plate-line);
+    color: var(--w1);
+  }
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+.pd-inline .pd-past button {
+  height: 38px;
+  padding: 0 13px;
 }
 /* ---- the three answers, and the money they are made of */
 .pd-three {
@@ -702,7 +767,4 @@ dialog.pd-sheet .pd-way .pd-row {
 }
 .pd-sheet .pd-line > span {
   min-width: 0;
-}
-.pd-sheet .pd-plan textarea {
-  min-height: 112px;
 }

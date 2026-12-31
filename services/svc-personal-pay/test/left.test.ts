@@ -14,6 +14,7 @@ afterAll(() => w?.stop());
 
 const overview = (who: Human) => w.ok(who, call.OVERVIEW_READ);
 const leave = (who: Human, id: string) => w.ok(who, call.REVIEW_LEAVE, { at: { id } });
+const press = (who: Human, id: string) => w.ok(who, call.REVIEW_PRESSED, { at: { id } });
 const send = async (who: Human, to: string, amount: string, id: string = randomUUID()) => {
   const { toSign } = await w.ok(who, call.SENDS_CREATE, { body: { id, to, amount, note: '' } });
   return { at: { id }, body: await w.sign(who, toSign) };
@@ -22,7 +23,7 @@ const NEVER_MADE = { what: null, answer: 'not_paid' };
 
 // Catches: "nothing left so far, it may still go out" for an hour, on every other device, about a payment that somebody only looked at.
 it('drops a payment, a repeat and a link that nobody confirmed, and makes each anew under the same id', async () => {
-  const [ann] = [await w.person('ann', { dollars: 50 }), await w.person('ben')];
+  const [ann, ben] = [await w.person('ann', { dollars: 50 }), await w.person('ben')];
   const [pay, again, link] = [randomUUID(), randomUUID(), randomUUID()];
   const claimKey = privateKeyToAccount(generatePrivateKey()).address;
   await w.rounds();
@@ -31,14 +32,25 @@ it('drops a payment, a repeat and a link that nobody confirmed, and makes each a
     await w.ok(ann, call.REPEATS_CREATE, { body: { id: again, to: 'ben', amount: '5', note: '', every: 'week', times: 3 } });
     await w.ok(ann, call.LINKS_CREATE, { body: { id: link, claimKey, amount: '5', note: '', openForDays: 7 } });
   };
+  const counts = ({ sent, repeats, links }: call.Overview) => [sent, repeats, links].map((x) => x.length);
   await make();
-  const before = await overview(ann);
-  expect([before.sent, before.repeats, before.links].map((x) => x.length)).toEqual([1, 1, 1]);
+  // Until they press, it stands nowhere, whether or not the page got to say that they went back.
+  expect(counts(await overview(ann))).toEqual([0, 0, 0]);
+  // From the press on a signature can come in, so it does. Whose press it is, only their own id says.
+  expect(counts(await press(ann, pay))).toEqual([1, 0, 0]);
+  for (const id of [again, link]) {
+    await press(ben, id);
+    expect(counts(await overview(ann))).toEqual([1, 0, 0]);
+  }
+  for (const id of [again, link]) await press(ann, id);
+  expect(counts(await overview(ann))).toEqual([1, 1, 1]);
   for (const id of [pay, again, link]) expect(await leave(ann, id)).toMatchObject({ id, ...NEVER_MADE });
   expect(await overview(ann)).toMatchObject({ sent: [], repeats: [], links: [], held: '0', free: '50' });
   // Once more is the same, and whoever reviews it again gets the same one.
   expect(await leave(ann, pay)).toMatchObject(NEVER_MADE);
   await make();
+  expect(counts(await overview(ann))).toEqual([0, 0, 0]);
+  for (const id of [pay, again, link]) await press(ann, id);
   const { sent, repeats, links } = await overview(ann);
   expect([sent[0]?.id, repeats[0]?.id, links[0]?.id]).toEqual([pay, again, link]);
 });
@@ -203,7 +215,7 @@ it('a signature counts for exactly what was signed, whatever stands under that i
     first.letGo();
     const heard = JSON.stringify(await said);
     expect(now.toSign).toHaveLength(1);
-    expect((await overview(gia)).links.map(({ id, state, amount }) => [id, state, amount])).toEqual([[a, 'to_sign', '5']]);
+    expect((await press(gia, a)).links.map(({ id, state, amount }) => [id, state, amount])).toEqual([[a, 'to_sign', '5']]);
     expect(heard).toContain('personal_pay.over');
 
     const b = randomUUID();

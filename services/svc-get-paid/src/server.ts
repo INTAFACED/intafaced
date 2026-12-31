@@ -3,6 +3,7 @@ import { overSafeLine } from '@intafaced/db';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { freezeReader, walletOwnersReader } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
+import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
 import { sees } from './app.js';
@@ -16,6 +17,7 @@ import { Example } from './example.js';
 import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
+import { Promises } from './promises.js';
 import { registerRoutes } from './routes.js';
 import { Watch, type StopPoint } from './watch.js';
 
@@ -65,8 +67,19 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     if (relayer !== null) await network.practise(relayer.address);
     practice = new Practice(network, giver, env.GET_PAID_TOWN_URL ?? null);
   }
+  const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
+  const { moneyUrl: url, secret } = settings;
   const parts = {
-    sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
+    sql,
+    promises:
+      url === null
+        ? null
+        : new Promises({
+            sql,
+            door: moneyDoor({ url, secret, service: 'svc-get-paid', ...asService(env) }),
+            settings: env,
+            log: server.log,
+          }),
     network,
     directory: new Directory(settings),
     who: whoReader(settings.trust, env.SERVICE_NAME),
@@ -89,7 +102,8 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   // The front door asks this one, and offers this part only while it says yes.
   server.get('/ready', async (_req, reply) => {
     await app.sql`SELECT 1 FROM people LIMIT 1`;
-    if (!sees(app)) return reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: 'the network can’t be seen' });
+    const waits = !sees(app) ? 'the network can’t be seen' : app.promises?.begun === false ? 'svc-money hasn’t been asked yet' : null;
+    if (waits !== null) return reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: waits });
     const cardCheckout = ['hold', 'settle', 'back'].every((step) => server.hasRoute({ method: 'POST', url: `/s2s/v1/sales/${step}` }));
     return { ...alive, cardCheckout };
   });
@@ -106,6 +120,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     },
     close: async () => {
       await Promise.all([watch.stop(), doorman.stop(), example.stop()]);
+      await app.promises?.stop();
       await server.close();
       await app.sql.end({ timeout: 5 });
     },

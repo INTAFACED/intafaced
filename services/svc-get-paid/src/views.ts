@@ -20,6 +20,7 @@ import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
+import { saidNo } from './promises.js';
 import { freeAt, lies } from './purse.js';
 import {
   caseOf,
@@ -97,7 +98,8 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
 /** Money that goes back waits until the payment itself is there for good. Otherwise the network could take the one back and keep the other. */
 export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<Back> {
   const [who] = await app.sql<{ name: string }[]>`SELECT name FROM members WHERE id = ${b.member_id}`;
-  const waits = pay.outcome !== 'paid';
+  // svc-money has to see for itself that the payment is there for good, a moment after we do.
+  const waits = pay.outcome !== 'paid' || (b.asks && b.problem === null);
   const said = stateOfPayment(payingOf(b), {
     verdict: {
       held: new Map(waits ? [[b.id, 'final' as const]] : []),
@@ -288,6 +290,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
         // Whoever has left is asked first whether they want to go on at all.
         asks: running && member.seat === 'left' ? 'stop' : cheaper ? 'cheaper' : again ? 'again' : null,
         off: '0',
+        refused: state === 'to_sign' ? (saidNo(payments.find((p) => p.signature === null)?.no_code ?? null)?.message ?? null) : null,
         seat,
         payments: payments.map((p) => paymentOf(app, p, { verdict, backs })),
         address: await addressOf(app, w, { state, next: wants }),

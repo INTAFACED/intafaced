@@ -4871,7 +4871,7 @@ ETH buy at #, BTC buy at # SOL coin, buy at #, SOL coin, stop at # → 2,951.3 4
 ETH fell to # → 3,150
 ETH has no auto-sell. # lower · Liquidation: → 10.8% | −$640.02
 ETH has no auto-sell: # at worst, if it falls #. → $746.06 10.8%
-ETH has no auto-sell: # at worst, if it falls #.,Everything # lower: a → $746.06 10.8% 20% $1,376, 12% 18 30 $828.78 21.7%
+ETH has no auto-sell: # at worst, if it falls #.,Everything # lower: a → $746.06 10.8% 20% $1,376, 12% 25% 18 30 $828.78 21.7%
 ETH is nearest, # away → 10.8%
 ETH is nearest: its price has to fall # → 10.8%
 ETH long → −$330.79 | $742.76
