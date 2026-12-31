@@ -1,3 +1,0 @@
-const p = await open('phone'), pg = p.page;
-await pg.getByRole('button',{name:'Stop it'}).click({timeout:8000}); await pg.waitForTimeout(12000);
-const s = (await pg.locator('body').innerText()).replace(/\n+/g,' | '); print(s.slice(0,500)); print((await pg.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ')); await p.snap('stopped');
