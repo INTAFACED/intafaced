@@ -1,6 +1,1 @@
-const m = page.locator('main').filter({ hasText: 'Everything you have' });
-await page.getByRole('button', { name: /^Can leave now/ }).first().click();
-await page.waitForTimeout(1500);
-await t.snap('gh-money-can-leave');
-const x = await page.locator('body').innerText();
-console.log(x.split('\n').filter(l=>/leave|behind|exchange|auto-sell|Kept|crash|needs/i.test(l)).join('\n'));
+console.log((await page.locator('body').innerText()).slice(0,6000))
