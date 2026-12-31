@@ -5,15 +5,21 @@ const u = new URL(await L.evaluate(()=>navigator.clipboard.readText()));
 const origin = new URL(L.url()).origin;
 const ctx = await t.browser.newContext({viewport:{width:1280,height:800}, ignoreHTTPSErrors:true});
 const g = await ctx.newPage();
-await g.goto(origin + u.pathname + u.search); await g.waitForTimeout(9000);
-print('guest address keeps ?for=', g.url().includes('for='));
-print((await g.locator('body').innerText()).slice(0,1500));
-print('BUTTONS', await g.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,500)));
-const hold = g.getByRole('button',{name:/Hold to/});
-if (await hold.count()) {
-  const box = await hold.first().boundingBox(); await g.mouse.move(box.x+box.width/2, box.y+box.height/2); await g.mouse.down(); await g.waitForTimeout(2500); await g.mouse.up(); await g.waitForTimeout(15000);
-  print('AFTER SIGN:', (await g.locator('body').innerText()).slice(0,1500));
-  print('BUTTONS', await g.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,500)));
+const body = async () => { const x = await g.locator('body').innerText(); return x.slice(0, x.indexOf('What happens')+700); };
+const btns = async () => (await g.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
+const hold = async () => { const b = g.getByRole('button',{name:/Hold to/}).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await g.mouse.move(box.x+box.width/2, box.y+box.height/2); await g.mouse.down(); await g.waitForTimeout(2500); await g.mouse.up(); };
+await g.goto(origin + u.pathname + u.search); await g.waitForTimeout(8000);
+await g.getByRole('button',{name:/Use a wallet made here/}).click(); await g.waitForTimeout(8000);
+print('WITH WALLET:', await body()); print('BUTTONS', await btns());
+if (await g.getByRole('button',{name:/Hold to/}).count()) {
+  await hold(); await g.waitForTimeout(20000);
+  print('AFTER SIGN:', (await g.locator('body').innerText()).slice(0,1300)); print('BUTTONS', await btns());
+  const stop = g.getByRole('button',{name:/^Stop/});
+  if (await stop.count()) {
+    await stop.first().click(); await g.waitForTimeout(3000); print('STOP ASKS:', (await g.locator('body').innerText()).slice(0,1000)); print('BUTTONS', await btns());
+    const yes = g.getByRole('button',{name:/Stop|Yes/}).last();
+    if (/Hold/.test(await yes.innerText())) await hold(); else await yes.click();
+    await g.waitForTimeout(20000); print('STOPPED:', (await g.locator('body').innerText()).slice(0,1300)); print('BUTTONS', await btns());
+  }
 }
-await ctx.storageState().then(s=>print('origins', s.origins.length, 'cookies', s.cookies.length));
 await ctx.close();
