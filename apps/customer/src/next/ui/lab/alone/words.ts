@@ -1,5 +1,5 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
-import { add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } from '../../../base/dec.ts';
+import { abs, add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } from '../../../base/dec.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
