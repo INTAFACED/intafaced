@@ -1,6 +1,4 @@
-await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(7000);
-const line = page.getByRole('button',{name:/Trades by itself/}).first();
-await line.waitFor({timeout:15000}).catch(()=>print('NO LINE'));
-print(page.url()); if (await line.isVisible()) { print((await line.innerText()).replace(/\n+/g,' | ')); await line.scrollIntoViewIfNeeded(); }
-await t.snap('b1-coin');
-if (await line.isVisible()) { await line.click(); await page.waitForTimeout(3500); print(page.url()+' '+(await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,500)); await t.snap('b1-opened'); }
+const p = await home('phone'); await p.page.goto('https://app.local-test.invalid/coin/BTC'); await p.page.waitForTimeout(6000);
+const l = p.page.getByRole('button',{name:/Trades by itself/}).first(); await l.waitFor({timeout:12000}).catch(()=>print('PHONE NO LINE'));
+if (await l.isVisible()) { await l.scrollIntoViewIfNeeded(); print((await l.innerText()).replace(/\n+/g,' | ')); } await p.page.waitForTimeout(500); await p.snap('b2-coin');
+if (await l.isVisible()) { await l.tap(); await p.page.waitForTimeout(3500); print(p.page.url()+' '+(await p.page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,350)); }
