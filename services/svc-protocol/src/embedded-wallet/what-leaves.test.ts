@@ -7,6 +7,7 @@ import {
   balanceCheck,
   homeCall,
   invalidateCall,
+  proofToSign,
   removeCall,
   removeManyCall,
   revokeCall,
@@ -223,11 +224,13 @@ it('counts a payment that others hand in before it is signed, by the number that
     expect(await pays(act)).toBe('over day');
   }
   ask.mockClear();
-  // What can't be read isn't signed, and what goes to their own Spending is still theirs.
+  // What can't be read isn't signed, and nobody is asked about it.
   for (const more of [{ value: undefined }, { value: 'all' }, { value: 1.5 }, { validBefore: undefined }, { validAfter: '' }])
     expect([more, await pays(handedIn(more))]).toEqual([more, 'limit unanswered']);
-  expect(await pays(handedIn({ to: testSpending(ME) }))).toBeNull();
   expect(ask).not.toHaveBeenCalled();
+  // What goes to their own Spending is still theirs: nothing of it is counted, and only a stop holds it.
+  expect(await pays(handedIn({ to: testSpending(ME) }))).toBeNull();
+  expect(ask.mock.calls).toEqual([[{ userId: ME, send: null }]]);
 });
 
 const exchange = (name: string, message: object) => typed(`HyperliquidTransaction:${name}`, { hyperliquidChain: 'Testnet', ...message });
@@ -403,6 +406,7 @@ it('signs nothing that it doesn’t know while payments are stopped', async () =
     typed('SecondApproval', { firm: SHOP }, INTAFACED),
     typed('Agent', { source: 'b' }, { name: 'Somebody', chainId: 1337 }),
     typed('WalletProof', { wallet: MINE }, { name: 'Somebody' }),
+    typed('WalletProof', { wallet: MINE }, { name: 'INTAFACEDx' }),
     typed('Recover', { owner: SHOP }, { chainId: 84_532, verifyingContract: SHOP }),
     practice('something new', {}),
     practice('', {}),
@@ -426,7 +430,7 @@ it('signs nothing that it doesn’t know while payments are stopped', async () =
   ask.mockClear();
   for (const act of [
     goes({ to: SHOP }),
-    typed('WalletProof', { wallet: MINE }, INTAFACED),
+    { is: 'typed', from: MINE, ...proofToSign({ person: ME, wallet: MINE, at: 1 }) },
     typed('OpenPurchase', { wallet: MINE }, INTAFACED),
     typed('ShowTrading', { wallet: MINE }, INTAFACED),
     typed('Recover', { owner: SHOP }, { chainId: 84_532, verifyingContract: KEEPER.toUpperCase().replace('0X', '0x') }),
