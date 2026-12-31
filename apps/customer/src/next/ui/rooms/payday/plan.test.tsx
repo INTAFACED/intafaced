@@ -24,6 +24,8 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   expect(billWords(waiting, at)).toContain('Past due');
   expect(billWords(waiting, at)).toContain('retry automatically');
   expect(billWords(waiting, at + 86_400_000)).not.toContain('retry automatically');
+  expect(billWords(waiting, at + 86_400_000)).toContain('before paying another way');
+  expect(billWords(rent, at + 86_400_000)).toContain('confirm payment or release');
   expect(billWords(rent, at - 1)).toContain('already excluded');
   expect(billWords(rent, at)).toContain('Waiting for the bank receipt');
   expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('Payment unconfirmed');

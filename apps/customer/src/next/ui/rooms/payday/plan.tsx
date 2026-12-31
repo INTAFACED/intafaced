@@ -179,8 +179,8 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
       ) : null}
       <h3>Bills in Spending</h3>
       <p>
-        We set aside the full amount when it’s available. Only the simulated biller can receive it, on the due date (UTC). If the day passes
-        unpaid, the money goes back to Spending.
+        We set aside the full amount when it’s available. The simulated biller is due at midnight UTC on the date you choose. Wait for a
+        receipt or a release before paying another way.
       </p>
       {plan.bills?.map((b) => (
         <div className="pd-line" key={b.id}>
@@ -273,7 +273,7 @@ export function billWords(b: DueBill, now = Date.now()): string {
   if (b.stage === 'paid' && b.receipt) return 'Paid to simulated biller · ' + b.receipt;
   if (b.stage === 'cancelling' && b.releaseFrozen) return FROZEN_BILL;
   if (b.stage !== 'paid' && b.stage !== 'cancelled' && Date.parse(b.dueAt) + 86_400_000 <= now)
-    return 'The payment window has closed. Checking the final receipt or release with the bank.';
+    return 'The due day has passed. Wait for the bank to confirm payment or release before paying another way.';
   if (b.stage === 'reserved')
     return due
       ? 'Reserved in Spending · due now. Waiting for the bank receipt.'
@@ -282,7 +282,7 @@ export function billWords(b: DueBill, now = Date.now()): string {
     return 'Today’s limit for leaving Spending is used up. We set it aside tomorrow. Keep it free until then.';
   if (b.stage === 'waiting')
     return due
-      ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically until midnight UTC.'
+      ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically.'
       : 'Waiting for the full amount. Keep it free in Spending.';
   if (b.stage === 'cancelled') return 'Cancelled · any reserve released';
   if (b.stage === 'cancelling') return 'Checking the release';
