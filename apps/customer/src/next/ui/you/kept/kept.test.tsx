@@ -665,6 +665,15 @@ describe.each(['key lost', 'key taken'] as const)('a claim that isn’t theirs (
     expect(said).toContain('It is yours again');
     expect(said).not.toContain('isn’t yours');
   });
+  // Catches: an heir who is gone after a rescue, and nobody said so. Filling them in could keep the thief's.
+  it('says whom they had named as heir, and names nobody by itself', async () => {
+    const said = await say(
+      { now: foreign.from, key: 'next', next: { ...foreign, yours: true }, heir: { who: friends[4]!, from: 0, silence: 60, opens: null } },
+      { key: is({ address: other, copied: false, made: 0 }) },
+    );
+    expect(said).toContain('Name them again if it still is.');
+    expect(said).not.toContain('can ask for it once your main key was silent');
+  });
 });
 // Catches: "2 of 2 signed, 2 minutes" after three friends overruled a thief's claim and it takes three (walk of 31 Dec 2026).
 it('goes by the numbers of a stolen key once their own claim overruled another', async () => {
@@ -751,6 +760,13 @@ describe('whom one helps', () => {
     const said = await show({ helps: friend({}, { guardian: true, heir: false }) }, 'helped', vi.fn(), address);
     expect(said).toContain('Nora');
     expect(said).toContain(address);
+  });
+  // Catches: an heir who is told that they bring somebody back and sign for a new key. They never can.
+  it('tells an heir what an heir does', async () => {
+    expect(await show({ helps: is([]) }, 'helped', vi.fn(), address)).toContain('gets it when they are gone');
+    const quiet = { now: 1, heir: { ...heir, from: 100 } };
+    expect(await show({ helps: friend(quiet, { guardian: false, heir: true }) }, 'helped')).not.toContain('you sign for their new one');
+    expect(await show({ helps: friend(quiet, { guardian: true, heir: true }) }, 'helped')).toContain('you sign for their new one');
   });
   // Catches: a friend who signed nothing and never hears that others claimed the account.
   it('says when a new key was named', async () => {
