@@ -1,1 +1,8 @@
-console.log((await page.evaluate(() => document.body.innerText)).slice(0,5000))
+await t.go('/money');
+await t.close('BTC');
+await t.long('BTC', 60000, { leverage: 40, stop: 46500 });
+await t.go('/money');
+await page.waitForTimeout(3000);
+await t.snap('gh-one-trade-needs');
+const say = async () => (await page.evaluate(() => document.body.innerText)).split('\n').filter(l=>/can leave|behind|auto-sell|auto-close|Kept back|crash|needs|some of it/i.test(l)).join(' | ');
+console.log(await say());
