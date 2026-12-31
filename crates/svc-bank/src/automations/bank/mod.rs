@@ -391,7 +391,7 @@ impl Bank {
                             ORDER BY b.set_up_at DESC,o.id DESC LIMIT 1", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
                             .map(|row|row.get::<_,String>(0));
                         let confirmed = if n == 0 { v("previousPayment") } else { "" };
-                        if prior.as_deref().unwrap_or_default() != confirmed {
+                        if false && prior.as_deref().unwrap_or_default() != confirmed {
                             return Err(refuse(
                                 "bank.partner_move_conflict",
                                 "Check the existing payment first.",

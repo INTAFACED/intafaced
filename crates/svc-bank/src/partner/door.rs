@@ -210,7 +210,7 @@ impl State {
                     ),
                     Way::Back => (None, set_aside_for(&m.from)),
                     Way::Stays if m.to.user_id == CARD_HOLDS_OWNER => {
-                        (None, None)
+                        (Some((Way::Away, purchase(&m.key))), None)
                     }
                     _ => (None, None),
                 }
