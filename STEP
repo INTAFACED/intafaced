@@ -1,9 +1,0 @@
-const ph=await home('phone'), q=ph.page; globalThis.Q=q; globalThis.PH=ph; q.setDefaultTimeout(12000);
-globalThis.phoneCalls=[]; q.on('request',(r)=>{ if(/test-wallet-provider\/client/.test(r.url())){ const b=r.postDataJSON()||{}; phoneCalls.push(r.url().split('/').pop()+' '+(b.method||'')+' '+(b.chainId||b.payload?.transaction?.chainId||'')); }});
-await q.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(5000);
-await q.getByText('What it allows').filter({visible:true}).first().click(); await kit.wait(2500);
-const b=q.getByRole('button',{name:'Bring it back to my wallet'}).filter({visible:true}); print('button', await b.count());
-print('before', (await q.locator('body').innerText()).replace(/\s+/g,' ').match(/Can come back.{0,500}/)?.[0]); await ph.snap('phone-before');
-print('calls before', [...new Set(phoneCalls)]); phoneCalls.length=0;
-await b.last().click(); const s0=Date.now(); let x=''; while(Date.now()-s0<25000){ await kit.wait(1000); x=(await q.locator('body').innerText()).replace(/\s+/g,' '); if(/asked right now|Nothing was sent/.test(x)||!/Can come back/.test(x)) break; }
-print('ms', Date.now()-s0, 'refused', /asked right now|Nothing was sent/.test(x), 'still aside', /Can come back/.test(x)); print(phoneCalls.slice(0,20)); print(x.match(/From your wallet On our.{0,700}/)?.[0] ?? x.slice(-1200)); await ph.snap('phone-after');
