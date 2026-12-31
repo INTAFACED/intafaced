@@ -1,3 +1,41 @@
-const seen=[]; const h=async r=>{ if(/cards\.|\/api\/bank/.test(r.url()) && r.request().method()==='POST') seen.push(r.status()+' '+new URL(r.url()).pathname+' '+(await r.text().catch(()=>'' )).slice(0,500)); }; page.on('response',h);
-await page.getByRole('button',{name:'Get this card',exact:true}).click(); await kit.wait(4000); page.off('response',h); print('ANSWERS',seen.join('\n')); print((await body()).slice(60,500)); print('CARDS',str((await me.read('cards.list',{limit:50})).map(c=>c.status)));
-const {execSync}=await import('node:child_process'); print(execSync(`tail -n 12 ${W.STATE}/logs/life-svc-bank.log | cut -c1-400`,{encoding:'utf8'}));
+const WORDS = 'third test of the high';
+const shift = async (minutes) => {
+  await page.addInitScript((off) => {
+    const Real = Date;
+    const now = () => Real.now() + off;
+    window.Date = new Proxy(Real, {
+      construct: (T, a) => (a.length ? new T(...a) : new T(now())),
+      apply: (T) => new T(now()).toString(),
+      get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)),
+    });
+  }, minutes * 60_000);
+  await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+  await kit.settlePage(page);
+  print('device clock minus real clock, s:', Math.round(((await page.evaluate(() => Date.now())) - Date.now()) / 1000));
+};
+const beside = page.locator('button.orderNote').filter({ visible: true }).first();
+const says = async (want) => {
+  await beside.waitFor({ timeout: 20_000 });
+  for (let i = 0; i < 40 && want && !(await beside.getAttribute('aria-label')).includes(want); i++) await kit.wait(250);
+  return beside.getAttribute('aria-label');
+};
+const write = async () => {
+  await beside.click();
+  await page.getByLabel('Why this trade').fill(WORDS);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByLabel('Why this trade').waitFor({ state: 'detached' });
+  print('beside the order after saving:', await says(WORDS));
+};
+await shift(2.5);
+await write();
+const since = Date.now();
+await t.snap('fast-1-note-waits');
+print(await t.long('BTC', 1000));
+print('FAST first trade, its own, says:', await says(WORDS));
+await t.snap('fast-2-first-trade');
+print(await t.close('BTC'));
+await kit.wait(Math.max(0, since + 2.5 * 60_000 + 8_000 - Date.now()));
+print(await t.long('BTC', 1000));
+await kit.wait(4_000);
+print('FAST later trade, another, says:', await says());
+await t.snap('fast-3-later-trade');
