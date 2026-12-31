@@ -1,6 +1,7 @@
-const links=await page.locator('.ai').first().evaluate(e=>Array.from(e.querySelectorAll('details, summary, .py-hit, .ai-others, [role=button]'), n=>[n.tagName,n.className,n.textContent?.slice(0,90),n.getBoundingClientRect().height,n.closest('details')?.open]));
-print('links',links.slice(0,10),await page.locator('.ai').first().innerText().then(t=>t.slice(-210)));
-const old=page.locator('.ai details:not([open]) summary').first(); if(await old.isVisible()){await old.click();await page.waitForTimeout(1000);}
-const run=page.locator('.ai .py-hit').filter({hasText:/BTC|Stopped|whether it trades/i}).first();if(await run.isVisible()){
-print('select',await run.innerText());await run.click();await page.waitForTimeout(5300);
-print('run now',(await page.locator('.ai-main').first().innerText({timeout:3000}).catch(()=>'-')).slice(0,450),'receipt',await globalThis.readPosition());await t.snap('10-confirmed');}
+const r=await globalThis.readPosition();
+const back=page.getByRole('button',{name:/^Bring its .* back/}).first();
+if(t.broughtBack||r?.receipt!=='closed'||r?.positions!==0||r?.orders!==0||!await back.isVisible())return 'nothing to bring back';
+print('before',r,await back.innerText());
+t.broughtBack=true;
+await back.click();await page.waitForTimeout(10000);
+print('after',await globalThis.readPosition(),(await page.locator('.ai-side').innerText()).slice(0,290));await t.snap('11-returned');
