@@ -1,5 +1,5 @@
-const kitUrl = page.url();
-await page.goto(new URL('/trade/ETH-PERP', kitUrl).href, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch((e) => print(String(e).slice(0, 200)));
-await page.waitForTimeout(6000);
+await t.go('/trade/futures');
+await page.waitForTimeout(5000);
 await t.snap('desk');
-return { url: page.url(), text: (await page.evaluate(() => document.body.innerText)).slice(0, 1500) };
+const labels = await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => (b.getAttribute('aria-label') || b.innerText || '').replace(/\n/g, ' ').slice(0, 50)).filter(Boolean));
+return { url: page.url(), n: labels.length, labels: labels.slice(0, 140) };
