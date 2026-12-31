@@ -1,12 +1,10 @@
 const out = [];
 const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,700)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
 await tried('out', () => t.out(200));
-const s = globalThis.second = await kit.another('phone', 'second');
-await s.go('/my/pay'); await s.page.waitForTimeout(4000);
-globalThis.her = /@([a-z0-9_]{3,32})/.exec(await s.page.locator('main.rm').last().innerText())?.[1] ?? s.who.handle;
+await page.waitForTimeout(1500); await t.snap('f3-out');
 await t.go('/my/pay'); await page.waitForTimeout(3000);
 const line = page.getByPlaceholder('Name, address or link');
-await line.fill(globalThis.her + ' 5 cleaning every week'); await page.waitForTimeout(2500); await t.snap('f2-typed');
-out.push('typed: ' + (await kit.squash(page.locator('main').last())).slice(0, 900));
-out.push('press: ' + JSON.stringify(await kit.pressable(page)).slice(0, 1500));
+await line.fill(globalThis.her + ' 5 cleaning'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await t.snap('f3-form');
+out.push('form: ' + (await kit.squash(page.locator('main').last())).slice(0, 900));
+out.push('press: ' + JSON.stringify(await kit.pressable(page)).slice(300, 2200));
 return out.join('\n');
