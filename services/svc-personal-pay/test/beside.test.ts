@@ -201,6 +201,14 @@ it('what is stopped while there is no answer never goes, whatever the answer is'
   await w.ok(nel, call.LINK_TAKE_BACK, { at, body: await w.sign(nel, back) });
   line.isCut = null;
   await until('both numbers to be taken away', async () => (await purse(nel)).promised, { good: (promised) => promised === '0' });
+  // Only what is in a block by then becomes final with it, and nothing brings new blocks here.
+  await until(
+    'both to be in a block',
+    async () => [(await w.payment(nel, one.at.id)).transaction, (await w.link(nel, link.code)).arrived],
+    {
+      good: (both) => both.every(Boolean),
+    },
+  );
   await w.chain.finish();
   await w.until('it to be stopped', () => w.payment(nel, one.at.id), 'stopped');
   await w.until('it to be back', () => w.link(nel, link.code), 'returned');
@@ -309,4 +317,34 @@ it('what somebody said about their wallet holds for a friend as well, and the no
   await w.ok(joe, call.PAYMENT_SIGN, fits);
   await w.until('it to arrive', () => w.payment(joe, fits.at.id), 'arrived');
   expect(await w.balance(kim)).toBe(usd(10));
+});
+
+// Catches: "there isn’t enough" about dollars that are kept for this very payment, a second promise beside the first.
+it('what a freeze kept back stays promised once, and "Pay now" can take the whole wallet', async () => {
+  const [lea, max] = [await w.person('lea', { dollars: 10 }), await w.person('max')];
+  const all = await made(lea, { to: 'max', amount: '10' });
+  let asked = 0;
+  // svc-money has said yes by then, and it is about to go.
+  w.freezeAsked = (id) => void (id === lea.id && ++asked === 2 && w.frozen.add(id));
+  await w.ok(lea, call.PAYMENT_SIGN, all);
+  await until('it to be kept back', () => w.payment(lea, all.at.id), { good: (p) => p.heldBack === true });
+  w.freezeAsked = null;
+  w.frozen.clear();
+  await w.rounds(3);
+  expect([await w.balance(max), (await purse(lea)).promised]).toEqual([0n, '10']);
+  // It is theirs, and kept for this one, which says so to them alone.
+  expect([(await w.payment(lea, all.at.id)).setAside, 'setAside' in (await w.payment(max, all.at.id).catch(() => ({})))]).toEqual([
+    true,
+    false,
+  ]);
+  expect(await shop(lea, '1')).toEqual({ ok: false, code: 'money.not_enough' });
+  const { toSign } = await w.ok(lea, call.PAYMENT_WORDS, { at: all.at, body: {} });
+  const yes = { at: all.at, body: { ...(await w.sign(lea, toSign)), payNow: true } };
+  line.losesAnswer = /takes$/;
+  await Promise.all([w.ok(lea, call.PAYMENT_SIGN, yes), w.ok(lea, call.PAYMENT_SIGN, yes)]);
+  await w.until('it to arrive', () => w.payment(lea, all.at.id), 'arrived');
+  await w.ok(lea, call.PAYMENT_SIGN, yes);
+  await w.rounds(3);
+  expect(await w.chain.transfers(lea.wallet.address, max.wallet.address)).toEqual([usd(10)]);
+  await until('the purse to agree', () => purse(lea), { good: ({ has, promised }) => has === '0' && promised === '0' });
 });

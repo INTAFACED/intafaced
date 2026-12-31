@@ -271,6 +271,10 @@ impl Bank {
         )?;
         let reference = v("reference");
         let previous = v("previousInvoice");
+        let invoice_day = v("invoiceDueDay");
+        if !invoice_day.is_empty() && (reference.is_empty() || !invoice_day_valid(invoice_day)) {
+            return Err(invalid());
+        }
         if reference.is_empty() != previous.is_empty()
             || (!reference.is_empty()
                 && ((source != "new" && !named)
@@ -359,10 +363,10 @@ impl Bank {
                     }
                     if !reference.is_empty() {
                         // The unique predecessor also handles two devices confirming different invoices at once.
-                        let recorded=tx.execute("INSERT INTO bank.received_invoices(plan,user_id,name,reference,previous)
-                          SELECT $1::text::uuid,$2,t.name,$4,$5 FROM bank.test_payees t WHERE t.user_id=$2 AND t.id=$3::text::uuid
+                        let recorded=tx.execute("INSERT INTO bank.received_invoices(plan,user_id,name,reference,previous,invoice_due_day)
+                          SELECT $1::text::uuid,$2,t.name,$4,$5,NULLIF($6::text,'')::date FROM bank.test_payees t WHERE t.user_id=$2 AND t.id=$3::text::uuid
                           AND ($5='first' OR EXISTS (SELECT 1 FROM bank.received_invoices i WHERE i.user_id=$2 AND i.name=t.name AND i.plan::text=$5))
-                          ON CONFLICT DO NOTHING",&[&id,&user,&payee,&reference,&previous]).map_err(|e|pg(&e))?;
+                          ON CONFLICT DO NOTHING",&[&id,&user,&payee,&reference,&previous,&invoice_day]).map_err(|e|pg(&e))?;
                         if recorded != 1 {
                             return Err(invalid());
                         }
@@ -434,7 +438,8 @@ impl Bank {
             }
             if tx.query_opt("SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2 AND payee=$3::text::uuid AND minor=$4 AND debit=$5 AND cadence=$6 AND times=$7::bigint AND first_ms=$8 AND source=$9
             AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$10
-            AND COALESCE((SELECT previous FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$11 AND COALESCE(bill_label,'')=$12",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source,&reference,&previous,&label]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
+            AND COALESCE((SELECT previous FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$11 AND COALESCE(bill_label,'')=$12
+            AND (SELECT invoice_due_day FROM bank.received_invoices WHERE plan=bank.bank_plans.id) IS NOT DISTINCT FROM NULLIF($13::text,'')::date",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source,&reference,&previous,&label,&invoice_day]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
             Ok(())
         })?;
         let order = orders::first(self, d, user, id);
@@ -446,6 +451,13 @@ impl Bank {
         outgoing.and(incoming::run(self, d))
     }
 }
+// Validate the calendar day without assigning it the timezone of the transfer.
+fn invoice_day_valid(day: &str) -> bool {
+    day.len() == 10
+        && !day.starts_with("0000")
+        && service_kit::time::zod_datetime(&format!("{day}T00:00:00Z"), false).is_some()
+}
+
 fn positive_ms(s: &str) -> Result<i64, Refusal> {
     s.parse::<i64>()
         .ok()

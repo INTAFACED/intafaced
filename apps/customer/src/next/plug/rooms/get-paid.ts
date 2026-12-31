@@ -4,6 +4,7 @@
  */
 import type {
   Ahead,
+  Arrived,
   Back,
   Came,
   Chat,
@@ -22,7 +23,7 @@ import type {
 } from '@intafaced/get-paid-contract';
 import type { Dec, Live, Refused } from '../../plug';
 
-export type { Ahead, Back, Came, Chat, Every, Group, Member, Morning, Needs, Offer, Page, Payment, PracticeChat, Purchase, Sale, Seat };
+export type { Ahead, Arrived, Back, Came, Chat, Every, Group, Member, Morning, Needs, Offer, Page, Payment, PracticeChat, Purchase, Sale, Seat };
 
 export type Done<T> = { readonly done: T } | Refused;
 /** `opened`: when the form was opened. The same form sent again, whatever happened to the answer, is the same link. */
@@ -72,6 +73,8 @@ export interface GetPaidPart {
   ): Promise<Done<Offer>>;
   /** Gives a door through which the leader lets the doorman into their group. The group itself stands in the morning, and says when it is ready. */
   connect(chat: Chat, opened: number): Promise<Done<Group>>;
+  /** They come back from letting the doorman into a Discord server, with the code that Discord gave them. */
+  arrive(chat: Chat, back: { readonly code: string; readonly state: string }): Promise<Done<Arrived>>;
   /** Members who have paid elsewhere until a day. They are in at once, and charged from then on once they said yes. */
   bring(offer: string, people: readonly { readonly name: string; readonly paidUntil: number }[]): Promise<Done<readonly Member[]>>;
   /** Somebody else came by the link that was meant for this member. They are out, and the right one gets a new link. Not once it was paid for. */
@@ -102,7 +105,7 @@ export interface GetPaidPart {
   // ---- where the money isn't real
   readonly practice: {
     /** The chat with the doorman in it, as this browser's own made-up person sees it. `door`: `Group.door`, `Group.channelDoor` or `Seat.door`. */
-    chat(door: string, act: PracticeAct): Promise<Done<PracticeChat>>;
+    chat(door: string, act: PracticeAct): Promise<Done<PracticeChat & { readonly says?: string }>>;
     /** Made-up people come by the link of this offer and buy. */
     people(offer: string): Promise<Done<number>>;
     dollars(amount?: Dec): Promise<Done<Dec>>;

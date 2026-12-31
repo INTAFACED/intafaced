@@ -6,10 +6,10 @@ export default {
   for: 'Pays by name, asks for money, splits bills, repeats payments or makes a link.',
   never: [
     'The wallet signs exactly what was read.',
-    'One form pays once, however often it is pressed.',
+    'One form pays once, however often pressed.',
     'While a signed payment can still go out, nothing says no money left.',
-    'A link’s secret stays behind the # and in no request.',
-    'A frozen account pays nobody.',
+    'A link’s secret stays behind the #.',
+    'What fell due in a freeze goes only with a new yes.',
   ],
   note: 'A repeating payment goes on without the app: plug.also. Whoever has a link can collect it, so none shows.',
   reads: ['spendable', 'account'],

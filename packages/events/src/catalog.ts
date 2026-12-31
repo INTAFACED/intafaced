@@ -1232,6 +1232,28 @@ export const billToNewPayee = defineEvent(
   'A larger bill was set up for somebody this person never paid before. svc-notify tells the owner at once, while it can still be stopped.',
 );
 
+export const moneyNotice = defineEvent(
+  'money',
+  'notice',
+  'created',
+  1,
+  z.object({
+    /** The same thing always has the same one. */
+    noticeKey: z.string().min(1).max(240),
+    userId: userIdSchema,
+    /**
+     * `got`: somebody paid them. `came_back`: something they paid came back. Both only once nobody can take it back. `higher_limit`: a higher one was asked
+     * for and holds from `holdsFrom`. `payments_on`: the payments they had stopped go again.
+     */
+    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on']),
+    /** What came, or how much may then leave in 24 hours. Null: there is none to say, and it is never written as 0. */
+    amount: amountSchema.nullable(),
+    holdsFrom: z.string().datetime({ offset: true }).nullable(),
+    at: z.string().datetime({ offset: true }),
+  }),
+  'Money came to somebody’s wallet, or what protects it was loosened. svc-notify writes one line for each noticeKey. Who paid, and for what, stands in the app and not here.',
+);
+
 const reconciliationAlertIdSchema = z.string().guid();
 const reconciliationAlertSequenceSchema = z.number().int().min(1);
 const reconciliationAlertStateSchema = z.enum(['open', 'acknowledged', 'snoozed', 'resolved', 'accepted']);
@@ -1531,6 +1553,7 @@ export const EVENT_CATALOG = {
   quantOrderFilled,
   personalTransferPosted,
   billToNewPayee,
+  moneyNotice,
   orderFilled,
   orderUpdated,
   fillSettled,

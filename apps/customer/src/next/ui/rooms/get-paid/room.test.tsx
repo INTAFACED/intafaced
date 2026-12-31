@@ -17,6 +17,7 @@ import type {
   PracticeChat,
   Purchase,
 } from '../../../plug/rooms/get-paid.ts';
+import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
 import { byDay, EXAMPLE } from './says.ts';
 
@@ -53,6 +54,9 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
     bring = vi.fn<GetPaidPart['bring']>(async () => ({ done: [] })),
     make = vi.fn<GetPaidPart['make']>(async () => ({ done: partial<Offer>({ id: 'o9' }) })),
     chat = vi.fn<GetPaidPart['practice']['chat']>(async () => ({ done: partial<PracticeChat>({}) })),
+    connect = vi.fn<GetPaidPart['connect']>(async () => ({ done: partial<Group>({ id: 'g1', door: 'https://chat.test/door' }) })),
+    change = vi.fn<GetPaidPart['change']>(async () => ({ done: partial<Offer>({ id: 'o1' }) })),
+    arrive = vi.fn<GetPaidPart['arrive']>(async () => ({ done: { says: 'Our bot is in.', link: null, code: null, group: 'g1' } })),
     engine = partial<GetPaidPart>({
       user: { read: () => user, watch: () => () => undefined },
       morning: live(
@@ -60,6 +64,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
           buys: [],
           offers: [],
           groups: [],
+          chats: ['telegram', 'discord'],
           came: [],
           needs: [],
           short: [],
@@ -82,7 +87,9 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       inviteAgain,
       bring,
       make,
-      connect: async () => ({ done: partial<Group>({ id: 'g1', door: 'https://chat.test/door' }) }),
+      connect,
+      change,
+      arrive,
       practice: partial<GetPaidPart['practice']>({ chat }),
     });
   act(() =>
@@ -110,7 +117,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       />,
     ),
   );
-  return { host, buy, place, inviteAgain, bring, to, make, chat, close: () => act(() => root.unmount()) };
+  return { host, buy, place, inviteAgain, bring, to, make, chat, connect, change, arrive, close: () => act(() => root.unmount()) };
 }
 
 // Catches: the place of somebody, passed on with the address, and a payment on a day that nobody read.
@@ -283,6 +290,47 @@ it('the days ahead are put together by day, and whoever goes stands under them',
   expect(host.textContent).toContain('Leaves on');
   close();
 });
+// Catches: a made-up link offered to be sent out while there is a real one, or a link that takes nobody any more.
+it('shows the newest link that takes somebody, ready to be scanned and copied, and never one client’s invoice', () => {
+  const one = (code: string, title: string, state: Offer['state']) =>
+    partial<Offer>({ id: code, code, title, state, amount: '50', kind: 'member', every: 'month', group: null });
+  const offers = [
+    { ...one('bill', 'Website for Ana', 'open'), kind: 'invoice' as const },
+    one('ended', 'Old calls', 'ended'),
+    one('example', EXAMPLE, 'open'),
+    one('calls', 'Morning calls', 'open'),
+  ];
+  const { host, close } = draw('', 'maya', { offers });
+  expect(host.querySelector('.gr-share')?.textContent).toContain('Morning calls');
+  expect(host.querySelector('.gr-share')?.textContent).toContain('here.test/pay/calls');
+  expect(host.querySelector('.gr-share svg[role=img]')).not.toBeNull();
+  close();
+});
+// Catches: a day of the month ahead that has no bar, so that the bars show less than the sum over them, and a day that stands twice.
+it.each(['2026-12-31T23:50:00', '2027-03-01T00:10:00', '2027-10-20T12:00:00'])('gives every signed day from %s on its own bar', (from) => {
+  const now = new Date(from).getTime(),
+    day = (n: number, hour: number) => {
+      const d = new Date(now);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, hour).toISOString();
+    },
+    bars = monthOf(
+      {
+        days: [
+          { at: day(0, 23), amount: '10.01', count: 1 },
+          { at: day(11, 0), amount: '5', count: 2 },
+          { at: day(31, 1), amount: '20', count: 1 },
+        ],
+        until: day(31, 12),
+      },
+      now,
+    );
+  expect(new Set(bars.map((b) => b.day)).size).toBe(32);
+  expect(bars.filter((b) => b.count > 0).map((b) => [bars.indexOf(b), b.amount, b.count])).toEqual([
+    [0, '10.01', 1],
+    [11, '5', 2],
+    [31, '20', 1],
+  ]);
+});
 // Catches: an example of a group in which there is no group, so nobody gets in anywhere.
 it('the example has a group of its own, with the bot in it', async () => {
   const { host, make, chat, to, close } = draw('', 'maya');
@@ -312,4 +360,55 @@ it('made-up people are offered in the example alone', () => {
     return said.includes('Let them in');
   };
   expect([of(EXAMPLE), of('Trading group')]).toEqual([true, false]);
+});
+
+const shop = partial<Offer>({
+  id: 'o1',
+  code: CODE,
+  kind: 'member',
+  title: 'Calls',
+  amount: '50',
+  every: 'month',
+  state: 'open',
+  group: null,
+  got: '0',
+  createdAt: begins,
+});
+it('a leader chooses Discord for their group, and is told what the role opens', async () => {
+  const first = draw('link-o1', 'maya', { offers: [shop] });
+  await act(async () => [...first.host.querySelectorAll('button')].find((b) => b.textContent === 'Connect Discord')?.click());
+  expect(first.connect).toHaveBeenCalledWith('discord', expect.any(Number));
+  expect(first.change).toHaveBeenCalledWith('o1', { group: 'g1' });
+  first.close();
+  const group = partial<Group>({ id: 'g1', chat: 'discord', title: 'The floor', state: 'ready', door: null, says: null });
+  const { host, close } = draw('link-o1', 'maya', { offers: [{ ...shop, group }] });
+  expect(host.textContent).toContain('Whoever pays gets the role Members, which opens the room #members.');
+  close();
+});
+// Catches: a bot that was put out, and no way for the leader to let it back in.
+it('a leader whose bot was put out of the server adds it again from the same place', () => {
+  const group = partial<Group>({
+    id: 'g1',
+    chat: 'discord',
+    title: 'The floor',
+    state: 'trouble',
+    door: 'https://chat.test/again',
+    says: 'Our bot isn’t in the server any more.',
+  });
+  const { host, close } = draw('link-o1', 'maya', { offers: [{ ...shop, group }] });
+  expect(host.textContent).toContain('Our bot isn’t in the server any more. Nobody is charged meanwhile.');
+  expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('Add the bot');
+  close();
+});
+// Catches: a code that gives a server to whoever has the address.
+it('a leader comes back from Discord, and what it gave them is used once and leaves the address', async () => {
+  history.replaceState(null, '', '/my/get-paid/discord-on%2Fce.wo-rd');
+  const { host, arrive, to, close } = draw('discord-on%2Fce.wo-rd', 'maya');
+  await act(async () => undefined);
+  expect(arrive.mock.calls).toEqual([['discord', { code: 'on/ce', state: 'wo-rd' }]]);
+  expect(location.pathname + location.search).toBe('/my/get-paid/discord');
+  expect(host.textContent).toContain('Our bot is in.');
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Get paid')?.click());
+  expect(to).toHaveBeenCalledWith('');
+  close();
 });

@@ -372,6 +372,11 @@ impl Held<'_> {
         }
     }
 
+    /// Whether what leaves the wallet counts for that day too.
+    pub(crate) fn shares_its_day(&self) -> bool {
+        self.partner.shares_its_day()
+    }
+
     /// Asked before a transfer for now is written down, so that a refusal leaves nothing behind. The move itself asks again.
     pub(crate) fn fits_now(
         &self,

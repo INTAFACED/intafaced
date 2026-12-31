@@ -27,7 +27,6 @@ if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf
 cd packages/money-judge
 L=(21b1eb4adcb13c07661cbf88504c0e078bd453ba d5a31b1423e7e0446c0c8e97eee466c2be8c7ac5 a25de78092a5efb9ed99eb8fd196f3f2cdaef83d 81a0ea62c9f34a184e79651d44f12294ae8bd9d8 f7c9f1720e4562642e5efae9579a55b4a68839ec 9fdc792d42bd1ddc9b2efc064b77f6562a3680a4)
 B=/tmp/bank-${L[$((MACHINE-1))]}; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
-echo "$B" > $O/which.txt
-timeout 1200 $R --first --from $((MACHINE * 1000 + 60300)) --days 40 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
+echo "$B" > $O/which.txt; timeout 1000 $R --scenes all --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

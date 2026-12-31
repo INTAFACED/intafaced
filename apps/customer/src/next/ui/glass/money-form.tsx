@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from '
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
 import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
+import { useFrozen } from '../../base/frozen.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
@@ -496,6 +497,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     ok = !!d && bad?.weight !== 'stops' && !way?.off,
     places = useKnown(money.places) ?? [],
     m = useMarket(v?.risk?.market),
+    frozen = useFrozen(plug),
     safeOn = oneLineOn() && Boolean(plug.safeMoney);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn && d && ok ? plug.safeMoney!.checkMove(d) : null;
@@ -524,7 +526,17 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
           ))}
         </div>
         <small>
-          {side === 'from' ? (most ? `${gets(most)} can go` : '') : p ? (p.read === 'unknown' ? 'Not read' : cash(p.value)) : ''}
+          {side === 'from'
+            ? most
+              ? frozen
+                ? `${gets(most)}, frozen`
+                : `${gets(most)} can go`
+              : ''
+            : p
+              ? p.read === 'unknown'
+                ? 'Not read'
+                : cash(p.value)
+              : ''}
         </small>
       </div>
     );

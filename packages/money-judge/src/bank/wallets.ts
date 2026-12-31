@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { hexOf, lowerHex } from '@intafaced/feature-kit';
-import { freePort } from '@intafaced/feature-test-kit';
+import { freePort, pretendFrontDoor } from '@intafaced/feature-test-kit';
 import * as call from '@intafaced/money-contract';
 import { CALM, Provider, Usdc, World } from '@intafaced/pretend-chain';
 import type postgres from 'postgres';
@@ -56,6 +56,8 @@ export class Wallets {
       MONEY_BILLS_MOST: '5000',
       INTERNAL_SERVICE_SECRET: keys.inside,
       INTERNAL_SERVICE_BODY_BIND: 'accept-both',
+      // No person comes in here, but it starts only when it could tell who one is.
+      ...pretendFrontDoor().settings,
     };
     await world.blocks(16);
     const url = `http://127.0.0.1:${await freePort()}`;

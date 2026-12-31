@@ -713,7 +713,7 @@ const strategyDoor =
             assistants: agentOrders,
             entries: venueSpotConditionals,
           }),
-          still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL }),
+          still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL, signed: env.TRADE_MONEY_URL }),
         }),
         lab: labTests(env.TRADE_LAB_URL),
         review: isExplicitDevOrTest(process.env.APP_ENV) ? createReviewRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s) : null,

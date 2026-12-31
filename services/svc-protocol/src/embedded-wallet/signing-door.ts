@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
-import type { Act, StaysHere } from './while-paused.js';
+import type { Act, StaysHere, Ticket } from './while-paused.js';
 
 export const SIGNING_PATH = '/internal/embedded-wallet/stays-here';
 /** The wallet of a test stack signs and sends by itself. */
@@ -27,7 +27,15 @@ const act = z.discriminatedUnion('is', [
   z.object({ is: z.literal('message') }),
   z.object({ is: z.literal('key') }),
 ]) satisfies z.ZodType<Act>;
-const asked = z.object({ userId: z.uuid(), ticketAt: z.number().int().nonnegative().nullable(), act });
+const ticket = z.object({
+  at: z
+    .number()
+    .int()
+    .nonnegative()
+    .transform((at) => new Date(at)),
+  sessionId: z.uuid(),
+});
+const asked = z.object({ userId: z.uuid(), ticket: ticket.nullable(), act });
 
 /** Whether something that a wallet we made is asked to sign has to stay here. A wallet that signs by itself asks right before it does. */
 export function registerSigningDoor(
@@ -35,7 +43,7 @@ export function registerSigningDoor(
   deps: {
     readonly secret: string | undefined;
     readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
-    readonly staysHere: (userId: string, act: Act, ticketAt: Date | null) => Promise<StaysHere | null>;
+    readonly staysHere: (userId: string, act: Act, ticket: Ticket | null) => Promise<StaysHere | null>;
   },
 ): void {
   const callerOf = (req: Parameters<typeof verifyServiceRequest>[0]): string | null => {
@@ -56,9 +64,8 @@ export function registerSigningDoor(
         return reply.code(403).send({ error: 'only a wallet that signs by itself asks this', code: 'protocol.signing_forbidden' });
       const body = asked.safeParse(req.body);
       if (!body.success)
-        return reply.code(400).send({ error: 'it takes userId, ticketAt and what is to be signed', code: 'protocol.signing_invalid' });
-      const { userId, ticketAt } = body.data;
-      return { held: await deps.staysHere(userId, body.data.act, ticketAt === null ? null : new Date(ticketAt)) };
+        return reply.code(400).send({ error: 'it takes userId, ticket and what is to be signed', code: 'protocol.signing_invalid' });
+      return { held: await deps.staysHere(body.data.userId, body.data.act, body.data.ticket) };
     });
   });
 }

@@ -34,9 +34,19 @@ it('checks the recipient separately from the bill, keeps the exact charge, and g
     debit: '80001',
   });
   expect(review.plan.reference).toBeUndefined();
+  expect(review.plan.invoiceDueDay).toBeUndefined();
   expect(review.leaves).toBe(now + 86400000);
   await expect(prepareBill(bank, read, 'Rent', 'other')).rejects.toThrow();
 });
+it('keeps the printed invoice day when a bill uses a different time zone', async () => {
+  const read = namedReview(home, 'Rent', { ...fields, reference: 'APT-9' }, '06:00', true, now, 'UTC+8');
+  const review = await prepareBill(bank, read, 'Rent', null);
+  expect(review.plan).toMatchObject({
+    invoiceDueDay: '2027-01-01',
+    firstMs: String(Date.parse('2026-12-31T22:00:00Z')),
+  });
+});
+
 it('requires invoice evidence for a pasted bill and refuses a name or ambiguous saved account', () => {
   expect(namedReview(home, 'Rent', fields, '06:00', true, now).problem).toMatch(/reference/);
   expect(namedReview(home, 'Rent', { ...fields, name: 'Someone else' }, '06:00', false, now).problem).toMatch(/match/);

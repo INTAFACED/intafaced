@@ -46,49 +46,60 @@ describe('what can pay a shop bill', () => {
     expect(billRoom(card, undefined, '1', false).has).toBeNull();
   });
 });
-// Catches: a payment that waits for a frozen account shown as on its way, and "nothing was sent" about one that had gone out before.
+// Catches: a payment that a freeze kept back shown as on its way, or as one that goes by itself, and "nothing was sent" about one that had gone out before.
 describe('what a frozen account says', () => {
   const pays = (some: Partial<PayItem>): PayItem => ({
     id: 'p',
     kind: 'payment',
     way: 'out',
-    state: 'on its way',
+    state: 'not paid',
     amount: '5',
     note: null,
     who: { handle: 'wayan', was: null, lastPaid: null },
     at: 0,
     final: false,
-    waits: 'frozen',
+    waits: null,
+    heldBack: true,
     ends: null,
-    may: ['stop'],
+    may: ['finish'],
     proof: null,
     ...some,
   });
-  it('says that it is paused and that nothing was sent, wherever it stands', () => {
-    expect(saysOf(pays({}))).toMatchObject({ under: 'Paused', tone: 'doubt' });
-    expect(meansOf(pays({}))).toMatch(/^Paused: you froze your account\. Nothing was sent\./);
-    // It can still go once they are back, so before they pay again it isn't called over.
-    expect(openSays(pays({ ends: Date.now() + 60_000 }))).toContain('may still go out');
-    const each = [{ at: Date.now() + 86_400_000, state: 'planned' as const }];
-    const weekly = pays({ kind: 'repeat', state: 'runs', every: 'week', each });
-    expect(saysOf(weekly).under).toBe('Paused');
-    // The one that is due says it too, and before they pay again nobody hears that it is on its way or can be tried again.
-    const due = pays({ ...weekly, each: [{ at: 0, state: 'on its way', waits: 'frozen' }, ...each] });
-    expect(due.each?.map((e) => stateOf(e)[0])).toEqual(['Paused', 'Not due yet']);
-    expect(openSays(due)).toBe(
-      '$5.00 to @wayan is paused, because you froze your account. It may still go out once you unfreeze it. It is what you pay them every week.',
+  const KEPT = 'Not paid: your account was frozen',
+    each = [{ at: Date.now() + 86_400_000, state: 'planned' as const, waits: 'frozen' as const }],
+    weekly = pays({ kind: 'repeat', state: 'runs', every: 'week', waits: 'frozen', may: ['stop'], each });
+  delete weekly.heldBack;
+  it('says what fell due meanwhile was not paid, and that it goes only when they say so', () => {
+    expect(saysOf(pays({}))).toMatchObject({ under: KEPT, tone: 'doubt' });
+    expect(meansOf(pays({}))).toBe(
+      'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.',
     );
-    expect(saysOf(pays({ kind: 'ask', way: 'in' })).under).toBe('Paused');
-    // Some of its times may have gone out before.
-    expect(meansOf(weekly)).not.toContain('Nothing was sent');
+    expect(meansOf(pays({ state: 'never left', final: true, may: [] }))).toBe('Nothing was sent, and it can’t go any more.');
+    // What somebody asked them for says it too, on the side that pays.
+    const ask = pays({ kind: 'ask', way: 'in', state: 'asked', may: ['yes', 'no'] });
+    expect(saysOf(ask).under).toContain(KEPT);
+    expect(meansOf(ask)).toContain('it never goes by itself');
+    // Paid since: it is a payment like any other.
+    for (const state of ['on its way', 'arrived'] as const) expect(saysOf(pays({ state })).under).not.toContain('frozen');
+    const link = pays({ kind: 'link', state: 'never left', final: false, may: [] });
+    expect(stateOf(link)[0]).toBe('Not sent: your account was frozen');
+    expect(meansOf(link)).toBe('Nothing was sent, and nobody can collect it. Make a new link if you still want one.');
   });
-  it('never says so of what had left before, or of money that lies in a link', () => {
-    const left = pays({ waits: 'left_before_freeze' });
+  it('says of a repeat that it is paused, and which of its times was not paid', () => {
+    expect(saysOf(weekly).under).toBe('Paused');
+    expect(meansOf(weekly)).toBe('Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.');
+    const due = {
+      ...weekly,
+      each: [{ at: 0, state: 'arrived' as const }, { at: 1, state: 'not paid' as const, heldBack: true as const }, ...each],
+    };
+    expect(due.each.map((e) => stateOf(e)[0])).toEqual(['Arrived', KEPT, 'Paused']);
+    // Before they pay the same person again it is the one that went that counts.
+    expect(openSays(due)).toBe('$5.00 reached @wayan just now. It is what you pay them every week.');
+  });
+  it('never says so of what had left before', () => {
+    const { heldBack: _, ...left } = pays({ state: 'on its way', waits: 'left_before_freeze', may: ['stop'] });
     expect(saysOf(left).under).toBe('On its way');
     expect(meansOf(left)).toBe('It went out before you froze your account and can’t be called back. It can still arrive.');
-    expect(meansOf(pays({ kind: 'link', state: 'collecting', may: ['take back'] }))).toBe(
-      'Paused: you froze your account, so it isn’t handed on. You can take it back.',
-    );
   });
 });
 describe('the line of the Pay room', () => {
@@ -262,6 +273,14 @@ it('says where the money lies, and names what couldn’t be read', () => {
   );
   expect(splitSays({ bills: null, elsewhere: '200', parts: [{ pocket: 'wallet', amount: '100' }] })).toBe(
     'All of it is in your wallet. $200.00 more in your wallet is another coin or on another network, so it can’t pay by name.',
+  );
+  // Catches: a figure that the card and the bank then refuse, because the limit for 24 hours is nearly used up.
+  const spending = [{ pocket: 'spending' as const, amount: '1761' }];
+  expect(splitSays({ bills: null, today: '40', parts: spending })).toBe(
+    '$40.00 of it can be paid now. Your limit for 24 hours keeps the rest. All of it is in Spending.',
+  );
+  expect(splitSays({ bills: null, today: '0', parts: spending })).toBe(
+    'None of it can be paid right now: your limit for 24 hours is used up. All of it is in Spending.',
   );
   // What the bank laid aside is in none of the figures, so nobody counts the rent as theirs to spend.
   expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe(
