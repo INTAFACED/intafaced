@@ -1,1 +1,1 @@
-await pays(70, print); await t.snap('money-70');
+await pays(60, print); await t.snap('money-60');
