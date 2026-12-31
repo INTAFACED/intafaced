@@ -1,8 +1,6 @@
 globalThis.P = print;
 {
-const r = N.page; globalThis.bad = null; await r.reload(); await r.waitForTimeout(7000); if (!(await r.locator('.k-set').count())) await mine(r);
-r.on('response', async (x) => { if (/turnkey/.test(x.url())) print('PROVIDER', x.status(), await x.text().catch(()=> '')); });
-r.on('request', async (x) => { if (/turnkey/.test(x.url()) && x.method()==='POST') { const h = await x.allHeaders(); const s = JSON.parse(h['x-stamp-webauthn'] ?? '{}'); print('credential', String(s.credentialId).slice(0,12)); } });
-const now = (await N.keep()).credentials; print('here', now.map(c=>[c.rpId, c.userName, Buffer.from(c.credentialId,'base64').toString('base64url').slice(0,12), c.signCount]), 'creds', creds.map(c=>[c.userName, Buffer.from(c.credentialId,'base64').toString('base64url').slice(0,12)]));
-await k(r).getByRole('button',{name:'Hand it in'}).last().click(); await r.waitForTimeout(8000); await hold(r, k(r), /Hold to hand it in/); await r.waitForTimeout(9000); print('card', await r.locator('dialog[open]').allInnerTexts(), await say(r,600));
+// The main key moves out of the list for a moment, as a person would by picking the other one.
+const r = N.page; const c = await N.ctx.newCDPSession(r); print(typeof N.keep);
+print(Object.keys(N).join(' '));
 }
