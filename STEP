@@ -1,10 +1,4 @@
-const log = [], t0 = Date.now();
-const f = (r) => { const u = decodeURIComponent(r.url()); const n = [...u.matchAll(/(assistant\.\w+|strategyRuns\.\w+)/g)].map((m) => m[1]); if (n.length) log.push([Math.round((Date.now() - t0) / 1000), r.method(), n.join('+')]); };
-page.on('request', f);
-const errs = []; const c = (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 150)); }; page.on('console', c); page.on('pageerror', (e) => errs.push('PAGE ' + String(e).slice(0, 200)));
+await page.addInitScript(() => { window.__reads = []; const g = Storage.prototype.getItem; const t0 = Date.now(); Storage.prototype.getItem = function (k) { const v = g.call(this, k); if (/alone-asks/.test(k)) window.__reads.push([Math.round((Date.now() - t0) / 100) / 10, v ? v.length : null]); return v; }; });
 await page.goto(new URL('/lab', page.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
-await page.waitForTimeout(25000);
-page.off('request', f); page.off('console', c);
-await t.snap('lab-fresh');
-const m = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-return JSON.stringify(log) + '\n' + JSON.stringify(errs.slice(0, 6)) + '\n' + m.slice(m.indexOf('Trading by itself'), m.indexOf('Trading by itself') + 250) + '\nDRAFTS ' + await page.evaluate(() => Object.keys(localStorage).filter(k=>k.endsWith('.alone-asks')).map(k=>localStorage.getItem(k).length + (localStorage.getItem(k).includes('stopping')?' stopping':'')).join());
+await page.waitForTimeout(20000);
+return await page.evaluate(() => JSON.stringify(window.__reads.slice(0, 40)) + ' n=' + window.__reads.length);
