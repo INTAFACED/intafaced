@@ -1,5 +1,9 @@
-await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500); const sheet=page.getByRole('dialog').last();
-await sheet.getByText('Set aside a bill',{exact:true}).click(); await kit.wait(500); await sheet.getByLabel('Bill name').fill('Power'); await sheet.getByLabel('Bill in dollars').fill('30'); await sheet.getByLabel('Due date (UTC)').fill('2027-01-20'); await kit.wait(400); await sheet.getByRole('button',{name:'Review bill'}).click(); await sheet.getByRole('button',{name:'Confirm'}).click(); await kit.wait(4000); print((await kit.squash(sheet)).slice(200,700));
-print('ask',await ask('ask','shop-1',23.5,{shop:cafe}),await ask('ask','shop-2',9.99,{shop:{...cafe,name:'Book Shop'}}));
-await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await page.getByLabel('Call it').fill('My laptop'); await page.getByRole('button',{name:'Make my passkey',exact:true}).click(); await kit.wait(2500);
-await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(3500); print('FORM',(await body()).match(/What happened Freeze everything.{0,1300}/)?.[0]); await t.snap('1-freeze-form'); print('sums',await sums());
+print('BEFORE',await sums());
+const tab=await page.context().newPage(); const pt={t:{...t,page:tab,settle:async()=>{await tab.waitForLoadState('domcontentloaded'); await kit.wait(1500);}}};
+const paying=S.payFriend(pt,w.handle,25,'Lunch').then(x=>'signed: '+x.slice(0,200),e=>'NO '+e.message.slice(0,300));
+for(let i=0;i<150&&!(await tab.getByRole('button',{name:/^Hold to/}).last().isVisible().catch(()=>false));i++) await kit.wait(100);
+await page.getByRole('button',{name:/^Hold to freeze/}).click({delay:1500}); globalThis.frozeAt=Date.now(); print('PAYING',await paying); 
+await kit.wait(1500); print('TAB',(await kit.squash(tab.locator('body'))).slice(0,700)); await t.snap('d1-just-frozen'); print('LAPTOP',page.url(),(await body()).slice(0,500)); globalThis.tab=tab;
+await kit.wait(4000); print('AFTER',await sums());
+await home().catch(e=>print('sign in',e.message.slice(0,300))); await kit.wait(1500); print(page.url());
+print('ACCOUNT',(await look('/uc/account','d2-account-frozen',3500)).slice(0,4200));
