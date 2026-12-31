@@ -1,3 +1,18 @@
-try{
-t.checkDetail=async(w,label,n)=>{const p=t.views[w].page;const el=p.locator('.pd-win:visible').first();await el.waitFor({timeout:20000});if(!await el.evaluate(e=>e.open))await el.locator('summary').click();const b=el.getByRole('button',{name:label}).first();await b.evaluate(e=>e.scrollIntoView({block:'center'}));await b.click({timeout:6000});await p.waitForTimeout(2200);await t.shield(w,n);return (await p.locator('body').innerText()).split('\n').filter(x=>/step by step|the sum|received|Fee$|Arrived|card|set aside|Rent|Test Apartment|Corner Cafe|paid by|left|Spending|What this win/.test(x)).slice(-15)};print('laptop',await t.checkDetail('L',/Friday, into Spending/,'09-deposit'));print('phone',await t.checkDetail('P',/Spent · Rent/,'10-held'));print('clock',new Date().toISOString())
-}catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
+await t.long('BTC',1000)
+await t.close('BTC')
+print("Trade closed. Opening Money.")
+await t.go('/money')
+const words=page.locator('.money .months:visible').first()
+await words.waitFor({timeout:15000})
+const end=words.locator('.mo-line.last').first()
+if(await end.waitFor({timeout:95000}).then(()=>true,()=>false)) {
+  const [saved]=await Promise.all([page.waitForEvent('download',{timeout:10000}),words.getByText('Save it as a file',{exact:true}).first().click()])
+  const {readFileSync}=await import('node:fs')
+  const file=readFileSync(await saved.path(),'utf8')
+  const ok=/\.csv$/.test(saved.suggestedFilename())&&file.includes('At the start,')&&file.includes('Trading,')&&file.includes('Fees,')
+  print('Saved a monthly statement with opening amount, trading and fees',ok)
+  if(!ok)throw Error('Missing statement figures')
+} else {
+  print('Month', (await words.innerText()).slice(0,180))
+  throw Error('No statement on the account')
+}
