@@ -1,2 +1,5 @@
-console.log('URL', page.url());
-return { a: 1, text: (await page.locator('body').innerText()).slice(0, 800) };
+await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click();
+await page.waitForTimeout(6000);
+await t.snap('l01-desk');
+const b = page.getByRole('button',{name:'See my real trades'});
+return { url: page.url(), n: await b.count() };
