@@ -1,8 +1,0 @@
-print(new Date().toISOString(), await page.evaluate(()=>new Date().toISOString()));
-await kit.clock(new Date(Date.now()+26*3600_000).toISOString());
-t = await home('laptop'); page=t.page; await t.go('/'); await page.waitForTimeout(12000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
-await t.snap('day2-day');
-await page.getByRole('button',{name:'Week',exact:true}).or(page.getByRole('tab',{name:'Week',exact:true})).or(page.getByRole('radio',{name:'Week'})).first().click(); await page.waitForTimeout(12000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
-await t.snap('day2-week');
