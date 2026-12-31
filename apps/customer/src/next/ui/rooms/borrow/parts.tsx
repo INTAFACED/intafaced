@@ -69,7 +69,7 @@ export function There({ now, old }: { now: BorrowNow; old: number | null }): JSX
           <dd>{behind.map((one) => many(one.behind, one.coin)).join(' and ') || '–'}</dd>
         </div>
         <div>
-          <dt>It has cost you</dt>
+          <dt>Interest so far</dt>
           <dd>{costSays(now)}</dd>
         </div>
       </dl>

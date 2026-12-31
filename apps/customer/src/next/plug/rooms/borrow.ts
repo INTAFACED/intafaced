@@ -23,7 +23,7 @@ export interface BorrowNow {
   /** The dollar that is owed, by its name. */
   readonly asset: string;
   readonly owed: Dec;
-  /** What it has cost so far. */
+  /** The interest so far. What a forced sale lost is not in it. */
   readonly cost: Dec;
   /** A year, as a share of one: "0.05" is 5%. Null: not known, and then nothing is lent. */
   readonly yearly: Dec | null;
