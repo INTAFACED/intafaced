@@ -1,1 +1,15 @@
-print("me", await page.evaluate(()=>location.href))
+const book=async()=>kit.bookLine(await kit.venueBook(user));const start=async(coin,protectedTrade)=>{
+print(await book());
+await t.long(coin,3000,{send:false,stop:protectedTrade? (coin==='BTC'?'59000':'2940'):false});
+await page.keyboard.press('Escape');
+const f=page.getByRole('form',{name:'Order for '+coin+'-PERP'});
+await f.getByRole('textbox',{name:'Size'}).fill('3000');
+await f.getByRole('checkbox',{name:'Spread over time'}).check({timeout:7000});
+await f.getByRole('spinbutton',{name:'Minutes'}).fill('5');await page.waitForTimeout(850);
+const allow=f.getByRole('button',{name:/^Allow stops/});if(await allow.isVisible())await allow.click();
+await f.locator('button[type="submit"]').click({timeout:12000});const d=page.locator('dialog.review');
+await d.getByText(/10 market orders/).first().waitFor({timeout:8000});const words=await d.innerText();print(words.slice(0,400));
+if(words.includes('At full size')!==protectedTrade)throw Error('Review did not match expected terms');
+await d.getByRole('button',{name:/^Confirm/i}).click({timeout:8000});await page.getByText(/Spread order received/).first().waitFor({timeout:9500});await page.keyboard.press('Escape');
+await page.getByText('Positions',{exact:true}).filter({visible:true}).first().click({timeout:6000});await page.waitForTimeout(5100);print(await book());print(await page.locator('.openPositions .spreadLine').allInnerTexts());await t.snap('spread-position-'+coin);
+};await start('ETH',true);const all=page.locator('button.dangerAction').filter({hasText:'Close all'}).first();await all.click({timeout:5000}); const review=page.locator('dialog.review');await review.getByText(/This also stops your spread/).first().waitFor({timeout:8000});print((await review.innerText()).slice(0,730));await t.snap('spread-all-review');await review.getByRole('button',{name:/^Confirm/i}).click({timeout:6000,delay:1450});await page.waitForTimeout(5300);print((await review.innerText({timeout:2000}).catch(()=>'' )).slice(0,490));print('After close all '+await book());await page.keyboard.press('Escape');await new Promise(r=>setTimeout(r,90500));print('After 90s '+await book());print(await page.locator('.spreadLine').allInnerTexts())
