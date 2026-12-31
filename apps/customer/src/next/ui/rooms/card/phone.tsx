@@ -1,3 +1,4 @@
+import { PassRow } from './shop-pass.tsx';
 /** Card on the phone: one page, the card first and what it can spend right under it. */
 import { useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
@@ -103,6 +104,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
             ) : (
               <NoneYet now={now} engine={engine} />
             )}
+            <PassRow now={now} engine={engine} />
           </Pane>
           <Pane label="Limits">
             <Head>Limits</Head>

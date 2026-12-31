@@ -1371,12 +1371,16 @@ live/money/activity.ts
   =ever → closed | cost
   =fees → cost ×2
   =feesAll → cost
+  =inPercent → mul·half-up | mul#0:share
   =into → put
+  =isPaidBuy → cost
   =isSale → sold
   =maxTo → min#0:to | min#1:to
   =minFrom → max#0:from | max#1:from
+  =moved → open
   =out → put
   =paid → funding
+  =partial → fee | effect
   =parts → amount | effect
   =price → size | price
   =profit → profit
@@ -1394,14 +1398,15 @@ live/money/activity.ts
   Fees → fees ×2
   From (UTC) → from
   Funding → funding ×2
-  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size | entry | exit | result
+  Known amounts only → fee | effect
+  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size ×2 | entry ×2 | exit ×2 | result ×2 | risk | against | favour
+  Rounding → rounding
   Sent → out
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
-  Rounding → rounding
   To and from sub-accounts, vaults, staking and loans, not cou → apart
   Together → booked
-  Total → fee
+  Total → fee | total
   Trading → trading
   coinsSold() flatMap#0 → closed | cost
   daysOf() map#0 → add#0:market
@@ -6362,18 +6367,25 @@ ui/desk/parts/FlowTools.tsx
 ui/desk/parts/Glance.tsx
   Account → words ×2
 ui/desk/parts/History.tsx
-  .value → value.closed | value
+  .against → against
+  .favour → favour
+  .value → value.closed ×2 | value ×2
   =f → funding
   =feeOf → fees
   =fundingOf → funding
   =made → profit
+  =reached → against
+  =risked → risk
   =shown → effect | amount
   =small → abs#0:value
+  =total → total
   Day() compact#0 → volume24h | openInterest
   Day() end#0 → low24h | high24h
+  How far the price went against it, and in its favour, from i → pct·2 ×2 | against | favour
+  Its first stop could have lost # → risk
   Market Funding Amount Time → amount
   Market → filled
-  No stop → result
+  No stop → result ×2
   Rate() pct#0 → rate
   Rate() → pct·4
   Unknown → size
@@ -6385,11 +6397,13 @@ ui/desk/parts/History.tsx
   liquidation → trigger | price
   of=<BorrowedPast → borrowed.before
   onScroll=<div → min#0:total ×2
-  row=<Table → result ×2 | said.amount | words | shown ×2 | what
+  row=<Table → result ×2 | words | shown ×2 | what
   since # → from ×2
   · Collateral adjustment → settlementAdjustment
   · Net fill → brings
   …No stop → size | entry | exit
+  …Save as a file → total
+  …not known → said.amount
   ▲ Buy ▼ Sell · Liquidation → size | price | fee
 ui/desk/parts/IfItMoves.tsx
   rises falls → abs#0:change
@@ -6625,6 +6639,30 @@ ui/desk/parts/PriceStudy.tsx
   at least# → pct·2 | distance
   at → price
   className=<span → openProfit
+ui/desk/parts/Results.tsx
+  .by → target.value | target
+  =average → of
+  =by → by ×2
+  =cut → cut
+  =read → value
+  Average R → averageR ×2
+  Average loss → averageLoss ×2 | lost
+  Average trade → average ×2
+  Average win → averageWin ×2
+  Best → best ×2
+  Deepest fall → drawdown ×2
+  Result → total ×2
+  Results by ## → pct·1 | winRate | averageWin | averageLoss | average | averageR | total
+  Win rate → pct·1 | winRate
+  Worst → worst ×2
+  aria-label=#: #. Show all again# → only.by
+  className=<td → averageWin | averageLoss | average | averageR | total
+  cut=<Notes → money.cut
+  onChange=Market → target.value | target
+  onChange=Setup → target.value | target
+  onChange=Side → target.value | target
+  value=Compare by → by
+  won, # lost → lost
 ui/desk/parts/RowExit.tsx
   down() addEventListener#1 → target ×2
 ui/desk/parts/ScanMenu.tsx
@@ -10993,7 +11031,7 @@ live/markets/did.ts → 3 | 0
 live/markets/index.ts → 20 | 5
 live/markets/pasts.ts → 1 | 2
 live/markets/todo.ts → 13 | 4
-live/money/activity.ts → 12 | 10
+live/money/activity.ts → 12 | 12
 live/money/between.ts → 3 | 0
 live/money/cents.ts → 1 | 0
 live/money/coins.ts → 2 | 0
@@ -11215,7 +11253,7 @@ ui/desk/parts/DepthCost.tsx → 4 | 2
 ui/desk/parts/Exposure.tsx → 4 | 1
 ui/desk/parts/FlowTools.tsx → 4 | 7
 ui/desk/parts/Glance.tsx → 0 | 1
-ui/desk/parts/History.tsx → 7 | 7
+ui/desk/parts/History.tsx → 7 | 11
 ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 6 | 6
 ui/desk/parts/LastVisit.tsx → 1 | 3
@@ -11228,6 +11266,7 @@ ui/desk/parts/MarketPeek.tsx → 4 | 1
 ui/desk/parts/Markets.tsx → 18 | 9
 ui/desk/parts/PortfolioRisk.tsx → 18 | 25
 ui/desk/parts/PriceStudy.tsx → 5 | 2
+ui/desk/parts/Results.tsx → 1 | 4
 ui/desk/parts/ScanMenu.tsx → 0 | 4
 ui/desk/parts/Scanner.tsx → 9 | 17
 ui/desk/parts/Shared.tsx → 11 | 14

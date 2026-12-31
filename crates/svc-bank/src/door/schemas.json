@@ -4283,7 +4283,7 @@
     },
     {
       "t": "enum",
-      "values": ["metal"]
+      "values": ["metal", "pass", "passReturn"]
     }
   ],
   "inputs": {
