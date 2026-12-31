@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(3000); await t.snap('account');
+await t.go('/money'); await page.getByRole('button',{name:/^Get paid/}).click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/@ana_68/}).last().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Give back'}).click(); await page.waitForTimeout(4000); await t.snap('giveback');
 const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
-return txt.slice(-1800)+'\n'+(await kit.pressable(page)).slice(-900);
+return txt.slice(0,1500)+'\n'+(await kit.pressable(page)).slice(300);
