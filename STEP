@@ -1,4 +1,4 @@
-const p=t.page??page; await p.locator('.gp-chat').getByRole('button',{name:'Back',exact:true}).click(); 
+const ph=await home('phone'); const p=ph.page??page;
 globalThis.b=await kit.another(); const q=b.page; await q.setViewportSize({width:1440,height:900}); await q.goto(link); await kit.wait(5000);
 print('PAY',(await q.locator('body').innerText()).slice(0,900)); await b.snap('q-page');
 await q.getByRole('button',{name:/Use a wallet made here/}).click(); await kit.wait(6000); await q.getByRole('button',{name:/Sign and join/}).click(); await kit.wait(6000);
@@ -7,4 +7,4 @@ await q.getByRole('button',{name:'Open Discord'}).click(); await kit.wait(4500);
 await q.locator('.gp-chat').getByRole('button',{name:'Back',exact:true}).click(); await kit.wait(4000); print('IN',(await q.locator('main').innerText()).slice(0,900)); await b.snap('q-in');
 const b0=new URL(link).origin; await q.goto(b0+'/pay/discord?error=access_denied&state=x'); await kit.wait(3000); print('NO',q.url(),(await q.locator('body').innerText())); await b.snap('q-no');
 await q.goto(b0+'/pay/discord?code=wrong&state=wrong'); await kit.wait(3500); print('WRONG',q.url(),(await q.locator('body').innerText()));
-await p.goto(b0+'/my/get-paid/discord?code=wrong&state=wrong'); await kit.wait(5000); print('LEADER',p.url(),(await p.locator('body').innerText()).slice(0,500)); await t.snap('p-back');
+await p.goto(b0+'/my/get-paid/discord?code=wrong&state=wrong'); await kit.wait(5000); print('LEADER',p.url(),(await p.locator('body').innerText()).slice(0,500)); await ph.snap('p-back');
