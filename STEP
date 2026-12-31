@@ -1,8 +1,12 @@
 const p = B.t.page;
-await kit.signIn(B.t, B.who).catch((e) => print(String(e).slice(0, 300)));
-await B.t.go('/money'); await p.waitForTimeout(3500);
-print(await B.says('c-money'));
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(4000);
 await p.getByRole('button', { name: /Pay somebody/ }).first().click(); await p.waitForTimeout(1200);
-await p.getByRole('button', { name: /@trader_cae15b991a4e/ }).last().click(); await p.waitForTimeout(1200);
-print(await B.says('c-person'));
-print((await p.locator('button:visible').evaluateAll((a) => a.map((x) => x.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-16))).join(' | '));
+await p.locator('input[placeholder="0"]:visible').first().fill('3');
+await p.getByPlaceholder('Their @handle').first().fill('@trader_cae15b991a4e'); await p.waitForTimeout(2000);
+await p.getByRole('button', { name: /@trader_cae15b991a4e/ }).last().click(); await p.waitForTimeout(1000);
+await p.getByRole('button', { name: /^Review/ }).last().click(); await p.waitForTimeout(3000);
+print(await B.says('d-new'));
+const at = new Date(Date.now() + 7 * 86400_000 + 3 * 60_000).toISOString();
+print(at); await kit.clock(at);
+await p.waitForTimeout(15000);
+print('clock moved');
