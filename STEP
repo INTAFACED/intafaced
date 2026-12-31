@@ -1,3 +1,3 @@
-await t.go('/money'); await page.getByRole('button',{name:/^Get paid/}).click(); await page.waitForTimeout(4000); await t.snap('getpaid-1');
+await page.getByRole('button',{name:/^See it with an example/}).click(); await page.waitForTimeout(25000); await t.snap('example');
 const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
-return txt.slice(0,1500)+'\n'+(await kit.pressable(page));
+return txt.slice(0,2500)+'\n'+(await kit.pressable(page));
