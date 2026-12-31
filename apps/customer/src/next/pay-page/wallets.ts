@@ -1,8 +1,9 @@
 /** Who signs for somebody without an account: a wallet their browser brings, or, where the money is made up, one that this page makes. */
 import type { ToSign } from '@intafaced/get-paid-contract';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { runSignRequest } from '../../features/protocol/wallet/eip1193';
 import { discoverWallets, firstAddress, parseChainId, toHexChainId, type DiscoveredWallet } from '../../shared/eip1193';
-import { madeKey } from './calls';
+import { addressKeys, keepAddress, madeKey, type AddressKey } from './calls';
 
 export interface Payer {
   readonly address: string;
@@ -10,6 +11,8 @@ export interface Payer {
   readonly icon: string;
   /** Its owner says yes to each signature by hand, so fewer are asked for at once. */
   readonly asks: boolean;
+  /** Money comes to it from an exchange, once it has signed. With the key, and whether this browser made it. */
+  readonly made?: AddressKey;
   sign(one: ToSign): Promise<{ readonly signature: string } | { readonly no: string }>;
 }
 export type Opened = Payer | { readonly no: string };
@@ -62,10 +65,34 @@ export async function openMade(): Promise<Payer> {
   const known = madeKey.read(),
     key = known !== null && /^0x[0-9a-f]{64}$/.test(known) ? (known as `0x${string}`) : generatePrivateKey();
   if (key !== known) madeKey.keep(key);
-  const account = privateKeyToAccount(key);
+  return signsWith(privateKeyToAccount(key), 'A wallet made here');
+}
+/**
+ * An address for whoever pays from an exchange, made for this one link. The same rule: only where money is made up. It is empty when it signs, so what a
+ * wiped browser loses is only what was sent too much, or came back. The next purchase by the same link has the same one, with whatever is left in it.
+ */
+export async function openAddress(code: string): Promise<Payer> {
+  if (!MAY_MAKE) throw new Error('a page for real money makes no wallet');
+  const { generatePrivateKey, privateKeyToAccount } = await import('viem/accounts');
+  const one = addressKeys(code).findLast((a) => a.here) ?? { code, key: generatePrivateKey(), here: true };
+  keepAddress(one);
+  return { ...signsWith(privateKeyToAccount(one.key), 'An address made here'), made: one };
+}
+/** The one that this purchase was paid from, if this browser has its key. */
+export async function openTheirAddress(code: string, wallet: string): Promise<Payer | null> {
+  const all = addressKeys(code);
+  if (all.length === 0) return null;
+  const { privateKeyToAccount } = await import('viem/accounts');
+  for (const one of all) {
+    const account = privateKeyToAccount(one.key);
+    if (account.address.toLowerCase() === wallet.toLowerCase()) return { ...signsWith(account, 'An address made here'), made: one };
+  }
+  return null;
+}
+function signsWith(account: PrivateKeyAccount, name: string): Payer {
   return {
     address: account.address,
-    name: 'A wallet made here',
+    name,
     icon: '',
     asks: false,
     sign: async ({ typedData: { domain, types, primaryType, message } }) => {

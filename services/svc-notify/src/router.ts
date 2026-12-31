@@ -10,6 +10,8 @@ import {
 import { guestNotificationsRouter } from './guests/router.js';
 import { guestVerificationRouter } from './guests/verification-router.js';
 import { statusPageRouter, type StatusPageDeps } from './status-page/router.js';
+import { scansRouter } from './scans/router.js';
+import type { ScanWatch } from './scans/service.js';
 import { telegramRouter } from './telegram/router.js';
 import type { TelegramDesk } from './telegram/desk.js';
 import { reconAlertFeedRouter } from './reconciliation-alert-feed/router.js';
@@ -318,9 +320,11 @@ export function createNotifyRouter(
     attached: () => false,
   },
   telegram?: TelegramDesk,
+  scans?: ScanWatch,
 ) {
   return router({
     telegram: telegramRouter(telegram),
+    scans: scansRouter(scans),
     reconciliationAlertFeed: reconAlertFeedRouter(reconAlertFeed.store, reconAlertFeed.attached),
     guestNotifications: guestNotificationsRouter(guests),
     guestVerification: guestVerificationRouter(verifications),

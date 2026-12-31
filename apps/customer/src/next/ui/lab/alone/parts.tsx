@@ -112,7 +112,7 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
   if (alone.inAssistant?.(test.id))
     return (
       <div className="alone-offer">
-        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+        <span>You chose the limits and end time in Your AI. If you can’t continue there, you can take it back here.</span>
         <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.takeBack(test.id)}>
           Take it back
         </button>
@@ -832,7 +832,7 @@ export function StopIt({
         </button>
       ) : null}
       {goesOn && !lab ? null : goesOn && alone.inAssistant?.(test) ? (
-        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+        <span>You chose the limits and end time in Your AI. If you can’t continue there, you can take it back here.</span>
       ) : goesOn && lab ? (
         <button
           type="button"

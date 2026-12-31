@@ -3,11 +3,13 @@ import { useState } from 'react';
 import type { Market, MarketId } from '../../../plug';
 import type { Alert } from '../../../plug/markets';
 import { alertStateLabel, followsName, isOpen } from '../../../base/alerts';
+import type { WatchedScan } from '../../../plug/scans';
 import { Condition } from '../../alerts/Condition';
 import { ofAlert, whenOf } from '../../alerts/draft';
 import { base, Buffered, clock, Icon, price, Tool, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import { Head } from '../look';
 import type { BoxProps } from '../parts';
+import { useWatchedScans } from './scan-watch';
 import './alerts-box.css';
 
 /** Those that can ring first, then what waits for somebody, then what is over. */
@@ -63,9 +65,10 @@ function All({ opened, open, show }: { opened: string | null; open: (id: string 
   const { alerts } = usePlug().daily!,
     said = useFeed(alerts),
     all = val(said),
-    names = val(useFeed(usePlug().markets));
+    names = val(useFeed(usePlug().markets)),
+    scans = useWatchedScans(usePlug()) ?? [];
   if (!all) return <Buffered of={said}>{null}</Buffered>;
-  if (!all.list.length)
+  if (!all.list.length && !scans.length)
     return opened === 'new' ? null : (
       <div className="pending alertsNone">
         <span>No alerts yet</span>
@@ -88,6 +91,9 @@ function All({ opened, open, show }: { opened: string | null; open: (id: string 
             show={() => show(a.market)}
           />
         ))}
+      {scans.map((one) => (
+        <Scanned key={one.id} one={one} show={show} />
+      ))}
     </ul>
   );
 }
@@ -154,6 +160,56 @@ function One({
       {opened && m ? (
         <Condition plug={plug} market={m} first={ofAlert(a)} edits={a} done={() => open(false)} close={() => open(false)} />
       ) : null}
+    </li>
+  );
+}
+/** A saved scan that tells of every market that newly matches. Its rules stand in the scanner. */
+function Scanned({ one, show }: { one: WatchedScan; show: (market: MarketId) => void }) {
+  const alerts = usePlug().scanAlerts,
+    { tell } = useShell(),
+    [asks, ask] = useState(false),
+    { id, name, says, paused, why, rang } = one,
+    first = rang?.markets[0],
+    more = [
+      says,
+      why ?? (paused ? 'paused' : null),
+      rang &&
+        `found ${rang.markets.slice(0, 3).map(base).join(', ')}${rang.markets.length > 3 ? ` +${rang.markets.length - 3}` : ''} ${clock(rang.at)}`,
+    ].filter(Boolean),
+    does = async (what: Promise<{ words: string; refused: string } | object>): Promise<void> => {
+      ask(true);
+      const answer = await what.finally(() => ask(false));
+      if ('refused' in answer && 'words' in answer) tell(String(answer.words));
+    };
+  if (!alerts) return null;
+  return (
+    <li className={paused ? 'quiet' : why ? 'warn' : ''}>
+      <div className="alertLine">
+        <button
+          type="button"
+          className="alertCoin"
+          disabled={!first}
+          title={first ? `Show ${base(first)}` : 'Your scan'}
+          onClick={() => first && show(first)}
+        >
+          Scan
+        </button>
+        <span className="alertSays" title={[name, ...more].join(' · ')}>
+          <b>{name}</b>
+          <small>{more.join(' · ')}</small>
+        </span>
+        <button
+          type="button"
+          className="tool"
+          disabled={asks}
+          aria-label={paused ? 'Go on' : 'Pause'}
+          title={paused ? 'Go on' : 'Pause'}
+          onClick={() => void does(alerts.pause(id, !paused))}
+        >
+          <Icon name={paused ? 'play' : 'pause'} size={12} />
+        </button>
+        <Tool name="close" size={12} label="Remove" click={() => void does(alerts.remove(id))} />
+      </div>
     </li>
   );
 }

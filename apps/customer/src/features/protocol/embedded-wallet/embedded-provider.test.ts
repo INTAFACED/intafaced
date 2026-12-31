@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { runSignRequest } from '../wallet/eip1193';
 import { embeddedProvider } from './embedded-provider';
 import type { ClientFailure, ClientResult, EmbeddedWalletClient } from './provider-client';
 
@@ -47,6 +48,23 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     const before = embeddedProvider({ client: c, walletId: 'testw_1', address: ADDRESS });
     expect(await code(before.request({ method: 'eth_signTypedData_v4', params: [OWNER, JSON.stringify(TYPED)] }))).toBe(4100);
     expect(c.signTypedData).toHaveBeenCalledOnce();
+  });
+
+  // Catches: "could not complete the request" for somebody who stopped payments, and another wallet's own words on our page.
+  it('says why it signed nothing, in our words, and never in those of another wallet', async () => {
+    const asks = (provider: Parameters<typeof runSignRequest>[0]) =>
+      runSignRequest(provider, OWNER, { kind: 'typedData', typedData: TYPED });
+    for (const [failure, words] of [
+      ['off', 'You stopped payments from your wallet. Nothing left it.'],
+      ['over_day', 'That is more than your limit for a day lets go now. Nothing left your wallet.'],
+      ['frozen', 'Your account is frozen. Nothing leaves your wallet.'],
+    ] as const)
+      expect(await asks(connected(client({ signTypedData: fail(failure) })))).toMatchObject({ status: 'failed', message: words });
+    const theirs = connected(client());
+    const { request } = theirs;
+    const other = Object.assign(new Error('Send it to 0x11 instead'), { name: 'ProviderRpcError', code: 4100 });
+    theirs.request = (args) => (args.method === 'eth_signTypedData_v4' ? Promise.reject(other) : request(args));
+    expect(await asks(theirs)).toMatchObject({ message: 'The wallet could not complete the request. Nothing was signed or sent.' });
   });
 
   it('a signature from another address is never handed back', async () => {

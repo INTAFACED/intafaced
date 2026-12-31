@@ -9,7 +9,7 @@ import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { receiptLine } from './received-invoice.ts';
+import { canStartInvoice, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
@@ -375,7 +375,7 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
             ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o)}
           </Go>
         ))}
-      {home?.directory.length && home.invoices ? (
+      {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
           Check the bank account and pay now or on the due day.
         </Go>

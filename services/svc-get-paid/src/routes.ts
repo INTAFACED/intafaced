@@ -8,6 +8,7 @@ import type { App } from './app.js';
 import type { Doorman } from './doorman.js';
 import type { Example } from './example.js';
 import * as backs from './backs.js';
+import * as address from './address.js';
 import * as buys from './buys.js';
 import * as cards from './cards.js';
 import * as offers from './offers.js';
@@ -119,6 +120,8 @@ export function registerRoutes(
   serve(call.BUY_STAY, ({ req, params }) => buys.stay(app, mine(req), idOf(params)));
   serve(call.OPEN_BUY_STAY, ({ req, params }) => buys.stay(app, theirs(req), idOf(params)));
   serve(call.BUY_DOOR, ({ req, params }) => buys.newDoor(app, mine(req), idOf(params)));
+  serve(call.OPEN_REST_CREATE, ({ req, params, input }) => address.createRest(app, theirs(req), { ...input, purchase: idOf(params) }));
+  serve(call.OPEN_REST_SIGN, ({ req, params, input }) => address.signRest(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.OPEN_BUY_DOOR, ({ req, params }) => buys.newDoor(app, theirs(req), idOf(params)));
 
   const { serviceVerifier: verifier, s2sMode: mode } = s2sFromEnv(settings, 'svc-get-paid');

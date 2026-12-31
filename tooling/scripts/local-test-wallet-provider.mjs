@@ -246,11 +246,11 @@ export function createTestWalletProvider({
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
     if (action === 'sendtx') return sendTransaction(w, payload, body.ticket);
-    const { primaryType, types } = payload?.typedData ?? {};
+    const { primaryType, types, message } = payload?.typedData ?? {};
     const held = await heldNow(
       w,
       body.ticket,
-      action === 'sign' ? { is: 'message' } : action === 'signtyped' ? { is: 'typed', primaryType, types } : { is: 'key' },
+      action === 'sign' ? { is: 'message' } : action === 'signtyped' ? { is: 'typed', from: w.address, primaryType, types, message } : { is: 'key' },
     );
     if (held !== null) return kept(held);
     if (action === 'sign') {
@@ -359,7 +359,7 @@ export function createTestWalletProvider({
     let why = null;
     const mayGoOut = async () => {
       const { chainId, to, data } = tx;
-      why = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: tx.value, data });
+      why = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: tx.value, data, nonce: tx.nonce });
       return why === null;
     };
     /** 'out': the node has it. 'no': it doesn't, and as it is signed it never will. 'open': nobody can say. */

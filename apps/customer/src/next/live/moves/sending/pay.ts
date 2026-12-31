@@ -46,6 +46,9 @@ const WORDS: Readonly<Record<ClientFailure, string>> = {
   frozen: FROZEN,
   freeze_unread: 'We couldn’t check whether your account is frozen, so nothing left your wallet. Try again in a moment.',
   sign_in_again: 'Sign in again first. Nothing left your wallet.',
+  off: 'You stopped payments from your wallet, so nothing left it. “What can leave” turns them on again.',
+  over_day: 'That is more than your limit for a day lets go now. Nothing left. “What can leave” shows how much still can.',
+  limit_unread: 'We couldn’t check your limit for a day, so nothing left your wallet. Try again in a moment.',
   in_doubt: 'An earlier payment from your wallet has no answer yet. Nothing more was sent.',
   twice: 'You sent exactly this before, and it went out or still can. Nothing more was sent. Look at where that one is first.',
 };

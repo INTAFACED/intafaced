@@ -105,6 +105,8 @@ export interface Gap {
   since: Time;
   /** It lies beside a copied account, so the total is whole without it. */
   aside?: true;
+  /** The wallet was never connected for trading. Asking again changes nothing: only the person can. */
+  unconnected?: true;
 }
 
 /**
@@ -297,6 +299,8 @@ export interface Move {
   returned?: true;
   /** So much of `amount` is held or set aside where it comes from, and still counts there. */
   waits?: string;
+  /** The payday it carries out, by the key of its week (`PaydayPlan.moves`). Missing: no payday, or it was sent on another device. */
+  payday?: string;
   /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
   elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */
@@ -469,6 +473,8 @@ export interface Activity {
   gaps: readonly string[];
   /** What is still being asked for, by name. Every line here is right, and some may still come. Left out: nothing. */
   coming?: readonly string[];
+  /** The wallet isn't connected for trading: what its trading account did is not here, and `gaps` says so. No lines then don't mean that nothing happened. */
+  unconnected?: true;
   more: boolean;
 }
 /** The whole page of what happened, from one reading, so that its days, weeks, trades and lines say the same. */

@@ -1,6 +1,8 @@
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 
+export const canStartInvoice = (home: BankHome | null | undefined) => Boolean(home?.directory.length && home.invoices);
+
 const labels = {
   name: /^(?:from|supplier|beneficiary|recipient|biller|creditor|landlord|pay to|payee|name|vendor|account name)(?: name)?$/i,
   account: /^(?:account(?: (?:no\.?|number))?|iban|bank account)$/i,

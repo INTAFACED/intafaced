@@ -25,6 +25,7 @@ import {
 } from '../get-paid/words';
 import { Pane, Pool } from '../ui/glass/pool';
 import { ask } from './calls';
+import { Fund, isEnough, Left, TopUp } from './from-exchange';
 import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
 
@@ -93,7 +94,7 @@ function ByLink(): JSX.Element {
     member = bought !== null && !['over', 'to_sign'].includes(bought.state);
   // The wallet this page made needs nobody to open it.
   const { choose } = p,
-    comes = member && p.now.payer === null && page?.practice === true && hasMade();
+    comes = member && bought.address === null && p.now.payer === null && page?.practice === true && hasMade();
   // Once. When it can't be opened they press, and the service isn't asked again and again.
   const came = useRef(false);
   useEffect(() => {
@@ -121,10 +122,15 @@ function ByLink(): JSX.Element {
             <Pane className="gp-act" r={12}>
               {chat !== null ? (
                 <ChatWindow call={p.chat(chat)} moved={() => void p.look()} close={() => open(null)} />
+              ) : bought?.state === 'to_fund' && bought.address ? (
+                <Fund p={p} page={page} bought={bought} address={bought.address} />
               ) : member ? (
                 <Mine p={p} page={page} bought={bought} open={open} />
               ) : (
-                <Buy p={p} page={page} was={bought} months={months} pick={pick} />
+                <>
+                  {bought?.address ? <Left p={p} page={page} bought={bought} address={bought.address} /> : null}
+                  <Buy p={p} page={page} was={bought} months={months} pick={pick} />
+                </>
               )}
             </Pane>
             {page.shut !== null && bought === null ? null : (
@@ -134,6 +140,7 @@ function ByLink(): JSX.Element {
                 months={months}
                 place={p.now.place?.purchase ?? null}
                 invited={p.now.invited}
+                sends={member && bought.address ? true : p.now.payer?.made !== undefined}
               />
             )}
           </main>
@@ -244,7 +251,7 @@ function Buy({
   if (payer === null)
     return (
       <>
-        <h2>{invited ? 'Your place is kept' : was !== null ? 'Come back' : 'Pay from your own wallet'}</h2>
+        <h2>{invited ? 'Your place is kept' : was !== null ? 'Come back' : 'Choose how you pay'}</h2>
         <p>
           {invited
             ? `${who(page.leader.handle)} has brought you along. Open your wallet, and you see the day of your first payment before you sign anything.`
@@ -269,6 +276,11 @@ function Buy({
               {doing ?? `Use a wallet made here, with ${sum(playSum(page))} in it`}
             </button>
           ) : null}
+          {page.practice && MAY_MAKE && !invited && page.kind !== 'sale' ? (
+            <button type="button" className="press quiet" disabled={doing !== null} onClick={() => void p.byAddress()}>
+              Pay from an exchange
+            </button>
+          ) : null}
           <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page.code))}>
             Pay with your INTAFACED account
           </button>
@@ -285,7 +297,7 @@ function Buy({
   const from = (
     <button type="button" className="gp-payer" disabled={doing !== null} onClick={p.leave}>
       <span>
-        {payer.name} <small>{short(payer.address)}</small>
+        {payer.made ? 'From an exchange' : payer.name} {payer.made ? null : <small>{short(payer.address)}</small>}
       </span>
       <u>Change</u>
     </button>
@@ -345,14 +357,27 @@ function Buy({
           ? null
           : months === 1
             ? ` Before ${NEXT[page.every]} we ask you here, and without your yes it ends.`
-            : `, one ${PER[page.every].replace(/^a /, 'each ')}. Each stays in your wallet until its day, and you can stop before any of them.`}
+            : `, one ${PER[page.every].replace(/^a /, 'each ')}. Each stays ${payer.made ? 'at your address' : 'in your wallet'} until its day, and you can stop before any of them.`}
       </p>
       <button type="button" className="m-go" disabled={doing !== null} onClick={() => void p.buy({ months, name })}>
-        {doing ?? (member ? 'Sign and join' : `Pay ${sum(page.amount)}`)}
+        {doing ??
+          (payer.made
+            ? was?.address && isEnough(was.address, page)
+              ? `Pay ${sum(page.amount)} with it`
+              : 'Show me the address'
+            : member
+              ? 'Sign and join'
+              : `Pay ${sum(page.amount)}`)}
       </button>
-      <button type="button" className="gp-was" disabled={doing !== null} onClick={() => void p.find()}>
-        I bought this already
-      </button>
+      {payer.made ? (
+        <p className="note">
+          You get an address of your own for this. What you send there can buy only this, and what is too much stays yours.
+        </p>
+      ) : (
+        <button type="button" className="gp-was" disabled={doing !== null} onClick={() => void p.find()}>
+          I bought this already
+        </button>
+      )}
       <No words={no} />
     </>
   );
@@ -369,7 +394,8 @@ const No = ({ words }: { words: string | null }): JSX.Element | null =>
 const isBack = ({ state, why }: Payment): boolean => ['stopping', 'stopped'].includes(state) && why !== 'sent';
 
 function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purchase; open(door: string): void }): JSX.Element {
-  const { payer, doing, no, wallets } = p.now,
+  const { signer, doing, no, wallets } = p.now,
+    payer = bought.address ? signer : p.now.payer,
     { seat, asks, can } = bought,
     [sure, ask] = useState(false),
     taken = bought.payments.filter(isBack),
@@ -403,7 +429,9 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
     <>
       <h2>{title}</h2>
       <p>{standing(bought)}</p>
-      {bought.state === 'short' && lacks ? (
+      {bought.address ? (
+        <TopUp p={p} page={page} bought={bought} address={bought.address} />
+      ) : bought.state === 'short' && lacks ? (
         <p className="note">
           Put {sum(bought.amount)} into {payer ? short(payer.address) : 'the wallet you paid with'}, and it goes by itself.
         </p>
@@ -497,6 +525,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           Buy it again
         </button>
       ) : null}
+      {bought.address ? <Left p={p} page={page} bought={bought} address={bought.address} /> : null}
       {entry ? null : <Elsewhere p={p} stops={can.includes('stop') && bought.kind === 'member'} group={seat !== null} />}
       <No words={no} />
     </>
@@ -507,6 +536,7 @@ function Elsewhere({ p, stops, group }: { p: PayPage; stops: boolean; group: boo
   const own = p.own(),
     [said, say] = useState<string | null>(null);
   if (own === null) return null;
+  const pays = p.now.signer !== null;
   const copy = () =>
       navigator.clipboard.writeText(own.link).then(
         () => (say('Copied'), p.keptIt()),
@@ -524,6 +554,7 @@ function Elsewhere({ p, stops, group }: { p: PayPage; stops: boolean; group: boo
         <p>
           <b>{stops ? 'Keep this link to see or stop it.' : 'Keep this link to see it again.'}</b> You have no account here, so without it
           only this browser can{group ? '. Leaving the group stops the payments too.' : '.'}
+          {pays ? ' It opens the address you paid from too, so keep it like money.' : null}
         </p>
         {button(true)}
         {shown}
@@ -536,14 +567,19 @@ function Elsewhere({ p, stops, group }: { p: PayPage; stops: boolean; group: boo
     <div className="gp-else">
       <div>
         {button(false)}
-        <button type="button" className="press quiet" disabled={p.now.doing !== null} onClick={() => void p.anew().then(() => say(null))}>
-          Make a new one
-        </button>
+        {pays ? null : (
+          <button type="button" className="press quiet" disabled={p.now.doing !== null} onClick={() => void p.anew().then(() => say(null))}>
+            Make a new one
+          </button>
+        )}
       </div>
       {shown}
       <p className="note">
-        It opens this on any device{stops ? ', to see it or to stop it' : ''}. Whoever has it can do the same, but nobody can pay with it. A
-        new one ends the old one.{stops && group ? ' Leaving the group stops the payments too.' : ''}
+        It opens this on any device{stops ? ', to see it or to stop it' : ''}.{' '}
+        {pays
+          ? 'Whoever has it can also send on what is at your address, so keep it like money.'
+          : 'Whoever has it can do the same, but nobody can pay with it. A new one ends the old one.'}
+        {stops && group ? ' Leaving the group stops the payments too.' : ''}
       </p>
     </div>
   );
@@ -579,7 +615,7 @@ interface Step {
   readonly is: 'done' | 'soon' | 'now' | 'later';
 }
 /** The same few steps before and after: first what will happen, then how far it is. */
-function stepsOf(page: Sold, { bought, months, place, invited }: StepsProps): readonly Step[] {
+function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsProps): readonly Step[] {
   const name = who(page.leader.handle),
     price = sum(bought?.amount ?? page.amount),
     first = bought?.payments[0],
@@ -587,16 +623,28 @@ function stepsOf(page: Sold, { bought, months, place, invited }: StepsProps): re
     onDay = day !== undefined && Date.parse(day) > Date.now(),
     arrived = first !== undefined && (first.state === 'arrived' || first.state === 'paid'),
     isIn = bought?.seat?.state === 'in' || (bought !== null && bought.seat === null),
-    at = (done: boolean, ready: boolean): Step['is'] => (done ? 'done' : bought !== null && ready ? 'now' : 'later'),
+    waits = bought?.state === 'to_fund',
+    // Free days need no money yet, so nothing has come by then.
+    sent =
+      bought !== null &&
+      !waits &&
+      (bought.payments.some((x) => ['arrived', 'paid', 'sending'].includes(x.state)) || bought.address?.misses === '0'),
+    at = (done: boolean, ready: boolean): Step['is'] => (done ? 'done' : bought !== null && !waits && ready ? 'now' : 'later'),
     free = page.freeDays > 0;
-  const signed: Step = {
-      name: 'You sign',
-      says:
-        bought === null
-          ? `Nothing leaves yet. ${most(page, months).replace(/\.$/, '')} can be taken by it, and nothing else.`
-          : 'Your wallet said yes to exactly this.',
-      is: bought === null ? 'now' : 'done',
-    },
+  const signed: Step = sends
+      ? {
+          name: 'You send it from your exchange',
+          says: sent ? 'It has arrived.' : 'To an address made for you. It can pay for this and nothing else.',
+          is: sent ? 'done' : 'now',
+        }
+      : {
+          name: 'You sign',
+          says:
+            bought === null
+              ? `Nothing leaves yet. ${most(page, months).replace(/\.$/, '')} can be taken by it, and nothing else.`
+              : 'Your wallet said yes to exactly this.',
+          is: bought === null ? 'now' : 'done',
+        },
     paid: Step = {
       name: `${price} goes to ${name}`,
       says:
@@ -637,7 +685,9 @@ function stepsOf(page: Sold, { bought, months, place, invited }: StepsProps): re
         bought?.next && bought.next.at !== day
           ? `${sum(bought.next.amount)} on ${when(bought.next.at, page.every)}`
           : `${price} for ${NEXT[page.every]}`,
-      says: 'By itself, and never more than you signed. If your wallet is short you are told, and you stay in for a while.',
+      says: sends
+        ? 'By itself out of your address, and never more than you signed. If it isn’t there by then you are told, and you stay in for a while.'
+        : 'By itself, and never more than you signed. If your wallet is short you are told, and you stay in for a while.',
       is: 'later',
     },
     {
@@ -656,6 +706,8 @@ interface StepsProps {
   readonly place: Purchase | null;
   /** They came by a link of their own, and which day it is stands in that place. */
   readonly invited: boolean;
+  /** From an exchange. */
+  readonly sends: boolean;
 }
 const Steps = ({ page, ...how }: StepsProps & { page: Sold }): JSX.Element => (
   <Pane className="gp-steps" r={12}>
