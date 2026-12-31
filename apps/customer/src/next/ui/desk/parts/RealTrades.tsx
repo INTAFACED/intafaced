@@ -214,7 +214,12 @@ function Trades(on: { of: readonly RealTrade[]; sort: Sort; order: (next: Sort) 
               <button
                 aria-label={`Play back ${base(r.market)} ${r.side} on the chart`}
                 onClick={() =>
-                  play({ ...r, id: `${address} ${r.id}`, ended: r.ended ?? 'unknown', whose: `Public account ${shortOf(address)}` })
+                  play({
+                    ...r,
+                    id: `${address} ${r.id}`,
+                    ended: r.ended ?? 'unknown',
+                    whose: `Public account ${shortOf(address)}${r.funding === null ? ', without funding' : ''}`,
+                  })
                 }
               >
                 <b>{base(r.market)}</b>
