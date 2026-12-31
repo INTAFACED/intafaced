@@ -14,7 +14,7 @@ const ME = `0x${'1'.repeat(40)}`,
   IDS = ['6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11', '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a12'] as const,
   DAY = 86_400_000;
 const network = { name: 'Base Sepolia', chainId: 84532, token: TOKEN, coin: 'USDC' };
-const leader = { handle: 'maya', since: '2026-12-01T00:00:00.000Z', wallet: LEADER, record: null };
+const leader = { handle: 'maya', since: '2026-12-01T00:00:00.000Z', wallet: LEADER, trading: null };
 const iso = (ms: number): string => new Date(ms).toISOString();
 const seconds = (ms: number): number => Math.floor(ms / 1000);
 
@@ -111,10 +111,15 @@ async function sale(change: { to?: string; value?: string; inDays?: number } = {
 
 const store = <T>(value: T): Store<T> => ({ read: () => value, watch: () => () => undefined });
 type Answers = (path: string, body: unknown) => ApiResult<unknown>;
-function room(answers: Answers, { signs = { status: 'signed', signature: '0x11' } as SignResult, morning = null as Morning | null } = {}) {
+const MAY = { offSince: null as string | null, left: null as string | null, frees: [] };
+function room(
+  answers: Answers,
+  { signs = { status: 'signed', signature: '0x11' } as SignResult, morning = null as Morning | null, ward = MAY } = {},
+) {
   const asked: { path: string; body: unknown }[] = [],
     signed: SignRequest[] = [];
-  const rest = async (_module: string, path: string, _schema: unknown, opts?: { body?: unknown }) => {
+  const rest = async (module: string, path: string, _schema: unknown, opts?: { body?: unknown }) => {
+    if (module === 'money') return ok({ ward, open: [] });
     asked.push({ path, body: opts?.body });
     return answers(path, opts?.body);
   };
@@ -138,6 +143,17 @@ function room(answers: Answers, { signs = { status: 'signed', signature: '0x11' 
 const ok = (data: unknown): ApiResult<unknown> => ({ ok: true, data });
 const LOST: ApiResult<unknown> = { ok: false, reason: 'uncertain', message: 'gone' };
 
+// Catches: somebody who stopped payments, or is at their limit, and is asked for a signature that can't help them.
+it('whoever stopped payments, or is at their limit, hears it before they sign', async () => {
+  const { page, purchase, toSign } = await sale(),
+    answers: Answers = () => ok({ purchase, toSign });
+  const off = room(answers, { ward: { ...MAY, offSince: '2026-12-31T00:00:00.000Z' } });
+  expect(await off.part.buy(page, { months: 1, opened: 7 })).toMatchObject({ words: expect.stringContaining('You stopped payments') });
+  const full = room(answers, { ward: { ...MAY, left: '49.99' } });
+  expect(await full.part.buy(page, { months: 1, opened: 7 })).toMatchObject({ words: 'Your limit lets $49.99 go now.' });
+  for (const { signed, asked } of [off, full])
+    expect([signed.length, asked.some(({ path }) => path.endsWith('/sign'))]).toEqual([0, false]);
+});
 it('buys as many months as were chosen, and no more are ever signed', async () => {
   const { page, purchase, toSign } = await sale();
   const { part, asked, signed } = room((path) => ok(path.endsWith('/sign') ? { ...purchase, state: 'going' } : { purchase, toSign }));
@@ -329,4 +345,22 @@ it.each([
   expect(said).toMatchObject({ done: { title: 'The floor', says: 'You are in.' } });
   expect(asked.map((a) => a.path)).toEqual(['/v1/open/practice/chat', page, '/v1/open/practice/chat']);
   expect(asked[1]?.body).toEqual(back);
+});
+
+// Catches: a trading wallet that signs a word for somebody else's page, or one that says less than it does.
+it('a trading wallet signs its own address and its leader’s name, and only then stands on their page', async () => {
+  const mine = { state: 'none', leader: 'maya', address: null, says: null, minutesLeft: null, shown: null } as const,
+    fields: Partial<Morning> = { network, trading: mine },
+    morning = fields as Morning;
+  const { part, asked, signed } = room(() => ok({ ...mine, state: 'reading', address: ME }), { morning });
+  expect(await part.showTrading()).toMatchObject({ done: { state: 'reading' } });
+  const [is] = signed;
+  expect(is?.kind === 'typedData' ? is.typedData : null).toMatchObject({
+    primaryType: 'ShowTrading',
+    message: { wallet: ME, leader: '@maya', what: expect.stringContaining('This moves no money.') },
+  });
+  expect(asked).toEqual([{ path: '/v1/trading', body: { wallet: ME, at: expect.any(Number), signature: '0x11' } }]);
+  const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
+  expect(await no.part.showTrading()).toMatchObject({ refused: 'next.wallet_rejected' });
+  expect(no.asked).toEqual([]);
 });

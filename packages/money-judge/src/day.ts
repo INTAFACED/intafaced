@@ -72,12 +72,14 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const heads: number[] = [];
   const parts: Part[] = [];
   const asksOf = ({ kind: { asks = [] } }: (typeof options.parts)[number]): number => asks.length;
+  // Each knows from the beginning which of the others are there.
+  for (const { kind: part } of options.parts) services.set(part.service, `http://127.0.0.1:${await freePort()}`);
   for (const { kind: part, folder: home, database } of [...options.parts].sort((a, b) => asksOf(a) - asksOf(b))) {
     const own: Station[] = [];
     for (let left = dice.chance(0.3) ? 2 : 1; left > 0; left--) {
       const i = stations.length;
-      const url = `http://127.0.0.1:${await freePort()}`;
-      if (own.length === 0) services.set(part.service, url);
+      const first = own.length === 0 ? services.get(part.service) : undefined;
+      const url = first ?? `http://127.0.0.1:${await freePort()}`;
       const provider = new Provider(world, { ...MIXES[kind], seed: `${seed} ${i}` });
       const station = new Station({
         name: `${part.service} ${own.length + 1}`,
@@ -95,7 +97,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
         const pays = method === 'eth_sendRawTransaction' && own.length === 1 ? whoPays(params[0], book) : undefined;
         if (pays !== undefined)
           book.must(
-            '6 off',
+            '5 off',
             people.told.get(`${part.service} ${pays.who.key}`) === false,
             () => `${pays.name} was sent, and nobody had just said that ${pays.who.key} hasn't frozen everything`,
           );
@@ -229,12 +231,12 @@ export async function playDay(options: DayOptions): Promise<Day> {
     book.look();
     // They had the money by then, and nobody stopped it. `late`: its time was over before that.
     for (const deal of book.deals)
-      if (deal.yes && !deal.stopping && !late.has(deal))
-        book.must('8 settles', book.moved(deal).length > 0, () => `${deal.name} was taken and never left`);
+      if (deal.yes && !deal.stopping && !late.has(deal) && !parts.some((part) => part.mayStay?.(deal)))
+        book.must('7 settles', book.moved(deal).length > 0, () => `${deal.name} was taken and never left`);
     await everyPart((part) => part.last());
   } catch (err) {
     failure = err;
-    book.complain('8 settles', `the day ended with ${messageOf(err).slice(0, 600)}`);
+    book.complain('7 settles', `the day ended with ${messageOf(err).slice(0, 600)}`);
   } finally {
     await Promise.all(stations.map((s) => s.stop()));
     await Promise.all(providers.map((p) => p.close()));
@@ -264,6 +266,8 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
   for (let end = Date.now() + 15_000; Date.now() < end;) {
     await world.blocks(16);
     await rounds();
+    // One that goes by the earlier of two looks, so that a node can't run ahead, needs another two to see the new time.
+    await rounds();
     left = (await Promise.all(parts.map((part) => part.unsettled()))).flat();
     if (left.some((what) => !what.includes(' is planned'))) {
       await sleep(100);
@@ -274,5 +278,5 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
     if (next !== null) await world.jump(next - world.seconds + 5);
     end = Date.now() + 15_000;
   }
-  book.complain('8 settles', `after 15 quiet seconds: ${left.slice(0, 6).join(' | ')}`);
+  book.complain('7 settles', `after 15 quiet seconds: ${left.slice(0, 6).join(' | ')}`);
 }

@@ -48,7 +48,11 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
     PROTOCOL_URL: url,
-    /** What svc-identity and svc-bank know us by. The one says whether somebody has frozen everything of theirs, the other which sale a card pays. NO DEFAULT get_paid.freeze_unset */
+    /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset: blank asks nobody. */
+    GET_PAID_MONEY_URL: url,
+    /** Who reads what somebody made on the exchange: svc-trader-record. NO DEFAULT get_paid.trading_unset: blank shows nobody's trading. */
+    GET_PAID_RECORD_URL: url,
+    /** What svc-identity, svc-bank and svc-money know us by. The one says whether somebody has frozen everything of theirs, the other which sale a card pays. NO DEFAULT get_paid.freeze_unset */
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     S2S_AUTH_MODE: blankable(z.string().optional()),
@@ -119,6 +123,8 @@ export function readSettings() {
     network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.GET_PAID_EXPLORER ?? null },
     keys: keysFrom(env.GET_PAID_KEY_FILE),
     secret: env.INTERNAL_SERVICE_SECRET,
+    recordUrl: env.GET_PAID_RECORD_URL ?? null,
+    moneyUrl: env.GET_PAID_MONEY_URL ?? null,
     identityUrl: env.IDENTITY_URL,
     protocolUrl: env.PROTOCOL_URL,
   };

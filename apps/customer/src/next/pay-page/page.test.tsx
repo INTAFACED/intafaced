@@ -19,7 +19,7 @@ const CODE = 'abcdefghijkl',
   KEY = 'k'.repeat(43),
   AT = '2026-12-31T05:00:00.000Z',
   WALLET = `0x${'ab'.repeat(20)}`;
-const leader = { handle: 'maya', since: AT, wallet: WALLET, record: null };
+const leader = { handle: 'maya', since: AT, wallet: WALLET, trading: null };
 const page = (more: Partial<Page> = {}): Page => ({
   code: CODE,
   kind: 'member',
@@ -145,6 +145,21 @@ test.each([
   expect(at.textContent).toContain('Test money. No real dollars move.');
 });
 
+test('whoever thinks of joining reads what its seller lost trading, before the price asks for anything', async () => {
+  const trading = {
+    address: WALLET,
+    from: '2026-08-08T09:14:00.000Z',
+    to: '2026-12-30T00:00:00.000Z',
+    whole: true,
+    made: '-1204.11',
+    record: 'one',
+    madeUp: false,
+  };
+  const at = await open(`/pay/${CODE}`, { page: page({ leader: { ...leader, trading } }) });
+  expect(at.textContent).toContain('Lost $1,204.11 trading, after every fee');
+  // Where the whole record is, the front door says. While it doesn't, no link leads nowhere.
+  expect(at.textContent).not.toContain('See every trade');
+});
 test('before anybody signs it says how long the first one lasts, and the most a signature allows', async () => {
   const at = await open(`/pay/${CODE}`, { page: page() });
   expect(at.querySelector('.gp-price')?.textContent).toBe('$50a minute, the first lasts 3 minutes');
@@ -455,6 +470,17 @@ test.each([
   await sees(() => expect(at.querySelector('.gp-act h2')?.textContent).toBe(title));
   expect(at.querySelector('.gp-act')?.textContent).not.toContain(never);
 });
+// Catches: somebody who signed, waited, and finds the form again without a word of what became of it.
+test('a purchase that waited and got a no later says why, and can be made again', async () => {
+  const waits = purchase({ ...once, state: 'paused', payments: [payment({ state: 'held', why: 'paused', transaction: null })] }),
+    says = { page: page({ kind: 'once', every: null, group: null }), purchase: waits },
+    at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, says);
+  await sees(() => expect(at.querySelector('.gp-act h2')?.textContent).toBe('Paused'));
+  const refused = 'There isn’t enough in your wallet for this. Nothing was sent.';
+  says.purchase = purchase({ ...once, state: 'to_sign', refused, payments: [payment({ state: 'to_sign', transaction: null })] });
+  await sees(() => expect(at.querySelector('.warn')?.textContent).toBe(refused));
+  expect(at.querySelector('.gp-act')?.textContent).not.toContain('Paused');
+});
 test('a sale at a till names the shop, who that is, and until when', async () => {
   const at = await open(`/pay/${CODE}`, { page: page({ kind: 'sale', every: null, group: null, shop: 'Corner Café', dueAt: AT }) });
   await sees(() => expect(at.querySelector('.gp-who b')?.textContent).toBe('Corner Café'));
@@ -518,6 +544,8 @@ test('the address is shown only where it was made, and one that came by a link s
   const at = await open(`/pay/${CODE}`, { page: oneTime(), purchase: waits(address, { has: '42', misses: '8' }) });
   await sees(() => expect(at.textContent).toContain(address.toLowerCase()));
   expect(at.textContent).toContain('$8 is missing');
+  // What an exchange asks for next to it, and the sum is what is missing, not the price.
+  expect(at.querySelector('.gp-address dl')?.textContent).toContain('Amount8 USDC');
   await act(async () => root?.unmount());
 
   const link = privateLink(CODE, { id: ID, key: KEY }, addressKeys(CODE)[0]?.key);

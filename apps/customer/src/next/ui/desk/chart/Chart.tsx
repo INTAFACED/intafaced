@@ -1156,7 +1156,8 @@ const Replay = later<ComponentProps<typeof import('./Replay').Replay>>(() => imp
 function usePlayAsked(market: MarketId, play: (t: Played) => void) {
   const asked = useSlot(replay);
   useEffect(() => {
-    if (asked?.market !== market) return;
+    // Several charts can show this market. The first takes it, and the others find nothing any more.
+    if (asked?.market !== market || replay.read() !== asked) return;
     replay.set(null);
     play(asked);
   }, [asked, market, play]);

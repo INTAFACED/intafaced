@@ -89,6 +89,15 @@ export class People {
     say(200, { userId: id, frozen, since: frozen ? new Date().toISOString() : null });
   }
 
+  /** Whose accounts a wallet belongs to. Only a service of ours is told. */
+  private ownersOf(req: IncomingMessage, res: ServerResponse, wallet: string): void {
+    const say = (status: number, body: unknown) =>
+      void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    const { service } = verifyServiceRequest(Object.assign(req, { body: '' }), { legacySecret: this.secret });
+    if (service === null) return say(401, { error: 'no' });
+    say(200, { wallet, owners: this.all.filter((h) => h.address === wallet).map((h) => h.id) });
+  }
+
   async listen(): Promise<void> {
     const { settings } = this.door;
     const read = createEdgeContext({
@@ -105,6 +114,8 @@ export class People {
       const good = (data: unknown) => say(200, { result: { data } });
       const [, asksFor] = /^\/internal\/self-freeze\/([0-9a-f-]{36})$/.exec(req.url ?? '') ?? [];
       if (asksFor !== undefined) return this.isFrozen(req, res, asksFor);
+      const [, asked] = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '') ?? [];
+      if (asked !== undefined) return this.ownersOf(req, res, asked);
       const id = read({ headers: req.headers }).principal?.userId;
       const me = this.all.find((h) => h.id === id);
       if (me === undefined) return say(401, { error: { data: { code: 'UNAUTHORIZED' } } });

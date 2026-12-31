@@ -5,6 +5,7 @@ import { getAddress, type Address } from 'viem';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { createDb } from '@intafaced/db/drizzle';
 import { postgresFollowStore } from './warnings.pg.js';
+import { postgresOwnAccounts } from './own-account.js';
 import { postgresVouchStore } from './vouch.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
@@ -18,7 +19,9 @@ const at = (n: number): Address => getAddress(`0x${n.toString(16).padStart(40, '
 
 describe('who follows which protected account (Postgres)', () => {
   const store = postgresFollowStore(db.sql);
-  const cleanup = () => db.sql`DELETE FROM protocol.followed_accounts WHERE user_id IN (${ALICE}, ${BOB})`;
+  const cleanup = async () => {
+    await db.sql`DELETE FROM protocol.followed_accounts WHERE user_id IN (${ALICE}, ${BOB})`;
+  };
   beforeAll(async () => {
     await assertTestDatabase(db.sql, 'svc-protocol warnings.pg.test');
     await applyMigrations(db.sql, { schema: 'protocol', dir: drizzle, log: () => undefined });
@@ -28,6 +31,42 @@ describe('who follows which protected account (Postgres)', () => {
     await cleanup();
     await db.sql`DELETE FROM protocol.recovery_signatures WHERE account = ${at(77)}`;
     await db.close();
+  });
+
+  // Catches: an account that counts as somebody's own at once, or still does after they took it off their list, or without ever having been on it.
+  it('knows by which key an account is their own a day after it was noted, for as long as it is on their list', async () => {
+    const own = postgresOwnAccounts(db.sql);
+    const [key, place] = [at(11).toLowerCase(), { userId: ALICE, chainId: CHAIN, account: at(1) }];
+    const add = (n: number) => store.add({ userId: ALICE, chainId: CHAIN, account: at(n), seenBlock: 1n, sinceBlock: 1n, key: at(11) }, 1);
+    const age = (hours: number) => db.sql`
+      UPDATE protocol.followed_accounts SET own_since = now() - make_interval(hours => ${hours}) WHERE user_id = ${ALICE} AND own_key IS NOT NULL`;
+    await own.note(place, at(11));
+    expect(await own.isNoted(place, at(11))).toBe(false);
+    expect([await add(1), await add(2)]).toEqual([true, false]);
+    // Followed for a month and noted today is noted today.
+    await db.sql`UPDATE protocol.followed_accounts SET created_at = now() - interval '30 days' WHERE user_id = ${ALICE}`;
+    expect([await own.isNoted(place, at(11)), await own.keyOf(place)]).toEqual([false, null]);
+    await own.note(place, at(11));
+    // The list was full, so the other one is nowhere.
+    await own.note({ ...place, account: at(2) }, at(11));
+    expect([await own.isNoted(place, at(11)), await own.keyOf(place)]).toEqual([true, null]);
+    await age(23);
+    expect(await own.keyOf(place)).toBeNull();
+    await age(24);
+    // Noted again it stays as old as it was. The address is asked for in small letters.
+    await own.note(place, at(11));
+    expect(await own.keyOf({ ...place, account: at(1).toLowerCase() })).toBe(key);
+    for (const other of [{ account: at(2) }, { userId: BOB }, { chainId: CHAIN + 1 }])
+      expect(await own.keyOf({ ...place, ...other })).toBeNull();
+    // Another key begins anew, and so does whatever comes back onto the list.
+    await own.note(place, at(12));
+    expect([await own.isNoted(place, at(11)), await own.keyOf(place)]).toEqual([false, null]);
+    await age(24);
+    await store.remove(place);
+    expect(await own.keyOf(place)).toBeNull();
+    await add(1);
+    expect([await own.isNoted(place, at(12)), await own.keyOf(place)]).toEqual([false, null]);
+    await cleanup();
   });
 
   it('keeps one signature of each guardian for one recovery, and stops one guardian at the most', async () => {

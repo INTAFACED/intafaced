@@ -35,7 +35,8 @@ export const signedSchema = z.object({ part: partSchema, signature: signatureSch
  * - `sending`: on its way, and in no block that we know.
  * - `arrived`: in a block. The money is there; the network could still take back its newest blocks, so `final` is false.
  * - `done`: it moved, and nothing can change that.
- * - `not_done`: it didn't happen and never will. `why` says what stood in its way.
+ * - `not_done`: it didn't happen, and we don't send it again. `why` says what stood in its way. While `final` is false, the network has had it and could still
+ *   take it; from then on it never will.
  */
 export const moveSchema = z.object({
   id: idSchema,
@@ -53,7 +54,14 @@ export const moveSchema = z.object({
   why: z.enum(['pool_short', 'ran_out', 'wallet_off', 'frozen']).nullable(),
   /** What the network took for it. We paid it, never the person. Null: not known yet. */
   fee: z.object({ amount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/), coin: z.string() }).nullable(),
-  transaction: z.object({ hash: z.string().regex(/^0x[0-9a-f]{64}$/), url: z.string().nullable() }).nullable(),
+  transaction: z
+    .object({
+      hash: z.string().regex(/^0x[0-9a-f]{64}$/),
+      url: z.string().nullable(),
+      /** The block it is in. */
+      block: z.string().regex(/^\d+$/).nullish(),
+    })
+    .nullable(),
   at: instantSchema,
 });
 export type Move = z.infer<typeof moveSchema>;
@@ -131,6 +139,15 @@ export const overviewSchema = z.object({
   canSignStop: z.boolean(),
   /** What the wallet has, without what is promised to somebody. Null: nobody can say right now. */
   free: sumSchema.nullable(),
+  /** The moment of the network's clock that `free` is of. It can be a little later than `asOf`. Null: nobody can say right now. Left out by an older service. */
+  freeAt: instantSchema.nullish(),
+  /** What is on its way out of savings and surely isn't in `free` yet, so the two can be added up. Null: nobody can say right now. Left out by an older service. */
+  coming: sumSchema.nullish(),
+  /**
+   * What other payments still need, of `free` and of what is coming out of savings together: those that wait for money from savings, and for two minutes
+   * those that were told it is there and haven't paid. It can be more than `free`. Another payment has only what is left. Null: nobody can say right now.
+   */
+  spokenFor: sumSchema.nullable(),
   /** Null: nobody can say right now. That is never the same as nothing. */
   savings: holdingSchema.nullable(),
   rate: rateSchema.nullable(),

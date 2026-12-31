@@ -115,3 +115,6 @@
 .lm-set .press {
   margin-top: 0;
 }
+.lm-set ~ .rk-note {
+  margin-top: 12px;
+}

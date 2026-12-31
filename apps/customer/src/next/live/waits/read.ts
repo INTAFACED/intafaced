@@ -84,6 +84,9 @@ function distances(d: Draft, mark: Amount, read: (price: Amount) => Said, m: Mar
   return { away };
 }
 
+/** "Limit 1% below", "limit 50 under": how far from a price, where the price itself has to stand. */
+const LIMIT_AWAY =
+  /\blimit\s+(?:at\s+|of\s+)?\$?\d[\d.,]*k?\s*(?:%|percent|(?:dollars?\s+|usdc?\s+)?(?:below|beneath|under|above|over|away|from|lower|higher)\b)/i;
 const IF = '(?:if|when|once|whenever|as soon as)';
 const TELL = /^(?:then\s+)?(?:please\s+)?(?:tell|alert|notify|ping|warn|remind|wake|let)\b[^,]*$/i;
 /** The one number of a condition, or null. `far`: "5 %", away from now. */
@@ -562,6 +565,7 @@ function onWatch(
       warns: null,
     };
   if (new RegExp(`\\b(?:${IF})\\b`, 'i').test(act)) return { ...sofar, problem: 'One “if” in a line.' };
+  if (LIMIT_AWAY.test(act)) return { ...sofar, problem: NO_PRICE };
   if (mark === null) return { ...sofar, problem: `No price for ${m.base} yet.` };
   const read = (of: Market, price: Amount, list: readonly Market[]): Said =>
     say(

@@ -290,7 +290,7 @@ export class PeoplePay implements Part {
     const { dice } = this.parts;
     const once = () => {
       const asked = this.book.world.newest;
-      for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
+      const fresh = this.book.presses(deals);
       const done = (heard: Heard) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
         const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
@@ -301,7 +301,10 @@ export class PeoplePay implements Part {
           // It was true when it was said, unless something else for it was on its way at that moment.
           if (heard.is === 'no' && !d.yes && d.handing === 0) d.no = heard.code;
         }
-        if (heard.is === 'yes' && !waits) this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
+        if (heard.is === 'yes' && !waits) {
+          this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
+          this.book.agrees(fresh);
+        }
         // What became of each, as the answer says it.
         const states = heard.is === 'yes' ? [...JSON.stringify(heard.json).matchAll(/"state":"(\w+)"/g)].map(([, state]) => state) : [];
         this.book.say(
@@ -551,8 +554,8 @@ export class PeoplePay implements Part {
     const heard = await this.front.ask(who, record, { at: { id }, body });
     if (record === call.OUTCOME_READ) {
       const what = heard.is === 'yes' ? call.OUTCOME_READ.output.parse(heard.json).what : null;
-      this.book.must('7 private', what === null, () => `${who.key} learned that ${pay.deal.name} is a ${what}`);
-    } else this.book.must('7 private', heard.is !== 'yes', () => `${who.key} could ${record.name} ${pay.deal.name}, which isn't theirs`);
+      this.book.must('6 private', what === null, () => `${who.key} learned that ${pay.deal.name} is a ${what}`);
+    } else this.book.must('6 private', heard.is !== 'yes', () => `${who.key} could ${record.name} ${pay.deal.name}, which isn't theirs`);
   }
   /** The very same id with other terms has to be refused, and must never pay. */
   async otherTerms(pay: Pay): Promise<void> {
@@ -670,7 +673,7 @@ export class PeoplePay implements Part {
         book.must('4 receipts', this.book.everPaid(pay.deal), () => `${pay.deal.name} is said to be paid, and no block ever held it`);
       if (answer === 'not_paid' && final) pay.deal.over ??= 'not paid';
       if (answer === 'not_paid' && !final)
-        book.must('9 a no is a no', !taken, () => `${pay.deal.name} was taken, and is said not to be paid, without a doubt`);
+        book.must('8 a no is a no', !taken, () => `${pay.deal.name} was taken, and is said not to be paid, without a doubt`);
     }
   }
 

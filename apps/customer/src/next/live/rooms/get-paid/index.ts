@@ -27,6 +27,9 @@ import {
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
   SALE_READ,
+  TRADING_HIDE,
+  TRADING_SHOW,
+  tradingData,
   type Came,
   type Member,
   type Morning,
@@ -37,6 +40,7 @@ import {
   type ToSign,
 } from '@intafaced/get-paid-contract';
 import type { HttpTransport, ProcedureRecord } from '@intafaced/contracts/procedure';
+import { openSchema } from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
@@ -45,6 +49,7 @@ import { INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
 import { cell } from '../../cell';
+import { wardSays } from '../../pay/limit-says';
 import { said } from '../../orders/words';
 import type { Reading } from '../../services';
 import { live, LOADING, perKey, type Answer, type Get, type Store } from '../../store';
@@ -186,6 +191,13 @@ export function createGetPaid(
     return userId.read() === user ? done : OTHER;
   }
 
+  /** Why nothing of it may leave their wallet now, before it is asked for its yes. `much` null: no limit counts it. The service has the last word. */
+  const ward = async (much: string | null): Promise<Refused | null> => {
+    const now = await deps.api().scopedRest('money', '/v1/open', openSchema),
+      why = now.ok ? wardSays(now.data.ward, much) : null;
+    return why === null ? null : no('next.ward', why);
+  };
+
   // ---- whoever buys
   const freshPage = async (code: string): Promise<Done<Page>> => sure(PAGE_READ, { code });
   /** What it says is signed is what the person read, or nothing is signed. */
@@ -204,6 +216,10 @@ export function createGetPaid(
   }): Promise<Done<Purchase>> => {
     const wrong = await wrongToBuy(toSign, purchase, read);
     if (wrong !== null) return no('next.differs', wrong);
+    const [first] = purchase.payments,
+      isNow = first !== undefined && toSign.some(({ id }) => id === first.id) && Date.parse(first.startsAt) <= Date.now() + 60_000,
+      kept = await ward(isNow ? purchase.amount : null);
+    if (kept !== null) return kept;
     const signatures = await signAll(toSign, user, wallet);
     if ('refused' in signatures) return signatures;
     does('Sending it');
@@ -356,6 +372,30 @@ export function createGetPaid(
       look(`members:${offer}`);
       return 'done' in done ? { done: done.done.members } : done;
     });
+  const showTrading: GetPaidPart['showTrading'] = () =>
+    act('Getting it ready', (user) =>
+      withWallet(async (wallet) => {
+        const now = morning.read(),
+          leader = 'value' in now ? now.value.trading?.leader : null;
+        if (!('value' in now) || !leader) return no('next.unread', AWAY);
+        const at = Math.floor(Date.now() / 1000),
+          signatures = await signAll(
+            [{ id: 'trading', typedData: tradingData({ wallet, leader, at, network: now.value.network }) }],
+            user,
+            wallet,
+          );
+        if ('refused' in signatures) return signatures;
+        const done = await sure(TRADING_SHOW, {}, { wallet, at, signature: signatures[0]?.signature });
+        look();
+        return done;
+      }),
+    );
+  const hideTrading: GetPaidPart['hideTrading'] = () =>
+    act('Taking it off', async () => {
+      const done = await sure(TRADING_HIDE, {});
+      look();
+      return done;
+    });
   /** One that nobody signed in time is over, and the next one of the same amount has the next number. On two devices it is the same one. */
   const backFor = async (user: string, { id: payment, left, backComing }: Came, amount: string) => {
     for (let again = 0; ; again++) {
@@ -383,6 +423,8 @@ export function createGetPaid(
         if (!('value' in now)) return no('next.unread', AWAY);
         const wrong = await wrongToGiveBack(toSign, { wallet: to }, { wallet, amount, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
+        const kept = await ward(null);
+        if (kept !== null) return kept;
         const signatures = await signAll(toSign, user, wallet);
         if ('refused' in signatures) return signatures;
         does('Sending it back');
@@ -410,6 +452,7 @@ export function createGetPaid(
 
   return {
     user: userId,
+    wallet: deps.address,
     morning,
     members: membersOf,
     sale: saleOf,
@@ -423,6 +466,8 @@ export function createGetPaid(
     arrive,
     bring,
     inviteAgain,
+    showTrading,
+    hideTrading,
     giveBack,
     place,
     buy,

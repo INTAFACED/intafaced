@@ -190,6 +190,8 @@ export interface AloneNow {
   readonly wallets: readonly { readonly wallet: string; readonly here: boolean; readonly count: number; readonly elsewhere: number }[];
   /** What goes on and opens nothing by itself, or that they signed for one price: named, never ended. */
   readonly stays: readonly string[];
+  /** Of those, the orders that wait for one price, by their `WalletOrder.id`. Left out: nobody named them. */
+  readonly priced?: readonly string[];
 }
 export type AloneAnswer = { readonly ok: true } | { readonly ok: false; readonly words: string };
 

@@ -209,6 +209,7 @@ class Story {
           this.say(`   this round of warnings broke off: ${String(err).split('\n')[0]}`);
         },
         behind: 3n,
+        own: null,
         // A story has some sixty blocks, and a node here lags five.
         again: 8n,
       });
@@ -218,7 +219,8 @@ class Story {
       places,
       open: () => keeperClient(SERVICE_NODE),
       since: (chainId, account) => this.store.since(chainId, account),
-      whileFrozen: { heldFor: async () => null, isHeld: async () => false },
+      whileFrozen: { heldFor: async () => null, isHeld: async () => false, protects: async () => false },
+      paysNobody: async () => false,
       whichWallet: { against: async () => null },
       sends: memorySendNotes(),
       vouches: this.vouches,

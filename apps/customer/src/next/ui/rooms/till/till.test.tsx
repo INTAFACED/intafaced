@@ -26,7 +26,7 @@ const page = partial<Page>({
   amount,
   dueAt,
   kind: 'sale',
-  leader: { wallet: '0x42', handle: 'corner', record: null, since: at },
+  leader: { wallet: '0x42', handle: 'corner', trading: null, since: at },
   network: { coin: 'USDC', name: 'Local network', chainId: 31337, token: '0x21' },
   shut: null,
 });

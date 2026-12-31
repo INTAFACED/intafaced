@@ -1,5 +1,5 @@
 set -uo pipefail
-ONE=284ada0865dd903293491d0d35e4f26961e0565f
+ONE=0c1e303e361184cc3d6f2151b86dd059d0d5c860
 D="$RUNNER_TEMP/days"; mkdir -p "$D"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
 cat > "$RUNNER_TEMP/cert.pem" <<"PEM"
 -----BEGIN CERTIFICATE-----
@@ -25,10 +25,11 @@ PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf "$RUNNER_TEMP/banks/bank.tgz" -C "/tmp/bank-$ONE"; fi
 cd packages/money-judge
-B=/tmp/bank-$ONE; M=../../services/svc-money
-if [ "$MACHINE" = 4 ]; then cp $M/dist/routes.js /tmp/before; sed -i 's/promises\.take(app, room(req), input))/promises.take(app, room(req), input).then((it) => { if (room(req) !== "bank" \&\& Math.random() < 0.4) throw new Refusal("money.over_day", "no"); return it; }))/' $M/dist/routes.js; cmp -s $M/dist/routes.js /tmp/before && echo "nothing planted" > $O/nothing; fi
+NEW=/tmp/bank-0c1e303e361184cc3d6f2151b86dd059d0d5c860; OLD=/tmp/bank-87948857614e4c16c1eed7a662c5449bfcf384f0; M=../../services/svc-money
+B=$NEW; [ "$MACHINE" = 1 ] && B=$OLD
 R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3 --money $M"
 echo "$B" > $O/which.txt
-timeout 1300 $R --from $((MACHINE * 1000 + 140300)) --days $([ "$MACHINE" = 4 ] && echo 6 || echo 22) --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
+if [ "$MACHINE" -le 2 ]; then for i in $(seq 9); do mkdir -p $O/r$i; timeout 400 $R --from 133300 --days 3 --steps 46 --out $O/r$i > $O/r$i/said.txt 2>&1; echo "exit $?" >> $O/r$i/said.txt; tail -3 $O/r$i/said.txt >> $O/said.txt; done
+else timeout 1300 $R --from $((MACHINE * 1000 + 150300)) --days 24 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt; fi
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

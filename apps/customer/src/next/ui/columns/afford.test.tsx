@@ -4,9 +4,10 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cell } from '../../live/cell.ts';
-import type { Account, Danger, Draft, Known, Market, Plug, Position, Preview } from '../../plug.ts';
+import type { Account, Bill, Danger, Draft, DraftImpact, Known, Market, Plug, Position, Preview } from '../../plug.ts';
 import type { SpendNow } from '../../plug/spend.ts';
 import { Affords } from './afford.tsx';
+import { DangerWords, useDanger } from './danger.tsx';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -55,4 +56,54 @@ it('says it once everything is read, and holds it while the order goes', async (
   expect(box.textContent).toBe('');
   await show(plug, { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
   expect(box.textContent).toBe('');
+});
+
+// Catches: two different answers, or two sums, about one bill on the same screen.
+it('gives one answer about a bill, beside the warning and by itself', async () => {
+  const rent: Bill = { id: 'rent', name: 'Rent', amount: '9600', dueDays: 4 },
+    row = {
+      ...rent,
+      cumulativeNeeded: '9600',
+      availableAfter: '8979.87',
+      shortfallBefore: '0',
+      shortfallAfter: '620.13',
+      beforeLiquidation: true,
+    },
+    impact = partial<DraftImpact>({
+      status: 'danger',
+      unknownReasons: [],
+      withdrawableAfter: '8979.87',
+      outsideCash: '0',
+      tradesInDanger: [],
+      billsInDanger: [row],
+      bills: [{ ...row, after: 'breached' }],
+      smallestCut: { is: 'skip_order', maxSafeSize: null, minCutBase: null, minCutQuote: null, belowMinOrder: false },
+    }),
+    btc = partial<Market>({ id: 'BTC-PERP', base: 'BTC', kind: 'perp', sizeStep: '0.001' }),
+    p: Plug = {
+      ...plug,
+      markets: cell(known([btc])),
+      bills: { ...cell(known([rent])), set: () => {} },
+      // The review's own figures come without what the order does to the rest.
+      preview: () => ({ ...v, size: '1', problems: [], impact }) as Preview,
+    };
+  await act(async () => spend.set(known({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [] })));
+  const Both = () => {
+    const danger = useDanger(p, draft, btc, false);
+    return (
+      <>
+        {danger ? <DangerWords of={danger} names={{ line: 'w', mark: 'm', cut: 'c' }} /> : null}
+        <Affords plug={p} draft={draft} v={v} beside={danger} className="x" />
+      </>
+    );
+  };
+  await act(async () => root.render(<Both />));
+  expect([...box.querySelectorAll('p')].map((one) => one.textContent)).toEqual([
+    'Leaves $620.13 too little for Rent. Skip this order.',
+    'At its auto-sell this trade loses about $100.',
+  ]);
+  await show(p, draft);
+  expect(box.textContent).toBe(
+    'At its auto-sell this trade loses about $100. With this trade open, $620.13 is missing for Rent, due in 4 days.',
+  );
 });

@@ -29,6 +29,7 @@ import type {
   Order,
   Owned,
   Dec,
+  Draft,
   Holding,
   Known,
   Live,
@@ -176,6 +177,22 @@ export function useMarket(id: MarketId | null | undefined): Market | null {
   const plug = usePlug();
   useLive(plug.markets);
   return id ? (marketsBy(plug).get(id) ?? null) : null;
+}
+/** The market an order is about. One that is changed says only which order it is, and what that one is about stands with the orders that wait. */
+export const draftMarket = (plug: Plug, draft: Draft): MarketId | null =>
+  draft.do === 'change order'
+    ? (known(plug.orders.read())?.find((o) => o.id === draft.orderId)?.market ?? null)
+    : 'market' in draft && draft.market
+      ? draft.market
+      : null;
+/** The same for a page that stays while the order is replaced: then the old one is gone, and its prices are still those of its market. */
+export function useDraftMarket(draft: Draft): MarketId | null {
+  const plug = usePlug(),
+    [was, keep] = useState<MarketId | null>(null);
+  useKnown(draft.do === 'change order' ? plug.orders : undefined);
+  const now = draftMarket(plug, draft);
+  if (now && now !== was) keep(now);
+  return now ?? was;
 }
 export const useAsset = (id: string): Asset | null => useKnown(usePlug().daily?.asset(id));
 

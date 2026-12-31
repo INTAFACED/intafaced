@@ -278,7 +278,7 @@ export async function heldBy(
 
 /** For so long an overview waits for the network. Whoever looks at their payments isn't kept waiting for one figure. */
 const LOOKS_MS = 2_000;
-type Left = Pick<Overview, 'free' | 'held' | 'day'>;
+type Left = Pick<Overview, 'free' | 'freeAt' | 'held' | 'day'>;
 /**
  * What this wallet can pay with, and what is signed away of it. What it has and what is signed away are both of the newest block that we have read, so a
  * payment is in one of the two and never in both. `free` null: nobody can say right now.
@@ -292,24 +292,40 @@ async function leftOf(app: App, me: string, wallet: Address | null): Promise<Lef
     // Another part of the app may have promised something of it as well, and only svc-money knows that.
     const purse = await Promise.race([promises.purse({ id: me, wallet }).catch(() => null), tooLong]);
     if (purse === null) return { free: null, held, day: null };
-    return { free: purse.free, held: purse.promised ?? held, day: purse.day };
+    return { free: purse.free, freeAt: purse.asOf, held: purse.promised ?? held, day: purse.day };
   }
   const [has, going] = await Promise.all([
     Promise.race([network.balance(wallet, head.block).catch(() => null), tooLong]),
     heldBy(sql, me, { before: head.time, wallet, after: head.block }),
   ]);
-  return { free: has === null ? null : toAmount(has < going ? 0n : has - going), held, day: null };
+  if (has === null) return { free: null, held, day: null };
+  return { free: toAmount(has < going ? 0n : has - going), freeAt: iso(head.time), held, day: null };
 }
 
+/** More than looked at: they pressed, so a signature of theirs can come in, or it has one, or had one. */
+const isMeant = (sql: Db, of: 'p' | 'l') =>
+  sql`(${sql(of)}.pressed_at IS NOT NULL OR ${sql(of)}.is_signed OR ${sql(of)}.asked_signature IS NOT NULL OR ${sql(of)}.seen IS NOT NULL OR ${sql(of)}.held_at IS NOT NULL)`;
 export async function overviewOf(app: App, me: string, wallet: Address | null): Promise<Overview> {
   const { sql, network, head } = app;
   const [mine, theirs, bills, repeats, links, left, frozen] = await Promise.all([
-    paymentsWhere(sql, sql`p.from_user = ${me} AND (p.kind <> 'repeat' OR p.outcome IS NOT NULL OR p.seen IS NOT NULL)`),
+    paymentsWhere(
+      sql,
+      sql`p.from_user = ${me} AND (p.kind <> 'repeat' OR p.outcome IS NOT NULL OR p.seen IS NOT NULL)
+        AND (p.kind <> 'send' OR ${isMeant(sql, 'p')})`,
+    ),
     paymentsWhere(sql, sql`p.to_user = ${me}`),
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
-    sql<RepeatRow[]>`SELECT * FROM repeats WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
+    sql<RepeatRow[]>`
+      SELECT * FROM repeats r WHERE owner = ${me} AND (r.pressed_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM payments p WHERE p.repeat_id = r.id AND ${isMeant(sql, 'p')}))
+      ORDER BY created_at DESC LIMIT 50`,
     // Where the money went, and only until that is known where it was to go: two can sign for one link, and one gets it.
-    linksWhere(sql, wallet === null ? sql`l.owner = ${me}` : sql`l.owner = ${me} OR coalesce(l.seen_to, l.collect_to) = ${wallet}`),
+    linksWhere(
+      sql,
+      wallet === null
+        ? sql`l.owner = ${me} AND ${isMeant(sql, 'l')}`
+        : sql`(l.owner = ${me} AND ${isMeant(sql, 'l')}) OR coalesce(l.seen_to, l.collect_to) = ${wallet}`,
+    ),
     leftOf(app, me, wallet),
     pausedNow(app, me).then((paused) => paused === FROZEN),
   ]);

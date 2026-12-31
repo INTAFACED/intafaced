@@ -312,6 +312,8 @@ export interface Protected {
   follow(address: string): Promise<true | Refused>;
   /** Switches our warnings on for an account of theirs that is `unwarned`. A wallet or key that our service doesn't know signs once whose it is. */
   warn(address: string): Promise<true | Refused>;
+  /** Takes an account that isn't theirs off their list. They hear no more of it, and what they send there counts as a payment from then on. */
+  drop(address: string): Promise<true | Refused>;
   /** Somebody told this person that they are a guardian or the heir of this account. It is kept only if it really names a wallet of theirs. */
   help(address: string, name: string): Promise<true | Refused>;
   /**

@@ -1,5 +1,5 @@
 import type { Dice, Usdc, World } from '@intafaced/pretend-chain';
-import type { Book } from './book.js';
+import type { Book, Deal } from './book.js';
 import type { Front } from './front.js';
 import type { People } from './people.js';
 import type { Station } from './power.js';
@@ -35,6 +35,8 @@ export interface Part {
   looks(): Promise<void>;
   /** What is still under way. Something planned for a day that hasn't come doesn't count, and says so. */
   unsettled(): Promise<string[]>;
+  /** Whether something that was taken may rightly stay in the wallet although nobody stopped it: a month after one that was missed. */
+  mayStay?(deal: Deal): boolean;
   /** All is over, and what it says now has to be all of what happened. */
   last(): Promise<void>;
 }
@@ -43,6 +45,8 @@ export interface PartKind {
   readonly service: string;
   /** Services that it asks, if they are part of the day. They begin before it. */
   readonly asks?: readonly string[];
+  /** What its own code refuses, and rightly, because it can't be so outside of a story. Each fits one place of its `dist`, and is played this way. */
+  readonly eased?: readonly { readonly file: string; readonly from: string; readonly by: string }[];
   /** What this service is started with. `node`: where it finds the network. */
   settings(town: Town, node: string): Readonly<Record<string, string>>;
   open(town: Town, stations: readonly Station[]): Part;

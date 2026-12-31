@@ -56,9 +56,12 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
         <Reading why={now.is === 'unknown' ? now.why : null} />
       )}
       <p className="rk-note">
-        It counts the dollars you pay by card, by bank, to people and by link, and what you send to an address with the wallet we made for
-        you, also from trading. Not counted yet: other coins, what you buy from a seller, and what a wallet you brought yourself sends to an
-        address.
+        It counts the dollars you pay by card, by bank, to people, to sellers and by link, and what you send to an address with the wallet
+        we made for you, also from trading. Not counted yet: other coins, and what a wallet you brought yourself sends to an address.
+      </p>
+      <p className="rk-note">
+        What stays yours isn’t counted: money for trading, for Spending, and for your protected money 24 hours after we told you it counts
+        as yours. What protected money pays out has the limit you gave it there.
       </p>
     </>
   );
@@ -203,12 +206,13 @@ export function Open({ engine, head }: LimitsNow): JSX.Element {
             ))}
           </ul>
         ) : (
-          <p className="rk-note">No payment to a person, into a link or into your savings is on its way or signed for later.</p>
+          <p className="rk-note">
+            No payment to a person, to a seller, into a link or into your savings is on its way or signed for later.
+          </p>
         )
       ) : (
         <Reading why={now.is === 'unknown' ? now.why : null} />
       )}
-      <p className="rk-note">What you signed for a seller, such as the months of a membership, isn’t in this list yet.</p>
     </>
   );
 }

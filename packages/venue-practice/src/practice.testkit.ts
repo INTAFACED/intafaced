@@ -100,6 +100,7 @@ export function world(
     /** The venue hears only the books it asks for, each from the newest one on, as the real reader hands them over. */
     readonly onlyNeeded?: boolean;
     readonly interest?: KeptInterest;
+    readonly lends?: boolean;
   } = {},
 ): World {
   const path = over.path || join(ownDir('practice-'), 'accounts.sqlite');
@@ -138,6 +139,7 @@ export function world(
       start: a(over.start ?? '10000'),
       addresses: over.addresses ?? null,
       interest: over.interest ?? null,
+      lends: over.lends ?? false,
       warn: (message) => kept.warnings.push(message),
       ...(over.onlyNeeded ? { followBooks } : {}),
       history: {

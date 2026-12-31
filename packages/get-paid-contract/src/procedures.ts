@@ -17,6 +17,7 @@ import {
   lineSchema,
   memberSchema,
   morningSchema,
+  myTradingSchema,
   MOST_BROUGHT,
   MOST_LINES,
   offerSchema,
@@ -75,6 +76,8 @@ const SIGN = {
   /** The same wallet signed another one of these a moment ago. */
   'get_paid.have_it': 'CONFLICT',
 } as const;
+/** They stopped payments from the wallet that the app gave them, or no more can leave it in a day. */
+const WARD = { 'get_paid.wallet_off': 'CONFLICT', 'get_paid.over_day': 'CONFLICT' } as const;
 /** Whoever froze everything of theirs signs nothing new away. `account_unseen`: nobody can say right now whether they have, so nothing is signed either. */
 const FREEZE = { 'get_paid.frozen': 'CONFLICT', 'get_paid.account_unseen': 'SERVICE_UNAVAILABLE' } as const;
 const STOP = { ...INPUT, ...NOT_FOUND, ...SIGNATURE, ...OVER } as const;
@@ -107,6 +110,30 @@ export const MORNING_READ = defineProcedure({
   output: morningSchema,
 });
 
+/** A leader shows what they made with the wallet they trade with. That wallet has signed `tradingData` less than ten minutes ago. */
+export const TRADING_SHOW = defineProcedure({
+  ...base,
+  name: 'get_paid.trading.show',
+  method: 'POST',
+  path: '/v1/trading',
+  access: signedIn,
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...OVER,
+    'get_paid.names_unavailable': 'SERVICE_UNAVAILABLE',
+    'get_paid.signature_wrong': 'BAD_REQUEST',
+    'get_paid.too_many': 'TOO_MANY_REQUESTS',
+    /** Nobody reads the exchange here. */
+    'get_paid.trading_unset': 'PRECONDITION_FAILED',
+  },
+  input: z.object({ wallet: addressSchema, at: z.number().int().positive(), signature: signatureSchema }).strict(),
+  output: myTradingSchema,
+  samples: [
+    { verdict: 'accept', input: { wallet: WALLET, at: 1_798_700_000, signature: `0x${'11'.repeat(65)}` } },
+    { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
+  ],
+});
 const offerInput = z
   .object({
     id: idSchema,
@@ -282,7 +309,7 @@ export const BACK_SIGN = defineProcedure({
   path: '/v1/backs/:id/sign',
   params: byId,
   access: signedIn,
-  refusals: { ...WHO, ...SIGN, ...FREEZE, 'get_paid.more_than_came': 'CONFLICT' },
+  refusals: { ...WHO, ...SIGN, ...FREEZE, ...WARD, 'get_paid.more_than_came': 'CONFLICT' },
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,
@@ -441,8 +468,8 @@ export const OPEN_BUY_READ = defineProcedure(readTheirs);
 const SIGNING = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
 const [signMine, signTheirs] = both(
   { name: 'sign', path: '/sign' },
-  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...FREEZE } },
-  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE } },
+  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...FREEZE, ...WARD } },
+  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE, ...WARD } },
 );
 export const BUY_SIGN = defineProcedure(signMine);
 export const OPEN_BUY_SIGN = defineProcedure(signTheirs);
@@ -480,6 +507,19 @@ export const BUY_STOP_SIGN = defineProcedure(stoppedMine);
 export const OPEN_BUY_STOP_SIGN = defineProcedure(stoppedTheirs);
 
 /** They left the group and want to stay a member after all: payments go on once they are back in. */
+/** Nobody sees it any more, and what was read for it is deleted. */
+export const TRADING_HIDE = defineProcedure({
+  ...base,
+  name: 'get_paid.trading.hide',
+  method: 'POST',
+  path: '/v1/trading/hide',
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, 'get_paid.trading_unset': 'PRECONDITION_FAILED' },
+  input: nothing,
+  output: myTradingSchema,
+  samples: nothingSamples,
+});
+
 const STAYING = { method: 'POST', input: nothing, output: purchaseSchema, samples: nothingSamples } as const;
 const [stayMine, stayTheirs] = both(
   { name: 'stay', path: '/stay' },

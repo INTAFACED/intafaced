@@ -2,6 +2,7 @@ import { hexOf } from '@intafaced/feature-kit';
 import { lower, secondOf, type Block, type Movement, type Usdc, type World } from '@intafaced/pretend-chain';
 import { formatUnits, parseUnits, type Address, type Hex } from 'viem';
 import type { LinkVault, VaultLink } from './link-vault.js';
+import { Setting } from './bank/past.js';
 import type { Human } from './people.js';
 
 /** What has to be true on every day, whatever breaks. `packages/money-judge/README.md` says each in a sentence. */
@@ -10,12 +11,11 @@ export type Rule =
   | '2 as signed'
   | '3 free'
   | '4 receipts'
-  | '5 ours'
-  | '6 off'
-  | '7 private'
-  | '8 settles'
+  | '5 off'
+  | '6 private'
+  | '7 settles'
   /** It said for certain that nothing moved, and it did. Whoever reads that pays again. */
-  | '9 a no is a no';
+  | '8 a no is a no';
 export interface Complaint {
   readonly rule: Rule;
   readonly step: number;
@@ -29,8 +29,8 @@ export interface Deal {
   readonly who: Human;
   /** Whoever it may go to. For a name that changed hands there can be two, until its words are there. */
   payees: Human[];
-  /** The most that can leave the wallet by it. */
-  readonly units: bigint;
+  /** The most that can leave the wallet by it. It is another sum only once they were told no and sign anew. */
+  units: bigint;
   /** Every amount that was signed under its number: only one of them can ever move. */
   readonly amounts: bigint[];
   readonly note: string;
@@ -48,9 +48,30 @@ export interface Deal {
   stopping: boolean;
   /** Somebody was told that it never moves any more. */
   over: string | null;
+  /** It gives back what came. That is no spending, so no day counts it. */
+  isBack: boolean;
+  /** When somebody can have agreed to it, at the earliest and at the latest. Null: nobody has, or it was before the story. */
+  agreed: { readonly from: number; readonly to: number } | null;
+  /** When they first pressed for it, and what they had said by then may leave in a day. An answer that got lost can have been a yes since then. */
+  pressed: { readonly from: number; readonly limit: bigint | null } | null;
   /** The part of the day that it belongs to. Two parts can take money out of one wallet, and each tells only of its own. */
   readonly part: string;
 }
+
+/** What somebody has said about everything that leaves their wallet, whichever part of the app sends it. */
+export interface Ward {
+  readonly off: Setting<boolean>;
+  /** They have pressed, and it hasn't got there yet. */
+  isMoving: boolean;
+  /** Every limit that they were told holds. Only a lower one holds at once, so the lowest of them does. */
+  readonly days: bigint[];
+  /** Every one that they asked for, heard or not. */
+  readonly maybe: bigint[];
+}
+export const lowest = (all: readonly bigint[]): bigint | null => (all.length === 0 ? null : all.reduce((a, b) => (a < b ? a : b)));
+const DAY_MS = 86_400_000;
+/** One that was to begin at most this long before it was agreed to still counts from when it was to begin. */
+const LATE_MS = 3_600_000;
 
 export const usd = (units: bigint): string => formatUnits(units, 6);
 export const unitsOf = (amount: string): bigint => parseUnits(amount, 6);
@@ -123,6 +144,9 @@ export class Book {
       no: null,
       stopping: false,
       over: null,
+      isBack: false,
+      agreed: null,
+      pressed: null,
     };
     this.deals.push(all);
     return all;
@@ -216,9 +240,9 @@ export class Book {
       this.must('2 as signed', deal.amounts.includes(m.units), () => `${deal.name} is ${deal.amounts.map(usd).join(' or ')}, and ${what}`);
       const to = deal.kind === 'link' ? [this.vault.address] : deal.payees.map((p) => p.address);
       this.must('2 as signed', to.includes(m.to), () => `${deal.name} went to somebody else: ${what}`);
-      this.must('9 a no is a no', deal.no === null, () => `${deal.name} was refused with ${deal.no}, and moved all the same`);
+      this.must('8 a no is a no', deal.no === null, () => `${deal.name} was refused with ${deal.no}, and moved all the same`);
       this.must(
-        '9 a no is a no',
+        '8 a no is a no',
         deal.over === null,
         () => `${deal.name} was said to be over for good (${deal.over}), and moved all the same`,
       );
@@ -325,6 +349,68 @@ export class Book {
     );
   }
 
+  // ------------------------------------------------------------------ what somebody lets out in a day
+
+  private readonly wards = new Map<Human, Ward>();
+  wardOf(who: Human): Ward {
+    const ward = this.wards.get(who) ?? { off: new Setting(false), isMoving: false, days: [], maybe: [] };
+    this.wards.set(who, ward);
+    return ward;
+  }
+  /** The signatures for these are about to go in. Gives back those that nobody has agreed to yet. */
+  presses(deals: readonly Deal[]): readonly Deal[] {
+    const fresh = deals.filter((d) => !d.yes);
+    // What was refused is over, and whoever presses then begins anew.
+    for (const d of fresh)
+      if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), limit: lowest(this.wardOf(d.who).days) };
+    for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
+    return fresh;
+  }
+  /**
+   * A service has said yes to these, which nobody had agreed to before. Nothing new is agreed to while everything is frozen or off, and never more in a
+   * day than they said, whichever parts of the app it goes through.
+   */
+  agrees(deals: readonly Deal[]): void {
+    const now = Date.now();
+    for (const d of deals) {
+      const { who, name } = d;
+      const { from, limit } = d.pressed ?? { from: now, limit: null };
+      d.agreed ??= { from, to: now };
+      this.must('5 off', who.frozen.between(from, now).includes(false), () => `${name} got a yes while everything is frozen`);
+      this.must('5 off', this.wardOf(who).off.between(from, now).includes(false), () => `${name} was agreed to while all is off`);
+      if (limit !== null) this.keepsDays([d], limit);
+    }
+  }
+  /**
+   * No 24 hours hold more than they said, the ones ahead included. A payment counts from when it was to begin, if it was agreed to at most an hour after
+   * that, and else from when it was agreed to. Only what surely lies in one day together is held against it.
+   */
+  keepsDays(fresh: readonly Deal[], limit: bigint): void {
+    const who = fresh[0]?.who;
+    const counted = this.deals.flatMap((d) => {
+      if (d.who !== who || d.agreed === null || d.isBack || d.over !== null || !this.canStill(d)) return [];
+      const begins = Number(d.validAfter) * 1000;
+      const { from, to } = d.agreed;
+      // Where nobody knows on which side of the hour it was agreed to, both can be so.
+      const [isSoon, isMaybe] = [begins >= to - LATE_MS, begins >= from - LATE_MS];
+      // What has moved counts as what moved, and else the most that was signed can still go.
+      const units = (this.everPaid(d) ? lowest(d.amounts) : null) ?? d.units;
+      return [{ d, units, from: isMaybe ? Math.min(begins, isSoon ? begins : from) : from, to: isSoon ? begins : Math.max(begins, to) }];
+    });
+    for (const { from: start } of counted) {
+      const day = counted.filter(({ from, to }) => from >= start && to < start + DAY_MS);
+      const sum = day.reduce((n, { units }) => n + units, 0n);
+      if (!day.some(({ d }) => fresh.includes(d))) continue;
+      this.must(
+        '5 off',
+        sum <= limit,
+        () =>
+          `${usd(sum)} can leave ${who?.key} in the day from ${new Date(start).toISOString()}, and they said ${usd(limit)}: ` +
+          day.map(({ d }) => d.name).join(', '),
+      );
+    }
+  }
+
   // ------------------------------------------------------------------ who may read what
 
   secret(text: string, what: string, may: (who: Human) => boolean): void {
@@ -335,6 +421,6 @@ export class Book {
     const [text, own] = [answer.toLowerCase(), asked.toLowerCase()];
     for (const secret of this.secrets)
       if (text.includes(secret.text) && !own.includes(secret.text) && !secret.may(who))
-        this.complain('7 private', `${who.key} read ${secret.what} in ${about}`);
+        this.complain('6 private', `${who.key} read ${secret.what} in ${about}`);
   }
 }

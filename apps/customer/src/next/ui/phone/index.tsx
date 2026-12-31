@@ -245,11 +245,6 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   const even = useCallback((): void => {
     const h = steps.current;
     if (h.busy) return;
-    if (h.want < h.have) {
-      h.busy = true;
-      history.go(h.want - h.have);
-      return;
-    }
     const { room, over, part, walked } = stands.current;
     const put = (phone: number, room: PhoneRoom, over: Over | null, on: boolean, part: TenPart = ''): void => {
       // The step they came in by has only the beginning of the way, and each one after it a part more.
@@ -270,6 +265,13 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       if (on) history.pushState(step, '', url);
       else history.replaceState(step, '', url);
     };
+    if (h.want < h.have) {
+      h.busy = true;
+      // The browser goes back a moment later. Whoever loads the page again until then finds the trade that was answered, not what lay under its form.
+      if (over?.k === 'deal') put(h.have, room, over, false, part);
+      history.go(h.want - h.have);
+      return;
+    }
     if (!h.have && h.want) put(0, first, null, false);
     while (h.have < h.want) {
       h.have++;

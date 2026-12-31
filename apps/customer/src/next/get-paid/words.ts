@@ -46,6 +46,7 @@ const WHY: Record<NonNullable<Payment['why']>, string> = {
   funds: 'Waits for your money',
 };
 export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why' | 'final'>): string {
+  if (state === 'planned' && why === 'paused') return 'Still being checked. Nothing leaves before that';
   if (why !== null) return WHY[why];
   const say: Record<Payment['state'], string> = {
     to_sign: 'Not signed',
@@ -60,6 +61,11 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
     unclear: 'We can’t see it right now',
   };
   return say[state];
+}
+/** What the next one does on its day. While nobody has agreed to it, it isn't said to go. */
+export function nextSays({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why' | 'final'>[] }): string {
+  const waits = payments.find(({ state, why }) => state === 'planned' && why === 'paused');
+  return waits ? paymentSays(waits) : 'Goes by itself';
 }
 /** The wallet had enough when they signed, and hasn't any more: the same money was spent on something else first. */
 export const isShort = ({ why }: Pick<Payment, 'why'>): boolean => why === 'money';
@@ -84,9 +90,9 @@ export function standing(p: Purchase): string {
     group = seat === null ? null : (seat.title ?? 'the group'),
     until = p.paidUntil === null ? '' : when(p.paidUntil, every);
   // What a freeze keeps back isn't on its way.
-  switch (p.state === 'going' && p.payments.some(({ why }) => why === 'paused') ? 'paused' : p.state) {
+  switch (p.state === 'going' && p.payments.some(({ state, why }) => state === 'held' && why === 'paused') ? 'paused' : p.state) {
     case 'to_sign':
-      return 'Nothing is signed yet.';
+      return p.refused ?? 'Nothing is signed yet.';
     case 'to_fund':
       return `It goes by itself once ${sum(p.amount)} is there.`;
     case 'door':

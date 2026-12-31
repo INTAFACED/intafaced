@@ -250,7 +250,11 @@ export function createTestWalletProvider({
     const held = await heldNow(
       w,
       body.ticket,
-      action === 'sign' ? { is: 'message' } : action === 'signtyped' ? { is: 'typed', from: w.address, primaryType, types, message } : { is: 'key' },
+      action === 'sign'
+        ? { is: 'message' }
+        : action === 'signtyped'
+          ? { is: 'typed', from: w.address, primaryType, types, message }
+          : { is: 'key' },
     );
     if (held !== null) return kept(held);
     if (action === 'sign') {
@@ -383,8 +387,14 @@ export function createTestWalletProvider({
       const [price, tip] = [BigInt(await rpc('eth_gasPrice', [])), BigInt(await rpc('eth_maxPriorityFeePerGas', []))];
       return { each: price + tip, tip };
     };
-    /** Signs it for these fees, writes it down and hands it in. */
-    const signs = async (gas, { each, tip }) => {
+    /**
+     * Signs it for these fees, writes it down and hands it in. What goes into a block before this one can make the same call dearer than it was when the
+     * network was asked, and with too little gas it is undone. So it takes half as much again, as far as the wallet can promise that. Unused gas costs nothing.
+     */
+    const signs = async (needs, { each, tip }) => {
+      const has = BigInt(await rpc('eth_getBalance', [w.address, 'latest']));
+      const more = (needs * 3n) / 2n;
+      const gas = has - BigInt(tx.value) < more * each ? needs : more;
       const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
         type: 'eip1559',
         chainId: tx.chainId,

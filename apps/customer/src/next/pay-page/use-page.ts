@@ -96,8 +96,10 @@ export function usePayPage(code: string | null) {
       return null;
     }
     if (said.ok) {
-      const bought = said.value.state === 'to_sign' ? null : said.value;
-      put({ bought });
+      const { state, refused } = said.value,
+        bought = state === 'to_sign' ? null : said.value;
+      // It was signed and waited, and then it couldn't be paid from this wallet after all.
+      put(bought === null && refused && latest.current.bought !== null ? { bought, no: refused } : { bought });
       return bought;
     }
     if (said.code === 'get_paid.not_found') {

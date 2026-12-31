@@ -22,6 +22,7 @@
     "@intafaced/contracts": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/feature-test-kit": "workspace:*",
+    "@intafaced/get-paid-contract": "workspace:*",
     "@intafaced/money-contract": "workspace:*",
     "@intafaced/personal-pay-contract": "workspace:*",
     "@intafaced/personal-pay-vault": "workspace:*",

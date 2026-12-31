@@ -13,6 +13,7 @@ import type {
   Payment,
   Purchase,
   Seat,
+  Trading,
   Why,
 } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
@@ -20,7 +21,9 @@ import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
+import { saidNo } from './promises.js';
 import { freeAt, lies } from './purse.js';
+import { EXAMPLE_TRADING } from './trading.js';
 import {
   caseOf,
   cameUnits,
@@ -97,7 +100,8 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
 /** Money that goes back waits until the payment itself is there for good. Otherwise the network could take the one back and keep the other. */
 export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<Back> {
   const [who] = await app.sql<{ name: string }[]>`SELECT name FROM members WHERE id = ${b.member_id}`;
-  const waits = pay.outcome !== 'paid';
+  // svc-money has to see for itself that the payment is there for good, a moment after we do.
+  const waits = pay.outcome !== 'paid' || (b.asks && b.problem === null);
   const said = stateOfPayment(payingOf(b), {
     verdict: {
       held: new Map(waits ? [[b.id, 'final' as const]] : []),
@@ -162,7 +166,7 @@ async function leaders(app: App, offers: readonly OfferRow[]): Promise<(o: Offer
     handle: by.get(o.owner)?.handle ?? null,
     since: (by.get(o.owner)?.since ?? o.created_at).toISOString(),
     wallet: o.to_wallet,
-    record: null,
+    trading: null,
   });
 }
 const invoiceOf = (o: OfferRow) =>
@@ -176,6 +180,11 @@ const networkOf = ({ network: { at }, settings }: App) => ({
   token: at.token,
   coin: settings.GET_PAID_COIN,
 });
+/** Whoever pays a bill or stands at a till isn't choosing somebody by how they trade. */
+async function tradingOf({ trading, practice }: App, { kind, code, owner }: OfferRow): Promise<Trading | null> {
+  if (trading === null || kind === 'invoice' || kind === 'sale') return null;
+  return practice !== null && practice.example === code ? EXAMPLE_TRADING : trading.of(owner);
+}
 export async function pageOf(app: App, offer: OfferRow, { group, shut }: { group: GroupRow | null; shut: Page['shut'] }): Promise<Page> {
   const leader = await leaders(app, [offer]);
   return {
@@ -186,7 +195,7 @@ export async function pageOf(app: App, offer: OfferRow, { group, shut }: { group
     every: offer.every,
     freeDays: offer.free_days,
     months: offer.kind === 'member' ? MOST_MONTHS : 1,
-    leader: leader(offer),
+    leader: { ...leader(offer), trading: await tradingOf(app, offer) },
     group: group === null ? null : { chat: group.chat, title: group.title, ready: group.chat_id !== null && group.trouble === null },
     invoice: invoiceOf(offer),
     shop: offer.shop,
@@ -288,6 +297,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
         // Whoever has left is asked first whether they want to go on at all.
         asks: running && member.seat === 'left' ? 'stop' : cheaper ? 'cheaper' : again ? 'again' : null,
         off: '0',
+        refused: state === 'to_sign' ? (saidNo(payments.find((p) => p.signature === null)?.no_code ?? null)?.message ?? null) : null,
         seat,
         payments: payments.map((p) => paymentOf(app, p, { verdict, backs })),
         address: await addressOf(app, w, { state, next: wants }),
@@ -538,6 +548,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     buys: await purchasesOf(app, bought),
     practice: app.practice !== null,
     example: app.practice?.example ?? null,
+    trading: (await app.trading?.read(me)) ?? null,
     network: networkOf(app),
   };
 }
