@@ -1,2 +1,0 @@
-const p2=b.page; await p2.goto('https://app.local-test.invalid/my/get-paid'); await kit.wait(3500); print((await p2.locator('body').innerText()).slice(60,500));
-await p2.getByText('Morning calls').first().click(); await kit.wait(2500); print('MINE',(await p2.locator('body').innerText()).slice(60,500)); print(await kit.pressable(p2));
