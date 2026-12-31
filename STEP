@@ -1,0 +1,6 @@
+const p = t.ph1 = await home('phone'); await p.go('/my'); await p.page.waitForTimeout(3000); await p.snap('l1-phone-all');
+print('list', (await p.page.locator('main.rm').innerText()).slice(0,1500));
+await p.page.goto(p.page.url().replace(/\/my.*/,'/my/ai')); await p.page.waitForTimeout(6000); await p.snap('l1-phone-ai');
+print('ai', (await p.page.locator('main.rm').innerText()).slice(0,1800));
+print('buttons', (await p.page.locator('main.rm button').allInnerTexts()).join(' | '));
+const f=p.page.locator('main.rm button').filter({hasText:'SOL'}).first(); if(await f.count()){await f.scrollIntoViewIfNeeded(); await f.click(); await p.page.waitForTimeout(3000); await p.snap('l1-phone-ai-sol');}
