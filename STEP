@@ -1,4 +1,4 @@
-await page.getByText('Pay somebody', { exact: true }).first().click();
-await page.waitForTimeout(6000);
-await t.snap('payroom');
-return (await page.locator('main').last().innerText()).slice(0,2000);
+await page.getByRole('button', { name: /^Pay somebody/ }).first().click();
+await page.waitForTimeout(8000);
+await t.snap('payroom2');
+return new URL(page.url()).pathname + ' :: ' + (await page.locator('.py-shop-pane').allInnerTexts()).join(' / ');
