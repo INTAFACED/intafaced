@@ -1,7 +1,4 @@
-print(await t.out(500));
-const p2 = await kit.another('laptop','second');
-globalThis.p2=p2;
-print(Object.keys(p2).join(' '));
-await p2.page.getByRole('button',{name:/^Your account/}).first().click().catch(e=>print(String(e).slice(0,200)));
-await kit.wait(1500);
-print((await p2.page.locator('body').innerText()).slice(0,900));
+await t.go('/home'); await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2500);
+print(page.url(), (await kit.pressable(page)));
+print((await page.locator('body').innerText()).slice(0,1500));
+await t.snap('pay1');
