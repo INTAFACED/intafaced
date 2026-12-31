@@ -10,6 +10,7 @@ import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
+import { ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -338,10 +339,16 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   )
     return [];
   if (unclearDollars(words)) return [];
+  // "Buy 200 of bitcoin and sell if it falls 3%": the line carries where it ends or asks for it, and a form would leave that out.
+  if (LEAVES.test(words)) {
+    const { calls, said } = marketsOf(plug);
+    if (ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
+  }
   const all = formsIn(plug, words);
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
 }
+const LEAVES = /\b(?:if|when|once|and|then|but)\b.*\b(?:sell|close|exit|cut|out|stop)\b/i;
 /** The dollars a form is filled in with. Null: none, or its amount counts coins. */
 function dollarsIn(page: Page): string | null {
   if (page.k === 'pay' || page.k === 'trade' || page.k === 'margin' || page.k === 'shift') return page.amount ?? null;

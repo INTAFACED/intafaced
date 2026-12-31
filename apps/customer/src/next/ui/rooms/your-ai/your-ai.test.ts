@@ -4,9 +4,8 @@ import type { Payee } from '../../../plug/pay.ts';
 import type { AloneRun } from '../../../plug/alone.ts';
 import type { LabResult } from '../../../plug/lab.ts';
 import type { AssistantJob, AssistantProposal } from '../../../plug/person.ts';
-import { commandOf } from '../../you/your-ai-connect.tsx';
 import { isThem, preparedOf } from '../pay/prepared.ts';
-import { askFor } from './connect.tsx';
+import { askFor, commandOf } from './connect.tsx';
 import { isOld, runNow, whatOf } from './room.tsx';
 import { backOf, behind, firstOf, seenOf, ideaOf, lineOf, ruleOf } from './state.ts';
 

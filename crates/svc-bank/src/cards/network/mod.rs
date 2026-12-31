@@ -7,7 +7,7 @@ mod journal;
 mod life;
 mod wire;
 
-pub(crate) use journal::retire;
+pub(crate) use journal::recover;
 pub(crate) use wire::Receiver;
 // The caller has already checked ownership. Keep the owner join here too.
 // The issuer's raw payload and partner references never leave the bank.
@@ -26,7 +26,7 @@ pub(crate) fn timeline(
                  WHEN n.done AND n.notice='released' THEN n.release::text
                  WHEN n.done AND n.notice='cleared' THEN n.capture::text
                  ELSE n.body::jsonb->>'minor' END,coalesce(s.held,0)::text,coalesce(s.charged,0)::text,coalesce(s.returned,0)::text,
-            CASE WHEN s.seq=n.seq THEN greatest(s.excess+s.standby,n.review)::text ELSE '0' END,
+            CASE WHEN n.done THEN n.review::text ELSE '0' END,
             coalesce(s.disputed,0)::text,coalesce(s.deadline,0)::text,n.done,
             CASE WHEN n.notice='ask' AND n.done THEN n.hold>0 WHEN n.notice='advice' THEN (n.body::jsonb->>'approved')::boolean END,
             COALESCE(a.body::jsonb#>>'{shop,name}',n.body::jsonb#>>'{shop,name}')

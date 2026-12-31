@@ -1,7 +1,7 @@
 // Would the sum notice? A life that adds up, and one mistake at a time put into it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adds, cents, line, said } from './adds.mjs';
+import { adds, cents, line, said, unexplained } from './adds.mjs';
 
 const [me, route, exchange, payer, friend, buyer] = ['0xme', '0xroute', '0xexchange', '0xpayer', '0xfriend', '0xbuyer'];
 const life = { me, id: 'u1', route, exchange, payer, begun: cents('10000'), cards: ['c1'], banked: cents('75') };
@@ -47,6 +47,28 @@ test('a whole life adds up', () => {
   const s = adds(good(), life);
   assert.equal(s.off, 0n, line(s));
   assert.equal(s.parts['on its way'], 0n);
+});
+
+/** What Activity lists of that life: 15.00 of the shop's 23.50 stay paid, 100 went to the landlord, 120 waits, and 75 came in by bank. */
+const listed = () =>
+  [
+    ['1500', '0'],
+    ['10000', '0'],
+    ['0', '12000'],
+    ['0', '0'],
+    ['-7500', '0'],
+  ].map(([gone, waits]) => ({ gone, waits }));
+const off = (rows) => unexplained(rows, adds(good(), life), 'u1');
+test('the list explains every cent that is not free in Spending, and what is set aside', () => {
+  assert.deepEqual(off(listed()), { free: 0n, aside: 0n });
+});
+test('a payment that is missing, twice, a cent off or in the wrong place shows', () => {
+  assert.equal(off(listed().slice(1)).free, 15_000_000n);
+  assert.equal(off([...listed(), { gone: '1500', waits: '0' }]).free, -15_000_000n);
+  assert.equal(off([...listed(), { gone: '1', waits: '0' }]).free, -10_000n);
+  // What waits and is called gone changes no dollar that is free, and is wrong all the same.
+  const moved = listed().map((r) => (r.waits === '12000' ? { gone: '12000', waits: '0' } : r));
+  assert.deepEqual(off(moved), { free: 0n, aside: 120_000_000n });
 });
 
 /** The same life, and 100 of the wallet lay in savings, earned a tenth of a cent, and 30 of it came back. */

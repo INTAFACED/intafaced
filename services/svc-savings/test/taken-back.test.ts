@@ -1,5 +1,9 @@
+import { lowerHex } from '@intafaced/feature-kit';
 import * as call from '@intafaced/savings-contract';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { generatePrivateKey, privateKeyToAddress } from 'viem/accounts';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import type { PersonRow } from '../src/db.js';
+import { pictureOf } from '../src/holding.js';
 import { usd, World } from './support/world.js';
 
 /** The network takes back blocks that a move was in, and what somebody signed as a stop. */
@@ -40,4 +44,24 @@ it('what they sign when they switch it off holds on the network, also against us
   await w.switchOn(hal, { keep: '100' });
   await w.settled(hal);
   expect(await w.has(hal)).toBeLessThanOrEqual(usd(100));
+});
+
+// Catches: "We can't see your savings" for somebody whose pool is made between two of our questions (#21223).
+it('a pool that is made while we look is looked at once more', async () => {
+  const ivy = await w.person({ dollars: 300 });
+  await w.see(ivy);
+  if (w.running === null) throw new Error('nothing runs');
+  const { app } = w.running;
+  const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${ivy.id}`;
+  if (row === undefined) throw new Error('nobody is there');
+  const pool = lowerHex(privateKeyToAddress(generatePrivateKey()));
+  const real = app.network.isThere;
+  let asked = 0;
+  const spy = vi.spyOn(app.network, 'isThere').mockImplementation(async (address, at) => (address === pool && ++asked === 1) || real(address, at));
+  try {
+    expect((await pictureOf(app, { ...row, pool }))?.position).toEqual({ shares: 0n, worth: 0n, pays: 0n, allowed: false });
+    expect(asked).toBeGreaterThan(1);
+  } finally {
+    spy.mockRestore();
+  }
 });
