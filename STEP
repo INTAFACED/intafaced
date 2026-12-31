@@ -1,7 +1,4 @@
-await page.waitForTimeout(65000);
-await kit.price('BTC', 59500); await page.waitForTimeout(65000);
-await kit.price('BTC', 61500); await kit.price('ETH', 2940); await kit.price('SOL', 156); await kit.price('XRP', 2.0);
-await page.waitForTimeout(65000);
-const out = [];
-out.push(await t.close('BTC')); out.push(await t.close('SOL')); out.push(await t.close('XRP'));
-return out;
+await t.go('/activity'); await t.draws(20); await t.snap('activity');
+const desk = page.getByRole('button',{name:/^Desk$/}).or(page.getByRole('link',{name:/^Desk$/}));
+await desk.first().click(); await t.draws(40); await page.waitForTimeout(2000); await t.snap('desk');
+return (await page.locator('body').innerText()).slice(0,3500);
