@@ -39,6 +39,11 @@ export function readyOf({ moves, rule }: PaydayPlan): { readonly move: PaydayPla
         (rule?.earnings === 'legacy' && !!rule.earningOwner && rule.earningOwner.toLowerCase() === move.owner?.toLowerCase())),
   };
 }
+/** Dollars that left trading for Spending after a yes, and where they are: "On its way to Spending". */
+export interface UnderWay {
+  readonly sum: Dec;
+  readonly words: string;
+}
 /** What lies free in Spending, and what this week's payday brings there. Null: it can't be read. Undefined: there is none. */
 export interface Money {
   readonly inHand: Dec | null | undefined;
@@ -63,7 +68,8 @@ export function moneyOf(plan: PaydayPlan, spending: Known<SpendNow | null>, trad
     halted,
   };
 }
-export function comesIn(plan: PaydayPlan, { fromPayday: arriving, halted }: Partial<Money> = {}): Told {
+export function comesIn(plan: PaydayPlan, { fromPayday: arriving, halted }: Partial<Money> = {}, going?: UnderWay): Told {
+  if (going) return { sum: going.sum, words: '', under: [going.words[0]!.toLowerCase() + going.words.slice(1)] };
   const { rule } = plan,
     { move, may } = readyOf(plan);
   if (move && may)

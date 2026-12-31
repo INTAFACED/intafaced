@@ -157,7 +157,8 @@ it('reviews only what can leave now and never grows a signed amount as the limit
     expect(send).toHaveBeenCalledTimes(1);
     // Catches: "check Money" as the last word after a yes, a second line about the same move, and its end lost with the week it came from.
     await draw('51', [move('moving', 'About a minute')]);
-    expect(el.textContent).toContain('Moving to Spending');
+    expect(el.textContent).toContain('On its way to Spending');
+    expect(el.textContent).not.toContain('once you say yes');
     expect(el.textContent).toContain('About a minute');
     expect(el.textContent).not.toContain('This week’s payday');
     expect(el.textContent).not.toContain('Whether it is in Spending yet');

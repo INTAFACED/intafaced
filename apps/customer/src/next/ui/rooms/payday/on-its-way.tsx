@@ -4,15 +4,21 @@ import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Move } from '../../../plug/money.ts';
 import { Sign, useOpen, usePlug } from '../../columns/kit.tsx';
+import type { UnderWay } from './first.ts';
 import { Row } from './row.tsx';
 
 const TITLE: Partial<Record<Move['state'], string>> = {
   'needs you': 'Waiting for you',
-  moving: 'Moving to Spending',
+  moving: 'On its way to Spending',
   asking: 'Being checked',
   arrived: 'In Spending now',
 };
 const titleOf = (m: Move): string => (m.unread ? 'Being checked' : (TITLE[m.state] ?? 'Not moved'));
+/** The payday that got its yes and isn't there yet, for every line that would otherwise ask for that yes again. */
+export function underWay(moves: readonly Move[] | null): UnderWay | undefined {
+  const m = moves?.find((one) => one.endedAt === null);
+  return m && { sum: m.arrives ?? m.amount, words: titleOf(m) };
+}
 
 /** The ones that are still open, and what ended while somebody looks. Null: the list can't be read. */
 export function useFollowed(): readonly Move[] | null {
@@ -29,15 +35,20 @@ export function OnItsWay({ of }: { of: readonly Move[] | null }): JSX.Element | 
   return (
     <>
       {of.map((m) => (
-        <div key={m.id} className="pd-check pd-ready" role="status">
-          <Row name={titleOf(m)} when={<Sign of={m.state === 'arrived' ? 'check' : 'in'} />} amount={m.arrives ?? m.amount} brief>
-            {m.state === 'arrived' ? null : <p>{m.problem ?? m.now.words}</p>}
+        <div key={m.id} className="pd-check pd-ready pd-way" role="status">
+          <Row
+            name={titleOf(m)}
+            when={<Sign of={m.state === 'arrived' ? 'check' : 'in'} />}
+            amount={m.arrives ?? m.amount}
+            brief
+            act={
+              <button type="button" className="press quiet" onClick={() => open('', { k: 'move', id: m.id })}>
+                {m.state === 'needs you' ? 'Go on' : m.state === 'arrived' ? 'Receipt' : 'See every step'}
+              </button>
+            }
+          >
+            {m.state === 'arrived' || (!m.problem && m.now.words === `${titleOf(m)}.`) ? null : <p>{m.problem ?? m.now.words}</p>}
           </Row>
-          <div className="pd-do">
-            <button type="button" className="press quiet" onClick={() => open('', { k: 'move', id: m.id })}>
-              {m.state === 'needs you' ? 'Go on' : m.state === 'arrived' ? 'Receipt' : 'See every step'}
-            </button>
-          </div>
         </div>
       ))}
     </>
