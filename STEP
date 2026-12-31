@@ -1,0 +1,8 @@
+const out=[];
+await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{}); await page.waitForTimeout(3000);
+const find = async (q) => { await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.mouse.click(740,16); await page.waitForTimeout(800); await page.keyboard.type(q); await page.waitForTimeout(1500); };
+await find('set up my morning: ETH and SOL, risk 1% stop 2%, alert me if BTC breaks yesterday’s high, no trades before 9');
+out.push('ROW '+(await page.locator('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,300)); await t.snap('m-row');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+out.push('PAGE '+(await page.locator('.mornings').innerText().catch(e=>String(e))).replace(/\s+/g,' ').slice(0,1200)); await t.snap('m-page');
+return out.join('\n');
