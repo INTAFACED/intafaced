@@ -1,5 +1,3 @@
-const hold=page.getByRole('button',{name:'Hold to set the stop'}); await hold.scrollIntoViewIfNeeded(); const bb=await hold.boundingBox();
-await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(9000);
-await t.snap('53-home-set');
-const c=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return {after:c.match(/(Protected now|Your stop stands|Auto-sell).{0,100}/g)?.slice(0,6)};
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
+let r; try { r=await t.close('BTC'); } catch(e) { r=e.message.slice(0,200); }
+return r;
