@@ -1,11 +1,6 @@
-const t2 = await open('phone');
-const p = await t2.page.context().newPage(); t.kp = p;
-const cdp = await p.context().newCDPSession(p);
-await cdp.send('WebAuthn.enable');
-print(await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } }));
-await p.goto('https://app.local-test.invalid/uc/account?kept=protect'); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:'Make my main key'}).click();
-await p.waitForTimeout(10000);
-const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protect your money')));
-print(await p.locator('button:visible').allInnerTexts().then(a=>a.filter(Boolean).slice(-10)));
-print(await p.locator('input:visible, textarea:visible').evaluateAll(es => es.map(e => [e.type, e.getAttribute('aria-label'), e.placeholder, e.labels?.[0]?.innerText])));
+const p = t.kp; await p.bringToFront();
+const friend = p.getByLabel('A friend: their @name or the address of their wallet');
+for (const c of ['1','2','3']) { await friend.fill('0x' + c.repeat(40)); await p.getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1500); }
+await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(4000);
+const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protect your money')).slice(0,1500));
+print(await p.locator('button:visible').allInnerTexts().then(a=>a.filter(Boolean).slice(-6)));
