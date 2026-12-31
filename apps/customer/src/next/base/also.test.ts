@@ -170,7 +170,7 @@ it('says that nothing waits at the exchange only where that is known of the idea
     read([run({ holds: null })]),
     { is: 'loading' } as const,
     { is: 'unknown', why: '' } as const,
-    { is: 'old', value: [], at: 1 } as unknown as Known<readonly AloneRun[]>,
+    { is: 'old', value: [], at: 1 } as const,
   ])
     expect(says(runs)).toBe('Your account has nothing waiting at the exchange.');
   expect(says(read([run({ holds: [HELD] })]), 'Your auto-sell stays at the exchange.')).toBe('Your auto-sell stays at the exchange.');

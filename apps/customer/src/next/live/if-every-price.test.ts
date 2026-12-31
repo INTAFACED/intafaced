@@ -133,12 +133,12 @@ it('counts what an idea holds at each of those prices, and says nothing while th
     ['0.2', '987.146'],
   ] as const) {
     const [before, now] = [projectAll(plug, n, move), projectAll(idea, n, move)];
-    expect(now.ideas).toBe(makes);
+    expect(now.byIdeas).toBe(makes);
     expect(now.change).toBe(add(before.change!, makes));
     // Of the account's own trades and coins nothing else is said than before.
     expect([now.trades, now.coins, now.ends]).toEqual([before.trades, before.coins, before.ends]);
   }
-  expect(projectAll(idea, n, '-0.2', { symbol: 'ETH', markets: ['ETH-PERP'] }).ideas).toBe('0');
+  expect(projectAll(idea, n, '-0.2', { symbol: 'ETH', markets: ['ETH-PERP'] }).byIdeas).toBe('0');
   expect(countedOf(withIdea({ is: 'loading' }))).toBe('reading');
   const dark = withIdea({ is: 'unknown', why: '' });
   expect(countedOf(dark)).toBe('unread');

@@ -21,6 +21,7 @@ import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-mov
 import { still } from '../../base/known.ts';
 import { askSource } from '../../base/replay-of.ts';
 import type { Dec, Known, Live, Plug, Time } from '../../plug.ts';
+import type { Also } from '../../plug/also.ts';
 import type { Asked } from '../../plug/copy.ts';
 import { Before } from './before.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
@@ -82,6 +83,10 @@ function useAsked(source: Plug, stage: number | string) {
   };
 }
 
+/** An account that is only looked at, or a copy of one, has none. */
+const NO_IDEAS: Live<Also> = { read: () => NONE_THERE, watch: () => () => undefined };
+const NONE_THERE: Known<Also> = { is: 'known', value: alsoNow(undefined), at: 0 };
+
 function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const original = usePlug(),
     snapshot = original !== source;
@@ -93,7 +98,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   useKnown(source.daily?.assets);
   const orders = useKnown(source.orders);
   const owned = useKnown(source.owned);
-  const beside = useKnown(source.also);
+  const beside = useLive(source.also ?? NO_IDEAS);
   const markets = useKnown(source.markets);
   const trades = positions ?? [],
     coins = holdings ?? [];
@@ -185,7 +190,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
           return mark ? [{ market, mark }] : [];
         })
       : [];
-    const also = alsoNow(source.also?.read());
+    const also = alsoNow(beside);
     const ideas = (by: Dec) =>
       ideasMoved(
         also,

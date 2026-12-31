@@ -14,8 +14,8 @@ export function centsOf(values: readonly Dec[], sum = round(add(...values), 2, '
   }
   return parts;
 }
-export function splitCents(trades: Dec, coins: Dec, ideas: Dec = '0') {
-  const change = round(add(trades, coins, ideas), 2, 'half-up');
-  const parts = centsOf([trades, coins, ideas], change);
-  return { change, trades: parts[0]!, coins: parts[1]!, ideas: parts[2]! };
+export function splitCents(trades: Dec, coins: Dec, byIdeas: Dec = '0') {
+  const change = round(add(trades, coins, byIdeas), 2, 'half-up');
+  const parts = centsOf([trades, coins, byIdeas], change);
+  return { change, trades: parts[0]!, coins: parts[1]!, byIdeas: parts[2]! };
 }

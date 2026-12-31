@@ -7255,7 +7255,7 @@ ui/first/history.tsx
   …Peak → dollars·0 ×3 | hi | lo
 ui/first/parts.ts
   .remainder → sub#0:v
-  =change → round·2·half-up | add#0:trades | add#1:coins
+  =change → round·2·half-up | add#0:trades | add#1:coins | add#2:byIdeas
   =extra → sub#0:sum | sub#0:extra
   =parts → round·2·floor | round#0:v
   centsOf() → round·2·half-up
@@ -7318,7 +7318,7 @@ ui/first/scenario.tsx
   =shown → round·2·half-up | round#0:amount
   =there → value.everything | value ×2 | each
   =total → add#0:value.everything ×2 | add#0:value ×2 | add#1:change ×2
-  =values → value ×2 | add#0:value | add#1:proceeds
+  =values → value ×2 | add#0:value ×2 | add#1:proceeds | add#1:byIdeas
   At worst → answer.worst
   Coins → parts.coins
   Opened() cash#0 → change
@@ -7327,11 +7327,11 @@ ui/first/scenario.tsx
   Trades → parts.trades
   at # → price
   cashThere() cash#0 → result.dollars | result
-  className=<b → change | answer.worst
+  className=<b → change | parts.byIdeas | answer.worst
   className=<span → parts.change
   falls rises# → toFixed·10
   forecast() forEach#0 → change | value
-  forecast() set#1 → add#1:trades | add#2:got
+  forecast() set#1 → add#1:trades | add#2:got | add#1:byIdeas
 ui/first/trade-risks.tsx
   %, you lose → abs#0:change
   .change → change ×2
@@ -7908,7 +7908,7 @@ ui/glass/hero.tsx
   =points → value
   =put → left
   =right → value ×2
-  =s → dollars·0 ×2 | whole | to | share | deposits | withdrawals | result | pct·1 | toFixed·4 | move | change ×3 | at_ | price ×2 | profit
+  =s → dollars·0 ×2 | whole | to | share | deposits | withdrawals | result | pct·1 | toFixed·4 | move | change ×3 | at_ | price ×2 | profit | at | sub#1:loss
   =stops → stop | target
   =t → max·0
   =then → total
@@ -8863,7 +8863,7 @@ ui/glass/stage-told.ts
   .change → sub#0:open | sub#1:profit | mul·half-up | sub#0:trigger | sub#1:mark | mul#1:size | neg#0:size
   .fee → fee
   .lines → plug | a | week | month
-  =all → amount | value ×3 | max#0:from | max#1:from | to ×3 | result ×2 | change | add#0:trade | add#1:coins
+  =all → amount | value ×3 | max#0:from | max#1:from | to ×3 | result ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
   =at → mul·half-up | mul#0:mark | add#1:move
   =away → daily.away
   =booked → booked
@@ -8996,8 +8996,8 @@ ui/glass/stage-told.ts
   whatWould() cmp#0 → amount
   whatWould() filter#0 → value
   whatWould() gain#0 → leverage
-  whatWould() gain#1 → makes
-  whatWould() out#2 → worst ×2
+  whatWould() gain#1 → byIdeas | makes | change
+  whatWould() out#2 → worst ×2 | add#0:worst | add#1:change
   whatWould() says#0 → leverage
   whatWould() usd#0 → abs#0:change | abs#0:all
   whyOne() pct#0 → v
@@ -9029,7 +9029,7 @@ ui/glass/sums.tsx
   =at → price
   =bare → value
   =before → add#0:n | add#1:amount
-  =coins → sub#0:all | sub#1:trades
+  =coins → sub#0:all | sub#1:trades | sub#1:byIdeas
   =leverage → leverage ×2
   =rest → from | neg#0:amount
   =sum → x ×2 | many·5 | cash·0 | v
@@ -10895,7 +10895,7 @@ ui/sheet/rows.ts
   .lying → mark
   .mark → mark
   .value → value ×5
-  .worst → worst
+  .worst → worst ×2 | change
   =madeOf → value
   =markOf → mark
   =sumKnown → add#0:a | add#1:b

@@ -255,8 +255,8 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     // The coin share is the difference between displayed dollars, including at negative half dollars.
     all = unread ? null : round(x.change, 0, 'half-up'),
     trades = x?.trades == null ? null : round(x.trades, 0, 'half-up'),
-    ideas = x?.ideas == null ? '0' : round(x.ideas, 0, 'half-up'),
-    coins = all === null || trades === null ? null : sub(sub(all, trades), ideas),
+    byIdeas = x?.byIdeas == null ? '0' : round(x.byIdeas, 0, 'half-up'),
+    coins = all === null || trades === null ? null : sub(sub(all, trades), byIdeas),
     sum = (v: Dec | null): string => (v === null ? wait : cash(v, true, 0));
   useLive(plug.account);
   const openPosList = known(useLive(plug.positions)) ?? [];
@@ -287,9 +287,9 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
       <Pair name="Your coins" t={tone(coins)}>
         {sum(coins)}
       </Pair>
-      {!unread && sign(ideas) ? (
-        <Pair name="Your ideas" t={tone(ideas)}>
-          {sum(ideas)}
+      {!unread && sign(byIdeas) ? (
+        <Pair name="Your ideas" t={tone(byIdeas)}>
+          {sum(byIdeas)}
         </Pair>
       ) : null}
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}

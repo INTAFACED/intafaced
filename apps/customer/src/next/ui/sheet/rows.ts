@@ -2,7 +2,7 @@
 import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
 import { alsoNow, ideasMoved, type IdeaStopped } from '../../base/also.ts';
 import { add, toPixel } from '../../base/dec.ts';
-import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
+import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type CoinThere, type IfMoved } from '../../base/if-moved.ts';
 import { countedIn, inCents, totalOf } from '../../base/total.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
@@ -157,6 +157,11 @@ export const uncountedWords = (plug: Plug): string =>
       : 'value' in plug.positions.read()
         ? 'Waiting for the newest figures. It comes back by itself.'
         : 'Your trades can’t be read right now, so this isn’t known.';
+/** What a move does to everything in the total. `byIdeas`: what the trades of their ideas make of it, which is in `change` too. Null: not known. */
+interface Projected extends IfMoved {
+  readonly byIdeas: Dec | null;
+  readonly stopped: readonly IdeaStopped[];
+}
 /** Use the exchange's exact figures for the account, before converting to pixels for the line. `only`: the price of nothing else moves. */
 export const projectAll = (plug: Plug, n: Now, move: Dec | number, only?: One) => projector(plug, n, only)(move);
 /** The same for many moves: the trades, the coins and the waiting orders are looked through once. */
@@ -173,7 +178,7 @@ function projector(plug: Plug, n: Now, only?: One) {
     opening,
   );
   const also = alsoNow(plug.also?.read());
-  return (move: Dec | number) => {
+  return (move: Dec | number): Projected => {
     const by = typeof move === 'string' ? move : move.toFixed(12);
     const x = at(by);
     const ideas = ideasMoved(
@@ -184,7 +189,7 @@ function projector(plug: Plug, n: Now, only?: One) {
     );
     return {
       ...x,
-      ideas: ideas.change,
+      byIdeas: ideas.change,
       stopped: ideas.stopped,
       change: sumKnown(x.change, ideas.change),
       ...(x.worst === undefined ? {} : { worst: sumKnown(x.worst, ideas.change) }),
@@ -196,7 +201,7 @@ export const touches = (plug: Plug, n: Now, only: One, move: number): boolean =>
   if ([...n.positions.keys()].some((id) => only.markets.includes(id))) return true;
   if (n.lying.some((c) => c.asset === only.symbol && c.amount !== undefined && toPixel(c.amount) > 0)) return true;
   const x = projectAll(plug, n, move, only);
-  return x.own.length + x.opened.length > 0 || x.ideas === null || toPixel(x.ideas) !== 0;
+  return x.own.length + x.opened.length > 0 || x.byIdeas === null || toPixel(x.byIdeas) !== 0;
 };
 export const ifAll = (plug: Plug, n: Now, move: number, only?: One): If => ifAt(move, projectAll(plug, n, move, only));
 /** The same at each of these moves. */

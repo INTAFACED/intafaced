@@ -1836,7 +1836,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         CANT,
       );
     const unread = unreadHere(plug).filter((g) => !g.aside),
-      parts = splitCents(x.trades, x.coins, x.ideas ?? '0'),
+      parts = splitCents(x.trades, x.coins, x.byIdeas ?? '0'),
       of = (e: string): string =>
         [...x.ends, ...x.opened]
           .filter((q) => q.ends === e)
@@ -1847,7 +1847,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       [
         gain('Your coins', parts.coins),
         ...(known(plug.positions.read())?.length || x.opened.length ? [gain('Your trades', parts.trades)] : []),
-        ...(sign(parts.ideas) ? [gain('Your ideas', parts.ideas)] : []),
+        ...(sign(parts.byIdeas) ? [gain('Your ideas', parts.byIdeas)] : []),
         ...(['stop', 'target'] as const).flatMap((e) => {
           const all = [of(e), ...ownAt(x.own, e), ...(e === 'stop' ? ideasAtStop(x.stopped) : [])].filter(Boolean);
           return all.length ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', all.join(', '))] : [];

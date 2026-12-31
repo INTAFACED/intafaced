@@ -81,7 +81,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const at: Time | null = late.length ? Math.min(...late) : null;
   const answer = projectAll(plug, n, move, only);
   if (answer.trades == null || answer.change == null) return null;
-  const cents = splitCents(answer.trades, answer.coins, answer.ideas ?? '0');
+  const cents = splitCents(answer.trades, answer.coins, answer.byIdeas ?? '0');
   // What moves is one price, so everybody can check it: what stood here, and the change beside it, make the new figure to the cent.
   const total = only ? add(shown(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
   // A trade that a waiting order opens on the way has a line in this sum like every other one.
@@ -155,7 +155,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
     for (const h of places)
       dollars.set(
         h.where,
-        h.where === 'trading' ? add(inCents(h)!, cents.trades, got) : add(inCents(h)!, h.where === 'ideas' ? cents.ideas : '0'),
+        h.where === 'trading' ? add(inCents(h)!, cents.trades, got) : add(inCents(h)!, h.where === 'ideas' ? cents.byIdeas : '0'),
       );
     return { at, parts: cents, answer, total, ends, profit, coins, dollars };
   }
@@ -164,7 +164,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const values = centsOf([
     ...coinRows.map((c) => c.value),
     ...places.map((h) =>
-      h.where === 'trading' ? add(h.value!, proceeds) : h.where === 'ideas' ? add(h.value!, answer.ideas ?? '0') : h.value!,
+      h.where === 'trading' ? add(h.value!, proceeds) : h.where === 'ideas' ? add(h.value!, answer.byIdeas ?? '0') : h.value!,
     ),
   ]);
   coinRows.forEach((coin, i) => {
@@ -252,9 +252,9 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
             <span>
               Coins <b className={tone(result.parts.coins)}>{cash(result.parts.coins, true)}</b>
             </span>
-            {isZero(result.parts.ideas) ? null : (
+            {isZero(result.parts.byIdeas) ? null : (
               <span>
-                Ideas <b className={tone(result.parts.ideas)}>{cash(result.parts.ideas, true)}</b>
+                Ideas <b className={tone(result.parts.byIdeas)}>{cash(result.parts.byIdeas, true)}</b>
               </span>
             )}
             <Opened result={result} />
