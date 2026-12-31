@@ -1,3 +1,9 @@
 const vis = (l) => l.filter({ visible: true }).first();
-await vis(page.getByRole('button', { name: /^review/i })).click(); await kit.wait(2500); await t.snap('link-review');
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent).slice(-14).map((e) => e.innerText.slice(0, 60)).join(' | ')));
+await vis(page.getByRole('textbox', { name: 'They get $' })).fill('25');
+await vis(page.getByRole('button', { name: 'By link' })).click(); await kit.wait(500);
+await vis(page.getByRole('textbox', { name: 'For' })).fill('Dinner on Friday'); await kit.wait(800);
+const b = () => page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent).slice(-9).map((e) => e.innerText.slice(0, 70)).join(' | '));
+print(await b()); await t.snap('link-a');
+const r = page.getByRole('button', { name: /review|make the link|pay/i }).filter({ visible: true });
+for (let i = 0; i < await r.count(); i++) { const n = await r.nth(i).innerText(); if (/^review|link/i.test(n) && !/by link/i.test(n)) { await r.nth(i).click(); print('pressed', n); break; } }
+await kit.wait(2500); print(await b()); await t.snap('link-b');
