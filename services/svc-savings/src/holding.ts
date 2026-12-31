@@ -22,6 +22,8 @@ export interface Picture {
   readonly lowest: bigint;
   /** Our contract may take dollars out of their wallet. */
   readonly mayTake: boolean;
+  /** What lies in the wallet itself. */
+  readonly has: bigint;
 }
 const NOTHING: Position = { shares: 0n, worth: 0n, pays: 0n, allowed: false };
 
@@ -48,17 +50,18 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
         there && app.borrower !== null ? network.pool(pool, at) : null,
         network.lowest(wallet, at),
         network.mayTake(wallet, at),
+        network.has(wallet, at),
       ]).catch((err: unknown) => {
         // A pool that is made in this moment can be there for one question and not yet for the next. Once more, then both are of one moment.
         if (left > 0 && nobodyThere(err)) return null;
         throw err;
       });
       if (answers === null) continue;
-      const [position, now, lowest, mayTake] = answers;
+      const [position, now, lowest, mayTake, has] = answers;
       // Our own books moved on while the network was asked. Once more, so that nothing is counted twice or not at all.
       const after = await countedTo(sql);
       if (after?.newest.hash !== at.hash && left > 0) continue;
-      return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), lowest, mayTake };
+      return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), lowest, mayTake, has };
     }
   } catch (err) {
     app.log.warn({ err }, 'somebody’s savings could not be read');

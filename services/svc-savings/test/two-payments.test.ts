@@ -60,6 +60,17 @@ it('the first one has its money and hasn’t paid yet: the second one brings its
   expect(await w.fill(fay, '100')).toMatchObject({ state: 'there' });
   expect(await w.has(fay)).toBe(usd(100));
 });
+// Catches: something else they paid in between, taken for the payment that the money in the wallet is still waiting for.
+it('something else that they paid doesn’t pay for the first of two', async () => {
+  const ivy = await w.saver(1_000, '0');
+  expect(await w.fill(ivy, '200')).toMatchObject({ state: 'there' });
+  expect(await w.pay(ivy, '200')).toBe(true);
+  await w.chain.mint(ivy.wallet.address, usd(150));
+  expect(await w.pay(ivy, '100')).toBe(true);
+  expect(await w.fill(ivy, '300')).toMatchObject({ state: 'there' });
+  expect(await w.fill(ivy, '200')).toMatchObject({ state: 'there' });
+  expect([await w.pay(ivy, '300'), await w.pay(ivy, '200')]).toEqual([true, true]);
+});
 // Catches: a no about money that is there, because somebody began a payment before and let it be.
 it('they let the first one be: what lies in the wallet for it can pay the next', async () => {
   const gus = await w.saver(500, '0');
