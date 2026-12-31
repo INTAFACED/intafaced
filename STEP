@@ -1,7 +1,4 @@
-await page.keyboard.press('Escape');
-await t.go('/money');
-await page.waitForTimeout(4000);
-await t.snap('money');
-const body = await page.locator('body').innerText();
-const btns = await page.locator('main button, main a').allInnerTexts().catch(()=>[]);
-return body.slice(0,3500) + '\n--- ' + [...new Set(btns.map(s=>s.replace(/\n/g,' ').slice(0,50)))].join(' | ').slice(0,1500);
+await page.getByText('Pay somebody', { exact: true }).first().click();
+await page.waitForTimeout(6000);
+await t.snap('payroom');
+return (await page.locator('main').last().innerText()).slice(0,2000);
