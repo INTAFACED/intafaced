@@ -1,0 +1,4 @@
+await t.go('/trade');
+await t.ask('if sol falls below 1, buy $100 stop 2%');
+await t.snap('wait-search');
+console.log((await page.locator('body').innerText()).slice(0,3500));
