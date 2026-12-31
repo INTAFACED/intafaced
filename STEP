@@ -1,6 +1,7 @@
-print(Object.keys(t).join(' '), '|', Object.keys(kit).join(' ').slice(0, 900));
-await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /^Add a passkey/ }).last().click();
-await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-700));
-await t.snap('passkey');
+const who = kit.freshTester(); globalThis.B = { who };
+const b = await kit.openTester({ shotName: (x) => `second-${x}.webp` });
+await kit.signUp(b, who);
+B.t = b; B.user = (await kit.getFunded(b)).address.toLowerCase();
+await kit.allowTrading(b);
+await kit.home(b, who);
+print('in', Object.keys(b).join(' '));
