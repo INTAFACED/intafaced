@@ -561,6 +561,9 @@ test('an urgent one finds out what it takes when it can’t be read, and gives u
   line.does('insufficient funds for gas * price + value');
   assert.equal((await pay(0, 'dd', true)).body.error, 'chain_refused');
   assert.equal(line.handed.length, before + 1);
+  // What the node turned away is in nobody's place, so pressing it once more costs no more than the first time.
+  assert.equal((await pay(0, 'dd', true)).body.error, 'chain_refused');
+  assert.equal(new Set(line.handed.slice(before)).size, 1);
 });
 
 // Catches: an urgent call that skips the question whether this person is frozen, or a page that says "urgent" in a way nobody meant.

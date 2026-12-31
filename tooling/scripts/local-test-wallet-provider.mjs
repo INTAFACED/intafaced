@@ -366,13 +366,18 @@ export function createTestWalletProvider({
       const same = there.findIndex(({ one, at }) => at && one.says === says);
       if (tx.nonce < mined) return same >= 0 ? wentOut(there[same].one, true) : refused('number_used', 'another payment has this number');
       const ask = await asks();
+      // One that the node turned away is in nobody's place, so it makes the next one no dearer.
       const paid = there.map(({ one, at }) => ({
+        counts: !one.isOver || at !== null,
         each: BigInt(one.each ?? at?.maxFeePerGas ?? at?.gasPrice ?? 0),
         tip: BigInt(one.tip ?? at?.maxPriorityFeePerGas ?? at?.gasPrice ?? 0),
       }));
       if (same >= 0 && paid[same].each >= ask.each) return wentOut(there[same].one, true);
-      let fees = { each: most(ask.each, ...paid.map((one) => above(one.each))), tip: most(ask.tip, ...paid.map((one) => above(one.tip))) };
-      if (paid.length === 0) fees = ask;
+      const taken = paid.filter((one) => one.counts);
+      let fees = {
+        each: most(ask.each, ...taken.map((one) => above(one.each))),
+        tip: most(ask.tip, ...taken.map((one) => above(one.tip))),
+      };
       const gas = BigInt(await rpc('eth_estimateGas', [{ from: w.address, to: tx.to, data: tx.data, value: tx.value }, 'latest']));
       for (let i = 0; i < 8; i += 1) {
         if ((await mayGoOut()) !== true) return keptBack;

@@ -29,7 +29,11 @@ const start = z.object({ daily: address });
 const accountSaid = z.object({ next: address, byGuardians: z.boolean(), heir: address });
 const has = (all: readonly string[], one: Address): boolean => all.some((x) => x.toLowerCase() === one.toLowerCase());
 
-const read = (data: Hex): { readonly name: string; readonly args: readonly unknown[] } | null => {
+interface Called {
+  readonly name: string;
+  readonly args: readonly unknown[];
+}
+const read = (data: Hex): Called | null => {
   try {
     const { functionName, args } = decodeFunctionData({ abi, data });
     return { name: functionName, args: args ?? [] };
@@ -56,15 +60,19 @@ export function whichWallet({ open = OPEN_NOW, made, all }: WalletDeps) {
     return daily === zeroAddress ? null : daily;
   };
   /** Whether a wallet owns the account from then on, and no main key. */
-  async function owns({ client, keeper }: Keeper, what: string, args: readonly unknown[], by: string, from: Address): Promise<boolean> {
+  async function owns(
+    { client, keeper }: Keeper,
+    { name: what, args }: Called,
+    who: { readonly by: string; readonly from: Address },
+  ): Promise<boolean> {
     if (what === 'inherit') return true;
-    if (what === 'make' || what === 'accept') return has(await all(by), from);
+    if (what === 'make' || what === 'accept') return has(await all(who.by), who.from);
     if (what !== 'take') return false;
     const said = accountSaid.parse(
       await client.readContract({ address: keeper, abi, functionName: 'accountOf', args: [address.parse(args[0])] }),
     );
     // Whoever the friends named takes it with a new main key, also where the same address is the heir.
-    return said.heir === from && !(said.byGuardians && said.next === from);
+    return said.heir === who.from && !(said.byGuardians && said.next === who.from);
   }
   return {
     async against(at: Keeper, call: { readonly by: string; readonly from: Address; readonly data: Hex }): Promise<NotWith | null> {
@@ -75,7 +83,7 @@ export function whichWallet({ open = OPEN_NOW, made, all }: WalletDeps) {
         if (daily && !open.includes('brought wallet') && !has(await made(call.by), daily)) return 'brought wallet';
         const from = getAddress(call.from);
         if (open.includes('heir') && open.includes('brought wallet')) return null;
-        if (!(await owns(at, what.name, what.args, call.by, from))) return null;
+        if (!(await owns(at, what, { by: call.by, from }))) return null;
         if (!open.includes('heir')) return 'heir';
         return has(await made(call.by), from) ? null : 'brought wallet';
       } catch {
