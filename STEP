@@ -1,5 +1,0 @@
-globalThis.P = print;
-{
-const f=F1.page; await openKept(f); P("NOW", await say(f,500), "way off", await k(f).getByRole("button",{name:"Take it off my list"}).count());
-
-}
