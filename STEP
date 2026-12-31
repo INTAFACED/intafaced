@@ -1,0 +1,4 @@
+await t.go('/money'); await wait(4000);
+print(Object.keys(user()).join());
+print(await page.evaluate(async () => ({ keys: Object.entries(localStorage).filter(([k]) => /-at\./.test(k)).map(([k, v]) => k.replace(/[^.]+$/, 'P') + ' ' + v.replace(/0x\w+/g, '0x')), rooms: (await (await fetch('/api/rooms')).json()).rooms.map((r) => r.name) })));
+await t.snap('before');
