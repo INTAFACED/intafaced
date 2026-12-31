@@ -50,23 +50,23 @@ const aimOf = (d: Draft, look: Look, m: Market): Market => ('market' in d && d.m
  */
 function distances(d: Draft, mark: Amount, read: (price: Amount) => Said, m: Market): { away: Away } | { problem: string } {
   const at = (draft: Draft | null, one: 'stop' | 'target' | 'price'): Dec | undefined => {
-      const is: unknown = Object.entries(draft ?? {}).find(([name]) => name === one)?.[1];
-      return typeof is === 'string' && is !== 'none' && is !== 'keep' && is !== 'entry' ? is : undefined;
+      const said: unknown = Object.entries(draft ?? {}).find(([name]) => name === one)?.[1];
+      return typeof said === 'string' && said !== 'none' && said !== 'keep' && said !== 'entry' ? said : undefined;
     },
     there = toStep(m, mark + mark / 20n),
     other = read(there).draft,
     moves = (one: 'stop' | 'target' | 'price'): boolean => at(d, one) !== undefined && at(d, one) !== at(other, one),
-    share = (is: Dec, of: Amount): Amount => div(abs(parse(is) - of), of) * 100n;
+    share = (dec: Dec, of: Amount): Amount => div(abs(parse(dec) - of), of) * 100n;
   if (moves('price')) return { problem: NO_PRICE };
   let away: Away = {};
   for (const one of ['stop', 'target'] as const) {
     if (!moves(one)) continue;
     if (d.do !== 'open') return { problem: NO_STOP };
     const [here, then] = [at(d, one)!, at(other, one)],
-      is = share(here, mark);
+      far = share(here, mark);
     // "Target 2r" beside a stop at a price, or "stop 50 below", is another share of every price: nobody can say today which one it will be.
-    if (then === undefined || abs(is - share(then, there)) > STEPS) return { problem: `Say the ${one} as a price or in percent.` };
-    away = { ...away, [one]: text(round(is, 2)) };
+    if (then === undefined || abs(far - share(then, there)) > STEPS) return { problem: `Say the ${one} as a price or in percent.` };
+    away = { ...away, [one]: text(round(far, 2)) };
   }
   return { away };
 }
