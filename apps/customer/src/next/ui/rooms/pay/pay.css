@@ -469,7 +469,7 @@
   & > .cm {
     grid-column: 1 / -1;
   }
-  & b {
+  & > span b {
     display: block;
     font-weight: 600;
     color: var(--w1);
