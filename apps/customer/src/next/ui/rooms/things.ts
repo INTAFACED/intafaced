@@ -64,7 +64,7 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
       off: string | null = null,
     ): void => void out[under].push({ id, title, sign, tells, go, on, off });
   if (!leave) return [];
-  add('trade', 'buy', 'Buy a coin', 'dollar', 'Every coin, share and index, each with what it costs before you say yes.', () =>
+  add('trade', 'buy', 'Buy a coin', 'dollar', 'Pick one, say how much, and see what it costs before you say yes.', () =>
     open({ k: 'markets', buy: true }),
   );
   for (const { name, title, sign, tells, under } of more) {
