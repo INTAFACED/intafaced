@@ -102,17 +102,22 @@ class Run {
     }
   }
 
-  /** How much of what running orders have paid for is missing from the account. `ours`: without the order that another app has there. */
-  private async missing(of: 'all' | 'ours' = 'all'): Promise<Record<string, bigint>> {
+  /** The orders whose money was fetched into the account and that can still trade. */
+  private async funded(): Promise<readonly Seen[]> {
     const now = await w.chain.now();
-    const needs: Record<string, bigint> = { [USDC.address]: 0n, [WETH.address]: 0n };
+    const all: Seen[] = [];
     for (const s of this.seen.values()) {
-      if (of === 'ours' && !s.by.ours) continue;
       if (s.validTo < now || (await chain.filled(s.uid)).at !== 'nothing' || !(await chain.planAgreed(this.account, s.by.id))) continue;
       const args = [s.by.schedule, digestInUid(s.uid)] as const;
-      if (await w.chain.client.readContract({ address: COW.poller.address, abi: FUNDED, functionName: 'funded', args }))
-        needs[s.token]! += s.units;
+      if (await w.chain.client.readContract({ address: COW.poller.address, abi: FUNDED, functionName: 'funded', args })) all.push(s);
     }
+    return all;
+  }
+
+  /** How much of what these need is missing from the account. */
+  private async missing(of?: readonly Seen[]): Promise<Record<string, bigint>> {
+    const needs: Record<string, bigint> = { [USDC.address]: 0n, [WETH.address]: 0n };
+    for (const s of of ?? (await this.funded())) needs[s.token]! += s.units;
     for (const token of [USDC, WETH]) {
       const short = needs[token.address]! - (await this.c.units(token, this.account));
       needs[token.address] = short > 0n ? short : 0n;
@@ -333,22 +338,20 @@ class Run {
       if (canTrade) expect(shown.state, `${order.id} can trade`).toBe('active');
       if (shown.state === 'active') expect(agreed, `${order.id} is shown as running`).toBe(true);
     }
-    // An order says that it lost its money when what ours need isn't there, and only then.
-    const [all, ours] = [await this.missing(), await this.missing('ours')];
+    // An order says that it lost its money when the account lacks what ours need, and only then. What an order of another app lacks beside that stops
+    // none of ours: all of their money is there, and each of them trades. (Seed 2: ours have 100 of their 100, and the other one is short.)
+    const funded = await this.funded();
+    const ours = await this.missing(funded.filter((s) => s.by.ours));
     for (const plan of this.view.plans.filter((p) => p.state === 'active' && p.parts.some((x) => x.funded && x.state === 'open')))
       if (ours[plan.sellToken]! > 0n)
         expect(plan.note, `${plan.id} has lost its money and the page does not say so`).toContain('cannot trade');
       else expect(plan.note ?? '', `${plan.id} has all its money and the page says that it lost it`).not.toContain('no longer there');
-    // What is missing beyond that is missing to an order of another app. The page says that this one is there.
-    for (const token of [USDC.address, WETH.address])
-      if (all[token]! > ours[token]!) {
-        const theirs = [...this.seen.values()].filter((s) => s.token === token && !s.by.ours).map((s) => s.by.id);
-        const listed = this.view.elsewhere.filter((one) => theirs.includes(one.id));
-        expect(
-          listed.length,
-          `money is missing in ${token} to an order of another app, and the page names none: ${theirs.join(', ')}`,
-        ).toBeGreaterThan(0);
-      }
+    // Each order of another app that takes money from the same account is named on the page, whether it lacks any or not.
+    for (const s of funded.filter((one) => !one.by.ours))
+      expect(
+        this.view.elsewhere.map((one) => one.id),
+        `${s.by.id} of another app may take money here, and the page does not name it`,
+      ).toContain(s.by.id);
   }
 
   async go(): Promise<void> {
