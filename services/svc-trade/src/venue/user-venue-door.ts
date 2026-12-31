@@ -4147,6 +4147,17 @@ export class UserVenueDoor {
     return new RiskAdmitted([...daily, ...cooling, ...trades]);
   }
 
+  /** What `prepare` asks of the person before a new order: whether their account is open, and their own rules. For a step that has to come before it. */
+  async assertAdmitsNew(
+    principal: Principal,
+    { owner, intent }: { readonly owner: string; readonly intent: VenueIntent },
+    caller?: DoorCaller,
+  ): Promise<void> {
+    const [venue, account] = await Promise.all([this.venue(), this.account(owner)]);
+    await this.assertIdentityAdmits(principal.userId, { account, intent });
+    await this.dailyLossAdmits({ principal, venue, account, intent, caller });
+  }
+
   private async storedFees(principal: Principal, row: StoredVenueAction, intent: VenueIntent): Promise<VenueIntent> {
     const bases = row.builderFeeBases ?? null;
     if (!bases) {

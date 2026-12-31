@@ -2,6 +2,7 @@ import type { Principal } from '@intafaced/auth';
 import { compare, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenue, UserVenueAccount, UserVenueOrder, UserVenuePosition, VenueSignature } from '@intafaced/venue-contracts';
 import { AccountPace } from './account-pace.js';
+import { coolingSince, endOf } from './cool-down.js';
 import type { CoolDownStore } from './cool-down-store.js';
 import { DayCounter, DayUnreadError, nextUtcDay, startOfUtcDay } from './daily-loss.js';
 import { inForce, reachedOn } from './daily-loss-limit.js';
@@ -30,7 +31,7 @@ const MOST_TRIES = 5;
 export interface OwnRuleWatchDeps {
   readonly door: Pick<UserVenueDoor, 'venue' | 'placedOrderKeys' | 'storedByPrefix' | 'prepare' | 'submit'>;
   readonly limits: Pick<DailyLossLimitStore, 'blocking' | 'noteReached' | 'get'>;
-  readonly coolDowns: Pick<CoolDownStore, 'holding'>;
+  readonly coolDowns: Pick<CoolDownStore, 'holding' | 'pausing'>;
   readonly keys: Pick<ServerAgentKeys, 'signingKeyFor'>;
   readonly now: () => Date;
   readonly days?: DayCounter | undefined;
@@ -63,6 +64,8 @@ interface Watched {
   /** Since when nothing new may open. Null: it still may. */
   readonly shut: string | null;
   readonly until: Date;
+  /** How long a loss holds new trades back. Only its last closes say whether one does now. */
+  readonly pause?: number;
 }
 
 /**
@@ -95,6 +98,8 @@ export class OwnRuleWatch {
   /** Accounts that had nothing open when they were counted last, and when that was: without a fill their day stays as it is. */
   private readonly flat = new Map<string, number>();
   private readonly practice = new Map<string, PracticeDay>();
+  /** What was booked on practice when no loss held new trades back. */
+  private readonly noLoss = new Map<string, string>();
   private after = '';
 
   constructor(private readonly deps: OwnRuleWatchDeps) {
@@ -106,7 +111,8 @@ export class OwnRuleWatch {
     const venue = await this.deps.door.venue();
     const now = this.deps.now();
     const accounts = await this.accounts(venue.venue.id, now);
-    for (const kept of [this.next, this.flat, this.practice]) for (const id of kept.keys()) if (!accounts.has(id)) kept.delete(id);
+    for (const kept of [this.next, this.flat, this.practice, this.noLoss])
+      for (const id of kept.keys()) if (!accounts.has(id)) kept.delete(id);
     const due = [...accounts].filter(([id]) => now.getTime() >= (this.next.get(id) ?? 0));
     if (venue.venue.practice) {
       due.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -118,20 +124,31 @@ export class OwnRuleWatch {
       this.after = turn.at(-1)?.[0] ?? this.after;
       await Promise.all(
         turn.map(([id, one]) =>
-          this.look(id, () => (one.shut === null ? this.practiceCount(venue, id, one) : this.clear(venue, one.key, { until: one.until }))),
+          this.look(id, () =>
+            one.pause !== undefined
+              ? this.pause(venue, id, one.key, one.pause)
+              : one.shut === null
+                ? this.practiceCount(venue, id, one)
+                : this.clear(venue, one.key, { until: one.until }),
+          ),
         ),
       );
       return;
     }
     for (const [id, one] of due) if (one.shut !== null) await this.look(id, () => this.clear(venue, one.key));
     const open = due.filter(([, one]) => one.shut === null);
-    for (const [id, one] of this.pace.take(open, ([id]) => id).due) await this.look(id, () => this.count(venue, id, one));
+    for (const [id, one] of this.pace.take(open, ([id]) => id).due)
+      await this.look(id, () => (one.pause === undefined ? this.count(venue, id, one) : this.pause(venue, id, one.key, one.pause)));
   }
 
   /** An account that shuts gets a name of its own, so that it is looked at right away. */
   private async accounts(venueId: string, now: Date): Promise<Map<string, Watched>> {
     const since = startOfUtcDay(now);
-    const [limits, holds] = await Promise.all([this.deps.limits.blocking(venueId, now), this.deps.coolDowns.holding(venueId, now)]);
+    const [limits, holds, pauses] = await Promise.all([
+      this.deps.limits.blocking(venueId, now),
+      this.deps.coolDowns.holding(venueId, now),
+      this.deps.coolDowns.pausing(venueId, now),
+    ]);
     const tomorrow = nextUtcDay(since);
     const held = new Map(holds.map((one) => [`${one.userId}|${one.owner}`, one.until]));
     const all = new Map<string, Watched>();
@@ -151,6 +168,8 @@ export class OwnRuleWatch {
           shut: until.toISOString(),
           until,
         });
+    for (const { userId, owner, minutes } of pauses)
+      all.set(`${userId}|${owner}|pause`, { key: { userId, venueId, owner }, limit: null, shut: null, until: tomorrow, pause: minutes });
     return all;
   }
 
@@ -181,6 +200,26 @@ export class OwnRuleWatch {
     if (compare(loss, limit.active.limit) < 0) return COUNT_EVERY_MS;
     await this.deps.limits.noteReached(key, now, since);
     return this.clear(venue, key);
+  }
+
+  /** A loss starts the pause at the venue, so its fills are asked. The door turns new orders down for as long. */
+  private async pause(venue: UserVenue, id: string, key: DailyLossKey, minutes: number): Promise<number> {
+    const again = venue.venue.practice ? 0 : COUNT_EVERY_MS;
+    const now = this.deps.now();
+    const account: UserVenueAccount = { venueId: key.venueId, owner: key.owner, subAccount: null };
+    // On practice a loss is booked, so without a new booking there is none: the fills are read once for each.
+    const booked = venue.venue.practice ? await venue.positions(account, { fresh: true }) : null;
+    const seen = booked?.practiceRevision === undefined ? null : `${booked.account ?? ''} ${booked.practiceRevision} ${minutes}`;
+    if (seen !== null && this.noLoss.get(id) === seen) return again;
+    const loss = coolingSince((await venue.fills(account, new Date(now.getTime() - minutes * 60_000))).value, minutes, now);
+    if (!loss) {
+      if (seen !== null) this.noLoss.set(id, seen);
+      return again;
+    }
+    const until = endOf(loss, minutes);
+    const wait = await this.clear(venue, key, venue.venue.practice ? { until } : undefined);
+    // The next loss can come right after this pause.
+    return Math.min(wait, Math.max(again, until.getTime() - this.deps.now().getTime()));
   }
 
   /** A zero delay means the next turn of the worker. Even a flat account can have traded in between. */
