@@ -1,12 +1,12 @@
 const p = await open('phone'); const pg = p.k;
 const tot = async (x) => (/Everything you have\s*\|?\s*(\$[\d,.]+)/.exec((await x.locator('body').innerText()).replace(/\n+/g,' | ')) ?? [])[1];
-await pg.getByRole('checkbox',{name:/I am not located/}).check({timeout:8000}); await pg.waitForTimeout(1000);
-await page.waitForTimeout(8000);
+await pg.getByRole('button',{name:'Look at it once more'}).click({timeout:8000}); await pg.waitForTimeout(4000);
+const c = pg.getByRole('checkbox',{name:/I am not located/}); if (await c.count()) await c.check({timeout:5000}); await pg.waitForTimeout(500);
 const seen = [['before', await tot(page)]];
 const b = pg.getByRole('button',{name:'Hold to send it in'}); await b.scrollIntoViewIfNeeded(); await pg.waitForTimeout(300);
 const r = await b.boundingBox(); await pg.mouse.move(r.x+r.width/2,r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up();
 const t0 = Date.now();
-for (let i=0;i<30;i++) { seen.push([Math.round((Date.now()-t0)/100)/10, await tot(page)]); await page.waitForTimeout(1000); }
+for (let i=0;i<25;i++) { seen.push([Math.round((Date.now()-t0)/100)/10, await tot(page)]); await page.waitForTimeout(1000); }
 print(JSON.stringify(seen));
 await t.snap('laptop-after-send');
-const s=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); return s.split('| Protected money |').pop().slice(0,400) + ' ## PHONE TOTAL ' + await tot(pg);
+const s=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); return s.split('| Protected money |').pop().slice(0,350) + ' ## PHONE TOTAL ' + await tot(pg) + ' ## LAPTOP ' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(150,500);
