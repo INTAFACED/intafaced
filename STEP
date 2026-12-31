@@ -1,11 +1,6 @@
-const S = kit.wait;
-await page.evaluate(() => { window.__pk = []; for (const k of ['create', 'get']) { const real = navigator.credentials[k].bind(navigator.credentials); navigator.credentials[k] = async (o) => { const r = await real(o); window.__pk.push(k + (r ? ' ok' : ' none')); return r; }; }
-  const f = window.fetch.bind(window); window.__cut = 0; window.__sent = [];
-  window.fetch = async (u, o) => { const url = String(u?.url ?? u); const a = await f(u, o); const m = url.match(/embeddedWallet\.(send|open|close|again|maySign)/); if (m) window.__sent.push(m[1] + ' ' + a.status); if (window.__cut > 0 && /embeddedWallet\.send/.test(url)) { window.__cut -= 1; throw new TypeError('Failed to fetch'); } return a; }; });
+const S = kit.wait; const seen = []; let cut = 3; const t0 = Date.now();
+await page.route(/embeddedWallet\.(send|open|close|again|maySign)/, async (r) => { const what = r.request().url().match(/embeddedWallet\.(\w+)/)[1]; let why = ''; const a = await r.fetch({ timeout: 20000 }).catch((e) => { why = String(e.message).slice(0, 120); return null; }); seen.push(`${Math.round((Date.now() - t0) / 1000)}s ${what} ${a ? a.status() : why}`); if (what === 'send' && cut-- > 0) return r.abort(); return a ? r.fulfill({ response: a }) : r.abort(); });
 const has = async () => (await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /Dollars \$|Moved|arriv/.test(x)).slice(0, 8).join(' | ');
-const told = async () => JSON.stringify(await page.evaluate(() => ({ passkey: window.__pk, asked: window.__sent })));
-await page.getByRole('tab', { name: 'Money' }).click(); await S(3000);
-print(JSON.stringify(await t.out(200))); await S(2000); print(await told());
-print(JSON.stringify(await t.back(30))); await S(1500); print(await told()); print(await has()); await t.snap('passkey-paid');
-await page.evaluate(() => { window.__cut = 1; });
-print(JSON.stringify(await t.back(20).catch((e) => 'said: ' + String(e.message).slice(0, 300)))); await S(12000); print(await told()); print(await has()); await t.snap('passkey-lost-answer');
+print(JSON.stringify(await t.back(10).catch((e) => 'said: ' + String(e.message).slice(0, 300)))); print(await has()); await t.snap('lost'); await S(15000); print(seen.join(' | ')); print(await has()); await t.snap('lost-after');
+print(JSON.stringify(await page.evaluate(() => window.__pk)));
+await page.unrouteAll();
