@@ -1,2 +1,1 @@
-await t.snap('l-review2');
-print((await page.locator('[role=dialog]').first().innerText()).replace(/\n+/g,' | ').slice(-1300));
+print('alive', page.url().replace(/^https?:\/\/[^/]+/,''));
