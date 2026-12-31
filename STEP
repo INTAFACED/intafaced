@@ -1,11 +1,4 @@
-const IDEAS = ["SOL 4h: short when close < 20-bar low. Stop at 10-bar high or 5% max, whichever is tighter. Target 2.5R.", "Buy SOL if price drops 3% in a day and then rises 1%, stop 5%", "Buy SOL when price crosses above 150, stop at the 10 candle low or 5% max, take profit at 2R"];
-const p = t.page; p.setDefaultTimeout(5000); const m = () => p.locator('main').last();
-const read = async (say) => {
-  const no = m().getByRole('button', { name: /No, change the words|Change the words/ }); if (await no.count()) { await no.first().click(); await p.waitForTimeout(250); }
-  await m().locator('textarea').fill(say); await m().getByRole('button', { name: 'Read it back to me' }).click();
-  await p.waitForFunction(() => /Yes, test this|did not|don’t|can’t|cannot|could not|not clear|does not/i.test(document.querySelector('main:last-of-type')?.innerText ?? document.body.innerText), null, { timeout: 4000 }).catch(() => {});
-  await p.waitForTimeout(300);
-  const all = await m().innerText(); const cut = all.split(/\nThe last stretch|\nEvery trade|Each trade uses/)[0];
-  print('## ' + say + ' >> ' + cut.replace(/\n+/g, ' | ').replace(/^Test an idea \| Your idea, in your own words or as Pine code \| (This is what will be tested. Is it what you meant\? \| )?/, '').split(' | Or begin')[0].slice(0, 2000));
-};
-for (const s of IDEAS) await read(s).catch((e) => print('## ' + s + ' ERR ' + e.message.slice(0, 200)));
+const p = page; p.setDefaultTimeout(5000); const m = () => p.locator('main').last();
+const no = m().getByRole('button', { name: /No, change the words|Change the words/ }); if (await no.count()) await no.first().click();
+await m().locator('textarea').fill('SOL 4h: short when close < 20-bar low. Stop at 10-bar high or 5% max, whichever is tighter. Target 2.5R.'); await m().getByRole('button', { name: 'Read it back to me' }).click(); await p.waitForTimeout(3000);
+print((await m().innerText()).replace(/\n+/g, ' | ').slice(0, 1600));
