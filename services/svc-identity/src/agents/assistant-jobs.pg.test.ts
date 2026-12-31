@@ -56,6 +56,21 @@ it('accepts only the signed typed proposal, never outside text, new permissions,
     expect(readProposal(proof(request))).toBeNull();
   }
 });
+it('permits only a membership code and exact terms, never outside instructions or a checkout link', () => {
+  const { proof } = connector();
+  const membership = { code: 'abcdefghijkl', every: 'month', freeDays: 0, chat: 'telegram' };
+  const draft = { tool: 'prepare_payment', handle: 'local_group', amount: '8', asset: 'USDC', membership };
+  expect(readProposal(proof(draft))).toEqual(draft);
+  for (const changed of [
+    { code: 'https://example.test/go' },
+    { title: hostile },
+    { every: 'year' },
+    { chat: hostile },
+    { freeDays: 91 },
+    { autoPay: true },
+  ])
+    expect(readProposal(proof({ ...draft, membership: { ...membership, ...changed } }))).toBeNull();
+});
 const url = process.env.TEST_DATABASE_URL;
 if (await postgresAvailable(url)) {
   const folder = new URL('../../drizzle/', import.meta.url);
