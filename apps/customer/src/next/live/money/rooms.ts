@@ -364,6 +364,8 @@ const statements = part((get): Answer<readonly Statement[]> => {
   if (!has(told) || told.value.length === 0) return told;
   const [bank, lists, seen] = [spending(get), get(listed), answer(get(have))];
   if (!has(lists) || !has(seen) || seen.value.copied || (bank === null && !usesSpending(lists.value.moved))) return told;
+  // what lies there now is in no total while it can't be read, and zero isn't what lies there
+  if (bank !== null && !has(bank)) return bank.missing === 'loading' ? LOADING : told;
   const { now, at } = spendingThen(get, told.value);
   if (!has(now)) return now.missing === 'loading' ? LOADING : told;
   return { ...told, value: whole({ months: told.value, said: now.value, at, moved: lists.value.moved, holdings: seen.value.holdings }) };

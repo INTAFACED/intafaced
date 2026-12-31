@@ -26,6 +26,7 @@ export default {
     'A month that is over never changes.',
     'Money moved between somebody’s own places never went out.',
   ],
+  note: 'The dollar value of today’s network fee can move until the day closes. The coin amount can’t.',
   reads: ['result', 'balance', 'transfer'],
   changes: ['result'],
   rooms: ['activity', 'results', 'journal'],

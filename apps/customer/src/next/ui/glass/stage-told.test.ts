@@ -544,7 +544,8 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     const thirds = ['r1', 'r2'].map((id) => ({ run: { ...run, id }, most: '3.334' }));
     expect(title(also({ ideas: thirds }), risk)).toBe('From now, your trade and your 2 ideas can lose about $1,006.66 today');
     const unknown = asked(also({ ideas: [{ run, most: null }] }), risk, false);
-    expect(unknown?.title).not.toContain('idea');
+    // Catches: an amount for the trades alone that reads as all there is to lose.
+    expect(unknown?.title).toBe('From now, your trades can lose about $1,000.00 at the auto-sell, without your idea');
     expect(unknown?.lines[0]).toMatchObject({ words: 'Your idea on ETH', text: 'what it can lose isn’t known' });
     const open = asked(also({ ideas, orders: [order], pays: [pay] }), 'what do i have open', false);
     expect(open?.title).toBe('You have 1 trade, 1 idea, 1 order and 1 repeated payment open');

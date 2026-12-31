@@ -2248,6 +2248,19 @@ describe('whose money it is', () => {
     expect(again.value[0]!.note ?? '').not.toContain('Spending');
     expect(again.value.at(-1)).toMatchObject({ start: '0' });
     expect(again.value.map((one) => Number(one.in)).reduce((x, y) => x + y)).toBe(1300);
+
+    // Catches: "Went out −$300.00" on a page just opened, because the balance of Spending couldn't be read and was taken for nothing.
+    w.answers.set(asked!, ok({ held: true, moments: said }));
+    w.answers.set('next-money-spaces:ann', no);
+    w.readings.clear();
+    reload();
+    const blind = (await load('./rooms')).moneyWith().statements.read();
+    if (!('value' in blind)) throw new Error(blind.is);
+    expect(blind.value[0]).toMatchObject({
+      out: now.value[0]!.out,
+      end: '1020.5',
+      note: expect.stringContaining('Spending couldn’t be read'),
+    });
   });
   // Catches: a statement of money that isn't real handed to somebody who can't know it, and one of real money that says it isn't.
   it('says in a file that the money isn’t real, exactly where it isn’t', async () => {
@@ -3155,7 +3168,12 @@ describe('dollars in savings', () => {
     said.set({ is: 'unknown', why: 'away' });
     expect(money.drawnAccount.read()).toMatchObject({ value: { everything: '2000' } });
   });
-  it('says nothing about savings to somebody who has none', async () => {
+  it('shows the way in to somebody who has none yet, once they answer', async () => {
+    const { all, money } = await opens(says('0'), '1000');
+    expect(all()).toBe('2000');
+    expect(value<Row[]>(money.places)).toContainEqual(expect.objectContaining({ where: 'savings', value: '0' }));
+  });
+  it('says nothing about savings that can’t be read to somebody who has none', async () => {
     const { all, money } = await opens({ is: 'unknown', why: 'away' }, '1000');
     expect(all()).toBe('2000');
     expect(value(money.gaps)).toEqual([]);

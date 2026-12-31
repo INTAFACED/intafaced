@@ -4212,7 +4212,8 @@
         ["cadence", 499],
         ["source", 503],
         ["reference", 505],
-        ["previousInvoice", 505]
+        ["previousInvoice", 505],
+        ["billLabel", 507]
       ]
     },
     {
@@ -4241,6 +4242,23 @@
       ]
     },
     {
+      "t": "optional",
+      "in": 508
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
       "t": "array",
       "el": 7,
       "checks": [
@@ -4256,7 +4274,7 @@
     },
     {
       "t": "object",
-      "shape": [["at", 507]],
+      "shape": [["at", 509]],
       "catchall": "strict"
     }
   ],
@@ -4370,6 +4388,6 @@
     "bankPay.quote": 500,
     "bankPay.save": 501,
     "bankPay.schedule": 502,
-    "partnerPast": 508
+    "partnerPast": 510
   }
 }

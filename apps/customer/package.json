@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@intafaced/account-reader": "workspace:*",
+    "@intafaced/conditions": "workspace:*",
     "@intafaced/contracts": "workspace:*",
     "@intafaced/follow-contract": "workspace:*",
     "@intafaced/get-paid-contract": "workspace:*",
