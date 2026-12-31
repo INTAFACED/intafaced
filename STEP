@@ -1,17 +1,46 @@
-globalThis.pays = async (amount) => {
-  await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(4000);
-  await page.getByRole('button',{name:/Money in a link/}).click(); await page.waitForTimeout(700);
-  await page.getByRole('textbox',{name:/In the link/}).fill(String(amount)); await page.waitForTimeout(700);
-  await page.getByRole('button',{name:/Review/}).first().click();
-  const b = page.getByRole('button',{name:'Hold to make the link'}); await b.waitFor({ timeout: 15000 });
-  log.length = 0;
-  const sample = async (who, p, pick, ms) => { let was = ''; const end = Date.now() + ms; while (Date.now() < end) { const now = pick(await p.evaluate(() => document.body.innerText).catch(() => '')); if (now !== was) { log.push([Date.now(), who, 'SHOWS', now]); was = now; } await new Promise((r) => setTimeout(r, 150)); } };
-  const line = (x) => ((x.match(/[^\n]*to pay with[^\n]*/) ?? [])[0] ?? '') + ' // can spend ' + ((x.match(/You can spend\n([^\n]*)/) ?? [])[1] ?? '');
-  const money = (x) => { const i = x.split('\n'); return ['Everything you have', 'On its way', 'Your wallet', 'Savings'].map((k) => { const n = i.indexOf(k); return n < 0 ? '' : `${k}=${i[n + 1]}`; }).filter(Boolean).join(' | '); };
-  const phone = sample('P', ph.page, line, 33000);
-  const c = await b.boundingBox(); await page.waitForTimeout(600); await b.scrollIntoViewIfNeeded(); Object.assign(c, await b.boundingBox()); await page.mouse.move(c.x+c.width/2, c.y+c.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); await page.getByText(/Copy the link|Copy link|is ready|on its way/).first().waitFor({ timeout: 4000 }).catch(() => print("no sign of the link yet"));
-  const t0 = Date.now(); await page.waitForTimeout(300); await page.getByRole('tab',{name:'Money'}).click();
-  await Promise.all([phone, sample('L', page, money, 27000)]);
-  const last = {}; for (const x of [...log].sort((a, b) => a[0] - b[0])) { const k = x[1] + x[2], s = JSON.stringify(x.slice(3)); if (last[k] === s) continue; last[k] = s; print(((x[0]-t0)/1000).toFixed(1), x[1], x[2], x.slice(3).join(' ')); }
-};
-await pays(70);
+const PRESS = 'laptop';
+const cp = await import('node:child_process'), fs = await import('node:fs'), http = await import('node:http');
+const other = await home('phone');
+const [presser, watcher] = PRESS === 'phone' ? [other, t] : [t, other];
+await t.go('/my/ai');
+const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', async () => { try {
+  const out = await page.evaluate(async ([u, b]) => { const r = await fetch(u, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: b }); return { s: r.status, t: await r.text() }; }, [req.url, b]);
+  res.writeHead(out.s, { 'content-type': 'application/json' }); res.end(out.t); } catch { res.writeHead(502); res.end('{}'); } }); });
+await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Connect your assistant' }).click()]);
+const src = fs.readFileSync(await dl.path(), 'utf8').replace('"origin":"https://app.local-test.invalid"', `"origin":"http://127.0.0.1:${srv.address().port}"`);
+fs.mkdirSync('/tmp/ai-t', { recursive: true }); fs.writeFileSync('/tmp/ai-t/a.mjs', src);
+const child = cp.spawn('node', ['/tmp/ai-t/a.mjs'], { stdio: ['pipe', 'pipe', 'ignore'] });
+const got = {}; let buf = '', n = 0;
+child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); try { const m = JSON.parse(l); got[m.id] = m; } catch {} } });
+const mcp = async (method, params) => { const id = ++n; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); for (let i = 0; i < 150 && !got[id]; i++) await page.waitForTimeout(100); return got[id]?.result ?? got[id]?.error ?? 'no answer'; };
+try {
+  await mcp('initialize', { protocolVersion: '2025-06-18' });
+  await page.waitForTimeout(3000);
+  await mcp('tools/call', { name: 'access', arguments: {} });
+  await page.getByRole('button', { name: /They match/ }).click({ timeout: 20000 });
+  await page.waitForTimeout(3000);
+  await mcp('tools/call', { name: 'test', arguments: { market: 'HYPE', interval: '1h', days: 90, rule: 'sma_cross', fast: 12, slow: 48, money: '2000', order: '250', stopPercent: '4' } });
+  const w = watcher.page, p = presser.page;
+  const says = async (x) => { const s = (await x.locator('body').innerText()).replace(/\n+/g, ' / '), i = s.indexOf('Uses $250'); return s.slice(i, i + 620); };
+  const presses = (x) => x.getByRole('button').evaluateAll((b) => b.map((y) => y.textContent + (y.disabled ? ' [off]' : '')).filter((y) => /^Test the|^Start/.test(y)));
+  await watcher.go('/my/ai'); await presser.go('/my/ai');
+  const confirms = []; for (const [who, x] of [['presser', p], ['watcher', w]]) x.on('request', (q) => { if (q.method() === 'POST' && /\/confirm|\/ideas/.test(q.url())) confirms.push(who + ' ' + new URL(q.url()).pathname); });
+  await p.getByRole('button', { name: /^Test the first/ }).click({ timeout: 30000 });
+  const began = Date.now(), seen = []; let last = '', reloaded = false, asked = false, wrong = 0;
+  while (Date.now() - began < 400000) {
+    const s = await says(w), b = await presses(w), now = s.replace(/^.*?A test/, 'A test');
+    if (/no answer from it/.test(s)) wrong++;
+    const key = (/This test still waits[^/]*|Looking for it[^/]*|has no answer[^/]*|This page shows[^/]*|After costs[^/]*|You started[^/]*|It lost[^/]*|It made[^/]*/.exec(s)?.[0] ?? s.slice(0, 160)) + ' ' + b;
+    if (key !== last) { seen.push(Math.round((Date.now() - began) / 1000) + 's ' + key); last = key; }
+    if (/This test still waits/.test(s) && !asked) {
+      asked = true; await watcher.snap('waits-there');
+      await w.getByRole('button', { name: 'Start it here instead' }).click(); await watcher.snap('second-press');
+      seen.push('asks: ' + (await says(w)).slice(-330)); await w.getByRole('button', { name: 'Cancel', exact: true }).last().click();
+    } else if (asked && !reloaded) { reloaded = true; await w.reload(); await w.waitForTimeout(8000); }
+    if (await w.getByText('Just holding HYPE').count()) break;
+    await w.waitForTimeout(700);
+  }
+  await watcher.snap('answer'); await presser.snap('answer-presser');
+  return { PRESS, wrong, seconds: Math.round((Date.now() - began) / 1000), seen, confirms: [...new Set(confirms)].map((c) => c + ' ×' + confirms.filter((x) => x === c).length), watcher: await says(w), presser: (await says(p)).slice(0, 200) };
+} finally { child.kill(); srv.close(); }
