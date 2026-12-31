@@ -3,7 +3,10 @@ const room = async () => { await page.goto('https://app.local-test.invalid/uc/ac
   const send = page.getByRole('button',{name:'Send in',exact:true});
   if (!(await send.count())) { await page.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money/}).filter({visible:true}).last().click(); await page.waitForTimeout(7000); } };
 await room();
-await page.getByRole('button',{name:/^A day out of it/}).click(); await page.waitForTimeout(3000);
-const big = page.getByText('$2,000',{exact:true}).filter({visible:true}); if (await big.count()) await big.last().click(); await page.waitForTimeout(3000);
-await t.snap('limit');
-return (await kit.pressable(page)).slice(0,900) + ' || ' + (await page.locator('.k-in:visible').allInnerTexts()).join(' | ').slice(-900);
+const field = page.getByRole('textbox',{name:'How much a day'});
+if (!(await field.count())) await page.getByRole('button',{name:/^A day out of it/}).click();
+await field.fill('900'); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Look at it once more'}).click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Hold to/}).click({delay:2500}); await page.waitForTimeout(12000);
+await t.snap('limit-waits');
+return (await kit.pressable(page)).slice(0,900) + ' || ' + (await page.locator('.k-set:visible').allInnerTexts()).join(' | ').slice(0,900);
