@@ -1,5 +1,4 @@
-await page.getByText('By side',{exact:true}).first().click(); await t.draws(20); await t.snap('byside');
-const rows = async () => { const x = await page.locator('body').innerText(); const a = x.indexOf('Closed trades'); return x.slice(a, a+1500).split('\nOrder\nCross')[0]; };
-const before = await rows();
-const btns = await page.getByRole('button').evaluateAll(els => els.map(e => (e.getAttribute('aria-label')||e.textContent.trim())+' |'+e.className).filter(s => /^\d|trade|Long|Short/i.test(s)));
-return {before: before.slice(before.indexOf('By hour opened')), btns};
+await page.locator('select:has(option[value="Side"])').first().selectOption('Side'); await t.draws(20); await t.snap('byside');
+const rows = async () => { const x = await page.locator('body').innerText(); const a = x.indexOf('Deepest fall'); return x.slice(a, a+900).split('\nOrder\nCross')[0]; };
+const btns = await page.locator('button:visible').evaluateAll(els => els.map(e => (e.getAttribute('aria-label')||e.textContent.trim())+' | '+e.className).filter(s => /^\d |^\d+ \||trade|Long|Short/i.test(s)));
+return {t: await rows(), btns};
