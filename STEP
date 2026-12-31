@@ -1,5 +1,10 @@
-await page.goto('https://app.local-test.invalid/trade/futures?layout=pro').catch(e=>print(e.message));
-await t.settle();
-print(page.url());
-print(await t.snap('pro-before'));
-print(await page.evaluate(() => [...document.querySelectorAll('button[aria-label]')].map(b=>b.getAttribute('aria-label')).join(' | ')));
+const wl = page.getByRole('button',{name:'Watchlist box'}).first();
+await wl.click();
+print(await page.evaluate(()=>[...document.querySelectorAll('[role=menuitem],[role=menu] button')].map(e=>e.innerText.replace(/\n/g,' ')).join(' | ')));
+const pop = page.context().waitForEvent('page',{timeout:15000});
+await page.getByText('Own window').first().click();
+const w = await pop; await t.draws?.(10).catch(()=>{});
+await new Promise(r=>setTimeout(r,3000));
+print((await w.locator('body').innerText()).replace(/\n/g,' ').slice(0,300));
+await w.screenshot({path:'/tmp/walk20892-popup.png'}).catch(e=>print(e.message));
+print(await t.snap('wl-out'));
