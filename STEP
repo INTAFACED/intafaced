@@ -1,0 +1,6 @@
+const o = new URL(page.url()).origin; globalThis.o = o;
+const link = async (s) => { await t.go('/my/get-paid'); await kit.wait(2000); await page.getByLabel('What you sell, and for how much').fill(s); await kit.wait(500);
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
+return new URL(await page.getByRole('link', { name: 'See what they see' }).getAttribute('href'), o).pathname.split('/').pop(); };
+globalThis.month = await link('Morning calls $8 a month'); globalThis.extra = await link('Extra hour $5'); globalThis.big = await link('Two hours $20');
+const b = await kit.another(); globalThis.b = b; globalThis.p = b.page; print(globalThis.month, globalThis.extra); print(await b.out(30));
