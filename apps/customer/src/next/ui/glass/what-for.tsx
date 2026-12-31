@@ -17,8 +17,9 @@ const NAMES = {
   membership: 'A membership',
   refund: 'Money given back',
   saving: 'Into savings',
-  // Nobody can say what that was for.
+  // Nobody can say what these were for.
   signed: '',
+  sent: '',
 };
 type Row = ComponentType<{ name: ReactNode; more?: ReactNode; children: ReactNode }>;
 

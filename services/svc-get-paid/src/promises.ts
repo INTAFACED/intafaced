@@ -58,6 +58,9 @@ const askedOf = (p: PaymentRow): bigint => BigInt(p.asked_units ?? p.units);
 
 export const unseen = () =>
   new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
+/** It fell due in a freeze, and this yes is from before it. */
+export const heldBack = () =>
+  new Refusal('get_paid.held_back', 'Not paid: your account was frozen when this was due. Look at it again to pay it now.');
 /** Why nothing went, for whoever pays. The signature is gone, so each of these is true for good. */
 export function saidNo(code: string | null): Refusal | null {
   switch (code) {
@@ -80,8 +83,11 @@ export function saidNo(code: string | null): Refusal | null {
       return new Refusal('get_paid.over', 'This can’t be paid from this wallet any more. Nothing was sent.');
   }
 }
-/** What goes back can wait for these, until its own time is over. The first are up to whoever gives it back, the others are over by themselves. */
-const THEIRS: ReadonlySet<string> = new Set<TakeNo>(['money.not_enough', 'money.off', 'money.over_day', 'money.frozen']);
+/**
+ * What goes back can wait for these, until its own time is over. The first are up to whoever gives it back, the others are over by themselves. Payments
+ * that they stopped are none of them: what was signed before those go again never goes, so it is given back anew.
+ */
+const THEIRS: ReadonlySet<string> = new Set<TakeNo>(['money.not_enough', 'money.over_day']);
 const OURS: ReadonlySet<string> = new Set<TakeNo>(['money.wallet_held', 'money.refund_early', 'money.refund_unknown']);
 
 interface Parts {
@@ -132,6 +138,29 @@ export class Promises {
     return all.map(({ pay_id, ...p }): Asked => ({ ...p, pay: pay_id === null ? null : (of.get(pay_id) ?? null) })).filter(isPromised);
   }
 
+  /**
+   * Said before anybody signs what goes back, so that it isn't counted as money that they pay. svc-money looks itself at what came. Where it doesn't see
+   * that, the same payment counts like any other, and their limit decides.
+   */
+  async goesBack(back: PaymentRow, pay: PaymentRow): Promise<void> {
+    const { from_wallet: wallet, to_wallet: to, nonce } = back;
+    if (wallet === null || to === null || pay.from_wallet === null) return;
+    const came = { from: pay.from_wallet, nonce: pay.nonce };
+    const what = {
+      userId: back.owner,
+      wallet,
+      nonce,
+      to,
+      amount: toAmount(BigInt(back.units)),
+      diesAt: toInstant(back.valid_before),
+      came,
+    };
+    const said = await this.sure(() => this.parts.door.givesBack(what)).catch((err: unknown) => {
+      throw err instanceof MoneyUnanswered ? unseen() : err;
+    });
+    if (!said.ok) this.parts.log.warn({ code: said.code }, 'what goes back counts as a payment');
+  }
+
   /** Somebody else's wallet turned out to be one of ours, so svc-money hears of what was signed from it. */
   tellSoon(): void {
     this.tellsAgain = true;
@@ -153,7 +182,11 @@ export class Promises {
     const [one] = rows;
     if (!one || !(await this.isTime(one))) return;
     const said = await this.sure(() =>
-      door.take({ userId: one.by_user, wallet: one.from_wallet, takes: rows.map((p) => termsOf(p, askedOf(p))) }),
+      door.take({
+        userId: one.by_user,
+        wallet: one.from_wallet,
+        takes: rows.map((p) => ({ ...termsOf(p, askedOf(p)), signedAt: p.signed_at.toISOString() })),
+      }),
     ).catch((err: unknown) => {
       if (err instanceof MoneyUnanswered) return null;
       throw err;
