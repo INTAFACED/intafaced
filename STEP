@@ -1,5 +1,8 @@
 globalThis.P = print;
 {
-const p = O.page;
-for (const name of ['Friends','Heir','Everyday wallet']) { await mine(p); await row(p,name).click(); await p.waitForTimeout(2500); print(name, '|', await bx(p, 900), '|', await box(p).locator('button').allInnerTexts(), await box(p).locator('input:visible').count()); }
+const p = O.page; const look = async (n) => { await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); P(n, await bx(p, 1200), 'holds', await box(p).getByRole('button',{name:/^Hold/}).count()); };
+print('before', await txs());
+await mine(p); await row(p,'Friends').click(); await p.waitForTimeout(1500); await box(p).locator('input').first().fill('0x'+'6b'.repeat(20)); await box(p).getByRole('button',{name:'Add'}).click(); await p.waitForTimeout(1200); await look('FRIENDS'); await O.snap('z7-friends-refused');
+await mine(p); await row(p,'Heir').click(); await p.waitForTimeout(1500); await box(p).locator('button').nth(1).click(); await p.waitForTimeout(1200); const i = box(p).locator('input'); if (await i.count()) { await i.first().fill('0x'+'7c'.repeat(20)); await box(p).getByRole('button',{name:'Add'}).click(); await p.waitForTimeout(1000);} await look('HEIR');
+print('after', await txs());
 }
