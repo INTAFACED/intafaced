@@ -939,7 +939,7 @@ export function createSending(deps: SendingDeps) {
     if (!mine) return Promise.resolve(refusal(no('next.not_reviewed', 'Review it first. Nothing was sent.')));
     // three presses are one move: the second and the third get the first one's answer
     if (mine.sending) return mine.sending;
-    const left = undone(reviewed.must, given, mine.entry.to);
+    const left = undone(reviewed.must.filter((each) => each.id !== AGAIN), given, mine.entry.to);
     if (left) return Promise.resolve(refusal(left));
     const run = leave(reviewed, mine).catch((error: unknown): MoneyOutcome => {
       if (handed.has(reviewed.id)) return { result: 'unanswered', move: reviewed.id, words: UNANSWERED };
