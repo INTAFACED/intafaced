@@ -1,10 +1,43 @@
-globalThis.P = print;
-{
-const r = N.page; while (Date.now()-tR < 100000) await r.waitForTimeout(2000); await mine(r).catch(()=>{}); P('READY', await say(r, 700), await k(r).locator('button').allInnerTexts()); await N.snap('l3-ready');
-const go = k(r).getByRole('button',{name:/Take (my|the) account back/}); if (await go.count()) { await go.last().click(); await r.waitForTimeout(3000); }
-const f = k(r).locator('input[aria-label^="A friend"]'); if (await f.count()) for (const a of [F1.address, F2.address, '0x'+'3a'.repeat(20)]) if (!(await k(r).innerText()).includes(a.slice(0,6))) { await f.fill(a); await k(r).getByRole('button',{name:'Add'}).first().click(); await r.waitForTimeout(1200); }
-const i = k(r).locator('input[aria-label^="Your heir"]'); if (await i.count()) { await i.fill(HEIR.address); await k(r).getByRole('button',{name:'Add'}).last().click(); await r.waitForTimeout(1500); }
-const l = k(r).getByRole('button',{name:/Look at it once more|Take it/}); if (await l.count()) { await l.last().click(); await r.waitForTimeout(8000); } P('LOOK', (await say(r, 3000)).slice(-900)); await tick(k(r)); await hold(r, k(r), /^Hold/); await r.waitForTimeout(16000); await mine(r); P('YOURS AGAIN', await say(r, 500)); await N.snap('l4-yours-again');
-await mine(O.page); P('OLD PHONE', await say(O.page,400)); await O.snap('l5-old-phone'); P('inside', await usd(safe));
-
+const refuses = 'laptop', other = refuses === 'laptop' ? 'phone' : 'laptop';
+const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process');
+const L = await open('laptop'), P = await open('phone');
+const says = async (x) => kit.squash(x.page.locator('body'));
+await L.page.goto(kit.PUBLIC + '/my/ai');
+await P.page.goto(kit.PUBLIC + '/my/ai');
+const start = L.page.getByRole('button', { name: /^(Connect your assistant|Make a new file)$/ });
+await start.waitFor({ timeout: 45000 });
+const [file] = await Promise.all([L.page.waitForEvent('download'), start.click()]);
+await file.saveAs('/tmp/walk-assistant.mjs');
+// The assistant's own computer: the real file, whose calls go to this machine's door.
+const [host, port] = kit.here.door.split(':');
+fs.writeFileSync('/tmp/walk-door.mjs', `import https from 'node:https';
+globalThis.fetch = (u, o) => new Promise((ok, no) => { const url = new URL(u); const r = https.request({ host: '${host}', port: ${port}, path: url.pathname, method: o.method, rejectUnauthorized: false, servername: url.host, headers: { ...o.headers, host: url.host, 'content-length': Buffer.byteLength(o.body) } }, (a) => { let t = ''; a.on('data', (d) => (t += d)); a.on('end', () => ok({ ok: a.statusCode < 300, json: async () => JSON.parse(t) })); }); r.on('error', no); r.end(o.body); });`);
+const mcp = cp.spawn(process.execPath, ['--import', '/tmp/walk-door.mjs', '/tmp/walk-assistant.mjs'], { stdio: ['pipe', 'ignore', 'pipe'] });
+let heard = ''; mcp.stderr.on('data', (d) => (heard += d));
+const by = { laptop: L, phone: P };
+for (const x of [L, P]) await x.page.getByRole('button', { name: /^They don/ }).waitFor({ timeout: 40000 });
+print('words on laptop: ' + (await L.page.locator('.ai-words').innerText()).replace(/\s+/g, ' ') + ' | connector: ' + heard.trim());
+await by[refuses].snap('1-six-words');
+const answered = by[other].page.waitForResponse((r) => /assistant\./.test(r.url()) && r.request().method() === 'POST');
+await by[other].page.getByRole('button', { name: /^They match/ }).click();
+await answered;
+await by[refuses].page.getByRole('button', { name: /^They don/ }).click({ timeout: 3000 });
+const alerts = () => by[refuses].page.getByRole('alert').allInnerTexts();
+let seen = [];
+for (let i = 0; i < 28; i++) { const now = JSON.stringify(await alerts()); if (now !== seen.at(-1)) seen.push(now); await kit.wait(250); }
+print(refuses + ' refused; its warnings over 7 s: ' + seen.join(' -> '));
+print('connected view: ' + (await says(by[refuses])).includes('It’s connected. Now tell it what you want'));
+const box = await by[refuses].page.getByText('It was connected meanwhile').boundingBox().catch(() => null);
+print('warning at ' + JSON.stringify(box) + ', window ' + JSON.stringify(by[refuses].page.viewportSize()));
+await by[refuses].snap('2-refused');
+print('warnings on the other one: ' + JSON.stringify(await by[other].page.getByRole('alert').allInnerTexts()));
+const off = by[refuses].page.getByRole('button', { name: 'Disconnect', exact: true });
+print('Disconnect buttons: ' + (await off.count()));
+if (await off.count()) {
+  await off.click();
+  await by[refuses].page.getByText('It was connected meanwhile').waitFor({ state: 'detached', timeout: 15000 });
+  await kit.wait(500);
+  print('after Disconnect: ' + (await says(by[refuses])).slice(0, 260));
+  await by[refuses].snap('3-disconnected');
 }
+mcp.kill();
