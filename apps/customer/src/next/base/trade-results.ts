@@ -1,0 +1,192 @@
+/**
+ * What a list of closed trades came to: the one answer to "what is my win rate", for the desk, Activity, the phone and Search alike.
+ *
+ * One trade is everything between flat and flat, and `Trade.result` has its fees and its funding in it already, once. So nothing is taken off here.
+ * - Closed in parts: one trade, counted when the last part closed, with all of its parts in its one result.
+ * - Turned round in one order: that order ends one trade and begins the next, and its fee is shared by size.
+ * - Break-even: a result of exactly nothing. It is a trade, and neither won nor lost, so it lowers the win rate and moves both averages by nothing.
+ * - It belongs to the time in which it closed.
+ * Buying and selling a coin itself is no trade: what that made stands in Activity.
+ */
+import type { Dec, Side, Time, Trade } from '../plug.ts';
+import { div, fromAtoms, toAtoms } from './dec.ts';
+
+/** What the sums need of a trade. A public account tells less than one's own. */
+export type Closed = Pick<Trade, 'id' | 'market' | 'side' | 'result' | 'closedAt'> & Partial<Pick<Trade, 'openedAt' | 'ended' | 'said'>>;
+
+export interface TradeResults {
+  readonly count: number;
+  readonly won: number;
+  readonly lost: number;
+  readonly even: number;
+  /** All results together. */
+  readonly total: Dec;
+  /** `won` of `count`, as a share. Null: nothing closed. */
+  readonly winRate: Dec | null;
+  /** Of the winners alone, and of the losers alone, below zero. Null: there is none. */
+  readonly averageWin: Dec | null;
+  readonly averageLoss: Dec | null;
+  /** What one trade brought on average: `total` over `count`. */
+  readonly average: Dec | null;
+  /** What the winners made for each dollar the losers lost. Null: nothing was lost, so there is nothing to compare with. */
+  readonly profitFactor: Dec | null;
+  /** The average win for each dollar of the average loss. Null: one of the two is missing. */
+  readonly payoff: Dec | null;
+  readonly best: Dec | null;
+  readonly worst: Dec | null;
+  /** The furthest the sum of these trades ever fell from its highest point, in the order they closed. Zero or below. */
+  readonly drawdown: Dec;
+  /** How long the winners and the losers were open on average, in milliseconds. Null: not known. */
+  readonly heldWon: number | null;
+  readonly heldLost: number | null;
+}
+
+/** Fewer say little about the next one: chance alone moves the win rate of twenty trades by some ten points either way. */
+export const FEW = 20;
+
+const over = (sum: bigint, count: number): Dec | null => (count ? div(fromAtoms(sum), String(count), 'half-up') : null);
+const mean = (sum: number, count: number): number | null => (count ? sum / count : null);
+
+export function tradeResults(trades: readonly Closed[]): TradeResults {
+  let [won, lost] = [0, 0],
+    [gained, given] = [0n, 0n],
+    [best, worst]: [bigint | null, bigint | null] = [null, null];
+  const held = { won: { sum: 0, count: 0 }, lost: { sum: 0, count: 0 } },
+    results = trades.map((one) => toAtoms(one.result));
+  trades.forEach((one, i) => {
+    const made = results[i]!;
+    if (best === null || made > best) best = made;
+    if (worst === null || made < worst) worst = made;
+    if (made === 0n) return;
+    if (made > 0n) [won, gained] = [won + 1, gained + made];
+    else [lost, given] = [lost + 1, given - made];
+    if (one.openedAt === undefined) return;
+    const of = made > 0n ? held.won : held.lost;
+    of.sum += one.closedAt - one.openedAt;
+    of.count += 1;
+  });
+  let [sum, top, fell] = [0n, 0n, 0n];
+  for (const i of trades.map((_, i) => i).sort((a, b) => trades[a]!.closedAt - trades[b]!.closedAt)) {
+    sum += results[i]!;
+    if (sum > top) top = sum;
+    if (sum - top < fell) fell = sum - top;
+  }
+  const averageWin = over(gained, won),
+    averageLoss = over(-given, lost);
+  return {
+    count: trades.length,
+    won,
+    lost,
+    even: trades.length - won - lost,
+    total: fromAtoms(gained - given),
+    winRate: trades.length ? div(String(won), String(trades.length), 'half-up') : null,
+    averageWin,
+    averageLoss,
+    average: over(gained - given, trades.length),
+    profitFactor: given ? div(fromAtoms(gained), fromAtoms(given), 'half-up') : null,
+    // From the sums, so that neither average is rounded before it is compared.
+    payoff: won && lost ? div(fromAtoms(gained * BigInt(lost)), fromAtoms(given * BigInt(won)), 'half-up') : null,
+    best: best === null ? null : fromAtoms(best),
+    worst: worst === null ? null : fromAtoms(worst),
+    drawdown: fromAtoms(fell),
+    heldWon: mean(held.won.sum, held.won.count),
+    heldLost: mean(held.lost.sum, held.lost.count),
+  };
+}
+
+// ---------------------------------------------------------------- which of them
+
+export const PERIODS = ['Today', '7d', '30d', 'This month', 'This year', 'All'] as const;
+export type Period = (typeof PERIODS)[number];
+/** The first moment of it, on the person's own clock. "7d" and "30d" run back from this very moment, like the fees beside them. */
+export function periodStart(period: Period, now: Time): Time {
+  const day = new Date(now);
+  if (period === 'All') return -Infinity;
+  if (period === '7d' || period === '30d') return now - (period === '7d' ? 7 : 30) * 86_400_000;
+  if (period === 'This month') day.setDate(1);
+  if (period === 'This year') day.setMonth(0, 1);
+  return day.setHours(0, 0, 0, 0);
+}
+/** "in 7 days", "this month": how a sentence names it. */
+export const periodSaid: Readonly<Record<Period, string>> = {
+  Today: 'today',
+  '7d': 'in 7 days',
+  '30d': 'in 30 days',
+  'This month': 'this month',
+  'This year': 'this year',
+  All: 'so far',
+};
+export interface Which {
+  readonly from?: Time;
+  readonly to?: Time;
+  readonly market?: string | null;
+  readonly side?: Side | null;
+}
+export const closedIn = <T extends Closed>(trades: readonly T[], { from = -Infinity, to = Infinity, market, side }: Which): T[] =>
+  trades.filter((one) => one.closedAt >= from && one.closedAt < to && (!market || one.market === market) && (!side || one.side === side));
+
+// ---------------------------------------------------------------- side by side
+
+export const GROUPS = ['Market', 'Side', 'Closed by', 'Time held', 'Weekday', 'Hour opened'] as const;
+export type GroupBy = (typeof GROUPS)[number];
+export interface TradeGroup {
+  readonly name: string;
+  /** Set where the group is one market. */
+  readonly market?: string;
+  readonly results: TradeResults;
+}
+const HELD: readonly (readonly [number, string])[] = [
+  [5 * 60_000, 'Under 5 min'],
+  [3_600_000, '5 min to 1 h'],
+  [4 * 3_600_000, '1 to 4 h'],
+  [86_400_000, '4 to 24 h'],
+  [7 * 86_400_000, '1 to 7 days'],
+  [Infinity, 'Over 7 days'],
+];
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const SPAN = 4;
+const two = (n: number): string => String(n).padStart(2, '0');
+const ENDS = ['by hand', 'stop', 'target', 'liquidation', 'unknown'] as const;
+const ENDED: Record<(typeof ENDS)[number], string> = {
+  'by hand': 'By hand',
+  stop: 'Stop',
+  target: 'Target',
+  liquidation: 'Liquidation',
+  unknown: 'Not known',
+};
+/** Where it stands in its list, and what it is called. Null: this trade doesn't say. */
+function groupOf(one: Closed, by: GroupBy): readonly [number, string] | null {
+  if (by === 'Side') return one.side === 'long' ? [0, 'Long'] : [1, 'Short'];
+  if (by === 'Closed by') return one.ended ? [ENDS.indexOf(one.ended), ENDED[one.ended]] : null;
+  if (by === 'Market') return [0, one.market];
+  if (one.openedAt === undefined) return null;
+  if (by === 'Time held') {
+    const i = HELD.findIndex(([most]) => one.closedAt - one.openedAt! < most);
+    return [i, HELD[i]!.at(1) as string];
+  }
+  const opened = new Date(one.openedAt);
+  if (by === 'Weekday') {
+    const i = (opened.getDay() + 6) % 7;
+    return [i, DAYS[i]!];
+  }
+  const from = Math.floor(opened.getHours() / SPAN) * SPAN;
+  return [from, `${two(from)}:00 to ${two(from + SPAN)}:00`];
+}
+/** Every trade stands in one group, and all groups together are all of them. Markets go by how much they moved, the rest in their own order. */
+export function groupsOf(trades: readonly Closed[], by: GroupBy): TradeGroup[] {
+  const all = new Map<string, { at: number; of: Closed[] }>();
+  for (const one of trades) {
+    const [at, name] = groupOf(one, by) ?? [Infinity, 'Not known'],
+      known = all.get(name);
+    if (known) known.of.push(one);
+    else all.set(name, { at, of: [one] });
+  }
+  const size = (one: TradeGroup): bigint => {
+    const sum = toAtoms(one.results.total);
+    return sum < 0n ? -sum : sum;
+  };
+  const groups = [...all]
+    .sort(([, a], [, b]) => (a.at === b.at ? 0 : a.at - b.at))
+    .map(([name, { of }]): TradeGroup => ({ name, ...(by === 'Market' ? { market: name } : {}), results: tradeResults(of) }));
+  return by === 'Market' ? groups.sort((a, b) => (size(b) > size(a) ? 1 : size(b) < size(a) ? -1 : 0)) : groups;
+}

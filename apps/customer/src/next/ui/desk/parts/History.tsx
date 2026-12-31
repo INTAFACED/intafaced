@@ -29,11 +29,13 @@ import {
 import { abs, cmp, isDec, isZero, neg } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
+import type { Closed } from '../../../base/trade-results';
 import { booked, listed } from '../../columns/cents.ts';
 import { usePlayed, Picture, Why } from '../after';
 import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
+import { Results as TradeResults } from './Results';
 import { useGuest } from './TakeOver';
 import './history.css';
 
@@ -340,17 +342,24 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
     before = val(known),
     // Of one answer always the same list, or the page would begin at its top with every price.
     closed = useMemo(() => still<Before['closed']>('value' in known ? { ...known, value: known.value.closed } : known), [known]);
+  const asClosed = useMemo(
+    () =>
+      still<readonly Closed[]>(
+        'value' in known ? { ...known, value: known.value.closed.map((one) => ({ ...one, closedAt: one.at })) } : known,
+      ),
+    [known],
+  );
   const since = before?.from == null ? '' : ` since ${lent ? utcDay(before.from) : day(before.from)}`;
   return (
     <>
       <div className="historyNav">
-        <Tabs items={['Closed trades', ...(lent ? [] : ['Fills'])]} value={tab} onChange={choose} kind="under" />
-        {before && tab === 'Closed trades' ? (
-          <small className="muted">After fees, before funding{since ? ` ·${since}` : null}</small>
-        ) : null}
+        <Tabs items={['Closed trades', 'Results', ...(lent ? [] : ['Fills'])]} value={tab} onChange={choose} kind="under" />
+        {before && tab !== 'Fills' ? <small className="muted">After fees, before funding{since ? ` ·${since}` : null}</small> : null}
       </div>
       {tab === 'Fills' ? (
         <Fills why={`No fills${since}`} />
+      ) : tab === 'Results' ? (
+        <TradeResults of={asClosed} note={`After fees, before funding${since}`} />
       ) : (
         <Table
           source={closed}
@@ -388,7 +397,7 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
     <>
       <div className="historyNav">
         <Tabs
-          items={['Fills', ...(p.past ? ['Orders'] : []), ...(p.trades ? ['Closed trades'] : []), 'Activity']}
+          items={['Fills', ...(p.past ? ['Orders'] : []), ...(p.trades ? ['Closed trades', 'Results'] : []), 'Activity']}
           value={tab}
           onChange={choose}
           kind="under"
@@ -456,6 +465,9 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
             </tr>
           )}
         />
+      ) : tab === 'Results' && p.trades ? (
+        // Every trade the exchange still lists, and not only those of the last week.
+        <TradeResults of={p.money?.trades ?? p.trades} />
       ) : tab === 'Activity' ? (
         <Table
           source={p.events}

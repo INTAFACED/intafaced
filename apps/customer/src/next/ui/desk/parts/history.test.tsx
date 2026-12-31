@@ -421,11 +421,11 @@ test('History of a lent account has closed trades with their day, and of a paste
     ['BTC', 'long', '+$11.75', '20 Dec'],
     ['ETH', 'short', '−$0.004', '19 Dec'],
   ]);
-  expect(tabs()).toEqual(['Closed trades']);
+  expect(tabs()).toEqual(['Closed trades', 'Results']);
   expect(document.querySelector('.historyNav small')?.textContent).toBe('After fees, before funding · since 3 Dec');
 
   await shown(`0x${'c0'.repeat(20)}`);
-  expect(tabs()).toEqual(['Closed trades', 'Fills']);
+  expect(tabs()).toEqual(['Closed trades', 'Results', 'Fills']);
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.historyNav button')].at(-1)!.click());
   // what a coin brought when it was sold isn't told: it is not an entry
   expect([...document.querySelectorAll('tbody td')].map((cell) => cell.textContent).slice(0, 6)).toEqual([
