@@ -1,1 +1,2 @@
-return await page.evaluate(() => document.body.innerText.slice(0,1500));
+await page.getByText('It finds the idea, you see it tested').first().click(); await page.waitForTimeout(6000); await t.snap('g-room');
+return { url: page.url().replace(/^https?:\/\/[^/]+/,''), text: await page.evaluate(() => document.body.innerText.slice(0,1800)) };
