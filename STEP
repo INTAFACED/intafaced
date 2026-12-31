@@ -1,6 +1,4 @@
-await page.goto(globalThis.payUrl); await page.waitForTimeout(12000); await t.snap('g-again');
-const a = (await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,500);
-const ph = await home('phone'); const p = ph.page; await p.goto(globalThis.payUrl); await p.waitForTimeout(12000); await ph.snap('g-again');
-const b = (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,500);
-const o = globalThis.other; await o.page.goto(new URL('/home', globalThis.payUrl).href); await o.page.waitForTimeout(12000); await o.snap('g-got');
-return { a, b, other: (await o.page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,700) };
+const o = globalThis.other; await o.snap('g-got');
+const body = (await o.page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…');
+const i = body.indexOf('What you own');
+return body.slice(i, i+300);
