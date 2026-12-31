@@ -1,6 +1,9 @@
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
-await page.waitForTimeout(12000);
+await page.getByRole('button', { name: /Your account/ }).first().click();
+await page.waitForTimeout(3000);
 let s = await page.locator('body').innerText();
-await t.snap('start-refused-frozen');
-const b = s.indexOf('What your wallet may be asked for');
-return page.url()+'\n'+s.slice(b-200,b+900) + '\n=== froz: ' + (s.match(/[^\n]*(frozen|signed|nothing)[^\n]*/gi)||[]).join(' | ');
+const moved = s.slice(s.indexOf('Sign-ins and changes'), s.indexOf('Sign-ins and changes')+300);
+await page.getByRole('button', { name: /^Open it again/ }).first().click();
+await page.waitForTimeout(2000);
+s = await page.locator('body').innerText();
+const a = s.lastIndexOf('Open it again');
+return moved + '\n=====\n' + s.slice(Math.max(0,a-600), a+500) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(-500);
