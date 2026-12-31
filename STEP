@@ -1,4 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(2500);
-const b = page.getByText('Pay yourself', { exact: true }).first(); print('there', await b.count());
-await b.click(); await page.waitForTimeout(2500);
-print(page.url()); print((await page.locator('body').innerText()).slice(0, 3000)); print(await t.snap('payday-1'));
+await page.getByText('Public address', { exact: true }).last().click(); await page.waitForTimeout(700);
+const inputs = page.locator('section,aside,div').filter({ hasText: 'Replay up to 90 days' }).last();
+const all = page.locator('input:visible'); const n = await all.count();
+for (let i = 0; i < n; i++) print(i, await all.nth(i).getAttribute('placeholder'), await all.nth(i).getAttribute('aria-label'), await all.nth(i).inputValue());
+print(await page.locator('button:visible').allInnerTexts());
