@@ -74,7 +74,11 @@ it('finds their notes, and tells which setup earned most and least', () => {
       money: { ...plug.money!, trades },
       notes: partial<Notes>({ read: live(partial<Noted>({ of: new Map(of), setups: ['Breakout', 'Fade'] })) }),
     }),
-    both = told(note('BTC-PERP:1', 'BTC-PERP', 'Breakout'), note('ETH-PERP:2', 'ETH-PERP', 'breakout'), note('ETH-PERP:3', 'ETH-PERP', 'Fade'));
+    both = told(
+      note('BTC-PERP:1', 'BTC-PERP', 'Breakout'),
+      note('ETH-PERP:2', 'ETH-PERP', 'breakout'),
+      note('ETH-PERP:3', 'ETH-PERP', 'Fade'),
+    );
   for (const phone of [false, true]) {
     for (const typed of ['note', 'my notes', 'setups', 'best setup', 'which setup earns money', 'which of my setups makes the most'])
       expect(first(phone, typed, both), typed).toMatch(/^Answer: Breakout: \+\$?24\.13 USDC · Your best setup of 2 · 2 of 2 won · too few/);

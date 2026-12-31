@@ -4,7 +4,17 @@
  */
 import type { Dec } from '../../plug.ts';
 import { withSetups } from '../trade-notes.ts';
-import { closedIn, FEW, groupsOf, NO_SETUP, periodSaid, periodStart, tradeResults, type Period, type TradeResults } from '../trade-results.ts';
+import {
+  closedIn,
+  FEW,
+  groupsOf,
+  NO_SETUP,
+  periodSaid,
+  periodStart,
+  tradeResults,
+  type Period,
+  type TradeResults,
+} from '../trade-results.ts';
 import { money, percent } from '../format.ts';
 import { besideTheirs } from './looked-at.ts';
 import type { Shelf } from './markets.ts';
