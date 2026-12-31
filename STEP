@@ -1,5 +1,3 @@
-const q = globalThis.p2;
-await q.getByRole('button', { name: /Protect your money Now/ }).click(); await q.waitForTimeout(3000);
-await q.getByRole('button', { name: 'Make my main key' }).click(); await q.waitForTimeout(12000);
-await q.screenshot({ path: '/tmp/walk-886/gh/p2-protect.png' });
-print((await q.locator('[role=dialog], dialog[open]').last().innerText()).replace(/\n+/g,' | ').slice(0,900));
+const q = globalThis.p2; const d = q.locator('dialog[open]').last();
+print(JSON.stringify(await d.locator('input').evaluateAll(a=>a.map(x=>[x.placeholder, x.getAttribute('aria-label'), x.type]))));
+const { randomBytes } = await import('node:crypto');
