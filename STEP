@@ -1,2 +1,3 @@
-const main = await page.locator('body').innerText();
-return { text: main.slice(1000, 3000), vp: page.viewportSize() };
+t = await home('phone');
+const pg = t.page || page;
+return { keys: Object.keys(t).slice(0,60), vp: pg.viewportSize(), globalvp: page.viewportSize() };
