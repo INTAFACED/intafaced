@@ -1,6 +1,7 @@
 page.setDefaultTimeout(15000);
 const f=page.getByRole('form',{name:'Order for BTC-PERP'});
-await f.getByRole('button',{name:'Sell / Short'}).click();
-await f.getByRole('button',{name:'limit'}).click(); await page.waitForTimeout(1500);
+await f.getByRole('combobox',{name:'Size in'}).click(); await page.waitForTimeout(500);
+print(await page.getByRole('option').allInnerTexts());
+await page.getByRole('option',{name:/USDC|Dollar/}).first().click();
+await f.getByRole('button',{name:/Details/}).click(); await page.waitForTimeout(1000);
 print((await f.ariaSnapshot()).split('- table')[0]);
-print(await f.getByRole('combobox',{name:'Size in'}).locator('option').allInnerTexts());
