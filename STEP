@@ -1,0 +1,33 @@
+const G = globalThis;
+G.shot = async (pg, name) => { await kit.wait(700); await pg.screenshot({ type:'webp', quality:80, path: `${kit.here.out}/${name}.webp` }); };
+G.sheet = (pg) => pg.evaluate(() => (([...document.querySelectorAll('[role=dialog]')].at(-1)) ?? document.body).innerText.slice(0,3000));
+// A page of its own with one passkey device that can answer (PRF), as phones have them.
+G.keyed = async (ctx) => { const p = await ctx.newPage(); p.setDefaultTimeout(20000); const cdp = await ctx.newCDPSession(p); await cdp.send('WebAuthn.enable');
+  const id = (await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } })).authenticatorId;
+  return { p, cdp, id }; };
+G.at = async (pg, q) => { await pg.goto(`${kit.PUBLIC}/uc/account${q}`); await kit.settlePage(pg); await kit.wait(2000); };
+
+const { runSeedScript, GATE_URL } = await import(process.cwd()+'/tooling/scripts/local-test-chain.mjs'); const { createRequire } = await import('node:module'); const viem = createRequire(process.cwd()+'/services/svc-protocol/package.json')('viem'); G.viem=viem;
+G.rpc = async (method, params=[]) => { const r = await (await fetch(GATE_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json(); if (r.error) throw new Error(JSON.stringify(r.error)); return r.result; };
+G.usd='0x000000000000000000000000000000000000d011'; G.balance=async(a)=>BigInt(await G.rpc('eth_call',[{to:G.usd,data:'0x70a08231'+a.slice(2).toLowerCase().padStart(64,'0')},'latest']));
+G.mint = async (to, n) => { const from=(await G.rpc('eth_accounts'))[0]; return G.rpc('eth_sendTransaction',[{from,to:G.usd,data:viem.encodeFunctionData({abi:viem.parseAbi(['function mint(address,uint256)']),args:[to,BigInt(n)*1000000n]})}]); };
+G.gas = (a) => runSeedScript(['fund', a]).status;
+G.hold = async (pg, name) => { const b = pg.getByRole('button',{name}); await b.scrollIntoViewIfNeeded(); await b.click({ delay: 2500 }); };
+G.over = async (pg) => { for (let i=0;i<45;i++){ await kit.wait(2000); const s=await pg.evaluate(()=>document.body.innerText); if(!/On its way|Confirm it|first gives|gives the main key|wallet signs it\.$|One moment/m.test(s)) return; } print('still going'); };
+G.me = t.madeWallet().address;
+G.mobile = async (q) => { const k = await G.keyed((await home('phone')).ctx); await G.at(k.p, q); return k; };
+
+G.grant=(c)=>c.grantPermissions(['clipboard-read','clipboard-write'],{origin:kit.PUBLIC});
+G.open=async(pg,l)=>{ await pg.goto(l.replace(/^https:\/\/[^/]+/, kit.PUBLIC)); await kit.settlePage(pg); await kit.wait(3500); };
+G.txt=(pg)=>pg.evaluate(()=>document.body.innerText); G.W=(pg)=>pg.getByRole('dialog').last();
+G.friends = [];
+for (let i=0;i<3;i++) { const who = kit.freshTester(); const f = await kit.openTester({ size:'phone', shotName:(x)=>`friend${i+1}-${x}.webp` }); await kit.signUp(f, who); await kit.wait(1500); await G.grant(f.ctx); G.friends.push({ who, t: f, address: f.madeWallet()?.address }); }
+const phone = await home('phone'); await G.grant(phone.ctx); await G.grant(page.context()); const k = await G.keyed(phone.ctx); G.phone = { t: phone, ...k };
+print('GAS '+G.gas(G.me)); await G.mint(G.me, 3000);
+await G.at(page,'?kept=protect'); await G.shot(page,'h1-laptop-trying'); print('LAPTOP '+(await G.txt(page)).slice(-1200));
+const p=k.p; await G.at(p, '?kept=protect'); await G.shot(p,'h2-phone-key'); await p.getByRole('button',{name:'Make my main key'}).click(); await kit.wait(3500);
+const names=['Ana','Ben','Cleo'];
+for (let i=0;i<3;i++){ const add=G.W(p).locator('.k-friends').first().locator('.k-add'); await add.locator('input').nth(0).fill(G.friends[i].address); await kit.wait(200); await add.locator('input').nth(1).fill(names[i]); await add.getByRole('button',{name:'Add'}).click(); await kit.wait(500);}
+print('FORM '+await G.sheet(p)); await G.W(p).getByRole('button',{name:'Look at it once more'}).scrollIntoViewIfNeeded(); await G.shot(p,'h3-phone-decide');
+await G.W(p).getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(5000); await G.shot(p,'h4-phone-review'); print('REVIEW '+(await G.sheet(p)).slice(-900));
+await G.hold(G.W(p),'Hold to protect'); await kit.wait(1500); await G.over(p); await kit.wait(3000); await G.shot(p,'h5-phone-there'); print('THERE '+(await G.sheet(p)));
