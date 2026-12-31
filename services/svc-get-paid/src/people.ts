@@ -1,0 +1,100 @@
+import type { IncomingHttpHeaders } from 'node:http';
+import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
+import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
+import { PROTOCOL_EMBEDDED_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
+import { fieldOf, lowerHex, person, Refusal, signedInReader } from '@intafaced/feature-kit';
+import { BUYER_KEY_HEADER, buyerKeySchema } from '@intafaced/get-paid-contract';
+import type { Address } from 'viem';
+import type { z } from 'zod';
+import type { App } from './app.js';
+import { keyHash } from './ids.js';
+
+/** Whoever is signed in, with what the front door said about them. It lasts a minute, and only for asking who they are. */
+export interface Who {
+  readonly id: string;
+  readonly said: Readonly<Record<string, string>>;
+}
+export type WhoOf = (headers: IncomingHttpHeaders) => Who;
+
+const REGION_HEADER = 'x-intafaced-region';
+const one = (value: string | string[] | undefined): string => (Array.isArray(value) ? value[0] : value) ?? '';
+
+export function whoReader(trust: Parameters<typeof signedInReader>[0], serviceName: string): WhoOf {
+  const signedIn = signedInReader(trust, serviceName);
+  return (headers) => {
+    const { id } = person(signedIn, 'get_paid', headers);
+    const said = Object.fromEntries(
+      [EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER, REGION_HEADER].flatMap((name) => {
+        const value = one(headers[name]);
+        return value === '' ? [] : [[name, value]];
+      }),
+    );
+    return { id, said };
+  };
+}
+
+/** Asked in the name of whoever is signed in, so nobody learns here what they couldn't ask for themselves. */
+export class Directory {
+  constructor(private readonly at: { readonly identityUrl: string; readonly protocolUrl: string }) {}
+  private async ask<T>(base: string, record: { readonly path: string; readonly output: z.ZodType<T> }, who: Who): Promise<T> {
+    const answer = await fetch(`${base.replace(/\/$/, '')}/trpc/${record.path}`, { headers: who.said, signal: AbortSignal.timeout(5_000) });
+    const body: unknown = await answer.json();
+    if (!answer.ok) throw new Error(`who somebody is was refused with ${answer.status}`);
+    return record.output.parse(fieldOf(fieldOf(body, 'result'), 'data'));
+  }
+  async me(who: Who): Promise<{ handle: string; wallet: Address | null }> {
+    const [me, status] = await Promise.all([
+      this.ask(this.at.identityUrl, IDENTITY_ME, who),
+      this.ask(this.at.protocolUrl, PROTOCOL_EMBEDDED_WALLET_STATUS, who),
+    ]);
+    return { handle: me.handle, wallet: status.wallet === null ? null : lowerHex(status.wallet.address) };
+  }
+}
+
+export interface Row {
+  readonly user_id: string;
+  readonly handle: string | null;
+  readonly wallet: Address | null;
+}
+const FRESH_MS = 20_000;
+/** What we know of whoever is signed in, asked again now and then. When nobody answers, what we knew stays: who they are is certain already. */
+export class People {
+  private readonly at = new Map<string, number>();
+  constructor(private readonly app: Pick<App, 'sql' | 'directory' | 'log'>) {}
+  async me(who: Who): Promise<Row> {
+    const { app, at } = this;
+    const [known] = await app.sql<Row[]>`SELECT user_id, handle, wallet FROM people WHERE user_id = ${who.id}`;
+    if (known?.wallet && Date.now() - (at.get(who.id) ?? 0) < FRESH_MS) return known;
+    try {
+      const { handle, wallet } = await app.directory.me(who);
+      const [row] = await app.sql<Row[]>`
+        INSERT INTO people (user_id, handle, wallet) VALUES (${who.id}, ${handle}, ${wallet})
+        ON CONFLICT (user_id) DO UPDATE SET handle = excluded.handle, wallet = coalesce(excluded.wallet, people.wallet), seen_at = now()
+        RETURNING user_id, handle, wallet`;
+      if (at.size > 10_000) at.clear();
+      at.set(who.id, Date.now());
+      if (row) return row;
+    } catch (err) {
+      app.log.warn({ err }, 'who somebody is could not be asked');
+    }
+    if (known) return known;
+    throw new Refusal('get_paid.names_unavailable', 'We can’t look you up right now. Try again in a moment.');
+  }
+}
+export async function walletOf(app: App, who: Who): Promise<Row & { wallet: Address }> {
+  const me = await app.people.me(who);
+  if (me.wallet === null) throw new Refusal('get_paid.no_wallet', 'Make your wallet first.');
+  return { ...me, wallet: me.wallet };
+}
+
+/** Whose a purchase is. `of` is stored with it, and nothing else opens it. */
+export interface Buyer {
+  readonly of: string;
+  readonly userId: string | null;
+}
+export const buyerOf = (who: Who): Buyer => ({ of: `user:${who.id}`, userId: who.id });
+export function strangerOf(headers: IncomingHttpHeaders): Buyer {
+  const key = buyerKeySchema.safeParse(one(headers[BUYER_KEY_HEADER]));
+  if (!key.success) throw new Refusal('get_paid.key_missing', 'This purchase opens only in the browser it was made in.');
+  return { of: keyHash(key.data), userId: null };
+}

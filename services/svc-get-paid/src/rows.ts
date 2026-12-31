@@ -1,0 +1,187 @@
+import type { Chat, Every, Offer } from '@intafaced/get-paid-contract';
+import type { Address, Hex } from 'viem';
+import type { App } from './app.js';
+import { nowOf } from './app.js';
+import type { Db } from './db.js';
+import { judge, type Case, type Paying, type SeatIs, type Verdict } from './judge.js';
+import { LASTS } from './months.js';
+import type { Terms } from './network.js';
+
+export interface GroupRow {
+  readonly id: string;
+  readonly given: string;
+  readonly owner: string;
+  readonly chat: Chat;
+  readonly code: string;
+  readonly leader_account: string | null;
+  readonly chat_id: string | null;
+  readonly role_id: string | null;
+  readonly title: string | null;
+  readonly trouble: string | null;
+  readonly checked_at: Date | null;
+  readonly link: string | null;
+  readonly created_at: Date;
+}
+export interface OfferRow {
+  readonly id: string;
+  readonly given: string;
+  readonly owner: string;
+  readonly code: string;
+  readonly kind: Offer['kind'];
+  readonly title: string;
+  readonly units: string;
+  readonly every: Every | null;
+  readonly free_days: number;
+  readonly group_id: string | null;
+  readonly to_wallet: Address;
+  readonly number: string | null;
+  readonly bill_to: string | null;
+  readonly lines: NonNullable<Offer['invoice']>['lines'] | null;
+  readonly due_at: Date | null;
+  readonly state: Offer['state'];
+  readonly request_hash: string;
+  readonly created_at: Date;
+}
+export interface MemberRow {
+  readonly id: string;
+  readonly given: string;
+  readonly offer_id: string;
+  readonly buyer: string | null;
+  readonly user_id: string | null;
+  readonly wallet: Address | null;
+  readonly name: string;
+  readonly free_until: bigint;
+  readonly brought: boolean;
+  readonly invite: string | null;
+  readonly door: string;
+  readonly account: string | null;
+  readonly seat: SeatIs;
+  readonly seat_at: bigint | null;
+  readonly stop_asked_at: Date | null;
+  readonly request_hash: string;
+  readonly created_at: Date;
+}
+export interface PaymentRow {
+  readonly id: string;
+  readonly given: string | null;
+  readonly kind: 'pay' | 'back';
+  readonly member_id: string;
+  readonly offer_id: string;
+  readonly owner: string;
+  readonly back_of: string | null;
+  readonly n: number;
+  readonly from_wallet: Address;
+  readonly to_wallet: Address;
+  readonly units: string;
+  readonly was_units: readonly string[];
+  readonly covers_from: bigint | null;
+  readonly covers_until: bigint | null;
+  readonly valid_after: bigint;
+  readonly valid_before: bigint;
+  readonly nonce: Hex;
+  readonly request_hash: string;
+  readonly signature: Hex | null;
+  readonly stop_signature: Hex | null;
+  readonly stop_asked_at: Date | null;
+  readonly dead_at: Date | null;
+  readonly short_since: bigint | null;
+  readonly seen: 'paid' | 'stopped' | null;
+  readonly seen_units: string | null;
+  readonly seen_at: bigint | null;
+  readonly seen_tx: Hex | null;
+  readonly seen_block: bigint | null;
+  readonly seen_block_hash: Hex | null;
+  readonly outcome: 'paid' | 'stopped' | 'missed' | null;
+  readonly sent_at: Date | null;
+  readonly problem: string | null;
+  readonly created_at: Date;
+}
+
+export const termsOf = (p: PaymentRow): Terms => ({
+  from: p.from_wallet,
+  to: p.to_wallet,
+  units: BigInt(p.units),
+  was: p.was_units.map(BigInt),
+  validAfter: p.valid_after,
+  validBefore: p.valid_before,
+  nonce: p.nonce,
+});
+/** What really came, where it came, and otherwise what was asked for. */
+export const cameUnits = (p: PaymentRow): bigint => BigInt(p.seen_units ?? p.units);
+export const isIn = (p: Pick<PaymentRow, 'outcome' | 'seen'>): boolean => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid');
+/** It is certain that this money never moves. */
+export const isGone = (p: Pick<PaymentRow, 'outcome'>): boolean => p.outcome === 'stopped' || p.outcome === 'missed';
+
+export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Paying {
+  const back = backs.filter((b) => b.back_of === p.id && isIn(b)).reduce((sum, b) => sum + cameUnits(b), 0n);
+  return {
+    id: p.id,
+    n: p.n,
+    units: BigInt(p.units),
+    // All of it went back, so it buys no time any more.
+    covers: p.covers_from === null || p.covers_until === null || (isIn(p) && back >= cameUnits(p)) ? null : { from: p.covers_from, until: p.covers_until },
+    validAfter: p.valid_after,
+    validBefore: p.valid_before,
+    signed: p.signature !== null,
+    stopAsked: p.stop_asked_at !== null,
+    dead: p.dead_at !== null,
+    shortSince: p.short_since,
+    seen: p.seen,
+    outcome: p.outcome,
+  };
+}
+
+/** Everything about one purchase. */
+export interface Whole {
+  readonly member: MemberRow;
+  readonly offer: OfferRow;
+  readonly group: GroupRow | null;
+  /** In order. */
+  readonly payments: readonly PaymentRow[];
+  readonly backs: readonly PaymentRow[];
+}
+export function caseOf({ member, offer, group, payments, backs }: Whole, now: bigint | null): Case {
+  const { grace, trust } = LASTS[offer.every ?? 'month'];
+  return {
+    kind: offer.kind,
+    units: BigInt(offer.units),
+    offer: offer.state,
+    door: group === null ? null : group.chat_id !== null && group.trouble === null,
+    seat: member.seat,
+    seatAt: member.seat_at,
+    freeUntil: member.free_until,
+    stopAsked: member.stop_asked_at !== null,
+    payments: payments.map((p) => payingOf(p, backs)),
+    grace,
+    trust,
+    now,
+  };
+}
+export const verdictOn = (app: App, whole: Whole): Verdict => judge(caseOf(whole, nowOf(app)));
+
+/** Reads purchases whole, in four questions however many there are. */
+export async function wholes(db: Db, where: ReturnType<Db>, most = 500): Promise<Whole[]> {
+  const members = await db<MemberRow[]>`
+    SELECT m.* FROM members m JOIN offers o ON o.id = m.offer_id WHERE ${where} ORDER BY m.created_at DESC, m.id LIMIT ${most}`;
+  if (members.length === 0) return [];
+  const [offers, all] = await Promise.all([
+    db<OfferRow[]>`SELECT * FROM offers WHERE id IN ${db([...new Set(members.map((m) => m.offer_id))])}`,
+    db<PaymentRow[]>`SELECT * FROM payments WHERE member_id IN ${db(members.map((m) => m.id))} ORDER BY n, created_at`,
+  ]);
+  const ids = [...new Set(offers.flatMap((o) => o.group_id ?? []))];
+  const groups = ids.length === 0 ? [] : await db<GroupRow[]>`SELECT * FROM groups WHERE id IN ${db(ids)}`;
+  const [offerBy, groupBy] = [new Map(offers.map((o) => [o.id, o])), new Map(groups.map((g) => [g.id, g]))];
+  const by = Map.groupBy(all, (p) => p.member_id);
+  return members.map((member) => {
+    const offer = offerBy.get(member.offer_id);
+    if (!offer) throw new Error('a purchase without its offer');
+    const mine = by.get(member.id) ?? [];
+    return {
+      member,
+      offer,
+      group: offer.group_id === null ? null : (groupBy.get(offer.group_id) ?? null),
+      payments: mine.filter((p) => p.kind === 'pay'),
+      backs: mine.filter((p) => p.kind === 'back'),
+    };
+  });
+}

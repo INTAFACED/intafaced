@@ -1,0 +1,272 @@
+import {
+  addressSchema,
+  amountSchema,
+  idSchema,
+  instantSchema,
+  signedSchema,
+  titleSchema,
+  toSignSchema,
+  transactionSchema,
+} from '@intafaced/personal-pay-contract';
+import { z } from 'zod';
+
+export { TEST_NETWORKS, type Signed, type ToSign } from '@intafaced/personal-pay-contract';
+
+/** A sum we report. Wider than what may be asked for, so nothing that is stored can make an answer fail. */
+const sumSchema = z.string().regex(/^(0|[1-9]\d{0,19})(\.\d{1,6})?$/);
+/** In every address of a page. It opens what is asked for and nothing about who paid. */
+export const codeSchema = z.string().regex(/^[A-Za-z0-9_-]{12,40}$/, 'not a code');
+/** Whoever buys without an account proves with this that a purchase is theirs. Their browser makes it, and we keep only its hash. */
+export const BUYER_KEY_HEADER = 'x-get-paid-key';
+export const buyerKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'not a key');
+
+/** `minute` is a month of one minute. Only a practice network has it. */
+export const everySchema = z.enum(['month', 'week', 'minute']);
+export type Every = z.infer<typeof everySchema>;
+/** Signed at the start, one payment for each month. The money stays in the buyer's wallet until its day. */
+export const MOST_MONTHS = 12;
+export const MOST_LINES = 30;
+export const MOST_BROUGHT = 500;
+
+export const chatSchema = z.enum(['telegram', 'discord']);
+export type Chat = z.infer<typeof chatSchema>;
+
+export const lineSchema = z.object({ words: titleSchema, count: z.number().int().min(1).max(9_999), each: amountSchema });
+
+/**
+ * A group or a channel of a leader, with our doorman in it.
+ * - `waits`: the leader hasn't let the doorman in yet. `door` is where they do.
+ * - `ready`: the doorman can let people in and out.
+ * - `trouble`: it can't, and `says` is what to do. Nobody is charged meanwhile.
+ */
+export const groupSchema = z.object({
+  id: idSchema,
+  chat: chatSchema,
+  title: z.string().nullable(),
+  state: z.enum(['waits', 'ready', 'trouble']),
+  says: z.string().nullable(),
+  door: z.string().nullable(),
+  createdAt: instantSchema,
+});
+export type Group = z.infer<typeof groupSchema>;
+
+/**
+ * What a leader asks money for. `once`: as often as somebody buys it. `invoice`: once, by whoever it is for. `member`: again and again, with a place in
+ * a group if there is one.
+ */
+export const offerSchema = z.object({
+  id: idSchema,
+  code: codeSchema,
+  kind: z.enum(['once', 'invoice', 'member']),
+  title: z.string(),
+  amount: sumSchema,
+  every: everySchema.nullable(),
+  freeDays: z.number().int(),
+  group: groupSchema.nullable(),
+  /** `open`: anybody can buy. `closed`: nobody new, and whoever is a member stays one. `ended`: nobody is charged any more. */
+  state: z.enum(['open', 'closed', 'ended']),
+  invoice: z
+    .object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema, paid: z.boolean() })
+    .nullable(),
+  /** People who are in now, or who paid once. */
+  members: z.number().int(),
+  got: sumSchema,
+  createdAt: instantSchema,
+});
+export type Offer = z.infer<typeof offerSchema>;
+
+/** Who is paid, as whoever pays sees it. `since`: when this leader began to get paid here. */
+export const leaderSchema = z.object({ handle: z.string().nullable(), since: instantSchema, wallet: addressSchema, record: z.string().nullable() });
+
+/** What a link opens, for anybody who has it. Nothing in it says who bought. */
+export const pageSchema = z.object({
+  code: codeSchema,
+  kind: offerSchema.shape.kind,
+  title: z.string(),
+  amount: sumSchema,
+  every: everySchema.nullable(),
+  freeDays: z.number().int(),
+  months: z.number().int(),
+  leader: leaderSchema,
+  group: z.object({ chat: chatSchema, title: z.string().nullable(), ready: z.boolean() }).nullable(),
+  invoice: z.object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema }).nullable(),
+  /** Why nothing can be bought now. Null: it can. */
+  shut: z.enum(['closed', 'paid', 'overdue', 'door', 'service']).nullable(),
+  network: z.object({ name: z.string(), chainId: z.number().int(), token: addressSchema, coin: z.string() }),
+  /** Whoever has no wallet can try it with one that this page makes. Only where the money isn't real. */
+  practice: z.boolean(),
+});
+export type Page = z.infer<typeof pageSchema>;
+
+/**
+ * - `to_sign`: made, and nobody signed it.
+ * - `held`: signed, and not sent on purpose. `why` says what it waits for. Nothing has left.
+ * - `planned`: signed for a time that hasn't begun.
+ * - `sending`: on its way.
+ * - `arrived`: in a block. The network could still take back its newest blocks, so `final` is false.
+ * - `paid`: there for good.
+ * - `stopping`: taken back, and until that is certain it can still be paid.
+ * - `stopped`, `missed`: it never left, and it can't any more.
+ * - `unclear`: we can't see the network right now. Conclude nothing.
+ */
+export const paymentStateSchema = z.enum([
+  'to_sign',
+  'held',
+  'planned',
+  'sending',
+  'arrived',
+  'paid',
+  'stopping',
+  'stopped',
+  'missed',
+  'unclear',
+]);
+export type PaymentState = z.infer<typeof paymentStateSchema>;
+/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. */
+export const whySchema = z.enum(['seat', 'door', 'left', 'price', 'money', 'final', 'service']);
+export type Why = z.infer<typeof whySchema>;
+export const paymentSchema = z.object({
+  id: idSchema,
+  /** The first is 1. */
+  n: z.number().int(),
+  amount: sumSchema,
+  state: paymentStateSchema,
+  why: whySchema.nullable(),
+  final: z.boolean(),
+  startsAt: instantSchema,
+  /** After this nobody can take it any more. */
+  payBefore: instantSchema,
+  covers: z.object({ from: instantSchema, until: instantSchema }).nullable(),
+  transaction: transactionSchema.nullable(),
+  /** What went back of it, and what is on its way back. */
+  back: sumSchema,
+  backComing: sumSchema,
+});
+export type Payment = z.infer<typeof paymentSchema>;
+
+/** Where somebody stands at the door of a group. `link`: they open the chat. `ask`: the doorman knows them, and they haven't asked to join yet. */
+export const seatSchema = z.object({
+  chat: chatSchema,
+  title: z.string().nullable(),
+  state: z.enum(['link', 'ask', 'in', 'out', 'left', 'refused']),
+  /** What to open next. */
+  door: z.string().nullable(),
+});
+export type Seat = z.infer<typeof seatSchema>;
+
+/** What somebody bought, as they see it themselves. */
+export const purchaseSchema = z.object({
+  id: idSchema,
+  code: codeSchema,
+  title: z.string(),
+  kind: offerSchema.shape.kind,
+  leader: leaderSchema,
+  amount: sumSchema,
+  every: everySchema.nullable(),
+  /**
+   * - `to_sign`: nothing has been signed.
+   * - `door`: signed, and charged once they are in.
+   * - `going`: the money is on its way.
+   * - `on`: paid, or free for now.
+   * - `short`: this month isn't paid yet, and they are still in until `outAt`.
+   * - `ends`: they said stop. They stay until `paidUntil`.
+   * - `over`: nothing goes any more.
+   */
+  state: z.enum(['to_sign', 'door', 'going', 'on', 'short', 'ends', 'over', 'unclear']),
+  paidUntil: instantSchema.nullable(),
+  outAt: instantSchema.nullable(),
+  /** The next payment that will go by itself, and whether it is soon enough to say so. */
+  next: z.object({ at: instantSchema, amount: sumSchema, soon: z.boolean() }).nullable(),
+  /** One question at a time. `cheaper`: sign the lower price. `again`: the last signed month is near. `stop`: they left the group. */
+  asks: z.enum(['cheaper', 'again', 'stop']).nullable(),
+  /** What their own trading has earned the leader and takes off their next month. */
+  off: sumSchema,
+  seat: seatSchema.nullable(),
+  payments: z.array(paymentSchema),
+  can: z.array(z.enum(['sign', 'stop', 'renew', 'stay'])),
+  createdAt: instantSchema,
+});
+export type Purchase = z.infer<typeof purchaseSchema>;
+export const purchaseToSignSchema = z.object({ purchase: purchaseSchema, toSign: z.array(toSignSchema) });
+export const wordsSchema = z.object({ toSign: z.array(toSignSchema) });
+export const signaturesSchema = z.array(signedSchema).min(1).max(MOST_MONTHS);
+
+/** A member as their leader sees them. Never a wallet's balance, and never what they do elsewhere. */
+export const memberSchema = z.object({
+  id: idSchema,
+  offer: idSchema,
+  name: z.string(),
+  /** Moved over by the leader with a day until which they have paid. */
+  brought: z.boolean(),
+  state: purchaseSchema.shape.state,
+  seat: seatSchema.shape.state.nullable(),
+  paidUntil: instantSchema.nullable(),
+  outAt: instantSchema.nullable(),
+  /** For somebody who was brought: what the leader sends them. */
+  invite: codeSchema.nullable(),
+  payments: z.array(paymentSchema),
+  joinedAt: instantSchema,
+});
+export type Member = z.infer<typeof memberSchema>;
+
+/** Money that goes back to whoever paid. The leader signs it; it goes once the payment itself can't be undone. */
+export const backSchema = z.object({
+  id: idSchema,
+  payment: idSchema,
+  amount: sumSchema,
+  to: z.string(),
+  state: paymentStateSchema,
+  why: whySchema.nullable(),
+  final: z.boolean(),
+  transaction: transactionSchema.nullable(),
+  createdAt: instantSchema,
+});
+export type Back = z.infer<typeof backSchema>;
+export const backToSignSchema = z.object({ back: backSchema, toSign: z.array(toSignSchema) });
+
+/** One line of what came in: a payment, with who it is from and what for. */
+export const cameSchema = z.object({
+  id: idSchema,
+  member: idSchema,
+  from: z.string(),
+  for: z.string(),
+  kind: offerSchema.shape.kind,
+  amount: sumSchema,
+  back: sumSchema,
+  backComing: sumSchema,
+  at: instantSchema,
+  final: z.boolean(),
+  transaction: transactionSchema.nullable(),
+  /** What can still be given back. */
+  left: sumSchema,
+});
+export type Came = z.infer<typeof cameSchema>;
+/** One thing that only the leader can settle. `twice`: the same person paid the same thing twice within a day. */
+export const needsSchema = z.object({
+  what: z.enum(['twice', 'door', 'waiting', 'final']),
+  words: z.string(),
+  payment: idSchema.nullable(),
+  group: idSchema.nullable(),
+});
+export type Needs = z.infer<typeof needsSchema>;
+
+/** The leader's morning. Only what arrived is added up; what we can't see is null, never zero. */
+export const morningSchema = z.object({
+  since: instantSchema,
+  asOf: instantSchema.nullable(),
+  arrived: sumSchema.nullable(),
+  coming: z.object({ amount: sumSchema, count: z.number().int(), certainIn: z.number().int().nullable() }).nullable(),
+  came: z.array(cameSchema),
+  needs: z.array(needsSchema),
+  short: z.array(z.object({ member: idSchema, name: z.string(), amount: sumSchema, until: instantSchema })),
+  members: z.object({ now: z.number().int(), fresh: z.number().int(), left: z.number().int(), endsSoon: z.number().int() }),
+  offers: z.array(offerSchema),
+  groups: z.array(groupSchema),
+  /** Everything this person buys themselves. */
+  buys: z.array(purchaseSchema),
+  practice: z.boolean(),
+  coin: z.string(),
+});
+export type Morning = z.infer<typeof morningSchema>;
+
+export { addressSchema, amountSchema, idSchema, instantSchema, titleSchema };

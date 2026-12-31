@@ -1,0 +1,32 @@
+import type { FastifyBaseLogger } from 'fastify';
+import type { Chat } from '@intafaced/get-paid-contract';
+import type { Sql } from './db.js';
+import type { Settings } from './env.js';
+import type { ChatAdapter } from './chat/types.js';
+import type { Head, Network } from './network.js';
+import type { Directory, People, WhoOf } from './people.js';
+import type { Practice } from './practice.js';
+
+export interface App {
+  readonly sql: Sql;
+  readonly network: Network;
+  readonly directory: Directory;
+  readonly people: People;
+  readonly who: WhoOf;
+  readonly settings: Settings['env'];
+  readonly log: Pick<FastifyBaseLogger, 'warn' | 'error' | 'info'>;
+  /** The chats that a doorman of ours can work in. One whose key or address is blank isn't there. */
+  readonly chats: ReadonlyMap<Chat, ChatAdapter>;
+  /** Null: the money is real enough not to be given away. */
+  readonly practice: Practice | null;
+  /** The newest blocks, and when we saw them. */
+  head: Head | null;
+  sawAt: number;
+  /** Null: nothing can be sent, because no key is set. */
+  sends: 'on' | 'waiting' | null;
+}
+/** A look at the network that is older than this says nothing about now. */
+export const sees = (app: App): boolean =>
+  app.head !== null && Date.now() - app.sawAt < Math.max(20_000, app.settings.GET_PAID_POLL_MS * 5);
+/** The network's own time, or null when we can't see it. */
+export const nowOf = (app: App): bigint | null => (sees(app) ? (app.head?.time ?? null) : null);
