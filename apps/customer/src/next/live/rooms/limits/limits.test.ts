@@ -75,7 +75,7 @@ const ward = {
 // Catches: "$300 can still leave" worked out here, while $250 is kept free for tonight and the service refuses $51.
 it('says how much can leave as the service decides it, and shows only what hasn’t left', async () => {
   const later = receipt({ id: 'get-paid/2', state: 'later', validFrom: '2027-01-31T04:00:00.000Z', fact: null });
-  const { engine, settle } = room({ '/v1/open': { ok: true, data: { ward, open: [receipt(), later], signed: [] } } });
+  const { engine, settle } = room({ '/v1/open': { ok: true, data: { ward, open: [receipt(), later], signed: [], sending: [] } } });
   engine.ward.read();
   await settle();
   expect(engine.ward.read()).toMatchObject({ is: 'known', value: { day: '1000', wentOut: '700', left: '50', offSince: null } });
