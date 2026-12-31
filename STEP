@@ -1,6 +1,6 @@
 const ph = await open('phone'); const p = ph.page;
 await p.goto(p.url().replace(/(\.invalid)\/.*$/,'$1/lab')); await p.waitForTimeout(5000);
-const box = p.getByLabel('Search or say what to do').first(); await box.click(); await box.fill('turn everything off'); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:'Stop everything',exact:true}).first().click(); await p.waitForTimeout(5000);
 const head = async (pg) => { const x=await pg.locator('body').innerText(); return x.match(/Everything is off[^\n]*|Stopped, and [^\n]*|Stopping everything…|[^\n]* still trades? by [^\n]*|Nothing trades[^\n]*|Stop it and close|It is over since[^\n]*/)?.[0] ?? x.slice(0,200).replace(/\n+/g,' / '); };
 print('phone', await head(p), (await p.getByRole('button').allInnerTexts()).filter(s=>/Stop|Close/.test(s)));
 await ph.snap('phone-before-off');
