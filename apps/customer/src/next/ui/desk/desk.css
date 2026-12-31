@@ -2321,33 +2321,6 @@
   }
 }
 .summit {
-  & .historyNav {
-    height: 32px;
-    padding: 0 12px;
-    flex: none;
-    overflow: auto;
-    display: flex;
-    align-items: center;
-  }
-  & .historyNav > .tabs {
-    flex: 1 0 auto;
-  }
-  & .historyNav > small {
-    flex: none;
-    line-height: 27px;
-    padding-left: 12px;
-    box-shadow: var(--underline);
-  }
-  & .ledger .historyTable {
-    max-height: none;
-  }
-  & .historyTable td::first-letter {
-    text-transform: uppercase;
-  }
-  & .historyEmpty > small {
-    display: block;
-    padding: 8px 12px;
-  }
   & .rowActions {
     display: flex;
     align-items: center;
@@ -2372,29 +2345,6 @@
   }
 }
 .summit {
-  & .listEdit {
-    max-height: calc(46 * var(--vh, 1vh));
-  }
-  & .listEdit .spread {
-    min-height: 28px;
-  }
-  & .listEdit .spread:hover {
-    background: var(--lift);
-  }
-  & .importList {
-    cursor: pointer;
-    position: relative;
-  }
-  & .importList input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    opacity: 0;
-    cursor: pointer;
-  }
-  & .importList:focus-within {
-    outline: 2px solid var(--accent);
-  }
   & .drawer a {
     color: var(--text);
   }
