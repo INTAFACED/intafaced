@@ -1,6 +1,5 @@
 const out=await (async()=>{
 const p=t.page;
-await p.getByRole('button',{name:'Your account'}).click(); await t.draws(60);
 await p.getByRole('button',{name:'Add a passkey'}).first().click(); await t.draws(90); await t.snap('passkey');
 return (await p.locator('body').innerText()).slice(-700) + '\n' + (await kit.pressable(p)).slice(-600)
 
