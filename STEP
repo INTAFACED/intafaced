@@ -1,1 +1,1 @@
-return JSON.stringify({ t: Object.keys(t), kit: Object.keys(kit), env: typeof process !== 'undefined' });
+return [kit.signIn.toString().slice(0,700), kit.comeIn.toString().slice(0,700), kit.freshTester.toString().slice(0,300), 'user keys ' + Object.keys(t.user||{}).join(',')].join('\n----\n');
