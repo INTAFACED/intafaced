@@ -22,7 +22,7 @@ import {
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
-import type { Coin, Network, Spending } from './have';
+import type { Aside, Coin, Network, Spending } from './have';
 import { withPlace } from './place-dollars';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
@@ -353,7 +353,19 @@ export function spending(get: Get): Answer<Spending> | null {
   const leaves = known?.every((one) => one.withdrawable !== null)
     ? sure(known.map((one) => ({ asset: one.assetId, amount: one.withdrawable! })))
     : null;
-  return { ...now, value: { label: held.label, coins: sure(held.rows), leaves } };
+  const aside = now.value.flatMap(({ id, assetId, balance, heldAt, setAside: why }): Aside[] => {
+    if (!why || !heldAt || !/[1-9]/.test(balance)) return [];
+    const due = Date.parse(why.dueAt ?? '');
+    return [
+      {
+        id,
+        for: why.for === 'card' ? 'card' : 'bills',
+        ...(why.name && Number.isFinite(due) ? { bill: { name: why.name, due } } : {}),
+        coin: { asset: assetId, amount: balance, sure: true },
+      },
+    ];
+  });
+  return { ...now, value: { label: held.label, coins: sure(held.rows), leaves, aside } };
 }
 
 /** Read as often as the balances beside it: what is on its way into Spending is in the total only as long as it isn't in the balance yet. */

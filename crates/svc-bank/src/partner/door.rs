@@ -48,8 +48,12 @@ fn came_back(m: &Move) -> Option<&str> {
 
 /// Which bill or transfer a pot is for. `None`: the account is no pot.
 pub(crate) fn set_aside_for(a: &AccountRef) -> Option<&str> {
-    let space = a.space_id.as_deref()?;
-    POTS.iter().find_map(|p| space.strip_prefix(p))
+    pot_for(a.space_id.as_deref()?)
+}
+
+/// The same, by the pot's own id.
+pub(crate) fn pot_for(space_id: &str) -> Option<&str> {
+    POTS.iter().find_map(|p| space_id.strip_prefix(p))
 }
 
 fn person(a: &AccountRef) -> bool {

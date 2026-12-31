@@ -699,6 +699,7 @@ export interface Aim {
 export type Draft = /** `wait`: the waiting order it carries out. Once it went out, that one is over. */ { wait?: string } & (
   | {
       do: 'open';
+      spread?:SpreadTerms;
       market: MarketId;
       side: Side;
       size: Size;
@@ -1255,7 +1256,11 @@ export interface OwnWallet {
   address(): Promise<string | null>;
 }
 
+export interface SpreadTerms {minutes:number; vary:boolean}
+export type Spread=import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
 export interface Plug {
+  /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
+  spreads?:{orders:Live<readonly Spread[]>; change(row:Spread,action:'stop'|'pause'|'resume'):Promise<boolean>};
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
   editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<import('./plug/payday.ts').PaydayReply>;
   payFills?: Live<readonly Fill[]>;
