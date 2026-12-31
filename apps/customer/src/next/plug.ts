@@ -1338,7 +1338,8 @@ export interface Plug {
   /** Upcoming bills over the next 45 days that this person wants kept safe while trading. Empty until entered; scoped per account. */
   bills?: Live<readonly Bill[]> & { set(next: readonly Bill[]): void };
 
-  preview(draft: Draft): Preview;
+  /** `comparison`: for a list of examples that never shows `impact`. Every check and every other figure is the same. */
+  preview(draft: Draft, detail?: 'comparison'): Preview;
   /** A read used by a preview has finished. Ask again for this draft, since the answer can be for any market. */
   readonly previewChanges?: Live<number>;
   /**

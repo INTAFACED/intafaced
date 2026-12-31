@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** The desk stands on what it knew at the last visit until the newest is read. TEST figures. */
 import '../no-owner-stacks.testkit.ts';
-import { act, Activity, useLayoutEffect } from 'react';
+import { act, Activity, Profiler, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
@@ -374,6 +374,48 @@ test('the busiest markets fill the watchlist as soon as the prices are there', a
     quotes.set({ is: 'known', at: 1, value: { 'BTC-PERP': traded('9'), 'HYPE-PERP': traded('2'), 'ZEC-PERP': traded('5') } }),
   );
   expect(names()).toEqual(['BTC', 'ZEC', 'HYPE']);
+});
+
+// Catches: a watchlist that skips repeated prices also skipping the word that they are old, or that they are back (intafaced#20184).
+test('a repeated price draws nothing, and one that goes old or comes back is told at once', async () => {
+  const market = partial<Market>({ id: 'BTC-PERP', base: 'BTC', kind: 'perp', open: true, group: 'crypto', priceStep: () => '1' }),
+    quote = cell<Quote>(),
+    same = partial<Quote>({ mark: '10', change24h: '0.01' }),
+    plug = partial<Plug>({
+      mode: 'watching',
+      watchlist: Object.assign(known([market.id]), { set: vi.fn() }),
+      markets: known([market]),
+      quotes: known({}),
+      quote: () => quote,
+      candles: () => ({ ...known([]), older: async () => false }),
+      lately: known({}),
+    }),
+    drawn = vi.fn(),
+    say = (now: Known<Quote>) => act(async () => quote.set(now)),
+    row = () => document.querySelector('.watch button.watchrow')!,
+    old = () => row().querySelector('.past') !== null;
+  await say({ is: 'known', value: same, at: 1 });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: market.id, go: () => {} } as never}>
+          <Profiler id="watch" onRender={drawn}>
+            <Watch />
+          </Profiler>
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect(old()).toBe(false);
+  drawn.mockClear();
+  for (const at of [2, 3, 4]) await say({ is: 'known', value: same, at });
+  expect(drawn).not.toHaveBeenCalled();
+  await say({ is: 'old', value: same, at: 4 });
+  expect(old()).toBe(true);
+  await say({ is: 'known', value: same, at: 5 });
+  expect(old()).toBe(false);
+  await say({ is: 'known', value: { ...same, mark: '12' }, at: 6 });
+  expect(row().textContent).toContain('12');
 });
 
 // Catches: a change to a personal limit leaving Try enabled until the ticket or the market moves.

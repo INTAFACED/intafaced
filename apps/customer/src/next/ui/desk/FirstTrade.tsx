@@ -48,7 +48,7 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
   const rows = options
     .map((distance) => {
       const stop = shifted(m, preview.price!, draft.side === 'long' ? sub('1', distance) : add('1', distance));
-      const trial = p.preview({ ...draft, stop });
+      const trial = p.preview({ ...draft, stop }, 'comparison');
       if (trial.ifStop == null || trial.problems.some((x) => x.weight === 'stops')) return null;
       return { stop, loss: trial.ifStop, distance, chosen: cmp(stop, draft.stop) === 0 };
     })
@@ -368,16 +368,19 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
     lev = fit?.leverage ?? '1';
   const trial =
     feed.is === 'known' && stop && quantity && !fit?.why
-      ? p.preview({
-          do: 'open',
-          side,
-          market: m.id,
-          kind: 'market',
-          size: { in: unit, amount: quantity },
-          stop,
-          target: 'none',
-          leverage: lev,
-        })
+      ? p.preview(
+          {
+            do: 'open',
+            side,
+            market: m.id,
+            kind: 'market',
+            size: { in: unit, amount: quantity },
+            stop,
+            target: 'none',
+            leverage: lev,
+          },
+          'comparison',
+        )
       : null;
   const bad = trial?.problems.find((x) => x.weight === 'stops'),
     why = fit?.why ?? bad?.words,
