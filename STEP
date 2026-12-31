@@ -1,0 +1,11 @@
+const S = kit.wait;
+await page.evaluate(() => { window.__pk = []; for (const k of ['create', 'get']) { const real = navigator.credentials[k].bind(navigator.credentials); navigator.credentials[k] = async (o) => { const r = await real(o); window.__pk.push(k + (r ? ' ok' : ' none')); return r; }; }
+  const f = window.fetch.bind(window); window.__cut = 0; window.__sent = [];
+  window.fetch = async (u, o) => { const url = String(u?.url ?? u); const a = await f(u, o); const m = url.match(/embeddedWallet\.(send|open|close|again|maySign)/); if (m) window.__sent.push(m[1] + ' ' + a.status); if (window.__cut > 0 && /embeddedWallet\.send/.test(url)) { window.__cut -= 1; throw new TypeError('Failed to fetch'); } return a; }; });
+const has = async () => (await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /Dollars \$|Moved|arriv/.test(x)).slice(0, 8).join(' | ');
+const told = async () => JSON.stringify(await page.evaluate(() => ({ passkey: window.__pk, asked: window.__sent })));
+await page.getByRole('tab', { name: 'Money' }).click(); await S(3000);
+print(JSON.stringify(await t.out(200))); await S(2000); print(await told());
+print(JSON.stringify(await t.back(30))); await S(1500); print(await told()); print(await has()); await t.snap('passkey-paid');
+await page.evaluate(() => { window.__cut = 1; });
+print(JSON.stringify(await t.back(20).catch((e) => 'said: ' + String(e.message).slice(0, 300)))); await S(12000); print(await told()); print(await has()); await t.snap('passkey-lost-answer');
