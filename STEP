@@ -1,0 +1,2 @@
+const ph = await home('phone'); const p = ph.page;
+await p.goto(new URL('/follow', p.url()).href); await p.waitForTimeout(6000); print(await ph.snap('phone-top'));
