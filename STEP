@@ -1,4 +1,10 @@
+const rows=page.locator('.alone-list .lab-idea:visible').filter({hasText:'Trades by itself'}).filter({hasText:'5 EMA crosses above the 8 EMA'});
+await rows.first().waitFor({timeout:12000});print('RESULT running',await rows.count());
+if(await rows.count()!==1||!t.runSent)throw Error('Check which run belongs here');
+await rows.first().scrollIntoViewIfNeeded();await t.snap('11-running');
+await rows.first().click();await page.waitForTimeout(4200);
 const lab=page.locator('main.lab.trading:visible').first();
-const now=await lab.innerText({timeout:9000});print('IDEA after candle',t.sanitise(now.slice(0,480)),t.sanitise(now.slice(-800)));await t.snap('09-candle');
-const path=new URL(page.url()).pathname;
-await page.reload();await page.waitForTimeout(6000);print('RESULT after reopen',await lab.isVisible(),t.sanitise((await page.locator('main.lab:visible').first().innerText({timeout:8000})).slice(0,340)));await t.snap('10-open');
+print('IDEA still',t.sanitise((await lab.innerText()).slice(0,410)),t.sanitise((await lab.innerText()).slice(-600)));await t.snap('12-run');
+const tick=lab.getByText(/last at \d{2}:\d{2}/).first();
+print('RESULT saw check',await tick.waitFor({timeout:305000}).then(()=>true,()=>false));
+print('IDEA next',t.sanitise((await lab.innerText()).slice(0,440)),t.sanitise((await lab.innerText()).slice(-600)));await t.snap('13-next');
