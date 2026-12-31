@@ -130,6 +130,7 @@ export async function aloneWith(tx: TransactionSql, account: AccountBeside): Pro
 }
 
 interface Signing {
+  readonly userId: string;
   readonly businessKey: string;
   readonly prepared: PreparedVenueAction;
   readonly createdAt: Date;
@@ -264,15 +265,19 @@ export async function assertMayTouch(
       'something else was signed for that account since this was made ready, so nothing was sent. Ask for it again',
     );
   if (run === null || (only !== 'gets' && only !== 'trades')) return;
-  // A run of saved orders has its account by other means.
+  // Whoever ends a run changes this row. So either the end stands here already and nothing is signed, or it waits until the signature is stored, and
+  // whoever looks at the ended run finds it (`startsLeft`).
   const [its] = StandRow.array().parse(
     await tx`
-      SELECT r.state, r.sub_account, s.wants_flat, r.stopped_at FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
-      WHERE s.run_id::text = ${run} FOR SHARE OF r`,
+      SELECT r.state, r.sub_account, coalesce(s.wants_flat, false) AS wants_flat, r.stopped_at, s.run_id IS NOT NULL AS trades_on_signals
+      FROM trade.quant_live_runs r LEFT JOIN trade.quant_signal_runs s USING (user_id, run_id)
+      WHERE r.user_id = ${signing.userId} AND r.run_id::text = ${run} FOR SHARE OF r`,
   );
   if (!its) return;
-  const isThere = only === 'gets' ? uses.length > 0 : mayGetPermission(its, signing.createdAt);
+  const isThere = only === 'gets' ? its.state === 'signing' : mayGetPermission(its, signing.createdAt);
   if (!isThere || !sameAccount(its.sub_account, subAccount)) throw new AccountInUse(null);
+  // A run of saved orders has its account by other means.
+  if (!its.trades_on_signals) return;
   if (only === 'trades' && RENEWS.test(key)) return;
   const newer = await movedSince(tx, signing, { account, movesSeen });
   if (newer) throw new AccountInUse({ subAccount, is: 'move', who: newer });
@@ -310,7 +315,13 @@ async function isPassedBy(
   return rows.length > 0;
 }
 
-const StandRow = z.object({ state: z.string(), sub_account: z.string(), wants_flat: z.boolean(), stopped_at: z.date().nullable() });
+const StandRow = z.object({
+  state: z.string(),
+  sub_account: z.string(),
+  wants_flat: z.boolean(),
+  stopped_at: z.date().nullable(),
+  trades_on_signals: z.boolean(),
+});
 const CAN_TRADE: ReadonlySet<string> = new Set(['signing', 'running', 'unknown']);
 /** One that was stopped gets no permission, but for one that was asked for after that, to close what its person told it to close. */
 const mayGetPermission = (its: z.output<typeof StandRow>, askedAt: Date): boolean =>

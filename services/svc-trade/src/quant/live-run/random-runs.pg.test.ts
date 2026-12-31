@@ -972,6 +972,8 @@ class Story {
     () => this.permissionAfterTheStop(),
     () => this.startDiesAndComesBack(),
     () => this.withoutTrouble(() => this.stopsAllWhileOneStarts()),
+    () => this.takenBackWhileItSigns(),
+    () => this.withoutTrouble(() => this.takenBackWhileItSigns()),
     () => this.withoutTrouble(() => this.lookTakesHours()),
     () => this.withoutTrouble(() => this.widerLimitBegins()),
   ];
@@ -1107,6 +1109,21 @@ class Story {
     // The answer came last, so it has to know of this one.
     const { state } = (await this.judge.stored()).find((one) => one.run_id === next.asked.runId)!;
     this.must(!isOff || state !== 'running', `everything is said to be off, and ${short(next.asked.runId)} trades`);
+  }
+
+  /** They sign the next step of a start on one device, and take the start back on another one while that signature is on its way. */
+  private async takenBackWhileItSigns() {
+    const { r } = this;
+    const next = await this.startWhole(ROOMY, r.one(['move_money', 'let_it_trade'] as const)!);
+    if (next.over !== null || next.key !== null || !next.sign) return;
+    const ends = r.one([
+      () => this.stop(next, 'close'),
+      () => this.stopAll(r.one(['close', 'keep'] as const)!),
+      ...(this.isFrozen ? [] : [() => this.freezes()]),
+    ])!;
+    if (await this.meanwhileHeld(() => this.goOn(next, false), ends, { most: 16, admits: 0.3 })) this.count('taken back while it signs');
+    await this.namesWhatIsLeft();
+    if (r.is(0.5)) await this.back(next);
   }
 
   /** A look at one of our strategies stands still for hours: a machine that slept. In that time nobody asked the strategy anything. */
@@ -1728,6 +1745,7 @@ class Story {
         runs.filter((one) => one.account === place),
       );
     if (this.r.is(0.15)) await this.openPages([this.r.one(this.runs)]);
+    if (this.r.is(0.3)) await this.namesWhatIsLeft();
     expect(this.judge.wrong).toEqual([]);
   }
 
@@ -1768,6 +1786,54 @@ class Story {
         await this.openPages([run]);
       }
       for (const [place, all] of said) await this.judge.parts(place, all);
+    }
+  }
+
+  /**
+   * What somebody signed for a start that ended before it traded: on its way, or there since. They are told of all of it, by what the exchange lists and
+   * not by what our service has written down.
+   */
+  private async namesWhatIsLeft() {
+    if (this.isBusy) return;
+    const { runs } = await this.callerOn(this.w.first).now({});
+    const stored = await this.judge.stored();
+    const isOver = (one: (typeof stored)[number]) => ['ended', 'abandoned'].includes(one.state) && one.started_at === null;
+    const signedFor = (id: string, kind: string) =>
+      [...this.signed.values()].filter((one) => one.intent.kind === kind && keyOf(one).startsWith('algo:') && keyOf(one).includes(id));
+    const brought = new Set<string>();
+    for (const one of stored.filter(isOver)) {
+      const told = runs.find(({ runId }) => runId === one.run_id);
+      const comes = this.late.some(
+        ({ prepared }) => this.mayArrive(prepared) && keyOf(prepared).startsWith('algo:') && keyOf(prepared).includes(one.run_id),
+      );
+      if (comes) this.count('still arrives after it was taken back');
+      if (comes) this.must(told?.isOnItsWay === true, `something for ${short(one.run_id)} still arrives, and nobody says so`);
+      // A later run has the account for itself, and what lies there is that one's.
+      if (stored.some((other) => other.place === one.place && !isOver(other) && other.created_at > one.created_at)) continue;
+      const agents = (await this.exchange.agents({ ...this.w.main, subAccount: one.place })).value;
+      const isListed = agents.some(({ address }) => address.toLowerCase() === one.agent_address);
+      if (isListed) this.count('a permission stands after it was taken back');
+      this.must(
+        told?.left?.permission === null || (told?.left?.permission ?? false) === isListed,
+        `the permission of ${short(one.run_id)} is ${isListed ? 'there' : 'gone'}, and said is ${told?.left?.permission}`,
+      );
+      for (const { nonce } of signedFor(one.run_id, 'sub_account_transfer'))
+        if ((await this.exchange.transfer(this.w.main, nonce)).value !== null) brought.add(one.place);
+    }
+    for (const place of brought) {
+      const equity = await this.judge.equity(place);
+      // The exchange didn't answer, and that is what they are told.
+      if (runs.some(({ runId, left }) => left?.money === null && stored.some((one) => one.run_id === runId && one.place === place)))
+        continue;
+      const told = runs.filter(
+        ({ runId, left }) => a(left?.money ?? '0') !== ZERO && stored.some((one) => one.run_id === runId && one.place === place),
+      );
+      if (compare(equity, ZERO) > 0) this.count('money lies there after it was taken back');
+      const said = told.map(({ left }) => left?.money).join();
+      this.must(
+        said === (compare(equity, ZERO) > 0 ? formatAmount(equity) : ''),
+        `${place.slice(0, 6)} holds ${formatAmount(equity)}, and said is ${said}`,
+      );
     }
   }
 
@@ -1903,7 +1969,10 @@ class Story {
       // What only its person can close is closed below, by their own hand. Until then nobody may say "off".
       const isTheirs = is.runs.some((one) => one.needsThem);
       this.must(!(isTheirs && is.isOff), 'it is said to be off, and something is left for its person to close');
-      isDone = (is.isOff || (isTheirs && is.tradesNothing)) && is.runs.every((one) => !one.isClosing);
+      // What was signed for a start that is over can still arrive until its signature runs out, and it is named for as long.
+      const arrives = is.runs.filter((one) => one.left?.arrives);
+      const isNothingElse = is.runs.every((one) => !one.trades || arrives.includes(one));
+      isDone = (is.isOff || ((isTheirs || arrives.length > 0) && isNothingElse)) && is.runs.every((one) => !one.isClosing);
       await this.tick(2);
       await this.pass(look < 6 ? 15 * SECOND : 10 * MINUTE);
       await this.judged();
@@ -1935,7 +2004,9 @@ class Story {
     }
     await this.pass(2 * MINUTE);
     await this.tick(2);
-    this.must((await this.callerOn(this.w.first).now({})).isOff, 'everything is closed and came home, and it is not said to be off');
+    const said = async () => this.callerOn(this.w.first).now({});
+    for (let days = 0; days < 3 && (await said()).runs.some((one) => one.left?.arrives); days += 1) await this.pass(DAY);
+    this.must((await said()).isOff, 'everything is closed and came home, and it is not said to be off');
     for (const one of (await this.callerOn(this.w.first).list({})).runs) {
       this.count(`over: ${one.ended?.why}`);
       for (const { outcome } of one.signals) {

@@ -75,9 +75,7 @@ interface Against {
 }
 
 export const WALLET_PROMISES: PartKind = {
-  name: PART,
   service: 'svc-money',
-  givesBack: true,
   settings: ({ seed, usdc, people }, node) => ({
     ...people.door.settings,
     IDENTITY_URL: people.url,
@@ -95,7 +93,6 @@ export const WALLET_PROMISES: PartKind = {
 export class WalletPromises implements Part {
   readonly front: Front<Service | Human>;
   readonly acts: readonly Act[];
-  readonly isQuiet: boolean;
   private readonly against: Against[] = [];
   /** Those of one yes together. */
   private readonly takes: Order[][] = [];
@@ -136,7 +133,6 @@ export class WalletPromises implements Part {
       { weight: 4, does: () => this.statement(dice.one(people.all)) },
     ];
     // Where every part of the app is the real one, people only say what may leave.
-    this.isQuiet = this.rooms.length === 0;
     this.acts =
       this.rooms.length === 0
         ? everybody
@@ -757,7 +753,7 @@ export class WalletPromises implements Part {
     }
     if (p.state === 'later') {
       // Right after a start it hasn't seen the network yet, and goes by the clock.
-      const soon = deal.validAfter > BigInt(Math.min(book.seen, Math.floor(Date.now() / 1000)));
+      const soon = deal.validAfter > BigInt(Math.min(secondOf(book.world.final), Math.floor(Date.now() / 1000)));
       book.must('3 free', p.validFrom !== null && soon, () => `${name}, and its time has begun`);
     }
     if (p.state === 'taken') {

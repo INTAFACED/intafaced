@@ -36,6 +36,7 @@ import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
 import { dollars, limitSays } from './limit-says';
+import { STOPPED } from '../../base/stopped.ts';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -145,6 +146,8 @@ export interface Waiting {
   readonly never?: true;
   /** The service has it and its signature, so what becomes of it stands in its own lists. It is kept until that is final. */
   readonly heard?: true;
+  /** When that was. A no that was read before it is about an earlier try. */
+  readonly heardAt?: number;
   /** They saw that it was kept back in a freeze, and wanted it then. */
   readonly payNow?: true;
   /** What the service was asked for first, and what it gave to sign, should it no longer know of it. */
@@ -300,7 +303,10 @@ export function createPay(deps: PayDeps): Pay {
       said = one.failure ? null : one.data,
       left = said?.answer === 'paid',
       over = said?.answer === 'not_paid' && said.final,
-      absent = w.never || (said?.answer === 'not_paid' && one.at > w.sentAt + SETTLES_MS);
+      absent = w.never || (said?.answer === 'not_paid' && one.at > w.sentAt + SETTLES_MS),
+      // It had it, and turned it down since. So it isn't on its way any more, and whoever wants it has to press again.
+      isNo = !!w.heard && !over && !!said?.refused && Date.parse(said.asOf) > (w.heardAt ?? w.sentAt + SETTLES_MS),
+      why = isNo && said?.refused ? refusalOf({ code: said.refused.code, message: said.refused.words }).words : undefined;
     return {
       id: w.id,
       kind: w.kind === 'links' ? 'link' : w.kind === 'repeats' ? 'repeat' : 'payment',
@@ -315,7 +321,7 @@ export function createPay(deps: PayDeps): Pay {
           : w.kind === 'repeats'
             ? 'runs'
             : 'arrived'
-        : over
+        : over || isNo
           ? 'never left'
           : absent && !w.heard
             ? 'not there'
@@ -324,7 +330,8 @@ export function createPay(deps: PayDeps): Pay {
       waits: null,
       // Until then the first try can still come in. What the door turned away can't.
       ends: w.never ? null : w.ends,
-      may: absent && !over && !left && !w.heard ? ['again'] : [],
+      may: isNo || (absent && !over && !left && !w.heard) ? ['again'] : [],
+      ...(why ? { refused: why } : {}),
       proof: null,
       ...(w.every ? { every: w.every, each: [] } : {}),
     };
@@ -350,9 +357,11 @@ export function createPay(deps: PayDeps): Pay {
               : is;
         }),
         there = new Set(listed.map((x) => x.id)),
-        fresh = mine.user === user ? mine.items : new Map<string, PayItem>(),
+        turnedDown = new Set(lost.flatMap((w) => (itemOfWaiting(get, w).refused ? [w.id] : []))),
+        // What was said right after the press isn't so any more once it was turned down.
+        fresh = new Map([...(mine.user === user ? mine.items : [])].filter(([at]) => !turnedDown.has(at))),
         gone = lost.filter((w) => !there.has(w.id) && !fresh.has(w.id)).map((w) => itemOfWaiting(get, w)),
-        more = mine.user === user ? [...mine.items.values()].filter((x) => !there.has(x.id)) : [],
+        more = [...fresh.values()].filter((x) => !there.has(x.id)),
         // Whoever pressed for a link reads what became of it, also when it went back a moment before it was theirs and so stands in no list of theirs.
         code = valueOf(get(pressed)),
         its = code?.user === user ? get(opened(linkKey(user, code.is))).data?.link : undefined;
@@ -478,12 +487,18 @@ export function createPay(deps: PayDeps): Pay {
     return str(left < ZERO ? ZERO : left);
   };
   const moreOf = (one: { from: string; amount: Dec } | undefined) => (one ? { from: Date.parse(one.from), amount: one.amount } : null);
+  const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
+    if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
+    if (!day?.limited || day.left === null) return {};
+    const today = { left: day.left, more: moreOf(day.frees[0]) };
+    return { today, keeps: { left: day.left, words: limitSays(today) } };
+  };
   const now = live(whose, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s, held, day }) => ({
+      ...keepsOf(day),
       most: withSavings(get),
       ...asSaved(joins(get)),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
-      ...(day?.limited && day.left !== null ? { today: { left: day.left, more: moreOf(day.frees[0]) } } : {}),
       chainId: s.chainId,
       off: !get(deps.runs)
         ? AWAY
@@ -599,6 +614,8 @@ export function createPay(deps: PayDeps): Pay {
       amount = totalOf(d),
       n = amount === null ? null : dec(amount),
       most = freeNow.read();
+    // Before any amount, and alone: no other one goes either.
+    if (here?.stopped) return [{ field: 'account', words: STOPPED, weight: 'stops' }];
     if (here?.off) all.push({ field: 'account', words: here.off, weight: 'stops' });
     if (n !== null && most !== null && compare(n, dec(most)!) > 0)
       all.push({
@@ -1002,7 +1019,7 @@ export function createPay(deps: PayDeps): Pay {
     if (userId.read() === user) {
       const { never: _, ...it } = w;
       if (item && isSettled(item)) drop(w.id);
-      else keep({ ...it, heard: true });
+      else keep({ ...it, heard: true, heardAt: Date.now() });
     }
     note(user, item);
     again();
@@ -1050,15 +1067,16 @@ export function createPay(deps: PayDeps): Pay {
   async function resend(user: string, w: Waiting): Promise<PayOutcome> {
     const now = await outcomeOf(w.id);
     if (userId.read() !== user) return refuse(OTHER);
-    if (w.heard || (now.ok && hasIt(now.data))) return found(user, w);
+    const isNo = !!w.heard && now.ok && !hasIt(now.data) && !!now.data.refused;
+    if (!isNo && (w.heard || (now.ok && hasIt(now.data)))) return found(user, w);
     if (now.ok && now.data.final) {
       drop(w.id);
       again();
       return refuse(no('next.over', 'Its time is over and it didn’t go. Nothing left.'));
     }
-    if (!w.never && (!now.ok || Date.now() < w.sentAt + SETTLES_MS)) return nobodyKnows(w);
-    const { never: _, ...same } = w;
-    return deliver(user, { ...same, sentAt: Date.now() }, !w.never);
+    if (!w.never && !isNo && (!now.ok || Date.now() < w.sentAt + SETTLES_MS)) return nobodyKnows(w);
+    const { never: _, heard: __, heardAt: ___, ...same } = w;
+    return deliver(user, { ...same, sentAt: Date.now() }, !w.never && !isNo);
   }
   const resending = new Map<string, Promise<PayOutcome>>();
   async function tryAgain(id: string): Promise<PayOutcome> {

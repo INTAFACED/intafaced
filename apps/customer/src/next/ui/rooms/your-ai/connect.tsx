@@ -7,6 +7,7 @@ import type { Connector, Invitation } from '../../../plug/rooms/ai.ts';
 import { Copy } from '../../you/kept/copy.tsx';
 import { hour } from '../../columns/kit.tsx';
 import { Chips, useOne } from '../family.tsx';
+import { isOn } from './state.ts';
 
 /** The line that starts the file that was saved. Any assistant with local tools can start it. */
 export const commandOf = (file: string): string => 'node "$HOME/Downloads/' + file + '"';
@@ -52,16 +53,34 @@ export function follow(was: Followed | null, said: Said, now: number): Followed 
   if (said.value.jobs.some((one) => !was.beside.includes(one.id))) return { ...was, over: 'connected' };
   return { ...was, over: said.at < was.ends - NEAR_MS && invite?.id !== was.id ? 'ended' : 'time' };
 }
+/** The invitation they last refused here. The room keeps it, because this page leaves the screen as soon as the connection stands in the list. */
+export interface Refused {
+  /** The key they said no to. Null: it hadn't come yet, and then it is the connection that didn't stand beside it. */
+  readonly pairing: string | null;
+  readonly beside: readonly string[];
+}
+/** They said no to it, and it was connected all the same. Only the list says so: an answer to the press can be late, or never come. */
+export const isUnwanted = (job: AssistantJob, refused: Refused | null, now: number): boolean =>
+  !!refused && isOn(job, now) && (refused.pairing ? job.pairing === refused.pairing : !refused.beside.includes(job.id));
+export const Unwanted = ({ job, refused, now }: { job: AssistantJob; refused: Refused | null; now: number }): JSX.Element | null =>
+  isUnwanted(job, refused, now) ? (
+    <p className="rk-warn" role="alert">
+      It was connected meanwhile, maybe on another device of yours. If you don’t want it, press “Disconnect” under “What it may do”.
+    </p>
+  ) : null;
 /** The six words also stand on every other device of theirs, so they can be compared on a phone. Only a computer can begin: the file has to lie where the assistant runs. */
 export function Connect({
   inbox,
   engine,
   phone = false,
+  refuse,
   done,
 }: {
   inbox: AssistantInbox;
   engine: Connector;
   phone?: boolean;
+  /** What they refuse, from the press on. Null: it is off for certain, or they connect one themselves. */
+  refuse(what: Refused | null): void;
   done?(): void;
 }): JSX.Element {
   const [mine, keep] = useState<Mine | null>(null),
@@ -71,6 +90,8 @@ export function Connect({
     /** The one its last warning is about. */ [about, warn] = useState(''),
     [hours, allow] = useState<string>('1'),
     [told, tell] = useState(''),
+    /** Whether an assistant gets through to this address at all. Null: not heard yet. */
+    [way, hear] = useState<Awaited<ReturnType<Connector['way']>> | null>(null),
     one = useOne(),
     now = useNow(1000),
     all = useLive(inbox.now),
@@ -85,14 +106,25 @@ export function Connect({
     bad = over && about === followed?.id ? null : one.bad,
     // What was said of an invitation goes once there is a newer one.
     says = followed?.id === turned ? told : '';
+  useEffect(() => {
+    let isHere = true;
+    void engine.way().then((is) => isHere && hear(is));
+    return () => void (isHere = false);
+  }, [engine]);
   useEffect(() => know((was) => follow(was, all, now)), [all, now]);
   useEffect(() => {
     if (code) document.querySelector('.ai-words')?.scrollIntoView?.({ block: 'nearest' });
   }, [code]);
+  const beside = (): string[] => ('value' in all ? all.value.jobs.map((job) => job.id) : []);
   const start = (): void =>
     void one.run('start', async () => {
       tell('');
       warn('');
+      refuse(null);
+      // No file is made that could never answer.
+      const is = way === 'open' ? way : await engine.way();
+      hear(is);
+      if (is === 'shut') return;
       const invitation = await engine.begin(inbox);
       if (!invitation) throw new Error('No connection was opened. Try again.');
       const made = Date.now();
@@ -101,7 +133,7 @@ export function Connect({
         id: invitation.id,
         ends: made + LASTS_MS,
         made,
-        beside: 'value' in all ? all.value.jobs.map((job) => job.id) : [],
+        beside: beside(),
         over: null,
       });
       invitation.save();
@@ -109,6 +141,7 @@ export function Connect({
   const pair = (id: string, pairing: string): void =>
     void one.run('pair', async () => {
       warn(id);
+      refuse(null);
       const r = await inbox.decide({
         action: 'pair',
         pairing,
@@ -129,6 +162,7 @@ export function Connect({
     void one.run('cancel', async () => {
       tell('');
       warn(id);
+      refuse({ pairing: code, beside: beside() });
       const r = await inbox.decide({ action: 'cancel_invite', id });
       if (!r.ok)
         throw new Error(
@@ -136,6 +170,7 @@ export function Connect({
             ? MEANWHILE
             : `We couldn’t confirm that this connection is off. Don’t connect it, and press again. ${open ? `It ends by itself at ${hour(Date.parse(open.until))}.` : 'It ends by itself within five minutes.'}`,
         );
+      refuse(null);
       turn(id);
       keep(null);
       tell(after);
@@ -166,6 +201,10 @@ export function Connect({
         </>
       ) : waits ? (
         <Steps {...waits} until={open ? Date.parse(open.until) : null} busy={!!one.busy} back={() => cancel(waits.invitation.id, '')} />
+      ) : way === 'shut' ? (
+        <p className="rk-note" role="status">
+          {SHUT}
+        </p>
       ) : phone ? (
         <p className="rk-note" role="status">
           {open
@@ -246,6 +285,8 @@ function Steps({ invitation, until, busy, back }: Mine & { until: number | null;
     </>
   );
 }
+const SHUT =
+  'An assistant can’t connect here. This address lets in only a browser that has signed in, and your assistant is a program of its own. Nothing is wrong on your computer.';
 const ENDED = 'Not connected. This connection was ended, maybe on another device of yours.';
 const MEANWHILE = 'It was connected meanwhile, maybe on another device of yours. If that wasn’t you, disconnect it on this page.';
 const WRONG = 'Not connected. Something else answered with that file, so throw it away and begin with a new one.';

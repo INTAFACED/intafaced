@@ -52,8 +52,6 @@ export interface Deal {
   over: string | null;
   /** It gives back what came. That is no spending, so no day counts it. */
   isBack: boolean;
-  /** What the service said of it last. Only for a complaint: nothing is held against it. */
-  said: string | null;
   /** When somebody can have agreed to it, at the earliest and at the latest. Null: nobody has, or it was before the story. */
   agreed: { readonly from: number; readonly to: number } | null;
   /** When they first pressed for it, and what they had said by then may leave in a day. An answer that got lost can have been a yes since then. */
@@ -93,8 +91,6 @@ export class Book {
    * and what left it on the other, so what is free says nothing until then.
    */
   replaced = 0;
-  /** So far everything was final when every service had looked last. After a jump of a month none of them knows the new time at once. */
-  seen = 0;
   readonly complaints: Complaint[] = [];
   readonly log: string[] = [];
   readonly deals: Deal[] = [];
@@ -154,7 +150,6 @@ export class Book {
       held: null,
       over: null,
       isBack: false,
-      said: null,
       agreed: null,
       pressed: null,
     };
@@ -294,11 +289,11 @@ export class Book {
   /** What this person has promised and can still be taken, as this block knows it. A number that was put out of use since then promises nothing. */
   owes(who: Human, block: Block, among: readonly Deal[] = this.deals): bigint {
     const now = BigInt(secondOf(block));
-    // For whoever has no account nobody else keeps the promises, so there they count only from the moment they can leave.
-    const soon = who.hasAccount ? this.soon : -1n;
     return (
       among
-        .filter((d) => d.who === who && d.yes && d.held === null && d.over === null && d.validAfter <= now + soon && d.validBefore > now)
+        .filter(
+          (d) => d.who === who && d.yes && d.held === null && d.over === null && d.validAfter <= now + this.soon && d.validBefore > now,
+        )
         .filter((d) => !this.ended.some((isOver) => isOver(d, block)))
         // Whoever says "as of" an earlier block can know by now that this one never goes any more.
         .filter((d) => !this.isPast(d))
@@ -388,7 +383,7 @@ export class Book {
     const fresh = deals.filter((d) => !d.yes);
     if (this.asksFirst.size > 0) {
       const { on, starts } = this.power();
-      for (const d of fresh.filter(({ who }) => who.hasAccount))
+      for (const d of fresh)
         if (on) this.unasked.delete(d);
         else if (!d.signed || d.no !== null) this.unasked.set(d, starts);
     }
@@ -426,7 +421,7 @@ export class Book {
       // Where nobody knows on which side of the hour it was agreed to, both can be so.
       const [isSoon, isMaybe] = [begins >= to - LATE_MS, begins >= from - LATE_MS];
       // What has moved counts as what moved, and else the most that was signed can still go.
-      const units = this.paidBy(d) ?? (this.everPaid(d) ? lowest(d.amounts) : null) ?? d.units;
+      const units = (this.everPaid(d) ? lowest(d.amounts) : null) ?? d.units;
       return [{ d, units, from: isMaybe ? Math.min(begins, isSoon ? begins : from) : from, to: isSoon ? begins : Math.max(begins, to) }];
     });
     for (const { from: start } of counted) {

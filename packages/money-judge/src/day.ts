@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { CALM, Dice, ORDINARY, Provider, RARE, RpcError, secondOf, Usdc, World, type ProviderOptions } from '@intafaced/pretend-chain';
+import { CALM, Dice, ORDINARY, Provider, RARE, RpcError, Usdc, World, type ProviderOptions } from '@intafaced/pretend-chain';
 import { messageOf } from '@intafaced/feature-kit';
 import { Book, usd, type Complaint } from './book.js';
 import { LinkVault } from './link-vault.js';
@@ -56,7 +56,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const began = Date.now();
   const { seed, steps } = options;
   const dice = new Dice(`day ${seed}`);
-  const start = Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins?.(dice) ?? 0));
+  const start = Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins ?? 0));
   const world = new World({ chainId: 84532, speed: 'brisk', seed, start });
   const usdc = new Usdc(world, TOKEN);
   const vault = world.add(new LinkVault(world.chainId, usdc.address));
@@ -86,8 +86,6 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const stations: Station[] = [];
   const heads: number[] = [];
   const parts: Part[] = [];
-  /** Parts by which people pay nothing themselves today. */
-  const quiet = new Set<string>();
   const asksOf = ({ kind: { asks = [] } }: (typeof options.parts)[number]): number => asks.length;
   // Each knows from the beginning which of the others are there.
   for (const { kind: part } of options.parts) services.set(part.service, `http://127.0.0.1:${await freePort()}`);
@@ -116,7 +114,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
           for (const part of parts) part.handsIn?.(pays);
           book.must(
             '5 off',
-            !pays.who.hasAccount || people.told.get(`${part.service} ${pays.who.key}`) === false,
+            people.told.get(`${part.service} ${pays.who.key}`) === false,
             () => `${pays.name} was sent, and nobody had just said that ${pays.who.key} hasn't frozen everything`,
           );
         }
@@ -126,21 +124,15 @@ export async function playDay(options: DayOptions): Promise<Day> {
       stations.push(station);
       own.push(station);
     }
-    const opened = part.open(town, own);
-    parts.push(opened);
-    if (opened.isQuiet === true) quiet.add(part.name);
+    parts.push(part.open(town, own));
   }
   const everyPart = (does: (part: Part) => Promise<unknown>) => Promise.all(parts.map(does));
 
   /** Every service that runs has looked at the network from beginning to end since now. */
   const rounds = async (most = 5_000): Promise<boolean> => {
     const from = [...heads];
-    const final = secondOf(world.final);
     for (const end = Date.now() + most; Date.now() < end; await sleep(4))
-      if (stations.every((s, i) => !s.on || (heads[i] ?? 0) >= (from[i] ?? 0) + 2)) {
-        book.seen = final;
-        return true;
-      }
+      if (stations.every((s, i) => !s.on || (heads[i] ?? 0) >= (from[i] ?? 0) + 2)) return true;
     return false;
   };
   const power = (service: string): { on: boolean; starts: number } => {
@@ -237,11 +229,6 @@ export async function playDay(options: DayOptions): Promise<Day> {
       if (dice.chance(0.05) && parts.every((part) => part.front.late.length === 0)) book.say(people.rename(dice));
       if (dice.chance(0.7)) await network();
       if (dice.chance(0.6)) await rounds(400);
-      // It comes back by itself after a while: a day in which nobody can say that nothing is frozen is a day in which hardly anything is paid.
-      if (people.freezes !== 'fine' && dice.chance(0.25)) {
-        people.freezes = 'fine';
-        book.say('whoever knows about a freeze is fine');
-      }
       for (const s of stations) {
         if (dice.chance(0.5)) s.plan(null);
         if (!s.on && dice.chance(0.7)) await starts(s);
@@ -261,7 +248,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     for (const s of stations) await starts(s);
     await everyPart((part) => part.front.arrive());
     const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
-    for (const h of [...all, ...people.guests]) book.gives(h, 1_000_000_000_000n);
+    for (const h of all) book.gives(h, 1_000_000_000_000n);
     await everyPart(async (part) => part.catchesUp?.());
     await settles(book, { parts, rounds });
     book.look();
@@ -270,11 +257,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     for (const deal of book.deals) {
       if (!deal.yes || deal.stopping || late.has(deal)) continue;
       const isEnded = parts.some((part) => part.endedBy?.(deal) !== undefined);
-      book.must(
-        '7 settles',
-        book.moved(deal).length > 0 || isEnded,
-        () => `${deal.name} was taken and never left: ${deal.said ?? 'nothing was said of it'}`,
-      );
+      book.must('7 settles', book.moved(deal).length > 0 || isEnded, () => `${deal.name} was taken and never left`);
     }
     await everyPart((part) => part.last());
   } catch (err) {
@@ -297,14 +280,10 @@ export async function playDay(options: DayOptions): Promise<Day> {
     deals: book.deals.length,
     moved: usdc.movements().length,
     went: Object.fromEntries(
-      options.parts
-        .filter(({ kind }) => !quiet.has(kind.name))
-        .flatMap(({ kind: { name, givesBack } }) =>
-          [false, ...(givesBack === true ? [true] : [])].map((isBack) => {
-            const own = book.deals.filter((d) => d.part === name && d.isBack === isBack);
-            return [isBack ? `${name}, what goes back` : name, [own.length, own.filter(book.everPaid).length]];
-          }),
-        ),
+      [...new Set(book.deals.map((d) => d.part))].map((part) => {
+        const own = book.deals.filter((d) => d.part === part);
+        return [part, [own.length, own.filter(book.everPaid).length]];
+      }),
     ),
     calls: parts.reduce((sum, part) => sum + part.front.calls, 0),
     starts: stations.reduce((sum, s) => sum + s.starts, 0),

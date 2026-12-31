@@ -2,6 +2,7 @@ import { concat, decodeFunctionData, isHex, keccak256, parseTransaction, type Ad
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
+import { numbersOver } from '../numbers-over.js';
 import type { KeeperClient } from './look.js';
 
 const { abi } = loadArtifact('AccountKeeper');
@@ -34,7 +35,7 @@ export interface SendNotes {
   note(of: Of, one: OneSend, over: (noted: Noted) => boolean): Promise<Verdict>;
   /** From that number on, the oldest first. */
   from(of: Of, nonce: number): Promise<readonly Noted[]>;
-  /** It surely never went. */
+  /** It surely never went. One that came more than once stays: nobody can say that of the other try. */
   forget(of: Of, hash: Hex): Promise<void>;
   tooLow(of: Of, hash: Hex): Promise<void>;
 }
@@ -63,34 +64,20 @@ export function judge(all: readonly Noted[], one: OneSend, over: (noted: Noted) 
   return all.some((other) => other.call === one.call && other.nonce !== one.nonce && !over(other)) ? 'twin' : 'new';
 }
 
-/** So many blocks lie on one that isn't replaced any more. */
-const DEEP = 3n;
-/**
- * Which ones are over: a number that another transaction used up is free again when its block is replaced, so only what lies deep counts. One that went in
- * itself is no reason to refuse the same thing a second time: that is what they ask for then.
- */
+/** Which ones are over, by the same reading of the network as for the everyday wallet. */
 export async function whatIsOver(
   client: KeeperClient,
   notes: SendNotes,
   { call, ...of }: Of & Pick<OneSend, 'call'>,
 ): Promise<(noted: Noted) => boolean> {
-  const head = await client.getBlockNumber({ cacheTime: 0 });
-  const used = await client.getTransactionCount({ address: of.signer, blockNumber: head > DEEP ? head - DEEP : 0n });
-  const same = (await notes.from(of, used)).filter((one) => one.call === call);
-  const went = await Promise.all(
-    same.map(({ hash }) =>
-      client.getTransactionReceipt({ hash }).then(
-        () => true,
-        (err: unknown) => {
-          if (err instanceof Error && err.name.endsWith('NotFoundError')) return false;
-          throw err;
-        },
-      ),
-    ),
+  const same = (await notes.from(of, 0)).filter((one) => one.call === call);
+  if (same.length === 0) return () => false;
+  const over = await numbersOver(
+    (method, params) => client.request<{ Method: string; Parameters: unknown[]; ReturnType: unknown }>({ method, params }),
+    of.signer,
+    async (from) => same.filter(({ nonce }) => nonce >= from),
   );
-  // It can have been signed twice for one number, and then only one of the two went in.
-  const done = new Set(same.filter((_, n) => went[n]).map(({ nonce }) => nonce));
-  return ({ nonce }) => nonce < used || done.has(nonce);
+  return ({ nonce }) => over(nonce);
 }
 
 const word = z.custom<Hex>((value) => isHex(value));
@@ -131,12 +118,18 @@ export function postgresSendNotes(sql: Sql): SendNotes {
           await tx`
             INSERT INTO protocol.main_key_sends (chain_id, signer, hash, nonce, call, max_fee_per_gas, max_priority_fee_per_gas, urgent)
             VALUES (${chainId}, ${signer}, ${one.hash}, ${one.nonce}, ${one.call}, ${String(one.maxFeePerGas)}, ${String(one.maxPriorityFeePerGas)}, ${one.urgent})`;
+        if (verdict === 'again')
+          await tx`
+            UPDATE protocol.main_key_sends SET tries = tries + 1
+            WHERE chain_id = ${chainId} AND signer = ${signer} AND hash = ${one.hash}`;
         return () => verdict;
       });
       return said();
     },
     async forget({ chainId, signer }, hash) {
-      await sql`DELETE FROM protocol.main_key_sends WHERE chain_id = ${chainId} AND signer = ${signer.toLowerCase()} AND hash = ${hash}`;
+      await sql`
+        DELETE FROM protocol.main_key_sends
+        WHERE chain_id = ${chainId} AND signer = ${signer.toLowerCase()} AND hash = ${hash} AND tries = 1`;
     },
     async tooLow({ chainId, signer }, hash) {
       await sql`

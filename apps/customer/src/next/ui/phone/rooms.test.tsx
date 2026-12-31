@@ -97,14 +97,14 @@ afterEach(() => {
 // Catches: a phone reporting all fees included when the wallet history is incomplete.
 test('marks a missing fee on its own day and keeps earlier exact days', () => {
   read([day(60, '11.10'), { ...day(1, '-541.66'), missingFees: 1 }, day(0, '0')]);
-  expect(sums()).toEqual(['Fee unknown', '+$11.10']);
+  expect(sums()).toEqual(['Fee unknown', 'trades and fees +$11.10']);
   expect(box.querySelector('.lead-in')?.textContent).toContain('Known subtotal');
   expect(box.querySelector('.lead-in')?.textContent).toContain('1 network fee missing');
   expect(box.textContent).not.toContain('all fees inside');
   expect(box.textContent).toContain('Trades closed −$541.66');
   read([{ ...day(60, '11.10'), missingFees: 1 }, day(1, '-541.66'), day(0, '0')]);
   expect(box.querySelector('.lead-in')?.textContent).not.toContain('Known subtotal');
-  expect(sums()).toEqual(['−$541.66', 'Fee unknown']);
+  expect(sums()).toEqual(['trades and fees −$541.66', 'Fee unknown']);
 });
 
 // Catches: "Yesterday −$535.66" for eight seconds on an account with a long history, and then −$541.66 over the same lines (24 Dec 2026).
@@ -114,7 +114,9 @@ test.each(['All', 'Trades'])('under %s a day has no sum until its own is read, a
   expect(sums()).toEqual([null, null]);
   // Catches: "+$12.35" or "+$12.10" on a day before the month that came to +$11.10, because its lines leave out what a transfer cost.
   read([day(60, '11.095678901234567891'), day(1, '-541.66'), day(0, '0')]);
-  expect(sums()).toEqual(['−$541.66', '+$11.10']);
+  // Under All money moved on those days, too, and the figure says that it isn't that.
+  const named = name === 'All' ? 'trades and fees ' : '';
+  expect(sums()).toEqual([`${named}−$541.66`, `${named}+$11.10`]);
   // and the figure on top is of the last thirty days alone
   expect(box.querySelector('.lead-in')?.textContent).toContain('−$541.66');
 });

@@ -6,6 +6,7 @@ import {
   askStop,
   CHAT,
   counted,
+  firstFree,
   firstOf,
   INVITE_USED,
   isBought,
@@ -62,11 +63,15 @@ export function Buying({ code, invite, months }: { code: string; invite?: string
     </div>
   );
 }
+/** Said once, and then it stands on the page. */
+const FREE_USED = 'next.free_used';
 const GONE = ['get_paid.over', 'get_paid.not_found', 'next.differs'];
-function Buy({ page, invite, first, alone }: { page: Page; invite: string | undefined; first: number; alone(): void }): JSX.Element {
+function Buy({ page: its, invite, first, alone }: { page: Page; invite: string | undefined; first: number; alone(): void }): JSX.Element {
   const { engine, Box, Hold, to, money } = useHere(),
     [picked, pick] = useState(first),
     [opened, open] = useState(() => Date.now()),
+    [hadFree, had] = useState(false),
+    page = hadFree ? { ...its, freeDays: 0 } : its,
     { busy, no, why, run } = useGo(),
     doing = known(useLive(engine.doing)),
     member = page.kind === 'member',
@@ -107,7 +112,7 @@ function Buy({ page, invite, first, alone }: { page: Page; invite: string | unde
           <Sum>{sum(page.amount)}</Sum>
           <p className="rk-note">
             {page.every ? PER[page.every] : 'once'}
-            {page.freeDays > 0 && invite === undefined ? `, the first ${page.freeDays} days free` : ''}
+            {invite === undefined ? firstFree(page.freeDays) : ''}
             {group ? `. You get into ${group.title ?? 'the group'} on ${CHAT[group.chat]}.` : ''}
           </p>
         </div>
@@ -166,6 +171,7 @@ function Buy({ page, invite, first, alone }: { page: Page; invite: string | unde
                 void run(async () => {
                   const begins = Date.parse(place?.payments[0]?.startsAt ?? ''),
                     is = await engine.buy(page, invite === undefined ? { months, opened } : { months, opened, invite, begins });
+                  if ('refused' in is && is.refused === FREE_USED) had(true);
                   // What stood here can't be signed any more, so it is made ready anew before they press again.
                   if ('refused' in is && GONE.includes(is.refused)) {
                     keep(null);

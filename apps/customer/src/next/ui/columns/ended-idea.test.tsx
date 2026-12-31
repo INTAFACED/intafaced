@@ -42,6 +42,7 @@ const run = (some: Partial<AloneRun> = {}): AloneRun =>
     needsThem: false,
     unread: false,
     permission: null,
+    ends: null,
     began: 1,
     ended: Date.now(),
     why: WHY,

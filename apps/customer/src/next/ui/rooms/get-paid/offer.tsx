@@ -1,7 +1,7 @@
 /** One thing somebody sells: its link first, then who is in, the group behind it, and what can be changed. */
 import { useMemo, useState, type JSX } from 'react';
 import { ChatWindow } from '../../../get-paid/chat.tsx';
-import { CHAT, PER, sum, when } from '../../../get-paid/words.ts';
+import { CHAT, firstFree, PER, sum, when } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Chat, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
@@ -16,8 +16,9 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
     came = morning.came.filter((c) => c.code === o.code),
     member = o.kind === 'member',
     open = o.state === 'open';
+  const change = o.state !== 'ended' ? <Change offer={o} /> : null;
   return (
-    <div className="gr">
+    <div className={member ? 'gr' : 'gr two'}>
       <div className="gr-col">
         <Box className="gr-main">
           <header className="gr-top">
@@ -30,7 +31,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             <Sum>{sum(o.amount)}</Sum>
             <p className="rk-note">
               {o.every ? `${PER[o.every]} from each member` : 'Once from each'}
-              {o.freeDays > 0 ? `, the first ${o.freeDays} days free` : ''}
+              {firstFree(o.freeDays)}
             </p>
           </div>
           {o.state === 'ended' ? (
@@ -56,14 +57,19 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             ))}
           </Box>
         ) : null}
+        {member ? null : change}
       </div>
-      <div className="gr-col">
-        {member && o.state !== 'ended' ? (
-          <TheGroup offer={o} groups={morning.groups} chats={morning.chats} practice={morning.practice} />
-        ) : null}
-        {member && o.state !== 'ended' ? <Bring offer={o} /> : null}
-        {o.state !== 'ended' ? <Change offer={o} /> : null}
-      </div>
+      {member ? (
+        <div className="gr-col">
+          {o.state !== 'ended' ? (
+            <>
+              <TheGroup offer={o} groups={morning.groups} chats={morning.chats} practice={morning.practice} />
+              <Bring offer={o} />
+            </>
+          ) : null}
+          {change}
+        </div>
+      ) : null}
     </div>
   );
 }

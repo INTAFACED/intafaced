@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
+import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
+import { getAbiItem, toFunctionSelector } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { count } from '../src/book.js';
+import type { PersonRow } from '../src/db.js';
+import { pictureOf } from '../src/holding.js';
 import { Line } from './support/line.js';
 import { units, usd, World, type Human } from './support/world.js';
 
@@ -58,6 +63,46 @@ it('is told once too when it comes in the middle of the answer', async () => {
       expect(await its).toEqual({ free: '250', coming: '0', can: '250', isSending: true });
     });
   }
+});
+// Catches: $250 taken off what can leave twice, because it was read as of the next block, where it is out already, and our books still have it on its way.
+it('takes it off once too when the network answers by the block that it is just making', async () => {
+  const dan = await w.saver(500, '0');
+  await w.roundsByHand(async (round) => {
+    await asks(dan, '250');
+    const pays = toFunctionSelector(getAbiItem({ abi: PRACTICE_POOL_ABI, name: 'maxWithdraw' }));
+    const position = line.stopAt('eth_call', pays, dan.wallet.address);
+    const its = told(dan);
+    await position.here;
+    await lands(dan, round);
+    position.goOn('asOfNow');
+    expect(await its).toEqual({ free: '250', coming: '0', can: '250', isSending: true });
+  });
+});
+// Catches: $250 told twice, still in savings and in the wallet already, because our books moved on between two questions to them, each time we tried.
+it('is never told by books of two moments', async () => {
+  const eva = await w.saver(500, '0');
+  await w.roundsByHand(async (round) => {
+    await asks(eva, '250');
+    const app = w.running?.app;
+    if (app === undefined) throw new Error('nothing runs');
+    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${eva.id}`;
+    let times = 0;
+    const movesOn = async (): Promise<void> => {
+      times++;
+      // Two blocks with nothing in them, and then the one in which it lands.
+      await (times < 3 ? w.chain.mine(1) : times === 3 ? lands(eva, round) : undefined);
+      await count(app);
+    };
+    const sql = new Proxy(app.sql, {
+      apply(target, self, args: Parameters<typeof app.sql>) {
+        const ask = (): unknown => Reflect.apply(target, self, args);
+        return String(args[0]).includes('SELECT m.*') ? movesOn().then(ask) : ask();
+      },
+    });
+    expect(row && (await pictureOf({ ...app, sql }, row))).toBeNull();
+    expect(times).toBe(3);
+    expect(await told(eva)).toEqual({ free: '250', coming: '0', can: '250', isSending: false });
+  });
 });
 it('adds up to the same in every answer while it comes out by itself', async () => {
   const cem = await w.saver(500, '0');

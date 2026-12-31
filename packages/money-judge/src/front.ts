@@ -11,8 +11,6 @@ const NOTHING: Heard = { is: 'nothing' };
 export interface Asked {
   readonly at?: Readonly<Record<string, string>>;
   readonly body?: unknown;
-  /** What stands behind the question mark. */
-  readonly query?: Readonly<Record<string, string>>;
   /** Is told once the service has answered, whether the person hears it or not. */
   readonly done?: (heard: Heard) => void;
 }
@@ -46,18 +44,18 @@ export class Front<Who> {
     private readonly speaks: Speaks<Who>,
   ) {}
 
-  async ask(who: Who, record: ProcedureRecord, { done = () => undefined, ...asked }: Asked = {}): Promise<Heard> {
+  async ask(who: Who, record: ProcedureRecord, { at = {}, body, done = () => undefined }: Asked = {}): Promise<Heard> {
     const { dice, book } = this.town;
     const [late, lost] = [this.faults && dice.chance(0.03), this.faults && dice.chance(0.05)];
     const writes = record.transport === 'http' && record.method === 'POST';
     if (late && writes) {
       this.late.push(async () => {
         book.say(`(late) ${this.speaks.nameOf(who)} ${record.name}`);
-        done(await this.really(who, record, asked));
+        done(await this.really(who, record, { at, body }));
       });
       return NOTHING;
     }
-    const heard = await this.really(who, record, asked);
+    const heard = await this.really(who, record, { at, body });
     done(heard);
     return lost && writes ? NOTHING : heard;
   }
@@ -66,7 +64,7 @@ export class Front<Who> {
     await Promise.all(this.late.splice(0, Math.min(most, this.late.length)).map((send) => send()));
   }
 
-  private async really(who: Who, record: ProcedureRecord, { at = {}, body, query = {} }: Asked): Promise<Heard> {
+  private async really(who: Who, record: ProcedureRecord, { at = {}, body }: Asked): Promise<Heard> {
     if (record.transport !== 'http') throw new Error('not an http call');
     const { dice, book } = this.town;
     const { prefix, stations, unsure = [] } = this.speaks;
@@ -75,7 +73,6 @@ export class Front<Who> {
     this.calls++;
     const path = record.path.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(at[name] ?? ''));
     const [post, url] = [record.method === 'POST', new URL(path, station.url)];
-    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
     const sent = post ? JSON.stringify(body ?? {}) : '';
     let status: number, text: string;
     try {

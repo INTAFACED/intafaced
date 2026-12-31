@@ -73,7 +73,7 @@ export class Watch {
       );
     }
     await this.held(head.final);
-    await this.signatures(head.final);
+    missed += await this.signatures(head.final);
     missed += await this.sends(head.final);
     [app.head, app.sawAt] = [head, asked];
     return missed;
@@ -140,11 +140,11 @@ export class Watch {
       WHERE id = ${row.id} AND ended IS NULL`;
   }
 
-  /** What became of a wallet's own transactions: once its number is gone for good, exactly what left under it counts. Later than a day nothing of it counts. */
+  /** What became of a wallet's own transactions: once its number is gone for good, exactly what left under it counts, from when it left. */
   private async sends(final: Block): Promise<number> {
     const { sql, network, log } = this.app;
     const open = await sql<{ wallet: Address; number: bigint; after_block: bigint }[]>`
-      SELECT wallet, number, after_block FROM sends WHERE went IS NULL AND at > now() - interval '2 days' ORDER BY at`;
+      SELECT wallet, number, after_block FROM sends WHERE went IS NULL ORDER BY at`;
     let missed = 0;
     // All of them in each round: one that never goes out holds up nobody else's.
     for (let i = 0; i < open.length; i += AT_ONCE)
@@ -153,7 +153,7 @@ export class Watch {
           try {
             const went = await network.wentUnder({ wallet, number }, after_block, final);
             if (went !== null)
-              await sql`UPDATE sends SET went = ${went.toString()} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL`;
+              await sql`UPDATE sends SET went = ${went.units.toString()}, went_at = ${went.at} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL`;
           } catch (err) {
             missed++;
             log.warn({ err }, 'what a wallet sent could not be read');
@@ -163,23 +163,33 @@ export class Watch {
     return missed;
   }
 
-  /**
-   * What a wallet signed and nobody handed in while it was good. One whose number was taken counts on: only its promise knows for what.
-   * What gives money back is asked about for two days after its end, because until then it uses up what may go back.
-   */
-  private async signatures(final: Block): Promise<void> {
-    const { sql, network } = this.app;
-    const late = await sql<{ wallet: Address; nonce: Hex; dies_at: bigint }[]>`
-      SELECT wallet, nonce, dies_at FROM signatures WHERE over_at IS NULL AND dies_at <= ${final.time}
-        AND (at > now() - interval '2 days' OR to_timestamp(GREATEST(valid_from, CASE WHEN gives_back THEN dies_at END)) > now() - interval '2 days')
-      ORDER BY dies_at`;
-    for (let i = 0; i < late.length; i += AT_ONCE) {
-      const some = late.slice(i, i + AT_ONCE).map((one) => ({ ...one, room: 'people-pay' as const }));
+  /** What a wallet signed for others to hand in: what really left under its number and when, or that nobody handed it in while it was good. */
+  private async signatures(final: Block): Promise<number> {
+    const { sql, network, log } = this.app;
+    const open = await sql<{ wallet: Address; nonce: Hex; dies_at: bigint }[]>`
+      SELECT wallet, nonce, dies_at FROM signatures WHERE over_at IS NULL AND went IS NULL ORDER BY dies_at`;
+    let missed = 0;
+    for (let i = 0; i < open.length; i += AT_ONCE) {
+      const some = open.slice(i, i + AT_ONCE).map((one) => ({ ...one, room: 'people-pay' as const }));
       const taken = await network.taken(some, final);
-      for (const one of some)
-        if (!taken.has(nameOf(one)))
-          await sql`UPDATE signatures SET over_at = now() WHERE wallet = ${one.wallet} AND nonce = ${one.nonce} AND dies_at = ${one.dies_at} AND over_at IS NULL`;
+      await Promise.all(
+        some.map(async (one) => {
+          const it = sql`wallet = ${one.wallet} AND nonce = ${one.nonce} AND over_at IS NULL AND went IS NULL`;
+          if (!taken.has(nameOf(one))) {
+            if (one.dies_at <= final.time) await sql`UPDATE signatures SET over_at = now() WHERE ${it} AND dies_at = ${one.dies_at}`;
+            return;
+          }
+          try {
+            const { units, at } = await network.wentWith(one, final);
+            await sql`UPDATE signatures SET went = ${units.toString()}, went_at = ${at} WHERE ${it}`;
+          } catch (err) {
+            missed++;
+            log.warn({ err }, 'what a wallet signed could not be read');
+          }
+        }),
+      );
     }
+    return missed;
   }
 
   /** What contradicts something here holds up its wallet for as long as it can still go. */

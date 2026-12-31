@@ -5,8 +5,10 @@ import { it, expect, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { Money, MoneyPreview, MoneyReviewed, Move } from '../../../plug/money.ts';
 import type { Plug } from '../../../plug.ts';
-import type { PaydayPlan } from '../../../plug/payday.ts';
+import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
+import type { BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
+import { BankLine } from './bill-account.tsx';
 import { PracticePlan, billWords } from './plan.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -21,20 +23,71 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   const waiting = { ...rent, stage: 'waiting' as const };
   expect(billWords(waiting, at - 1)).toContain('Keep it free');
   const held = { ...rent, leavesAt: '2027-01-12T10:00:00.000Z' };
-  for (const now of [at - 1, at + 1]) expect(billWords(held, now)).toContain('leaves on 2027-01-12 at 10:00 UTC');
-  expect(billWords(held, at + 36_000_000)).toContain('Waiting for the bank receipt');
+  for (const now of [at - 1, at + 1])
+    expect(billWords(held, now)).toMatch(/New recipient, so it can leave from about .*12 Jan.*, \d\d:00\. Not you\? Cancel it\./);
+  expect(billWords(held, at + 36_000_000)).toContain('Set aside and due now');
   const limited = billWords({ ...waiting, why: 'day' }, at - 1);
-  expect(limited).toContain('as soon as there’s room under the limit');
+  expect(limited).toContain('It goes as soon as there is.');
   expect(limited).not.toMatch(/tomorrow|midnight/i);
   expect(billWords(waiting, at)).toContain('Past due');
   expect(billWords(waiting, at)).toContain('retry automatically');
   expect(billWords(waiting, at + 86_400_000)).not.toContain('retry automatically');
   expect(billWords(waiting, at + 86_400_000)).toContain('before paying another way');
   expect(billWords(rent, at + 86_400_000)).toContain('confirm payment or release');
-  expect(billWords(rent, at - 1)).toContain('already out of');
-  expect(billWords(rent, at)).toContain('Waiting for the bank receipt');
-  expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('Payment unconfirmed');
-  expect(billWords({ ...rent, stage: 'cancelling' }, at)).toContain('release');
+  expect(billWords(rent, at - 1)).toContain('Set aside, so it’s already out of');
+  expect(billWords(rent, at)).toContain('Set aside and due now');
+  expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('may have been paid already');
+  expect(billWords({ ...rent, stage: 'cancelling' }, at)).toContain('back in Spending');
+});
+// Catches: "it leaves tomorrow" of a bill to somebody new while the account is frozen, on the line whose other words say that it is paused.
+it('names no day for a bill to somebody new that a freeze holds back', async () => {
+  const el = document.body.appendChild(document.createElement('div')),
+    root = createRoot(el),
+    held: DueBill = {
+      ...rent,
+      dueAt: new Date(Date.now() + 7_200_000).toISOString(),
+      leavesAt: new Date(Date.now() + 86_400_000).toISOString(),
+    },
+    order: BankOrder = {
+      id: 'o',
+      plan: 'o',
+      payee: 'p',
+      minor: '300000',
+      debit: '300000',
+      currency: 'USD',
+      fee: '0',
+      cadence: 'once',
+      times: '1',
+      number: '1',
+      stage: 'reserved',
+      dueMs: String(Date.parse(held.dueAt)),
+      leavesMs: String(Date.now() + 86_400_000),
+    },
+    desk = { bank: {} as BankPart, home: { directory: [], payees: [], orders: [], receiving: null }, open: false };
+  const says = async (more: object) => {
+    const plan: PaydayPlan = { weekly: true, rule: null, moves: [], bills: [{ ...held, ...more }] },
+      plug: Partial<Plug> = {
+        mode: 'practice',
+        payPlan: still({ is: 'known', value: plan, at: Date.now() }),
+        editPayday: async () => true,
+      };
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug } as House}>
+          <PracticePlan />
+          <BankLine order={{ ...order, ...more }} desk={desk} refresh={async () => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return el.textContent.split('New recipient, so it can leave').length - 1;
+  };
+  try {
+    expect(await says({})).toBe(2);
+    for (const pause of ['paused', 'unknown', String(Date.now())]) expect(await says({ pause })).toBe(0);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+  }
 });
 it('requires a separate yes and keeps the same request after an unknown reply', async () => {
   const el = document.body.appendChild(document.createElement('div'));
@@ -58,7 +111,7 @@ it('requires a separate yes and keeps the same request after an unknown reply', 
     await draw(true, 'test');
     expect(el.textContent).toBe('');
     await draw(true, 'practice');
-    expect(el.textContent).toContain('Set aside · already out of');
+    expect(el.textContent).toContain('Set aside, so it’s already out of');
     expect(el.textContent).not.toContain('Set my Friday');
     await click('Cancel bill');
     expect(editPayday).not.toHaveBeenCalled();
@@ -183,8 +236,8 @@ it('reviews only what can leave now and never grows a signed amount as the limit
 it('only calls the reserve released when the cancellation finished', () => {
   const queued = { ...rent, stage: 'cancelling' as const, releaseFrozen: true };
   expect(billWords(queued)).toContain('won’t be paid');
-  expect(billWords(queued)).toContain('until you unfreeze');
-  expect(billWords({ ...rent, stage: 'cancelled' })).toContain('released');
+  expect(billWords(queued)).toContain('until your account is open again');
+  expect(billWords({ ...rent, stage: 'cancelled' })).toContain('back in Spending');
 });
 
 it('shows a missing source and asks for confirmation before changing the signing wallet', async () => {
@@ -238,7 +291,7 @@ it('reviews only the missed occurrence and confirms the choice once', async () =
     expect(el.textContent).toContain('Not paid: your account was frozen');
     await click('Pay now');
     await click('Back');
-    await click('Return to Spending');
+    await click('Take it back');
     expect(editPayday).not.toHaveBeenCalled();
     await click('Confirm');
     expect(editPayday).toHaveBeenCalledWith({
@@ -286,6 +339,32 @@ it('keeps a question that is about to be answered while the bank is asked again,
     await draw('known');
     await act(async () => button('Confirm')!.click());
     expect(editPayday).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+  }
+});
+
+// Catches: a page full of bills somebody called off, over the one that is still to be paid.
+it('keeps what was called off out of the way, and still there', async () => {
+  const el = document.body.appendChild(document.createElement('div')),
+    root = createRoot(el),
+    bills = [rent, { ...rent, id: 'old', name: 'Old gym', stage: 'cancelled' as const }],
+    plan: PaydayPlan = { weekly: true, rule: null, moves: [], bills },
+    plug: Partial<Plug> = { mode: 'practice', payPlan: still({ is: 'known', value: plan, at: Date.now() }), editPayday: vi.fn() };
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug } as House}>
+          <PracticePlan />
+        </HouseIs.Provider>,
+      ),
+    );
+    const off = el.querySelector('details.pd-off')!;
+    expect(off.querySelector('summary')!.textContent).toBe('1 cancelled');
+    expect(off.textContent).toContain('Old gym');
+    expect(off.textContent).not.toContain(rent.name);
+    expect(off.hasAttribute('open')).toBe(false);
   } finally {
     act(() => root.unmount());
     el.remove();

@@ -3,7 +3,7 @@
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, may_pay, pg, unavailable, with};
 use crate::automations::dated::{self, Decision};
 use crate::{
-    automations::new_payee,
+    automations::bill_wait,
     locks::with_lock,
     partner::{
         AccountRef, MoveRequest,
@@ -24,15 +24,21 @@ pub(crate) fn goes_now() -> String {
         crate::partner::DAILY_SEND
     )
 }
+// A later occurrence is not short of money while the previous one's date
+// still lies ahead. A worker retry on its own is not a calendar date.
+pub(crate) const TURN: &str = "(SELECT prior.due_ms FROM bank.bank_orders prior
+    WHERE prior.plan=o.plan AND prior.occurrence=o.occurrence-1)";
 fn select() -> String {
     let immediate = goes_now();
     format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{immediate},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text,
-        (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan)
+        (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan),
+        p.monthly_zone,extract(day from p.monthly_start)::int8,p.monthly_stopped,
+        bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN}
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 pub(super) const RETRY_MS: i64 = 15_000;
-/// A phone can be slightly ahead of the bank when the owner presses Pay now.
+/// Also protect older requests that supplied a timestamp even for Pay now.
 pub(super) fn immediate(due: i64, at: i64) -> bool {
     due <= at.saturating_add(1_000)
 }
@@ -63,6 +69,11 @@ struct Order {
     reviewed: Option<i64>,
     repeated_from: Option<String>,
     invoice_due_day: Option<String>,
+    zone: Option<String>,
+    day: Option<i64>,
+    stopped: bool,
+    next: Option<i64>,
+    turn: Option<i64>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -94,6 +105,11 @@ impl Order {
             reviewed: r.get(21),
             repeated_from: r.get(22),
             invoice_due_day: r.get(23),
+            zone: r.get(24),
+            day: r.get(25),
+            stopped: r.get(26),
+            next: r.get(27),
+            turn: r.get(28),
         }
     }
     fn amount(&self) -> Amount {
@@ -108,12 +124,13 @@ impl Order {
     }
     fn view(&self, d: &Deps<'_>) -> Result<Json, Refusal> {
         let history = d.t.w.lock.pauses(&self.user, d.now().0).ok();
-        self.view_at(d, history.as_ref())
+        self.view_at(d, history.as_ref(), &bill_wait::Room::default())
     }
     fn view_at(
         &self,
         d: &Deps<'_>,
         history: Option<&crate::transfers::ports::Pauses>,
+        room: &bill_wait::Room,
     ) -> Result<Json, Refusal> {
         let mut view = Json::obj([
             ("id", Json::str(&self.id)),
@@ -127,10 +144,33 @@ impl Order {
             ("stage", Json::str(&self.stage)),
             ("cadence", Json::str(&self.cadence)),
             ("number", Json::str((self.n + 1).to_string())),
-            ("times", Json::str(self.times.to_string())),
+            (
+                "times",
+                Json::str(if self.zone.is_some() {
+                    "ongoing".to_owned()
+                } else {
+                    self.times.to_string()
+                }),
+            ),
         ]);
         let main = AccountRef::main(&self.user, "USDC");
         if let Json::Object(fields) = &mut view {
+            if let Some(zone) = &self.zone {
+                let next = if self.stopped {
+                    Json::Null
+                } else {
+                    Json::str(self.next.ok_or_else(invalid)?.to_string())
+                };
+                fields.push((
+                    "monthly".to_owned(),
+                    Json::obj([
+                        ("day", Json::str(self.day.ok_or_else(invalid)?.to_string())),
+                        ("timeZone", Json::str(zone)),
+                        ("stopped", Json::Bool(self.stopped)),
+                        ("nextMs", next),
+                    ]),
+                ));
+            }
             for (key, value) in [
                 ("billLabel", self.label.clone()),
                 ("repeatedFrom", self.repeated_from.clone()),
@@ -149,6 +189,7 @@ impl Order {
             fields.push(("reference".to_owned(), Json::str(reference)));
         }
         if self.stage == "waiting"
+            && self.turn.is_none_or(|at| at <= d.now().0)
             && let Some(bank) = d.t.custody.bank_for(&self.user)
             && let Ok(free) = bank.free_now(&main, d.now())
             && free < self.amount()
@@ -160,37 +201,19 @@ impl Order {
             let missing = i128::from(self.debit) - free.scaled() / CENT;
             fields.push(("missing".to_owned(), Json::str(missing.to_string())));
         }
-        // A later date of a repeating payment has not been tried yet.
-        if self.stage == "waiting"
-            && self.retry <= d.now().0.saturating_add(RETRY_MS)
-            && (d.t.custody.bank_for(&self.user)).is_some_and(|bank| {
-                bank.waits_for_tomorrow(&main, &self.pot(), self.amount(), d.now())
-            })
-            && let Json::Object(fields) = &mut view
-        {
-            fields.push(("why".to_owned(), Json::str("day")));
+        bill_wait::Bill {
+            id: &self.id,
+            user: &self.user,
+            stage: &self.stage,
+            amount: self.amount(),
+            setup: self.set_up.0,
+            due: self.due,
+            reviewed: self.reviewed,
+            sent: self.sent,
+            transfer: self.goes_now,
+            turn: self.turn,
         }
-        if !self.sent
-            && matches!(self.stage.as_str(), "waiting" | "reserved")
-            && let Some(h) = history
-            && let Some(at) = new_payee::later(
-                d.store(),
-                &self.id,
-                dated::first_day(self.set_up.0, h),
-                h,
-                Instant(self.due),
-                d.now(),
-            )?
-            && let Json::Object(fields) = &mut view
-        {
-            fields.push(("leavesMs".to_owned(), Json::str(at.0.to_string())));
-        }
-        if matches!(self.stage.as_str(), "waiting" | "reserved") {
-            dated::explain(
-                &mut view,
-                dated::decide(history, self.set_up.0, self.due, self.reviewed, d.now().0),
-            );
-        }
+        .explain(d, history, room, &mut view)?;
         Ok(view)
     }
     fn save(&mut self, d: &Deps<'_>, stage: &str) -> Result<(), Refusal> {
@@ -461,7 +484,10 @@ impl Order {
                 if decision == Decision::Unknown {
                     return Err(unavailable());
                 }
-                if self.stage == "review" || decision != Decision::Ready {
+                if self.stage == "review"
+                    || decision != Decision::Ready
+                    || (self.zone.is_some() && (!d.monthly_bills || self.stopped))
+                {
                     self.save(d, "cancelling")?;
                 } else if let Err(reason) = allowed.and(checks.send.clone()) {
                     // Only a definite refusal ends this instruction. Keep the
@@ -586,13 +612,14 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     } else {
         d.t.w.lock.pauses(user, d.now().0).ok()
     };
+    let room = bill_wait::Room::default();
     Ok(Json::Array(
         rows.iter()
-            .map(|r| Order::row(r).view_at(d, history.as_ref()))
+            .map(|r| Order::row(r).view_at(d, history.as_ref(), &room))
             .collect::<Result<_, _>>()?,
     ))
 }
-fn process(
+pub(super) fn process(
     bank: Option<&Bank>,
     d: &Deps<'_>,
     user: &str,
@@ -625,8 +652,9 @@ fn process(
         }
         // A temporarily closed test bank can still release an expired or
         // cancelled reservation. No new hold or dispatch may start here.
-        let sending = bank.is_some() && !before.sent && before.stage != "cancelling";
-        let allowed = if bank.is_none() {
+        let enabled = before.zone.is_none() || (d.monthly_bills && !before.stopped);
+        let sending = enabled && bank.is_some() && !before.sent && before.stage != "cancelling";
+        let allowed = if bank.is_none() || !enabled {
             Err(unavailable())
         } else if sending {
             may_pay(d, user)
@@ -661,6 +689,11 @@ fn process(
                     started.elapsed()
                 );
                 if order.stage == "cancelled" {
+                    // A single month can run short while the plan still stands.
+                    // Its receipt must say so even on the very first attempt.
+                    if order.zone.is_some() {
+                        return Ok((order, false));
+                    }
                     return Err(e);
                 }
                 order.save(d, &order.stage.clone())?;
@@ -751,6 +784,9 @@ pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
     let now = d.now().0;
     let rows = with(d.store(), |c| {
         c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1
+        AND (p.monthly_zone IS NULL OR o.stage <> 'waiting' OR NOT EXISTS (
+            SELECT 1 FROM bank.bank_orders prior WHERE prior.plan=o.plan AND prior.occurrence=o.occurrence-1
+            AND prior.stage='waiting' AND prior.due_ms>$1::bigint-86400000))
         AND ($2 OR (o.stage='cancelling' OR (o.stage IN ('waiting','reserved','submitting') AND o.due_ms<=$1))
             AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL))
         ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now,&bank.is_some()]).map_err(|e|pg(&e))
@@ -767,5 +803,7 @@ pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
             });
         }
     }
-    Ok(())
+    // Give this month's payment first use of any money that just arrived.
+    // A concurrent timer must also wait while that payment still needs it.
+    super::monthly::advance(d)
 }
