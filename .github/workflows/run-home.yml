@@ -1,0 +1,35 @@
+# Whether the new case is red without its repair. It lives on its own branch and starts with a push to it.
+name: Home on a new phone
+on:
+  push:
+    branches: [judge/home-phone]
+permissions:
+  contents: read
+jobs:
+  home:
+    name: ${{ matrix.how }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [with, without]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node_modules/.bin/turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only
+      - name: The test
+        working-directory: apps/customer
+        env:
+          HOW: ${{ matrix.how }}
+        run: |
+          F=src/next/live/from-wallet/index.ts
+          if [ "$HOW" = without ]; then sed -i 's/(await first(call)) ?? asks(await (there ??= .*$/first(call);/' $F; grep -n "async (call) =>" $F; fi
+          ../../node_modules/.bin/vitest run src/next/live/from-wallet/from-wallet.test.ts
