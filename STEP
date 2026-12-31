@@ -1,8 +1,7 @@
-await page.setViewportSize({width:1280,height:800}); await t.draws(20);
-await page.getByRole('button',{name:'Play back ETH long',exact:true}).click();
-const g = page.getByRole('group',{name:'Trade played back'}); await g.waitFor({timeout:15000});
-const s = g.getByRole('slider',{name:'Moment'}); await s.focus(); await page.keyboard.press('End'); await t.draws(30);
-print((await g.innerText()).replace(/\n/g,' '));
-await t.snap('replay-1280-end');
-await g.getByRole('button',{name:'Back to chart',exact:true}).click();
-print(JSON.stringify(await page.getByRole('button',{name:/chart|market|ETH|ZEC|Add a box|How many/}).evaluateAll(e=>e.map(b=>b.getAttribute('aria-label')).filter(Boolean))));
+for (const coin of ['BTC','ZEC']) {
+  await page.getByRole('button',{name:`${coin}, change market or group`,exact:true}).last().click();
+  await t.draws(10);
+  await page.keyboard.type('ETH'); await t.draws(20); await page.keyboard.press('Enter'); await t.draws(20);
+}
+print(JSON.stringify(await page.getByRole('application',{name:/chart/}).evaluateAll(e=>e.map(a=>a.getAttribute('aria-label').slice(0,10)))));
+await t.snap('three-eth');
