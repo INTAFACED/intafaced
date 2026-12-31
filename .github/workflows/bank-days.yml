@@ -1,0 +1,97 @@
+# Random days at the test bank. It lives on its own branch and starts with a push to it.
+name: Bank days
+on:
+  push:
+    branches: [judge/bank-days]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: judge-bank-days
+  cancel-in-progress: true
+
+jobs:
+  banks:
+    name: Build ${{ matrix.at }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        at: [2b21e4398b7553b9a9d06d2f0602a77ccd83b16b, 7c07103803e19d7decd6df91ca37153e553571f6, 3b8871272c8a261c2eee6e079e9c977ff8e537ca]
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - id: kept
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bank.tgz
+          key: judge-bank-2-${{ matrix.at }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.at }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: ./.github/actions/node
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: ./.github/actions/rust
+      - id: scope
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: node tooling/ci/rust-scope.mjs --cache-meta check >> "$GITHUB_OUTPUT"
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/deps
+            target/debug/build
+            target/debug/.fingerprint
+            target/debug/.cache-file-hashes.json
+          key: ${{ steps.scope.outputs.cache_key }}
+          restore-keys: ${{ steps.scope.outputs.cache_restore }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          cargo build -p svc-bank
+          strip -o svc-bank target/debug/svc-bank
+          tar czf "$RUNNER_TEMP/bank.tgz" svc-bank crates/svc-bank/migrations packages/pretend-rails tooling/beta tooling/profiles
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bank-${{ matrix.at }}
+          path: ${{ runner.temp }}/bank.tgz
+          retention-days: 3
+  days:
+    name: Days ${{ matrix.machine }}
+    needs: [banks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6]
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      MACHINE: ${{ matrix.machine }}
+      NODE_COMPILE_CACHE: /tmp/node-cc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - uses: ./.github/actions/nats-server
+        with:
+          path: /tmp/nats-server
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/banks
+      - run: pnpm turbo run build --filter=@intafaced/money-judge --output-logs=errors-only
+      - run: bash .github/bank-days.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: days-${{ matrix.machine }}
+          path: ${{ runner.temp }}/days
+          retention-days: 3

@@ -7,6 +7,8 @@ export interface Moved {
   readonly key: string;
   readonly cents: bigint;
   took: boolean | null;
+  /** Of a payment: where it went. */
+  kind?: string;
 }
 export type Status = 'active' | 'frozen' | 'closed';
 export class Card {
@@ -29,6 +31,10 @@ export interface Dated {
   took: boolean | null;
   /** They heard that it will not be paid. */
   isOff: boolean;
+  /** What the bank last said of it. */
+  stage: string | null;
+  /** They asked to call it off. */
+  wantsOff: boolean;
 }
 /** What a shop shows at its till. Whoever has the code can pay it, and one of them does. */
 export interface Till {
@@ -38,6 +44,8 @@ export interface Till {
   readonly cents: bigint;
   took: boolean | null;
   readonly payers: { readonly who: Somebody; readonly card: Card }[];
+  /** What the bank last said of it. */
+  said: string | null;
 }
 /** What a shop has to do for one purchase of its own. */
 export interface Visit {
@@ -52,6 +60,9 @@ export interface Visit {
   taken: bigint;
   back: bigint;
   disputed: bigint;
+  released: bigint;
+  /** The shop has said that nothing more comes. */
+  isClear?: boolean;
   isOver: boolean;
 }
 export class Somebody {

@@ -29,6 +29,7 @@ const NOTICE = z.object({
   ask: z.string().nullish(),
   approved: z.boolean().optional(),
   last: z.boolean().optional(),
+  shop: z.object({ name: z.string() }).optional(),
 });
 export type Notice = Readonly<z.infer<typeof NOTICE>>;
 /** What happens to one notice between the issuer and the bank. */
