@@ -1,6 +1,6 @@
-const f = globalThis.F, w = globalThis.W, p = f.page;
-const acct = async (pg) => { await pg.goto('/uc/account'); await kit.wait(2000); const x=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); return [/You \| ([^|]+)/.exec(x)?.[1], /Your wallet \| ([^|]+)/.exec(x)?.[1]].join(' '); };
-print('new person:', await acct(p)); print('first tester:', await acct((await open('phone')).page));
-// the same person on a laptop that has never seen them, and has no passkey
-const L = await kit.openTester({ out:'/tmp/gap-newcomer/b', hidden:[], size:'laptop', shotName:x=>'lap-'+x.replace(/\.png$/,'')+'.png' }); globalThis.LL = L; const q = L.page;
-await kit.signIn(L, w); await kit.wait(2500); print(q.url(), await L.snap('home')); print((await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
+const L = globalThis.LL, q = L.page, f = globalThis.F;
+print('passkeys held: phone', (await f.keep()).credentials.length, 'laptop', (await L.keep()).credentials.length);
+const box = q.getByRole('combobox').first(); await box.click(); await box.fill('long ETH risk $100 stop 2%'); await kit.wait(2000);
+await kit.btn(q,'Review').first().click({timeout:8000}); await kit.wait(2000); print(await L.snap('review')); 
+const a = q.getByRole('button',{name:/^(Allow|Open|Make|Connect)/}).last(); print('press:', await a.innerText({timeout:5000}).catch(()=>'none')); await a.click({timeout:6000}).catch(e=>print(String(e).slice(0,120))); await kit.wait(6000);
+print(await L.snap('after-allow')); const x=(await q.locator('body').innerText()).replace(/\n+/g,' | '); print(x.slice(-1300)); print(String(await kit.pressable(q)).slice(-400));
