@@ -23,13 +23,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: strangers-windows-${{ github.ref_name }}-${{ github.ref_name == 'strangers-windows/brave-noon-31' && github.sha || 'latest' }}
+  group: strangers-windows-${{ github.ref_name }}-${{ github.ref_name == 'strangers-windows/brave-pro-review-31' && github.sha || 'latest' }}
   cancel-in-progress: true
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
   # One unmodified production TEST build, separate diagnostic only.
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-noon-31' && '22d73194ab205ef70c29fedd88499b02436e98a1' || github.sha }}
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-pro-review-31' && '6a30599441009139f8f378daeb721703e7a80da8' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -47,7 +47,7 @@ jobs:
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
           lanes=$(seq -s, 1 "$WANTED")
-          if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-noon-31 ]]; then
+          if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-pro-review-31 ]]; then
             test "$VISIBILITY" = true
             lanes='"visibility"'
           fi
@@ -145,7 +145,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$PRODUCT"
           test "$(git -C .windows-tests rev-parse HEAD)" = "$GITHUB_SHA"
-          cp .windows-tests/tooling/strangers/{brave-visibility,brave-current,brave-phase,brave-desk,brave-review,brave-marks,windows-replay}.mjs tooling/strangers/
+          cp .windows-tests/tooling/strangers/{brave-visibility,brave-current,brave-phase,brave-pro-review,brave-desk,brave-review,brave-marks,windows-replay}.mjs tooling/strangers/
           git diff --exit-code -- apps packages crates services
           echo "Product $PRODUCT, probes $GITHUB_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -262,7 +262,7 @@ jobs:
           if (!$browser) { throw 'Brave executable missing' }
           Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
           "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Trace trusted Search input and in-page market delivery on headed Brave
+      - name: Time fresh Pro charts and protected BTC Review on headed Brave
         if: matrix.shard == 'visibility'
         shell: bash
         run: |
@@ -276,7 +276,7 @@ jobs:
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
           export TEST_STREAM_PORT="$ws_port"
           export CUSTOMER_WS_URL="http://127.0.0.1:43907"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-phase.mjs soak layout
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-pro-review.mjs
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:
