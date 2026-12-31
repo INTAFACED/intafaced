@@ -1,6 +1,30 @@
-const look = () => page.evaluate(() => [...document.querySelectorAll('.tile .t-top')].filter((e) => e.offsetWidth).map((e) => { const f = e.querySelector('.fits'), v = [...f.children].filter((s) => getComputedStyle(s).opacity !== '0').at(-1), w = v.getBoundingClientRect().width, r = f.getBoundingClientRect().width; const face = e.querySelector('.face').getBoundingClientRect(), n = e.querySelector('.t-name').getBoundingClientRect(); return `${w > r + 0.95 ? '!!' : ''}${v.textContent} ${w.toFixed(1)}/${r.toFixed(1)} face+${(face.top - n.top).toFixed(1)}`; }).join(' | '));
-await page.setViewportSize({ width: 2560, height: 900 }); await page.waitForTimeout(1500);
-await page.setViewportSize({ width: 2601, height: 900 });
-for (const ms of [50, 200, 400, 800, 1500]) { await page.waitForTimeout(ms); print('2601 after +' + ms, await look()); }
-await page.setViewportSize({ width: 2901, height: 1300 }); await page.waitForTimeout(1500); print('2901', await look());
-await page.setViewportSize({ width: 1600, height: 1300 }); await page.waitForTimeout(1500); print('1600', await look()); await t.snap('S1600');
+await kit.room('get-paid');
+const T = async (l) => (await l.innerText()).replace(/\s+/g, ' ').trim();
+for (const size of ['laptop', 'phone']) {
+  const one = size === 'laptop' ? t : await home('phone');
+  const p = one.page;
+  await p.goto('/my/get-paid');
+  await one.settle();
+  const line = p.getByLabel('What you sell, and for how much');
+  await line.waitFor({ timeout: 60000 });
+  await line.fill('2 a week coaching 50');
+  await p.waitForTimeout(700);
+  print(`${size} ASKS ${await T(p.locator('.gr-sell'))}`);
+  await one.snap('asks');
+  await p.getByRole('button', { name: /^\$50 a week/ }).click();
+  await p.waitForTimeout(500);
+  print(`${size} PRESSED ${await T(p.locator('.gr-sell'))}`);
+  await one.snap('pressed');
+  for (const x of ['VIP Group 2026', 'Tier 2 Access', 'Trading group -50', 'Coaching 100 AUD', 'Alerts $15/wk', 'Course 1.500']) {
+    await line.fill(x);
+    await p.waitForTimeout(400);
+    print(`${size} "${x}" ${await T(p.locator('.gr-said'))} | ${(await p.locator('.gr-lines button').allInnerTexts()).join(' / ').replace(/\s+/g, ' ')}`);
+  }
+  if (size === 'phone') {
+    await line.fill('Trading group $50/mo');
+    await p.getByRole('button', { name: 'Make the link' }).click();
+    await p.waitForTimeout(6000);
+    print(`LINK ${(await T(p.locator('body'))).slice(0, 600)}`);
+    await one.snap('link');
+  }
+}
