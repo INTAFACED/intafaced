@@ -1,6 +1,6 @@
 /** The words of the Get paid room, for whoever sells. */
-import { add } from '../../../base/dec.ts';
-import type { Ahead, Member, Morning, Offer, Purchase } from '../../../plug/rooms/get-paid.ts';
+import { add, cmp, sub } from '../../../base/dec.ts';
+import type { Ahead, Came, Member, Morning, Offer, Purchase } from '../../../plug/rooms/get-paid.ts';
 import { dayOf, paymentSays, sum, when } from '../../../get-paid/words.ts';
 
 export const timeOf = (at: string): string => when(at);
@@ -17,6 +17,17 @@ export function arrives({ amount, count, certainIn }: NonNullable<Morning['comin
     certainIn !== null && certainIn > 0 ? `The newest is certain in about ${about(certainIn)}.` : null,
   ].filter(Boolean);
   return said.length > 0 ? said.join(' ') : null;
+}
+/** Before they give some of it back: what stays, and when the rest leaves. Until then it is theirs to keep there, because nobody holds it for them. */
+export function leavesSays({ left, final }: Pick<Came, 'left' | 'final'>, amount: string): string {
+  const part = cmp(amount, left) < 0;
+  const what = part ? `${sum(sub(left, amount))} of it stays with you. The rest` : 'It';
+  return `${what} ${final ? 'leaves your wallet at once.' : 'leaves your wallet once this payment is certain. Keep it there until then.'}`;
+}
+/** They have given it back, and it hasn't left yet: whoever spends it meanwhile keeps the other one waiting. */
+export function keepSays({ backComing, final, wallet }: Pick<Came, 'backComing' | 'final' | 'wallet'>): string | null {
+  if (wallet === null || backComing === '0') return null;
+  return `${final ? 'It is about to leave' : 'It leaves once this payment is certain, in a few minutes'}. Keep ${sum(backComing)} in your wallet until then.`;
 }
 /** What came, what of it was given back, and where the rest lies: a card pays into Spending, everything else into the wallet. */
 export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>): string {
