@@ -22,7 +22,9 @@ import {
   PRACTICE_CHAT,
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
+  type Member,
   type Morning,
+  type Offer,
   type Page,
   type Purchase,
   type Signed,
@@ -98,7 +100,7 @@ export function createGetPaid(
         ? { missing: 'unread', why: said(one.failure.message, AWAY) }
         : LOADING;
   const reading = <T>(user: string, what: string, call: Call<T>, params: Record<string, string> = {}): Store<Reading<T>> =>
-    deps.read(keyOf(user, what), (signal) => ask(call, params, undefined, signal), EVERY_MS, AWAY_MS);
+    deps.read(keyOf(user, what), (signal) => ask(call, params, undefined, signal), EVERY_MS, undefined, AWAY_MS);
   const theirs = <T>(what: string, call: Call<T>, params?: Record<string, string>): Live<T> =>
     live(whose, (get): Answer<T> => {
       const user = get(userId);
@@ -109,13 +111,13 @@ export function createGetPaid(
   const morning: Live<Morning> = theirs('morning', MORNING_READ);
   const membersOf = perKey((offer) => {
     const all = theirs(`members:${offer}`, MEMBERS_READ, { id: offer });
-    return live(whose, (get) => {
+    return live(whose, (get): Answer<readonly Member[]> => {
       const now = get(all);
       return 'value' in now
         ? { value: now.value.members, at: now.at, late: now.is === 'old' }
         : now.is === 'loading'
           ? LOADING
-          : { missing: 'unread' as const, why: now.why };
+          : { missing: 'unread', why: now.why };
     });
   });
   const pageOf = perKey((code) =>
@@ -263,7 +265,7 @@ export function createGetPaid(
     return 'value' in now ? (now.value.buys.find((p) => p.id === id) ?? null) : null;
   };
   const stop: GetPaidPart['stop'] = (purchase) =>
-    act('Stopping', async (user) => {
+    act<Purchase | null>('Stopping', async (user) => {
       // From this call on nothing more is sent, whatever the wallet says.
       const words = await sure(BUY_STOP, { id: purchase.id });
       if (!('done' in words)) return words;
@@ -286,7 +288,7 @@ export function createGetPaid(
 
   // ---- whoever gets paid
   const make: GetPaidPart['make'] = ({ opened, ...offer }) =>
-    act('Making your link', async (user) => {
+    act<Offer>('Making your link', async (user) => {
       const { dueAt, ...rest } = { dueAt: undefined, ...offer };
       const id = await idOf(user, 'offer', opened, offer),
         done = await sure(OFFERS_CREATE, {}, { id, ...rest, ...(dueAt === undefined ? {} : { dueAt: new Date(dueAt).toISOString() }) });

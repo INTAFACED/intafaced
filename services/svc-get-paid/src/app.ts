@@ -25,6 +25,8 @@ export interface App {
   /** Null: nothing can be sent, because no key is set. */
   sends: 'on' | 'waiting' | null;
 }
+/** What a chat said about somebody is asked again after so many seconds. After twice as many nobody is charged on it. */
+export const staleSeconds = (app: App): number => (app.practice === null ? 300 : 5);
 /** A look at the network that is older than this says nothing about now. */
 export const sees = (app: App): boolean =>
   app.head !== null && Date.now() - app.sawAt < Math.max(20_000, app.settings.GET_PAID_POLL_MS * 5);

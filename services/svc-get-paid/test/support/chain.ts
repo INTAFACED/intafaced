@@ -11,6 +11,7 @@ import {
   encodeDeployData,
   http,
   parseAbi,
+  parseEther,
   type Address,
   type Hex,
   type HttpTransport,
@@ -120,7 +121,7 @@ export async function startChain(): Promise<Chain> {
       turn('rich', async () => landed(await rich.writeContract({ address: USD, abi: MINT, functionName: 'mint', args: [to, units] }))),
     empty: async (wallet: Address) => {
       await anvil.impersonateAccount({ address: wallet });
-      await anvil.setBalance({ address: wallet, value: 10n ** 18n });
+      await anvil.setBalance({ address: wallet, value: parseEther('1') });
       const has = await read.readContract({ address: USD, abi: TOKEN_ABI, functionName: 'balanceOf', args: [wallet] });
       const spends = createWalletClient({ ...at, account: wallet });
       return landed(await spends.writeContract({ address: USD, abi: SPEND, functionName: 'transfer', args: [rich.account.address, has] }));

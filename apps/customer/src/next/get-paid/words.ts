@@ -1,5 +1,6 @@
 /** The words of what is sold by a link, the same for whoever sells it and whoever buys it. */
 import type { Every, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
+import { localeDate, localeTime } from '@intafaced/i18n/display';
 
 /** "$50", "$1,250.50". Never rounded: what stands below a cent is written out. */
 export function sum(amount: string): string {
@@ -18,21 +19,21 @@ export const counted: Record<Every, (n: number) => string> = {
 };
 
 const DAY = 86_400_000,
-  day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long' }),
-  year = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' }),
-  time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }),
-  exact = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  day = { day: 'numeric', month: 'long' } as const,
+  year = { ...day, year: 'numeric' } as const,
+  time = { hour: '2-digit', minute: '2-digit' } as const,
+  exact = { ...time, second: '2-digit' } as const;
 /** The day of something, or its time when that is today or it lasts only minutes. */
 export function when(at: string, every: Every | null = null): string {
   const then = new Date(at),
     now = new Date();
-  if (every === 'minute') return exact.format(then);
-  if (then.toDateString() === now.toDateString()) return time.format(then);
-  return (Math.abs(then.getTime() - now.getTime()) < 300 * DAY ? day : year).format(then);
+  if (every === 'minute') return localeTime(then, exact);
+  if (then.toDateString() === now.toDateString()) return localeTime(then, time);
+  return localeDate(then, Math.abs(then.getTime() - now.getTime()) < 300 * DAY ? day : year);
 }
 export const dayOf = (at: string): string => {
   const then = new Date(at);
-  return (then.getFullYear() === new Date().getFullYear() ? day : year).format(then);
+  return localeDate(then, then.getFullYear() === new Date().getFullYear() ? day : year);
 };
 export const who = (handle: string | null): string => (handle === null ? 'the seller' : `@${handle.replace(/^@/, '')}`);
 

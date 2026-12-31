@@ -76,8 +76,9 @@ CREATE TABLE get_paid.members (
   account text,
   seat text NOT NULL DEFAULT 'none' CHECK (seat IN ('none', 'asked', 'in', 'out', 'left', 'refused')),
   seat_at bigint,
-  -- When the doorman last looked at where they are.
+  -- When it was last their turn, and when the chat itself last said where they are. Only the second one is worth anything when they are charged.
   door_looked_at timestamptz,
+  chat_asked_at timestamptz,
   stop_asked_at timestamptz,
   request_hash text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),

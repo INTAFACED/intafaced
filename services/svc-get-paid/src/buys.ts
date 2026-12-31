@@ -28,8 +28,8 @@ const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
 /** So many purchases of one buyer that nobody has signed. */
 const MOST_UNSIGNED = 30;
 
-export async function whole(app: App, buyer: Buyer, id: string, db: Db = app.sql): Promise<Whole> {
-  const [found] = await wholes(db, db`m.given::text = ${id} AND m.buyer = ${buyer.of}`, 1);
+export async function whole({ sql }: App, buyer: Buyer, id: string): Promise<Whole> {
+  const [found] = await wholes(sql, sql`m.given::text = ${id} AND m.buyer = ${buyer.of}`, 1);
   if (!found) throw notFound();
   return found;
 }
@@ -86,7 +86,7 @@ interface Asked {
   readonly name: string;
   readonly invite?: string | undefined;
 }
-export async function buySignedIn(app: App, who: Who, buyer: Buyer, asked: Pick<Asked, 'id' | 'code' | 'invite'>) {
+export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: Buyer }, asked: Pick<Asked, 'id' | 'code' | 'invite'>) {
   const me = await walletOf(app, who);
   return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle ?? 'Somebody' });
 }

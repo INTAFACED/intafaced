@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- made-up people take their time, as the running stand-in shows them; no test waits here
 import { setTimeout as sleep } from 'node:timers/promises';
 import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/get-paid-contract';
@@ -47,6 +48,7 @@ export async function askOpen<T>(
 }
 
 async function until<T>(read: () => T | Promise<T>, good: (value: T) => boolean): Promise<T | null> {
+  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- made-up people take their time, as the running stand-in shows them; no test waits here
   for (const end = Date.now() + LONGEST_MS; Date.now() < end; await sleep(400)) {
     const value = await read();
     if (good(value)) return value;
@@ -98,6 +100,7 @@ export class People {
     }
     if (plan === 'leaves') {
       const paid = await until(read, (p) => p.state === 'on');
+      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- made-up people take their time, as the running stand-in shows them; no test waits here
       await sleep(12_000);
       const chat = paid === null ? undefined : this.telegram.keep().chats.find((c) => c.members[user.id]?.status === 'member');
       if (chat) this.telegram.leave(user, chat);

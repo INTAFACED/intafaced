@@ -163,6 +163,7 @@ export class PretendTelegram {
     const chat = typeof p.chat_id === 'number' ? this.chatById(p.chat_id) : undefined;
     if (chat?.fault === 'wait')
       return { status: 429, body: { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 3 } } };
+    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the stand-in is as slow, or holds the line as long, as the real one
     if (chat?.fault === 'slow') await new Promise((done) => setTimeout(done, SLOW_MS));
     try {
       const result = await this.method(method, p, chat);
@@ -239,6 +240,7 @@ export class PretendTelegram {
     const due = () => this.kept.updates.slice(0, 100);
     if (due().length === 0 && typeof timeout === 'number' && timeout > 0) {
       let ended = false;
+      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the stand-in is as slow, or holds the line as long, as the real one
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, timeout * 1000);
         const go = () => {
