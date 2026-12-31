@@ -7,7 +7,7 @@ import { tradersWords } from './traders-words.ts';
 const THINGS: readonly RegExp[] = [
   // Scans
   /^(?:the )?(?:highest|lowest|negative|positive|extreme|top|most) (?:funding(?: rates?)?|volume|open interest|oi|traded(?: coins)?|volatil\w+)(?: coins)?$/,
-  /^(?:oi|open interest) (?:increase|rising|up|growth|spike)$|^(?:volume|vol) (?:spikes?|surge)$/,
+  /^(?:oi|open interest) (?:increase|rising|up|growth|spike|decrease|falling|down|drop)$|^(?:rising|increasing|growing|falling|decreasing|dropping) (?:oi|open interest)$|^(?:volume|vol) (?:spikes?|surge)$/,
   /^(?:over(?:sold|bought)|break(?:outs?|downs?)|squeezes?)(?: (?:coins|markets|now))?$|^(?:out|under)performing \w+$/,
   /^rsi (?:\d+ )?(?:below|above|under|over) \d+$|^(?:scanner|screener|scans?|large trades|trade flow|chart focus)$/,
   // The chart
@@ -22,7 +22,7 @@ const THINGS: readonly RegExp[] = [
 ];
 /** The trades they made elsewhere, read from a public address: a window of the desk, and a pane of Activity on the phone. */
 export const asksRealTrades = (text: string): boolean =>
-  /^(?:(?:show|see|open|read)(?: me)? )?(?:my )?(?:real|past) trades$|^what did i really (?:make|lose|earn)$|^import my (?:real )?trades$|^connect my (?:real )?address$/i.test(
+  /^(?:(?:show|see|open|read|find)(?: me)? )?(?:(?:all )?(?:of )?my )?(?:real|past) trades$|^what did i really (?:make|lose|earn)$|^import my (?:real )?trades$|^connect my (?:real )?address$/i.test(
     text.trim().replace(/[?!.]+$/, ''),
   );
 export function onDesk(text: string): boolean {

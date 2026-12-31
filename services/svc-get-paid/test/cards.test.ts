@@ -173,6 +173,9 @@ describe('a sale that is paid by card', () => {
     // It was held in time, so it can still be paid when the minutes are over.
     await w.app.sql`UPDATE offers SET due_at = now() WHERE code = ${code}`;
     expect((await settle(asked.ref, 'paid')).state).toBe('paid');
+    // A seller whose shop has no name stands in the buyer's list as on the page they paid on.
+    const nameless = await w.offer(maya, { kind: 'sale', title: 'Flat white', amount: '4.50' });
+    expect((await hold({ ...asked, code: nameless.code, ref: newRef() })).shop).toBe('@maya');
     const late = await sale(maya);
     await w.app.sql`UPDATE offers SET due_at = now() WHERE code = ${late.code}`;
     expect(await no(call.CARD_HOLD, { ...asked, ref: newRef(), code: late.code })).toBe('409 get_paid.shut');
