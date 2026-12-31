@@ -14,7 +14,7 @@ export interface Running {
   close(): Promise<void>;
 }
 
-export async function build({ env, rooms, network: at }: Settings): Promise<Running> {
+export async function build({ env, trust, rooms, most, network: at }: Settings): Promise<Running> {
   const server = Fastify({
     bodyLimit: 256 * 1024,
     logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
@@ -23,11 +23,12 @@ export async function build({ env, rooms, network: at }: Settings): Promise<Runn
     sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
     network: await Network.open(at),
     rooms,
+    most,
     log: server.log,
     head: null,
     sawAt: 0,
   };
-  registerRoutes(server, app, env);
+  registerRoutes(server, app, { env, trust });
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
   // A look at the network that is older than this says nothing about now.

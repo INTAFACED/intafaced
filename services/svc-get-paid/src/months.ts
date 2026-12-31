@@ -1,4 +1,4 @@
-import type { Every } from '@intafaced/get-paid-contract';
+import { FIRST_MINUTES, type Every } from '@intafaced/get-paid-contract';
 
 export const HOUR = 3_600n;
 export const DAY = 86_400n;
@@ -22,7 +22,7 @@ export function after(start: bigint, every: Every, count: number): bigint {
 export const LASTS = {
   month: { hold: HOUR, grace: 3n * DAY, trust: 180n, soon: 3n * DAY },
   week: { hold: HOUR, grace: DAY, trust: 180n, soon: DAY },
-  minute: { hold: 180n, grace: 30n, trust: 20n, soon: 30n },
+  minute: { hold: 60n * BigInt(FIRST_MINUTES), grace: 30n, trust: 20n, soon: 30n },
 } as const satisfies Record<Every, { hold: bigint; grace: bigint; trust: bigint; soon: bigint }>;
 
 export interface Month {
