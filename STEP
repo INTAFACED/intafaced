@@ -1,13 +1,4 @@
-await page.locator('input[aria-label="Amount in dollars"]').fill('2'); await t.draws(20);
-await page.getByRole('button',{name:'Show code'}).click(); await t.draws(80); await page.waitForTimeout(8000);
-const body = await page.locator('body').innerText();
-const hrefs = await page.locator('a[href*="/pay/"]').evaluateAll(e=>e.map(a=>a.href));
-const m = hrefs[0] || (body.match(/app\.local-test\.invalid\/pay\/[A-Za-z0-9_\-]+/)||[])[0];
-await t.snap('till-code');
-print('link found:', !!m, body.replace(/\n/g,' ').replace(/https?:\/\/\S{20,}/g,'…').slice(100,500));
-if (m) {
-  const c = await page.context().browser().newContext({viewport:{width:390,height:844}}); const q = await c.newPage(); globalThis.buyer = q;
-  await q.goto(m.startsWith('http')?m:'https://'+m); await q.waitForTimeout(10000);
-  print((await q.locator('body').innerText()).replace(/\n/g,' ').slice(0,500));
-  print(JSON.stringify(await q.locator('button:visible').allInnerTexts()));
-}
+await page.getByRole('textbox',{name:'What for?'}).fill('Coffee'); await t.draws(30); await page.waitForTimeout(2000);
+const b = page.getByRole('button',{name:/^Show code/});
+print('enabled:', await b.isEnabled(), (await page.locator('body').innerText()).replace(/\n/g,' ').slice(100,500));
+await t.snap('till2');
