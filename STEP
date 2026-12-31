@@ -1,9 +1,16 @@
 globalThis.P = print;
 {
+const p = O.page; await openKept(p); await k(p).getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(6000);
 }
 {
-globalThis.O = await person2('eva'); globalThis.F1 = await person2('ana'); globalThis.F2 = await person2('ben'); globalThis.HEIR = await person2('heir');
-for (const t of [O,F1,F2,HEIR]) print(t.madeWallet().id.slice(0,6));
-globalThis.card = async (q) => { const b = q.locator('dialog[open]').getByRole('button',{name:'I have its passkey here'}); if (await b.count()) { await b.click(); await q.waitForTimeout(3500); return true; } return false; };
-globalThis.fs = async (t, n=900) => (await t.page.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(0,n).replace(/\n+/g,' / ');
+const p = O.page; const n0 = signs.length;
+const f = k(p).locator('input[aria-label^="A friend"]'), add = (i) => k(p).getByRole('button',{name:'Add'}).nth(i);
+for (const a of [F1.address, F2.address, '0x'+'3a'.repeat(20)]) { await f.fill(a); await add(0).click(); await p.waitForTimeout(1500); }
+await k(p).locator('input[aria-label^="Your heir"]').fill(HEIR.address); await k(p).getByRole('button',{name:'Add'}).last().click(); await p.waitForTimeout(1500);
+print('SET', await say(p, 900)); await O.snap('3-set');
+await k(p).getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(8000);
+print('REVIEW', await say(p, 1600)); await O.snap('4-review');
+await hold(p, k(p), /Hold to protect/); await p.waitForTimeout(20000);
+print('AFTER', await say(p, 900)); print(await k(p).locator('button').allInnerTexts()); await O.snap('5-protected');
+print('signatures', signs.length-n0, signs.slice(n0));
 }
