@@ -1,7 +1,5 @@
 const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,2300)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); await t.snap('c5-fail'); } };
-const hold = async (p, name) => { const b = p.getByRole('button', { name }).filter({ visible: true }).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up(); };
-await tried('freeze', async () => { await page.goto(kit.PUBLIC + '/account'); await page.getByRole('button', { name: /^Freeze everything/ }).filter({ visible: true }).first().click({ timeout: 15000 }); await page.waitForTimeout(1500); await hold(page, /Hold to freeze/); const l = page.locator('.y-left-over').filter({ visible: true }).first(); await l.waitFor({ timeout: 25000 }); await page.waitForTimeout(3000); await t.snap('c5-frozen'); return (await l.innerText()).slice(0, 1200); });
-await tried('phone frozen', async () => { const p = ph.page; await p.goto(kit.PUBLIC + '/account'); await p.waitForTimeout(6000); await ph.snap('c5-frozen'); return (await p.locator('body').innerText()).slice(0, 1500); });
-await tried('clock', async () => { await kit.clock('2027-01-03T09:01:00Z'); await page.waitForTimeout(6000); });
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
+await Promise.all([tried('acc', async () => { await page.goto(kit.PUBLIC + '/account'); await page.waitForTimeout(5000); await t.snap('c6-acc'); const s = String(await kit.pressable(page)); return [s.match(/button "[^"]*(reeze|Open it)[^"]*"/g), page.url()]; }),
+tried('pay', async () => { const p = ph.page; await p.goto(kit.PUBLIC + '/money'); const s = p.locator('.pd-start').first(); await s.waitFor({ timeout: 20000 }); await s.click(); await p.waitForTimeout(4000); await ph.snap('c6-pay'); return (await p.locator('.pd-plan').last().innerText()).slice(0, 900); })]);
 return out.join('\n');
