@@ -41,6 +41,9 @@ export async function moneySays(p) {
     spending: amount(body, 'Spending(?: Money you pay with(?: Can leave now)?)?'),
     kept: keptBack(body),
     canSpend: amount(body, 'You can spend'),
+    // The month that runs, under "Month by month", ends on what they have now.
+    month: amount(body, 'You have now'),
+    monthly: /It began with[^]*?You have now \$[\d,.]+/.exec(body)?.[0] ?? 'no month on the page',
   };
 }
 
@@ -68,6 +71,7 @@ export async function appKnows(p, there, { seconds = 12, ask = async () => null 
     ];
     if (a.wallet !== parts.wallet && a.coins === null) tells.push([`the wallet has no amount beside it (“${a.row}”)`, null, parts.wallet]);
     if (a.canSpend !== null) tells.push(['what they can spend', a.canSpend, parts.wallet + free]);
+    if (a.month !== null) tells.push([`what this month ends on (“${a.monthly}”)`, a.month, own + (a.coins ?? 0n)]);
     wrong = tells
       .filter(([, app, is]) => !near(app, is))
       .map(([what, app, is]) => `${what}: the app says ${app === null ? 'nothing' : said(app)}, there is ${said(is)}`);
