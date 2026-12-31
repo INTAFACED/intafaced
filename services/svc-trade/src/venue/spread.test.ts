@@ -54,9 +54,12 @@ function desk() {
       venue: async () =>
         partial<import('@intafaced/venue-contracts').UserVenue>({
           ...venue,
-          venue: partial({ id: venue.venue.id, ...(venue.venue.practice ? { practice: true as const } : {}) }),
+          venue: partial<import('@intafaced/venue-contracts').UserVenue['venue']>({
+            id: venue.venue.id,
+            ...(venue.venue.practice ? { practice: true as const } : {}),
+          }),
         }),
-      byItself: partial({ off: async () => {} }),
+      byItself: partial<VenueAlgoDeps['door']['byItself']>({ off: async () => {} }),
     }),
     agent: partial<VenueAlgoDeps['agent']>({
       agent: async () => partial<Awaited<ReturnType<VenueAlgoDeps['agent']['agent']>>>({ approved: true, agentAddress: order.owner }),
