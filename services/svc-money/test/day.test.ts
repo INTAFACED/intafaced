@@ -208,6 +208,28 @@ it('a till is answered within half a second or told that it can’t be, and then
   console.log(`the day: half in ${times[100]?.toFixed(0)} ms, 99 of 100 in ${times[197]?.toFixed(0)} ms`);
 });
 
+it('looking for a completed attempt leaves unused names free and gives back only what was counted', async () => {
+  const { me, asks } = rich();
+  const original = card(me, '500');
+  const retry = { ...original, key: original.key + '~1' };
+  const lookup = (what: typeof original) => s.spending().take({ ...what, counts: 'day', happened: true, lookup: true });
+  await expect(lookup(original)).rejects.toThrow('money.not_found');
+  expect((await asks.open()).ward.used).toBe('0');
+  await hold(original);
+  await s.spending().back(original);
+  await hold(retry);
+  await expect(lookup(original)).rejects.toThrow('money.over');
+  expect((await lookup(retry)).ok).toBe(true);
+  await expect(lookup({ ...retry, userId: s.someone() })).rejects.toThrow('money.key_used');
+  await expect(s.spending().back({ ...retry, amount: '501' })).rejects.toThrow('money.key_used');
+  for (const amount of ['150', '120', '150']) await s.spending().back({ ...retry, amount });
+  expect((await asks.open()).ward.used).toBe('350');
+  await s.spending().back(retry);
+  await expect(lookup(retry)).rejects.toThrow('money.over');
+  await expect(lookup({ ...original, key: original.key + '~2' })).rejects.toThrow('money.not_found');
+  expect((await asks.open()).ward.used).toBe('0');
+});
+
 it('nobody reads or moves what is somebody else’s', async () => {
   const [mine, theirs] = [rich(), rich()];
   const paid = payment('3');

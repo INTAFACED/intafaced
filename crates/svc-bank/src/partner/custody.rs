@@ -338,12 +338,16 @@ impl Held<'_> {
             way(&req.from, &req.to),
             &req.from.user_id,
         )?;
-        self.partner.within_the_shared_day(
+        let moved = self.partner.within_the_shared_day(
             &req.from.user_id,
             now,
             |bank| bank.move_takes(req, allowance, now),
             |bank| bank.move_out(req, allowance, now),
-        )
+        )?;
+        if way(&moved.from, &moved.to) == Way::Back || super::door::came_back(&moved).is_some() {
+            self.partner.report_returns(&moved.to.user_id, now);
+        }
+        Ok(moved)
     }
 
     /// The quote says how much can still be set aside for bills. Dispatch checks again under the partner lock.
@@ -367,7 +371,7 @@ impl Held<'_> {
     ) -> Result<service_kit::money::Amount, Refusal> {
         let left = self.partner.lock().day_left(user, "USDC", now)?;
         match left {
-            Some(own) => self.partner.smaller_room(user, own),
+            Some(own) => self.partner.smaller_room(user, own, now),
             None => Ok(service_kit::money::Amount::ZERO),
         }
     }
@@ -388,7 +392,7 @@ impl Held<'_> {
         self.partner
             .lock()
             .within_today(&main, Way::Away, amount, now)?;
-        self.partner.fits_the_shared_day(user, amount)
+        self.partner.fits_the_shared_day(user, amount, now)
     }
 
     /// The money is there, and only the day's allowance keeps it from being set aside. It goes when there is room again.
@@ -410,7 +414,7 @@ impl Held<'_> {
             bank.within_today(from, way, amount, now)
         };
         let shared = || match way {
-            Way::Away => self.partner.fits_the_shared_day(&from.user_id, amount),
+            Way::Away => self.partner.fits_the_shared_day(&from.user_id, amount, now),
             _ => Ok(()),
         };
         matches!(own.and_then(|()| shared()), Err(Refusal::Bank(b)) if b.row.code == OVER_THE_DAY)

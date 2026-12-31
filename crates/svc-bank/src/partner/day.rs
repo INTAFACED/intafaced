@@ -72,6 +72,8 @@ pub(crate) enum Answer {
     },
     /// All of it came back under this name. Another try takes another one.
     Over,
+    /// A read-only search reached the first unused name.
+    Missing,
 }
 /// It said nothing that can be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +86,7 @@ pub(crate) struct Take<'a> {
     pub bill: bool,
     /// It has left already, so it is counted and not judged.
     pub happened: bool,
+    pub lookup: bool,
 }
 
 pub(crate) trait SharedDay: Send + Sync {
@@ -171,6 +174,9 @@ impl Day {
         now: Instant,
     ) -> Result<Result<(), Option<Amount>>, Silent> {
         let first = self.told(&what.key).map_or(0, |t| t.tries);
+        // Once fully returned, finding the successful attempt must never
+        // create a fresh reservation, even after repeated restarts.
+        let lookup = happened && what.back == what.amount;
         for tries in first..first.saturating_add(TRIES) {
             let answer = self.there.take(&Take {
                 user,
@@ -178,17 +184,23 @@ impl Day {
                 amount: what.amount,
                 bill: what.way == Way::SetAside,
                 happened,
+                lookup,
             })?;
             match answer {
                 Answer::Over => continue,
+                Answer::Missing if !lookup => return Err(Silent),
                 Answer::No { left } => return Ok(Err(left)),
-                Answer::Yes => {
+                Answer::Yes | Answer::Missing => {
                     self.keep(
                         &what.key,
                         Told {
                             tries,
                             counted: true,
-                            back: Amount::ZERO,
+                            back: if answer == Answer::Missing {
+                                what.amount
+                            } else {
+                                Amount::ZERO
+                            },
                             at: now,
                         },
                     );
@@ -202,20 +214,19 @@ impl Day {
     /// Tells what the book holds and svc-money doesn't know from here yet.
     fn tell(&self, user: &str, went: &Went, now: Instant) -> Result<(), Silent> {
         let mut told = self.told(&went.key);
-        if told.is_some_and(|t| t.counted && t.back == went.back) {
-            return Ok(());
-        }
-        if !told.is_some_and(|t| t.counted) && went.back < went.amount {
+        if !told.is_some_and(|t| t.counted) {
             // It has left, so there is no "no" to it.
             if self.take(user, went, true, now)?.is_err() {
                 return Err(Silent);
             }
             told = self.told(&went.key);
         }
-        let tries = told.map_or(0, |t| t.tries);
-        if went.back > Amount::ZERO {
-            self.there.back(user, &name(&went.key, tries), went.back)?;
+        let current = told.filter(|t| t.counted).ok_or(Silent)?;
+        if current.back >= went.back {
+            return Ok(());
         }
+        let tries = current.tries;
+        self.there.back(user, &name(&went.key, tries), went.back)?;
         self.keep(
             &went.key,
             Told {
@@ -315,18 +326,58 @@ impl TestPartner {
         self.day.is_some()
     }
 
+    // Snapshot the book, then talk to the counter outside the book lock.
+    fn report_day(
+        &self,
+        day: &Day,
+        user: &str,
+        now: Instant,
+        returns_only: bool,
+    ) -> Result<(), Refusal> {
+        let recent = {
+            let state = self.lock();
+            state.sure()?;
+            state.went(user, now)?
+        };
+        for went in recent {
+            if !returns_only || went.back > Amount::ZERO {
+                day.tell(user, &went, now).map_err(|Silent| unavailable())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A return is final here even during a service interruption. The next
+    /// quote or purchase repeats anything still unconfirmed.
+    pub(super) fn report_returns(&self, user: &str, now: Instant) {
+        if let Some(day) = &self.day {
+            let _ = self.report_day(day, user, now, true);
+        }
+    }
+
     /// The smaller of the bank's own room and the shared one. Without an answer nobody knows it.
-    pub(crate) fn smaller_room(&self, user: &str, own: Amount) -> Result<Amount, Refusal> {
+    pub(crate) fn smaller_room(
+        &self,
+        user: &str,
+        own: Amount,
+        now: Instant,
+    ) -> Result<Amount, Refusal> {
         let Some(day) = &self.day else {
             return Ok(own);
         };
+        self.report_day(day, user, now, false)?;
         let left = day.there.left(user).map_err(|Silent| unavailable())?;
         Ok(left.map_or(own, |left| left.min(own)))
     }
 
     /// Asked before something is written down. The move itself asks again, and only then it is counted.
-    pub(super) fn fits_the_shared_day(&self, user: &str, amount: Amount) -> Result<(), Refusal> {
-        let left = self.smaller_room(user, amount)?;
+    pub(super) fn fits_the_shared_day(
+        &self,
+        user: &str,
+        amount: Amount,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        let left = self.smaller_room(user, amount, now)?;
         if left >= amount {
             return Ok(());
         }
@@ -406,6 +457,9 @@ impl SharedDay for MoneyHttp {
             Json::str(if what.bill { "bill" } else { "day" }),
         ));
         body.push(("happened".to_owned(), Json::Bool(what.happened)));
+        if what.lookup {
+            body.push(("lookup".to_owned(), Json::Bool(true)));
+        }
         let (status, answer) = self.post("/s2s/v1/day/take", &Json::Object(body))?;
         match (status, answer.get("ok")) {
             (200, Some(Json::Bool(true))) => Ok(Answer::Yes),
@@ -413,6 +467,9 @@ impl SharedDay for MoneyHttp {
                 left: left_of(&answer)?,
             }),
             (409, _) if text(&answer, "code") == Some("money.over") => Ok(Answer::Over),
+            (404, _) if what.lookup && text(&answer, "code") == Some("money.not_found") => {
+                Ok(Answer::Missing)
+            }
             _ => Err(Silent),
         }
     }
@@ -501,6 +558,9 @@ mod tests {
                     Answer::Yes
                 });
             }
+            if what.lookup {
+                return Ok(Answer::Missing);
+            }
             let left = self.room();
             if !what.happened && !self.unlimited.load(Ordering::SeqCst) && what.amount > left {
                 return Ok(Answer::No { left: Some(left) });
@@ -581,10 +641,10 @@ mod tests {
         assert_eq!(code(hold(&p, "a", "300.01")), OVER_THE_DAY);
         assert_eq!((used(&p), count.sum()), (Amount::ZERO, Amount::ZERO));
         hold(&p, "a", "300").unwrap();
-        assert_eq!(p.smaller_room("ada", amt("700")).unwrap(), Amount::ZERO);
+        assert_eq!(p.smaller_room("ada", amt("700"), T).unwrap(), Amount::ZERO);
         // Asked beforehand, it says the same and counts nothing.
         assert_eq!(
-            code(p.fits_the_shared_day("ada", amt("0.01"))),
+            code(p.fits_the_shared_day("ada", amt("0.01"), T)),
             OVER_THE_DAY
         );
         assert_eq!(count.sum(), amt("300"));
@@ -598,7 +658,7 @@ mod tests {
         assert_eq!(code(hold(&p, "b", "0.01")), OVER_THE_DAY);
         assert_eq!(wrong.takes.load(Ordering::SeqCst), asked);
         assert_eq!(used(&p), amt("1000"));
-        assert_eq!(p.smaller_room("ada", amt("5")).unwrap(), amt("5"));
+        assert_eq!(p.smaller_room("ada", amt("5"), T).unwrap(), amt("5"));
     }
 
     #[test]
@@ -607,8 +667,8 @@ mod tests {
         let p = with(&count);
         count.silent.store(true, Ordering::SeqCst);
         assert_eq!(code(hold(&p, "a", "1")), "bank.extra_controls_unavailable");
-        assert!(p.smaller_room("ada", amt("1000")).is_err());
-        assert!(p.fits_the_shared_day("ada", amt("1")).is_err());
+        assert!(p.smaller_room("ada", amt("1000"), T).is_err());
+        assert!(p.fits_the_shared_day("ada", amt("1"), T).is_err());
         assert_eq!(used(&p), Amount::ZERO);
         count.silent.store(false, Ordering::SeqCst);
         hold(&p, "a", "1").unwrap();
@@ -628,16 +688,64 @@ mod tests {
         count.silent.store(true, Ordering::SeqCst);
         step(&p, CardStep::Release, "a", "400").unwrap();
         assert_eq!(used(&p), amt("600"));
-        assert!(p.smaller_room("ada", amt("400")).is_err());
+        assert!(p.smaller_room("ada", amt("400"), T).is_err());
         count.silent.store(false, Ordering::SeqCst);
         *count.wallet.lock().unwrap() = amt("50");
-        assert_eq!(p.smaller_room("ada", amt("400")).unwrap(), amt("350"));
-        p.fits_the_shared_day("ada", amt("350")).unwrap();
+        assert_eq!(p.smaller_room("ada", amt("400"), T).unwrap(), amt("350"));
+        p.fits_the_shared_day("ada", amt("350"), T).unwrap();
         assert_eq!(
-            code(p.fits_the_shared_day("ada", amt("350.01"))),
+            code(p.fits_the_shared_day("ada", amt("350.01"), T)),
             OVER_THE_DAY
         );
         assert_eq!(count.sum(), amt("600"));
+    }
+
+    #[test]
+    fn a_cancel_or_a_return_frees_the_transfer_for_the_next_check() {
+        use crate::partner::{AccountRef, MoveRequest, door::Allowance, payouts_account};
+        for paid in [false, true] {
+            let count = Arc::new(Count::default());
+            let p = with(&count);
+            let main = || AccountRef::main("ada", "USDC");
+            let pot = || AccountRef {
+                space_id: Some("bank-pay:rent".to_owned()),
+                ..main()
+            };
+            let go = |part: &str, from, to| {
+                let req = MoveRequest {
+                    key: format!("dated-bill:rent:{part}"),
+                    from,
+                    to,
+                    amount: amt("1000"),
+                    payees: None,
+                };
+                p.lock().move_out(&req, Allowance::Daily, T).unwrap();
+            };
+            go("reserve", main(), pot());
+            assert_eq!(p.smaller_room("ada", amt("1000"), T).unwrap(), Amount::ZERO);
+            if paid {
+                go("pay", pot(), payouts_account("USDC"));
+                go("return", payouts_account("USDC"), main());
+            } else {
+                go("cancel", pot(), main());
+            }
+            p.fits_the_shared_day("ada", amt("1"), T).unwrap();
+            assert_eq!(p.smaller_room("ada", amt("1000"), T).unwrap(), amt("1000"));
+            assert_eq!((used(&p), count.sum()), (Amount::ZERO, Amount::ZERO));
+        }
+    }
+
+    #[test]
+    fn a_release_and_refund_are_visible_to_the_wallet_before_the_next_quote() {
+        let count = Arc::new(Count::default());
+        let p = with(&count);
+        hold(&p, "a", "600").unwrap();
+        step(&p, CardStep::Capture, "a", "500").unwrap();
+        for _ in 0..2 {
+            step(&p, CardStep::Release, "a", "100").unwrap();
+            step(&p, CardStep::Refund, "a", "150").unwrap();
+            assert_eq!((used(&p), count.sum()), (amt("350"), amt("350")));
+        }
     }
 
     #[test]
@@ -665,7 +773,7 @@ mod tests {
         count.silent.store(false, Ordering::SeqCst);
         for _ in 0..3 {
             p = p.with_day(Box::new(Arc::clone(&count)));
-            assert_eq!(p.smaller_room("ada", amt("1000")).unwrap(), amt("1000"));
+            assert_eq!(p.smaller_room("ada", amt("1000"), T).unwrap(), amt("1000"));
             assert_eq!(count.sum(), Amount::ZERO);
             assert_eq!(count.rows.lock().unwrap().len(), 2);
         }
@@ -794,6 +902,7 @@ mod tests {
                 amount: amt("4.5"),
                 bill: false,
                 happened: false,
+                lookup: false,
             })
         };
         let yes = r#"{"ok":true,"limited":true,"left":"995.5","again":null}"#;
