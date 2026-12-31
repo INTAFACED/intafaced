@@ -1,6 +1,10 @@
-await page.getByRole('button', { name: 'Back', exact: true }).last().click().catch(()=>{});
-await t.go('/money');
-await page.getByRole('button', { name: /^Pay somebody/ }).click();
-await page.waitForTimeout(4000);
-await t.snap('pay-somebody');
-return { url: page.url(), text: (await page.locator('body').innerText()).slice(0,2500), press: (await kit.pressable(page)).slice(0,2000) };
+const o = await kit.openTester({ size: 'laptop', shotName: (x) => `other-${x}.webp` });
+const who = kit.freshTester();
+await kit.signUp(o, who);
+await kit.getFunded(o);
+await o.page.goto('https://app.local-test.invalid/money');
+await o.page.getByRole('button', { name: /^Pay somebody/ }).click().catch(()=>{});
+await o.page.waitForTimeout(5000);
+const text = await o.page.locator('body').innerText();
+const m = text.match(/You are @(\S+)/);
+return { handle: m && m[1], tail: text.slice(-500) };
