@@ -10,7 +10,7 @@ export function tradingSays({ made, from, to, whole, address, madeUp }: Trading)
     days = `${dayOf(from)} to ${dayOf(to)}${whole ? ', from the first deposit on' : '. Before that nothing can be checked'}`;
   return {
     head:
-      made === '0.00'
+      made === '0'
         ? 'Made nothing and lost nothing trading, after every fee'
         : `${lost ? 'Lost' : 'Made'} ${much} trading, after every fee`,
     more: madeUp

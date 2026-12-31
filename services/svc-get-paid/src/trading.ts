@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import { hexOf, messageOf, Refusal } from '@intafaced/feature-kit';
 import { FIND_LASTS_SECONDS, tradingData, tradingSchema, type MyTrading, type Trading as Shown } from '@intafaced/get-paid-contract';
+import { formatAmount, parseUnboundedAmount, SCALE } from '@intafaced/money-math';
 import { RECORD_DELETE, RECORD_READ, RECORDS_CREATE, type FailureCode, type RecordResult } from '@intafaced/trader-record-contract';
 import type { Address } from 'viem';
 import type { z } from 'zod';
@@ -32,11 +33,11 @@ interface Row {
   readonly says: string | null;
 }
 
+const CENT = SCALE / 100n;
 /** Whole cents, cut and never rounded up, as the record itself writes them. */
 export function centsOf(exact: string): string {
-  const [, minus = '', whole = '0', rest = ''] = /^(-?)(\d+)(?:\.(\d+))?$/.exec(exact) ?? [];
-  const cents = `${whole}.${rest.slice(0, 2).padEnd(2, '0')}`;
-  return /[1-9]/.test(cents) ? `${minus}${cents}` : cents;
+  const value = parseUnboundedAmount(exact);
+  return formatAmount(value - (value % CENT));
 }
 
 /** What stands on a page. Null: something in it could not be checked, so it says nothing about how somebody trades. */

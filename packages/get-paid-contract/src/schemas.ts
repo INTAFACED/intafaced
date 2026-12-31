@@ -101,7 +101,7 @@ export const tradingSchema = z.object({
   /** From the first deposit on. False: before `from` the exchange has nothing that can be checked. */
   whole: z.boolean(),
   /** Dollars and cents on perps, less every fee, with what is still open at its last price. A loss is below zero. */
-  made: z.string().regex(/^-?\d+\.\d{2}$/),
+  made: z.string().regex(/^-?\d+(\.\d{1,2})?$/),
   /** Of the whole record, with every trade: `#<this>` on the page of svc-trader-record. */
   record: z.string().regex(/^[\w-]{1,40}$/),
   /** Of the made-up leader. */

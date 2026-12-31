@@ -12,8 +12,8 @@ const is = {
 };
 test('a loss is called a loss, and nobody reads that it was all they ever traded', () => {
   expect(tradingSays(is).head).toBe('Lost $1,204.11 trading, after every fee');
-  expect(tradingSays({ ...is, made: '828.90' }).head).toBe('Made $828.90 trading, after every fee');
-  expect(tradingSays({ ...is, made: '0.00' }).head).toBe('Made nothing and lost nothing trading, after every fee');
+  expect(tradingSays({ ...is, made: '828.9' }).head).toBe('Made $828.90 trading, after every fee');
+  expect(tradingSays({ ...is, made: '0' }).head).toBe('Made nothing and lost nothing trading, after every fee');
   expect(tradingSays(is).more).toContain('from the first deposit on. Perps with the wallet 0x9f3e…d07a. They may trade with others too.');
   expect(tradingSays({ ...is, whole: false }).more).toContain('Before that nothing can be checked');
   expect(tradingSays({ ...is, madeUp: true }).more).toContain('Made up');

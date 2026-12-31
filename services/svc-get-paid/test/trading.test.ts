@@ -82,7 +82,7 @@ it('it stands with one leader at a time, and taking it off deletes what was read
   await shown(ana);
   await show(ben, wallet);
   await shown(ben);
-  expect([await seen(a.code), (await mine(ana))?.state, (await seen(b.code))?.made]).toEqual([null, 'none', '10.00']);
+  expect([await seen(a.code), (await mine(ana))?.state, (await seen(b.code))?.made]).toEqual([null, 'none', '10']);
   await w.ok(ben, call.TRADING_HIDE, { body: {} });
   expect([await seen(b.code), (await mine(ben))?.state]).toEqual([null, 'none']);
   await until('both to be deleted there', () => [...records.there.values()].filter((r) => r.address === low(wallet)).length, {
@@ -98,7 +98,7 @@ it('it is read again after a week, and what is too old or can’t be checked any
   await shown(cleo);
   records.says.set(low(wallet), records.result('-20'));
   await again(cleo);
-  await until('the new one', () => seen(offer.code), { good: (t) => t?.made === '-20.00' });
+  await until('the new one', () => seen(offer.code), { good: (t) => t?.made === '-20' });
   await until('the old one to be deleted', () => [...records.there.values()].filter((r) => r.address === low(wallet)).length, {
     good: (n) => n === 1,
   });
@@ -106,7 +106,7 @@ it('it is read again after a week, and what is too old or can’t be checked any
   records.says.set(low(wallet), records.result('9999', { signable: false, completeness: 'no_match', says: 'Something is missing.' }));
   await again(cleo);
   await until('it to say why', () => mine(cleo), { good: (t) => t?.says === 'Something is missing.' });
-  expect((await seen(offer.code))?.made).toBe('-20.00');
+  expect((await seen(offer.code))?.made).toBe('-20');
   const old = new Date(Date.now() - 15 * 86_400_000).toISOString();
   await w.app.sql`UPDATE trading SET shown = jsonb_set(shown, '{to}', to_jsonb(${old}::text)) WHERE user_id = ${cleo.id}`;
   expect([await seen(offer.code), await mine(cleo)]).toMatchObject([null, { state: 'failed', says: 'Something is missing.', shown: null }]);
@@ -146,7 +146,7 @@ it('a lost answer, a full service and one that takes it off in the middle leave 
   records.refuses = null;
   records.says.set(low(wallet), records.result('0.009'));
   await again(finn);
-  expect((await shown(finn))?.shown?.made).toBe('0.00');
+  expect((await shown(finn))?.shown?.made).toBe('0');
 });
 
 it('the made-up leader shows the example of the record’s own page, and says that it is made up', () => {
@@ -165,9 +165,9 @@ it('cents are cut and never rounded up', () => {
   expect(['1.239', '-1.239', '5', '-0.004', '0', '-12345678901234567890.999'].map(centsOf)).toEqual([
     '1.23',
     '-1.23',
-    '5.00',
-    '0.00',
-    '0.00',
+    '5',
+    '0',
+    '0',
     '-12345678901234567890.99',
   ]);
 });

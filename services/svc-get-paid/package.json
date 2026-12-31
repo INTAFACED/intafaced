@@ -19,6 +19,7 @@
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/get-paid-contract": "workspace:*",
     "@intafaced/money-contract": "workspace:*",
+    "@intafaced/money-math": "workspace:*",
     "@intafaced/personal-pay-contract": "workspace:*",
     "@intafaced/trader-record-contract": "workspace:*",
     "fastify": "^5.12.10",
