@@ -1,3 +1,3 @@
-const o = globalThis.other; const p = o.page;
-await p.locator('button:visible', { hasText: 'Others can find me by it' }).click(); await p.waitForTimeout(6000); await o.snap('g-other-find');
-return { t: (await p.locator('button:visible', { hasText: 'Others can find me by it' }).evaluate(e => e.outerHTML)).replace(/<svg.*?<\/svg>/g,'').slice(0,400) };
+const r = await globalThis.ai('prepare_payment', { handle: globalThis.payee, amount: '8', asset: 'USDC', note: 'Logo design' });
+t = await home('laptop'); await goAi(t, page); await page.waitForTimeout(3000); await t.snap('g-pay-ask');
+return { r: r.ok ?? r.error, url: page.url().replace(/^https?:\/\/[^/]+/,''), text: (await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).slice(0,1500) };
