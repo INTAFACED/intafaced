@@ -1,12 +1,6 @@
-await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'To an address'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'New address'}).click(); await page.waitForTimeout(800);
-await page.getByRole('textbox',{name:'To',exact:true}).fill(globalThis.other);
-await page.getByRole('textbox',{name:/Amount/}).last().fill('5'); await page.waitForTimeout(3500);
-const r=page.getByRole('button',{name:/^Review/});
-if(await r.count() && await r.isEnabled()){ await r.click(); await page.waitForTimeout(4000); }
-await t.snap('c-send-stopped');
-const a=await words('Everything you can do\nEvery part', 800);
-const h=page.getByRole('button',{name:/^Hold to send/});
-return {a, hold: await h.count() ? await h.isEnabled() : null};
+await every(); await page.getByRole('button',{name:/^What can leave/}).last().click(); await page.waitForTimeout(5000);
+const bs=(await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(s=>/on|allow|start|again|pay/i.test(s));
+const stopped = await words('Stop new payments', 400) + ' // ' + await words('What can leave',200);
+await page.getByRole('button',{name:/turn .*on|back on|allow .*again|start again/i}).first().click(); await page.waitForTimeout(1500);
+const ask=await words('What can leave', 1100);
+return {bs, stopped, ask};
