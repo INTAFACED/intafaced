@@ -853,6 +853,7 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
+  readonly stopSpreads?: ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date }) => Promise<void>) | undefined;
   readonly connect: () => Promise<ConnectedUserVenue>;
   readonly appEnv: string | undefined;
   readonly betaPosture?: string;
@@ -1752,11 +1753,16 @@ export class UserVenueDoor {
     return bound;
   }
 
-  /** What one press sends without a review: one limit order that rests on no trigger, worth at most the largest instant order. */
-  private async assertInstantOrder(intent: PlaceUserOrderIntent | PlaceUserOrdersIntent, traderMaxQuote?: string | null): Promise<void> {
-    if (intent.kind !== 'place_order' || intent.type !== 'limit' || intent.trigger) {
+  /**
+   * What one press sends without a review: one limit order that rests on no trigger, worth at most the largest instant order. Its own stop and target may
+   * come signed with it (`assertTogetherIntent` holds them to that entry), because they can only close it.
+   */
+  private async assertInstantOrder(asked: PlaceUserOrderIntent | PlaceUserOrdersIntent, traderMaxQuote?: string | null): Promise<void> {
+    const group = asked.kind === 'place_orders' ? entryWithExitsOf(asked.orders) : null;
+    const intent = asked.kind === 'place_order' ? asked : group && !entryWithExitsProblem(group) ? group.entry : null;
+    if (!intent || intent.type !== 'limit' || intent.trigger) {
       throw new UserVenueDoorError(
-        'only one limit order at a time is sent without its review; review this one to place it. Nothing was prepared',
+        'only one limit order at a time, with its own stop and target, is sent without its review; review this one to place it. Nothing was prepared',
         'trade.instant_limit_only',
         422,
       );
@@ -3243,7 +3249,7 @@ export class UserVenueDoor {
       if (room?.allowed !== true)
         throw new UserVenueDoorError(
           room?.most == null
-            ? 'How much can leave trading is not known. Nothing was sent.'
+            ? `How much can leave trading is not known.${room?.why ? ` ${room.why}` : ''} Nothing was sent.`
             : `Up to ${formatAmount(room.most)} USDC can leave trading safely.${room.why ? ` ${room.why}` : ''} Nothing was sent.`,
           'trade.venue_withdrawal_limit',
           409,
@@ -3427,9 +3433,9 @@ export class UserVenueDoor {
     assertTradingLevel(principal, intent.kind);
     assertOwnWalletWithdrawal(principal, req.owner, intent);
     if (intent.kind === 'place_order') assertPlaceIntent(intent);
+    if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer, caller);
     if (req.instant === true && (intent.kind === 'place_order' || intent.kind === 'place_orders'))
       await this.assertInstantOrder(intent, req.instantMaxQuote);
-    if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer, caller);
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
@@ -4149,6 +4155,17 @@ export class UserVenueDoor {
     return new RiskAdmitted([...daily, ...cooling, ...trades]);
   }
 
+  /** What `prepare` asks of the person before a new order: whether their account is open, and their own rules. For a step that has to come before it. */
+  async assertAdmitsNew(
+    principal: Principal,
+    { owner, intent }: { readonly owner: string; readonly intent: VenueIntent },
+    caller?: DoorCaller,
+  ): Promise<void> {
+    const [venue, account] = await Promise.all([this.venue(), this.account(owner)]);
+    await this.assertIdentityAdmits(principal.userId, { account, intent });
+    await this.dailyLossAdmits({ principal, venue, account, intent, caller });
+  }
+
   private async storedFees(principal: Principal, row: StoredVenueAction, intent: VenueIntent): Promise<VenueIntent> {
     const bases = row.builderFeeBases ?? null;
     if (!bases) {
@@ -4825,6 +4842,35 @@ export class UserVenueDoor {
         if (recorded.claimCleared === true) claim.cleared = true;
         if (!recorded.recorded) return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
         throw markedBeforeSending(held);
+      }
+      // Only after this exit has been authorised and recorded. The practice exchange also
+      // checks any piece that was signed before the schedule could be turned off.
+      const exit = p.intent;
+      if (
+        p.venueId === PRACTICE_VENUE_ID &&
+        p.account.subAccount === null &&
+        exit.kind === 'place_order' &&
+        exit.reduceOnly &&
+        exit.type === 'market' &&
+        !exit.trigger &&
+        !exit.closesEntryKey &&
+        this.deps.stopSpreads
+      ) {
+        try {
+          const whole =
+            exit.practiceCloseSpread ??
+            (await venue.positions(p.account)).value.some(
+              (position) =>
+                position.symbol === exit.symbol &&
+                position.size > ZERO &&
+                position.size <= exit.amount &&
+                (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
+            );
+          if (whole) await this.deps.stopSpreads({ userId: signed.userId, account: p.account, symbol: exit.symbol, at: signed.createdAt });
+        } catch {
+          // Never hold up an exit. An unconfirmed schedule remains visible with its Stop control.
+          process.stderr.write('trade.spread.stop_unconfirmed\n');
+        }
       }
       answered = this.notedRemoval(signed.prepared, removes, await venue.submit(signed.prepared, sent));
     } catch (error) {

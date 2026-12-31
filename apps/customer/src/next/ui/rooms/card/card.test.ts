@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { CardNotice, PocketCard } from '../../../plug/rooms/card.ts';
-import { backOf, boughtOf, counts, daysOf, knownSince, lostOf, moneyOf, placesOf, saidOf, spentIn, stateWords, sumOf } from './state.ts';
+import { why } from '../../../live/rooms/card/notices.ts';
+import {
+  backOf,
+  boughtOf,
+  counts,
+  daysOf,
+  knownSince,
+  lostOf,
+  moneyOf,
+  placesOf,
+  purchaseLine,
+  saidOf,
+  spentIn,
+  stateWords,
+  sumOf,
+} from './state.ts';
 import { canUse, fromMinor, toMinor } from '../family.tsx';
 
 const NOW = new Date(2026, 11, 31, 12).getTime(),
@@ -51,6 +66,26 @@ describe('what a card bought', () => {
       ['p2', 'collected', '4.50', NOW - H],
       ['p1', 'returned', '19.80', NOW - 3 * H],
     ]);
+  });
+  it('shows the original price for a fully returned purchase and a plus for a separate credit', () => {
+    const [both, credit] = boughtOf([
+      note({ kind: 'refund', state: 'returned', minor: '265', charged: '1265', returned: '1265' }),
+      note({ kind: 'cleared', state: 'collected', minor: '1265', charged: '1265' }),
+      note({ purchase: 'other', kind: 'refund', state: 'returned', minor: '500', returned: '500' }),
+    ]);
+    expect(purchaseLine(both!)).toEqual({ words: 'Paid, then returned', amount: '$12.65', quiet: true });
+    expect(purchaseLine(credit!)).toEqual({ words: 'Money back', amount: '+$5.00', quiet: false });
+  });
+  it('keeps the remaining hold separate from money collected, and an unfunded decision out of the total', () => {
+    const all = boughtOf([
+      note({ purchase: 'one', kind: 'released', state: 'released', held: '900', minor: '100' }),
+      note({ purchase: 'two', kind: 'advice', state: 'review', minor: '780', review: '780' }),
+    ]);
+    expect(all[0]).toMatchObject({ state: 'approved', amount: '9.00' });
+    expect(all[0]?.says).toContain('$9.00 is still set aside');
+    expect(counts(all[1]!)).toBe(false);
+    expect(sumOf(all)).toBe('9.00');
+    expect(placesOf(all)).toHaveLength(1);
   });
   it('keeps the order of the notices where two carry the same millisecond', () => {
     const [one] = boughtOf([note({ state: 'collected', charged: '1980' }), note({ state: 'approved', held: '1980' })]);
@@ -113,7 +148,24 @@ describe('a closed card', () => {
 });
 describe('what a card can spend', () => {
   it('is never a cent more than there is', () => {
-    expect(saidOf(card, report, false)).toEqual({ figure: '$1,486.40', under: 'Up to $100 in one purchase.' });
+    expect(saidOf(card, { ...report, available: '1486.409', why: why('spending') }, false)).toEqual({
+      figure: '$1,486.40',
+      under: 'All of it can go in one purchase.',
+    });
+  });
+  // Catches: "This card can spend $500.00" on a day that has $20 left, and nothing about the rent that waits for the same money (red team, 31 Dec 2026).
+  it('is what can really go now, with its reason and the bills that wait', () => {
+    const at = (available: string | null, reason: string, waiting = '0') =>
+      saidOf(card, { ...report, available, spending: '500', why: why(reason, waiting) }, false);
+    const bills = '$300.00 for bills isn’t set aside yet, so a purchase can still use it.';
+    expect(at('20', 'leaving', '300')).toEqual({
+      figure: '$20.00',
+      under: `Cards, bank payments and sends share one limit for 24 hours. This is what’s left of it. ${bills} Spending has $500.00.`,
+    });
+    expect(at('20', 'day')).toEqual({ figure: '$20.00', under: 'That’s what is left of this card’s daily limit. Spending has $500.00.' });
+    expect(at('100', 'limit')).toEqual({ figure: '$100.00', under: 'That’s your limit for one purchase. Spending has $500.00.' });
+    expect(at('500', 'spending', '300')).toEqual({ figure: '$500.00', under: `All of it can go in one purchase. ${bills}` });
+    expect(at(null, '')).toEqual({ figure: '–', under: 'How much can go now can’t be read right now. Spending has $500.00.' });
   });
   it('is unknown where nobody could read it, and never zero', () => {
     expect(saidOf(card, undefined, true).figure).toBe('–');

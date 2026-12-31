@@ -10,6 +10,8 @@ import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
+import { overTime, spreads } from '../../base/command/over-time.ts';
+import { ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -117,6 +119,7 @@ const NAMED = String.raw`([\p{L}\p{N}][\p{L}\p{N}.&'-]*?(?: [\p{L}\p{N}][\p{L}\p
   TIME = /\b(?:\p{L}+day|januar\w*|februar\w*|march|april|june|july|august|(?:septem|octo|novem|decem)ber)\b/iu;
 /** "My last SOL trade", "mein letzter SOL-Trade": the coin whose last trade is asked for. Null: that isn't the question, or no coin is named. */
 export function lastNamed(plug: Plug, text: string): Asset | null {
+  if (!text.trim()) return null;
   const t = text
       .trim()
       .replace(/[’‘`]/g, "'")
@@ -131,6 +134,8 @@ export function lastNamed(plug: Plug, text: string): Asset | null {
 }
 /** "When did I buy SOL": the coin, which way, and Activity's own lists of just that, one for each of its markets. Null: that isn't the question. */
 export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; lists: readonly Live<Activity>[]; key: string } | null {
+  // An empty line names nothing, and every way to write a market isn't worked out for it: it stands on Home from the first picture.
+  if (!text.trim()) return null;
   const said = dealAsked(marketsOf(plug), text),
     asset = said && thingOf(plug, said.markets, said.word),
     money = plug.money;
@@ -142,6 +147,11 @@ export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; l
         key: `${said.way} ${asset.markets.join()}`,
       }
     : null;
+}
+/** What the first letter needs of every market, worked out before somebody types it. Once is enough for each list of markets. */
+export function readsAhead(plug: Plug): void {
+  marketsOf(plug);
+  lastNamed(plug, 'my last trade');
 }
 const HOW_THEY_WENT =
   /^(?:how|what)\b.*\bmy\b.*\btrades\b|^(?:how much|what) (?:did|have) (?:i|my)\b.*\b(?:make|made|lose|lost|earn(?:ed)?|gain(?:ed)?)\b/i;
@@ -296,6 +306,8 @@ function payOf(plug: Plug, words: string): Opens | null {
   if (way === 'pay' && names.some((n) => /\s/.test(n) || isCoin(plug, n, words))) return null;
   if (way === 'pay' && names.length === 1 && calls.has(names[0]!.toLowerCase())) return null;
   if (names.length > 1 && way === 'pay') return null;
+  // "Send agent 47", where somebody saved is called that: the 47 is who, and nobody called agent gets it.
+  if (way === 'pay' && amount && !/\d/.test(withoutNames(plug, words))) return null;
   const who = listOf(names.map((n) => `@${n}`)),
     much = amount ? briefly(amount) : null;
   return {
@@ -330,7 +342,8 @@ function payOf(plug: Plug, words: string): Opens | null {
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // "Tell me when ETH's RSI is below 30" is no alert at a price of 30, and "trail eth 2%" no stop at 2.
-  if (asksWatch(words) || (trails(words) && known(plug.trails?.read()) === true)) return [];
+  if ((spreads({ plug }) && overTime(inOurWords(words))) || asksWatch(words) || (trails(words) && known(plug.trails?.read()) === true))
+    return [];
   // The line says that there are none. "Longs" is no market to look for.
   if (
     /^(?:close|exit) (?:all |every )?(?:of )?(?:my |the )?(?:longs|shorts)\b/i.test(words.trim()) &&
@@ -338,10 +351,16 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   )
     return [];
   if (unclearDollars(words)) return [];
+  // "Buy 200 of bitcoin and sell if it falls 3%": the line carries where it ends or asks for it, and a form would leave that out.
+  if (LEAVES.test(words)) {
+    const { calls, said } = marketsOf(plug);
+    if (ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
+  }
   const all = formsIn(plug, words);
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
 }
+const LEAVES = /\b(?:if|when|once|and|then|but)\b.*\b(?:sell|close|exit|cut|out|stop)\b/i;
 /** The dollars a form is filled in with. Null: none, or its amount counts coins. */
 function dollarsIn(page: Page): string | null {
   if (page.k === 'pay' || page.k === 'trade' || page.k === 'margin' || page.k === 'shift') return page.amount ?? null;
@@ -550,6 +569,23 @@ function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; s
     coins: !!n && !n[1] && !!n[4] && callsIt(a, n[4]),
   };
 }
+/** A word somebody is called by: "@ben", "trader_783165a38938", "783_ben". "Usd100", "5k" and "20usdc" are sums. */
+const isCalled = (w: string): boolean =>
+  /^@./.test(w) ||
+  (/^(?=.*\d)(?=.*[\p{L}_])[\p{L}\p{N}_.'’-]+$/u.test(w) && !/^(?:(?:usdc?|usdt)\d[\d.]*k?|\d+(?:\.\d+)?\p{L}*[.'’-]*)$/iu.test(w));
+/** What is said of a payment without whom it names: the digits in "@trader_783165a38938", or in the "Agent 47" somebody saved, say who and never how much. */
+function withoutNames(plug: Plug, said: string): string {
+  let left = said.split(/\s+/);
+  const saved = (known(plug.money?.people.read()) ?? [])
+    .map((p) => bare(p.name ?? ''))
+    .filter((name) => /\d/.test(name) && /\p{L}/u.test(name))
+    .sort((x, y) => y.length - x.length);
+  for (const name of saved)
+    for (let from = 0; from < left.length; from++)
+      for (let to = left.length; to > from; to--)
+        if (bare(left.slice(from, to).join(' ')) === name) left = [...left.slice(0, from), ...left.slice(to)];
+  return left.filter((w) => !isCalled(w.replace(/^[("'“]+|[)"'”,;:]+$/g, ''))).join(' ');
+}
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
   const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'target';
@@ -584,7 +620,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     thing = (id: string): Asset | null => known(plug.daily?.asset(id).read()),
     at = (x: Asset): Position | undefined => positions.find((p) => x.markets.includes(p.market)),
     has = (x: Asset): Dec => holdings.filter((h) => h.asset === x.symbol).reduce<Dec>((n, h) => add(n, h.amount), '0');
-  const { n, sum, coins } = numberIn(rest, a),
+  const { n, sum, coins } = numberIn(/^(?:send|withdraw|add)$/.test(deed) ? withoutForeign(withoutNames(plug, rest)) : rest, a),
     aim = aimIn(rest, a, t);
   /** What may stand as the amount of money that moves: "0.5 btc" is no 0.5 dollars, and "$50 of btc" no 50 btc. Otherwise it stays open. */
   const goes = (asset: string | undefined): string | null =>
@@ -1083,6 +1119,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         asset = a && Number(has(a)) && mayGo.includes(a.symbol) ? a.symbol : undefined,
         stays = a && !asset && Number(has(a)) ? staysHome(plug) : null,
         amount = goes(asset),
+        /** What the form is filled in with stands on the line that opens it. */
+        what = !amount ? (asset ?? 'money') : asset && asset !== 'USDC' ? `${exactWords(amount)} ${asset}` : inSum(amount),
         // The form says it as well; here it stands before anything is opened.
         why =
           who && amount
@@ -1096,7 +1134,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           ? of(
               deed,
               null,
-              `Send ${asset ?? (amount ? `$${amount}` : 'money')} to ${who.name ?? short(who.address)}`,
+              `Send ${what} to ${who.name ?? short(who.address)}`,
               why ?? (amount ? 'You see the review before anything is sent.' : 'Say how much.'),
               { k: 'send', to: who.address, name: who.name, ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) },
               amount ? 'Go on' : 'Say how much',
@@ -1105,7 +1143,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           : of(
               deed,
               null,
-              `Send ${asset ?? 'money'} to somebody`,
+              `Send ${what} to somebody`,
               meant.length > 1
                 ? `${meant.length} people are called that. Choose who.`
                 : /\b0x/.test(rest)
@@ -1119,7 +1157,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               'Choose who',
               'person',
             ),
-        ...(who || a
+        // Whoever writes an @ means a person, and no place of their own.
+        ...(who || a || /(?:^|\s)@\S/.test(rest)
           ? []
           : [
               of(

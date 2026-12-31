@@ -1,4 +1,6 @@
+import { SpreadRows } from '../columns/spread';
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
+import { calls } from '../../base/calls.ts';
 import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
@@ -517,6 +519,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <PhoneAsks />
         </>
       )}
+      {!reading && !shut && <SpreadRows plug={plug} />}
       {/* Above everything else, also while a sentence stands under it or was put off. */}
       {oneLineMode && standing.length ? <Needs all={standing} trades={trades.length > 0} /> : null}
       {oneLineMode && phoneOneLine && urgencyOf(phoneOneLine) === 'forced' ? (
@@ -1583,7 +1586,7 @@ export const Tile = memo(function Tile({
         {/* In a tile a long name would lose its end, and what is left names nothing. */}
         {a.name && a.name.length > 10 ? (
           <b>
-            <span aria-hidden>{a.symbol}</span>
+            <span aria-hidden>{calls(a).brief}</span>
             <span className="unseen">{a.name}</span>
           </b>
         ) : (

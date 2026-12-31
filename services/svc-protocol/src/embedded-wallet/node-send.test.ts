@@ -422,6 +422,18 @@ describe('our service hands on what a made wallet signed', () => {
       expect(await goes(s, at(2)), 'something else used the number up').toHaveProperty('hash');
     });
 
+    // Catches: a payment that was in a block going out twice, because the block was taken back and the network forgot it.
+    it('one whose block was taken back counts again', async () => {
+      const s = await stand();
+      const first = await at(0);
+      await goes(s, Promise.resolve(first));
+      s.node.done.add(keccak256(first));
+      s.node.done.delete(keccak256(first));
+      s.node.has.clear();
+      expect(await goes(s, at(1))).toBe('wallet.send_twice');
+      expect(await goes(s, Promise.resolve(first)), 'the very same one again').toHaveProperty('hash');
+    });
+
     it('without the network’s word it says so, and something else still goes', async () => {
       const s = await stand();
       await goes(s, at(0));

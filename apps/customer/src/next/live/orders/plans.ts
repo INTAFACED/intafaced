@@ -7,7 +7,7 @@ import type { Draft, Outcome, Preview, Problem } from '../../plug';
 import { roundScaled } from '../../../data/decimal';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once, partOf } from './aside';
-import { ofCoin, planCoin } from './coin';
+import { ofCoin } from './coin-kind';
 import type { Depth } from './cost';
 import { freeAfter, type Facts } from './facts';
 import { isExit } from './guards';
@@ -23,9 +23,9 @@ export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Plan
 }
 function planIn(draft: Draft, f: Facts, depth: Depth | null): Planned {
   const coin = ofCoin(draft, f);
-  if (coin) return planCoin(coin, f);
   const rarer = rarerNow();
-  if (!rarer && isRarer(draft)) return { ok: false, refusal: RARER_AWAY };
+  if (!rarer && (coin || isRarer(draft))) return { ok: false, refusal: RARER_AWAY };
+  if (coin) return rarer!.planCoin(coin, f);
   if (draft.do === 'flip') return rarer!.planFlip(f, depth);
   if (draft.do === 'change order') return rarer!.planChange(draft, f);
   if (draft.do === 'move orders') return rarer!.planMoves(draft, f);

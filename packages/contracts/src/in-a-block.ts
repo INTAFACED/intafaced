@@ -11,8 +11,8 @@ export type Landed =
   | { readonly is: 'done'; readonly block: bigint | null }
   /** The network turned it down, too deep to be taken back. */
   | { readonly is: 'failed' }
-  /** It can still go in. `nonce`: the number that it really has, where the network says so. */
-  | { readonly is: 'waiting'; readonly nonce: number | null }
+  /** It can still go in. `nonce`: the number that it really has, where the network says so. `isDown`: it was turned down in a block that can be taken back. */
+  | { readonly is: 'waiting'; readonly nonce: number | null; readonly isDown?: true }
   /** This network knows nothing of it right now. That doesn't say that it can't come. */
   | { readonly is: 'unseen' };
 
@@ -74,7 +74,9 @@ export async function landed(ask: AskNetwork, hash: string): Promise<Landed | nu
   if (receipt?.status === '0x1') return { is: 'done', block: height };
   if (receipt) {
     if (receipt.status !== '0x0') return null;
-    return height !== null && (await isUnder(ask, height, receipt.blockHash)) ? { is: 'failed' } : { is: 'waiting', nonce: null };
+    return height !== null && (await isUnder(ask, height, receipt.blockHash))
+      ? { is: 'failed' }
+      : { is: 'waiting', nonce: null, isDown: true };
   }
   const known = itself(await ask('eth_getTransactionByHash', [hash]), hash, 'hash');
   if (known === undefined) return null;

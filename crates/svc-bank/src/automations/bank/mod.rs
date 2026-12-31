@@ -157,7 +157,7 @@ impl Bank {
         let cents = positive(debit)?;
         let now = d.now();
         let wait = new_payee::preview(
-            d.store(),
+            d,
             user,
             &token,
             service_kit::money::Amount::from_scaled(i128::from(cents) * orders::CENT),
@@ -286,7 +286,6 @@ impl Bank {
         }
         let now = d.now().0;
         if (source == "new" || named)
-            && times == 1
             && first <= now + DAY
             && let Err(full) =
                 d.t.custody
@@ -332,16 +331,35 @@ impl Bank {
                             return Err(invalid());
                         }
                     }
-                    let mut eligible = now;
+                    // The caller owns the first attempt. Give it the same window as
+                    // any later attempt before the timer may claim this payment.
+                    let mut eligible = now.saturating_add(orders::RETRY_MS);
                     for n in 0..times {
                         let due = occurrence_start(Instant(first), cadence, n)
                             .ok_or_else(invalid)?
                             .0;
-                        let scope = format!("dated-recipient:{user}:{due}:{debit}");
+                        // An interval has no safe bucket boundary. Serialize every date
+                        // for this recipient and amount, then compare actual due times.
+                        let scope = format!(
+                            "dated-recipient:{user}:{}:{minor}",
+                            payee.to_ascii_lowercase()
+                        );
                         tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
                             .map_err(|e| pg(&e))?;
-                        if tx.query_opt("SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND o.due_ms=$3 AND p.debit=$4 AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=p.id),'')=$5 AND o.stage NOT IN ('cancelled','returned','stopped') LIMIT 1",&[&user,&payee,&due,&debit,&reference]).map_err(|e|pg(&e))?.is_some(){
-                            return Err(refuse("bank.partner_move_conflict","Check the existing payment first."));
+                        let prior=tx.query_opt("SELECT o.id::text FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
+                            JOIN bank.dated_bills b ON b.id=o.id
+                            WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
+                            AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
+                            AND o.stage NOT IN ('cancelled','returned','stopped')
+                            AND NOT EXISTS (SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=o.id AND r.stage NOT IN ('cancelled','returned','stopped'))
+                            ORDER BY b.set_up_at DESC,o.id DESC LIMIT 1", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
+                            .map(|row|row.get::<_,String>(0));
+                        let confirmed = if n == 0 { v("previousPayment") } else { "" };
+                        if prior.as_deref().unwrap_or_default() != confirmed {
+                            return Err(refuse(
+                                "bank.partner_move_conflict",
+                                "Check the existing payment first.",
+                            ));
                         }
                         let order_id = if n == 0 {
                             id.to_ascii_lowercase()
@@ -364,7 +382,7 @@ impl Bank {
                         if changed != 1 {
                             return Err(invalid());
                         }
-                        tx.execute("INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms) VALUES($1::text::uuid,$2::text::uuid,$3::bigint::smallint,$4,$5)",&[&order_id,&id,&n,&due,&eligible]).map_err(|e|pg(&e))?;
+                        tx.execute("INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms,repeated_from) VALUES($1::text::uuid,$2::text::uuid,$3::bigint::smallint,$4,$5,$6::text::uuid)",&[&order_id,&id,&n,&due,&eligible,&prior]).map_err(|e|pg(&e))?;
                         eligible = due;
                     }
                 }
@@ -379,7 +397,7 @@ impl Bank {
         order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
-        let outgoing = orders::run(self, d).and(new_payee::tell(d, None));
+        let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
         outgoing.and(incoming::run(self, d))
     }
 }

@@ -9,7 +9,7 @@ use super::{
 };
 use crate::db::{Store, StoreError, with_client};
 use crate::errors::Refusal;
-use crate::transfers::ports::SecurityLock;
+use crate::transfers::ports::{LockState, SecurityLock};
 
 /// A person's balances, and what their cards hold by its asset.
 type All = (
@@ -149,6 +149,13 @@ fn stop_open(store: &Store, partner_id: &str, kind: &str) -> Result<(), (Refusal
             }
         })
     });
+    stopped(read, kind)
+}
+
+fn stopped(
+    read: Result<Vec<String>, StoreError>,
+    kind: &str,
+) -> Result<(), (Refusal, &'static str)> {
     Err(match read {
         Ok(kinds) if kinds.iter().any(|k| k == kind) => (
             refuse(
@@ -170,6 +177,36 @@ fn stop_open(store: &Store, partner_id: &str, kind: &str) -> Result<(), (Refusal
     })
 }
 
+/// Remote decisions for just one operation by one owner. A long wait for a local
+/// lock must lead to a new reading rather than using an old permission.
+pub(crate) struct Observed {
+    user: String,
+    at: std::time::Instant,
+    posting: Result<FreezeReading, String>,
+    owner: Result<LockState, Refusal>,
+}
+impl Observed {
+    pub(crate) fn current(&self) -> bool {
+        self.at.elapsed() < std::time::Duration::from_secs(2)
+    }
+}
+impl Freeze for Observed {
+    fn read(&self) -> Result<FreezeReading, String> {
+        if !self.current() {
+            return Err("Read the posting state again".to_owned());
+        }
+        self.posting.clone()
+    }
+}
+impl SecurityLock for Observed {
+    fn read(&self, user: &str) -> Result<LockState, Refusal> {
+        if self.user != user || !self.current() {
+            return Err(super::partner_down());
+        }
+        self.owner.clone()
+    }
+}
+
 pub struct Custody<'a> {
     pub partner: Option<&'a TestPartner>,
     pub freeze: &'a dyn Freeze,
@@ -184,6 +221,27 @@ pub struct Held<'a> {
 }
 
 impl<'a> Custody<'a> {
+    pub(crate) fn observe(&self, user: &str) -> Observed {
+        let at = std::time::Instant::now();
+        let posting = self.freeze.read();
+        let owner = self.lock.read(user);
+        Observed {
+            user: user.to_owned(),
+            at,
+            posting,
+            owner,
+        }
+    }
+
+    pub(crate) fn observed<'b>(&'b self, observed: &'b Observed) -> Custody<'b> {
+        Custody {
+            partner: self.partner,
+            freeze: observed,
+            lock: observed,
+            store: self.store,
+        }
+    }
+
     pub fn bank_for(&'a self, user_id: &str) -> Option<Held<'a>> {
         let partner = self.partner?;
         partner
@@ -214,22 +272,30 @@ impl Held<'_> {
 
     pub(crate) fn pay_dated(
         &self,
+        tx: &mut postgres::Transaction<'_>,
         req: &MoveRequest,
         now: Instant,
         early: bool,
         reviewed: bool,
     ) -> Result<Move, Refusal> {
-        if !early && !reviewed {
-            return self.move_(req, now);
-        }
-        assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
+        // The plan and the dispatch transaction can already occupy both connections.
+        let kinds = tx
+            .query_opt(
+                "SELECT stopped_kinds FROM bank.partner_stops WHERE partner_id=$1",
+                &[&PARTNER_ID],
+            )
+            .and_then(|row| row.map_or_else(|| Ok(Vec::new()), |row| row.try_get(0)))
+            .map_err(|e| StoreError::from(&e));
+        stopped(kinds, "bank_move").map_err(|(e, _)| e)?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.leave(
             req,
             if early {
                 Allowance::DatedToday
-            } else {
+            } else if reviewed {
                 Allowance::ReviewedBill
+            } else {
+                Allowance::Daily
             },
             now,
         )
@@ -452,6 +518,9 @@ impl Held<'_> {
         self.partner.lock().open_currency(user_id, asset_id, now)
     }
 
+    pub(crate) fn paid_early(&self, key: &str) -> bool {
+        self.partner.lock().book.early_payments.contains(key)
+    }
     pub fn move_by_key(&self, key: &str) -> Option<Move> {
         self.partner.lock().book.by_key(key).cloned()
     }

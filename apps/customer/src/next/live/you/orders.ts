@@ -676,7 +676,10 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
         const reason = why === 'someone got in' ? 'compromise' : why === 'a break' ? 'temporary' : 'personal';
         const answer = await api().call(IDENTITY_AUTH_SELF_FREEZE, { reason, ...proof });
         again('freeze', 'sessions', 'keys');
-        return told(answer, 'Everything is frozen. Every device is signed out, this one too.');
+        return told(
+          answer,
+          'Your account is frozen. Every device is signed out, this one too. Sign in again to see what was already on its way.',
+        );
       }),
     'ask to unfreeze': askToOpen,
     unfreeze,
@@ -684,7 +687,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
       owned('Somebody got into my account', async (proof) => {
         const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
         again('freeze', 'broken', 'sessions', 'keys');
-        return told(answer, 'Everything is frozen and signed out, this device too. Sign in again: the next steps wait for you here.');
+        return told(answer, 'Your account is frozen and signed out, this device too. Sign in again: the next steps wait for you here.');
       }),
     'looked over': async ({ what }) => {
       const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED, { item: what });

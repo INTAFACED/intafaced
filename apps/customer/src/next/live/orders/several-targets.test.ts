@@ -60,9 +60,9 @@ describe('several targets on one entry', () => {
       { at: '60000', size: '0.2' },
     ]);
     expect(made.preview.exits).toEqual({ stop: '48000', target: '55000' });
-    // Each part alone, added up, is the one figure for all of it.
+    // Each part alone, added up, is the figure for all of it that a review leads with: from the price that is shown.
     const sum = made.preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
-    expect(Number(made.preview.ifTarget)).toBeCloseTo(sum, 9);
+    expect(Number(made.preview.filled!.ifTarget)).toBeCloseTo(sum, 9);
     expect(await press(tab, buy())).toMatchObject({ result: 'accepted' });
     expect(targets()).toEqual([
       ['55000', '0.2'],
@@ -72,6 +72,12 @@ describe('several targets on one entry', () => {
     expect(x.held(BTC)).toBe('0.2');
     x.priceTo(BTC, '60000');
     expect(x.held(BTC)).toBe('0');
+  });
+
+  it('counts each part of a limit order that fills at once from its limit, like the figure for all of it', async () => {
+    const { preview } = await reviewed(world().tab, buy({ kind: 'limit', price: '51000' }));
+    const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
+    expect(Number(preview.ifTarget)).toBeCloseTo(sum, 9);
   });
 
   it('leaves the rest to the stop where they close less than all, and says so', async () => {
@@ -141,6 +147,24 @@ describe('the targets of an open trade', () => {
       ['62000', '0.2'],
     ]);
     expect(x.resting(BTC).filter((o) => o.trigger?.role === 'stop_loss')).toHaveLength(1);
+  });
+
+  it('count each part from now, like the figure for all of them, once the price has moved from the entry', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ target: 'none', targets: [] }));
+    x.priceTo(BTC, '51000');
+    const { preview } = await reviewed(tab, { do: 'protect', market: BTC, stop: 'keep', target: '55000', targets: HALVES });
+    const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
+    expect(preview.aheadIfTarget).not.toBeNull();
+    expect(Number(preview.aheadIfTarget)).toBeCloseTo(sum, 9);
+    // The form opens on what stands, and says what each makes before anybody changes one.
+    const set: Draft = { do: 'protect', market: BTC, stop: 'keep', target: 'keep', targets: HALVES };
+    await press(tab, set);
+    expect(tab.preview(set)).toMatchObject({ problems: [{ code: 'next.no_change' }], targets: preview.targets });
+    // One for a part has no sum beside it, and still says from where it is counted.
+    const half = await reviewed(tab, { do: 'protect', market: BTC, stop: 'keep', target: '55000', targets: [HALVES[1]!] });
+    expect(half.preview.aheadIfTarget).toBeNull();
+    expect(half.preview.targets).toEqual([{ ...preview.targets![0], ahead: true }]);
   });
 
   it('change only where they differ from what stands', async () => {

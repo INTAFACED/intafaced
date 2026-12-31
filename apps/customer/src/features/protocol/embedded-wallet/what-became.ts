@@ -26,7 +26,8 @@ export type Fate =
   | { readonly is: 'turned down'; readonly hash: string }
   /**
    * It is on its way, or nobody can say. It may go through, so nobody hears that it didn't. `nonce`: the number it really has, where the wallet took another
-   * one. `again`: the very same one may be handed in once more under its number. `until`: before that nothing else takes its number.
+   * one. `again`: the very same one may be handed in once more under its number. `until`: before that nothing else takes its number. `isDown`: a block
+   * turned it down, and that isn't over yet.
    */
   | {
       readonly is: 'waits';
@@ -35,6 +36,7 @@ export type Fate =
       readonly words: string | null;
       readonly until?: number;
       readonly again?: true;
+      readonly isDown?: true;
     }
   /** Only of a wallet that they brought: the network knows nothing of it, and its number is free. Whatever takes that number next rules it out. */
   | { readonly is: 'unseen' }
@@ -51,6 +53,8 @@ export interface Asked {
   readonly there?: () => Promise<boolean | null>;
   /** Only by its hash, as in the first moments after it left, when a network may not know it yet. */
   readonly soon?: boolean;
+  /** What it does would count twice under another number. So it is over only once the network itself calls the block final that has its number. */
+  readonly final?: boolean;
 }
 
 const waits = (hash: string | null, words: string | null = null): Extract<Fate, { is: 'waits' }> => ({ is: 'waits', hash, words });
@@ -61,7 +65,7 @@ const told = (at: Exclude<Landed, { is: 'unseen' }>, hash: string): Fate =>
     ? { is: 'done', hash, block: at.block === null ? null : Number(at.block) }
     : at.is === 'failed'
       ? { is: 'turned down', hash }
-      : { ...waits(hash), ...(at.nonce === null ? {} : { nonce: at.nonce }) };
+      : { ...waits(hash), ...(at.nonce === null ? {} : { nonce: at.nonce }), ...(at.isDown ? { isDown: true } : {}) };
 
 /** What the network says of that one transaction, and nothing beyond it. */
 export async function fateByHash(ask: Asks, hash: string): Promise<Fate> {
@@ -140,7 +144,17 @@ export interface Wallet {
 }
 
 /** What became of `call`, which was given that number. */
-export async function fateOf({ ask, address, ours }: Wallet, call: Called, { nonce, hash = null, there, soon }: Asked): Promise<Fate> {
+export async function fateOf(wallet: Wallet, call: Called, asked: Asked): Promise<Fate> {
+  if (!asked.final) return soFar(wallet, call, asked);
+  // Read first: what is final by then stays as it is while the rest is asked.
+  const settled = await countOf(wallet.ask, wallet.address, 'finalized');
+  const fate = await soFar(wallet, call, asked);
+  const isFinal = settled !== null && asked.nonce !== null && settled > BigInt(asked.nonce);
+  if (fate.is === 'waits' && fate.isDown && fate.hash !== null && isFinal) return { is: 'turned down', hash: fate.hash };
+  if ((fate.is !== 'turned down' && fate.is !== 'replaced') || isFinal) return fate;
+  return fate.is === 'replaced' ? waits(asked.hash ?? null) : { ...waits(fate.hash), isDown: true };
+}
+async function soFar({ ask, address, ours }: Wallet, call: Called, { nonce, hash = null, there, soon }: Asked): Promise<Fate> {
   if (hash !== null) {
     const at = await landed(ask, hash);
     if (!at) return waits(hash);

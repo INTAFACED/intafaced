@@ -10,7 +10,7 @@ import { linkTo, nameIn } from '../../pay/my-code.tsx';
 import type { Way } from '../../../plug/money.ts';
 import { lands, leavesFor, sourceOf } from './bring.tsx';
 import { dueOf } from './next.tsx';
-import { cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
+import { shopSays, billRoom, billSays, cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
 
 const card: PocketCard = {
   id: 'c1',
@@ -22,6 +22,30 @@ const card: PocketCard = {
   replacesCardId: null,
   replacedByCardId: null,
 };
+describe('what can pay a shop bill', () => {
+  const report = { available: '5', spending: '10', held: '23.5', limit: '100', why: 'A shared limit.', notices: [] };
+  it('shows the available purchase amount at a shop even when the limit is higher', () => {
+    expect(shopSays(card, { ...report, available: '1', spending: '1' })).toBe('This card can pay up to $1.00 now.');
+    expect(shopSays(card, { ...report, available: '4.09' })).toContain('$4.09');
+    expect(shopSays(card, { ...report, available: '0' })).toContain('$0.00');
+    expect(shopSays({ ...card, status: 'frozen' }, report)).toBe('Your card is frozen.');
+    expect(shopSays(card, undefined)).not.toContain('$');
+    expect(shopSays(card, { ...report, available: null })).not.toContain('$');
+    expect(shopSays(card, { ...report, spending: null })).not.toContain('$');
+  });
+  it('compares the exact price with the remaining allowance without subtracting holds twice', () => {
+    expect(billRoom(card, report, '5', false)).toMatchObject({ has: '5', lacks: false });
+    expect(billRoom(card, report, '5.01', false)).toMatchObject({ lacks: true, needsMoney: false, why: report.why });
+    expect(billRoom(card, { ...report, available: '10' }, '10.01', false)).toMatchObject({ lacks: true, needsMoney: true });
+  });
+  it('keeps an empty allowance distinct from an unreadable one, including after a missed refresh', () => {
+    expect(billRoom(card, { ...report, available: '0' }, '1', false)).toMatchObject({ has: '0', lacks: true, needsMoney: false });
+    expect(billRoom({ ...card, status: 'frozen' }, report, '1', false).has).toBe('0');
+    expect(billRoom(card, { ...report, available: null }, '1', false).has).toBeNull();
+    expect(billRoom(card, report, '1', true).has).toBeNull();
+    expect(billRoom(card, undefined, '1', false).has).toBeNull();
+  });
+});
 // Catches: a payment that waits for a frozen account shown as on its way, and "nothing was sent" about one that had gone out before.
 describe('what a frozen account says', () => {
   const pays = (some: Partial<PayItem>): PayItem => ({
@@ -134,6 +158,12 @@ describe('a card and a bill', () => {
     seller: false,
     cardId: null,
   };
+  it('never labels a buyer’s purchase with a card belonging to the seller', () => {
+    const paid = { ...bill, state: 'paid' as const, seller: true };
+    const now = { card, lost: false, bill: paid };
+    expect(billSays(now).means).not.toContain(card.panTail);
+    expect(billSays({ ...now, bill: { ...paid, mine: true, cardId: card.id } }).means).toContain(card.panTail);
+  });
   it('says why a card can’t pay it before anybody presses', () => {
     expect(cantPay(card, bill)).toBeNull();
     expect(cantPay(card, { ...bill, minor: '10001' })).toBe('Pays at most $100 at once');
@@ -227,6 +257,12 @@ it('says where the money lies, and names what couldn’t be read', () => {
   expect(earning('100', '901.45')).toBe('$100.00 in your wallet · $901.45 earning, comes back by itself when you pay.');
   expect(earning('0', '901.45')).toBe('All of it is earning, and comes back by itself when you pay.');
   expect(earning('100', null)).toBe('All of it is in your wallet. It is without Savings, which can’t be read right now.');
+  expect(splitSays({ bills: null, promised: '80', parts: [{ pocket: 'wallet', amount: '20' }] })).toBe(
+    'All of it is in your wallet. $80.00 more is promised already, to links and payments that haven’t left yet.',
+  );
+  expect(splitSays({ bills: null, elsewhere: '200', parts: [{ pocket: 'wallet', amount: '100' }] })).toBe(
+    'All of it is in your wallet. $200.00 more in your wallet is another coin or on another network, so it can’t pay by name.',
+  );
   // What the bank laid aside is in none of the figures, so nobody counts the rent as theirs to spend.
   expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe(
     'All of it is in Spending. $800.00 more is set aside for Rent.',

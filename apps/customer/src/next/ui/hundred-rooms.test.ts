@@ -4,15 +4,21 @@ import { expect, it } from 'vitest';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import type { Row } from '../base/command/index.ts';
-import type { Plug, Trade } from '../plug.ts';
+import type { Known, Live, Plug, Trade } from '../plug.ts';
 import type { Noted, Notes, TradeNote } from '../plug/notes.ts';
-import { partial, plug } from './desk/hundred-person.testkit.ts';
+import { deps, partial, plug } from './desk/hundred-person.testkit.ts';
 import { HUNDRED } from './desk/hundred.testkit.ts';
+import { createSay } from '../live/say/index.ts';
 import { asked, endsHere, titleOf, understood } from './glass/asked.tsx';
 import { formsOf } from './glass/stage-ask.ts';
 import { createRoomCommand } from './room-command.ts';
 
 await import('./glass/stage-told.ts');
+const live = <T>(value: T): Live<T> => {
+    const now = { is: 'known', value, at: 0 } as const;
+    return { read: () => now, watch: () => () => {} };
+  },
+  known = <T>(one: Known<T>): T => (one as { value: T }).value;
 function first(phone: boolean, text: string, who: Plug = plug): string {
   const { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
   c.open();
@@ -43,7 +49,7 @@ it.each([
       want = !onDesk(typed)
         ? /^(?!NOTHING|I don’t know that yet|(?:told|form): I (?:can’t|don’t))/
         : phone
-          ? /^That is on the desk, on a computer\. Here: (?:Markets|Trade on the phone)/
+          ? /^That is on the desk, on a computer\. Here: (?:Markets|Trade on the phone|BTC ·|ETH ·)/
           : /^Your desk: Go on with “.+” on the desk · It opens there/;
     if (!want.test(said)) missed.push(`“${typed}” → ${said}`);
   }
@@ -167,6 +173,112 @@ it.each(['tell me what I paid in funding this week', 'chart options', 'trailing 
   '“%s” is never answered with what isn’t built',
   (typed) => expect(notYet(typed)).toBeNull(),
 );
+/** The same person with these trades open, on the account that got its money from us. */
+const with_ = (...markets: readonly string[]): Plug => {
+  const [eth] = known(plug.positions.read()),
+    positions = live(markets.map((market) => ({ ...eth!, market })));
+  return {
+    ...plug,
+    mode: 'practice',
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    positions,
+    say: createSay({ ...deps, positions }),
+  };
+};
+// Catches: the first questions of somebody new answered with "I don't understand that" (played on the beta, 31 Dec 2026).
+it('says whether the money is real, and shows how a trade is closed', () => {
+  for (const phone of [false, true]) {
+    for (const typed of [
+      'is this real money',
+      'Is this real?',
+      'am i trading with real money',
+      'can i lose my own money',
+      'whose money is this',
+    ])
+      expect(first(phone, typed, with_()), typed).toMatch(/^Answer: It isn’t real money · The money here came from us, .* It can’t leave/);
+    expect(first(phone, 'are the prices real', with_())).toMatch(/^Answer: The prices are real\. The money isn’t\./);
+    expect(first(phone, 'is this real money', plug)).not.toMatch(/came from us/);
+    for (const typed of ['how do i close my trade', 'How do I close a trade?', 'how to close my position', 'how do i get out']) {
+      expect(first(phone, typed, with_('ETH-PERP')), typed).toMatch(/^Trade: Close ETH · at market/);
+      expect(first(phone, typed, with_('ETH-PERP', 'SOL-PERP')), typed).toMatch(/^Trade: close my (?:trade|position) · Which market\?/);
+      expect(first(phone, typed, with_()), typed).toMatch(/· You have no open trade\.$/);
+    }
+    // How to sell a coin may as well ask where, or whether.
+    expect(first(phone, 'how do i sell eth?', with_('ETH-PERP'))).not.toMatch(/^Trade/);
+    for (const typed of ['close my account', 'how do i close my account'])
+      expect(first(phone, typed, with_('ETH-PERP')), typed).toMatch(/^Do: Close my account/);
+  }
+});
+// Catches: a trade for the next half hour sent at once, or called something this app can't do.
+it('makes a trade that goes out over time', () => {
+  const who: Plug = { ...with_(), spreads: partial<NonNullable<Plug['spreads']>>({}) };
+  for (const phone of [false, true]) {
+    for (const typed of ['buy $5000 of btc over 30 minutes', 'long btc $5000 twap 30m', 'twap long btc $5000 over half an hour'])
+      expect(first(phone, typed, who), typed).toMatch(/^Trade: Long BTC, 5,000 USDC over 30 minutes · in pieces · no stop/);
+    expect(first(phone, 'long btc over 30 minutes', who)).toMatch(/^Trade: .*How much/);
+    expect(first(phone, 'split my order', who)).toMatch(/^Trade: /);
+    expect(first(phone, 'twap 10000 btc', who)).toMatch(/Long or short\?/);
+    expect(first(phone, 'iceberg', who)).toMatch(/^No hidden order here\. One can go out over time/);
+    expect(first(phone, 'long btc $5000 stop 2% over 30 minutes', who)).toMatch(
+      /^Trade: Long BTC, 5,000 USDC over 30 minutes · in pieces · stop /,
+    );
+    expect(first(phone, 'long btc $5000 target 5% over 30 minutes', who)).toMatch(/carries a stop, and no other price yet/);
+    expect(first(phone, 'long btc $5000 over 30 minutes', with_())).not.toMatch(/^Trade: Long/);
+  }
+});
+// Catches: a chart asked for on the phone that leads to anything but its coin.
+it('opens the coin on the phone where a chart of it was asked for', () => {
+  expect(first(true, 'show me btc on the 15 minute chart')).toMatch(/^That is on the desk, on a computer\. Here: BTC/);
+});
+// Catches: an order offered without the end that was said for it.
+it('never offers a trade without the exit that was said', () => {
+  for (const phone of [false, true])
+    for (const typed of [
+      'buy 200 of bitcoin and sell if it falls 3%',
+      'buy 5 of sol and sell if it falls 3%',
+      'buy $200 of bitcoin and sell at 110',
+      'buy 200 of bitcoin and sell when it gets scary',
+    ]) {
+      const said = first(phone, typed, with_());
+      expect(said, typed).toMatch(/^Trade: (?:Long .* stop|.*(?:Dollars or coins\?|profit, or your stop\?|When should it end\?))/);
+      expect(said, typed).not.toMatch(/without/);
+    }
+});
+// Catches: "I don't know that" to whoever uses the name another app has for something that is here.
+it('knows what the rooms are called elsewhere', () => {
+  const rooms = ['card', 'get-paid', 'savings', 'ai', 'pay', 'till'].map((name) => ({
+      name,
+      title: `Room ${name}`,
+      called: [name],
+      also: '',
+      tells: name,
+    })),
+    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(rooms) as never }) },
+    missed: string[] = [];
+  for (const [typed, want] of [
+    ['debit card', 'Room card'],
+    ['lost my debit card', 'Room card'],
+    ['I lost my card', 'Room card'],
+    ['freeze my card', 'Room card'],
+    ['invoice', 'Room get-paid'],
+    ['subscription', 'Room get-paid'],
+    ['split a bill', 'Room pay'],
+    ['iban', 'Room pay'],
+    ['staking', 'Room savings'],
+    ['interest on dollars', 'Room savings'],
+    ['developers', 'Room ai'],
+    ['merchant', 'Room till'],
+    ['capital gains', 'For your taxes'],
+    ['forgot password', 'Make new recovery codes'],
+    ['sessions', 'Your account'],
+    ['kyc', 'Your account'],
+  ] as const)
+    for (const phone of [false, true]) {
+      const said = first(phone, typed, who);
+      if (!said.includes(`: ${want}`)) missed.push(`“${typed}” → ${said}`);
+    }
+  expect(missed).toEqual([]);
+});
 // Catches: an alert at a price of $30, offered to whoever asked for one at an RSI of 30 (seen on a tester, 31 Dec 2026).
 it('makes no price out of an indicator', () => {
   for (const typed of ['alert me when eth rsi below 30', 'tell me when btc funding is above 0.01']) {

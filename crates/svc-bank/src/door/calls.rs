@@ -43,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 126] = [
+pub static CALLS: [Call; 127] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
@@ -377,6 +377,24 @@ pub static CALLS: [Call; 126] = [
     },
     Call {
         path: "cards.changeLimits",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: Some(OWN_ACCOUNT_ONLY),
+        }),
+        slice: Slice::Cards,
+        has_input: true,
+    },
+    Call {
+        path: "cards.sale",
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {
             scope: "bank:write",

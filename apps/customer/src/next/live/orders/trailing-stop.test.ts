@@ -65,6 +65,18 @@ describe('a stop that follows the price', () => {
     expect(x.held(BTC)).toBe('0');
   });
 
+  // Catches: a trade sized by its loss whose review reads as if the stop stayed where it begins.
+  it('says that it follows however the size was asked for', async () => {
+    const { x } = world();
+    x.alone(BTC, '10000');
+    const tab = x.tab({ depth: () => ({ bids: [], asks: [{ price: '50001', size: '1' }] }) });
+    for (const atReach of [{ atReach: false }, { atReach: true }, {}]) {
+      const made = await reviewed(tab, buy({ trail: TWO, size: { in: 'risk', amount: '50', ...atReach } }));
+      expect(made.words).toContain('Auto-sell from 49,000');
+      expect(made.words).toContain('It follows 2% behind the highest price BTC reaches');
+    }
+  });
+
   // Catches: more of a trade whose stop follows the price getting one that stays behind while the price rises.
   it('gives what is added a stop that follows as far behind, and says it where one stays', async () => {
     const { x, tab, stops } = world();
@@ -142,6 +154,21 @@ describe('a stop that follows the price', () => {
     expect(stops()[0]!.trigger!.trail).toBeUndefined();
     await press(tab, { do: 'protect', market: BTC, stop: 'none', target: 'keep' });
     expect(stops()).toEqual([]);
+  });
+
+  // Catches: "the auto-sells at 49,000 and 49,000 are cancelled", and nothing about what the person gives up with them.
+  it('says that it ends following when a fixed price takes the place of several at one price', async () => {
+    const { tab, stops } = world();
+    await press(tab, buy({ trail: TWO }));
+    await press(tab, buy({ trail: TWO }));
+    expect(stops()).toHaveLength(2);
+    const still: Draft = { do: 'protect', market: BTC, stop: '48500', target: 'keep' };
+    expect((await reviewed(tab, still)).words).toBe(
+      'Set the auto-sell of your BTC long at a mark price of 48,500, for all of it. Your auto-sell no longer follows the price. After that the auto-sells at 49,000 are cancelled.',
+    );
+    expect(await press(tab, still)).toMatchObject({ result: 'accepted' });
+    expect(stops()).toMatchObject([{ amount: '0.8', trigger: { price: '48500' } }]);
+    expect((await reviewed(tab, follow({ by: 'percent', away: '3' }))).words).not.toContain('no longer follows');
   });
 
   it('does nothing when it follows at that distance already, also after the price has moved', async () => {

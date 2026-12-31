@@ -494,6 +494,8 @@ export const ORDER_BEGIN = defineProcedure({
     'onchain_desk.too_many_orders': 'CONFLICT',
     'onchain_desk.put_away': 'CONFLICT',
     'onchain_desk.order_is_there': 'CONFLICT',
+    'onchain_desk.open_elsewhere': 'CONFLICT',
+    'onchain_desk.app_old': 'CONFLICT',
   },
   input: beginSchema,
   output: z.object({ kept: z.literal(true) }),
@@ -511,13 +513,17 @@ export const ORDER_BEGIN = defineProcedure({
         price: null,
         validForSeconds: 1_818_000,
         endsAt: 1_800_000_000,
+        opens: false,
       },
     },
     { verdict: 'refuse', input: { id: HASH, kind: 'repeat', signature: SIGNATURE } },
   ],
 });
 
-/** Its owner doesn't want it any more. A signed order that was put away is never taken afterwards. `order_is_there`: it was placed already, so it is stopped instead. */
+/**
+ * Its owner doesn't want it any more. A signed order that was put away is never taken afterwards. `order_is_there`: it was placed already, so it is stopped
+ * instead. `mayStillCome`: a wallet was asked for its last transaction before, and one that was confirmed there can still arrive.
+ */
 export const ORDER_PUT_AWAY = defineProcedure({
   name: 'onchain_desk.begun.away',
   service,
@@ -527,7 +533,7 @@ export const ORDER_PUT_AWAY = defineProcedure({
   params: z.object({ wallet: z.string(), id: z.string() }),
   access,
   refusals: { ...BUSY, ...OWN, 'onchain_desk.order_is_there': 'CONFLICT' },
-  output: z.object({ away: z.literal(true) }),
+  output: z.object({ away: z.literal(true), mayStillCome: z.boolean().default(false) }),
 });
 
 /**

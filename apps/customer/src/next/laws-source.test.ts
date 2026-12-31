@@ -5406,7 +5406,7 @@ ui/desk/Review.tsx
   Confirm() dollars#0 → change | words ×3 | no
   Confirm() tooLate#1 → stop
   Confirm() valid#0 → stop
-  Confirm() → changed | to | effect ×2
+  Confirm() → changed | spread ×2 | to | effect ×2
   Cover the added# → adds
   EditOrder() useState#0 → trigger | price | size
   EditPosition() stopPrice#1 → mark
@@ -6879,7 +6879,7 @@ ui/desk/parts/Ticket.tsx
   takeUsual() stopTo#0 → price
   · Both fees# → inAndOut.fees
   · Slippage# → inAndOut.slippage
-  …Now Liq. No liq. at this size Equity → value | ownIfStop | margin | shares | waits | worst | freeAfter | before.equity | before
+  …Now Liq. No liq. at this size Equity → value | ownIfStop | margin | shares | waits | spread | worst | freeAfter | before.equity | before
   …Use → issue | warning | safeBase | stopValue | x
   …of → covers
   …opened at → ifStop | near | ifTarget
@@ -6996,7 +6996,7 @@ ui/desk/parts/plan.ts
   usePlan() ticketTerms#3 → leverage
   usePlan() useFeed#0 → rest
   usePlan() useLayoutEffect#1 → limit
-  usePlan() useState#0 → size | limit | stop | target | from | to
+  usePlan() useState#0 → size | limit | stop | target | from | to | spread
 ui/desk/parts/portfolio-risk-sums.ts
   .ahead → ahead | neg#0:cost
   .amount → size
@@ -8793,7 +8793,7 @@ ui/glass/stage-sure.tsx
   You sold → many·8 | amount
   Your # made, after fees# → result
   Your wallet now after → many·8 | left
-  at # → t
+  at # → at | t
   b=<Line → cost
   changed=<Lead → changed
   changed=Sell ## → changed

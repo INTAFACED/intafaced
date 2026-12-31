@@ -16,6 +16,7 @@ import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
 import { NOT_SAID, useByName, useLeaves } from './leaves.ts';
+import { BecauseOf } from './because.tsx';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Face,
@@ -275,6 +276,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {byName && may.amount !== null && cmp(may.amount, '0') <= 0 ? null : (
           <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
         )}
+        <BecauseOf of={p.because} />
         {byName ? (
           <>
             <Fact name="Can be paid by name now, free" b={cash(byName.amount)} />

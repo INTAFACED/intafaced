@@ -304,7 +304,12 @@ fn answer<D: Door>(mut req: tiny_http::Request, app: &App<D>, log: &Logger, tele
         .enabled()
         .then(|| Started::begin(traceparent.as_deref()));
     let mut bytes = Vec::new();
-    let _ = req.as_reader().read_to_end(&mut bytes);
+    // tiny_http hands us a bounded, complete body. Never route a prefix if a reader fails.
+    if req.as_reader().read_to_end(&mut bytes).is_err() {
+        app.observe(&method, 400, started.elapsed());
+        let _ = req.respond(tiny_http::Response::empty(400));
+        return;
+    }
     let body = String::from_utf8_lossy(&bytes);
     let peer = req
         .remote_addr()

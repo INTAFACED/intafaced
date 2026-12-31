@@ -12,8 +12,12 @@ import type { BankPart } from '../../../plug/rooms/bank.ts';
 class BankRefusal extends Error {
   override name = 'BankRefusal';
 }
+/** The service says that there are no bank payments here, which is an answer. One that can't be reached says nothing. */
+class NoBankHere extends Error {
+  override name = 'NoBankHere';
+}
 export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
-  async function request<T>(run: () => Promise<{ ok: false; code?: string | undefined } | { ok: true; data: T }>) {
+  async function request<T>(run: () => Promise<{ ok: false; code?: string | undefined; reason?: string } | { ok: true; data: T }>) {
     const user = userId.read();
     if (!user) throw new Error('Sign in to open your payments.');
     const answer = await run();
@@ -21,7 +25,8 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
     if (!answer.ok && answer.code === 'bank.personal_transfer_daily_limit_exceeded')
       throw new BankRefusal('That’s more than your limit for 24 hours still has room for. Nothing was sent. Choose a smaller amount.');
     if (!answer.ok && answer.code === 'bank.partner_move_conflict')
-      throw new BankRefusal('A bill with this name and date already exists. Check it before setting aside more.');
+      throw new BankRefusal('A similar payment is already listed. Check the earlier one before you send another.');
+    if (!answer.ok && answer.reason === 'not_supported') throw new NoBankHere('Bank payments aren’t open here yet.');
     if (!answer.ok) throw new Error('The bank hasn’t confirmed this. Check your transfers before trying again.');
     return answer.data;
   }
@@ -30,8 +35,8 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
     async home() {
       try {
         return await request(() => api().call(BANK_PAY_HOME, undefined));
-      } catch {
-        return null;
+      } catch (error) {
+        return error instanceof NoBankHere ? { directory: [], payees: [], orders: [], receiving: null } : null;
       }
     },
     save: (details) => request(() => api().call(BANK_PAY_SAVE, details)),

@@ -14,6 +14,7 @@ import { notFrozen, walletOf, type Buyer, type Who } from './people.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import {
   caseOf,
+  isByCard,
   isNearEnd,
   isOnlyOnce,
   isTooLate,
@@ -32,7 +33,7 @@ const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.
 const over = (why: string) => new Refusal('get_paid.over', why);
 const tooLate = () => over('This took too long. Open the link again.');
 const wrongSignature = () => new Refusal('get_paid.signature_wrong', 'The signature doesn’t fit. Nothing was sent.');
-const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
+export const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
   closed: 'Nobody new is taken here right now.',
   ended: 'This has ended.',
   paid: 'This is paid already.',
@@ -132,7 +133,7 @@ interface Asked {
 }
 export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: Buyer }, asked: Pick<Asked, 'id' | 'code' | 'invite'>) {
   const me = await walletOf(app, who);
-  return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle ?? 'Somebody' });
+  return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle === null ? 'Somebody' : `@${me.handle}` });
 }
 /** Makes the purchase and says what to sign. Nobody has paid anything yet, and nobody is told of it. */
 export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purchase: Purchase; toSign: ToSign[] }> {
@@ -226,7 +227,7 @@ export async function shutNow(app: App, db: Db, offer: OfferRow) {
       : await db<{ chat_id: string | null; trouble: string | null }[]>`SELECT chat_id, trouble FROM groups WHERE id = ${offer.group_id}`;
   const [taken] = !isOnlyOnce(offer)
     ? []
-    : await db`SELECT 1 FROM payments WHERE offer_id = ${offer.id} AND kind = 'pay' AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR (signature IS NOT NULL AND dead_at IS NULL)))) LIMIT 1`;
+    : await db`SELECT 1 FROM payments WHERE offer_id = ${offer.id} AND kind = 'pay' AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR (signature IS NOT NULL AND dead_at IS NULL) OR how = 'card'))) LIMIT 1`;
   return shutOf(app, offer, { group: group ?? null, paid: taken !== undefined });
 }
 
@@ -263,7 +264,7 @@ export async function fitting(
       const given = signatures.find((s) => s.id === row.id);
       if (!given) throw new Refusal('get_paid.signatures_missing', 'Something isn’t signed yet. Nothing was sent.');
       const signature = hexOf(given.signature);
-      if (!(await signedBy(row.from_wallet, data(row), signature))) throw wrongSignature();
+      if (!(await signedBy(termsOf(row).from, data(row), signature))) throw wrongSignature();
       good.set(row.id, signature);
     }),
   );
@@ -344,7 +345,8 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
 const stoppable = (payments: readonly PaymentRow[]): PaymentRow[] =>
   payments.filter((p) => p.outcome === null && p.signature !== null && p.seen === null);
 export async function stop(app: App, buyer: Buyer, id: string): Promise<{ toSign: ToSign[] }> {
-  const { member: m } = await whole(app, buyer, id);
+  const { member: m, payments: all } = await whole(app, buyer, id);
+  if (isByCard({ payments: all })) throw over('You paid this by card. Ask at the till for your money back.');
   await transact(app.sql, async (tx) => {
     if (m.wallet !== null) await oneAtATime(tx, `wallet:${m.wallet}`);
     await tx`UPDATE members SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE id = ${m.id}`;
