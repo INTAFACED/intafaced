@@ -333,11 +333,22 @@ class Run {
       if (canTrade) expect(shown.state, `${order.id} can trade`).toBe('active');
       if (shown.state === 'active') expect(agreed, `${order.id} is shown as running`).toBe(true);
     }
-    // What the order of another app lacks isn't said of ours: all of theirs is there, so each of them can still trade.
-    const missing = await this.missing('ours');
+    // An order says that it lost its money when what ours need isn't there, and only then.
+    const [all, ours] = [await this.missing(), await this.missing('ours')];
     for (const plan of this.view.plans.filter((p) => p.state === 'active' && p.parts.some((x) => x.funded && x.state === 'open')))
-      if (missing[plan.sellToken]! > 0n)
+      if (ours[plan.sellToken]! > 0n)
         expect(plan.note, `${plan.id} has lost its money and the page does not say so`).toContain('cannot trade');
+      else expect(plan.note ?? '', `${plan.id} has all its money and the page says that it lost it`).not.toContain('no longer there');
+    // What is missing beyond that is missing to an order of another app. The page says that this one is there.
+    for (const token of [USDC.address, WETH.address])
+      if (all[token]! > ours[token]!) {
+        const theirs = [...this.seen.values()].filter((s) => s.token === token && !s.by.ours).map((s) => s.by.id);
+        const listed = this.view.elsewhere.filter((one) => theirs.includes(one.id));
+        expect(
+          listed.length,
+          `money is missing in ${token} to an order of another app, and the page names none: ${theirs.join(', ')}`,
+        ).toBeGreaterThan(0);
+      }
   }
 
   async go(): Promise<void> {
