@@ -633,7 +633,6 @@ class Story {
       this.isLetOut(answer, 'stop everything');
       return false;
     }
-    const stored = new Set(answer.is.runs.map((one) => one.runId));
     // One that began only after the press can be named as still on. Then nobody was told that it is stopped.
     const certain = answer.is.runs.filter((one) => one.isCertain && (traded.has(one.runId) || !one.trades)).map((one) => one.runId);
     await this.judge.stopped(certain, 'they had stopped everything');
@@ -641,7 +640,9 @@ class Story {
     // Whatever could not be read at that moment, an answer means that each of them is stopped.
     for (const one of this.isBusy ? [] : answer.is.runs)
       this.must(!one.trades || one.isOnItsWay, `everything was stopped, and ${short(one.runId)} still trades`);
-    if (positions === 'close') for (const one of before) if (stored.has(one.asked.runId)) one.closes = true;
+    // One that was only being set up has nothing to close. Its person can still sign it afterwards, and then their next word counts.
+    const over = new Set(answer.is.runs.filter((one) => one.state === 'over').map((one) => one.runId));
+    if (positions === 'close') for (const one of before) if (over.has(one.asked.runId)) one.closes = true;
     return answer.is.isOff;
   }
 
