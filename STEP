@@ -1,7 +1,3 @@
-print(await page.evaluate(() => (document.body.innerText.match(/Your wallet[\s\S]{0,160}/) ?? [''])[0]));
 const vis = (l) => l.filter({ visible: true }).first();
-await vis(page.getByRole('button', { name: /by link/i })).click(); await kit.wait(600);
-const amount = vis(page.locator('input[placeholder="0"]')); await amount.click(); await amount.fill('25');
-await vis(page.getByPlaceholder('Say what it is for')).fill('Dinner on Friday');
-await kit.wait(1500); await t.snap('link-form');
+await vis(page.getByRole('button', { name: /^review/i })).click(); await kit.wait(2500); await t.snap('link-review');
 print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent).slice(-14).map((e) => e.innerText.slice(0, 60)).join(' | ')));
