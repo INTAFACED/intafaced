@@ -1,4 +1,10 @@
-await t.snap('k2-desk');
-await page.getByRole('button',{name:/^ETH 1,/}).first().click(); await page.waitForTimeout(4000);
-await t.snap('k3-desk-eth');
-return (await page.locator('button:visible, input:visible').evaluateAll(els=>els.map(e=>(e.innerText||e.getAttribute('aria-label')||e.placeholder||'').replace(/\s+/g,' ').trim()))).filter(Boolean).slice(-90).join(' | ');
+const count = async()=> (await page.locator('body').innerText()).match(/Positions\s*\d+|Open orders\s*\d+/g);
+const sent=[]; page.on('request', r=>{ if(r.method()==='POST' && /order|exchange/i.test(r.url()+(r.postData()||'').slice(0,200))) sent.push(r.url().split('/').slice(2).join('/').slice(0,80)+' '+(r.postData()||'').slice(0,80)); });
+const before = await count();
+await page.getByRole('button',{name:'Add a note'}).click(); await page.waitForTimeout(1500);
+await t.snap('k4-note-window');
+await page.getByRole('textbox',{name:'Why this trade'}).fill('Quick idea after the headline.');
+await page.getByRole('textbox',{name:'Setup'}).fill('News');
+await page.getByRole('textbox',{name:'Setup'}).press('Enter'); await page.waitForTimeout(4000);
+await t.snap('k5-after-enter');
+return {before, after: await count(), open: await page.locator('.noteWindow:visible').count(), btn: await page.locator('.orderNote').innerText(), sent};
