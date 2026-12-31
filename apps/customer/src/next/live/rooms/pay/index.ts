@@ -1,3 +1,4 @@
+import { bankPay } from './bank.ts';
 import { BANK_CARDS_OPEN_BILL, BANK_CARDS_BILL, BANK_CARDS_PAY_BILL } from '@intafaced/contracts/bank-cards-2-procedures';
 import { counter, identify } from './identify.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
@@ -15,6 +16,7 @@ export function createPay(deps: CheckoutDeps): PayPart {
   const card = createCard(deps);
   return {
     card,
+    bank: bankPay(deps),
     identify: (text) => identify(text, location.origin),
     tillReady: card.tillReady,
     scan: counter.inspect,

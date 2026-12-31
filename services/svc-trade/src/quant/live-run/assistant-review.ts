@@ -33,7 +33,7 @@ export function matchesReview({ testId, idea, limits }: AssistantReview, input: 
     input.source === 'strategy' &&
     input.testId === testId &&
     input.symbol === idea.market + '-PERP' &&
-    input.intervalMs === 3600000 &&
+    input.intervalMs === (idea.interval === '1m' ? 60_000 : 3_600_000) &&
     input.stopPercent === idea.stopPercent &&
     input.money === idea.money &&
     input.orderValue === idea.order &&

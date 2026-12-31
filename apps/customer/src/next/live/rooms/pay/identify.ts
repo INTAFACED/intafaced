@@ -1,4 +1,4 @@
-import { testCounter } from '@intafaced/rail-kit';
+import { bankAccount, testCounter } from '@intafaced/rail-kit';
 import type { PayTarget } from '../../../plug/rooms/pay.ts';
 
 export const counter = testCounter('stand-in');
@@ -14,6 +14,9 @@ export function identify(raw: string, origin: string): PayTarget {
     const id = value.slice(path.length);
     return /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/.test(id) ? { kind: 'bill', value: id } : unknown;
   }
+  const account = bankAccount(value);
+  if (account) return { kind: 'bank', account, value: '' };
+  if (/^(?:DE|GB|UK|US|ID)[: -]*\d/i.test(value)) return unknown;
   const shop = counter.inspect(value);
   if (shop) return { kind: 'shop', value: '', shop };
   if (/^0x/i.test(value)) return /^0x[a-fA-F0-9]{40}$/.test(value) && !/^0x0{40}$/.test(value) ? { kind: 'address', value } : unknown;
