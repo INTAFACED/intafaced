@@ -1,11 +1,1 @@
-globalThis.f1 ??= await kit.another('laptop','f1'); globalThis.f2 ??= await kit.another('laptop','f2');
-t = await home('phone'); page = t.page;
-await page.getByText('Protect your money',{exact:true}).first().click(); await page.waitForTimeout(7000);
-const box = page.getByRole('textbox',{name:/^A friend/});
-if (!(await box.count())) { await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(12000); }
-let i=0; for (const a of [globalThis.f1.user, globalThis.f2.user, '0x' + '5a'.repeat(20)]) {
-  await box.fill(a); await page.getByRole('textbox',{name:'What you call them'}).fill('Friend '+(++i)); await page.getByRole('button',{name:'Add',exact:true}).last().click(); await page.waitForTimeout(2500);
-  const yes = page.getByRole('button',{name:/Add them anyway|Yes, add|anyway/i}); if (await yes.count()) await yes.first().click();
-}
-await page.waitForTimeout(1500);
-return { p: (await kit.pressable(page)).slice(0,900), h: (await page.locator('h3:visible,p.y-say:visible,[role=alert]:visible').allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F.…]{4,}/g,'[addr]').slice(-900) };
+t = await home('phone'); page = t.page; await t.snap('friends'); return [!!globalThis.f1, !!globalThis.f2];
