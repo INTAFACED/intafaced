@@ -1,3 +1,5 @@
-await page.locator('button:visible').filter({hasText:/^Stop it$/}).last().click({timeout:10000}); await page.waitForTimeout(25000);
+await page.locator('button:visible').filter({hasText:/^Back$/}).last().click({timeout:10000}); await page.waitForTimeout(5000);
+if (!await page.getByRole('button',{name:'Let it trade by itself'}).count()) { await page.locator('button:visible').filter({hasText:/Buy BTC on the 1 hour/}).first().click({timeout:8000}).catch(()=>{}); await page.waitForTimeout(5000); }
 let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return s.slice(s.indexOf('Desk')+4, s.indexOf('Desk')+900) + ' ### ' + JSON.stringify((await page.locator('button:visible').allInnerTexts()).filter(x=>x).slice(6).map(x=>x.replace(/\n+/g,' ').slice(0,60)));
+const b=page.getByRole('button',{name:'Let it trade by itself'}); if (await b.count()) { await b.first().click({timeout:8000}); await page.waitForTimeout(5000); s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); }
+return s.slice(s.indexOf('Let it trade'), s.indexOf('Let it trade')+1500) + ' ### ' + JSON.stringify((await page.locator('button:visible').allInnerTexts()).filter(x=>x).slice(6).map(x=>x.replace(/\n+/g,' ').slice(0,60)));
