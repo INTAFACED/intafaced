@@ -1,0 +1,7 @@
+await page.setViewportSize({width:1710,height:980});
+const t0=Date.now();
+await page.goto(new URL('/trade/futures?from=film&layout=pro&place=positions',page.url()).href,{waitUntil:'commit'});
+await page.waitForTimeout(6000);
+const ask=async(q)=>{await page.keyboard.press('Control+k');await page.waitForTimeout(350);await page.keyboard.press('Control+a');await page.keyboard.type(q);await page.waitForTimeout(1500);const x=await page.evaluate(()=>{const i=[...document.querySelectorAll('input')].find(e=>e===document.activeElement);let d=i?.closest('[role=dialog]')||i?.parentElement?.parentElement?.parentElement;return (d?.innerText||'NONE').replace(/\s*\n+\s*/g,' | ').slice(0,420)});print('## '+q+' => '+x);for(let i=0;i<3;i++){await page.keyboard.press('Escape');await page.waitForTimeout(80)}};
+for(const q of ['trailing stop 2%','alert me when eth rsi below 30','alert btc up 5%','buy $500 eth stop 2% target 5%','move stop to break even','twap buy 1 btc over 2 hours','what moved most today','profit factor','win rate this month','add ema 200','save indicators as breakout']) await ask(q);
+print('took',Date.now()-t0);
