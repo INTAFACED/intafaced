@@ -1,5 +1,5 @@
-const b = page.getByRole('button', { name: 'Hold to pay' });
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
-await page.waitForTimeout(30000);
-await t.snap('repeat-sent');
-return (await page.locator('main').last().innerText()).slice(0,900);
+await page.getByRole('button', { name: 'Done' }).click().catch(()=>{});
+await page.getByRole('button', { name: 'Your account' }).click();
+await page.waitForTimeout(3000);
+await t.snap('account');
+return (await page.locator('body').innerText()).slice(0,2500) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,900);
