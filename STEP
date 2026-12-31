@@ -1,0 +1,5 @@
+print(await page.getByRole('button').evaluateAll(els => els.map(e => e.textContent.trim().slice(0,40)).filter(t => /Follow|trader/i.test(t)).join(' | ')));
+await page.getByText('Follow a trader').first().click(); await page.waitForTimeout(8000);
+print(page.url());
+print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500));
+await t.snap('follow');
