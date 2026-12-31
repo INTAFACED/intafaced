@@ -126,8 +126,8 @@ function unsaidFees(at: readonly Time[], from: Time, corrected: Scaled): readonl
   const days = [...new Set([...at].sort((a, b) => a - b).map((time) => dayDate(time, 'UTC')))];
   const when = days.length > 2 ? `between ${days[0]} and ${days.at(-1)}` : `of ${days.join(' and ')}`;
   const said = one
-    ? `The network fee ${when} isn’t known, so it isn’t in Fees.`
-    : `${at.length} network fees ${when} aren’t known, so they aren’t in Fees.`;
+    ? `Fees is without the network fee ${when}, which isn’t known.`
+    : `Fees is without ${at.length} network fees ${when}, which aren’t known.`;
   if (corrected === ZERO) return [said];
   return [
     `${said} The correction has ${one ? 'it' : 'them'} in it, and whatever else of the time before ${everywhere(from)} was found only later.`,

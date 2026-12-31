@@ -1704,7 +1704,7 @@ describe('whose money it is', () => {
             in: '1000',
             corrected: '-0.02',
             end: '1120.5',
-            note: expect.stringMatching(/^The network fee of 20 Dec isn’t known, so it isn’t in Fees\./),
+            note: expect.stringMatching(/^Fees is without the network fee of 20 Dec, which isn’t known\./),
           },
         ],
       });

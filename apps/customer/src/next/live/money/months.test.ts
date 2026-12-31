@@ -337,14 +337,14 @@ describe('the months on paper', () => {
       expect([known!.start, known!.end, known!.corrected, known!.note]).toEqual([now!.start, now!.end, undefined, undefined]);
       expect(Number(now!.fees)).toBeGreaterThan(Number(known!.fees));
       expect(now!.note).toBe(
-        'The network fee of 14 Dec isn’t known, so it isn’t in Fees. The correction has it in it, and whatever else of the time before 1 Dec, 00:00 UTC was found only later.',
+        'Fees is without the network fee of 14 Dec, which isn’t known. The correction has it in it, and whatever else of the time before 1 Dec, 00:00 UTC was found only later.',
       );
       // over, it is kept like every other month, and January begins with what they really had
       const closed = keeping(kept, one.read(NEW_YEAR + HOUR, kept, { fees: [fee] }).next);
       expect(closed.months.map((month) => month.id)).toEqual(['2026-10', '2026-11', '2026-12']);
       const [january, december] = one.read(NEW_YEAR + DAY, closed, { fees: [fee] }).statements;
       expect([january!.start, january!.corrected, january!.note]).toEqual([one.had(NEW_YEAR, [fee]), undefined, undefined]);
-      expect(december!.note).toMatch(/^The network fee of 14 Dec isn’t known/);
+      expect(december!.note).toMatch(/^Fees is without the network fee of 14 Dec/);
       // and it stays so when somebody can say the fee after all
       expect(one.read(NEW_YEAR + DAY, closed, { fees: [{ ...fee, told: true }] }).statements).toEqual([january, december, ...older]);
     }
@@ -360,7 +360,7 @@ describe('the months on paper', () => {
     expect(statements.map((month) => month.id)).toEqual(['2026-12', '2026-10']);
     expect(statements[0]).toMatchObject({ start: one.had(Date.UTC(2026, 10, 1), fees), end: one.had(COARSER, fees) });
     expect(statements[0]!.note).toMatch(
-      /^4 network fees between 3 Dec and 20 Dec aren’t known, so they aren’t in Fees\. The correction has them in it/,
+      /^Fees is without 4 network fees between 3 Dec and 20 Dec, which aren’t known\. The correction has them in it/,
     );
     expect(statements[0]!.note).toContain('What you had at the first hour of December isn’t known, so it begins with 1 Nov, 00:00 UTC.');
     expect(next).toBeNull();
