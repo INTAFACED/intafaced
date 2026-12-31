@@ -376,7 +376,16 @@ export interface Key {
   used: Time | null;
   over: { at: Time; words: string } | null;
 }
+export type { AssistantJob, AssistantProposal } from '@intafaced/contracts/identity-assistant-procedures';
+import type { AssistantDecision, AssistantJob, AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
+
+export interface AssistantInbox {
+  owner: string;
+  now: Live<{ enabled:boolean; jobs: AssistantJob[] }>;
+  decide(input:AssistantDecision):Promise<AssistantReply>;
+}
 export interface Keys {
+  assistant?: AssistantInbox;
   list: readonly Key[];
   /** Null: we haven't set one, and then none can be made. */
   most: number | null;
