@@ -15,6 +15,7 @@ use super::{Deps, review, step_up};
 use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::partner::custody::Held;
+use crate::partner::door::OVER_THE_DAY;
 use crate::partner::{Move, MoveRequest, refuse};
 use crate::spaces::shared::{assert_may_add_to, assert_may_take_out};
 use crate::spaces::space::{self, Space, at, in_tx, owner_list_limit, pg, reported, with};
@@ -771,7 +772,11 @@ fn settle(
 }
 
 fn partner_insufficient(r: &Refusal) -> bool {
-    matches!(r, Refusal::Bank(e) if e.row.code == "bank.partner_insufficient_funds")
+    refused_as(r, "bank.partner_insufficient_funds")
+}
+
+fn refused_as(r: &Refusal, code: &str) -> bool {
+    matches!(r, Refusal::Bank(e) if e.row.code == code)
 }
 
 #[allow(
@@ -813,6 +818,10 @@ fn settle_at_partner(
                 }
                 Err(e) => return Err(e),
             }
+        }
+        // A certain no. Left open, it would pay on a later day, even after the order was cancelled.
+        Err(e) if refused_as(&e, OVER_THE_DAY) => {
+            return mark_rejected(tx, exec, OVER_THE_DAY);
         }
         Err(e) => return Err(e),
     };

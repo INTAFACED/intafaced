@@ -361,6 +361,7 @@ const SECRET_NAMES = [
   'tradeVipProofKey',
   'tradeAgentKeySeed',
   'tradePartnerDesk',
+  'moneyRooms',
 ];
 
 export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
