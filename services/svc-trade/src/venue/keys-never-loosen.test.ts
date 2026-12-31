@@ -98,7 +98,7 @@ const caps = (perHour: number | null, perDay: number | null, mode: 'advisory' | 
   perDay,
   mode,
 });
-const wait = (minutes: number, mode: 'advisory' | 'blocking' = 'blocking') => ({ owner, minutes, mode });
+const rest = (minutes: number, mode: 'advisory' | 'blocking' = 'blocking') => ({ owner, minutes, mode });
 const warn = (marginLevel: string | null, ratioLevel: string | null) => ({ owner, symbol, marginLevel, ratioLevel });
 
 const RULES: Readonly<Record<string, Rule>> = {
@@ -133,11 +133,11 @@ const RULES: Readonly<Record<string, Rule>> = {
     read: (h) => h.limit.get({ owner }),
   },
   'trade.coolDown.set': {
-    first: (h) => h.pause.set(wait(30)),
-    stricter: (h) => h.pause.set(wait(60)),
+    first: (h) => h.pause.set(rest(30)),
+    stricter: (h) => h.pause.set(rest(60)),
     looser: {
-      'a shorter pause': (h) => h.pause.set(wait(29)),
-      'only a warning': (h) => h.pause.set(wait(30, 'advisory')),
+      'a shorter pause': (h) => h.pause.set(rest(29)),
+      'only a warning': (h) => h.pause.set(rest(30, 'advisory')),
     },
     read: (h) => h.pause.get({ owner }),
   },
@@ -219,17 +219,17 @@ describe("a program's key and the person's own limits", () => {
   });
 
   it('lets a key take back a loosening that still waits', async () => {
-    await d.person.pause.set(wait(30));
+    await d.person.pause.set(rest(30));
     await d.person.pause.off({ owner });
     expect((await d.person.pause.get({ owner })).pending?.terms).toBeNull();
-    await d.key.pause.set(wait(30));
+    await d.key.pause.set(rest(30));
     expect((await d.person.pause.get({ owner })).pending).toBeNull();
   });
 
   it('switches nothing off for a key, and does for the person', async () => {
     await d.person.loss.set(loss('100'));
     await d.person.limit.set(caps(3, 10));
-    await d.person.pause.set(wait(30));
+    await d.person.pause.set(rest(30));
     await d.person.alerts.set(warn('100', '50'));
     const off: readonly Ask[] = [
       (h) => h.loss.off({ owner }),
