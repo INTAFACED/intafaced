@@ -81,6 +81,13 @@ const ASKED: Record<Entry['kind'], string> = {
   fill: BY_WALLET,
 };
 
+/**
+ * Whether what is over still lies where it was. A payment that the wallet was asked for under a number says so only by how it ended. `doubt` alone is one from
+ * before that was written down.
+ */
+const isHere = ({ count, ended, doubt }: Entry): boolean =>
+  count === null || ended === 'never' || ended === 'unseen' || (ended === null && doubt);
+
 function stateOf(one: Entry, seen: Seen, busy: boolean): State {
   // the press that began it is still at work, and asks the wallet itself
   if (busy && one.is === 'sign') return 'moving';
@@ -219,8 +226,17 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
         ? { where: there, words: `It is in ${name[there]}.` }
         : { where: 'somebody', words: `It arrived at ${called === null ? 'the address you sent it to' : `${called}’s address`}.` },
     'came back': { where: here, words: stands },
-    // The same payment pressed twice is one payment, and the later row tells where the money is.
-    stopped: one.tx === null ? { where: here, words: stands } : { where: 'not known', words: 'It went out once, as the later one.' },
+    stopped: isHere(one)
+      ? { where: here, words: stands }
+      : {
+          where: 'not known',
+          words:
+            one.ended === 'not known'
+              ? 'Nobody can say what became of it.'
+              : one.tx === null
+                ? 'Another payment took its place.'
+                : 'It went out once, as the later one.',
+        },
     'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
   };
   const over = state === 'arrived' || state === 'came back' || state === 'stopped' || state === 'not credited';

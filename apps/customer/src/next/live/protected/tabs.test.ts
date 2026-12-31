@@ -184,7 +184,7 @@ function tab(over: Partial<ProtectedDeps> = {}) {
     },
     next: async () => net.wallet,
     waits: async () => false,
-    became: async () => null,
+    became: async (_, __, { hash }) => (hash && net.in.includes(hash) ? { is: 'done', hash, block: 1 } : { is: 'unseen' }),
     reach: async () => async (method) => (method === 'eth_getTransactionCount' ? `0x${net.wallet.toString(16)}` : '0xffffffff'),
     alone: (owner, work) => alone(locks, owner, work, true),
     read,

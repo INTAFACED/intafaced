@@ -320,7 +320,14 @@ beforeEach(() => {
     },
     next: async () => 0,
     waits: async () => false,
-    became: async () => null,
+    became: async (_, __, { hash = null }) =>
+      hash === null || landed === 'waiting'
+        ? { is: 'waits', hash, words: null }
+        : landed === 'done'
+          ? { is: 'done', hash, block: 1 }
+          : landed === 'failed'
+            ? { is: 'turned down', hash }
+            : { is: 'unseen' },
     reach: async () => async (method) => (method === 'eth_getTransactionCount' ? '0x0' : `0x${gas.toString(16)}`),
     alone: async (_, work) => ({ done: await work() }),
     read,

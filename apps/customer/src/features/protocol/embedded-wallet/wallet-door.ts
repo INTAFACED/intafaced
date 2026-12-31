@@ -22,6 +22,7 @@ import type { ClientFailure } from './provider-client';
 // All that a page needs only once somebody sends comes in one piece.
 export { nextNumber, stillOut, whatBecame } from './owner-transaction';
 export { lostWords, payWords, providerWords } from './owner-words';
+export { canStillLand, fateByHash, fateOf, nextOf } from './what-became';
 
 const keepSessionFor = PROTOCOL_EMBEDDED_WALLET_REFUSALS;
 

@@ -69,6 +69,8 @@ const SEEDS = storySeeds({
     'services/svc-protocol/contracts/keeper',
     'packages/contracts/src/protocol-protected-account-use-procedures.ts',
     'apps/customer/src/next/live/protected',
+    'apps/customer/src/features/protocol/embedded-wallet/what-became.ts',
+    'packages/contracts/src/in-a-block.ts',
   ],
 });
 const STEPS = Number(process.env.STEPS ?? 45);
@@ -92,6 +94,7 @@ const REST = [
   '../../../../apps/customer/src/next/live/moves/sending/alone.ts',
   '../../../../apps/customer/src/next/base/protected-said.ts',
   '../../../../apps/customer/src/shared/api.ts',
+  '../../../../apps/customer/src/features/protocol/embedded-wallet/what-became.testkit.ts',
 ];
 type Words = {
   protectedWords(account: Shown, sum: (of: string) => string): string;

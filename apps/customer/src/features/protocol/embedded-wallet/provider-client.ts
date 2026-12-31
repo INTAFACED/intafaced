@@ -110,8 +110,8 @@ export interface EmbeddedWalletClient {
   sendTransaction(walletId: string, transaction: WalletTransaction): Promise<SendResult>;
   /** The number that a new transaction takes. What waits doesn't follow from it. Null: nobody could say. Left out: it can only sign. */
   next?(chainId: number): Promise<number | null>;
-  /** Whether something can still go in beside the next one. Null: nobody could say. */
-  waits?(chainId: number): Promise<boolean | null>;
+  /** Whether something can still go in beside what takes that number, or beside something that takes none. Null: nobody could say. */
+  waits?(chainId: number, taking: number | null): Promise<boolean | null>;
   /** What became of one whose answer got lost. Whoever hears that nothing was sent can rely on it: our service closed it. */
   became?(transaction: WalletTransaction): Promise<SendResult>;
   read(method: ChainReadMethod, params: unknown[], chainId: number): Promise<unknown>;
@@ -168,7 +168,7 @@ function asksOf({
     import('./wallet-door').then(how, () => unheard);
   return {
     next: (chainId) => ask(({ nextNumber }) => nextNumber(here, wallet.address, chainId), null),
-    waits: (chainId) => ask(({ stillOut }) => stillOut(here, wallet.address, chainId), null),
+    waits: (chainId, taking) => ask(({ stillOut }) => stillOut(here, wallet.address, chainId, taking), null),
     became: (transaction) =>
       ask<SendResult>(
         ({ whatBecame }) =>

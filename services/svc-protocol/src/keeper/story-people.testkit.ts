@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { SCOPES, type Principal } from '@intafaced/auth';
 import { router, type Context } from '@intafaced/contracts/trpc';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
-import { getAddress, keccak256, toHex, type Address, type Hex } from 'viem';
+import { getAddress, keccak256, type Address, type Hex } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { z } from 'zod';
 import { createProtectedAccountRouter, type ProtectedAccounts } from './router.js';
@@ -110,6 +110,8 @@ export interface App {
   readonly createProtected: (deps: Record<string, unknown>) => Engine;
   readonly createApiClient: (options: { fetch: Fetcher }) => unknown;
   readonly keeper: (who: Store<string | null>) => (name: string, first: unknown) => unknown;
+  /** The one place that says what became of a number, over a network. */
+  readonly asksOver: (node: () => (method: string, params: unknown[]) => Promise<unknown>) => Record<string, unknown>;
   readonly alone: (...of: [locks: unknown, owner: string, work: () => Promise<unknown>, waits: boolean]) => Promise<unknown>;
 }
 
@@ -336,12 +338,7 @@ export class Tab {
       sign: this.sign,
       pay: this.pay,
       // It is a wallet that their browser brings, so what is on its way is what the node says, and nobody else knows more.
-      next: async () => await this.count('pending'),
-      waits: async () => {
-        const [sent, used] = [await this.count('pending'), await this.count('latest')];
-        return sent === null || used === null ? null : sent > used;
-      },
-      became: async () => null,
+      ...app.asksOver(() => (method, params) => this.node(method, params)),
       reach: async () => (method: string, params: unknown[]) => this.node(method, params),
       alone: (owner: string, work: () => Promise<unknown>) => app.alone(line, owner, work, true),
       read: this.read,
@@ -392,18 +389,8 @@ export class Tab {
   private node(method: string, params: unknown[]): Promise<unknown> {
     const { net } = this.world;
     if (net.luck() < 0.02) return Promise.reject(new Error('the node is away'));
-    if (method === 'eth_getTransactionCount')
-      return net.reader
-        .getTransactionCount({ address: getAddress(String(params[0])), blockTag: params[1] === 'latest' ? 'latest' : 'pending' })
-        .then((n) => toHex(n));
-    return net.reader.getBalance({ address: getAddress(String(params[0])) }).then((n) => toHex(n));
+    return net.reader.request<{ Method: string; Parameters: unknown[]; ReturnType: unknown }>({ method, params });
   }
-
-  private count = (at: 'pending' | 'latest'): Promise<number | null> =>
-    this.node('eth_getTransactionCount', [this.person.address, at]).then(
-      (n) => Number(n),
-      () => null,
-    );
 
   // ---- the wallet that is open here
   private readonly sign = async (asked: unknown) => {

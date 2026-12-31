@@ -58,18 +58,26 @@ describe('what became of a transaction that was handed in', () => {
   };
   // Catches: "the network turned it down" about one whose block is replaced a moment later, and that then goes in.
   it('has failed only once no block can change it', async () => {
-    const at = (head: bigint, status: 'success' | 'reverted') =>
+    /** `torn`: the block above it stands on another one by now. */
+    const at = (head: number, status: '0x1' | '0x0', torn = false) =>
       landed(
         Object.assign(keeperClient('http://127.0.0.1:1'), {
-          getTransactionReceipt: () => Promise.resolve({ status, blockNumber: 100n }),
-          getBlockNumber: () => Promise.resolve(head),
+          request: async ({ method, params }: { method: string; params: readonly unknown[] }) => {
+            const word = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+            if (method === 'eth_getTransactionReceipt') return { transactionHash: raw, status, blockNumber: '0x64', blockHash: word(100) };
+            const height = Number(params[0]);
+            return height > head
+              ? null
+              : { number: params[0], hash: word(height), parentHash: word(torn && height === 101 ? 7 : height - 1), transactions: [] };
+          },
         }),
         raw,
       );
-    expect(await Promise.all([at(100n, 'reverted'), at(102n, 'reverted'), at(103n, 'reverted'), at(100n, 'success')])).toEqual([
+    expect(await Promise.all([at(100, '0x0'), at(102, '0x0'), at(103, '0x0'), at(103, '0x0', true), at(100, '0x1')])).toEqual([
       'waiting',
       'waiting',
       'failed',
+      'waiting',
       'done',
     ]);
   });

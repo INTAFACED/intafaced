@@ -117,10 +117,14 @@ it('a wallet that we made stays ours while nobody can say who signs for it', asy
   now.open = { connected: { provider: { request: async () => '0x0' } }, address: SECOND, chainId: CALL.chainId };
   expect(paysItself(SECOND)).toBe(true);
   expect(await pay(CALL, SECOND, 0)).toMatchObject({ is: 'no', refused: 'next.wallet_away' });
-  expect(await became(CALL, SECOND, 0)).toEqual({ is: 'unknown', words: null });
-  expect([await next(SECOND, CALL.chainId), await waits(SECOND, CALL.chainId)]).toEqual([null, null]);
-  expect(await became(CALL, THEIRS, 0), 'one that they brought').toBeNull();
+  expect(await became(CALL, SECOND, { nonce: 0 })).toMatchObject({ is: 'waits', hash: null });
+  expect([await next(SECOND, CALL.chainId), await waits(SECOND, CALL.chainId, 0)]).toEqual([null, null]);
+  now.open = { connected: { provider: { request: async () => '0x0' } }, address: THEIRS, chainId: CALL.chainId };
+  expect(await became(CALL, THEIRS, { nonce: 0 }), 'one that they brought').toEqual({ is: 'unseen' });
+  now.open = { connected: { provider: { request: async () => '0x0' } }, address: SECOND, chainId: CALL.chainId };
+  // Nobody has said yet which wallet we made, so this can be it, and then only our service knows what waits.
   now.made = null;
-  expect(await became(CALL, SECOND, 0)).toEqual({ is: 'unknown', words: null });
+  expect(await became(CALL, SECOND, { nonce: 0 })).toMatchObject({ is: 'waits', hash: null });
+  expect(await waits(SECOND, CALL.chainId, 0)).toBeNull();
   expect(now.signed).not.toHaveBeenCalled();
 });

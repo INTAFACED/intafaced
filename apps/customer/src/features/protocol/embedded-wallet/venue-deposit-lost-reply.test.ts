@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as viem from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { CHAIN, network, ourService, type Raw } from './owner-transaction.testkit';
-import { readNonce } from './venue-deposit';
+import { nextOf } from './what-became';
 import { transferCalldata } from '../wallet/transfer';
 
 const TOKEN = '0x000000000000000000000000000000000000d011';
@@ -65,7 +65,9 @@ function tester() {
         to: TOKEN,
         data: transferCalldata(VENUE, 25_000_000n),
         value,
-        nonce: nonce ?? (await readNonce((method, params) => client.read(method, params, CHAIN), account.address))!,
+        nonce:
+          nonce ??
+          (await nextOf((method, params) => client.read(method as Parameters<typeof client.read>[0], params, CHAIN), account.address))!,
       });
     return { ...client, walletOf, press };
   };

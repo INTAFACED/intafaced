@@ -1,11 +1,11 @@
 /** Who answers for a network, and how a payment leaves the person's own wallet: the one we made for them, or the one their browser brings. */
 import type { NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
-import { readNonce } from '../../../../features/protocol/embedded-wallet/venue-deposit';
+import { LOST } from '../../../../features/protocol/embedded-wallet/nothing-sent';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
-import type { Became, Next, Node, Paid, Pay, Waits } from './send';
+import type { Became, Landed, Next, Node, Paid, Pay, Waits } from './send';
 
 /** The wallet we made for them, or the one that was made before it: both are ours, and both go the same way. */
 const ours = (address: string) => {
@@ -44,7 +44,14 @@ const clientOf = (address: string) => {
   const { read, door } = createEmbeddedWalletApi(api.read());
   return { client: own.provider && embeddedWalletClient(own.provider, own.wallet, read, door), id: own.wallet.providerWalletId };
 };
-const wordsOf = () => import('../../../../features/protocol/embedded-wallet/wallet-door').catch(() => null);
+/** What answers for the wallet comes only once somebody sends or something is out. */
+const later = () => import('../../../../features/protocol/embedded-wallet/wallet-door').catch(() => null);
+/** As long as nobody has said which wallet we made for them, any address can be that one, and only its own service knows what waits. */
+const notSaid = (address: string): boolean => made.read() === null && !ours(address);
+const asksOf =
+  (node: Node) =>
+  (method: string, params: unknown[]): Promise<unknown> =>
+    node(method, params).catch(() => undefined);
 
 /**
  * The number that the next payment takes. Of the wallet we made our service knows what waits under it, and whether that gives its number back. It says nothing
@@ -53,35 +60,33 @@ const wordsOf = () => import('../../../../features/protocol/embedded-wallet/wall
 export const next: Next = async (address, chainId) => {
   const own = clientOf(address);
   if (own) return (await own.client?.next?.(chainId)) ?? null;
-  const node = nodeFor(address, chainId);
-  return node && readNonce(node as Parameters<typeof readNonce>[0], address);
+  const [node, place] = [nodeFor(address, chainId), await later()];
+  return node && place ? place.nextOf(asksOf(node), address) : null;
 };
 
-/** Of a wallet that they brought only the network can be asked, and that is all there is to know. */
-export const waits: Waits = async (address, chainId) => {
+export const waits: Waits = async (address, chainId, taking) => {
   const own = clientOf(address);
-  if (own) return (await own.client?.waits?.(chainId)) ?? null;
-  const node = nodeFor(address, chainId);
-  const used = await node?.('eth_getTransactionCount', [address, 'latest']).catch(() => null);
-  const sent = node && (await readNonce(node as Parameters<typeof readNonce>[0], address));
-  return typeof used === 'string' && /^0x[0-9a-f]+$/i.test(used) && sent !== null ? sent > Number(used) : null;
+  if (own) return (await own.client?.waits?.(chainId, taking)) ?? null;
+  const [node, place] = [nodeFor(address, chainId), await later()];
+  if (!node || !place || notSaid(address)) return null;
+  return place.canStillLand({ ask: asksOf(node), address, handedIn: null }, taking);
 };
 
-/** What became of a payment whose answer got lost. Null: only the network can be asked, because it isn't a wallet that we made. */
-export const became: Became = async (call, owner, count) => {
+export const became: Became = async (call, owner, asked) => {
   const own = clientOf(owner);
-  // As long as nobody has said which wallet we made for them, it can be this one.
-  if (!own) return made.read() === null ? { is: 'unknown', words: null } : null;
-  const now = await own.client?.became?.({ ...call, nonce: count }).catch(() => null);
-  if (!now) return { is: 'unknown', words: null };
-  if (now.ok) return { is: 'sent', hash: now.data.hash };
-  if (now.nothingSent) return { is: 'never' };
-  if (now.failure === 'replaced') return { is: 'replaced' };
-  return {
-    is: 'unknown',
-    words: now.look ? ((await wordsOf())?.lostWords(now) ?? null) : null,
-    ...(now.waits ? { until: now.waits.until } : {}),
+  const [node, place] = [nodeFor(owner, call.chainId), await later()];
+  if (!node || !place) return { is: 'waits', hash: asked.hash ?? null, words: null };
+  const wallet = {
+    ask: asksOf(node),
+    address: owner,
+    ours: own && (async (transaction: Parameters<Pay>[0] & { nonce: number }) => (await own.client?.became?.(transaction)) ?? LOST),
   };
+  return place.fateOf(wallet, call, notSaid(owner) ? { ...asked, soon: true } : asked);
+};
+
+export const landed: Landed = async (owner, chainId, hash) => {
+  const [node, place] = [nodeFor(owner, chainId), await later()];
+  return node && place ? place.fateByHash(asksOf(node), hash) : { is: 'waits', hash, words: null };
 };
 
 export const pay: Pay = async (call, owner, count) => {
@@ -92,7 +97,7 @@ export const pay: Pay = async (call, owner, count) => {
     const sent = await client.sendTransaction(own.id, { ...call, nonce: count });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'replaced' && !sent.nothingSent) return no('wallet.replaced', TOOK_ITS_PLACE);
-    const words = await wordsOf();
+    const words = await later();
     if (!sent.nothingSent) {
       const why = words?.lostWords(sent);
       return { is: 'lost', ...(why ? { words: why } : {}) };

@@ -74,6 +74,11 @@ const entrySchema = z.object({
   why: z.string().nullable(),
   /** It left and came back, which is another thing than never having left. */
   back: z.boolean(),
+  /**
+   * How a payment out of the wallet ended, as the one place says it that answers for a wallet's numbers. Only `never`, `unseen` and `turned down` let anybody
+   * hear that the money is in the wallet. `once`: a later row is the same payment. `not known`: nobody can say it any more.
+   */
+  ended: z.enum(['never', 'unseen', 'turned down', 'replaced', 'once', 'not known']).nullable().default(null),
   /** It was given up without knowing: the network knew of nothing and the wallet may still be asking, or nobody can be asked. It stays after a sign-out. */
   doubt: z.boolean(),
 });
