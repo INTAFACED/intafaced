@@ -1,8 +1,0 @@
-const cp = await import('node:child_process');
-const sh = (c) => { try { return cp.execSync(c, { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] }) } catch (e) { return String(e.stdout) + String(e.stderr).slice(0, 600) } };
-return { cwd: process.cwd(),
- head: sh('git log -1 --format=%H; git status --short | head'),
- has: sh("grep -rln handed_to_exchange services/svc-trade --include=*.ts --include=*.js --include=*.mjs --exclude-dir=node_modules | head"),
- ps: sh("ps aux | grep -i trade | grep -v grep | cut -c1-300"),
- log: sh("tail -c 5000 /home/runner/work/_temp/stack-state/logs/trade.log"),
- venue: sh("tail -c 2500 /home/runner/work/_temp/stack-state/logs/test-venue.log") }
