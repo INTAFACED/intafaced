@@ -1,4 +1,32 @@
-await page.locator('textarea').first().fill('Buy BTC when the Supertrend turns green, sell when it turns red, stop at 6%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
-print((await page.locator('main').last().innerText().catch(async()=>await page.locator('body').innerText())).slice(0,2500));
-await t.snap('supertrend');
+const S = [
+ 'Long SOL when RSI crosses above 50, short when RSI crosses below 50. Only trade when ADX is above 25. Stop 3%',
+ 'Long SOL when RSI crosses above 50, short when RSI crosses below 50, only when ADX is above 25, stop 3%',
+ 'Buy BTC when RSI is below 30 and go short, stop 4%',
+ 'Buy BTC when MACD is over zero and fading, stop 4%',
+ 'Buy BTC when RSI turns up from below 30, stop 4%',
+ 'Buy BTC when RSI is below 30 and sell after RSI has been above 70 for 3 candles, stop 5%',
+ 'Long SOL if price holds above 150 for 4 hours, stop 3%',
+ 'Buy BTC when RSI is between 30 and 40 and rising, stop 4%',
+ 'Buy BTC when there is a hammer at the 20 day low, stop 4%',
+ 'Buy BTC when the 3rd candle closes green, stop 5%',
+ 'Buy DOGE when the 9 EMA crosses above the 21 EMA and volume exceeds its 20 bar average, stop 3%',
+ 'Short XRP 15m if price drops below VWAP and stays below VWAP for 3 candles, stop 1%',
+ 'Sell all my ETH when it drops 5% in a day and buy back when it goes up 5% in a day, stop 5%',
+ 'ETH 15m: ema 8 > ema 21 > ema 55 long, stop 2%, exit when 8 < 21',
+ "ETH 1h, buy when it is up 3% from the close of yesterday, stop 2%",
+ "ETH 1h, buy when it has dropped 3% since yesterday's close, stop 2%",
+ 'Buy ETH when RSI is above its 14 candle average, stop 2%',
+ 'Buy ETH when ATR is rising, stop 2%',
+ 'When BTC falls 3% in a day and ETH is up 2% in a day, I buy PEPE and hope, stop 5%',
+];
+for (const [i,s] of S.entries()) {
+  const no = page.getByRole('button',{name:'No, change the words'});
+  if (await no.count() && await no.first().isVisible()) { await no.first().click(); await page.waitForTimeout(500); }
+  await page.locator('textarea').first().fill(s);
+  await page.getByRole('button',{name:'Read it back to me'}).click();
+  let body='';
+  for (let k=0;k<30;k++){ await page.waitForTimeout(700); body = await page.locator('body').innerText(); if (k>3 && !/Reading/.test(body)) break; }
+  const a = body.indexOf('Your idea, in your own words'), b = body.search(/With what\n|Bitcoin, day by day/);
+  print(`\n#${i+1} ${s}\n` + body.slice(a+38, b).replace(/Each trade uses all[^\n]*\n|One position at a time[^\n]*\n|Not all past prices[^\n]*\n/g,'').slice(0,900));
+}
+await t.snap('lab-last');
