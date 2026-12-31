@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
+import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { unseen } from '../src/promises.js';
@@ -123,18 +124,19 @@ it('a press that nobody answered hears how it stands when the one before it was 
   if (promises === null) throw new Error('nobody is asked');
   // Within one copy of the service they come one after the other.
   const { running, url } = await w.another();
-  for (const [record, press] of [
+  const presses: [ProcedureRecord, typeof payment | typeof byLink][] = [
     [call.LINK_SIGN, byLink],
     [call.PAYMENT_SIGN, payment],
-  ] as const) {
+  ];
+  for (const [record, press] of presses) {
     // While this one waits for its answer the other one goes all the way through the other copy, and then there is no answer.
     const free = async () => {
       Reflect.deleteProperty(promises, 'free');
-      await w.ok(ivy, record, { ...press, by: url });
+      expect((await w.ask(ivy, record, { ...press, by: url })).status).toBe(200);
       throw unseen();
     };
     Object.defineProperty(promises, 'free', { configurable: true, value: free });
-    expect(await w.ok(ivy, record, press)).toMatchObject({ amount: record === call.LINK_SIGN ? '3' : '2' });
+    expect(await w.ask(ivy, record, press)).toMatchObject({ status: 200, json: { amount: record === call.LINK_SIGN ? '3' : '2' } });
     expect(Object.hasOwn(promises, 'free')).toBe(false);
   }
   await running.close();
