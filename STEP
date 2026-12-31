@@ -1,8 +1,12 @@
-await page.getByRole('button', { name: /^Order from your own wallet/ }).first().click().catch(()=>{}); await page.waitForTimeout(3000);
-const w = page.getByText('From my wallet', {exact:true}); if (await w.count()) await w.click(); await page.waitForTimeout(3000);
-await page.locator('input:visible').last().fill('100'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
+const open = async()=>{ await page.getByRole('button', { name: /^Order from your own wallet/ }).first().click().catch(()=>{}); await page.waitForTimeout(3000);
+const w = page.getByText('From my wallet', {exact:true}); if (await w.count()) await w.click(); await page.waitForTimeout(3000); };
+await open();
+if (!(await page.getByRole('button', { name: 'Hold to buy' }).count())) { await page.locator('input:visible').last().fill('100'); await page.waitForTimeout(6000); await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(5000); }
 let s = await page.locator('body').innerText();
-await t.snap('wallet-review');
-const a = s.indexOf('From my wallet');
-return s.slice(s.search(/You pay|Review|Allow/),).slice(0,1200)+'\n'+JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(-400);
+const review = s.slice(s.indexOf('From my wallet'), s.indexOf('From my wallet')+700);
+const b = page.getByRole('button', { name: 'Hold to buy' });
+await b.scrollIntoViewIfNeeded(); await b.hover(); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+const seen=[];
+for (let i=0;i<20;i++){ await page.waitForTimeout(1500); s = await page.locator('body').innerText(); const m=(s.match(/[^\n]*(Traded|traded|You bought|Stopped|cancel|looked up|final|Waiting|waits|signed|wallet)[^\n]*/g)||[]).filter(x=>!/Order from|From my wallet|own wallet/.test(x)).join(' | '); if (seen[seen.length-1]!==m) seen.push(m); }
+await t.snap('wallet-bought');
+return review+'\n====\n'+seen.join('\n-> ');
