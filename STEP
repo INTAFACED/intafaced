@@ -1,6 +1,6 @@
 const out = {};
 let l = await home();
-await l.page.getByRole('button', { name: /^Ethereum/ }).first().click();
+await l.page.getByRole('button', { name: /^Ethereum 0/ }).first().click();
 await l.page.waitForTimeout(4000);
 await l.snap('l-coin');
 const cards = async p => (await p.page.locator('[data-wait]').allInnerTexts()).map(x=>x.replace(/\n+/g,' | '));
@@ -8,7 +8,7 @@ out.lapBefore = await cards(l);
 const waitingCard = l.page.locator('[data-wait=waiting]').first();
 if (await waitingCard.count()) { await waitingCard.getByRole('button', { name: 'Take away' }).click(); await l.page.waitForTimeout(5000); await l.snap('l-taken'); out.lapAfterTake = await cards(l); }
 let h = await home('phone');
-await h.page.getByRole('button', { name: /^Ethereum/ }).first().click();
+await h.page.getByRole('button', { name: /^Ethereum 0/ }).first().click();
 await h.page.waitForTimeout(4000);
 out.phoneBefore = await cards(h);
 await h.page.locator('[data-wait=ready]').first().getByRole('button', { name: 'Let it pass' }).click();
