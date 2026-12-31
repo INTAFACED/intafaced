@@ -1,4 +1,6 @@
+pub mod bills;
 pub mod realised;
+mod weekly;
 
 use postgres::GenericClient;
 use service_kit::json::Json;
@@ -74,6 +76,10 @@ pub struct Rule {
     pub weekday: i64,
     pub asset_id: String,
     pub cap: Amount,
+    pub earnings: String,
+    pub counted_from: Option<Instant>,
+    pub earning_owner: Option<String>,
+    pub rewarded_high: Amount,
     pub created_at: Instant,
     pub last_run_at: Option<Instant>,
     pub next_run_at: Instant,
@@ -95,10 +101,11 @@ fn move_cols() -> String {
 
 fn rule_cols() -> String {
     format!(
-        "id::text, user_id, weekday::int8, asset_id, cap::text, {}, {}, {}",
+        "id::text, user_id, weekday::int8, asset_id, cap::text, {}, {}, {}, earnings, {}, earning_owner, rewarded_high::text",
         ms("created_at"),
         ms("last_run_at"),
-        ms("next_run_at")
+        ms("next_run_at"),
+        ms("counted_from")
     )
 }
 
@@ -145,6 +152,10 @@ fn rule_of(r: &postgres::Row) -> Result<Rule, Refusal> {
         weekday: r.try_get(2).map_err(|e| pg(&e))?,
         asset_id: text(3)?,
         cap: amount_of(&text(4)?)?,
+        earnings: text(8)?,
+        counted_from: at(9)?,
+        earning_owner: r.try_get(10).map_err(|e| pg(&e))?,
+        rewarded_high: amount_of(&text(11)?)?,
         created_at: at(5)?.ok_or_else(|| null("created_at"))?,
         last_run_at: at(6)?,
         next_run_at: at(7)?.ok_or_else(|| null("next_run_at"))?,
@@ -190,6 +201,8 @@ impl Rule {
             ("weekday", Json::str(weekday)),
             ("assetId", Json::str(self.asset_id.clone())),
             ("cap", Json::str(format_amount(self.cap))),
+            ("earnings", Json::str(self.earnings.clone())),
+            ("rewardedHigh", Json::str(format_amount(self.rewarded_high))),
             ("lastRunAt", iso_or_null(self.last_run_at)),
             ("nextRunAt", Json::str(self.next_run_at.iso())),
         ])
@@ -334,6 +347,16 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
         ("realised", realised),
         ("moves", Json::Array(moves.iter().map(Move::json).collect())),
         ("credits", Json::Array(credits)),
+        ("bills", bills::list(d, user_id)?),
+        (
+            "weekly",
+            Json::Bool(
+                d.w.pay_yourself
+                    .realised
+                    .as_ref()
+                    .is_some_and(|s| s.weekly_enabled()),
+            ),
+        ),
         ("rule", rule.as_ref().map_or(Json::Null, Rule::json)),
     ]))
 }
@@ -441,7 +464,10 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
             .map_err(|e| pg(&e))?;
         if let Some(prior) = prior.first() {
             let m = move_of(prior)?;
-            if m.user_id != user_id || m.amount != input.amount {
+            if m.user_id != user_id
+                || m.amount != input.amount
+                || m.owner.as_ref().is_some_and(|expected| expected != &owner)
+            {
                 return Err(conflict());
             }
             if m.status == "sent" {
@@ -501,7 +527,27 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
     })
 }
 
-pub fn set_rule(d: &Deps<'_>, user_id: &str, weekday: &str, cap: Amount) -> Result<Rule, Refusal> {
+pub fn set_rule(
+    d: &Deps<'_>,
+    user_id: &str,
+    weekday: &str,
+    cap: Amount,
+    basis: &str,
+) -> Result<Rule, Refusal> {
+    let basis = if basis.is_empty() { "legacy" } else { basis };
+    if basis != "legacy"
+        && !d
+            .w
+            .pay_yourself
+            .realised
+            .as_ref()
+            .is_some_and(|s| s.weekly_enabled())
+    {
+        return Err(unset());
+    }
+    if basis == "share" && cap > Amount::whole(100) {
+        return Err(validation("The share cannot exceed 100%."));
+    }
     if d.t.partner.pay_in.is_none() {
         return Err(unset());
     }
@@ -521,13 +567,14 @@ pub fn set_rule(d: &Deps<'_>, user_id: &str, weekday: &str, cap: Amount) -> Resu
         let rows = c
             .query(
                 &format!(
-                    "INSERT INTO bank.pay_yourself_rules (id, user_id, weekday, asset_id, cap, created_at, next_run_at) \
-                     VALUES ($1::text::uuid, $2, $3::int8::smallint, $4, $5::text::numeric, {}, {}) \
-                     ON CONFLICT (user_id) DO UPDATE SET weekday = EXCLUDED.weekday, cap = EXCLUDED.cap, next_run_at = EXCLUDED.next_run_at \
+                    "INSERT INTO bank.pay_yourself_rules (id, user_id, weekday, asset_id, cap, created_at, next_run_at, earnings, counted_from) \
+                     VALUES ($1::text::uuid, $2, $3::int8::smallint, $4, $5::text::numeric, {}, {}, $8, CASE WHEN $8='legacy' THEN NULL ELSE {start} END) \
+                     ON CONFLICT (user_id) DO UPDATE SET weekday = EXCLUDED.weekday, cap = EXCLUDED.cap, next_run_at = EXCLUDED.next_run_at, earnings=EXCLUDED.earnings, counted_from=COALESCE(bank.pay_yourself_rules.counted_from,EXCLUDED.counted_from) \
+                     WHERE bank.pay_yourself_rules.earnings='legacy' OR EXCLUDED.earnings!='legacy' \
                      RETURNING {}",
                     at("$6"),
                     at("$7"),
-                    rule_cols()
+                    rule_cols(),start=at("$6")
                 ),
                 &[
                     &id,
@@ -536,7 +583,7 @@ pub fn set_rule(d: &Deps<'_>, user_id: &str, weekday: &str, cap: Amount) -> Resu
                     &PAY_IN_ASSET,
                     &format_amount(cap),
                     &now.0,
-                    &next_weekday(iso, now).0,
+                    &next_weekday(iso, now).0,&basis,
                 ],
             )
             .map_err(|e| pg(&e))?;
@@ -563,16 +610,24 @@ impl RunDue {
     }
 }
 
+pub fn run_weekly(d: &Deps<'_>) -> Result<(), Refusal> {
+    run(d, 25, true).map(|_| ())
+}
+
 pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
+    run(d, limit, false)
+}
+
+fn run(d: &Deps<'_>, limit: i64, weekly_only: bool) -> Result<RunDue, Refusal> {
     let now = d.now();
     let due: Vec<Rule> = with(d.store(), |c| {
         c.query(
             &format!(
-                "SELECT {} FROM bank.pay_yourself_rules WHERE next_run_at <= {} ORDER BY next_run_at, id LIMIT $2",
+                "SELECT {} FROM bank.pay_yourself_rules WHERE earnings!='paused' AND (NOT $3::boolean OR earnings!='legacy') AND next_run_at <= {} AND NOT EXISTS (SELECT 1 FROM bank.pay_yourself_moves m WHERE m.user_id=bank.pay_yourself_rules.user_id AND m.status='prepared' AND bank.pay_yourself_rules.earnings!='legacy') ORDER BY next_run_at, id LIMIT $2",
                 rule_cols(),
                 at("$1")
             ),
-            &[&now.0, &limit],
+            &[&now.0, &limit, &weekly_only],
         )
         .map_err(|e| pg(&e))?
         .iter()
@@ -581,6 +636,10 @@ pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
     })?;
     let mut out = RunDue::default();
     for rule in due {
+        if rule.earnings != "legacy" {
+            weekly::prepare(d, &rule, &mut out)?;
+            continue;
+        }
         let from = rule.last_run_at.unwrap_or(rule.created_at);
         let (realised, owner) = match realised_since(d, &rule.user_id, from, Some(now))? {
             Since::Unread(_) => {
@@ -652,6 +711,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         .unwrap_or_default();
     let input = &ctx.input;
     Some(match ctx.call.path {
+        "payYourself.bill" => bills::save(d, ctx),
         "payYourself.summary" => summary(d, user),
         "payYourself.record" => amount_of(text(input, "amount")).and_then(|amount| {
             record(
@@ -667,7 +727,15 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             .map(|m| m.json())
         }),
         "payYourself.setRule" => amount_of(text(input, "cap"))
-            .and_then(|cap| set_rule(d, user, text(input, "weekday"), cap))
+            .and_then(|cap| {
+                set_rule(
+                    d,
+                    user,
+                    text(input, "weekday"),
+                    cap,
+                    text(input, "earnings"),
+                )
+            })
             .map(|r| r.json()),
         _ => return None,
     })

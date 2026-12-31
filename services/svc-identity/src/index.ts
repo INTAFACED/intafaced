@@ -84,7 +84,7 @@ import { parseDormancyDays } from './controls/account-archive.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
 import { SocialSignin } from './social/social-signin.js';
 import { createPreferencesRouter } from './preferences/preferences-router.js';
-import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
+import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest, testNetworksAllowed } from '@intafaced/config';
 import { createIdentityRequestContext, configuredIdentityOperationOwners } from './controls/founder-context.js';
 import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
@@ -149,6 +149,8 @@ import { installApiKeyIpExchange, requestIpAls } from './auth/auth-service-ip.js
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
+import { createAssistantRouter } from './agents/assistant-router.js';
+import { AssistantJobs } from './agents/assistant-jobs.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { installApiKeyRateExchange, parseRatePolicy } from './auth/api-rate-limits.js';
@@ -684,6 +686,7 @@ const embeddedWalletMaker = turnkeyFromSettings({
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const assistantJobs = new AssistantJobs(sql, testNetworksAllowed(), isExplicitDevOrTest(process.env.APP_ENV));
 const inlineSchema1 = z.object({ email: z.string().nullable() }).array();
 
 const embeddedWalletRouteOf = async (userId: string) => {
@@ -733,6 +736,7 @@ export const appRouter = mergeRouters(
   createClosureOpsRouter(sql),
   createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
+  createAssistantRouter(assistantJobs),
   createDeveloperKeysRouter({
     sql,
     gate: auth,
@@ -1198,6 +1202,16 @@ registerTradingRestrictionRoute(app, {
   s2s: doorS2s,
   rank,
   kyc: tradingRestrictionKyc,
+});
+
+app.get<{ Params: { userId: string; id: string } }>('/internal/assistant-review/:userId/:id', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service !== 'svc-trade')
+    return reply.code(401).send({ error: 'service credentials required' });
+  const { userId, id } = req.params;
+  if (!z.uuid().safeParse(userId).success || !z.uuid().safeParse(id).success) return reply.code(404).send({ error: 'unavailable' });
+  const review = await assistantJobs.review(userId, id);
+  if (!review) return reply.code(404).send({ error: 'unavailable' });
+  return { userId, id, review };
 });
 
 app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (req, reply) => {

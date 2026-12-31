@@ -13,6 +13,7 @@ const BY_ITSELF = [
   'strategy_failed',
   'day_unread',
   'service_away',
+  'end_time',
 ] as const;
 const EVERY_MS = 10_000;
 

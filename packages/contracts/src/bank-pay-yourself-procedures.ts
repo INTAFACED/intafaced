@@ -40,10 +40,20 @@ export const ruleView = z.object({
   weekday: z.enum(WEEKDAYS),
   assetId: assetIdSchema,
   cap: z.string(),
+  earnings: z.enum(['legacy', 'fixed', 'share', 'paused']).optional(),
+  rewardedHigh: z.string().optional(),
   lastRunAt: z.string().nullable(),
   nextRunAt: z.string(),
 });
 
+const datedBill = z.object({
+  id: z.string(),
+  name: z.string(),
+  amount: z.string(),
+  dueAt: z.string(),
+  stage: z.enum(['waiting', 'checking', 'cancelling', 'reserved', 'paid', 'cancelled']),
+  receipt: z.string().nullable(),
+});
 export const payYourselfSummaryView = z.object({
   payIn: z.union([
     z.object({
@@ -65,6 +75,8 @@ export const payYourselfSummaryView = z.object({
   moves: z.array(moveView),
   credits: z.array(creditView),
   rule: ruleView.nullable(),
+  weekly: z.boolean().optional(),
+  bills: z.array(datedBill).optional(),
 });
 
 export const BANK_PAY_YOURSELF_SUMMARY = defineProcedure({
@@ -103,10 +115,35 @@ export const BANK_PAY_YOURSELF_SET_RULE = defineProcedure({
   kind: 'mutation',
   path: 'payYourself.setRule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({ weekday: z.enum(WEEKDAYS), cap: amountString }).strict(),
+  input: z.object({ weekday: z.enum(WEEKDAYS), cap: amountString, earnings: z.enum(['fixed', 'share', 'paused']).optional() }).strict(),
   output: ruleView,
   samples: [
     { verdict: 'accept', input: { weekday: 'monday', cap: '1' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_PAY_YOURSELF_BILL = defineProcedure({
+  ...base,
+  name: 'bank.payYourself.bill',
+  kind: 'mutation',
+  path: 'payYourself.bill',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  input: z
+    .object({
+      action: z.enum(['reserve', 'cancel']),
+      id: z.string().min(1).max(36),
+      name: z.string().min(1).max(60),
+      amount: amountString,
+      dueAt: z.string().min(1).max(40),
+    })
+    .strict(),
+  output: datedBill,
+  samples: [
+    {
+      verdict: 'accept',
+      input: { action: 'reserve', id: '11000000-0000-4000-8000-000000000000', name: 'Rent', amount: '120', dueAt: '2027-01-07T00:00:00Z' },
+    },
     { verdict: 'refuse', input: 42 },
   ],
 });

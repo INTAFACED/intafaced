@@ -1,0 +1,170 @@
+import { createPublicKey, verify } from 'node:crypto';
+import type { Sql, TransactionSql } from 'postgres';
+import {
+  assistantCall,
+  assistantJob,
+  type AssistantDecision,
+  type AssistantJob,
+  type AssistantProof,
+  type AssistantReply,
+  type AssistantCall,
+  type AssistantReview,
+} from '@intafaced/contracts/identity-assistant-procedures';
+import { securityLockHolds } from '../auth/security-lock.js';
+
+const unavailable = { ok: false, reason: 'unavailable' } as const;
+const invalid = { ok: false, reason: 'invalid' } as const;
+
+/** No bearer token, no owner session. The connector signs the exact JSON bytes in a separate domain. */
+export function readProposal(input: AssistantProof): AssistantCall | null {
+  try {
+    const pub = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: input.pairing }, format: 'jwk' });
+    if (pub.export({ format: 'jwk' }).x !== input.pairing) return null;
+    const text = Buffer.from(`assistant-job/v1\n${input.pairing}\n${input.at}\n${input.body}`);
+    if (!verify(null, text, pub, Buffer.from(input.signature, 'base64url'))) return null;
+    return assistantCall.parse(JSON.parse(input.body));
+  } catch {
+    return null;
+  }
+}
+
+type Row = {
+  id: string;
+  pairing: string;
+  ends_at: Date;
+  ended_at: Date | null;
+  control_version: string;
+  proposals: unknown;
+  last_stamp: string;
+  reviewed_test: string | null;
+};
+function view(row: Row, version: string | null, now: number): AssistantJob {
+  const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
+  return assistantJob.parse({
+    id: row.id,
+    pairing: row.pairing,
+    until: row.ends_at.toISOString(),
+    state,
+    proposals: state === 'open' ? row.proposals : [],
+    ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
+  });
+}
+async function owner(tx: TransactionSql, userId: string) {
+  const [user] = await tx<
+    { status: string; version: string }[]
+  >`SELECT status,identity_control_version::text AS version FROM users WHERE id=${userId} FOR UPDATE`;
+  return user?.status === 'active' && !(await securityLockHolds(tx, userId)) ? user.version : null;
+}
+async function clock(tx: TransactionSql) {
+  const [row] = await tx<{ at: Date }[]>`SELECT clock_timestamp() AS at`;
+  if (!row) throw new Error('The database clock did not answer');
+  return row.at.getTime();
+}
+
+/** Immutable proposal slots. Only the app may do work with one. There is no general trade or pay call. */
+export function propose(job: AssistantJob, call: AssistantCall, now: number): AssistantReply {
+  if (job.state !== 'open') return unavailable;
+  if (call.tool === 'access' || call.tool === 'status' || call.tool === 'watch') return { ok: true, job };
+  const old = job.proposals.find((p) => p.tool === call.tool);
+  if (old) return JSON.stringify(old) === JSON.stringify(call) ? { ok: true, job } : { ok: false, reason: 'changed' };
+  if (call.tool === 'test' && call.fast >= call.slow) return invalid;
+  if (call.tool === 'prepare_run') {
+    if (!job.proposals.some((p) => p.tool === 'test')) return { ok: false, reason: 'wrong_order' };
+    if (Date.parse(call.until) <= now || Date.parse(call.until) > Date.parse(job.until)) return { ok: false, reason: 'expired' };
+  }
+  return { ok: true, job: assistantJob.parse({ ...job, proposals: [...job.proposals, call] }) };
+}
+
+export class AssistantJobs {
+  constructor(
+    private readonly sql: Sql,
+    private readonly enabled: boolean,
+    private readonly canStart = false,
+  ) {}
+  async list(userId: string) {
+    if (!this.enabled) return { enabled: false, jobs: [] };
+    return this.sql.begin(async (tx) => {
+      const version = await owner(tx, userId);
+      const jobs = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} ORDER BY created_at DESC LIMIT 20`;
+      const now = await clock(tx);
+      return { enabled: true, canStart: this.canStart, jobs: jobs.map((row) => view(row, version, now)) };
+    });
+  }
+  /** Re-read the current owner and immutable slots on every signing step. The connector cannot reach this method. */
+  async review(userId: string, id: string): Promise<AssistantReview | null> {
+    if (!this.enabled || !this.canStart) return null;
+    return this.sql.begin(async (tx) => {
+      const version = await owner(tx, userId);
+      const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${id}`;
+      if (!row || !version) return null;
+      const now = await clock(tx);
+      const job = view(row, version, now);
+      const idea = job.proposals.find((p) => p.tool === 'test');
+      const limits = job.proposals.find((p) => p.tool === 'prepare_run');
+      if (!job.reviewedTest || !idea || !limits || Date.parse(limits.until) <= now) return null;
+      return { testId: job.reviewedTest, idea, limits };
+    });
+  }
+  async decide(userId: string, input: AssistantDecision): Promise<AssistantReply> {
+    if (!this.enabled && input.action === 'pair') return unavailable;
+    return this.sql.begin(async (tx): Promise<AssistantReply> => {
+      const version = await owner(tx, userId);
+      if (input.action === 'review_run') {
+        if (!this.enabled || !this.canStart || !version || input.id[14] !== '8') return unavailable;
+        const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
+        if (!row) return unavailable;
+        const now = await clock(tx);
+        const job = view(row, version, now);
+        const { idea, limits, testId } = input.review;
+        if (job.state !== 'open' || Date.parse(limits.until) <= now) return unavailable;
+        if (
+          (job.reviewedTest && job.reviewedTest !== testId) ||
+          ![idea, limits].every((slot) => job.proposals.some((old) => JSON.stringify(old) === JSON.stringify(slot)))
+        )
+          return { ok: false, reason: 'changed' };
+        await tx`UPDATE assistant_jobs SET reviewed_test=${testId} WHERE id=${input.id}`;
+        return { ok: true, job: { ...job, reviewedTest: testId } };
+      }
+      if (input.action !== 'pair') {
+        const id = input.action === 'end' ? input.id : null;
+        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),proposals='[]'::jsonb,reviewed_test=NULL
+          WHERE user_id=${userId} AND (${id}::uuid IS NULL OR id=${id}) AND ended_at IS NULL`;
+        return { ok: true, job: null };
+      }
+      if (!version) return unavailable;
+      const now = await clock(tx);
+      const until = Date.parse(input.until);
+      if (until - now < 10_000 || until - now > 86_400_000) return { ok: false, reason: 'expired' };
+      const [known] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND pairing=${input.pairing}`;
+      if (known) {
+        const job = view(known, version, now);
+        return job.state === 'open' && known.ends_at.getTime() === until ? { ok: true, job } : { ok: false, reason: 'changed' };
+      }
+      const [cap] =
+        await tx`SELECT count(*) AS n FROM assistant_jobs WHERE user_id=${userId} AND created_at>clock_timestamp()-interval '24 hours'`;
+      if (!cap || BigInt(cap.n) >= 20n) return { ok: false, reason: 'limit' };
+      const [job] = await tx<Row[]>`INSERT INTO assistant_jobs(user_id,pairing,control_version,ends_at)
+        VALUES(${userId},${input.pairing},${version},${new Date(until)}) ON CONFLICT (pairing) DO NOTHING RETURNING *`;
+      return job ? { ok: true, job: view(job, version, now) } : unavailable;
+    });
+  }
+  async ask(input: AssistantProof): Promise<AssistantReply> {
+    if (!this.enabled) return unavailable;
+    const call = readProposal(input);
+    if (!call) return unavailable;
+    return this.sql.begin(async (tx): Promise<AssistantReply> => {
+      const [grant] = await tx<{ user_id: string }[]>`SELECT user_id FROM assistant_jobs WHERE pairing=${input.pairing}`;
+      if (!grant) return unavailable;
+      const version = await owner(tx, grant.user_id);
+      const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE pairing=${input.pairing} FOR UPDATE`;
+      const now = await clock(tx);
+      if (!row || Math.abs(input.at - now) > 30_000 || BigInt(row.last_stamp) >= BigInt(input.at)) return unavailable;
+      const job = view(row, version, now);
+      const result = propose(job, call, now);
+      if (job.state !== 'open') return unavailable;
+      const proposals = result.ok && result.job ? result.job.proposals : job.proposals;
+      await tx`UPDATE assistant_jobs SET last_stamp=${input.at},proposals=${tx.json(proposals)} WHERE id=${row.id}`;
+      return result;
+    });
+  }
+}

@@ -4,11 +4,12 @@ import { edgeTrustFromEnv } from '@intafaced/config';
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { signedInReader } from '@intafaced/feature-kit';
 import { pretendFrontDoor, startPostgres, until, type LocalPostgres } from '@intafaced/feature-test-kit';
-import { lookSchema, type Look } from '@intafaced/follow-contract';
+import { DRAWN_LIST, LOOK_READ, lookSchema, type Look } from '@intafaced/follow-contract';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { DrawnReader } from '../src/drawn-reader.js';
 import { Follows } from '../src/follows.js';
 import { Looks } from '../src/looks.js';
 import { Source } from '../src/source.js';
@@ -24,6 +25,7 @@ const {
 } = Object.fromEntries(Object.entries(EXAMPLES).map(([name, { address }]) => [name, address])) as Record<keyof typeof EXAMPLES, string>;
 const NOBODY = `0x${'9'.repeat(40)}`;
 
+const accountIdOf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const accountOf = (n: number) => `0x${String(n).padStart(40, '0')}`;
 /** Many who trade the same few times, for somebody who asks about all of them. */
 const crowd = new Map(Array.from({ length: 25 }, (_, n) => [accountOf(n + 1), seldom()] as const));
@@ -110,7 +112,14 @@ class Late extends Store {
     return one;
   }
 }
-function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000, Kept = Store, clock = () => NOW } = {}) {
+function service({
+  perHour = 60,
+  unset = null as 'follow.app_fee_unset' | null,
+  againMs = 15_000,
+  Kept = Store,
+  clock = () => NOW,
+  drawn = [] as readonly string[],
+} = {}) {
   const store = new Kept(sql);
   const teller = new Teller({
     store,
@@ -142,11 +151,14 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
     unset,
     signedIn,
     perHour,
+    drawn,
     logLevel: 'trace',
     logTo: { write: (line) => (log += line) },
     isUp: async () => true,
   });
+  const reader = new DrawnReader({ store, looks, drawn, warn: (what) => (log += `${what}\n`), everyMs: 3_600_000 });
   const stop = async () => {
+    await reader.stop();
     await looks.stop();
     await teller.stop();
     await app.close();
@@ -171,7 +183,7 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
     const got = await app.inject({ method: 'POST', url: `/internal/${url}`, payload, headers });
     return { status: got.statusCode, body: got.json() as Record<string, unknown> };
   };
-  return { ask, create, ready, looks, teller, stop, inside };
+  return { ask, create, ready, looks, teller, reader, stop, inside };
 }
 
 // Catches: a fixture a screen is built on that the service would never give.
@@ -816,4 +828,59 @@ it('only a program on this machine is told what to hold', async () => {
   for (const headers of [door.says('anna'), { 'x-forwarded-for': '203.0.113.9' }, { origin: 'https://example.com' }])
     for (const url of ['wants', 'follow-stands'])
       expect(await inside(url, asked, headers)).toMatchObject({ status: 404, body: { code: 'follow.not_found' } });
+});
+
+// Catches: a list of winners: one that leaves out who lost, or puts first who did best. And a reading of strangers that somebody has to wait for.
+it('reads the traders that were drawn one after the other, behind every person, and lists them in the order of the lot', async () => {
+  const drawn = [SCALPER, HOLDER, MACHINE];
+  const { ask, create, ready, reader } = service({ drawn });
+  const list = async () => DRAWN_LIST.output.parse((await ask('anna', 'GET', '/v1/drawn')).body);
+  expect((await list()).looks).toEqual([]);
+  exchange.hold('funding');
+  await reader.turn();
+  // One is being read, so a second turn asks for nobody.
+  await reader.turn();
+  expect((await sql`SELECT address FROM looks`).map((row) => row.address)).toEqual([SCALPER]);
+  const [own] = [await create('anna', accountOf(1))];
+  expect(own.progress?.before).toBe(0);
+  exchange.letGo();
+  expect((await ready('anna', own.id)).state).toBe('ready');
+  for (const n of [1, 2, 3]) {
+    await until('the next one', async () => (await list()).looks.length, { good: (is) => is >= n, seconds: 60, everyMs: 20 });
+    await reader.turn();
+  }
+  // All of them have an answer, so nothing more is asked for.
+  expect(await sql`SELECT 1 FROM looks WHERE state = 'reading'`).toHaveLength(0);
+  const { from, of, looks } = await list();
+  expect([from > of, of, looks.map(({ address }) => address)]).toEqual([true, 3, drawn]);
+  // A week later the first one is read anew, and until then its old answer stands.
+  await sql`UPDATE looks SET asked_at = asked_at - interval '8 days' WHERE address = ${SCALPER}`;
+  exchange.hold('funding');
+  await reader.turn();
+  expect((await sql`SELECT address FROM looks WHERE state = 'reading'`).map((row) => row.address)).toEqual([SCALPER]);
+  expect((await list()).looks).toHaveLength(3);
+});
+
+// Catches: somebody's own look shown to others through the same door, a stranger's answer deleted for everybody, and a copy that begins at a list.
+it('everybody may read what was drawn, and nobody can delete it or follow from it', async () => {
+  const { ask, create, ready, reader } = service({ drawn: [HOLDER] });
+  await reader.turn();
+  const list = async () => DRAWN_LIST.output.parse((await ask('anna', 'GET', '/v1/drawn')).body);
+  const { looks } = await until('the answer', list, { good: (is) => is.looks.length > 0, seconds: 60, everyMs: 20 });
+  const [one] = looks;
+  for (const name of ['anna', 'boris']) {
+    const { body } = await ask(name, 'GET', `/v1/looks/${one!.id}`);
+    const { isDrawn, address, answer } = LOOK_READ.output.parse(body);
+    expect([isDrawn, address, answer?.verdict]).toEqual([true, HOLDER, one?.verdict]);
+  }
+  expect((await ask('anna', 'POST', `/v1/looks/${one!.id}/forget`)).status).toBe(404);
+  const yes = { verdict: 'more', few: false };
+  expect((await ask('anna', 'POST', '/v1/follows', { id: accountIdOf(1), lookId: one!.id, yes })).body.code).toBe('follow.look_not_found');
+  expect((await ask(null, 'GET', '/v1/drawn')).status).toBe(401);
+  // Nobody is told that it is ready, for nobody asked.
+  expect(await sql`SELECT 1 FROM looks WHERE tell`).toHaveLength(0);
+  // And what somebody asked for themselves stays theirs, also at the same trader.
+  const own = await create('anna', HOLDER);
+  expect((await ready('anna', own.id)).isDrawn).toBeUndefined();
+  expect((await ask('boris', 'GET', `/v1/looks/${own.id}`)).status).toBe(404);
 });

@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { matchesReview, type ReviewRead } from './assistant-review.js';
 import type { Principal } from '@intafaced/auth';
 import {
   add,
@@ -105,6 +106,7 @@ export interface StrategyDoorDeps {
   readonly signals: SignalRuns | null;
   /** Null: there is no lab here, so no run takes a test over. */
   readonly lab: LabTests | null;
+  readonly review?: ReviewRead | null;
   /** Whom our fee goes to. Null: there is none. */
   readonly builder: string | null;
   readonly asset: string | null;
@@ -320,6 +322,20 @@ export class StrategyDoor {
     const { signals } = this.deps;
     if (!signals?.isOn || !this.deps.asset)
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
+    // Version 8 belongs to jobs, including before the first signature has left the wallet.
+    if ((input.runId[14] === '8') !== Boolean(input.assistantJob))
+      return refuse('quant.live_request_invalid', 'open the original proposal in Your AI to continue this run', 409);
+    if (input.assistantJob) {
+      const review = await this.deps.review?.(principal.userId, input.assistantJob).catch(() => null);
+      if (!review || !matchesReview(review, input))
+        return refuse(
+          'quant.live_request_invalid',
+          'this job ended or differs from what you reviewed. Open Your AI and check the proposal',
+          409,
+        );
+    }
+    if (input.endsAt && Date.parse(input.endsAt) <= this.deps.now().getTime())
+      return refuse('quant.live_request_invalid', 'the end you chose has passed. Review a new end before starting', 409);
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
@@ -701,7 +717,18 @@ export class StrategyDoor {
           account: { venueId: venue.venue.id, owner, subAccount },
           money: parseAmount(money),
         }),
-        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits },
+        signal: {
+          name,
+          symbol,
+          intervalMs,
+          orderValue,
+          stopPercent,
+          source,
+          testId,
+          beside,
+          limits,
+          ...(asked.endsAt && { endsAt: asked.endsAt }),
+        },
       },
       region,
     );
@@ -820,6 +847,7 @@ export class StrategyDoor {
       stopPercent: formatAmount(terms.stopPercent),
       source: terms.source,
       testId: terms.testId,
+      ...(terms.endsAt && { endsAt: terms.endsAt.toISOString() }),
       alertKeySince: alertKeySince?.toISOString() ?? null,
       account: r.subAccount,
       limits: limitsOut(limits.limits),
