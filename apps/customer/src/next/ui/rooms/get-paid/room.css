@@ -46,6 +46,44 @@
     overflow: hidden auto;
   }
 }
+/* Nothing came yet: the link itself and what else to sell, two panes as tall as what is in them. */
+.glass .gr.calm {
+  grid-template-columns: minmax(400px, 1.15fr) minmax(320px, 1fr);
+  align-items: stretch;
+  align-content: start;
+  width: min(100%, 1240px);
+  & > .gr-col > :is(.gr-main, .last) {
+    flex: 1 1 auto;
+  }
+  & .gr-main {
+    gap: 20px;
+  }
+}
+.gr-share {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 11px;
+  background: rgba(var(--t3), 0.05);
+  & > p {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--w2);
+  }
+  & > p > b {
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & > p > span {
+    flex: none;
+  }
+}
+.glass .gr-share .gr-code {
+  width: 132px;
+  height: 132px;
+}
 /* Somebody who sells sees the whole room: three panes down to its foot, and what is in them begins at the top. */
 .glass .gr.full > .gr-col > :is(.gr-main, .last) {
   flex: 1 1 auto;

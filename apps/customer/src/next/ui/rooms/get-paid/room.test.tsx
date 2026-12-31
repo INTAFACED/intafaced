@@ -284,6 +284,17 @@ it('the days ahead are put together by day, and whoever goes stands under them',
   expect(host.textContent).toContain('Leaves on');
   close();
 });
+// Catches: a made-up link offered to be sent out while there is a real one, or a link that takes nobody any more.
+it('shows the newest link that takes somebody, ready to be scanned and copied', () => {
+  const one = (code: string, title: string, state: Offer['state']) =>
+    partial<Offer>({ id: code, code, title, state, amount: '50', kind: 'member', every: 'month', group: null });
+  const offers = [one('ended', 'Old calls', 'ended'), one('example', EXAMPLE, 'open'), one('calls', 'Morning calls', 'open')];
+  const { host, close } = draw('', 'maya', { offers });
+  expect(host.querySelector('.gr-share')?.textContent).toContain('Morning calls');
+  expect(host.querySelector('.gr-share')?.textContent).toContain('here.test/pay/calls');
+  expect(host.querySelector('.gr-share svg[role=img]')).not.toBeNull();
+  close();
+});
 // Catches: a day of the month ahead that has no bar, so that the bars show less than the sum over them, and a day that stands twice.
 it.each(['2026-12-31T23:50:00', '2027-03-01T00:10:00', '2027-10-20T12:00:00'])('gives every signed day from %s on its own bar', (from) => {
   const now = new Date(from).getTime(),
@@ -296,16 +307,17 @@ it.each(['2026-12-31T23:50:00', '2027-03-01T00:10:00', '2027-10-20T12:00:00'])('
         days: [
           { at: day(0, 23), amount: '10.01', count: 1 },
           { at: day(11, 0), amount: '5', count: 2 },
-          { at: day(30, 1), amount: '20', count: 1 },
+          { at: day(31, 1), amount: '20', count: 1 },
         ],
+        until: day(31, 12),
       },
       now,
     );
-  expect(new Set(bars.map((b) => b.day)).size).toBe(31);
+  expect(new Set(bars.map((b) => b.day)).size).toBe(32);
   expect(bars.filter((b) => b.count > 0).map((b) => [bars.indexOf(b), b.amount, b.count])).toEqual([
     [0, '10.01', 1],
     [11, '5', 2],
-    [30, '20', 1],
+    [31, '20', 1],
   ]);
 });
 // Catches: an example of a group in which there is no group, so nobody gets in anywhere.

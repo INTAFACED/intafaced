@@ -5,14 +5,14 @@ import { dayOf, sum } from '../../../get-paid/words.ts';
 import type { Ahead } from '../../../plug/rooms/get-paid.ts';
 import { byDay } from './says.ts';
 
-const DAYS = 31,
-  DAY = 86_400_000;
-/** Every day from today on, also those on which nothing comes. A day the clocks change is still one day. */
-export function monthOf(ahead: Pick<Ahead, 'days'>, now: number): { day: string; amount: string; count: number }[] {
+const DAY = 86_400_000;
+const noonOf = (at: number): number => new Date(at).setHours(12, 0, 0, 0);
+/** Every day from today to the last one they count, also those on which nothing comes. A day the clocks change is still one day. */
+export function monthOf(ahead: Pick<Ahead, 'days' | 'until'>, now: number): { day: string; amount: string; count: number }[] {
   const by = new Map(byDay(ahead).map((d) => [d.day, d])),
-    from = new Date(now),
-    noon = new Date(from.getFullYear(), from.getMonth(), from.getDate(), 12).getTime();
-  return Array.from({ length: DAYS }, (_, i) => {
+    // Read a moment before midnight, its first day is yesterday's: it keeps its bar until it is read again.
+    noon = noonOf(Math.min(now, ...ahead.days.map((d) => Date.parse(d.at))));
+  return Array.from({ length: Math.round((noonOf(Date.parse(ahead.until)) - noon) / DAY) + 1 }, (_, i) => {
     const day = dayOf(new Date(noon + i * DAY).toISOString());
     return by.get(day) ?? { day, amount: '0', count: 0 };
   });
