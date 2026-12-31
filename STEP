@@ -1,4 +1,4 @@
-const S = kit.wait; const p = page; W.held.length = 0; W.net = [];
-await t.go('/money'); await S(1000); await p.getByRole('button', { name: /@trader_\w+ last|Pay somebody/ }).first().click().catch(() => print('no person')); await S(1200);
-const f = p.getByPlaceholder('Their @handle').first(); if (await f.count()) { await f.fill('@' + W.handle); await S(1200); await p.getByRole('button', { name: /@trader_05a6005f10eb last/ }).last().click().catch(() => {}); await S(800); }
-print(await W.go(5, 'k-stopped-pay')); print(JSON.stringify(W.net)); print(JSON.stringify(W.held));
+const S = kit.wait; const p = page; W.held.length = 0;
+const b = await import('file://' + process.cwd() + '/tooling/scripts/local-test-facts.mjs'); const ps = b.slotPorts(process.env.LOCAL_STACK_SLOT ? Number(process.env.LOCAL_STACK_SLOT) : 0); print(Object.entries(ps).filter(([k]) => /chain|anvil|gate/i.test(k)).map((x) => x.join('=')).join(' ') || Object.keys(ps).join(' '));
+W.rpc = async (port, method, params) => (await fetch('http://127.0.0.1:' + port, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json();
+for (const [k, v] of Object.entries(ps)) if (/chain|anvil|gate/i.test(k)) print(k + ' ' + JSON.stringify(await W.rpc(v, 'eth_accounts', []).catch((e) => String(e.message))).slice(0, 120));
