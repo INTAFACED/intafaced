@@ -1,5 +1,5 @@
 const L = t.page;
-await L.getByRole('button',{name:'Let them in'}).click(); await L.waitForTimeout(25000);
-await t.snap('example-in');
-const x = await L.locator('body').innerText(); print(x.slice(x.indexOf('Get paid'), x.indexOf('Get paid')+1800));
-print('BUTTONS', await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,1500)));
+await L.getByRole('button',{name:/@sol_64/}).first().click(); await L.waitForTimeout(3000);
+await t.snap('receipt');
+const x = await L.locator('body').innerText(); print(x.slice(x.indexOf('Get paid')-200, x.indexOf('Get paid')+1500));
+print('BUTTONS', await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,900)));
