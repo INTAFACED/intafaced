@@ -1,8 +1,13 @@
 t = await home('phone');
 const pg = t.page;
 await pg.goto(new URL('/uc/account?kept=protect&of=500-5', pg.url()).href);
+const cdp = await pg.context().newCDPSession(pg);
+await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.disable');
+await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
 await pg.getByRole('button', { name: 'Make my main key' }).click();
 await pg.waitForTimeout(10000);
-await t.snap('gh-kp2');
+await t.snap('gh-kp3');
 const x = await pg.locator('body').innerText();
 return { text: x.slice(x.lastIndexOf('Activity') , x.lastIndexOf('Activity') + 1800), press: (await kit.pressable(pg)).slice(0, 1500) };
