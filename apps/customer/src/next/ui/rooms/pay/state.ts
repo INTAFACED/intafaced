@@ -22,7 +22,7 @@ export type Meant =
   | { readonly is: 'bank' }
   /** A sum that isn't in dollars. */
   | { readonly is: 'other money' }
-  | { readonly is: 'unknown'; readonly why?: string | undefined };
+  | { readonly is: 'unknown'; readonly why: string };
 const SUM = String.raw`\$?\d[\d,]*(?:\.\d{1,2})?\$?`,
   NAME = String.raw`@?[A-Za-z_][A-Za-z0-9_]{0,31}`,
   /** "maya 40 dinner" and "40 maya": what somebody types who is in a hurry. */
@@ -48,6 +48,7 @@ const UNITS = new Set(
     return !!first && (UNITS.has(first) || CODES.has(first) || /^[%€£¥]/.test(first));
   };
 
+const NOT_READ = 'That is no name, no address, and no link we can pay.';
 export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant {
   const line = text.trim();
   if (!line) return { is: 'nothing' };
@@ -55,7 +56,7 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
   const it = engine.identify(line);
   if (it.kind === 'bank') return { is: 'bank' };
   const g = (QUICK.exec(line) ?? TURNED.exec(line))?.groups;
-  if (HALF.test(line) || /^\$?0\d/.test(g?.['sum'] ?? '')) return { is: 'unknown' };
+  if (HALF.test(line) || /^\$?0\d/.test(g?.['sum'] ?? '')) return { is: 'unknown', why: NOT_READ };
   if (g && isMoney(g['note'])) return { is: 'other money' };
   const said =
     readPay(line) ?? (g ? readPay(`pay ${g['who']} ${g['sum']!.replace(/\$$/, '')}${g['note'] ? ` for ${g['note']}` : ''}`) : null);
@@ -83,7 +84,7 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
     case 'person':
       return { is: 'name', name: it.value.replace(/^@/, '').trim() };
     default:
-      return { is: 'unknown', why: it.why };
+      return { is: 'unknown', why: it.why ?? NOT_READ };
   }
 }
 /** The line's own words for what a press on it opens. */

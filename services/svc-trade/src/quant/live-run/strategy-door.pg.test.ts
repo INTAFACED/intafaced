@@ -57,7 +57,7 @@ describe('the door to strategies that trade by themselves', () => {
     } = {},
   ) => {
     const { door, runs, signals, live } = on;
-    const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still });
+    const everything = new EverythingOff({ paired: async () => [], byItself: door.byItself, runs, others: [], still });
     const service = new StrategyDoor({
       door,
       live: runs,

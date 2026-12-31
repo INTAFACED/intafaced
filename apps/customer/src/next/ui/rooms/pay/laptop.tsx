@@ -78,9 +78,9 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
               {pay ? <Can /> : null}
               <Line key={said.n} said={said.text} engine={engine} begins={begins}>
                 {pay ? (
-                  <Known begins={begins} press={(text) => say(({ n }) => ({ n: n + 1, text }))} />
+                  <Known begins={begins} />
                 ) : (
-                  <p className="rk-note">People can’t be paid by name right now. An address, or a link still works.</p>
+                  <p className="rk-note">People can’t be paid by name right now. An address or a link still works.</p>
                 )}
               </Line>
             </>
@@ -131,7 +131,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     </div>
   );
 }
-function Known({ begins, press }: { begins: Begins; press(line: string): void }): JSX.Element {
+function Known({ begins }: { begins: Begins }): JSX.Element {
   const people = useKnown(usePlug().pay?.people);
   return people?.length ? <People begins={begins} most={12} /> : people ? <Examples /> : <p className="rk-note">Reading whom you know</p>;
 }

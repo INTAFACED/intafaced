@@ -185,11 +185,7 @@ export function Line({
           {meant.is === 'bank' ? (
             <p className="rk-note">That is an account at a bank. This line pays people, addresses and bills, not banks.</p>
           ) : null}
-          {meant.is === 'unknown' ? (
-            <p className="rk-note">
-              {meant.why ?? 'That is no name, no address, and no link or code we can pay.'} Nothing was opened, and nothing was sent.
-            </p>
-          ) : null}
+          {meant.is === 'unknown' ? <p className="rk-note">{meant.why} Nothing was opened, and nothing was sent.</p> : null}
         </div>
       )}
     </>

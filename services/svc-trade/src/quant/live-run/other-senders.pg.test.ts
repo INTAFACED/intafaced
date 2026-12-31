@@ -51,6 +51,7 @@ describe('what else opens something for a person, after a stop', () => {
 
   const off = (w: SignalWorld, over: Partial<Parameters<typeof otherSenders>[0]>) => {
     const everything = new EverythingOff({
+      paired: async () => [],
       byItself: w.first.door.byItself,
       runs: null,
       others: otherSenders({ ...NONE, ...over }),
@@ -775,7 +776,11 @@ describe('what else opens something for a person, after a stop', () => {
     const unlisted: Other = { kind: 'armed_entry', on: async () => [], stop: async () => undefined };
     const stopAll = (w: SignalWorld) => {
       const { byItself } = w.process().door;
-      return new EverythingOff({ byItself, runs: null, others: [unlisted], still: [] }).stop(w.person, { closes: true }, {});
+      return new EverythingOff({ paired: async () => [], byItself, runs: null, others: [unlisted], still: [] }).stop(
+        w.person,
+        { closes: true },
+        {},
+      );
     };
 
     // Catches: a stop that only reaches what it was told about.
