@@ -144,6 +144,12 @@ fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_
             ["bill", "Water", "21005", "21005", "0", "paid"],
         ]
     );
+    // A bill says the day it is to go. Nothing else has one.
+    for row in rows(&k, HOLDER) {
+        let is_bill = text(&row, "kind") == "bill";
+        let due = text(&row, "dueMs");
+        assert_eq!(due.parse::<i64>().is_ok(), is_bill, "{due}");
+    }
     assert_eq!(
         rows(&k, OTHER).iter().map(line).collect::<Vec<_>>(),
         [["bill", "Somebody’s rent", "21005", "21005", "0", "paid"]]

@@ -243,20 +243,40 @@ export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, stri
           : { ...one, name, words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${name}` };
       });
 /** Payments between people, by the transaction in small letters: "@bee", or `YOUR_LINK`. That one also by the address that holds the money of all links. */
-export type Between = Readonly<Record<string, string>>;
+export type Between = Readonly<Record<string, string | Sold>>;
+/** What was sold or bought by a link of Get paid, and with whom. Null: they said no name. */
+export interface Sold {
+  readonly did: 'sold' | 'bought' | 'gave_back' | 'got_back';
+  readonly who: string | null;
+  readonly for: string;
+}
+const DID: Readonly<Record<Sold['did'], string>> = {
+  sold: 'Got paid for',
+  bought: 'Paid for',
+  gave_back: 'Gave back for',
+  got_back: 'Got back for',
+};
 /**
  * The same moves, those between people saying who it was: whoever pays by name never saw an address. `between`: by the transaction. A link's money goes
  * over one address for all of them, so another move there was a link of theirs, too.
  */
 export function betweenIn(moved: readonly Moved[], between: Between): readonly Moved[] {
-  const by = (one: Moved): string | undefined =>
-      one.other !== null && one.proof ? (between[low(one.proof.value)] as string | undefined) : undefined,
+  const by = (one: Moved): string | Sold | undefined => (one.other !== null && one.proof ? between[low(one.proof.value)] : undefined),
     links = new Set(moved.flatMap((one) => (by(one) === YOUR_LINK ? [low(one.other)] : []))),
     isLinks = (one: Moved): boolean => one.other !== null && (links.has(low(one.other)) || between[low(one.other)] === YOUR_LINK);
   return moved.map((one) => {
     // What comes from there is theirs again or somebody's gift, and only the transaction says which.
     const name = by(one) ?? (isLinks(one) ? (one.kind === 'in' ? A_LINK : YOUR_LINK) : undefined);
     if (name === undefined) return one;
+    if (typeof name === 'object') {
+      const { did, who } = name;
+      return {
+        ...one,
+        ...(who === null ? {} : { name: who, more: `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
+        between: true,
+        words: `${DID[did]} ${name.for}`,
+      };
+    }
     const said = name === YOUR_LINK || name === A_LINK ? name.toLowerCase() : name;
     return {
       ...one,

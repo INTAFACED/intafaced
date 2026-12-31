@@ -102,7 +102,7 @@ export class Service implements MoneyWorld {
   ) {}
 
   static async start({ shaky, mix, copies = 1, notCarried = false, env = {} }: Options = {}): Promise<Service> {
-    const network = new World({ chainId: 84532, speed: 'brisk', seed: shaky ?? 1 });
+    const network = new World({ chainId: 84532, speed: 'brisk', seed: shaky ?? 1, start: Math.floor(Date.now() / 1000) });
     const usdc = new Usdc(network, USD);
     const savings = new PretendSavings(network, usdc);
     await network.blocks(40);

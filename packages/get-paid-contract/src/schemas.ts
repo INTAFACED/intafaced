@@ -430,6 +430,19 @@ export type Came = z.infer<typeof cameSchema>;
 export const saleSchema = z.object({ offer: offerSchema, came: z.array(cameSchema) });
 export type Sale = z.infer<typeof saleSchema>;
 
+/**
+ * What a transaction of theirs was, so that a list of what moved in their wallet says a name and not only an address. `did`: `sold` and `bought` are the
+ * payment, `gave_back` and `got_back` what went back of one, each as whoever asks sees it.
+ */
+export const movedSchema = z.object({
+  hash: z.string(),
+  did: z.enum(['sold', 'bought', 'gave_back', 'got_back']),
+  /** Who stands at the other end. Null: nobody has said a name. */
+  who: z.string().nullable(),
+  for: z.string(),
+});
+export type MovedFor = z.infer<typeof movedSchema>;
+
 /** What a card counts in: whole cents. */
 const centsSchema = z.string().regex(/^(0|[1-9]\d{0,11})(\.\d{1,2})?$/, 'not whole cents');
 /** Whoever keeps the cards names each payment, and each time money goes back, with a number of their own. */

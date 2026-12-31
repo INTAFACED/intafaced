@@ -4,6 +4,8 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'notify:read', module: 'notify' } as const;
 const WRITE = { caller: 'scope', scope: 'notify:write', module: 'notify' } as const;
+/** Warnings about money go there: only the person says where to, and when no longer. */
+const OWN_HAND = { ...WRITE, keys: 'never' } as const;
 
 export const NOTIFY_TELEGRAM_OFF_REASON = z.enum(['notify.telegram_token_unset', 'notify.out_of_app_off']);
 
@@ -49,7 +51,7 @@ export const NOTIFY_TELEGRAM_LINK_CODE = defineProcedure({
   name: 'notify.telegram.linkCode',
   kind: 'mutation',
   path: 'telegram.linkCode',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: OFF,
   input: NO_INPUT,
   output: z.object({ code: z.string().min(16), command: z.string(), expiresAt: z.string().datetime() }).strict(),
@@ -61,7 +63,7 @@ export const NOTIFY_TELEGRAM_UNLINK = defineProcedure({
   name: 'notify.telegram.unlink',
   kind: 'mutation',
   path: 'telegram.unlink',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: {},
   input: NO_INPUT,
   output: z.object({ unlinked: z.boolean() }).strict(),

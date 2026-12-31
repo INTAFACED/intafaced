@@ -2,6 +2,7 @@
 import type { SpendingRow } from '@intafaced/contracts/bank-spending-procedures';
 import { coinName } from '@intafaced/contracts/coin-name';
 import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { dayDate } from '../../../shared/time';
 import type { Move, MoveStep } from '../../plug/money';
 import { perObject } from '../store';
 import type { Leg, Moved } from './moved';
@@ -27,6 +28,8 @@ interface Told {
   /** What it is about, and what of it came back, both as they are read. */
   readonly sum: string;
   readonly back: string;
+  /** The day it is to go, where the bank says one. */
+  readonly due: string | null;
   /** What left Spending or waits there to leave. */
   readonly taken: Scaled;
 }
@@ -38,12 +41,13 @@ const toldOf = perObject((row: SpendingRow): Told => {
     who: row.name ?? (row.kind === 'card' ? 'a shop' : 'somebody'),
     asset,
     sum: said(row.cents),
+    due: row.dueMs ? dayDate(Number(row.dueMs)) : null,
     back: said(String(BigInt(row.cents) - BigInt(row.gone) - BigInt(row.waits))),
     taken: add(inUnits(row.gone), inUnits(row.waits)),
   };
 });
 
-function wordsOf({ row, who, sum }: Told): string {
+function wordsOf({ row, who, sum, due }: Told): string {
   if (row.kind === 'sale') return row.stage === 'returned' ? `${sum} from a sale was given back` : 'A sale by card';
   if (row.kind === 'arrival')
     return row.stage === 'paid' || isAskedBack(row)
@@ -52,7 +56,7 @@ function wordsOf({ row, who, sum }: Told): string {
         ? `${sum} by bank was taken back`
         : 'A payment by bank is being checked';
   const said: Partial<Record<Stage, string>> = {
-    set_aside: `Set aside for ${who}`,
+    set_aside: `Set aside for ${who}${due ? `, due ${due}` : ''}`,
     paid: `Paid ${who}`,
     partly_returned: `Paid ${who}`,
     returned: `${sum} came back from ${who}`,
@@ -125,7 +129,7 @@ const next = (words: string): MoveStep => ({ words, at: null, state: 'now' });
 /** The same as the screens tell one move. No network and no address is in it. */
 function spentMove(one: Moved, row: SpendingRow): Move {
   const told = toldOf(row);
-  const { who, back, taken } = told;
+  const { who, back, taken, due } = told;
   const isIn = comesIn(row);
   const isSale = row.kind === 'sale';
   const began = done(
@@ -141,7 +145,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
           [began, done('Reached Spending', one.at), next('Goes back to who paid')],
         ]
       : ['moving', 'spending', 'Held in Spending until the shop takes it or lets it go', [began, next(`${who} takes it`)]],
-    set_aside: ['moving', 'spending', 'Set aside in Spending until its day', [began, next('It goes on its day')]],
+    set_aside: ['moving', 'spending', `Set aside in Spending until ${due ?? 'its day'}`, [began, next(`It goes on ${due ?? 'its day'}`)]],
     on_way: ['moving', 'on its way', `The bank is sending it to ${who}`, [began, next(`Reaches ${who}`)]],
     paid: isIn
       ? ['arrived', 'spending', 'In Spending', [began, done('Reached Spending', one.at)]]
