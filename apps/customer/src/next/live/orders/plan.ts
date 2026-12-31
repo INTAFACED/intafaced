@@ -778,7 +778,10 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
       : rests[0]
         ? restWords(rests[0])
-        : `Cancel your ${single}.`,
+        : isExit(wanted[0]!)
+          ? `Cancel your ${single}.`
+          : // Several can wait at one price, so the size says which.
+            `Cancel your order: ${wanted[0]!.side} ${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)}.`,
     ...follows,
   ].join(' ');
   const holds = keepSteps(f, rests);

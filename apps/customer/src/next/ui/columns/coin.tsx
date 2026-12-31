@@ -106,6 +106,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       x.stop?.bare,
       x.size,
       x.target?.trigger,
+      x.guards?.flatMap((g) => (g.kind === 'target' ? [g.trigger] : [])).join('/'),
       x.guardsRead,
       several(x),
     ].join('|');
@@ -137,6 +138,10 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       out.push({ price: p.entry, word: 'Entry', kind: 'entry' });
       if (p.stop) out.push({ price: p.stop.trigger, word: stopWord(p, true), kind: 'stop', of: p.market });
       if (p.target) out.push({ price: p.target.trigger, word: 'Target', kind: 'target', of: p.market });
+      // Each of several stands at its own price.
+      for (const g of p.guards ?? [])
+        if (p.target && g.kind === 'target' && g.state === 'armed' && g.trigger !== p.target.trigger)
+          out.push({ price: g.trigger, word: 'Target', kind: 'target', of: p.market });
     }
     // Its target is a sale that waits, and that is drawn with the orders.
     const coin = owned?.find((x) => a.markets.includes(x.market));

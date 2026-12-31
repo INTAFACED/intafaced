@@ -99,7 +99,10 @@ import { Rungs } from './parts/Ladder';
 import { Card, Window } from './card';
 import { begun, NO_TRAILS, sameTrail, trailIn, trailShown, validTrail } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
+import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
 import { TrailField, TrailPicks } from './parts/TrailField';
+import { ONE_TARGET, standingAims } from '../../base/targets';
+import { standingFields, useTargets } from '../../base/use-targets';
 import { HoldingCost, memory, TradeReceipt } from './after';
 import './after/receipt.css';
 import { isTrade, type Kept } from './after/receipt';
@@ -123,8 +126,9 @@ const names: Record<Draft['do'], string> = {
   withdraw: 'Withdraw',
 };
 /** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
-function exitsOf({ market, stop, target, trail }: Extract<Draft, { do: 'protect' }>) {
+function exitsOf({ market, stop, target, trail, targets }: Extract<Draft, { do: 'protect' }>) {
   const coin = base(market);
+  if (targets && stop === 'keep') return `Set ${coin} targets`;
   if (trail && target === 'keep') return `Let ${coin} stop follow by ${trailShown(trail)}`;
   const at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
     one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `Set ${coin} ${name} to ${at(to)}`);
@@ -656,7 +660,8 @@ function Confirm({
                 </span>
               </Pair>
             )}
-            {d.target !== 'keep' && (d.target !== 'none' || d.do === 'protect') && (
+            {v.targets && <TargetResults list={v.targets} m={m} />}
+            {!v.targets && d.target !== 'keep' && (d.target !== 'none' || d.do === 'protect') && (
               <Pair
                 name={
                   d.target === 'none'
@@ -675,7 +680,7 @@ function Confirm({
                 )}
               </Pair>
             )}
-            {opens && d.target !== 'none' && aim.limit && (
+            {opens && !v.targets && d.target !== 'none' && aim.limit && (
               <Pair name={STOP_SAYS.limit(price(aim.limit.price))}>
                 <span className={tone(aim.limit.makes)}>{makes(aim.limit.makes)}</span>
               </Pair>
@@ -2273,9 +2278,18 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     [mode, setMode] = useState(r.marginMode);
   const active = coverage(r),
     rest = coverAll(r),
-    goal = coverage(r, 'target');
+    goal = coverage(r, 'target'),
+    standing = standingFields(standingAims(r.size, r.guards));
   const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.none && m ? stopPrice(m, r.mark, r.side) : '')),
     [target, setTarget] = useState(goal.trigger ?? '');
+  const targets = useTargets({
+    offered: val(useFeed(p.manyTargets ?? ONE_TARGET)) === true,
+    side: r.side,
+    from: r.entry,
+    step: (x) => m?.priceStep(x) ?? '1',
+    first: standing,
+    one: setTarget,
+  });
   const trails = val(useFeed(p.trails ?? NO_TRAILS)) === true,
     follows = useTrail({
       offered: trails && (active.full || !!active.none),
@@ -2290,15 +2304,23 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
   const shownStop = trail ? (follows.at ?? '') : stop,
     proposed = !!active.none && valid(shownStop);
   const stopChanged = follows.changed || (!trail && stop !== (active.trigger ?? '')),
-    changed = stopChanged || target !== (goal.trigger ?? '');
+    targetsChanged = targets.draft
+      ? JSON.stringify(targets.fields) !== JSON.stringify(standing)
+      : standing && targets.offered
+        ? true
+        : target !== (goal.trigger ?? ''),
+    changed = stopChanged || targetsChanged;
   const exits: Draft = {
     do: 'protect',
     market: r.market,
     stop: stopChanged ? shownStop || 'none' : 'keep',
     ...(stopChanged && trail ? { trail } : {}),
-    target: target === (goal.trigger ?? '') ? 'keep' : target || 'none',
+    ...(targetsChanged ? (targets.draft ?? { target: target || 'none' }) : { target: 'keep' }),
   };
-  const canEdit = changed && (trail ? valid(shownStop) : !stop || valid(stop)) && (!target || valid(target));
+  const canEdit =
+    changed &&
+    (trail ? valid(shownStop) : !stop || valid(stop)) &&
+    (targets.draft ? targets.fields.every((one) => valid(one.at) && valid(one.percent)) : !target || valid(target));
   /** Enter in a price asks for the same review as the button. */
   const enters = (e: ReactKeyboardEvent) => {
     if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || !canEdit) return;
@@ -2360,7 +2382,26 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
         {proposed && <small className="warn">Not set yet</small>}
       </div>
       <div onKeyDown={enters}>
-        <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
+        {targets.fields.length > 0 ? (
+          targets.fields.map((_, i) => (
+            <TargetRow key={i} i={i} targets={targets} step={(at) => m?.priceStep(valid(at) ? at : r.mark) ?? '1'} />
+          ))
+        ) : (
+          <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
+        )}
+        {targets.offered && !targets.full && (targets.fields.length > 0 || valid(target)) && (
+          <div className="toggles">
+            <button
+              type="button"
+              title="Close a part of the trade at each price"
+              onPointerEnter={TargetRow.near}
+              onClick={() => targets.more(target)}
+            >
+              + Another target
+            </button>
+            {targets.fields.length > 0 && <TargetsLeft targets={targets} />}
+          </div>
+        )}
       </div>
       {r.guards?.map((g) => (
         <Pair
@@ -2464,12 +2505,14 @@ function EditOrder({ r }: { r: Order }) {
   function change() {
     const problem = orderEditProblem(orders.read(), r);
     if (problem) return tell(problem);
+    // Of several targets only this one moves.
+    const alone = (val(orders.read()) ?? []).filter((o) => o.market === r.market && o.role === r.role && !o.waitsFor).length < 2;
     if (trail && r.trail && r.role !== 'entry') {
       if (sameTrail(trail, r.trail)) return tell('Nothing changed yet.');
       return review({ do: 'protect', market: r.market, stop: value, target: 'keep', trail });
     }
     if (r.role !== 'entry' && (r.kind === 'stop' || r.kind === 'target'))
-      review({ do: 'protect', market: r.market, stop: 'keep', target: 'keep', [r.kind]: value });
+      review({ do: 'protect', market: r.market, stop: 'keep', target: 'keep', [r.kind]: value, ...(alone ? {} : { of: r.id }) });
     else {
       const newPrice = cmp(value, r.trigger ?? r.price ?? '0') !== 0,
         newSize = cmp(size, r.size) !== 0;

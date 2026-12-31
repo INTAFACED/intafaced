@@ -257,7 +257,8 @@ export const notYet = (d: Draft): string | null => {
   return puts.length ? `This ${puts.join(' and ')} ${puts.length > 1 ? 'aren’t' : 'isn’t'} set yet.` : null;
 };
 /** What a press does to a stop and a target, on its button and on the receipt. One that is taken away is never "set", and never "stands". */
-export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { does: string; done: string } {
+export function guarded({ stop, target, targets }: Extract<Draft, { do: 'protect' }>): { does: string; done: string } {
+  if (targets && stop === 'keep') return { does: 'Set the targets', done: 'Your targets stand' };
   const both = stop !== 'keep' && target !== 'keep',
     what = both ? 'stop and the target' : stop !== 'keep' ? 'stop' : 'target';
   if (both && (stop === 'none') !== (target === 'none')) return { does: `Change the ${what}`, done: `Your ${what} are changed` };
@@ -558,12 +559,17 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                 <span className="warn">none</span>
               </Fact>
             ) : null}
-            {target.at ? (
+            {v?.targets?.map((one) => (
+              <Fact key={one.at} name={`${many(one.size, 8)} ${b ?? ''} at ${priced(m, one.at)}`}>
+                {one.makes === null ? 'Unknown' : <span className={tone(one.makes)}>{makes(one.makes)}</span>}
+              </Fact>
+            ))}
+            {target.at && !v?.targets ? (
               <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
-            {target.limit ? (
+            {target.limit && !v?.targets ? (
               <Fact name={STOP_SAYS.limit(priced(m, target.limit.price))}>
                 <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>
               </Fact>

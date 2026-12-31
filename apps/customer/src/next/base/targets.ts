@@ -1,7 +1,7 @@
 /** Several targets on one trade: what a screen begins with, and how those that stand are read back. The engine judges them; this holds no rule of its own. */
 import type { Aim, Dec, Guard, Live, Order } from '../plug.ts';
 import { still } from './still.ts';
-import { cmp, div, isDec, mul, sub } from './dec.ts';
+import { cmp, div, isDec, mul, round, sub, toStep } from './dec.ts';
 
 /** A plug that doesn't say: nothing is offered. */
 export const ONE_TARGET: Live<boolean> = still<boolean>({ is: 'known', value: false, at: 0 });
@@ -11,6 +11,8 @@ export const MOST_TARGETS = 5;
 export interface TargetField {
   readonly at: string;
   readonly percent: string;
+  /** The exact part of one that stands already. It goes when its percent is typed over. */
+  readonly share?: Dec | undefined;
 }
 /** "50" and "50", "34", "33" and "33": whole percents that come to 100. */
 export const evenly = (many: number): readonly string[] =>
@@ -18,7 +20,10 @@ export const evenly = (many: number): readonly string[] =>
 
 const good = (x: string): boolean => isDec(x) && cmp(x, '0') > 0;
 /** As it is asked of the engine. A field that is empty stays empty, so the engine says which one. */
-export const aimOf = ({ at, percent }: TargetField): Aim => ({ at: at || '0', share: good(percent) ? div(percent, '100', 'floor') : '0' });
+export const aimOf = ({ at, percent, share }: TargetField): Aim => ({
+  at: at || '0',
+  share: share ?? (good(percent) ? div(percent, '100', 'floor') : '0'),
+});
 
 /** The one the price meets first: where a screen can show only one. */
 export function nearestAt(side: 'long' | 'short', fields: readonly TargetField[]): Dec | null {
@@ -29,12 +34,43 @@ export function nearestAt(side: 'long' | 'short', fields: readonly TargetField[]
 }
 
 /** Where one more begins: as much further as the first one is away. Null: nothing to measure from. */
-export function oneFurther(from: Dec | null | undefined, fields: readonly TargetField[]): Dec | null {
+function oneFurther(from: Dec | null | undefined, fields: readonly TargetField[]): Dec | null {
   const [first] = fields;
   if (!from || !first || !good(from) || !good(first.at)) return null;
   const at = sub(first.at, mul(sub(from, first.at), String(fields.length), 'floor'));
   return cmp(at, '0') > 0 ? at : null;
 }
+
+/** How much of the trade none of them closes, in percent. Below zero: they ask for more than all of it. */
+export const leftOver = (fields: readonly TargetField[]): Dec =>
+  fields.reduce((left, one) => sub(left, one.share ? mul(one.share, '100', 'half-up') : good(one.percent) ? one.percent : '0'), '100');
+/** Nobody chose who closes how much, so they go on sharing alike when one comes or goes. */
+const alike = (fields: readonly TargetField[]): boolean => {
+  const each = evenly(fields.length);
+  return fields.every((one, i) => !one.share && one.percent === each[i]);
+};
+const shared = (fields: readonly TargetField[]): readonly TargetField[] => {
+  const each = evenly(fields.length);
+  return fields.map(({ at }, i) => ({ at, percent: each[i]! }));
+};
+type Step = (price: Dec) => Dec;
+export function withOneMore(fields: readonly TargetField[], from: Dec | null | undefined, step: Step): readonly TargetField[] {
+  const next = oneFurther(from, fields),
+    at = next ? toStep(next, step(next), 'half-up') : '';
+  if (alike(fields)) return shared([...fields, { at, percent: '' }]);
+  const left = round(leftOver(fields), 2, 'floor');
+  return [...fields, { at, percent: cmp(left, '0') > 0 ? left : '' }];
+}
+export function withoutOne(fields: readonly TargetField[], i: number): readonly TargetField[] {
+  const rest = fields.filter((_, at) => at !== i);
+  return alike(fields) ? shared(rest) : rest;
+}
+/** Those that stand, as fields. A percent is rounded to read, and the exact part goes with it. */
+export const fieldsOf = (aims: readonly Aim[]): readonly TargetField[] =>
+  aims.map(({ at, share }) => ({ at, percent: round(mul(share, '100', 'half-up'), 2, 'half-up').replace(/\.?0+$/, ''), share }));
+/** All of it at one price: then it is one target like any other. */
+export const single = (fields: readonly TargetField[]): string | null =>
+  fields.length === 1 && cmp(aimOf(fields[0]!).share, '1') === 0 ? fields[0]!.at : null;
 
 const inParts = (aims: readonly Aim[]): boolean => aims.length > 1 || aims.some((one) => cmp(one.share, '1') !== 0);
 /** The share that comes out as this size again, once it is taken in whole steps of the market. */

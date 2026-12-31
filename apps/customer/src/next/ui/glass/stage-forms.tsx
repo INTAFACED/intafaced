@@ -24,6 +24,9 @@ import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
 import { mostLost, withoutStop } from '../columns/no-stop.ts';
+import { standingAims } from '../../base/targets.ts';
+import { standingFields, useTargets } from '../../base/use-targets.ts';
+import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { OrderNote } from '../columns/note.tsx';
 import { buysWith } from '../../base/free-in.ts';
 import { sells, youCanUse } from '../columns/can.ts';
@@ -210,6 +213,7 @@ export function TradeForm({
     [stop, put] = useState<string>(end ?? ''),
     [target, aim] = useState<string>(goal ?? ''),
     up = side === 'long',
+    manyTargets = useKnown(plug.manyTargets) === true,
     [asked, ask, back] = useAsk<Draft>();
   // The market's rules and its book are read while the form opens, so that the first digit is answered at once. Looking ahead never acts.
   useEffect(() => {
@@ -249,6 +253,7 @@ export function TradeForm({
     },
     lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5),
     free = useFreeIn(account, m, same, String(lever), side);
+  const targets = useTargets({ offered: manyTargets && !against, side, from, step: (x) => m?.priceStep(x) ?? '1', one: aim });
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
     weighs = { value: amount && same ? add(same.value, amount) : amount, equity: account?.equity },
@@ -259,11 +264,23 @@ export function TradeForm({
       ? null
       : stop !== 'none' && typedStop === null
         ? 'stop'
-        : typedTarget === null
-          ? 'target'
-          : null,
+        : targets.fields.length > 0
+          ? targets.fields.some((one) => !good(one.at) || !good(one.percent))
+            ? 'target'
+            : null
+          : typedTarget === null
+            ? 'target'
+            : null,
     stopAt = less || stop === 'none' ? 'none' : typedStop === undefined ? (stopFor(same?.stop?.trigger, side, limit) ?? offer) : typedStop,
-    targetAt = less ? null : typedTarget === undefined ? (same?.target?.trigger ?? null) : typedTarget;
+    targetAt = less
+      ? null
+      : targets.draft
+        ? targets.draft.target === 'none'
+          ? null
+          : targets.draft.target
+        : typedTarget === undefined
+          ? (same?.target?.trigger ?? null)
+          : typedTarget;
   // While it only makes that one smaller it can do nothing else: a price that dips a moment later never turns it into a trade of its own, without a stop.
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const },
     draft: Draft | null =
@@ -283,6 +300,7 @@ export function TradeForm({
                 leverage: String(lever),
                 stop: stopAt,
                 target: targetAt ?? 'none',
+                ...targets.draft,
               }
             : null;
   const v: Preview | null = draft ? plug.preview(draft) : null,
@@ -372,10 +390,15 @@ export function TradeForm({
               word: wins ? `Target ${makes(wins)}` : 'Target',
               kind: 'target' as const,
               bright: true,
-              drag: spot ? aim : undefined,
+              drag: spot ? (targets.fields.length > 0 ? targets.pull : aim) : undefined,
             },
           ]
         : []),
+      ...targets.fields.flatMap((one, i) =>
+        one.at !== targetAt && good(one.at)
+          ? [{ id: `new:target:${i}`, price: one.at, word: `Target ${i + 1}`, kind: 'target' as const, bright: true }]
+          : [],
+      ),
     ],
     bands: [
       ...(stopAt && stopAt !== 'none' ? [{ to: stopAt, good: false, from: limit ?? undefined }] : []),
@@ -388,6 +411,7 @@ export function TradeForm({
       pick(null);
       put('');
       aim('');
+      targets.clear();
       lay(when === 'at' ? near(s) : '');
     },
     start = (w: When): void => {
@@ -522,27 +546,37 @@ export function TradeForm({
               ...(same?.stop ? [] : [['None', 'none'] as const]),
             ]}
           />
-          <End
-            what="Target"
-            brings={wins}
-            price={target || (targetAt ?? '')}
-            away={far(targetAt)}
-            none={!targetAt}
-            set={(x) => aim(x === 'none' ? '' : x)}
-            go={go}
-            wrong={unread === 'target' || (trouble?.field === 'target' && trouble.weight === 'stops')}
-            picks={[
-              ['3%', at(-0.03)],
-              ['5%', at(-0.05)],
-              ['10%', at(-0.1)],
-              ['20%', at(-0.2)],
-              ...(same?.target ? [] : [['None', 'none'] as const]),
-            ]}
-          />
+          {targets.fields.length === 0 ? (
+            <End
+              what="Target"
+              brings={wins}
+              price={target || (targetAt ?? '')}
+              away={far(targetAt)}
+              none={!targetAt}
+              set={(x) => aim(x === 'none' ? '' : x)}
+              go={go}
+              wrong={unread === 'target' || (trouble?.field === 'target' && trouble.weight === 'stops')}
+              picks={[
+                ['3%', at(-0.03)],
+                ['5%', at(-0.05)],
+                ['10%', at(-0.1)],
+                ['20%', at(-0.2)],
+                ...(same?.target ? [] : [['None', 'none'] as const]),
+              ]}
+            />
+          ) : null}
         </div>
       )}
+      {less || targets.fields.length === 0 ? null : <TargetList targets={targets} parts={v?.targets} />}
+      {less ? null : <MoreTargets targets={targets} at={targetAt} />}
       {blocked ? <Say warn>{blocked}</Say> : null}
-      {unread ? <Say warn>{`This ${unread} can’t be read as a price.`}</Say> : null}
+      {unread ? (
+        <Say warn>
+          {targets.fields.length > 0 && unread === 'target'
+            ? 'Give each target a price and how much it closes.'
+            : `This ${unread} can’t be read as a price.`}
+        </Say>
+      ) : null}
       {trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
       {hasContext && !less && !blocked && !unread && trouble?.weight !== 'stops' ? (
         <div className="impact-slot">
@@ -1086,15 +1120,38 @@ function One({
       pulled: stops ? at : undefined,
     }),
     { trail } = follows;
+  const manyTargets = useKnown(plug.manyTargets) === true;
   const from = at ?? p?.[what]?.trigger ?? offer,
     [text, set] = useState<string | null>(null),
     value = trail ? trail.away : (text ?? from),
-    price = trail ? follows.at : good(value);
+    standing = stops || p?.coin ? undefined : standingFields(standingAims(p?.size ?? '0', p?.guards)),
+    targets = useTargets({
+      offered: manyTargets && !stops && !!p && !p.coin,
+      side: p?.side ?? 'long',
+      from: p?.entry,
+      step: (x) => m?.priceStep(x) ?? '1',
+      first: standing,
+      one: set,
+    }),
+    several = targets.draft,
+    price = trail ? follows.at : several ? (several.target === 'none' ? null : several.target) : good(value);
   const was = exitChange(p, what, price),
     { now, part } = was,
-    changed = trail ? follows.changed || !!part : was.changed || (follows.changed && !!price),
+    changed = trail
+      ? follows.changed || !!part
+      : several || standing
+        ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
+        : was.changed || (follows.changed && !!price),
     action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : was.action;
-  const draft: Draft | null = trail ? follows.draft(market) : price && p ? endAt(p, what, price) : null,
+  const draft: Draft | null = trail
+      ? follows.draft(market)
+      : several
+        ? p && targets.fields.every((one) => good(one.at) && good(one.percent))
+          ? { do: 'protect', market, stop: 'keep', ...several }
+          : null
+        : price && p
+          ? endAt(p, what, price)
+          : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
     ready = !!draft && changed && trouble?.weight !== 'stops',
@@ -1124,10 +1181,15 @@ function One({
               word: onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
               kind: what,
               bright: true,
-              drag: still ? undefined : trail ? follows.pull : set,
+              drag: still ? undefined : trail ? follows.pull : several ? targets.pull : set,
             },
           ]
         : []),
+      ...targets.fields.flatMap((one, i) =>
+        one.at !== price && good(one.at)
+          ? [{ id: `new:target:${i}`, price: one.at, word: `Target ${i + 1}`, kind: 'target' as const, bright: true }]
+          : [],
+      ),
     ],
     ...(price && p ? { bands: [{ to: price, good: !stops }] } : {}),
   });
@@ -1177,39 +1239,46 @@ function One({
           set={(way) => follows.follow(way === 'follows')}
         />
       ) : null}
-      <Big
-        key={trail ? 'follows' : 'price'}
-        label={trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}
-        {...(trail?.by === 'percent' ? { unit: '%' } : { dollars: true })}
-        value={value}
-        set={trail ? (x) => follows.away(x) : set}
-        go={go}
-        wrong={trouble?.weight === 'stops'}
-        under={
-          <>
-            {/* The side that was typed, not the one it should be on: a stop on the wrong side of the price says so here too. */}
-            <span>
-              {trail && price
-                ? `${changed ? `Begins at ${priced(m, price)}, then` : `Now ${priced(m, now ?? price)},`} ${trailBehind(trail, p.side, (x) => priced(m, x))}`
-                : share && price && mark
-                  ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
-                  : ' '}
-            </span>
-            <span>{now && changed ? `Until now ${priced(m, now)}` : ''}</span>
-          </>
-        }
-      />
-      <Picks
-        label="How far away"
-        near
-        on={trail?.by === 'price' ? '' : value}
-        of={
-          trail
-            ? TRAILS.map((x) => [`${x}%`, x] as const)
-            : (stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [percent(x), by(Number(x))] as const)
-        }
-        set={trail ? (x) => follows.away(x, 'percent') : set}
-      />
+      {several ? (
+        <TargetList targets={targets} parts={v?.targets} />
+      ) : (
+        <Big
+          key={trail ? 'follows' : 'price'}
+          label={trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}
+          {...(trail?.by === 'percent' ? { unit: '%' } : { dollars: true })}
+          value={value}
+          set={trail ? (x) => follows.away(x) : set}
+          go={go}
+          wrong={trouble?.weight === 'stops'}
+          under={
+            <>
+              {/* The side that was typed, not the one it should be on: a stop on the wrong side of the price says so here too. */}
+              <span>
+                {trail && price
+                  ? `${changed ? `Begins at ${priced(m, price)}, then` : `Now ${priced(m, now ?? price)},`} ${trailBehind(trail, p.side, (x) => priced(m, x))}`
+                  : share && price && mark
+                    ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
+                    : ' '}
+              </span>
+              <span>{now && changed ? `Until now ${priced(m, now)}` : ''}</span>
+            </>
+          }
+        />
+      )}
+      <MoreTargets targets={targets} at={good(value)} />
+      {several ? null : (
+        <Picks
+          label="How far away"
+          near
+          on={trail?.by === 'price' ? '' : value}
+          of={
+            trail
+              ? TRAILS.map((x) => [`${x}%`, x] as const)
+              : (stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [percent(x), by(Number(x))] as const)
+          }
+          set={trail ? (x) => follows.away(x, 'percent') : set}
+        />
+      )}
       <div className="f-if">
         {/* One that can't be set makes nothing: why stands right below. */}
         {brings || trouble?.weight !== 'stops' ? (
