@@ -236,7 +236,7 @@ export function MorningPage({
             : at.parts.length && m.holds
               ? m.holds
               : some
-                ? `${say(goes.map((l) => l.title.replace(/:.*/, '')).join(' · '))}. No order is sent.`
+                ? `${say(goes.map((l) => l.title.replace(/: .*/, '')).join(' · '))}. No order is sent.`
                 : 'Nothing is set yet. No order is sent.'}
         </p>
       </div>

@@ -37,7 +37,7 @@ const SAME: readonly (readonly [RegExp, string])[] = [
   [/^(?:unprotected|naked) (?:trades?|positions?)$/, 'am i safe'],
   // Said in a bad moment, and the reason comes first: it is the lock that is asked for, and no report of the loss.
   [
-    /^(?:i(?:['’]ve| have| am|['’]m)? (?:just )?(?:lost|los(?:e|ing)|tilt\w*|on tilt|angry|done)[^?]*?[,.;]? )?(?:(?:so|and|please|now|just),? )*(?:lock me out|stop me(?: from trading)?|block me(?: from trading)?|keep me out|don['’]?t let me trade)(?:,? (?:please|now|(?:for )?(?:today|the day|the rest of the day)))*$/,
+    /^(?:i(?:['’]ve| have| am|['’]m)? (?:just )?(?:lost|los(?:e|ing)|tilt\w*|on tilt|angry|done)(?:(?!\b(?:don['’]?t|do not|never|not)\b)[^?])*?[,.;]? )?(?:(?:so|and|please|now|just),? )*(?:lock me out|stop me(?: from trading)?|block me(?: from trading)?|keep me out|don['’]?t let me trade)(?:,? (?:please|now|(?:for )?(?:today|the day|the rest of the day)))*$/,
     'done for today',
   ],
   [

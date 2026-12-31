@@ -14,7 +14,7 @@ import { amountOf } from './words.ts';
 const COIN = String.raw`([a-z][\w:]*)`,
   KIND = '(buy|sell|bid|ask|long|short)',
   MOVES = new RegExp(
-    String.raw`^(?:(?:please|can you) )?(?:(?:move|change|raise|lower|edit|modify|update|shift|adjust) (?:(?:my|the|that|this) )?|(?:put|set|bring) (?:my|the|that|this) )(?:(?:open|waiting|resting) )?(?:(?!(?:buy|sell|bid|ask|long|short|limit|order|open|stop|price|entry|target|take)\b)${COIN} )?(?:${KIND} )?(?:limit )?(?:orders?|limit|(bid|ask))(?: (?:for|on|in|of) (?:my )?${COIN})?(?: price)?(?: (?:up|down))? (?:to|at) \$?(\d[\d.,]*k?)$`,
+    String.raw`^(?:(?:please|can you) )?(?:(?:move|change|raise|lower|edit|modify|update|shift|adjust) (?:(?:my|the|that|this) )?|(?:put|set|bring) (?:my|the|that|this) )(?:(?:open|waiting|resting) )?(?:(?!(?:buy|sell|bid|ask|long|short|limit|order|open|stop|sl|tp|loss|profit|trailing|price|entry|target|take)\b)${COIN} )?(?:${KIND} )?(?:limit )?(?:orders?|limit|(bid|ask))(?: (?:for|on|in|of) (?:my )?${COIN})?(?: price)?(?: (?:up|down))? (?:to|at) \$?(\d[\d.,]*k?)$`,
   );
 const plainly = (text: string): string =>
   text
@@ -73,8 +73,8 @@ export function orderLine(s: Seen, names: Shelf, text: string): Row | null {
   );
 }
 
-const TRADE = '(?:position|trade|long|short)',
-  DOUBLES = new RegExp(String.raw`^(?:please )?double (?:(?:up )?(?:on )?)?(?:my |the )?(?:${COIN} )??(?:${TRADE}|it)?$`),
+const TRADE = '(?:position|trade|(long|short))',
+  DOUBLES = new RegExp(String.raw`^(?:please )?double (?:(?:up )?(?:on )?)?(?:my |the )?(?:(?:${COIN} )??(?:${TRADE}|it)|${COIN})?$`),
   ADDS = new RegExp(
     String.raw`^(?:please )?add (?:(\$?\d[\d.,]*k?(?: ?(?:usdc?|dollars?|bucks|(?!(?:margin|stop|sl|target|tp|leverage|x|percent)\b)[a-z]+))?) )?(?:more )?to (?:my |the )?(?:${COIN} )??${TRADE}$`,
   );
@@ -83,15 +83,21 @@ interface Added {
   readonly word: string | undefined;
   readonly twice: boolean;
   readonly much: string | undefined;
+  /** "My short": only a trade on that side is meant, and never the other one. */
+  readonly side: 'long' | 'short' | undefined;
 }
 function added(text: string): Added | null {
   const t = plainly(text),
     twice = DOUBLES.exec(t),
     more = twice ? null : ADDS.exec(t);
-  return twice ? { word: twice[1], twice: true, much: undefined } : more ? { word: more[2], twice: false, much: more[1] } : null;
+  return twice
+    ? { word: twice[1] ?? twice[3], twice: true, much: undefined, side: twice[2] as Added['side'] }
+    : more
+      ? { word: more[2], twice: false, much: more[1], side: more[3] as Added['side'] }
+      : null;
 }
-const heldBy = (s: Seen, names: Shelf, word: string | undefined): Position | undefined => {
-  const open = list(s.plug.positions),
+const heldBy = (s: Seen, names: Shelf, { word, side }: Added): Position | undefined => {
+  const open = list(s.plug.positions).filter((x) => !side || x.side === side),
     m = word ? marketBy(s, names, word) : null;
   if (word && !m) return undefined;
   return m
@@ -101,7 +107,7 @@ const heldBy = (s: Seen, names: Shelf, word: string | undefined): Position | und
 /** "Double my position", "add $500 to my eth long": the line of the trade that is meant, which is then read like any other. Null: it says something else. */
 export function addsTo(s: Seen, names: Shelf, text: string): string | null {
   const a = added(text),
-    held = a && heldBy(s, names, a.word);
+    held = a && heldBy(s, names, a);
   if (!held) return null;
   const base = (names.by.get(held.market)?.base ?? held.market).toLowerCase(),
     unit = /[a-z]+$/.exec(a.much?.replace(/^(\$?[\d.,]+)k$/, '$1') ?? '')?.[0];
@@ -112,14 +118,19 @@ export function addsTo(s: Seen, names: Shelf, text: string): string | null {
 /** The same where it isn't clear which trade is meant, or there is none. */
 export function addLine(s: Seen, names: Shelf, text: string): Row | null {
   const a = added(text);
-  if (!a || heldBy(s, names, a.word)) return null;
-  const open = val(s.plug.positions.read()),
+  if (!a || heldBy(s, names, a)) return null;
+  const all = val(s.plug.positions.read()),
+    open = all?.filter((x) => !a.side || x.side === a.side),
     m = a.word ? marketBy(s, names, a.word) : null,
     off = (words: string, next: readonly string[] = []): Row =>
       make('add-to', a.twice ? 'Double a trade' : 'Add to a trade', '', words, words, { next });
   if (a.word && !m) return null;
   if (!open) return off('Your trades can’t be read right now.');
-  if (m) return off(`You have no ${m.base} trade open.`, [`long ${m.base.toLowerCase()} `, `short ${m.base.toLowerCase()} `]);
+  if (m)
+    return off(
+      `You have no ${m.base} ${a.side ?? 'trade'} open.`,
+      (a.side ? [a.side] : ['long', 'short']).map((x) => `${x} ${m.base.toLowerCase()} `),
+    );
   return open.length
     ? off(
         'Which trade?',
@@ -128,5 +139,5 @@ export function addLine(s: Seen, names: Shelf, text: string): Row | null {
           return a.twice ? `double my ${base}` : `add ${a.much ? `${a.much} ` : ''}to my ${base} ${p.side}`;
         }),
       )
-    : off('You have no trade open.');
+    : off(`You have no ${a.side ?? 'trade'} open.`);
 }

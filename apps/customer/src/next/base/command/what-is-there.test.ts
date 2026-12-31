@@ -79,6 +79,9 @@ it.each([
   'set a buy order at 60000',
   'move my stop to 60000',
   'move my stop order to 60000',
+  'move my tp order to 60000',
+  'move my sl order to 60000',
+  'change my loss limit to 200',
   'move my target to 60000',
   'move my bids up 1%',
   'buy btc at 60000',
@@ -90,6 +93,8 @@ const LONG = seenOf([], [held('ETH', 'long', '1.5')]),
 it.each<[string, Seen, string | null]>([
   ['double my position', LONG, 'long eth 1.5 eth'],
   ['double my btc short', TWO, 'short btc 0.02 btc'],
+  ['double my btc', TWO, 'short btc 0.02 btc'],
+  ['double eth', TWO, 'long eth 1.5 eth'],
   ['add to my eth long', TWO, 'long eth'],
   ['add $500 to my btc short', TWO, 'short btc $500'],
   // Which one isn't said, so nothing is taken.
@@ -105,10 +110,18 @@ it.each<[string, Seen, string | null]>([
   ['add $20 margin to my position', LONG, null],
   ['add 3000 stop to my eth long', LONG, null],
   ['add 1 btc to my eth long', LONG, null],
+  // The side that was said is the one that is meant, whatever is on screen.
+  ['double my short', { ...TWO, here: 'ETH-PERP' }, 'short btc 0.02 btc'],
+  ['double my long', { ...TWO, here: 'BTC-PERP' }, 'long eth 1.5 eth'],
+  ['add $500 to my short', TWO, 'short btc $500'],
+  ['add $500 to my btc long', TWO, null],
+  ['double my eth short', LONG, null],
+  ['double my short', LONG, null],
 ])('“%s”', (text, s, line) => expect(addsTo(s, marketsOf(s.plug), text)).toBe(line));
 
 it.each([
   ['i lost too much, lock me out', 'done for today'],
+  ['i lost too much, don’t let me trade', 'done for today'],
   ['I’ve lost enough so stop me from trading today', 'done for today'],
   ['change my leverage on eth to 5x', 'leverage 5x eth'],
   ['set leverage to 5x on eth', 'leverage 5x eth'],
@@ -123,6 +136,7 @@ it.each([
   'i lost my phone',
   'how much have i lost today',
   'i lost $200 yesterday',
+  'i lost $50, don’t stop me from trading',
   'is my eth up today',
   'move btc to isolated storage',
   'spread',
@@ -132,7 +146,10 @@ it('asks which trade, or says that there is none', () => {
   const line = (s: Seen, text: string) => addLine(s, marketsOf(s.plug), text);
   expect(line(TWO, 'double my position')).toMatchObject({ off: 'Which trade?', next: ['double my eth', 'double my btc'] });
   expect(line(TWO, 'add $500 to my trade')).toMatchObject({ next: ['add $500 to my eth long', 'add $500 to my btc short'] });
-  expect(line(LONG, 'add to my btc long')).toMatchObject({ off: 'You have no BTC trade open.' });
+  expect(line(LONG, 'add to my btc long')).toMatchObject({ off: 'You have no BTC long open.', next: ['long btc '] });
+  expect(line(TWO, 'add $500 to my btc long')).toMatchObject({ off: 'You have no BTC long open.', acts: [] });
+  expect(line(LONG, 'double my short')).toMatchObject({ off: 'You have no short open.', acts: [] });
+  expect(line(LONG, 'double my btc')).toMatchObject({ off: 'You have no BTC trade open.' });
   expect(line(seenOf([]), 'double my position')).toMatchObject({ off: 'You have no trade open.' });
   expect(line(LONG, 'double my position')).toBeNull();
 });
