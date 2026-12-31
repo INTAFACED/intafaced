@@ -4,8 +4,10 @@ const where = () => page.evaluate(() => {
   return `${a.tagName}.${String(a.className).slice(0, 30)} label=${a.getAttribute('aria-label') || ''} text=${(a.innerText || '').trim().slice(0, 40).replace(/\n/g, ' ')} box=${box}`;
 });
 t = await home('laptop'); page = t.page; await page.unrouteAll();
-for (let i = 0; i < 4; i++) { const m = page.locator('.summit [data-menu^="scanner"]').first(); if (!(await m.count())) break; await m.click(); await page.getByRole('button', { name: /^Close/ }).filter({ visible: true }).last().click(); await page.waitForTimeout(700); }
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
+const desk = async () => { await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(5000); };
+await desk();
+for (let i = 0; i < 4; i++) { const m = page.locator('.summit [data-menu^="scanner"]').first(); if (!(await m.count()) || !(await m.isVisible())) break; await m.click(); await page.getByRole('button', { name: /^Close/ }).filter({ visible: true }).last().click(); await page.waitForTimeout(700); }
+await desk();
 print('scanners', await page.locator('.summit [data-menu^="scanner"]').count());
 let held = 0; await page.route(/Scanner-[^/]*\.js/, async r => { held++; await new Promise(f => setTimeout(f, 5000)); await r.continue(); });
 await page.locator('.summit canvas[tabindex]').first().focus();
