@@ -1,5 +1,12 @@
 const q = P.page;
-await q.locator('.sh').last().getByRole('button',{name:/^Your auto-sell and targets/}).click(); await q.waitForTimeout(3000);
-await P.snap('who-end');
-print(await q.locator('.sh').last().innerText().then(x=>x.slice(0,700)));
-print(await kit.pressable(q).then(x=>x.slice(-500)));
+await P.go('/'); await q.waitForTimeout(1500);
+const box = q.getByRole('combobox',{name:'Search or say what to do'}); await box.click(); await box.fill('permission'); await q.waitForTimeout(2500);
+await P.snap('search');
+print(await kit.pressable(q).then(x=>x.slice(0,500)));
+await q.getByRole('option',{name:/Take back the permission for auto-sell/}).first().click(); await q.waitForTimeout(3000);
+await P.snap('search-took');
+print(await q.locator('.sh').last().innerText().catch(()=>'no sheet'));
+const b = q.getByRole('button',{name:'Hold to take it back'}); const r = await b.boundingBox();
+await q.mouse.move(r.x+r.width/2, r.y+r.height/2); await q.mouse.down(); await q.waitForTimeout(2500); await q.mouse.up(); await q.waitForTimeout(6000);
+await P.snap('ended');
+print((await q.locator('body').innerText()).match(/[^\n]*(auto-sell|targets|ended)[^\n]*/gi));
