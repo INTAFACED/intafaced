@@ -18,7 +18,8 @@ for (const words of ['macd', 'alert 1800']) {
   await page.locator('dialog[open] input').first().fill(words);
   await page.waitForTimeout(800);
   print(words, await page.locator('dialog[open] [role=option]').first().innerText());
-  if (words === 'macd') await page.keyboard.press('Enter');
+  await page.keyboard.press(words === 'macd' ? 'Enter' : 'Escape');
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(800);
+  print('after', await seen());
 }
-print('after', await seen());
