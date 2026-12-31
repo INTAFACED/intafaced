@@ -1,4 +1,5 @@
-await t.long('BTC', 1000, { stop: false }); console.log(await t.close('BTC'));
-console.log(page.viewportSize());
+console.log(page.url(), page.viewportSize());
+await t.long('BTC', 1000, { stop: false });
+console.log(await t.close('BTC'));
 await t.snap('after-close-laptop');
 console.log(await kit.pressable(page));
