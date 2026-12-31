@@ -1,11 +1,14 @@
 const chart = p => p.locator('[aria-label^="BTC chart"]').first();
 const stored = p => p.evaluate(() => Object.entries(localStorage).filter(([k])=>k.includes('drawings:')).map(([k,v])=>{const x=JSON.parse(v); const arr=Array.isArray(x)?x:(x.value??x.v??x); return Array.isArray(arr)?arr.filter(d=>!d.told).map(d=>d.shape).join(',')||'none':v.slice(0,200)}).join(' | ')||'nothing');
-await B.bringToFront(); await B.waitForTimeout(1500);
-const b = await chart(B).boundingBox();
-await B.mouse.click(b.x+b.width*0.375, b.y+b.height*0.25); await B.waitForTimeout(600);
-const tools = B.locator('[aria-label="Drawing"]'); print('toolbar', await tools.count(), await tools.first().innerHTML().then(h=>(h.match(/aria-label="[^"]+"/g)||[]).join(' ')).catch(()=>''));
-await B.keyboard.press('Delete'); await B.close();
-await page.bringToFront(); await page.waitForTimeout(12000);
-print('A after B removed and closed', await stored(page)); print(await t.snap('A-after-remove'));
-await page.reload(); await chart(page).waitFor(); await page.waitForTimeout(5000);
-print('A after reload', await stored(page)); print(await t.snap('A-after-reload'));
+const open = async () => { const p = await page.context().newPage(); await p.setViewportSize({width:1440,height:900}); await p.goto(page.url()); await chart(p).waitFor(); await p.waitForTimeout(3000); return p; };
+const arm = async (p, tool) => { await p.getByRole('button',{name:'Draw'}).first().click(); await p.getByText(tool,{exact:true}).click(); await p.waitForTimeout(150); return await chart(p).boundingBox(); };
+const click = async (p, b, fx, fy) => { await p.mouse.click(b.x+b.width*fx, b.y+b.height*fy); await p.waitForTimeout(150); };
+// 1: A draws, B removes it at once and closes
+let X = await open(); await page.bringToFront(); let b = await arm(page,'Line'); const t0 = Date.now(); await click(page,b,.15,.25); await click(page,b,.6,.25); await page.waitForTimeout(300);
+await X.bringToFront(); print('B sees', await stored(X)); const bx = await chart(X).boundingBox(); await click(X,bx,.375,.25); await X.keyboard.press('Delete'); await X.close(); print('removed and closed', (Date.now()-t0)+' ms after drawing');
+await page.bringToFront(); await page.waitForTimeout(11000); print('A', await stored(page)); print(await t.snap('fresh-removed'));
+// 2: A draws and closes while C is in the middle of a drawing
+X = await open(); await page.bringToFront(); b = await arm(page,'Line'); await click(page,b,.15,.6);
+await X.bringToFront(); const c = await arm(X,'Line'); await click(X,c,.15,.25); await click(X,c,.6,.25); await X.close();
+await page.bringToFront(); await click(page,b,.6,.6); await page.waitForTimeout(6000); print('C after A closed', await stored(page)); print(await t.snap('both-lines'));
+await page.reload(); await chart(page).waitFor(); await page.waitForTimeout(5000); print('C after reload', await stored(page)); print(await t.snap('both-lines-reload'));
