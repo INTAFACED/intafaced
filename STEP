@@ -5,7 +5,7 @@ fs.writeFileSync('/tmp/way.mjs', `import https from 'node:https';
 globalThis.fetch = (url, o) => new Promise((yes, no) => { const u = new URL(url); const r = https.request({ host: '${host}', port: ${port}, path: u.pathname, method: o.method, servername: u.hostname, rejectUnauthorized: false, headers: { ...o.headers, host: u.host, 'content-length': Buffer.byteLength(o.body) } }, (a) => { let t = ''; a.on('data', (d) => (t += d)); a.on('end', () => yes(new Response(t, { status: a.statusCode }))); }); r.on('error', no); r.end(o.body); });`);
 await page.goto(new URL('/developers', page.url()).href);
 const began = Date.now();
-const button = page.getByRole('button', { name: 'Connect an assistant' });
+const button = page.getByRole('button', { name: /^(Connect an assistant|Start again)$/ });
 await button.waitFor();
 await t.snap('ai-1-start');
 const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
