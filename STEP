@@ -1,4 +1,10 @@
-await page.addInitScript(() => { window.__keys = {}; for (const m of ['getItem', 'setItem']) { const g = Storage.prototype[m]; Storage.prototype[m] = function (k, ...r) { const s = m + ' ' + String(k).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '·').replace(/0x[0-9a-fA-F]+/g, '[hex]'); window.__keys[s] = (window.__keys[s] || 0) + 1; return g.call(this, k, ...r); }; } });
-await page.goto(new URL('/lab', page.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
-await page.waitForTimeout(15000);
-return await page.evaluate(() => JSON.stringify(Object.entries(window.__keys).filter(([k]) => /alone|ask|lab|ideas/i.test(k))) + ' total ' + Object.keys(window.__keys).length + ' | stored ' + Object.keys(localStorage).filter((k) => /alone/.test(k)).map((k) => k.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '·')).join());
+t = await home('phone'); const p = t.page;
+await p.goto(new URL('/lab', p.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+await p.waitForTimeout(12000);
+await t.snap('phone-lab-waiting');
+const lab = (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
+await p.goto(new URL('/my/ai', p.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+await p.waitForTimeout(12000);
+await t.snap('phone-ai-waiting');
+const ai_ = (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
+return lab.slice(lab.indexOf('Trading by itself'), lab.indexOf('Trading by itself') + 300) + '\n---\n' + ai_.slice(0, 700) + '\nTake it back: ' + await p.getByRole('button', { name: 'Take it back' }).count();
