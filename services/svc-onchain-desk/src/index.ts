@@ -58,6 +58,7 @@ const app: App = {
     confirmations: env.ONCHAIN_DESK_CONFIRMATIONS,
     retrySeconds: env.ONCHAIN_DESK_RETRY_SECONDS,
     logsAgainMs: 5_000,
+    answersWithinMs: 6_000,
     relay: env.ONCHAIN_DESK_RELAY === 'on',
   },
   practice: settings.practice ? await answered(() => practiceAt(settings.orderBookUrl)) : null,
