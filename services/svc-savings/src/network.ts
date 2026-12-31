@@ -168,6 +168,16 @@ export class Network {
     return { newest, final };
   }
   readonly newest = (): Promise<Block> => this.block({ blockTag: 'latest' });
+  readonly newestNumber = (): Promise<bigint> => this.client.getBlockNumber({ cacheTime: 0 });
+  /**
+   * What was asked of one block, by its hash. While a practice network makes the next block, it can answer such a question by that one, which isn't in its
+   * list yet. Once it is there, the same question is answered right. So if the next one came while we asked, everything is asked once more. `before`: its
+   * newest number, from before the first question.
+   */
+  async exactlyAt<T>(at: Pick<Block, 'number'>, before: bigint, ask: () => Promise<T>): Promise<T> {
+    const answer = await ask();
+    return before <= at.number && (await this.newestNumber()) > at.number ? ask() : answer;
+  }
   readonly blockAt = (number: bigint): Promise<Block> => this.block({ blockNumber: number });
 
   async position(pool: Address, who: Address, at: Pick<Block, 'hash'>): Promise<Position> {
