@@ -421,6 +421,17 @@ export const en = {
   'notify.pay.transfer_received.body': 'You received {amount} {assetId}.',
   'notify.pay.transfer_sent.title': 'Payment sent',
   'notify.pay.transfer_sent.body': 'You sent {amount} {assetId}.',
+  'notify.money.got.title': 'You got ${amount}',
+  'notify.money.got.body': 'It is in your wallet. Activity says who it came from.',
+  'notify.money.came_back.title': '${amount} came back to you',
+  'notify.money.came_back.body': 'It is in your wallet. Activity says what it was for.',
+  'notify.money.guard.higher_limit.title': 'Your limit for a day goes up',
+  'notify.money.guard.higher_limit.body':
+    'From {holdsFrom} (UTC) up to ${amount} a day can leave your wallet. If this wasn’t you, keep the old limit and freeze your account.',
+  'notify.money.guard.no_limit.body':
+    'From {holdsFrom} (UTC) there is no limit for a day. If this wasn’t you, keep the old limit and freeze your account.',
+  'notify.money.guard.payments_on.title': 'Payments from your wallet go again',
+  'notify.money.guard.payments_on.body': 'You had stopped them. If this wasn’t you, stop them again and freeze your account.',
   'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
   'notify.bank.bill_new_payee.body':
     '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',

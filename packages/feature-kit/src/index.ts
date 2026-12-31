@@ -2,6 +2,7 @@ export * from './blocks.js';
 export * from './caller.js';
 export * from './exchange.js';
 export * from './freeze.js';
+export * from './sign-in.js';
 export * from './wallet-owners.js';
 export * from './hex.js';
 export * from './person-key.js';
