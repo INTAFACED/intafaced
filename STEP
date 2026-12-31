@@ -1,7 +1,8 @@
-await page.mouse.move(700, 149); await page.waitForTimeout(200); await page.mouse.down();
-await page.mouse.move(700, 160, { steps: 4 }); await page.mouse.move(700, 174, { steps: 8 }); await page.waitForTimeout(400);
-await page.screenshot({ path: '/tmp/orders-drag.png' }).catch((e) => print(e.message.slice(0, 80)));
-await page.mouse.up();
-await page.waitForTimeout(1800);
-print((await page.getByRole('dialog').first().innerText().catch(() => 'no dialog')).slice(0, 1200));
-await t.snap('desk-dragged');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+const card = () => page.locator('.atPointer').allInnerTexts();
+await page.mouse.move(690, 149); await page.waitForTimeout(500); print(await card());
+await page.mouse.down(); await page.waitForTimeout(300);
+for (const y of [153, 158, 163, 168, 173]) { await page.mouse.move(690, y); await page.waitForTimeout(250); print(y, await card()); }
+await page.screenshot({ path: '/tmp/orders-drag.png' });
+await page.mouse.up(); await page.waitForTimeout(1500);
+print((await page.getByRole('dialog').first().innerText().catch(() => 'no dialog')).slice(0, 600));
