@@ -1,4 +1,5 @@
 t = await home('phone'); const pg=t.page;
-await pg.getByRole('button',{name:'Set auto-sell',exact:true}).click(); await pg.waitForTimeout(2500);
-await t.snap('05-set-auto-sell');
-return {press:(await kit.pressable(pg)).slice(0,900), text:(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900)};
+await pg.waitForTimeout(2000);
+await pg.locator('button:visible',{hasText:'Set auto-sell'}).first().click(); await pg.waitForTimeout(2500);
+await t.snap('06-set-auto-sell');
+return {press:(await kit.pressable(pg)).slice(0,700), text:(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700)};
