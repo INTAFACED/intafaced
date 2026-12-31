@@ -1,3 +1,4 @@
+import type { PayPart } from '../../plug/rooms/pay.ts';
 import type { CardPart } from '../../plug/rooms/card.ts';
 /**
  * The rooms that came later. Each is one line in `ROOMS`, and its engine a file of its own, fetched when somebody opens it. This list comes with the first
@@ -47,6 +48,17 @@ export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
 
 /** One line for each, in the order in which they stand in Search and in "Everything you can do". */
 export const ROOMS: readonly RoomOf[] = [
+  roomOf<PayPart>({
+    name: 'pay',
+    title: 'Pay',
+    called: ['pay', 'scan', 'till'],
+    also: 'qr bill bank person card shop',
+    tells: 'Scan a code, send money or open a till.',
+    sign: 'card',
+    under: 'pay',
+    needs: ['bank'],
+    engine: (deps) => import('./pay/index.ts').then((m) => m.createPay(deps)),
+  }),
   roomOf<CardPart>({
     name: 'card',
     title: 'Card',

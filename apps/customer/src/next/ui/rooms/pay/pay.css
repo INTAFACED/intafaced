@@ -1,0 +1,79 @@
+.py-pane {
+  width: min(100%, 500px);
+  margin-inline: auto;
+}
+.py-inner,
+.py-column {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.py-inner,
+.py-pane > .py-column {
+  padding: clamp(18px, 4vw, 36px);
+  overflow-wrap: anywhere;
+}
+.py-pane :is(button, select, input) {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  box-sizing: border-box;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  padding: 12px 15px;
+  min-height: 46px;
+  border-radius: 14px;
+  text-align: left;
+}
+.py-pane button {
+  cursor: pointer;
+}
+.py-pane button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.py-pane label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.py-pane input,
+.py-pane select {
+  font-size: 16px;
+  width: 100%;
+}
+.py-pane option {
+  background: Canvas;
+  color: CanvasText;
+}
+.py-pane :is(h2, h3, p) {
+  margin: 0;
+}
+.py-pane h2 {
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 520;
+  letter-spacing: -0.025em;
+}
+.py-pane small {
+  display: block;
+  opacity: 0.75;
+  line-height: 1.5;
+}
+.py-total {
+  font-size: clamp(36px, 6vw, 56px);
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+}
+.py-square,
+.py-pane video {
+  display: block;
+  width: min(100%, 320px);
+  margin-inline: auto;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.py-square {
+  background: white;
+}
