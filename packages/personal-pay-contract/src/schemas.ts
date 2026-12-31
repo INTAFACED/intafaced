@@ -135,6 +135,8 @@ export const paymentSchema = z.object({
    * a new yes (`sign` with `payNow`), or leave it.
    */
   heldBack: z.literal(true).optional(),
+  /** With `heldBack`: its amount is already kept in the wallet for it. The overview's `free` leaves it out, and paying this one needs nothing beside it. */
+  setAside: z.literal(true).optional(),
   /** For whoever pays, of one time of a repeat: it was held back and they paid it with a new yes. So it stands by itself too, and its repeat goes on. */
   paidLate: z.literal(true).optional(),
   /** For whoever pays, of one time of a repeat: it can be taken from then on. */

@@ -332,7 +332,11 @@ it('what a freeze kept back stays promised once, and "Pay now" can take the whol
   w.frozen.clear();
   await w.rounds(3);
   expect([await w.balance(max), (await purse(lea)).promised]).toEqual([0n, '10']);
-  // It is theirs, and kept for this one.
+  // It is theirs, and kept for this one, which says so to them alone.
+  expect([(await w.payment(lea, all.at.id)).setAside, 'setAside' in (await w.payment(max, all.at.id).catch(() => ({})))]).toEqual([
+    true,
+    false,
+  ]);
   expect(await shop(lea, '1')).toEqual({ ok: false, code: 'money.not_enough' });
   const { toSign } = await w.ok(lea, call.PAYMENT_WORDS, { at: all.at, body: {} });
   const yes = { at: all.at, body: { ...(await w.sign(lea, toSign)), payNow: true } };

@@ -706,6 +706,27 @@ describe('paying somebody', () => {
       expect(s.sign).toHaveBeenCalledTimes(1);
       expect(signs(s).map((c) => c.body)).toEqual([{ signatures: [{ id: toSign(1).id, signature: SIG }], payNow: true }]);
     });
+    // Catches: money kept for this very payment counted as missing, so it can't be paid or takes savings along for nothing.
+    it('needs nothing beside what the wallet already keeps for it, savings least of all', async () => {
+      const at = (more: Partial<Payment>, waits: Waiting[] = []) => {
+        const s = held(waits);
+        s.list.set({ ...emptyOverview, held: '20', free: '0', sent: [{ ...kept, ...more }] });
+        s.saves.set(true);
+        s.saved.set({ ...savingsNow.on, asOf: { block: '1', at: new Date().toISOString() }, free: '0' });
+        return s;
+      };
+      const s = at({ setAside: true }, [{ ...before, heard: true }]);
+      const r = await reviewed(s, answer);
+      expect(r).toMatchObject({ have: { before: '20', after: '0' } });
+      expect(r).not.toHaveProperty('saved');
+      expect(await s.pay.send(r, [])).toMatchObject({ result: 'accepted' });
+      expect(s.calls.find((c) => c.path.endsWith('/words'))?.body).not.toHaveProperty('savingsFirst');
+      expect(s.calls.some((c) => c.path === '/v1/fills')).toBe(false);
+      // One that nothing is kept for needs them, as any other does.
+      const bare = at({});
+      await bare.pay.review(answer);
+      expect(bare.calls.find((c) => c.path.endsWith('/words'))?.body).toMatchObject({ savingsFirst: true });
+    });
     it('pressed twice is one, and without an answer it is that very yes which is asked for again', async () => {
       const s = held([], () => LOST),
         r = await reviewed(s, answer);

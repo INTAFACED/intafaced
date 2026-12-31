@@ -158,6 +158,8 @@ interface Sealed {
   readonly made: { path: string; body: Readonly<Record<string, unknown>> } | null;
   /** Since when it stands in front of them as kept back in a freeze. Null: it isn't. */
   readonly heldAt: number | null;
+  /** What there is to pay with has its amount beside it, kept for this very one. */
+  readonly aside: boolean;
   signed: readonly Signed[] | null;
   going: Promise<PayOutcome> | null;
 }
@@ -456,7 +458,7 @@ export function createPay(deps: PayDeps): Pay {
   const freeOf = (o: Overview, get: Get): Dec | null => {
     const there = dec(o.free ?? null);
     if (there === null) return null;
-    const signed = new Set(itemsOf(o, () => null).flatMap((x) => (signedIn(x) ? [x.id] : []))),
+    const signed = new Set(itemsOf(o, () => null).flatMap((x) => (x.setAside || signedIn(x) ? [x.id] : []))),
       out = waiting(get).filter((w) => !signed.has(w.id) && !['not there', 'never left'].includes(itemOfWaiting(get, w).state)),
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
@@ -494,6 +496,9 @@ export function createPay(deps: PayDeps): Pay {
     if (mine === null || all === null || n === null || compare(n, dec(all)!) > 0 || compare(n, dec(mine)!) <= 0) return null;
     return str(sub(n, dec(mine)!));
   };
+  /** What was kept in the wallet for this very one lacks nothing. */
+  const isAside = (d: PayDraft): boolean => d.do === 'answer' && !!find(d.item)?.setAside,
+    lacks = (d: PayDraft): Dec | null => (isAside(d) ? null : comesFirst(totalOf(d)));
   /**
    * Both asked anew, for the review of a payment that savings help with: what there is, and what it takes out of savings and leaves in each, by the
    * calculation the service moves it by. Null: one of them doesn't answer, so nobody could say what the yes would do.
@@ -660,7 +665,7 @@ export function createPay(deps: PayDeps): Pay {
         );
   /** Makes it. Nothing leaves for it before it is signed. */
   async function make(user: string, d: PayDraft, saw: string | undefined): Promise<ApiResult<Made>> {
-    const first = comesFirst(totalOf(d)) === null ? {} : { savingsFirst: true };
+    const first = lacks(d) === null ? {} : { savingsFirst: true };
     if (d.do === 'answer')
       return mapped(
         await post(paymentToSignSchema, `/v1/payments/${d.item}/words`, { ...(saw ? { sawChange: saw } : {}), ...first }),
@@ -753,7 +758,8 @@ export function createPay(deps: PayDeps): Pay {
     if (d.do === 'answer' && !asked) return no('next.gone', 'This isn’t here any more.');
     // Another device may have paid the same person a moment ago, so the list is read anew.
     const takes = totalOf(d),
-      helps = comesFirst(takes) !== null,
+      aside = isAside(d),
+      helps = lacks(d) !== null,
       reads = d.do === 'link' && !helps ? null : call(overviewSchema, 'GET', '/v1/overview'),
       split = helps && takes !== null && reads ? withSavingsNow(takes, reads) : null;
     let one = await make(user, d, to?.saw);
@@ -804,7 +810,8 @@ export function createPay(deps: PayDeps): Pay {
       return no('next.pay_short', 'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.');
     }
     const who: Payee | null = to ? { ...to, ...(m.to ? { handle: m.to.handle } : {}) } : m.to,
-      most = inWallet.read(),
+      free = inWallet.read(),
+      most = free !== null && aside ? str(sumOf([dec(free)!, dec(m.amount)!])) : free,
       total = m.times ? str(dec(m.amount)! * BigInt(m.times.length)) : undefined,
       after = most === null ? null : sub(dec(most)!, dec(m.amount)!);
     const result = {
@@ -831,6 +838,7 @@ export function createPay(deps: PayDeps): Pay {
       toSign: m.toSign,
       made: m.made ?? null,
       heldAt: asked?.heldBack ? Date.now() : null,
+      aside,
       signed: null,
       going: null,
     });
@@ -898,7 +906,7 @@ export function createPay(deps: PayDeps): Pay {
       }
     }
     // The yes is given, so what the wallet lacks comes back from their savings now: what goes out at once, and not what a repeat takes later.
-    if (comesFirst(r.amount) !== null) {
+    if (!s.aside && comesFirst(r.amount) !== null) {
       const short = await savings.bring(r.id, r.amount);
       if (userId.read() !== s.user) return refuse(OTHER);
       if (short) return refuse(short);

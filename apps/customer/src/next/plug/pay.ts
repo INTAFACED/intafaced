@@ -149,6 +149,8 @@ export interface PayItem {
   waits: 'money' | 'service' | 'frozen' | 'left_before_freeze' | null;
   /** It didn't go because their account was frozen, whatever became of it since. */
   heldBack?: true;
+  /** Its amount is already kept in the wallet for it: what there is to pay with leaves it out, and paying this one needs nothing beside it. */
+  setAside?: true;
   /** While it stops: how many minutes that usually takes on this network, from the network itself. Not known: it isn't there. */
   settles?: number;
   /** Until when: an ask can be paid, a link can be collected. */

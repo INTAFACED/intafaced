@@ -56,6 +56,7 @@ export function ofPayment(p: Payment): PayItem | null {
     final: p.final,
     waits: p.waitsFor,
     ...(p.heldBack ? { heldBack: true as const } : {}),
+    ...(p.setAside ? { setAside: true as const } : {}),
     ends: time(p.payBefore),
     // Its words were asked for and nobody signed: it can still be paid.
     may: [...(fromMe && p.can.includes('sign') && !p.can.includes('pay') ? ([asked ? 'yes' : 'finish'] as const) : []), ...actsOf(p.can)],

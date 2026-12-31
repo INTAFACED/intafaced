@@ -94,7 +94,9 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
           : frozen && state === 'planned' && p.sent_tx === null && p.valid_after > (app.head?.time ?? 0n) + SOON_SECONDS
             ? 'frozen'
             : null,
-    ...(pays && isHeld(p) && p.outcome !== 'declined' && p.outcome !== 'withdrawn' ? { heldBack: true as const } : {}),
+    ...(pays && isHeld(p) && p.outcome !== 'declined' && p.outcome !== 'withdrawn'
+      ? { heldBack: true as const, ...(p.kept_no === null ? {} : { setAside: true as const }) }
+      : {}),
     ...(pays && p.repeat_id !== null && p.held_at !== null && !isHeld(p) ? { paidLate: true as const } : {}),
     ...(pays && p.repeat_id !== null ? { startsAt: iso(p.valid_after + 1n) } : {}),
     reminders: asked ? { count: p.reminders, nextAt: pays ? null : (nextAt?.toISOString() ?? null) } : null,
