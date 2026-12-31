@@ -167,7 +167,8 @@ it('what was paid and what comes back for it land in one block, and a node’s c
   const paid = await w.promise(ivy, '150');
   if (paid === null) throw new Error('the payment was refused');
   const isPaid = w.collect(ivy, '150', paid);
-  await until('both to wait for a block', () => w.chain.waiting(), { good: (count) => count === 2 });
+  const isHanded = () => line.handed.some((one) => one.way === 'out' && one.who.toLowerCase() === ivy.wallet.address.toLowerCase());
+  await until('both to wait for a block', async () => isHanded() && (await w.chain.waiting()) >= 2, { good: (are) => are });
   line.ahead = 60n;
   await w.look(ivy, 'the wrong time to be believed', (seen) => Date.parse(seen.asOf?.at ?? '') > Date.now() + 30_000);
   await w.roundsByHand(async (round) => {
