@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [clean-1, clean-2, clean-3, clean-4, clean-5, clean-6, tests, number, newest, freeze, shares, least]
+        what: [clean-1, clean-2, clean-3, clean-4, clean-5, clean-6, clean-7, clean-8, clean-9, tests]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       WHAT: ${{ matrix.what }}
