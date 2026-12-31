@@ -1,10 +1,10 @@
-await page.bringToFront();
-await page.getByRole('button',{name:'Home',exact:true}).first().click();
-await kit.wait(2500);
-await page.getByRole('button',{name:/^Activity/}).filter({visible:true}).first().click();
+await page.getByRole('tab',{name:'Activity',exact:true}).click();
 await kit.wait(2500);
 await t.snap('mac-activity');
-await page.getByText('XRP',{exact:false}).filter({visible:true}).first().click();
+await page.getByText('Fade').filter({visible:true}).first().click({timeout:3000}).catch(()=>page.getByRole('button',{name:/XRP bought/}).filter({visible:true}).first().click());
 await kit.wait(2000);
 await t.snap('mac-line');
-print(await kit.pressable(page));
+const whole = page.getByRole('button',{name:/This trade, from/}).filter({visible:true}).first();
+print(await whole.count());
+if (await whole.count()) { await whole.click(); await kit.wait(2500); await t.snap('mac-deal'); }
+print((await kit.pressable(page)).slice(-900));
