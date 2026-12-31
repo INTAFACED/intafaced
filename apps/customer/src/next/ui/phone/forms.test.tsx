@@ -257,6 +257,8 @@ test('the phone send form says each warning once', () => {
         preview: () => preview,
       }),
       holdings: live([]),
+      positions: live([]),
+      account: live(partial<Account>({})),
       markets: live([]),
     }),
     box = document.body.appendChild(document.createElement('div')),
@@ -297,6 +299,7 @@ test('the phone reviews the selected route with an amount from that source only'
     account: live(partial<Account>({})),
     markets: live([]),
     holdings: live([]),
+    positions: live([]),
   });
   const box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
@@ -374,6 +377,7 @@ test.each(['form', 'review'] as const)('the %s of a withdrawal tells what is in 
       who: live(partial<Who>({ as: 'person' })),
       markets: live([]),
       holdings,
+      positions: live([]),
     }),
     box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box);
@@ -1101,5 +1105,7 @@ test('Worth keeps the first input even when the previous controlled value is res
 test('Spread over time keeps the distance of the sheet from its edges, and has its style before the tick', () => {
   const read = (file: string) => readFileSync(`src/next/${file}`, 'utf8').replace(/\s+/g, ' ');
   expect(read('ui/phone/phone.css')).toMatch(/\.ph \.spreadField \{ padding: \S+ var\(--pad\); \}/);
+  // The order on its way, on Home and on the coin's page.
+  expect(read('ui/phone/phone.css')).toContain('.ph .spreadRows > .spreadLine { padding-inline: var(--pad); }');
   expect(read('ui/columns/spread.tsx')).toContain("import '../../base/spread-field.css';");
 });

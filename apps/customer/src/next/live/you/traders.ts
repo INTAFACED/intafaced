@@ -74,19 +74,22 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
       if (other || (order.id !== 'app' && order.id !== 'stops'))
         return {
           refused: null,
-          takes: ['That device has to ask your wallet again before its next order.', 'Your open trades, orders and stops stay.'],
+          takes: [
+            'That device has to ask your wallet again before its next order.',
+            'Your open trades stay, and so does everything that waits on the exchange.',
+          ],
         };
       if (order.id === 'app')
         return {
           refused: null,
           takes: [
             'The next order asks your wallet for the permission again.',
-            'Your open trades stay, and so do the orders and stops that lie on the exchange.',
+            'Your open trades stay, and so does everything that waits on the exchange.',
           ],
         };
       return {
         refused: one?.uses ? inUse(one.uses) : null,
-        takes: ['An order that fills in parts then gets its stop only from you.', 'Stops that lie on the exchange stay.'],
+        takes: ['An order that fills in parts then gets its auto-sell only from you.', 'What waits on the exchange already stays.'],
       };
     },
     order(order) {
@@ -94,7 +97,7 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
       const { id } = order,
         [work, words] =
           id === 'stops'
-            ? [trading.end('stops'), 'The stops’ permission has ended.']
+            ? [trading.end('stops'), 'The permission for auto-sell and targets has ended.']
             : id === 'app'
               ? [trading.end('trading'), 'This device can’t send orders any more.']
               : [trading.end('trading', id), 'That device can’t send orders any more.'];
