@@ -18,7 +18,7 @@ export function num(a: Amount, places = 8): string {
 /** "$1,596.50" */
 export function usd(a: Amount): string {
   const [whole, frac] = parts(a, 2);
-  return `$${whole}.${frac.padEnd(2, '0')}`;
+  return `$${whole}.${`${frac}00`.slice(0, 2)}`;
 }
 /** "9.9%" out of 0.099 */
 export const pct = (a: Amount, places = 1): string => `${num(round(a * 100n, places), places)}%`;
