@@ -1,18 +1,14 @@
-const p = t.page; let pw = null;
-p.on('request', (r) => { if (/auth\.login/.test(r.url()) && r.method()==='POST') { try { const j = JSON.parse(r.postData()); pw ??= j.password ?? j['0']?.password ?? j.json?.password ?? null; } catch {} } });
-await t.ctx.clearCookies(); await p.goto(kit.PUBLIC + '/home'); await p.waitForTimeout(1500);
-t = await home('laptop');
-print('has it:', !!pw);
-await p.goto(kit.PUBLIC + '/uc/account'); await t.settle();
-await p.getByRole('button', { name: /^Freeze everything/ }).click();
-await p.locator('input[type=password]').fill(pw);
-await p.getByRole('button', { name: /^Hold to freeze/ }).first().click({ delay: 1500 });
-await p.waitForURL(/login/, {timeout:20000}).catch(()=>{});
-print(p.url());
-await t.home?.();
-t = await home('laptop');
-await p.goto(kit.PUBLIC + '/my/pay');
-const due = p.locator('.py-next'); await due.waitFor({timeout:20000}).catch(()=>{});
-await t.settle(); await p.waitForTimeout(3500);
-print('laptop:', await kit.squash(due), '||', (await kit.squash(p.locator('.py-main'))).slice(0,140));
-await t.snap('frozen');
+for (const size of ['laptop','phone']) {
+  try {
+  const o = await home(size), p = o.page;
+  await p.waitForTimeout(1500);
+  if (/login/.test(p.url()) || await kit.vis(kit.btn(p,'Sign in').first())) { await p.goto(kit.PUBLIC+'/home'); await p.waitForTimeout(1500); await home(size); }
+  print(size, p.url(), (await kit.squash(p.locator('body'))).slice(0,160));
+  await o.go('/my/pay').catch(async()=>{ await p.goto(kit.PUBLIC + '/my/pay'); });
+  const due = p.locator('.py-next'); await due.waitFor({timeout:12000}).catch(()=>{});
+  await p.waitForTimeout(3500);
+  print(size+':', await kit.squash(due), '||', (await kit.squash(p.locator('.py-main'))).slice(0,140));
+  await due.scrollIntoViewIfNeeded({timeout:2000}).catch(()=>{});
+  await o.snap('frozen');
+  } catch (e) { print(size, String(e.message).slice(0,300)); }
+}
