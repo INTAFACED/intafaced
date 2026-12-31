@@ -1,12 +1,4 @@
-const { spawn } = await import('node:child_process');
-const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
-const [dl] = await Promise.all([page.waitForEvent('download'), page.getByText('Save it again').click()]);
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-'));
-const file = path.join(dir, 'connector.mjs'); await dl.saveAs(file);
-const child = spawn('node', [file], { cwd: dir, stdio: ['pipe', 'pipe', 'inherit'], env: { PATH: process.env.PATH, HOME: dir } });
-let buf = '', seq = 0; const waiting = new Map();
-child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue; const m = JSON.parse(line); waiting.get(m.id)?.(m); waiting.delete(m.id); } });
-globalThis.rpc = (method, params = {}) => new Promise((ok, no) => { const id = ++seq; waiting.set(id, ok); child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); setTimeout(() => no(new Error('no answer')), 20000); });
-await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'walk', version: '1' } });
-const tools = await rpc('tools/list');
-return JSON.stringify((tools.result?.tools ?? []).map((x) => ({ n: x.name, d: (x.description ?? '').slice(0, 300), in: x.inputSchema })), null, 0).slice(0, 7000);
+const r = await rpc('tools/call', { name: 'access', arguments: {} });
+await page.waitForTimeout(8000);
+await t.snap('ai-words');
+return (r.result?.content ?? []).map(c=>c.text).join(' ').replace(/(\b[a-z]+[ -]){5}[a-z]+\b/i,'[six words]').slice(0,300) + '\n' + (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(200, 1400).replace(/([a-z]+ ){5}[a-z]+/,'[words]') + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ');
