@@ -1,3 +1,1 @@
-const h = await page.locator('body').innerText(); console.log(page.url()); console.log(h.slice(0,2500));
-await t.snap('savings-2');
-console.log((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | '));
+return (await page.locator('body').innerText()).slice(0,3000);
