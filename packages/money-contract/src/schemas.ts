@@ -249,8 +249,11 @@ export const givesBackSchema = z
     to: walletSchema,
     amount: payAmountSchema,
     diesAt: secondSchema,
-    /** The payment that brought it: who signed it, and with which number. The network says what it brought. */
-    came: z.object({ from: walletSchema, nonce: nonceSchema }).strict(),
+    /**
+     * The payment that brought it: who signed it, and with which number. The network says what it brought. `block`: where the shop saw it, so that nobody
+     * searches for months. Nothing is believed because of it.
+     */
+    came: z.object({ from: walletSchema, nonce: nonceSchema, block: z.number().int().nonnegative().optional() }).strict(),
   })
   .strict();
 export type GivesBack = z.infer<typeof givesBackSchema>;
