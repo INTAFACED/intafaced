@@ -32,7 +32,8 @@ interface Payment {
   readonly wallet: string;
   /** What it is paid out of, and under which number. `signature`: anybody who has it can hand it in, once and in that time. */
   readonly by:
-    | { readonly from: 'wallet' | 'trading'; readonly nonce: number }
+    | { readonly from: 'wallet'; readonly nonce: number }
+    | { readonly from: 'trading'; readonly nonce: number; readonly validFrom: string | null; readonly diesAt: string }
     | { readonly from: 'signature'; readonly nonce: string; readonly validFrom: string | null; readonly diesAt: string };
   readonly to: string;
   /** `usd`: what the exchange counts in. */
@@ -87,11 +88,15 @@ function decoded<const Known extends Abi>(abi: Known, data: string) {
 /** What this service knows of the dollars that count. */
 interface Known {
   readonly isDollars: (coin: Payment['coin']) => boolean;
-  readonly savings: OwnPlaces['savings'];
+  /** Those of this text that are dollars on some network: some name the coin and not where it is. */
+  readonly named: (text: string) => Dollars | null;
+  readonly savings: (OwnPlaces['savings'] & Dollars) | null;
 }
+const isSame = (one: Dollars | null, coin: Payment['coin']): boolean =>
+  one !== null && coin !== null && coin !== 'usd' && coin.chainId === one.chainId && coin.token === one.token;
 /** Null: another coin, or nobody. */
 const fetches = ({ isDollars, savings }: Known, coin: Payment['coin'], who: string): Pays =>
-  !isDollars(coin) || who.toLowerCase() === savings?.at.toLowerCase() ? 'lets fetch' : 'lets anybody fetch';
+  !isDollars(coin) || (isSame(savings, coin) && who.toLowerCase() === savings?.at.toLowerCase()) ? 'lets fetch' : 'lets anybody fetch';
 
 /** The wallet that is asked, in small letters, and on which network. */
 interface Mine {
@@ -166,6 +171,27 @@ const LAST = 253_402_300_799n;
 const FROM_EXCHANGE = /^HyperliquidTransaction:(Withdraw|SendToEvmWithData|UsdSend|SpotSend|SendAsset)$/;
 /** What goes to one of these, one for each coin, comes to whoever sent it, on the exchange's own network. */
 const COMES_BACK = /^0x20{31}[0-9a-f]{8}$/;
+/**
+ * How long an exchange takes an order of this number. External: Hyperliquid, https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets:
+ * a number is a time in milliseconds, and is taken from a day before it until two days after it. Ours for practice counts in millionths of a second, and
+ * takes one that is still to come at once (`nonceExpiresAtMs` in packages/venue-sim).
+ */
+const DAY_S = 86_400;
+const takenBy = {
+  exchange: (nonce: number) => ({
+    validFrom: toInstant(BigInt(Math.floor(nonce / 1_000) - DAY_S)),
+    diesAt: toInstant(BigInt(Math.ceil(nonce / 1_000) + 2 * DAY_S)),
+  }),
+  practice: (nonce: number) => ({ validFrom: null, diesAt: toInstant(BigInt(Math.ceil(nonce / 1_000_000) + 2 * DAY_S)) }),
+} as const;
+/** An exchange trades several dollars, each under a name of its own with "USD" in it. Each counts as one. Its name can stand before more: "USDC:0x6d1e…". */
+const isUsd = (coin: unknown): boolean => /USD/i.test(text(coin).split(/[:\s]/, 1)[0] ?? '');
+/** An exchange can pay out smaller parts than a dollar coin has. What is left of the last one counts as a whole one. */
+function inMillionths(amount: string): string {
+  const [, whole, part = ''] = /^(\d+)(?:\.(\d+))?$/.exec(amount) ?? [];
+  if (whole === undefined || part.length <= 6) return amount;
+  return toAmount(BigInt(whole + part.slice(0, 6)) + (/[1-9]/.test(part.slice(6)) ? 1n : 0n));
+}
 const said = (json: string): Readonly<Record<string, unknown>> => {
   try {
     return z.record(z.string(), z.unknown()).parse(JSON.parse(json));
@@ -213,8 +239,7 @@ function paidBySignature(act: Typed, dollars: Dollars | null, known: Known): Pay
   if (primaryType.startsWith('Permit')) {
     const coin = coinOf(act, dollars);
     // Some name the coin in the message, and are read by another contract than the coin's own.
-    const names = dollars !== null && JSON.stringify(message).toLowerCase().includes(dollars.token);
-    return fetches(known, names ? dollars : coin, text(message.spender));
+    return fetches(known, known.named(JSON.stringify(message)) ?? coin, text(message.spender));
   }
   // Anybody can hand in what a Safe is told by signature. What it signs itself can be a payment too.
   if (primaryType === 'SafeMessage') return 'lets anybody fetch';
@@ -229,27 +254,24 @@ function paidBySignature(act: Typed, dollars: Dollars | null, known: Known): Pay
   if (primaryType === 'Order') {
     const to = text(message.receiver).toLowerCase();
     const isOthers = /^0x[0-9a-f]{40}$/.test(to) && to !== zeroAddress && to !== wallet;
-    const sold = dollars !== null && text(message.sellToken).toLowerCase() === dollars.token ? dollars : null;
-    return !isOthers ? null : fetches(known, sold, to);
+    return !isOthers ? null : fetches(known, known.named(text(message.sellToken)), to);
   }
-  const pays = (what: Pick<Payment, 'to' | 'coin' | 'amount'>, nonce: unknown): Payment => ({
+  const pays = (at: keyof typeof takenBy, nonce: unknown, what: { coin: unknown; to: unknown; amount: unknown }): Payment => ({
     wallet,
-    by: { from: 'trading', nonce: Number(nonce) },
-    ...what,
+    by: { from: 'trading', nonce: Number(nonce), ...takenBy[at](Number(nonce)) },
+    to: text(what.to).toLowerCase(),
+    coin: what.coin === undefined || isUsd(what.coin) ? 'usd' : null,
+    amount: inMillionths(text(what.amount)),
   });
   if (FROM_EXCHANGE.test(primaryType)) {
     const { destination, destinationRecipient, token, amount, time, nonce } = message;
-    const to = text(destination ?? destinationRecipient).toLowerCase();
-    const isUsd = token === undefined || /^USDC(:|$)/.test(text(token));
-    return COMES_BACK.test(to) ? null : pays({ to, coin: isUsd ? 'usd' : null, amount: text(amount) }, time ?? nonce);
+    const to = destination ?? destinationRecipient;
+    return COMES_BACK.test(text(to).toLowerCase()) ? null : pays('exchange', time ?? nonce, { coin: token, to, amount });
   }
   // Practice says it in its own words (`buildTypedData` in packages/venue-sim).
   if (primaryType !== 'Action' || !/^(withdraw|usd_send)$/.test(text(message.kind))) return null;
-  const { destination, asset, amount } = said(text(message.payload));
-  return pays(
-    { to: text(destination).toLowerCase(), coin: /^USDC\b/.test(text(asset)) ? 'usd' : null, amount: text(amount) },
-    message.nonce,
-  );
+  const { destination: to, asset: coin = null, amount } = said(text(message.payload));
+  return pays('practice', message.nonce, { coin, to, amount });
 }
 
 /**
@@ -270,12 +292,14 @@ export function whatLeaves(deps: {
   readonly tightens?: (call: { readonly chainId: number; readonly data: string }) => Promise<boolean>;
 }) {
   const { door, dollars, own, keeperOn, ownAccount, tightens } = deps;
-  const isDollars = (coin: Payment['coin']) =>
-    coin === 'usd' || (coin !== null && dollars !== null && coin.chainId === dollars.chainId && coin.token === dollars.token);
-  const known: Known = { isDollars, savings: own.savings };
+  // Trading takes in dollars, on each of its networks, so whatever it takes in counts as dollars wherever else it goes.
+  const all = dollars === null ? [] : [dollars, ...own.trading.map(({ chainId, token }) => ({ chainId, token }))];
+  const isDollars = (coin: Payment['coin']) => coin === 'usd' || all.some((one) => isSame(one, coin));
+  const named = (words: string) => all.find(({ token }) => words.toLowerCase().includes(token)) ?? null;
+  const known: Known = { isDollars, named, savings: own.savings && dollars && { ...own.savings, ...dollars } };
   const staysTheirs = (userId: string, { by, wallet, to, coin, uncounted }: Payment): boolean =>
     ((by.from === 'trading' || uncounted === true) && to === wallet) ||
-    (isDollars(coin) && to === own.spending?.(userId)) ||
+    ((coin === 'usd' || isSame(dollars, coin)) && to === own.spending?.(userId)) ||
     (coin !== null &&
       coin !== 'usd' &&
       own.trading.some((one) => one.chainId === coin.chainId && one.token === coin.token && one.to === to));
@@ -294,9 +318,12 @@ export function whatLeaves(deps: {
   };
   const sendOf = ({ wallet, by, to, coin, amount: units }: Payment): Leaves['send'] => {
     const amount = !isDollars(coin) ? null : typeof units === 'bigint' ? toAmount(units) : units;
-    if (by.from !== 'signature') return { ...by, wallet, to, amount };
-    if (amount === null) throw new Error('only dollars are counted by their signature');
-    return { ...by, wallet, to, amount };
+    if (by.from === 'trading') return { ...by, wallet, to, amount };
+    if (coin === 'usd') throw new Error('a wallet pays in a coin of its network');
+    const its = coin !== null && coin.token !== null && amount !== null ? { chainId: coin.chainId, token: coin.token } : null;
+    if (by.from === 'wallet') return { ...by, coin: its, wallet, to, amount };
+    if (amount === null || its === null) throw new Error('only dollars are counted by their signature');
+    return { ...by, coin: its, wallet, to, amount };
   };
   /** Another owner, friends or heir, another wallet for every day, a higher limit and an account that is protected no more let somebody else at the money later, so "off" holds those too. */
   const asksNobody = async (userId: string, pays: Pays): Promise<boolean> => {
