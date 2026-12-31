@@ -1,5 +1,5 @@
-print(await page.getByRole('button').evaluateAll(els => els.map(e => e.textContent.trim().slice(0,40)).filter(t => /Follow|trader/i.test(t)).join(' | ')));
-await page.getByText('Follow a trader').first().click(); await page.waitForTimeout(8000);
-print(page.url());
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500));
-await t.snap('follow');
+const clean = async () => (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').replace(/\n+/g,' / ');
+await page.getByPlaceholder(/Paste a trader/).fill('0x010461c14e146ac35fe42271bdc1134ee31c703a');
+await page.getByRole('button', { name: 'Look', exact: true }).click(); await page.waitForTimeout(20000);
+print((await clean()).slice(0,700));
+await t.snap('looking');
