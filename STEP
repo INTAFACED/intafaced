@@ -1,4 +1,6 @@
-print(await page.evaluate(() => location.pathname));
-await t.go('/account').catch((e) => print('no', e.message.slice(0,200)));
-print(await page.evaluate(() => location.pathname), (await page.evaluate(() => document.body.innerText)).slice(0, 1500));
-print(await page.evaluate(() => /fill my wallet/i.test(document.body.innerText)));
+const r = await t.out(500); print('out', r);
+await t.go('/money'); await kit.wait(4000);
+await page.getByRole('button', { name: /pay somebody/i }).filter({ visible: true }).first().click(); await kit.wait(1500);
+print(await page.evaluate(() => (document.body.innerText.match(/Your wallet[\s\S]{0,300}/) ?? [''])[0]));
+await t.snap('pay2');
+print(await page.evaluate(() => [...document.querySelectorAll('input')].filter((e) => e.offsetParent).map((e) => `${e.type}|${e.getAttribute('aria-label')}|${e.placeholder}`).join('; ')));
