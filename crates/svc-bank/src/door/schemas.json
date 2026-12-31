@@ -2071,7 +2071,8 @@
       "t": "object",
       "shape": [
         ["weekday", 247],
-        ["cap", 27]
+        ["cap", 27],
+        ["earnings", 470]
       ],
       "catchall": "strict"
     },
@@ -3870,11 +3871,11 @@
         ["assetId", 4],
         ["perAuthorizationLimit", 27],
         ["cardType", 466],
-        ["purpose", 471],
-        ["onlyMerchant", 473],
-        ["onlyCategory", 475],
-        ["designId", 477],
-        ["replacesCardId", 478],
+        ["purpose", 473],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477],
+        ["designId", 479],
+        ["replacesCardId", 480],
         ["stepUpApprovalId", 36]
       ]
     },
@@ -3919,6 +3920,14 @@
       "catchall": "strict"
     },
     {
+      "t": "optional",
+      "in": 471
+    },
+    {
+      "t": "enum",
+      "values": ["fixed", "share", "paused"]
+    },
+    {
       "t": "string",
       "checks": [
         {
@@ -3928,23 +3937,6 @@
         {
           "k": "max_length",
           "n": 48
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 470
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 96
         }
       ]
     },
@@ -3961,7 +3953,7 @@
         },
         {
           "k": "max_length",
-          "n": 4
+          "n": 96
         }
       ]
     },
@@ -3970,12 +3962,29 @@
       "in": 474
     },
     {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 4
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 476
+    },
+    {
       "t": "enum",
       "values": ["dragon", "tiger", "wolf"]
     },
     {
       "t": "optional",
-      "in": 476
+      "in": 478
     },
     {
       "t": "optional",

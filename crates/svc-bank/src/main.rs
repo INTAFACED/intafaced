@@ -59,8 +59,19 @@ fn main() -> ExitCode {
 
 type Job<'a> = Box<dyn Fn() -> Result<(), String> + Sync + 'a>;
 
-fn jobs<'a>(door: &'a BankDoor, _env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)> {
+fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)> {
     let mut out: Vec<(&'static str, Job<'a>)> = Vec::new();
+    if timers::weekly_enabled(env) {
+        out.push((
+            "Weekly earnings",
+            Box::new(move || {
+                door.automations_deps(door.now(), |d| {
+                    automations::pay_yourself::run_weekly(d)
+                        .map_err(|_| "The weekly proposals could not be prepared.".to_owned())
+                })
+            }),
+        ));
+    }
     let wiring = door.partner();
     if let (Some(partner), Some(rail)) = (wiring.partner.as_ref(), wiring.pay_in.as_ref()) {
         out.push((
@@ -467,7 +478,8 @@ fn pay_and_own_moves_wiring(
                 env.str("TRADE_URL").unwrap_or_default(),
                 call_signer(env, "svc-trade")?,
                 Box::new(UreqFetch::new()),
-            ),
+            )
+            .with_weekly(timers::weekly_enabled(env)),
         )),
     };
     wiring.own_moves = automations::own_moves::Wiring {

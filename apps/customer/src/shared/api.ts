@@ -123,7 +123,9 @@ const callUrl = (record: Pick<AppProcedure, 'module' | 'path'>, input: unknown) 
 const restUrl = (path: string, query: RestOptions['query'] = {}) => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
-  return `/api/v1${path}${params.size ? `?${params}` : ''}`;
+  // These fixed reads belong to the bank. The versioned REST prefix belongs to trading.
+  const prefix = ['/bank/card-art/dragon', '/bank/card-art/tiger', '/bank/card-art/wolf'].includes(path) ? '/api' : '/api/v1';
+  return `${prefix}${path}${params.size ? `?${params}` : ''}`;
 };
 
 export function createApiClient(
