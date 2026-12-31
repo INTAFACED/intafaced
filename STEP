@@ -1,2 +1,5 @@
+await page.goto('https://app.local-test.invalid/my/savings');
+await page.waitForTimeout(6000);
 print(page.url());
 print((await page.locator('body').innerText()).slice(0,1500));
+await t.snap('s2');
