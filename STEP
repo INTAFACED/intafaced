@@ -1,4 +1,5 @@
-print(JSON.stringify(await t.long('SOL', 1000, { stop: 3 })).slice(0, 300));
+for (const x of ['Go back','Dismiss']) { const b = page.getByRole('button', { name: x }).first(); if (await b.count()) await b.click().catch(() => {}); }
+print(JSON.stringify(await t.long('SOL', 1000, { stop: 58 })).slice(0, 300));
 const ask = async (r) => { await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400); const box = page.getByRole('combobox').first(); await box.fill(r); await page.waitForTimeout(1800); };
 await t.go('/home'); await page.waitForTimeout(1500);
 await ask('long btc 5000 stop 2%'); await t.snap('home-afford');
