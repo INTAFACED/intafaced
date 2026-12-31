@@ -1,10 +1,7 @@
 const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
-const body = async () => { const x = clean(await page.locator('body').innerText()); const i = x.lastIndexOf('From my wallet'); return x.slice(i, i + 1800); };
-await page.getByRole('button', { name: /^Put \$10,000/ }).click();
-await page.getByText(/There are no dollars/).waitFor({ state: 'detached', timeout: 60000 }).catch(()=>{});
-await page.waitForTimeout(5000);
-await page.getByRole('textbox', { name: /You pay/ }).fill('100');
-await page.getByRole('textbox', { name: /At or below/ }).fill('1400');
+const body = async () => { const x = clean(await page.locator('body').innerText()); const i = x.lastIndexOf('From my wallet'); return x.slice(i < 0 ? x.length - 1800 : i, (i < 0 ? x.length - 1800 : i) + 1800); };
+await page.getByRole('button', { name: /^Review/ }).click();
 await page.waitForTimeout(6000);
-await t.snap('gh-w3');
-return { text: await body(), press: (await kit.pressable(page)).slice(-700) };
+await t.snap('gh-w4-review');
+const out = { review: await body(), press: (await kit.pressable(page)).slice(-500) };
+return out;
