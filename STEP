@@ -1,3 +1,2 @@
-page.setDefaultTimeout(5000);
-await page.reload(); await page.waitForTimeout(12000);
-let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-short-old'); print(y.slice(y.lastIndexOf('From your wallet')).slice(0,700) || y.slice(0,500));
+await page.waitForTimeout(25000);
+let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-short-old2'); print(y.slice(y.lastIndexOf('From your wallet')).slice(0,700));
