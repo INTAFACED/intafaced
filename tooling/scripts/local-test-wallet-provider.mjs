@@ -29,19 +29,8 @@ export const TEST_WALLET_PROVIDER_CLIENT_PATH = '/__test-wallet-provider';
 
 export async function loadViemAccounts() {
   const req = createRequire(path.join(REPO, 'services', 'svc-protocol', 'package.json'));
-  const [accounts, { keccak256 }] = await Promise.all(
-    ['viem/accounts', 'viem'].map((name) => import(pathToFileURL(req.resolve(name)).href)),
-  );
-  return { ...accounts, keccak256 };
+  return import(pathToFileURL(req.resolve('viem/accounts')).href);
 }
-
-/** By these a node says that a transaction itself can't go in as it is. Any other word, or none, says nothing about where it is. */
-const TURNED_DOWN =
-  /insufficient funds|insufficient balance|intrinsic gas|exceeds block gas limit|gas limit too high|max priority fee|underpriced|less than block base fee|nonce too low|nonce is too low/i;
-/** Another word for yes. */
-const HAS_IT = /already known|known transaction|already imported/i;
-/** So long a request that nobody answered can still reach the node. */
-const LATE_MS = 2 * 60_000;
 
 function refuseTestProviderOutsideTest(appEnv) {
   if (appEnv !== 'dev' && appEnv !== 'test')
@@ -74,11 +63,7 @@ export function createTestWalletProvider({
   const wallets = new Map();
   const byOwner = new Map();
   const challenges = new Map();
-  /**
-   * By wallet and network, what was signed to be handed in: under which number, what it says, its hash and the thing itself. It is written down before it
-   * goes out, because the network goes on when this one starts again. `isOpen`: nobody knows whether the node got it, last asked `at`. `isOver`: it can't go in
-   * as it was signed. `isUntold`: whoever sent it hasn't heard that it went out.
-   */
+  /** By wallet and network, what was handed in: under which number, what it says, and its hash. Kept, because the network goes on when this one starts again. */
   const sent = new Map(Object.entries(saved?.sent ?? {}));
   const turns = new Map();
   const OPEN_PER_WALLET = 8;
@@ -280,97 +265,31 @@ export function createTestWalletProvider({
     return turn.finally(() => turns.get(key) === turn && turns.delete(key));
   }
 
-  /**
-   * What the network has counts, under every number, and so does what was handed in without an answer. What the node had and lost is over: nobody else holds a
-   * copy of it. As long as something of this payment may be on its way, nobody hears that nothing was sent, and the same goes under no other number.
-   */
+  /** What the network has counts, under every number. What it lost is over: nobody else holds a copy of it. */
   async function sendInTurn(w, tx, { key, rpc }) {
     const says = b64url(sha256([tx.to, tx.data, BigInt(tx.value === '0x' ? '0x0' : tx.value)].join('|').toLowerCase()));
     const refused = (error, detail = error) => ({ status: 422, body: { error, detail } });
-    const wordsOf = (err) => String(err instanceof Error ? err.message : err).slice(0, 300);
-    const list = () => sent.get(key) ?? [];
-    const write = (next) => {
-      const before = sent.get(key);
-      sent.set(key, next.slice(-KEPT_SENDS));
-      try {
-        onChange();
-      } catch (err) {
-        if (before) sent.set(key, before);
-        else sent.delete(key);
-        throw err;
-      }
-    };
-    const change = (one, how) => write(list().map((other) => (other.hash === one.hash ? { ...other, ...how } : other)));
-    const ends = (one) => change(one, { isOpen: false, isOver: true, raw: undefined });
-    const isLate = (one) => now() - (one.at ?? 0) >= LATE_MS;
-    const isKnown = async (one) => (await rpc('eth_getTransactionByHash', [one.hash])) !== null;
-    const wentOut = (one, again) => {
-      change(one, { isOpen: false, isOver: false, isUntold: false });
-      return { status: 200, body: { hash: one.hash, address: w.address, again } };
-    };
-    // Frozen since, or nobody could say: then nothing goes out, also not once more.
-    const mayGoOut = () => mayGo({ userId: w.ownerRef, chainId: tx.chainId, from: w.address, to: tx.to, data: tx.data }).catch(() => false);
-    /** 'out': the node has it. 'no': it doesn't, and as it is signed it never will. 'open': nobody can say. */
-    const handIn = async (one, isFirst = false) => {
-      try {
-        await rpc('eth_sendRawTransaction', [one.raw]);
-        return 'out';
-      } catch (err) {
-        const isThere = HAS_IT.test(wordsOf(err)) || (await isKnown(one).catch(() => null));
-        if (isThere) return 'out';
-        if (err?.isAnswer !== true) change(one, { isOpen: true, at: now() });
-        if (isThere === null || err?.isAnswer !== true) return 'open';
-        // While an earlier try of it can still be on its way to the node, a no to this one says nothing about that.
-        if (isFirst ? TURNED_DOWN.test(wordsOf(err)) : !one.isOpen || isLate(one)) return 'no';
-        return 'open';
-      }
-    };
-    const keptBack = { status: 409, body: { error: 'kept_back' } };
-    const unknown = { status: 503, body: { error: 'not_known' } };
     try {
       if (Number(BigInt(await rpc('eth_chainId', []))) !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
+      const before = sent.get(key) ?? [];
       const mined = Number(BigInt(await rpc('eth_getTransactionCount', [w.address, 'latest'])));
-      const those = list().filter((one) => one.nonce === tx.nonce);
-      for (const one of those)
-        if (await isKnown(one)) return one.says === says ? wentOut(one, true) : refused('number_used', 'another payment has this number');
-      if (tx.nonce < mined) {
-        // One that the node had and doesn't show any more lies in an old block. One that it never had lost its number to something else.
-        const old = those.filter((one) => !one.isOpen && !one.isOver).at(-1);
-        if (old) return old.says === says ? wentOut(old, true) : refused('number_used', 'another payment has this number');
-        for (const one of those) ends(one);
-      }
-      for (const one of list()) {
-        const isPast = one.nonce < mined;
-        if (one.says !== says || one.nonce === tx.nonce || (isPast && !one.isOpen && !one.isUntold)) continue;
-        if (await isKnown(one)) {
-          // Also when it is in a block by now: they hear of it before they pay it once more.
-          change(one, { isOpen: false, isOver: false, isUntold: false });
-          return refused('already_waiting', 'the same payment went out before');
-        }
-        if (isPast) ends(one);
-        if (isPast || !one.isOpen) continue;
-        // Nobody knows where that one is. So that very one goes in again, and never a second one beside it.
-        const others = list().filter((other) => other.nonce === one.nonce && other.hash !== one.hash && !other.isOver);
-        const isTaken = (await Promise.all(others.map(isKnown))).includes(true);
-        const said = isTaken ? (isLate(one) ? 'no' : 'open') : (await mayGoOut()) === true ? await handIn(one) : 'open';
-        if (said === 'out') change(one, { isOpen: false, isUntold: false });
-        if (said !== 'no') return refused('already_waiting', 'the same payment may be on its way');
-        ends(one);
-      }
-      // Under one number only one can ever go in. So the very same one goes in again, and once that can't, another one may be signed for it.
-      for (const one of tx.nonce < mined ? [] : those.filter((each) => each.says === says && each.raw)) {
-        if ((await mayGoOut()) !== true) return one.isOpen ? unknown : keptBack;
-        const said = await handIn(one);
-        if (said === 'out') return wentOut(one, false);
-        if (said === 'open') return unknown;
-        ends(one);
-      }
+      const has = async (one) => one.nonce < mined || (await rpc('eth_getTransactionByHash', [one.hash])) !== null;
+      const there = before.find((one) => one.nonce === tx.nonce);
+      if (there && (await has(there)))
+        return there.says === says
+          ? { status: 200, body: { hash: there.hash, address: w.address, again: true } }
+          : refused('number_used', 'another payment has this number');
+      // The very same payment waits under a later number. Once this number is filled, both would go in.
+      for (const one of before)
+        if (one.nonce > tx.nonce && one.nonce >= mined && one.says === says && (await has(one)))
+          return refused('already_waiting', 'the same payment waits already');
       const call = { from: w.address, to: tx.to, data: tx.data, value: tx.value };
       const gas = BigInt(await rpc('eth_estimateGas', [call]));
       const gasPrice = BigInt(await rpc('eth_gasPrice', []));
       const tip = BigInt(await rpc('eth_maxPriorityFeePerGas', []));
       // The last thing before it is signed and sent. No answer is a no, and nothing went out.
-      if ((await mayGoOut()) !== true) return keptBack;
+      const goes = await mayGo({ userId: w.ownerRef, chainId: tx.chainId, from: w.address, to: tx.to, data: tx.data }).catch(() => false);
+      if (goes !== true) return { status: 409, body: { error: 'kept_back' } };
       const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
         type: 'eip1559',
         chainId: tx.chainId,
@@ -382,15 +301,12 @@ export function createTestWalletProvider({
         maxFeePerGas: gasPrice + tip,
         maxPriorityFeePerGas: tip,
       });
-      const one = { nonce: tx.nonce, says, hash: accounts.keccak256(raw), raw, isOpen: true, at: now(), isUntold: true };
-      write([...list(), one]);
-      const said = await handIn(one, true);
-      if (said === 'out') return wentOut(one, false);
-      if (said === 'open') return unknown;
-      ends(one);
-      return refused('chain_refused', 'the network turned it down');
+      const hash = await rpc('eth_sendRawTransaction', [raw]);
+      sent.set(key, [...before.filter((one) => one.nonce !== tx.nonce), { nonce: tx.nonce, says, hash }].slice(-KEPT_SENDS));
+      onChange();
+      return { status: 200, body: { hash, address: w.address, again: false } };
     } catch (err) {
-      return list().some((one) => one.says === says && one.isOpen) ? unknown : refused('chain_refused', wordsOf(err));
+      return refused('chain_refused', String(err instanceof Error ? err.message : err).slice(0, 300));
     }
   }
 
@@ -460,8 +376,7 @@ function chainRpc(url) {
       signal: AbortSignal.timeout(8000),
     });
     const body = await res.json();
-    // The node itself said so. Without that nobody can say what it did with the question.
-    if (body.error) throw Object.assign(new Error(body.error.message ?? JSON.stringify(body.error)), { isAnswer: true });
+    if (body.error) throw new Error(body.error.message ?? JSON.stringify(body.error));
     return body.result;
   };
 }

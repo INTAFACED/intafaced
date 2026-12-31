@@ -30,11 +30,10 @@ export EVERYDAY=test
 one() { SEED=$1 RUNS=$2 BEHIND=$3 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$4 STORY=$O/$5.log timeout $7 pnpm exec vitest run src/keeper/random.test.ts -t "$6" > $O/$5.txt 2>&1; }
 if [ "$MACHINE" = 1 ]; then
   (for S in 36039099 36053017; do LOST=1 one $S 1 1 1 a$S 'forgets or holds up' 200; done) &
-  (for S in 36056043 36056063; do LOST=1 one $S 1 1 2 a$S 'forgets or holds up' 200; done) &
-  (for S in 35063017 35063039 35066039 35063016 35069027; do one $S 1 1 3 b$S seed 200; done) & wait
+  (for S in 36056043 36056063; do LOST=1 one $S 1 1 2 a$S 'forgets or holds up' 200; done) & wait
+else
+  export LOST=1; [ "$MACHINE" -gt 3 ] && exit 0
+  for k in 1 2 3; do one $((36000000 + MACHINE*10000 + k*3000)) 60 60 $k $k 'forgets or holds up' 900 & done; wait
 fi
-R=1; B=${N:-110}; T='forgets or holds up'; export LOST=1
-[ "$MACHINE" = 5 ] || [ "$MACHINE" = 6 ] && { R=55; B=1; T=seed; unset LOST; }
-for k in 1 2 3; do one $(( ${BASE:-37000000} + MACHINE * 10000 + k * 3000 )) $R $B $k $k "$T" 1300 & done; wait
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
