@@ -404,6 +404,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     done = isDone(run),
     head = madeOf(made ?? '0', result && closedOf(result).length, done),
     last = run.signals[0],
+    recorded = run.signals.find((s) => s.quote)?.quote,
     first = run.began && !last ? firstLook(run.began, run.candleMs) : null,
     began = run.began ? ` since ${when(run.began)}` : '',
     // Their own limit holds for every idea of theirs, so the one it ended also says when another may trade.
@@ -468,6 +469,20 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           {may?.renews ? <b>The exchange lets it trade only until {when(may.until)}.</b> : null}
         </p>
       )}
+      {recorded ? (
+        <details>
+          <summary>Last opening price check</summary>
+          <p>
+            Signal received {when(recorded.signal)}. Price read {recorded.seen - recorded.signal} ms later.
+            {recorded.stale ? ' The quote was too old.' : ''} Source time {when(recorded.source)}.
+          </p>
+          <p>
+            Best bid {recorded.bid ? recorded.bid.size + ' at $' + recorded.bid.price : 'unavailable'}. Best offer{' '}
+            {recorded.ask ? recorded.ask.size + ' at $' + recorded.ask.price : 'unavailable'}. This is what the server saw. It doesn’t prove
+            a fill.
+          </p>
+        </details>
+      ) : null}
     </div>
   );
 }
