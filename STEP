@@ -1,5 +1,6 @@
 const ph = await home('phone'); const pg = ph.page;
-await pg.getByRole('button', { name: /Wallet orders/ }).click({ timeout: 20000 });
+await ph.go('/money');
 await pg.waitForTimeout(3000);
-await ph.snap('ph-wallet-list');
-return { url: pg.url(), t: (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700), press: (await kit.pressable(pg)).slice(0,700) };
+const t1 = (await pg.locator('body').innerText());
+await ph.snap('ph-money');
+return { has: t1.match(/.{0,200}From your wallet.{0,300}/s)?.[0]?.replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(0,1500) };
