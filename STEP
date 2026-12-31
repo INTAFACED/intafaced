@@ -1,7 +1,5 @@
-const lim = async()=>page.evaluate(()=>{const e=[...document.querySelectorAll('button')].find(e=>e.innerText.trim().toLowerCase()==='limit'&&e.getBoundingClientRect().left>1190); e.click();});
-await lim(); await t.draws(20);
-await page.getByRole('textbox',{name:'Limit price'}).fill('50400');
-await page.locator('input:visible').nth(1).fill('500');
-await t.draws(40); await page.waitForTimeout(800); await t.draws(20);
-await t.snap('l-key-now');
-return {k: await key(), line: await page.getByText('1-click').last().locator('..').innerText(), book: await page.getByText('1-click').first().locator('..').innerText()};
+await page.getByRole('button',{name:/^Buy .* BTC now/}).dblclick();
+await page.waitForTimeout(3000); await t.draws(60);
+await t.snap('m-after-double');
+const tab = await page.getByText('Open orders').first().locator('..').innerText();
+return {tab, k: await key(), said: (await page.locator('body').innerText()).split('\n').filter(l=>/Placed|Take it back|Taken back|sent|not /i.test(l)).slice(0,12), kit: Object.keys(kit), ks: String(kit.venueBook).slice(0,200)};
