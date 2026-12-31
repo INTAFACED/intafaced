@@ -1,6 +1,5 @@
-await page.getByRole('tab', { name: 'People' }).first().click(); await page.waitForTimeout(4000); await t.snap('people');
-const a = (await page.locator('body').innerText()).split('For your taxes').pop().slice(0,900);
-await page.getByRole('tab', { name: 'Add money' }).first().click(); await page.waitForTimeout(4000); await t.snap('addmoney');
-const b = (await page.locator('body').innerText()).split('For your taxes').pop().slice(0,900);
-await page.locator('[role=combobox]:visible').first().fill('pay my rent every month'); await page.waitForTimeout(4000); await t.snap('search');
-const c = (await page.locator('body').innerText()).slice(0,700); return [a,'--- ADD',b,'--- SEARCH',c].join('\n')
+await page.getByRole('button', { name: 'Back' }).click(); await page.waitForTimeout(3000);
+const tabs = await page.locator('[role=tab]:visible').allInnerTexts();
+const out=[tabs.join(',')];
+for (const name of ['People','Add money']) { const x = page.locator('[role=tab]:visible', {hasText:name}); if (await x.count()) { await x.first().click(); await page.waitForTimeout(5000); await t.snap(name.replace(' ','')); out.push('--- '+name, (await page.locator('body').innerText()).split('For your taxes').pop().split('From your wallet\n')[0].slice(0,900)); } }
+return out.join('\n')
