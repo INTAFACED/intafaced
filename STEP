@@ -1,7 +1,19 @@
-const fs = await import('node:fs');
-const path = await import('node:path');
-const { localStackState } = await import(`${process.cwd()}/tooling/scripts/local-test-facts.mjs`);
-const dir = path.join(localStackState(), 'logs');
-print(fs.readdirSync(dir).join(' '));
-const text = fs.readFileSync(path.join(dir, 'life-svc-bank.log'), 'utf8');
-print(text.slice(-3500));
+const life = `${process.cwd()}/tooling/life`;
+const { begin } = await import(`${life}/parts.mjs`);
+const { tool, terminal } = await import(`${life}/world.mjs`);
+const { randomUUID } = await import('node:crypto');
+const w = (globalThis.shared ??= await begin(t, kit));
+const p = w.friend;
+const tag = randomUUID().slice(0, 6);
+await tool('/fund', { owner: p.id, fundId: `burst:${tag}`, assetId: 'USDC', amount: '3000' });
+const card = (await p.write('cards.issue', { cardId: randomUUID(), assetId: 'USDC', cardType: 'virtual', perAuthorizationLimit: '1000' })).id;
+w.friendCard = card;
+const shop = { name: 'Cafe', category: '5812', country: 'US', online: true };
+const ask = async (much) => {
+  const t0 = Date.now();
+  const r = await terminal({ is: 'ask', id: `b-${randomUUID()}`, card, minor: String(much * 100), currency: 'USD', shop });
+  return `${much}: ${r.body?.approved ? 'yes' : 'no'} ${Date.now() - t0} ms ${r.body?.approved ? '' : JSON.stringify(r.body).slice(0, 220)}`;
+};
+print('alone', await ask(10));
+print('alone', await ask(10));
+for (const n of [2, 4, 8]) print(`${n} at once\n  ${(await Promise.all(Array.from({ length: n }, () => ask(10)))).join('\n  ')}`);
