@@ -1,6 +1,6 @@
 // Asks each keeper of a person's money for the sum in adds.mjs.
 import { adds, line } from './adds.mjs';
-import { cardFirm, cents, exchange, onChain, rows, tool, transferBank, transfers } from './world.mjs';
+import { cardFirm, cents, exchange, inPool, onChain, rows, tool, transferBank, transfers } from './world.mjs';
 
 const EVER = { since: '2020-01-01T00:00:00.000Z' };
 
@@ -13,7 +13,7 @@ export async function start(p) {
 
 export async function sum(p, life) {
   const { me, id, route } = life;
-  const [summary, fills, funding, departures, wallet, mine, routed, standing, firm, landlord, book] = await Promise.all([
+  const [summary, fills, funding, departures, wallet, mine, routed, standing, firm, landlord, savings, book] = await Promise.all([
     exchange(me, '/account-summary'),
     exchange(me, '/fills', EVER),
     exchange(me, '/funding-payments', EVER),
@@ -24,6 +24,7 @@ export async function sum(p, life) {
     tool('/standing', { owner: id }),
     cardFirm(),
     transferBank(),
+    life.savings ? inPool(life.savings, me) : 0n,
     rows(
       (sql) => sql`select seq::int, kind, from_user, from_space, to_user, to_space, amount::text, key from bank.partner_moves order by seq`,
     ),
@@ -38,7 +39,7 @@ export async function sum(p, life) {
   if (!life.payer && book.some((m) => m.from_user === id && m.to_user === 'partner:chain-out'))
     for (const { deliveryTx } of await p.read('ownMoves.list', { limit: 100 })) life.payer ??= senderOf(deliveryTx);
   return adds(
-    { summary, fills, funding, departures, wallet, mine, routed, standing: standing.body, firm, landlord: landlord.transfers ?? [], book },
+    { summary, fills, funding, departures, wallet, mine, routed, standing: standing.body, firm, landlord: landlord.transfers ?? [], savings, book },
     life,
   );
 }
