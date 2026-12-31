@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { until } from '@intafaced/feature-test-kit';
 import * as call from '@intafaced/savings-contract';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { beginOf, Line } from './support/line.js';
@@ -72,7 +73,10 @@ it.each([
   expect((await w.moves(ben)).at(-1)).toMatchObject({ way: 'in', over: 'frozen', sent_tx: null });
   expect(await w.has(ben)).toBe(usd(600));
   expect(await w.runs(ben, 'in')).toBe(1);
-  // What had been set aside for it is free again at once, for whatever they pay themselves.
+  // What had been promised for it is free again once no block can bring it any more, for whatever they pay themselves.
+  await w.chain.wait(200n);
+  await w.chain.finish();
+  await until('what was promised to be free again', () => w.free(ben), { good: (free) => free >= usd(600) });
   expect(await w.promise(ben, '600')).not.toBeNull();
 });
 

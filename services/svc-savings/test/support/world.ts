@@ -438,6 +438,10 @@ export class World {
     const said = await this.money.shop.take({ userId: who.id, wallet: lowerHex(who.wallet.address), takes: [take] });
     return said.ok ? null : said.code;
   }
+  /** What the wallet can still promise. */
+  async free(who: Human): Promise<bigint> {
+    return units((await this.money.shop.purse({ userId: who.id, wallet: lowerHex(who.wallet.address) })).free ?? '0');
+  }
   /** Promised, then signed by the wallet and sent by somebody. False: it was refused. */
   async pay(who: Human, amount: string): Promise<boolean> {
     const promised = await this.promise(who, amount);

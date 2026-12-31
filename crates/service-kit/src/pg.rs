@@ -258,6 +258,12 @@ impl Pool {
 
     /// A connection for this thread. The first one waits until fewer than `max` are out. A second one beside it never waits.
     pub fn get(&self) -> Result<Conn<'_>, DbError> {
+        self.get_noting_wait(&mut false)
+    }
+
+    /// Set the caller's flag if checkout had to queue. A pre-checkout
+    /// observation may need to be repeated after returning the connection.
+    pub fn get_noting_wait(&self, waited: &mut bool) -> Result<Conn<'_>, DbError> {
         let me = std::thread::current().id();
         let out = |client: Client, mut state: MutexGuard<'_, State>| {
             *state.held.entry(me).or_insert(0) += 1;
@@ -302,6 +308,7 @@ impl Pool {
                     }
                 };
             }
+            *waited = true;
             state = self
                 .inner
                 .freed

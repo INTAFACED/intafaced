@@ -77,8 +77,9 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
       return kept !== undefined;
     }
     // They have paid somebody meanwhile, or let nothing leave their wallet. The next look decides anew, after the same wait.
-    const isOff = said.code === 'money.off';
-    await sql`UPDATE moves SET over = ${isOff ? 'wallet_off' : 'ran_out'} WHERE id = ${move.id} AND promised_at IS NULL`;
+    const why = said.code === 'money.off' ? 'wallet_off' : said.code === 'money.frozen' ? 'frozen' : 'ran_out';
+    const isOff = why !== 'ran_out';
+    await sql`UPDATE moves SET over = ${why} WHERE id = ${move.id} AND promised_at IS NULL`;
     if (isOff || said.code === 'money.not_enough') await sql`UPDATE people SET over_since = NULL WHERE user_id = ${move.user_id}`;
     if (!isOff && said.code !== 'money.not_enough') app.log.warn({ code: said.code, move: move.id }, 'a promise was refused');
   } catch (err) {
@@ -89,18 +90,19 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
   }
   return false;
 }
+type Unsent = Pick<MoveRow, 'id' | 'user_id' | 'wallet' | 'way'>;
 /** Nothing of it was ever sent, and nothing will be: whoever keeps the promises needn't wait for its end. */
-export async function letGo(app: App, move: Pick<MoveRow, 'id' | 'way'>): Promise<void> {
+export async function letGo(app: App, move: Unsent): Promise<void> {
   if (move.way === 'in')
     await app.money
-      .letGo(keyOf(move.id))
+      .letGo({ userId: move.user_id, wallet: move.wallet, key: keyOf(move.id) })
       .catch((err: unknown) => app.log.warn({ err }, 'a promise that isn’t needed is kept until its end'));
 }
 /** Nothing of theirs that hasn't been sent yet goes in any more. Whoever asks lets go of what was promised for it as soon as this holds. */
-export const stopIns = (tx: Db, userId: string): Promise<readonly Pick<MoveRow, 'id' | 'way'>[]> =>
-  tx<Pick<MoveRow, 'id' | 'way'>[]>`
-    UPDATE moves SET over = 'ran_out' WHERE user_id = ${userId} AND way = 'in' AND over IS NULL AND sent_tx IS NULL RETURNING id, way`;
-export const letAllGo = async (app: App, moves: readonly Pick<MoveRow, 'id' | 'way'>[]): Promise<void> =>
+export const stopIns = (tx: Db, userId: string): Promise<readonly Unsent[]> =>
+  tx<Unsent[]>`
+    UPDATE moves SET over = 'ran_out' WHERE user_id = ${userId} AND way = 'in' AND over IS NULL AND sent_tx IS NULL RETURNING id, user_id, wallet, way`;
+export const letAllGo = async (app: App, moves: readonly Unsent[]): Promise<void> =>
   void (await Promise.all(moves.map((move) => letGo(app, move))));
 /**
  * Nobody could say that nothing of theirs is held, so what moves by itself doesn't, now or later: how it is after that is decided anew, and what lies above

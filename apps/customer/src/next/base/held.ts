@@ -1,7 +1,7 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
 import type { Danger, Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
 import { coverOf, type Cover } from './cover.ts';
-import { cmp, mul, neg, sub } from './dec.ts';
+import { add, cmp, mul, neg, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
 import { stopCap, stopNoun } from './stop-words.ts';
 
@@ -123,15 +123,18 @@ export function endAt(h: Pick<Held, 'market' | 'coin' | 'target'>, what: 'stop' 
     ? { do: 'change order', orderId: h.target.orderId, price }
     : { do: 'close', market: h.market, share: '1', kind: 'limit', price };
 }
+/** What targets for a part make together, from now. The engine gives a sum only where they close all of it. Null: one of them isn't known. */
+const partsAhead = (v: Preview | null | undefined): Dec | null =>
+  v?.targets?.length && v.targets.every((one) => one.ahead && one.makes !== null) ? add(...v.targets.map((one) => one.makes!)) : null;
 /** What it makes there. The sale of a coin against what it cost, where that is known. */
 export function endMakes(h: Pick<Held, 'coin' | 'entry'>, what: 'stop' | 'target', v: Preview | null | undefined): Dec | null {
   if (what === 'stop') return atStop(v);
-  if (!h.coin) return atTarget(v);
+  if (!h.coin) return atTarget(v) ?? partsAhead(v);
   return v?.arrives && v.size && h.entry ? sub(v.arrives.amount, mul(v.size, h.entry, 'ceil')) : null;
 }
 /** `aheadAt` of this end. A coin has none: what it cost is known, or nothing is said. */
 export const endAhead = (h: Pick<Held, 'coin'>, what: 'stop' | 'target', v: Preview | null | undefined): Dec | null =>
-  h.coin ? null : aheadAt(v, what);
+  h.coin ? null : (aheadAt(v, what) ?? (what === 'target' ? partsAhead(v) : null));
 /** Its name on the screen: never "this trade makes", because what it made until now isn't in it. `short`: where one line is all there is. */
 export const aheadSays = (makes: Dec | null, short = false): string =>
   `Estimated ${makes === null ? 'result' : cmp(makes, '0') < 0 ? 'loss' : 'gain'} from now${short ? '' : ', including the exit fee'}`;

@@ -141,19 +141,20 @@ pub(super) fn dispatch(
     }
     checks.send.clone()?;
     let pauses = checks.history.as_ref().map_err(Clone::clone)?;
-    let Some(early) = super::new_payee::ready(tx, id, now, pauses, due, reviewed)? else {
+    let Some(allowance) = super::new_payee::ready(tx, id, now, pauses, due, reviewed)? else {
         return Ok(None);
     };
-    let posted = held
-        .pay_dated(tx, request, now, early, reviewed.is_some())
-        .or_else(|err| {
-            held.move_by_key(&request.key)
-                .filter(|m| {
-                    m.from == request.from && m.to == request.to && m.amount == request.amount
-                })
-                .ok_or(err)
-        })?;
-    super::new_payee::record(tx, id, posted.moved_at, early)?;
+    let posted = held.pay_dated(tx, request, now, allowance).or_else(|err| {
+        held.move_by_key(&request.key)
+            .filter(|m| m.from == request.from && m.to == request.to && m.amount == request.amount)
+            .ok_or(err)
+    })?;
+    super::new_payee::record(
+        tx,
+        id,
+        posted.moved_at,
+        allowance == crate::partner::door::Allowance::DatedToday,
+    )?;
     Ok(Some(posted.id))
 }
 

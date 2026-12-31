@@ -194,8 +194,11 @@ export function startWords(r: Pick<LabResult, 'starts' | 'start' | 'end' | 'skip
       s.down ? `${s.down === s.all ? 'all' : figure(s.down)} had lost` : null,
       none ? `${figure(none)} had done neither` : null,
     ],
-    worst = s.worst ? ` The worst, ${day(s.worst.day)}, had lost ${pct(abs(s.worst.percent), 1, false)}.` : '';
-  return `Begun ${s.days} days later, the same ${asNamed(r.start)} would have ended at ${dollars(s.endLater)}, not ${dollars(r.end)}. Of ${figure(s.all)} days to begin on, ${after.filter(Boolean).join(', ')}.${worst}${overlap}`;
+    worst = s.worst ? ` The worst, ${day(s.worst.day)}, had lost ${pct(abs(s.worst.percent), 1, false)}.` : '',
+    [later, ended] = [dollars(inCents(s.endLater)), dollars(inCents(r.end))],
+    // Two results that are written the same are never set against each other.
+    ends = later === ended ? `would also have ended at ${ended}` : `would have ended at ${later}, not ${ended}`;
+  return `Begun ${s.days} days later, the same ${asNamed(r.start)} ${ends}. Of ${figure(s.all)} days to begin on, ${after.filter(Boolean).join(', ')}.${worst}${overlap}`;
 }
 /** The worst of it: one day, and the longest way back. */
 export function worstWords(r: Pick<LabResult, 'hurts' | 'fallPercent'>): string {
