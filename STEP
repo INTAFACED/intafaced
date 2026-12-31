@@ -1,3 +1,8 @@
 const p = page;
-await p.waitForTimeout(1000);
-print(p.url(), '|', (await p.getByRole('dialog').allInnerTexts()).join(' / ').slice(0,300), '|', (await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').slice(0,700));
+await kit.btn(p,'Go on').click();
+await p.waitForURL((u)=>!u.pathname.startsWith('/login'),{timeout:10000});
+await p.goto(kit.PUBLIC + '/my/pay');
+const due = p.locator('.py-next'); await due.waitFor({timeout:12000}).catch(()=>{});
+await p.waitForTimeout(3000);
+print('laptop:', await kit.squash(due), '||', (await kit.squash(p.locator('.py-main'))).slice(0,140));
+await t.snap('frozen');
