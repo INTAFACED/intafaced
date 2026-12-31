@@ -1,5 +1,4 @@
-await page.getByRole('tab',{name:'Add money'}).click(); await page.waitForTimeout(1500);
-const panel = page.getByRole('tabpanel').last();
+await page.getByRole('button',{name:/You have it already/}).click(); await page.waitForTimeout(2000);
 await page.getByRole('textbox',{name:/Amount/}).last().fill('111'); await page.waitForTimeout(3000);
 await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(3000);
 await t.snap('l-review-in');
