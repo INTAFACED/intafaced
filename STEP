@@ -1,2 +1,5 @@
-await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await page.waitForTimeout(8000); await t.snap('opened4');
-return (await page.evaluate(()=>document.body.innerText)).slice(0,300);
+await t.go('/money'); await page.waitForTimeout(3000);
+const r=await t.out(800); await page.waitForTimeout(40000);
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('thawed-money');
+const m=await page.evaluate(()=>document.body.innerText);
+return m.slice(m.indexOf('Everything'),m.indexOf('Everything')+260)+'\n'+m.slice(m.indexOf('What moved lately'),m.indexOf('What moved lately')+200);
