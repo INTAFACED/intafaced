@@ -1,10 +1,11 @@
-await t.long('BTC', 200);
-const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join(' / '));
-const wait = async (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), re, { timeout: 12000 }).catch(() => print('no answer in 12 s'));
-const line = async (w) => print(w + ': ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClick,.orderAction .cta')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '))));
-const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await page.keyboard.press('Escape');
-if (!(await page.locator('.oneClick').count())) { await page.getByRole('button', { name: 'Desk settings' }).first().click(); await page.waitForTimeout(500); await page.getByRole('button', { name: /^One-click trading/ }).click(); await page.waitForTimeout(500); await page.getByRole('button', { name: 'Turn it on', exact: true }).click(); await page.waitForTimeout(900); }
-await form.getByRole('button', { name: 'limit', exact: true }).click(); await form.getByRole('textbox', { name: 'Size' }).fill('300'); await page.waitForTimeout(900); const allow = form.getByRole('button', { name: 'Allow stops', exact: true }); if (await allow.count()) { await allow.click(); await page.waitForTimeout(5000); }
-await line('ready');
-await form.getByRole('textbox', { name: /Limit price/ }).fill('50000'); await page.waitForTimeout(900);
+await page.evaluate(() => { if (window.__oc3) return; const o = (window.__oc3 = { t: 0, log: [] }); addEventListener('pointerdown', () => { o.t = performance.now(); }, true); let was = ''; new MutationObserver(() => { const e = document.querySelector('.oneClickSaid'); const now = e ? e.dataset.is : ''; if (now !== was) { was = now; o.log.push([Math.round(performance.now() - o.t), now || 'gone']); } }).observe(document.body, { subtree: true, childList: true, attributes: true }); });
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }), key = form.locator('.cta').last(), back = page.getByRole('button', { name: 'Take it back', exact: true });
+const until = async (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), re, { timeout: 12000 }).catch(() => null);
+const out = [];
+for (let i = 0; i < 5; i++) {
+  await key.hover(); await page.waitForTimeout(500); await page.evaluate(() => { window.__oc3.log.splice(0); performance.clearResourceTimings(); });
+  await key.click(); await until('placed|no');
+  out.push(await page.evaluate(() => { const t = window.__oc3.t, r = performance.getEntriesByType('resource').filter((r) => r.startTime >= t), sub = r.filter((x) => /venue\/submit/.test(x.name)).at(-1); return window.__oc3.log.map((x) => x.join(' ')).join(', ') + (sub ? ' [submit ' + Math.round(sub.startTime - t) + '-' + Math.round(sub.responseEnd - t) + ']' : ''); }));
+  if (await back.count()) { await back.click(); await until('done|no'); } await page.waitForTimeout(700);
+}
+print(out.join(' | ')); print('open orders: ' + (await page.evaluate(() => document.body.innerText.match(/Open orders \d+/)?.[0])));
