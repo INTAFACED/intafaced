@@ -24,6 +24,9 @@ const WORDS: Readonly<Record<string, string>> = {
   contract_wallet: 'This kind of wallet can’t sign orders here yet.',
   too_many_orders: 'Too many orders wait already. Stop one first.',
   put_away: 'You put this away, so it isn’t taken any more. Order it anew if you still want it.',
+  open_elsewhere:
+    'This order is still open in a wallet, maybe on your other device. Finish it there, or put it away. Nothing was ordered here.',
+  app_old: 'This page is too old for that. Reload it, and nothing is lost.',
   order_is_there: 'It was placed already. It stands in your list: stop it there if you don’t want it any more.',
   not_our_order: 'This isn’t the order you reviewed. Nothing was ordered.',
   validity_refused: 'It took too long and its time is over. Nothing was ordered. Review it again.',

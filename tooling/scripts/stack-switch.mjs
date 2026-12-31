@@ -240,6 +240,8 @@ export async function switchParts(
   parts,
   { dir, spawn, alive, stop, keep, pause, gone = [], steps = [], migrated, healthy, drain, host = null, loadMs = 240_000 },
 ) {
+  // A switch that was cut off leaves its files here. An old `.go` lets a new part in at once, beside the one that still serves.
+  fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const at = (part) => path.join(dir, part.name);
   const loading = [...steps, ...parts].filter((part) => !part.rust && !part.letIn);

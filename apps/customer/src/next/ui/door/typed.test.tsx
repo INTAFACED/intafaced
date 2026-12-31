@@ -59,6 +59,37 @@ const type = (name: string, value: string) =>
   });
 const close = () => act(async () => root.unmount());
 
+// "5 3 1994" became "53 19 94" under the hand of a new person, and the sign-up refused it.
+it('reads a birth date typed with or without its zeros, and lets it be taken back', async () => {
+  await show(about('a@example.com'));
+  const born = async (keys: string): Promise<string> => {
+    await type('born', '');
+    for (const key of keys) await type('born', field('born').value + key);
+    return field('born').value;
+  };
+  for (const [keys, reads] of [
+    ['5 3 1994', '05 03 1994'],
+    ['531994', '05 03 1994'],
+    ['05 03 1994', '05 03 1994'],
+    ['05031994', '05 03 1994'],
+    ['1 1 1994', '01 01 1994'],
+    ['5 12 1994', '05 12 1994'],
+    ['24121990', '24 12 1990'],
+    ['5.12.1994', '05 12 1994'],
+    ['14/03/1994', '14 03 1994'],
+  ] as const)
+    expect([keys, await born(keys)]).toEqual([keys, reads]);
+  await type('born', '1994-03-05');
+  expect(field('born').value).toBe('1994-03-05');
+  await type('born', '5 3 1994');
+  expect(field('born').value).toBe('05 03 1994');
+  while (field('born').value) {
+    const was = field('born').value;
+    await type('born', was.slice(0, -1));
+    expect(field('born').value.length).toBeLessThan(was.length);
+  }
+});
+
 // Catches: a press beside the form or Escape halfway through "About you", and all seven answers were gone.
 it('keeps the answers of somebody who closed the form, but never their password, and never for another address', async () => {
   await show(about('a@example.com'));

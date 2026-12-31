@@ -582,10 +582,10 @@ export const REWIND_PROBE_SCRIPT = `(() => {
           .slice(0, 2);
         if (safe.length) seg += '.' + safe.join('.');
       }
-      if (cur.parentElement && cur.parentElement.children) {
+      if (cur.parentElement) {
+        // Backwards from the button itself: the live list of a long table took milliseconds of every press.
         let idx = 1;
-        for (const sib of cur.parentElement.children) {
-          if (sib === cur) break;
+        for (let sib = cur.previousElementSibling; sib; sib = sib.previousElementSibling) {
           if (sib.tagName === cur.tagName) idx += 1;
         }
         seg += ':nth-of-type(' + idx + ')';
@@ -938,6 +938,8 @@ export const REWIND_PROBE_SCRIPT = `(() => {
   }
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('pagehide', () => flushBeacon(), { passive: true });
+    // Somebody tells us that something was off: what they did right before goes along at once.
+    window.addEventListener('intafaced:felt', () => flushFetch(), { passive: true });
   }
 
   if (typeof setInterval === 'function') {
