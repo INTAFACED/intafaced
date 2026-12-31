@@ -1,12 +1,6 @@
-print(await t.long('BTC', 1000, {stop: 59000})); await kit.price('BTC', 59500); await page.waitForTimeout(3000); await kit.price('BTC', 61500); await page.waitForTimeout(3000); print(await t.close('BTC'));
-print(await t.long('ETH', 1500, {stop: 2950})); await page.waitForTimeout(1500); await kit.price('ETH', 2940); await page.waitForTimeout(8000);
-print(await t.long('SOL', 600, {stop:false})); await kit.price('SOL', 151); print(await t.close('SOL'));
-await page.setViewportSize({width:1710,height:980});
-const net = []; page.on('response', async r => { if (r.url().includes('journal')) net.push([r.status(), (await r.text().catch(()=>'')).slice(0, 1500)]); });
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:'History',exact:true}).or(page.getByRole('tab',{name:'History',exact:true})).first().click();
-await page.getByText('Closed trades',{exact:true}).first().click(); await page.waitForTimeout(9000);
-print(await page.locator('.historyTable thead').innerText(), await page.locator('.historyTable tbody tr').allInnerTexts());
-await t.snap('closed'); print(net);
-await page.getByText('Results',{exact:true}).first().click(); await page.waitForTimeout(1000); await t.snap('sums');
-print(await page.locator('.resultsSums').innerText(), await page.locator('.results tbody tr').allInnerTexts());
+const ph = await home('phone');
+await ph.page.getByRole('button',{name:'Activity'}).first().click(); await ph.page.waitForTimeout(6000);
+await ph.page.locator('.results').scrollIntoViewIfNeeded(); await ph.snap('phone-results');
+await ph.page.locator('.results button.ln-row').filter({hasText:'BTC'}).first().click(); await ph.page.waitForTimeout(700);
+await ph.page.locator('.results .ended button.ln-row').first().click(); await ph.page.waitForTimeout(4000);
+await ph.page.getByText('What it risked').scrollIntoViewIfNeeded(); await ph.snap('phone-risk');
