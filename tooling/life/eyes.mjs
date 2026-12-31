@@ -1,5 +1,5 @@
 // What the app tells the person, beside what whoever keeps the money says. It reads the page as a person does: by its words.
-import { unexplained } from './adds.mjs';
+import { unexplained, unpromised } from './adds.mjs';
 import { cents, said, until, wait } from './world.mjs';
 import { text } from './steps.mjs';
 
@@ -92,6 +92,28 @@ export async function listKnows(p, ask) {
   return until('the list explains what is in Spending', right, { seconds: 12, every: 1500 }).then(
     () => ({ there, wrong: null }),
     () => ({ there, wrong }),
+  );
+}
+
+/** What the money service has written down of the payments from the wallet, held against the network until both agree. */
+export async function promisesKnow(p, ask) {
+  let wrong = ['the receipts were never read'];
+  const right = async () => {
+    const receipts = [];
+    for (let before = ''; before !== null;) {
+      const page = await p.wallet(`/receipts${before && `?before=${encodeURIComponent(before)}`}`);
+      receipts.push(...page.receipts);
+      before = page.next;
+    }
+    const { ward, open } = await p.wallet('/open');
+    const waiting = open.filter((r) => !r.fact).map((r) => `${r.amount} ${r.state} for ${r.room}`);
+    wrong = unpromised(receipts, ward, (await ask()).left);
+    if (wrong.length && waiting.length) wrong.push(`still open: ${waiting.join(', ')}`);
+    return !wrong.length;
+  };
+  return until('the receipts say what left the wallet', right, { seconds: 15, every: 1500 }).then(
+    () => [],
+    () => wrong,
   );
 }
 

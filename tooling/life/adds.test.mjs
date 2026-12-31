@@ -1,7 +1,7 @@
 // Would the sum notice? A life that adds up, and one mistake at a time put into it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adds, cents, line, said, unexplained } from './adds.mjs';
+import { adds, cents, line, said, unexplained, unpromised } from './adds.mjs';
 
 const [me, route, exchange, payer, friend, buyer] = ['0xme', '0xroute', '0xexchange', '0xpayer', '0xfriend', '0xbuyer'];
 const life = { me, id: 'u1', route, exchange, payer, begun: cents('10000'), cards: ['c1'], banked: cents('75') };
@@ -125,6 +125,22 @@ test('what left one keeper and isn’t at the next is on its way, and nothing el
   early.wallet = cents('-435');
   assert.equal(said(adds(early, life).parts['on its way']), '600.00');
   assert.equal(adds(early, life).off, 0n);
+});
+test('every payment that left the wallet has one receipt, and counts once against the day', () => {
+  const { left } = adds(good(), life);
+  assert.deepEqual(
+    left.map((x) => said(x.amount)),
+    ['25.00'],
+  );
+  const its = { amount: '25', state: 'final', isRefund: false, fact: { id: `84532:${left[0].tx}:0`, amount: '25' } };
+  const waits = { amount: '5', state: 'later', isRefund: false, fact: null };
+  const over = { amount: '9', state: 'released', isRefund: false, fact: null };
+  assert.deepEqual(unpromised([its, waits, over], { used: '30' }, left), []);
+  assert.match(unpromised([], { used: '0' }, left)[0], /has no receipt$/);
+  assert.match(unpromised([its, its], { used: '50' }, left)[0], /has 2 receipts$/);
+  assert.match(unpromised([{ ...its, fact: { ...its.fact, amount: '24' } }], { used: '24' }, left)[0], /its receipt says 24$/);
+  assert.match(unpromised([its], { used: '25' }, [])[0], /never left the wallet$/);
+  assert.match(unpromised([its], { used: '50' }, left)[0], /^50 counts against the day, and 25.00 was agreed to$/);
 });
 test('an amount is exact or refused', () => {
   assert.equal(cents('48.575925'), 48_575_925n);
