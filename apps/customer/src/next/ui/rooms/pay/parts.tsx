@@ -76,11 +76,11 @@ const canSay = (now: PayNow | null, besides: Dec | null): string =>
     : (now.off ??
       (now.most === null
         ? 'Your wallet can’t be read right now. We keep asking.'
-        : now.saved
+        : now.saved !== undefined
           ? splitSays({
               bills: null,
               parts: [
-                { pocket: 'wallet', amount: now.most === null ? null : sub(now.most, now.saved) },
+                { pocket: 'wallet', amount: sub(now.most, now.saved ?? '0') },
                 { pocket: 'savings', amount: now.saved },
               ],
             })
