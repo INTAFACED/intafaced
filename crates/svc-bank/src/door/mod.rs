@@ -335,6 +335,15 @@ impl BankDoor {
         self
     }
 
+    pub fn run_till_jobs(&self) -> Result<(), crate::errors::Refusal> {
+        if let Some(receiver) = self.issuer_notices.as_ref() {
+            self.cards_deps(self.now(), |d| {
+                crate::cards::network::bill::run(d, receiver)
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn run_bank_orders(&self) -> Result<(), crate::errors::Refusal> {
         if let Some(bank) = self.transfer_bank.as_ref() {
             self.automations_deps(self.now(), |d| bank.run(d))?;

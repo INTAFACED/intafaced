@@ -1,3 +1,4 @@
+import { recovery } from './issuer-recovery.mjs';
 import { maker } from './maker.mjs';
 /** Independent TEST issuer. Only its parent can arrange a fault or advance the test clock.
  * No payment credentials, account balances or external hosts here. */
@@ -52,12 +53,17 @@ async function post(raw, ms) {
     body: raw,
     headers: { 'content-type': 'application/json', 'issuer-signature': signature(raw) },
   });
+  if ([400, 409].includes(res.status)) return { refused: true };
   if (!res.ok) throw new Error('Bank did not accept this notice');
   return res.json();
 }
 async function deliver(row) {
   if (!row.advice || row.delivered) return;
   const answer = await post(row.advice, 2000);
+  if (answer.refused) {
+    db.prepare('UPDATE events SET delivered=-1 WHERE id=?').run(row.id);
+    return;
+  }
   if (answer.received !== true) throw new Error('No receipt');
   db.prepare('UPDATE events SET delivered=1 WHERE id=?').run(row.id);
 }
@@ -65,8 +71,8 @@ async function decide(row, fault) {
   const notice = JSON.parse(row.payload);
   if (notice.is !== 'ask') {
     const answer = await post(row.payload, 2000);
-    if (answer.received !== true) throw new Error('No receipt');
-    save.run(JSON.stringify(answer), null, row.id);
+    if (answer.received !== true && !answer.refused) throw new Error('No receipt');
+    db.prepare('UPDATE events SET result=?,delivered=? WHERE id=?').run(JSON.stringify(answer), answer.refused ? -1 : 1, row.id);
     return;
   }
   let approved = false;
@@ -75,6 +81,13 @@ async function decide(row, fault) {
   if (left > 0 && fault !== 'down' && fault !== 'stand-in') {
     try {
       const answer = await post(row.payload, left);
+      if (answer.refused) {
+        db.prepare('UPDATE events SET result=?,delivered=-1 WHERE id=?').run(
+          JSON.stringify({ approved: false, source: 'refused' }),
+          row.id,
+        );
+        return;
+      }
       if (Date.now() <= notice.answerBy && fault !== 'late' && typeof answer.approved === 'boolean') {
         approved = answer.approved;
         source = 'bank';
@@ -152,26 +165,44 @@ async function handle(req, res) {
   if (row.request !== raw) return reply(res, 409, {});
   const fault = faults.get(id);
   faults.delete(id);
-  if (!row.result && !running.has(id))
-    running.set(
-      id,
-      decide(row, fault).finally(() => running.delete(id)),
-    );
-  await running.get(id);
+  await run(id, fault);
   const done = lookup(id);
-  if (fault !== 'delay-advice') await deliver(done).catch(() => {});
+  if (done.delivered === -1) return reply(res, 409, { state: 'refused' });
   if (fault === 'duplicate') await post(done.advice ?? row.payload, 2000);
   if (fault === 'drop') return res.destroy();
   return reply(res, 200, JSON.parse(done.result));
 }
+async function settle(id, fault) {
+  const row = lookup(id);
+  if (!row.result) await decide(row, fault);
+  const done = lookup(id);
+  if (fault !== 'delay-advice' && done.advice && !done.delivered) {
+    try {
+      await deliver(done);
+    } catch {
+      db.prepare('UPDATE recovery SET due=? WHERE id=?').run(Date.now() + 2000, id);
+    }
+  }
+}
+function run(id, fault) {
+  if (!running.has(id))
+    running.set(
+      id,
+      settle(id, fault).finally(() => running.delete(id)),
+    );
+  return running.get(id);
+}
+const sweep = recovery({ db, now, run });
 const server = createServer((req, res) => {
   void handle(req, res).catch(() => reply(res, 503, { state: 'unclear' }));
 });
 server.listen(Number(origin.port), '127.0.0.1', () => process.send?.({ ready: true, port: server.address().port }));
-process.on('message', (m) => {
+process.on('message', async (m) => {
+  if (m.recover) await sweep(true);
   if (m.fault && validId(m.id)) faults.set(m.id, m.fault);
   if (Number.isSafeInteger(m.advance) && m.advance > 0 && m.advance <= 31536000000) {
     db.prepare('UPDATE clock SET offset=offset+? WHERE id=1').run(m.advance);
+    await sweep(true);
   }
   process.send?.({ set: true });
 });

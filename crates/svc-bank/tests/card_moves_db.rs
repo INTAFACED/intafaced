@@ -322,6 +322,21 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         assert_eq!(k.held("USDC"), "0");
     }
     let ask = event("ask", "A", "2000", false);
+    assert_eq!(
+        local(&ask.replace(&c, &crate::card_ops_kit::uuid())).status,
+        409
+    );
+    k.db.client().execute("UPDATE bank.cards SET channel_abroad=false,residence_country='US' WHERE id=$1::text::uuid",&[&c]).unwrap();
+    assert_eq!(
+        local(&event("ask", "foreign", "100", false)).body,
+        r#"{"approved":false}"#
+    );
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET channel_abroad=true WHERE id=$1::text::uuid",
+            &[&c],
+        )
+        .unwrap();
     assert_eq!(send(&ask, "192.0.2.10").status, 401);
     assert_eq!(local(&ask).body, r#"{"approved":true}"#);
     assert_eq!(local(&ask).body, r#"{"approved":true}"#);
@@ -356,7 +371,16 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     let credit = event("refund", "E", "500", true);
     assert_eq!(local(&credit).status, 200);
     assert_eq!(local(&credit).status, 200);
-    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "85");
+    // $2 of the $5 refund cancels the part above the buyer's $20 hold.
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "83");
+    assert_eq!(
+        row(
+            &k,
+            "SELECT excess::text FROM bank.card_notices WHERE event_id='E'"
+        )[0]
+        .as_deref(),
+        Some("0")
+    );
     set_status(&k, &c, "active");
     assert_eq!(
         local(&event("ask", "F", "1", false)).body,
@@ -367,7 +391,53 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         r#"{"approved":false}"#
     );
     assert_eq!(k.held("USDC"), "0.01");
-    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "84.99");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "82.99");
+    let linked = |kind: &str, id: &str, amount: &str, ref_id: &str| {
+        event(kind, id, amount, true).replace(r#""ask":"A""#, &format!(r#""ask":"{ref_id}""#))
+    };
+    assert_eq!(local(&linked("released", "cancel", "1", "F")).status, 200);
+    assert_eq!(
+        local(&event("ask", "again", "1", false)).body,
+        r#"{"approved":true}"#
+    );
+    assert_eq!(
+        local(&linked("released", "expire:again", "1", "again")).status,
+        200
+    );
+    assert_eq!(k.held("USDC"), "0");
+    let standby = linked("advice", "advice:absent", "1", "absent")
+        .replace(r#""last":true"#, r#""approved":true"#);
+    assert_eq!(local(&standby).status, 200);
+    assert_eq!(
+        local(&event("ask", "full", "1", false)).body,
+        r#"{"approved":false}"#
+    );
+    assert_eq!(local(&linked("cleared", "late", "1", "absent")).status, 200);
+    assert_eq!(
+        local(&linked("refund", "settled", "1", "absent")).status,
+        200
+    );
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "83");
+    // The same issuer purchase may be credited back on a successor, but a
+    // second refund must never pay back more than the original debit.
+    set_status(&k, &c, "closed");
+    let successor = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET replaces_card_id=$2::text::uuid WHERE id=$1::text::uuid",
+            &[&successor, &c],
+        )
+        .unwrap();
+    let refund = event("refund", "successor", "1700", true).replace(&c, &successor);
+    assert_eq!(local(&refund).status, 200);
+    assert_eq!(local(&refund).status, 200);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "100");
 }
 
 #[test]
@@ -538,11 +608,36 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
                 .unwrap();
             }
         });
-        let _lost = pay(HOLDER, "1299");
+        // The server can answer every caller before the issuer calls back.
+        for _ in 0..16 {
+            let initial = pay(HOLDER, "1299").ok();
+            assert_eq!(text(&initial, "state"), "checking");
+        }
+        k.door.run_till_jobs().unwrap();
+        k.door.run_till_jobs().unwrap();
     });
     let seller = check(OTHER);
     let buyer = check(HOLDER);
     assert_eq!(text(&seller, "state"), "paid");
+    assert_ne!(
+        call(
+            &k,
+            crate::card_ops_kit::APPROVER,
+            CUSTOMER,
+            "cards.bill",
+            &Json::obj([("id", Json::str(&id))])
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        row(
+            &k,
+            "SELECT body::jsonb#>>'{shop,online}' FROM bank.card_notices WHERE notice='ask'"
+        )[0]
+        .as_deref(),
+        Some("false")
+    );
     assert_eq!(text(&seller, "id"), text(&buyer, "id"));
     assert_eq!(seller.get("cardId"), Some(&Json::Null));
     assert_eq!(pay(HOLDER, "1299").ok(), buyer);
@@ -581,5 +676,12 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     set_status(&k, &card, "frozen");
     assert_eq!(text(&report(), "available"), "0");
     assert_eq!(text(&report(), "reason"), "frozen");
+    // Receipt truth comes from the cumulative purchase rather than from
+    // a particular clearing id, including after a split or full refund.
+    k.db.client().execute("UPDATE bank.card_notices SET charged=500,closed=false,event_id='split' WHERE notice='cleared'",&[]).unwrap();
+    assert_eq!(text(&check(OTHER), "state"), "partially_paid");
+    assert_eq!(text(&pay(HOLDER, "1299").ok(), "state"), "partially_paid");
+    k.db.client().execute("UPDATE bank.card_notices SET charged=1299,closed=true,returned=1299 WHERE notice='cleared'",&[]).unwrap();
+    assert_eq!(text(&check(HOLDER), "state"), "refunded");
     assert_eq!(k.held("USDC"), "0");
 }
