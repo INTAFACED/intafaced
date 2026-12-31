@@ -1,0 +1,250 @@
+/** The room of their assistant, once for the laptop and the phone: which job stands in it, how its run does, what it may do and what came before. */
+import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { useLive, useNow } from '../../../base/use-live.ts';
+import { NOT_YET } from '../../../base/known.ts';
+import type { Plug } from '../../../plug.ts';
+import type { AssistantInbox, AssistantJob } from '../../../plug/person.ts';
+import type { LabPart } from '../../../plug/lab.ts';
+import { runState, type AssistantRunState } from '../../../plug/rooms/ai.ts';
+import { Sign, useKnown } from '../../columns/kit.tsx';
+import { known } from '../../columns/trail.ts';
+import { Against, RunHead, RunSaid, StopIt } from '../../lab/alone/parts.tsx';
+import { isDone } from '../../lab/alone/words.ts';
+import { useAlone, type Alone } from '../../lab/alone/state.ts';
+import { Copy } from '../../you/kept/copy.tsx';
+import { Letter, useOne } from '../family.tsx';
+import { whenOf } from './ask.tsx';
+import { Bad } from './idea.tsx';
+import { EXPOSED, STOPPED, firstOf, ideaOf, isOn, limitsOf, lineOf, mayTrade, paymentOf } from './state.ts';
+
+/** Another part of this room: one job by its number, or connecting one more. */
+export const NEW = 'new';
+export function useRoom(plug: Plug, at: string) {
+  const keys = useLive(plug.person?.keys ?? NOT_YET),
+    inbox = known(keys)?.assistant ?? null,
+    said = useLive(inbox?.now ?? NOT_YET),
+    alone = useAlone(plug),
+    now = useNow(5_000),
+    all = known(said),
+    runOf = (job: AssistantJob): AssistantRunState => runState(job, alone.runs, now),
+    jobs = all?.jobs ?? [],
+    asked = at ? jobs.find((one) => one.id === at) : undefined,
+    job = at === NEW ? undefined : (asked ?? firstOf(jobs, runOf, now)),
+    entry = job ? (known(alone.runs)?.find((one) => one.id === job.id) ?? null) : null,
+    { look, view } = alone,
+    shown = view?.is === 'run' ? view.id : null,
+    wants = entry?.id ?? null;
+  useEffect(() => {
+    if (shown !== wants) look(wants === null ? null : { is: 'run', id: wants });
+  });
+  return {
+    /** `away`: nobody could say. `shut`: it isn't open here. */
+    is: all
+      ? all.enabled
+        ? ('here' as const)
+        : ('shut' as const)
+      : known(keys) && !inbox
+        ? ('shut' as const)
+        : keys.is === 'unknown' || said.is === 'unknown'
+          ? ('away' as const)
+          : ('loading' as const),
+    inbox,
+    alone,
+    now,
+    jobs,
+    job,
+    entry,
+    canStart: all?.canStart === true,
+    runOf,
+    run: job ? runOf(job) : ('not_started' as const),
+  };
+}
+export type Room = ReturnType<typeof useRoom>;
+
+/** What it made so far, beside its test. */
+export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob; lab: LabPart; phone: boolean }): JSX.Element | null {
+  const { alone, entry, run } = room,
+    result = known(alone.result),
+    test = useLive(lab.test(entry?.test ?? '')),
+    r = entry?.test && test.is === 'known' && test.value.state.is === 'done' ? test.value.state.result : null;
+  if (entry)
+    return (
+      <>
+        <RunHead run={entry} result={result} />
+        <RunSaid alone={alone} run={entry} />
+        {entry.began ? <Against result={result} test={r} each={entry.each} isOver={isDone(entry)} phone={phone} /> : null}
+      </>
+    );
+  if (!job.stopped) return run === 'unknown' ? <p className="rk-warn">Whether it trades can’t be read right now. We keep asking.</p> : null;
+  const { at, reason, exposure } = job.stopped;
+  return (
+    <div className="ai-answer">
+      <h2>It stopped {whenOf(at)}</h2>
+      <p className="rk-note">
+        Because {STOPPED[reason]}. {EXPOSED[exposure?.state ?? 'unknown']}
+        {exposure ? ` Last looked at ${whenOf(exposure.at)}.` : ''}
+      </p>
+    </div>
+  );
+}
+export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }): JSX.Element | null {
+  return entry ? (
+    <div className="ai-presses">
+      <StopIt alone={alone} run={entry} />
+    </div>
+  ) : null;
+}
+
+/** What a connection may do and what it can't, for how long, and the one press that ends it. */
+export function May({ inbox, job, room }: { inbox: AssistantInbox; job: AssistantJob; room: Room }): JSX.Element {
+  const one = useOne(),
+    [sure, ask] = useState(false),
+    on = isOn(job, room.now),
+    trades = mayTrade(room.run);
+  return (
+    <div className="ai-may">
+      <ul>
+        <li>Write down one idea, one run and one payment for you</li>
+        <li>Read the figures you show it</li>
+        <li className="not">Start, change or enlarge a run without your yes</li>
+        <li className="not">Pay, sign, or see anything else of your account</li>
+      </ul>
+      <p className="rk-note">
+        {on ? `Connected until ${whenOf(job.until)}` : job.state === 'locked' ? 'Locked' : 'Not connected any more'}
+      </p>
+      {on ? (
+        <div className="ai-presses">
+          <button
+            type="button"
+            className="press quiet"
+            disabled={!!one.busy}
+            onClick={() =>
+              trades && !sure
+                ? ask(true)
+                : void one.run('end', async () => {
+                    const r = await inbox.decide({ action: 'end', id: job.id });
+                    if (!r.ok) throw new Error('No answer. It may still be connected, so look here again in a moment.');
+                    ask(false);
+                  })
+            }
+          >
+            {one.busy ? 'Disconnecting' : sure ? 'Disconnect only' : 'Disconnect'}
+          </button>
+          {sure ? (
+            <button type="button" className="press quiet" onClick={() => ask(false)}>
+              Cancel
+            </button>
+          ) : null}
+          {trades ? <span className="rk-note">Disconnecting doesn’t stop what trades. “Stop it” does.</span> : null}
+        </div>
+      ) : null}
+      <Bad words={one.bad} />
+    </div>
+  );
+}
+/** The jobs before this one, each a press. */
+export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.Element | null {
+  const others = room.jobs.filter(
+    (one) => one.id !== room.job?.id && (one.proposals.length || isOn(one, room.now) || mayTrade(room.runOf(one))),
+  );
+  if (!others.length) return null;
+  return (
+    <div className="ai-others">
+      {others.slice(0, 12).map((job) => {
+        const idea = ideaOf(job);
+        return (
+          <button key={job.id} type="button" className="py-hit" onClick={() => to(job.id)}>
+            <Letter of={idea?.market ?? 'A'} dim={!isOn(job, room.now)} />
+            <span>
+              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : 'Without an idea'}</b>
+              <small>{lineOf(job, room.runOf(job), room.now)}</small>
+            </span>
+            <Sign of="go" />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+const ASKS = [
+  'Find one simple idea for SOL, test it with $500 and $50 a trade, and prepare a run for one week that stops after losing $25.',
+  'Would buying BTC when its 10-hour average crosses above the 50-hour one have paid after costs? Test it with $1,000 and $100 a trade.',
+  'Prepare $12 to @maya for lunch. I send it myself.',
+] as const;
+/** Connected, and nothing came yet: what to say to it. */
+export const Tell = (): JSX.Element => (
+  <div className="ai-tell">
+    <h2>It’s connected. Now tell it what you want</h2>
+    <ul>
+      {ASKS.map((words) => (
+        <li key={words}>
+          <q>{words}</q>
+          <Copy of={words}>Copy</Copy>
+        </li>
+      ))}
+    </ul>
+    <p className="rk-note" role="status">
+      What it writes down appears here by itself. Nothing trades and nothing is paid before your yes.
+    </p>
+  </div>
+);
+/** What it is, for whoever hasn't used it. */
+export function Why(): JSX.Element {
+  return (
+    <ol className="ai-why">
+      <li>
+        <b>It writes an idea down</b>
+        <span>When to buy, when to sell, how much. Nothing trades by that.</span>
+      </li>
+      <li>
+        <b>You see it on real prices</b>
+        <span>Tested after every cost. The last days stay closed until you open them.</span>
+      </li>
+      <li>
+        <b>Your yes lets it trade</b>
+        <span>With an amount, limits and an end you agreed to. One press stops it.</span>
+      </li>
+    </ol>
+  );
+}
+export function Outside({ door, children }: { door(): void; children?: ReactNode }): JSX.Element {
+  return (
+    <>
+      <h2 className="ai-says">Let your AI find the idea. You decide if it trades.</h2>
+      <Why />
+      {children}
+      <button type="button" className="press" onClick={door}>
+        Sign in to connect it
+      </button>
+    </>
+  );
+}
+export const said = (room: Room): string | null =>
+  room.is === 'loading'
+    ? 'Reading your connections'
+    : room.is === 'away'
+      ? 'Your connections can’t be read right now. What trades goes on inside its limits, and stands in the Lab. We keep asking.'
+      : room.is === 'shut'
+        ? 'Connecting an assistant isn’t open here yet. The room fills by itself as soon as it is.'
+        : null;
+export const useSignedIn = (plug: Plug): boolean | null => {
+  const who = useKnown(plug.who);
+  return who ? who.as !== 'visitor' : null;
+};
+/** What of its proposals can still be answered. */
+export function whatOf(room: Room, job: AssistantJob, first: string) {
+  const [idea, limits, payment] = [ideaOf(job), limitsOf(job), paymentOf(job)],
+    open = isOn(job, room.now),
+    // It was agreed to, nothing of it is in the list, and nobody saw it trade: the same press finds it or makes it, and never makes two.
+    again =
+      room.run === 'unknown' && room.alone.runs.is === 'known' && !room.entry && !job.stopped && !job.ownerSawStart && !!job.reviewedTest;
+  return {
+    idea,
+    limits,
+    payment: open ? payment : undefined,
+    again,
+    /** It wrote a run down, and nothing can start here. It is shown all the same, without a press. */
+    shut: open && !room.canStart && !!idea && !!limits && room.run === 'not_started',
+    asks: open && room.canStart && !!first && (room.run === 'not_started' || room.run === 'waiting' || again),
+  };
+}

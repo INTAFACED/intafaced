@@ -38,6 +38,8 @@ import {
   madeOf,
   madeCents,
   madeZero,
+  madeWith,
+  noLane,
   mayStop,
   onlyLeaving,
   meanOf,
@@ -497,34 +499,39 @@ const stepWords = (ms: number): string => {
 export function Against({
   result,
   test,
+  each,
   isOver,
   phone = false,
 }: {
   result: AloneResult | null;
   test: LabResult | null;
+  /** What one trade of it is worth, in dollars. */
+  each: Dec;
   isOver: boolean;
   phone?: boolean;
 }): JSX.Element {
   if (!result || !test)
     return <p className="words">{!result ? 'What it did can’t be read right now.' : 'Its test can’t be read right now.'}</p>;
   const [run, its] = [closedOf(result), testedOf(test)],
-    says = besideWords(run, its, isOver);
+    says = besideWords(run, its, isOver),
+    none = noLane(its);
   return (
     <div className="alone-against">
       <p role="status">
         <b className={says.tone}>{says.words}</b>
       </p>
-      {run.length || its.length ? (
+      {none ? <p className="words dim">{none}</p> : null}
+      {run.length || (its.length && !none) ? (
         <>
-          <Track run={run} test={its} phone={phone} />
+          <Track run={madeWith(result)} test={its} each={each} phone={phone} />
           <p className="lab-key" aria-hidden>
             <span className="k-idea">
               <b>What it did</b>
             </span>
-            {its.length ? (
+            {its.length && !none ? (
               <>
-                <span className="k-hold">The usual pace of its test</span>
-                <span className="k-lane">Where trades like its test’s end up 9 times out of 10</span>
+                <span className="k-hold">The pace of its test</span>
+                <span className="k-lane">Where 9 of 10 runs end, judged by the {countOf(its.length, 'trade')} of its test</span>
               </>
             ) : null}
           </p>
@@ -616,7 +623,8 @@ function Holds({ run }: { run: AloneRun }): JSX.Element {
   );
 }
 /** What is used of each limit, drawn and said. */
-export function Limits({ run }: { run: AloneRun }): JSX.Element {
+/** `ends`: when it stops by itself, for one that was agreed to with an end of its own. */
+export function Limits({ run, ends }: { run: AloneRun; ends?: string }): JSX.Element {
   const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(madeCents(of)) : '0'),
     line = (name: string, of: Dec | null, most: Dec): JSX.Element => {
       const part =
@@ -647,7 +655,9 @@ export function Limits({ run }: { run: AloneRun }): JSX.Element {
             : 'At either one it closes what it holds and stops for good. It has'}{' '}
         {exact(run.each, false)} for each trade, and one trade at a time.
       </p>
-      {run.permission && !run.permission.renews ? (
+      {ends && run.state !== 'over' ? (
+        <p className="words dim">It ends by itself on {ends}.</p>
+      ) : run.permission && !run.permission.renews ? (
         <p className="words dim">
           The exchange lets it trade until {when(run.permission.until)}. Two weeks before that you can let it go on, with one signature.
         </p>
@@ -735,7 +745,15 @@ export function Unexplained({ result }: { result: AloneResult | null }): JSX.Ele
   ) : null;
 }
 /** One press ends it. Where it holds something there are two of them, and each says what becomes of that. */
-export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: Lab }): JSX.Element | null {
+export function StopIt({
+  alone,
+  run,
+  lab,
+}: {
+  alone: Alone;
+  run: AloneRun;
+  /** Left out where its own page has the way to go on. */ lab?: Pick<Lab, 'open'> | undefined;
+}): JSX.Element | null {
   const busy = alone.busy === `stop:${run.id}`,
     holds = run.holds === null || run.holds.length > 0,
     back = `back:${run.id}`,
@@ -799,9 +817,9 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
           {alone.busy === on ? 'Waiting for your wallet' : 'Let it go on'}
         </button>
       ) : null}
-      {goesOn && alone.inAssistant?.(test) ? (
+      {goesOn && !lab ? null : goesOn && alone.inAssistant?.(test) ? (
         <span>Continue in Your AI to keep the end time and limits you chose.</span>
-      ) : goesOn ? (
+      ) : goesOn && lab ? (
         <button
           type="button"
           className="press"

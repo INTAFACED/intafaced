@@ -191,7 +191,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
               <Named words={run.name} coin={run.coin} />
             </p>
             <RunHead run={run} result={result} />
-            <Against result={result} test={r} isOver={isDone(run)} phone />
+            <Against result={result} test={r} each={run.each} isOver={isDone(run)} phone />
           </>
         ) : (
           <p className="words">{alone.missing}</p>
