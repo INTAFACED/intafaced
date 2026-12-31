@@ -1,8 +1,10 @@
-globalThis.e = await kit.another(); const e=globalThis.e, p=e.page;
-await e.out(500);
-await p.goto('https://'+globalThis.link); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await p.waitForTimeout(8000);
-await p.getByRole('button',{name:/^3 weeks$/}).click().catch(()=>{});
-const bt=p.getByRole('button',{name:'Hold to join'}); await bt.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(30000);
-const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-return 'CONTROL '+txt.slice(80,600);
+const c=globalThis.c, p=c.page;
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(8000);
+const m=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
+const before=(m.match(/Your wallet \/ [\s\S]{0,60}/)||[''])[0];
+await p.getByRole('button',{name:'Your account'}).click(); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:/^Freeze everything/}).click(); await p.waitForTimeout(2000);
+await p.getByRole('textbox',{name:/Your password/}).fill(c.who.password);
+const bt=p.getByRole('button',{name:'Hold to freeze'}); await bt.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(8000);
+await c.snap('c-frozen');
+return new Date().toISOString()+' wallet before: '+before+' | frozen: '+(await p.locator('body').innerText()).includes('Your account is frozen');
