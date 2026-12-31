@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { alsoNow, doubtsOf, heldWords, holdsNone } from '../also.ts';
 import { dayOf } from '../day.ts';
 import { readAt } from '../old.ts';
 import type { AccountPicture } from './account-picture.ts';
@@ -40,6 +41,8 @@ import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
+import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
+import { ordinary } from './ordinary.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
@@ -49,6 +52,9 @@ import { inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
+import { closeBy } from './close-by.ts';
+import { feltRow } from './felt.ts';
+import { notYet } from './not-yet.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
@@ -98,6 +104,8 @@ export interface Host {
   places?: readonly Place[] | (() => readonly Place[]);
   /** Reads the whole text as something of the product itself: on the desk, "btc 1m 15m 4h with book". Null when it isn't that. */
   says?(text: string): Place | null;
+  /** These words name something this screen hasn't, and where that is: "That is on the desk, on a computer". */
+  elsewhere?(text: string): string | null;
   /** Puts these markets on the charts beside the main one, in this order. `off` says why it can't. Without it the box only lists them. */
   beside?(markets: readonly Market[]): Place;
   /** Goes to a room, also to a part of it. Without it only the rooms in `places` open, and only as a whole. */
@@ -457,7 +465,7 @@ function unreadRow(s: Seen, names: Shelf, id = UNREAD): Row {
     `${id}|unread`,
   );
 }
-const placeRow = (s: Seen, p: Place): Row => {
+export const placeRow = (s: Seen, p: Place): Row => {
   const id = `place:${p.id}`,
     note = p.now?.() ?? '';
   if (p.kind !== 'scan' && !p.matches) return row(s, id, p.title, note, { is: 'place', place: p }, id, p.off ?? null);
@@ -485,7 +493,7 @@ const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help 
 const GONE = 'Not there any more.';
 
 /** Everything of the box itself that isn't about one thing. */
-function steps(s: Seen): { row: Row; also: string }[] {
+export function steps(s: Seen): { row: Row; also: string }[] {
   const out: { row: Row; also: string }[] = [],
     { plug } = s,
     add = (also: string, ...a: [id: string, title: string, note: string, act: Do, off?: string | null]): void => {
@@ -696,8 +704,18 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 const wants = (names: Shelf, text: string): string => wished(text, (w) => names.calls.has(w) || names.said.has(w));
 
 function lineRow(s: Seen, text: string, names: Shelf): Row | null {
+  // A stop that follows and an alert on an indicator have a row of their own.
+  if ((trails(text) && !newWithTrail(text)) || asksWatch(text)) return null;
+  // "Close my account" is about the account, also of whoever has one trade open.
+  if (
+    /^(?:please )?(?:close|delete|end|remove|stop|exit|freeze|lock|cancel) (?:my |the |this )?(?:whole )?(?:account|profile)\b/i.test(
+      text.trim(),
+    )
+  )
+    return null;
+  const ownWords = ordinary(text, (w) => names.calls.has(w) || names.said.has(w));
   // A question beyond the vocabulary can still be an old price lookup, but never a trade.
-  if (questionsOn(s.plug) && soundsLikeQuestion(text)) return null;
+  if (questionsOn(s.plug) && soundsLikeQuestion(text) && !ownWords) return null;
   const [first = '', ...more] = text.trim().split(/\s+/),
     own = s.mine.word(first),
     asked = own ? text : wants(names, text);
@@ -713,7 +731,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     word = own.word;
     missed = f.missing;
     ghost = f.ghost;
-  } else if (!spoken && !soundsLikeATrade(asked)) return null;
+  } else if (!spoken && !ownWords && !soundsLikeATrade(asked)) return null;
   if (missed) {
     const said: Said = {
       draft: null,
@@ -735,7 +753,32 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     const k = plain(t).replaceAll(' ', '');
     return names.own.has(k) || names.said.has(k);
   });
-  const readLine = (l: string): Said => readHere(s, l, alts);
+  const readLine = (l: string): Said => {
+    const follows = newWithTrail(l);
+    if (!follows) return readHere(s, l, alts);
+    const { away, stem } = follows,
+      base = readHere(s, follows.line, alts),
+      no = (words: string, next: readonly string[]): Said => ({
+        draft: null,
+        parts: base.parts,
+        problems: [{ field: 'stop', words, weight: 'stops' }],
+        next: [...next],
+      });
+    // Never a plain stop in its place without a word: it is offered, and the person takes it.
+    if (val(s.plug.trails?.read() ?? { is: 'unknown', why: '' }) !== true)
+      return no('The exchange here can’t hold a stop that follows the price.', away ? [follows.line] : []);
+    if (!away)
+      return no(
+        'How many percent behind the price?',
+        ['1', '2', '5'].map((x) => `${stem} trailing stop ${x}%`),
+      );
+    if (base.draft && base.draft.do !== 'open') return no('A stop that follows the price stands on an open trade.', []);
+    return {
+      ...base,
+      draft: base.draft && { ...base.draft, trail: { by: 'percent', away } },
+      next: base.next.map((n) => n.replace(`stop ${away}%`, `trailing stop ${away}%`)),
+    };
+  };
   let said = readLine(line);
   // Who says "buy" outside the desk wants to have it. Long and short stay words for futures. The reader asks which of the two is meant and
   // offers a line for each, with the market's own id in it: the coin's is taken, and what it goes on with stays in the words that were typed.
@@ -774,7 +817,15 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     }
   // "Buy me some bitcoin" on the desk: how much is all that is missing, so it asks. Elsewhere the form asks.
   const asksMuch = !s.host.owns && said.problems.some((p) => p.field === 'size');
-  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length) && !asksMuch) return null;
+  if (
+    !said.draft &&
+    !said.parts.some((p) => p.means) &&
+    !said.next.length &&
+    !(spoken && said.problems.length) &&
+    !asksMuch &&
+    !said.problems.some((p) => p.words.startsWith('You have no '))
+  )
+    return null;
   const d = said.draft,
     id = d && 'market' in d ? d.market : undefined,
     m = id ? names.by.get(id) : undefined;
@@ -1015,7 +1066,17 @@ function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
   if (host.owns || !who || !open) return null;
   return open.length
     ? { title: open.length === 1 ? 'Your open trade' : 'Your open trades', rows: open.map((p) => positionRow(s, p, names.by)) }
-    : answer('You have no open trade.', 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
+    : answer(noTrade(plug), 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
+}
+
+/** That none is open is said of the account alone while an idea holds one, or while nobody can say whether it does. */
+function noTrade(plug: Plug): string {
+  const also = alsoNow(plug.also?.read());
+  return holdsNone(also)
+    ? 'You have no open trade.'
+    : ['You have no open trade of your own.', ...heldWords(also), ...doubtsOf(also)]
+        .filter((one, at, all) => all.indexOf(one) === at)
+        .join(' ');
 }
 
 /** "scan btc", "open my scan long eth": who says the word means a scan, whatever else its name could be read as. */
@@ -1036,6 +1097,11 @@ function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
     .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
 }
 export function find(s: Seen, words: string): readonly Group[] {
+  // Somebody tells us something: no word of it may become an order.
+  const felt = feltRow(s, words);
+  if (felt) return [{ title: 'To us', rows: [felt] }];
+  // What isn't here is said plainly, before a reader makes another order out of half of the words.
+  if (notYet(words)) return closeBy(s, words);
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
     meant = asked === text ? [] : scansCalled(s, asked, NEAR);
@@ -1272,7 +1338,11 @@ function searchAll(s: Seen, words: string): readonly Group[] {
         });
   }
   const said = line?.thing.is === 'line' && line.thing.said.draft ? null : saidRow(s, text);
-  if (said) hits.push({ part: 'said', row: said, tier: -2, weight: 0 });
+  if (said) {
+    // The desk understood every word, so a line that found no trade in them has nothing to add.
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i]!.part === 'line' || hits[i]!.part === 'more') hits.splice(i, 1);
+    hits.push({ part: 'said', row: said, tier: -2, weight: 0 });
+  }
   // The market a trade is about, and what the person already has in it.
   const about = line ? marketIn(line.thing as Line, names) : null;
   const what = (id: MarketId): Names | undefined => index(names).get(id);
@@ -1684,9 +1754,13 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
     .map(({ from, act }) => (m && onList && act.id === 'watch' ? watchRow(s, names, m, wants) : actRow(s, from, id!, act)));
 }
 function saidRow(s: Seen, text: string): Row | null {
-  const p = s.host.says?.(text);
+  // One word that is a coin's own name is that coin.
+  const p = marketsOf(s.plug).calls.has(plain(text)) ? null : s.host.says?.(text);
   return p
-    ? { ...row(s, 'said', p.title, p.now?.() ?? '', { is: 'place', place: p }, `said|${text.trim().toLowerCase()}`), word: null }
+    ? {
+        ...row(s, 'said', p.title, p.now?.() ?? '', { is: 'place', place: p }, `said|${text.trim().toLowerCase()}`, p.off ?? null),
+        word: null,
+      }
     : null;
 }
 function besideRow(s: Seen, p: Place, markets: readonly Market[]): Row {

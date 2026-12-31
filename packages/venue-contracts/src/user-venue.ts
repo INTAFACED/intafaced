@@ -7,6 +7,8 @@ import type {
   AccountCopyForget,
   AccountCopyFrom,
   AccountBefore,
+  AccountTrades,
+  AccountTradesAsk,
   AccountReading,
   AccountCopyUndo,
   AccountCopyWanted,
@@ -1670,6 +1672,8 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * (Hyperliquid: `grouping: 'normalTpsl'`, "TP/SL associated with a parent order"). Read through `takesExitsWithEntry`.
    */
   readonly exitsWithEntry?: boolean;
+  /** An entry may carry several take profits, each for a part of it. Read through `takesSeveralTargets`. */
+  readonly severalTargets?: true;
   /** Everything that closes one entry (`parentClientOrderKey`, `closesEntryKey`) closes together at most what that entry filled. */
   readonly countsExitsByEntry?: true;
   /** Accepts a signed protectEachFill group. Older groups still wait for the entire entry. */
@@ -1941,6 +1945,8 @@ export interface UserVenue {
   visitorReading?(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>>;
   /** What the account of this reading did before. The first call asks the exchange, and the next ones say how far it is. Null: that reading is gone. */
   visitorBefore?(visitor: string, reading: string): Promise<AsOf<AccountBefore | null>>;
+  /** Every finished trade of a public address, for whoever only looks. Null: nothing was asked for, or it is forgotten. */
+  visitorTrades?(visitor: string, ask: AccountTradesAsk): Promise<AsOf<AccountTrades | null>>;
   accountBefore?(account: UserVenueAccount, reading: string): Promise<AsOf<AccountBefore | null>>;
   /** Books anybody may borrow. Empty: they are being picked, or none was found. */
   borrowedBooks?(): Promise<AsOf<readonly BorrowedBook[]>>;

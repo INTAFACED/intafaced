@@ -109,7 +109,7 @@ fn refused(partner: &TestPartner, key: &str, e: Refusal) -> Result<String, Refus
 // Never process another message on this card until the last plan has a receipt.
 // A partner key already used before an interruption gets exactly the same move.
 mod retire;
-pub(crate) use retire::run as retire;
+pub(crate) use retire::run as recover;
 fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Result<(), Refusal> {
     let row = with(d.store(), |c| {
         c.query_opt(
@@ -214,6 +214,45 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Re
         }
         held.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())?;
     }
+    // A reservation is not the approval. Only a completed ask can be read
+    // back as a yes. Once that answer is saved, later settlement is unchanged.
+    if row.get::<_, i64>(1) > 0 {
+        let reason = crate::transfers::ports::assert_security_lock_open(
+            d.t.custody.lock,
+            &card.user_id,
+            "approving this card purchase",
+        )
+        .err()
+        .map(|err| match err {
+            Refusal::Bank(b) => b.row.code,
+            _ => "bank.security_lock_unavailable",
+        });
+        // Asking the account can itself outlast the shop's answer window.
+        // A resumed hold also passes here, even if its original posting succeeded.
+        let body: String = row.get(5);
+        let reason = reason.or_else(|| {
+            let until = service_kit::json::parse(&body)
+                .ok()
+                .and_then(|v| v.get("answerBy")?.as_whole());
+            until
+                .is_none_or(|t| t <= crate::door::system_now().0)
+                .then_some("deadline")
+        });
+        if let Some(reason) = reason {
+            // Save the decision before returning the money. If interrupted,
+            // the same release is retried, even if the account is open again.
+            with(d.store(), |c| {
+                c.execute(
+                    "UPDATE bank.card_notices SET reason=$2,release=hold,hold=0,held=0,closed=true
+                  WHERE event_id=$1 AND NOT done AND hold>0",
+                    &[&id, &reason],
+                )
+                .map(|_| ())
+                .map_err(|e| pg(&e))
+            })?;
+            return finish(d, card, partner, issuing);
+        }
+    }
     with(d.store(), |c| {
         c.execute(
             "UPDATE bank.card_notices SET done=true WHERE event_id=$1",
@@ -291,7 +330,17 @@ pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
             return Ok(answer(e, &old));
         }
         let prior = previous(d, e)?;
-        let mut reason = None;
+        // The issuer keeps this event until it has a receipt. A refund can
+        // arrive before the original clearing, including after a restart.
+        if e.event == Notice::Refund && prior.is_none_or(|p| p.deadline == 0) {
+            return Err(crate::partner::refuse(
+                "bank.partner_unset",
+                "Waiting for the purchase to settle.",
+            ));
+        }
+        let mut reason = (matches!(e.event, Notice::Clear(_))
+            && prior.is_some_and(|p| p.closed && p.standby == 0))
+        .then_some("already_closed");
         let event = if matches!(e.event, Notice::Ask(_)) {
             reason = decide(d, &card, e, partner)?;
             Notice::Ask(reason.is_none())

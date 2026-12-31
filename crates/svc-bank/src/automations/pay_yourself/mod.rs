@@ -91,7 +91,7 @@ fn ms(col: &str) -> String {
 
 fn move_cols() -> String {
     format!(
-        "id::text, user_id, move_key, source, asset_id, amount::text, status, owner, venue_nonce, {}, {}, {}, {}",
+        "id::text, user_id, move_key, source, asset_id, amount::text, CASE WHEN status='prepared' AND skipped_at IS NOT NULL THEN 'skipped' ELSE status END, owner, venue_nonce, {}, {}, {}, {}",
         ms("window_from"),
         ms("window_to"),
         ms("prepared_at"),
@@ -502,13 +502,16 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
                 }
                 return Ok(m);
             }
-            if m.status != "prepared" || m.asset_id != PAY_IN_ASSET || m.source != "rule" {
+            if !matches!(m.status.as_str(), "prepared" | "skipped")
+                || m.asset_id != PAY_IN_ASSET
+                || m.source != "rule"
+            {
                 return Err(conflict());
             }
             let rows = tx
                 .query(
                     &format!(
-                        "UPDATE bank.pay_yourself_moves SET status = 'sent', owner = $2, venue_nonce = $3, amount=$5::text::numeric, sent_at = {} \
+                        "UPDATE bank.pay_yourself_moves SET status = 'sent', skipped_at=NULL, owner = $2, venue_nonce = $3, amount=$5::text::numeric, sent_at = {} \
                          WHERE id = $1::text::uuid RETURNING {}",
                         at("$4"),
                         move_cols()
@@ -607,7 +610,7 @@ pub fn set_rule(
                 &[&user_id],
             )
             .map_err(|e| pg(&e))?;
-            if rule(tx,user_id)?.as_ref()!=Some(&current) || !tx.query("SELECT id FROM bank.pay_yourself_moves WHERE user_id=$1 AND source='rule' AND status='prepared' LIMIT 1",&[&user_id]).map_err(|e|pg(&e))?.is_empty() {
+            if rule(tx,user_id)?.as_ref()!=Some(&current) || !tx.query("SELECT id FROM bank.pay_yourself_moves WHERE user_id=$1 AND source='rule' AND status='prepared' AND skipped_at IS NULL LIMIT 1",&[&user_id]).map_err(|e|pg(&e))?.is_empty() {
                 return Err(validation("Check the current payday before changing wallets."));
             }
             let rows=tx.query(&format!("UPDATE bank.pay_yourself_rules SET earning_owner=$2 WHERE user_id=$1 RETURNING {}",rule_cols()),&[&user_id,&owner]).map_err(|e|pg(&e))?;
@@ -674,7 +677,7 @@ pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
     let due: Vec<Rule> = with(d.store(), |c| {
         c.query(
             &format!(
-                "SELECT {} FROM bank.pay_yourself_rules WHERE earnings!='paused' AND next_run_at <= {} AND NOT EXISTS (SELECT 1 FROM bank.pay_yourself_moves m WHERE m.user_id=bank.pay_yourself_rules.user_id AND m.status='prepared') ORDER BY next_run_at, id LIMIT $2",
+                "SELECT {} FROM bank.pay_yourself_rules WHERE earnings!='paused' AND next_run_at <= {} AND NOT EXISTS (SELECT 1 FROM bank.pay_yourself_moves m WHERE m.user_id=bank.pay_yourself_rules.user_id AND m.status='prepared' AND m.skipped_at IS NULL) ORDER BY next_run_at, id LIMIT $2",
                 rule_cols(),
                 at("$1")
             ),
@@ -725,6 +728,9 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             )
             .map(|m| m.json())
         }),
+        "payYourself.setRule" if !text(input, "skip").is_empty() => {
+            weekly::skip(d, user, text(input, "skip")).map(|r| r.json())
+        }
         "payYourself.setRule" => amount_of(text(input, "cap"))
             .and_then(|cap| {
                 set_rule(

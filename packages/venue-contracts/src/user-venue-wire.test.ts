@@ -507,6 +507,21 @@ describe('user-venue wire', () => {
   });
 
   // Catches: USER_VENUE_READS.orderHistory dropping `{ fresh: true }` over HTTP so svc-trade receives cached history when requesting a fresh read.
+  // Catches: a question under a name that the wire takes for an amount. Our service would refuse each of them.
+  it('carries the question for the trades of a public address, and for more of them', async () => {
+    const heard: unknown[] = [];
+    const reads = userVenueReads(async (_path, body) => {
+      heard.push(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(body)))));
+      return null as never;
+    });
+    const asks = [
+      { address: `0x${'ab'.repeat(20)}`, seen: null },
+      { address: null, seen: 3 },
+    ];
+    for (const ask of asks) await reads.visitorTrades('somebody', ask);
+    expect(heard).toEqual(asks.map((wanted) => ({ visitor: 'somebody', wanted })));
+  });
+
   it('forwards the optional fresh flag on orderHistory through userVenueReads (project-state#5683)', async () => {
     const calls: { path: string; body: Record<string, unknown> }[] = [];
     const reads = userVenueReads(async (path, body) => {

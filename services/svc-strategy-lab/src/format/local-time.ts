@@ -19,6 +19,11 @@ interface Zone {
   readonly behind: number;
   readonly spring?: Change;
   readonly autumn?: Change;
+  /**
+   * The rule names its winter first. 9:00 in Berlin is 8:00 in London all year, so without a difference in how it is written nobody could say
+   * afterwards which of the two somebody meant.
+   */
+  readonly winterFirst?: true;
 }
 const EUROPE = { spring: { month: 3, from: 25, at: 60 }, autumn: { month: 10, from: 25, at: 60 } } as const;
 export const ZONES = {
@@ -42,6 +47,7 @@ export const ZONES = {
     said: 'berlin|paris|amsterdam|madrid|rome|vienna|brussels|zurich|german|dutch|central european|cet|cest',
     behind: -60,
     ...EUROPE,
+    winterFirst: true,
   },
   dubai: { name: 'Dubai', said: 'dubai', behind: -240 },
   india: { name: 'India', said: 'india|indian|mumbai|delhi', behind: -330 },
@@ -95,7 +101,7 @@ export function utcOf({ zone, minute }: LocalTime): { readonly winter: InUtc; re
   return { winter: inUtc(minute + its.behind), summer: inUtc(minute + its.behind - (its.spring === undefined ? 0 : 60)) };
 }
 export function localTime(time: LocalTime): Expr {
-  const { spring, autumn }: Zone = ZONES[time.zone];
+  const { spring, autumn, winterFirst }: Zone = ZONES[time.zone];
   const { winter, summer } = utcOf(time);
   const at = ({ minute, days }: InUtc): Expr =>
     time.weekday === null
@@ -103,7 +109,8 @@ export function localTime(time: LocalTime): Expr {
       : both(compare('==', 'weekday', ((time.weekday - 1 + days + 7) % 7) + 1), compare('==', 'minute', minute));
   if (spring === undefined || autumn === undefined) return at(winter);
   const now = isSummer(spring, autumn);
-  return either(both(now, at(summer)), both({ not: now }, at(winter)));
+  const [inSummer, inWinter] = [both(now, at(summer)), both({ not: now }, at(winter))];
+  return winterFirst ? either(inWinter, inSummer) : either(inSummer, inWinter);
 }
 
 const clockOf = (minute: number): string => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
@@ -121,15 +128,17 @@ const numberIn = (e: Expr | undefined, clock: 'minute' | 'weekday'): number | nu
   e !== undefined && 'op' in e && e.op === '==' && 'clock' in e.a && e.a.clock === clock && 'num' in e.b ? Number(e.b.num) : null;
 /** The time a rule was made from, where the clocks change: elsewhere it is a time of UTC like any other. */
 export function localIn(e: Expr): LocalTime | null {
-  if (!('op' in e) || e.op !== 'or' || !('op' in e.b) || e.b.op !== 'and') return null;
-  const winter = e.b.b;
-  const day = 'op' in winter && winter.op === 'and' ? numberIn(winter.a, 'weekday') : null;
-  const minute = numberIn('op' in winter && winter.op === 'and' ? winter.b : winter, 'minute');
-  if (minute === null) return null;
+  if (!('op' in e) || e.op !== 'or') return null;
   const said = JSON.stringify(e);
   for (const zone of ZONE_NAMES) {
-    const there = minute - ZONES[zone].behind;
-    const local = inUtc(there);
+    const { behind, winterFirst }: Zone = ZONES[zone];
+    const half = winterFirst ? e.a : e.b;
+    if (!('op' in half) || half.op !== 'and') continue;
+    const winter = half.b;
+    const day = 'op' in winter && winter.op === 'and' ? numberIn(winter.a, 'weekday') : null;
+    const minute = numberIn('op' in winter && winter.op === 'and' ? winter.b : winter, 'minute');
+    if (minute === null) continue;
+    const local = inUtc(minute - behind);
     const time = { zone, minute: local.minute, weekday: day === null ? null : ((day - 1 + local.days + 7) % 7) + 1 };
     if (JSON.stringify(localTime(time)) === said) return time;
   }

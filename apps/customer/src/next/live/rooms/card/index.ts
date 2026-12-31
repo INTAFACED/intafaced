@@ -1,3 +1,5 @@
+import { live, LOADING } from '../../store';
+import type { RoomDeps } from '../index';
 import { tryPhone, tryTaps } from '@intafaced/rail-kit';
 import { trial, starterId } from './try.ts';
 import {
@@ -20,7 +22,7 @@ function controls(c: PocketCard | CardSettings) {
     ...(c.onlyCategory ? { onlyCategory: c.onlyCategory } : {}),
   };
 }
-export function createCard({ userId, api, again, moved }: CheckoutDeps): CardPart {
+export function createCard({ userId, api, again, moved, read }: CheckoutDeps & Partial<Pick<RoomDeps, 'read'>>): CardPart {
   const signed = () => {
     const id = userId.read();
     if (!id) throw new Error('Sign in to open your cards.');
@@ -38,13 +40,46 @@ export function createCard({ userId, api, again, moved }: CheckoutDeps): CardPar
   };
   const engine: CardPart = {
     ...trial({ api, userId, moved }),
+    approved: live(
+      (get) => get(userId) ?? '',
+      (get) => {
+        const user = get(userId);
+        const unread = { missing: 'unread', why: 'Can’t check card approvals right now.', over: true } as const;
+        if (!user || !read) return unread;
+        const answer = get(read('card:approved:' + user, (signal) => api().call(BANK_CARDS_LIST, { limit: 200 }, { signal }), 5000));
+        if (answer.failure || answer.unsure) return unread;
+        if (answer.data === null) return LOADING;
+        if (answer.data.length === 200 || answer.data.some((card) => !card.approved)) return unread;
+        return { value: answer.data.flatMap((card) => card.approved ?? []), at: answer.at };
+      },
+    ),
     offline: tryTaps,
     phone: tryPhone,
+    async collection(cardId, action, proof) {
+      const check = signed();
+      const answer = await api().call(BANK_CARDS_SAMPLE, { cardId, action, ...(proof ? { proof } : {}) });
+      check();
+      if (
+        !answer.ok ||
+        answer.data.simulated !== true ||
+        answer.data.left === undefined ||
+        answer.data.state === 'ordered' ||
+        answer.data.state === 'activated'
+      )
+        throw new Error('The maker didn’t confirm. Check the order before trying again.');
+      return { state: answer.data.state, left: answer.data.left };
+    },
     async sample(cardId, action) {
       const check = signed();
       const answer = await api().call(BANK_CARDS_SAMPLE, { cardId, action });
       check();
-      if (!answer.ok || answer.data.simulated !== true)
+      if (
+        !answer.ok ||
+        answer.data.simulated !== true ||
+        answer.data.state === 'making' ||
+        answer.data.state === 'active' ||
+        answer.data.state === 'locked'
+      )
         throw new Error('Couldn’t confirm your test sample. Check its status before trying again.');
       return answer.data.state;
     },

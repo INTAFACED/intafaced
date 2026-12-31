@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { NETWORK, type CowOrderWire, type OrderView, type Step, type TypedData, type WalletView } from '@intafaced/onchain-desk-contract';
-import { hexOf, lowerHex } from '@intafaced/feature-kit';
+import { FreezeUnanswered, hexOf, lowerHex } from '@intafaced/feature-kit';
 import { partial } from '@intafaced/service-kit/testing';
 import { permissionStep, placesRepeat, placesStop, takenBy, wayHomeOf, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
 import { decodeFunctionData, encodeFunctionData, getAddress, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem';
@@ -16,6 +16,7 @@ import type { OrderBook, Outcome, PlacedOrder } from '../../src/cow/order-book.j
 import { orderUid } from '../../src/cow/order.js';
 import { encodeRepeat, encodeStop, planId, readTerms, STOP_ORDER, throughAccount, type Call, type PlanParams } from '../../src/cow/plan.js';
 import { cancellation, cancelOrder, draftOrder, submitOrder } from '../../src/domain/orders.js';
+import { heldFor } from '../../src/domain/freeze.js';
 import { placeOnce } from '../../src/domain/place.js';
 import { draftRepeat, draftStop, readWallet, setApprovals, stopPlan, withdraw } from '../../src/domain/plans.js';
 import { chainUnavailable, Refusal } from '../../src/errors.js';
@@ -173,6 +174,12 @@ class MemoryBook {
 /** The desk's own rules, scanner and relay, in one process, on a chain in memory. Only the database is real. */
 export class MemoryDesk {
   readonly book = new MemoryBook();
+  /** What svc-identity says: who froze their account, or nothing at all. `asked`: what is done the moment it has been asked. */
+  readonly identity: { readonly frozen: Set<string>; silent: boolean; asked: (person: string) => void } = {
+    frozen: new Set(),
+    silent: false,
+    asked: () => undefined,
+  };
   relay!: Relay;
   readonly app: App;
   /** Every order that this person ever signed, also one that never got to CoW. */
@@ -190,12 +197,14 @@ export class MemoryDesk {
       get: (nothing, name) => {
         const what: unknown = name === 'block' ? async (n: bigint | Hex) => chain.block_(n) : Reflect.get(chain, name);
         if (typeof what !== 'function') return what;
-        const once = (input: unknown[]) =>
-          chain
+        const once = async (input: unknown[]) => {
+          await chain.silence;
+          return chain
             .asked(() => (what as (...x: unknown[]) => Promise<unknown>)(...input))
             .catch((err: unknown) => {
               throw err instanceof Error && err.message === 'no such block' ? chainUnavailable(err) : err;
             });
+        };
         // As in the real one: a question that names a block by its hash is asked again when a node does not have it.
         return (...input: unknown[]) =>
           AT_A_BLOCK.has(String(name)) && String(input.at(-1)).length === 66 ? fromAny(() => once(input)) : once(input);
@@ -206,6 +215,13 @@ export class MemoryDesk {
       practice: null,
       chain: asked,
       book: partial<OrderBook>(this.book),
+      freeze: {
+        frozen: async (person) => {
+          this.identity.asked(person);
+          if (this.identity.silent) throw new FreezeUnanswered('silent');
+          return this.identity.frozen.has(person);
+        },
+      },
       settings: {
         fee: { bps: NETWORK.fee.mostBps, recipient: lowerHex(NETWORK.fee.recipient), label: 'TEST' },
         repeat: LIMITS,
@@ -216,6 +232,7 @@ export class MemoryDesk {
         retrySeconds: 10,
         logsAgainMs: 1,
         relay: true,
+        answersWithinMs: 60_000,
       },
       log: { info: () => undefined, warn: () => undefined },
     };
@@ -243,6 +260,7 @@ export class MemoryDesk {
       retrySeconds: app.settings.retrySeconds,
       follows: (head) => follows(app, head),
       offers: (plan, uid) => writeOffer(app, { account: plan.account, uid, plan: plan.id }),
+      held: (plan) => heldFor(app, plan.terms.receiver),
     });
   }
 

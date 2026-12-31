@@ -1,3 +1,4 @@
+import type { FreezeReader } from '@intafaced/feature-kit';
 import type { Address } from 'viem';
 import type { Chain } from './chain/chain.js';
 import type { OrderBook } from './cow/order-book.js';
@@ -28,6 +29,8 @@ export interface Settings {
   /** A block that may hold something of ours and shows nothing is asked again after so long. */
   readonly logsAgainMs: number;
   readonly relay: boolean;
+  /** The app gives up on an answer after 15 seconds. Before that it gets what we know without the network. */
+  readonly answersWithinMs: number;
 }
 
 export interface Log {
@@ -39,6 +42,8 @@ export interface App {
   readonly sql: Sql;
   readonly chain: Chain;
   readonly book: OrderBook;
+  /** Whether a person froze their account. Asked through `domain/freeze.ts` alone. */
+  readonly freeze: FreezeReader;
   readonly settings: Settings;
   /** Null: a public test network. */
   readonly practice: Practice | null;

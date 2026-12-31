@@ -1,8 +1,9 @@
 // Lives one whole life with money and adds everything up after each step. step.mjs prints what starts it on a test machine.
 import { day, restartBank, said, until, wait } from './world.mjs';
 import { line, start, sum } from './sum.mjs';
-import { appKnows, history } from './eyes.mjs';
+import { appKnows, history, listKnows } from './eyes.mjs';
 import { begin, Gap, LIFE } from './parts.mjs';
+import { SAVINGS } from './savings.mjs';
 
 /** A bad day has two halves, each on its own machine: a machine has nine minutes. What comes before it goes well there, and what comes after it is left out. `bad`: 'first', 'second' or 'all'. */
 export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = 'all', looks = true }) {
@@ -34,6 +35,8 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     await line.send('Fetch.enable', { patterns });
   }
   const faults = [];
+  let explained = 0,
+    looked = 0;
   const say = (words) => print(`[${Math.round((Date.now() - t0) / 1000)} s] ${words}`);
   // One gift of a dollar came in before the first look.
   const lived = steps.filter((x, i) => (bad === 'first' ? i < half : bad === 'all' || i >= half || !x.apart));
@@ -44,7 +47,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     const holds = async () => {
       s = await sum(w.me, w.life);
       // While money is between two books one of them may be a moment ahead of the other.
-      return s.off === 0n && (step.after?.(s, w) ?? true) && s;
+      return s.off === 0n && ((await step.after?.(s, w)) ?? true) && s;
     };
     // On a bad day the bank also dies while the person is on the screen, and whoever sees nothing happen looks at their money and presses again.
     const dies = day.is === 'restart' ? wait(500 + Math.random() * 6000).then(() => (day.cuts++, restartBank())) : null;
@@ -75,8 +78,17 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     });
     if (s) say(`${s.off === 0n ? 'ok ' : 'OFF'}  ${step.name} | ${line(s)}`);
     if (s && looks && day.is === goes) {
-      const wrong = await appKnows(w.me, s);
-      if (wrong.length) say(`  THE APP SAYS SOMETHING ELSE  ${wrong.join('; ')}`);
+      const list = await listKnows(w.me, () => sum(w.me, w.life));
+      if (list.wrong) say(`  ACTIVITY SAYS SOMETHING ELSE  ${list.wrong}`);
+      else if (list.there) explained++;
+      looked++;
+      const app = await appKnows(w.me, s, { ask: async () => (s.parts.savings ? w.me.saves('/overview') : null) });
+      if (app.wrong.length) {
+        say(`  THE APP SAYS SOMETHING ELSE  ${app.wrong.join('; ')}`);
+        print(`  its own words then: ${app.words}`);
+        if (app.beside) print(`  what the savings service said then: ${JSON.stringify(app.beside).slice(0, 1200)}`);
+        await w.me.t.snap(`app-${lived.indexOf(step) + 1}`).catch(() => {});
+      }
     }
     if (step.tells) w.events.push(step.tells);
   }
@@ -84,6 +96,8 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     const h = await history(w.me, w.events).catch((e) => ({ list: e.message, missing: [], twice: [] }));
     print(`IN THE HISTORY  not there: ${h.missing.join(', ') || 'none'} | more than once: ${h.twice.join(', ') || 'none'}\n${h.list}`);
   }
+  if (explained) print(`ACTIVITY EXPLAINED SPENDING TO THE CENT after ${explained} of the ${looked} steps that could run`);
+  else if (looks) print('ACTIVITY AND SPENDING WERE NOT COMPARED');
   print(
     faults.length
       ? `FAULTS\n${faults.join('\n')}`
@@ -91,4 +105,6 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
   );
   return { w, faults };
 }
+/** The day of somebody whose waiting dollars earn. */
+export const savings = (o) => live({ ...o, steps: SAVINGS });
 export { said, wait };

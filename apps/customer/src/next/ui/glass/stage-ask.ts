@@ -2,6 +2,7 @@
  * A sentence that says what to do and leaves something out: "buy btc", "send", "short eth 500". The line at the top opens the form where the rest is
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
+import { asksWatch, trails } from '../../base/command/newer-lines.ts';
 import { EVERY, listOf, short as briefly } from '../pay/words.ts';
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
 import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
@@ -9,10 +10,12 @@ import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
+import { ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
+import { alsoNow, coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { POLITE, readPay } from '../../base/pay-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -327,11 +330,25 @@ function payOf(plug: Plug, words: string): Opens | null {
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
+  // "Tell me when ETH's RSI is below 30" is no alert at a price of 30, and "trail eth 2%" no stop at 2.
+  if (asksWatch(words) || (trails(words) && known(plug.trails?.read()) === true)) return [];
+  // The line says that there are none. "Longs" is no market to look for.
+  if (
+    /^(?:close|exit) (?:all |every )?(?:of )?(?:my |the )?(?:longs|shorts)\b/i.test(words.trim()) &&
+    !known(plug.positions.read())?.length
+  )
+    return [];
   if (unclearDollars(words)) return [];
+  // "Buy 200 of bitcoin and sell if it falls 3%": the line carries where it ends or asks for it, and a form would leave that out.
+  if (LEAVES.test(words)) {
+    const { calls, said } = marketsOf(plug);
+    if (ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
+  }
   const all = formsIn(plug, words);
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
 }
+const LEAVES = /\b(?:if|when|once|and|then|but)\b.*\b(?:sell|close|exit|cut|out|stop)\b/i;
 /** The dollars a form is filled in with. Null: none, or its amount counts coins. */
 function dollarsIn(page: Page): string | null {
   if (page.k === 'pay' || page.k === 'trade' || page.k === 'margin' || page.k === 'shift') return page.amount ?? null;
@@ -776,9 +793,14 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       .map((o) => ({ ...o, deed: d }));
   /** Said of the coin and not of one exchange: `formsOf` looked at every market that carries the name. */
   const none = (x: Asset, note: string): Opens[] => {
-    const [title, more] = isOld(plug.positions)
-      ? [`Checking what is open in ${x.name ?? x.symbol}`, 'It is being read again at this moment.']
-      : [`You have no open trade in ${x.name ?? x.symbol}`, note];
+    const also = alsoNow(plug.also?.read()),
+      coin = coinAt(x),
+      name = x.name ?? x.symbol,
+      [title, more] = isOld(plug.positions)
+        ? [`Checking what is open in ${name}`, 'It is being read again at this moment.']
+        : holdsNone(also, coin)
+          ? [`You have no open trade in ${name}`, note]
+          : [`You have no open trade of your own in ${name}`, [...heldWords(also, coin), ...doubtsOf(also)].join(' ')];
     return [of(deed, x, title, more, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`)];
   };
   /** Where a place that could hold this coin wasn't read, nobody says that they have none of it. */

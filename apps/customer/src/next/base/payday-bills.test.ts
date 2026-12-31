@@ -11,6 +11,16 @@ function review(stage: DueBill['stage'], is: 'known' | 'old' = 'known') {
   return billsForReview(base, plan, at);
 }
 it('names a dated bill once in order review and leaves it out only for a current reserve', () => {
+  for (const stage of ['checking', 'cancelling'] as const) {
+    expect(review(stage)).toMatchObject({ value: [{ name: 'Rent', locked: false }] });
+    expect(
+      billsForReview(
+        { ...base, value: [] },
+        { is: 'known', at, value: { weekly: true, rule: null, moves: [], bills: [{ ...rent, stage }] } },
+        at,
+      ),
+    ).toMatchObject({ value: [] });
+  }
   for (const stage of ['waiting', 'checking', 'cancelling'] as const)
     expect(review(stage)).toMatchObject({ value: [{ name: 'Rent', dueDays: 2, locked: false }] });
   expect(review('reserved')).toMatchObject({ value: [{ name: 'Rent', locked: true }] });

@@ -69,7 +69,7 @@ function foundWords(key: string, all: Known<readonly Account[]>, asked: Known<re
     return `With the main key ${short(key)} you asked your friends to bring you back. Go on under “I lost my main key”.`;
   return all.is !== 'known' || asked.is !== 'known'
     ? `The main key ${short(key)} is here. What it belongs to can’t be read yet. Keep it, and look again in a moment.`
-    : `The main key ${short(key)} is here, and no protected account listens to it. If your device offers more than one, take the other.`;
+    : `The main key ${short(key)} is here, and no protected account listens to it. If your device offers more, take another one called “INTAFACED main key”.`;
 }
 /** On the device that is to hold it from now on: the old one said yes, and this one has to say it too. */
 export function TakeOver({ account, phone }: { account: Account; phone: boolean }): JSX.Element | null {

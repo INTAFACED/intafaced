@@ -1,3 +1,5 @@
+import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
+import { rarerNow } from './rarer-later';
 import { add, compare, dec, div2, str, sub, ZERO } from './amounts';
 import { freed } from './aside';
 import {
@@ -15,7 +17,7 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import type { VenuePreview } from '../../../features/trade/venue-api';
-import type { Draft, Order, Preview, Side } from '../../plug';
+import type { Draft, Order, Preview, Side, Trail } from '../../plug';
 import { stopCap, stopNoun } from '../../base/stop-words';
 import type { Depth } from './cost';
 import { dollarsIn, freeAfter, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
@@ -40,6 +42,8 @@ import {
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
 import { nearStep } from './so-far';
+import { targetWords } from './targets';
+import { stillWords, trailWords } from './trail';
 import { cents, coinOf, shown, type Refusal } from './words';
 
 /** One order of several that move in one press: the two steps that move it share this. Whatever becomes of it holds up no other. */
@@ -80,6 +84,7 @@ export type Step = {
       readonly do: 'order';
       readonly intent: OrderIntent;
       readonly together: SentTogether | null;
+      readonly spread?: SpreadRequest;
       /** Goes only when this order is gone and nothing more of it has filled. Else one press would trade twice. */
       readonly replaces?: { readonly id: string; readonly filled: Order['filled'] };
       /** Goes only when nothing is open in this market any more. */
@@ -107,6 +112,10 @@ export type Step = {
       readonly side: 'buy' | 'sell';
       readonly size: string;
       readonly at: string;
+      /** It follows the price from there, and the exchange moves it. */
+      readonly trail?: Trail;
+      /** The one whose place it takes. That one is cancelled by a step of its own, once this one stands. */
+      readonly replaces?: string;
       readonly after?: string;
     }
   | { readonly do: 'move'; readonly order: VenueOrder; readonly at: string; readonly after?: string }
@@ -115,6 +124,9 @@ export type Step = {
       readonly do: 'keep';
       readonly role: ExitLeg[0];
       readonly at: string;
+      readonly trail?: Trail;
+      /** One of several targets, or one for a part: how much it closes. */
+      readonly part?: string;
       readonly entry: string;
       readonly entrySide: 'buy' | 'sell';
       readonly entryAt: string;
@@ -342,12 +354,16 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       "The exchange can't take this order together with its stop right now, so it isn't sent without one.",
     );
   const stop = order.exits.find(([kind]) => kind === 'stop_loss')?.[1];
-  const target = order.exits.find(([kind]) => kind === 'take_profit')?.[1];
+  const targets = targetWords(order.exits, order.size, coin);
   const buys = order.side === 'buy' ? 'Buy' : 'Sell';
+  const terms = draft.spread ? rarerNow()?.describeSpread(draft, order, f, newDraft()) : null;
+  if (draft.spread && !terms?.spread) return no('next.spread', terms?.error ?? 'Check the spread terms again.');
+  const spread = terms?.spread;
   const entry =
-    order.type === 'market'
+    terms?.description ??
+    (order.type === 'market'
       ? `${buys} ${shown(order.size)} ${coin} at market, ${order.side === 'buy' ? 'at no more' : 'at no less'} than ${shown(order.price)}.`
-      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`;
+      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`);
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
   const { steps, wanted, keeps } = sooner;
@@ -370,11 +386,22 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     lost
       ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${different ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
       : '';
-  steps.push({ do: 'order', words: entry, intent, together, ...(wanted.changes && wanted.leverage ? { onceSet: wanted.leverage } : {}) });
+  steps.push({
+    do: 'order',
+    words: entry,
+    intent,
+    together,
+    ...(spread ? { spread } : {}),
+    ...(wanted.changes && wanted.leverage ? { onceSet: wanted.leverage } : {}),
+  });
   const guard = stopNoun(draft.side);
   const Guard = stopCap(draft.side);
   const brings = (made: Preview): string => {
     const { stops, cover } = made;
+    // However the size was asked for: a stop that follows the price never reads like one that stays.
+    const trail = cover?.trail ?? draft.trail;
+    const from = trail ? 'from' : 'at';
+    const onward = trail ? ` ${trailWords(trail, draft.side, coin)}${order.rests ? ' It begins once the order fills.' : ''}` : '';
     if (draft.size.in === 'risk' && draft.size.atReach === false && lost) {
       const jump = made.stopReach;
       const more =
@@ -382,30 +409,39 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
           ? `If the price jumps past ${shown(stop!)}, you could lose more, about ${cents(jump.makes).replace('-', '')} ${market.quoteAsset} at ${shown(jump.price)}.`
           : `If the price jumps past ${shown(stop!)}, you could lose more.`;
       if (order.lossEntry && different)
-        return `${Guard} at ${shown(stop!)}. At current prices, this order would lose about ${near.replace('-', '')} ${market.quoteAsset} including fees. You could lose more if you enter at the limit or the price jumps past your ${guard}.`;
-      return `${Guard} at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. ${more}`;
+        return `${Guard} ${from} ${shown(stop!)}. At current prices, this order would lose about ${near.replace('-', '')} ${market.quoteAsset} including fees. You could lose more if you enter at the limit or the price jumps past your ${guard}.${onward}`;
+      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. ${more}${onward}`;
     }
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
-      return `${Guard} at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.`;
+      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.${onward}`;
+    if (cover?.trail)
+      return `The added ${shown(cover.adds)} ${coin} gets an ${guard} of its own from ${shown(stop!)}${costs(made)}.${onward}`;
+    if (draft.trail) return `${Guard} from ${shown(stop!)}${costs(made)}.${onward}`;
     if (!cover || !stops) return `${Guard} at ${shown(stop!)}${costs(made)}.`;
     const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
-    return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests, 'it fills', draft.side)}`;
+    return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests, 'it fills', draft.side)}${cover.still ? ` ${stillWords(guard)}` : ''}`;
   };
   const say = (made: Preview) => ({
     preview: made,
     words: [
       ...before,
       entry,
-      stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
+      spread ? '' : stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
-      ...(target ? [`Target at ${shown(target)}.`] : []),
+      ...targets,
       ...sharesSaid(made, order.side, market.quoteAsset),
       ...sets,
     ].join(' '),
   });
   const { cover: _asked, ...asked } = draft;
   /** What was reviewed: the size and the stop don't follow the account on the way out. */
-  const fixed = { ...asked, size: { in: 'base', amount: order.size }, stop: stop ?? 'none' } as const;
+  const follows = stop && preview.cover?.taken && preview.cover.trail;
+  const fixed = {
+    ...asked,
+    size: { in: 'base', amount: order.size },
+    stop: stop ?? 'none',
+    ...(follows ? { trail: follows } : {}),
+  } as const;
   return {
     ok: true,
     plan: {
@@ -567,6 +603,10 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
   const coin = coinOf(position.symbol);
   const what = `the ${nameOf(one.role, position.side)} of your ${coin} ${position.side}`;
   if (one.kind === 'move') return `Move ${what} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
+  if (one.kind === 'place' && one.trail)
+    return `Set ${what} to follow the price, for ${one.size === undefined ? 'all' : shown(one.size)} of it. It begins at ${shown(one.at)}. ${trailWords(one.trail, position.side, coin)}`;
+  if (one.kind === 'place' && one.size !== undefined)
+    return `Set a ${nameOf(one.role, position.side)} on ${shown(one.size)} of your ${shown(position.size)} ${coin} ${position.side} at a mark price of ${shown(one.at)}.`;
   if (one.kind === 'place') return `Set ${what} at a mark price of ${shown(one.at)}, for all of it.`;
   return `Take the ${nameOf(one.role, position.side)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
 }
@@ -576,7 +616,9 @@ function sayGone(all: readonly ExitChange[], side?: Side): string[] {
     const at = all.flatMap((one) =>
       one.kind === 'drop' && one.role === role && replaced(one, all) ? [shown(one.order.trigger!.price)] : [],
     );
-    const [name, are] = at.length > 1 ? [`${nameOf(role, side)}s`, 'are'] : [nameOf(role, side), 'is'];
+    // New ones for a part can stand at the same prices, so these have to be told apart.
+    const old = all.some((one) => one.kind === 'place' && one.role === role && one.size !== undefined) ? 'old ' : '';
+    const [name, are] = at.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
     return at.length === 0 ? [] : [`After that the ${name} at ${at.join(' and ')} ${are} cancelled.`];
   });
 }
@@ -585,7 +627,20 @@ function exitStep(one: ExitChange, position: VenuePosition, f: Facts, after?: st
   const words = sayExit(one, position);
   const later = after === undefined ? {} : { after, without: `The ${nameOf(one.role, position.side)} stayed where it was.` };
   const side = position.side === 'long' ? 'sell' : 'buy';
-  if (one.kind === 'place') return { do: 'exit', words, role: one.role, side, size: position.size, at: one.at, ...later };
+  if (one.kind === 'place') {
+    const { role, at, trail, replaces, size } = one;
+    return {
+      do: 'exit',
+      words,
+      role,
+      side,
+      size: size ?? position.size,
+      at,
+      ...(trail ? { trail } : {}),
+      ...(replaces ? { replaces } : {}),
+      ...later,
+    };
+  }
   if (one.kind === 'move') return { do: 'move', words, order: one.order, at: one.at, ...later };
   return cancelStep(f, namesOf([one.order]), words, one.role === 'stop_loss');
 }
@@ -744,7 +799,10 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
       : rests[0]
         ? restWords(rests[0])
-        : `Cancel your ${single}.`,
+        : isExit(wanted[0]!)
+          ? `Cancel your ${single}.`
+          : // Several can wait at one price, so the size says which.
+            `Cancel your order: ${wanted[0]!.side} ${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)}.`,
     ...follows,
   ].join(' ');
   const holds = keepSteps(f, rests);

@@ -55,6 +55,8 @@ const EARLY_RETRIES = 3;
 /** A read that came back by itself waits this long for others to go with. */
 const COMPANY_MS = 2_000;
 const WAKE_COALESCE_MS = 250;
+/** Asked longer ago than this and still without an answer, when others answer again: it may have been asked before the service came back. */
+const JUST_ASKED_MS = 1_000;
 
 class RequestBudget {
   private stamps: number[] = [];
@@ -110,6 +112,10 @@ interface Entry {
   startedAt: number;
   startedWall: number;
   inflight: AbortController | null;
+  /** Asked before that one, and still without an answer. */
+  older: AbortController | null;
+  /** How long its last answer took. A slow service isn't asked twice for being slow. */
+  tookMs: number;
   timer: unknown;
   /** Its time came: nobody pressed or opened anything that waits for it. */
   byItself: boolean;
@@ -307,16 +313,30 @@ export function createPoller(options: PollerOptions = {}): Poller {
     else waiting.push(entry);
   }
 
+  function endCalls(entry: Entry, answered?: AbortController) {
+    for (const one of [entry.inflight, entry.older]) if (one !== answered) one?.abort();
+    entry.inflight = null;
+    entry.older = null;
+  }
+
   function start(entry: Entry) {
     const controller = new AbortController();
     if (entry.byItself) mayWait(controller.signal, COMPANY_MS);
     entry.byItself = false;
     entry.inflight = controller;
-    entry.startedAt = now();
+    const asked = now();
+    entry.startedAt = asked;
     entry.startedWall = wall();
     const finish = (outcome: Outcome<unknown> | null) => {
-      if (entry.inflight !== controller) return;
-      entry.inflight = null;
+      const isOlder = entry.older === controller;
+      if (entry.inflight !== controller && !isOlder) return;
+      if (!outcome?.ok && entry.older) {
+        if (!isOlder) entry.inflight = entry.older;
+        entry.older = null;
+        if (entry.inflight) return;
+      }
+      endCalls(entry, controller);
+      if (outcome?.ok) entry.tookMs = now() - asked;
       if (outcome?.ok) {
         entry.lastGood = { data: outcome.data, at: wall(), seenAt: now() };
         readArrived();
@@ -362,7 +382,15 @@ export function createPoller(options: PollerOptions = {}): Poller {
         }
         // Visibility change just started a fresh fetch moments ago (measured by wall clock, not monotonic clock which pauses during sleep): don't abort and restart it.
         if (entry.inflight && wallNow >= entry.startedWall && wallNow - entry.startedWall < WAKE_COALESCE_MS) continue;
-        entry.inflight?.abort();
+        endCalls(entry);
+      } else if (
+        event === 'answered' &&
+        entry.inflight &&
+        !entry.older &&
+        now() - entry.startedAt >= Math.max(JUST_ASKED_MS, 3 * entry.tookMs)
+      ) {
+        // the one that hangs may only be slow: whichever of the two answers first counts
+        entry.older = entry.inflight;
         entry.inflight = null;
       } else if (!entry.failure) continue;
       entry.fails = 0;
@@ -397,6 +425,8 @@ export function createPoller(options: PollerOptions = {}): Poller {
         startedAt: -Infinity,
         startedWall: -Infinity,
         inflight: null,
+        older: null,
+        tookMs: 0,
         timer: null,
         byItself: false,
         ageing: null,
@@ -454,8 +484,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
     refresh(key) {
       const entry = entries.get(key);
       if (!entry) return;
-      entry.inflight?.abort();
-      entry.inflight = null;
+      endCalls(entry);
       run(entry, true);
     },
     recordExternalRequest(count = 1) {
@@ -480,8 +509,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
       for (const entry of entries.values()) {
         stop(entry);
         if (entry.ageing !== null) clearTimer(entry.ageing);
-        entry.inflight?.abort();
-        entry.inflight = null;
+        endCalls(entry);
         entry.intervals.clear();
         entry.listeners.clear();
       }

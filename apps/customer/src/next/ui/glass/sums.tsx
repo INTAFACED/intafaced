@@ -1,4 +1,5 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
+import { Affords } from '../columns/afford.tsx';
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
@@ -165,6 +166,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {v.fee ? <Pair name="Fee">{costs(v.fee)}</Pair> : null}
         {v.arrives ? <Pair name="You get">{arrives(v.arrives)}</Pair> : null}
       </dl>
+      {trouble ? null : <Affords plug={plug} draft={draft} v={v} className="a-words" />}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { messageOf, signedInReader } from '@intafaced/feature-kit';
+import { freezeReader, messageOf, signedInReader, patiently } from '@intafaced/feature-kit';
 import Fastify from 'fastify';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
@@ -7,6 +7,7 @@ import { CHAIN } from './chain/network.js';
 import { askDoubtful, follows, matchTrades, readCursor, scanOnce, writeOffer } from './chain/scanner.js';
 import { OrderBook } from './cow/order-book.js';
 import { readTerms } from './cow/plan.js';
+import { heldFor } from './domain/freeze.js';
 import { placeOnce } from './domain/place.js';
 import { readSettings } from './env.js';
 import { reasonOf } from './errors.js';
@@ -47,6 +48,7 @@ const app: App = {
   sql: openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX),
   chain,
   book: new OrderBook(settings.orderBookUrl),
+  freeze: patiently(freezeReader({ ...settings.identity, service: 'svc-onchain-desk', timeoutMs: 2_000 })),
   settings: {
     fee: settings.fee,
     repeat,
@@ -56,6 +58,7 @@ const app: App = {
     confirmations: env.ONCHAIN_DESK_CONFIRMATIONS,
     retrySeconds: env.ONCHAIN_DESK_RETRY_SECONDS,
     logsAgainMs: 5_000,
+    answersWithinMs: 6_000,
     relay: env.ONCHAIN_DESK_RELAY === 'on',
   },
   practice: settings.practice ? await answered(() => practiceAt(settings.orderBookUrl)) : null,
@@ -88,6 +91,7 @@ const relay = new Relay({
   retrySeconds: env.ONCHAIN_DESK_RETRY_SECONDS,
   follows: (head) => follows(app, head),
   offers: (plan, uid) => writeOffer(app, { account: plan.account, uid, plan: plan.id }),
+  held: (plan) => heldFor(app, plan.terms.receiver),
 });
 
 const lastOk: Record<string, number> = {};

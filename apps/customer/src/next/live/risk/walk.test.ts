@@ -90,6 +90,14 @@ describe('can I walk away', () => {
     expect(walkOf(ownOf(pressed(pressed(x, first.fix!), next.fix!)))).toMatchObject({ is: 'go' });
   });
 
+  // Catches: "may go with it" beside a stop that this exchange keeps on the rest when a target for a part is hit.
+  it('counts a stop beside a target for a part only where the exchange keeps it', () => {
+    const x = long();
+    x.stops = [stop(95, { size: 1, whole: false, target: { at: 110, size: 0.4 } })];
+    expect(walkOf(ownOf(x)).line).toContain('hangs on a smaller profit target');
+    expect(walkOf(ownOf(x, { partTargets: true }))).toMatchObject({ is: 'go' });
+  });
+
   // Catches: somebody who takes the stop "Am I safe?" offers, asks again and still reads "No".
   it('says yes to the stop we offer for a bare trade, where the wide one alone would come too late in a crash', () => {
     const x = long();

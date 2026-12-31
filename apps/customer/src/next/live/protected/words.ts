@@ -4,7 +4,7 @@ import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protec
 import type { MainKeyFailure } from '../../../features/protocol/protected-account/main-key';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
-import { CANT_SEND, elsewhereWords, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
+import { CANT_SEND, elsewhereWords, FROZEN_HOLDS, FROZEN_WORKS, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
 import type { Refused } from '../../plug';
 import type { Account, ProtectedOrder } from '../../plug/protected';
 import { said } from '../orders/words';
@@ -12,7 +12,25 @@ import { said } from '../orders/words';
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 export const no = (refused: string, words: string): Refused => ({ refused, words });
 
+/** Nothing that was refused for this goes by itself later: they do it again themselves, once they opened everything. */
+const FROZEN = `${FROZEN_HOLDS} Nothing was sent. ${FROZEN_WORKS}`;
+const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen, so nothing was sent. Try again in a moment.';
+/** What our service says when it holds something back for a freeze. */
+export const HELD_BACK: ReadonlySet<string> = new Set(['protocol.protected_account_frozen', 'protocol.protected_account_freeze_unread']);
+/** What our service says about one that a stop took the place of. */
+export const GAVE_WAY = 'protocol.protected_account_gave_way';
+export const STILL_OUT = no(
+  'protocol.protected_account_still_out',
+  'You confirmed the same thing before, and it can still go through. So it isn’t sent a second time. Look here again in a minute. If it still hasn’t happened then, do something else with your main key first, and then this once more.',
+);
 const OWN: Readonly<Record<string, string>> = {
+  [GAVE_WAY]:
+    'A stop has taken the place of this since, so it wasn’t sent again. If you still want it, do it once more when the stop is through.',
+  [STILL_OUT.refused]: STILL_OUT.words,
+  'protocol.protected_account_fee_too_low':
+    'Something else is next in line and pays the network more, so this wasn’t taken yet. Press again: it goes with a higher fee.',
+  'protocol.protected_account_frozen': FROZEN,
+  'protocol.protected_account_freeze_unread': FREEZE_UNREAD,
   'protocol.protected_account_unavailable': 'The network can’t be read right now. Nothing was sent. Try again in a moment.',
   'protocol.protected_account_unknown': 'There is no protected account at this address.',
   'protocol.protected_accounts_full': 'You follow as many accounts as you can. Stop following one first.',
@@ -48,6 +66,10 @@ export const nobodyOf = (one: No, name: string): Refused =>
 
 export const KEY_WORDS: Readonly<Record<MainKeyFailure, Refused>> = {
   unsupported: no('next.no_main_key', 'This device can’t hold a main key. Use a newer phone or browser, and don’t settle for less here.'),
+  'another passkey': no(
+    'next.another_passkey',
+    'That passkey isn’t a main key. If your device offers more than one, take the one called “INTAFACED main key”. If there is none, the main key isn’t on this device.',
+  ),
   cancelled: no('next.main_key_cancelled', 'Your device didn’t confirm it. Nothing was sent.'),
   'not the same': no(
     'next.main_key_changed',
@@ -166,6 +188,9 @@ export function whyNot(
         ? 'The wallet that is open here isn’t the everyday wallet of this account any more.'
         : 'This key has no say over the account any more.',
     );
+  if (now.why === 'frozen') return no('protocol.protected_account_frozen', FROZEN);
+  if (now.why === 'still out') return STILL_OUT;
+  if (now.why === 'freeze unread') return no('protocol.protected_account_freeze_unread', FREEZE_UNREAD);
   if (now.why === 'not paid') return no('protected.not_paid', 'There isn’t that much in the account, or the coin refused to go there.');
   return no('protected.not_allowed', 'The account doesn’t allow this now. Nothing was sent.');
 }

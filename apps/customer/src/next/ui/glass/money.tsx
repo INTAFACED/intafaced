@@ -269,6 +269,7 @@ interface Slice {
   /** What may leave of it, where that is a cent less than it is worth: it is said, and nobody is promised that cent. */ leaves?: Dec;
   /** What could leave when its place was last read: nobody promises it now. */ was?: true;
   /** Nobody holds it: it lies in their own wallet, and no way out of there begins here. */ stays?: true;
+  /** It earns, and comes back by itself when they pay. */ earns?: true;
   /** The whole sentence, where the name is shorter. */ words?: string;
   /** Beside a copied account: it stands in the list, and has no share of the total. */ aside?: true;
   to: Page;
@@ -331,10 +332,11 @@ function useSlices(): readonly Slice[] {
     for (const x of byName && p.where === 'wallet' ? byName.stuck : p.stuck)
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        name: heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x.why) ?? ALL[p.where],
+        name: heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x) ?? ALL[p.where],
         amount: x.amount,
         is: 'held',
         ...(p.where === 'orders' ? { stays: true as const } : {}),
+        ...(p.where === 'savings' ? { earns: true as const } : {}),
         ...(p.aside ? { aside: p.aside } : {}),
         words: x.words,
         to: placePage(p.where),
@@ -355,10 +357,10 @@ function useSlices(): readonly Slice[] {
     });
   return all.filter((x) => toPixel(x.amount) >= CENT);
 }
-const SAYS = { held: 'held', way: 'coming', stays: 'stays there' } as const,
-  says = ({ is, was, leaves, byName, stays }: Slice, brief: boolean): string =>
+const SAYS = { held: 'held', earns: 'earns', way: 'coming', stays: 'stays there' } as const,
+  says = ({ is, was, leaves, byName, stays, earns }: Slice, brief: boolean): string =>
     is !== 'free'
-      ? SAYS[stays ? 'stays' : is]
+      ? SAYS[stays ? 'stays' : earns ? 'earns' : is]
       : byName
         ? `${leaves ? `${cash(leaves)} ` : ''}${brief ? 'by name' : 'can be paid by name'}`
         : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`;

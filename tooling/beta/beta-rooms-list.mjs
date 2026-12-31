@@ -294,6 +294,7 @@ const EVERY_ROOM = [
       SAVINGS_COIN: 'USDC',
       SAVINGS_MONEY_URL: here(4062),
       PROTOCOL_URL: here(stack.protocol),
+      IDENTITY_URL: here(stack.identity),
     },
     // Without it nobody could say whether a dollar is promised already, so it doesn't start.
     asks: { SAVINGS_MONEY_URL: 'money' },
@@ -316,6 +317,8 @@ const EVERY_ROOM = [
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
+    // svc-identity says for this word whether somebody has frozen everything of theirs.
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // The chat with the doorman in it, and the made-up people who buy.
     practice: {
       setting: 'GET_PAID_PRACTICE',
@@ -356,7 +359,10 @@ const EVERY_ROOM = [
       ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '500',
       // Blank: on the public test network it isn't read from anywhere yet.
       ONCHAIN_DESK_START_BLOCK: '',
+      // Whether somebody froze their account, asked right before anything of theirs goes out.
+      IDENTITY_URL: here(stack.identity),
     },
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // Anvil with the real code of CoW, WETH and Circle's USDC, and beside it an order book and a solver that pay what the live book of the
     // practice exchange gives.
     practice: {

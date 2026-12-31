@@ -1,6 +1,6 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { isZero } from '../../../base/dec.ts';
+import { isZero, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -77,7 +77,13 @@ const canSay = (now: PayNow | null, besides: Dec | null): string =>
       (now.most === null
         ? 'Your wallet can’t be read right now. We keep asking.'
         : now.saved
-          ? `From your wallet. ${canUse(now.saved)} of it earns in your savings, and comes back first.`
+          ? splitSays({
+              bills: null,
+              parts: [
+                { pocket: 'wallet', amount: now.most === null ? null : sub(now.most, now.saved) },
+                { pocket: 'savings', amount: now.saved },
+              ],
+            })
           : `From your wallet.${besides && !isZero(besides) ? ` ${cash(besides)} more is in Spending.` : ''}`));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
@@ -460,11 +466,10 @@ export function Bill({
           )}
           {now.card ? (
             <p className={now.lacks ? 'rk-warn' : 'rk-note'}>
-              {now.has === null
-                ? 'What Spending has can’t be read yet.'
-                : now.lacks
-                  ? `Spending has ${canUse(now.has)}, and this needs ${cash(amount!)}.`
-                  : `Spending has ${canUse(now.has)}. It is paid from there, with no fee.`}
+              {now.has === null ? 'How much this card can spend can’t be read yet.' : `This card can spend ${canUse(now.has)} now.`}
+              {now.why ? ` ${now.why}` : ''}
+              {now.spending !== null && now.spending !== now.has ? ` Spending has ${canUse(now.spending)}.` : ''}
+              {now.ready ? ' Pay from Spending, with no fee.' : ''}
             </p>
           ) : null}
           {now.bad ? (
@@ -476,7 +481,15 @@ export function Bill({
             <button type="button" className="press" onClick={() => leave?.({ room: 'more', part: 'card' })}>
               Get your card
             </button>
-          ) : now.lacks ? (
+          ) : now.lacks && !now.pressed && now.card && !now.needsMoney ? (
+            <button
+              type="button"
+              className="press"
+              onClick={() => leave?.({ room: 'more', part: now.card ? `card/${now.card.id}` : 'card' })}
+            >
+              See card
+            </button>
+          ) : now.needsMoney && !now.pressed ? (
             <button type="button" className="press" onClick={() => leave?.({ room: 'money', part: 'add' })}>
               Add money
             </button>

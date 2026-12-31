@@ -3,16 +3,17 @@
  * run the routes money can take (money-routes.tsx), and on them whatever is on its way. Press a route, or pull from one place to another, and the form
  * beside it is filled in.
  */
-import { memo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
-import { NOT_SAID, useByName, useLeaves } from '../columns/leaves.ts';
+import { EARNS_HERE, NOT_SAID, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
+  HouseIs,
   Sign,
   cash,
   day,
@@ -29,6 +30,7 @@ import {
   useSize,
 } from '../columns/kit.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
+import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
 import { baseOf, coinOf, known, placePage } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
 import { Copy, NAME, SIGN, type Plan } from './money-form.tsx';
@@ -152,7 +154,9 @@ export function Picture({
         <Wallet p={of('wallet')} plan={plan} lit={lit('wallet')} />
         <People lit={lit('somebody')} who={pull?.who ?? null} />
         <Spending p={of('spending')} plan={plan} lit={lit('spending')} pour={pour} />
-        <Apart places={places} />
+        <Apart places={places.filter((p) => p.where === 'savings')} />
+        <Apart places={places.filter((p) => p.where !== 'savings')} />
+        <Sells />
       </div>
       <Routes
         plan={plan}
@@ -551,9 +555,10 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
   );
 }
 const APART = ['savings', 'protected', 'ideas', 'orders'] as const;
-/** Each only for who has some. No line leads there and nothing is pulled out of it here: that is asked on its own page, which it opens. */
+/** Savings have a line of their own, also as the way in to them. Each of the others only for who has some. No line leads there and nothing is pulled out of it here: that is asked on its own page, which it opens. */
 function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
   const open = useOpen(),
+    { leave } = useContext(HouseIs),
     own = APART.flatMap((where) => places.filter((p) => p.where === where));
   return own.length ? (
     <div className="aparts">
@@ -561,11 +566,14 @@ function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
         <Pane key={p.where} className={`vessel apart ${p.where}`} edge={20} label={NAME[p.where]}>
           <div className="v-in">
             <header className="v-head">
-              <button type="button" onClick={() => open('', placePage(p.where))}>
+              <button
+                type="button"
+                onClick={() => (p.where === 'savings' && leave ? leave({ room: 'more', part: 'savings' }) : open('', placePage(p.where)))}
+              >
                 <Sign of={SIGN[p.where]} />
                 <span>
                   <b>{NAME[p.where]}</b>
-                  <small>{p.on?.length ? `On ${p.on.join(', ')}` : p.keptBy}</small>
+                  <small>{isWayIn(p) ? EARNS_HERE : p.on?.length ? `On ${p.on.join(', ')}` : p.keptBy}</small>
                 </span>
               </button>
               <strong>{p.read === 'unknown' ? 'Not read' : cash(p.value)}</strong>
@@ -573,6 +581,26 @@ function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
           </div>
         </Pane>
       ))}
+    </div>
+  ) : null;
+}
+function Sells(): JSX.Element | null {
+  const sell = useSells();
+  return sell ? (
+    <div className="aparts">
+      <Pane className="vessel apart sells" edge={20} label={SELLS}>
+        <div className="v-in">
+          <header className="v-head">
+            <button type="button" onClick={sell}>
+              <Sign of="in" />
+              <span>
+                <b>{SELLS}</b>
+                <small>{SELLS_WHAT}</small>
+              </span>
+            </button>
+          </header>
+        </div>
+      </Pane>
     </div>
   ) : null;
 }

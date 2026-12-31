@@ -12,7 +12,11 @@ const detail = (state: CardNotice['state'], description: string, repair: CardNot
 });
 function explain(n: Event, frozen: boolean): Detail {
   if (!n.received) return detail('checking', 'Waiting for confirmation. Check here before trying again.');
+  if (n.kind === 'lost') return detail('lost', 'The charge stands.');
+  if (n.kind === 'released' && n.held !== '0') return detail('approved', 'Only part of the hold ended. The rest is still set aside.');
   if (n.review !== '0') {
+    if (n.reason === 'already_closed')
+      return detail('review', 'The shop sent a charge after this purchase closed. No more money left Spending.');
     if (n.kind === 'refund')
       return detail(
         'returned',
@@ -81,8 +85,6 @@ function explain(n: Event, frozen: boolean): Detail {
       return detail('disputed', 'The issuer is reviewing the purchase.');
     case 'won':
       return detail('won', 'The dispute was decided in your favour.');
-    case 'lost':
-      return detail('lost', 'The charge stands.');
     default:
       return detail('checking', 'Checking with the issuer.');
   }

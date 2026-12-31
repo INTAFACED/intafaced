@@ -55,6 +55,8 @@ export interface GetPaidPart {
   sale(code: string): Live<Sale>;
   /** What a link opens, for whoever buys with their account (`/my/get-paid/buy-<code>`). */
   page(code: string): Live<Page>;
+  /** The same, asked now. For whoever decides by it once and doesn't keep looking: the price can have changed since it was last read. */
+  freshPage(code: string): Promise<Done<Page>>;
   /** What is being done right now, in words for the button that did it. Null: nothing. */
   readonly doing: Live<string | null>;
 
