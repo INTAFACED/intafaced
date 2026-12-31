@@ -32,6 +32,7 @@ export interface LiveRead<T> {
   readonly unsettled?: (read: T) => boolean;
 }
 
+type Answered = Awaited<ReturnType<Load<unknown>>>;
 /** `againMs`: this answer won’t stand long, so it is asked for again after this and not at its usual turn. */
 export type Load<T> = (signal: AbortSignal) => Promise<(ApiResult<T> & { readonly againMs?: number }) | null>;
 export type Subscriber = {
@@ -676,9 +677,9 @@ function missed(entry: Entry, failure: NonNullable<Failure>) {
  * counts. None is ended early, so a service that is only slow still gets its answer in. Only silence waits for the other one, and says meanwhile that
  * nobody answered. When something else has just answered again (`beside`) one more goes, also of what is large or dear.
  */
-function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, overtaken: () => void): ReturnType<Load<unknown>> {
+function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, take: (answer: Answered, second: boolean) => void) {
   const byItself = !entry.live && every(entry, 'retryMs') <= NEEDED_WITHIN_MS;
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const open = new Set<AbortController>();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let askedAt = 0;
@@ -689,9 +690,14 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, ove
       const left = [...open];
       open.clear();
       for (const one of left) one.abort();
-      tell();
+      try {
+        tell();
+        resolve();
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error('no answer'));
+      }
     };
-    const stopped = () => settle(() => resolve(null));
+    const stopped = () => settle(() => undefined);
     const beside = (most = 3) => {
       if (open.size < most && Date.now() - askedAt >= JUST_ASKED_MS) ask(load, true);
     };
@@ -711,25 +717,83 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, ove
         clearTimeout(timer);
         again();
       }
-      const answer = async () => send(own.signal);
-      answer().then(
-        (result) => {
+      const failed = (error: unknown) => {
+        if (!open.delete(own) || open.size > 0) return;
+        settle(() => {
+          throw error;
+        });
+      };
+      try {
+        send(own.signal).then((result) => {
           if (!open.delete(own)) return;
-          const failure = result !== null && !result.ok ? result : null;
-          if (open.size > 0 && silent(failure) && failure) return missed(entry, failure);
-          if (second && result?.ok) overtaken();
-          settle(() => resolve(result));
-        },
-        (error: unknown) => {
-          if (open.delete(own) && open.size === 0) settle(() => reject(error instanceof Error ? error : new Error('no answer')));
-        },
-      );
+          if (open.size > 0 && result !== null && !result.ok && silent(result)) return missed(entry, result);
+          // in the same breath as it came: a screen that waits for it isn't kept a turn longer
+          settle(() => take(result, second));
+        }, failed);
+      } catch (error) {
+        failed(error);
+      }
     };
     entry.beside = beside;
     signal.addEventListener('abort', stopped, { once: true });
     const ahead = takeAhead(entry.key, signal);
     ask(ahead ? () => ahead : load, false);
   });
+}
+
+function take(entry: Entry, result: Answered) {
+  entry.againMs = (result?.ok && result.againMs) || null;
+  if (result === null) {
+    entry.goodAt = null;
+    entry.readAt = null;
+    entry.lastReadFailedAt = null;
+    publish(entry, null, null);
+  } else if (result.ok) {
+    const now = Date.now();
+    const reconciled = reconcileOpenOrdersFromRead(entry.key, result.data);
+    entry.reconcileSoon = reconciled.retry;
+    const overtook = entry.live?.sinceRead;
+    const seeded = entry.live?.read.seed !== undefined;
+    // Causal order (no client-vs-server clock comparison): if a live snapshot arrived while HTTP was in flight,
+    // merge HTTP metadata with the newer live snapshot once and preserve the live snapshot's true age.
+    if (seeded && entry.live?.up && overtook) {
+      entry.live.sinceRead = null;
+      const merged = entry.live.read.apply(reconciled.data, overtook);
+      if (merged !== undefined) {
+        const at = overtook.at > 0 ? Math.min(overtook.at, now) : now;
+        entry.live.heardAt = at;
+        entry.goodAt = at;
+        entry.readAt = now;
+        entry.lastReadFailedAt = null;
+        entry.unsure = false;
+        entry.startedFromKept = false;
+        arm(entry);
+        publish(entry, merged, null);
+        return;
+      }
+    }
+    entry.goodAt = now;
+    entry.readAt = now;
+    entry.lastReadFailedAt = null;
+    entry.unsure = false;
+    entry.startedFromKept = false;
+    arm(entry);
+    if (entry.live?.read.refreshMs !== undefined && overtook?.ch === 'marks') {
+      // Merge against the actual HTTP timestamp, before sharing can reuse a listing with an older stamp.
+      // A subscriber must never see the cached price between the refresh and the newer live mark.
+      const merged = entry.live.read.apply(reconciled.data, overtook);
+      if (merged !== undefined) {
+        entry.live.up = true;
+        entry.live.heardAt = now;
+      }
+      return publish(entry, merged ?? reconciled.data, null);
+    }
+    publish(entry, reconciled.data, null);
+    if (entry.live && overtook) {
+      if (entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
+      takeLive(entry, entry.live, overtook, true);
+    }
+  } else missed(entry, result);
 }
 
 async function read(entry: Entry, signal: AbortSignal) {
@@ -742,61 +806,11 @@ async function read(entry: Entry, signal: AbortSignal) {
   entry.startedAt = Date.now();
   let isBack = false;
   try {
-    const result = await firstAnswer(entry, newest.current.load, signal, () => (isBack = true));
-    if (signal.aborted) return;
-    entry.againMs = (result?.ok && result.againMs) || null;
-    if (result === null) {
-      entry.goodAt = null;
-      entry.readAt = null;
-      entry.lastReadFailedAt = null;
-      publish(entry, null, null);
-    } else if (result.ok) {
-      const now = Date.now();
-      isBack ||= silent(entry.snapshot.failure);
-      const reconciled = reconcileOpenOrdersFromRead(entry.key, result.data);
-      entry.reconcileSoon = reconciled.retry;
-      const overtook = entry.live?.sinceRead;
-      const seeded = entry.live?.read.seed !== undefined;
-      // Causal order (no client-vs-server clock comparison): if a live snapshot arrived while HTTP was in flight,
-      // merge HTTP metadata with the newer live snapshot once and preserve the live snapshot's true age.
-      if (seeded && entry.live?.up && overtook) {
-        entry.live.sinceRead = null;
-        const merged = entry.live.read.apply(reconciled.data, overtook);
-        if (merged !== undefined) {
-          const at = overtook.at > 0 ? Math.min(overtook.at, now) : now;
-          entry.live.heardAt = at;
-          entry.goodAt = at;
-          entry.readAt = now;
-          entry.lastReadFailedAt = null;
-          entry.unsure = false;
-          entry.startedFromKept = false;
-          arm(entry);
-          publish(entry, merged, null);
-          return;
-        }
-      }
-      entry.goodAt = now;
-      entry.readAt = now;
-      entry.lastReadFailedAt = null;
-      entry.unsure = false;
-      entry.startedFromKept = false;
-      arm(entry);
-      if (entry.live?.read.refreshMs !== undefined && overtook?.ch === 'marks') {
-        // Merge against the actual HTTP timestamp, before sharing can reuse a listing with an older stamp.
-        // A subscriber must never see the cached price between the refresh and the newer live mark.
-        const merged = entry.live.read.apply(reconciled.data, overtook);
-        if (merged !== undefined) {
-          entry.live.up = true;
-          entry.live.heardAt = now;
-        }
-        return publish(entry, merged ?? reconciled.data, null);
-      }
-      publish(entry, reconciled.data, null);
-      if (entry.live && overtook) {
-        if (entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
-        takeLive(entry, entry.live, overtook, true);
-      }
-    } else missed(entry, result);
+    await firstAnswer(entry, newest.current.load, signal, (result, second) => {
+      if (signal.aborted) return;
+      isBack = result?.ok === true && (second || silent(entry.snapshot.failure));
+      take(entry, result);
+    });
   } catch {
     if (!signal.aborted) entry.lastReadFailedAt = Date.now();
     return;

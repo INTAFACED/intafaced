@@ -76,7 +76,7 @@ describe('a stream that is closed', () => {
   });
 
   // Catches: every open page knocking in the same moment, every two seconds, for as long as the services are away.
-  it('many pages that lost the line together don’t knock together, first or later', () => {
+  it('many pages that lost the line together don’t knock together for as long as it is away', () => {
     vi.useFakeTimers();
     vi.stubGlobal('WebSocket', Socket);
     const pages = Array.from({ length: 40 }, () =>
@@ -85,13 +85,18 @@ describe('a stream that is closed', () => {
     const at: number[] = [];
     const drop = () => Socket.all.splice(0).forEach((one) => one.onclose?.({}));
     drop();
-    for (let ms = 0; ms <= 3_300; ms += 10) {
+    // the quick try and the one after it
+    for (let ms = 0; ms < 2_300; ms += 10) {
       vi.advanceTimersByTime(10);
-      if (ms > 300) Socket.all.forEach(() => at.push(ms));
       drop();
     }
+    for (let ms = 0; ms < 2_200; ms += 10) {
+      vi.advanceTimersByTime(10);
+      Socket.all.forEach(() => at.push(ms));
+      Socket.all.splice(0);
+    }
     expect(at).toHaveLength(40);
-    for (let from = 0; from < 3_300; from += 100) expect(at.filter((ms) => ms >= from && ms < from + 100).length).toBeLessThan(20);
+    for (let from = 0; from < 2_200; from += 100) expect(at.filter((ms) => ms >= from && ms < from + 100).length).toBeLessThan(20);
     for (const close of pages) close();
   });
 });

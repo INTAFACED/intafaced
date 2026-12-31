@@ -61,7 +61,7 @@ export function services() {
             venue: { id: 'TEST', displayName: 'Practice', proofLevel: 'simulator', practice: true },
             walletReads: null,
             builder: null,
-            tradesSignedBy: 'owner',
+            tradesSignedBy: 'owner_wallet',
           }
         : { enabled: true, available: false, refusal: { code: 'venue_down', detail: 'TEST: the exchange did not answer.' } },
     }),

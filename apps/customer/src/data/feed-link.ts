@@ -70,12 +70,11 @@ export function answeredAgain(): void {
   const now = Date.now();
   const since = Math.abs(now - answeredAt);
   if (since < ANSWERED_AGAIN_MS) {
-    another ??= setTimeout(() => {
-      another = undefined;
-      answeredAgain();
-    }, ANSWERED_AGAIN_MS - since);
+    clearTimeout(another);
+    another = setTimeout(answeredAgain, ANSWERED_AGAIN_MS - since);
     return;
   }
   answeredAt = now;
+  clearTimeout(another);
   tell('answered');
 }
