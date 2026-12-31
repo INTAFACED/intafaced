@@ -123,7 +123,9 @@ it('names nothing as still going that the newest block shows, counts it all the 
   expect(await mine.used()).toBe('500');
 });
 
-// Catches: room that is given back for something signed that whoever has it can still hand in, and "free again tomorrow" said anew every day about it.
+// Nothing frees it but the network, because whoever has what was signed can hand it in, whatever one node said. Stricter than before: until now a word of
+// ours could free it, and nobody ever said it.
+// Catches: a day that lets more go than its limit, and "free again tomorrow" said anew every day about something that still can go.
 it('what nobody has seen counts until its number is used, names no day, and the next one under it is what frees the rest', async () => {
   const mine = rich();
   expect((await mine.sends(0, '1000')).no).toBeNull();

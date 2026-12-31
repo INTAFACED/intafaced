@@ -164,7 +164,8 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: s
       went: went(row.went, { to: row.went_to, at: Number(row.went_at) * 1000 }),
     });
   }
-  // Nothing says until when one can go that nobody has seen yet.
+  // Nothing says until when one can go that nobody has seen yet, and a node that didn’t take it proves nothing: whoever has what was signed can hand it in
+  // anywhere. So no word of ours frees it, and only the network does: by its number, which it takes once.
   for (const row of sends)
     add(ownNumber(row.wallet, row.number), {
       ways: [{ at: now, last: now, hangs: true, to: row.pay_to, units: BigInt(row.units) }],
@@ -469,7 +470,7 @@ async function sendsItself(tx: Db, it: Day, one: { userId: string; wallet: strin
   await tx`
     INSERT INTO sends (wallet, number, user_id, units, after_block, pay_to)
     VALUES (${wallet}, ${nonce}, ${userId}, ${units.toString()}, ${known.final.number}, ${to})
-    ON CONFLICT (wallet, number, pay_to, units) DO UPDATE SET at = now()`;
+    ON CONFLICT (wallet, number, pay_to, units, try) DO UPDATE SET at = now()`;
   return { no: null, left, again: null };
 }
 /**
