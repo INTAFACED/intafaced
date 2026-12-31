@@ -1,2 +1,3 @@
-const a = await t.ask('move my buy order to 47500'); await t.draws(20); await t.snap('w-home-move');
-return a;
+await page.keyboard.press('Enter'); await t.draws(40); await page.waitForTimeout(1500);
+await t.snap('w-home-move-review');
+return (await page.locator('body').innerText()).slice(0,1500);
