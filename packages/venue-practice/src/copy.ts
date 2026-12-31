@@ -207,10 +207,17 @@ export function writeCopy(
 export type KeptCopy = Omit<AccountCopyMade, 'past'> & {
   /** What trading futures had ever made there when it was read. A past that is read later begins from it. Null or absent: not known. */
   readonly futures?: Amount | null;
+  readonly openingCoins?: AccountFound['coins'];
+  readonly openingPositions?: readonly Pick<AccountFound['positions'][number], 'symbol' | 'side' | 'size' | 'result'>[];
 };
 
 /** What the person is told of it. */
-export const toldOf = ({ futures: _ours, ...made }: KeptCopy): Omit<AccountCopyMade, 'past'> => made;
+export const toldOf = ({
+  futures: _ours,
+  openingCoins: _coins,
+  openingPositions: _positions,
+  ...made
+}: KeptCopy): Omit<AccountCopyMade, 'past'> => made;
 
 /** What is kept of it with the account: what was copied and what wasn't. */
 export const keptOf = (
@@ -222,6 +229,8 @@ export const keptOf = (
   // of a borrowed book it would say whose it is
   futures: shown && record ? record.now.futures : null,
   ...made,
+  openingCoins: found.coins,
+  openingPositions: found.positions.map(({ symbol, side, size, result }) => ({ symbol, side, size, result })),
   positions: found.positions.length,
   orders: found.orders.length,
   coins: found.coins.length,

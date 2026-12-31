@@ -55,6 +55,7 @@ import {
   LATE,
   nobodyOf,
   MOVED_ON,
+  NOT_SAID,
   NOT_SHOWN,
   elsewhereOf,
   ONLY_SIGNS,
@@ -75,6 +76,7 @@ import {
   SENDING,
   UNREAD,
   whyNot,
+  whyShut,
 } from './words';
 
 const WHERE_MS = 300_000;
@@ -264,13 +266,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     standsKey = (address: string, { chainId, keeper }: Ready) => `next-protected-stands:${address}:${chainId}:${low(keeper)}`,
     lookKey = (user: string, tokens: readonly string[], chainId: number, account: string) =>
       `next-protected-look:${user}:${chainId}:${low(account)}:${tokens.join()}`;
-  const place = derive((get): Answer<Ready | null> => {
+  const open = (one: ProtectedAccountPlace): one is Ready => one.state === 'ready' && trusted(one, deps.contracts ?? CONTRACTS);
+  const places = derive((get): Answer<readonly ProtectedAccountPlace[]> => {
     const user = get(userId);
     if (user === null) return FIRST;
-    return map(answer(get(deps.read(whereKey(user), (signal) => api().where(signal), WHERE_MS))), ({ places }) => {
-      return places.find((one): one is Ready => one.state === 'ready' && trusted(one, deps.contracts ?? CONTRACTS)) ?? null;
-    });
+    const now = answer(get(deps.read(whereKey(user), (signal) => api().where(signal), WHERE_MS)));
+    return 'missing' in now && now.missing === 'unread' ? { ...now, why: NOT_SAID } : map(now, (all) => all.places);
   });
+  const place = derive((get): Answer<Ready | null> => map(get(places), (all) => all.find(open) ?? null));
   /** The dollars of that network as the service names them, its own coin, and what else the app knows there by its contract. Each once. */
   const known = (get: Get, chainId: number): Token[] => {
     const at = get(place),
@@ -1313,6 +1316,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
 
   return {
     here: live(about, (get) => map(get(place), (at) => at !== null)),
+    shut: live(about, (get) => map(get(places), (all) => whyShut(all, open))),
     offer: live(about, (get): Answer<Offer> => {
       const at = get(place);
       if (!has(at)) return at;

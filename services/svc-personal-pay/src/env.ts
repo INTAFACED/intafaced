@@ -39,6 +39,11 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: blankable(z.string().url().optional()),
     PROTOCOL_URL: blankable(z.string().url().optional()),
+    /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT personal_pay.money_unset: blank asks nobody. */
+    PERSONAL_PAY_MONEY_URL: blankable(z.string().url().optional()),
+    /** What it and this service say to each other. */
+    INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
+    INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
     EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
     EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
@@ -70,8 +75,12 @@ export function readSettings() {
     throw new Error('personal_pay.practice_refused: practice needs a network of ours on this machine');
   if (env.IDENTITY_URL === undefined || env.PROTOCOL_URL === undefined)
     throw new Error('personal_pay.people_unset: IDENTITY_URL and PROTOCOL_URL say who people are');
+  const { PERSONAL_PAY_MONEY_URL: url, INTERNAL_SERVICE_SECRET: secret } = env;
+  if (url !== undefined && secret === undefined)
+    throw new Error('personal_pay.money_unset: PERSONAL_PAY_MONEY_URL needs INTERNAL_SERVICE_SECRET, the word that svc-money knows us by');
   return {
     env,
+    money: url === undefined || secret === undefined ? null : { url, secret },
     trust: edgeTrustFromEnv(env),
     network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.PERSONAL_PAY_EXPLORER ?? null },
     relayerKey: env.PERSONAL_PAY_RELAYER_KEY_FILE === undefined ? null : keyFrom(env.PERSONAL_PAY_RELAYER_KEY_FILE),

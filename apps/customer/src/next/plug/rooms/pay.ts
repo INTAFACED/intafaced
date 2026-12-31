@@ -7,7 +7,7 @@ export interface Terms {
   minor: string;
 }
 export interface TillBill extends Terms {
-  state: 'open' | 'checking' | 'paid' | 'review' | 'declined' | 'expired';
+  state: 'open' | 'checking' | 'paid' | 'refunded' | 'partially_refunded' | 'partially_paid' | 'review' | 'declined' | 'expired';
   mine: boolean;
   seller: boolean;
   cardId: string | null;
