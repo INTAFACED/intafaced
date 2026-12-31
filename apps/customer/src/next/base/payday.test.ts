@@ -55,3 +55,20 @@ it('excludes incomplete history, today and a close exactly at payday from that p
   expect(r.periods.map((p) => p.pay)).toEqual(['0', '4']);
   expect(r.start).toBe(at('2026-01-04'));
 });
+
+it('compares one bill at the end of a short history without inventing a due date or a payday', () => {
+  const short = { ...past, from: at('2026-12-04'), trades: [trade('2026-12-05', '-16265.268191'), trade('2026-12-13', '-15287.731809')] };
+  const rent = { ...plan, day: 1, rent: '800', startingCash: '0' };
+  const now = at('2026-12-31');
+  expect(replayPay(short, now, rent)).toMatchObject({
+    days: 27,
+    net: '-31553',
+    paydays: 0,
+    charges: [],
+    ifDueNow: { without: '-800', withPay: '-800' },
+  });
+  expect(replayPay(short, now, { ...rent, startingCash: '800' }).ifDueNow?.withPay).toBe('0');
+  expect(replayPay(short, now, { ...rent, day: 20 }).ifDueNow).toBeNull();
+  const gain = { ...short, trades: [trade('2026-12-05', '1600'), trade('2026-12-30', '200')] };
+  expect(replayPay(gain, now, rent)).toMatchObject({ paydays: 1, net: '1800', ifDueNow: { withPay: '0', without: '-800' } });
+});

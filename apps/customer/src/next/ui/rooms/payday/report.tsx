@@ -1,17 +1,90 @@
 import { useState, type JSX } from 'react';
 import { dayDate, clockTime } from '../../../../shared/time.ts';
-import { abs, round, cmp } from '../../../base/dec.ts';
+import { abs, cmp, round } from '../../../base/dec.ts';
 import type { replayPay } from '../../../base/payday.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { PastPay } from '../../../plug/payday.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash, useAsset, useKnown, usePlug, waitsAt } from '../../columns/kit.tsx';
 
 type Replay = ReturnType<typeof replayPay>;
 const date = (at: Time) => dayDate(at, 'UTC');
 const stamp = (at: Time) => date(at) + ' · ' + clockTime(at, 'UTC', { seconds: true });
-export function Money({ n }: { n: Dec }): JSX.Element {
+// A real review shows every unit that can go. The historical estimate below reads in cents.
+export function ReviewMoney({ n }: { n: Dec }): JSX.Element {
   return <strong>{useCovered(cash(n, false, cmp(round(n, 2, 'half-up'), n) === 0 ? 2 : 6))}</strong>;
+}
+function Money({ n }: { n: Dec }): JSX.Element {
+  const tiny = cmp(n, '0') !== 0 && cmp(abs(n), '0.01') < 0;
+  return <strong>{useCovered(tiny ? (cmp(n, '0') < 0 ? '−<$0.01' : '<$0.01') : cash(n))}</strong>;
+}
+
+function Coin({ market }: { market: string }): JSX.Element {
+  const asset = useAsset(market);
+  const m = useKnown(usePlug().markets)?.find((item) => item.id === market);
+  return <>{asset?.name ?? m?.name ?? asset?.symbol ?? m?.base ?? market.replace(/^.*:/, '').replace(/-.*$/, '')}</>;
+}
+function Coins({ markets }: { markets: string[] }): JSX.Element {
+  return (
+    <>
+      {markets.map((m, i) => (
+        <span key={m}>
+          {i ? ', ' : ''}
+          <Coin market={m} />
+        </span>
+      ))}
+    </>
+  );
+}
+function Price({ market, price }: { market: string; price: Dec }): JSX.Element {
+  const m = useKnown(usePlug().markets)?.find((item) => item.id === market);
+  return m ? <span data-own="">{waitsAt(m, price)}</span> : <Money n={price} />;
+}
+
+export function Answer({ name, result: r }: { name: string; result: Replay }): JSX.Element {
+  const balance = r.after?.withPay ?? r.ifDueNow?.withPay ?? '0';
+  const short = cmp(balance, '0') < 0;
+  const lost = cmp(r.net, '0') < 0;
+  return (
+    <div className="pd-verdict" aria-live="polite">
+      <h3>
+        {name}{' '}
+        {short ? (
+          <>
+            would be <Money n={abs(balance)} /> short
+          </>
+        ) : (
+          'would be covered'
+        )}
+        {r.ifDueNow
+          ? ' if due now'
+          : r.after
+            ? ' on ' + date(r.after.at)
+            : r.charges.length > 1
+              ? ' every month'
+              : ' on ' + date(r.charges[0]!.at)}
+        .
+      </h3>
+      <p>
+        {r.days} {r.days === 1 ? 'day' : 'days'} ·{' '}
+        {cmp(r.net, '0') === 0 ? (
+          'Broke even'
+        ) : (
+          <>
+            {lost ? 'Lost' : 'Gained'} <Money n={abs(r.net)} />
+          </>
+        )}{' '}
+        ·{' '}
+        {r.paydays ? (
+          <>
+            <Money n={r.paid} /> from {r.paydays} {r.paydays === 1 ? 'payday' : 'paydays'}
+          </>
+        ) : (
+          'No paydays'
+        )}
+      </p>
+    </div>
+  );
 }
 
 function Evidence({ past, from, to, markets }: { past: PastPay; from: Time; to: Time; markets?: readonly string[] }): JSX.Element {
@@ -22,7 +95,8 @@ function Evidence({ past, from, to, markets }: { past: PastPay; from: Time; to: 
       <summary>{!show ? 'See fills' : fills.length ? `See fills · ${fills.length}` : 'No fills listed here'}</summary>
       {fills.map((f) => (
         <p key={f.id}>
-          {stamp(f.at)} · {f.market} · {f.side} <span data-own="">{f.size}</span> at <Money n={f.price} />
+          {stamp(f.at)} · <Coin market={f.market} /> · {f.side} <span data-own="">{f.size}</span> at{' '}
+          <Price market={f.market} price={f.price} />
           {f.fee !== null ? (
             <>
               {' '}
@@ -45,7 +119,9 @@ export function Report({ name, past, result: r, outside }: { name: string; past:
         {date(r.start)} to {date(r.today)} at midnight UTC ·{' '}
         {outside ? 'After fees, before funding. Public history omits withdrawals.' : 'Closed trades after fees and funding.'}
       </p>
-      <h3>{name} · first shortfall</h3>
+      <h3>
+        {name} · {r.ifDueNow ? 'if due now' : 'first shortfall'}
+      </h3>
       {r.charges.length ? (
         <div className="pd-grid pd-both" aria-live="polite">
           <div>
@@ -72,7 +148,18 @@ export function Report({ name, past, result: r, outside }: { name: string; past:
           </div>
         </div>
       ) : (
-        <p>No bill fell due here.</p>
+        <div className="pd-grid pd-both">
+          <div>
+            Without payday
+            <br />
+            <Money n={r.ifDueNow!.without} />
+          </div>
+          <div>
+            With payday
+            <br />
+            <Money n={r.ifDueNow!.withPay} />
+          </div>
+        </div>
       )}
       <p>
         Paydays would add <Money n={r.paid} /> to starting cash. Only this bill spends it. Unpaid amounts carry over.
@@ -101,9 +188,15 @@ export function Report({ name, past, result: r, outside }: { name: string; past:
             <div key={i}>
               {stamp(w.at)} ·{' '}
               <span data-own="">
-                {w.amount} {w.asset}
+                {w.asset === 'USDC' ? (
+                  <Money n={w.amount} />
+                ) : (
+                  <>
+                    {w.amount} {w.asset}
+                  </>
+                )}
               </span>{' '}
-              · {w.markets.join(', ')}
+              · <Coins markets={w.markets} />
               <Evidence past={past} from={r.start} to={r.today} markets={w.markets} />
             </div>
           ))}
@@ -117,7 +210,7 @@ export function Report({ name, past, result: r, outside }: { name: string; past:
             {w.held.length ? (
               <>
                 {' '}
-                · held <Money n={w.offer} /> ({w.held.join(', ')})
+                · held <Money n={w.offer} /> (<Coins markets={w.held} />)
               </>
             ) : w.friday ? (
               <>
@@ -130,7 +223,7 @@ export function Report({ name, past, result: r, outside }: { name: string; past:
           </summary>
           {w.closed.map((t, i) => (
             <div key={i}>
-              {stamp(t.closedAt)} · {t.market} <Money n={t.result} />
+              {stamp(t.closedAt)} · <Coin market={t.market} /> <Money n={t.result} />
               <Evidence past={past} from={t.openedAt} to={t.closedAt + 1} markets={[t.market]} />
             </div>
           ))}

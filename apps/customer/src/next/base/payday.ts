@@ -70,6 +70,12 @@ export function replayPay(past: PastPay, now: Time, plan: Budget) {
   const full = periods.filter((p) => p.at - p.week === 7 * DAY);
   return {
     fee: plan.fee,
+    days: Math.max(0, (today - start) / DAY),
+    net,
+    paydays: periods.filter((p) => cmp(p.pay, '0') > 0).length,
+    // Short histories can begin after the bill date. Compare one bill with the money now,
+    // without recording a fictional charge or counting an unfinished week as a payday.
+    ifDueNow: charges.length === 0 ? { withPay: sub(withPay, plan.rent), without: sub(without, plan.rent) } : null,
     start,
     today,
     periods,
