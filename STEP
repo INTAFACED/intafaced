@@ -1,5 +1,5 @@
-await t.out(500);
-await t.go('/my/savings'); await page.waitForTimeout(5000);
-await t.snap('savings-1');
-print((await page.locator('body').innerText()).slice(0,1200));
-print(await kit.pressable(page));
+await t.go('/my/savings'); await page.waitForTimeout(3000);
+await page.getByRole('textbox',{name:/Stays ready/}).fill('100'); await page.waitForTimeout(500);
+await page.getByRole('button',{name:'Switch on'}).click(); await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).slice(0,900)); print(await kit.pressable(page));
+await t.snap('savings-2');
