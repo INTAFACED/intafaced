@@ -103,6 +103,12 @@ export class Wallets {
     if (said.status === 200) return { took: true, code };
     return { took: said.status < 500 && code.startsWith('money.') && code !== 'money.unseen' ? false : null, code };
   }
+  /** Whether whoever counts has it in its book, whatever it answered before. `null`: nobody says. */
+  async counts(who: Somebody, { room, key }: Paid): Promise<boolean | null> {
+    const said = await this.asks(room, call.MONEY_PROMISE_READ.path, { userId: who.id, wallet: who.wallet, key });
+    if (said?.status === 404) return false;
+    return said?.status === 200 ? at(parsed(said.text), 'state') !== 'released' : null;
+  }
   private asks(room: Room, path: string, what: unknown): Promise<Said | null> {
     const body = JSON.stringify(what);
     const url = new URL(path, this.station.url);

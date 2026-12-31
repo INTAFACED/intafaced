@@ -209,6 +209,8 @@ export class Story implements Listens {
   /** The same of money that came or went, and since when it is known. */
   private static moves(one: Moved, said: Answer | null, isFirst: boolean): void {
     const before = one.took;
+    // Turned away before, and asked again without an answer: it can have gone through this time.
+    if (said === null && before === false) one.took = null;
     Story.settles(one, Story.took(said), isFirst);
     // One that was turned away first and taken after a night left on the day it was taken.
     if (one.took === true && before !== true) one.known = Date.now();
@@ -241,10 +243,25 @@ export class Story implements Listens {
     if (before === true && took === false) this.wrong('4 as it is', `${dollars(one.cents)} was promised, and then ${code}`, one.key);
     if (took === true && before !== true && who.frozen.between(from, Date.now()).every(Boolean))
       this.wrong('3 shut', `${who.name} paid ${dollars(one.cents)} out of their wallet while everything was frozen`, one.key);
-    // A no with a name is the last word on this one, also when an earlier answer to it was lost.
+    // A no with a name is the last word on this one, also when an earlier answer to it was lost. `counted` holds it to that.
     Story.settles(one, took, true);
     if (one.took === true && before !== true) one.known = Date.now();
     else if (one.took !== null) one.known ??= Date.now();
+  }
+  /** What they were told of each payment out of their wallet, against the book of whoever counts. */
+  async counted(who: Somebody): Promise<void> {
+    const { wallets } = this.at;
+    if (wallets === null) return;
+    for (const one of who.pays) {
+      let is: boolean | null = null;
+      await this.stays(`${one.key} can’t be read`, async () => (is = await wallets.counts(who, one)) !== null, 8_000);
+      if (is !== null && one.took !== null && is !== one.took)
+        this.wrong(
+          '4 as it is',
+          `${dollars(one.cents)} out of the wallet of ${who.name} was ${one.took ? 'promised' : 'refused'}, and the book of it says the opposite`,
+          `book ${one.key}`,
+        );
+    }
   }
   async funds(who: Somebody, cents: bigint, again?: Moved): Promise<void> {
     const one: Moved = again ?? { key: `fund-${randomUUID()}`, cents, took: null, asked: Date.now(), known: null };

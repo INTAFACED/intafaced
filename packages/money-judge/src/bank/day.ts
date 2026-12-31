@@ -516,6 +516,7 @@ async function settles(
     for (const one of who.spends) if (one.took === null) await story.spends(who, 0n, one);
     for (const one of who.pays)
       if (one.took === null) await until(`${one.key} is unclear`, async () => (await story.pays(who, 0n, one), one.took !== null), 8_000);
+    await story.counted(who);
     for (const one of who.sends)
       if (one.took === null)
         await until(
@@ -577,7 +578,7 @@ async function settles(
   // What no shop ever took comes back after its week.
   await town.issuer.tell({ advance: 8 * DAY_MS });
   await until('money stays set aside for shops that never took it', async () => {
-    if (story.people.every((who) => [...story.held(who)].every((one) => one === 0n))) return true;
+    if ((await Promise.all(story.people.map((who) => look.holdsNothing(who)))).every(Boolean)) return true;
     await town.issuer.tell({ recover: true });
     return false;
   });
