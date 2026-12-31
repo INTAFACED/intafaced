@@ -12,7 +12,6 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { measured } from '../../base/boxes-ahead.tsx';
 import { freeMoments, thinLine } from '../../base/free.ts';
 import { drawAhead, stands } from './liquid.ts';
-import { Found } from './palette.tsx';
 import { look } from './tone.ts';
 
 /** A hidden Home is written until nothing in it changes, and no longer than this. */
@@ -119,8 +118,9 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
   await drawAhead(ink, { tone: look.read(), calm: Number(ink.dataset['calm']) || 0, w, h, free, gone }).catch(() => undefined);
   await free();
   if (gone()) return;
-  // Home asks for its search as it opens. Asked for only then, all the files that is made of are looked up in the middle of the press.
-  if (!thinLine()) Found.near();
+  // Home asks for its search as it opens. Asked for only then, all the files that is made of are looked up in the middle of the press. Files that didn't come
+  // are asked for again there. By their own name: through the line that draws them, everybody's first files would grow.
+  if (!thinLine()) void import('./found.tsx').catch(() => undefined);
   await free();
   if (gone()) return;
   const { frame, take, dressed } = frameFor(size, pageZoom()),
