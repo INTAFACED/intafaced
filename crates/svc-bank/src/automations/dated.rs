@@ -131,6 +131,20 @@ pub(super) fn dispatch(
     due: i64,
     reviewed: Option<i64>,
 ) -> Result<Option<String>, Refusal> {
+    dispatch_with_reserve(tx, checks, held, id, (request, None), due, reviewed)
+}
+
+/// A missed bill can still need its reservation. Nothing is posted until the
+/// same new-payee and daily decisions have cleared both legs.
+pub(super) fn dispatch_with_reserve(
+    tx: &mut postgres::Transaction<'_>,
+    checks: &Checks,
+    held: &Held<'_>,
+    id: &str,
+    (request, reserve): (&MoveRequest, Option<&MoveRequest>),
+    due: i64,
+    reviewed: Option<i64>,
+) -> Result<Option<String>, Refusal> {
     let now = checks.now;
     if let Some(m) = held.move_by_key(&request.key) {
         if m.amount != request.amount || m.from != request.from || m.to != request.to {
@@ -144,11 +158,15 @@ pub(super) fn dispatch(
     let Some(allowance) = super::new_payee::ready(tx, id, now, pauses, due, reviewed)? else {
         return Ok(None);
     };
-    let posted = held.pay_dated(tx, request, now, allowance).or_else(|err| {
-        held.move_by_key(&request.key)
-            .filter(|m| m.from == request.from && m.to == request.to && m.amount == request.amount)
-            .ok_or(err)
-    })?;
+    let posted = held
+        .pay_dated(tx, request, reserve, now, allowance)
+        .or_else(|err| {
+            held.move_by_key(&request.key)
+                .filter(|m| {
+                    m.from == request.from && m.to == request.to && m.amount == request.amount
+                })
+                .ok_or(err)
+        })?;
     super::new_payee::record(
         tx,
         id,
