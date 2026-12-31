@@ -1,5 +1,12 @@
 globalThis.P = print;
 {
-const p=O.page; const b=await txs(); await box(p).getByRole('button',{name:/^Use 0x/}).click(); await p.waitForTimeout(7000); print('NAME NEW', (await bx(p)), await say(p,300), b, await txs()); await O.snap('z17-new-refused');
-await mine(p); await back(p,'5');
+const st = (await O.keep()).state; st.cookies = st.cookies.filter(c=>c.name!=='ifc_rt'); st.origins = [];
+globalThis.N = await kit.openTester({ size:'phone', state: st, credentials: [K0], shotName:(x)=>`newphone-${x}.webp` }); N.address = O.address; await N.page.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; }); await kit.comeIn(N, O.who);
+const r = N.page; await mine(r); await k(r).locator('button',{hasText:'I lost my main key'}).last().click(); await r.waitForTimeout(5000);
+print('1', await say(r, 900)); await N.snap('1-lost');
+await k(r).getByRole('button',{name:'Make a new main key'}).click(); await r.waitForTimeout(8000);
+print('2', await say(r, 900)); await N.snap('2-newkey');
+await k(r).getByRole('button',{name:/Send my link/}).click(); await r.waitForTimeout(1500);
+globalThis.link = await r.evaluate(()=>window.__links[0]); print('link', String(link).replace(/0x[0-9a-fA-F]{40}/g,'0x…'));
+const f = F1.page; await f.goto(link); await f.waitForTimeout(8000); print('ANA', (await f.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(0,1100).replace(/\n+/g,' / ')); print(await btns(f)); await F1.snap('1');
 }
