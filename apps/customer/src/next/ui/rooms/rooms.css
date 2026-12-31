@@ -66,9 +66,22 @@
     grid-auto-rows: max-content;
   }
 }
-.glass .rm-words {
+/* A room that isn't open: its name and why, over what they can do instead. */
+.rm > .rm-words {
+  display: grid;
+  gap: 6px;
+  grid-column: 1 / -1;
   align-self: start;
-  padding: 18px;
+  padding: 16px 18px;
+  & > .title,
+  & > .words {
+    height: auto;
+    margin: 0;
+    padding: 0;
+  }
+}
+.glass main.rm-all:has(> .rm-words) {
+  grid-template-rows: max-content max-content minmax(0, max-content);
 }
 .ph main.rm {
   display: flex;

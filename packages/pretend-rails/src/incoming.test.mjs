@@ -49,3 +49,26 @@ test('the same statement identifies itself on restart and reports its current he
   assert.equal(read().headSeq, '1');
   db.close();
 });
+
+test('the cursor belongs to one entry and never reveals a different account’s receipt', () => {
+  const db = new DatabaseSync(':memory:');
+  // A book made before the receipt markers existed.
+  db.exec('CREATE TABLE arrivals(seq INTEGER PRIMARY KEY,ref TEXT NOT NULL,state TEXT NOT NULL,UNIQUE(ref,state))');
+  const book = bankBook(db, Date.now);
+  const one = book.request({ op: 'assign', owner: 'one' });
+  const two = book.request({ op: 'assign', owner: 'two' });
+  const deposit = { ...one, kind: 'deposit', ref: 'one', cents: '1000' };
+  assert.equal(book.incoming(deposit), true);
+  const read = (owner, after) => book.request({ op: 'arrivals', owner, after });
+  const [event] = read('one', '0').events;
+  assert.match(event.mark, /^[a-f0-9]{32}$/);
+  assert.equal(read('two', '1').anchor, null);
+  const resumed = bankBook(db, Date.now).request({ op: 'arrivals', owner: 'one', after: '1' });
+  assert.equal(resumed.anchor.mark, event.mark);
+  db.exec('DELETE FROM arrivals; DELETE FROM deposits');
+  assert.equal(book.incoming(deposit), true);
+  assert.notEqual(read('one', '1').anchor.mark, event.mark);
+  assert.equal(book.incoming({ ...deposit, ...two, ref: 'two' }), true);
+  assert.equal(read('one', '2').anchor, null);
+  db.close();
+});
