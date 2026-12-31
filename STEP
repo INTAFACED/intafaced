@@ -1,8 +1,7 @@
-await page.getByRole('button',{name:/Let it trade anyway/}).first().click({timeout:8000}); await page.waitForTimeout(2000);
-const boxes = await page.locator('form').getByRole('textbox').filter({visible:true}).all();
-const vals = ['1000','500','1.5','20'];
-for (let i=0;i<boxes.length && i<4;i++) { print(await boxes[i].evaluate(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.name)); await boxes[i].fill(vals[i]); }
-await page.waitForTimeout(800);
-for (const b of await page.locator('form').getByRole('checkbox').all()) await b.check().catch(()=>0);
-print((await page.locator('form').last().innerText()).replace(/\n+/g,' | ').slice(0,3000));
-print('B: '+(await page.locator('form').last().getByRole('button').allInnerTexts()).join(' | ')); await t.snap('a3');
+const f = page.locator('form').last();
+await f.getByRole('textbox').nth(2).fill('2.8');
+await f.getByRole('button',{name:'I know it lost money'}).click(); await page.waitForTimeout(800);
+const more = f.getByRole('button',{name:/larger|that large|want/i}); if (await more.count()) print('extra: '+(await more.allInnerTexts()).join('|'));
+await f.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:5000});
+await page.locator('main.lab.trading').waitFor({timeout:50000}).catch(()=>print('not trading yet'));
+print((await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,900)); await t.snap('a4');
