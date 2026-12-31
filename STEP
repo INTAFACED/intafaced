@@ -1,2 +1,0 @@
-t = await home('phone'); page = t.page; const p=page; const W=/[^\n]*(practice|real money|\bTEST\b|play money)[^\n]*/gi;
-for(const u of ['/home','/trade','/money','/money/activity','/coin/BTC']){ await p.goto('https://app.local-test.invalid'+u); await p.waitForTimeout(3000); const s=await p.locator('body').innerText(); print(u,'says about practice money:',s.match(W)); if(u==='/money') await t.snap('money'); if(u==='/home') await t.snap('home-after'); }
