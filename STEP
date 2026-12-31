@@ -1,1 +1,5 @@
-return Object.getOwnPropertyNames(t.user||{}).join(',') + ' | proto ' + Object.getOwnPropertyNames(Object.getPrototypeOf(t.user)||{}).slice(0,10).join(',');
+await page.getByRole('button', { name: 'What happened' }).click().catch(()=>{});
+await page.getByRole('button', { name: /^Add a passkey this device/ }).click();
+await t.draws(8);
+await t.snap('passkey');
+return (await page.locator('body').innerText()).slice(-900) + '\n--- ' + (await page.locator('button:visible, input:visible').evaluateAll(a=>a.map(x=>x.innerText||x.getAttribute('aria-label')||x.name||x.type))).join(' | ').slice(-700);
