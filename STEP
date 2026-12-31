@@ -1,0 +1,12 @@
+const out=[]; const p=(...a)=>out.push(a.join(' '));
+const said=(pg)=>pg.evaluate(()=>{const a=[...document.querySelectorAll('dialog[open], .found, .ask, .palette, [role=dialog], .line-list')].map(x=>x.innerText.replace(/\s*\n\s*/g,' | ')); return (a.sort((x,y)=>y.length-x.length)[0]||document.body.innerText.replace(/\s*\n\s*/g,' | ').slice(0,300)).slice(0,330)});
+const ask=async(w,q)=>{ await w.ask(q).catch(e=>p('  !',String(e).slice(0,120))); await w.page.waitForTimeout(1500); return q+' => '+await said(w.page); };
+await t.go('/home').catch(()=>{});
+p('HOME', await ask(t,'how does my breakout setup do')); await t.snap('home-setup');
+p('HOME', await ask(t,'add a note'));
+p('HOME', await ask(t,'what did I really make'));
+const ph=await home('phone');
+p('PHONE', await ask(ph,'how does my breakout setup do')); await ph.snap('phone-setup');
+for(const q of ['save layout','add ema 200','add a note','is the market up today','what did I really make']) p('PHONE', await ask(ph,q));
+await ask(ph,'save layout'); await ph.snap('phone-desk');
+return out.join('\n');
