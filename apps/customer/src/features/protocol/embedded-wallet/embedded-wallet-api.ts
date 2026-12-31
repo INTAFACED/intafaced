@@ -107,12 +107,13 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
     return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : undefined;
   };
   /** Loaded when somebody signs, so nobody waits for it before the page stands. */
-  const opened = () => import('./wallet-door').then(({ walletDoor }) => walletDoor(api, () => forgetEmbeddedWalletStatus(api)));
+  const part = () => import('./wallet-door');
+  const opened = () => part().then(({ walletDoor }) => walletDoor(api, () => forgetEmbeddedWalletStatus(api)));
   const door = lateDoor(opened);
   /** Only whoever is about to send asks for the next number, so what knows the ones that still wait is loaded then. */
   const read: NodeRead = async (method, params, chainId) => {
     if (method !== 'eth_getTransactionCount' || params[1] !== 'pending') return plain(method, params, chainId);
-    const sending = await import('./owner-transaction').catch(() => null);
+    const sending = await part().catch(() => null);
     return sending?.withNumberBack(plain, (...asked) => door.handedIn(...asked).catch(() => null))(method, params, chainId);
   };
   return {

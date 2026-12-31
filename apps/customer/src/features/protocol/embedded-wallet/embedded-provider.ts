@@ -44,7 +44,7 @@ const CODES: Partial<Record<ClientFailure, number>> = {
 async function failureError(failed: Failed, sends = false): Promise<ProviderRpcError> {
   const { failure, nothingSent = false, neverComes = false } = failed;
   const isOpen = sends && !nothingSent && !neverComes;
-  const words = await import('./owner-words').then(
+  const words = await import('./wallet-door').then(
     ({ providerWords }) => providerWords(failed),
     () =>
       isOpen

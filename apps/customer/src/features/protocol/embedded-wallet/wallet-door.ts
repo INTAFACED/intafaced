@@ -19,6 +19,10 @@ import type { Handed } from './last-sent';
 import type { WalletDoor } from './owner-transaction';
 import type { ClientFailure } from './provider-client';
 
+// All that a page needs only once somebody sends comes in one piece.
+export { withNumberBack } from './owner-transaction';
+export { payWords, providerWords, waitsWords } from './owner-words';
+
 const keepSessionFor = PROTOCOL_EMBEDDED_WALLET_REFUSALS;
 
 const FAILS: Readonly<Record<string, ClientFailure>> = {
