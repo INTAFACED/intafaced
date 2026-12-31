@@ -1,12 +1,13 @@
-await t.go('/my/get-paid'); await kit.wait(2500);
-const o=new URL(page.url()).origin;
-const box=page.getByLabel('What you sell, and for how much'); await box.click(); await box.fill('Morning calls 50 a month'); await kit.wait(500);
-await page.getByRole('button',{name:'Make the link'}).click(); await page.waitForURL(/link-/,{timeout:20000}); await kit.wait(1500);
-await page.getByRole('button',{name:'Connect Discord'}).click(); await kit.wait(3000);
-let back=null; await page.route(/\/v1\/arrive$/,r=>r.abort()); page.on('response',async r=>{ if(/practice\/chat$/.test(r.url())&&!back){ try{ back=(await r.json()).back }catch{} } });
-await page.getByRole('button',{name:'Add the bot'}).click(); await kit.wait(5000); await page.unroute(/\/v1\/arrive$/);
-print('GOT', back? Object.keys(back).join():back);
-await page.goto(o+'/pay/discord/group?code='+encodeURIComponent(back.code)+'&state='+encodeURIComponent(back.state)); await kit.wait(6000);
-print('LAPTOP',new URL(page.url()).pathname,(await page.locator('body').innerText()).slice(40,500)); await t.snap('y-back');
-await t.go('/my/get-paid'); await kit.wait(2500); await page.getByText('Morning calls').first().click(); await kit.wait(2000); print('GROUP',(await page.locator('body').innerText()).slice(300,1000));
-const ph=await home('phone'); const p=ph.page??page; await p.goto(o+'/pay/discord/group?code=wrong&state=wrong'); await kit.wait(6000); print('PHONE',new URL(p.url()).pathname,(await p.locator('body').innerText()).slice(0,400)); await ph.snap('y-back');
+t = await home('phone'); const { page } = t; page.setDefaultTimeout(12000);
+await page.goto(new URL('/coin/ETH', page.url()).href);
+await page.getByRole('button', { name: 'Short', exact: true }).last().tap();
+const sheet = page.getByRole('dialog', { name: /^Short / }).last();
+await sheet.getByRole('button', { name: /Details$/ }).tap();
+await sheet.getByRole('checkbox', { name: 'Spread over time' }).tap();
+await sheet.getByRole('textbox', { name: 'Worth' }).fill('2000');
+await t.snap('short'); const allow = sheet.getByRole('button', { name: /^(Allow|Agree)/ }).last(); for (let n = 0; n < 4; n++) { await page.waitForTimeout(1200); if (await allow.isVisible()) await allow.tap(); else break; }
+await sheet.getByRole('button', { name: 'Review', exact: true }).tap();
+const allow2 = page.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree)/ }).last(); const hold = page.getByRole('button', { name: /^Hold to/ }).last(); for (let n = 0; n < 12 && !(await hold.isVisible()); n++) { if (await allow2.isVisible() && await allow2.isEnabled()) await allow2.tap().catch(() => {}); await page.waitForTimeout(800); } await hold.waitFor(); await page.waitForTimeout(1500); print('REVIEW ' + (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ')); await t.snap('review');
+await hold.click({ delay: 1300 });
+await page.waitForTimeout(5000);
+for (const to of ['/coin/ETH', '/home']) { await page.goto(new URL(to, page.url()).href); await page.locator('.spreadRows').first().waitFor(); print(to + ' ' + await page.evaluate(() => { const r = document.querySelector('.spreadLine'), s = r.querySelector('strong').getBoundingClientRect(), b = [...r.querySelectorAll('button')].map((x) => x.textContent + ' ' + getComputedStyle(x).borderTopWidth + ' ' + x.getBoundingClientRect().height); return `row text starts ${s.left} of ${innerWidth}; ${b.join(', ')}`; })); await t.snap('row' + to.replaceAll('/', '-')); }
