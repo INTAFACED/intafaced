@@ -61,4 +61,7 @@ local chain: Anvil if it is there (or named in `ANVIL`), else the same version i
 With `PERSONAL_PAY_PRACTICE=on`, only on a chain of this machine, it makes its own sender at each start and asks that chain for the fee money. That is how
 it runs on a walk's machine (`tooling/walk/walk.mjs`), as the room `people-pay` of `tooling/beta/beta-rooms-list.mjs`.
 
+With `PERSONAL_PAY_ADDRESSES=on` a wallet can be paid by its address too, and such a payment is over ten minutes after it was made. Blank is off: then only
+people are paid, and `standing` in the overview says so to the app.
+
 **Not built:** raising the fee of a transaction that a busy public network leaves lying. A public network needs that first.
