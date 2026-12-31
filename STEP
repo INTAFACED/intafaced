@@ -1,12 +1,12 @@
-const f = globalThis.friend, p = f.page;
-await p.reload(); await p.waitForTimeout(9000);
-await f.snap('frozen-pay-again');
-const again = (await p.locator('main').last().innerText()).slice(0,500);
-const c = await kit.another('laptop', 'third');
-globalThis.third = c;
-await c.go('/my/pay'); await c.page.waitForTimeout(5000);
-globalThis.cname = ((await c.page.locator('main').last().innerText()).match(/@(trader_[a-z0-9]+)/) || [])[1];
-// third asks the first person for money
-await c.page.getByRole('button', { name: /Ask for money They pay/ }).click(); await c.page.waitForTimeout(2500);
-await c.snap('ask-form');
-return again + '\n=== third ' + Boolean(globalThis.cname) + '\n' + (await c.page.locator('main').last().innerText()).slice(0,500) + '\nTEXTBOXES: ' + (await c.page.getByRole('textbox').evaluateAll(e => e.map(x => x.getAttribute('aria-label') || x.placeholder))).join(' / ');
+const c = globalThis.third, p = c.page;
+const mine = (await page.locator('body').innerText()).match(/trader_[a-z0-9]{12}/)?.[0];
+await t.go('/money'); await t.go('/my/pay'); await page.waitForTimeout(3000);
+const me = mine || ((await page.locator('main').last().innerText()).match(/@(trader_[a-z0-9]+)/) || [])[1];
+await p.getByRole('textbox', { name: 'Their @handle' }).or(p.getByPlaceholder('Their @handle')).fill(me); await p.waitForTimeout(2500);
+await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
+await p.getByRole('textbox').first().fill('3.33');
+await p.getByPlaceholder('Say what it is for').or(p.getByRole('textbox', { name: 'Say what it is for' })).fill('tickets');
+await p.waitForTimeout(1500);
+await c.snap('ask-filled');
+const btns = (await p.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,300);
+return 'me ' + Boolean(me) + '\n' + btns + '\n' + (await p.locator('main').last().innerText()).slice(0,500);
