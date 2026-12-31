@@ -118,6 +118,21 @@ it('says whose account a trading key trades for, and which other accounts somebo
   exchange.answers['subAccounts'] = [{ name: 'second', subAccountUser: ADDRESS, master: ADDRESS }];
   expect(await reader.role(ADDRESS)).toEqual({ is: 'trading key', of: ADDRESS });
   expect(await reader.others(ADDRESS)).toEqual([{ name: 'second', address: ADDRESS }]);
+  // The one with the most money first, whether it lies in futures or in dollars beside them, and none without any.
+  const holding = (n: number, futures: string, dollars: string) => ({
+    name: `s${n}`,
+    subAccountUser: `0x${String(n).repeat(40)}`,
+    master: ADDRESS,
+    clearinghouseState: { marginSummary: { accountValue: futures } },
+    spotState: {
+      balances: [
+        { coin: 'USDC', token: 0, total: dollars },
+        { coin: 'MEME', token: 7, total: '900000000' },
+      ],
+    },
+  });
+  exchange.answers['subAccounts'] = [holding(1, '0.0', '0.0'), holding(2, '100.5', '0.0'), holding(3, '1.0', '2000.0')];
+  expect(await reader.othersWithMoney(ADDRESS)).toEqual([3, 2].map((n) => `0x${String(n).repeat(40)}`));
   exchange.answers['userRole'] = { role: 'missing' };
   exchange.answers['subAccounts'] = null;
   expect(await reader.role(ADDRESS)).toEqual({ is: 'never used' });
