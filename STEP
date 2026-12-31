@@ -1,5 +1,6 @@
 const c=globalThis.c, p=c.page;
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(10000);
-await c.snap('c-money-frozen-due');
+await p.setViewportSize({width:390,height:844});
+await p.goto('https://app.local-test.invalid/my/get-paid/buy-pFEFqwWzCE6kS6yI'); await p.waitForTimeout(10000);
+await c.snap('c-receipt-phone');
 const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-return new Date().toISOString()+' WALLET: '+(txt.match(/Your wallet \/ [\s\S]{0,60}/g)||[]).join(' || ')+' handle '+(txt.match(/@trader_\w+/)||[''])[0];
+return 'PHONE: '+txt.slice(0,900);
