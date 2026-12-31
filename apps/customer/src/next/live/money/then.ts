@@ -515,8 +515,10 @@ function groundNow(key: string, firstOnly: boolean) {
 
     const time = Date.now();
     const silent = !atExchange(of) && spent(get, holdings);
-    // on paper it stays outside also after everything came back from it, or a month that is over would be counted anew with it
-    const without = of === 'recorded' && (silent || usesSpending(moved));
+    // On paper it stays outside, however little lies there: `months-spending.ts` lays all of it over the month. Also after everything came
+    // back from it, or a month that is over would be counted anew with it.
+    const inSpending = holdings.some((one) => one.where === 'spending' && (dec(one.value) ?? ZERO) !== ZERO);
+    const without = of === 'recorded' && (inSpending || usesSpending(moved));
     const only: Pick<PastIn, 'only'> = atExchange(of)
       ? { only: ['trading'] }
       : without
