@@ -1,10 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../../../shared/api';
+import { transactionOf } from '../../../ui/glass/what-for.tsx';
+import { passedOf } from '../../money/lists.ts';
 import { createLimits, NOT_NOW } from './index.ts';
 
 const AT = '2026-12-31T04:00:00.000Z',
   TX = `0x${'ab'.repeat(32)}`,
-  LINE = `84532:${TX}/7`,
   WALLET = `0x${'11'.repeat(20)}`;
 const receipt = (more: object = {}) => ({
   id: 'people-pay/payment:1:1',
@@ -82,17 +83,44 @@ it('says how much can leave as the service decides it, and shows only what hasnâ
 
 // Catches: a line of Activity that vanishes or says something else because svc-money doesn't answer.
 it('says what a line was for, that nobody can say, or nothing where nobody ever paid through it', async () => {
-  const of = async (answer: Answer) => {
+  const of = async (answer: Answer, moved = '-12.5') => {
     const { engine, settle, asked } = room({ '/v1/for': answer });
-    engine.whatFor(LINE).read();
+    engine.whatFor(TX, moved).read();
     await settle();
-    return { now: engine.whatFor(LINE).read(), asked };
+    return { now: engine.whatFor(TX, moved).read(), asked };
   };
-  const paid = await of({ ok: true, data: { paid: receipt(), refundOf: null } });
+  const paid = await of({ ok: true, data: { paid: [receipt()], refundOf: [] } });
   expect(paid.now).toMatchObject({ value: { is: 'paid', of: { title: 'Dinner', payee: 'sam', refunded: '0' } } });
-  expect(paid.asked[0]?.[3]).toMatchObject({ query: { transfer: `84532:${TX}:7` } });
+  expect(paid.asked[0]?.[3]).toMatchObject({ query: { transaction: TX } });
   expect((await of({ ok: false, reason: 'down', message: '' })).now).toMatchObject({ is: 'unknown', why: NOT_NOW });
   expect((await of({ ok: false, reason: 'down', message: '', code: 'edge.upstream_unwired' })).now).toMatchObject({ value: null });
+  // Two payments in one transaction: the amount says which one it is, and where it can't, nobody guesses.
+  const lunch = (amount: string) =>
+    receipt({ id: 'people-pay/2', what: { kind: 'person', title: 'Lunch', payee: 'ada' }, fact: { id: `84532:${TX}:9`, at: AT, amount } });
+  const both = (amount: string): Answer => ({ ok: true, data: { paid: [receipt(), lunch(amount)], refundOf: [] } });
+  expect((await of(both('8'), '-8')).now).toMatchObject({ value: { of: { title: 'Lunch' } } });
+  expect((await of(both('8'), '-3')).now).toMatchObject({ value: null });
+  expect((await of(both('12.5'))).now).toMatchObject({ is: 'unknown', why: NOT_NOW });
+  const refunded = receipt({ refunded: '5', refundedBy: [{ id: `84532:${TX}:3`, at: AT, amount: '5' }], fact: null });
+  expect((await of({ ok: true, data: { paid: [], refundOf: [refunded] } }, '5')).now).toMatchObject({
+    value: { is: 'refund', of: { title: 'Dinner' } },
+  });
+});
+// Catches: a line whose name changes, so that nobody is asked any more what it was for.
+it('finds the transaction in the name that Activity gives a line of the wallet', () => {
+  const token = { address: WALLET, symbol: 'USDC', decimals: 6 };
+  const transfer = { direction: 'out' as const, token, amount: '12500000', from: WALLET, to: `0x${'22'.repeat(20)}` };
+  const row = {
+    hash: TX.toUpperCase().replace('0X', '0x'),
+    blockHeight: 1,
+    timestamp: 1,
+    status: 'success',
+    transfers: [transfer],
+    native: [],
+  };
+  const lines = passedOf(row as unknown as Parameters<typeof passedOf>[0], 'Base Sepolia', null, { has: new Set([WALLET]), name: 'USDC' });
+  expect(lines.map(({ id }) => transactionOf(id))).toEqual([TX]);
+  expect(['wallet:0xab:0', `wallet:${TX}:native:0`, 'spending:1'].map(transactionOf)).toEqual([null, null, null]);
 });
 it('says that it isnâ€™t certain when no answer came to a press', async () => {
   const { engine } = room({ '/v1/off': { ok: false, reason: 'uncertain', message: '' } });

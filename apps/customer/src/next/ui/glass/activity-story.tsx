@@ -503,7 +503,7 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
           <p className="s-said">{(l.market && sizeAt(m, l.more, baseOf(plug, l.market))) ?? plain(l.more)}</p>
         ) : null}
         <Fact n="On" v={`${day(l.at)}, ${hour(l.at)}`} />
-        <WhatFor line={l.id} as={Told} />
+        <WhatFor of={l} as={Told} />
         {/* A coin belongs to no trade: here its order tells itself, as its receipt did. */}
         {made ? (
           <OrderRows market={made.record!.market} made={made} bare as={Told} />

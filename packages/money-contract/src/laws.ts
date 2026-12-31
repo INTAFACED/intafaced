@@ -32,8 +32,8 @@ export interface MoneyWorld {
 export interface Payer {
   /** The newest first. */
   receipts(): Promise<readonly Receipt[]>;
-  /** What one transfer was for. */
-  whatFor(transfer: string): Promise<WhatFor>;
+  /** What one transaction was for. */
+  whatFor(transaction: string): Promise<WhatFor>;
   open(): Promise<OpenPayments>;
   off(): Promise<OpenPayments>;
   on(): Promise<Ward>;
@@ -239,6 +239,18 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       assert.equal(await freeOf(door, mine), '10');
       await no(door, from(mine, stopped), 'money.over');
       await no(door, from(mine, terms(world, '1', { diesAt: later(world, -10) })), 'money.over');
+    },
+  ],
+  [
+    'whoever pays people or shops can’t let go of what was signed',
+    async (world) => {
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
+      await world.give(mine, '10');
+      const one = terms(world, '6');
+      await yes(door, from(mine, one));
+      await assert.rejects(door.letGo({ userId: NINA, wallet: mine, key: one.key }));
+      assert.equal((await read(door, mine, one))?.state, 'taken');
+      assert.equal(await freeOf(door, mine), '4');
     },
   ],
   [
@@ -715,11 +727,12 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       // A line of another list finds the same receipt, and only its owner does.
       const [came] = one.refundedBy;
       assert.ok(came);
-      assert.deepEqual(await world.payer(me).whatFor(one.fact.id), { paid: one, refundOf: null });
-      assert.deepEqual(await world.payer(me).whatFor(came.id), { paid: null, refundOf: one });
-      assert.deepEqual(await world.payer(them).whatFor(came.id), { paid: given, refundOf: null });
-      assert.deepEqual(await world.payer(them).whatFor(one.fact.id), { paid: null, refundOf: null });
-      assert.deepEqual(await world.payer(me).whatFor(one.fact.id.replace(/\d+$/, '9')), { paid: null, refundOf: null });
+      const [went = '', gave = ''] = [one.fact.id, came.id].map((id) => id.split(':')[1]);
+      assert.deepEqual(await world.payer(me).whatFor(went), { paid: [one], refundOf: [] });
+      assert.deepEqual(await world.payer(me).whatFor(gave), { paid: [], refundOf: [one] });
+      assert.deepEqual(await world.payer(them).whatFor(gave), { paid: [given], refundOf: [] });
+      assert.deepEqual(await world.payer(them).whatFor(went), { paid: [], refundOf: [] });
+      assert.deepEqual(await world.payer(me).whatFor(`0x${'5a'.repeat(32)}`), { paid: [], refundOf: [] });
     },
   ],
 ];

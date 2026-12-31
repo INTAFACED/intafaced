@@ -115,8 +115,11 @@ export type Carry = z.infer<typeof carrySchema>;
  */
 export const promiseStateSchema = z.enum(['later', 'taken', 'arrived', 'final', 'released']);
 export type PromiseState = z.infer<typeof promiseStateSchema>;
-/** `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. */
-export const releasedWhySchema = z.enum(['stopped', 'ran_out']);
+/**
+ * `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. `let_go`: the savings service gave it up before anybody had it.
+ * The network is still looked at, and should it move after all, it reads `arrived`.
+ */
+export const releasedWhySchema = z.enum(['stopped', 'ran_out', 'let_go']);
 
 export const promiseSchema = z.object({
   room: roomSchema,
@@ -209,13 +212,13 @@ export const receiptsSchema = z.object({
 });
 export type Receipts = z.infer<typeof receiptsSchema>;
 
-/** One transfer on the network, as `fact.id` names it. */
-export const transferIdSchema = transferSchema.shape.id;
+/** A transaction by its own name. The lists that read a network don't say which number a transfer has in it. */
+export const transactionSchema = z.string().regex(/^0x[0-9a-f]{64}$/);
 export const forSchema = z.object({
-  /** The payment of theirs that this transfer was. */
-  paid: receiptSchema.nullable(),
-  /** The payment of theirs that it gave back, or a part of it. */
-  refundOf: receiptSchema.nullable(),
+  /** The payments of theirs that it carried. */
+  paid: z.array(receiptSchema),
+  /** The payments of theirs that it gave back, or a part of them: `refundedBy` says how much. */
+  refundOf: z.array(receiptSchema),
 });
-/** What one transfer was for, for whoever paid. Both null: no payment of theirs in this app was behind it. */
+/** What one transaction was for, for whoever paid. Both empty: no payment of theirs in this app was in it. */
 export type WhatFor = z.infer<typeof forSchema>;

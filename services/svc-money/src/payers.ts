@@ -2,7 +2,7 @@ import { Refusal } from '@intafaced/feature-kit';
 import {
   toAmount,
   toUnits,
-  transferIdSchema,
+  transactionSchema,
   type DayAnswer,
   type DayLeft,
   type Left,
@@ -116,21 +116,19 @@ export async function receipts(app: App, userId: string, before: string | undefi
   return { receipts: await receiptsOf(sql, app, page), next: rows.length > PAGE ? String(page.at(-1)?.id) : null };
 }
 
-/** One transfer that another list shows. What isn't theirs and what isn't here are the same answer. */
-export async function whatFor(app: App, userId: string, transfer: string | undefined): Promise<WhatFor> {
-  const { success, data } = transferIdSchema.safeParse(transfer);
-  if (!success) throw new Refusal('money.input_invalid', 'That names no transfer.');
-  const [chainId, tx = '', log = ''] = data.split(':');
-  if (Number(chainId) !== app.network.chainId || log.length > 9) return { paid: null, refundOf: null };
+/** One transaction that another list shows. What isn't theirs and what isn't here are the same answer. */
+export async function whatFor(app: App, userId: string, transaction: string | undefined): Promise<WhatFor> {
+  const { success, data: tx } = transactionSchema.safeParse(transaction);
+  if (!success) throw new Refusal('money.input_invalid', 'That names no transaction.');
   const { sql } = app;
   const rows = await sql<PromiseRow[]>`
-    WITH its AS (SELECT * FROM promises WHERE seen_tx = ${tx} AND seen_log = ${Number(log)} AND (ended IS NULL OR ended = 'final'))
+    WITH its AS (SELECT * FROM promises WHERE seen_tx = ${tx} AND (ended IS NULL OR ended = 'final'))
     SELECT * FROM its WHERE user_id = ${userId}
-    UNION ALL
+    UNION
     SELECT paid.* FROM its JOIN promises paid ON paid.room = its.room AND paid.key = its.refunds WHERE paid.user_id = ${userId}`;
   const all = await receiptsOf(sql, app, rows);
-  const paid = all.find(({ fact }) => fact?.id === data) ?? null;
-  return { paid, refundOf: all.find((one) => one !== paid) ?? null };
+  const isIn = (one: Receipt): boolean => one.fact?.id.split(':')[1] === tx;
+  return { paid: all.filter(isIn), refundOf: all.filter((one) => !isIn(one)) };
 }
 
 const ward = async (db: Db, app: App, userId: string): Promise<Ward> => {
@@ -142,7 +140,9 @@ const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> =
   open: await receiptsOf(
     db,
     app,
-    await db<PromiseRow[]>`SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL ORDER BY id DESC`,
+    await db<
+      PromiseRow[]
+    >`SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL AND (let_go_at IS NULL OR seen IS NOT NULL) ORDER BY id DESC`,
   ),
 });
 export const open = (app: App, userId: string): Promise<OpenPayments> => opened(app.sql, app, userId);

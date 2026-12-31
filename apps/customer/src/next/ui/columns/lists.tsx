@@ -226,7 +226,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
                 {l.fee !== null && isZero(l.fee) ? null : (
                   <Fact name={paid ? 'Fee' : 'Fee inside it'}>{l.fee === null ? 'not known' : booked(l.fee)}</Fact>
                 )}
-                <WhatFor line={l.id} as={Fact} />
+                <WhatFor of={l} as={Fact} />
               </>
             ) : null}
           </>

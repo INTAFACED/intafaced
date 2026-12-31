@@ -3,11 +3,13 @@ import { useEffect, useState, type ComponentType, type JSX, type ReactNode } fro
 import { isZero } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
+import type { Dec } from '../../plug.ts';
+import type { Line } from '../../plug/money.ts';
 import type { LimitsPart } from '../../plug/rooms/limits.ts';
 import { cash, usePlug } from '../columns/kit.tsx';
 
-/** What the network shows, by its transaction and its number there. Nothing else can have been paid out of their wallet. */
-const SHOWN = /^\d+:0x[0-9a-f]{64}\/\d+$/i;
+/** What a network's list shows of their wallet. Nothing else can have been paid out of it. */
+const SHOWN = /^wallet:(0x[0-9a-f]{64}):\d+$/i;
 const NAMES = {
   person: '',
   link: '',
@@ -18,10 +20,14 @@ const NAMES = {
 };
 type Row = ComponentType<{ name: ReactNode; more?: ReactNode; children: ReactNode }>;
 
-export const WhatFor = ({ line, as }: { line: string; as: Row }): JSX.Element | null =>
-  SHOWN.test(line) ? <Asks line={line} as={as} /> : null;
+/** The transaction that a line of Activity shows, or null. */
+export const transactionOf = (id: string): string | null => SHOWN.exec(id)?.[1] ?? null;
+export function WhatFor({ of: { id, amount }, as }: { of: Pick<Line, 'id' | 'amount'>; as: Row }): JSX.Element | null {
+  const tx = transactionOf(id);
+  return tx && amount !== null ? <Asks tx={tx} amount={amount} as={as} /> : null;
+}
 
-function Asks({ line, as: Is }: { line: string; as: Row }): JSX.Element | null {
+function Asks({ tx, amount, as: Is }: { tx: string; amount: Dec; as: Row }): JSX.Element | null {
   const { more } = usePlug(),
     [part, set] = useState<LimitsPart | 'failed' | null>(null);
   useEffect(() => {
@@ -32,7 +38,7 @@ function Asks({ line, as: Is }: { line: string; as: Row }): JSX.Element | null {
     );
     return () => void (gone = true);
   }, [more]);
-  const now = useLive(part && part !== 'failed' ? part.whatFor(line) : NOT_YET);
+  const now = useLive(part && part !== 'failed' ? part.whatFor(tx, amount) : NOT_YET);
   if (part === 'failed' || now.is === 'unknown') return <Is name="What it was for">Not known right now</Is>;
   if (!('value' in now) || !now.value) return null;
   const { is, of } = now.value,

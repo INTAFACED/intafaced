@@ -2,6 +2,7 @@
 import type { Dec, Known, Position } from '../../plug.ts';
 import { coverOf } from '../../base/cover.ts';
 import { price } from '../../base/format.ts';
+import { stopNoun, stopNouns } from '../../base/stop-words.ts';
 import type { AloneNow } from '../../plug/alone.ts';
 import type { Move } from '../../plug/money.ts';
 import type { PayAct, PayItem } from '../../plug/pay.ts';
@@ -64,7 +65,7 @@ const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   moves: 'your moves of money',
   bills: 'your bills',
   bank: 'your bank payments',
-  standing: 'your stops and orders at the exchange',
+  standing: 'what waits at the exchange',
   trades: 'your open trades',
   alone: 'what trades by itself',
   kept: 'your protected money',
@@ -92,17 +93,18 @@ function tradeOf(p: Position): { readonly name: string; readonly more: string; r
     name = `${exactly(p.size)} ${coin} ${p.side}${worth}`,
     cover = coverOf(p),
     way = p.side === 'long' ? 'falls' : 'rises',
+    guard = stopNoun(p.side),
     says = {
-      whole: () => `It stays open. Its stop at ${exactly((cover as { at: Dec }).at)} lies at the exchange and still closes it.`,
+      whole: () => `It stays open. Its ${guard} at ${exactly((cover as { at: Dec }).at)} lies at the exchange and still closes it.`,
       part: () => {
         const { at, bare } = cover as { at: Dec; bare: Dec };
-        return `It stays open. Its stop at ${exactly(at)} closes only a part, and ${exactly(bare)} ${coin} has none. You can close it.`;
+        return `It stays open. Its ${guard} at ${exactly(at)} closes only a part, and ${exactly(bare)} ${coin} has none. You can close it.`;
       },
       late: () =>
-        `It stays open. The exchange would close it by force before its stop at ${exactly((cover as { at: Dec }).at)}. You can close it.`,
-      fired: () => 'Its stop was reached, and the exchange is closing it.',
-      none: () => `It stays open and has no stop, so nothing closes it when the price ${way}. You can close it.`,
-      unread: () => 'It stays open. Whether its stop still stands can’t be read right now. You can close it.',
+        `It stays open. The exchange would close it by force before its ${guard} at ${exactly((cover as { at: Dec }).at)}. You can close it.`,
+      fired: () => `Its ${guard} was reached, and the exchange is closing it.`,
+      none: () => `It stays open and has no ${guard}, so nothing closes it when the price ${way}. You can close it.`,
+      unread: () => `It stays open. Whether its ${guard} still stands can’t be read right now. You can close it.`,
     } as const;
   return { name, more: says[cover.is](), bare: cover.is !== 'whole' && cover.is !== 'fired' };
 }
@@ -334,15 +336,14 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
     decide.push({
       id: `stop ${s.id}`,
       face: 'alarm',
-      name: `${coinOf(s.coin)} has no stop any more`,
-      more: `${exactly(s.size)} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its stop at ${exactly(s.price)} ended with the freeze. ${s.holds === 'coin' ? 'You can sell it.' : 'You can close it now.'}`,
+      name: `${coinOf(s.coin)} has no ${stopNoun(s.holds)} any more`,
+      more: `${exactly(s.size)} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its ${stopNoun(s.holds)} at ${exactly(s.price)} ended with the freeze. ${s.holds === 'coin' ? 'You can sell it.' : 'You can close it now.'}`,
       at: HOME,
     });
   // One whose stop ended with the freeze stands above already.
   const ended = new Set(at?.stops.filter((x) => x.holds !== 'coin').map((x) => coinOf(x.coin))),
-    trades = (of(from.trades) ?? [])
-      .filter((p) => !ended.has(coinOf(p.market)))
-      .map((p) => ({ id: `${p.market} ${p.side}`, ...tradeOf(p) })),
+    held = (of(from.trades) ?? []).filter((p) => !ended.has(coinOf(p.market))),
+    trades = held.map((p) => ({ id: `${p.market} ${p.side}`, ...tradeOf(p) })),
     calm = trades.filter((x) => !x.bare);
   for (const { id, name, more, bare } of trades)
     if (bare && frozen) decide.push({ id: `trade ${id}`, face: 'alarm', name, more, at: HOME });
@@ -351,8 +352,8 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
     runs.push({
       id: 'trades',
       face: 'lock',
-      name: `${calm.length} open trades, each with its stop`,
-      more: 'They stay open. Their stops lie at the exchange and still close them.',
+      name: `${calm.length} open trades, each with its ${stopNouns(held.filter((p) => !tradeOf(p).bare).map((p) => p.side))}`,
+      more: 'They stay open. What closes them lies at the exchange and still works.',
       at: HOME,
     });
   // Once the account is open, an order that waits for its price is an order like any other.
@@ -361,7 +362,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       id: `order ${o.id}`,
       face: 'alarm',
       name: `Your order to ${o.side} ${exactly(o.size)} ${coinOf(o.coin)} at ${exactly(o.price)} can still fill`,
-      more: `It lies at the exchange. ${o.stopCannotFollow ? 'What it opens would have no stop. ' : ''}You can take it back.`,
+      more: `It lies at the exchange. ${o.stopCannotFollow ? `What it opens would have no ${stopNoun(o.side === 'buy' ? 'long' : 'short')}. ` : ''}You can take it back.`,
       at: HOME,
     });
   const now = of(from.alone);
@@ -443,7 +444,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
   };
 }
 /** As `live/alone/shape.ts` calls them. */
-const PROTECTS = 'Stops that protect a coin in your wallet';
+const PROTECTS = 'Auto-sells that protect a coin in your wallet';
 /** "your bills and your moves" */
 export const listed = (all: readonly string[]): string =>
   all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;

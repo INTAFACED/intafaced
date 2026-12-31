@@ -15,8 +15,6 @@ export const AWAY = 'This can’t be read right now. We keep trying.';
 export const NOT_NOW = 'What it was for isn’t known right now.';
 /** The front door says it of a service that isn't there at all. Then nobody here ever paid through it, so there is nothing to know. */
 const NOT_THERE = 'edge.upstream_unwired';
-/** "84532:0x12ab/1", as Activity names what the network shows. */
-const LINE = /^(\d+:0x[0-9a-f]{64})\/(\d+)$/i;
 
 const OVER = { final: 'arrived', arrived: 'arrived', later: 'later', taken: 'on its way', released: 'over' } as const;
 const time = (at: string): number => Date.parse(at);
@@ -37,7 +35,7 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
   const ask = <T>(
       path: string,
       schema: ZodType<T>,
-      more: { method?: 'POST'; body?: unknown; signal?: AbortSignal; query?: { transfer: string } },
+      more: { method?: 'POST'; body?: unknown; signal?: AbortSignal; query?: { transaction: string } },
     ) => api().scopedRest('money', path, schema, more),
     whose = (get: Get): string => get(userId) ?? '',
     openKey = (user: string): string => `next-money-open:${user}`,
@@ -55,12 +53,12 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
       if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
       return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
     },
-    forOf = (user: string, transfer: string) =>
+    forOf = (user: string, transaction: string) =>
       read(
-        `next-money-for:${user}:${transfer}`,
+        `next-money-for:${user}:${transaction}`,
         async (signal) => {
-          const one = await mine(user, ask('/v1/for', forSchema, { signal, query: { transfer } }));
-          return !one.ok && one.code === NOT_THERE ? { ok: true as const, data: { paid: null, refundOf: null } } : one;
+          const one = await mine(user, ask('/v1/for', forSchema, { signal, query: { transaction } }));
+          return !one.ok && one.code === NOT_THERE ? { ok: true as const, data: { paid: [], refundOf: [] } } : one;
         },
         FOR_MS,
         undefined,
@@ -82,6 +80,30 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
           : 'This can’t be reached right now, and nothing changed. Try again in a moment.',
     };
   }
+  /** One transaction can carry more than one payment, and a network's list doesn't number them: the amount says which one a line is. */
+  const whatWas = perKeyLately((key) =>
+    live<WhatFor>(whose, (get) => {
+      const user = get(userId),
+        [tx = '', moved = ''] = key.split(' '),
+        cameBack = !moved.startsWith('-'),
+        amount = moved.replace('-', '');
+      if (user === null) return { value: null, at: 0 };
+      const one = get(forOf(user, tx));
+      if (!one.data) return one.failure ? { missing: 'unread', why: NOT_NOW } : LOADING;
+      const its = cameBack
+          ? one.data.refundOf.filter(({ refundedBy }) => refundedBy.some((by) => by.id.split(':')[1] === tx && by.amount === amount))
+          : one.data.paid.filter(({ fact }) => fact?.amount === amount),
+        [first, ...others] = its;
+      // Two of the same size in one transaction, for two things: nobody can say which of them this line is.
+      if (first && others.some(({ what }) => what.title !== first.what.title || what.payee !== first.what.payee))
+        return { missing: 'unread', why: NOT_NOW, over: true };
+      return {
+        value: first ? { is: cameBack ? 'refund' : 'paid', of: paidOf(first) } : null,
+        at: one.at,
+        ...(one.failure ? { late: true } : {}),
+      };
+    }),
+  );
   return {
     ward: live(whose, (get) =>
       map(opened(get), ({ ward }) => ({
@@ -96,21 +118,7 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
     ),
     // What stands in a block has left, also while the network could still take that block back.
     open: live(whose, (get) => map(opened(get), ({ open }) => open.filter((one) => one.fact === null).map(paidOf))),
-    whatFor: perKeyLately((line) =>
-      live<WhatFor>(whose, (get) => {
-        const user = get(userId),
-          [, tx, log] = LINE.exec(line) ?? [];
-        if (user === null || !tx) return { value: null, at: 0 };
-        const one = get(forOf(user, `${tx.toLowerCase()}:${log}`));
-        if (!one.data) return one.failure ? { missing: 'unread', why: NOT_NOW } : LOADING;
-        const { paid, refundOf } = one.data;
-        return {
-          value: paid ? { is: 'paid', of: paidOf(paid) } : refundOf ? { is: 'refund', of: paidOf(refundOf) } : null,
-          at: one.at,
-          ...(one.failure ? { late: true } : {}),
-        };
-      }),
-    ),
+    whatFor: (transaction, moved) => whatWas(`${transaction.toLowerCase()} ${moved}`),
     off: () => say('/v1/off', openSchema, {}),
     on: () => say('/v1/on', wardSchema, {}),
     day: (amount: Dec | null) => say('/v1/day', wardSchema, { day: amount }),

@@ -37,8 +37,8 @@ export interface LimitsPart {
   readonly ward: Live<Ward>;
   /** Everything that can still leave the wallet, today or later. */
   readonly open: Live<readonly Paid[]>;
-  /** One transfer, by the name that Activity gives it: `<network>:<transaction>/<number of its log>`. */
-  whatFor(line: string): Live<WhatFor>;
+  /** What a transaction was for. `moved`: how many dollars left them in it, below zero, or came back. */
+  whatFor(transaction: string, moved: Dec): Live<WhatFor>;
   /** Each is said only once the service has it. */
   off(): Promise<true | Refused>;
   on(): Promise<true | Refused>;

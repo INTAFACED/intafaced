@@ -374,6 +374,30 @@ impl State {
         Ok((None, None))
     }
 
+    /// Check both limits before the first journal entry. A reservation in the
+    /// same bucket pays for the second leg too, just as counts_as will see it.
+    pub(super) fn dated_takes(
+        &mut self,
+        first: &MoveRequest,
+        payment: &MoveRequest,
+        allowance: Allowance,
+        now: Instant,
+    ) -> Result<Vec<Went>, Refusal> {
+        let mut asks = self.move_takes(first, Allowance::Daily, now)?;
+        if let (Some(count), _) = self.counts_as(payment, allowance, now)?
+            && (self.book.by_key(&first.key).is_some() || count != way(&first.from, &first.to))
+        {
+            self.within_today(&payment.from, count, payment.amount, now)?;
+            asks.extend(self.takes(
+                &payment.from,
+                count,
+                &[(&payment.key, payment.amount)],
+                now,
+            )?);
+        }
+        Ok(asks)
+    }
+
     /// What `move_out` would take from the shared day.
     pub(super) fn move_takes(
         &mut self,

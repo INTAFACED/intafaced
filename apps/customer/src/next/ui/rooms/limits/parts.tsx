@@ -73,7 +73,9 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
   return (
     <div className="lm-now">
       <Sum>{canUse(left)}</Sum>
-      <p className="lm-of">can still leave your wallet now</p>
+      <p className="lm-of">
+        {ward.offSince === null ? 'can still leave your wallet now' : 'could leave your wallet, but you stopped new payments'}
+      </p>
       <div className="lm-bar" aria-hidden>
         <i style={{ scale: `${part} 1` }} />
       </div>
@@ -81,7 +83,9 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
         {sign(ward.wentOut) > 0
           ? `${cash(ward.wentOut)} of ${brief(ward.day)} went in the last 24 hours.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
-        {first ? ` ${cash(first.amount)} of it counts until ${said(first.from, now)}.` : ''}
+        {first
+          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It' : `${cash(first.amount)} of it`} counts until ${said(first.from, now)}.`
+          : ''}
       </p>
     </div>
   );
