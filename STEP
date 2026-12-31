@@ -1,8 +1,7 @@
 const p = t.kp; await p.bringToFront();
-const friend = p.getByRole('textbox',{name:'A friend: their @name or the address of'});
-const name = p.getByRole('textbox',{name:'What you call them'});
-const add = p.locator('button:visible:not([inert] button)', { hasText: /^Add$/ });
-let i=0; for (const n of ['Ana','Ben','Cleo']) { await friend.fill('0x' + String(++i).repeat(40)); if (await name.isVisible()) await name.fill(n); await add.first().click(); await p.waitForTimeout(1500); }
-await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(4000);
+const hold = async (name) => { const b = p.getByRole('button',{name}).last(); await b.scrollIntoViewIfNeeded(); const bb = await b.boundingBox(); await p.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up(); };
+t.hold = hold;
+await hold('Hold to protect'); await p.waitForTimeout(25000);
 const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protect your money')).slice(0,1500));
 print(await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)));
+await p.screenshot().then(()=>0);
