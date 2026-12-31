@@ -475,6 +475,24 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         refused.code(),
         "bank.personal_transfer_daily_limit_exceeded"
     );
+    // Routing an existing, unlabelled bill uses the same remaining room.
+    let old = uuid();
+    let old_due = k.door.now().0 + 60 * 60 * 1000;
+    let old_debit: i64 = quote("32000").parse().unwrap();
+    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,set_up_at) VALUES ($1::text::uuid,$2,'Water',$4::bigint::numeric/100,timestamptz 'epoch'+$3::bigint * interval '1 millisecond','waiting',now(),now()-interval '3 days')",&[&old,&HOLDER,&old_due,&old_debit]).unwrap();
+    assert_eq!(
+        large("bill", &old, old_due, "32000").code(),
+        "bank.personal_transfer_daily_limit_exceeded"
+    );
+    let untouched: bool =
+        k.db.client()
+            .query_one(
+                "SELECT NOT bank_routed FROM bank.dated_bills WHERE id=$1::text::uuid",
+                &[&old],
+            )
+            .unwrap()
+            .get(0);
+    assert!(untouched);
     let price = Json::obj([("payee", Json::str(&payee)), ("minor", Json::str("64000"))]);
     let price = call(&k, HOLDER, CUSTOMER, "bankPay.quote", &price).ok();
     let price = price.get("preview").unwrap();

@@ -11,14 +11,14 @@ import { mul, ONE, parse } from '../say/seen';
 import type { Answer, Store } from '../store';
 import { createWaits, type WaitsDeps } from './index';
 import type { Held } from './plan';
-import { toKeep } from './keep';
+import { toAsk } from './keep';
 import { readThen, readWait } from './read';
 
 const T0 = Date.parse('2026-12-13T10:20:00.000Z');
 const HOUR = 3_600_000;
 const MINE = '0x1111111111111111111111111111111111111111';
 const OTHER = '0x2222222222222222222222222222222222222222';
-const PRICES = { 'BTC-PERP': '46000', 'ETH-PERP': '1470', 'HYPE-USDC': '64' } as const;
+const PRICES = { 'BTC-PERP': '46000', 'ETH-PERP': '1470', 'ETH-USDC': '1470', 'HYPE-USDC': '64' } as const;
 const markets: Market[] = Object.keys(PRICES).map((id) => ({
   id,
   base: id.split('-')[0]!,
@@ -181,7 +181,7 @@ function world() {
       }),
       read: readWait,
       readThen,
-      toKeep,
+      toAsk,
       positions: store((): Known<readonly Held[]> =>
         state.held ? { is: state.old ? 'old' : 'known', value: state.held, at: Date.now() } : { is: 'unknown', why: '' },
       ),
