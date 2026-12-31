@@ -146,7 +146,8 @@ async function decide(app: App, person: PersonRow, { given, need, pays }: Asked)
   const spare = (move: MoveRow): bigint =>
     BigInt(move.units) - inAll(shares.filter((one) => one.move_id === move.id).map((one) => one.units));
   const spares = inAll(outs.map(spare));
-  // Nor what somebody is about to pay with, as long as savings have enough. That holds as well when something else has taken a part of it since. If not, whoever was told longest ago and still hasn't paid gives way first.
+  // Nor what somebody is about to pay with, as long as savings have enough. That holds as well when something else has taken a part of it since. If not,
+  // whoever was told longest ago and still hasn't paid gives way first.
   const withKept = (aside: bigint): bigint => need - has + aside;
   const givesWay = [...still.told.map((_, i) => inAll(still.told.slice(i))), 0n];
   const ready = (plan === undefined || plan.off_at !== null ? 0n : BigInt(plan.keep)) - spares;

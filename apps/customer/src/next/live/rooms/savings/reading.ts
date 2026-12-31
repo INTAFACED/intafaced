@@ -20,9 +20,11 @@ export interface SavingsDeps {
 }
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 const LOOKS_MS = 5_000,
-  /** So long the service keeps what it told a payment is there (`spokenFor` in its overview). */
+  /** So long the service keeps what is there for a payment that hasn't gone yet (`spokenFor` in its overview). */
   PAYING_MS = 120_000,
-  /** So long somebody waits for their own money before they hear that it takes longer. A move that didn't happen within three minutes never does. */
+  /** A move that didn't happen by then never does. */
+  MOVE_MS = 180_000,
+  /** So long somebody waits for their own money before they hear that it takes longer. */
   PATIENCE_MS = 60_000,
   LOOK_AGAIN_MS = 700,
   /** An older figure is no promise. */
@@ -204,23 +206,30 @@ export function asksSavings(deps: SavingsDeps) {
   };
   /** For which payment money is being brought back, and under which id. Once it is known what became of it, the next try is a new one. */
   const asking = new Map<string, string>();
-  /** So that `need` is free in the wallet before this payment goes out. Null: it is. Whoever asks again before there is an answer never brings it twice. */
-  async function bring(payment: string, need: Dec): Promise<Refused | null> {
+  /**
+   * So that `need` is free in the wallet before this payment goes out. Null: it is. Whoever asks again before there is an answer never brings it twice.
+   * `pays`: the number the payment is signed with. By it the service knows whose money that is, and when it has gone.
+   */
+  async function bring(payment: string, need: Dec, pays?: string): Promise<Refused | null> {
     const user = deps.userId.read(),
       id = asking.get(payment) ?? crypto.randomUUID();
     asking.set(payment, id);
     const began = Date.now(),
       until = began + PATIENCE_MS;
-    needs.set(payment, { need, until: Infinity });
-    let one = await sure(() => call(fillSchema, '/v1/fills', { id, need }));
+    needs.set(payment, { need, until: began + MOVE_MS + PAYING_MS });
+    let one = await sure(() => call(fillSchema, '/v1/fills', { id, need, ...(pays === undefined ? {} : { pays }) }));
+    // The service keeps it from the moment it is there, and that is after the last look that still said "coming".
+    let notYet = began;
     while (one.ok && one.data.state === 'coming' && Date.now() < until) {
       await wait(LOOK_AGAIN_MS);
-      const next = await call(fillSchema, `/v1/fills/${id}`);
+      const asked = Date.now(),
+        next = await call(fillSchema, `/v1/fills/${id}`);
       if (next.ok || !lost(next)) one = next;
+      if (next.ok && next.data.state === 'coming') notYet = asked;
     }
     if (one.ok ? one.data.state !== 'coming' : !lost(one)) asking.delete(payment);
     if (one.ok ? one.data.state === 'not_there' : !lost(one)) needs.delete(payment);
-    else if (one.ok && one.data.state !== 'coming') needs.set(payment, { need, until: began + PAYING_MS });
+    else if (one.ok && one.data.state !== 'coming') needs.set(payment, { need, until: notYet + PAYING_MS });
     if (!one.ok) return refusalOf(one);
     if (one.data.state === 'enough') return null;
     if (user !== null && one.data.move) cameHere.add(user, one.data.move);

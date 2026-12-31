@@ -77,9 +77,10 @@ it('something else of the same amount doesn’t pay for the one that waits', asy
   await stop.here;
   // Just as much, and for nobody who asked.
   expect(await w.pay(ben, '300')).toBe(true);
-  const second = await asks(ben, '200', b);
+  // Our books stand still while the network doesn't answer, so this one waits for them.
+  const second = asks(ben, '200', b);
   stop.goOn();
-  for (const id of [first, second]) expect(await became(ben, id)).toMatchObject({ state: 'there' });
+  for (const id of [first, await second]) expect(await became(ben, id)).toMatchObject({ state: 'there' });
   expect(await outs(ben)).toHaveLength(3);
   expect([await w.pay(ben, '300', a), await w.pay(ben, '200', b)]).toEqual([true, true]);
 });
