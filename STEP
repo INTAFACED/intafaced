@@ -1,5 +1,5 @@
-const S = kit.wait;
-await page.goto('https://app.local-test.invalid/uc/account').catch((e) => print(String(e).slice(0,100))); await S(3500);
-print(page.url()); print((await page.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ').slice(0, 1200));
-const b1 = page.getByRole('button', { name: /^Freeze everything/ }).first(); print(await b1.count()); await b1.click({ timeout: 5000 }); await S(1500);
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-1200)); print(await page.locator('input[type=password]:visible').count()); await t.snap('c-freeze');
+const who = kit.freshTester(); globalThis.B = { who };
+const b = await kit.openTester({ shotName: (x) => `second-${x}.webp` });
+await kit.signUp(b, who); B.t = b; B.user = (await kit.getFunded(b)).address.toLowerCase();
+await kit.allowTrading(b); await kit.home(b, who);
+print('in');
