@@ -6,6 +6,7 @@ import { isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
+import { noteOf, useNoted } from '../../base/use-note.ts';
 import type { Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Line as Told } from '../../plug/money.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
@@ -82,6 +83,8 @@ export function ActivityRoom(): JSX.Element {
   const rows = useMemo(() => rowsOf(a?.lines ?? [], what === 'funding' ? 'each' : 'day', a?.more), [a, what]),
     cut = rows.length > many || !!a?.more,
     by: { name: string; rows: (typeof rows)[number][] }[] = [];
+  const noted = useNoted(plug),
+    setupOf = (t: Trade | undefined): string | null => (t && noteOf(noted, t)?.setup) ?? null;
   for (const r of rows.slice(0, many)) {
     const n = dayName(r.at);
     if (by.at(-1)?.name !== n) by.push({ name: n, rows: [] });
@@ -233,6 +236,7 @@ export function ActivityRoom(): JSX.Element {
                   l={of[0]!}
                   trade={of[0]!.trade ? byId.get(of[0]!.trade) : undefined}
                   last={last.has(of[0]!.id)}
+                  setup={setupOf(byId.get(of[0]!.trade ?? ''))}
                 />
               ),
             )}
@@ -269,11 +273,13 @@ const OneLine = memo(function OneLine({
   alone,
   trade,
   last,
+  setup,
 }: {
   l: Told;
   alone: Day | undefined;
   trade: Trade | undefined;
   /** It stands for the whole trade. */ last: boolean;
+  /** What they call this kind of trade. */ setup: string | null;
 }): JSX.Element {
   const plug = usePlug(),
     b = l.market ? baseOf(plug, l.market) : null,
@@ -287,7 +293,7 @@ const OneLine = memo(function OneLine({
       to={{ k: 'line', id: l.id }}
       face={b ? <Face of={b} share={isShare(plug, l.market!)} /> : <Sign of={KIND[l.what] ?? 'line'} />}
       name={x ?? plain(brief(l.words)) + byForce(l)}
-      sub={l.fee === null ? `${sub} · Fee unknown` : sub}
+      sub={[sub, l.fee === null ? 'Fee unknown' : '', last ? setup : ''].filter(Boolean).join(' · ')}
       b={
         x ? (
           ''

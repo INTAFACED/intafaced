@@ -7,7 +7,6 @@ export default {
   never: ['It has one address on every device.', 'Its fees and funding count once.'],
   reads: ['order', 'result', 'position', 'protection'],
   changes: ['result'],
-  does: ['rest:note'],
   code: [
     'apps/customer/src/next/live/deal/index.ts#createDeal',
     'apps/customer/src/next/ui/columns/deal.tsx',
