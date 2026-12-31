@@ -1,6 +1,8 @@
-await page.getByRole('button', { name: 'Read it back to me' }).click();
-await page.waitForTimeout(6000);
-print((await page.locator('main').innerText()).slice(0, 1500));
-const names = async () => (await page.locator('main button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ').slice(0, 1200);
-print('BUTTONS', await names());
-await t.snap('02-read');
+const lab = page.locator('main.lab');
+await lab.getByRole('button', { name: 'Yes, test this' }).click();
+for (let i = 0; i < 90; i++) {
+  await page.waitForTimeout(2000);
+  if (await lab.getByRole('button', { name: /^Let it trade/ }).count()) break;
+}
+print((await lab.innerText()).replace(/\n+/g, ' / ').slice(0, 2600));
+await t.snap('03-tested');
