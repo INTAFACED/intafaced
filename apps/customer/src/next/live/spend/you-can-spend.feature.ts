@@ -10,6 +10,17 @@ export default {
   ],
   reads: ['balance', 'position', 'protection', 'order', 'price'],
   changes: ['spendable'],
-  code: ['packages/spendable/src', 'apps/customer/src/next/live/spend/index.ts', 'apps/customer/src/next/live/spend/plug.ts'],
-  proof: ['apps/customer/src/next/live/spend/spend.test.ts', 'apps/customer/tests/real-app/next-spending-venue.pw.mjs'],
+  code: [
+    'packages/spendable/src',
+    'apps/customer/src/next/live/spend/index.ts',
+    'apps/customer/src/next/live/spend/plug.ts',
+    'apps/customer/src/next/ui/spend/said.ts',
+    'apps/customer/src/next/ui/spend/glass.tsx',
+    'apps/customer/src/next/ui/spend/phone.tsx',
+  ],
+  proof: [
+    'apps/customer/src/next/live/spend/spend.test.ts',
+    'apps/customer/src/next/ui/spend/spend.test.tsx',
+    'apps/customer/tests/real-app/next-spending-venue.pw.mjs',
+  ],
 } satisfies Feature;
