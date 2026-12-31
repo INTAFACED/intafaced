@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        at: ['19e84de6b9b02a8a37fcc6518545600cabb9b39a']
+        at: ['19e84de6b9b02a8a37fcc6518545600cabb9b39a', '8418311f0f9d3001b56f046bc43d97ad1efd166d']
     env:
       CARGO_INCREMENTAL: '0'
     steps:
