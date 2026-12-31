@@ -7,7 +7,8 @@ const local = connect(process.argv[2] ?? 'http://127.0.0.1:3000');
 const descriptions = {
   test: 'Prepare one test. For 1h use 90 days and ema_cross or sma_cross. For 1m use 2 days and sma_above_hold, which exits only at the stop or end. The owner confirms in Lab.',
   prepare_run: 'Propose limits on this job’s test. The owner must review and sign in the app. Never trades.',
-  prepare_payment: 'Prepare one USDC payment by handle. The owner must check the recipient and sign in the app. Never pays.',
+  prepare_payment:
+    'Prepare one USDC draft by handle. For group access include membership with the public offer code, chat, period and free days. Never substitute a direct transfer. No signature or payment.',
   access: 'Show pairing, expiry and access to this one job.',
   status:
     'Read owner-shared Lab results and drafts. Report losses after costs clearly. Recommend against running a losing idea. A draft proves no action.',
