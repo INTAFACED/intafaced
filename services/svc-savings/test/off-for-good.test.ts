@@ -85,7 +85,8 @@ it('the power was cut just before it was sent, and they keep more ready and let 
   stop.goOn();
   await w.look(cyd, 'all of it to be free', (seen) => seen.free === '600' && !seen.moves.some((move) => move.state === 'sending'), SOON);
   await w.rounds(cyd);
-  expect([await w.runs(cyd, 'in'), await w.has(cyd)]).toEqual([1, usd(600)]);
+  // Nor does anything come out meanwhile, because the wallet looked short of it.
+  expect([await w.runs(cyd, 'in'), await w.runs(cyd, 'out'), await w.has(cyd)]).toEqual([1, 0, usd(600)]);
   expect(await w.pay(cyd, '600')).toBe(true);
   await w.pause();
 });

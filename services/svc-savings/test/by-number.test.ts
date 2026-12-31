@@ -124,6 +124,9 @@ it('asked for twice, by two windows with the same payment: it comes once', async
   for (const id of ids) expect(await became(dan, id)).toMatchObject({ state: 'there' });
   expect(await outs(dan)).toEqual([usd(400)]);
   expect(await w.pay(dan, '400', a)).toBe(true);
+  // Catches: a page of before the payment that asks once more, and takes the money for it out of savings a second time.
+  expect(await w.fill(dan, '400', { pays: a })).toMatchObject({ state: 'enough', move: null });
+  expect([await outs(dan), await w.has(dan)]).toEqual([[usd(400)], 0n]);
 });
 
 // Catches: a page that was loaded anew while the money is on its way, and that takes all of it out once more because there is less in the wallet by now, or

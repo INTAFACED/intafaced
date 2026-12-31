@@ -47,7 +47,8 @@ const isFresh = (app: App, db: Db, at: ReturnType<Db>) =>
 /** Which payments nothing has to be kept for any more, by their numbers. As of the same moment as what the wallet has free. */
 export type Settled = ReadonlySet<string>;
 /** What of it this payment still needs: all of it or nothing. Something else that was paid never pays for it, and never for a part of it. */
-export const stillNeeds = ({ need, pays }: FillRow, settled: Settled): bigint => (pays !== null && settled.has(pays) ? 0n : BigInt(need));
+export const stillNeeds = ({ need, pays }: Pick<FillRow, 'need' | 'pays'>, settled: Settled): bigint =>
+  pays !== null && settled.has(pays) ? 0n : BigInt(need);
 export const inAll = (some: readonly bigint[]): bigint => some.reduce((sum, one) => sum + one, 0n);
 
 /**
