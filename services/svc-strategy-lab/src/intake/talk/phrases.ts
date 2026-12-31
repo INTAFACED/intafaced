@@ -12,6 +12,8 @@ export class Unclear extends Error {
     why: string,
     /** The words are all that follows, and not only what is meant. */
     readonly goesOn = false,
+    /** What a reading that goes on all the same makes of it, said to the person. Without one, no such reading may be offered. */
+    readonly guess: string | null = null,
   ) {
     super(why);
   }

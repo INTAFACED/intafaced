@@ -2537,8 +2537,49 @@ function numbersHeld(s: string, understood: string): void {
     if (!isThere) throw new Unclear(`${said}${unit === '' ? '' : ` ${unit}`}`, 'it is not clear what this number stands for');
   }
 }
-/** Once more, from the outside: a short that was said is a short, a line that was named stands in the rules, one time of the day is one. */
-export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said): void {
+/** "The 50": an average or a price. */
+const BARE_LINE = /\bthe (\d{1,3})(?= (?:[.,;|)]|and|or|then|stop|buy|sell|exit|close|on|with|for|line)(?: |$))/g;
+const LEAVES = '(?:sell|exit|close|cover|get out)';
+const SO_LONG = '\\d+ (?:candle|minute|hour|day|week|month)';
+/** "Hold 3 days, then sell if the RSI is above 50", "sell after 3 days if it is up 2%", "sell when it is up after 3 days". */
+const TIME_AND_RULE = [
+  new RegExp(
+    `\\b(?:hold|holding|wait|after)(?: (?:it|for|at least|the|position|trade))* (${SO_LONG})(?: ,)?(?: (?:and|then))* (?:i |we )?${LEAVES}(?: (?:it|only|but))* (?:if|when|once)\\b`,
+  ),
+  new RegExp(
+    `\\b(?:hold|holding|wait)(?: (?:it|for|at least))* (${SO_LONG})(?: ,)? (?:and )?then ${LEAVES}(?: it)? at \\d[\\d.]* % (?:profit|gain|up)\\b`,
+  ),
+  // "If nothing else has ended it" is no rule of its own.
+  new RegExp(
+    `\\b${LEAVES}(?: it)? after (${SO_LONG})(?: ,)?(?: (?:and|but|only))* (?:if|when|once)\\b(?![^.,;|]*\\b(?:not|no|still|neither|nothing|stop|target|open)\\b)`,
+  ),
+  new RegExp(`\\b${LEAVES}\\b(?:(?! or\\b)[^.;,|])* (?:if|when|once)\\b(?:(?! or\\b)[^.;,|])* after (${SO_LONG})\\b`),
+];
+/** The time and the rule as two ways out, which is what a reader makes of them that knows no "only then". Null: it made something else of them. */
+function eitherEnds(time: string, { rules, settings }: Pick<Said, 'rules' | 'settings'>): string | null {
+  const ways = [rules.exitLong, rules.exitShort].flatMap((e) => (e === undefined ? [] : parts(e, 'or')));
+  const isTime = (e: Expr): boolean => 'op' in e && JSON.stringify(e.a).includes('"when":');
+  if (!ways.some(isTime)) return null;
+  const long = `${time}${time.startsWith('1 ') ? '' : 's'}`;
+  const target = settings.takeProfitPercent;
+  if (target === undefined && ways.every(isTime)) return null;
+  const [without, before] =
+    target === undefined
+      ? ['whether your rule is met or not', 'when your rule is met']
+      : [`even if it is not ${target}% in profit`, `at ${target}% profit`];
+  return `You may mean that both have to be so, the time and the rule. Here either one ends the trade: ${long} after it began, ${without}, or ${before}, even sooner than that.`;
+}
+/**
+ * Once more, from the outside: a short that was said is a short, a line that was named stands in the rules, one time of the day is one.
+ * `guessed` gets what can be meant in two ways, where these rules are one of them. Whoever only reads has to refuse that.
+ */
+export function heldAgainst(
+  s: string,
+  { rules, settings, notes, assumed }: Said,
+  guessed: (doubt: Unclear) => void = (doubt) => {
+    throw doubt;
+  },
+): void {
   const all = JSON.stringify(rules);
   if (VOLUME_OF_THE_DAY_BEFORE.test(s) && (settings.interval ?? assumed) !== '1d' && all.includes('{"of":{"price":"volume"},"ago":1}'))
     throw new Unclear('', 'to hold the volume against that of the day before it needs candles of one day');
@@ -2606,6 +2647,22 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   const [, year] = /\b(?:over|in|on|during|since|for|from|through) (20[12]\d)\b(?! (?:usd|dollars?))/.exec(s) ?? [];
   if (year !== undefined && all.includes(`"num":"${year}"`))
     throw new Unclear(year, 'this can be a year or a price. Write a price as $2025');
+  // "Below the 50" beside averages is the average of 50 candles, and no price of 50. Beside an RSI it can be a level of that, but not where the
+  // price itself is held against it.
+  const isBesideRsi = /\b(?:rsi|stochastic|adx|mfi|cci|williams|level)\b/.test(s);
+  for (const n of new Set([...s.matchAll(BARE_LINE)].map(([, said = '']) => said))) {
+    const [price, level] = ['\\{"price":"(?!volume)\\w+"\\}', `\\{"num":"${n}"\\}`];
+    const isOfPrice = new RegExp(`"a":${price},"b":${level}|"fn":"cross\\w+","args":\\[${price},${level}`).test(all);
+    if (isOfPrice || (!isBesideRsi && all.includes(`"b":{"num":"${n}"}`)))
+      guessed(
+        new Unclear(
+          `the ${n}`,
+          `say whether ${n} is a price, as "${n} dollars", or an average, as "${n} EMA"`,
+          false,
+          `“The ${n}” can be a price or an average. Here it is a price of $${n}.`,
+        ),
+      );
+  }
   // A way out that is there the moment one gets in was meant for something else.
   for (const [enter, exit] of [
     [rules.enterLong, rules.exitLong],
@@ -2640,15 +2697,18 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
     rules.enterShort !== undefined &&
     s.split(/\bonly (?:if|when|while)\b/).length === 2 &&
     /\b(?:buy|long)\b[^|]*\bshort\b[^.;|]*\bonly (?:if|when|while)\b(?![^|]*\b(?:buy|long|short)\b)/.test(s)
-  )
-    throw new Unclear(
-      '',
-      'it is not clear whether the last rule is about both ways in. Give it a sentence of its own, as "Only when the ADX is above 25."',
+  ) {
+    const ofLong = parts(rules.enterLong, 'and').map((e) => JSON.stringify(e));
+    const isOfBoth = parts(rules.enterShort, 'and').some((e) => ofLong.includes(JSON.stringify(e)));
+    guessed(
+      new Unclear(
+        '',
+        'it is not clear whether the last rule is about both ways in. Give it a sentence of its own, as "Only when the ADX is above 25."',
+        false,
+        isOfBoth ? null : 'You may mean the last rule for both ways in. Here it is only about going short, and it buys without it.',
+      ),
     );
-  // "Below the 50" beside averages is the average of 50 candles, and no price of 50.
-  for (const [, n = ''] of s.matchAll(/\bthe (\d{1,3})(?= (?:[.,;|)]|and|or|then|stop|buy|sell|exit|close|on|with|for|line)(?: |$))/g))
-    if (new RegExp(`"b":\\{"num":"${n}"\\}`).test(all) && !/\b(?:rsi|stochastic|adx|mfi|cci|williams|level)\b/.test(s))
-      throw new Unclear(`the ${n}`, `say whether ${n} is a price, as "${n} dollars", or an average, as "${n} EMA"`);
+  }
   // "Stays below the line for 3 candles" says how long the line held, and not how long the trade does.
   if (
     /"held/.test(all) &&
@@ -2684,17 +2744,15 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
       'the lab does not know a move of so many percent several times in a row. Say how far over the whole time, as "up 15% in 3 days"',
     );
   // "Hold 3 days, then sell if the RSI is above 50": not before, and only if. Two ways out would be something else.
-  if (
-    /\b(?:hold|holding|wait|after)(?: (?:it|for|at least|the|position|trade))* \d+ (?:candle|minute|hour|day|week|month)(?: ,)?(?: (?:and|then))+ (?:i |we )?(?:sell|exit|close|cover|get out)(?: (?:it|only|but))* (?:if|when|once)\b/.test(
-      s,
-    ) ||
-    /\b(?:sell|exit|close|cover|get out)\b(?:(?! or\b)[^.;,|])* (?:if|when|once)\b(?:(?! or\b)[^.;,|])* after \d+ (?:candle|minute|hour|day|week|month)\b/.test(
-      s,
-    )
-  )
-    throw new Unclear(
-      '',
-      'it is not clear whether the time and the rule both have to be so. Say "sell after 3 days, or when the RSI is above 50"',
+  const time = TIME_AND_RULE.map((said) => said.exec(s)?.[1]).find((said) => said !== undefined);
+  if (time !== undefined)
+    guessed(
+      new Unclear(
+        '',
+        'it is not clear whether the time and the rule both have to be so. Say "sell after 3 days, or when the RSI is above 50"',
+        false,
+        eitherEnds(time, { rules, settings }),
+      ),
     );
   if (
     (/\btrail\w*\b[^.;|]*\b(?:after|once|when|from)\b[^.;|]* % (?:up|down|profit|in profit|gain)\b/.test(s) ||
@@ -2712,7 +2770,14 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
         )
       : /\bfails? at\b/.test(s)
   )
-    throw new Unclear('', 'say from which side it comes, as "when it falls below the 50 EMA"');
+    guessed(
+      new Unclear(
+        '',
+        'say from which side it comes, as "when it falls below the 50 EMA"',
+        false,
+        isShort ? 'You may mean that the price comes up to that line. Here it sells short once the price has come down to it.' : null,
+      ),
+    );
   if (/\b(?:target|profit|tp)\b[^.;|]* % (?:, )?(?:and )?then (?:i |we )?(?:start )?trail/.test(s))
     throw new Unclear(
       '',
