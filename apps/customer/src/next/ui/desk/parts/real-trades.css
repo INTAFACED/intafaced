@@ -27,9 +27,11 @@
   }
   & .realAsk input {
     width: 100%;
+    text-align: start;
   }
   & .realAsk > button {
     flex: none;
+    margin: 0;
     width: auto;
     height: 32px;
     padding: 0 14px;

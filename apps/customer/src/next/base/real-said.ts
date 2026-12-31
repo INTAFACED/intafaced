@@ -93,17 +93,28 @@ function costs({ made, fees, funding }: Costs, funded: boolean): Finding | null 
 }
 
 const WHEN: Partial<Record<GroupBy, (name: string) => string>> = {
-  Market: nameOf,
   'Time held': (name) => `Trades held ${name.replace(/^U/, 'u').replace(/^O/, 'o')}`,
   Weekday: (name) => `Trades you opened on a ${name}`,
   'Hour opened': (name) => `Trades you opened between ${name.replace(' to ', ' and ')}`,
 };
 /** Fewer in a group say nothing about it. */
 const GROUP_LEAST = 5;
-/** The group that cost most, and the one that brought most. Where nearly everything stands in one group it tells nothing. */
-function standOut(trades: readonly RealTrade[], way: 'worst' | 'best', not: GroupBy | null): (TradeGroup & { by: GroupBy }) | null {
+/** "BTC lost $4,779, ETH made $65." The market that cost most and the one that brought most. */
+function markets(trades: readonly RealTrade[]): Finding | null {
+  const all = groupsOf(trades, 'Market').sort((a, b) => cmp(a.results.total, b.results.total)),
+    [worst, best] = [all[0], all.at(-1)];
+  if (!worst?.market || !best?.market || worst === best) return null;
+  const say = ({ market, results: r }: TradeGroup): Part[] => [
+    { words: `${nameOf(market!)} ${did(r.total)}`, of: { market: market! }, tone: ink(r.total) },
+    { words: ` in ${counted(r.count, 'trade')}` },
+  ];
+  const joined = up(worst.results.total) === up(best.results.total) ? ' and ' : ', ';
+  return { id: 'markets', parts: [...say(worst), { words: joined }, ...say(best), { words: '.' }] };
+}
+
+/** When and how long: the group that cost most, and the one that brought most. Where nearly everything stands in one group it tells nothing. */
+function standOut(trades: readonly RealTrade[], way: 'worst' | 'best'): (TradeGroup & { by: GroupBy }) | null {
   const all = (Object.keys(WHEN) as GroupBy[])
-    .filter((by) => by !== not)
     .flatMap((by) => groupsOf(trades, by).map((one) => ({ ...one, by })))
     .filter(
       ({ results: r }) => r.count >= GROUP_LEAST && r.count <= trades.length * 0.7 && up(r.total) === (way === 'best') && !isZero(r.total),
@@ -121,11 +132,11 @@ function group(one: TradeGroup & { by: GroupBy }, total: Dec): Finding {
     parts: [
       {
         words: `${WHEN[by]!(name)} ${did(r.total)}`,
-        of: by === 'Market' ? { market: one.market! } : { only: { by, name } },
+        of: { only: { by, name } },
         tone: ink(r.total),
       },
       {
-        words: `: ${r.won} of ${counted(r.count, 'trade')} won. Without ${by === 'Market' ? 'it' : 'them'} you would have ${did(without)}.`,
+        words: `: ${r.won} of ${counted(r.count, 'trade')} won. Without them you would have ${did(without)}.`,
       },
     ],
   };
@@ -141,9 +152,9 @@ const span = (ms: number): string => {
 export function findingsOf(trades: readonly RealTrade[], funded: boolean): Finding[] {
   if (!trades.length) return [];
   const r = tradeResults(trades),
-    found: (Finding | null)[] = [sides(trades), costs(costsOf(trades), funded)];
-  const worst = standOut(trades, 'worst', null),
-    best = standOut(trades, 'best', null);
+    found: (Finding | null)[] = [sides(trades), costs(costsOf(trades), funded), markets(trades)];
+  const worst = standOut(trades, 'worst'),
+    best = standOut(trades, 'best');
   if (worst) found.push(group(worst, r.total));
   if (best) found.push(group(best, r.total));
   // A stop at the average loss. Whoever lost more than that passed that price on the way, so these fills alone prove it.

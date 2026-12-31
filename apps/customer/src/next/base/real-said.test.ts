@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { RealTrade } from '../plug/real-trades.ts';
 import { add, neg } from './dec.ts';
+import { money } from './format.ts';
 import { costsOf, findingsOf } from './real-said.ts';
-import { tradeResults } from './trade-results.ts';
+import { closedIn, tradeResults } from './trade-results.ts';
 
 let n = 0;
 const AT = Date.parse('2026-12-01T10:00:00Z');
@@ -59,6 +60,14 @@ describe('what is worth knowing first', () => {
     expect(found.length).toBeGreaterThanOrEqual(4);
     const sides = found[0]!.parts.filter(({ of }) => of?.side);
     expect(sides).toHaveLength(2);
+    const pressed = found.flatMap(({ parts }) => parts.filter(({ of }) => of?.side || of?.market || of?.only));
+    for (const { words, of } of pressed) {
+      const { total } = tradeResults(
+        closedIn(trades, { from: -Infinity, market: of!.market ?? null, side: of!.side ?? null, setup: null, only: of!.only ?? null }),
+      );
+      expect(words).toContain(`${total.startsWith('-') ? 'lost' : 'made'} $${money(total.replace('-', ''))}`);
+    }
+    expect(found.map(({ id }) => id)).toContain('markets');
     const { result, made, fees, funding } = costsOf(trades);
     expect(result).toBe(add(made, neg(fees), funding));
     expect(result).toBe(tradeResults(trades).total);
