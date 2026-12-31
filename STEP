@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:/^Scanner Strength/}).click();
-await page.waitForTimeout(1500);
-await t.snap('scanner-added');
-return await page.locator('.summit').first().evaluate(e=>[...e.querySelectorAll('[class*=scan]')].slice(0,5).map(x=>x.tagName+'.'+x.className).join(' , '));
+const now = await page.evaluate(()=>Date.now());
+await page.goto('about:blank');
+const to = new Date(now + 4*3600e3 + 60e3).toISOString();
+await kit.clock(to);
+await page.waitForTimeout(5000);
+return 'was '+new Date(now).toISOString()+' now '+to;
