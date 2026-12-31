@@ -1,5 +1,4 @@
 globalThis.P = print;
 {
-globalThis.pick = async (t) => { const c = (await t.keep()).credentials.find(c=>c.userName==='wallet'); const id = Buffer.from(c.credentialId,'base64').toString('base64'); await t.ctx.addInitScript((id) => { const get = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = (o) => { const k = o.publicKey; if (k && !(k.allowCredentials?.length) && !k.extensions?.prf) return get({ ...o, publicKey: { ...k, allowCredentials: [{ type:'public-key', id: Uint8Array.from(atob(id), (x)=>x.charCodeAt(0)) }] } }); return get(o); }; }, id); };
-for (const t of [O,F1,F2,HEIR]) await pick(t);
+await O.page.goto('about:blank'); await openKept(O.page); const b_ = k(O.page).getByRole('button',{name:'Make my main key'}); if (await b_.count()) { await b_.click(); await O.page.waitForTimeout(6000); }
 }
