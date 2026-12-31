@@ -1,16 +1,3 @@
 const sec = 'section.chart[data-market="BTC-PERP"]';
-const chart = p => p.locator(sec).first();
-const open = async () => { const p = await page.context().newPage(); await p.setViewportSize({width:1440,height:900}); await p.goto(page.url()); await chart(p).waitFor(); await p.waitForTimeout(3000); return p; };
-const state = p => chart(p).evaluate(c => 'time '+(c.querySelector('.intervals [aria-pressed=true]')?.textContent)+', RSI '+/RSI/.test(c.innerText)+', SOL compared '+/SOL/.test(c.innerText));
-const X = await open(); await page.bringToFront(); print('start', await state(page), '/', await state(X));
-await X.bringToFront(); const rm = chart(X).getByRole('button',{name:/^(Remove|Take off) RSI/}); print('remove buttons', await rm.count(), (await chart(X).locator('[aria-label*="RSI"]').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')))).join(' ; '));
-if (await rm.count()) await rm.first().click(); else { await chart(X).getByRole('button',{name:'Indicators'}).click(); await X.getByLabel('Find an indicator or a market').fill('RSI'); await X.waitForTimeout(500); await X.keyboard.press('Enter'); await X.waitForTimeout(500); await X.keyboard.press('Escape'); }
-await X.waitForTimeout(800); print('other after removal', await state(X));
-await page.bringToFront(); await chart(page).locator('.intervals').getByRole('button',{name:'15m',exact:true}).click(); await page.waitForTimeout(1500); print('this tab after 15m', await state(page));
-await X.reload(); await chart(X).waitFor(); await X.waitForTimeout(3000); print('other reloaded', await state(X));
-await page.bringToFront(); await page.reload(); await chart(page).waitFor(); await page.waitForTimeout(3000); print('this tab reloaded', await state(page)); print(await t.snap('removal-kept'));
-// comparison in the other tab, time here
-await X.bringToFront(); await chart(X).getByRole('button',{name:'Indicators'}).click(); await X.getByLabel('Find an indicator or a market').fill('SOL'); await X.waitForTimeout(800); await X.keyboard.press('Enter'); await X.waitForTimeout(800); await X.keyboard.press('Escape'); await X.waitForTimeout(500); print('other after comparing', await state(X));
-await page.bringToFront(); await chart(page).locator('.intervals').getByRole('button',{name:'4h',exact:true}).click(); await page.waitForTimeout(1500);
-await page.reload(); await chart(page).waitFor(); await page.waitForTimeout(4000); print('this tab reloaded', await state(page)); print(await t.snap('compare-kept'));
-await X.close();
+const c = page.locator(sec).first();
+print(await c.locator('.legend.lane').first().evaluate(e=>e.outerHTML.slice(0,1200)));
