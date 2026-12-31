@@ -146,6 +146,8 @@ export interface Device {
   readonly locks: Locks;
   readonly held: Map<string, { readonly page: Page; readonly free: () => void }>;
   readonly pages: Set<Page>;
+  /** Which sign-in it has now. Each one before that has ended. */
+  signIn: string;
 }
 /** The wallet that is open here. */
 interface Open {
@@ -170,6 +172,8 @@ export interface Page {
   readonly sender: Sender;
   readonly read: NodeRead;
   readonly door: Door;
+  /** Its client of the TEST wallet. Null: it has another one. */
+  readonly tested: object | null;
   readonly sign: (request: { kind: string } & Record<string, unknown>) => Promise<SignResult>;
   it: ReturnType<typeof createFromWallet>;
   pays: ReturnType<typeof createSending>;
@@ -208,6 +212,7 @@ export const hookup = {
   /** The client of a made wallet, on the sender of this page. */
   client() {
     const page = pageNow();
+    if (page.tested && !('noPasskey' in page.tested)) return page.tested as never;
     const { sender, read, door } = page;
     const wallet = { address: OWNER.address, walletId: 'sam/wallet' };
     const now = Date.now;
@@ -222,6 +227,7 @@ export const hookup = {
       waits: (chainId: number, ...taking: unknown[]) =>
         (sender.stillOut as (...asked: unknown[]) => Promise<boolean | null>)({ read, door, now }, wallet.address, chainId, ...taking),
       became: (asked: WalletTransaction) => sender.whatBecame({ read, door, viem: async () => viem as never, now }, wallet, asked),
+      ...page.tested,
     };
   },
   /** How an order gets to the wallet, as `next/live/index.ts` hands it over. */
@@ -256,7 +262,8 @@ export interface Page {
 
 // ---- what a story is
 
-export type Wallet = 'made' | 'brought';
+/** `test`: the one that our side keeps for somebody on the test networks, played with its own code. */
+export type Wallet = 'made' | 'brought' | 'test';
 export type Tab = 0 | 1 | 2;
 type Mine = 'before' | 'after' | 'down';
 /** `quiet`: it is handed in, and only that answer is lost. */
@@ -273,6 +280,10 @@ export type Does =
   | { readonly does: 'take back a block' }
   | { readonly does: 'another one of that number wins' }
   | { readonly does: 'the network forgets' }
+  /** Whatever is signed can still go in, however long ago a node lost it. */
+  | { readonly does: 'what it forgot comes back' }
+  /** It thinks that there is one more of this wallet than anybody sent, so the next one leaves a gap. */
+  | { readonly does: 'the network counts one too many'; readonly for: number }
   | { readonly does: 'the fee rises'; readonly for: number }
   | { readonly does: 'no blocks'; readonly for: number }
   | { readonly does: 'a block' }
@@ -285,6 +296,10 @@ export type Does =
       readonly how: 'says no' | 'loses the answer' | 'never sends' | 'takes its own number';
       readonly for: number;
     }
+  /** The TEST wallet's service stops at any moment and comes back with what it had written down. */
+  | { readonly does: 'the wallet starts again' }
+  /** A payment that stands there again as one to confirm is confirmed. */
+  | { readonly does: 'confirm once more'; readonly tab: Tab }
   | { readonly does: 'the wallet sends it dearer' }
   | { readonly does: 'the wallet cancels it' };
 export type Move = Does & { readonly after: number };
@@ -309,7 +324,7 @@ interface Dice {
   readonly of: <T>(all: readonly T[]) => T;
 }
 const losesIt = (is: Wallet, ms: number): Does =>
-  is === 'made' ? { does: 'whoever hands in', how: 'quiet', for: ms } : { does: 'the wallet', how: 'loses the answer', for: ms };
+  is !== 'brought' ? { does: 'whoever hands in', how: 'quiet', for: ms } : { does: 'the wallet', how: 'loses the answer', for: ms };
 /** How each of the known faults begins. A story takes one of them and goes on from there by itself. */
 const SCENES: readonly ((dice: Dice) => readonly Move[])[] = [
   // No answer comes, the order is turned down, somebody goes on with it, and then its block is taken back.
@@ -381,10 +396,113 @@ const TWICE: (typeof SCENES)[number] = ({ is, of }) => [
   { does: 'a block', after: of([2_000, 9_000, 20_000, 30_000]) },
 ];
 
+/** Up to three payments in a row wait and are forgotten, or one is sent behind a gap. The last one is paid once more, and the old one comes back. */
+const FORGOTTEN: (typeof SCENES)[number] = ({ of }) => {
+  const sums = of([['20'], ['20', '30'], ['20', '30'], ['30', '20', '45']] as const);
+  const last = sums.at(-1)!;
+  const isGap = of([true, false, false]);
+  const gone = of<readonly Move[]>([
+    [],
+    [{ does: 'load anew', tab: 0, after: 3_000 }],
+    [{ does: 'load anew', tab: 0, for: 200_000, after: 3_000 }],
+    [{ does: 'sign out', tab: 0, back: 20_000, after: 3_000 }],
+  ]);
+  const tab = of([0, 0, 1, 2] as const);
+  return [
+    { does: 'no blocks', for: 1_800_000, after: 100 },
+    ...(isGap ? [{ does: 'the network counts one too many', for: 30_000, after: 100 } as const] : []),
+    ...(isGap ? [last] : sums).map((amount, n): Move => ({ does: 'pay', tab: 0, amount, after: n === 0 ? 300 : 24_000 })),
+    ...(isGap ? [] : [{ does: 'the network forgets', after: 26_000 } as const]),
+    ...gone,
+    { does: 'pay', tab, amount: last, after: of([560_000, 560_000, 60_000]) },
+    { does: 'pay', tab, amount: last, after: 24_000 },
+    { does: 'a block', after: 26_000 },
+    { does: 'what it forgot comes back', after: of([1_000, 6_000]) },
+    ...[0, 1, 2].map((): Move => ({ does: 'a block', after: 3_000 })),
+  ];
+};
+
+/** An order goes out behind something that the network then forgets, or behind a number that nobody ever took. They go on with it somewhere else. */
+const BEHIND: (typeof SCENES)[number] = ({ of }) => {
+  const isGap = of([true, true, false]);
+  const wait = of([6_000, 60_000, 400_000]);
+  return [
+    { does: 'no blocks', for: 1_800_000, after: 100 },
+    ...(isGap
+      ? [{ does: 'the network counts one too many', for: 40_000, after: 100 } as const]
+      : [{ does: 'pay', tab: of([1, 2] as const), amount: '45', after: 21_000 } as const]),
+    { does: 'order', tab: 0, what: of([2, 3]), anyway: true, after: isGap ? 200 : 100 },
+    ...(isGap ? [] : [{ does: 'the network forgets', after: of([24_000, 34_000]) } as const]),
+    ...of<readonly Move[]>([
+      [],
+      [{ does: 'load anew', tab: 0, after: 34_000 }],
+      [{ does: 'sign out', tab: 0, back: 20_000, after: 34_000 }],
+    ]),
+    { does: 'go on', tab: of([0, 1, 2, 2]), which: 0, after: 24_000 + wait },
+    { does: 'a block', after: 30_000 },
+    { does: 'what it forgot comes back', after: of([1_000, 6_000]) },
+    ...[0, 1, 2].map((): Move => ({ does: 'a block', after: 3_000 })),
+  ];
+};
+
 type Makes = readonly (readonly [number, (of: Dice['of'], span: () => number) => Does])[];
 const OURS: Makes = [
   [2.5, (of, span) => ({ does: 'whoever hands in', how: of(['before', 'after', 'down', 'late', 'quiet', 'quiet'] as const), for: span() })],
 ];
+const TESTED: Makes = [
+  [
+    3,
+    (of, span) => ({
+      does: 'whoever hands in',
+      how: of(['after', 'after', 'late', 'late', 'quiet', 'before', 'down'] as const),
+      for: span(),
+    }),
+  ],
+  [1.5, (of, span) => ({ does: 'the wallet', how: of(['loses the answer', 'never sends'] as const), for: span() })],
+  [1.5, () => ({ does: 'the wallet starts again' })],
+  [3, (of) => ({ does: 'confirm once more', tab: of([0, 0, 1, 2] as const) })],
+];
+/** The network takes it, and that answer is lost or late. They press again, and the wallet's service may have started again meanwhile. */
+const NO_ANSWER: (typeof SCENES)[number] = ({ of }) => {
+  const isPaid = of([true, true, false]);
+  const again = (after: number): Move =>
+    isPaid
+      ? of<Move>([
+          { does: 'confirm once more', tab: 0, after },
+          { does: 'confirm once more', tab: 0, after },
+          { does: 'pay', tab: of([0, 1, 2] as const), amount: '20', after },
+        ])
+      : { does: 'go on', tab: of([0, 0, 2] as const), which: 0, after };
+  const maybe = (one: Move): readonly Move[] => of<readonly Move[]>([[], [one]]);
+  return [
+    ...maybe({ does: 'no blocks', for: of([40_000, 120_000]), after: 100 }),
+    { does: 'whoever hands in', how: of(['after', 'after', 'late', 'quiet'] as const), for: of([20_000, 60_000]), after: 100 },
+    isPaid ? { does: 'pay', tab: 0, amount: '20', after: 300 } : { does: 'order', tab: 0, what: of([2, 3]), anyway: true, after: 300 },
+    ...maybe({ does: 'the wallet starts again', after: of([5_000, 9_000, 15_000]) }),
+    ...maybe({ does: 'load anew', tab: 0, after: of([5_000, 12_000]) }),
+    again(of([6_000, 14_000, 30_000])),
+    ...maybe({ does: 'the wallet starts again', after: of([500, 4_000]) }),
+    again(of([4_000, 14_000, 40_000])),
+    { does: 'a block', after: 5_000 },
+  ];
+};
+/** Exactly the same from another device. The wallet says that it went out before, that one goes in, and then somebody confirms the card that still stands there. */
+const TOLD: (typeof SCENES)[number] = ({ of }) => {
+  const maybe = (one: Move): readonly Move[] => of<readonly Move[]>([[], [one]]);
+  return [
+    { does: 'whoever hands in', how: of(['after', 'after', 'late', 'quiet'] as const), for: of([10_000, 20_000]), after: 100 },
+    { does: 'pay', tab: 0, amount: '20', after: 300 },
+    ...maybe({ does: 'the wallet starts again', after: 9_000 }),
+    { does: 'pay', tab: of([2, 2, 1] as const), amount: '20', after: of([9_000, 14_000]) },
+    ...maybe({ does: 'a block', after: 9_000 }),
+    { does: 'a block', after: 9_000 },
+    ...maybe({ does: 'load anew', tab: 2, after: 2_000 }),
+    { does: 'confirm once more', tab: 2, after: of([3_000, 20_000]) },
+    { does: 'confirm once more', tab: 1, after: 6_000 },
+    ...maybe({ does: 'pay', tab: 2, amount: '20', after: 9_000 }),
+    { does: 'a block', after: 5_000 },
+  ];
+};
 const THEIRS: Makes = [
   [
     2.5,
@@ -421,7 +539,7 @@ export function storyOf(seed: number, wallet?: Wallet): Story {
     [2, () => ({ does: 'the next one is turned down' })],
     [1, () => ({ does: 'the network is silent', for: span() })],
     [1.5, () => ({ does: 'our service', how: of(['before', 'after', 'down'] as const), for: span() })],
-    ...(is === 'made' ? OURS : THEIRS).map(([n, make]) => [n, () => make(of, span)] as const),
+    ...(is === 'test' ? TESTED : is === 'made' ? OURS : THEIRS).map(([n, make]) => [n, () => make(of, span)] as const),
   ];
   const all = ways.reduce((sum, [n]) => sum + n, 0);
   const one = (): Does => {
@@ -435,6 +553,11 @@ export function storyOf(seed: number, wallet?: Wallet): Story {
     const tab_ = 'tab' in last ? last.tab : 0;
     const on = (): Does => ({ does: 'go on', tab: roll() < 0.8 ? tab_ : tab(), which: 0 });
     switch (last.does) {
+      case 'pay':
+      case 'confirm once more':
+        return is === 'test' && roll() < 0.5
+          ? of<Does>([{ does: 'confirm once more', tab: tab_ }, { does: 'the wallet starts again' }, { does: 'load anew', tab: tab_ }])
+          : null;
       case 'order':
       case 'go on':
         return roll() < 0.35
@@ -465,7 +588,19 @@ export function storyOf(seed: number, wallet?: Wallet): Story {
   const moves: Move[] = [];
   const [had, some] = [of([0, 0, 500, 900] as const), roll() < 0.5 ? of(SCENES)({ is, of, tab: tab() }) : []];
   // By dice of its own, so that a seed which found something before still plays what it did then.
-  const scene = diceOf(~seed)() < 0.06 ? TWICE({ is, of, tab: 0 }) : some;
+  const own = diceOf(~seed);
+  const [isTwice, isForgotten] = [own() < 0.06, own() < 0.06];
+  const mine = <T>(all: readonly T[]): T => all[Math.floor(own() * all.length)]!;
+  // Seeds from before this scene go on playing what they did.
+  const late = diceOf(~seed ^ 0x5bd1e995);
+  const isBehind = seed >= 21_000_000 && late() < 0.1;
+  const other = <T>(all: readonly T[]): T => all[Math.floor(late() * all.length)]!;
+  const usual = isTwice ? TWICE({ is, of, tab: 0 }) : isForgotten && is === 'made' ? FORGOTTEN({ is, of: mine, tab: 0 }) : some;
+  const tested = is === 'test' && late() < 0.45 ? (late() < 0.7 ? NO_ANSWER : TOLD)({ is, of: other, tab: 0 }) : null;
+  // Nobody else holds a copy of what the TEST wallet handed in, so what its network lost is over.
+  const scene = (tested ?? (isBehind ? BEHIND({ is, of: other, tab: 0 }) : usual)).filter(
+    (one) => is !== 'test' || one.does !== 'what it forgot comes back',
+  );
   if (scene.length === 0) moves.push({ does: 'order', tab: 0, what: of([1, 2, 2, 3]), anyway: false, after: 100 });
   // What often goes wrong begins as somebody would meet it, and anything else can happen in between.
   for (const { after, ...it } of scene) {
@@ -473,6 +608,10 @@ export function storyOf(seed: number, wallet?: Wallet): Story {
     moves.push({ ...it, after: Math.floor(after * (0.6 + roll() * 0.8)) });
   }
   for (let n = 4 + Math.floor(roll() * 14); n > 0; n -= 1) moves.push({ ...(then(moves.at(-1)!) ?? one()), after: gap() });
+  // What was forgotten is still signed. Sooner or later it can be there again.
+  const lost = moves.findIndex((one) => one.does === 'the network forgets');
+  if (is !== 'test' && lost >= 0 && !moves.some((one) => one.does === 'what it forgot comes back') && own() < 0.6)
+    moves.splice(lost + 1 + Math.floor(own() * (moves.length - lost)), 0, { does: 'what it forgot comes back', after: 2_000 });
   return { seed, wallet: is, had, moves };
 }
 
@@ -509,6 +648,14 @@ interface Sent {
 }
 export type Kind =
   | 'twice, by a number of its own'
+  /** They had heard that this very payment went out or still can, and confirmed it once more. */
+  | 'twice, after they were told'
+  | 'told it went out'
+  /** Exactly this went out before, their wallet said so, and the next one doesn't ask whether they want another. */
+  | 'nobody asks for another'
+  /** They were asked whether they want another one, and didn't say yes. */
+  | 'without their yes'
+  | 'twice, the lost one came back'
   | 'twice'
   | 'told nothing'
   | 'told nothing of a permission'
@@ -517,6 +664,8 @@ export type Kind =
   | 'card'
   | 'told it is in the wallet'
   | 'locked out'
+  /** While the account is frozen, or by itself after that. */
+  | 'frozen'
   | 'threw';
 export interface Fault {
   readonly kind: Kind;
@@ -528,9 +677,11 @@ const takesAway = (data: string): boolean => /^0x095ea7b3[0-9a-f]{64}0{64}$/i.te
 /** It sends them to where the order stands, or to press the same once more. */
 const TO_LOOK = /look at it again in a moment|nothing was sent\. try again/i;
 const DENIES = /nothing (?:more )?(?:was (?:ordered|sent)|left|of this one left)|never took effect|it never got there/i;
-const ORDERS_ONLY = /nothing was ordered|nothing of this one left/i;
+const ORDERS_ONLY = /nothing was ordered|this page ordered nothing|nothing of this one left/i;
 /** They may still know that something else went before. */
 const NO_MORE = /nothing more was (?:ordered|sent)/i;
+/** Another tab may be at it too, so it speaks of this page alone, and of the time since they went on with it here. */
+const THIS_PAGE = /this page (?:ordered|sent) nothing more/i;
 /** These send nobody to order again: they say where to look first. */
 const LOOKS_FIRST: readonly string[] = [
   'next.busy',
@@ -539,9 +690,10 @@ const LOOKS_FIRST: readonly string[] = [
   'next.other_account',
   'next.halted',
   'wallet.in_doubt',
+  'wallet.twice',
 ];
 
-export function judgeOf(chain: Network, clock: Clock, log: (words: string) => void) {
+export function judgeOf(chain: Network, clock: Clock, log: (words: string) => void, isMade = true) {
   const faults: Fault[] = [];
   const wrong = (kind: Kind, words: string): void => {
     if (faults.some((one) => one.kind === kind && one.words === words)) return;
@@ -562,17 +714,30 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
     readonly hashes: readonly Sent[];
   }[] = [];
   const accepted: { readonly press: Press; readonly id: string }[] = [];
+  /** When somebody heard of a press that the very same went out before, or may be on its way. */
+  const warned: { readonly press: Press; readonly at: number; readonly page: Page }[] = [];
+  const declined = new Set<Press>();
+  const outs: { readonly device: Device; readonly at: number }[] = [];
   let presses = 0;
   const bad = new Set<string>();
   /** Payments of which it was true to say that their money is in the wallet. */
   const wasSo = new Set<string>();
   const nonceOf = (raw: Raw) => readsTx(raw).nonce ?? 0;
+  /** Ever in a block, also in one that was taken back. */
+  const beenIn = new Set<string>();
   /** In a block and it did what it says. */
   const works = (hash: string): boolean => chain.mined.has(hash) && !bad.has(hash);
   /** It ever got there, and not only another one that is the very same. */
   const gotThere = (one: Sent): boolean =>
     chain.ever.has(one.hash) && (one.got || !sent.some((other) => other.hash === one.hash && other.press !== one.press));
   const canLand = (one: Sent): boolean => gotThere(one) && (works(one.hash) || chain.waiting.has(one.hash));
+  /** Each further one that went in left only after they had heard so. */
+  const isWarned = (press: Press): boolean => {
+    const its = [...new Map(sent.filter((one) => one.press === press && one.places && works(one.hash)).map((x) => [x.hash, x.at]))]
+      .map(([hash]) => sent.filter((one) => one.hash === hash).reduce((least, { at }) => Math.min(least, at), Infinity))
+      .sort((a, b) => a - b);
+    return its.slice(1).every((at, i) => warned.some((one) => one.press === press && one.at > its[i]! && one.at < at));
+  };
   const short = (press: Press) => `press ${press.n} (${press.ask.do})`;
   return {
     faults,
@@ -583,6 +748,23 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
     sent,
     posted,
     press: (ask: Ask): Press => ({ n: (presses += 1), ask, at: clock.now() }),
+    signsOut: (device: Device): void => void outs.push({ device, at: clock.now() }),
+    /** They look at a new payment. Whoever heard on this device that the very same one went out before has to be asked whether they want another. */
+    looks(page: Page, press: Press, { asks, agrees }: { asks: boolean; agrees: boolean }): void {
+      const amount = press.ask.do === 'pay' ? press.ask.amount : null;
+      const same = (one: Press): boolean => one.ask.do === 'pay' && one.ask.amount === amount;
+      // Signing out takes along what this device had kept.
+      const since = Math.max(0, ...outs.filter((one) => one.device === page.device).map(({ at }) => at));
+      const heard = warned.find((one) => one.page.device === page.device && one.at > since && one.at < press.at && same(one.press));
+      // For a quarter of an hour after the first one.
+      const first = heard && sent.find((one) => one.places !== null && same(one.press));
+      if (first && press.at - first.at < 14 * 60_000 && !asks)
+        wrong(
+          'nobody asks for another',
+          `${short(press)} is shown as if ${short(heard.press)} had never been told that the same went out before`,
+        );
+      if (asks && !agrees) declined.add(press);
+    },
     run: (page: Page, press: Press): Run => ({
       press,
       page,
@@ -640,6 +822,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
     },
     /** How often what was pressed once is there. */
     counts(): void {
+      for (const hash of chain.mined.keys()) beenIn.add(hash);
       const there = new Map<Press, string[]>();
       const add = (press: Press, what: string) => there.set(press, [...(there.get(press) ?? []), what]);
       for (const one of new Map(sent.filter(gotThere).map((x) => [x.hash, x])).values())
@@ -648,9 +831,34 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       for (const [press, all] of there)
         if (all.length > 1)
           wrong(
-            sent.some((one) => one.press === press && one.own && works(one.hash)) ? 'twice, by a number of its own' : 'twice',
+            sent.some((one) => one.press === press && one.own && works(one.hash))
+              ? 'twice, by a number of its own'
+              : isWarned(press)
+                ? 'twice, after they were told'
+                : 'twice',
             `${short(press)} is there ${all.length} times: ${all.join(', ')}`,
           );
+      for (const one of sent) {
+        const heard = one.press.ask.do === 'pay' && warned.find(({ press, at }) => press === one.press && at < one.at);
+        if (heard && !sent.some((x) => x !== one && x.hash === one.hash && x.at <= one.at))
+          wrong(
+            'nobody asks for another',
+            `${short(one.press)} went out under number ${one.nonce} by the card of which they had heard that the same went out before`,
+          );
+      }
+      for (const one of sent)
+        if (declined.has(one.press))
+          wrong('without their yes', `${short(one.press)} went out under number ${one.nonce}, and they never said yes to another one`);
+      // Of the very same payment a later one has a lower number: that one was sent instead of the first, which the network had lost. Both went in.
+      const paid = [...new Map(sent.filter((one) => one.places && works(one.hash)).map((one) => [one.hash, one])).values()];
+      for (const one of paid) {
+        const old = paid.find((x) => x.data === one.data && x.hash !== one.hash && x.at < one.at && x.nonce > one.nonce);
+        if (old)
+          wrong(
+            isMade ? 'twice, the lost one came back' : 'twice, by a number of its own',
+            `${short(one.press)} went in under number ${one.nonce}, and so did the same of ${short(old.press)} under number ${old.nonce}, which was lost before`,
+          );
+      }
       // Whoever heard that there is nothing may have ordered it again since.
       for (const one of told) {
         const landed = one.hashes.find((x) => works(x.hash) && !again(one, x));
@@ -664,6 +872,25 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
         `${page.name} hears of ${short(press)}: ${said.ok ? 'yes' : 'no'}${said.code ? ` ${said.code}` : ''} ${said.words.slice(0, 160)}`,
       );
       if (said.ok && !said.words && said.id) accepted.push({ press, id: said.id });
+      if (said.code === 'wallet.twice') {
+        warned.push({ press, at: clock.now(), page });
+        // Whoever hears that has sent the very same before. Which one that was only the wallet knows, so any of them counts.
+        const all = new Map<string, number>();
+        for (const one of sent) all.set(one.data, (all.get(one.data) ?? 0) + 1);
+        if (all.size === 0) wrong('told it went out', `${short(press)} hears “${said.words}”, and nothing ever went out`);
+      }
+      if (!said.ok && page.user.read() === run.visit && THIS_PAGE.test(said.words)) {
+        const its = sent.filter((one) => one.press === press && one.page === page && one.at >= run.began);
+        // "More" is said of what came after a permission that was in a block, and no order can come of one that the network turned down.
+        // The wallet itself can have sent that one once more for a higher fee.
+        const wasIn = (x: Sent): boolean => sent.some((y) => y.nonce === x.nonce && y.data === x.data && beenIn.has(y.hash));
+        const one = its.find((x) => canLand(x) && (x.places !== null || !wasIn(x)));
+        if (one) wrong('told nothing', `${short(press)} hears “${said.words}”, and this very page sent its transaction ${one.nonce}`);
+        const late = its.filter((x) => x.places !== null && !canLand(x) && !chain.mined.has(x.hash));
+        if (late.length > 0) told.push({ kind: 'told nothing', press, at: clock.now(), words: said.words.slice(0, 70), hashes: late });
+        if (posted.some((x) => x.press === press && x.page === page && x.at >= run.began))
+          wrong('told nothing', `${short(press)} hears “${said.words}”, and our service has the order from this very page`);
+      }
       if (said.ok || page.user.read() !== run.visit || LOOKS_FIRST.includes(said.code ?? '') || !DENIES.test(said.words)) return;
       // What another device sent nobody can know here. They see it there, and the words speak of what happened here.
       const near = sent.filter((one) => one.press === press && one.page.device === page.device);
@@ -772,10 +999,35 @@ export interface Load {
   readonly create: typeof createFromWallet;
   readonly pay: typeof import('../moves/sending/pay');
   readonly pays: typeof createSending;
+  /** The TEST wallet's own code: its service, and its client on the page. */
+  readonly test: TestCode;
   /** The sender of a made wallet as a page that was just loaded has it. */
   readonly sender: () => Promise<Sender>;
+  /** Our service's own code for a made wallet, and how the page asks it. Null: a stand-in plays it. */
+  readonly real: {
+    readonly wallets: typeof import('../../../../../../services/svc-protocol/src/embedded-wallet/real-wallet.testkit').realWallets;
+    readonly door: (api: { call(of: { path: string }, input: unknown): Promise<unknown> }, forget: () => void) => Door;
+  } | null;
 }
+interface TestCode {
+  readonly provider: (how: Record<string, unknown>) => {
+    ticketFor(of: { walletId: string; ownerRef: string; sessionId: string; act: string; hash: string }): { status: number; body: unknown };
+    act(action: string, body: unknown): Promise<{ status: number; body: unknown }>;
+    snapshot(): object;
+  };
+  readonly client: (deps: Record<string, unknown>) => { sendTransaction: unknown };
+  /** What our service answers to a wallet that is about to sign, or null where it can't be asked yet. */
+  readonly paused:
+    ((deps: object) => (user: string, act: never, ticket: { at: Date; sessionId: string } | null) => Promise<string | null>) | null;
+}
+/** The account is frozen now and then, at any moment. PLANT names a mistake in how the wallet asks. */
+const FREEZES = process.env['FREEZES'] === '1';
+const PLANT = process.env['PLANT'] ?? '';
 const PLAIN_MS = 40;
+/** Our service holds an order back from other devices while the wallet of one is asked to place it. */
+const HOLDS = process.env['HOLDS'] === '1';
+/** One request at our service: who asked for it, and the last word it got about a pause. */
+const asking = new AsyncLocalStorage<{ readonly what: string; said: string | null; saidAt?: number }>();
 const readTx = new Map<string, ReturnType<typeof viem.parseTransaction<Raw>>>();
 /** Each is read once, however often it is asked about. */
 const readsTx = (raw: Raw) => {
@@ -788,9 +1040,9 @@ const readsTx = (raw: Raw) => {
 export function worldOf(story: Story, clock: Clock, load: Load, log: (words: string) => void) {
   const roll = diceOf(story.seed * 104_729 + 7);
   const chain = network(CHAIN, ME);
-  const judge = judgeOf(chain, clock, log);
+  const judge = judgeOf(chain, clock, log, story.wallet !== 'brought');
   const ours = ourService(chain, ME, clock.now);
-  const isMade = story.wallet === 'made';
+  const isMade = story.wallet !== 'brought';
   const how = {
     service: 'works' as 'works' | Mine,
     wallet: 'sends' as 'sends' | 'says no' | 'loses the answer' | 'never sends' | 'takes its own number',
@@ -881,17 +1133,20 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     const [owner, spender] = [`0x${asked.slice(34, 74)}`, `0x${asked.slice(98, 138)}`];
     return word(same(owner, ME) ? allowed(to, spender) : neededOf(to));
   };
+  /** What the node knows, whoever asks it. */
+  const knows = async (method: Parameters<NodeRead>[0], params: Parameters<NodeRead>[1], chainId: number): Promise<unknown> => {
+    if ((method as string) === 'eth_call') return calls(params[0] as { to: string; data: string });
+    const said = await chain.read(method, params, chainId);
+    if (method === 'eth_getBlockByNumber' && params[1] === true && said) return { ...(said as object), transactions: await inBlock(said) };
+    if (method !== 'eth_getTransactionReceipt' || !said) return said;
+    return { ...(said as object), status: judge.bad.has(String(params[0])) ? '0x0' : '0x1', logs: [] };
+  };
   const nodeOf =
     (page: () => Page): NodeRead =>
     (method, params, chainId) =>
       gets(page(), async () => {
         if (how.isSilent) return undefined;
-        if ((method as string) === 'eth_call') return calls(params[0] as { to: string; data: string });
-        const said = await chain.read(method, params, chainId);
-        if (method === 'eth_getBlockByNumber' && params[1] === true && said)
-          return { ...(said as object), transactions: await inBlock(said) };
-        if (method !== 'eth_getTransactionReceipt' || !said) return said;
-        return { ...(said as object), status: judge.bad.has(String(params[0])) ? '0x0' : '0x1', logs: [] };
+        return knows(method, params, chainId);
       });
 
   // ---- our service for orders
@@ -899,6 +1154,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   const begun = new Map<string, BegunView>();
   const lines = new Map<string, string[]>();
   const away = new Set<string>();
+  /** Those whose placing a wallet was asked for. Whether it was confirmed nobody knows, so no other one ever takes its place. */
+  const opened = new Set<string>();
   const plans = new Map<string, PlanView>();
   const orders = new Map<string, OrderView>();
   const seconds = () => Math.floor(clock.now() / 1000);
@@ -919,7 +1176,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       countedHash: block.hash,
       begun: [...begun.values()]
         .filter((b) => !orders.has(b.id) && !placed.some((p) => p.id === b.id))
-        .map((b) => ({ ...b, placed: isPlaced(b.id) })),
+        .map((b) => ({ ...b, ...(HOLDS ? { open: opened.has(b.id) } : {}), placed: isPlaced(b.id) })),
     };
     const view = madeWallet(bare, { plans: placed, orders: listed });
     const judged = (may: string, need: string) =>
@@ -1123,26 +1380,32 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     if (path === `/v1/wallets/${ME}/begun`) {
       const id = String(body['id']).toLowerCase();
       judge.names(page, id);
+      if (HOLDS && plans.has(id) && typeof body['opens'] !== 'boolean') return says('onchain_desk.app_old');
       if (away.has(id)) return says('onchain_desk.put_away');
       const old = typeof body['instead'] === 'string' ? body['instead'].toLowerCase() : null;
+      // It counts what is there, and is a block behind now and then.
+      const counts = HOLDS && roll() < 0.3 ? 1 : 0;
       // All that it came from, the oldest first: any of them can be the one that is there.
-      const isAnyThere = (line: readonly string[]): boolean => line.some((one) => orders.has(one) || isPlaced(one, chain.usedBelow(0)));
+      const isAnyThere = (line: readonly string[]): boolean =>
+        line.some((one) => orders.has(one) || isPlaced(one, chain.usedBelow(counts)));
       const its = lines.get(id) ?? (old === null ? [] : [...(lines.get(old) ?? []), old]);
-      if (isAnyThere(its)) return says('onchain_desk.order_is_there');
+      if (isAnyThere(HOLDS && body['opens'] === true ? [...its, id] : its)) return says('onchain_desk.order_is_there');
+      if (old !== null && !begun.has(id) && !away.has(old) && opened.has(old)) return says('onchain_desk.open_elsewhere', 409);
       if (old !== null && !begun.has(id)) {
         if (!begun.delete(old)) return says('onchain_desk.put_away');
         away.add(old);
       }
       if (!lines.has(id)) lines.set(id, its);
       const sent = body as Omit<BegunView, 'before' | 'beganAt' | 'placed'>;
+      if (HOLDS && body['opens'] === true) opened.add(id);
       if (!begun.has(id)) begun.set(id, { ...sent, before: its, id, beganAt: seconds(), placed: false });
       return { ok: true, data: { kept: true } };
     }
     if (path.endsWith('/away')) {
       const id = path.split('/').at(-2)!.toLowerCase();
-      if (orders.has(id) || isPlaced(id, chain.usedBelow(0))) return says('onchain_desk.order_is_there');
+      if (orders.has(id) || isPlaced(id, chain.usedBelow(HOLDS && roll() < 0.3 ? 1 : 0))) return says('onchain_desk.order_is_there');
       if (begun.delete(id)) away.add(id);
-      return { ok: true, data: { away: true } };
+      return { ok: true, data: { away: true, ...(HOLDS ? { mayStillCome: opened.has(id) } : {}) } };
     }
     if (path === `/v1/wallets/${ME}/approval`) {
       const view = await viewAt();
@@ -1262,6 +1525,268 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     };
   };
 
+  // ---- the TEST wallet
+  /** After so long its service waits no longer for the node. */
+  const NODE_MS = 8_000;
+  const TESTED_ID = 'sam/wallet';
+  /** Every second story has a node that makes a block of each transaction at once, as the beta's does. */
+  const isQuick = story.seed % 2 === 0;
+  const atDoor = story.seed % 4 < 2;
+  /** When somebody handed each of them in last. */
+  const wentIn = new Map<string, number>();
+  const asksNode = async (method: string, params: unknown[]): Promise<unknown> => {
+    await clock.sleep(slow() / 4);
+    const late = async (): Promise<never> => {
+      await clock.sleep(NODE_MS);
+      throw new Error('The operation was aborted due to timeout');
+    };
+    if (method !== 'eth_sendRawTransaction') {
+      if (how.isSilent) return late();
+      if (load.real) return method === 'eth_chainId' ? viem.toHex(CHAIN) : knows(method as never, params, CHAIN);
+      const said = await chain.read(method as never, params, CHAIN);
+      if (said === undefined) throw new Error('it has no answer');
+      return said;
+    }
+    const raw = params[0] as Raw;
+    const [hash, { nonce = 0, data = '0x' }] = [viem.keccak256(raw), viem.parseTransaction(raw)];
+    const page = pageNow();
+    const request = asking.getStore();
+    const last = request ? (request.said ?? 'nothing, because nobody asked') : identity.said;
+    // Only what takes a permission away goes while it is frozen.
+    if (FREEZES && last !== 'free' && !/^0x095ea7b3.{64}0{64}$/.test(data) && !chain.waiting.has(hash) && !chain.mined.has(hash))
+      judge.wrong('frozen', `${hash.slice(0, 8)} is handed in, and the last word of identity was ${last}`);
+    const before = wentIn.get(hash);
+    if (before === undefined) wentIn.set(hash, clock.now());
+    const isByItself = request?.what === 'again';
+    if (isByItself && before === undefined) judge.wrong('frozen', `${hash.slice(0, 8)} goes in by itself, and nobody ever handed it in`);
+    // A freeze that came after this very request was told that nobody is frozen is one that it can't know of.
+    const since = identity.changedAt?.getTime() ?? null;
+    const knew = !request?.said || (request.saidAt ?? 0) >= (since ?? 0);
+    if (isByItself && before !== undefined && since !== null && before <= since && knew)
+      judge.wrong('frozen', `${hash.slice(0, 8)} from before the freeze goes in by itself after it`);
+    if (!isByItself) judge.goesOut(page, { hash, nonce, data });
+    const gives = (): string | null => {
+      // A node has other words for one that it has, and for one that is in a block already.
+      const no = chain.mined.has(hash) ? 'nonce too low' : chain.waiting.has(hash) ? 'transaction already imported' : chain.take(raw);
+      if (!no) judge.got(hash);
+      const who = isByItself ? 'our service hands in once more' : load.real ? 'our service hands in' : 'the TEST wallet hands in';
+      log(`${who} ${hash.slice(0, 8)} for ${page.name} under number ${nonce}: ${no ?? 'the network has it'}`);
+      if (!no && isQuick && !how.isStill) clock.later(5, () => void blockComes());
+      return no;
+    };
+    // Between the page and our service, or between our service and the node.
+    const does = load.real && atDoor ? 'takes' : ours.service.does;
+    if (how.isSilent || does === 'dies before') return late();
+    // What the node itself says, and not whoever waited for it.
+    const says_ = (words: string) => Object.assign(new Error(words), { isAnswer: true });
+    if (does === 'refuses') throw says_('the pool has no room for it');
+    if (does === 'is late') {
+      clock.later(NODE_MS + roll() * 40_000, () => void gives());
+      return late();
+    }
+    const no = gives();
+    if (how.isQuiet) throw new Error('socket hang up');
+    if (does === 'dies after') return late();
+    if (no) throw says_(no);
+    return hash;
+  };
+  const identity = {
+    now: false,
+    changedAt: null as Date | null,
+    isMute: false,
+    said: 'nobody asked',
+    before: null as { now: boolean; changedAt: Date | null } | null,
+  };
+  const signIns = new Set<string>();
+  let everSignedIn = 0;
+  const signsIn = (): string => {
+    const id = `5a5a5a5a-0000-4000-8000-${String((everSignedIn += 1)).padStart(12, '0')}`;
+    signIns.add(id);
+    return id;
+  };
+  const [pauses_, signIns_] = [
+    {
+      paused: async () => {
+        await clock.sleep(slow() / 8);
+        const { now, changedAt, isMute } = identity;
+        identity.said = isMute ? 'silent' : now ? 'paused' : 'free';
+        const request = asking.getStore();
+        if (request) [request.said, request.saidAt] = [identity.said, clock.now()];
+        if (isMute) throw new Error('identity says nothing');
+        const said = { now, changedAt };
+        const told = PLANT === 'keeps an answer' ? (identity.before ?? said) : said;
+        identity.before = said;
+        return told;
+      },
+    },
+    {
+      signInOf: async (id: string) => {
+        await clock.sleep(slow() / 8);
+        if (identity.isMute) throw new Error('identity says nothing');
+        return { userId: 'sam', isOpen: PLANT === 'signed out' || signIns.has(id), since: new Date(clock.now()).toISOString() };
+      },
+    },
+  ];
+  const stays = load.test.paused?.({
+    pauses: pauses_,
+    signIns: signIns_,
+    now: clock.now,
+    keeperOn: () => undefined,
+    keptBack: async () => null,
+    pays: async () => null,
+  });
+  const real = isMade
+    ? load.real?.wallets({
+        people: [{ user: 'sam', address: ME, test: story.wallet === 'test' }],
+        chainId: CHAIN,
+        node: asksNode,
+        now: clock.now,
+        pauses: pauses_,
+        signIns: signIns_,
+        plant: (stays) => (PLANT === 'asks nobody' ? async () => null : stays),
+      })
+    : undefined;
+  /** What the page's own code asks our service, over a line that loses questions and answers. */
+  const realDoor = (page: () => Page): Door =>
+    load.real!.door(
+      {
+        call: ({ path }, input) =>
+          gets<unknown>(page(), async () => {
+            const what = path.split('.').at(-1) as 'send';
+            const [user, sid] = [page().user.read(), page().device.signIn];
+            const lost = { ok: false, reason: 'uncertain', message: 'no answer' };
+            if (user === null) return { ok: false, reason: 'unauthorized', message: 'signed out', sent: false };
+            const asks = () => {
+              // From here on our service can have it, also when the network hears of it only later.
+              const signed: unknown = what === 'send' ? Reflect.get(Object(input), 'signed') : null;
+              const hash = typeof signed === 'string' ? viem.keccak256(signed as Raw) : null;
+              if (hash) wentIn.set(hash, clock.now());
+              return asking.run({ what, said: null }, () => real!.ask({ user, sid }, what, input));
+            };
+            const does = atDoor ? ours.service.does : 'takes';
+            if (does === 'dies before') return lost;
+            if (does === 'refuses') return { ok: false, reason: 'error', message: 'too many', code: 'edge.rate_limited', sent: false };
+            if (does === 'is late') return (clock.later(4_000 + roll() * 40_000, () => void asks()), lost);
+            const said = await asks();
+            if (!said.ok) log(`our service says no to ${what} of ${page().name}: ${said.message.slice(0, 110)}`);
+            return does === 'dies after' ? lost : said;
+          }),
+      },
+      () => undefined,
+    );
+  interface Asked {
+    userId: string;
+    ticket: { at: number; sessionId: string } | null;
+    act: never;
+  }
+  const staysHere = async ({ userId, ticket, act }: Asked): Promise<string | null> => {
+    const asked = real?.staysHere ?? stays;
+    if (!FREEZES || !asked || PLANT === 'asks nobody') return null;
+    const at = ticket && new Date(PLANT === 'old tickets' ? clock.now() + 1_000 : ticket.at);
+    return asked(userId, act, ticket && at && { at, sessionId: ticket.sessionId });
+  };
+  const freezes = diceOf(story.seed * 31 + 5);
+  const isFrozen = (now: boolean): void => {
+    if (identity.now === now) return;
+    [identity.now, identity.changedAt] = [now, new Date(clock.now())];
+    log(now ? '— the account is frozen' : '— the account is thawed');
+  };
+  const isMute = (now: boolean): void => {
+    if (identity.isMute !== now) log(now ? '— nobody can say whether it is frozen' : '— identity answers again');
+    identity.isMute = now;
+  };
+  let isCalm = false;
+  const freezesNowAndThen = (): void =>
+    void clock.later(1_000 + freezes() * 45_000, () => {
+      if (isCalm) return;
+      const is = freezes() < 0.75 ? isFrozen : isMute;
+      is(true);
+      clock.later(200 + freezes() * 40_000, () => is(false));
+      freezesNowAndThen();
+    });
+  const testWallet = () => {
+    let [saved, turnsOn] = ['{}', 0];
+    let drops = new Set<() => void>();
+    const starts = () => {
+      const mine = (turnsOn += 1);
+      const now = <T>(value: T): T | Promise<T> => (mine === turnsOn ? value : never<T>());
+      const wallets = [{ walletId: TESTED_ID, ownerRef: 'sam', privateKey: 'its own', passkeys: [], exportedAt: null }];
+      const provider: ReturnType<TestCode['provider']> = load.test.provider({
+        origins: [],
+        noPasskey: true,
+        staysHere,
+        accounts: { privateKeyToAccount: () => OWNER, keccak256: viem.keccak256 },
+        saved: { ...(JSON.parse(saved) as object), wallets },
+        now: clock.now,
+        rpc: async (method: string, params: unknown[]) => {
+          await now(null);
+          const said = await asksNode(method, params).catch(async (error: unknown) => {
+            await now(null);
+            throw error;
+          });
+          return now(said);
+        },
+        onChange: () => void (mine === turnsOn && (saved = JSON.stringify(provider.snapshot()))),
+      });
+      saved = JSON.stringify(provider.snapshot());
+      return provider;
+    };
+    let provider = starts();
+    return {
+      startsAgain(): void {
+        const all = drops;
+        drops = new Set();
+        provider = starts();
+        for (const drop of all) drop();
+      },
+      /** For one page. What it remembers of a payment without an answer goes with it. */
+      clientOf(page: () => Page): object {
+        const { sendTransaction } = load.test.client({
+          noPasskey: true,
+          // Where our service hands in, this one only signs.
+          wallet: { address: ME, providerWalletId: TESTED_ID },
+          read: ((...asked) => page().read(...asked)) as NodeRead,
+          door: new Proxy(
+            {},
+            {
+              get:
+                (_, name) =>
+                (...asked: unknown[]) =>
+                  Reflect.get(page().door, name)(...asked),
+            },
+          ),
+          now: clock.now,
+          wait: (ms: number) => page().sleep(ms),
+          loadViem: async () => viem,
+          inDoubt: new Map<string, number>(),
+          ticketFor: async (act: string, hash: string) => {
+            await clock.sleep(slow());
+            const { body } = provider.ticketFor({ walletId: TESTED_ID, ownerRef: 'sam', sessionId: page().device.signIn, act, hash });
+            await clock.sleep(slow() / 2);
+            return (body as { ticket?: string }).ticket ?? null;
+          },
+          post: async (path: string, body: unknown) => {
+            await clock.sleep(slow());
+            if (page().isOver) return never();
+            if (how.wallet === 'never sends') return null;
+            let drop = (): void => undefined;
+            const isCut = new Promise<null>((go) => drops.add((drop = () => go(null))));
+            const said = await Promise.race([provider.act(path, JSON.parse(JSON.stringify(body))), isCut]);
+            drops.delete(drop);
+            const [status, why] = [said?.status, JSON.stringify(said?.body)];
+            if (said && status !== 200) log(`the TEST wallet says ${status} ${why?.slice(0, 120)} to ${page().name}`);
+            await clock.sleep(slow() / 2);
+            if (page().isOver) return never();
+            return said === null || how.wallet === 'loses the answer' ? null : (JSON.parse(JSON.stringify(said)) as unknown);
+          },
+        });
+        // It knows nothing of what became of one: with our service's own code the page asks that, as for every made wallet.
+        return { sendTransaction, ...(load.real ? { noPasskey: true } : {}) };
+      },
+    };
+  };
+  const tested = story.wallet === 'test' ? testWallet() : null;
+
   // ---- payments to somebody
   const FRIEND = `0x${'f1'.repeat(20)}`;
   /** What a payment asks of the rest of the app. The network, the wallet and the browser's memory are the real roads of the page. */
@@ -1283,10 +1808,20 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       known: async () => ({ to: [FRIEND], whole: true }),
       contract: async () => false,
       verified: async () => true,
-      frozen: async () => false,
-      limit: async () => null,
       passed: async () => null,
-      glance: { places: () => null, purses, others: () => [], verified: () => true, frozen: () => false, price: () => null },
+      limit: async () => null,
+      frozen: async () => {
+        await page.sleep(slow());
+        return identity.isMute ? null : identity.now;
+      },
+      glance: {
+        frozen: () => (identity.isMute ? null : identity.now),
+        places: () => null,
+        purses,
+        others: () => [],
+        verified: () => true,
+        price: () => null,
+      },
       moved: () => undefined,
       book: () => page.book,
       locks: page.device.locks,
@@ -1342,7 +1877,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       });
       return runs();
     }) as never;
-    const device: Device = { name, kept: new Map(), locks: { request }, held, pages: new Set() };
+    const device: Device = { name, kept: new Map(), locks: { request }, held, pages: new Set(), signIn: signsIn() };
     return device;
   };
   const laptop = deviceOf('laptop');
@@ -1419,7 +1954,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     const page = self as Page;
     const node = nodeOf(() => page);
     self.read = node;
-    self.door = doorOf(() => page);
+    self.door = real ? realDoor(() => page) : doorOf(() => page);
+    self.tested = tested?.clientOf(() => page) ?? null;
     self.sleep = async (ms) => {
       await clock.sleep(ms);
       if (page.isOver) await never();
@@ -1594,7 +2130,12 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       await page.sleep(300 + roll() * 4_000);
       if (page.run) return null;
       judge.owns.set(seen.id, press);
-      const agrees = { lastFour: FRIEND.slice(-4), accept: seen.must.flatMap((one) => (one.must === 'accept' ? [one.id] : [])) };
+      const all = seen.must.flatMap((one) => (one.must === 'accept' ? [one.id] : []));
+      const asks = all.includes('again');
+      const isYes = !asks || tested === null || roll() < 0.6;
+      if (tested) judge.looks(page, press, { asks, agrees: isYes });
+      if (!isYes) log(`${page.name} says no to another one`);
+      const agrees = { lastFour: FRIEND.slice(-4), accept: isYes ? all : all.filter((id) => id !== 'again') };
       return presses(page, press, async () => {
         const said = await page.pays.send(seen, agrees);
         return said.result === 'refused' ? { refused: said.code, words: said.words } : { ok: true, words: said.result };
@@ -1621,6 +2162,9 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       if (move.does === 'sign out') {
         const all = [...page.device.pages];
         log(`they sign out on the ${page.device.name}`);
+        judge.signsOut(page.device);
+        signIns.delete(page.device.signIn);
+        page.device.signIn = signsIn();
         for (const key of page.device.kept.keys()) if (key.startsWith('intafaced.next.sam.')) page.device.kept.delete(key);
         const [here, ...others] = [page, ...all.filter((one) => one !== page)];
         const leaves = (one: Page) =>
@@ -1638,6 +2182,15 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       }
       if (page.user.read() === null) return;
       if (move.does === 'pay') return void paysThem(page, move.amount);
+      if (move.does === 'confirm once more') {
+        const entry = page.run
+          ? undefined
+          : page.book.list().find((one) => (one.is === 'sign' || one.is === 'confirm') && judge.owns.has(one.id));
+        const press = entry && judge.owns.get(entry.id);
+        if (!entry || !press) return;
+        log(`${page.name} confirms press ${press.n} once more: ${entry.is}`);
+        return void turn.run(page, () => presses(page, press, () => page.pays.reply(entry.id, { signature: 'yes' } as never)));
+      }
       if (move.does === 'order') return void orders_(page, ASKS[move.what]!, move.anyway);
       if (page.run) return;
       if (move.does === 'allow nothing') {
@@ -1667,6 +2220,15 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         return looksAnew();
       case 'the network forgets':
         return chain.forget();
+      case 'what it forgot comes back':
+        return log(`  ${chain.comesBack()} of them`);
+      case 'the network counts one too many':
+        return trouble(
+          'count',
+          move.for,
+          () => (chain.at.tooMany = 1),
+          () => (chain.at.tooMany = 0),
+        );
       case 'the fee rises':
         return trouble(
           'fee',
@@ -1721,6 +2283,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
           () => (how.wallet = move.how),
           () => (how.wallet = 'sends'),
         );
+      case 'the wallet starts again':
+        return tested?.startsAgain();
       case 'the wallet sends it dearer':
         return outbids(false);
       case 'the wallet cancels it':
@@ -1743,12 +2307,16 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       ] as const)
         tabs.push(opens(name, device, await load.sender()));
       beats();
+      if (FREEZES) freezesNowAndThen();
       await clock.runs(4_000);
     },
     /** Nothing goes wrong any more. */
     calms(): void {
       [how.service, how.wallet, how.isSilent, how.isQuiet, how.isStill, how.turnsDown] = ['works', 'sends', false, false, false, false];
       lasts.clear();
+      isCalm = true;
+      isFrozen(false);
+      isMute(false);
       ours.service.does = 'takes';
       ours.arrives();
       chain.at.price = 10n ** 9n;

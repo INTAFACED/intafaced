@@ -30,12 +30,16 @@ interface Chain {
  * A network with one account that matters. It keeps to what every network does: one transaction for a number, and the same one twice is once. `wallet`: its
  * address. Without it the signature tells whose a transaction is.
  */
+/** So many blocks lie on top of one that is there for good. */
+const FINAL = 4;
 export function network(id: number = CHAIN, wallet?: string) {
   let mined = new Map<string, Raw>();
   let waiting = new Map<string, Raw>();
   const ever = new Set<string>();
   /** What another one of the same number took the place of. */
   const outbid = new Map<string, Raw>();
+  /** What it lost. Each of them is still signed, and anybody can hand it in once more. */
+  const lost = new Map<string, Raw>();
   /** The node never takes these, and says so in words that nobody knows. */
   const barred = new Set<string>();
   const at = {
@@ -49,6 +53,8 @@ export function network(id: number = CHAIN, wallet?: string) {
     dead: false,
     /** It answers as it was before the last block. */
     behind: false,
+    /** So many of this account it thinks are waiting that nobody ever sent. */
+    tooMany: 0,
     /** It answers this, whatever it is asked about a transaction. A function gets what is true. */
     lies: undefined as unknown,
     /** It turns away what it gets, in words that nobody knows. `for good`: that very one also later on. */
@@ -78,16 +84,18 @@ export function network(id: number = CHAIN, wallet?: string) {
     if (at.dead || chainId !== id) return undefined;
     const now: Chain = at.behind ? old : { mined, waiting, latest: at.latest, blocks };
     const hash = String(params[0]);
+    /** One block of its chain at a time is ever replaced here, so this one stays. */
+    const final = Math.max(now.blocks.length - 1 - FINAL, 0);
     if (method === 'eth_chainId') return hex(id);
     if (method === 'eth_blockNumber') return hex(now.blocks.length - 1);
     if (method === 'eth_getBlockByNumber') {
-      const height = hash === 'latest' ? now.blocks.length - 1 : Number(hash);
+      const height = hash === 'latest' ? now.blocks.length - 1 : hash === 'finalized' ? final : Number(hash);
       const one = now.blocks[height];
       return one ? { number: hex(height), hash: one.hash, parentHash: now.blocks[height - 1]?.hash ?? `0x${'0'.repeat(64)}` } : null;
     }
     if (method === 'eth_getTransactionCount') {
-      if (params[1] === 'pending') return hex(next(now));
-      const then = params[1] === 'latest' ? now.latest : now.blocks[Number(params[1])]?.used;
+      if (params[1] === 'pending') return hex(next(now) + at.tooMany);
+      const then = params[1] === 'latest' ? now.latest : now.blocks[params[1] === 'finalized' ? final : Number(params[1])]?.used;
       return then === undefined ? undefined : hex(then);
     }
     if (method === 'eth_getTransactionReceipt' || method === 'eth_getTransactionByHash') {
@@ -244,7 +252,18 @@ export function network(id: number = CHAIN, wallet?: string) {
     },
     /** It lost everything that waits. */
     forget() {
+      for (const one of waiting) lost.set(...one);
       waiting = new Map();
+    },
+    /** Another node had kept what this one lost, and hands in whatever can still go. Says how many that were. */
+    comesBack(): number {
+      const back = [...lost].filter(
+        ([hash, raw]) =>
+          !mined.has(hash) && nonceOf(raw) >= at.latest && ![...waiting.values()].some((other) => nonceOf(other) === nonceOf(raw)),
+      );
+      lost.clear();
+      for (const one of back) waiting.set(...one);
+      return back.length;
     },
   };
 }

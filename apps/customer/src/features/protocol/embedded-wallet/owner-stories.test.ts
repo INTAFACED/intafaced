@@ -1422,6 +1422,12 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     if (press.said === 'lost' && !rules.isOpen(press)) rules.wrong('never settled', `nobody ever says what became of press ${press.id}`);
   }
   // Every screen that tells of one says the same by now: whatever took a number lies deep enough.
+  const last6 = presses.filter((one) => one.who === 'alice' && net.at('alice', one.asked.chainId)).slice(-6);
+  // What the network lost goes in again once a screen looks, and then a block has to come.
+  for (const press of last6) {
+    void looks(page, press);
+    await goesOn(0);
+  }
   happens('three blocks');
   for (const press of presses.filter((one) => one.who === 'alice' && net.at('alice', one.asked.chainId)).slice(-6)) {
     const from = log.length;

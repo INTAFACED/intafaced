@@ -5,7 +5,7 @@
  * nothing was ordered or sent while it is or still can be, a payment that went out never stands there as money in the wallet, no order that is only signed
  * leaves beside something that waits, and afterwards everybody can order again. `order-stories.testkit.ts` judges that from the outside.
  *   SEED=7 STORIES=5000 vitest run order-stories
- *   WALLET=made (or brought) plays them all with that wallet, TELL=<file> writes down what happened, OUT=<file> each verdict in a line.
+ *   WALLET=made (or brought, or test: the one our side keeps on the test networks) plays them all with that wallet, TELL=<file> writes down what happened, OUT=<file> each verdict in a line.
  * A story that fails is told again with everything left out that it doesn't need. SHORT=0 leaves that away.
  */
 import { appendFileSync } from 'node:fs';
@@ -53,12 +53,16 @@ const ONLY = process.env['WALLET'] as Wallet | undefined;
 let load: Load;
 const senders: Sender[] = [];
 /** Pages of stories that are over, whose sender isn't at anything any more. */
+const WALLET_CODE = '../../../features/protocol/embedded-wallet/';
+const REAL = process.env['SERVICE'] === 'real';
 const freshSender = async (): Promise<Sender> => {
   vi.resetModules();
+  // The TEST wallet has a client of its own, also where nobody can send from the wallet that opens with a passkey yet.
+  if (ONLY === 'test' && !REAL) return { walletOf: () => undefined } as never;
   const { sendAsOwner, nextNumber, stillOut, whatBecame } = await vi.importActual<
     typeof import('../../../features/protocol/embedded-wallet/owner-transaction')
-  >('../../../features/protocol/embedded-wallet/owner-transaction');
-  const { walletOf } = await import('../../../features/protocol/embedded-wallet/leaving');
+  >(`${WALLET_CODE}owner-transaction`);
+  const { walletOf } = await vi.importActual<typeof import('../../../features/protocol/embedded-wallet/leaving')>(`${WALLET_CODE}leaving`);
   return { sendAsOwner, nextNumber, stillOut, whatBecame, walletOf };
 };
 
@@ -68,8 +72,30 @@ beforeAll(async () => {
     import('../moves/sending/pay'),
     import('../moves/sending/send'),
   ]);
-  await import('../../../features/protocol/embedded-wallet/wallet-door');
-  load = { create: createFromWallet, pay, pays: createSending, sender: async () => senders.pop() ?? freshSender() };
+  // Whatever loads the sender gets the one of the page that is at it.
+  if (REAL)
+    vi.doMock(`${WALLET_CODE}owner-transaction`, () => {
+      const its =
+        (name: string) =>
+        (...asked: unknown[]): unknown =>
+          Reflect.get(turn.getStore()!.sender, name)(...asked);
+      return Object.fromEntries(['sendAsOwner', 'nextNumber', 'stillOut', 'whatBecame'].map((name) => [name, its(name)]));
+    });
+  const ways = ONLY === 'test' && !REAL ? null : await import(`${WALLET_CODE}wallet-door`);
+  const service = Object.values(import.meta.glob('../../../../../../services/svc-protocol/src/embedded-wallet/real-wallet.testkit.ts'));
+  const kit = REAL ? ((await service[0]!()) as { realWallets: never }) : null;
+  const real = kit && { wallets: kit.realWallets, door: (ways as { walletDoor: never }).walletDoor };
+  const { createTestWalletProvider } = (await import('../../../../../../tooling/scripts/local-test-wallet-provider.mjs')) as {
+    createTestWalletProvider: never;
+  };
+  // It has a file of its own since a while.
+  const either = import.meta.glob('../../../features/protocol/embedded-wallet/{test-provider-client,provider-client}.ts');
+  const all = Object.assign({}, ...(await Promise.all(Object.values(either).map((one) => one())))) as { testProviderClient: unknown };
+  const { testProviderClient } = all;
+  const rule = Object.values(import.meta.glob('../../../../../../services/svc-protocol/src/embedded-wallet/while-paused.ts'));
+  const [paused] = (await Promise.all(rule.map((one) => one()))) as { whilePaused: never }[];
+  const test = { provider: createTestWalletProvider, client: testProviderClient as never, paused: paused?.whilePaused ?? null };
+  load = { create: createFromWallet, pay, pays: createSending, test, real, sender: async () => senders.pop() ?? freshSender() };
 });
 afterAll(() => void vi.useRealTimers());
 
@@ -201,7 +227,7 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
     if (process.env['TELL']) appendFileSync(process.env['TELL'], `${about}\n`);
     if (found.size === 0) {
       // Stories in which nothing goes wrong would prove nothing.
-      if (SEEDS.length >= 200) for (const [what, n] of met) expect(n, what).toBeGreaterThan(0);
+      if (SEEDS.length >= 200 && !ONLY) for (const [what, n] of met) expect(n, what).toBeGreaterThan(0);
       return;
     }
     const all: string[] = [];

@@ -694,7 +694,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
 
       const quote = (what: string) => number(quoted.get(what));
       const [needs, price, has, pending] = [quote('eth_estimateGas'), quote('eth_gasPrice'), quote('eth_getBalance'), quote('pending')];
-      const gas = ((needs ?? 0n) * 6n) / 5n;
+      const gas = ((needs ?? 0n) * 3n) / 2n;
       const least = holds(run).reduce((most, one) => {
         const dearer = (one.maxFeePerGas * 9n) / 8n + 1n;
         return dearer > most ? dearer : most;
