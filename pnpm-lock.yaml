@@ -163,6 +163,9 @@ importers:
       '@intafaced/follow-contract':
         specifier: workspace:*
         version: link:../../packages/follow-contract
+      '@intafaced/get-paid-contract':
+        specifier: workspace:*
+        version: link:../../packages/get-paid-contract
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -1595,6 +1598,9 @@ importers:
       '@intafaced/money-contract':
         specifier: workspace:*
         version: link:../../packages/money-contract
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
@@ -1953,6 +1959,9 @@ importers:
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8

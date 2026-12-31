@@ -264,24 +264,61 @@ export const en = {
   'notify.trade.auto_top_up.ended.body_unanswered':
     'Nothing goes into your {coin} trade by itself any more. The exchange never confirmed the last top-up, so look at the margin of that trade. You can still add margin yourself.',
   'notify.trade.strategy_run.ended.title': '“{name}” has stopped trading',
+  // Without an ending nobody could say what is still open, and so it stands in every message from before. `closing`: a trade of it is. `closed`: nothing is.
   'notify.trade.strategy_run.ended.body_daily_loss':
+    'What you let it lose in one day is used up, or its next trade could have lost more than was left. Look at it to see whether anything is still open.',
+  'notify.trade.strategy_run.ended.body_daily_loss_closing':
     'What you let it lose in one day is used up, or its next trade could have lost more than was left. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_daily_loss_closed':
+    'What you let it lose in one day is used up, or its next trade could have lost more than was left. Nothing of it is open.',
   'notify.trade.strategy_run.ended.body_total_loss':
+    'What you let it lose in total is used up, or its next trade could have lost more than was left. Look at it to see whether anything is still open.',
+  'notify.trade.strategy_run.ended.body_total_loss_closing':
     'What you let it lose in total is used up, or its next trade could have lost more than was left. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_total_loss_closed':
+    'What you let it lose in total is used up, or its next trade could have lost more than was left. Nothing of it is open.',
   'notify.trade.strategy_run.ended.body_person_daily_loss':
-    'You reached your own loss limit for the day, so all your strategies stopped. What this one held is being closed. You can start it again once the new day begins.',
+    'You reached your own loss limit for the day, so everything that trades for you by itself stopped. Look at this one to see whether anything of it is still open. You can start it again once the new day begins.',
+  'notify.trade.strategy_run.ended.body_person_daily_loss_closing':
+    'You reached your own loss limit for the day, so everything that trades for you by itself stopped. What this one held is being closed. You can start it again once the new day begins.',
+  'notify.trade.strategy_run.ended.body_person_daily_loss_closed':
+    'You reached your own loss limit for the day, so everything that trades for you by itself stopped. Nothing of this one is open. You can start it again once the new day begins.',
   'notify.trade.strategy_run.ended.body_unprotected':
-    'Its position stood without a stop, so it is being closed. Look at the run to see what it made.',
+    'Its trade stood without a stop, so it has to be closed. Look at it to see whether anything is still open.',
+  'notify.trade.strategy_run.ended.body_unprotected_closing':
+    'Its trade stood without a stop, so it is being closed. Look at it to see what it made.',
+  'notify.trade.strategy_run.ended.body_unprotected_closed':
+    'Its trade stood without a stop, so it was closed. Look at it to see what it made.',
   'notify.trade.strategy_run.ended.body_strategy_failed':
+    'It gave no answer for several candles in a row. Look at it to see whether anything is still open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_strategy_failed_closing':
     'It gave no answer for several candles in a row. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_strategy_failed_closed':
+    'It gave no answer for several candles in a row. Nothing of it is open. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_day_unread':
+    'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. Look at it to see whether anything is still open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_day_unread_closing':
     'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_day_unread_closed':
+    'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. Nothing of it is open. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_end_time':
-    'The time you chose has arrived. No more trades can open. Check the run to see what still needs to close.',
+    'The time you chose has arrived, so it opens nothing more. Look at it to see whether anything is still open.',
+  'notify.trade.strategy_run.ended.body_end_time_closing':
+    'The time you chose has arrived, so it opens nothing more. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_end_time_closed':
+    'The time you chose has arrived, so it opens nothing more. Nothing of it is open.',
   'notify.trade.strategy_run.ended.body_service_away':
+    'We couldn’t run it for a day, so it doesn’t go on by itself. Look at it to see whether anything is still open. We’re sorry. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_service_away_closing':
     'We couldn’t run it for a day, so it doesn’t go on by itself. What it held is being closed. We’re sorry. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_service_away_closed':
+    'We couldn’t run it for a day, so it doesn’t go on by itself. Nothing of it is open. We’re sorry. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted':
+    'It had to be started again too often. Look at it to see whether anything is still open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted_closing':
     'It had to be started again too often. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted_closed':
+    'It had to be started again too often. Nothing of it is open. You can start it again when you like.',
   'notify.trade.strategy_run.permission.title_soon': '“{name}” needs your yes to go on',
   'notify.trade.strategy_run.permission.body_soon':
     'It may trade for you for two more weeks at most. One signature and it goes on. Without it, it opens nothing after that, and an open trade keeps its stop.',
