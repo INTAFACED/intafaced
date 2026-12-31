@@ -159,9 +159,11 @@ export const tool = async (route, body) => {
     body: raw,
   });
 };
-const partner = async (owner, route) =>
-  (await asked(`${at(PORTS.bank)}/test-partner${route}`, json({ account: { venueId: 'test-partner-bank', owner, subAccount: null } })))
-    .value;
+const partner = async (owner, route) => {
+  const answer = await tool(route, { account: { venueId: 'test-partner-bank', owner, subAccount: null } });
+  if (answer.status !== 200) throw new Error(`Partner ${route} ${answer.status}`);
+  return answer.body.value;
+};
 let venue = null;
 export const exchange = async (owner, route, more = {}) => {
   venue ??= (await asked(`${at(PORTS['test-venue'])}/venue`)).venue.id;
