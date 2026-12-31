@@ -1,5 +1,7 @@
-await page.getByRole('button',{name:/^Your AI/}).or(page.getByRole('link',{name:/^Your AI/})).first().click();
+const dl = page.waitForEvent('download', { timeout: 20000 }).then(async d => { await d.saveAs('/tmp/assistant.mjs'); return d.suggestedFilename(); });
+await page.getByRole('button',{name:'Connect your assistant'}).click();
+const name = await dl;
 await page.waitForTimeout(3000);
-await t.both(page.url().replace(/^https?:\/\/[^/]+/,'')).catch(()=>{});
-await t.snap('ai');
-return { url: page.url().replace(/^https?:\/\/[^/]+/,''), text: (await page.locator('body').innerText()).slice(0,3000), press: await kit.pressable(page) };
+const fs = await import('node:fs');
+await t.snap('ai-steps');
+return { name: name.replace(/[0-9a-f]{6,}/g,'…'), bytes: fs.statSync('/tmp/assistant.mjs').size, head: fs.readFileSync('/tmp/assistant.mjs','utf8').replace(/[A-Za-z0-9_\-+\/=]{24,}/g,'[cut]').slice(0,200), text: (await page.locator('main, body').first().innerText()).slice(-1200) };
