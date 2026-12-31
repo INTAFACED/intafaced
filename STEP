@@ -1,18 +1,18 @@
 const box = page.locator('.alertsBox');
 const out = [];
+const li = () => box.locator('li').filter({hasText:'Price above 2,000'});
+await li().getByRole('button',{name:'Pause'}).click(); await page.waitForTimeout(2500);
+out.push('paused: '+(await li().innerText()).replace(/\n/g,' | '));
+await li().getByRole('button',{name:'Go on'}).click(); await page.waitForTimeout(2500);
+out.push('on: '+(await li().innerText()).replace(/\n/g,' | '));
+await li().getByRole('button',{name:'Change it'}).click(); await page.waitForTimeout(2000);
 const form = box.locator('form.cond');
-const fresh = async () => { await box.getByRole('button',{name:'New alert'}).first().click(); await page.waitForTimeout(1500); };
-for (const [key, typed] of [['price','1703.45'],['funding','0.0125'],['interest','$1234567890'],['move','12.5']]) {
-  await fresh();
-  await form.getByRole('combobox',{name:'What it follows'}).selectOption(key);
-  await form.getByRole('textbox',{name:'The number'}).fill(typed);
-  await page.waitForTimeout(500);
-  out.push(key+' '+typed+' => '+(await form.locator('.cond-says').innerText()).replace(/\n/g,' | '));
-  await form.getByRole('button',{name:'Set the alert'}).click();
-  await page.waitForTimeout(3000);
-  const no = await box.locator('.cond-no').allInnerTexts();
-  if (no.length) { out.push('refused: '+no); await form.getByRole('button',{name:'Cancel'}).click(); }
-}
-await t.snap('list-all');
-out.push(await box.innerText());
+out.push('edit field shows: '+await form.getByRole('textbox',{name:'The number'}).inputValue());
+await form.getByRole('textbox',{name:'The number'}).fill('1888.88');
+await form.getByRole('button',{name:'Save'}).click(); await page.waitForTimeout(3000);
+out.push('after change: '+(await box.innerText()).replace(/\n/g,' | '));
+const rsi = box.locator('li').filter({hasText:'RSI 14'});
+await rsi.getByRole('button',{name:'Remove'}).click(); await page.waitForTimeout(2500);
+out.push('after remove: '+(await box.innerText()).replace(/\n/g,' | '));
+await t.snap('list-after-change-remove');
 return out.join('\n');
