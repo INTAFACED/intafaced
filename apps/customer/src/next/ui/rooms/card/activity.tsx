@@ -1,4 +1,4 @@
-import { localeDate, localeDateTime } from '@intafaced/i18n/display';
+import { dayDate, clockTime } from '../../../../shared/time.ts';
 import { useEffect, useState } from 'react';
 import type { CardPart, CardNotice } from '../../../plug/rooms/card.ts';
 const money = (v: string) => '$' + (BigInt(v) / 100n).toString() + '.' + v.padStart(2, '0').slice(-2);
@@ -76,9 +76,13 @@ export function Activity({ engine, cardId }: { engine: CardPart; cardId: string 
             <span>
               {n.merchant ?? 'Card payment'}
               <small>
-                {description(n)} · {localeDateTime(new Date(Number(n.at)))}
+                {description(n)} · {dayDate(Number(n.at))}, {clockTime(Number(n.at))}
               </small>
-              {n.kind === 'cleared' && n.deadline !== '0' ? <small>Dispute by {localeDate(new Date(Number(n.deadline)))}</small> : null}
+              {n.kind === 'cleared' && n.deadline !== '0' ? (
+                <small>
+                  Dispute by {dayDate(Number(n.deadline))}, {clockTime(Number(n.deadline))}
+                </small>
+              ) : null}
             </span>
             <b>{money(n.minor)}</b>
           </div>
