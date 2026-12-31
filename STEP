@@ -1,4 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Pay somebody'}).click().catch(()=>{}); await page.waitForTimeout(4000); await t.snap('c-paysheet');
-const p=(await page.locator('body').innerText());
-return p.slice(p.indexOf('You can'), p.indexOf('You can')+600) + ' ||| ' + p.split('Add money\n').pop().slice(0,900);
+globalThis.words = async (from, n=900) => { const s=(await page.locator('body').innerText()); const i=from? s.indexOf(from):0; return s.slice(Math.max(0,i), Math.max(0,i)+n).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…'); };
+globalThis.every = async () => { await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await t.go('/'); await page.waitForTimeout(1000); await page.getByRole('button',{name:/Everything you can do/}).first().click(); await page.waitForTimeout(2000); };
+await every(); await page.getByRole('button',{name:/^What can leave/}).last().click(); await page.waitForTimeout(4000); await t.snap('c-limits');
+return words('Desk', 1500);
