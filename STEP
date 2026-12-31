@@ -1,2 +1,4 @@
-await t.snap('home');
-print((await page.locator('body').innerText()).slice(0, 2500));
+print((await page.locator('body').innerText()).slice(0, 1200));
+await t.go('/money'); await page.waitForTimeout(4000);
+await t.snap('money');
+print('---MONEY', (await page.locator('body').innerText()).slice(0, 2200));
