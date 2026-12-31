@@ -16,14 +16,14 @@ export function lastFriday(plan: PaydayPlan) {
   const to = Date.parse(sent.windowTo ?? '');
   const from = Math.max(to - WEEK, Date.parse(sent.windowFrom ?? ''));
   if (!(from < to) || new Date(to).getUTCDay() !== 5) return null;
-  return { sent, from, to };
+  return { sent, from, to, lookup: 'withdrawal:' + sent.venueNonce };
 }
 
 export type Entry = { id: string; title: string; part: Dec; amount: Dec; kind: 'rent' | 'bill' | 'card' | 'transfer' };
-export type Story = { deposit: string; payday: Dec; free: Dec; lines: Entry[] };
+export type Story = { deposit: string; payday: Dec; free: Dec; lines: Entry[]; held: Entry[] };
 
-function depositFor(sent: Sent, moves: readonly Move[], plan: PaydayPlan) {
-  const matches = moves.filter((m) => m.id === 'withdrawal:' + sent.venueNonce);
+function depositFor(sent: Sent, moves: readonly Move[], plan: PaydayPlan, id: string) {
+  const matches = moves.filter((m) => m.id === id);
   const one = matches[0];
   if (
     matches.length !== 1 ||
@@ -75,12 +75,13 @@ function entry(m: Move, part: Dec): Entry {
 
 /** Reverse posted changes out of today's total, including anything still reserved, to find the older
  * dollars ahead of Friday in the queue. Only the net capture survives a refund. Transfers out consume
- * their place in the queue too, but never count as purchases. Stop naming things at the next inflow. */
+ * their place in the queue too, but never count as purchases. With another inflow, leave the story out entirely. */
 export function paidFor(
   plan: PaydayPlan,
   moves: readonly Move[],
   spending: Pick<Place, 'value' | 'read' | 'mayLeave'>,
   sums: Pick<Sums, 'earned' | 'missingFees' | 'blind'>,
+  resolvedId?: string,
 ): Story | null {
   const week = lastFriday(plan);
   if (
@@ -96,11 +97,11 @@ export function paidFor(
     cmp(sums.earned, week.sent.amount) < 0
   )
     return null;
-  const pay = depositFor(week.sent, moves, plan);
+  const pay = depositFor(week.sent, moves, plan, resolvedId ?? week.lookup);
   if (!pay || pay.at < week.to || pay.at >= week.to + WEEK || !cents(pay.amount)) return null;
   const ids = new Set<string>();
   const debits: Move[] = [];
-  let stop = week.to + WEEK;
+  const held: Entry[] = [];
   let older = sub(spending.value, pay.amount);
   for (const m of moves) {
     const incoming = m.to.where === 'spending';
@@ -108,41 +109,44 @@ export function paidFor(
     if (m.state === 'came back' || m.state === 'stopped' || m.returned) continue;
     const at = incoming ? m.endedAt : m.startedAt;
     if (at !== null && at < pay.at) continue;
-    if (!incoming && m.state === 'moving' && valid(m.waits) && valid(m.amount) && cmp(m.waits, m.amount) === 0) continue;
     if (
+      incoming ||
       at === null ||
       !Number.isFinite(at) ||
       at === pay.at ||
+      at >= week.to + WEEK ||
       ids.has(m.id) ||
-      m.state !== 'arrived' ||
       m.asset !== 'USDC' ||
       m.unread ||
       !cents(m.amount)
     )
       return null;
     ids.add(m.id);
-    if (incoming) {
-      if (!valid(m.arrives) || !cents(m.arrives)) return null;
-      older = sub(older, m.arrives);
-      stop = Math.min(stop, at);
-    } else {
-      older = add(older, m.amount);
-      debits.push(m);
+    if (m.state === 'moving' && m.id.startsWith('spent:') && valid(m.waits) && cmp(m.waits, m.amount) === 0) {
+      held.push(entry(m, m.amount));
+      continue;
     }
+    if (m.state !== 'arrived') return null;
+    older = add(older, m.amount);
+    debits.push(m);
   }
   if (cmp(older, '0') < 0) return null;
   const lines: Entry[] = [];
   let left = pay.amount,
     previous = pay.at;
   for (const m of debits.sort((a, b) => a.startedAt - b.startedAt)) {
-    if (m.startedAt >= stop) break;
     if (m.startedAt === previous) return null;
     previous = m.startedAt;
     const first = min(older, m.amount);
     older = sub(older, first);
     const part = min(left, sub(m.amount, first));
     left = sub(left, part);
-    if (cmp(part, '0') > 0 && m.id.startsWith('spent:') && m.to.where === 'outside') lines.push(entry(m, part));
+    if (cmp(part, '0') <= 0) continue;
+    if (!m.id.startsWith('spent:') || m.to.where !== 'outside') return null;
+    lines.push(entry(m, part));
   }
-  return lines.length ? { deposit: pay.id, payday: pay.amount, free: spending.mayLeave, lines } : null;
+  // The open receipt must add up. When balances and holds refresh at different times, wait.
+  const accounted = held.reduce((sum, h) => add(sum, h.part), spending.mayLeave);
+  if (!lines.length || cmp(left, spending.value) !== 0 || cmp(left, accounted) !== 0) return null;
+  return { deposit: pay.id, payday: pay.amount, free: spending.mayLeave, lines, held };
 }

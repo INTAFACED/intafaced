@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type JSX } from 'react';
-import { cmp } from '../../../base/dec.ts';
+import { add, apportion, cmp } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { veil } from '../../../base/veil.ts';
 import type { Live } from '../../../plug.ts';
@@ -17,30 +17,44 @@ export default function Receipt({ plan, ...room }: Room & { plan: Live<PaydayPla
   if (covered || read.is !== 'known') return null;
   const week = lastFriday(read.value);
   if (!week || Date.now() >= week.to + 7 * 86400000) return null;
-  return <Week {...room} plan={read.value} from={week.from} to={week.to} />;
+  return <Week {...room} plan={read.value} lookup={week.lookup} from={week.from} to={week.to} />;
 }
 
-function Week({ money, plan, from, to, open }: Room & { plan: PaydayPlan; from: number; to: number }): JSX.Element | null {
+function Week({
+  money,
+  plan,
+  lookup,
+  from,
+  to,
+  open,
+}: Room & { plan: PaydayPlan; lookup: string; from: number; to: number }): JSX.Element | null {
+  // The sending browser uses its local id. Activity resolves both names of that same withdrawal.
+  const receipt = useLive(money.move(lookup));
   const account = useLive(money.places);
   const moves = useLive(money.moves);
   const history = useLive(money.activity({ from, to }));
   const gaps = useLive(money.gaps);
   if (
-    account.is !== 'known' ||
+    receipt.is !== 'known' ||
+    !receipt.value ||
+    !('value' in account) ||
     moves.is !== 'known' ||
     history.is !== 'known' ||
-    gaps.is !== 'known' ||
+    !('value' in gaps) ||
     gaps.value.some((g) => g.where === 'spending')
   )
     return null;
   const spending = account.value.find((p) => p.where === 'spending' && !p.aside);
   const { sums, coming } = history.value;
   if (!spending || !sums || coming?.length) return null;
-  const story = paidFor(plan, moves.value, spending, sums);
+  const story = paidFor(plan, moves.value, spending, sums, receipt.value.id);
   return story ? <Proof key={story.deposit} story={story} open={open} /> : null;
 }
 
 function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Element {
+  const spend = story.lines.reduce((sum, l) => add(sum, l.part), '0');
+  const reserve = story.held.reduce((sum, l) => add(sum, l.part), '0');
+  const parts = apportion([spend, reserve, story.free], 1000);
   const [share, show] = useState(false);
   const [amounts, include] = useState(false);
   const [image, preview] = useState<{ words: string; url: string } | null>(null);
@@ -65,6 +79,11 @@ function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Eleme
         <Sign of="go" />
       </summary>
       <div className="pd-proof">
+        <div className="pd-win-bar" aria-hidden="true">
+          {parts?.map((weight, i) => (
+            <i key={['spent', 'held', 'free'][i]} style={{ flex: weight.toString() }} />
+          ))}
+        </div>
         <button type="button" onClick={() => open(story.deposit)}>
           <span>Friday, into Spending</span>
           <b>{cash(story.payday)}</b>
@@ -73,20 +92,29 @@ function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Eleme
         {story.lines.map((line) => (
           <button type="button" key={line.id} onClick={() => open(line.id)}>
             <span>
-              <bdi>{line.title}</bdi>
+              Spent · <bdi>{line.title}</bdi>
               {cmp(line.part, line.amount) < 0 ? <small>Part of {cash(line.amount)}</small> : null}
             </span>
             <b>{cash(line.part)}</b>
             <Sign of="go" />
           </button>
         ))}
-        <p>Older dollars go first. Only Friday’s part of each payment is shown.</p>
+        {story.held.map((line) => (
+          <button type="button" key={line.id} onClick={() => open(line.id)}>
+            <span>
+              Set aside · <bdi>{line.title}</bdi>
+            </span>
+            <b>{cash(line.part)}</b>
+            <Sign of="go" />
+          </button>
+        ))}
         <div className="pd-win-left">
           <span>Free in Spending now</span>
           <strong>{cash(story.free)}</strong>
         </div>
+        <p>Older dollars are spent first.</p>
         <button type="button" className="pd-win-picture" aria-expanded={share} onClick={() => (share ? show(false) : prepare(false))}>
-          {share ? 'Close picture' : 'Preview a picture to share'}
+          {share ? 'Close picture' : 'Share as a picture'}
         </button>
         {share ? (
           <div className="pd-win-save">
@@ -94,7 +122,7 @@ function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Eleme
             <label>
               <input type="checkbox" checked={amounts} onChange={(e) => prepare(e.target.checked)} /> Include the amount paid
             </label>
-            <p>Only this sentence. Saved on this device.</p>
+            <p>Only this sentence. Nothing is uploaded.</p>
             {picture ? (
               <a href={picture} download="friday.png">
                 Save picture
