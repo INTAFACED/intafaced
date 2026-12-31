@@ -3800,6 +3800,10 @@ body {
     color: var(--w3);
   }
 }
+/* The sheet has no padding of its own: each part of it keeps its own distance from the edge. */
+.ph .spreadField {
+  padding: 6px var(--pad);
+}
 .ph .f-say {
   padding: 6px var(--pad) 0;
   font-size: 12px;
