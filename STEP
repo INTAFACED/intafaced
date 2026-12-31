@@ -1,1 +1,1 @@
-console.log(page.url()); await t.go('/trade'); await page.waitForTimeout(2000); await t.snap('desk'); console.log(await kit.pressable(page));
+console.log('hi', page.url())
