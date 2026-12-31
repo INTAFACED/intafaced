@@ -1,3 +1,6 @@
-await t.go('/home').catch(()=>{}); await t.ask('what can leave'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
-await t.snap('limit-after-60')
-return (await page.locator('main').last().innerText()).slice(0,400)
+await t.go('/money'); await page.waitForTimeout(2000);
+const out = await t.out(500);
+await page.waitForTimeout(3000);
+await t.go('/home').catch(()=>{}); await t.ask('what can leave'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(7000);
+await t.snap('limit-after-own-500')
+return JSON.stringify(out).slice(0,600)+'\n----\n'+(await page.locator('main').last().innerText()).slice(0,200)
