@@ -1,13 +1,10 @@
 const vis = (l) => l.filter({ visible: true }).first();
 const p = t.page;
-const words = () => p.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').slice(0, 1200));
-await vis(p.getByRole('button', { name: '$250', exact: true })).click(); await kit.wait(2500);
-print('--- 250', await words());
-await vis(p.getByRole('button', { name: 'Stop new payments' })).click(); await kit.wait(2500);
-print('--- off', await words()); await t.snap('off-laptop');
-const back = p.getByRole('button', { name: /turn|allow|again/i }).filter({ visible: true });
-print('back buttons', await back.allInnerTexts());
-if (await back.count()) { await back.first().click(); await kit.wait(2500); }
-print('--- on', (await words()).slice(0, 700));
-await vis(p.getByRole('button', { name: '$1,000, the most' })).click(); await kit.wait(2500);
-print('--- higher', (await words()).slice(0, 700)); await t.snap('higher-laptop');
+await vis(p.getByRole('button', { name: '$250', exact: true })).click(); await kit.wait(800); await t.snap('choose-laptop');
+await vis(p.getByRole('button', { name: /\$250 a day/ })).click(); await kit.wait(2500);
+print(await p.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').slice(0, 500)));
+await vis(p.getByRole('button', { name: '$500', exact: true })).click(); await kit.wait(800);
+await vis(p.getByRole('button', { name: /\$500 a day/ })).click(); await kit.wait(2500);
+print(await p.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').slice(0, 600))); await t.snap('higher-laptop');
+await t.go('/money'); await kit.wait(1500);
+print(await p.getByRole('button').filter({ visible: true }).allInnerTexts());
