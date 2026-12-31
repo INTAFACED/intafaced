@@ -1,29 +1,7 @@
-const cp = await import('node:child_process'); const fs = await import('node:fs');
-await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,6000));
-const got=[]; const onDl=d=>got.push(d); page.on('download',onDl);
-const another=page.getByRole('button',{name:'Connect another one'}); if (await another.count()) { await another.click(); await new Promise(r=>setTimeout(r,3000)); } await page.getByRole('button',{name:'Connect your assistant'}).click();
-await new Promise(r=>setTimeout(r,8000));
-if (!got.length) { await page.getByRole('button',{name:'Save it again'}).click(); await new Promise(r=>setTimeout(r,8000)); }
-page.off('download',onDl);
-if (!got.length) return 'no download: '+(await page.locator('body').innerText()).slice(0,900);
-const dl=got[got.length-1];
-const file='/tmp/assistant-'+Date.now()+'.mjs'; await dl.saveAs(file);
-const port = Number(cp.execSync("ps -eo args | grep -oE 'local-test.invalid:443 127.0.0.1:[0-9]+' | head -1").toString().trim().split(':').pop());
-fs.writeFileSync('/tmp/wire.mjs', `import https from 'node:https';
-globalThis.fetch = (u, o={}) => new Promise((ok, no) => { const url = new URL(u);
-  const req = https.request({ host:'127.0.0.1', port:${port}, servername:url.hostname, rejectUnauthorized:false, method:o.method||'GET', path:url.pathname+url.search,
-    headers:{ ...Object.fromEntries(new Headers(o.headers||{})), host:url.hostname, origin:url.origin }, signal:o.signal}, (res) => { const c=[]; res.on('data',d=>c.push(d)); res.on('end',()=>ok(new Response([204,304].includes(res.statusCode)?null:Buffer.concat(c), {status:res.statusCode, headers:{'content-type':res.headers['content-type']||''}}))); });
-  req.on('error',no); if (o.body) req.write(o.body); req.end(); });
-`);
-const proc = cp.spawn(process.execPath, ['--import','/tmp/wire.mjs',file], {stdio:['pipe','pipe','pipe']});
-let buf=''; const waiting=new Map(); let id=0;
-proc.stdout.on('data',d=>{buf+=d; let i; while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i); buf=buf.slice(i+1); try{const m=JSON.parse(l); waiting.get(m.id)?.(m)}catch{}}});
-const rpc=(method,params={})=>new Promise((res)=>{const n=++id; waiting.set(n,res); proc.stdin.write(JSON.stringify({jsonrpc:'2.0',id:n,method,params})+'\n'); setTimeout(()=>res({timeout:true}),60000)});
-await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'tester',version:'1'}});
-proc.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
-globalThis.one=(name,args={})=>rpc('tools/call',{name,arguments:args}).then(m=>m.result?.content?.[0]?.text ?? JSON.stringify(m));
-await one('access'); await new Promise(r=>setTimeout(r,5000));
-await page.getByRole('button',{name:'24 hours'}).click();
-await page.getByRole('button',{name:/They match/}).click();
-await new Promise(r=>setTimeout(r,4000));
-return 'connected'
+const r = await one('test',{market:'ETH',interval:'1h',days:90,rule:'ema_cross',fast:5,slow:13,money:'500',order:'100',stopPercent:'2'});
+await new Promise(r=>setTimeout(r,6000));
+for (let i=0;i<4;i++) { const b = page.getByRole('button',{name:'Test the first 63 days'}); if (await b.count()) { await b.click(); await new Promise(r=>setTimeout(r,40000)); }
+  if (await page.getByRole('button',{name:'Open the last 27 days'}).count() || await page.getByRole('button',{name:/^Show it these/}).count()) break;
+  await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,10000)); }
+await t.draws(30); await t.snap('g-eth-test');
+return (await page.locator('body').innerText()).slice(80,1500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(150,900)
