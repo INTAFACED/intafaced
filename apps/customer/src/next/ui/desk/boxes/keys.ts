@@ -6,13 +6,20 @@ import { partOf } from './Boxes';
 import type { Side } from './layout';
 
 /** Opens the desks with the cursor in the name of the one that stands here. */
-export function saveAs(document: Document) {
+export function saveAs(document: Document, name?: string) {
   const win = document.defaultView ?? window;
   document.querySelector<HTMLElement>('[data-desks]')?.click();
   let tries = 0;
   const focus = () => {
     const input = document.querySelector<HTMLInputElement>('.saveAs input');
-    if (input) input.focus();
+    if (input) {
+      input.focus();
+      // Through the field's own setter, so that it is typed text to React as well.
+      if (name) {
+        Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')?.set?.call(input, name);
+        input.dispatchEvent(new win.Event('input', { bubbles: true }));
+      }
+    }
     else if (++tries < 8) win.requestAnimationFrame(focus);
   };
   win.requestAnimationFrame(focus);

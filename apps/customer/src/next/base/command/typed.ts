@@ -697,6 +697,21 @@ function mine(s: Seen, t: string): Said | null {
       };
 }
 
+/** "1% of my account": what somebody risks is counted from the trading account, as the order form counts it. */
+function shareOf(s: Seen, t: string): Said | null {
+  const a = /^(\d+(?:\.\d+)?)\s?%\s+of\s+(?:my\s+|the\s+)?(?:trading\s+)?(account|balance|equity|portfolio|money|bankroll)$/.exec(t);
+  if (!a) return null;
+  const now = s.plug.account.read(),
+    all = val(now) && wholeOf(val(now)!).equity;
+  if (!all) return { title: now.is === 'loading' ? 'Loading' : 'Not known right now', note: 'Your trading account' };
+  const part = mul(all, div(a[1]!, '100', 'half-up'), 'floor');
+  return {
+    title: usd(part),
+    note: `${a[1]}% of your trading account, ${usd(all)}${now.is === 'old' ? ` · ${age(now.at, s.now())} old` : ''}`,
+    copy: part,
+  };
+}
+
 /** Exact sums with + - * / and brackets: "(88000-86500)*0.2". */
 export function reckon(t: string): Dec | null {
   const x = t
@@ -740,7 +755,9 @@ export function reckon(t: string): Dec | null {
     let v = term();
     while (tk[i] === '+' || tk[i] === '-') {
       const o = tk[i++],
-        b = term();
+        // "8500 + 10%" is a tenth of it more, as on every pocket calculator.
+        share = tk[i]?.endsWith('%') && !/^[*/]$/.test(tk[i + 1] ?? ''),
+        b = share ? mul(v, term(), 'half-up') : term();
       v = o === '+' ? add(v, b) : sub(v, b);
     }
     return v;
@@ -769,12 +786,13 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     .replace(/^my\s+/, '')
     .trim();
   if (t.length < 2) return null;
-  const n = reckon(t);
+  const n = reckon(t.replace(/^(\d[\d.,]*\s?%)\s+of\s+\$?(\d[\d.,]*k?)$/, '$1 * $2'));
   const a: Said | null = paid
     ? mine(s, t)
     : n !== null
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
       : (mine(s, t) ??
+        shareOf(s, t) ??
         whatIf(s, names, t) ??
         distance(s, names, t) ??
         funding(s, names, t) ??

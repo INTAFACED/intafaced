@@ -1,0 +1,67 @@
+/**
+ * What people type that has no answer yet. It says what to build next. The words leave this file only without amounts, addresses and names, and only to the
+ * page itself: where nobody listens for it (everywhere but the invited beta) nothing is kept and nothing is sent.
+ */
+export const UNANSWERED = 'intafaced:unanswered';
+/** Somebody is still typing before that. */
+const SETTLED = 2_500,
+  LONGEST = 120;
+/** After one of these stands somebody, or somewhere: "send 50 to alex", "rent for Mrs Miller". */
+const TO = /^(?:to|for|from|with|call|called|named|name|an|für|von|mit|heißt)$/;
+/** Whoever moves money names people in any order, so of such a line only words that can be no name stay. */
+const MONEY = /\b(?:send|sent|pay|paid|transfer|wire|request|invoice|owe|owes|lend|gift|tip|überweise\w*|schick\w*|zahl\w*|sende)\b/;
+const PLAIN = new Set(
+  'send sent pay paid transfer wire request invoice owe owes lend gift tip money cash dollars usd usdc eur btc eth sol rent bill bills salary card bank account wallet to for from with my the a an me i you every week month day friday monday now today tomorrow on by in and or all half back please can how do automatically split recurring schedule'.split(
+    ' ',
+  ),
+);
+/** The words without who, where to and how much. Null: nothing of it is left to learn from. */
+export function withoutPrivate(typed: string, names: readonly string[] = []): string | null {
+  let text = typed.normalize('NFC').slice(0, 400);
+  for (const name of names)
+    for (const part of [name, ...name.split(/\s+/)])
+      if (part.length > 1) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${part.replace(/[^\p{L}\p{N} ]/gu, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'), '(name)');
+  text = text
+    .replace(/https?:\S+|\S+@\S*|@\S+|\S+\.\S*[a-z]{2,}\S*/giu, '(address)')
+    .replace(/\b0x[0-9a-f]+\b/gi, '(address)')
+    // A key, a phrase or an account number: long, or with letters and digits in it.
+    .replace(/[\p{L}\p{N}]{18,}/gu, '(address)')
+    .replace(/[$€£¥]?\d[\d.,:/-]*/g, '#')
+    .toLowerCase();
+  const money = MONEY.test(text);
+  let after = false;
+  const words = text
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => {
+      const bare = w.replace(/[^\p{L}\p{N}#()]/gu, ''),
+        hides = (money || after) && !/^[#(]/.test(bare) && !PLAIN.has(bare) && (money || bare.length > 0) && bare !== '';
+      after = money && TO.test(bare);
+      return hides ? '(name)' : w;
+    });
+  // Twelve words in a row without a number or a sign can be the words that open a wallet.
+  if (words.length > 11) return null;
+  const said = words.join(' ').slice(0, LONGEST).trim();
+  return /\p{L}{2}/u.test(said.replace(/\((?:name|address)\)/g, '')) ? said : null;
+}
+
+let waits: { timer: ReturnType<typeof setTimeout>; said: string } | null = null;
+const seen = new Set<string>();
+/** The next letter, or an answer after all. */
+export function answered(): void {
+  if (waits) clearTimeout(waits.timer);
+  waits = null;
+}
+/** Somebody left with it. */
+export function leftUnanswered(): void {
+  const one = waits;
+  answered();
+  if (!one || seen.has(one.said) || seen.size > 200 || typeof window === 'undefined') return;
+  seen.add(one.said);
+  window.dispatchEvent(new CustomEvent(UNANSWERED, { detail: one.said }));
+}
+export function unanswered(typed: string, names: readonly string[]): void {
+  answered();
+  const said = withoutPrivate(typed, names);
+  if (said) waits = { said, timer: setTimeout(leftUnanswered, SETTLED) };
+}

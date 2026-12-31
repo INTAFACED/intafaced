@@ -1,5 +1,5 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
-import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { asksAhead, asksLeverage, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
@@ -317,8 +317,16 @@ function Compare({ asked, clear, takes }: { asked: string; clear: () => void; ta
   );
 }
 
+/** Puts what stands nearest in the place of an answer there isn't. */
+export const Near = createContext<() => void>(() => undefined);
+/** Results that are asked for in two words, without "my": of the person's own account there is nobody else they could be about. */
+const RESULTS =
+  /\bwin ?-?rate\b|\b(?:best|worst|biggest|largest) (?:trades?|win|wins|winners?|loss|losses|losers?|mistakes?)\b/;
 function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
-  const p = usePlug();
+  const p = usePlug(),
+    near = useContext(Near);
+  // Before it is painted, so nobody sees the empty list first.
+  useLayoutEffect(near, [near]);
   return (
     <div className="pending">
       <button onClick={clear}>
@@ -368,6 +376,8 @@ export function Answer({ text, clear, takes }: { text: string; clear: () => void
     );
   if (asksTradeCost(asked)) return <Costs asked={asked} clear={clear} />;
   if (asksNext(asked)) return <Next asked={asked} clear={clear} />;
+  if (val(p.who.read())?.as === 'person' && !borrowedNow(p) && RESULTS.test(asked.toLowerCase()))
+    return <MyTrades asked={asked} clear={clear} />;
   if (LAST_TRADE.test(asked.toLowerCase().replace(/[?!.\s]+$/, ''))) return <MyTrades asked={asked} clear={clear} />;
   if (tradesNamed(p, asked) || asksOneCoin(p, asked)) return <MyTrades asked={asked} clear={clear} />;
   // Of an account somebody only looks at, Home's own answer would be about another one.

@@ -38,6 +38,9 @@ import {
   val,
 } from './rows.ts';
 import { answered } from './words.ts';
+import { closeBy } from './close-by.ts';
+import { notYet } from './not-yet.ts';
+import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
 
@@ -284,6 +287,7 @@ export class Command {
       this.later(() => {
         if (this.warm === warm && !this.s.open) this.cool();
       }, WARM);
+    leftUnanswered();
     const { text, rows, at, review } = this.s;
     const unresolvedSpoken =
       this.alternatives.length > 0 ||
@@ -360,6 +364,27 @@ export class Command {
     if (this.recall >= 0 && text !== this.mine.kept.recent[this.recall]) this.recall = -1;
     this.list(text, null);
   }
+  /**
+   * Nothing answers these words, the screen says: what stands nearest comes in its place, and never an empty list. Only the screen knows, because it answers
+   * some questions itself beside the rows. A press that is already on its way meets rows nobody has seen, so it doesn't count.
+   */
+  near(text: string): void {
+    const s = this.s;
+    if (!s.open || s.step !== 'list' || s.text !== text || s.rows.length || !text.trim() || s.loading) return;
+    const groups = closeBy(this.seen, text),
+      rows = groups.flatMap((g) => g.rows);
+    if (!rows.length) return;
+    this.show({ groups, rows, at: 0 });
+    for (const r of rows) this.changed.set(r.id, this.now());
+    this.lacks(text);
+  }
+  private lacks(text: string): void {
+    if (val(this.plug.who.read())?.as === 'person') unanswered(text, this.names());
+  }
+  /** The people this person gave a name: nobody else reads those. */
+  private names(): string[] {
+    return (val(this.plug.money?.people.read()) ?? []).flatMap((p) => (p.name ? [p.name] : []));
+  }
   /** What was heard by on-device speech recognition, with competing N-best transcripts. Never sends or confirms. */
   say(text: string, alternatives: readonly string[] = []): void {
     if (!this.s.open) return;
@@ -400,6 +425,7 @@ export class Command {
   private list(text: string, choose: string | null, requireChoice = false): void {
     let groups: readonly Group[] = [],
       hint: string | null = null;
+    wasAnswered();
     try {
       groups = find(this.seen, text);
     } catch (e) {
@@ -420,6 +446,7 @@ export class Command {
       menu: null,
       hint,
     });
+    if (notYet(text)) this.lacks(text);
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {

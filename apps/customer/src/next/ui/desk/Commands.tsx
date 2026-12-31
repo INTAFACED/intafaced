@@ -8,7 +8,7 @@ import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { veil } from '../../base/veil.ts';
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
@@ -38,7 +38,8 @@ import {
   val,
 } from './core';
 import { asMeant } from './parts/plan';
-import { Answer, type Takes } from './Answer';
+import { Answer, Near, type Takes } from './Answer';
+import { chartOf, deskWish, type DeskWays, type Wishes } from './wishes';
 import { asksNext } from '../glass/stage-ask.ts';
 import { Picture, type Ink } from '../safe/picture.tsx';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
@@ -259,6 +260,8 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
     takes = useRef<Takes>(null),
     [walk, setWalk] = useState<{ text: string; at: number } | null>(null),
     walked = walks && walk?.text === s.text && walk.at < walks ? walk.at : null;
+  const { text } = s,
+    near = useCallback(() => c.near(text), [c, text]);
   let i = -1;
   return (
     <>
@@ -437,7 +440,9 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
           (s.loading && !asksNext(s.text) ? (
             <div className="pending">Searching…</div>
           ) : (
-            <Answer text={s.text} clear={() => c.type('')} takes={takes} />
+            <Near.Provider value={near}>
+              <Answer text={s.text} clear={() => c.type('')} takes={takes} />
+            </Near.Provider>
           ))}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}
@@ -759,6 +764,20 @@ export function Commands({
     // On the scan's own name, so that a screen reader says which one stands there now.
     if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
   };
+  const wishes: Wishes = {
+      store,
+      chart: () => {
+        const latest = store.read();
+        return chartOf(store, chartPart.first, chart, (id) => marketOf(latest.desk.boxes[id]!, latest, market), market);
+      },
+      to: (id) => hand.go(id, true),
+      done: () => popup(null),
+      says,
+    },
+    ways: DeskWays = {
+      saveAs: (name) => setTimeout(() => saveAs(document, name)),
+      desks: () => setTimeout(() => document.querySelector<HTMLElement>('[data-desks]')?.click()),
+    };
   const box = useCommand(reader, {
     here: () => chart?.market ?? market,
     open: (id) => go('desk', id),
@@ -775,7 +794,7 @@ export function Commands({
       ),
       ...(watch ? researchPlaces(p, store, saved, watch, openScan) : []),
     ],
-    says,
+    says: (text) => deskWish(text, wishes, ways) ?? says(text),
     beside,
     review,
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),

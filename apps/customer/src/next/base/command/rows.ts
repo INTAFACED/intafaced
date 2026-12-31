@@ -49,6 +49,8 @@ import { inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
+import { closeBy } from './close-by.ts';
+import { notYet } from './not-yet.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
@@ -457,7 +459,7 @@ function unreadRow(s: Seen, names: Shelf, id = UNREAD): Row {
     `${id}|unread`,
   );
 }
-const placeRow = (s: Seen, p: Place): Row => {
+export const placeRow = (s: Seen, p: Place): Row => {
   const id = `place:${p.id}`,
     note = p.now?.() ?? '';
   if (p.kind !== 'scan' && !p.matches) return row(s, id, p.title, note, { is: 'place', place: p }, id, p.off ?? null);
@@ -485,7 +487,7 @@ const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help 
 const GONE = 'Not there any more.';
 
 /** Everything of the box itself that isn't about one thing. */
-function steps(s: Seen): { row: Row; also: string }[] {
+export function steps(s: Seen): { row: Row; also: string }[] {
   const out: { row: Row; also: string }[] = [],
     { plug } = s,
     add = (also: string, ...a: [id: string, title: string, note: string, act: Do, off?: string | null]): void => {
@@ -1036,6 +1038,8 @@ function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
     .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
 }
 export function find(s: Seen, words: string): readonly Group[] {
+  // What isn't here is said plainly, before a reader makes another order out of half of the words.
+  if (notYet(words)) return closeBy(s, words);
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
     meant = asked === text ? [] : scansCalled(s, asked, NEAR);
@@ -1272,7 +1276,11 @@ function searchAll(s: Seen, words: string): readonly Group[] {
         });
   }
   const said = line?.thing.is === 'line' && line.thing.said.draft ? null : saidRow(s, text);
-  if (said) hits.push({ part: 'said', row: said, tier: -2, weight: 0 });
+  if (said) {
+    // The desk understood every word, so a line that found no trade in them has nothing to add.
+    for (let i = hits.length - 1; i >= 0; i--) if (hits[i]!.part === 'line' || hits[i]!.part === 'more') hits.splice(i, 1);
+    hits.push({ part: 'said', row: said, tier: -2, weight: 0 });
+  }
   // The market a trade is about, and what the person already has in it.
   const about = line ? marketIn(line.thing as Line, names) : null;
   const what = (id: MarketId): Names | undefined => index(names).get(id);
@@ -1684,9 +1692,10 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
     .map(({ from, act }) => (m && onList && act.id === 'watch' ? watchRow(s, names, m, wants) : actRow(s, from, id!, act)));
 }
 function saidRow(s: Seen, text: string): Row | null {
-  const p = s.host.says?.(text);
+  // One word that is a coin's own name is that coin.
+  const p = marketsOf(s.plug).calls.has(plain(text)) ? null : s.host.says?.(text);
   return p
-    ? { ...row(s, 'said', p.title, p.now?.() ?? '', { is: 'place', place: p }, `said|${text.trim().toLowerCase()}`), word: null }
+    ? { ...row(s, 'said', p.title, p.now?.() ?? '', { is: 'place', place: p }, `said|${text.trim().toLowerCase()}`, p.off ?? null), word: null }
     : null;
 }
 function besideRow(s: Seen, p: Place, markets: readonly Market[]): Row {

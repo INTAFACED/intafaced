@@ -31,6 +31,7 @@ import {
   type Look,
   type Mine,
 } from './seen';
+import { ladderLine } from './ladder-line';
 import { onEvery } from './on-every';
 import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
@@ -419,6 +420,8 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
     const said = saySingle(s, look, every, line, here0, how0);
     return said.meant === undefined ? { ...said, meant: line } : said;
   }
+  const several = ladderLine(look, (w) => called(w, names(every)) ?? [], line, how0.pasted ? null : here0);
+  if (several) return several;
   const all = meantIn(every, line);
   const trimmed = line.trim();
   if (!trimmed) return sayCore(s, look, all, line, here0, how0);
@@ -1647,6 +1650,16 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (!m) return done(null);
   } else {
     m = here ? look.market(here) : null;
+    // "Move the stop to break even" is about a trade that is open. Where none is in the market in front, the only one there is is meant, and the row names it.
+    const ends = verb === 'close' || verb === 'flip' || margin !== null || (verb === null && exits && !risk && !size && limit === null);
+    if (ends && !how0.pasted && !everything && !s.unread && !s.old && !(m && owned(m)) && s.pos.length) {
+      if (s.pos.length > 1) {
+        stop('market', 'Which trade?');
+        next = s.pos.slice(0, 5).map((x) => `${shortName(x.market).toLowerCase()} ${base.trim()}`);
+        return done(null);
+      }
+      m = look.market(s.pos[0]!.market);
+    }
     if (!m || everything) {
       stop('market', 'Which market?');
       if (/\s$/.test(line) || tk.at(-1)!.means !== null)

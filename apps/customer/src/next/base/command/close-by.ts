@@ -1,0 +1,126 @@
+/**
+ * What stands nearest to words nothing else answers, so that nobody meets an empty list. Each row says what it is and opens it, or writes a line to go on
+ * with. Nothing of it sends, closes or cancels anything, and no amount stands in it that wasn't typed.
+ */
+import { deeds } from './deeds.ts';
+import { marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
+import { plain } from './match.ts';
+import { notYet } from './not-yet.ts';
+
+/** Words traders use for the same thing. A word finds everything its line finds. */
+const SAME = `
+book orderbook dom level2 l2 bids asks depth liquidity
+tape prints trades sales flow cvd delta orderflow
+chart graph candles candle timeframe tradingview plot screen split layout
+indicator indicators study studies ema sma ma average rsi macd bollinger vwap oscillator overlay
+scanner screener scan filter movers gainers losers hot trending momentum pump pumping oversold overbought funding volume breakout
+watchlist favorites favourites favs star list
+position positions trade open exposure bag bags
+stop sl stoploss protect protection exit exits auto
+target tp profit takeprofit
+risk danger hurt safe liquidation liq liquidated margin leverage
+size sizing calculator calc calculate much position
+alert alerts alarm notify notification notifications ping remind push phone telegram sms email
+history journal past closed results result performance stats statistics pnl win winrate rate winners average expectancy factor drawdown sharpe
+fees fee cost costs commission slippage spread
+withdraw withdrawal cashout payout bank send transfer pay rent bill bills salary card
+deposit fund topup add wallet money cash
+tax taxes export csv download file statement report
+layout desk desks workspace panel panels widget widgets arrange window monitor screen template save
+shortcut shortcuts hotkey hotkeys keyboard keys key
+settings setting preferences options theme dark light mode font text zoom bigger smaller
+hide show cover privacy private blur amounts
+bot bots agent agents automate automation auto strategy grid ai idea ideas lab backtest
+sleep away leave leaving night bed walk holiday vacation afk
+replay rewind practice simulator demo paper
+security password 2fa passkey login device devices account profile
+help support how what guide learn tutorial tour
+`
+  .trim()
+  .split('\n')
+  .map((line) => new Set(line.split(' ')));
+const EMPTY = new Set(
+  'a an the my me i you your of in on at to for from with and or is it be do can could would will want need please show open give get go see find put set make let now today all this that some any btc'.split(
+    ' ',
+  ),
+);
+/** What can always be said, by what somebody would call it. `{coin}` is the market in front. */
+const LINES: readonly (readonly [line: string, note: string, words: string])[] = [
+  ['long {coin} risk $100 stop 2%', 'Works out the size for that risk', 'size sizing calculator calc risk position how much big lot'],
+  ['long {coin} ', 'A whole trade in one line', 'long buy bid enter entry order market limit dip'],
+  ['short {coin} ', 'A whole trade in one line', 'short sell fade enter entry order hedge'],
+  ['stop on everything 5%', 'A stop for every open trade', 'stop stops protect protection sl all every tighten'],
+  ['alert {coin} ', 'Tells you when the price is there', 'alert alarm notify ping remind price reaches touches'],
+  ['what if everything falls 10%', 'What it would do to your account', 'what if crash dump falls drop scenario stress worst black swan'],
+  ['scale into {coin} 3 orders', 'Several limit orders over a range', 'scale ladder dca layer spread several orders split average in'],
+  ['fees this month', 'What you paid', 'fees fee cost costs commission paid'],
+  ['12% of 8500', 'Works out any sum', 'calculator calc calculate percent sum math'],
+];
+/** Rows that take something away or let go of an account. They never stand here for words that only sound like them. */
+const TAKES = /^(?:step:(?:close all|cancel all|undo|again|none)|place:(?:sign-out)|do:(?:out|again|clear|forget|freeze|close))/;
+
+function wordsIn(text: string): string[] {
+  const said = plain(text).split(' ').filter(Boolean),
+    meant = said.filter((w) => !EMPTY.has(w) && !/^\d/.test(w));
+  return meant.length ? meant : said.filter((w) => !/^\d/.test(w));
+}
+/** How near a thing is: its own name counts most, then its other words, then words for the same. */
+function near(asked: readonly string[], title: string, also: string): number {
+  const own = plain(title).split(' '),
+    other = plain(also).split(' ');
+  let sum = 0;
+  for (const w of asked) {
+    const like = w.length > 3 ? SAME.filter((line) => line.has(w) || (w.endsWith('s') && line.has(w.slice(0, -1)))) : SAME.filter((line) => line.has(w)),
+      is = (x: string): boolean => x === w || (w.length > 3 && x.length > 3 && (x.startsWith(w) || w.startsWith(x)));
+    if (own.some(is)) sum += 6;
+    else if (other.some(is)) sum += 4;
+    else if (own.some((x) => like.some((line) => line.has(x)))) sum += 3;
+    else if (other.some((x) => like.some((line) => line.has(x)))) sum += 1;
+  }
+  return sum;
+}
+
+const MOST = 5;
+export function closeBy(s: Seen, typed: string): Group[] {
+  const names = marketsOf(s.plug),
+    here = s.here ? names.by.get(s.here) : undefined,
+    missing = notYet(typed),
+    /** A coin that was named stays the coin of the lines below. */
+    named = plain(typed)
+      .split(' ')
+      .flatMap((w) => names.calls.get(w) ?? [])
+      .find((m) => m.kind === 'perp'),
+    coin = (named?.base ?? (here?.kind === 'perp' ? here.base : 'btc')).toLowerCase(),
+    asked = wordsIn(missing ? missing.like : typed),
+    trades = s.plug.mode !== 'watching',
+    line = (text: string, note: string): Row => ({
+      id: `more:${text}`,
+      title: text.trim(),
+      note,
+      word: null,
+      thing: { is: 'more', line: text },
+      means: `more:${text}`,
+      off: null,
+    }),
+    /** While they look at somebody else's account no order can be written there. */
+    may = (text: string): boolean => trades || !/^(?:long|short|stop|alert|scale)\b/.test(text),
+    found: { row: Row; score: number }[] = [];
+  const add = (row: Row, score: number): void => {
+    if (score > 0 && !row.off && !TAKES.test(row.id) && !found.some((x) => x.row.id === row.id)) found.push({ row, score });
+  };
+  for (const [text, note, words] of LINES) if (may(text)) add(line(text.replace('{coin}', coin), note), near(asked, '', words));
+  for (const p of s.places()) if (!p.exactScan) add(placeRow(s, p), near(asked, p.title, `${p.also ?? ''} ${(p.called ?? []).join(' ')}`));
+  for (const x of steps(s)) add(x.row, near(asked, x.row.title, x.also));
+  for (const x of deeds(s, names)) if (!x.about) add(x.row, near(asked, x.row.title, x.names.words.join(' ')));
+  const first = (missing?.lines ?? []).filter(may).map((text) => line(text.replace('{coin}', coin), 'Closest to it')),
+    best = found.sort((a, b) => b.score - a.score || a.row.title.length - b.row.title.length).map((x) => x.row),
+    /** Nothing of it is known at all: where most things begin. */
+    start = (['long {coin} ', 'alert {coin} '] as const).filter(may).map((text) => line(text.replace('{coin}', coin), LINES.find(([l]) => l === text)![1]));
+  const room = ['place:scanner', 'place:add-scanner', 'place:markets', 'place:keys'].flatMap((id) => {
+    const p = s.places().find((x) => `place:${x.id}` === id);
+    return p ? [placeRow(s, p)] : [];
+  });
+  const rows = [...first, ...best.filter((r) => !first.some((x) => x.id === r.id))].slice(0, MOST),
+    all = rows.length ? rows : [...start, ...room].slice(0, MOST);
+  return all.length ? [{ title: missing ? missing.title : rows.length ? 'Closest to that' : 'I don’t know that yet. You can', rows: all }] : [];
+}
