@@ -1,7 +1,9 @@
 const pick = async (every) => {
   await page.getByRole('textbox', { name: 'They get $' }).fill('5');
-  await page.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
-  await page.getByRole('button', { name: /@trader_d5a895b22f0e/ }).click();
+  if (await page.getByRole('textbox', { name: 'To', exact: true }).isVisible()) {
+    await page.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
+    await page.getByRole('button', { name: /@trader_d5a895b22f0e/ }).click();
+  }
   if (every) await page.getByRole('button', { name: every, exact: true }).click();
   await page.waitForTimeout(1500);
   await page.getByRole('button', { name: /^Review/ }).click();
