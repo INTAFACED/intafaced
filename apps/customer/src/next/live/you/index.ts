@@ -1,4 +1,5 @@
 /** The person's own part of the contract: how safe their account is, who is signed in, and what happened. What they can change comes later (`acts.ts`). */
+import { IDENTITY_ASSISTANT_DECIDE, type AssistantDecision, type AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
 import type { Live } from '../../plug';
 import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
@@ -41,6 +42,21 @@ export function createPerson(deps: {
       return standing(freeze, broken, null, has(closing) ? closing.value : null);
     }),
   );
+  const assistant = mine((get) => get(reads.assistant.now));
+  const inbox = (owner: string) => ({
+    owner,
+    now: assistant,
+    async decide(input: AssistantDecision): Promise<AssistantReply> {
+      const refused = { ok: false, reason: 'unavailable' } as const;
+      if (!owner || userId.read() !== owner) return refused;
+      const response = await api()
+        .call(IDENTITY_ASSISTANT_DECIDE, input)
+        .catch(() => null);
+      if (userId.read() !== owner) return refused;
+      reads.assistant.again();
+      return response?.ok ? response.data : refused;
+    },
+  });
   const wallets = createWallets({ ...deps, mine });
   const traders = createTraders({ trading: deps.trading, mine });
   return {
@@ -82,6 +98,7 @@ export function createPerson(deps: {
           used: one.lastUsedAt ? Date.parse(one.lastUsedAt) : null,
           over: endedAt(one, Date.now()),
         })),
+        assistant: inbox(get(userId) ?? ''),
         most: cap.limit,
         permissions: [],
       })),

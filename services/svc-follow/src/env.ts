@@ -41,6 +41,8 @@ const schema = baseEnvSchema
       FOLLOW_LOOKS_PER_HOUR: whole(60, { least: 1, most: 100_000 }),
       /** A look is deleted after so many days, and with the last one of a trader all that was read about them for this person. */
       FOLLOW_KEEP_DAYS: whole(30, { least: 1, most: 3_650 }),
+      /** Reads the traders that were drawn by lot (`drawn.ts`), while nobody else waits. It takes some hours of quiet reading a week. Blank: off. */
+      FOLLOW_READS_DRAWN: blankable(z.enum(['on', 'off']).default('off')),
       EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
       EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
       EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),

@@ -330,6 +330,16 @@ describe('an offer that takes a guess names it', () => {
       /Here it is only about going short/,
     ],
     ['Short ETH when price drops to the 50 EMA, stop 5%', /at or below the 50 EMA/, /the price comes up to that line/],
+    // #20891: only two averages of ours were offered.
+    ['Buy SOL when momentum is above 5, stop 3%', /up 5% in 10 /, /over how many candles .* over 10 candles/],
+    ['Buy SOL when RSI is below 30 and momentum is below -5%, stop 3%', /RSI is below 30 and .*down 5% in 10 /, /over how many candles/],
+    // #20911: the price was taken for the trend without a word.
+    ['Buy SOL when the trend is above the 200 EMA, stop 3%', /price is above the 200 EMA\. Stop/, /“trend” is no line of the lab/],
+    [
+      'Buy SOL when RSI is below 30 and the trend is above the 50 EMA, stop 3%',
+      /RSI is below 30 and .*above the 50 EMA/,
+      /the price that is meant/,
+    ],
   ])('%s', (text, offered, named) => {
     const found = offersFor(text).filter((o) => offered.test(o.text));
     expect(found.length).toBeGreaterThan(0);

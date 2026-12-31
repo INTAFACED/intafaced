@@ -1,9 +1,12 @@
 //! What one person has in Spending while money moves, for the stack's own tools. The TEST partner forgets its book when it
 //! starts again; with these figures the beta's loop gives back exactly what lay there, and no move is lost or made twice.
 
+mod commitments;
+use crate::cards::reads::CardHoldBook;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
+use std::sync::Mutex;
 
 use super::own_move_key;
 use crate::db::Store;
@@ -92,17 +95,40 @@ pub fn standing(
     rail: Option<&PayInRail>,
     store: &Store,
     user_id: &str,
-    open: bool,
+    cards: &Mutex<CardHoldBook>,
+    request: &Json,
     now: Instant,
 ) -> Result<Json, Refusal> {
     let rail = rail.ok_or_else(not_yet)?;
-    if open {
+    if let Some(saved) = request.get("restore") {
+        let orders = out(store, user_id)?;
+        let mut holds = cards
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        return commitments::restore(
+            &mut partner.lock(),
+            &mut holds,
+            user_id,
+            saved,
+            &orders,
+            now,
+        );
+    }
+    if let Some(since) = request.get("since").and_then(Json::as_whole) {
+        rail.resume(user_id, u64::try_from(since).map_err(|_| not_yet())?);
+    }
+    if request.get("open") == Some(&Json::Bool(true)) {
         partner.lock().open_currency(user_id, ASSET, now)?;
     }
     for _ in 0..LOOKS {
         let before = out(store, user_id)?;
         let mut leaving = Amount::ZERO;
         let mut aside = Ok(Amount::ZERO);
+        let mut saved = Json::Null;
+        // Card operations acquire the card book before the funds. Never invert that order.
+        let holds = cards
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let read = rail.arriving(user_id, || {
             let state = partner.lock();
             leaving = before
@@ -113,8 +139,10 @@ pub fn standing(
                     all.checked_add(*a).unwrap_or(all)
                 });
             aside = beside(&state.book, user_id);
+            saved = commitments::save(&state.book, &holds, user_id, &before);
             state.book.amount(&AccountRef::main(user_id, ASSET))
         });
+        drop(holds);
         let Some((arriving, free)) = read else {
             return Err(not_yet());
         };
@@ -129,6 +157,11 @@ pub fn standing(
                 "head",
                 Json::int(i64::try_from(arriving.head).unwrap_or(i64::MAX)),
             ),
+            (
+                "since",
+                Json::int(i64::try_from(arriving.since).map_err(|_| not_yet())?),
+            ),
+            ("commitments", saved),
             ("free", amount(free)),
             ("beside", amount(aside?)),
             ("waiting", amount(arriving.waiting)),

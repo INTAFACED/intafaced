@@ -237,6 +237,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
             ? 'The account you came for isn’t among yours right now. Choose the one you mean.'
             : 'The network can’t be read right now.'}
         </p>
+        <FindKey account={null} />
       </div>
     );
   const signs = account.key === 'main' || account.key === 'wallet',
@@ -282,7 +283,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
               : `${riskOf(account, offer)}.`}
         </p>
       </div>
-      {signs && fuel?.low ? (
+      {account.key === 'main' && fuel?.low ? (
         <p className="y-wrong">
           Your main key has {atLeast(fuel.has)} {fuel.asset} for the network’s fee. That is too little to stop something in a hurry.{' '}
           {offer.onlySigns
@@ -329,6 +330,12 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
           <span>Somebody else has it</span>
         </button>
       </div>
+      {account.key === null || account.key === 'other' ? null : (
+        <>
+          <p className="y-say">Is another account of yours missing here? Its main key brings it back.</p>
+          <FindKey account={null} small />
+        </>
+      )}
       {phone ? <NotCovered waits={offer?.waits} /> : null}
     </div>
   );

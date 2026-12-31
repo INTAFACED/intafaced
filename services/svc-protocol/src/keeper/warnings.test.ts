@@ -47,6 +47,7 @@ function setup() {
     /** The one account that can't be read. */ unread: null as Address | null,
     /** The node gives no events, and says so. */ noLogs: false,
     /** Every account whose state was asked for. */ asked: [] as Address[],
+    /** An account that by now stands apart from what `state` says of all. */ others: {} as Record<string, AccountState>,
     /** Whose words aren't taken. */ stuck: null as string | null,
     /** The block that made the account. */ made: 0n,
     /** What happens while a word is being handed over. */ onSay: null as (() => Promise<void>) | null,
@@ -84,6 +85,7 @@ function setup() {
       if (world.away || account === world.unread) throw new Error('away');
       world.asked.push(account);
       const { state } = stood.findLast((one) => one.from <= block)!;
+      if (world.others[account]) return world.others[account];
       return (account === MINE || account === THEIRS) && block >= world.made ? state : { ...state, owner: zeroAddress };
     },
   };
@@ -526,7 +528,7 @@ describe('who may hear of an account', () => {
         key: key.address,
         signature: await key.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE })),
       });
-    for (const how of ['at another account', 'in the middle']) {
+    for (const how of ['at another account', 'in the middle', 'in the middle, at another account']) {
       const { world, store, warnings, happens } = setup();
       world.wallets[ALICE] = [];
       const w = warnings();
@@ -538,11 +540,11 @@ describe('who may hear of an account', () => {
       world.state = { ...world.state, owner: other.address, guardians: [] };
       happens('OwnerChanged', { safe: MINE, from: main.address, to: other.address }, 101n);
       world.block = 101n;
-      if (how === 'in the middle') {
+      if (how !== 'at another account') {
         const key = await shown(other);
         world.onSay = async () => {
           world.onSay = null;
-          await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: key });
+          await w.follow(ALICE, { chainId: CHAIN, account: how === 'in the middle' ? MINE : THEIRS, shown: key });
         };
       }
       await w.tick();
@@ -556,6 +558,103 @@ describe('who may hear of an account', () => {
       ]);
       expect((await store.of(ALICE)).some((one) => one.account === MINE)).toBe(true);
     }
+  });
+
+  // Catches: a person's second account, known here by the key they showed for the first one alone, of which nobody tells them a word once the first is gone.
+  it.each(['they stop following the first', 'the first names them no more'])('hears on of the second account when %s', async (how) => {
+    const { world, store, warnings, happens } = setup();
+    world.wallets[ALICE] = [];
+    const main = privateKeyToAccount(generatePrivateKey()),
+      typed = keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE });
+    world.block = 99n;
+    world.state = { ...world.state, owner: main.address, heir: HEIR, silence: 90 * DAY };
+    world.block = 100n;
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: main.address, signature: await main.signTypedData(typed) } });
+    // Without a key: that first one says whose it is.
+    await w.follow(ALICE, { chainId: CHAIN, account: THEIRS });
+    expect((await store.of(ALICE)).map((one) => one.keys)).toEqual([[main.address], [main.address]]);
+    if (how === 'they stop following the first') await w.unfollow(ALICE, CHAIN, MINE);
+    else {
+      world.others[MINE] = { ...world.state, owner: at(66) };
+      happens('OwnerChanged', { safe: MINE, from: main.address, to: at(66) }, 101n);
+      world.block = 101n;
+      await w.tick();
+    }
+    expect((await store.of(ALICE)).map((one) => one.account)).toEqual([THEIRS]);
+    world.said.length = 0;
+    happens(
+      'Asked',
+      { safe: THEIRS, from: T0 + DAY, call: encodeFunctionData({ abi, functionName: 'leave', args: [THEIRS, at(6)] }) },
+      102n,
+    );
+    happens('HeirWaits', { safe: THEIRS, from: T0 + DAY }, 103n);
+    [world.block, world.now] = [103n, T0 + 50 * DAY];
+    await w.tick();
+    expect(world.said.map((one) => [one.account, one.warning])).toEqual([
+      [THEIRS, 'leave_asked'],
+      [THEIRS, 'heir_waits'],
+      [THEIRS, 'silence'],
+    ]);
+    // And it is told that this one is gone too.
+    world.state = { ...world.state, owner: at(66) };
+    happens('OwnerChanged', { safe: THEIRS, from: main.address, to: at(66) }, 104n);
+    world.block = 104n;
+    await w.tick();
+    expect(world.said.slice(3).map((one) => one.warning)).toEqual(['owner_changed', 'left_out']);
+    expect(await store.of(ALICE)).toEqual([]);
+  });
+
+  // Catches: the same for an account that named their wallet when they began to follow it, and only that key now.
+  it('hears on of an account that listens by now to a key they showed for one that is gone', async () => {
+    const { world, store, warnings, happens } = setup();
+    world.wallets[ALICE] = [at(8)];
+    const main = privateKeyToAccount(generatePrivateKey()),
+      typed = keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE });
+    world.others[MINE] = { ...world.state, owner: main.address };
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: THEIRS });
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: main.address, signature: await main.signTypedData(typed) } });
+    world.state = { ...world.state, owner: main.address, daily: zeroAddress };
+    happens('OwnerChanged', { safe: THEIRS, from: at(9), to: main.address }, 101n);
+    world.block = 101n;
+    await w.tick();
+    await w.unfollow(ALICE, CHAIN, MINE);
+    world.said.length = 0;
+    happens('Asked', { safe: THEIRS, from: T0 + DAY, call: '0x' }, 102n);
+    world.block = 102n;
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['change_asked']);
+    expect((await store.of(ALICE)).map((one) => one.account)).toEqual([THEIRS]);
+  });
+
+  // Catches: a word of the very round in which somebody shows the new key, taken for nobody's because their service knew only the old one when it began.
+  it('hears what was nobody’s by the keys they had, once they showed the one it is about', async () => {
+    const { world, warnings, happens } = setup();
+    [world.wallets[ALICE], world.again] = [[], 10n];
+    const [main, other] = [privateKeyToAccount(generatePrivateKey()), privateKeyToAccount(generatePrivateKey())],
+      shown = async (key: typeof main) => ({
+        key: key.address,
+        signature: await key.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE })),
+      });
+    world.block = 99n;
+    world.state = { ...world.state, owner: main.address };
+    world.block = 100n;
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: await shown(main) });
+    world.state = { ...world.state, owner: other.address };
+    happens('OwnerChanged', { safe: MINE, from: main.address, to: other.address }, 101n);
+    world.block = 101n;
+    happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 102n);
+    world.block = 102n;
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed']);
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: await shown(other) });
+    for (let n = 0; n < 2; n += 1) {
+      world.block += 1n;
+      await w.tick();
+    }
+    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed', 'change_asked']);
   });
 
   // Catches: one round over several blocks that tells a former owner what the new one does.

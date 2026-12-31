@@ -1,6 +1,7 @@
 pub mod core;
 pub mod issuer;
 pub mod moves;
+pub mod network;
 pub mod reads;
 pub mod router;
 pub mod step_up;

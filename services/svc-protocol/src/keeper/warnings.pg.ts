@@ -40,7 +40,17 @@ export function postgresFollowStore(sql: Sql): FollowStore {
     },
 
     async remove({ userId, chainId, account }) {
-      await sql`DELETE FROM protocol.followed_accounts WHERE user_id = ${userId} AND chain_id = ${chainId} AND account = ${account}`;
+      // In one step, so that no moment is without them. As the oldest: the newest five stay, and an account's own come first.
+      await sql`
+      WITH gone AS (
+        DELETE FROM protocol.followed_accounts WHERE user_id = ${userId} AND chain_id = ${chainId} AND account = ${account} RETURNING keys
+      )
+      UPDATE protocol.followed_accounts AS f SET keys = (
+        SELECT every.keys[greatest(cardinality(every.keys) - 4, 1):] FROM (
+          SELECT ARRAY(SELECT key FROM unnest(gone.keys) WITH ORDINALITY AS k(key, n) WHERE key <> ALL (f.keys) ORDER BY n) || f.keys AS keys
+        ) AS every
+      )
+      FROM gone WHERE f.user_id = ${userId} AND f.chain_id = ${chainId} AND f.account <> ${account}`;
     },
 
     async of(userId) {

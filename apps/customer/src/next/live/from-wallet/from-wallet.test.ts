@@ -2708,6 +2708,18 @@ describe('what is said of it', () => {
         ),
       },
     });
+    // Catches: the orders still listed while the wallet can't be read, but the line that says they sell nothing gone (seen on a walk of #20878).
+    const [line, both] = [known(two.it.now.read()).notes, two.mine.read()];
+    expect(known(two.it.items.read()).filter((x) => x.do === 'stop')).toHaveLength(2);
+    two.away.set(true);
+    two.mine.set(null);
+    expect(known(two.it.items.read()).filter((x) => x.do === 'stop')).toHaveLength(2);
+    expect(known(two.it.now.read()).notes).toEqual(line);
+    // Another wallet's page never has them.
+    two.address.set(`0x${'77'.repeat(20)}`);
+    expect(known(two.it.now.read()).notes).toEqual([]);
+    two.address.set(ME);
+    two.mine.set(both);
     // Both go by the same two prices. One whose own sentence names something else can't sell either.
     expect(known(two.it.now.read()).notes).toEqual([expect.stringMatching(/^Your stops can’t sell right now/)]);
     // Whatever else is in its way comes behind it, and neither hides the other.
@@ -2734,6 +2746,30 @@ describe('what is said of it', () => {
     expect(poor.stuck).toMatchObject({ is: 'money', has: '0' });
     expect(poor.words).toContain('sells nothing');
     expect(poor.words).not.toContain('by itself');
+    // Catches: "That ends by itself" above the list, over stops that lack money or permission too (#20878). Only the own page of each was right.
+    const above = (more: Partial<WalletView['balances'][number]>, ...sells: { sellPerPart?: string; note?: string }[]) =>
+      known(
+        stand({
+          view: {
+            ...running,
+            plans: running.plans.flatMap((p) =>
+              p.kind === 'stop' ? sells.map((x, i) => ({ ...p, note: old.said, id: `0x${String(i + 1).repeat(64)}`, ...x })) : [],
+            ),
+            balances: running.balances.map((b) => ({ ...b, ...more })),
+          },
+        }).it.now.read(),
+      ).notes![0]!;
+    expect(old.notes[0]).toContain('ends by itself');
+    expect(above({}, {}, {})).toContain('ends by itself');
+    for (const none of [{ wallet: '0' }, { allowedForPlans: '0' }])
+      for (const stops of [[{}], [{}, {}]]) {
+        expect(above(none, ...stops)).toContain('A new price alone doesn’t change that');
+        expect(above(none, ...stops)).not.toContain('by itself');
+      }
+    expect(short.notes[0]).not.toContain('by itself');
+    const some = above({ wallet: '1', allowedForPlans: '5' }, { sellPerPart: '1' }, { sellPerPart: '4' });
+    expect(some).toMatch(/^Your stops can’t sell right now.*brings back only 1 of them/);
+    expect(some).not.toContain('by itself');
     const again = of(
       'This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
     );
@@ -2743,6 +2779,10 @@ describe('what is said of it', () => {
     for (const text of [again.stop.words, again.notes[0]])
       for (const when of ['2026-12-30T09:12Z', '2026-12-30T11:03Z']) expect(text).toContain(minute(when));
     expect(again.notes).toHaveLength(1);
+    // One that lacks something else says only that, and isn't among those that work again.
+    expect(above({}, { note: again.said! }, { note: 'The wallet holds only 0 WETH now, so the next part cannot trade.' })).toMatch(
+      /^1 of your 2 stops works again/,
+    );
     // Over midnight both days are said, within one day only once.
     expect(again.stop.words!.match(/30 Dec|Dec 30/g)).toHaveLength(1);
     expect(of(null)).toMatchObject({ notes: [], stop: { words: null } });

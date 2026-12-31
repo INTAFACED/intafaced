@@ -1,4 +1,5 @@
 import {
+  PROTOCOL_PROTECTED_ACCOUNT_FILL,
   PROTOCOL_PROTECTED_ACCOUNT_FOLLOW,
   PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED,
   PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,
@@ -19,7 +20,8 @@ import { router } from '@intafaced/contracts/trpc';
 import { getAddress } from 'viem';
 import { mountProtocolRecord } from '../record-mount.js';
 import { protectedAccountUse } from './use.js';
-import { ProtectedAccountWarnings, watchedChain, type FollowStore } from './warnings.js';
+import { FILLS, type practiceDollars } from './practice.js';
+import { ProtectedAccountWarnings, refusal, watchedChain, type FollowStore } from './warnings.js';
 
 export interface ProtectedAccounts {
   readonly places: () => Promise<ProtectedAccountPlace[]>;
@@ -27,11 +29,19 @@ export interface ProtectedAccounts {
   readonly use: ReturnType<typeof protectedAccountUse>;
   /** They opened it. Only on a practice network is anything done about that. */
   readonly opened?: (userId: string) => void;
+  /** Absent: this service gives nobody dollars. */
+  readonly fill?: ReturnType<typeof practiceDollars>;
 }
 
-export function createProtectedAccountRouter({ places, warnings, use, opened }: ProtectedAccounts) {
+export function createProtectedAccountRouter({ places, warnings, use, opened, fill }: ProtectedAccounts) {
   return router({
-    where: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_WHERE, async () => ({ places: await places() })),
+    where: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_WHERE, async () => ({
+      places: (await places()).map((one) => (fill && one.state === 'ready' && one.dollars.length > 0 ? { ...one, fills: FILLS } : one)),
+    })),
+    fill: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FILL, ({ ctx, input }) => {
+      if (!fill) throw refusal('PRECONDITION_FAILED', 'protocol.protected_account_no_fill', 'nobody gives dollars there.');
+      return fill(ctx.principal.userId, input);
+    }),
     followed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED, ({ ctx }) => {
       opened?.(ctx.principal.userId);
       return warnings.followed(ctx.principal.userId);

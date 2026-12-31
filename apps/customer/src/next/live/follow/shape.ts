@@ -1,11 +1,13 @@
 /** What the service answers, as the room reads it. No amount is changed or worked out here. */
-import type { FollowAnswer as Wire, Look } from '@intafaced/follow-contract';
-import type { FollowAnswer, FollowLook, FollowRow, FollowSoFar, FollowTerms } from '../../plug/follow';
+import type { z } from 'zod';
+import type { DRAWN_LIST, FollowAnswer as Wire, Look } from '@intafaced/follow-contract';
+import type { FollowAnswer, FollowDrawn, FollowLook, FollowRow, FollowSoFar, FollowTerms } from '../../plug/follow';
 
 export type Listed = Omit<Look, 'answer'> & {
   readonly short: (Pick<Wire, 'verdict' | 'money' | 'between'> & Partial<Pick<Wire, 'cannot'>> & { readonly few: boolean }) | null;
 };
 
+type Drawn = z.infer<(typeof DRAWN_LIST)['output']>;
 const at = (instant: string): number => Date.parse(instant);
 const when = (instant: string | null): number | null => (instant === null ? null : at(instant));
 /** The most the service takes: larger than anybody may trade on the exchange, so nothing is held back. */
@@ -26,6 +28,15 @@ export const askedOf = ({ size, stop, ...terms }: FollowTerms) => ({
 });
 const words = (all: readonly { readonly words: string }[]): string[] => all.map((one) => one.words);
 
+const pricesOf = ({ atTheirs, later }: Pick<Wire, 'atTheirs' | 'later'>) => ({
+  atTheirs: atTheirs ?? null,
+  later: later ? { ...later, from: at(later.from) } : null,
+});
+export const drawnOf = ({ from, of, looks }: Drawn): FollowDrawn => ({
+  from,
+  of,
+  rows: looks.flatMap(({ readAt, ...one }) => (readAt === null ? [] : [{ ...one, ...pricesOf(one), readAt: at(readAt) }])),
+});
 export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>): FollowAnswer {
   return {
     from: at(a.from),
@@ -37,6 +48,7 @@ export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>)
     says: a.says,
     money: a.money,
     between: a.between,
+    ...pricesOf(a),
     trader: a.trader,
     inBitcoin: a.inBitcoin,
     steps: a.steps,
@@ -80,6 +92,7 @@ export function lookOf(l: Look): FollowLook {
     askedAt: at(l.askedAt),
     readAt: when(l.readAt),
     never: l.notToFollow ?? null,
+    ...(l.isDrawn ? { isDrawn: true } : {}),
     state:
       l.state === 'ready' && l.answer
         ? { is: 'ready', answer: answerOf(l.answer, l.terms), anyway: l.soFar && soFarOf(l.soFar) }

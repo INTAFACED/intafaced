@@ -16,6 +16,7 @@ const BY_ITSELF = [
   'service_away',
   'trader_over',
   'trader_unread',
+  'end_time',
 ] as const;
 const EVERY_MS = 10_000;
 

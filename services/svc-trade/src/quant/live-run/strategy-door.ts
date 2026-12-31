@@ -363,6 +363,8 @@ export class StrategyDoor {
     const { signals } = this.deps;
     if (!signals?.isOn || !this.deps.asset)
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
+    if (input.source !== 'trader' && input.endsAt && Date.parse(input.endsAt) <= this.deps.now().getTime())
+      return refuse('quant.live_request_invalid', 'the end you chose has passed. Review a new end before starting', 409);
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
@@ -440,7 +442,7 @@ export class StrategyDoor {
     input: IdeaStart,
     { signals, run, forwarded }: { signals: SignalRuns; run: LiveRunRecord | null; forwarded: AskedAs['forwarded'] },
   ): Promise<{ readonly told: Told; readonly asked: Asked }> {
-    const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits } = input;
+    const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits, endsAt } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
     const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
@@ -453,7 +455,7 @@ export class StrategyDoor {
         owner: owner.toLowerCase(),
         money,
         symbol,
-        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits },
+        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits, ...(endsAt && { endsAt }) },
       },
     };
   }
@@ -936,6 +938,7 @@ export class StrategyDoor {
       traderAddress: isTrader ? terms.trader : null,
       ...(did && { did: did.map((one) => ({ ...one, size: one.size === null ? null : formatAmount(one.size) })) }),
       ...(isTrader && { sees: state === 'running' ? signals.sees(r) : null }),
+      ...(!isTrader && terms.endsAt && { endsAt: terms.endsAt.toISOString() }),
       alertKeySince: alertKeySince?.toISOString() ?? null,
       account: r.subAccount,
       limits: limitsOut(limits.limits),

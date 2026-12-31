@@ -5,6 +5,7 @@ import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
 import { FOLLOW_ALSO, FOLLOW_CALLED, FOLLOW_TITLE, followRuns } from '../base/follow-of.ts';
 import { asTicket, marginStore, needsAccount, ticketOptions } from '../base/ticket-terms.ts';
+import { current } from '../base/command/suggestion.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
@@ -72,6 +73,7 @@ export function createRoomCommand({
     ['next', 'What comes next', [], 'orders stops targets waiting', { k: 'next' }],
     ['activity', 'Activity', ['profit'], 'history trades orders journal results pnl loss what happened', { k: 'activity' }],
     ['markets', 'Markets', ['prices'], phone ? 'coins' : 'coins shares stocks', { k: 'markets' }],
+    ['assistant', 'Your AI', ['assistant', 'pair', 'keys'], 'program mcp', { k: 'account', act: { do: 'keys' } }],
     ['taxes', 'For your taxes', ['tax', 'taxes', 'tax report', 'tax form'], 'year file csv export statement', { k: 'taxes' }],
     ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
     ['people', 'Send money', ['transfer', 'pay'], '', { k: 'people' }],
@@ -127,6 +129,15 @@ export function createRoomCommand({
     },
   });
   places.push(feesPlace((it) => to(nowherePage(it))));
+  // The desk alone reads the signed-in person's saved scans in this browser.
+  const scans: Place = {
+    id: 'my-scans',
+    title: 'My scans',
+    whole: ['saved scans'],
+    kind: 'room',
+    now: () => 'Open desk Search for scans saved in this browser.',
+    go: () => visit({ room: 'desk', deskSearch: 'my scans' }, to, looking),
+  };
   const options = ticketOptions(plug);
   const c = new Command(plug, {
     terms: (said) => {
@@ -147,6 +158,9 @@ export function createRoomCommand({
     // A room of another service is offered while that service answers, and not a moment longer.
     places: () => [
       ...places.filter((one) => one.id !== 'follow' || followRuns(plug)),
+      ...(!phone && current(plug.who)?.as === 'person' && !plug.borrowed && !borrowedNow(plug) && plug.replayAt === undefined
+        ? [scans]
+        : []),
       ...labPlaces(plug, { here, visit: (v) => visit(v, to, looking) }),
       ...placesNextDoor(plug.nextDoor),
     ],

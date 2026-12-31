@@ -6,6 +6,8 @@ import type { Dec, Time } from '../../plug.ts';
 import type {
   FollowAnswer,
   FollowCannot,
+  FollowDrawn,
+  FollowDrawnRow,
   FollowRange,
   FollowRow,
   FollowSoFar,
@@ -67,8 +69,119 @@ export const daysOf = ({ from, until }: Pick<FollowAnswer, 'from' | 'until'>): n
 // ---------------------------------------------------------------- the answer
 
 /** A gain on a handful of trades is no news. That there are so few is, and it comes first. */
-export const isLuck = ({ few, money, between }: Pick<FollowAnswer, 'few' | 'money' | 'between'>): boolean =>
-  few && between !== null && cmp(between.least, money) > 0;
+export const isLuck = ({
+  few,
+  money,
+  between,
+  atTheirs,
+}: Pick<FollowAnswer, 'few' | 'money' | 'between'> & Partial<Pick<FollowAnswer, 'atTheirs'>>): boolean =>
+  few && between !== null && cmp((isOpen({ money, between }) && atTheirs ? atTheirs : between).least, money) > 0;
+/** It ends below their money and above it: the prices of a few seconds decide it, and the trader's own prices are known better. */
+const isOpen = ({ money, between }: Pick<FollowAnswer, 'money' | 'between'>): boolean =>
+  between !== null && cmp(between.least, money) <= 0 && cmp(between.most, money) >= 0;
+/** A part as percent, to the hundredth. `up`: against whoever hopes. */
+const fine = (part: Dec, up = false): string => {
+  const cut = round(mul(abs(part), '100', up ? 'ceil' : 'floor'), 2, up ? 'ceil' : 'floor');
+  return isZero(cut) ? 'less than 0.01%' : `${cut}%`;
+};
+/**
+ * What their own prices would have left, and in the same breath how little of it a later one leaves. Nobody gets those prices, so the first half never
+ * stands without the second, and both have one size. Null: an older answer.
+ */
+export function atTheirsOf({ atTheirs: a, money }: Pick<FollowAnswer, 'atTheirs' | 'money'>): {
+  readonly begins: string;
+  readonly lit: string;
+  readonly ends: string;
+} | null {
+  if (!a) return null;
+  const mine = `your ${dollars(money)} would have become`,
+    lit = rangeWords(a);
+  if (a.bears)
+    return {
+      begins: `At their exact prices ${mine}`,
+      lit,
+      ends: a.bears.more
+        ? `Some of that gain is left even if your prices, in and out, are ${fine(a.bears.worse)} worse on average.`
+        : `That gain is gone if your prices, in and out, are ${fine(a.bears.worse)} worse on average.`,
+    };
+  return cmp(a.most, money) < 0
+    ? { begins: `Already a loss at their exact prices: ${mine}`, lit, ends: 'Being quicker wouldn’t have saved it.' }
+    : { begins: `At their exact prices ${mine}`, lit, ends: 'Not even that says whether it was a gain.' };
+}
+/** The same in one line, for wherever it isn't the head. */
+export const atTheirsWords = (a: FollowAnswer): string => {
+  const said = atTheirsOf(a);
+  return said ? `${said.begins} ${said.lit}. ${said.ends}` : '';
+};
+export const DRAWN = 'Real traders, drawn by lot';
+/** One line about a trader that was drawn, always with both halves. */
+export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' | 'later' | 'made'>): {
+  readonly says: string;
+  readonly more: string;
+  readonly tone: '' | 'down';
+} {
+  const { atTheirs: t, money, between } = a;
+  if (a.cannot || (!t && !between)) return { says: 'Nobody can say', more: '', tone: '' };
+  if (isLuck(a)) return { says: 'Too few trades', more: 'a gain on so few may be luck', tone: '' };
+  if (!t) return { says: rangeWords(between!), more: 'by the worst and the best price', tone: a.verdict === 'less' ? 'down' : '' };
+  if (t.bears)
+    return {
+      says: rangeWords(t),
+      more: t.bears.more ? `some is left even at ${fine(t.bears.worse)} worse` : `the gain is gone at ${fine(t.bears.worse)} worse`,
+      tone: '',
+    };
+  return cmp(t.most, money) < 0
+    ? { says: rangeWords(t), more: 'a loss even at their prices', tone: 'down' }
+    : { says: rangeWords(t), more: 'not sure even at their prices', tone: '' };
+}
+/** So much worse each price may easily come out. A gain that doesn't bear it is counted beside the gains, in the same sentence. */
+const EASILY = '0.001';
+const FEW_READ = 10;
+/** What became of all of them, the losses first and no gain without how little it bears. */
+export function allDrawnWords({ from, of, rows }: FollowDrawn): readonly string[] {
+  const kinds = rows.map((one) =>
+      one.cannot || !one.atTheirs || isLuck(one)
+        ? 'nobody'
+        : one.atTheirs.bears
+          ? 'more'
+          : cmp(one.atTheirs.most, one.money) < 0
+            ? 'less'
+            : 'open',
+    ),
+    count = (kind: (typeof kinds)[number]): number => kinds.filter((one) => one === kind).length,
+    [less, more, unsure] = [count('less'), count('more'), count('open') + count('nobody')],
+    gone = rows.filter(
+      (one, n) => kinds[n] === 'more' && !one.atTheirs!.bears!.more && cmp(one.atTheirs!.bears!.worse, EASILY) <= 0,
+    ).length;
+  const known = rows.filter(({ made }) => made !== null),
+    lost = known.filter(({ made }) => cmp(made!, '0') < 0).length,
+    rule = `${from} traders were drawn by lot. These ${of} can be followed with $1,000: enough trades and not too many, in markets that are here, and large enough to copy. How it went played no part.${rows.length < of ? ` ${rows.length} ${rows.length === 1 ? 'is' : 'are'} read so far.` : ''}`;
+  // A share of so few says nothing about them all.
+  if (rows.length < Math.min(FEW_READ, of)) return [rule];
+  return [
+    rule,
+    [
+      `${less || 'None'} would have lost you money even at ${less === 1 ? 'its' : 'their'} exact prices.`,
+      more
+        ? `${more} would have made some there, and for ${gone || 'none'} of those it is gone if your prices are 0.1% worse.`
+        : 'None would have made any.',
+      unsure ? `For ${unsure} nobody can say which.` : '',
+      known.length ? `They themselves: ${lost} of the ${known.length} whose own result is known lost money.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  ];
+}
+/** Which side of it they would be on: measured on this trader's newest trades, and never guessed. */
+export function laterWords({ later: l, atTheirs }: Pick<FollowAnswer, 'later' | 'atTheirs'>): string {
+  if (!l) return '';
+  const way = sign(l.worse),
+    after = l.seconds < 90 ? many(l.seconds, 'second') : `about ${many(Math.round(l.seconds / 60), 'minute')}`,
+    bears = atTheirs?.bears;
+  return `In their last ${many(l.orders, 'trade')}, since ${shortDay(l.from)}, the price ${after} later was ${way ? `${fine(l.worse, way > 0)} ${way > 0 ? 'worse' : 'better'} for you` : 'the same'} on average.${
+    bears && way > 0 ? ` That is ${cmp(l.worse, bears.worse) < 0 ? 'less' : 'more'} than the gain can bear.` : ''
+  }`;
+}
 /** Green only where the service says that everything a gain rests on is known. A loss is told as one. */
 export const toneFor = (a: Pick<FollowAnswer, 'few' | 'verdict'>): '' | 'up' | 'down' =>
   a.verdict === 'more' && !a.few ? 'up' : a.verdict === 'less' ? 'down' : '';
@@ -88,12 +201,16 @@ export function headOf(a: FollowAnswer): {
   readonly lit: string;
   readonly tone: '' | 'up' | 'down';
   readonly ends: string;
+  /** The second half of it is as large as the first. */
+  readonly isWhole?: true;
 } {
   if (isNotToBeFollowed(a.cannot)) return { begins: '', lit: 'You can’t follow them', tone: '', ends: '.' };
   if (a.elsewhere.length > 0) return { begins: '', lit: 'They trade from another account', tone: '', ends: '.' };
   if (a.verdict === 'cannot' || !a.between)
     return { begins: '', lit: 'Nobody can say', tone: '', ends: 'what following them would have left you.' };
   if (isLuck(a)) return { begins: '', lit: 'Too few trades to tell', tone: '', ends: '' };
+  const theirs = isOpen(a) ? atTheirsOf(a) : null;
+  if (theirs) return { ...theirs, tone: '', isWhole: true };
   return {
     begins: `Your ${dollars(a.money)} would have become`,
     lit: rangeWords(a.between),

@@ -136,6 +136,8 @@ export interface ProtectedDeps {
   readonly alone: <T>(owner: string, work: () => Promise<T>) => Promise<{ done: T } | null>;
   readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
   readonly again: (...keys: string[]) => void;
+  /** Something came into the wallet by our service. */
+  readonly filled?: () => void;
   readonly tokens: Store<readonly Token[]>;
   readonly price: Store<(coin: string) => Dec | null>;
   readonly key: Keeps<MainKeyHere | null>;
@@ -1270,6 +1272,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           ...((later) => (later ? { notYet: later } : {}))(notYet(get)),
           device: canHoldMainKey() ? 'can hold it' : 'can’t',
           byName: get(deps.byName),
+          ...(at.value.fills === undefined ? {} : { walletFill: at.value.fills }),
         },
       };
     }),
@@ -1358,6 +1361,17 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           if (isNew && valueOf(newest.read())?.account === null) newest.set({ is: 'known', value: null, at: 0 });
         });
       return s.going;
+    },
+    async fill() {
+      const [at, user, to] = [place.read(), userId.read(), wallet.read()];
+      if (user === null) return OTHER;
+      if (!has(at) || !at.value) return UNREAD;
+      if (to === null) return NO_WALLET;
+      const now = await api().fill(at.value.chainId, to);
+      if (userId.read() !== user) return OTHER;
+      if (!now.ok) return refusalOf(now);
+      deps.filled?.();
+      return true;
     },
     async takesIn(address) {
       const [at, user, get] = [place.read(), userId.read(), ((one) => one.read()) as Get];

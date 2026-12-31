@@ -7,6 +7,7 @@ import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '..
 import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
 import { Ends } from './ends.tsx';
+import { FindKey } from './main-key.tsx';
 import { DAY, long, proposed, type Choice } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { short } from './said.ts';
@@ -131,9 +132,22 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
     </div>
   );
 }
+/** Theirs stands already, and this browser doesn't know its key: after a sign-out, or when its page was closed before it said so. */
+const There = ({ small }: { small?: boolean }): JSX.Element => (
+  <>
+    <p className="y-say">Is your protected account there already? Then its main key brings it back here.</p>
+    <FindKey account={null} {...(small ? { small } : {})} />
+  </>
+);
 /** The Mac's right side: it goes on on the phone. */
 export function OnPhone({ link, offer }: { link: string; offer: Offer | null }): JSX.Element {
-  if (offer?.notYet) return <NotYet why={offer.notYet} />;
+  if (offer?.notYet)
+    return (
+      <div className="k-set">
+        <NotYet why={offer.notYet} />
+        <There />
+      </div>
+    );
   return (
     <div className="y-form k-phone">
       <p className="y-lead">Go on with your phone. Your main key is made there and never touches this computer.</p>
@@ -155,6 +169,7 @@ export function OnPhone({ link, offer }: { link: string; offer: Offer | null }):
       <p className="y-say k-wait">
         <i aria-hidden /> Waiting for your phone
       </p>
+      <There />
     </div>
   );
 }
@@ -212,6 +227,7 @@ export function Setting({
     return (
       <div className="k-set">
         <NotYet why={offer.notYet} />
+        {heirOf ? null : <There />}
         <NotCovered waits={offer.waits} />
       </div>
     );
@@ -287,6 +303,8 @@ export function Setting({
         done={done}
         off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday && !offer.notYet) || !dollar}
       />
+      {/* Whoever made a second key by mistake: the first one has the account. */}
+      {take ? null : <There small />}
     </div>
   );
 }
@@ -308,14 +326,14 @@ function KeyFirst(): JSX.Element {
   const part = usePlug().protected,
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
-  const work = async (go: Promise<MainKey | Refused>): Promise<void> => {
+  if (!part) return <p className="y-say">It isn’t offered here.</p>;
+  const make = async (): Promise<void> => {
     setBusy(true);
     say(null);
-    const out = await go;
+    const out = await part.makeKey();
     setBusy(false);
     if ('refused' in out) say(out);
   };
-  if (!part) return <p className="y-say">It isn’t offered here.</p>;
   return (
     <div className="k-set">
       <p className="y-lead">
@@ -323,12 +341,10 @@ function KeyFirst(): JSX.Element {
         friends.
       </p>
       {said ? <Heard of={said} /> : null}
-      <Press off={busy} press={() => void work(part.makeKey())}>
+      <Press off={busy} press={() => void make()}>
         {busy ? 'Your phone asks you twice…' : 'Make my main key'}
       </Press>
-      <Press quiet off={busy} press={() => void work(part.findKey())}>
-        It is on this phone already
-      </Press>
+      <There />
     </div>
   );
 }

@@ -287,6 +287,14 @@ const putsDollars = (text: string): string =>
         /\b(?:put|stick|throw|invest) (\d{2,6})(?: (?:in|into|on|to)) (\$?[\w\uE000]+)(?=\s+(?:when|if|once|whenever|every|each)\b)/gi,
         'buy $2 with $$$1',
       );
+/** "I want 300 dollars in AAVE when ...", "get me 50 dollars of SOL every time ...". */
+const wantsDollars = (text: string): string =>
+  /\b(?:buy|long|short)\b/i.test(text)
+    ? text
+    : text.replace(
+        /\b(?:get me|give me|i want|i'd like|i would like|i'll take) (?:\$(\d{2,6})|(\d{2,6}) ?(?:dollars|usd|usdc|bucks)) (?:worth )?(?:of|in) (\$?[\w\uE000]+)(?=\s+(?:when|if|once|whenever|every|each|as soon as)\b)/gi,
+        (_, ...[a, b, coin]: (string | undefined)[]) => `buy ${coin ?? ''} with $${a ?? b ?? ''}`,
+      );
 /** "Volume is five times its average of the last 20 hours": the 20 hour average. */
 const volumeOverTime = (text: string): string =>
   text.replace(
@@ -363,15 +371,92 @@ const datesInFigures = (text: string): string =>
         (_, day: string) => `on the ${TH_N[TH.indexOf(day.toLowerCase())] ?? day}`,
       )
     : text;
+const GET_OUT = String.raw`(?:sell|exit|get out|out|cover|close|leave|dump)(?: (?:it|out|all|everything))?`;
+const N_CANDLES = String.raw`(\d+|one|two|three|four|five|six) (?:straight |full |whole )?(candle|bar|hour|day|close)s?`;
+const SIDE = '(below|under|beneath|above|over)';
+const A_LEVEL = String.raw`(?:(?:the |its )?\d+[ -]?(?:day |hour |candle |period )?(?:ema|sma|ma|moving average|average)|(?:the )?vwap|\$?\d[\d.,]*\d)\b(?! ?(?:%|percent))`;
+const LONG_BEYOND = new RegExp(
+  String.raw`\b(${GET_OUT}) after (?:about |at least )?${N_CANDLES} (?:closed |closing |trading |spent )?${SIDE} (it\b|${A_LEVEL})`,
+  'gi',
+);
+const LEVEL_NAMED = new RegExp(String.raw`\b(?:above|over|below|under|crosses|breaks|reclaims|loses|touches) (${A_LEVEL})`, 'gi');
+/** "Sell after 2 days below the 20 EMA": so long under that line, and not so long held or under it. */
+const longBeyond = (text: string): string =>
+  text.replace(LONG_BEYOND, (all, ...[out = '', n = '', unit = '', side = '', line = '', at]: (string | undefined)[]) => {
+    const [, named] = [...text.slice(0, Number(at)).matchAll(LEVEL_NAMED)].at(-1) ?? [];
+    const of = /^it$/i.test(line) ? named : line;
+    if (of === undefined || (/^(?:one|1)$/i.test(n) && !/^close$/i.test(unit))) return all;
+    if (/^(?:one|1)$/i.test(n)) return `${out} when price closes ${side} ${of}`;
+    return `${out} when price closes ${side} ${of} ${n} ${/^close$/i.test(unit) ? 'candle' : unit}s in a row`;
+  });
+const NUMBER_SAID = String.raw`\$?\d[\d.,]*\d\b(?! ?(?:%|percent|ema|sma|ma|day|hour|candle|period))`;
+/** "Long above 3500, close under 3400": the way out, on the other side of the same thing. */
+const closeBehind = (text: string): string =>
+  text
+    .replace(
+      new RegExp(
+        String.raw`\b((?:buy|long)\b[^.;,]*? (?:above|over) (?:${NUMBER_SAID}|(${A_LEVEL}))) ?, ?close (below|under) (?=${NUMBER_SAID}|\2(?=\s*(?:[,.;]|$)))`,
+        'gi',
+      ),
+      (all, ...[entry = '', line, side = '', at]: (string | undefined)[]) =>
+        line === undefined && !new RegExp(String.raw`^${NUMBER_SAID}`, 'i').test(text.slice(Number(at) + all.length))
+          ? all
+          : `${entry}, exit when it is ${side} `,
+    )
+    .replace(
+      new RegExp(
+        String.raw`\b(short\b[^.;,]*? (?:below|under) (?:${NUMBER_SAID}|(${A_LEVEL}))) ?, ?close (above|over) (?=${NUMBER_SAID}|\2(?=\s*(?:[,.;]|$)))`,
+        'gi',
+      ),
+      (all, ...[entry = '', line, side = '', at]: (string | undefined)[]) =>
+        line === undefined && !new RegExp(String.raw`^${NUMBER_SAID}`, 'i').test(text.slice(Number(at) + all.length))
+          ? all
+          : `${entry}, exit when it is ${side} `,
+    );
+const WHEN_CLAUSE = String.raw`(?:when|if|once|whenever) (?:(?!\b(?:sell|exit|short|cover|stop|sl|tp|target|take|unless|except)\b)[^,.;])+`;
+/** What is said between the order and its rule goes behind the rule: "buy unless it is a Friday when ...", "buy only on weekends when ...". */
+const ruleFirst = (text: string): string =>
+  text
+    .replace(
+      new RegExp(String.raw`\b((?:buy|long|short)(?: \$?[\w\uE000]+)?),? unless ([^,.;]+?),? (${WHEN_CLAUSE})`, 'gi'),
+      '$1 $3, skip it if $2',
+    )
+    .replace(
+      new RegExp(
+        String.raw`\b((?:buy|long|short)(?: \$?[\w\uE000]+)?),? (?:except|but not) (on \w+days?|on weekends),? (${WHEN_CLAUSE})`,
+        'gi',
+      ),
+      '$1 $3, not $2',
+    )
+    .replace(
+      new RegExp(
+        String.raw`\b((?:buy|long|short)(?: \$?[\w\uE000]+)?),? (only on (?:\w+days?|weekends|weekdays)),? (${WHEN_CLAUSE})`,
+        'gi',
+      ),
+      '$1 $3, $2',
+    )
+    // "And it is not up 5% today yet".
+    .replace(
+      /,? (?:and|if|but only if|as long as) (?:it is|it's|its|it has|it hasn't|it isn't) (?:not )?(?:already )?(up|down) (\d[\d.]* ?(?:%|percent)) (today|on the day|this week)(?: (?:yet|already))?/gi,
+      (all, ...[way, far, span]: string[]) => (/\bnot\b|n't/i.test(all) ? `, skip it if it is ${way} ${far} ${span}` : all),
+    );
 const atHour = (hour = '', minutes = '', half = ''): string => (half === '' ? `${hour}${minutes || ':00'}` : `${hour}${minutes}${half}`);
 /** The same thing in words that both readers know. */
 export const sameThing = (text: string): string =>
   fromPriceToPrice(
     linesOnTheMove(
-      nearIt(
-        volumeGrows(
-          volumeOverTime(
-            datesInFigures(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))),
+      ruleFirst(
+        longBeyond(
+          closeBehind(
+            nearIt(
+              volumeGrows(
+                volumeOverTime(
+                  datesInFigures(
+                    putsDollars(wantsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -461,6 +546,41 @@ export const sameThing = (text: string): string =>
       (...[, verb = '', way = '', long = '']: string[]) =>
         `it ${/^(?:ris|climb)/i.test(verb) || /up/i.test(way) ? 'rises' : 'falls'} ${long} in a row`,
     )
+    .replace(
+      /\b(?:it's|it has|it|price has|price)? ?(?:has |had )?(fallen|dropped|declined|risen|climbed|gone up|gone down) (?:for )?((?:\d+|two|three|four|five|six) (?:candle|hour|day)s?) (?:straight|in a row|running)\b/gi,
+      (_, verb: string, long: string) => `it ${/^(?:ris|climb)|up$/i.test(verb) ? 'rises' : 'falls'} ${long} in a row`,
+    )
+    // "Can I see what happens if I buy ...", and "after 10 candles even if it is losing": it is so anyway.
+    .replace(
+      /^\s*(?:hey,? |hi,? )?(?:can|could) (?:i|you|we) (?:please )?(?:see|show me|check|tell me|test) (?:what|how it) (?:happens|would happen|goes|would go) (?:if|when) (?=i\b)/i,
+      '',
+    )
+    .replace(
+      /((?:\d+|a|one|two|three|four|five|six) (?:candle|bar|hour|day|week)s?(?: later)?),? even (?:if|when) (?:it is|it's|its|i'm|im|i am) (?:losing|down|red|in the red|at a loss|in loss|up|winning|in profit)(?=\s*(?:[,.;]|$|and\b|stop\b))/gi,
+      '$1',
+    )
+    // "Above 30 again" is back above it: it was on the other side before.
+    .replace(
+      /\b(is|it's|its|are|gets|goes|trades|closes|moves|comes) (above|over|below|under) ((?:(?!\b(?:and|or|but|when|if|then|buy|sell|short|long|exit|with|stop)\b)[^,;|.]|\.(?=\d)){1,30}?) again\b(?! (?:and again|later))/gi,
+      '$1 back $2 $3',
+    )
+    .replace(
+      /\b(?:is|it's|its|are) no longer (above|over|below|under) /gi,
+      (_, side: string) => `is back ${/^(?:above|over)$/i.test(side) ? 'below' : 'above'} `,
+    )
+    .replace(/\b(macd|histogram) (?:is|gets) (positive|negative) again\b/gi, '$1 turns $2')
+    // "If it had 5 red days in a row".
+    .replace(
+      /\b(?:if|when|once|after) (?:it|price|there) (?:has had|had|has|were|have been) (?=(?:\d+|two|three|four|five|six) (?:straight |consecutive )?(?:red|green) (?:days|candles|hours|bars)\b)/gi,
+      'after ',
+    )
+    // "Sell at 60000 or 5% up, whichever comes first": a price and a target.
+    .replace(
+      /\b((?:sell|exit|out|get out|close|cover)(?: it)? at \$?\d[\d.,]*\d) or (?:at |when (?:it is|it's|its|i'm|im) )?(?:up |plus |\+)?(\d+(?:\.\d+)?) ?(?:%|percent)(?: (?:up|profit|in profit|gain|higher))?(?:,? (?:whichever|whatever) (?:comes|happens|is|hits) first)?(?=\s*(?:[,.;]|$|and\b|stop\b|with\b))/gi,
+      '$1, take profit at $2%',
+    )
+    // "Sell after one green day".
+    .replace(/\bafter (?:one|a) (green|red) (day|candle)\b(?! (?:and|or|but|followed)\b)/gi, 'after 1 $1 $2')
     // "Cheaper than 50 cents".
     .replace(/(?<![\w.$])(\d{1,2}) ?cents?\b/gi, (_, n: string) => `$0.${n.padStart(2, '0')}`)
     // "10bp stop, 20 bps take": a hundredth of a percent each.

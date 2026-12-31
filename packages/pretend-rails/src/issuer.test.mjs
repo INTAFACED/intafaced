@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { fork } from 'node:child_process';
+import { randomBytes, createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('a lost answer, issuer restart, duplicates and contrary advice leave one statement', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'test-issuer-'));
+  const key = randomBytes(32);
+  const sign = (raw) => {
+    const stamp = Math.floor(Date.now() / 1000);
+    return (
+      't=' +
+      stamp +
+      ',v1=' +
+      createHmac('sha256', key)
+        .update(stamp + '.' + raw)
+        .digest('hex')
+    );
+  };
+  const seen = [];
+  const bank = createServer(async (req, res) => {
+    let bytes = '';
+    for await (const chunk of req) bytes += chunk;
+    const stamp = req.headers['issuer-signature'].split(',')[0].slice(2);
+    assert.equal(
+      req.headers['issuer-signature'],
+      't=' +
+        stamp +
+        ',v1=' +
+        createHmac('sha256', key)
+          .update(stamp + '.' + bytes)
+          .digest('hex'),
+    );
+    const event = JSON.parse(bytes);
+    seen.push(event);
+    res.end(JSON.stringify(event.is === 'ask' ? { approved: true } : { received: true }));
+  });
+  bank.listen(0, '127.0.0.1');
+  await once(bank, 'listening');
+  const path = join(dir, 'test-signing');
+  writeFileSync(path, key, { mode: 0o600 });
+  let issuer;
+  const start = async () => {
+    issuer = fork(new URL('./issuer.mjs', import.meta.url), [], {
+      env: {
+        APP_ENV: 'test',
+        RAIL_ISSUER: 'stand-in',
+        RAIL_ISSUER_URL: 'http://127.0.0.1:0',
+        RAIL_ISSUER_SECRET_FILE: path,
+        TEST_CARD_BANK_URL: 'http://127.0.0.1:' + bank.address().port,
+        TEST_ISSUER_FILE: join(dir, 'events.db'),
+      },
+    });
+    const [msg] = await once(issuer, 'message', { signal: AbortSignal.timeout(10000) });
+    return 'http://127.0.0.1:' + msg.port;
+  };
+  t.after(() => {
+    issuer?.kill();
+    bank.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  let url = await start();
+  const control = async (message) => {
+    issuer.send(message);
+    await once(issuer, 'message');
+  };
+  const ask = {
+    id: 'A',
+    card: 'sample',
+    minor: '2000',
+    currency: 'USD',
+    is: 'ask',
+    shop: { name: 'Cafe', category: '5812', country: 'GB', online: false },
+  };
+  const post = async (extra = {}) => {
+    const body = JSON.stringify({ ...ask, ...extra });
+    return fetch(url + '/events', { method: 'POST', body, headers: { 'issuer-signature': sign(body) } });
+  };
+  const get = async (path) => (await fetch(url + path, { headers: { 'issuer-signature': sign(path) } })).json();
+  assert.equal((await fetch(url + '/statement?day=2000-01-01')).status, 401);
+  await control({ fault: 'drop', id: 'A' });
+  await assert.rejects(post());
+  const day = new Date(seen[0].at).toISOString().slice(0, 10);
+  issuer.kill();
+  await once(issuer, 'exit');
+  url = await start();
+  assert.equal((await (await post()).json()).approved, true);
+  assert.equal((await post({ minor: '2010' })).status, 409);
+  assert.deepEqual(
+    seen.map((e) => e.is),
+    ['ask', 'advice'],
+  );
+  await control({ fault: 'late', id: 'B' });
+  assert.equal((await (await post({ id: 'B' })).json()).approved, false);
+  assert.equal(seen.at(-1).approved, false);
+  await control({ fault: 'stand-in', id: 'C' });
+  assert.equal((await (await post({ id: 'C' })).json()).source, 'stand-in');
+  assert.equal(seen.at(-1).is, 'advice');
+  await control({ fault: 'duplicate', id: 'D' });
+  const clear = { is: 'cleared', id: 'D', ask: 'A', last: true, minor: '1800' };
+  await Promise.all([post(clear), post(clear)]);
+  assert.equal(seen.filter((x) => x.id === 'D').length, 2);
+  await control({ advance: 86400000 });
+  await post({ id: 'E', is: 'refund', ask: 'A', minor: '200' });
+  assert.equal((await get('/statement?day=' + day)).events.length, 4);
+  assert.notEqual((await get('/history?id=E')).day, day);
+});

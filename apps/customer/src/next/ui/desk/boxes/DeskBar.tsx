@@ -1,9 +1,10 @@
 // Which desk, how many charts, one more box: the three things a hand wants from above.
 import { useCallback, useContext, useState } from 'react';
 import { DeskSeat } from '../../../base/desk-entry';
-import { base, Icon, useShell } from '../core';
+import { base, Icon } from '../core';
 import { parts, useBench, useDesk } from './Boxes';
 import { asItCame, charts, COUNTS, drop, keepAs, pinned, PRESETS, rename, TOLD, touched, type Box, type SetUp } from './desks';
+import { useOrderAsk, useUnasked } from './order-ask';
 import { Pop } from './Pop';
 import { later } from '../../columns/later.tsx';
 import { keys } from '../../../base/keys';
@@ -273,11 +274,17 @@ function SetUps({ close }: { close: () => void }) {
     </>
   );
 }
+const BACK = {
+  lead: 'Back returns this desk to how it was, and the order with it.',
+  hint: (from: string) => `Keep ${base(from)} to leave both as they are.`,
+};
 /** `alone`: over a desk in its own window, where only that desk has a name. */
 export function DeskBar({ alone = false }: { alone?: boolean }) {
-  const { store } = useBench(),
-    { go } = useShell(),
+  const bench = useBench(),
+    { store } = bench,
+    { go } = useUnasked(),
     now = useDesk(),
+    { ask, question } = useOrderAsk(bench, bench.separate ? BACK : null, now.turned),
     on = now.setUp,
     n = charts(now.desk).length,
     // Whoever came from the film finds its desk again beside the others, also after they looked at another one.
@@ -331,14 +338,18 @@ export function DeskBar({ alone = false }: { alone?: boolean }) {
           title={'Back to the desk as it was · ' + keys('alt B')}
           data-back=""
           onClick={() => {
-            const from = store.back1();
-            if (from) go('desk', from);
+            const back = () => {
+              const from = store.back1();
+              if (from) go('desk', from);
+            };
+            if (now.turned) ask(now.turned.from, back);
           }}
         >
           <Icon name="back" size={13} />
           Back
         </button>
       )}
+      {question}
     </>
   );
 }

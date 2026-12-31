@@ -922,6 +922,91 @@ describe('lines on the move, and from one price to another', () => {
   });
 });
 
+describe('a number is what it was said for', () => {
+  const ema = 'the exponential average of the closing price over 20 candles';
+  it.each([
+    ['buy dot when the stochastic goes above 20, exit at stochastic 80, stop 4%', '%K over 14 candles is at or above 80'],
+    ['buy btc when rsi is below 30, exit on stochastic 80, 4% stop', '%K over 14 candles is at or above 80'],
+    ['buy btc when stochastic(9) is below 20, tp 5%, stop 4%', '%K over 9 candles is below 20'],
+  ])('%s: where the stochastic stands, or how long it looks back', (text, what) => {
+    expect(said(text)).toContain(what);
+  });
+  it.each(['dump it at +4', 'sell it at +4', 'sell at +4', 'close it at +4%'])('%s is what is won, and no price', (out) => {
+    const text = said(`buy sol when it drops 7% in a day, ${out}, stop 5%`);
+    expect(text).toContain('first close that is 4% or more in profit');
+    expect(text).not.toContain('at or above 4');
+  });
+  it.each([
+    ['after 2 candles below it', `Leave the long position when the closing price is below ${ema}, 2 candles in a row.`],
+    ['after two closes under the 20 ema', `Leave the long position when the closing price is below ${ema}, 2 candles in a row.`],
+    ['after 5 hours below 60000', 'Leave the long position when the closing price is below 60000, 5 candles in a row.'],
+    ['after 3 candles or when it is below the 20 ema', `held the long position for 3 candles or (the closing price is below ${ema})`],
+  ])('sell %s', (out, what) => {
+    expect(said(`buy btc when it is above the 20 ema, sell ${out}, stop 4%`)).toContain(what);
+  });
+  it.each([
+    ['buy btc unless it is already up 5% today, when rsi is under 40, stop 3%', 'not (the closing price is more than 5% above'],
+    ['buy btc when rsi is under 40 unless it is already up 5%, stop 3%', 'not (the closing price rises to more than 5% above'],
+    ['buy btc when rsi is under 40 and it is not up 5% today, stop 3%', 'not (the closing price is more than 5% above'],
+    ['buy btc unless it is a friday when rsi is below 30, stop 3%', 'it is not Friday'],
+    ['buy btc except on fridays when rsi is below 30, stop 3%', 'it is not Friday'],
+    ['buy eth only on weekends when it falls 2% in 4 hours, stop 3%', 'it is Saturday or Sunday'],
+  ])('%s: that holds it back from buying', (text, what) => {
+    expect(said(text)).toContain(what);
+    expect(said(text)).not.toContain('Target:');
+  });
+  it.each([
+    ['long eth over 3500, close under 3400, stop 5%', 'Leave the long position when the closing price is below 3400.'],
+    ['short eth under 3500, close over 3600, stop 5%', 'Leave the short position when the closing price is above 3600.'],
+    [
+      'long eth when rsi is above 50, close below 40, stop 5%',
+      'Leave the long position when the RSI of the closing price over 14 candles is below 40.',
+    ],
+  ])('%s: the way out', (text, what) => {
+    expect(said(text)).toContain(what);
+  });
+  it.each([
+    ['get out after 10 candles even if it is losing', 'held the long position for 10 candles'],
+    ['sell 2 days later even if im down', 'held the long position for 2 candles'],
+  ])('%s: it is so anyway', (out, what) => {
+    expect(said(`can i see what happens if i buy btc when rsi is below 30, ${out}, stop 4%`)).toContain(what);
+  });
+  it.each([
+    ['rsi is above 30 again', 'the RSI of the closing price over 14 candles crosses above 30'],
+    ['rsi is no longer below 30', 'the RSI of the closing price over 14 candles crosses above 30'],
+    ['it is above the 20 ema again', `the closing price crosses above ${ema}`],
+    ['price is under 60000 again', 'the closing price crosses below 60000'],
+    ['macd is positive again', 'crosses above 0'],
+  ])('%s: it was on the other side before', (rule, what) => {
+    expect(said(`buy btc when ${rule}, tp 5%, stop 4%`)).toContain(what);
+  });
+  it.each([
+    ['i want 300 dollars in aave when rsi is below 30, sell when it is above 70, stop 9%', 'Each trade is $300'],
+    ['get me 50 dollars of sol every time it drops below 100, sell at 110, stop 8%', 'Each trade is $50'],
+    ['buy ltc if it had 5 red days in a row, stop 9%', 'lower than it opened, 5 candles in a row'],
+  ])('%s', (text, what) => {
+    expect(said(text)).toContain(what);
+  });
+  it('and two rules to buy stay two', () => {
+    expect(said('buy eth when rsi is below 30, close above the 200 ema, stop 5%')).toContain(
+      'is below 30) and (the closing price is above the exponential average of the closing price over 200 candles)',
+    );
+  });
+  it('a price or a target, whichever comes first', () => {
+    const text = said('buy btc when rsi is below 30, sell at 60000 or 5% up, whichever comes first, stop 4%');
+    expect(text).toContain('Leave the long position when the closing price is at or above 60000');
+    expect(text).toContain('first close that is 5% or more in profit');
+  });
+  it.each([
+    ['buy btc when it drops 5% from where i sold, tp 5%, stop 4%', 'knows nothing of the one before'],
+    ['buy btc when it is 5% below my last buy, tp 5%, stop 4%', 'knows nothing of the one before'],
+    ['buy btc when rsi is below 30, sell 2 candles after it closes below the 20 ema, stop 4%', 'does not wait from there'],
+    ['buy btc when rsi is below 30, hold 3 candles above the 20 ema, stop 4%', 'say each by itself'],
+  ])('asks: %s', (text, why) => {
+    expect(refusal(text).message).toContain(why);
+  });
+});
+
 describe('how many, which day and at which hour', () => {
   it.each([
     'at least 3 of the last 5 candles were red',

@@ -167,6 +167,7 @@ export const ENDED_BECAUSE: Record<LiveRunEndReason, string> = {
   unprotected: 'Its position stood without a stop, so it was closed.',
   strategy_failed: 'The strategy stopped answering.',
   day_unread: 'For some minutes nobody could say what was made today, so nobody knew whether a daily limit was reached.',
+  end_time: 'The end time you chose has arrived.',
   service_away: 'It could not be run for a day, or its account is gone.',
   trader_over: 'The trader can’t be followed any more.',
   trader_unread: UNREAD_WORDS,
@@ -244,6 +245,7 @@ export class SignalRuns {
     if (!terms) return;
     if (r.state === 'stopped') return this.finish(r, terms, hands);
     const now = this.deps.now();
+    if (terms.source !== 'trader' && terms.endsAt && now >= terms.endsAt) return void (await this.stop(r, 'end_time', true));
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
       return void (await this.stop(r, 'service_away', true));
     let mayAsk = false;

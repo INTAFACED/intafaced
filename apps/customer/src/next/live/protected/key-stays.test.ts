@@ -87,6 +87,10 @@ let watches: boolean;
 let waits: ProtectedAccountView['waiting'];
 /** What our service names: the network and the contract there. `written`: what this app itself says about networks where money has value. */
 let named: { chainId: number; keeper: string };
+/** Whose wallets our service was asked to fill, and whether it still does today. */
+const asksFill: Record<string, unknown>[] = [];
+let fillsToday = 5;
+const filled = vi.fn();
 const written: Record<number, string> = {};
 /** Our service knows no wallet of theirs that this very signature doesn't show. */
 let stranger: boolean;
@@ -114,6 +118,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
             ...named,
             waits: { slow: 259_200, recovery: 172_800, appeal: 604_800, overrule: 864_000, silence: 7_776_000, notice: 1_209_600 },
             dollars: [],
+            fills: '3000',
           },
         ],
       };
@@ -133,6 +138,10 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
           keys: keys[account] ?? [],
         })),
       };
+    case 'protectedAccount.fill':
+      if (fillsToday === 0) return new Refusal('protocol.protected_account_filled_today');
+      asksFill.push(input ?? {});
+      return { holds: '3000' };
     case 'protectedAccount.asking':
       return { requests: asking };
     case 'protectedAccount.vouched':
@@ -236,6 +245,8 @@ beforeEach(() => {
   device = passkeyDevice();
   device.use();
   wallets = { open: WALLET, known: WALLET };
+  [asksFill.length, fillsToday] = [0, 5];
+  filled.mockClear();
   [more, changes, waits, named] = [{}, [], [], { chainId: CHAIN, keeper: KEEPER }];
   for (const one of Object.keys(written)) delete written[Number(one)];
   [user, keys, asking, claim, follows, signs, whileSigning, watches, stranger] = [
@@ -311,6 +322,7 @@ beforeEach(() => {
     alone: async (_, work) => ({ done: await work() }),
     read,
     again,
+    filled,
     tokens: still([{ chainId: CHAIN, coin: 'ETH', token: null, decimals: 18 }]),
     price: still(() => '3000'),
     contracts: written,
@@ -1140,6 +1152,21 @@ describe('the word of a friend', () => {
     whileSigning = () => void (user = 'somebody else');
     expect(await plug.vouch(seen)).toMatchObject({ result: 'done' });
     expect(follows).toEqual([]);
+  });
+});
+
+// Catches: dollars put into another wallet than the one that is open, a page that says they came when none did, and one that goes on showing the old amount.
+describe('dollars where the money isn’t real', () => {
+  it('fills the wallet that is open here, and says so only when it did', async () => {
+    await vi.waitFor(() => expect(plug.offer.read()).toMatchObject({ value: { walletFill: '3000' } }));
+    expect(await plug.fill()).toBe(true);
+    expect(asksFill).toEqual([{ chainId: CHAIN, wallet: WALLET }]);
+    expect(filled).toHaveBeenCalledTimes(1);
+    fillsToday = 0;
+    expect(await plug.fill()).toMatchObject({ refused: 'protocol.protected_account_filled_today' });
+    wallets = { open: null, known: WALLET };
+    expect(await plug.fill()).toHaveProperty('refused', 'next.no_wallet');
+    expect([asksFill.length, filled.mock.calls.length]).toEqual([1, 1]);
   });
 });
 
