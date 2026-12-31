@@ -1,11 +1,1 @@
-const seen=[];
-page.on('response', async r => { if (/bank/i.test(r.url())) { try { seen.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,160)+' '+(await r.text()).slice(0,500)); } catch {} } });
-await t.go('/money');
-await page.getByRole('button', { name: /^Pay somebody/ }).first().click();
-await page.waitForTimeout(9000);
-await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
-await page.keyboard.press('Control+K'); await page.keyboard.type('pay an invoice'); await page.waitForTimeout(3000);
-await t.snap('search-invoice');
-const s=(await page.locator('body').innerText()).slice(0,800);
-await page.keyboard.press('Escape');
-return seen.join('\n')+'\n----\n'+s;
+return await page.evaluate(async () => { const out=[]; for (const p of ['bankPay.home','bankPay.quote?input='+encodeURIComponent(JSON.stringify({payee:'00000000-0000-4000-8000-000000000000',minor:'100'}))]) { const r = await fetch('/api/bank/trpc/'+p, {credentials:'include'}); out.push(p.slice(0,14)+' '+r.status+' '+(await r.text()).slice(0,300)); } return out.join('\n'); });
