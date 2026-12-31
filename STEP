@@ -1,34 +1,35 @@
-const { A, who } = kit.here;
-await A.page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-await A.page.waitForTimeout(5000);
-await A.snap('10-a');
-const B = await kit.openTester({ size: 'laptop' });
-kit.here.B = B;
-print('second computer signed in', await kit.comeIn(B, who));
-const b = B.page;
-await b.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-await b.waitForTimeout(6000);
-await B.snap('11-b');
-await b.getByRole('button', { name: 'Indicators and comparisons' }).first().click();
-await b.waitForTimeout(600);
-print('sets on B:', await b.getByRole('group', { name: 'Your sets' }).innerText().catch(() => 'NONE'));
-await b.keyboard.press('Escape');
-await b.keyboard.press('Control+/');
-await b.waitForTimeout(700);
-print('keys on B:', (await b.getByRole('dialog').innerText()).replace(/\s+/g, ' ').slice(0, 90));
-await b.keyboard.press('Escape');
-await b.getByRole('button', { name: /^Scan/ }).filter({ visible: true }).last().click().catch((e) => print(String(e).slice(0, 200)));
-await b.waitForTimeout(500);
-print('scans on B:', await b.getByRole('group', { name: 'Your scans' }).innerText().catch(() => 'NONE'));
-await B.snap('12-b-scan');
-await b.goto('https://app.local-test.invalid/money');
+const { A, B, who } = kit.here, a = A.page, b = B.page, D = 'https://app.local-test.invalid/trade/futures?symbol=BTC-PERP';
+const lit = async (p) => (await p.locator('button.on').allInnerTexts()).filter((x) => /^\d+[mhD]$/.test(x)).join(',');
+await a.goto(D); await b.goto(D); await b.waitForTimeout(5000);
+print('both open: A', await lit(a), 'B', await lit(b));
+await b.getByRole('button', { name: '4h', exact: true }).first().click();
 await b.waitForTimeout(4000);
-print('safe on B:', (await b.locator('.m-safe').first().innerText()).slice(0, 60));
-const look = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => /desk:(boxes|keys|scans|chart-sets)$/.test(k)).map((k) => k.split('.').pop() + ' ' + (localStorage.getItem(k).includes('breakout') || localStorage.getItem(k).includes('My morning'))));
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-await page.waitForTimeout(5000);
-print('stranger keeps', await look(page));
-await page.getByRole('button', { name: 'Indicators and comparisons' }).first().click();
-await page.waitForTimeout(600);
-print('stranger sets:', await page.getByRole('group', { name: 'Your sets' }).count());
-await t.snap('13-stranger');
+await a.evaluate(() => window.dispatchEvent(new Event('focus')));
+await a.waitForTimeout(3000);
+print('A comes back to its window:', await lit(a));
+await A.snap('14-a-live');
+// Nobody at A.
+await b.getByRole('button', { name: '1D', exact: true }).first().click();
+await b.waitForTimeout(100000);
+print('A left alone for 100 s:', await lit(a));
+// Both change something else at once.
+await Promise.all([
+  a.getByRole('button', { name: '15m', exact: true }).first().click(),
+  (async () => { await b.getByRole('button', { name: 'Indicators and comparisons' }).first().click(); await b.waitForTimeout(400);
+    await b.getByLabel('Name for the indicators on this chart').fill('second set'); await b.getByLabel('Find an indicator or a market').press('Tab'); })(),
+]);
+await b.keyboard.press('Escape');
+await b.waitForTimeout(4000);
+await b.evaluate(() => window.dispatchEvent(new Event('focus')));
+await b.waitForTimeout(3000);
+print('after A pressed 15m: A', await lit(a), 'B', await lit(b));
+const P = await kit.openTester({ size: 'phone' });
+kit.here.P = P;
+await kit.comeIn(P, who);
+await P.page.waitForTimeout(4000);
+await P.snap('15-phone');
+await P.page.goto(D);
+await P.page.waitForTimeout(5000);
+await P.snap('16-phone-trade');
+await a.waitForTimeout(1500);
+print('A after the phone came: ', await lit(a));
