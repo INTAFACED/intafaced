@@ -1,9 +1,6 @@
-page.setDefaultTimeout(6000);
-globalThis.openPay=async(every)=>{ const amt=page.getByRole('textbox',{name:/^They get/}); if(!(await kit.vis(amt))){await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1200);}
- await amt.fill('20');
- const to=page.getByRole('textbox',{name:'To',exact:true}); 
- if(await kit.vis(to)){ await to.fill(''); await to.pressSequentially(nm,{delay:15}); await kit.wait(1500); await to.press('Enter'); await kit.wait(1000);} 
- await page.getByRole('button',{name:every,exact:true}).click(); await kit.wait(600); };
-await openPay('Every week');
-print(await kit.pressable(page)); await t.snap('weekly2');
-const rv=page.getByRole('button',{name:/^(Review|Look)/}).last(); if(await kit.vis(rv)) {await rv.click(); await kit.wait(2500); print(await kit.pressable(page)); await t.snap('weekly4');}
+await page.getByRole('button',{name:'Hold to pay'}).click({delay:1500}); await kit.wait(9000);
+print((await kit.pressable(page)).slice(0,600)); await t.snap('sent');
+globalThis.T0=Date.now(); print(new Date().toISOString());
+await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(2000);
+await page.getByRole('button',{name:/^Freeze everything/}).click(); await kit.wait(1000);
+print((await kit.pressable(page)).slice(-500)); await t.snap('freeze');
