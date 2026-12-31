@@ -46,8 +46,6 @@ export interface Deal {
   /** The service refused it, and nothing was on its way any more. Then nothing may move. */
   no: string | null;
   stopping: boolean;
-  /** It was asked to be let go before anybody signed it. From then on it may be counted or not. */
-  letting: boolean;
   /** Somebody was told that it never moves any more. */
   over: string | null;
   /** The part of the day that it belongs to. Two parts can take money out of one wallet, and each tells only of its own. */
@@ -74,6 +72,8 @@ export class Book {
   readonly byNumber = new Map<string, Deal>();
   /** Payments that people made elsewhere, without us. */
   readonly elsewhere = new Set<Hex>();
+  /** When something else is over that a wallet waits for, in the network's seconds. */
+  readonly moments: bigint[] = [];
   /** Whoever signed with a link's key, by the link. */
   readonly collectors = new Map<Hex, Set<Address>>();
   private readonly texts = new Set<string>();
@@ -116,7 +116,6 @@ export class Book {
       yes: false,
       no: null,
       stopping: false,
-      letting: false,
       over: null,
     };
     this.deals.push(all);
@@ -157,7 +156,7 @@ export class Book {
       .filter((d) => (d.signed && d.no === null) || this.maybePromised(d))
       .filter((d) => d.over === null && !this.everUsed(d))
       .flatMap((d) => [d.validAfter + 1n, d.validBefore]);
-    const next = times.filter((t) => t > now).sort((a, b) => (a < b ? -1 : 1))[0];
+    const next = [...times, ...this.moments].filter((t) => t > now).sort((a, b) => (a < b ? -1 : 1))[0];
     return next === undefined ? null : Number(next);
   }
   link = (number: Hex | undefined, block?: Block): VaultLink | undefined =>
@@ -257,7 +256,7 @@ export class Book {
     const now = BigInt(secondOf(block));
     return (
       among
-        .filter((d) => d.who === who && d.yes && !d.letting && d.over === null && d.validAfter < now && d.validBefore > now)
+        .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter < now && d.validBefore > now)
         // Whoever says "as of" an earlier block can know by now that this one never goes any more.
         .filter((d) => !this.isPast(d))
         .filter((d) =>
@@ -279,9 +278,9 @@ export class Book {
       .reduce((sum, d) => sum + d.units, 0n);
   }
   /** The blocks that a service can have looked at since this one was the newest: a node can be some blocks late, and blocks can have been replaced. */
-  since(first: Block): Block[] {
+  since(first: Block, { branches = 2 }: { branches?: number } = {}): Block[] {
     const { chain, left } = this.world;
-    return [chain, ...left.slice(0, 2)].flatMap((branch) =>
+    return [chain, ...left.slice(0, branches)].flatMap((branch) =>
       Array.from({ length: Math.max(0, branch.top - first.number) + 10 }, (_, i) => branch.get(branch.top - i) ?? []).flat(),
     );
   }
