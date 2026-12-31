@@ -1,5 +1,7 @@
 let p = await home('phone');
 await p.ask('test an idea');
-await page.waitForTimeout(2000);
-await p.snap('ask-phone');
-return (await page.locator('body').innerText()).slice(0,500) + '\n---\n' + (await kit.pressable(page)).slice(0,600);
+await page.waitForTimeout(1500);
+await page.getByRole('option', { name: /^Test an idea/ }).or(page.getByText('Test an idea', { exact: true })).last().click();
+await page.waitForTimeout(5000);
+await p.snap('lab-phone');
+return (await page.locator('body').innerText()).slice(0,900) + '\n---\n' + (await kit.pressable(page)).slice(0,900);
