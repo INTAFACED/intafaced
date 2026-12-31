@@ -1,5 +1,3 @@
 const ph = await home('phone'); const p = ph.page;
-await p.waitForTimeout(6000); await ph.snap('later');
-const names = await kit.pressable(p);
-const rows = (await p.locator('body').innerText()).match(/[^\n]*(Stopped|final|wallet order|at \$1,000)[^\n]*/gi)?.slice(0,10);
-return { at: new Date().toISOString(), rows, names };
+await p.getByRole('button', { name: 'Money', exact: true }).click(); await p.waitForTimeout(5000); await ph.snap('money-later');
+return { rows: (await p.locator('body').innerText()).match(/[^\n]*(Stopped|final|orders? from)[^\n]*/gi)?.slice(0,10), names: await kit.pressable(p) };
