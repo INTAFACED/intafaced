@@ -1,3 +1,4 @@
-await page.getByText('A person, an address or a shop’s bill, all from one line.').first().click(); await page.waitForTimeout(15000);
-await t.snap('pay-room');
-print(page.url()); print((await page.locator('main, body').first().innerText()).slice(0, 2500));
+await page.getByText('For somebody who isn’t here yet.').first().click(); await page.waitForTimeout(5000);
+await t.snap('link-form');
+print((await page.locator('body').innerText()).slice(-1200));
+print(await page.locator('input:visible, button:visible').evaluateAll(es=>es.map(e=>e.tagName+' '+(e.getAttribute('aria-label')||e.placeholder||e.innerText)).slice(-20)));
