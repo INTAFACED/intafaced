@@ -1,7 +1,9 @@
 page.setDefaultTimeout(6000);
-const dlg = () => page.locator('dialog[open]').innerText().then(s=>s.replace(/\n+/g,' | ').slice(0,700)).catch(()=> 'no dialog');
-const ask = async (q) => { await page.keyboard.press('Control+k'); await page.locator('dialog[open]').waitFor(); await page.waitForTimeout(400); await page.keyboard.type(q); await page.waitForTimeout(900); print('> '+q, await dlg()); };
-const desk = () => page.evaluate(() => [...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market+' '+(c.querySelector('[aria-pressed="true"]')?.textContent??'')));
-print('charts before', await desk());
-await ask('BTC leaders charts and notify'); await t.snap('leaders-preview'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-print('charts after', await desk()); print('body', (await page.locator('body').innerText()).split('\n').filter(l=>/BTC leaders|unknown|Watching|match|scan/i.test(l)).slice(0,10)); await t.snap('leaders-after');
+const dlg = () => page.locator('dialog[open]').innerText().then(s=>s.replace(/\n+/g,' | ').slice(0,500)).catch(()=> 'no dialog');
+const open = async (q) => { if (await page.locator('dialog[open]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(300); if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape'); await page.waitForTimeout(300);} await page.keyboard.press('Control+k'); await page.locator('dialog[open]').waitFor(); await page.waitForTimeout(400); await page.keyboard.type(q); await page.waitForTimeout(800); print('> '+q, await dlg()); };
+const enter = async () => { await page.keyboard.press('Enter'); await page.waitForTimeout(700); print('notes', (await page.locator('body').innerText()).split('\n').filter(l=>/Watching |Stopped watching|New matches|Could not|different BTC/i.test(l)).slice(0,5), 'dialog', await page.locator('dialog[open]').count()); };
+await open('watch btc leaders'); await enter(); await t.snap('watch-on');
+await open('stop watching btc leaders'); await enter(); await t.snap('watch-off');
+await open('watch btc leaders'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+await open('BTC leaders'); 
+await page.keyboard.press('Control+Enter'); await page.waitForTimeout(600); print('actions', await dlg()); await t.snap('actions');
