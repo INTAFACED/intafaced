@@ -3042,7 +3042,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async ownMoves(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueOwnMove[]>> {
     const { no } = this.of(account);
     const before = past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'own' ? [one.row] : [])) : [];
-    return this.about({ no }, [...before, ...this.store.ownMoves(no)]);
+    const [moves, costs] = [this.store.ownMoves(no), this.store.loanCosts(no, ASSET)];
+    const all = costs.length === 0 ? moves : [...moves, ...costs].sort((a, b) => a.movedAt.getTime() - b.movedAt.getTime());
+    return this.about({ no }, [...before, ...all]);
   }
 
   async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {

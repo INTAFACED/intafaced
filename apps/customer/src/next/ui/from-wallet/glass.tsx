@@ -369,14 +369,17 @@ function Sure({ ask, back }: { ask: WalletAsk; back(): void }): JSX.Element {
 export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
   const x = useWalletOrder(id),
     a = useWalletAct();
-  if (x === null)
+  if (x === undefined) return <Say>Reading it.</Say>;
+  const words = a.told(x),
+    told = words ? <Say warn>{words}</Say> : null;
+  if (!x)
     return (
       <div className="form fw-item">
+        {told}
         <Say>{GONE_NOW}</Say>
         <Allows />
       </div>
     );
-  if (!x) return <Say>Reading it.</Say>;
   const [state, tone] = stateOf(x),
     means = meansOf(x),
     more = raises(x);
@@ -409,7 +412,7 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
           })}
         </Group>
       ) : null}
-      {a.bad ? <Say warn>{a.bad}</Say> : null}
+      {told}
       {more ? (
         <>
           <Say>{more.says}</Say>

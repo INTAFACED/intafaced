@@ -27,7 +27,9 @@ pub(crate) fn goes_now() -> String {
 fn select() -> String {
     let immediate = goes_now();
     format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{immediate},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text,
-        (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan)
+        (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan),
+        p.monthly_zone,extract(day from p.monthly_start)::int8,p.monthly_stopped,
+        bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1)
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -63,6 +65,10 @@ struct Order {
     reviewed: Option<i64>,
     repeated_from: Option<String>,
     invoice_due_day: Option<String>,
+    zone: Option<String>,
+    day: Option<i64>,
+    stopped: bool,
+    next: Option<i64>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -94,6 +100,10 @@ impl Order {
             reviewed: r.get(21),
             repeated_from: r.get(22),
             invoice_due_day: r.get(23),
+            zone: r.get(24),
+            day: r.get(25),
+            stopped: r.get(26),
+            next: r.get(27),
         }
     }
     fn amount(&self) -> Amount {
@@ -127,10 +137,33 @@ impl Order {
             ("stage", Json::str(&self.stage)),
             ("cadence", Json::str(&self.cadence)),
             ("number", Json::str((self.n + 1).to_string())),
-            ("times", Json::str(self.times.to_string())),
+            (
+                "times",
+                Json::str(if self.zone.is_some() {
+                    "ongoing".to_owned()
+                } else {
+                    self.times.to_string()
+                }),
+            ),
         ]);
         let main = AccountRef::main(&self.user, "USDC");
         if let Json::Object(fields) = &mut view {
+            if let Some(zone) = &self.zone {
+                let next = if self.stopped {
+                    Json::Null
+                } else {
+                    Json::str(self.next.ok_or_else(invalid)?.to_string())
+                };
+                fields.push((
+                    "monthly".to_owned(),
+                    Json::obj([
+                        ("day", Json::str(self.day.ok_or_else(invalid)?.to_string())),
+                        ("timeZone", Json::str(zone)),
+                        ("stopped", Json::Bool(self.stopped)),
+                        ("nextMs", next),
+                    ]),
+                ));
+            }
             for (key, value) in [
                 ("billLabel", self.label.clone()),
                 ("repeatedFrom", self.repeated_from.clone()),
@@ -461,7 +494,10 @@ impl Order {
                 if decision == Decision::Unknown {
                     return Err(unavailable());
                 }
-                if self.stage == "review" || decision != Decision::Ready {
+                if self.stage == "review"
+                    || decision != Decision::Ready
+                    || (self.zone.is_some() && (!d.monthly_bills || self.stopped))
+                {
                     self.save(d, "cancelling")?;
                 } else if let Err(reason) = allowed.and(checks.send.clone()) {
                     // Only a definite refusal ends this instruction. Keep the
@@ -592,7 +628,7 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
             .collect::<Result<_, _>>()?,
     ))
 }
-fn process(
+pub(super) fn process(
     bank: Option<&Bank>,
     d: &Deps<'_>,
     user: &str,
@@ -625,8 +661,9 @@ fn process(
         }
         // A temporarily closed test bank can still release an expired or
         // cancelled reservation. No new hold or dispatch may start here.
-        let sending = bank.is_some() && !before.sent && before.stage != "cancelling";
-        let allowed = if bank.is_none() {
+        let enabled = before.zone.is_none() || (d.monthly_bills && !before.stopped);
+        let sending = enabled && bank.is_some() && !before.sent && before.stage != "cancelling";
+        let allowed = if bank.is_none() || !enabled {
             Err(unavailable())
         } else if sending {
             may_pay(d, user)
@@ -748,6 +785,7 @@ pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<
     list(d, user)
 }
 pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
+    let rolled = super::monthly::advance(d);
     let now = d.now().0;
     let rows = with(d.store(), |c| {
         c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1
@@ -767,5 +805,5 @@ pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
             });
         }
     }
-    Ok(())
+    rolled
 }
