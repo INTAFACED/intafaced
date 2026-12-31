@@ -351,7 +351,8 @@ export class Story implements Listens {
     const said = await this.at.shop(notice);
     this.say(`the shop sends ${this.words(notice)}: ${said === null ? 'no answer' : `${said.status} ${said.text.slice(0, 80)}`}`);
     if (said === null || said.status >= 500) return;
-    visit.open = null;
+    // The answer to an earlier one says nothing about what the shop has sent since.
+    if (visit.open === notice) visit.open = null;
     const isIn = said.status === 200;
     const cents = BigInt(notice.minor);
     if (notice.is === 'ask') {
