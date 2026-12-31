@@ -208,7 +208,7 @@ async function passkey(p) {
   await account(p);
   await p.t.page.getByRole('button', { name: /^Add a passkey/ }).first().click();
   const said = [];
-  for (let i = 0; i < 3; i++) said.push(short(await proven(p, /^(Make my passkey|Confirm|Hold to)/).catch((e) => e.message), 200));
+  for (let i = 0; i < 3 && !/is ready/.test(said.join()); i++) said.push(short(await proven(p, /^(Make my passkey|Confirm|Hold to)/).catch((e) => e.message), 200));
   return said.join(' // ');
 }
 const COUNTS = /people-pay\/v1\/.*(sign|sends|links|repeats)|venue\/submit/;
@@ -256,8 +256,22 @@ async function freeze(p, note, starts) {
   return comes;
 }
 async function back(p, kit, note) {
-  await kit.signIn(p.t, p.t.who);
-  await p.t.go('/money');
+  const { page, newestCode, mailedCode, who } = p.t;
+  const before = await newestCode(who.email, 'new-device-code');
+  await page.goto('/login?redirect=/home');
+  await page.getByRole('button', { name: 'Password', exact: true }).click();
+  await page.getByLabel('Email, phone or handle', { exact: true }).fill(who.email);
+  await page.getByLabel('Password', { exact: true }).fill(who.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await wait(3000);
+  if (await page.getByRole('heading', { name: 'New on this browser', exact: true }).isVisible())
+    await page.getByLabel('The 6 digits', { exact: true }).fill(await mailedCode(who.email, 'new-device-code', before));
+  for (let i = 0; i < 3; i++) {
+    await wait(3000);
+    note('AFTER SIGNING IN', new URL(page.url()).pathname + new URL(page.url()).search, short(await text(page.locator('body')), 700));
+  }
+  await page.goto('/money');
+  await p.t.settle();
   await wait(1500);
   note('SIGNED IN AGAIN, MONEY SAYS', short(await text(p.t.page.locator('body')), 900));
 }
@@ -285,6 +299,14 @@ async function money({ w, p, other, names, life, seen, count, tries, direct, kit
   });
   const shop = { name: 'Cafe', category: '5812', country: 'US', online: true };
   const till = (id, much) => terminal({ is: 'ask', id, card: w.ids.card, minor: String(much * 100), currency: 'USD', shop }).then((r) => `${r.status} ${r.text}`);
+  await tries('before: it arrived in Spending', async () => {
+    for (let i = 0; i < 60; i++) {
+      const { parts } = await sum(p, life);
+      if (parts['Spending, free'] >= 300_000_000n) return 'yes';
+      await wait(1000);
+    }
+    throw new Error('not within a minute');
+  }, { seconds: 70 });
   let bought = null;
   await tries('before: the card says yes to 12', async () => {
     for (let i = 0; i < 4 && !bought; i++) {
@@ -379,11 +401,12 @@ async function money({ w, p, other, names, life, seen, count, tries, direct, kit
 
 async function trading({ p, other, names, seen, count, tries, direct, kit, note, print }) {
   await tries('before: a passkey', () => passkey(p));
-  await tries('before: long BTC 1000 with its stop', () => p.t.long('BTC', 1000));
-  await tries('before: short ETH 500 without', () => p.t.short('ETH', 500, { stop: false }));
-  await tries('before: long SOL 300 waits at 120', () => p.t.long('SOL', 300, { limit: 120, stop: false }));
   await tries('before: 200 out', () => p.t.out(200));
-  await tries('before: from the own wallet', () => own(p, 20, note), { seconds: 45 });
+  await wait(4000);
+  await tries('before: from the own wallet', () => own(p, 20, note), { seconds: 40 });
+  await tries('before: long BTC 1000 with its stop', () => p.t.long('BTC', 1000));
+  await tries('before: short SOL 500 without', () => p.t.short('SOL', 500, { stop: false }));
+  await tries('before: long ETH 300 waits at 2400', () => p.t.long('ETH', 300, { limit: 2400, stop: false }));
   note('CALLS OF THE APP', short(Object.keys(seen), 1800));
   await count('before the freeze');
   print('ready');
@@ -393,8 +416,8 @@ async function trading({ p, other, names, seen, count, tries, direct, kit, note,
   await count('frozen');
   await tries('FROZEN out of trading', () => p.t.out(12), { seconds: 35 });
   await tries('FROZEN more BTC', () => p.t.long('BTC', 100), { seconds: 35 });
-  await tries('FROZEN a new trade in SOL', () => p.t.short('SOL', 100), { seconds: 35 });
-  await tries('FROZEN an order that waits', () => p.t.long('ETH', 100, { limit: 2000, stop: false }), { seconds: 35 });
+  await tries('FROZEN a new trade in ETH', () => p.t.short('ETH', 100), { seconds: 35 });
+  await tries('FROZEN more SOL that waits', () => p.t.short('SOL', 100, { limit: 180, stop: false }), { seconds: 35 });
   await tries('FROZEN from the own wallet', () => own(p, 21, note), { seconds: 45 });
   await count('after every press');
   const asked = Object.entries(seen).find(([k]) => /venue\/prepare /.test(k))?.[1];
@@ -426,8 +449,8 @@ async function trading({ p, other, names, seen, count, tries, direct, kit, note,
   await count('after every direct call');
 
   note('ORDERS', short(await exchange(p.address, '/open-orders'), 1500));
-  await tries('STILL WORKS closing ETH', () => p.t.close('ETH'));
-  await tries('STILL WORKS taking the SOL order back', async () => {
+  await tries('STILL WORKS closing SOL', () => p.t.close('SOL'));
+  await tries('STILL WORKS taking the ETH order back', async () => {
     const { page } = p.t;
     await page.goto('/home');
     await p.t.settle();
