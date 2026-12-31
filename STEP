@@ -1,2 +1,3 @@
-const s=JSON.parse(await globalThis.call('status'));print('job',s.ok,s.job?.state,s.job?.progress,s.job?.results?.length,s.job?.checked?.length,!!s.job?.reviewedTest);
-print('actions',await page.locator('.ai button').allTextContents(),(await page.locator('.ai-side').innerText()).slice(0,250));
+const s=await t.me.module('identity','read')('assistant.list');
+print('can start',s.canStart,'checked',s.jobs.map(j=>[j.state,j.proposals.map(x=>x.tool),j.checked?.length,!!j.reviewedTest,j.stage]));
+print('laptop',(await page.locator('.ai-main').innerText()).slice(0,350),'phone',(await globalThis.ph.page.locator('.ai').first().innerText()).slice(0,220));
