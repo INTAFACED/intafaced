@@ -48,6 +48,7 @@ import {
   stepOf,
   useDoor,
   useStepOf,
+  useTrouble,
   tone,
   typedNumber,
   useAsset,
@@ -312,7 +313,7 @@ export function TradeForm({
   const v: Preview | null = draft ? plug.preview(draft) : null,
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
-    trouble = worst(v?.problems),
+    trouble = useTrouble(v?.problems, !less),
     asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
     // What is open in this market already can go with it: a new order adds to that.
@@ -762,9 +763,9 @@ function Exchange({
   const s = ask && plug.daily ? plug.daily.swap(ask as never) : null,
     hidden = useSyncExternalStore(veil.watch, veil.on),
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
-    trouble = worst(s?.problems),
+    trouble = useTrouble(s?.problems, buys),
     asks = useStepOf(trouble),
-    ready = !!s?.draft && !(kind === 'at' && !good(at)),
+    ready = !!s?.draft && trouble?.weight !== 'stops' && !(kind === 'at' && !good(at)),
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     inCoinMode = inCoins || Boolean(word),
     swapSizingPx =

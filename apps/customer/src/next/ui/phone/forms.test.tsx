@@ -1041,6 +1041,7 @@ test.each([
     plug = partial<Plug>({
       mode: 'test',
       who: live(who),
+      account: live(partial<Account>({})),
       positions: none,
       orders: none,
       holdings: none,

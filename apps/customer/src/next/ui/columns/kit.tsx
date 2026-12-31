@@ -21,6 +21,7 @@ import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
 import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import * as f from '../../base/format.ts';
+import { FROZEN_HERE, FROZEN_NEW, useFrozen } from '../../base/frozen.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
@@ -689,6 +690,18 @@ export const stepOf = (p: Problem | undefined): Step | undefined => (p?.weight =
 export function useStepOf(p: Problem | undefined): Step | undefined {
   const door = useDoor();
   return door && p?.weight === 'stops' && p.field === 'account' ? door : stepOf(p);
+}
+/**
+ * What stands in the way of this order. `opens`: it is something new. Before anything about its size a freeze stops that, and no press here changes it, so
+ * the button that would allow trading isn't offered then.
+ */
+export function useTrouble(problems: readonly Problem[] | undefined, opens: boolean): Problem | undefined {
+  const plug = usePlug(),
+    frozen = useFrozen(plug),
+    allows = useKnown(plug.who)?.next?.allows,
+    trouble = problems?.find((p) => p.weight === 'stops') ?? problems?.[0],
+    words = !frozen ? null : opens ? FROZEN_NEW : allows && trouble?.next ? FROZEN_HERE : null;
+  return words ? { field: 'account', weight: 'stops', words } : trouble;
 }
 /** The way to the sign-in, for whoever isn't signed in: what is kept with an account can't be set without one. */
 export function useDoor(): Step | undefined {
