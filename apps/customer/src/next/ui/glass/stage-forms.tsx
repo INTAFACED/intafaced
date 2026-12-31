@@ -105,8 +105,8 @@ export const Head = ({ children, more }: { children: ReactNode; more?: ReactNode
 // ---------------------------------------------------------------- long and short
 /** One of several targets on the chart, with what its own part makes. */
 const partWord = (v: Preview | null | undefined, at: Dec, i: number): string => {
-  const made = v?.targets?.find((one) => cmp(one.at, at) === 0)?.makes;
-  return `Target ${i + 1}${made ? ` ${makes(made)}` : ''}`;
+  const one = v?.targets?.find((x) => cmp(x.at, at) === 0);
+  return `Target ${i + 1}${one?.makes ? ` ${makes(one.makes)}${one.ahead ? ' from now' : ''}` : ''}`;
 };
 /** One end of a trade: what it brings when it gets there, where that is, and how to move it. The same line lies on the chart. */
 function End({

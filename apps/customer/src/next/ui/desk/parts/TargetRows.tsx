@@ -27,7 +27,7 @@ export function TargetsLeft({ targets }: { targets: Targets }): JSX.Element | nu
 /** Each with what it makes by itself. */
 export function TargetResults({ list, m }: { list: NonNullable<Preview['targets']>; m: Market | undefined }) {
   const each = list.map((one) => (
-    <Pair key={one.at} name={`${units(one.size)} at target ${price(one.at, m)}`}>
+    <Pair key={one.at} name={`${units(one.size)} at target ${price(one.at, m)}${one.ahead ? ' · from now' : ''}`}>
       <span className={one.makes === null ? '' : tone(one.makes)}>{one.makes === null ? 'Unknown' : makes(one.makes)}</span>
     </Pair>
   ));

@@ -223,7 +223,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           {v.targets?.map((one) => (
             <Fragment key={one.at}>
               {fact(
-                `${many(one.size, 8)} ${m?.base ?? ''} at ${priced(m, one.at)}`,
+                `${many(one.size, 8)} ${m?.base ?? ''} at ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`,
                 one.makes === null ? 'Unknown' : <span className={tone(one.makes)}>{makes(one.makes)}</span>,
               )}
             </Fragment>

@@ -114,6 +114,8 @@ const Sentences = ({ of }: { of: readonly (readonly [says: string, amount?: stri
     ))}
   </>
 );
+/** Targets that leave a part of the trade open have no sum: one says what it makes, of several each says so below. */
+const partsMake = (all: NonNullable<Preview['targets']>): string => (all.length === 1 ? makes(all[0]!.makes) : `${all.length} parts`);
 /** What it would do at its two ends, in the same two places as in the form. */
 export function Ends({
   v,
@@ -137,7 +139,7 @@ export function Ends({
     s = stop.at,
     t = target.at,
     far = s ? aheadAt(v, 'stop') : null,
-    near = t ? aheadAt(v, 'target') : null,
+    near = !!t && (aheadAt(v, 'target') !== null || !!v.targets?.some((one) => one.ahead)),
     past = { stop: s ? sinceAt(v, 'stop') : null, target: t ? sinceAt(v, 'target') : null };
   return (
     <div className="ends read">
@@ -164,7 +166,7 @@ export function Ends({
         <div className={`end${t ? '' : ' none'}`}>
           <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Target'}</span>
           <strong className={t ? tone(target.makes) : ''}>
-            {t ? (v.targets && target.makes === null ? `${v.targets.length} parts` : makes(target.makes)) : 'None'}
+            {t ? (v.targets && target.makes === null ? partsMake(v.targets) : makes(target.makes)) : 'None'}
           </strong>
           <small>
             {t ? (
@@ -237,7 +239,7 @@ function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: st
       ...(target ? (v.targets ?? [{ at: target, makes: ends[1].makes }]) : []).map((one, i) => ({
         id: i ? `new:target:${i + 1}` : 'new:target',
         price: one.at,
-        word: onLine('target', yet('target'), one.makes && makes(one.makes), !!aheadAt(v, 'target')),
+        word: onLine('target', yet('target'), one.makes && makes(one.makes), 'ahead' in one ? !!one.ahead : !!aheadAt(v, 'target')),
         kind: 'target' as const,
         bright: true,
       })),
