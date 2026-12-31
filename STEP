@@ -1,5 +1,4 @@
-t=await home('phone'); page=t.page;
-await page.goto(new URL('/trade/futures/BTC-PERP', page.url()).href); await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' ').slice(0,500));
-print(await page.locator('button:visible').evaluateAll(x=>x.map(i=>(i.innerText||i.getAttribute('aria-label')||'').replace(/\n/g,' ')).slice(0,40)));
-await t.snap('coin');
+await page.getByRole('button',{name:/^Bitcoin /}).first().click().catch(e=>print('no row')); await page.waitForTimeout(5000);
+print(page.url()); 
+print(await page.locator('button:visible').evaluateAll(x=>x.map(i=>(i.innerText||i.getAttribute('aria-label')||'').replace(/\n/g,' ')).slice(-20)));
+await t.snap('btc-phone');
