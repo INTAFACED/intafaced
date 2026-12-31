@@ -52,6 +52,7 @@ import type {
 } from '../../plug/pay';
 import { cell } from '../cell';
 import { pageGoes } from '../page-goes';
+import { asksSavings } from '../rooms/savings/reading';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, unsignedOf } from './items';
@@ -110,6 +111,8 @@ export interface PayDeps {
   readonly made: Keeps<readonly MadeHere[]>;
   /** The front door says that its service runs. */
   readonly runs: Store<boolean>;
+  /** The same of the savings. Where they run, what can come out of them this second can be paid with too. */
+  readonly saves?: Store<boolean>;
   readonly wait?: (ms: number) => Promise<void>;
 }
 /** `look`: takes what another tab of this browser has written since. */
@@ -443,7 +446,8 @@ export function createPay(deps: PayDeps): Pay {
   };
   const now = live(whose, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s }) => ({
-      most: free(get),
+      most: withSavings(get),
+      ...inSavings(joins(get)),
       chainId: s.chainId,
       off: !get(deps.runs)
         ? AWAY
@@ -455,7 +459,25 @@ export function createPay(deps: PayDeps): Pay {
       links: s.links,
     })),
   );
-  const freeNow = derive(free);
+  /** What the wallet itself has for a payment, and what can join it from the savings this second. Two answers, and each is a promise of its own service. */
+  const savings = asksSavings(deps),
+    joins = (get: Get): Dec | null => {
+      const user = get(userId);
+      return user !== null && deps.saves && get(deps.saves) ? savings.canCome(get(savings.reading(user)).data) : null;
+    };
+  /** What has to come out of their savings before so much can go. Null: nothing, or they haven't got it. */
+  const comesFirst = (amount: Dec | null): Dec | null => {
+    const [mine, all, n] = [inWallet.read(), freeNow.read(), amount === null ? null : dec(amount)];
+    if (mine === null || all === null || n === null || compare(n, dec(all)!) > 0 || compare(n, dec(mine)!) <= 0) return null;
+    return str(sub(n, dec(mine)!));
+  };
+  const inSavings = (saved: Dec | null): { saved?: Dec } => (saved === null || dec(saved) === ZERO ? {} : { saved });
+  const withSavings = (get: Get): Dec | null => {
+    const [has, more] = [free(get), joins(get)];
+    return has === null || more === null ? has : str(sumOf([dec(has)!, dec(more)!]));
+  };
+  const freeNow = derive(withSavings),
+    inWallet = derive(free);
 
   const totalOf = (d: PayDraft): Dec | null => (d.do === 'answer' ? (find(d.item)?.amount ?? null) : d.amount);
   const find = (id: string): PayItem | null => {
@@ -476,7 +498,12 @@ export function createPay(deps: PayDeps): Pay {
     if (n !== null && most !== null && compare(n, dec(most)!) > 0)
       all.push({
         field: 'amount',
-        words: most === '0' ? 'There are no dollars in your wallet.' : `Your wallet has ${dollars(most)}.`,
+        words:
+          most === '0'
+            ? 'There are no dollars in your wallet.'
+            : inWallet.read() === most
+              ? `Your wallet has ${dollars(most)}.`
+              : `You can pay with ${dollars(most)} now, your savings included.`,
         weight: 'stops',
       });
     return all;
@@ -572,10 +599,14 @@ export function createPay(deps: PayDeps): Pay {
     );
   /** Makes it. Nothing leaves for it before it is signed. */
   async function make(user: string, d: PayDraft, saw: string | undefined): Promise<ApiResult<Made>> {
+    const first = comesFirst(totalOf(d)) === null ? {} : { savingsFirst: true };
     if (d.do === 'answer')
-      return mapped(await post(paymentToSignSchema, `/v1/payments/${d.item}/words`, saw ? { sawChange: saw } : {}), made.payment);
+      return mapped(
+        await post(paymentToSignSchema, `/v1/payments/${d.item}/words`, { ...(saw ? { sawChange: saw } : {}), ...first }),
+        made.payment,
+      );
     const id = idFor(user, d),
-      base = { id, amount: d.amount, note: d.note ?? '' };
+      base = { id, amount: d.amount, note: d.note ?? '', ...first };
     if (d.do === 'link') {
       const kept = valueOf(deps.secrets.read())?.[id];
       const key = kept ? { secret: kept, address: await addressOfSecret(kept) } : await makeSecret();
@@ -713,6 +744,7 @@ export function createPay(deps: PayDeps): Pay {
       note: m.note,
       fee: '0',
       have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
+      ...inSavings(comesFirst(m.amount)),
       must: mustOf(who),
       ...openTo(who, m, list?.ok ? list.data : null),
       ...(m.times && total ? { times: m.times, total } : {}),
@@ -783,6 +815,12 @@ export function createPay(deps: PayDeps): Pay {
           no('next.one_is_open', `Another payment to @${r.to.handle} came up just now. Nothing was sent. Look at that one first.`),
         );
       }
+    }
+    // The yes is given, so what the wallet lacks comes back from their savings now: what goes out at once, and not what a repeat takes later.
+    if (comesFirst(r.amount) !== null) {
+      const short = await savings.bring(r.id, r.amount);
+      if (userId.read() !== s.user) return refuse(OTHER);
+      if (short) return refuse(short);
     }
     if (!s.signed) {
       const signed = await signAll(s.toSign, s.user);

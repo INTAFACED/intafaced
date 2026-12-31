@@ -50,6 +50,7 @@ const AGAIN_MS: Readonly<Record<Where, number>> = {
   trading: 5_000,
   wallet: 13_000,
   spending: 13_000,
+  savings: 11_000,
   protected: 11_000,
   ideas: 9_000,
   orders: 13_000,
@@ -227,7 +228,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       one.landed ||= one.left && (moved(one, to, true, dec(amount) ?? ZERO) || back());
       // no list tells the block of a move to or from one of these, so its new place can show it before its old one was read again
       if (
-        ([to, from].includes('protected') || [to, from].includes('ideas')) &&
+        [to, from].some((one) => one === 'protected' || one === 'ideas' || one === 'savings') &&
         !one.left &&
         !one.landed &&
         moved(one, to, true, dec(amount) ?? ZERO)

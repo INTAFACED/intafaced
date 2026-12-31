@@ -14,6 +14,7 @@ const NAME: Record<Holding['where'], string> = {
   wallet: 'wallet',
   trading: 'money on its way',
   spending: 'spending money',
+  savings: 'savings',
   protected: 'protected money',
   ideas: 'ideas',
   orders: 'wallet for orders',

@@ -22,6 +22,8 @@ import {
   takeBackTypedData,
   vaultAddress,
 } from '@intafaced/personal-pay-vault';
+import type { Overview as SavingsNow } from '@intafaced/savings-contract';
+import { fills, overviews as savingsNow } from '@intafaced/savings-contract/examples';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
@@ -78,6 +80,8 @@ function stand(
     list = box<Overview | null>(first),
     sign = vi.fn(async (): Promise<SignResult> => ({ status: 'signed', signature: SIG })),
     runs = box(true),
+    saves = box(false),
+    saved = box<SavingsNow | null>(null),
     /** What the service says of one payment that is asked for by its id. */
     one = box<ApiResult<Outcome> | null>(null),
     /** The link this page was opened with, as the service reads it. */
@@ -129,6 +133,7 @@ function stand(
           const now = get(one);
           return { data: now?.ok ? now.data : null, failure: now && !now.ok ? now : null, at: Date.now() };
         }
+        if (key === 'next-savings:sam') return { data: get(saved), failure: null, at: Date.now() };
         const data = key === 'next-people-pay:sam' ? get(list) : key.startsWith('next-people-pay-link:') ? get(came) : null;
         return { data, failure: null, at: 1 };
       }) as Store<Reading<T>>),
@@ -138,9 +143,10 @@ function stand(
     waits,
     made,
     runs,
+    saves,
     wait: async () => undefined,
   };
-  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved, address, linkReads };
+  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved, address, linkReads, saves, saved };
 }
 const draftTo = { handle: 'nina', was: null, lastPaid: null };
 const draft = (more: Partial<Extract<PayDraft, { do: 'pay' }>> = {}): PayDraft => ({
@@ -158,6 +164,43 @@ const reviewed = async (s: ReturnType<typeof stand>, d = draft()): Promise<PayRe
 };
 const repeatOne = repeats[0]!;
 const signs = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path.endsWith('/sign'));
+
+// Catches: a payment that takes more out of savings than it lacks, or goes out although nothing came back.
+describe('a payment that savings help with', () => {
+  const withSavings = (bring: unknown) => {
+    const s = stand((c) => (c.path === '/v1/fills' ? { ok: true, data: bring } : null), { ...emptyOverview, held: '0', free: '5' });
+    s.saves.set(true);
+    s.saved.set({ ...savingsNow.on, asOf: { block: '1', at: new Date().toISOString() } });
+    return s;
+  };
+  const [, , there, notThere] = fills;
+  const asked = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path === '/v1/fills');
+
+  it('brings back what the wallet lacks before anything is signed, once', async () => {
+    const s = withSavings(there),
+      r = await reviewed(s);
+    expect(asked(s)).toHaveLength(0);
+    expect(r).toMatchObject({ saved: '15', have: { before: String(5 + Number(savingsNow.on.savings?.canLeaveNow)) } });
+    expect(s.calls.find((c) => c.path === '/v1/sends')?.body).toMatchObject({ savingsFirst: true });
+    expect((await s.pay.send(r, [])).result).toBe('accepted');
+    expect(asked(s)).toMatchObject([{ body: { need: '20' } }]);
+    expect(s.calls.findIndex((c) => c.path === '/v1/fills')).toBeLessThan(s.calls.findIndex((c) => c.path.endsWith('/sign')));
+  });
+  it('sends nothing when they can’t pay out', async () => {
+    const s = withSavings(notThere),
+      out = await s.pay.send(await reviewed(s), []);
+    expect(out).toMatchObject({ result: 'refused', code: 'next.savings_short' });
+    expect(s.sign).not.toHaveBeenCalled();
+    expect(signs(s)).toHaveLength(0);
+  });
+  it('leaves them alone when the wallet has enough', async () => {
+    const s = withSavings(there);
+    s.list.set({ ...emptyOverview, held: '0', free: '20' });
+    expect((await s.pay.send(await reviewed(s), [])).result).toBe('accepted');
+    expect(s.calls.find((c) => c.path === '/v1/sends')?.body).not.toHaveProperty('savingsFirst');
+    expect(asked(s)).toHaveLength(0);
+  });
+});
 
 describe('paying somebody', () => {
   it('goes out once, however often it is pressed, and a lost answer is only asked for', async () => {
