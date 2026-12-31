@@ -1,7 +1,1 @@
-const ph = await open('phone'); print('phone on', ph.page.url(), (await ph.page.locator('body').innerText()).match(/Your money\s+\$[\d,.]+/)?.[0]);
-await page.getByRole('button',{name:'Let it trade by itself'}).first().click(); await page.waitForTimeout(4000);
-const d = page.getByLabel('Let it trade by itself').last();
-print((await page.locator('body').innerText()).split('Let it trade by itself').slice(1).join(' / ').slice(0,1800));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | '));
-print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>[e.value,e.placeholder,e.getAttribute('aria-label'),e.closest('label')?.innerText])));
-await t.snap('limits');
+print((await page.locator('body').innerText()).slice(0,3000));
