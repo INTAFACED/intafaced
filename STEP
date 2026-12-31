@@ -1,4 +1,1 @@
-const b=globalThis.b, p=b.page, u=b.user;
-print('book now', kit.bookLine(await kit.venueBook(u)));
-await p.goto(kit.PUBLIC+'/api/identity/trpc/auth.login');
-print(await p.evaluate(async([who,u])=>{const l=await fetch('/api/identity/trpc/auth.login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({identifier:who.email,password:who.password})}); const j=await l.json(); const a='Bearer '+j?.result?.data?.accessToken; const g=async x=>{const r=await fetch(x,{headers:{authorization:a}});return r.status+' '+(await r.text()).slice(0,1500)}; return [l.status, await g('/api/v1/venue/protections?owner='+u), await g('/api/v1/venue/protection-agent?owner='+u), await g('/api/trade/trpc/venueFreeze.left'), await g('/api/identity/trpc/accountStatus.mine')]},[b.who,u]));
+return { ok: true, at: new Date().toISOString() }
