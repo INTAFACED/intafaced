@@ -1,1 +1,4 @@
-print(new Date().toISOString(), p2.page.url()); await p2.snap('b3');
+const q=p2.page;
+print(await kit.comeIn(p2,p2.who).catch(e=>String(e).slice(0,300)));
+await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(2500);
+print(q.url(), (await kit.pressable(q)).slice(0,1500)); await p2.snap('b4');
