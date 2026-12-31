@@ -382,7 +382,7 @@ export class Command {
     this.show({ groups, rows, at: same ? was.at : 0 });
     if (!same) for (const r of rows) this.changed.set(r.id, this.now());
     this.nearTo = text;
-    if (!was) this.lacks(text);
+    this.lacks(text);
   }
   /** The words whose rows are only what stands nearest. Null: the rows answer them. */
   private nearTo: string | null = null;

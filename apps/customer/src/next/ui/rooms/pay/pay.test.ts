@@ -10,7 +10,7 @@ import { linkTo, nameIn } from '../../pay/my-code.tsx';
 import type { Way } from '../../../plug/money.ts';
 import { lands, leavesFor, sourceOf } from './bring.tsx';
 import { dueOf } from './next.tsx';
-import { billRoom, billSays, cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
+import { shopSays, billRoom, billSays, cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
 
 const card: PocketCard = {
   id: 'c1',
@@ -24,6 +24,15 @@ const card: PocketCard = {
 };
 describe('what can pay a shop bill', () => {
   const report = { available: '5', spending: '10', held: '23.5', limit: '100', why: 'A shared limit.', notices: [] };
+  it('shows the available purchase amount at a shop even when the limit is higher', () => {
+    expect(shopSays(card, { ...report, available: '1', spending: '1' })).toBe('This card can pay up to $1.00 now.');
+    expect(shopSays(card, { ...report, available: '4.09' })).toContain('$4.09');
+    expect(shopSays(card, { ...report, available: '0' })).toContain('$0.00');
+    expect(shopSays({ ...card, status: 'frozen' }, report)).toBe('Your card is frozen.');
+    expect(shopSays(card, undefined)).not.toContain('$');
+    expect(shopSays(card, { ...report, available: null })).not.toContain('$');
+    expect(shopSays(card, { ...report, spending: null })).not.toContain('$');
+  });
   it('compares the exact price with the remaining allowance without subtracting holds twice', () => {
     expect(billRoom(card, report, '5', false)).toMatchObject({ has: '5', lacks: false });
     expect(billRoom(card, report, '5.01', false)).toMatchObject({ lacks: true, needsMoney: false, why: report.why });

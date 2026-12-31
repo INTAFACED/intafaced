@@ -1478,6 +1478,8 @@ export interface Plug {
   protected?: Protected;
   /** A public account of the real exchange as their play money: `plug/copy.ts`. Absent where nothing can be copied. */
   copy?: CopyPart;
+  /** Every finished trade of a public address, to look at: `plug/real-trades.ts`. Absent where our service reads none. */
+  real?: import('./plug/real-trades.ts').RealTrades;
   /** Fresh dollars where the money isn't real, and the accounts from before: `plug/runs.ts`. Absent everywhere else. */
   runs?: import('./plug/runs.ts').RunsPart;
   /** Our rooms beside the app that run right now: `plug/next-door.ts`. */
