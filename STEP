@@ -1,0 +1,5 @@
+await page.setViewportSize({width:5120,height:1440});
+await page.goto('https://app.local-test.invalid/trade/futures?from=film&layout=pro&place=positions'); await page.waitForTimeout(20000);
+await t.snap('w-pro');
+print(await page.evaluate(()=>[...document.querySelectorAll('section.chart')].map(e=>{const r=e.getBoundingClientRect(); return [e.getAttribute('data-market'), Math.round(r.x), Math.round(r.y), Math.round(r.width), (e.innerText||'').replace(/\s+/g,' ').slice(0,80)]})));
+print(await page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).map(k=>[k,String(localStorage.getItem(k)).length]))));
