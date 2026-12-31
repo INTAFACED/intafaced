@@ -7,6 +7,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { FOLLOW_TITLE, followRuns } from '../../base/follow-of.ts';
 import { KEPT_DOOR, KEPT_TITLE } from '../../base/kept-of.ts';
 import { LAB_TITLE, labRuns, toIdeaPage } from '../../base/lab-of.ts';
+import { EVERYTHING_TITLE } from '../../base/more-of.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
 import { HouseIs } from './kit.tsx';
@@ -37,7 +38,9 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
     ideas = also?.ideas.filter(({ run }) => run.state === 'running').length ?? 0,
     orders = also?.orders.length ?? 0;
   // What goes on stands first, so nothing is drawn before that is read: a row would move away under a finger.
-  const waits = !!plug.also && (!also || also.coming);
+  const later = useLive(plug.more?.goes ?? NOT_YET),
+    waits = (!!plug.also && (!also || also.coming)) || (!!plug.more && later.is === 'loading'),
+    goes = known(later);
   return useMemo(() => {
     if (waits || !person || plug.mode === 'watching' || plug.borrowed || plug.replayAt !== undefined) return [];
     const out: Door[] = [],
@@ -70,6 +73,12 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
         accounts ? 'What may leave today, and who can help.' : null,
         () => open({ k: 'account', act: { do: accounts ? 'kept money' : 'protect' } }),
       );
+    if (leave && plug.more) {
+      for (const { room, now } of goes ?? []) door(room.title, room.sign, room.tells, now, () => leave({ room: 'more', part: room.name }));
+      out.sort((a, b) => Number(b.on) - Number(a.on));
+      door(EVERYTHING_TITLE, 'go', 'Every part of the app, and what it does for you.', null, () => leave({ room: 'more' }));
+      return out;
+    }
     return out.sort((a, b) => Number(b.on) - Number(a.on));
-  }, [plug, leave, waits, person, rooms, here, accounts, sends, coin, ideas, orders, open]);
+  }, [plug, leave, waits, goes, person, rooms, here, accounts, sends, coin, ideas, orders, open]);
 }

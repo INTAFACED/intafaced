@@ -56,19 +56,53 @@ export const assistantReview = z.strictObject({
   limits: run,
 });
 export type AssistantReview = z.infer<typeof assistantReview>;
+const figure = z
+  .string()
+  .max(80)
+  .regex(/^-?\d+(?:\.\d+)?$/);
+export const assistantResult = z.strictObject({
+  testId: z.uuid(),
+  kind: z.enum(['try', 'final']),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  net: figure,
+  fallPercent: figure,
+  trades: z.int().nonnegative(),
+  realCosts: z.boolean(),
+  verdict: z.enum(['broken', 'lost_money', 'too_little', 'maybe_luck', 'fragile', 'failed_held_back', 'not_known', 'nothing_against_it']),
+});
+export type AssistantResult = z.infer<typeof assistantResult>;
 export const assistantJob = z.strictObject({
   id: z.uuid(),
   pairing,
   until: z.iso.datetime(),
   state: z.enum(['open', 'ended', 'expired', 'locked']),
   proposals: z.array(assistantProposal).max(3),
+  results: z.array(assistantResult).max(2).optional(),
   reviewedTest: assistantReview.shape.testId.optional(),
+  stopped: z
+    .strictObject({
+      at: z.iso.datetime(),
+      reason: z.enum([
+        'attempts_exhausted',
+        'daily_loss',
+        'total_loss',
+        'person_daily_loss',
+        'unprotected',
+        'strategy_failed',
+        'day_unread',
+        'service_away',
+        'end_time',
+      ]),
+    })
+    .optional(),
 });
 export type AssistantJob = z.infer<typeof assistantJob>;
 const decision = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('pair'), pairing, until: z.iso.datetime() }),
   z.strictObject({ action: z.literal('end'), id: z.uuid() }),
   z.strictObject({ action: z.literal('stop') }),
+  z.strictObject({ action: z.literal('share_test'), id: z.uuid(), testId: z.uuid() }),
   z.strictObject({ action: z.literal('review_run'), id: z.uuid(), review: assistantReview }),
 ]);
 export type AssistantDecision = z.infer<typeof decision>;

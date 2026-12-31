@@ -4,6 +4,7 @@ import { ALONE_ALSO, ALONE_CALLED, ALONE_TITLE, aloneAsked } from './alone-of.ts
 import type { Place } from './command/rows.ts';
 import type { Visit } from './house.ts';
 import { keptPlace } from './kept-of.ts';
+import { morePlaces } from './more-of.ts';
 
 export const LAB_TITLE = 'Test an idea';
 export const LAB_CALLED = [
@@ -51,7 +52,7 @@ export function toIdeaPage(leave: (to: Visit) => void, market: MarketId | null =
 
 /** What Search offers of the parts that aren't rooms of the menu, shared by Home, Phone and Desk: the lab, the page that stops everything, and Protected money. */
 export function labPlaces(
-  plug: Pick<Plug, 'lab' | 'alone' | 'nextDoor' | 'mode' | 'borrowed' | 'replayAt' | 'protected'>,
+  plug: Pick<Plug, 'lab' | 'alone' | 'nextDoor' | 'mode' | 'borrowed' | 'replayAt' | 'protected' | 'more'>,
   {
     here,
     visit,
@@ -64,6 +65,7 @@ export function labPlaces(
   const out: Place[] = [],
     kept = keptPlace(plug, visit);
   if (kept) out.push(kept);
+  if (plug.more) out.push(...morePlaces(plug.more, visit));
   if (!plug.lab) return out;
   if (labRuns(plug))
     out.push({
