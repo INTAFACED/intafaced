@@ -1,12 +1,6 @@
-await sheet.getByRole('button',{name:'Confirm'}).click(); await kit.wait(3500); print('SAVED',(await kit.squash(sheet)).slice(-700));
-await bill('Gym card','30','2027-01-20'); await sheet.getByRole('button',{name:'Confirm'}).click(); await kit.wait(3500); print('SAVED2',(await kit.squash(sheet)).slice(-900)); await t.snap('b5-bills');
-w.ids.card=(await me.read('cards.list',{limit:50}))[0].id;
-globalThis.ask=async(is,id,much,more={})=>{const r=await S.terminal({is,id,card:w.ids.card,minor:String(Math.round(much*100)),currency:'USD',...more}); return JSON.stringify([r.status,r.body]).slice(0,300);};
-globalThis.cafe={name:'Corner Cafe',category:'5812',country:'US',online:true};
-print('CARD ask 23.50',await ask('ask','shop-1',23.5,{shop:cafe}));
-print('CARD ask 9.99 not taken',await ask('ask','shop-2',9.99,{shop:{...cafe,name:'Book Shop'}}));
-await kit.wait(1500);
-globalThis.sums=async()=>{const s=(await S.tool('/standing',{owner:me.id})).body; const o=await W.onChain(me.address).catch(e=>e.message); return JSON.stringify({spending:s,wallet:o},(k,v)=>typeof v==='bigint'?String(v):v);};
-print('SUMS',await sums()); print('friend wallet',JSON.stringify(await W.onChain(w.friend.address),(k,v)=>typeof v==='bigint'?String(v):v));
-print('MONEY',(await look('/money','b6-money')).slice(0,1500)); print('ACTIVITY',(await look('/activity','b7-activity')).slice(0,1500));
-print('PAY',(await look('/my/pay','b8-pay')).slice(0,900));
+globalThis.str=o=>JSON.stringify(o,(k,v)=>typeof v==='bigint'?String(v):v);
+globalThis.sums=async()=>str({spending:(await W.tool('/standing',{owner:me.id})).body,wallet:await W.onChain(me.address).catch(e=>e.message),friend:await W.onChain(w.friend.address).catch(e=>e.message)});
+print('SUMS',await sums());
+print('MONEY',(await look('/money','b6-money')).slice(0,1900)); print('ACTIVITY',(await look('/activity','b7-activity')).slice(0,1500));
+print('PAY',(await look('/my/pay','b8-pay')).slice(0,900)); 
+print('CARD',(await look('/my/card','b9-card')).slice(0,1100));
