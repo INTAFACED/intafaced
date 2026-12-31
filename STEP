@@ -1,6 +1,21 @@
-await page.getByRole('button', { name: 'Bring its $500.00 back' }).click();
-await page.waitForTimeout(5000);
+await t.go('/money').catch(e=>console.log(e.message));
+await page.waitForTimeout(3000);
 let s = await page.locator('body').innerText();
-await t.snap('bring-back-frozen');
+await t.snap('money-after-back');
 const a = s.indexOf('Desk');
-return s.slice(a,a+1200) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,500);
+const money = s.slice(a,a+900);
+await t.go('/lab').catch(e=>console.log(e.message));
+await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /Over since|Maybe luck/ }).last().click();
+await page.waitForTimeout(3000);
+await page.getByText('Let it trade by itself', {exact:false}).first().click();
+await page.waitForTimeout(1500);
+const k = page.getByRole('button', { name: 'I know this may be luck' });
+if (await k.count()) await k.click();
+const inp = page.locator('input:visible'); const n = await inp.count();
+if (n>=5) { const v=['500','500','100','200']; for (let i=0;i<4;i++) await inp.nth(i+1).fill(v[i]); }
+await page.waitForTimeout(3000);
+s = await page.locator('body').innerText();
+const b = s.indexOf('Desk');
+await t.snap('start-form-frozen');
+return money + '\n=====\n' + s.slice(b,b+2200) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,500);
