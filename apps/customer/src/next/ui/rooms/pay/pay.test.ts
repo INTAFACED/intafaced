@@ -5,7 +5,7 @@ import type { TillBill } from '../../../plug/rooms/pay.ts';
 import type { PayItem } from '../../../plug/pay.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 import { dueOf } from './next.tsx';
-import { cantPay, meantBy, opensAs, splitSays } from './state.ts';
+import { cantPay, isSent, meantBy, opensAs, splitSays } from './state.ts';
 
 const card: PocketCard = {
   id: 'c1',
@@ -30,6 +30,11 @@ describe('the line of the Pay room', () => {
     const is = meant(text);
     expect(is).toMatchObject({ is: 'people', asked });
     expect(is.is === 'people' && opensAs(is)).toBe(says);
+  });
+  it('knows when money would leave the wallet for somebody', () => {
+    const sent = (text: string) => isSent(meant(text));
+    expect(['maya 900', 'may', `0x${'a'.repeat(40)}`].map(sent)).toEqual([true, true, true]);
+    expect(['', 'split 120 with ana and leo', 'ask tomas for 24'].map(sent)).toEqual([false, false, false]);
   });
   it('tells a name, an address and a bill apart', () => {
     const id = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11',
@@ -134,8 +139,9 @@ describe('what goes out in the next days', () => {
   });
 });
 it('says where the money lies, and names what couldn’t be read', () => {
-  const say = (wallet: string | null, spending: string | null) =>
+  const say = (wallet: string | null, spending: string | null, bills: SpendNow['bills'] = null) =>
     splitSays({
+      bills,
       parts: [
         { pocket: 'spending', amount: spending },
         { pocket: 'wallet', amount: wallet },
@@ -145,4 +151,11 @@ it('says where the money lies, and names what couldn’t be read', () => {
   expect(say('30', '1486.40')).toBe('$1,486.40 is in Spending and $30.00 in your wallet.');
   expect(say(null, '12.50')).toBe('All of it is in Spending. It is without your wallet, which can’t be read right now.');
   expect(say(null, '0')).toBe('It is without your wallet, which can’t be read right now.');
+  // What the bank laid aside is in none of the figures, so nobody counts the rent as theirs to spend.
+  expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe(
+    'All of it is in Spending. $800.00 more is set aside for Rent.',
+  );
+  expect(say('0', '0', { amount: '838.5', many: 2, name: 'Rent', due: 0 })).toBe(
+    'Nothing is there yet. $838.50 more is set aside for 2 bills.',
+  );
 });

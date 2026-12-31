@@ -809,6 +809,24 @@ test('a sentence opens the filled-in form, and an address or a place of their ow
     ).toBe(false);
 });
 
+// Catches: a fee and a wait for money that lies in Spending, where it goes to the wallet for nothing, and a dead button when only that has it.
+test.each([
+  ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+  ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
+] as const)('what the wallet lacks comes from Spending before trading, on %s', async (_face, form) => {
+  const plug: Plug = {
+    ...plugOf(payOf({ now: live({ most: '830', off: null, links: true }), people: live([ana]) })),
+    money: partial<Money>({
+      ways: live([]),
+      people: live([]),
+      preview: (d) => partial<ReturnType<Money['preview']>>({ fee: d.from === 'spending' ? '0' : '1', problems: [] }),
+    }),
+  };
+  await show(plug, form({ who: [ana], amount: '900' }));
+  await press('Bring $70 from Spending first');
+  expect(opened).toEqual([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
+});
+
 // Catches: somebody with all their dollars in trading, as everybody begins, who is asked for money and finds a dead button.
 test.each([
   ['the phone', PhoneSurePay],
@@ -834,10 +852,11 @@ test.each([
       money: partial<Money>({
         ways: live([]),
         people: live([]),
-        preview: () =>
+        // Nothing lies in Spending.
+        preview: (d) =>
           partial<ReturnType<Money['preview']>>({
             fee: '1',
-            problems: stops ? ([{ weight: 'stops', words: 'TEST too little' }] as never) : [],
+            problems: stops || d.from !== 'trading' ? ([{ weight: 'stops', words: 'TEST too little' }] as never) : [],
           }),
       }),
     });

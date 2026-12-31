@@ -15,7 +15,7 @@ import { usePay } from '../../pay/here.ts';
 import type { ScreenProps } from '../screen.ts';
 import { DUE, GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
-import { AtShop, Bill, Can, CanSend, Examples, Line, People, Ways, type Begins } from './parts.tsx';
+import { AtShop, Bill, CanSend, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import '../../glass/money.css';
 import './pay.css';
 
@@ -78,8 +78,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} />
           ) : (
             <>
-              {pay ? <Can /> : null}
-              <Line key={said.n} said={said.text} engine={engine} begins={begins}>
+              <Line key={said.n} said={said.text} engine={engine} begins={begins} figure={!!pay}>
                 {pay ? (
                   <Known begins={begins} />
                 ) : (

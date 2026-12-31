@@ -11,7 +11,7 @@ import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { sum } from '../../pay/words.ts';
 import { DUE, GoesOut, useDue } from './next.tsx';
-import { AtShop, Bill, Can, Examples, Line, People, Ways, type Begins } from './parts.tsx';
+import { AtShop, Bill, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import './pay.css';
 
 export function PayPhone(props: ScreenProps<PayPart>): JSX.Element {
@@ -49,8 +49,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   return (
     <div className="pyp">
       <Pane className="py-main" label="Pay">
-        {pay ? <Can /> : null}
-        <Line engine={engine} begins={begins}>
+        <Line engine={engine} begins={begins} figure={!!pay}>
           {!pay ? (
             <p className="rk-note">People can’t be paid by name right now. An address or a link still works.</p>
           ) : people?.length ? (

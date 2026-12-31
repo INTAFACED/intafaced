@@ -1,15 +1,17 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { isZero } from '../../../base/dec.ts';
+import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
-import { at as nameOf, dayOf, keyOf, lastOf } from '../../pay/words.ts';
+import { useLack } from '../../pay/acts.ts';
+import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { Letter, Sum, brief, canUse, useAsked } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import { Camera } from './camera.tsx';
-import { splitSays, billSays, canBePaid, cantPay, meantBy, opensAs, useBill, type Meant } from './state.ts';
+import { splitSays, billSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
 
 /** What a press in this room can begin. */
 export interface Begins {
@@ -17,7 +19,6 @@ export interface Begins {
   address(to: string): void;
   bill(id: string): void;
 }
-/** What can go to somebody now, as the service of payments says it. */
 /** The first figure of the room: all they can pay with, and what of it goes to a person. */
 export function Can(): JSX.Element {
   const { spend } = usePlug(),
@@ -37,15 +38,17 @@ export function Can(): JSX.Element {
     </div>
   );
 }
-/** What can go to a person or an address now. It stands over the form in which that is paid. */
+/** What can go to a person or an address now: the wallet's own dollars. It takes the place of the first figure as soon as somebody is typed or chosen, so that nobody reckons with more than can go to them. */
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
-  const now = useKnown(usePlug().pay?.now),
+  const { pay, spend } = usePlug(),
+    now = useKnown(pay?.now),
+    spending = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
     { leave } = useContext(HouseIs);
   return (
     <div className="py-can" aria-live="polite">
-      <h2>You can send</h2>
+      <h2>You can send now</h2>
       <Sum>{now ? canUse(now.most) : '…'}</Sum>
-      <p className="rk-note">{after ?? canSay(now)}</p>
+      <p className="rk-note">{after ?? canSay(now, spending)}</p>
       {now && !now.off && now.most !== null && isZero(now.most) ? (
         <button type="button" className="m-copy" onClick={() => leave?.({ room: 'money', part: 'add' })}>
           Add money
@@ -54,11 +57,13 @@ export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
     </div>
   );
 }
-const canSay = (now: PayNow | null): string =>
+const canSay = (now: PayNow | null, spending: Dec | null): string =>
   now === null
     ? 'Reading your wallet'
     : (now.off ??
-      (now.most === null ? 'Your wallet can’t be read right now. We keep asking.' : 'From your wallet, to a person or an address.'));
+      (now.most === null
+        ? 'Your wallet can’t be read right now. We keep asking.'
+        : `From your wallet.${spending && !isZero(spending) ? ` ${cash(spending)} more is in Spending.` : ''}`));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
   <button type="button" className="py-hit" onClick={press}>
@@ -82,11 +87,13 @@ export function Line({
   engine,
   begins,
   said = '',
+  figure = false,
   children,
 }: {
   engine: PayPart;
   begins: Begins;
   /** What somebody pressed instead of typing it. */ said?: string;
+  /** What they can pay with stands over the line, and follows whom they type. */ figure?: boolean;
   /** What stands there while nothing is typed. */ children: ReactNode;
 }): JSX.Element {
   const [text, put] = useState(said),
@@ -99,6 +106,7 @@ export function Line({
     [camera, look] = useState(false),
     people = useKnown(usePlug().pay?.people) ?? [],
     meant = meantBy(text, engine),
+    lack = useLack(meant.is === 'people' && isSent(meant) ? (meant.asked.amount ?? null) : null),
     near = meant.is === 'name' ? beginsLike(people, meant.name).slice(0, 5) : [],
     whole =
       meant.is === 'name' && /^[a-z0-9_]{3,32}$/i.test(meant.name) && !near.some((p) => keyOf(p) === meant.name.toLowerCase())
@@ -126,6 +134,7 @@ export function Line({
   });
   return (
     <>
+      {figure ? isSent(meant) ? <CanSend /> : <Can /> : null}
       <div className="py-line">
         <Sign of="find" />
         <input
@@ -177,8 +186,10 @@ export function Line({
               face={mark(meant.way === 'split' ? 'people' : meant.asked.link ? 'link' : 'person')}
               title={opensAs(meant)}
             >
-              {[meant.asked.note, meant.asked.every ? `every ${meant.asked.every}` : null].filter(Boolean).join(' · ') ||
-                'You see all of it before anything goes'}
+              {lack
+                ? `${short(lack)} more than your wallet has`
+                : [meant.asked.note, meant.asked.every ? `every ${meant.asked.every}` : null].filter(Boolean).join(' · ') ||
+                  'You see all of it before anything goes'}
             </Go>
           ) : null}
           {near.map((p) => (
