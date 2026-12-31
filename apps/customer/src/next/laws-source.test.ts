@@ -5745,18 +5745,10 @@ ui/desk/boxes/words.ts
   =by → by
   =open → open | id ×2
   =size → volume24h
-ui/desk/chart/Chart.tsx
+ui/desk/chart/Cards.tsx
   , at worst# → worst
-  .do → add#0:s
-  .entry → entry
-  .hi → up
   .id → price
-  .left → max·4
-  .lo → down
-  .p → price | entry | exit
-  .volume → volume
-  =at → min#0:lit
-  =away → away | div·half-up ×2 | sub#0:price ×2 | sub#1:now | div#1:now | sub#1:mark | div#1:mark
+  =away → div·half-up ×2 | sub#0:price ×2 | sub#1:now | div#1:now | sub#1:mark | div#1:mark
   =before → stop
   =change → change
   =drafted → mark
@@ -5765,79 +5757,45 @@ ui/desk/chart/Chart.tsx
   =far → abs#0:price
   =fills → price
   =from → mark
-  =fromNow → ahead
+  =fromNow → ahead ×2
   =gone → draft.stop
-  =id → picked
-  =left → max·4 | min#0:x ×2
   =liquidation → liquidation.after | preview.liquidation
-  =list → short
   =lose → stop
-  =mark → mark ×2
+  =mark → mark
   =more → sub#0:before | sub#1:result
-  =move → entry
   =name → mark
   =nextMax → max·0 | max#1:space
   =now → mark
+  =one → price
   =own → equity
+  =parted → draft.target
   =path → toFixed·1 ×2
-  =proposed → price
-  =q → mark
   =refused → no
   =result → preview.ifStop | makes
   =room → div·half-up | sub#0:price | sub#1:liquidation | div#1:price
-  =set → price ×2
-  =setup → volume
-  =signed → v
   =size → preview.size
   =space → max#0:left | max#1:right
   =stands → stop | target
-  =step → min·1
-  =top → min#0:y
-  =v → target.value | target | s
-  =volume → toFixed·4
-  =waits → waits
+  =v → s
   =win → target
   Against now → more | abs#0:more
-  Alert at # is set → price
-  Alert at # → price
-  Alert me here → pct·1 | away | waits
-  At# → p
-  AtPrice() useLayoutEffect#0 → style.left
   Bought Sold → size | price
-  Copied# → p
-  Copy price → value
   From the price now → away
   Liquidated on the way, at# → price | liquidation
-  Long Short → size | result
-  On the price Below the chart → short
   PointCard() cash#0 → equity
   PointCard() makes#0 → worth
   PointCard() signed#0 → change
-  Reading() → toFixed·2 | abs#0:share
   Reward/risk → toFixed·2
   To liquidation → pct·1 | room
-  Today() price#0 → low24h | high24h
-  Trade played back → size | result | move
   Value of all Order value → value
-  aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
-  at → p
   at# → price
   at=<Curve → price
   at=<Untaken → price
-  className=<b → result
-  className=<small → result
   closes it on the way, at# → stop.trigger | stop | target.trigger | target
   equity=<Curve → equity
-  face=<Drop → value ×4 | toFixed·0 | round#0:value
   nst now more at risk less at risk Value of all Order value . → mark
-  onChange=<input → target.value | target
-  onChange=Find an indicator or a market → target.value | target
-  onChange=Moment → target.value | target
-  onChange=Words on the chart → target.value | target
-  onChange=Your own interval → target.value | target
-  onClick=<button → style.left | add#0:s
-  onKeyDown=<input → toFixed·3 ×2
   or more, liquidated at# → liquidation
+  price=<OneClick → price
   price=<PointActions → price
   px,# → round#0:max·4 | min#1:y
   px,#px) → round#0:max·4 | min#1:y
@@ -5850,6 +5808,52 @@ ui/desk/chart/Chart.tsx
   …kept at least lost won at both all s if it fires , from now  → price
   …kept at least lost won at both all s if it fires , from now → result
   …or more, liquidated at at its before fees → result
+ui/desk/chart/Chart.tsx
+  .hi → up
+  .left → max·4
+  .lo → down
+  .volume → volume
+  =away → away
+  =id → picked
+  =left → max·4 | min#0:x
+  =mark → mark
+  =proposed → price
+  =quoteStatus → waits
+  =set → price ×2
+  =setup → volume
+  =signed → v
+  =v → target.value | target
+  =volume → toFixed·4
+  =waits → waits
+  Alert at # is set → price
+  Alert at # → price
+  Long Short → size | result
+  Reading() → toFixed·2 | abs#0:share
+  Today() price#0 → low24h | high24h
+  aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
+  className=<small → result
+  face=<Drop → value ×4 | toFixed·0 | round#0:value
+  onChange=<input → target.value | target
+  onChange=Words on the chart → target.value | target
+  onChange=Your own interval → target.value | target
+  onClick=<button → style.left
+  onKeyDown=<input → toFixed·3 ×2
+ui/desk/chart/Menus.tsx
+  .do → add#0:s
+  =at → min#0:lit
+  =left → min#0:x
+  =list → short
+  =q → mark
+  =top → min#0:y
+  Alert me here → pct·1 | away | waits
+  At# → p
+  AtPrice() useLayoutEffect#0 → style.left
+  Copied# → p
+  Copy price → value
+  On the price Below the chart → short
+  at → p
+  onChange=Find an indicator or a market → target.value | target
+  onClick=<button → add#0:s
 ui/desk/chart/Lines.tsx
   =observer → round#0:width | round#0:height
   =path → toFixed·3 | max·1 | toFixed·2
@@ -11247,7 +11251,9 @@ ui/desk/boxes/glide.ts → 3 | 0
 ui/desk/boxes/kinds.ts → 1 | 0
 ui/desk/boxes/layout.ts → 1 | 0
 ui/desk/boxes/say.ts → 8 | 0
-ui/desk/chart/Chart.tsx → 17 | 11
+ui/desk/chart/Cards.tsx → 11 | 3
+ui/desk/chart/Chart.tsx → 8 | 6
+ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/Lines.tsx → 0 | 1
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/feed.ts → 3 | 2
@@ -11441,7 +11447,7 @@ const RIGHT: readonly string[] = [
   'ui/desk/PriceFrom.tsx cash(t.size) — a size, written as dollars',
   'ui/desk/after/SaidWas.tsx add(said.price, said.fees) — a price with dollars',
   'ui/desk/chart/Chart.tsx price(k.value) — dollars, written as a price',
-  'ui/desk/chart/Chart.tsx price(mark.value, m) — dollars, written as a price',
+  'ui/desk/chart/Menus.tsx price(mark.value, m) — dollars, written as a price',
   'ui/desk/parts/Levels.tsx price(r.value, m) — dollars, written as a price',
   'ui/desk/parts/Shared.tsx pct(t.result) — dollars, written as a share',
   'ui/desk/parts/scans.ts pct(row.funding, 1) — dollars, written as a share',
