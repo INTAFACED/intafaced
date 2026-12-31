@@ -1,7 +1,5 @@
-page.setDefaultTimeout(15000);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(7000);
-const f=page.getByRole('form',{name:'Order for BTC-PERP'});
-const allow=f.getByRole('button',{name:/^Allow trading/}); if (await allow.count()) { await allow.click(); await page.waitForTimeout(8000); }
-await page.getByRole('button',{name:'Add a box',exact:true}).click(); await page.waitForTimeout(1000);
-for (const d of await page.getByRole('dialog').all()) if(await d.isVisible()) print((await d.ariaSnapshot()).slice(0,1500));
-for (const d of await page.getByRole('menu').all()) if(await d.isVisible()) print((await d.ariaSnapshot()).slice(0,1500));
+page.setDefaultTimeout(10000);
+await page.getByRole('dialog',{name:'Add a box'}).getByRole('button',{name:/^Order Buy, sell/}).click(); await page.waitForTimeout(2500);
+const fs=page.getByRole('form',{name:/^Order for /});
+print('forms', await fs.count(), await fs.evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')+' '+JSON.stringify(x.getBoundingClientRect()))));
+print(await t.snap('two'));
