@@ -41,7 +41,7 @@ import { soonOf, type Soon } from './pace';
 import { nodeFor, pay, paysItself } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
-import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
+import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
 import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
 
 const READING: Why = { why: 'Still being read. One moment.' };
@@ -295,10 +295,10 @@ async function passedOn(address: string, chainId: number): Promise<readonly Pass
 }
 
 /** The network's own coin and other dollars are stopped by "off" and never by the limit, which counts the app's own dollars. */
-async function limitNow({ chainId, token }: { chainId: number; token: string | null }, much: Dec): Promise<string | null> {
+async function limitNow(of: Parameters<SendingDeps['limit']>[0], much: Dec): Promise<string | null> {
   const now = await api.read().scopedRest('money', '/v1/open', openSchema);
   if (!now.ok) return null;
-  return wardSays(now.data.ward, token === null || chainId !== APP_CHAIN_ID ? null : much);
+  return wardSays(now.data.ward, of === 'trading' || (of.token !== null && of.chainId === APP_CHAIN_ID) ? much : null);
 }
 
 export interface SendingJoins {

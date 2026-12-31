@@ -24,7 +24,13 @@ const act = z.discriminatedUnion('is', [
     data: bytes,
     nonce: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   }),
-  z.object({ is: z.literal('typed'), primaryType: z.string().max(200), types: z.record(z.string(), z.unknown()) }),
+  z.object({
+    is: z.literal('typed'),
+    from: address,
+    primaryType: z.string().max(200),
+    types: z.record(z.string(), z.unknown()),
+    message: z.record(z.string(), z.unknown()),
+  }),
   z.object({ is: z.literal('message') }),
   z.object({ is: z.literal('key') }),
 ]) satisfies z.ZodType<Act>;

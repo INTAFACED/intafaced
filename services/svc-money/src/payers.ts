@@ -193,6 +193,7 @@ export async function day(app: App, userId: string, amount: string | null): Prom
 }
 
 interface ElsewhereRow {
+  readonly key: string;
   readonly user_id: string;
   readonly counts: Elsewhere['counts'];
   readonly units: string;
@@ -257,9 +258,10 @@ export async function leaves(app: App, { userId, send }: Leaves) {
   const goes = { no: null, left: null, again: null };
   return app.sql.begin(async (tx) => {
     await onePerson(tx, userId);
-    const { said, counted, now } = await read(tx, app, { userId, but: send });
+    const { said, counted, bills, now } = await read(tx, app, { userId, but: send?.from === 'wallet' ? send : null });
     if (said.offSince !== null) return { ...goes, no: 'off' as const };
     if (send === null || send.amount === null) return goes;
+    if (send.from === 'trading') return paidOut(tx, { said, counted, now, bills, most: app.most }, { ...send, userId, amount: send.amount });
     const known = await proven(tx);
     if (known === null) throw new Refusal('money.unseen', 'Nobody has seen the network yet, and nothing was counted.');
     const [before] = await tx<{ user_id: string; units: string; went: string | null }[]>`
@@ -278,6 +280,26 @@ export async function leaves(app: App, { userId, send }: Leaves) {
       ON CONFLICT (wallet, number) DO UPDATE SET units = EXCLUDED.units, at = now()`;
     return { ...goes, left };
   });
+}
+/**
+ * Trading pays somebody. The exchange takes each number of a wallet only once, so the same one asked for again is the same payment. It counts from the
+ * moment it may be signed, also where the exchange turns it down later: whoever has the signature could still hand it in.
+ */
+async function paidOut(
+  tx: Db,
+  { said, counted, now, most }: Now & { readonly most: App['most'] },
+  one: { userId: string; wallet: string; nonce: number; to: string; amount: string },
+) {
+  const { userId, wallet, nonce, to } = one;
+  const units = toUnits(one.amount);
+  const key = `trading:${wallet}:${nonce}:${to}`;
+  const [before] = await tx<ElsewhereRow[]>`SELECT * FROM elsewhere WHERE key LIKE ${`trading:${wallet}:${nonce}:%`}`;
+  if (before !== undefined && (before.user_id !== userId || before.key !== key || BigInt(before.units) !== units)) throw otherMove();
+  const asking = { limit: dayNow(said, { now, most }), counted, units: before === undefined ? units : 0n, happened: before !== undefined, now };
+  const { ok, left, again } = takeElsewhere(asking);
+  if (!ok) return { no: 'over_day' as const, left, again };
+  if (before === undefined && !(await put(tx, { key, userId, counts: 'day', units }))) throw otherMove();
+  return { no: null, left, again: null };
 }
 
 /** For the words on a page. Nothing waits for it, and it waits for nothing. */
