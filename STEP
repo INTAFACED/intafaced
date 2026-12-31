@@ -1,4 +1,6 @@
 const q = globalThis.buyer;
-await q.getByRole('button',{name:'Pay from an exchange'}).dispatchEvent('click'); await q.waitForTimeout(5000);
+await q.locator('input:visible').fill('Alex Test').catch(e=>print(e.message.slice(0,200)));
+await q.getByRole('button',{name:'Show me the address'}).dispatchEvent('click'); await q.waitForTimeout(8000);
 print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(0,1600));
 print(JSON.stringify(await q.locator('button:visible, a:visible, input:visible').evaluateAll(e=>e.map(b=>(b.getAttribute('aria-label')||b.textContent||b.type).replace(/0x[0-9a-fA-F]{6,}/g,'0x…')))));
+print('qr images:', await q.locator('canvas, svg[role=img], img[alt*=QR i], img[alt*=scan i], [aria-label*=scan i]').count());
