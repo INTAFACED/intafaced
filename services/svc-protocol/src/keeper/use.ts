@@ -1,11 +1,13 @@
 import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
+import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protected-account-use-procedures';
 import { getAddress, keccak256, type Hex } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
-import { checkCall, handIn, handInLimit, landed, wrongWith } from './hand-in.js';
+import { checkCall, handIn, handInLimit, landed, signedCall, wrongWith } from './hand-in.js';
 import { protectedAccountLook, type Keeper, type LookDeps } from './look.js';
 import { vouching, type VouchStore } from './vouch.js';
 import { keyOf, refusal, type KeyShown } from './warnings.js';
+import type { Held, WhileFrozen } from './while-frozen.js';
 
 const { abi } = loadArtifact('AccountKeeper');
 const isHex = (value: string): value is Hex => /^0x[0-9a-fA-F]*$/.test(value);
@@ -20,6 +22,7 @@ export interface UseDeps extends LookDeps {
   readonly vouches: VouchStore;
   /** `hash`: of the signed transaction, so that the same one again counts once. */
   readonly mayHandIn?: (userId: string, hash: string) => boolean;
+  readonly whileFrozen: WhileFrozen;
 }
 type On = { chainId: number };
 type Asked = On & { account: string; newOwner: string; overrules: boolean; deadline: number };
@@ -31,8 +34,18 @@ const askedOf = ({ chainId, account, newOwner, overrules, deadline }: Asked) => 
   deadline,
 });
 
+const HELD: Readonly<Record<Held, () => ReturnType<typeof refusal>>> = {
+  frozen: () => refusal('PRECONDITION_FAILED', 'protocol.protected_account_frozen', 'the account is frozen, so this wasn’t handed in.'),
+  unanswered: () =>
+    refusal(
+      'PRECONDITION_FAILED',
+      'protocol.protected_account_freeze_unread',
+      'nobody could say whether the account is frozen, so this wasn’t handed in.',
+    ),
+};
+
 /** What somebody does with a protected account from the app. Every right is the contract’s: here is only reading, and handing on what was signed elsewhere. */
-export function protectedAccountUse({ places, open, since, vouches, mayHandIn = handInLimit() }: UseDeps) {
+export function protectedAccountUse({ places, open, since, vouches, whileFrozen, mayHandIn = handInLimit() }: UseDeps) {
   const look = protectedAccountLook({ open, since });
   const guardians = vouching(vouches);
 
@@ -61,8 +74,17 @@ export function protectedAccountUse({ places, open, since, vouches, mayHandIn = 
         return { accounts: ever.filter((_, i) => owners[i]?.toLowerCase() === owner.toLowerCase()) };
       }),
 
-    check: ({ chainId, from, data }: On & { from: string; data: string }) =>
-      on(chainId, (at) => checkCall(at, getAddress(from), hexOf(data))),
+    /** Of a freeze it says only what the person themselves did: anybody can try a call in the name of any address. */
+    check: (userId: string, { chainId, from, data }: On & { from: string; data: string }): Promise<ProtectedAccountCheck> =>
+      on(chainId, async (at) => {
+        const call = { by: userId, from: getAddress(from), data: hexOf(data) };
+        const held = await whileFrozen.heldFor({ ...at, chainId }, call, userId);
+        return held ? { is: 'refused', why: held === 'frozen' ? 'frozen' : 'freeze unread' } : checkCall(at, call.from, call.data);
+      }),
+
+    /** For a wallet of ours that signs and sends by itself: asked right before it does. */
+    keptBack: (userId: string, { chainId, from, data }: On & { from: string; data: string }) =>
+      on(chainId, (at) => whileFrozen.heldFor({ ...at, chainId }, { by: userId, from: getAddress(from), data: hexOf(data) })),
 
     send: (userId: string, { chainId, signed }: On & { signed: string }) =>
       on(chainId, async ({ client, keeper }) => {
@@ -79,7 +101,10 @@ export function protectedAccountUse({ places, open, since, vouches, mayHandIn = 
               'so many were handed in within an hour that this one has to wait.',
             ),
           );
-        const sent = await handIn(client, raw);
+        const sent = await handIn(client, raw, async () =>
+          whileFrozen.heldFor({ client, keeper, chainId }, { by: userId, ...(await signedCall(raw)) }),
+        );
+        if ('held' in sent) throw new Refused(HELD[sent.held]());
         if ('refused' in sent) throw no(sent.refused);
         return sent;
       }),
