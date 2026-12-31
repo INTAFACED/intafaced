@@ -30,6 +30,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   who: null,
   // whether the exchange lets a stop follow the price
   trails: null,
+  manyTargets: null,
   markets: null,
   quotes: null,
   quote: null,

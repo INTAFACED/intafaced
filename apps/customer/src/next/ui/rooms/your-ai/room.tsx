@@ -15,7 +15,7 @@ import { Copy } from '../../you/kept/copy.tsx';
 import { Letter, useOne } from '../family.tsx';
 import { whenOf } from './ask.tsx';
 import { Bad } from './idea.tsx';
-import { EXPOSED, STOPPED, firstOf, ideaOf, isOn, limitsOf, lineOf, mayTrade, paymentOf } from './state.ts';
+import { EXPOSED, STOPPED, firstOf, ideaOf, isOn, limitsOf, lineOf, mayTrade, paymentOf, seenOf } from './state.ts';
 
 /** A run can't begin before its owner agreed to it, so a job without that has none, also while the list of runs can't be read. */
 export const runNow = (job: AssistantJob, runs: Alone['runs'], now: number): AssistantRunState =>
@@ -34,7 +34,7 @@ export function useRoom(plug: Plug, at: string) {
     runOf = (job: AssistantJob): AssistantRunState => runNow(job, alone.runs, now),
     jobs = all?.jobs ?? [],
     asked = at ? jobs.find((one) => one.id === at) : undefined,
-    job = at === NEW ? undefined : (asked ?? firstOf(jobs, runOf, now)),
+    job = at === NEW ? undefined : (asked ?? firstOf(jobs, runOf, now, (one) => seenOf(one, known(alone.runs)))),
     entry = job ? (known(alone.runs)?.find((one) => one.id === job.id) ?? null) : null,
     { look, view } = alone,
     shown = view?.is === 'run' ? view.id : null,
@@ -76,6 +76,12 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
     return (
       <>
         <RunHead run={entry} result={result} />
+        {run === 'unknown' && 'at' in alone.runs ? (
+          <p className="rk-warn" role="status">
+            This is from {whenOf(new Date(alone.runs.at).toISOString())}. What it does right now can’t be read, and you can stop it all the
+            same.
+          </p>
+        ) : null}
         <RunSaid alone={alone} run={entry} />
         {entry.began ? <Against result={result} test={r} each={entry.each} isOver={isDone(entry)} phone={phone} /> : null}
       </>
@@ -156,12 +162,13 @@ export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.
   return (
     <div className="ai-others">
       {others.slice(0, 12).map((job) => {
-        const idea = ideaOf(job);
+        const idea = ideaOf(job),
+          called = known(room.alone.runs)?.find((one) => one.id === job.id)?.name;
         return (
           <button key={job.id} type="button" className="py-hit" onClick={() => to(job.id)}>
             <Letter of={idea?.market ?? 'A'} dim={!isOn(job, room.now)} />
             <span>
-              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : 'Without an idea'}</b>
+              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (called ?? 'Without an idea')}</b>
               <small>{lineOf(job, room.runOf(job), room.now)}</small>
             </span>
             <Sign of="go" />

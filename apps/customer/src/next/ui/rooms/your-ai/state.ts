@@ -1,9 +1,11 @@
 /** What the room of their assistant knows: where a job stands, and what is said of it. It works out nothing about money or orders: those come from the Lab and from what trades by itself. */
 import type { AssistantJob } from '../../../plug/person.ts';
 import type { AssistantRunState, TestIdea } from '../../../plug/rooms/ai.ts';
+import type { AloneRun } from '../../../plug/alone.ts';
 import type { LabResult } from '../../../plug/lab.ts';
 import { answerOf } from '../../lab/words.ts';
-import { short } from '../../pay/words.ts';
+import { abs, round, sign } from '../../../base/dec.ts';
+import { short, sum } from '../../pay/words.ts';
 
 export type Limits = Extract<AssistantJob['proposals'][number], { tool: 'prepare_run' }>;
 export type Payment = Extract<AssistantJob['proposals'][number], { tool: 'prepare_payment' }>;
@@ -33,9 +35,13 @@ export const dayWords = (n: number): string => (n === 1 ? 'day' : `${n} days`);
 export function backOf(idea: Pick<TestIdea, 'days'>, first: LabResult, last: LabResult | null): string {
   const { open, closed } = daysOf(idea),
     [begins] = answerOf(last ?? first),
+    // In cents, because whoever multiplies the average with the trades looks for exactly this sum.
     made = (r: LabResult): string => {
-      const [, words] = answerOf(r);
-      return r.trades === 0 ? 'traded nothing' : `${words} in ${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}`;
+      const net = round(r.net, 2, 'half-up'),
+        way = sign(net);
+      return r.trades === 0
+        ? 'traded nothing'
+        : `${way < 0 ? `lost ${sum(abs(net))}` : way > 0 ? `made ${sum(net)}` : 'made nothing'} in ${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}`;
     },
     start = (last ?? first).trades === 0 ? 'It' : begins;
   return last
@@ -89,17 +95,27 @@ export function lineOf(job: AssistantJob, run: AssistantRunState, now: number): 
   if (ideaOf(job)) return 'Has an idea for you';
   return 'Connected, no idea yet';
 }
-/** What waits for them comes first, then what trades, then the newest. */
+/**
+ * What was seen of its run last, also when that is old by now. `trades`: it could open something or held something then, so its stop has to stay in reach.
+ * `unread`: they agreed to a run, and there is no list to look in.
+ */
+export function seenOf(job: AssistantJob, runs: readonly AloneRun[] | null): 'trades' | 'unread' | null {
+  if (!runs) return (job.reviewedTest || job.ownerSawStart) && !job.stopped ? 'unread' : null;
+  const run = runs.find((one) => one.id === job.id);
+  return run && (run.state !== 'over' || run.leaving || run.closing || !run.holds || run.holds.length > 0) ? 'trades' : null;
+}
+/** What may still hold something and what waits for them comes first, then what trades, then the newest. A run that can't be read right now keeps its place. */
 export function firstOf(
   jobs: readonly AssistantJob[],
   runs: (job: AssistantJob) => AssistantRunState,
   now: number,
+  seen: (job: AssistantJob) => ReturnType<typeof seenOf> = () => null,
 ): AssistantJob | undefined {
   const rank = (job: AssistantJob): number => {
     const run = runs(job);
-    if (run === 'open' || run === 'stopping') return 0;
+    if (run === 'open' || run === 'stopping' || (run === 'unknown' && seen(job) === 'trades')) return 0;
     if (isOn(job, now)) return job.proposals.length ? 1 : 3;
-    return run === 'running' || run === 'waiting' ? 2 : 9;
+    return run === 'running' || run === 'waiting' || (run === 'unknown' && seen(job)) ? 2 : 9;
   };
   return [...jobs]
     .map((job) => ({ job, rank: rank(job) }))

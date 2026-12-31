@@ -39,6 +39,7 @@ export interface BankOrder extends BankPrice,Repeat {
  leftMs?:string|undefined;
  arrivedMs?:string|undefined;
  reference?:string|undefined;
+ pause?:string|undefined;
  leavesMs?:string|undefined;
  why?:'day'|undefined;
  number:string;

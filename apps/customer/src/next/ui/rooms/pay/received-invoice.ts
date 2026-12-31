@@ -121,16 +121,23 @@ export function roomFor({ preview, due }: Pick<Awaited<ReturnType<typeof checkIn
 }
 
 export const receiptLine = (o: BankOrder) =>
-  ({
-    waiting: o.why === 'day' ? 'Waiting for room in your daily limit. No money has left.' : 'Waiting for the bank to set this aside.',
-    reserved: 'Set aside in Spending.',
-    cancelling: 'Cancellation requested.',
-    cancelled: 'Cancelled.',
-    submitting: 'Checking with the bank.',
-    accepted: 'The test bank accepted the transfer.',
-    on_way: 'On the way to the test account.',
-    arrived: 'Arrived in the test account.',
-    stopped: 'Stopped by the test bank.',
-    returned: 'Returned by the test bank.',
-    review: 'The bank is checking this transfer. Don’t pay again.',
-  })[o.stage];
+  o.pause === 'unknown'
+    ? 'Checking the account before paying.'
+    : o.pause === 'paused'
+      ? 'Paused while your account is frozen.'
+      : o.pause
+        ? 'Not paid: your account was frozen. Review in Payday.'
+        : {
+            waiting:
+              o.why === 'day' ? 'Waiting for room in your daily limit. No money has left.' : 'Waiting for the bank to set this aside.',
+            reserved: 'Set aside in Spending.',
+            cancelling: 'Cancellation requested.',
+            cancelled: 'Cancelled.',
+            submitting: 'Checking with the bank.',
+            accepted: 'The test bank accepted the transfer.',
+            on_way: 'On the way to the test account.',
+            arrived: 'Arrived in the test account.',
+            stopped: 'Stopped by the test bank.',
+            returned: 'Returned by the test bank.',
+            review: 'The bank is checking this transfer. Don’t pay again.',
+          }[o.stage];

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Known } from '../../../plug.ts';
 import type { Payee } from '../../../plug/pay.ts';
+import type { AloneRun } from '../../../plug/alone.ts';
 import type { LabResult } from '../../../plug/lab.ts';
 import type { AssistantJob, AssistantProposal } from '../../../plug/person.ts';
 import { commandOf } from '../../you/your-ai-connect.tsx';
 import { isThem, preparedOf } from '../pay/prepared.ts';
 import { askFor } from './connect.tsx';
 import { runNow, whatOf } from './room.tsx';
-import { backOf, behind, firstOf, ideaOf, lineOf, ruleOf } from './state.ts';
+import { backOf, behind, firstOf, seenOf, ideaOf, lineOf, ruleOf } from './state.ts';
 
 const NOW = Date.parse('2026-12-31T08:00:00Z'),
   ID = '52a39e5e-45f0-4a08-84d3-184d43e12345',
@@ -74,6 +75,21 @@ describe('the room of your AI', () => {
     expect(firstOf([fresh, done, left], of, NOW)?.id).toBe('left');
     expect(firstOf([done, fresh], of, NOW)?.id).toBe('fresh');
     expect(firstOf([done], of, NOW)).toBeUndefined();
+  });
+  // Catches: "Connect your assistant" in the place of a run that goes on, and its stop gone with it, each time its reading was a few seconds old.
+  it('keeps a run in front whose last reading is old, also after its assistant was disconnected', () => {
+    const left = job({ id: 'left', state: 'ended', reviewedTest: 't' }),
+      over = job({ id: 'over', state: 'ended', reviewedTest: 't' }),
+      fresh = job({ id: 'fresh', proposals: [idea] }),
+      list = [
+        { id: 'left', state: 'running', holds: null, closing: false, leaving: false },
+        { id: 'over', state: 'over', holds: [], closing: false, leaving: false },
+      ] as Partial<AloneRun>[] as AloneRun[],
+      of = (one: AssistantJob) => (one.id === 'fresh' ? 'not_started' : 'unknown');
+    expect(firstOf([fresh, over, left], of, NOW, (one) => seenOf(one, list))?.id).toBe('left');
+    expect(firstOf([over], of, NOW, (one) => seenOf(one, list))).toBeUndefined();
+    // Without any list nobody can say that it stopped, so it isn't taken away either.
+    expect(firstOf([left], of, NOW, (one) => seenOf(one, null))?.id).toBe('left');
   });
   it('counts the steps that are behind it, and says its rule as it is', () => {
     expect(behind({ first: false, last: false }, 'not_started')).toBe(1);
