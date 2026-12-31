@@ -1,13 +1,5 @@
-await page.route(/strategyRuns\.start/, (r) => r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Only so many ideas can trade at once here. Stop one first.', code: -32009, data: { code: 'CONFLICT', httpStatus: 409, path: 'strategyRuns.start' } } }) }));
-const seen = []; const hear = async (r) => { if (/strategyRuns.start|assistant.decide/.test(r.url())) seen.push(r.status() + ' ' + (r.request().postData() ?? '').slice(0, 120) + ' -> ' + (await r.text().catch(() => '')).slice(0, 700)); };
-page.on('response', hear);
-await page.getByRole('button', { name: 'Check it before it trades' }).click({ timeout: 15000 }); await page.waitForTimeout(3000);
-const hold = page.locator('.ai-side button', { hasText: /^Hold to let it trade/ }).last(); await hold.waitFor({ timeout: 15000 });
-const agree = async () => { await hold.scrollIntoViewIfNeeded(); const b = await hold.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up(); };
-await agree(); await page.waitForTimeout(9000);
-page.off('response', hear); print(seen.join('\n'));
-const say = async (p) => { const s = (await p.locator('main[data-room=ai]').innerText()).replace(/\s+/g, ' '); const i = s.indexOf('didn’t start'); return { start: i < 0 ? null : s.slice(Math.max(0, i - 40), i + 220), unread: /can’t be read/.test(s), all: s.slice(0, 400) }; };
-await t.snap('r9-refused'); print('here', JSON.stringify(await say(page)));
-await t.go('/my/ai'); await page.waitForTimeout(6000); await t.snap('r9-again'); print('reload', JSON.stringify(await say(page)));
-await ph.go('/my/ai'); await ph.page.waitForTimeout(6000); print('phone', JSON.stringify(await say(ph.page))); const l = ph.page.getByText('didn’t start').first(); if (await l.count()) await l.scrollIntoViewIfNeeded(); await ph.snap('r9-phone');
-await page.unroute(/strategyRuns\.start/);
+const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
+await page.setViewportSize({ width: 5120, height: 1440 });
+for (const [p, n] of [['/my/pay', 'pay'], ['/my/get-paid', 'get-paid'], ['/my/ai', 'ai'], ['/my', 'all'], ['/my/limits', 'limits']]) { await page.goto(base + p); await page.waitForTimeout(5000); await t.snap('x1-wide-' + n); }
+await page.setViewportSize({ width: 1710, height: 980 });
+for (const [p, n] of [['/my/pay', 'pay'], ['/my/get-paid', 'get-paid']]) { await page.goto(base + p); await page.waitForTimeout(4000); await t.snap('x1-mac-' + n); }
