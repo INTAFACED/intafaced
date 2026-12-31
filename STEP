@@ -1,6 +1,3 @@
-const body = async (pg=page) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-print((await body()).match(/The exchange lets[^|]*|It had[^|]*|At either one[^|]*/g));
-await page.getByRole('button',{name:'Back'}).first().click(); await page.waitForTimeout(3000);
-print('LIST', (await body()).split('Your ideas')[1]?.slice(0,400)); await t.snap('list-running');
-await t.go('/'); await page.waitForTimeout(4000); print('HOME', await page.locator('.doors-card, nav.doors').allInnerTexts()); await t.snap('home-running');
-const p = await home('phone'), pg = p.page; await pg.goto(new URL('/', pg.url()).href); await pg.locator('.doors-card').waitFor({timeout:20000}); await pg.waitForTimeout(2500); print('PHONE HOME', await pg.locator('.doors-card').allInnerTexts()); await p.snap('home-running');
+const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await t.go('/'); await page.locator('.doors-card').getByRole('button',{name:/Test an idea/}).click(); await page.waitForTimeout(3000);
+let s = await body(); print('URL', page.url().replace(/^https?:\/\/[^/]+/,''), s.slice(100,400), '||', s.match(/(Your ideas|Trades by itself|May trade)[^]{0,300}/)?.[0]); await t.snap('list-running');
