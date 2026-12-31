@@ -1,39 +1,40 @@
-const {createRequire}=await import('node:module')
-const {mkdtempSync}=await import('node:fs')
-const base=process.cwd(), root=base+'/apps/customer'
-const req=createRequire(root+'/package.json')
-const {build}=await import(req.resolve('vite'))
-const {firstNames,firstFiles}=await import(root+'/deployment/first-files.mjs')
-const outDir=mkdtempSync('/tmp/first-pages-')
-const modules={}
-process.chdir(root)
-try {
-  await build({root,logLevel:'silent',build:{outDir,emptyOutDir:false},plugins:[{name:'desk-start',generateBundle(_o,b){
-    for(const f of Object.values(b)) if(f.type==='chunk') modules['/'+f.fileName]=f.moduleIds.filter(id=>/next\/live\/money\/(months(-shared|-kept|-spending)?|statements|files)\.ts$/.test(id)).map(id=>id.split('/').at(-1))
-  }}]})
-  print('Bytes',firstFiles(outDir))
-  const pages=firstNames(outDir)
-  for (const [name,files] of Object.entries(pages)) print(name,files.flatMap(f=>modules[f]||[]))
-  print('Later',Object.keys(modules).filter(f=>!pages.desk.includes(f)).flatMap(f=>modules[f]))
-} finally {process.chdir(base)}
-const requests=()=>page.evaluate(()=>performance.getEntriesByType('resource').filter(f=>/\/(statements|months-spending)(?:-|\.)/.test(f.name)).length)
-print('Statements on the opening tab',await requests())
-await t.long('BTC',1000)
-await t.close('BTC')
-print("Trade closed. Opening Money.")
-await page.getByRole('tab',{name:'Money',exact:true}).click({timeout:8000})
-const words=page.locator('.money .months:visible').first()
-await words.waitFor({timeout:15000})
-const end=words.locator('.mo-line.last').first()
-if(await end.waitFor({timeout:95000}).then(()=>true,()=>false)) {
-  print('Statements on Money',await requests())
-  const [saved]=await Promise.all([page.waitForEvent('download',{timeout:10000}),words.getByText('Save it as a file',{exact:true}).first().click()])
-  const {readFileSync}=await import('node:fs')
-  const file=readFileSync(await saved.path(),'utf8')
-  const ok=/\.csv$/.test(saved.suggestedFilename())&&file.includes('At the start,')&&file.includes('Trading,')&&file.includes('Fees,')
-  print('Saved a monthly statement with opening amount, trading and fees',ok)
-  if(!ok)throw Error('Missing statement figures')
-} else {
-  print('Month', (await words.innerText()).slice(0,180))
-  throw Error('No statement on the account')
+t = await home('phone');
+const { page } = t;
+const lines = (name) => page.evaluate((name) => {
+  const sheet = [...document.querySelectorAll('.sh-body')].at(-1);
+  const box = sheet.getBoundingClientRect();
+  const out = [];
+  for (const el of sheet.querySelectorAll('.f-amount, .lossDetails, .f-chips, .f-row, .f-say, .fact, .spreadField, .spreadField > *, .spreadField input')) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    const range = document.createRange(); range.selectNodeContents(el);
+    const w = range.getBoundingClientRect();
+    out.push(`${el.tagName}.${el.className} "${(el.textContent || '').trim().slice(0, 24)}" box ${(r.left - box.left).toFixed(1)}..${(box.right - r.right).toFixed(1)} content ${(w.left - box.left).toFixed(1)}..${(box.right - w.right).toFixed(1)} h ${r.height.toFixed(1)}`);
+  }
+  const f = sheet.querySelector('.spreadField');
+  return [name, `sheet ${box.width} scroll ${sheet.scrollWidth}`, ...out, f ? getComputedStyle(f).padding : 'none'].join('\n');
+}, name);
+await page.goto(new URL('/coin/ETH', page.url()).href);
+await page.getByRole('button', { name: 'Long', exact: true }).last().tap();
+const sheet = page.getByRole('dialog', { name: /^Long / }).last();
+const details = sheet.getByRole('button', { name: /Details$/ });
+page.setDefaultTimeout(7000);
+await details.waitFor();
+await details.tap();
+const box = sheet.getByRole('checkbox', { name: 'Spread over time' });
+await box.scrollIntoViewIfNeeded();
+print(await lines('before the tick'));
+await t.snap('1-unticked');
+await box.tap();
+await sheet.getByRole('spinbutton', { name: 'Minutes' }).waitFor();
+await box.scrollIntoViewIfNeeded();
+print(await lines('after the tick'));
+await t.snap('2-ticked');
+const none = sheet.getByRole('button', { name: 'None', exact: true });
+if (await none.first().isVisible().catch(() => false)) { await none.first().tap(); await box.scrollIntoViewIfNeeded(); print(await lines('no stop')); await t.snap('3-no-stop'); }
+for (const width of [320, 430]) {
+  await page.setViewportSize({ width, height: 844 });
+  await box.scrollIntoViewIfNeeded();
+  print(await lines(`width ${width}`));
+  await t.snap(`4-width-${width}`);
 }
