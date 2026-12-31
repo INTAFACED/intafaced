@@ -1,9 +1,8 @@
 const p = await home('phone');
 const txt=async()=> (await p.page.locator('body').innerText()).replace(/\n+/g,' | ');
-await p.go('/money'); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button',{name:/^Savings Only you/}).first().click(); await p.page.waitForTimeout(5000);
-await p.snap('savings-room-phone'); print('ROOM', (await txt()).slice(0,900));
-await p.page.getByRole('button',{name:/Everything is lent out/}).click(); await p.page.waitForTimeout(6000);
-await p.snap('lent-out-phone'); print('LENT', (await txt()).slice(0,900));
-await p.page.getByRole('button',{name:/Switch off/}).click(); await p.page.waitForTimeout(8000);
-await p.snap('switched-off-lent-phone'); print('OFF', (await txt()).slice(0,900));
+await p.go('/money'); await p.page.waitForTimeout(4000);
+print('MONEY', (await txt()).slice(0,260));
+await p.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.page.waitForTimeout(6000);
+await p.snap('pay-lent-out-phone'); print('PAY', (await txt()).match(/(Pay \| Ask \| Split.{0,300})/)?.[0]);
+await p.go('/money'); await p.page.getByRole('button',{name:/^Savings Only you/}).first().click(); await p.page.waitForTimeout(5000);
+print(String(await kit.pressable(p.page)).slice(0,600));
