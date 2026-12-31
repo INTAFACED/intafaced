@@ -35,10 +35,15 @@ export function Can(): JSX.Element {
     day = useKnown(plug.pay?.now)?.today,
     frozen = useFrozen(plug);
   if (!all) return <CanSend />;
-  const { now, today } = all,
+  const { now, today, stopped } = all,
     // The wallet's limit knows when more fits. Where Spending has one of its own, nobody here does.
     more = today !== undefined && day && canUse(day.left) === canUse(today) ? day.more : null,
-    limit = frozen || today === undefined ? null : limitSays({ all: now, now: today, more }, canUse);
+    limit =
+      frozen || today === undefined
+        ? null
+        : stopped
+          ? `${canUse(now)} is there in all. ${isZero(today) ? STOPPED : 'You stopped payments from your wallet, so only Spending pays.'}`
+          : limitSays({ all: now, now: today, more }, canUse);
   return (
     <div className="py-can" aria-live="polite">
       <h2>{limit === null ? 'You can spend' : 'You can spend now'}</h2>

@@ -90,6 +90,8 @@ export function Connect({
     /** The one its last warning is about. */ [about, warn] = useState(''),
     [hours, allow] = useState<string>('1'),
     [told, tell] = useState(''),
+    /** Whether an assistant gets through to this address at all. Null: not heard yet. */
+    [way, hear] = useState<Awaited<ReturnType<Connector['way']>> | null>(null),
     one = useOne(),
     now = useNow(1000),
     all = useLive(inbox.now),
@@ -104,6 +106,11 @@ export function Connect({
     bad = over && about === followed?.id ? null : one.bad,
     // What was said of an invitation goes once there is a newer one.
     says = followed?.id === turned ? told : '';
+  useEffect(() => {
+    let isHere = true;
+    void engine.way().then((is) => isHere && hear(is));
+    return () => void (isHere = false);
+  }, [engine]);
   useEffect(() => know((was) => follow(was, all, now)), [all, now]);
   useEffect(() => {
     if (code) document.querySelector('.ai-words')?.scrollIntoView?.({ block: 'nearest' });
@@ -114,6 +121,10 @@ export function Connect({
       tell('');
       warn('');
       refuse(null);
+      // No file is made that could never answer.
+      const is = way === 'open' ? way : await engine.way();
+      hear(is);
+      if (is === 'shut') return;
       const invitation = await engine.begin(inbox);
       if (!invitation) throw new Error('No connection was opened. Try again.');
       const made = Date.now();
@@ -190,6 +201,10 @@ export function Connect({
         </>
       ) : waits ? (
         <Steps {...waits} until={open ? Date.parse(open.until) : null} busy={!!one.busy} back={() => cancel(waits.invitation.id, '')} />
+      ) : way === 'shut' ? (
+        <p className="rk-note" role="status">
+          {SHUT}
+        </p>
       ) : phone ? (
         <p className="rk-note" role="status">
           {open
@@ -270,6 +285,8 @@ function Steps({ invitation, until, busy, back }: Mine & { until: number | null;
     </>
   );
 }
+const SHUT =
+  'An assistant can’t connect here. This address lets in only a browser that has signed in, and your assistant is a program of its own. Nothing is wrong on your computer.';
 const ENDED = 'Not connected. This connection was ended, maybe on another device of yours.';
 const MEANWHILE = 'It was connected meanwhile, maybe on another device of yours. If that wasn’t you, disconnect it on this page.';
 const WRONG = 'Not connected. Something else answered with that file, so throw it away and begin with a new one.';

@@ -1280,6 +1280,12 @@ const plug: Plug = {
   nextDoor,
   payFills,
   payPlan,
+  async previewBill(bill) {
+    const who = safeMoneyUser.read();
+    if (!who || access.status()?.venue.practice !== true) return null;
+    const { previewBill } = await import('./rooms/payday/plan');
+    return previewBill(who, bill);
+  },
   async editPayday(change) {
     const who = safeMoneyUser.read();
     const plan = payPlan.read();

@@ -108,6 +108,9 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
     const at = late.length > 0 ? Math.min(...late) : null;
     const wallet = counted.find((place) => place.where === 'wallet');
     const byName = wallet && at === null && reads.payable ? byNameIn(wallet, reads.payable.read()) : null;
+    // Their limit for a day, or a stop of theirs, holds back what goes to others, and nothing between their own places.
+    const pay = at === null && reads.payable ? valueOf(reads.payable) : null;
+    const keeps = pay?.keeps && compare(scaled(pay.keeps.left), sumOf([scaled(all), scaled(byName?.amount ?? '0')])) < 0 ? pay.keeps : null;
     const lines: Line[] = [
       ...counted.filter((place) => isAbove(place.mayLeave)).map((place) => ({ words: place.name, amount: place.mayLeave })),
       ...(byName ? [{ words: 'To pay somebody by name', amount: byName.amount }] : []),
@@ -118,8 +121,13 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
     return {
       ...(at !== null
         ? unsure(at)
-        : { title: byName && !isAbove(all) ? `${usd(byName.amount)} can be paid by name now` : `${usd(all)} can leave now` }),
-      ...(byName ? { before: `${byName.needs}.` } : {}),
+        : {
+            title:
+              byName && !isAbove(all)
+                ? `${usd(keeps?.left ?? byName.amount)} can be paid by name now`
+                : `${usd(all)} can ${keeps ? 'move between your own places' : 'leave now'}`,
+          }),
+      ...(keeps || byName ? { before: [keeps?.words, byName && `${byName.needs}.`].filter(Boolean).join(' ') } : {}),
       // nothing there and nothing held back is an answer too
       lines: lines.length > 0 ? laid(lines) : [{ words: could(at), amount: all }],
       go: MONEY,
