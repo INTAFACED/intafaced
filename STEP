@@ -1,6 +1,2 @@
-await t.go('/lab'); await page.waitForTimeout(3000);
-await page.getByRole('textbox').first().fill('Buy BTC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%');
-await page.getByRole('button',{name:'Read it back to me'}).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Yes, test this'}).first().click(); await page.waitForTimeout(30000);
-const b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Test an idea\n'), b.indexOf('Test an idea\n')+2500));
-await t.snap('lab-result');
+await page.waitForTimeout(20000);
+const b = await page.locator('body').innerText(); print(page.url(), b.slice(0,3000));
