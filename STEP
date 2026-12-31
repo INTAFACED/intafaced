@@ -1,2 +1,9 @@
-await t.ask('test an idea'); await t.draws?.(5); await t.snap('search');
-print((await page.locator('body').innerText()).slice(0,1500))
+const phrases = ['smart money is buying the dip','open interest is rising fast','the order book looks thick','whales buy SOL like mad'];
+if (!(await page.getByRole('button',{name:'Read it back to me'}).isVisible().catch(()=>false))) {
+  await page.getByText('Test an idea', {exact:true}).last().click(); await t.settle?.();
+  await page.waitForTimeout(3000);
+}
+await t.snap('lab-open');
+print((await page.locator('body').innerText()).slice(0,900));
+print(await page.locator('textarea, input').evaluateAll(n=>n.map(x=>x.outerHTML.slice(0,200))));
+print(await page.getByRole('button').evaluateAll(n=>n.map(x=>x.textContent.trim()).filter(Boolean)));
