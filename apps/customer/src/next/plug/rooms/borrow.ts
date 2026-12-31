@@ -16,6 +16,8 @@ export interface BorrowCoin {
   readonly price: Dec | null;
   /** So many dollars more can be borrowed on it now. Null: nobody can say. */
   readonly room: Dec | null;
+  /** When the exchange sells of it for the loan, it may pay so much less than its price, as a share of one. The most it can be. */
+  readonly soldBelow: Dec;
 }
 export interface BorrowNow {
   /** The dollar that is owed, by its name. */

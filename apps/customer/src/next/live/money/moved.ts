@@ -765,7 +765,7 @@ export function movedOf(all: Lists): Moved[] {
           : isDollars
             ? besideWords('loan', back, asset)
             : `${asset} sold to pay back your loan`,
-        more: isCost ? 'Added to what you owe' : isDollars ? null : 'Its price had fallen too far',
+        more: isCost ? 'Added to what you owe' : isDollars ? null : 'Its price had fallen too far, and the exchange pays less than that',
         legs: isDollars
           ? legs({ where: 'trading', asset, amount: isCost ? owes : add(did, owes) })
           : legs({ where: 'trading', asset, amount: did }, { where: 'trading', asset: 'USDC', amount: owes }),

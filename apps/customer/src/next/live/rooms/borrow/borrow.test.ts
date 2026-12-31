@@ -17,7 +17,7 @@ const OWED: VenueLoan = {
   yearly: '0.05',
   most: '0.2',
   least: '20',
-  coins: [{ asset: 'BTC', free: '0.08', pledged: '0.02', price: '60000', room: '900' }],
+  coins: [{ asset: 'BTC', free: '0.08', pledged: '0.02', price: '60000', room: '900', soldBelow: '0.165' }],
   sells: { fall: '0.7', price: '18000' },
 };
 

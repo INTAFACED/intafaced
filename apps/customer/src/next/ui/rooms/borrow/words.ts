@@ -10,10 +10,17 @@ export const many = (amount: Dec, coin: string): string =>
   `${round(amount, 8, 'ceil')
     .replace(/(\.\d*?)0+$/, '$1')
     .replace(/\.$/, '')} ${coin}`;
-export const share = (part: Dec, places = 0, way: 'half-up' | 'floor' = 'half-up'): string =>
+export const share = (part: Dec, places = 0, way: 'half-up' | 'floor' | 'ceil' = 'half-up'): string =>
   `${round(mul(part, '100', way), places, way).replace(/\.0+$/, '')}%`;
 /** How far they can fall, never further than it is. */
 const falls = (fall: Dec): string => share(fall, 0, 'floor');
+/** The most they can lose when the exchange sells, never less than it is. */
+const lost = (coins: readonly BorrowCoin[]): string =>
+  share(
+    coins.reduce<Dec>((most, one) => max(most, one.soldBelow), '0'),
+    0,
+    'ceil',
+  );
 
 /** Of the coin, how much more has to stand behind so many dollars more. Null: its price isn't known. */
 export function takes(now: BorrowNow, coin: BorrowCoin, amount: Dec): Dec | null {
@@ -53,9 +60,9 @@ export function sellsSays(now: BorrowNow): string | null {
   if (sign(sells.fall) <= 0) return 'The exchange is selling of it now to pay back what you owe.';
   if (only.length === 1 && first && sells.price) {
     const [digits, step] = cmp(sells.price, '100') < 0 ? [2, '0.01'] : [0, '1'];
-    return `If ${first.coin} falls below $${price(round(sells.price, digits, 'ceil'), step)}, ${falls(sells.fall)} from here, the exchange sells of it to pay you out of the loan.`;
+    return `If ${first.coin} falls below $${price(round(sells.price, digits, 'ceil'), step)}, ${falls(sells.fall)} from here, the exchange sells of it to pay back your loan, for up to ${lost(only)} less than its price.`;
   }
-  return `If they fall ${falls(sells.fall)} together, the exchange sells of them to pay you out of the loan.`;
+  return `If they fall ${falls(sells.fall)} together, the exchange sells of them to pay back your loan, for up to ${lost(only)} less than their price.`;
 }
 
 /** What stops this amount, in words. Null: nothing does. */
@@ -72,9 +79,11 @@ export function stops(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | n
 export function takesSays(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | null {
   const needs = takes(now, coin, amount);
   if (needs === null) return null;
-  return sign(needs) === 0
-    ? `What stands behind your loan is enough for this too.`
-    : `${many(needs, coin.coin)} stands behind it. It stays yours, and you can’t sell it until you have paid back.`;
+  const stands =
+    sign(needs) === 0
+      ? 'What stands behind your loan is enough for this too.'
+      : `${many(needs, coin.coin)} stands behind it. It stays yours, and you can’t sell it until you have paid back.`;
+  return `${stands} If it falls so far that the exchange has to sell of it, you can lose up to ${lost([coin])} of what is sold.`;
 }
 /** Whether so much can go back now. */
 export function backStops(now: BorrowNow, amount: Dec): string | null {

@@ -216,6 +216,12 @@ it('sells of the coins only once they have fallen far enough, and never more tha
   expect(
     (await w.venue.ownMoves(who.account)).value.filter((m) => m.asset === 'BTC').every((m) => m.with === 'loan' && m.direction === 'out'),
   ).toBe(true);
+  // Never for less than what they were told before they borrowed: `soldBelow` under the price, and one unit of the coin for the rounding.
+  const [gone, paid] = [sub(a('0.5'), coinIn(some, 'BTC').pledged), sub(a('6000'), some.owed)];
+  // 16.5%, its last digit rounded up.
+  expect(coinIn(some, 'BTC').soldBelow).toBe(a('0.165000000000000001'));
+  const least = mul(mul(sub(gone, a('0.0000001')), a('15990')), sub(a('1'), coinIn(some, 'BTC').soldBelow));
+  expect(compare(paid, least) >= 0).toBe(true);
   // A crash in one step: all that stood behind it goes, the rest of the coins and every dollar stay.
   priced(w, 3_000);
   const none = await loan(w, who);

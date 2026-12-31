@@ -1228,6 +1228,8 @@ export interface UserVenueLoanCoin {
   readonly price: Amount | null;
   /** How much more can be borrowed with all that is free of it put behind. Null: not known without a price or this year's rate. */
   readonly room: Amount | null;
+  /** When the venue sells of it for the debt, it may pay so much less than its price, as a share of one. The most it can be. */
+  readonly soldBelow: Amount;
 }
 export interface UserVenueLoan {
   readonly asset: string;

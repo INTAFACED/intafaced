@@ -460,7 +460,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       id: 'loan',
       face: 'clock',
       name: `${short(loan)} you borrowed on your coins`,
-      more: 'It goes on costing interest, and if the coins fall very far, the exchange still sells of them. You can pay it back at any time.',
+      more: 'It goes on costing interest, and if the coins fall very far, the exchange still sells of them. You can only pay it back while your account is open.',
       at: BORROW,
     });
   const all = Object.keys(NAMES) as (keyof LeftFrom)[];

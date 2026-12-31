@@ -210,7 +210,7 @@ export function loanView(
     // Exactly what `toPledge` takes for it: a millionth more would need a coin that isn't there.
     const holds = price === null || stands === null ? null : mul(add(stands, mul(free, price, 'floor')), MOST_LENT, 'floor');
     const room = holds === null || asked.yearly === null ? null : max(ZERO, (sub(holds, owed) / MONEY_UNIT) * MONEY_UNIT);
-    return { asset, free, pledged, price, room };
+    return { asset, free, pledged, price, room, soldBelow: belowPrice(asset) };
   });
   return {
     asset: asked.asset,

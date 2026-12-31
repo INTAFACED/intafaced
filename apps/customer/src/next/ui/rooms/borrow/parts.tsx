@@ -49,7 +49,8 @@ export function Tells({ children }: { children?: JSX.Element }): JSX.Element {
       <h2>Dollars on the coins you keep</h2>
       <p>Borrow dollars on your BTC or HYPE and spend them, without selling any. Your coins stay yours and go on rising and falling.</p>
       <p className="rk-note">
-        You pay interest until you pay back, whenever you like. If the coins fall very far, the exchange sells of them to pay it.
+        You pay interest until you pay back, whenever you like. If the coins fall very far, the exchange sells of them to pay it, below
+        their price.
       </p>
       {children}
     </div>

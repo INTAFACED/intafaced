@@ -155,6 +155,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'owed',
   'charged',
   'pledged',
+  'soldBelow',
   'yearly',
   'room',
   'fall',

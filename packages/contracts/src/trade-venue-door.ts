@@ -451,6 +451,7 @@ export const venueLoanSchema = z.object({
       pledged: decimalSchema,
       price: decimalSchema.nullable(),
       room: decimalSchema.nullable(),
+      soldBelow: decimalSchema,
     }),
   ),
   sells: z.object({ fall: decimalSchema.nullable(), price: decimalSchema.nullable() }).nullable(),
