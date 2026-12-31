@@ -94,6 +94,8 @@ export interface Gap {
   where: Where | null;
   /** "Your wallet on Base couldn't be read", "200 TESTUSD has no price". */
   words: string;
+  /** Why, and what happens next, in a sentence of its own. `words` stay as they are: other sentences are made of them (`leftOut`). */
+  why?: string;
   asset: string | null;
   /** More than two coins that couldn't be read, by name. */
   coins?: readonly string[];

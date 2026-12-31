@@ -43,7 +43,7 @@ import {
 import { getsCents, paysCents } from '../moves/coin-figures';
 import { nearStep } from './so-far';
 import { targetWords } from './targets';
-import { stillWords, trailWords } from './trail';
+import { stillWords, trailOf, trailWords } from './trail';
 import { cents, coinOf, shown, type Refusal } from './words';
 
 /** One order of several that move in one press: the two steps that move it share this. Whatever becomes of it holds up no other. */
@@ -503,6 +503,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     price: order.price,
     timeInForce: order.lasts,
     reduceOnly: true,
+    ...(f.status.venue.practice && order.type === 'market' ? { practiceCloseSpread: order.whole } : {}),
     clientOrderKey: keys.close(owner, market.symbol, newDraft()),
     builderFee: null,
   };
@@ -614,16 +615,22 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
   if (one.kind === 'place') return `Set ${what} at a mark price of ${shown(one.at)}, for all of it.`;
   return `Take the ${nameOf(one.role, position.side)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
 }
+const andOf = (all: readonly string[]): string => (all.length > 2 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all.join(' and '));
 /** Every old one that goes is named, so that nobody finds out afterwards. */
 function sayGone(all: readonly ExitChange[], side?: Side): string[] {
   return (['stop_loss', 'take_profit'] as const).flatMap((role) => {
-    const at = all.flatMap((one) =>
-      one.kind === 'drop' && one.role === role && replaced(one, all) ? [shown(one.order.trigger!.price)] : [],
-    );
+    const gone = all.flatMap((one) => (one.kind === 'drop' && one.role === role && replaced(one, all) ? [one.order] : []));
+    const where = [...new Set(gone.map((order) => shown(order.trigger!.price)))];
     // New ones for a part can stand at the same prices, so these have to be told apart.
     const old = all.some((one) => one.kind === 'place' && one.role === role && one.size !== undefined) ? 'old ' : '';
-    const [name, are] = at.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
-    return at.length === 0 ? [] : [`After that the ${name} at ${at.join(' and ')} ${are} cancelled.`];
+    const [name, are] = gone.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
+    if (gone.length === 0) return [];
+    // Whoever takes a fixed price for one that followed reads that it stays there now.
+    const stays = gone.some(trailOf) && !all.some((one) => one.kind === 'place' && one.role === role && one.trail);
+    return [
+      ...(stays ? [`Your ${nameOf(role, side)} no longer follows the price.`] : []),
+      `After that the ${name} at ${andOf(where)} ${are} cancelled.`,
+    ];
   });
 }
 /** `after`: only once less than this is open. */
@@ -703,6 +710,7 @@ function attachedEndedWords(f: Facts, wanted: readonly VenueOrder[], rests: Retu
   const coin = coinOf(f.market.symbol);
   const entries = new Set<string>();
   const items: string[] = [];
+  let ends = 0;
   for (const order of wanted) {
     const id = order.venueClientOrderId;
     if (isExit(order) || !id || rested.has(id.toLowerCase())) continue;
@@ -711,20 +719,19 @@ function attachedEndedWords(f: Facts, wanted: readonly VenueOrder[], rests: Retu
     entries.add(id.toLowerCase());
     const side: Side = order.side === 'buy' ? 'long' : 'short';
     for (const role of ['stop_loss', 'take_profit'] as const) {
-      for (const exit of waits) {
-        if (exit.trigger?.role === role) {
-          const what = namedMarket ? `${coin} ${nameOf(role, side)}` : nameOf(role, side);
-          items.push(`${what} at ${shown(exit.trigger.price)}`);
-        }
-      }
+      const prices = waits.flatMap((exit) => (exit.trigger?.role === role ? [shown(exit.trigger.price)] : []));
+      if (prices.length === 0) continue;
+      const what = `${namedMarket ? `${coin} ` : ''}${nameOf(role, side)}${prices.length > 1 ? 's' : ''}`;
+      items.push(`${what} at ${andOf(prices)}`);
+      ends += prices.length;
     }
   }
   if (items.length === 0) return [];
-  if (!namedMarket && wanted.length === 1) return [`Its waiting ${items.join(' and ')} also ${items.length > 1 ? 'end' : 'ends'}.`];
-  if (items.length === 1) return [`The waiting ${items[0]} on a cancelled entry also ends.`];
+  if (!namedMarket && wanted.length === 1) return [`Its waiting ${items.join(' and ')} also ${ends > 1 ? 'end' : 'ends'}.`];
+  if (items.length === 1) return [`The waiting ${items[0]} on a cancelled entry also ${ends > 1 ? 'end' : 'ends'}.`];
   if (items.length === 2)
     return [`The waiting ${items[0]} and ${items[1]} on ${entries.size === 1 ? 'that entry' : 'cancelled entries'} also end.`];
-  return [`${items.length} waiting${namedMarket ? ` ${coin}` : ''} exits attached to cancelled entries also end.`];
+  return [`${ends} waiting${namedMarket ? ` ${coin}` : ''} exits attached to cancelled entries also end.`];
 }
 
 /** Resting entries left without a stop or target when a waiting exit is cancelled on its own. */

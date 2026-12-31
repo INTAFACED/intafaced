@@ -2942,8 +2942,8 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
 }
 const settle = async (): Promise<void> => {
   await act(async () => void vi.advanceTimersByTime(400));
-  // What the app fetches takes its turn, though it is here already.
-  for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
+  // What the app fetches takes its turn. A slow machine may need long for it, so it is waited for until it is here, not for a number of turns.
+  for (let i = 0; i < 20 && /Opening…/.test(box.textContent!); i++) await act(async () => vi.dynamicImportSettled());
 };
 const show = async (el: JSX.Element): Promise<void> => {
   await act(async () => root.render(el));
@@ -4222,6 +4222,8 @@ it.each(SCREENS)(
     await show(draw(plugOf()));
     await act(async () => answer());
     await settle();
+    // Catches: a page that never came, compared with itself and called fine.
+    expect(box.textContent).not.toMatch(/Opening…/);
     const late = shown();
     const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true],input:disabled,select:disabled,textarea:disabled')]
       .filter((b) => !isAway(b))

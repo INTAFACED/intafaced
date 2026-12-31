@@ -67,10 +67,11 @@ export function asksSavings(deps: SavingsDeps) {
     if (user !== null) deps.again(keyOf(user));
     deps.moved?.();
   };
-  /** What can be back in the wallet this second. Null: there are none, or nobody can say. */
+  /** What can be back in the wallet this second. "0": nothing. Null: nobody can say, because it wasn't read or is too old to go by. */
   function canCome(one: Overview | null): Dec | null {
+    if (one && !one.wallet) return '0';
     if (!one?.asOf || !one.savings || Date.now() - Date.parse(one.asOf.at) > LATE_MS) return null;
-    return one.savings.canLeaveNow === '0' ? null : one.savings.canLeaveNow;
+    return one.savings.canLeaveNow;
   }
   /** For which payment money is being brought back, and under which id. Once it is known what became of it, the next try is a new one. */
   const asking = new Map<string, string>();

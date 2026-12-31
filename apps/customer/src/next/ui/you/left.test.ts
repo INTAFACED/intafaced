@@ -1,3 +1,4 @@
+import { overviews } from '@intafaced/savings-contract/examples';
 import { describe, expect, it } from 'vitest';
 import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
@@ -5,6 +6,7 @@ import type { PayItem } from '../../plug/pay.ts';
 import type { DueBill } from '../../plug/payday.ts';
 import type { Account } from '../../plug/protected.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
+import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import { leftOf, listed, type Left, type LeftFrom } from './left.ts';
 
 const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'known', value, at: 1 }),
@@ -279,6 +281,26 @@ describe('what a freeze leaves', () => {
       'kept 0xacc',
     ]);
     expect(leftOf({ kept: { is: 'unknown', why: '' } }, true).unread).toEqual(['your protected money']);
+  });
+  // Catches: savings that nobody mentions after a freeze, so that whoever has money there doesn't know whether it is still theirs.
+  it('says what becomes of savings, and never nothing where they can’t be read', () => {
+    const now = (state: SavingsNow['state'], worth: string | null) =>
+        known({ state, savings: worth === null ? null : { ...overviews.on.savings!, worth } }),
+      of = (savings: LeftFrom['savings'], frozen = true) => leftOf({ savings }, frozen),
+      [it] = of(now('on', '401.459')).runs;
+    // To the cent below: nobody reads a cent that isn't there.
+    expect(it!.name).toBe('$401.45 in savings');
+    expect(it!.more).toMatch(/Nothing goes in and nothing comes back by itself\. Switch savings off, and it comes back to your wallet\.$/);
+    expect(it!.at).toEqual({ room: 'more', part: 'savings' });
+    // Catches: "nothing comes back by itself" and "switch it off" to somebody who had switched it off, while it was still coming back.
+    expect(of(now('stopping', '401.45')).runs[0]!.more).toMatch(/^It’s off\. .* still comes back to your wallet by itself/);
+    // Without a yes that still holds nothing can be brought back by a press, so nobody is told that it can.
+    expect(of(now('must_sign', '401.45')).runs[0]!.more).not.toMatch(/Switch/);
+    for (const state of ['on', 'stopping', 'must_sign'] as const)
+      expect(of(now(state, null))).toMatchObject({ runs: [], unread: ['your savings'] });
+    expect(of({ is: 'unknown', why: '' }).unread).toEqual(['your savings']);
+    for (const none of [of(now('off', null)), of(now('off', '0'))]) expect([none.runs, none.unread]).toEqual([[], []]);
+    expect(of(now('on', '401.45'), false).runs).toEqual([]);
   });
   // Catches: "it may have left already" over a payment that they stopped themselves a moment ago.
   it('says of a payment they stopped that it can still go out until that is certain', () => {

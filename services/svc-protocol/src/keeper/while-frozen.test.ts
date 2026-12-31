@@ -97,6 +97,7 @@ const use = () =>
         ...(account?.owner === main.address ? [ANNA] : []),
       ],
     }),
+    whichWallet: { against: async () => null },
     sends,
   });
 

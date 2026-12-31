@@ -41,6 +41,8 @@ export interface WalletTransaction {
   data: string;
   value: string;
   nonce: number;
+  /** It takes the place of whatever hangs under that number, for more than that one pays. */
+  urgent?: true;
 }
 
 export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true };
@@ -161,6 +163,12 @@ async function sendOnce(
   const key = `${walletId}:${transaction.chainId}`;
   const held = inDoubt.get(key);
   const inDoubtNow = { ok: false, failure: 'in_doubt', nothingSent: true } as const;
+  if (transaction.urgent) {
+    // It waits for no answer about an earlier one. Whichever of the two has that number goes in, and never both.
+    const result = await act<{ hash: string }>(walletId, 'sendtx', { transaction });
+    if (result.ok && held === transaction.nonce) inDoubt.delete(key);
+    return result;
+  }
   if (held !== undefined && held !== transaction.nonce) {
     inDoubt.delete(key);
     return inDoubtNow;

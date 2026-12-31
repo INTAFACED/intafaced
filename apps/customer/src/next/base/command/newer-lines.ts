@@ -158,6 +158,10 @@ const STUDY: Readonly<Record<string, readonly [name: string, set: readonly numbe
   SMALL =
     /\b(?:please|the|is|are|goes?|gets?|falls?|drops?|rises?|moves?|changes?|gains?|loses?|pumps?|dumps?|crosses|crossing|cross|breaks?|hits?|touches|reaches|trades?|closes?|when|once|if|as|soon|on|for|of|at|to|by|in|its|it|a|an|me|my|i|price|rate|chart|candles?|line|signal|alert|alarm|than|set|add|make|and|with|per|every)\b/g;
 
+const sideKey = (x: WatchSide): string => JSON.stringify(x, Object.keys(x).sort());
+const sameWatch = (a: Watch, b: Watch): boolean =>
+  a.way === b.way && a.frame === b.frame && a.on === b.on && sideKey(a.what) === sideKey(b.what) && sideKey(a.than) === sideKey(b.than);
+
 export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
   const alerts = s.plug.daily?.alerts;
   if (!alerts || !asksWatch(text)) return null;
@@ -301,12 +305,17 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
     says = `${is ? `${is[0]}${set.length === 1 ? ` ${set[0]}` : ''}` : FACT[fact!]} ${crosses} ${typed.replace('-', '−')}${number![3] ?? ''}${fact === 'funding' ? '% an hour' : move ? '%' : ''}`;
   }
   const watch: Watch = { what, way: side, than, frame: fact ? null : frame, on: fact ? 'touch' : 'close' },
-    name = label(m, names.by);
+    name = label(m, names.by),
+    // The same one twice would ring twice.
+    same = val(alerts.read())?.list?.some(
+      (x) =>
+        x.market === m.id && (x.state === 'watching' || x.state === 'blind') && x.on && sameWatch(x.on.watch, watch) && x.again === again,
+    );
   return make(
     'alert',
     `Tell me when ${name}: ${says}`,
     [fact ? 'As soon as it is so' : `Judged when a ${frame} candle closes`, again ? 'every time' : ''].filter(Boolean).join(' · '),
-    null,
+    same ? 'You have this alert already.' : null,
     `${m.id}|${JSON.stringify(watch)}|${again}`,
     {
       of: [m.id],

@@ -858,7 +858,12 @@ fn a_scheduled_bank_transfer_checks_the_owner_at_each_step() {
         assert!(held);
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     }
+    // The pause started after this earlier due time. It still needs a choice.
     set_due(&k, due - 7 * 86_400_000);
+    tick(&k);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    // Control for the expiry path with no pause in that period.
+    k.door = k.door.with_transfers(identity(false, false, None));
     tick(&k);
     tick(&k);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");

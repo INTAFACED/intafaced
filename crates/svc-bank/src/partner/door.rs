@@ -252,7 +252,14 @@ impl State {
                 {
                     (Way::SetAside, "dated-resumed")
                 } else {
-                    (Way::Away, "dated-today")
+                    (
+                        Way::Away,
+                        if allowance == Allowance::DatedToday {
+                            "dated-early"
+                        } else {
+                            "dated-today"
+                        },
+                    )
                 };
                 if way != Way::Settled {
                     return Err(super::partner_down());
@@ -270,6 +277,16 @@ impl State {
                 if !reserved {
                     self.within_today(&req.from, count, req.amount, now)?;
                     return self.move_as(super::Kind::Move, vec![tag.to_owned()], req, now);
+                }
+                if allowance == Allowance::DatedToday {
+                    // This move used the new-payee allowance even though its
+                    // reservation already counted against today's spend.
+                    return self.move_as(
+                        super::Kind::Move,
+                        vec!["dated-early-reserved".to_owned()],
+                        req,
+                        now,
+                    );
                 }
             }
             if allowance == Allowance::Daily && self.free_now(&req.from, now)? >= req.amount {
@@ -293,10 +310,28 @@ impl State {
         if add(left, amount)? <= daily {
             return Ok(());
         }
+        // With no further spending, used room only falls as charges age
+        // out. Search the rolling window, including partial returns.
+        let retry = if amount <= daily {
+            let mut lo = now.0;
+            let mut hi = now.0.saturating_add(DAY_MS);
+            while hi - lo > 1 {
+                let mid = lo + (hi - lo) / 2;
+                let used = self.left_lately(&from.user_id, &from.asset_id, way, Instant(mid))?;
+                if add(used, amount)? <= daily {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            format!(" Try again at {}.", Instant(hi).iso())
+        } else {
+            String::new()
+        };
         Err(refuse(
             OVER_THE_DAY,
             format!(
-                "Up to {} {} a day can {}, and {} did in the last 24 hours. Nothing was sent.",
+                "Up to {} {} a day can {}, and {} did in the last 24 hours. Nothing was sent.{retry}",
                 format_amount(daily),
                 if dollar(&from.asset_id) {
                     "USD across dollar balances"

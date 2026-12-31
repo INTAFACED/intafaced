@@ -43,6 +43,7 @@ import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { ordinary } from './ordinary.ts';
+import { morningRow } from './morning-said.ts';
 import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
@@ -124,6 +125,8 @@ export interface Host {
   told?(words: string, good: boolean): void;
   /** Its own review says what was sent (did.ts), so nothing counts as changed before that. */
   tells?: true;
+  /** Opens the page of a whole morning, with what was said of it. Absent where there is no such page. */
+  morning?(said: string, seen: Seen): void;
   /** Puts the cursor in the field that reads a public address, for whoever has no account here. Absent where nothing reads one. */
   own?: (() => void) | undefined;
   /** "Buy solana" means the coin, to own it. On the desk it may as well be the future, so there the line asks. */
@@ -284,7 +287,7 @@ export interface Seen {
 const NONE: readonly never[] = [];
 export const val = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
 const watched = lastPress();
-const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l ? val(l.read()) : null) ?? NONE;
+export const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l ? val(l.read()) : null) ?? NONE;
 export const marketsOf = (plug: Plug): Shelf => shelf(list(plug.markets));
 /** From every room, so no room has to name it. */
 const AROUND: Place = {
@@ -1102,6 +1105,9 @@ export function find(s: Seen, words: string): readonly Group[] {
   // Somebody tells us something: no word of it may become an order.
   const felt = feltRow(s, words);
   if (felt) return [{ title: 'To us', rows: [felt] }];
+  // A whole morning in one sentence: none of its parts is done from the list.
+  const morning = morningRow(s, words);
+  if (morning) return [{ title: 'Do', rows: [morning] }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (lacking(s, words)) return closeBy(s, words);
   const text = words.trim(),
@@ -1187,6 +1193,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
             `look|${text.trim()}`,
           ),
           ...(s.plug.copy ? [useRow(s, s.plug.copy, text.trim())] : []),
+          // What the screen itself makes of an address, such as the results of its trades.
+          ...[s.host.says?.(text) ?? []].flat().map((p) => placeRow(s, p)),
         ],
       },
     ];

@@ -113,6 +113,16 @@ describe('several targets on one entry', () => {
   });
 
   // Catches: a change of the order that keeps only one of its targets, or gives each of them all of it.
+  it('end with the order that waits for its price, and the review names them once', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ kind: 'limit', price: '45000', stop: '44000' }));
+    const waits = x.resting(BTC).find((o) => !o.trigger)!;
+    const cancel: Draft = { do: 'cancel', orders: [waits.venueClientOrderId!] };
+    expect((await reviewed(tab, cancel)).words).toContain('Its waiting auto-sell at 44,000 and targets at 55,000 and 60,000 also end.');
+    expect(await press(tab, cancel)).toMatchObject({ result: 'accepted' });
+    expect(x.resting(BTC)).toEqual([]);
+  });
+
   it('come along in their shares when the order that waits is changed', async () => {
     const { x, tab, targets } = world();
     await press(tab, buy({ kind: 'limit', price: '49500' }));
@@ -157,6 +167,10 @@ describe('the targets of an open trade', () => {
     const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
     expect(preview.aheadIfTarget).not.toBeNull();
     expect(Number(preview.aheadIfTarget)).toBeCloseTo(sum, 9);
+    // The form opens on what stands, and says what each makes before anybody changes one.
+    const set: Draft = { do: 'protect', market: BTC, stop: 'keep', target: 'keep', targets: HALVES };
+    await press(tab, set);
+    expect(tab.preview(set)).toMatchObject({ problems: [{ code: 'next.no_change' }], targets: preview.targets });
     // One for a part has no sum beside it, and still says from where it is counted.
     const half = await reviewed(tab, { do: 'protect', market: BTC, stop: 'keep', target: '55000', targets: [HALVES[1]!] });
     expect(half.preview.aheadIfTarget).toBeNull();

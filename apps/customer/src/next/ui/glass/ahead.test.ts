@@ -8,6 +8,12 @@ import { getReady } from './ahead.ts';
 import { startLiquid, type Liquid } from './liquid.ts';
 import { look } from './tone.ts';
 
+const search = vi.hoisted(() => ({ asked: 0 }));
+vi.mock('./found.tsx', () => {
+  search.asked += 1;
+  return { Found: () => null };
+});
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -92,6 +98,9 @@ it('what a browser does only at the first showing of Home is done before somebod
   await all;
   over.abort();
   expect(load.mock.calls.flat().join()).toContain('Glass');
+  // Its search, too: Home asked for those files in the middle of the press that led there.
+  await vi.dynamicImportSettled();
+  expect(search.asked).toBe(1);
   // One part after the other, each for two pictures, and nothing of what Home itself keeps hidden.
   expect(shown).toEqual(['bar', 'bar', 'hero', 'hero', 'own', 'own']);
   // Nothing of it changed, but that the browser fetches its signs also while it is hidden.

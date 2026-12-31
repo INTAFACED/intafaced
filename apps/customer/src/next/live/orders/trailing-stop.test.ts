@@ -156,6 +156,21 @@ describe('a stop that follows the price', () => {
     expect(stops()).toEqual([]);
   });
 
+  // Catches: "the auto-sells at 49,000 and 49,000 are cancelled", and nothing about what the person gives up with them.
+  it('says that it ends following when a fixed price takes the place of several at one price', async () => {
+    const { tab, stops } = world();
+    await press(tab, buy({ trail: TWO }));
+    await press(tab, buy({ trail: TWO }));
+    expect(stops()).toHaveLength(2);
+    const still: Draft = { do: 'protect', market: BTC, stop: '48500', target: 'keep' };
+    expect((await reviewed(tab, still)).words).toBe(
+      'Set the auto-sell of your BTC long at a mark price of 48,500, for all of it. Your auto-sell no longer follows the price. After that the auto-sells at 49,000 are cancelled.',
+    );
+    expect(await press(tab, still)).toMatchObject({ result: 'accepted' });
+    expect(stops()).toMatchObject([{ amount: '0.8', trigger: { price: '48500' } }]);
+    expect((await reviewed(tab, follow({ by: 'percent', away: '3' }))).words).not.toContain('no longer follows');
+  });
+
   it('does nothing when it follows at that distance already, also after the price has moved', async () => {
     const { x, tab } = world();
     await press(tab, buy({ trail: TWO }));
