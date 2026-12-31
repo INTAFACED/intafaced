@@ -8,6 +8,7 @@ export default {
     'Only a closed trade counts, flat to flat, with its costs once.',
     'A break-even trade counts, as neither won nor lost.',
     'Nothing to divide by gives no figure, never 0.',
+    'A figure opens exactly the trades it is made of.',
     'What isn’t read is named, and fewer than 20 trades say so.',
   ],
   note: 'A borrowed account’s trades hold no funding, and say that.',

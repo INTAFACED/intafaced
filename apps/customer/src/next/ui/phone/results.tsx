@@ -27,10 +27,12 @@ const BY = [
   ['Setup', 'Setup'],
   ['Market', 'Coin'],
 ] as const satisfies readonly (readonly [GroupBy, string])[];
+/** "Long, by its auto-sell": which way, and what ended it where the exchange says so. */
 const endedBy = ({ ended, side }: Trade): string =>
-  ended === 'stop'
-    ? `Closed by its ${stopNoun(side)}`
-    : { 'by hand': 'Closed by hand', target: 'Closed at its target', liquidation: 'Liquidated', unknown: '' }[ended];
+  (side === 'long' ? 'Long' : 'Short') +
+  (ended === 'stop'
+    ? `, by its ${stopNoun(side)}`
+    : { 'by hand': ', by hand', target: ', at its target', liquidation: ', liquidated', unknown: '' }[ended]);
 /** So many rows at once. The rest comes with one press. */
 const ROWS = 4;
 const Sum = ({ of }: { of: Dec | null }): JSX.Element => <span className={tone(of)}>{of === null ? '–' : cash(of, true)}</span>;
@@ -45,7 +47,7 @@ function Ended({ of }: { of: readonly Trade[] }): JSX.Element {
         <Line
           key={t.id}
           to={plug.deal ? { k: 'deal', market: t.market, id: t.id } : null}
-          name={`${baseOf(plug, t.market)} ${t.side}`}
+          name={baseOf(plug, t.market)}
           sub={endedBy(t)}
           b={<Sum of={t.result} />}
           d={<span className="dim">{day(t.closedAt)}</span>}
