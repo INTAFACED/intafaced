@@ -1148,7 +1148,7 @@ describe('the door to strategies that trade by themselves', () => {
     { to: 'short', px: 64_100, exchange: 'covered' },
     { to: 'short', px: 62_700, exchange: 'kept' },
   ] as const)('says to the last digit what a $to closed by force at $px cost, where the exchange $exchange something', async (one) => {
-    const w = world();
+    const w = world({ market: { maxLeverage: 20, onlyIsolated: true } });
     const caller = callerOf(w);
     const start = asked(w, { stopPercent: '8', limits: { ...asked(w).limits, dailyLoss: '900', totalLoss: '900' } });
     const { run } = await begin(w, caller, start);
