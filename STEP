@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: 'Yes, test this' }).click();
-await page.waitForTimeout(45000);
-await t.snap('monday-result');
-const body = await page.locator('body').innerText();
-return { text: body.replace(/\n+/g,' | ').slice(0, 3500), press: (await kit.pressable(page)).slice(-1200) };
+t = await home('phone');
+await t.snap('phone-home');
+await page.goto(page.url().split('/home')[0] + '/lab');
+await page.waitForTimeout(2000);
+return { url: page.url(), size: page.viewportSize(), press: (await kit.pressable(page)).slice(0,900) };
