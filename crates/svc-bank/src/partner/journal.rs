@@ -295,7 +295,8 @@ impl Journal for Postgres {
     }
 }
 
-/// From which block on this bank looks at a chain, kept beside the book.
+/// From which block on this bank looks at a chain, kept beside the book. A TEST chain that was put back from an older copy can be shorter than that
+/// block: then the bank looks from where it stands now, and doesn't wait for the chain to grow back.
 pub struct SinceBlock(pub Pool);
 
 impl super::pay_in::Since for SinceBlock {
@@ -308,7 +309,7 @@ impl super::pay_in::Since for SinceBlock {
             .execute(
                 "INSERT INTO bank.pay_in_since (chain_id, genesis, first_block) \
                  SELECT $1::bigint, $2, CASE WHEN EXISTS (SELECT 1 FROM bank.pay_in_since WHERE chain_id = $1::bigint) THEN 0 ELSE $3::bigint END \
-                 ON CONFLICT (chain_id, genesis) DO NOTHING",
+                 ON CONFLICT (chain_id, genesis) DO UPDATE SET first_block = $3::bigint WHERE bank.pay_in_since.first_block > $3::bigint",
                 &[&whole(chain_id)?, &genesis, &whole(now)?],
             )
             .map_err(failed)?;
