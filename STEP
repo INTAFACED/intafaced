@@ -1,4 +1,8 @@
-const text=async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200);
-for (let i=0;i<20;i++){ await page.waitForTimeout(3000); if(/In savings \| \$399/.test(await text())) break; }
-await t.snap('savings-in'); print(await text());
-await t.go('/money'); await page.waitForTimeout(5000); await t.snap('money-with-savings'); print(await text());
+const p = await home('phone');
+await p.go('/money'); await p.page.waitForTimeout(5000);
+await p.snap('money');
+print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await p.page.getByRole('button',{name:/Pay somebody/}).first().click().catch(async e=>print('no pay somebody', String(e).slice(0,200)));
+await p.page.waitForTimeout(5000);
+await p.snap('pay'); print(p.page.url()); print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
+print(String(await kit.pressable(p.page)).slice(0,1200));
