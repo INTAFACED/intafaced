@@ -1,6 +1,9 @@
-const S = kit.wait; const right = async () => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); return w.slice(-1300); };
-await page.getByRole('button', { name: 'By link' }).click(); await S(800);
-await page.locator('input[placeholder="0"]').filter({ visible: true }).first().fill('5'); await S(1500);
-print((await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /link|\$5|Review|Hold|day/i.test(x)).join(' | ')); await t.snap('link-form');
-const go = page.getByRole('button', { name: /(Review|Make|Send).*(\$5|link)/i }).filter({ visible: true }).last(); if (await go.count()) { await go.click(); await S(3500); }
-print(await right()); await t.snap('link-review');
+const S = kit.wait; const right = async () => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); return w.slice(w.search(/For your taxes/)).slice(0, 700); };
+await page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).last().click(); await S(4000); print('review: ' + await right()); await t.snap('link-review');
+await page.reload(); await S(7000);
+await page.getByRole('tab', { name: 'Money' }).click().catch(() => {}); await S(1500); await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await S(4000);
+print('after a reload: ' + await right()); await t.snap('after-reload');
+await page.getByRole('button', { name: 'By link' }).click(); await S(800); await page.locator('input[placeholder="0"]').filter({ visible: true }).first().fill('6'); await S(1200);
+await page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).last().click(); await S(4000); print('second review: ' + await right());
+const h = page.getByRole('button', { name: /^Hold to/ }).filter({ visible: true }).last(); print(await h.innerText()); const x = await h.boundingBox(); await page.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await page.mouse.down(); await S(2500); await page.mouse.up(); await S(9000);
+print('held: ' + await right()); await t.snap('link-made');
