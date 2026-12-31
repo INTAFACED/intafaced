@@ -1,29 +1,12 @@
-const stored = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => /-at\./.test(k)).map(([k, v]) => k.replace(/[^.]+$/, 'P') + ' ' + v.replace(/0x\w+/g, '0x')).sort());
-const signOut = async () => {
-  await page.getByRole('button', { name: 'Your account' }).first().click();
-  const press = (r) => page.getByRole('region', { name: r, exact: true }).getByRole('button', { name: 'Sign out', exact: true }).click({ timeout: 20000 });
-  await press('You');
-  const again = page.waitForEvent('load', { timeout: 10000 }).catch(() => null);
-  await press('Sign out here');
-  await again; await t.settle();
-};
-const says = async () => { await page.goto(kit.PUBLIC + '/money'); await t.settle(); await kit.wait(6000); const text = await page.locator('body').innerText(); return text.split('\n').filter((l) => /couldn.t be read|still in your wallet/.test(l)); };
+await page.route('**/api/rooms', async (route) => { const r = await route.fetch(); const b = await r.json(); b.rooms = b.rooms.filter((x) => x.name !== 'onchain'); await route.fulfill({ response: r, json: b }); });
 await page.goto(kit.PUBLIC + '/home'); await t.settle();
-await signOut();
-const who = kit.freshTester();
-await kit.signUp(t, who); await kit.getFunded(t);
-await says(); print('new person, services there: ' + JSON.stringify(await stored()));
-await page.route('**/api/rooms', async (route) => { const r = await route.fetch(); const b = await r.json(); b.rooms = b.rooms.filter((x) => !['onchain', 'savings'].includes(x.name)); await route.fulfill({ response: r, json: b }); });
-print('services away, never had any: ' + JSON.stringify(await says()));
-await signOut(); print('left after sign-out: ' + JSON.stringify(await stored()));
-await kit.signIn(t, who); print('never had any, signed in again: ' + JSON.stringify(await says()));
-await t.snap('never-had');
-await page.evaluate(() => { const k = Object.keys(localStorage); const id = k.map((x) => /^if\.next\.[a-z]+-at\.(.+)$/.exec(x)?.[1] ?? /^intafaced\.next\.([0-9a-f-]{20,})\./.exec(x)?.[1]).find(Boolean); localStorage.setItem('if.next.orders-at.' + id, '["our own network"]'); localStorage.setItem('if.next.savings-at.' + id, '["0x00000000000000000000000000000000000012ab"]'); });
-print('had some: ' + JSON.stringify(await stored()));
-print('had some, still signed in: ' + JSON.stringify(await says()));
-await signOut(); print('left after sign-out: ' + JSON.stringify(await stored()));
-await kit.signIn(t, who); print('had some, signed in again: ' + JSON.stringify(await says()));
-await t.snap('had-laptop');
-await page.setViewportSize({ width: 390, height: 844 }); print('narrow: ' + JSON.stringify(await says())); await t.snap('had-narrow');
-await page.setViewportSize({ width: 1440, height: 900 });
-await page.unroute('**/api/rooms'); print('services back: ' + JSON.stringify(await says()) + JSON.stringify(await stored()));
+await page.evaluate(() => { const id = Object.keys(localStorage).map((x) => /^if\.next\.[a-z]+-at\.(.+)$/.exec(x)?.[1]).find(Boolean); localStorage.setItem('if.next.orders-at.' + id, 'true'); });
+for (const [name, width, height] of [['one-laptop', 1440, 900], ['one-phone', 390, 844]]) {
+  await page.setViewportSize({ width, height });
+  await page.goto(kit.PUBLIC + '/money'); await t.settle(); await kit.wait(5000);
+  const open = page.getByText(/places? couldn.t be read/).filter({ visible: true }).first();
+  if (await open.count()) await open.click().catch(() => {});
+  await kit.wait(800);
+  print(name + ': ' + JSON.stringify((await page.locator('body').innerText()).split('\n').filter((l) => /couldn.t be read|still in your wallet/.test(l))));
+  await t.snap(name);
+}
