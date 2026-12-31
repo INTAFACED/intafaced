@@ -571,8 +571,9 @@ class Story {
     const { followId } = question;
     if (this.r.is(this.trouble / 4)) throw new Unreadable('TEST: no answer about the trader');
     const says = this.carried(await this.traders.get(followId)!.trader.asks(question), question);
-    if (this.r.is(this.trouble / 10)) await new Promise<void>((arrives) => this.answersLate.push(arrives));
-    this.judge.hears(followId, says);
+    const isLate = this.r.is(this.trouble / 10);
+    if (isLate) await new Promise<void>((arrives) => this.answersLate.push(arrives));
+    this.judge.hears(followId, says, isLate);
     return says;
   }
   /** As svc-follow does it: where the copy's money no longer carries all that is open, it holds less, until the next trade of theirs. */

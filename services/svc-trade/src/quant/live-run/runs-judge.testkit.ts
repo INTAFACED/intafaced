@@ -170,7 +170,10 @@ export class RunsJudge {
   private readonly looked = new Set<string>();
   private readonly closes: { readonly place: string; readonly prepared: PreparedVenueAction }[] = [];
   /** By follow: what was ever said about the trader, and when that arrived. */
-  private readonly told = new Map<string, { readonly at: number; readonly nth: number; readonly says: TraderWants }[]>();
+  private readonly told = new Map<
+    string,
+    { readonly at: number; readonly nth: number; readonly says: TraderWants; readonly isLate: boolean }[]
+  >();
   /** Counts every answer about anybody. A new process heard none of those before it. */
   private answers = 0;
   private readonly begun: { readonly at: number; readonly after: number }[] = [];
@@ -415,12 +418,13 @@ export class RunsJudge {
 
   /**
    * A run opens something only once every order before it has arrived or can't any more: until then nobody knows what it holds. A way out waits for no
-   * other market, and in its own one for whatever is on its way there, or it would close more or less than there is.
+   * opening, which can stay without an answer for a minute: it only takes off what is there, and what still comes in is closed after it. It waits for
+   * another way out of the same market, or both would close the same.
    */
   private isAlone(prepared: PreparedVenueAction): void {
     const [run, key] = [runOf(prepared), keyOf(prepared)];
     if (run === null) return;
-    const isInItsWay = (one: PreparedVenueAction) => isOpening(prepared) || symbolOf(one) === symbolOf(prepared);
+    const isInItsWay = (one: PreparedVenueAction) => isOpening(prepared) || (!isOpening(one) && symbolOf(one) === symbolOf(prepared));
     const others = this.orders.filter(
       (one) => one.run === run && one.key !== key && isInItsWay(one.prepared) && this.of.mayArrive(one.prepared),
     );
@@ -723,8 +727,8 @@ export class RunsJudge {
   // Somebody who is followed
 
   /** An answer about them arrived. */
-  hears(followId: string, says: TraderWants): void {
-    this.told.set(followId, [...(this.told.get(followId) ?? []), { at: this.now, nth: (this.answers += 1), says }]);
+  hears(followId: string, says: TraderWants, isLate = false): void {
+    this.told.set(followId, [...(this.told.get(followId) ?? []), { at: this.now, nth: (this.answers += 1), says, isLate }]);
   }
   /** A new process looks after the runs from now on. It knows of the traders what is written down, and hears the rest anew. */
   begins(): void {
@@ -773,7 +777,8 @@ export class RunsJudge {
     // Its person named one amount for all of it, and heard beforehand how it would have gone by that one.
     this.must(why !== 'daily_loss', `${short(run)} is a copy, and ended by a limit for one day`);
     if (why !== 'trader_unread' && why !== 'trader_over') return;
-    const heard = (this.told.get(follow) ?? []).filter((one) => one.at <= at.getTime());
+    // One that came late, in the very moment in which it ended, can have come right after that.
+    const heard = (this.told.get(follow) ?? []).filter((one) => one.at < at.getTime() || (one.at === at.getTime() && !one.isLate));
     if (why === 'trader_over')
       return this.must(
         heard.some(({ says }) => says.over !== null),
