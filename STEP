@@ -1,8 +1,3 @@
-const [popup] = await Promise.all([
-  page.context().waitForEvent('page', { timeout: 6000 }).catch(() => null),
-  page.getByRole('button', { name: 'Add the bot' }).click(),
-]);
 await page.waitForTimeout(3000);
-if (popup) await popup.waitForLoadState('domcontentloaded').catch(()=>{});
-const out = popup ? (await popup.locator('body').innerText()).slice(0,900) + '\nPOPUP ' + popup.url().replace(/[A-Za-z0-9_-]{16,}/g,'…') : 'no popup';
-return out + '\nURL ' + page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…') + '\n' + (await page.locator('body').innerText()).split('The group it opens')[1]?.slice(0,600);
+await t.snap('tg2-laptop');
+return page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…') + '\n' + (await page.locator('body').innerText()).slice(0,1800) + '\nBUTTONS ' + (await page.locator('button:visible, a:visible').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ');
