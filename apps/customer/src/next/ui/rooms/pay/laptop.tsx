@@ -80,7 +80,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
                 {pay ? (
                   <Known begins={begins} press={(text) => say(({ n }) => ({ n: n + 1, text }))} />
                 ) : (
-                  <p className="rk-note">People can’t be paid by name right now. An address, a link or a code still works.</p>
+                  <p className="rk-note">People can’t be paid by name right now. An address, or a link still works.</p>
                 )}
               </Line>
             </>

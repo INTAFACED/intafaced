@@ -115,7 +115,7 @@ export function Line({
           spellCheck={false}
           enterKeyHint="go"
           aria-label="Who or what you pay"
-          placeholder="Name, address, link or code"
+          placeholder="Name, address or link"
           onChange={(e) => type(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) take(meant);
