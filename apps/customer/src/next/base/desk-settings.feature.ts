@@ -5,6 +5,7 @@ export default {
   called: ['dark mode', 'light mode', 'font size', 'settings', 'theme', 'colours', 'zoom', 'size', 'language', 'currency', 'hide amounts'],
   for: 'Sets the size, colours, language, currency and trading defaults.',
   never: ['A default never changes an order that is already written.', 'Hidden amounts are hidden on every screen and picture.'],
+  note: 'The phone has the colours and the eye that hides amounts. The rest is on the desk.',
   reads: ['account'],
   changes: ['setup'],
   does: ['person:set'],

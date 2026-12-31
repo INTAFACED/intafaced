@@ -21,7 +21,7 @@ export default {
     'A gap in open interest is never shown as zero.',
     'A watched scan tells a new match once.',
   ],
-  note: 'Our service watches its own copy of a scan; without it, only an open desk does.',
+  note: 'Our service watches its own copy of a scan; else only an open desk does. No list on the phone.',
   reads: ['price', 'setup', 'position'],
   changes: ['setup', 'selection', 'alert', 'message'],
   panels: ['scanner'],
