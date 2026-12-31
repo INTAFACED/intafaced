@@ -2,7 +2,7 @@ import { abs, max, min, mul, ZERO, type Amount } from '@intafaced/ledger-client/
 import { expect, it } from 'vitest';
 import { begins, decided, heard, missed, type Copied, type Mine } from './copy.js';
 import { feeOn } from './prices.js';
-import { ready, run } from './run.js';
+import { isTurn, ready, run } from './run.js';
 import { ALL, type Fill, type Order } from './types.js';
 import { $, STEPS_20, TERMS, world } from './world.testkit.js';
 
@@ -158,6 +158,28 @@ it('opens nothing too late, and lets go of everything at any time', () => {
   expect(decided(heard(opened(), trade('sell', '50', '50'), 2), mine('5', false), TWENTY).want).toBe(ZERO);
   // On the other side now, and too late to go with them: out of the old one all the same.
   expect(decided(heard(opened(), trade('sell', '100', '50'), 2), mine('5', false), TWENTY).want).toBe(ZERO);
+});
+
+// Catches: a market given up as "yours was closed already" although no order ever left for it, because the sender was started again just then.
+it('takes only what an order left for as closed without the trader', () => {
+  const more = heard(opened(), trade('buy', '50', '50'), 2);
+  const after = (opened: number | null | undefined, late = {}) => decided(more, { ...mine('0'), opened, ...late }, TWENTY);
+  expect(after(null)).toMatchObject({ want: $('10'), why: null });
+  expect(after(null, { mayOpen: false, mayStillJoin: false })).toMatchObject({ want: ZERO, why: 'too_late' });
+  // An order left for the first trade, or nobody says so.
+  for (const one of [1, undefined]) expect(after(one)).toMatchObject({ want: ZERO, why: 'closed_here' });
+  // One for the position before this one says nothing about this one.
+  const next = heard(heard(more, trade('sell', '100', '100'), 3), trade('buy', '50', '0'), 4);
+  const again = heard(decided(next, mine('0'), TWENTY), trade('buy', '50', '50'), 5);
+  expect(decided(again, { ...mine('0'), opened: 3 }, TWENTY)).toMatchObject({ want: $('10'), why: null });
+  expect(decided(again, { ...mine('0'), opened: 4 }, TWENTY)).toMatchObject({ want: ZERO, why: 'closed_here' });
+});
+
+// Catches: a turn whose new side is worked out with the room that the stop of the old one still takes, and that so never opens.
+it('works out the other side of a turn only once the old one is gone', () => {
+  const [turned, terms] = [heard(opened(), trade('sell', '100', '50'), 2), { ...TWENTY, stop: $('0.1') }];
+  expect(decided(turned, { ...mine('5'), left: ZERO }, terms)).toBe(turned);
+  expect(decided(turned, { ...mine('0'), left: $('300') }, terms)).toMatchObject({ want: -$('5'), why: null });
 });
 
 // Catches: a position that a stop closed and that is bought again a second later, until the money is gone.

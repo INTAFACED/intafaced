@@ -13,6 +13,7 @@ import {
   type Terms,
   type Wants,
 } from '@intafaced/follow-contract';
+import { isTurn } from '@intafaced/follow-sum';
 import { formatAmount, mul, parseAmount as $, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { Besides } from '../src/beside.js';
@@ -190,7 +191,7 @@ class Copy {
   }
   async step(): Promise<Wants> {
     const { wants, over } = await this.look();
-    let isOut = false;
+    let isTurned = false;
     for (const market of this.held.keys()) expect(wants.map((one) => one.market)).toContain(market);
     for (const { market, size, id, opensUntil } of wants) {
       const [has, want] = [this.held.get(market) ?? ZERO, $(size)];
@@ -202,12 +203,12 @@ class Copy {
         this.sent.set(market, Number(id.split(':').at(-1)));
       }
       if (over) expect(want).toBe(ZERO);
-      isOut ||= has !== ZERO && want === ZERO;
+      isTurned ||= want === ZERO && isTurn(has, world.held.get(market) ?? ZERO);
       if (want === ZERO) this.held.delete(market);
       else this.held.set(market, want);
     }
-    // As svc-trade does it: once something is gone it asks again, and a turn goes on from there.
-    if (isOut && !over) return this.step();
+    // As svc-trade does it: the old side goes, and then it asks again for the other half of the turn.
+    if (isTurned && !over) return this.step();
     return { ...(this.says ?? (await this.look())) };
   }
   has(market: string): string {
