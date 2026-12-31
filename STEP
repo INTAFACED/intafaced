@@ -1,4 +1,5 @@
 t = await open('phone'); const p = t.page; const say = async (n,k=900) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
-await kit.btn(p,'Set it').click(); await kit.wait(2000); await say('56-alert-set',500);
-await p.goto('/uc/account'); await kit.wait(2500); let x = await p.locator('body').innerText(); print('\nACCOUNT:', x.slice(x.indexOf('Whoever reads')).replace(/\n+/g,' | ').slice(0,4500));
-const w = p.getByText('What we tell you').first(); await w.scrollIntoViewIfNeeded().catch(()=>print('no "What we tell you"')); await kit.wait(500); print(await t.snap('57-telling'));
+await p.getByText('What we tell you').first().click(); await kit.wait(1200); await say('58-tell-open',1100);
+await p.goto('/lab'); await kit.wait(1800); await p.getByText('Buy the dip').first().click(); await kit.wait(2000); await say('60-lab-1',700);
+const y = p.getByRole('button',{name:/yes|test it|read it back/i}); print('lab buttons', (await y.allInnerTexts()).join(' / ')); if (await y.count()) { await y.last().click().catch(()=>{}); await kit.wait(6000); await say('61-lab-2',1300); }
+await p.goto('/money/move?do=deposit'); await kit.wait(2000); await say('62-add',700);
