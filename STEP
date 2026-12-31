@@ -1,5 +1,5 @@
-const p = await open('phone'); if (p.k) { await p.k.close(); }
-await t.go('/home'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/Order from your own wallet/}).click({timeout:8000}); await page.waitForTimeout(6000);
-await t.snap('wallet-order');
-return page.url().replace(/^https?:\/\/[^/]+/,'') + ' ' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500) + ' ### ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x).join(' / ').slice(-500);
+await page.getByRole('button',{name:/Show that it.s your wallet/}).click({timeout:8000}); await page.waitForTimeout(6000);
+await page.getByRole('tab',{name:'Sell'}).or(page.getByRole('radio',{name:'Sell'})).or(page.getByRole('button',{name:'Sell',exact:true})).first().click({timeout:8000});
+await page.waitForTimeout(1500);
+await page.getByText('At a price',{exact:true}).last().click({timeout:8000}); await page.waitForTimeout(2000);
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').split('It lands in')[1]?.slice(0,900) + ' ### ' + JSON.stringify(await page.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label'),e.labels?.[0]?.innerText])));
