@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'To an address',exact:true}).click(); await page.waitForTimeout(3000);
-await t.snap('to-address');
-return JSON.stringify([(await kit.pressable(page)).split('tab "Split",')[1], (await page.locator('body').innerText()).slice(-900)]);
+await page.getByRole('textbox',{name:/^To$/}).fill('0x000000000000000000000000000000000000dEaD');
+await page.getByRole('textbox',{name:/Amount/}).fill('5');
+await page.waitForTimeout(5000);
+await t.snap('addr-filled');
+return JSON.stringify([(await kit.pressable(page)).split('tab "Add money",')[1], (await page.locator('body').innerText()).split('To an address, on its network')[1]?.slice(0,700)]);
