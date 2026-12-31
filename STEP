@@ -1,10 +1,5 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 t = await home('phone');
 await t.ask('add ema 200');
-const txt = await page.locator('body').innerText();
-const hit = txt.match(/.*desk.*/gi);
-const loc = page.getByText('That is on the desk', {exact:false});
-const n = await loc.count();
-const box = n ? await loc.first().boundingBox() : null;
-const vis = n ? await loc.first().isVisible() : false;
-return {hit, n, box, vis, vp: page.viewportSize()};
+const pg = t.page ?? page.context().pages().at(-1);
+const txt = await pg.locator('body').innerText();
+return {keys: Object.keys(t), vp: pg.viewportSize(), hit: txt.match(/.*(desk|computer).*/gi), pages: page.context().pages().length};
