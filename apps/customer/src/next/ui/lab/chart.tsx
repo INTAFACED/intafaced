@@ -10,7 +10,7 @@ import type { LabPoint, LabResult, LabTrade } from '../../plug/lab.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { useSize } from '../columns/kit.tsx';
 import { tint, useLook } from '../glass/tone.ts';
-import { dollars, ENDED, exact, figure, heldFor, shortDay, day, dayAmong, toneIn, toneOf } from './words.ts';
+import { ENDED, exact, figure, heldFor, shortDay, day, dayAmong, toneIn, toneOf } from './words.ts';
 
 export interface Side {
   readonly name: string;

@@ -168,5 +168,5 @@ it('says what the test begins with, and how to change it where nobody named it',
   await room({ read: async () => ({ ok: true, value: draft }) });
   await press('Read it back to me');
   expect(box.querySelector('.lab-facts')?.textContent).toContain('Money it begins with$1,000');
-  expect(box.textContent).toContain('add “start with $10,000” to your words');
+  expect(box.textContent).toContain('add “start with” and the amount to your words');
 });

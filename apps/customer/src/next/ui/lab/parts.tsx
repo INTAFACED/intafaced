@@ -645,7 +645,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
         {draft.isMoneyNamed || lab.waits ? null : (
           <p>
             You named no money to begin with, so it is {asNamed(draft.money)}. For another amount,{' '}
-            {lab.pine ? 'set initial_capital in strategy(…)' : `add “start with $10,000” to your words`}.
+            {lab.pine ? 'set initial_capital in strategy(…)' : 'add “start with” and the amount to your words'}.
           </p>
         )}
         <p>The last stretch of these days stays closed, for one final check.</p>

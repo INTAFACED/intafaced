@@ -616,7 +616,8 @@ describe('Pine', () => {
 
   // Catches: a script that names its money and is tested with another amount, without a word about it (#20838).
   it('begins with its initial_capital, or says that it does not', () => {
-    const having = (head: string) => pine(PINE.replace('initial_capital=1000', head));
+    const having = (head: string) =>
+      pine(PINE.replace('initial_capital=1000', head), { coin: 'BTC', interval: '1h', size: { usd: '200' } });
     expect(having('initial_capital=25000')).toMatchObject({ startMoney: '25000' });
     expect(having('initial_capital=25000, currency=currency.USD')).toMatchObject({ startMoney: '25000' });
     expect(

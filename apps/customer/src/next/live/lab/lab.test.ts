@@ -662,7 +662,7 @@ it('tests with the money somebody named, every time', async () => {
     { ...TEST, state: 'failed', money: null, startMoney: '10000.5', failure: { code: 'lab.failed', detail: '' } },
   ]) {
     const one = labOf(({ method, path }) =>
-      path.startsWith('/v1/tests/')
+      path.startsWith('/v1/tests/') || path.endsWith('/tests')
         ? { ok: true, data: test }
         : method === 'GET' && path === '/v1/ideas'
           ? { ok: true, data: { ideas: [idea] } }
