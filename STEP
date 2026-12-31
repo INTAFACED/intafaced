@@ -1,5 +1,7 @@
 t = await home('phone');
-await t.ask('add ema 200');
-const pg = t.page ?? page.context().pages().at(-1);
-const txt = await pg.locator('body').innerText();
-return {keys: Object.keys(t), vp: pg.viewportSize(), hit: txt.match(/.*(desk|computer).*/gi), pages: page.context().pages().length};
+const a = await t.ask('add ema 200');
+await t.draws(60);
+const snap = await t.page.locator('body').ariaSnapshot();
+await t.snap('p-ema2');
+const i = snap.search(/listbox|add ema/i);
+return {a, s: snap.slice(Math.max(0,i-600), i+1500)};
