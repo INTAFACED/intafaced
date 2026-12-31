@@ -4,6 +4,7 @@ import { APP_CHAIN_ID } from '../../../../features/protocol/plain';
 import type { MoneyDraft } from '../../../plug/money';
 import type { WalletChainState } from '../../money/reads';
 import { pursesFromReads } from './index';
+import { rowOf } from './rows';
 import { DOLLAR, FAST, FRIEND, into, KNOWS, out, OWNER, reviewed, T0, toFriend, world, type Tab } from './sending.testkit';
 
 const MINUTE = 60_000;
@@ -191,6 +192,12 @@ describe('sending to somebody out of the wallet', () => {
     const now = w.kept().filter(({ id }) => id !== first.id);
     expect(now.map(({ is }) => is).sort()).toEqual(['left', 'over']);
     expect(now.find(({ is }) => is === 'over')).toMatchObject({ why: expect.stringContaining('went out only once') });
+    // Catches: "it is in your wallet" about money that left under the later row.
+    const old = now.find(({ is }) => is === 'over')!;
+    expect(rowOf(old, {}, Date.now()).move).toMatchObject({
+      state: 'stopped',
+      now: { where: 'not known', words: expect.not.stringContaining('in your wallet') },
+    });
     expect(w.chain.sent).toHaveLength(1);
   });
 
