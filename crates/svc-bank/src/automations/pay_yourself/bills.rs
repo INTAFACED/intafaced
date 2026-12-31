@@ -70,6 +70,17 @@ impl Bill {
             ("amount", Json::str(format_amount(self.amount))),
             ("dueAt", Json::str(self.due.iso())),
             ("stage", Json::str(stage)),
+            (
+                "releaseFrozen",
+                Json::Bool(
+                    stage == "cancelling"
+                        && d.t
+                            .w
+                            .lock
+                            .read(&self.user)
+                            .is_ok_and(|state| state.self_frozen && !state.locked),
+                ),
+            ),
             ("receipt", super::opt_str(self.receipt.as_ref())),
         ])
     }
@@ -91,7 +102,13 @@ impl Bill {
         }
         Ok(receipt.id)
     }
-    fn advance(&mut self, bank: &Held<'_>, now: Instant, cancel: bool) -> Result<(), Refusal> {
+    fn advance(
+        &mut self,
+        d: &Deps<'_>,
+        bank: &Held<'_>,
+        now: Instant,
+        cancel: bool,
+    ) -> Result<(), Refusal> {
         if matches!(self.stage.as_str(), "paid" | "cancelled") {
             return Ok(());
         }
@@ -115,12 +132,16 @@ impl Bill {
                     || bank.move_by_key(&self.key("reserve")).is_some()
                     || self.held(bank, now))
             {
+                // Queue the stop even during a self-freeze. The reserve stays
+                // protected from cards until both locks can be read and are open.
                 self.stage = "cancelling".into();
+                assert_security_lock_open(d.t.w.lock.as_ref(), &self.user, "releasing a bill")?;
                 Self::move_once(bank, &self.request("cancel", self.pot(), main), now)?;
             }
             self.stage = "cancelled".into();
             return Ok(());
         }
+        may_send(d, &self.user, self.amount)?;
         if self.stage == "waiting" {
             if !self.held(bank, now) {
                 Self::move_once(bank, &self.request("reserve", main, self.pot()), now)?;
@@ -182,9 +203,7 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
         let now = d.now();
         let release =
             cancel || bill.stage == "cancelling" || now.0 >= bill.due.0.saturating_add(DAY);
-        if release || may_send(d, user, bill.amount).is_ok() {
-            let _pending = bill.advance(&bank, now, release);
-        }
+        let _pending = bill.advance(d, &bank, now, release);
         // A lost reply is recovered by the same partner key. Back off to give the next bill its turn.
         let next = if bill.stage == "reserved" && bill.due.0 > now.0 {
             bill.due.0
@@ -212,7 +231,14 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         zod_datetime(text(input, "dueAt"), true).ok_or_else(|| validation("Choose a due date."))?;
     let amount = amount_of(text(input, "amount"))?;
     let cancel = text(input, "action") == "cancel";
-    if !cancel {
+    if cancel {
+        // A self-freeze can stop a future payment, never move funds. A
+        // separate security lock or a missing lock reading still blocks edits.
+        let state = d.t.w.lock.read(user)?;
+        if state.locked || !state.self_frozen {
+            crate::transfers::ports::assert_holds_open(&state, "cancelling a bill")?;
+        }
+    } else {
         may_send(d, user, amount)?;
     }
     if id.len() != 36

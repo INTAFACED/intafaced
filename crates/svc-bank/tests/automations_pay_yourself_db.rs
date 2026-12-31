@@ -1149,37 +1149,99 @@ fn dated_bill_keeps_the_total_while_the_card_cannot_take_rent() {
     assert_eq!(rows(), vec![Json::str("80")]);
 }
 #[test]
-fn dated_bill_self_freeze_allows_only_the_owners_release() {
+fn dated_bill_self_freeze_stops_payment_but_only_releases_on_thaw() {
+    thaw_bill("2026-11-20T00:00:00Z");
+}
+#[test]
+fn dated_bill_due_while_frozen_is_still_cancelled_on_thaw() {
+    thaw_bill("2026-11-20T00:02:00Z");
+}
+fn thaw_bill(thaw: &str) {
     let Some(db) = db() else { return };
     set_now("2026-11-17T10:00:00Z");
     let mut b = bill_bank(&db);
     bill_funds(&b, "80");
     let _ = call(&b, ADA, "payYourself.bill", RENT).ok();
     use svc_bank::transfers::ports::{LockState, MemoryIdentity};
-    let identity = MemoryIdentity::default();
-    identity.locks.lock().unwrap().insert(
-        ADA.into(),
-        LockState {
-            locked: true,
-            unlocks_at: None,
-            self_frozen: true,
-        },
+    let freeze = |locked: bool, unread| {
+        let identity = MemoryIdentity::default();
+        if unread {
+            *identity.lock_failure.lock().unwrap() = Some(svc_bank::partner::refuse(
+                "bank.security_lock_unavailable",
+                "Cannot read the lock.",
+            ));
+        }
+        identity.locks.lock().unwrap().insert(
+            ADA.into(),
+            LockState {
+                locked,
+                unlocks_at: None,
+                self_frozen: !locked,
+            },
+        );
+        svc_bank::transfers::Wiring {
+            recipients: Box::new(BillAccount(RecipientStatus::Active)),
+            kyc_gates: Some(Box::new(BillGate(KycCapabilityState::Active))),
+            lock: Box::new(identity),
+            extras: Box::new(MemoryIdentity::default()),
+            ..svc_bank::transfers::Wiring::none()
+        }
+    };
+    b.door = b.door.with_transfers(freeze(true, false));
+    let cancel = RENT.replace("reserve", "cancel");
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", &cancel).code(),
+        "bank.security_locked"
     );
-    b.door = b.door.with_transfers(svc_bank::transfers::Wiring {
-        recipients: Box::new(BillAccount(RecipientStatus::Active)),
-        kyc_gates: Some(Box::new(BillGate(KycCapabilityState::Active))),
-        lock: Box::new(identity),
-        extras: Box::new(MemoryIdentity::default()),
-        ..svc_bank::transfers::Wiring::none()
-    });
+    b.door = b.door.with_transfers(freeze(false, true));
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", &cancel).code(),
+        "bank.security_lock_unavailable"
+    );
+    assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
+    b.door = b.door.with_transfers(freeze(false, false));
     assert_ne!(call(&b, ADA, "payYourself.bill", RENT).0, 200);
     let release = RENT.replace("reserve", "cancel");
     assert_ne!(call(&b, BOB, "payYourself.bill", &release).0, 200);
     assert_eq!(
         field(&call(&b, ADA, "payYourself.bill", &release).ok(), "stage"),
+        Json::str("cancelling")
+    );
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+    assert_eq!(field(&rent(&b), "releaseFrozen"), Json::Bool(true));
+    set_now("2026-11-19T23:59:00Z");
+    tick_bills(&b);
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+    assert_eq!(field(&rent(&b), "stage"), Json::str("cancelling"));
+    if at(thaw).0 > at("2026-11-20T00:00:00Z").0 {
+        set_now("2026-11-20T00:00:00Z");
+        tick_bills(&b);
+        assert_eq!(field(&rent(&b), "stage"), Json::str("cancelling"));
+        assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+    }
+    b = as_sender(b, RecipientStatus::Active, KycCapabilityState::Active);
+    set_now(thaw);
+    tick_bills(&b);
+    assert_eq!(field(&rent(&b), "stage"), Json::str("cancelled"));
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("80")));
+    set_now("2026-11-20T00:05:00Z");
+    tick_bills(&b);
+    assert_eq!(
+        field(&call(&b, ADA, "payYourself.bill", &release).ok(), "stage"),
         Json::str("cancelled")
     );
     assert_eq!(partner_usdc(&b, ADA), Some(amt("80")));
+    assert_eq!(
+        b.door
+            .partner()
+            .partner
+            .as_ref()
+            .unwrap()
+            .lock()
+            .book
+            .amount(&svc_bank::partner::payouts_account("USDC")),
+        amt("0")
+    );
 }
 
 #[test]
