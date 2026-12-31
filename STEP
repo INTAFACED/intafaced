@@ -1,5 +1,8 @@
 const l = await home(); const a = l.page;
-await l.go('/activity').catch(e=>print('go', String(e).slice(0,200))); await a.waitForTimeout(6000);
+await l.go('/money'); await a.waitForTimeout(5000);
+print(JSON.stringify((await a.getByRole('button').or(a.getByRole('link')).allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,40)).filter(x=>/activ|happen|all|moves|history/i.test(x))));
+const b = a.getByRole('button',{name:/Activity/}).or(a.getByRole('link',{name:/Activity/})).or(a.getByRole('tab',{name:/Activity/}));
+print(await b.count()); if (await b.count()) { await b.last().click(); await a.waitForTimeout(6000); }
 const m = (await a.locator('body').innerText()).replace(/\s+/g,' ');
-print('at', new URL(a.url()).pathname, 'lines with ETH for $14 or $14:', [...m.matchAll(/.{50}\$14.{90}/g)].map(x=>x[0]), 'bought:', [...m.matchAll(/Bought.{100}/g)].map(x=>x[0]).slice(0,4));
-await l.snap('22-laptop-activity');
+print('at', new URL(a.url()).pathname, [...m.matchAll(/.{60}(13\.9|14\.00|0\.0085).{100}/g)].map(x=>x[0]).slice(0,6));
+await l.snap('23-laptop-activity');
