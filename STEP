@@ -10,4 +10,5 @@ const startHere = async (p) => {
   await p.getByRole('button',{name:'Let it trade',exact:true}).click(); await p.waitForTimeout(12000);
 };
 const runText = async (p) => { const b = await p.locator('body').innerText(); const i = b.indexOf('Back'); return b.slice(i, i+650); };
-await page.waitForTimeout(330000); print(await runText(page)); let b = await page.locator('body').innerText(); const i=b.indexOf('What it did\n0'); print(b.slice(i, i+500));
+await page.getByRole('button',{name:'Stop it and close'}).click(); await page.waitForTimeout(15000); print(await runText(page));
+print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')+(e.disabled?' (off)':'')).filter(x=>x.length<60)));
