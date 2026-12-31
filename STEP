@@ -1,8 +1,26 @@
 const ph = await home('phone'); const p = ph.page;
-await ph.close('BTC').catch(e=>e.message);
-const r = await ph.long('BTC', 2993);
-await home('phone');
-await p.getByRole('button',{name:/^BTC.*Long/}).first().click(); await p.waitForTimeout(2500);
-await p.getByRole('button',{name:/Set a target/}).first().click(); await p.waitForTimeout(2500);
-await ph.snap('phone-target-form');
-return {r: String(r).slice(0,200), btns:(await p.getByRole('button').allInnerTexts()).slice(-25), inputs: await p.locator('input:visible').evaluateAll(xs=>xs.map(x=>[x.getAttribute('aria-label'),x.value]))};
+await p.getByRole('button',{name:/^BTC.*Long/}).first().click(); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:/Set a target/}).first().click(); await p.waitForTimeout(2000);
+const vals = () => p.locator('input:visible').evaluateAll(xs=>xs.map(x=>x.value).slice(1));
+const left = async () => (await p.locator('body').innerText()).match(/[^\n]*has no target[^\n]*/)?.[0] ?? null;
+const add = () => p.getByRole('button',{name:'+ Another target'}).last();
+const out={};
+await add().click(); await p.waitForTimeout(900); out.two={v:await vals()};
+await add().click(); await p.waitForTimeout(900); out.three={v:await vals(), left: await left()};
+// typed shares, take one off and add it back
+const inp = p.locator('input:visible'); 
+for (const [k,v] of [[2,'33.333'],[4,'33.333'],[6,'33.333']]) { await inp.nth(k).fill(v); await inp.nth(k).press('Tab'); }
+await p.waitForTimeout(800); out.thirds={v:await vals(), left: await left()};
+await ph.snap('phone-thirds');
+const x = p.getByRole('button',{name:/×|Remove|Take.*off/i});
+out.x = await x.count();
+await x.nth(1).click(); await p.waitForTimeout(900); out.removed={v:await vals(), left: await left()};
+await add().click(); await p.waitForTimeout(900); out.back={v:await vals(), left: await left()};
+await ph.snap('phone-back');
+await p.getByRole('button',{name:'Review'}).last().click(); await p.waitForTimeout(2500);
+out.rv = (await p.locator('body').innerText()).match(/Look once[\s\S]{0,600}/)?.[0];
+await ph.snap('phone-targets-review');
+const k=p.getByRole('button',{name:/^Hold to/}); const bb=await k.boundingBox(); await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(2000); await p.mouse.up();
+await p.waitForTimeout(5000);
+out.book = await kit.venueBook(ph.user).catch(e=>e.message);
+return out;
