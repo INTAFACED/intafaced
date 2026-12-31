@@ -1,10 +1,12 @@
-const ph = await home('phone'); await ph.page.waitForTimeout(3000);
-const no = page.getByRole('button',{name:'No, change the words'});
-if (await no.count() && await no.first().isVisible()) { await no.first().click(); await page.waitForTimeout(600); }
-await page.locator('textarea').first().fill('Buy BTC on the 5 minute chart when the price is above 1000, stop at 5%, start with 1000');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Yes, test this'}).click();
-for (let i=0;i<60;i++){ await page.waitForTimeout(5000); const b=await page.locator('body').innerText(); if (/Let it trade/.test(b)) break; }
-const b=await page.locator('body').innerText(); print(b.slice(b.indexOf('Test an idea'), b.indexOf('Test an idea')+1800));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | '));
-await t.snap('tested');
+for (const s of [
+ 'Buy BTC on the 5 minute chart when the price is above 1000, stop at 5%, start with 1000',
+ 'Buy BTC on the 5 minute chart when the price is above 1000, stop at 5%',
+ 'Buy BTC on the 5 minute chart when the price is above 1000, stop at 5%, start with $500',
+ 'Buy BTC when RSI is below 30, stop at 5%, start with $500',
+]) {
+  await t.go('/home').catch(()=>{}); await page.goto(page.url().replace(/\/[^/]*$/,'/lab')); await page.waitForTimeout(4000);
+  await page.locator('textarea').first().fill(s);
+  await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
+  const b = await page.locator('body').innerText();
+  print(`\n# ${s}\n` + b.slice(b.indexOf('or as Pine code')+15, b.indexOf('or as Pine code')+650));
+}
