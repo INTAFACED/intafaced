@@ -153,6 +153,26 @@ it.each([
     { what: { is: 'fact', fact: 'funding' }, way: 'above', than: { is: 'level', value: '0.0001' }, frame: null, on: 'touch' },
   ],
   [
+    'tell me when btc funding goes negative',
+    { what: { is: 'fact', fact: 'funding' }, way: 'below', than: level('0'), frame: null, on: 'touch' },
+  ],
+  [
+    'alert me when btc funding goes below 0%',
+    { what: { is: 'fact', fact: 'funding' }, way: 'below', than: level('0'), frame: null, on: 'touch' },
+  ],
+  [
+    'alert me if funding turns negative on btc',
+    { what: { is: 'fact', fact: 'funding' }, way: 'below', than: level('0'), frame: null, on: 'touch' },
+  ],
+  [
+    'tell me when eth funding goes positive',
+    { what: { is: 'fact', fact: 'funding' }, way: 'above', than: level('0'), frame: null, on: 'touch' },
+  ],
+  [
+    'tell me when btc macd goes above zero',
+    { what: study('macd', [12, 26, 9], 1), way: 'above', than: level('0'), frame: '1h', on: 'close' },
+  ],
+  [
     'alert btc open interest over 2b',
     { what: { is: 'fact', fact: 'interest' }, way: 'above', than: { is: 'level', value: '2000000000' }, frame: null, on: 'touch' },
   ],

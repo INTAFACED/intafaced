@@ -240,7 +240,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
       {spend && plug.money ? (
         <>
           <OnItsWay of={followed} />
-          {pending && rule && halted ? (
+          {pending && rule && halted && !going ? (
             <div className="pd-check pd-ready">
               <Row name="This week’s payday" when={<Sign of="in" />} amount={pending.amount} brief>
                 <p>Your account is frozen, so nothing leaves trading. It waits here until you open it.</p>
@@ -257,7 +257,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             >
               <SkipWeek week={pending} rule={rule} />
             </Ready>
-          ) : pending && rule ? (
+          ) : pending && rule && !going ? (
             <SkipWeek key={'skip:' + pending.moveKey} week={pending} rule={rule} />
           ) : null}
         </>
