@@ -1,5 +1,6 @@
 globalThis.P = print;
 {
-await mine(O.page); P("NOW", await say(O.page,330), "inside", await usd(safe), "wallet", await usd(O.address));
+await calm(); await raise(HEIR.page,'5000'); await stopWatch(HEIR,'b1-heir-stops'); P('B1', await txs(HEIR.address));
+await raise(HEIR.page,'5000'); await hangs(HEIR,'30'); setTimeout(()=>void ask('evm_setIntervalMining',[2]), 24000); await stopWatch(HEIR,'b2-heir-stops-while-a-payment-hangs'); P('B2', await txs(HEIR.address), JSON.stringify(await pool()));
 
 }
