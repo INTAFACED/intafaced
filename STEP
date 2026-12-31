@@ -16,7 +16,6 @@ const sheet = async () => {
   return m.slice(i, i + 250).replace(/\n+/g, ' | ');
 };
 const P = '**/api/savings/v1/overview**', out = {};
-await page.unroute(P);
 await page.route(P, () => {}); // held: no answer yet
 await page.goto(new URL('/home', page.url()).href);
 await page.waitForTimeout(1500);
@@ -30,15 +29,15 @@ await page.unroute(P);
 await page.goto(new URL('/home', page.url()).href);
 await page.waitForTimeout(8000);
 out.again = await room();
-await t.go('/money');
-await page.getByRole('button', { name: /^Savings/ }).first().click();
-await page.waitForTimeout(6000);
+await page.goto(new URL('/my/savings', page.url()).href);
+await page.waitForTimeout(8000);
 await page.getByText('Everything is lent out').first().click();
 await page.waitForTimeout(10000);
 await t.snap('savings-lent-out');
 m = await page.locator('body').innerText();
-out.savings = m.slice(m.indexOf('In savings'), m.indexOf('In savings') + 300).replace(/\n+/g,' | ');
-await page.waitForTimeout(5000);
+out.savings = m.slice(m.indexOf('In savings'), m.indexOf('In savings') + 500).replace(/\n+/g,' | ');
+await page.goto(new URL('/home', page.url()).href);
+await page.waitForTimeout(8000);
 out.lent = await room(); await t.snap('pay-lent-out');
 out.lentSheet = await sheet();
 await page.keyboard.press('Escape');
