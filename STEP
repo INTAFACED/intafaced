@@ -25,7 +25,7 @@ t.step='shop'
 W.seller=await kit.another('laptop','shop')
 await go(W.seller.page,'/my/card')
 await tap(W.seller.page,'Get this card')
-life/world.mjs')
+const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs')
 const {move}=await import(process.cwd()+'/tooling/life/steps.mjs')
 for(const [name,who] of [['buyer',t],['shop',W.seller]]){
 t.step='open '+name; const p=W[name]=person(who,name);
