@@ -242,3 +242,109 @@ fn a_closed_test_bank_finishes_a_saved_cancellation_but_never_starts_a_payment()
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     }
 }
+
+#[test]
+fn a_cancel_before_bank_acceptance_recovers_the_outgoing_move_once() {
+    use svc_bank::partner::{MoveRequest, payouts_account};
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    let now = k.door.now();
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    assert_eq!(
+        schedule(&k, &payee, &id, now.0 + DAY / 2, "new"),
+        "reserved"
+    );
+    let reserve = k
+        .money()
+        .moves(&format!("dated-bill:{id}:reserve"))
+        .remove(0);
+    k.money()
+        .0
+        .lock()
+        .move_raw(
+            &MoveRequest {
+                key: format!("dated-bill:{id}:pay"),
+                from: reserve.to,
+                to: payouts_account("USDC"),
+                amount: reserve.amount,
+                payees: None,
+            },
+            now,
+        )
+        .unwrap();
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET stage='submitting',due_ms=$2 WHERE id=$1::text::uuid",
+            &[&id, &now.0],
+        )
+        .unwrap();
+    let cancel = |plan: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.cancel",
+            &Json::obj([("id", Json::str(plan))]),
+        )
+    };
+    for _ in 0..2 {
+        cancel(&id).ok();
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(stage(&k, &id), "cancelled");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+        assert_eq!(k.money().moves(&format!("dated-bill:{id}:return")).len(), 1);
+    }
+    let paid = uuid();
+    assert_eq!(schedule(&k, &payee, &paid, now.0, "new"), "accepted");
+    assert_eq!(cancel(&paid).0, 409);
+    assert_eq!(stage(&k, &paid), "accepted");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+}
+
+#[test]
+fn a_retry_on_one_plan_leaves_the_rest_of_the_batch_running() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let now = k.door.now().0;
+    let first = uuid();
+    let next = uuid();
+    for (id, days) in [(&first, 2), (&next, 3)] {
+        assert_eq!(
+            schedule(&k, &payee, id, now + days * DAY, "new"),
+            "reserved"
+        );
+        k.db.client().execute("UPDATE bank.bank_orders SET stage='cancelling',retry_ms=$2 WHERE id=$1::text::uuid", &[id,&days]).unwrap();
+    }
+    // This plan cannot save its new stage yet. It can still schedule a retry.
+    k.db.client().batch_execute(&format!("ALTER TABLE bank.bank_orders ADD CONSTRAINT defer_stage CHECK (id <> '{first}' OR stage='cancelling')")).unwrap();
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(stage(&k, &next), "cancelled");
+    assert_eq!(stage(&k, &first), "cancelling");
+    let retry: i64 =
+        k.db.client()
+            .query_one(
+                "SELECT retry_ms FROM bank.bank_orders WHERE id=$1::text::uuid",
+                &[&first],
+            )
+            .unwrap()
+            .get(0);
+    assert!(retry > now);
+    k.db.client()
+        .batch_execute("ALTER TABLE bank.bank_orders DROP CONSTRAINT defer_stage")
+        .unwrap();
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET retry_ms=0 WHERE id=$1::text::uuid",
+            &[&first],
+        )
+        .unwrap();
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(stage(&k, &first), "cancelled");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+}
