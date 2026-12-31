@@ -1,4 +1,1 @@
-const h = page.getByRole('button',{name:'Hold to freeze'});
-const info = await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(x=>/Hold to freeze/.test(x.innerText)); if(!b) return 'none'; const r=b.getBoundingClientRect(); const top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); return JSON.stringify({r:[r.x,r.y,r.width,r.height], vh:innerHeight, top: top && (top.tagName+' '+top.className+' '+(top.innerText||'').slice(0,60)), dis:b.disabled, html:b.parentElement.outerHTML.slice(0,900)})});
-await t.snap('hold-btn');
-return info;
+return Object.keys(t.user||{}).join(',') + ' | ' + Object.keys(kit).join(',');
