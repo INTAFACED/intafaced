@@ -14,11 +14,13 @@ const crash = async (A, w) => {
   print(`crashed: main ${main}, its window still answering ${popAlive}`);
   await A.close().catch(() => {}); await w.close().catch(() => {});
 };
-for (const [sym, i] of [['ETH', 1], ['ZEC', 2], ['ETH', 3], ['ZEC', 4]]) {
-  await leaveViewer(); let A = await openA();
-  print(`${i}: popping ${sym}; before`, (await desk(A)).match(/(ETH|ZEC) 15m box@947,\d+/g).join(' '));
-  let w = await popOut(A, `${sym} 15m box`);
-  print(await w.locator('body').innerText().then((s) => s.replace(/\n/g, ' ').slice(0, 40)));
-  await w.close({ runBeforeUnload: true }); await sleep(2500); print(`${i}: after its window closed`, (await desk(A)).match(/(ETH|ZEC) 15m box@947,\d+/g).join(' '));
-  await A.close();
-}
+const dump = (p) => p.evaluate(() => Object.entries(localStorage).filter(([k, v]) => v.includes('"tree"')).map(([k, v]) => { const j = JSON.parse(v); return { k: k.replace(/[0-9a-f-]{16,}/g, '*'), v: j }; }));
+const brief = (d) => { const walk = (n) => n.tabs ? `${n.g}[${n.tabs.join(',')}]` : `${n.dir}(${n.parts.map(walk).join(' ')} ${JSON.stringify(n.sizes.map(Math.round))})`; const all = d.all ?? d.desks?.all ?? []; return all.map((s) => `${s.id}: ` + Object.entries(s.at ?? {}).map(([w, x]) => `${w} ${walk(x.tree)} ` + Object.entries(x.boxes).map(([i, b]) => `${i}=${b.kind}:${b.market ?? ''}/${b.link ?? ''}`).join(' ')).join(' ;; ')).join('\n'); };
+await leaveViewer(); let A = await openA();
+const show = async (tag, p) => { for (const e of await dump(p)) { print(tag, e.k, Object.keys(e.v).join(',')); print(brief(e.v)); } };
+await show('before', A);
+let w = await popOut(A, 'ETH 15m box');
+await show('out', A);
+await w.close({ runBeforeUnload: true }); await sleep(2500);
+await show('closed', A);
+await A.close();
