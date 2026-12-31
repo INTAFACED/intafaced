@@ -166,7 +166,7 @@ fn every_kind_of_money_is_there_after_a_restart_and_a_repeat_changes_nothing() {
             s.book.amount(&card_holds_account("USDC")),
             s.book.amount(&card_network_account("USDC")),
             s.book.amount(&payouts_account("USDC")),
-            s.card_available("ada", "EURC"),
+            s.card_available("ada", "EURC", T),
         )
     };
     let was = look(&first);
@@ -203,7 +203,10 @@ fn a_book_that_missed_a_row_moves_nothing_until_it_has_read_it() {
     };
     let (one, two) = (bank(&db), bank(&db));
     fund(&one, "ada", "f", "100").unwrap();
-    assert_eq!(two.lock().card_available("ada", "USDC"), Some(amt("100")));
+    assert_eq!(
+        two.lock().card_available("ada", "USDC", T),
+        Some(amt("100"))
+    );
     // Both see 100. The first spends 80 of it, and the second doesn't know.
     one.lock().move_raw(&to_shop("a", "80"), T).unwrap();
     let late = two.lock().move_raw(&to_shop("b", "80"), T).unwrap_err();
@@ -222,11 +225,11 @@ fn a_book_that_missed_a_row_moves_nothing_until_it_has_read_it() {
     assert_eq!(db.count("SELECT count(*) FROM bank.partner_moves"), 3);
     let third = bank(&db);
     assert_eq!(
-        third.lock().card_available("ada", "USDC"),
+        third.lock().card_available("ada", "USDC", T),
         Some(Amount::ZERO)
     );
     assert_eq!(
-        third.lock().card_available("shop", "USDC"),
+        third.lock().card_available("shop", "USDC", T),
         Some(amt("100"))
     );
 }
@@ -332,9 +335,9 @@ fn a_thousand_payments_through_lost_answers_and_restarts_add_up_to_the_cent() {
         .iter()
         .fold(Amount::ZERO, |a, (_, x)| a.checked_add(*x).unwrap());
     let last = bank(&db);
-    assert_eq!(last.lock().card_available("shop", "USDC"), Some(sum));
+    assert_eq!(last.lock().card_available("shop", "USDC", T), Some(sum));
     assert_eq!(
-        last.lock().card_available("ada", "USDC"),
+        last.lock().card_available("ada", "USDC", T),
         amt("1000000").checked_sub(sum)
     );
     assert_eq!(db.count("SELECT count(*) FROM bank.partner_moves"), 1_001);

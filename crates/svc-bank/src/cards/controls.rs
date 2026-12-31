@@ -114,8 +114,8 @@ pub(super) fn capacity(d: &Deps<'_>, card: &Card) -> Result<Json, Refusal> {
         return Ok(Json::Null);
     }
     let (spending, held) = {
-        let state = partner.lock();
-        let Some(free) = state.card_available(&card.user_id, &card.asset_id) else {
+        let mut state = partner.lock();
+        let Some(free) = state.card_available(&card.user_id, &card.asset_id, d.now()) else {
             return Ok(Json::Null);
         };
         let open = super::network::backing::open(&state.book, &card.user_id, &card.asset_id);

@@ -8,6 +8,7 @@ use crate::{
 use service_kit::money::Amount;
 const SELECT:&str="SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8
  FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id";
+pub(super) const CENT: i128 = 10_000_000_000_000_000;
 const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped','review')";
 struct Order {
     id: String,
@@ -42,8 +43,11 @@ impl Order {
             times: r.get(12),
         }
     }
-    fn view(&self) -> Json {
-        Json::obj([
+    fn amount(&self) -> Amount {
+        Amount::from_scaled(i128::from(self.debit) * CENT)
+    }
+    fn view(&self, d: &Deps<'_>) -> Json {
+        let mut view = Json::obj([
             ("id", Json::str(&self.id)),
             ("plan", Json::str(&self.plan)),
             ("payee", Json::str(&self.payee)),
@@ -56,7 +60,16 @@ impl Order {
             ("cadence", Json::str(&self.cadence)),
             ("number", Json::str((self.n + 1).to_string())),
             ("times", Json::str(self.times.to_string())),
-        ])
+        ]);
+        let main = AccountRef::main(&self.user, "USDC");
+        if self.stage == "waiting"
+            && (d.t.custody.bank_for(&self.user))
+                .is_some_and(|bank| bank.waits_for_tomorrow(&main, self.amount(), d.now()))
+            && let Json::Object(fields) = &mut view
+        {
+            fields.push(("why".to_owned(), Json::str("day")));
+        }
+        view
     }
     fn save(&mut self, d: &Deps<'_>, stage: &str) -> Result<(), Refusal> {
         let retry = match stage {
@@ -91,7 +104,7 @@ impl Order {
             key: format!("dated-bill:{}:{what}", self.id),
             from,
             to,
-            amount: Amount::from_scaled(i128::from(self.debit) * 10000000000000000),
+            amount: self.amount(),
             payees: None,
         }
     }
@@ -203,7 +216,7 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         .map_err(|e| pg(&e))
     })?;
     Ok(Json::Array(
-        rows.iter().map(|r| Order::row(r).view()).collect(),
+        rows.iter().map(|r| Order::row(r).view(d)).collect(),
     ))
 }
 fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<Json, Refusal> {
@@ -220,7 +233,7 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
                 order.save(d, &saved)?;
             }
         }
-        Ok(order.view())
+        Ok(order.view(d))
     })
 }
 pub(super) fn first(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str) -> Result<Json, Refusal> {

@@ -9,11 +9,7 @@ use crate::{
     },
     errors::Refusal,
     locks::with_lock,
-    partner::{
-        CardStep, PARTNER_ID, TestPartner,
-        custody::{assert_posting_enabled, assert_stop_open},
-        money_held_by,
-    },
+    partner::{CardStep, TestPartner, money_held_by},
     spaces::space::{pg, with},
 };
 use postgres::Row;
@@ -98,6 +94,21 @@ fn answer(e: &Event<'_>, row: &Row) -> Option<Json> {
     })
 }
 
+/// Why a hold was refused, once it is certain that nothing was taken. Otherwise the refusal itself, and the next message finishes it.
+fn refused(partner: &TestPartner, key: &str, e: Refusal) -> Result<String, Refusal> {
+    let state = partner.lock();
+    if state.sure().is_err() || state.book.by_key(key).is_some() {
+        return Err(e);
+    }
+    match &e {
+        Refusal::Bank(b) if b.row.code == "bank.partner_insufficient_funds" => {
+            Ok("insufficient".to_owned())
+        }
+        Refusal::Bank(b) => Ok(b.row.code.to_owned()),
+        _ => Err(e),
+    }
+}
+
 // Never process another message on this card until the last plan has a receipt.
 // A partner key already used before an interruption gets exactly the same move.
 fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusal> {
@@ -110,6 +121,12 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
         .map_err(|x| pg(&x))
     })?;
     let Some(row) = row else { return Ok(()) };
+    let held = d.t.custody.bank_for(&card.user_id).ok_or_else(|| {
+        crate::partner::refuse(
+            "bank.partner_unset",
+            "No partner holds this money now, so nothing was moved.",
+        )
+    })?;
     let id: String = row.get(0);
     let steps = [
         ("card_hold", CardStep::Hold),
@@ -124,20 +141,22 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
         }
         let purchase: String = row.get(6);
         let key = format!("card.partner.notice:{purchase}:{id}:{kind}");
+        // An unread book could hold this very step already. Then nothing is decided, and the next notice finishes it.
+        let made = {
+            let state = partner.lock();
+            state.sure()?;
+            state.book.by_key(&key).is_some()
+        };
+        if made {
+            continue;
+        }
+        let amount = cents(units);
         if step == CardStep::Hold {
-            // If the book already has a receipt, the decision is final. Only
-            // re-evaluate a proposal which never reached Spending.
-            let posted = {
-                let state = partner.lock();
-                state.sure()?;
-                state.book.by_key(&key).is_some()
-            };
-            if posted {
-                continue;
-            }
             let body: String = row.get(5);
+            // A saved proposal has no authority after the card changes. The
+            // book above is definitive for holds which already have a receipt.
             let parsed = service_kit::json::parse(&body).ok();
-            let why = match parsed.as_ref().and_then(|v| Event::read(v, &body)) {
+            let refused_now = match parsed.as_ref().and_then(|v| Event::read(v, &body)) {
                 Some(e)
                     if e.card == card.id && e.id == id && e.kind == "ask" && e.cents == units =>
                 {
@@ -145,41 +164,29 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
                 }
                 _ => Some("deadline"),
             };
-            if let Some(reason) = why {
-                return with(d.store(), |c| {
-                    c.execute("UPDATE bank.card_notices SET hold=0,held=0,closed=true,reason=$2,done=true WHERE event_id=$1 AND NOT done",
-                        &[&id,&reason]).map(|_|()).map_err(|x|pg(&x))
-                });
-            }
-        }
-        assert_stop_open(d.store(), PARTNER_ID, kind)?;
-        assert_posting_enabled(d.t.custody.freeze, d.store(), kind, true)?;
-        let mut state = partner.lock();
-        // An unread book could hold this very step already. Then nothing is decided, and the next notice finishes it.
-        state.sure()?;
-        let amount = cents(units);
-        if step == CardStep::Hold && state.book.by_key(&key).is_none() {
-            let body: String = row.get(5);
-            let until = service_kit::json::parse(&body)
-                .ok()
-                .and_then(|v| v.get("answerBy")?.as_whole());
-            let late = until.is_none_or(|t| t <= crate::door::system_now().0);
-            if late
-                || state
-                    .card_available(&card.user_id, &card.asset_id)
-                    .is_none_or(|a| a < amount)
+            let no = if let Some(reason) = refused_now {
+                Some(reason.to_owned())
+            } else if parsed
+                .as_ref()
+                .and_then(|v| v.get("answerBy")?.as_whole())
+                .is_none_or(|t| t <= crate::door::system_now().0)
             {
-                drop(state);
-                let why = if late { "deadline" } else { "insufficient" };
+                Some("deadline".to_owned())
+            } else {
+                held.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())
+                    .err()
+                    .map(|e| refused(partner, &key, e))
+                    .transpose()?
+            };
+            if let Some(why) = no {
                 return with(d.store(), |c| {
                     c.execute("UPDATE bank.card_notices SET hold=0, held=0,closed=true, reason=$2,done=true WHERE event_id=$1 AND NOT done",
                     &[&id,&why]).map(|_|()).map_err(|x|pg(&x))
                 });
             }
+            continue;
         }
-        if matches!(step, CardStep::Release | CardStep::Capture)
-            && state.book.by_key(&key).is_none()
-        {
+        if matches!(step, CardStep::Release | CardStep::Capture) {
             let after: i64 = row.get(7);
             let release: i64 = row.get(3);
             let expected = after
@@ -190,7 +197,7 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
                     0
                 };
             if !super::backing::covers(
-                &state.book,
+                &partner.lock().book,
                 &card.user_id,
                 &card.asset_id,
                 &purchase,
@@ -202,7 +209,7 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
                 ));
             }
         }
-        state.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())?;
+        held.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())?;
     }
     with(d.store(), |c| {
         c.execute(
@@ -223,7 +230,10 @@ fn decide(
     if e.answer_by <= d.now().0 || e.answer_by > d.now().0.saturating_add(2500) {
         return Ok(Some("deadline"));
     }
-    let Some(free) = partner.lock().card_available(&card.user_id, &card.asset_id) else {
+    let free = partner
+        .lock()
+        .card_available(&card.user_id, &card.asset_id, d.now());
+    let Some(free) = free else {
         return Ok(Some("unknown"));
     };
     match card.status.as_str() {
