@@ -1,6 +1,7 @@
-const txt = async () => (await page.locator('main').last().innerText().catch(async()=>await page.locator('body').innerText()));
-const main = async () => (await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,1300);
-await page.getByRole('button', { name: 'Switch on' }).click();
-for (let i = 0; i < 40; i++) { await page.waitForTimeout(1500); const m = await main(); if (/In savings/.test(m) && /\$8\d\d/.test(m.split('Stays there')[0]) && !/on its way/i.test(m)) { print('after', i*1.5, 's'); break; } }
-print(await main());
-await t.snap('s3-on');
+const main = async () => (await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,520);
+await page.getByRole('button', { name: /A month goes by/ }).click(); await page.waitForTimeout(9000);
+print('MONTH', await main());
+await page.getByRole('button', { name: /Everything is lent out/ }).click(); await page.waitForTimeout(9000);
+print('DRY', await main()); await t.snap('s4-dry');
+await page.getByRole('button', { name: /Borrowers pay back/ }).click(); await page.waitForTimeout(8000);
+print('CALM', (await main()).slice(0,160));
