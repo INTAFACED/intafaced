@@ -291,7 +291,7 @@ await app.register(async (api) => {
 
     markAuthOutcome(req, exchanged.rejected ? 'refused' : exchanged.principal ? 'authenticated' : 'anonymous');
     rememberCaller(req, exchanged.principal);
-    if (url.pathname.startsWith('/api/bank/card-art/')) {
+    if (url.pathname.startsWith('/api/v1/bank/card-art/')) {
       reply.header('Cache-Control', 'private, no-store');
       const finish =
         req.method === 'GET' && !isProductionPosture(process.env)
