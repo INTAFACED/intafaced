@@ -52,6 +52,7 @@ import {
   entryWithExitsProblem,
   exitProtectsNow,
   takesExitsWithEntry,
+  takesSeveralTargets,
   takesTriggerEntry,
   trailProblem,
   trailsStops,
@@ -508,6 +509,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_request_invalid'
   | 'trade.venue_together_owner_only'
   | 'trade.venue_exit_price_changed'
+  | 'trade.venue_several_targets_not_offered'
   | 'trade.venue_exits_protect_nothing'
   | 'trade.venue_entry_fires_now'
   | 'trade.venue_order_holds_exits'
@@ -1136,7 +1138,8 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
   }
   if (keys.size !== orders.length) invalid('each order signed together has its own key');
   const group = entryWithExitsOf(checked);
-  const problem = group && entryWithExitsProblem(group);
+  // Whether this venue takes several targets is asked once the venue is known (`assertExitsOfEntry`).
+  const problem = group && entryWithExitsProblem(group, { severalTargets: true });
   if (problem) invalid(problem);
   const personSigns = group ? !caller.agentAccount : personPresses(caller) && isReversal(checked);
   if (signer.role !== 'owner' && !personSigns) {
@@ -1546,6 +1549,7 @@ export class UserVenueDoor {
       replacedOrdersPostOnly: venue.venue.replacedOrdersPostOnly === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
+      severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
       entersOnTrigger: takesTriggerEntry(venue.venue),
       tradesSignedBy: tradesSignedByOf(venue.venue),
       withdrawalChainId: withdrawalChainOf(venue.venue),
@@ -2955,6 +2959,8 @@ export class UserVenueDoor {
   private async assertExitsOfEntry(venue: UserVenue, account: UserVenueAccount, group: EntryWithExits | null): Promise<void> {
     if (!group) return;
     const { entry, exits } = group;
+    const problem = entryWithExitsProblem(group, { severalTargets: takesSeveralTargets(venue.venue) });
+    if (problem) throw new UserVenueDoorError(`${problem}. Nothing was sent`, 'trade.venue_several_targets_not_offered', 409);
     const market = (await venue.markets(null)).value.find((m) => m.symbol === entry.symbol);
     if (!market || market.kind !== 'perpetual') invalid(`${entry.symbol} is not a perpetual on ${venue.venue.displayName}`);
     const held = (await venue.positions(account)).value.find((p) => p.symbol === entry.symbol && p.size !== ZERO);
