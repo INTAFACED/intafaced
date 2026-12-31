@@ -1,0 +1,24 @@
+const P=await import(process.cwd()+'/tooling/life/parts.mjs');
+const {start,sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
+const w=t.w=await P.begin(t,kit); w.life=await start(w.me);
+t.meas=async(tag,sizes=[[1440,900],[1366,768],[1280,720],[1440,861],[1440,820],[1920,1080],[3440,1440]])=>{const out=[];for(const [W,H] of sizes){await page.setViewportSize({width:W,height:H});await page.waitForTimeout(1100);
+for(const off of ['', 'Savings','Get paid','Savings,Get paid']){
+out.push(`${W}x${H} -${off||'nothing'}: `+await page.evaluate(async(off)=>{const f=document.querySelector('.money .flow');if(!f)return 'none';
+const gone=off.split(',').filter(Boolean).flatMap(n=>[...f.querySelectorAll('.f-right .aparts')].filter(e=>e.innerText.startsWith(n)).map(e=>{const p=e.parentElement,nx=e.nextSibling;e.remove();return()=>p.insertBefore(e,nx)}));
+await new Promise(r=>setTimeout(r,250));
+const vis=e=>e.getClientRects().length>0;const R=f.querySelector('.f-right');const rr=R.getBoundingClientRect();
+const kids=[...R.querySelectorAll('.pane')].filter(vis).map(e=>{const b=e.getBoundingClientRect();return {n:(e.getAttribute('aria-label')||e.className).slice(0,12),t:Math.round(b.top),b:Math.round(b.bottom),l:Math.round(b.left),r:Math.round(b.right)}});
+const bad=[];const last=Math.max(...kids.map(k=>k.b));if(last>Math.round(rr.bottom)+1)bad.push('column over by '+(last-Math.round(rr.bottom)));
+for(let i=0;i<kids.length;i++)for(let j=i+1;j<kids.length;j++){const a=kids[i],b=kids[j];if(a.l<b.r&&b.l<a.r&&a.t<b.b&&b.t<a.b)bad.push(a.n+' on '+b.n)}
+const pe=R.querySelector('.people').getBoundingClientRect();let shown=0;for(const p of R.querySelectorAll('.p-one')){if(!vis(p))continue;const b=p.getBoundingClientRect();if(b.left>=pe.right||b.top>=pe.bottom)continue;shown++;if(b.bottom>pe.bottom+1)bad.push('row cut '+p.innerText.replace(/\n/g,' '))}
+const L=[...f.querySelectorAll('.routes button')].filter(vis).map(e=>{const g=document.createRange();g.selectNodeContents(e);const b=g.getBoundingClientRect();return {t:e.innerText.replace(/\s+/g,' '),x:b.x,r:b.right,y:b.y,b:b.bottom}}).filter(o=>o.t);
+for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.x<b.r&&b.x<a.r&&a.y+2<b.b&&b.y+2<a.b)bad.push('words '+a.t+' x '+b.t)}
+const cut=[...f.querySelectorAll('.f-right .v-head b,.f-right .v-head strong,.m-spend p')].filter(vis).filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>'short '+e.innerText);
+const s=`top ${Math.round(f.querySelector('.m-total').getBoundingClientRect().height)} people ${Math.round(pe.height)} rows ${shown} wallet ${Math.round(R.querySelector('.wallet').getBoundingClientRect().height)} | ${[...bad,...cut].join('; ')||'ok'}`;
+gone.reverse().forEach(x=>x());return s},off));}}
+print(tag+'\n'+out.join('\n'));};
+await page.goto('/money');await page.waitForTimeout(8000);await t.meas('empty wallet');
+const goes=async n=>{const s=P.LIFE.find(x=>x.name===n);await s.run(w);let a;for(let i=0;i<100;i++){a=await sum(w.me,w.life);if(!s.after||s.after(a,w))break;await page.waitForTimeout(1000);}print(n,line(a));};
+for(const n of ['they take some to their wallet','and move half of it to Spending']) await goes(n);
+await page.goto('/money');await page.waitForTimeout(9000);await t.meas('money in all three');
+for(const [W,H] of [[1440,900],[1366,768],[3440,1440]]){await page.setViewportSize({width:W,height:H});await page.waitForTimeout(1200);print(await t.snap('a'+H));}
