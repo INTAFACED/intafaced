@@ -356,7 +356,7 @@ it('says why less may leave where every trade has its stop, and takes the reason
   // An auto-close at a price that may be missed keeps its own part. The trade beside it still needs some, and that is said as well.
   await sent({ kind: 'update_leverage', symbol: 'HYPE-PERP', leverageBps: 50000, marginMode: 'cross' });
   await sent(market('sell', { symbol: 'HYPE-PERP', amount: '20', price: '59' }));
-  const loose = exit('stop_loss', 'buy', { symbol: 'HYPE-PERP', amount: '20', at: '63', price: '64' });
+  const loose = { ...exit('stop_loss', 'buy', { symbol: 'HYPE-PERP', amount: '20', at: '63' }), price: a('64') };
   await sent(loose);
   expect((await summary()).heldBack).toMatchObject([
     { what: 'trade', symbol: 'HYPE-PERP', words: expect.stringContaining('may never fill') },
@@ -368,7 +368,7 @@ it('says why less may leave where every trade has its stop, and takes the reason
     },
   ]);
   await sent({ kind: 'cancel_order', symbol: 'HYPE-PERP', clientOrderKey: loose.clientOrderKey });
-  await sent(exit('stop_loss', 'buy', { symbol: 'HYPE-PERP', amount: '20', at: '63', price: '69.3' }));
+  await sent({ ...exit('stop_loss', 'buy', { symbol: 'HYPE-PERP', amount: '20', at: '63' }), price: a('69.3') });
   expect(await why()).toEqual({
     what: 'trade',
     symbol: null,
