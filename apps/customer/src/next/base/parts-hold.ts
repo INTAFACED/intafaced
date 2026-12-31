@@ -105,6 +105,8 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   daily: null,
   person: null,
   copy: null,
+  // the finished trades of a public address, to look at
+  real: null,
   runs: null,
   nextDoor: null,
   rest: null,

@@ -18,6 +18,7 @@ import { Friend, HandOver, Helping, IfOpen, isKept, KeptRoom, State } from './ke
 import { Letter, Letters } from './letters.tsx';
 import { News } from './news.tsx';
 import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
+import { WhatIsLeft } from './left.tsx';
 import { Telling } from './telling.tsx';
 import { midway, titleOfAct } from './words.ts';
 import './mark.css';
@@ -27,7 +28,9 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const house = useContext(HouseIs),
     person = usePlug().person,
     called = chosenName(useKnown(person?.me)?.handle),
-    broken = midway(useKnown(person?.standing)),
+    standing = useKnown(person?.standing),
+    broken = midway(standing),
+    frozen = standing?.is === 'frozen',
     { outside, left } = useOutside(),
     last = trail.at(-1),
     act = last?.k === 'account' ? last.act : undefined,
@@ -56,7 +59,8 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                 <Safe go={go}>
                   <State go={go} />
                 </Safe>
-                <Stranger />
+                <WhatIsLeft frozen={frozen} />
+                {frozen ? null : <Stranger />}
               </>
             )}
           </Pane>

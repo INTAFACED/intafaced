@@ -601,6 +601,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
 export function FirstSteps({ orders, held, age, guest }: { orders: boolean; held?: string; age?: ReactNode; guest?: boolean }) {
   const m = useMarket(useShell().market),
     p = usePlug(),
+    { popup } = useShell(),
     [stops, show] = useState(false);
   if (!m) return null;
   if (orders) return <LimitStudy m={m} age={age} />;
@@ -610,6 +611,11 @@ export function FirstSteps({ orders, held, age, guest }: { orders: boolean; held
   const swap = (
     <>
       {age}
+      {p.real && p.mode !== 'watching' && (
+        <button className="studySwitch" title="Paste the public address you already trade with" onClick={() => popup('real')}>
+          See my real trades
+        </button>
+      )}
       {p.mode !== 'watching' && (
         <button className="studySwitch" onClick={() => show(!stops)}>
           {stops ? 'What fits' : 'Compare stops'} <Icon name="right" size={11} />

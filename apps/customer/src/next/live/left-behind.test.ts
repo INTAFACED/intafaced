@@ -14,6 +14,7 @@ const NEXT = join(import.meta.dirname, '..');
 /** Leaves with a sign-out. A new name belongs here, or with its reason in `STAYS`. */
 const GOES = [
   'alone-asks',
+  'real-trades-address',
   'desk:receipt:*',
   // That one press may send an order: whoever signs in next is asked anew.
   'desk:one-click*',
