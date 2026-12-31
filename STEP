@@ -1,9 +1,15 @@
-const S = kit.wait;
-await page.keyboard.press('Escape'); await S(800);
-// The answer to "send" gets lost once, and the page is loaded anew.
-let cut = 0;
-await page.route('**/embeddedWallet.send**', async (r) => { cut += 1; await r.fetch().catch(() => null); await r.abort(); });
-const got = await t.back(20).catch((e) => 'said: ' + String(e.message).slice(0, 400)); print(JSON.stringify(got)); print('cut ' + cut);
-await S(1500); print((await page.locator('body').innerText()).replace(/\s+/g, ' ').match(/(What moved lately|Moved lately).{0,500}/)?.[0]); await t.snap('cut');
-await page.unrouteAll(); await S(15000);
-print((await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /Dollars \$|Moved|arriv/.test(x)).slice(0, 10).join(' | ')); await t.snap('cut-after');
+const txt=async(p,sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
+const room=page.locator('main[data-room=borrow]');
+const say=async(w)=>{await page.goto('/my/borrow');await page.waitForTimeout(5000);print(w,(await txt(page,'main[data-room=borrow]')).slice(0,420));};
+const money=async(w)=>{await page.goto('/money');await page.waitForTimeout(6000);print(w,(await txt(page)).slice(60,480));};
+await page.goto('/my/market/BTC-USDC');await page.waitForTimeout(2500);
+await t.ask('buy $4000 of BTC coin');await page.waitForTimeout(2500);await page.keyboard.press('Enter');await page.waitForTimeout(2500);
+await page.getByRole('button',{name:/^Hold to buy/}).last().click({delay:1600});await page.waitForTimeout(4000);
+await say('EMPTY');
+await page.getByRole('textbox',{name:/Borrow on your BTC/}).fill('200');await room.getByRole('button',{name:'Borrow $200'}).click();await page.waitForTimeout(5000);
+await say('OWED');await money('MONEY1');
+await kit.price('BTC',17000);await page.waitForTimeout(4000);await say('NEAR');print(await t.snap('near'));
+await kit.price('BTC',15000);await page.waitForTimeout(12000);await say('SOLD');print(await t.snap('sold'));
+print('BOOK',JSON.stringify(await kit.venueMoney(user)).slice(0,1200));
+await money('MONEY2');print(await t.snap('money-sold'));
+await page.getByRole('tab',{name:'Activity'}).click();await page.waitForTimeout(5000);print('ACT',(await txt(page)).slice(60,900));print(await t.snap('activity-sold'));
