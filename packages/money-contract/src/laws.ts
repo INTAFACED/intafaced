@@ -713,11 +713,11 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       assert.equal(others.length, 0);
       assert.deepEqual([given?.isRefund, given?.fact?.id], [true, one.refundedBy[0]?.id]);
       // A line of another list finds the same receipt, and only its owner does.
-      const [back] = one.refundedBy;
-      assert.ok(back);
+      const [came] = one.refundedBy;
+      assert.ok(came);
       assert.deepEqual(await world.payer(me).whatFor(one.fact.id), { paid: one, refundOf: null });
-      assert.deepEqual(await world.payer(me).whatFor(back.id), { paid: null, refundOf: one });
-      assert.deepEqual(await world.payer(them).whatFor(back.id), { paid: given, refundOf: null });
+      assert.deepEqual(await world.payer(me).whatFor(came.id), { paid: null, refundOf: one });
+      assert.deepEqual(await world.payer(them).whatFor(came.id), { paid: given, refundOf: null });
       assert.deepEqual(await world.payer(them).whatFor(one.fact.id), { paid: null, refundOf: null });
       assert.deepEqual(await world.payer(me).whatFor(one.fact.id.replace(/\d+$/, '9')), { paid: null, refundOf: null });
     },
