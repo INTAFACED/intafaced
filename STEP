@@ -1,5 +1,6 @@
 const WANT = [["F1-1", "a1c6868698"], ["F1-2", "45f4d38452"], ["F1-3", "4a07a72af0"], ["F1-4", "da05f2c1ea"], ["F1-5", "b2796f46a6"], ["F1-6", "507244e48f"], ["F1-7", "855c6ad3bb"], ["F1-8", "d3edf4955b"], ["F1-9", "724a8fba61"], ["F1-10", "87b5adc822"]], MINUTES = 7.5, TAKE = WANT.length;
 var G = globalThis.__at50 ??= { done: new Map(), mine: [], seen: 0, why: {} };
+if (!G.again) { G.again = 1; G.done.clear(); }
 const crypto = process.getBuiltinModule('node:crypto');
 const end = Date.now() + MINUTES * 60_000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!G.bearer) { page.on('request', (r) => { const b = r.headers().authorization; if (b?.startsWith('Bearer ')) G.bearer = b; }); await page.reload(); for (let n = 0; n < 60 && !G.bearer; n += 1) await wait(500); }
