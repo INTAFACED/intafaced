@@ -21,6 +21,7 @@ export default {
   ],
   for: 'Tells what happened to the money, line by line, and what each day, market and year made after costs.',
   never: ['A sum is exactly the lines that are shown.', 'Money that came in is no profit.', 'A month that is over never changes.'],
+  note: 'The dollar value of today’s network fee can move until the day closes. The coin amount can’t.',
   reads: ['result', 'balance', 'transfer'],
   changes: ['result'],
   rooms: ['activity', 'results', 'journal'],

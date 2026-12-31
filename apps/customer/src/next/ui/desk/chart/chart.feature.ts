@@ -9,6 +9,7 @@ export default {
     'A hole in the data is drawn as a hole.',
     'An indicator without enough candles shows nothing.',
   ],
+  note: 'When a minute turns, a longer interval may show the next trade while the closed minute keeps its close. That is right.',
   reads: ['price', 'position', 'order', 'protection', 'selection'],
   changes: ['ticket', 'setup'],
   panels: ['chart'],
