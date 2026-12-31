@@ -1,10 +1,11 @@
 /** The same contract while its file is still on the way. Only somebody who is signed in and opens their account fetches it. */
+import { still } from '../../base/known';
 import type { Known, Live, Refused } from '../../plug';
 import type { Protected, ProtectedOutcome } from '../../plug/protected';
 import { asks, UNSENT, type Later } from '../later';
 import { derive, type Store } from '../store';
 
-const NO_REASON: Live<null> = { read: () => ({ is: 'known', value: null, at: 0 }), watch: () => () => undefined };
+const NO_REASON = still<string | null>({ is: 'known', value: null, at: 0 });
 
 export function protectedLater(part: Later<Protected>, may: Store<boolean>): Protected {
   const work = asks<Protected, Refused>(part, UNSENT);
