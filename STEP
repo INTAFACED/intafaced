@@ -1,7 +1,7 @@
-t = await home('phone');
-const a = await t.ask('add ema 200');
-await t.draws(60);
-const snap = await t.page.locator('body').ariaSnapshot();
-await t.snap('p-ema2');
-const i = snap.search(/listbox|add ema/i);
-return {a, s: snap.slice(Math.max(0,i-600), i+1500)};
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+t = await home('laptop').catch(()=>null) ?? t;
+await t.go('/home');
+const a = await t.ask("set up my morning: ETH and SOL, risk 1% stop 2%, alert me if BTC breaks yesterday's high, no trades before 9");
+await t.draws(40);
+await t.snap('m1');
+return a;
