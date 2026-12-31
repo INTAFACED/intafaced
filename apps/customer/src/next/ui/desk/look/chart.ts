@@ -26,6 +26,8 @@ export const setFace = (name: string, stretch = '', corners = 4): void => {
   width = stretch;
   round = corners;
 };
+/** What `setFace` was last told, for whoever borrows the chart and gives it back. */
+export const faceIs = (): readonly [name: string, stretch: string, corners: number] => [family, width, round];
 /** The corner of a label on the chart. */
 export const corner = (): number => round;
 export const face = (weight: number, size = 11): string => `${width} ${weight} ${size}px "${family}", sans-serif`;

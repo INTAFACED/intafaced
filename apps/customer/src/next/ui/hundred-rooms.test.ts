@@ -12,6 +12,7 @@ import { ROOMS } from '../live/rooms/index.ts';
 import { createSay } from '../live/say/index.ts';
 import { asked, endsHere, titleOf, understood } from './glass/asked.tsx';
 import { formsOf } from './glass/stage-ask.ts';
+import { chartSaid } from './phone/study-said.ts';
 import { createRoomCommand } from './room-command.ts';
 
 await import('./glass/stage-told.ts');
@@ -21,7 +22,15 @@ const live = <T>(value: T): Live<T> => {
   },
   known = <T>(one: Known<T>): T => (one as { value: T }).value;
 function first(phone: boolean, text: string, who: Plug = plug): string {
-  const { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
+  const { c } = createRoomCommand({
+    plug: who,
+    here: () => null,
+    go: () => {},
+    visit: () => {},
+    onColours: () => {},
+    phone,
+    chart: (t) => chartSaid(who, null, t),
+  });
   c.open();
   c.type(text);
   const seen = (): readonly Row[] => c.read().rows.filter((r) => !endsHere(r)),
@@ -54,11 +63,12 @@ it.each([
   for (const [typed] of Object.values(HUNDRED).flat()) {
     if (UNREAD.includes(typed)) continue;
     const said = first(phone, typed),
-      want = !onDesk(typed)
-        ? /^(?!NOTHING|I don’t know that yet|(?:told|form): I (?:can’t|don’t))/
-        : phone
-          ? /^That is on the desk, on a computer\. Here: (?:Markets|Trade on the phone|BTC ·|ETH ·)/
-          : /^Your desk: Go on with “.+” on the desk · It opens there/;
+      want =
+        !onDesk(typed) || (phone && chartSaid(plug, null, typed))
+          ? /^(?!NOTHING|I don’t know that yet|(?:told|form): I (?:can’t|don’t))/
+          : phone
+            ? /^That is on the desk, on a computer\. Here: (?:Markets|Trade on the phone|BTC ·|ETH ·)/
+            : /^Your desk: Go on with “.+” on the desk · It opens there/;
     if (!want.test(said)) missed.push(`“${typed}” → ${said}`);
   }
   expect(missed).toEqual([]);
@@ -302,9 +312,13 @@ it('makes a trade that goes out over time', () => {
     expect(first(phone, 'long btc $5000 over 30 minutes', with_())).not.toMatch(/^Trade: Long/);
   }
 });
-// Catches: a chart asked for on the phone that leads to anything but its coin.
-it('opens the coin on the phone where a chart of it was asked for', () => {
-  expect(first(true, 'show me btc on the 15 minute chart')).toMatch(/^That is on the desk, on a computer\. Here: BTC/);
+// Catches: candles or an indicator that the phone has, answered with "that is on the desk"; and one it hasn't, promised (a trader's walk, 1 Jan 2027).
+it('opens the chart on the phone where one was asked for', () => {
+  expect(first(true, 'show me btc on the 15 minute chart')).toMatch(/: (?:Bitcoin|BTC), candles of 15m · Opens its chart$/);
+  expect(first(true, 'btc 4h')).toMatch(/: (?:Bitcoin|BTC), candles of 4h/);
+  expect(first(true, 'add ema 200')).toMatch(/: Add EMA 200 · On Ethereum, candles of 15m$/);
+  for (const typed of ['btc 3m', 'log scale', 'draw a trendline'])
+    expect(first(true, typed), typed).toMatch(/^That is on the desk, on a computer/);
 });
 // Catches: an order offered without the end that was said for it.
 it('never offers a trade without the exit that was said', () => {

@@ -43,7 +43,7 @@ export const PhoneCandles = memo(function PhoneCandles({
   marks: readonly Mark[];
   drag?: ((p: Dec) => void) | undefined;
   /** The new line can be taken, also on a chart whose times can be read. */ grip?: boolean;
-  height: number;
+  height: number | string;
 }): JSX.Element {
   const plug = usePlug(),
     covered = useContext(BehindSheet),

@@ -44,6 +44,7 @@ import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
 import type { Sheet, SheetProps } from './sheet.tsx';
 import { depthOf, rest } from './slide.ts';
+import { askStudy, readChoice } from './study-way.ts';
 import { TenRoom, type TenPart } from './ten/way.ts';
 import { byFinger, light, pressed, staysLit } from './touch.ts';
 import type { FollowPhoneProps } from '../follow/phone.tsx';
@@ -55,6 +56,7 @@ import './phone.css';
 // Under a name of its own: one file for the Mac and the phone would be loaded before the styles of both, and their resets would take every button away.
 import './press.css';
 import './feel.css';
+import './study.css';
 import './narrow.css';
 
 const MarketsRoom = later<object>(() => import('./room-markets.tsx').then((m) => m.MarketsRoom));
@@ -400,7 +402,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         return;
       }
       Sheets.near();
-      if (page.k === 'coin') askChart(plug, known(plug.daily?.asset(page.id).read())?.main, '1D');
+      if (page.k === 'coin') {
+        const main = known(plug.daily?.asset(page.id).read())?.main;
+        if (!askStudy(plug, main)) askChart(plug, main, readChoice(plug).span);
+      }
       // A coin rises out of the line that was pressed.
       const line = page.k === 'coin' ? pressed() : null,
         // Read here: once the page under it rests, nothing on it has the focus any more.
