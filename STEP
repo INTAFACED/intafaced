@@ -1,4 +1,5 @@
 const m = globalThis.m;
-await m.getByRole('button', { name: /Use a wallet made here/ }).click();
-await m.waitForTimeout(5000);
+await m.bringToFront();
+await m.getByRole('button', { name: /Use a wallet made here/ }).click({ force: true });
+await m.waitForTimeout(6000);
 return (await m.locator('body').innerText()).slice(0,900) + '\nBTN ' + JSON.stringify(await m.getByRole('button').allInnerTexts());
