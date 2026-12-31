@@ -1,4 +1,6 @@
-await t.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
-await t.page.waitForTimeout(6000);
-print((await t.page.locator('body').innerText()).slice(0, 2500));
-await t.snap('p1');
+const t2 = await home('phone');
+await t2.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+await t2.page.waitForTimeout(6000);
+print((await t2.page.locator('body').innerText()).slice(0, 2500));
+print(await t2.page.locator('button:visible').allInnerTexts());
+print(await t2.page.locator('input:visible').evaluateAll(es => es.map(e => [e.type, e.getAttribute('aria-label'), e.placeholder, e.id, e.labels?.[0]?.innerText])));
