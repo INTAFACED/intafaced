@@ -4,6 +4,8 @@ A trader should be able to follow one idea from discovery to the last cent it ea
 
 These are **behaviour targets**. To describe a particular version, check its code and the result of the relevant journey on that version. A target may still lack a control or a test. The [app rules](../../AGENTS.md) govern what may be built and the [journey guide](build-slice.md) explains what a passing walk proves.
 
+**Before you plan a change, ask for the feature:** `pnpm feature "<name>"` prints its record, where it stands in the code now, and everything that shares a state with it ([how](features.md)).
+
 ## Follow the selection
 
 1. **Enter.** Identify the person, account, mode and permissions. Keep a public view, a practice copy and a replay distinct. A copy can have working orders. Clearing a watched address does not settle those orders. After an account change, an old review must never be actionable. Start at [routes](../../apps/customer/src/next/places.ts) and [account views](../../apps/customer/src/next/ui/account-scope.ts).

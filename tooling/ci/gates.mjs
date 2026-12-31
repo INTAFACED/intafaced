@@ -103,6 +103,15 @@ export const GATES = [
       'turbo.json’s generated <package>#typecheck / #build inputs miss one: a cached pass must never replay after a read package changed.',
   },
   {
+    id: 'feature-records',
+    script: 'tooling/features/feature.mjs',
+    args: ['--check'],
+    doctrine: 'project-state decision, 31 December 2026 (#6019)',
+    why:
+      'agents build from one short record for each feature. A panel, desk, room, key or action without one is what the next agent builds twice, ' +
+      'and a record that names a lost file or test misleads whoever reads it. The message says what to write: docs/agents/features.md.',
+  },
+  {
     id: 'boundary',
     script: 'tooling/ci/boundary-scan.mjs',
     doctrine: 'architecture refactor W7 (2026-10-19)',

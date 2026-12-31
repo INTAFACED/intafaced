@@ -448,6 +448,12 @@ async function main(argv = process.argv.slice(2)) {
   });
 
   await Promise.all([
+    // Every time, because a test that moves or a panel anywhere in the app can leave a record behind.
+    wants('lint') &&
+      step('feature records', async () => {
+        const { code, out } = await run(process.execPath, ['tooling/features/feature.mjs', '--check']);
+        return code && out.trim();
+      }),
     wants('lint') &&
       step('lint', async () => {
         const { code, out } = await run(process.execPath, [
