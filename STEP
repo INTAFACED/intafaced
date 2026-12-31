@@ -1,0 +1,40 @@
+const { execFile } = await import('node:child_process');
+const { promisify } = await import('node:util');
+const os = await import('node:os');
+const BASE = 'a3e2b41e1e72068c028cfe63c25b3c2d4bba2fd4', FILE = 'apps/customer/src/next/ui/glass/parts.tsx';
+const sh = async (cmd) => (await promisify(execFile)('bash', ['-c', cmd], { maxBuffer: 1 << 28 }).catch((e) => { throw Error(`${cmd}\n${e.stdout?.slice(-1500)}\n${e.stderr?.slice(-1500)}`); })).stdout;
+print(os.cpus().length + ' cores', os.cpus()[0].model, (await sh('git rev-parse HEAD')).trim());
+await sh(`git fetch -q --depth 1 origin ${BASE} && git diff --name-only ${BASE} HEAD`).then((s) => print('differs from base in:', s.trim().replaceAll('\n', ', ')));
+await sh(`cd apps/customer && node_modules/.bin/vite build --outDir /tmp/change --emptyOutDir > /tmp/b1.log 2>&1`);
+await sh(`git show ${BASE}:${FILE} > ${FILE} && cd apps/customer && node_modules/.bin/vite build --outDir /tmp/base --emptyOutDir > /tmp/b2.log 2>&1; cd ../.. && git checkout -q -- ${FILE}`);
+print('built both', await sh('ls /tmp/base/index.html /tmp/change/index.html'));
+const { chromium } = await import('@playwright/test').catch(() => import(process.cwd() + '/apps/customer/node_modules/@playwright/test/index.js'));
+const { openBrowser, readRecording, replay, livePrices, believes } = await import(process.cwd() + '/apps/customer/speed/replay.mjs');
+const { SCREENS } = await import(process.cwd() + '/apps/customer/speed/screens.mjs');
+const recording = readRecording();
+const open = async (browser, dist, size, more = () => {}) => {
+  const server = await replay({ dist: `/tmp/${dist}`, recording, now: Date.now, wait: 40 });
+  const ctx = await browser.newContext({ ...size, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState: { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] } });
+  const pg = await ctx.newPage(); pg.setDefaultTimeout(12000);
+  await livePrices(pg, recording, Date.now).ready;
+  await more(pg, ctx);
+  return { server, ctx, pg, end: async () => { await ctx.close(); await server.close(); } };
+};
+const stands = (pg, kind, name) => pg.waitForFunction((all) => all.every((one) => new RegExp(one).test(document.body?.innerText ?? '')), SCREENS[kind].find((s) => s.name === name).stands.map((r) => r.source), { timeout: 30000 });
+
+const trail = () => { const all = (window.__trail = []); const ch = new MessageChannel(); let last = '';
+  ch.port1.onmessage = () => { const l = [...document.querySelectorAll('.lens')].filter((x) => x.offsetWidth); const now = l.map((x) => { const t = x.querySelector('[aria-selected=true]'), p = x.querySelector(':scope > i'); if (!t || !p) return x.ariaLabel + ' -'; const b = x.getBoundingClientRect(), r = t.getBoundingClientRect(); return [x.ariaLabel, 'tab', t.offsetLeft, t.offsetWidth, 'plate', p.style.transform, p.style.width, 'box', x.offsetWidth, getComputedStyle(x).width, +b.width.toFixed(2), 'tab rect', +r.width.toFixed(2), 'zoom', x.currentCSSZoom, 'pad', getComputedStyle(t).padding, getComputedStyle(t).fontSize, x.dataset.n ??= String(Math.random()).slice(2, 5)].join(' '); }).join('\n     '); if (now !== last) { all.push(Math.round(performance.now()) + ' ' + (window.__what ?? '') + '\n     ' + now); last = now; } };
+  const frame = () => { ch.port2.postMessage(0); requestAnimationFrame(frame); }; requestAnimationFrame(frame); };
+const browser = await openBrowser(chromium, { args: believes() });
+for (const [dist, w] of [['change', 1440], ['change', 1024], ['base', 1024]]) {
+  const one = await open(browser, dist, { viewport: { width: w, height: 900 } }, async (p) => p.addInitScript(trail)); const pg = one.pg;
+  try {
+    await pg.goto('/money/activity'); await pg.waitForFunction(() => document.querySelectorAll('.lens > i').length > 1); await pg.waitForTimeout(3500);
+    await pg.evaluate(() => { window.__trail.length = 0; window.__what = 'label'; for (const l of document.querySelectorAll('.lens')) { l.style.width = l.offsetWidth + 'px'; l.querySelector('button').append(' and'); } }); await pg.waitForTimeout(700);
+    await pg.evaluate(() => { window.__what = 'font'; for (const b of document.querySelectorAll('.lens button')) b.style.fontFamily = 'monospace'; }); await pg.waitForTimeout(700);
+    await pg.evaluate(() => { window.__what = 'zoom'; document.body.style.zoom = '1.25'; }); await pg.waitForTimeout(900);
+    await pg.evaluate(() => { window.__what = 'narrow'; }); await pg.setViewportSize({ width: Math.round(w * 0.8), height: 900 }); await pg.waitForTimeout(1500);
+    print(dist, w, '\n' + (await pg.evaluate(() => window.__trail)).join('\n').slice(0, 9000));
+  } catch (e) { print(dist, w, 'FAILED', String(e.message).slice(0, 300)); } finally { await one.end(); }
+}
+await browser.close();
