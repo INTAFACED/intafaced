@@ -1322,6 +1322,13 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* In its short form the place still wants the whole name's width, so that the name comes back as soon as there is room for it. */
+  & .name > .fits.tight > span:first-child {
+    position: static;
+    display: block;
+    width: max-content;
+    height: 0;
+  }
   & .name > small {
     flex: none;
   }
@@ -1350,29 +1357,15 @@ body {
 .home .coins .list:not(:has(.made)) .far {
   display: none;
 }
-/* on the laptop a coin's name and how much of it there is come before the width of its line */
+/* on the laptop a coin's name comes before the width of its line */
 @media (min-width: 1701px) and (max-width: 1800px) {
-  .home .have {
+  .home .offer .have {
     & .way {
       width: 62px;
     }
     & .n {
       width: 80px;
     }
-    & .each {
-      width: 62px;
-    }
-    & .made {
-      width: 74px;
-    }
-    & .far {
-      width: 58px;
-    }
-  }
-}
-@media (max-width: 1700px) {
-  .home .have .each {
-    display: none;
   }
 }
 /* On a small window the total keeps its room: the ranges go under the buttons, and a coin to buy is known by its name. */
@@ -1403,7 +1396,7 @@ body {
   .home .watch > :nth-child(n + 5) {
     display: none;
   }
-  .home .have .way {
+  .home .offer .have .way {
     display: none;
   }
   .home .trades .trade > .name {
@@ -1416,6 +1409,43 @@ body {
 }
 .home .mid {
   container: mid/size;
+}
+/* A coin's name and how much of it there is come first, by the width of the card and not of the window: a wide window has a narrow card too, beside a coin's page. So the columns
+   get narrower, then the price goes, then the line. */
+@container own (max-width: 681px) {
+  .home .coins .have {
+    & .way,
+    & .each {
+      width: 62px;
+    }
+    & .n {
+      width: 80px;
+    }
+    & .made {
+      width: 74px;
+    }
+    & .far {
+      width: 58px;
+    }
+  }
+}
+@container own (max-width: 586px) {
+  .home .coins .have .each {
+    display: none;
+  }
+}
+@container own (max-width: 517px) {
+  .home .coins .have {
+    & .way {
+      display: none;
+    }
+    & .n {
+      width: 88px;
+    }
+    & .made {
+      width: 84px;
+    }
+  }
 }
 @container own (max-width: 400px) {
   .home .coins .have .made {
