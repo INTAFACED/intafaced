@@ -1,11 +1,6 @@
-await page.getByRole('button',{name:/^Back$/}).last().click().catch(()=>{}); await page.waitForTimeout(2000);
-await t.go('/'); await page.waitForTimeout(3000); await t.go('/money'); await page.waitForTimeout(5000);
-await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(1500);
-const x = page.getByRole('button',{name:'To an address',exact:true}); if (await x.count()) await x.click();
-await page.waitForTimeout(2000);
-await page.getByRole('textbox',{name:/^To$/}).fill('0x000000000000000000000000000000000000dEaD');
+await page.getByRole('button',{name:'0x0000…dead once'}).click(); await page.waitForTimeout(1500);
 await page.getByRole('textbox',{name:/Amount/}).fill('6');
 await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:/^(Review|Choose)/}).last().click(); await page.waitForTimeout(6000);
 await t.snap('review6');
-return (await kit.pressable(page)).split('tab "Add money",')[1] ?? (await page.locator('body').innerText()).split('Send to this address')[1]?.slice(0,900);
+return (await page.locator('body').innerText()).split('Send to this address')[1]?.slice(0,900) ?? (await kit.pressable(page)).split('tab "Add money",')[1];
