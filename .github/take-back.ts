@@ -8,9 +8,8 @@ interface Answer {
   readonly result?: unknown;
   readonly error?: unknown;
 }
-const TRIES = 20,
-  /** So many blocks more than were asked for can stand on a lost one: those that came in while it happened. */
-  MORE = 12;
+/** How far below what was taken back is looked, and how long a block that is just being made gets. */
+const [MORE, MAKING_MS] = [12, 50];
 
 /** Several questions at once, answered in the order they were asked. */
 async function ask(url: string, all: readonly (readonly [method: string, ...params: unknown[]])[]): Promise<unknown[]> {
@@ -27,44 +26,39 @@ async function ask(url: string, all: readonly (readonly [method: string, ...para
 }
 const heightOf = ({ number }: Block): number => Number(number);
 
-/** How many blocks have to go so that each one left has the one before it, where every node would look for it. */
-async function broken(url: string, depth: number): Promise<number> {
+/** Whether one of the newest blocks doesn't have the one before it where every node would look for it. */
+async function isBroken(url: string, depth: number): Promise<boolean> {
   const [top] = (await ask(url, [['eth_getBlockByNumber', 'latest', false]])) as [Block];
   for (let at = top; heightOf(at) > 0 && heightOf(top) - heightOf(at) < depth + MORE;) {
     const [before, there] = (await ask(url, [
       ['eth_getBlockByHash', at.parentHash, false],
       ['eth_getBlockByNumber', `0x${(heightOf(at) - 1).toString(16)}`, false],
     ])) as [Block | null, Block | null];
-    if (before === null || there?.hash !== before.hash) return heightOf(top) - heightOf(at) + 1;
+    if (before === null || there?.hash !== before.hash) return true;
     at = before;
   }
-  return 0;
+  return false;
 }
 
 /**
  * The practice network at `url` takes back its newest blocks, and forgets everything that was in them.
  *
- * What is sent in that very moment can end up in a block on top of one that Anvil has just thrown away. No real network has a block without the one before
- * it, and nobody who follows blocks can ever get across such a gap. So those go as well. Anvil can also trip over it and refuse, and then it is asked again.
+ * It makes no block by itself meanwhile. A payment that comes in at that very moment would otherwise end up on top of a block that Anvil has just thrown
+ * away. No real network has a block without the one before it, and nobody who follows blocks can ever get across such a gap. It goes in right after.
  */
 export async function takeBack(url: string, depth: number): Promise<void> {
-  const [top] = (await ask(url, [['eth_getBlockByNumber', 'latest', false]])) as [Block];
-  const at = `0x${(heightOf(top) - depth + 1).toString(16)}`;
-  const [first] = (await ask(url, [['eth_getBlockByNumber', at, false]])) as [Block];
-  let refused: unknown;
-  for (let [left, tries] = [depth, 0]; left > 0;) {
-    if (++tries > TRIES) throw new Error('the practice network has a block without the one before it', { cause: refused });
-    refused = undefined;
-    await ask(url, [['anvil_reorg', left, []], ['anvil_dropAllTransactions']]).catch((error: unknown) => {
-      refused = error;
-    });
-    left = await broken(url, depth);
-    if (left > 0 || refused === undefined) continue;
-    // Refused, and all of it fits together. So either it has happened all the same, or the first one that had to go still stands.
-    const [now, there] = (await ask(url, [
-      ['eth_getBlockByNumber', 'latest', false],
-      ['eth_getBlockByNumber', at, false],
-    ])) as [Block, Block | null];
-    if (there?.hash === first.hash) left = heightOf(now) - heightOf(first) + 1;
+  const [byItself] = (await ask(url, [['anvil_getAutomine']])) as [boolean];
+  if (byItself) {
+    await ask(url, [['evm_setAutomine', false]]);
+    await new Promise((made) => setTimeout(made, MAKING_MS));
   }
+  try {
+    await ask(url, [['anvil_reorg', depth, []], ['anvil_dropAllTransactions']]);
+  } finally {
+    if (byItself) await ask(url, [['evm_setAutomine', true]]);
+  }
+  if (await isBroken(url, depth)) throw new Error('the practice network has a block without the one before it');
+  if (!byItself) return;
+  const [waits] = (await ask(url, [['txpool_status']])) as [{ readonly pending: string }];
+  if (Number(waits.pending) > 0) await ask(url, [['evm_mine']]);
 }
