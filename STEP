@@ -39,6 +39,8 @@ const invoice=async (who,account,cost,ref)=>{
 }
 const orders=async()=>print('bank orders',(await W.buyer.read('bankPay.orders')).map(({stage,debit,minor,currency,billLabel,reference})=>[stage,debit,minor,currency,billLabel,reference]))
 
-const all=await W.buyer.read('payYourself.summary');print('Weekly available',all.weekly,!!all.payIn);await orders()
-await go(B,'/my/card');print('metal',await btn(B,/^Metal card/).innerText({timeout:4500}));await tap(B,'Freeze');await wait(1800);await books('Frozen');await audit(B,'Frozen')
+
+await go(B,'/my/card');await tap(B,'Unfreeze');await wait(2250)
+await books('Thawed');await audit(B,'Thawed')
+await orders()
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
