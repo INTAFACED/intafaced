@@ -5,6 +5,7 @@ import { useLive, useNow } from '../../base/use-live.ts';
 import { day, hour, useKnown, usePlug } from '../columns/kit.tsx';
 import { Press } from './bits.tsx';
 
+const utc = (at: number) => new Date(at).toISOString().slice(0, 10);
 const when = (iso: string) => day(Date.parse(iso)) + ' at ' + hour(Date.parse(iso));
 const refusal = {
   unavailable: 'Couldn’t confirm that change. Check the list before trying again.',
@@ -32,7 +33,7 @@ function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id:
   return (
     <div className="y-form">
       <p className="y-lead">
-        {t.kind === 'final' ? 'Final check' : 'First test'} · {day(t.from)} to {day(t.until)} UTC
+        {t.kind === 'final' ? 'Final check' : 'First test'} · {utc(t.from)} through {utc(t.until - 1)} UTC
       </p>
       <p className="y-say">
         {r.trades} trades · ${r.net} after costs · largest fall {r.fallPercent}%
@@ -50,6 +51,7 @@ function TestIdea({ lab, idea }: { lab: LabPart; idea: Test }) {
   const [draft, setDraft] = useState<LabDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirmFinal, setConfirmFinal] = useState(false);
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
   const days = 90 * 86_400_000;
@@ -78,6 +80,8 @@ function TestIdea({ lab, idea }: { lab: LabPart; idea: Test }) {
       d.money !== idea.money ||
       d.part !== null ||
       !d.rates ||
+      d.rates.app === null ||
+      d.rates.spread === null ||
       d.from === null ||
       d.from > d.until - days
     )
@@ -99,15 +103,29 @@ function TestIdea({ lab, idea }: { lab: LabPart; idea: Test }) {
       <p className="y-say">{sentence(idea)}</p>
       {first ? (
         <>
-          <TestResult lab={lab} id={first} {...(last || busy ? {} : { final: (id: string) => void step(() => finish(id)) })} />
+          <TestResult lab={lab} id={first} {...(last || busy ? {} : { final: () => setConfirmFinal(true) })} />
+          {confirmFinal && !last ? (
+            <>
+              <p className="y-say">This uses the one remaining check for these dates. You can’t close them again.</p>
+              <Press off={busy} press={() => void step(() => finish(first))}>
+                Confirm final check
+              </Press>
+            </>
+          ) : null}
           {last ? <TestResult lab={lab} id={last} /> : null}
         </>
       ) : draft ? (
         <>
           <p className="y-lead">{draft.says.join(' ')}</p>
           <p className="y-say">
-            {day(draft.until - days)} to {day(draft.until)} UTC · 27 days stay closed until you ask.
+            {utc(draft.until - days)} through {utc(draft.until - 1)} UTC · 27 days stay closed until you ask.
           </p>
+          {draft.rates ? (
+            <p className="y-say">
+              In basis points · venue fee {draft.rates.fee}, app fee {draft.rates.app ?? 'unknown'}, spread{' '}
+              {draft.rates.spread ?? 'unknown'}, slippage {draft.rates.slips}. Delay {draft.rates.lateMs} ms.
+            </p>
+          ) : null}
           {draft.notes.map((n, i) => (
             <p key={i} className="y-say">
               {n.why}
