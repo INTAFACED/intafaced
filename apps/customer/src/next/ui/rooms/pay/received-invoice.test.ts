@@ -23,6 +23,8 @@ const home: BankHome = {
 it('reads the labelled original locally, preserving leading zeroes and rejecting duplicate totals and impossible dates', () => {
   expect(fields).toMatchObject({ account: '0000 0001', reference: 'GB-105', amount: 'GBP 10.01' });
   expect(readInvoice(original + '\nAmount: 999').amount).toBe('');
+  for (const label of ['Recipient', 'Pay to', 'Beneficiary name', 'Landlord'])
+    expect(readInvoice(label + ': Test Cottage').name).toBe('Test Cottage');
   expect(readInvoice('Subtotal: 1\nDate: 4/5/26')).toMatchObject({ amount: '', due: '' });
   expect(dueDay('2027-02-29')).toBeNull();
   expect(priceOf('GBP 1,234.05')).toEqual({ currency: 'GBP', minor: '123405' });

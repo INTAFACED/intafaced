@@ -38,8 +38,13 @@ export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Des
         {receiptLine(order)}
         {order.leavesMs ? ' New recipient. Leaves ' + billTime(Number(order.leavesMs)) + '.' : ''}
       </p>
-      {order.leftMs ? <p>Left {billTime(Number(order.leftMs))}</p> : null}
-      {order.arrivedMs ? <p>Arrived {billTime(Number(order.arrivedMs))}</p> : null}
+      {order.leftMs || order.arrivedMs ? (
+        <p>
+          {[order.leftMs && 'Sent ' + billTime(Number(order.leftMs)), order.arrivedMs && 'arrived ' + billTime(Number(order.arrivedMs))]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      ) : null}
       <details>
         <summary>Details</summary>Transfer {order.id}
       </details>
@@ -151,13 +156,15 @@ export function BillAccount({
   if (current)
     return (
       <div className="pd-check">
-        <strong>
-          {current.billLabel} · ${pending?.debit}
-        </strong>
         {listed.some((b) => b.id === current.id) ? (
-          <p role="status">The latest receipt stands with your bills above.</p>
+          <p role="status">Done. It stands with your bills above.</p>
         ) : (
-          <BankLine order={current} desk={desk} refresh={refresh} />
+          <>
+            <strong>
+              {current.billLabel} · ${pending?.debit}
+            </strong>
+            <BankLine order={current} desk={desk} refresh={refresh} />
+          </>
         )}
         <button
           type="button"
