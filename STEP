@@ -1,6 +1,6 @@
 const p = await open('phone'); const pg = p.page;
 const body = async () => (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').replace(/\n+/g,' / ');
-await pg.getByRole('button', { name: 'Sell', exact: true }).first().click(); await pg.waitForTimeout(5000);
+await pg.locator('button:visible').filter({ hasText: /^Sell$/ }).first().click(); await pg.waitForTimeout(5000);
 const w = pg.getByRole('button', { name: 'From my wallet' }); if (await w.count()) { await w.first().click(); await pg.waitForTimeout(3000); }
 print((await body()).slice(-700));
 print((await pg.getByRole('button').allInnerTexts()).map(s=>s.replace(/\n+/g,' ').slice(0,30)).filter(Boolean).slice(-16).join(' | '));
