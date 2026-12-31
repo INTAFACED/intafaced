@@ -1,9 +1,4 @@
-t = await open('phone'); const p = t.page;
-const say = async (n,k=700) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
-const mail = /to ([^\s]+@[^\s]+?)\./.exec(await p.locator('body').innerText().then(x=>x.replace(/\n/g,' ')))?.[1] + (''), m = /(walk[^\s]+@local-test\.invalid)/.exec(await p.locator('body').innerText())[1];
-await kit.field(p,'The 6 digits').fill(await t.mailedCode(m,'signup-code')); await kit.wait(2000); await say('05-about-you');
-await kit.field(p,'Full name, as on your papers').fill('TEST Walk Person'); await kit.field(p,'Born: day month year').fill('01051990');
-for (const l of ['Nationality','Country you live in']) await kit.field(p,l).selectOption('DE');
-await p.getByRole('radio',{name:'No',exact:true}).check(); await kit.field(p,'Choose a password').fill('TEST-walk-9a-'+Math.random().toString(36).slice(2)+'X'); await kit.btn(p,'Open my account').click();
-await p.waitForURL(u=>!/register/.test(u.pathname),{timeout:20000}).catch(()=>print('still at the form')); await kit.wait(4000); await say('06-first-home',1800);
-print(String(await kit.pressable(p)).slice(0,1200));
+t = await open('phone'); const p = t.page; const say = async (n,k=1000) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
+await p.getByRole('button',{name:/See it/}).click(); await kit.wait(2500); await say('07-see-it');
+const r = kit.btn(p,'Review'); if (await r.count()) { await r.first().click(); await kit.wait(2000); await say('08-review'); }
+print(String(await kit.pressable(p)).slice(0,900));
