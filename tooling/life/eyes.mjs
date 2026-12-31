@@ -9,6 +9,16 @@ const amount = (words, after) => {
 };
 const near = (a, b) => a !== null && b !== null && (a > b ? a - b : b - a) <= 10_000n;
 
+/** What the head of Money says is held: for each bill, for the card, and what can't leave for another reason. The places under it say it once more. */
+export const keptBack = (body) => {
+  const from = Math.max(0, body.indexOf('Everything you have')),
+    to = body.indexOf('Trading Kept by', from);
+  const head = body.slice(from, to < 0 ? from + 900 : to);
+  return [...head.matchAll(/(?:Set aside for [^$]+|Held for card purchases|Kept back)\s*(\$[\d,.]+)/g)].reduce(
+    (n, [, x]) => n + amount(x, ''),
+    0n,
+  );
+};
 /** Money's own figures. `coins`: what the test coins in the wallet are worth, which no sum of dollars knows. */
 export async function moneySays(p) {
   const { page } = p.t;
@@ -28,7 +38,7 @@ export async function moneySays(p) {
     wallet: dollars,
     coins: wallet === null ? null : wallet - dollars,
     spending: amount(body, 'Spending(?: Money you pay with(?: Can leave now)?)?'),
-    kept: amount(body, 'Kept back') ?? 0n,
+    kept: keptBack(body),
     canSpend: amount(body, 'You can spend'),
   };
 }
