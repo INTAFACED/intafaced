@@ -1,5 +1,1 @@
-await page.getByRole('textbox',{name:'Size'}).fill('50'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000);
-const d = page.getByRole('dialog').last();
-const b = await d.innerText().catch(async()=>await page.locator('body').innerText()); const i = b.search(/All of it|Trading account|Set aside/); print(b.slice(Math.max(i-500,0), i+400));
-await t.snap('desk-review');
+const d = page.getByRole('dialog').last(); print((await d.innerText()).slice(400));
