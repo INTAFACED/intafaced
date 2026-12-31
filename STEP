@@ -1,8 +1,3 @@
-await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/Pay somebody/}).first().click(); await page.waitForTimeout(4000);
-
-await page.getByRole('textbox',{name:/They get/}).fill('5');
-await page.getByRole('textbox',{name:'To',exact:true}).fill('0x000000000000000000000000000000000000dEaD');
-await page.waitForTimeout(5000);
-await t.snap('pay-filled');
-return JSON.stringify([await kit.pressable(page), (await page.locator('body').innerText()).slice(-700)]);
+await page.getByRole('button',{name:'To an address'}).click(); await page.waitForTimeout(3000);
+await t.snap('to-address');
+return JSON.stringify([(await kit.pressable(page)).split('button "Save it as a file",')[1], (await page.locator('body').innerText()).slice(-900)]);
