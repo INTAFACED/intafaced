@@ -1,0 +1,44 @@
+try{
+if(t.provisioned)throw Error('Already open');t.provisioned=true;const boot=Date.now();t.people={};
+ const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs')
+ if(!t.shop)t.shop=await kit.another('laptop','shop')
+ for(const [label,who] of [['buyer',t],['shop',t.shop]]){
+  const p=t.people[label]=person(who,label)
+  await who.page.goto(kit.PUBLIC+'/money')
+  await until('person',async()=>p.id,{seconds:25})
+  const open=await tool('/set',{owner:p.id,custody:'off'})
+  if(open.status!==200)throw Error('No Spending')
+  await until('Spending opens',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200,{seconds:35})
+  const grant=await tool('/fund',{owner:p.id,fundId:'life:first',assetId:'USDC',amount:'1'})
+  print(label,'test grant',grant.status,'weekly',(await p.read('payYourself.summary')).weekly)
+ }
+t.views={L:t,S:t.shop,P:await home('phone')};
+t.facts=async (who,label,mask=false)=>{
+const br=t.views[who],p=br.page;await p.waitForTimeout(1250);
+const texts=await p.locator('body').innerText();
+const scrub=s=>s.replace(/0x[0-9a-f]{8,}/gi,'address').replace(/@\w+/g,'tester').replace(/[\w.-]{18,}/g,'…');
+const focus=await p.evaluate(()=>Array.from(document.querySelectorAll('input,textarea,select')).filter(e=>e.getBoundingClientRect().width>0&&e.type!=='password').map(e=>e.getAttribute('aria-label')||e.placeholder||e.labels?.[0]?.textContent?.slice(0,38)||e.type));
+const names=await p.getByRole('button').allInnerTexts();
+if(label){const opts=mask?{mask:[p.locator('img:visible,canvas:visible,[role="img"]:visible,[class*="artwork"]:visible,[class*="card-face"]:visible,[class*="card-art"]:visible')]}:{};await br.snap(label,opts)}
+return [who,label,scrub(texts.slice(0,2100)),focus,scrub(names.filter(x=>x&&x.length<58).slice(-21).join(' | '))];
+};
+t.button=(who,name)=>t.views[who].page.getByRole('button',{name,exact:typeof name==='string'}).filter({visible:true}).first();
+t.press=async(who,name)=>t.button(who,name).press('Enter',{timeout:4200});
+t.hold=async(who,name,n)=>{if(t[n])throw Error('Already held');const b=t.button(who,name);if(!await b.isEnabled({timeout:4500}))throw Error('Read review first');t[n]=Date.now();await b.press('Enter',{timeout:4300,delay:2100})};
+t.shot=async(who,n)=>{const br=t.views[who];await br.snap(n,{mask:[br.page.locator('img:visible,canvas:visible,[role="img"]:visible,[class*="artwork"]:visible,[class*="card-face"]:visible,[class*="card-art"]:visible')]})};
+t.p=t.views.P.page;t.s=t.shop.page;
+t.photo=async(who,n)=>{const br=t.views[who],p=br.page;const body=await p.locator('body').innerText();if(/show card number|card details|choose a card|security code|choose your card|your virtual card/i.test(body))throw Error('Check art before shot');return await br.snap(n,{scale:'css'})};
+t.text=async (who,n,len=1400)=>{const br=t.views[who];await br.page.waitForTimeout(900);if(n)await t.photo(who,n);return ((await t.facts(who,null))[2]).slice(0,len)};
+t.tail=async(who)=>{const txt=(await t.views[who].page.locator('body').innerText());return txt.slice(Math.max(0,txt.indexOf('My trades')-30),txt.indexOf('My trades')+1600)};
+
+t.tap=async(who,x)=>t.views[who].page.getByText(x,{exact:typeof x==='string'}).filter({visible:true}).first().click({timeout:4300});
+t.shield=async(who,n)=>{const br=t.views[who];return br.snap(n,{scale:'css',maskColor:'#233040',mask:[br.page.locator('.cm:visible,.card-face:visible,[class*="card-art"]:visible,[class*="plastic"]:visible')]})};t.plan=async who=>(await t.views[who].page.locator('body').innerText()).split('My payday').pop().slice(0,1100);t.sums=async who=>(await t.views[who].page.locator('body').innerText()).split('\n').filter(l=>/\$|Spending|rent|trading|paid for/i.test(l)).slice(0,15);t.winText=async w=>{const el=t.views[w].page.locator('.pd-win:visible').first();return await el.isVisible()?(await el.innerText()).slice(0,480):'omitted'};
+t.scrub=x=>x?.replace(/0x[0-9A-Fa-f]{8,}/g,'address').replace(/@[a-zA-Z0-9_]+/g,'friend').replace(/[a-zA-Z0-9._-]{20,}/g,'…');
+t.audit=async(n,amt,pat=null,limit=18000)=>{const at=Date.now();await Promise.all([t.views.P.go('/my/pay'),t.go('/money/activity')]);const can=t.p.locator('.py-can:visible').first(),activity=page.locator('body');
+const a=await Promise.all([can.filter({hasText:amt}).waitFor({timeout:limit}).then(()=>Date.now()-at,()=>null),pat?activity.filter({hasText:pat}).waitFor({timeout:limit}).then(()=>Date.now()-at,()=>null):null]);await page.waitForTimeout(1800);
+const pay=t.scrub((await can.innerText({timeout:7000})).slice(0,240));const rows=t.scrub((await activity.innerText()).split('Everything that happened').pop().split('\n').filter(x=>/\$|Rent|Corner|payday|refund|shop|Spending|savings|withdraw|dinner|Friday|paid|coffee|noodles|friend|cocoa|lunch/i.test(x)).slice(-22).join(' ')).slice(-500);
+await Promise.all([t.shield('P',n+'-spend'),t.shield('L',n+'-activity')]);return [n,a,pay,rows]};
+t.words=async w=>t.scrub((await t.views[w].page.locator('body').innerText())).slice(-780);
+t.friday=async()=>{const a=Date.now();await t.go('/money');const c=page.locator('.pd-start:visible').first();await c.waitFor({timeout:15000});await c.press('Enter');const pane=page.locator('.pd-sheet:visible').first();await pane.waitFor({timeout:14000});await page.waitForTimeout(1600);return [Date.now()-a,t.scrub(await pane.innerText()).slice(0,550)]};
+print('time init',Date.now()-boot,new Date().toISOString());print(await t.audit('01-open','$1.00'));print('Friday',await t.friday());await t.shield('L','02-before');
+}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
