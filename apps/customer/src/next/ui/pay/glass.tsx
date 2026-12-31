@@ -54,6 +54,7 @@ import {
   withOf,
 } from './words.ts';
 import { Before } from './before.tsx';
+import { MyCode } from './my-code.tsx';
 import './pay.css';
 
 const TABS: readonly (readonly [PayWay, string])[] = [
@@ -204,6 +205,7 @@ export function GlassPay({
               ''
             )))}
       </p>
+      {f.way === 'ask' ? <MyCode says="Or tell them your name. They can also scan this." go={(to) => open('me', to)} /> : null}
     </div>
   );
 }
