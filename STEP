@@ -1,0 +1,17 @@
+const which = 'desk'; const h = which === 'phone' ? await home('phone') : t; const g = h.page ?? (which === 'phone' ? h : page);
+const RE = /(?:\S+ ){0,3}(?:\d+ (?:s|sec|min) old|Waiting for account|Waiting for fresh prices|Prices of \d+:\d+|Reconnecting|Checking your account|can.t be (?:checked|read) right now|could not be reached)/g;
+const marks = async () => [...new Set((await g.locator('body').innerText()).replace(/\s+/g, ' ').match(RE) ?? [])];
+const now = () => new Date().toISOString().slice(11, 19);
+await g.evaluate(() => { window.__lag = []; let l = performance.now(); setInterval(() => { const n = performance.now(); window.__lag.push([Math.round(l), Math.round(n - l - 100)]); l = n; }, 100); }).catch(() => {});
+await g.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await g.waitForTimeout(20000);
+await g.evaluate(() => { window.__lag = []; let l = performance.now(); setInterval(() => { const n = performance.now(); window.__lag.push(n - l - 100); l = n; }, 100); });
+const lag = () => g.evaluate(() => { const a = window.__lag.splice(0).sort((x, y) => x - y); return [0.5, 0.9, 0.999].map((q) => Math.round(a[Math.floor(a.length * q)] ?? 0)); });
+await g.waitForTimeout(4000); const l0 = await lag(); print(now(), 'at rest', JSON.stringify(await marks()), 'page late by', l0); 
+let away = true, lost = 0; const ends = {};
+await g.route('**/api/**', (route) => { if (away) { lost += 1; return; } return route.fallback(); });
+await g.waitForTimeout(35000); print(now(), 'silent 35 s, unanswered', lost, JSON.stringify(await marks())); await t.snap('away'); await lag();
+g.on('requestfinished', () => { ends.ok = (ends.ok ?? 0) + 1; }); g.on('requestfailed', (r) => { const k = r.failure()?.errorText; ends[k] = (ends[k] ?? 0) + 1; });
+away = false; const from = Date.now(); let left = null; const log = [];
+while (Date.now() - from < 75000) { const m = await marks(); if (JSON.stringify(m) !== JSON.stringify(left)) log.push(((Date.now() - from) / 1000).toFixed(1) + ' ' + JSON.stringify(m)); left = m; if (!m.length && Date.now() - from > 6000) break; await g.waitForTimeout(250); }
+print(now(), 'after release\n' + log.join('\n'), '\ncalls', JSON.stringify(ends), 'page late by', await lag()); await t.snap('back');
+await g.unrouteAll({ behavior: 'ignoreErrors' });
