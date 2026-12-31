@@ -17,6 +17,11 @@ import { whenOf } from './ask.tsx';
 import { Bad } from './idea.tsx';
 import { EXPOSED, STOPPED, firstOf, ideaOf, isOn, limitsOf, lineOf, mayTrade, paymentOf } from './state.ts';
 
+/** A run can't begin before its owner agreed to it, so a job without that has none, also while the list of runs can't be read. */
+export const runNow = (job: AssistantJob, runs: Alone['runs'], now: number): AssistantRunState =>
+  job.stopped || job.ownerSawStart || job.reviewedTest || known(runs)?.some((one) => one.id === job.id)
+    ? runState(job, runs, now)
+    : 'not_started';
 /** Another part of this room: one job by its number, or connecting one more. */
 export const NEW = 'new';
 export function useRoom(plug: Plug, at: string) {
@@ -26,7 +31,7 @@ export function useRoom(plug: Plug, at: string) {
     alone = useAlone(plug),
     now = useNow(5_000),
     all = known(said),
-    runOf = (job: AssistantJob): AssistantRunState => runState(job, alone.runs, now),
+    runOf = (job: AssistantJob): AssistantRunState => runNow(job, alone.runs, now),
     jobs = all?.jobs ?? [],
     asked = at ? jobs.find((one) => one.id === at) : undefined,
     job = at === NEW ? undefined : (asked ?? firstOf(jobs, runOf, now)),
@@ -248,7 +253,11 @@ export function whatOf(
     payment: open ? payment : undefined,
     again,
     /** It wrote a run down, and nothing can start here. It is shown all the same, without a press. */
-    shut: open && !room.canStart && !!idea && !!limits && room.run === 'not_started',
-    asks: open && room.canStart && !!first && (room.run === 'not_started' || room.run === 'waiting' || again),
+    shut: open && (!room.canStart || room.alone.runs.is === 'unknown') && !!idea && !!limits && room.run === 'not_started',
+    asks:
+      open &&
+      room.canStart &&
+      !!first &&
+      ((room.run === 'not_started' && room.alone.runs.is === 'known') || room.run === 'waiting' || again),
   };
 }

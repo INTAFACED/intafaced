@@ -10,7 +10,7 @@ import { Chips, useOne } from '../family.tsx';
 
 /** What they paste to their assistant, which can set the file up for itself. Any that starts tools on this computer understands it. */
 export const askFor = (file: string): string =>
-  `Add a local MCP server called ${file.replace(/\.mjs$/, '')} that runs over stdio. It starts with: ${commandOf(file)} . Then ask it for its connection words and show me all six.`;
+  `Add a local MCP server called ${file.replace(/\.mjs$/, '')} that runs over stdio. It starts with: ${commandOf(file)}. Then ask it for its connection words and show me all six.`;
 const HOURS = [
   ['1', '1 hour'],
   ['4', '4 hours'],

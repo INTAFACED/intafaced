@@ -260,9 +260,8 @@
     font-size: var(--rk-read);
     color: var(--w2);
   }
-  &[open] {
-    display: grid;
-    gap: 14px;
+  & > * + * {
+    margin-top: 14px;
   }
 }
 .rm .ai-tell ul {
@@ -527,4 +526,7 @@
     height: auto;
     overflow: hidden auto;
   }
+}
+.rm .lab-kept {
+  padding: 2px 0 0 10px;
 }

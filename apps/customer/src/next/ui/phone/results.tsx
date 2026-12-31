@@ -5,7 +5,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { factorSaid, resultsNotes } from '../../base/results-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { withSetups } from '../../base/trade-notes.ts';
-import { closedIn, groupsOf, periodStart, tradeResults, type GroupBy, type Period } from '../../base/trade-results.ts';
+import { closedIn, groupsOf, periodStart, tradeResults, withRisk, type GroupBy, type Period } from '../../base/trade-results.ts';
 import { useLive } from '../../base/use-live.ts';
 import { useNoted } from '../../base/use-note.ts';
 import type { Dec, Trade } from '../../plug.ts';
@@ -72,7 +72,11 @@ export function Results(): JSX.Element | null {
     [picked, by] = useState<GroupBy | null>(null),
     [every, more] = useState(false),
     [open, show] = useState<string | null>(null),
-    all = useMemo(() => (listed && noted ? withSetups(listed, noted) : listed), [listed, noted]),
+    measures = useKnown(plug.measured),
+    all = useMemo(() => {
+      const named = listed && noted ? withSetups(listed, noted) : listed;
+      return named && measures ? withRisk(named, measures) : named;
+    }, [listed, noted, measures]),
     // Every fresh list of trades asks what time it is, which is often enough for where "7 days" begins.
     from = useMemo(() => periodStart(period, all ? Date.now() : 0), [all, period]),
     shown = useMemo(() => closedIn(all ?? [], { from }), [all, from]),
@@ -119,6 +123,11 @@ export function Results(): JSX.Element | null {
             <Sum of={r.average} />
           </Fact>
           <Fact name="Profit factor">{factorSaid(r)}</Fact>
+          {r.risked ? (
+            <Fact name={`For each $1 at risk, ${r.risked} of ${r.count}`}>
+              <Sum of={r.averageR} />
+            </Fact>
+          ) : null}
           <Fact name="All of them, fees inside">
             <Sum of={r.total} />
           </Fact>

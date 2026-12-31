@@ -34,10 +34,14 @@ export function Allows({ idea, limits }: { idea: TestIdea; limits: Limits }): JS
   );
 }
 /** The run it wrote down, where nothing may start yet: what it asks for can be read, and there is no press that ends in a refusal. */
-export const CantStart = (p: { idea: TestIdea; limits: Limits }): JSX.Element => (
+export const CantStart = ({ unread, ...p }: { idea: TestIdea; limits: Limits; unread: boolean }): JSX.Element => (
   <>
     <Allows {...p} />
-    <p className="rk-note">An idea can’t start by itself here yet. As soon as it can, the button appears here.</p>
+    <p className="rk-note">
+      {unread
+        ? 'What trades by itself can’t be read right now, so nothing new can begin. We keep asking.'
+        : 'An idea can’t start by itself here yet. As soon as it can, the button appears here.'}
+    </p>
   </>
 );
 type Checks = NonNullable<AssistantJob['checked']>;

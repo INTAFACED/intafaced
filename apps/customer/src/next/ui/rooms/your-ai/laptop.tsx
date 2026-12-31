@@ -112,7 +112,7 @@ function Job({ plug, engine, to, room, inbox, job }: Props): JSX.Element {
           <Pane label="It asks to trade by itself">
             <Title>It asks to trade by itself</Title>
             <div className="ai-pad">
-              <CantStart idea={idea} limits={limits} />
+              <CantStart idea={idea} limits={limits} unread={room.canStart} />
             </div>
           </Pane>
         ) : null}

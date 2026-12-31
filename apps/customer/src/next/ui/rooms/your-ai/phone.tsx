@@ -103,7 +103,7 @@ function Job({
       ) : null}
       {idea && limits && shut ? (
         <Part name="It asks to trade by itself">
-          <CantStart idea={idea} limits={limits} />
+          <CantStart idea={idea} limits={limits} unread={room.canStart} />
         </Part>
       ) : null}
       {payment ? (

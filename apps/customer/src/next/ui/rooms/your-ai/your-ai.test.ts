@@ -5,7 +5,7 @@ import type { AssistantJob, AssistantProposal } from '../../../plug/person.ts';
 import { commandOf } from '../../you/your-ai-connect.tsx';
 import { isThem, preparedOf } from '../pay/prepared.ts';
 import { askFor } from './connect.tsx';
-import { whatOf } from './room.tsx';
+import { runNow, whatOf } from './room.tsx';
 import { behind, firstOf, ideaOf, lineOf, ruleOf } from './state.ts';
 
 const NOW = Date.parse('2026-12-31T08:00:00Z'),
@@ -58,6 +58,12 @@ describe('the room of your AI', () => {
     expect(lineOf(one, 'not_started', NOW)).toBe('Asks to trade by itself');
     expect(lineOf(job({ proposals: [run], until: '2026-12-31T07:59:59Z' }), 'not_started', NOW)).toBe('Its time is over');
   });
+  // Catches: "Whether it trades can't be read" over a fresh connection, which hid its test on 31 December.
+  it('knows that nothing trades where nobody agreed to a run, and says unread where somebody did', () => {
+    const unread = { is: 'unknown', why: 'x' } as const;
+    expect(runNow(job({ proposals: [idea, run] }), unread, NOW)).toBe('not_started');
+    for (const more of [{ reviewedTest: 't1' }, { ownerSawStart: true }]) expect(runNow(job(more), unread, NOW)).toBe('unknown');
+  });
   it('puts a trade that is still open before anything new', () => {
     const left = job({ id: 'left', state: 'ended' }),
       fresh = job({ id: 'fresh', proposals: [idea] }),
@@ -82,6 +88,9 @@ describe('the room of your AI', () => {
     expect(whatOf(room(false), one, 'test-1')).toMatchObject({ asks: false, shut: true });
     expect(whatOf(room(true), one, 'test-1')).toMatchObject({ asks: true, shut: false });
     expect(whatOf(room(true), one, '')).toMatchObject({ asks: false });
+    // What trades already can't be read: it is said, and nothing can begin.
+    const unread = { ...room(true), alone: { runs: { is: 'unknown', why: 'x' } } } as const;
+    expect(whatOf(unread, one, 'test-1')).toMatchObject({ asks: false, shut: true });
   });
 });
 
