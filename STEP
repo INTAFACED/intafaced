@@ -1,1 +1,3 @@
-const f=PG.locator('form.alone-start'); print((await f.innerText()).replace(/\s+/g,' ').slice(0,2500)); print(await f.locator('input').filter({visible:true}).evaluateAll((l)=>l.map((x)=>x.value)), await f.locator('button').evaluateAll((l)=>l.map((b)=>[b.innerText,b.getAttribute('aria-pressed'),b.disabled])));
+const f=PG.locator('form.alone-start'); await f.locator('input').filter({visible:true}).nth(2).fill('4.2'); await kit.wait(1000);
+await f.getByRole('button',{name:/^Let it trade$/}).click(); const s0=Date.now(); let x=''; while(Date.now()-s0<35000){ await kit.wait(1000); x=await B(); if(/It trades by itself/.test(x)) break; }
+print('STARTED', new Date().toISOString(), x.slice(60,700)); await t.snap('zec-started');
