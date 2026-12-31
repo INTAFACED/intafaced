@@ -18,9 +18,9 @@ P=[
 ('replaced by the count alone',W,'settled !== null && settled > BigInt(nonce)','used > BigInt(nonce)',tw),
 ('ours: another one did the same',W,'    if (await isThere()) return DONE;\n','',tw),
 ('one that takes no number goes like the next',W,'taking === null || nonce !== BigInt(taking)','taking !== null && nonce !== BigInt(taking)',tw),
-('blocks that can be taken back don’t count',W,'  if (settled >= used) return false;\n','  if (settled <= used) return false;\n',tw),
+('blocks that can be taken back don’t count',W,'settled >= used ? []','settled <= used ? []',tw),
 ('an older one of a number doesn’t count',W,'  if (those.some(({ call }) => call !== those[0]!.call)) return false;\n','',tw),
-('no answer is a yes',W,'answers.includes(null) ? null : false','false',tw),
+('no answer is a yes',W,'answers.includes(null) || !stands ? null : false','false',tw),
 ('a signed order beside one on its way',F,'const taking = bySending ? await deps.next(wallet, chainId) : null;','const taking = await deps.next(wallet, chainId);',tf),
 ('nothing is asked before a signed order leaves',F,'const waits = await nothingElse(wallet, d.chainId, gone);','const waits = null as Refused | null;',tf),
 ('it stops without a look',F,'now.nonce !== null && isOut(','now.nonce !== null && (false as boolean) && isOut(',tf),
@@ -36,6 +36,8 @@ P=[
 ('its own second question is a no',G,'if (of.instead !== undefined && !isKept)','if (of.instead !== undefined)',tg),
 ]
 P+=[
+('read below a block that is gone',W,'answers.includes(null) || !stands ? null : false','answers.includes(null) ? null : false',tw),
+('a used one that is found nowhere is passed over',W,'(those.length > 0 || !rows)','those.length > 0',tw),
 ('a number past what the network counts is free',W,'  if (taking !== null && BigInt(taking) > sent) return true;\n','',tw),
 ('put away, whatever became of the old one',F,'said === PUT_AWAY && g.before ?','said === PUT_AWAY && (false as boolean) && g.before ?',tf),
 ('do it again, though the old one is there',F,'const other = last && g.before &&','const other = last && (false as boolean) && g.before &&',tf),

@@ -290,6 +290,27 @@ describe('whether the next one may leave', () => {
     }
     expect(await may(net, 1)).toBe(false);
   });
+  // Catches: a second order beside the first, whose block was taken back right while that was looked up: in no block any more, and not waiting yet when it was asked.
+  it('says no such thing about one whose block goes in the middle of it', async () => {
+    for (const isOurs of [true, false])
+      for (let at = 1; at <= 40; at += 1) {
+        const net = network();
+        const one = sent(0, { fails: true });
+        net.mine(one);
+        let n = 0;
+        net.each(() => {
+          n += 1;
+          if (n !== at) return;
+          net.takesBack(1);
+          net.queues(one);
+        });
+        const row = { hash: one.hash, nonce: 0, call: one.value, to: ME, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, at: 0 };
+        const said = await canStillLand({ ask: net.ask, address: ME, handedIn: isOurs ? async () => [row] : null }, 1);
+        expect(said, `${isOurs} ${at}`).not.toBe(false);
+        if (n < at) break;
+        expect(at).toBeLessThan(40);
+      }
+  });
   // Catches: a wait after each payment, for a minute, though nothing else can come of it.
   it('doesn’t wait for one that went through', async () => {
     const net = network();
