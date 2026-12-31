@@ -1,10 +1,17 @@
-const seen = [];
-const on = async (r) => { const u = r.url(); if (/spending\.list|payYourself|cards\.|bankOrders|spaces\.list|testPartner/.test(u)) { let b=''; try { b = (await r.text()).slice(0, 500); } catch {} seen.push(r.status() + ' ' + u.replace(/^https?:\/\/[^/]+/,'').slice(0,120) + ' ' + b.replace(/0x[0-9a-fA-F]{8,}/g,'0x…')); } };
-page.on('response', on);
-await page.goto(page.url()); await page.waitForTimeout(9000);
+const out = [];
+for (const q of ['pay rent by bank', 'my card']) {
+  await t.go('/money'); await page.waitForTimeout(1500);
+  await t.ask(q); await page.waitForTimeout(5000);
+  await t.snap('gh-ask-' + q.replace(/ /g,'-'));
+  const x = await page.locator('body').innerText();
+  out.push(q + ' :: ' + x.slice(0, 700));
+  await page.keyboard.press('Escape');
+}
+t = await home('phone');
 await t.go('/money'); await page.waitForTimeout(5000);
-await page.getByText('Activity', { exact: true }).first().click(); await page.waitForTimeout(8000);
-page.off('response', on);
-await t.snap('gh-activity');
-const x = await page.locator('body').innerText();
-return x.slice(0, 1200) + '\n===\n' + seen.join('\n');
+await t.snap('gh-money-phone');
+out.push('PHONE money :: ' + (await page.locator('body').innerText()).slice(0, 2200));
+await t.go('/activity'); await page.waitForTimeout(5000);
+await t.snap('gh-activity-phone');
+out.push('PHONE activity :: ' + (await page.locator('body').innerText()).slice(0, 900));
+return out.join('\n=====\n');
