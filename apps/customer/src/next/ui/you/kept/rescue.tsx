@@ -211,10 +211,14 @@ export function Road({
                 ],
               ]
             : [
-                [
-                  'Your everyday wallet goes on',
-                  `It still pays, up to ${sum(account.byMainKey.aDay)} a day, until your friends have signed.`,
-                ],
+                ...(account.everyday === null
+                  ? []
+                  : [
+                      [
+                        'Your everyday wallet goes on',
+                        `It still pays, up to ${sum(account.byMainKey.aDay)} a day, until your friends have signed.`,
+                      ],
+                    ]),
                 [
                   'No friend can do it alone',
                   `It takes ${it.needed} of ${account.guardians.length}, and none of them ever sees a key of yours.`,

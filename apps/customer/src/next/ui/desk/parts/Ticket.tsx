@@ -428,7 +428,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         field: <TargetRow i={i} targets={t.targets} step={step} />,
       });
   });
-  if (!selected && t.targetEnabled && t.targets.fields.length === 0)
+  if (!t.spread && !selected && t.targetEnabled && t.targets.fields.length === 0)
     exits.push({
       kind: 'target',
       name: 'Target',
@@ -814,7 +814,14 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           )}
         </Field>
         {t.canSpread && (
-          <SpreadField market={m} mark={t.quote?.mark ?? null} size={v?.size ?? null} value={t.spread} change={t.scheduleTo} />
+          <SpreadField
+            market={m}
+            mark={t.quote?.mark ?? null}
+            size={v?.size ?? null}
+            value={t.spread}
+            change={t.scheduleTo}
+            protectedFills={t.protect}
+          />
         )}
         {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
         {byLoss && (
@@ -875,7 +882,14 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             ))}
           </div>
         )}
-        {!t.spread && (
+        {t.spread ? (
+          <div className="toggles">
+            <label title={stopFormLabel(side)}>
+              <input type="checkbox" checked={t.protect} onChange={(e) => t.protectTo(e.target.checked)} />
+              {guardCap}
+            </label>
+          </div>
+        ) : (
           <div className="toggles">
             {pos && (
               <label>
@@ -965,7 +979,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           </div>
         )}
         {!t.spread && usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
-        {!t.spread && <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />}
+        <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />
         {v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>
