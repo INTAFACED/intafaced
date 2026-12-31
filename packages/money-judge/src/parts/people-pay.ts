@@ -292,7 +292,8 @@ export class PeoplePay implements Part {
       for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
       const done = (heard: Heard) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
-        const waits = heard.is === 'yes' && JSON.stringify(heard.json).includes('"waitsFor":"service"');
+        const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
+        const waits = text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
         for (const d of deals) {
           d.handing--;
           if (heard.is === 'yes' && !waits) d.yes = true;
@@ -300,7 +301,11 @@ export class PeoplePay implements Part {
           if (heard.is === 'no' && !d.yes && d.handing === 0) d.no = heard.code;
         }
         if (heard.is === 'yes' && !waits) this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
-        this.book.say(`${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : waits ? 'written down' : heard.is}`);
+        // What became of each, as the answer says it.
+        const states = heard.is === 'yes' ? [...JSON.stringify(heard.json).matchAll(/"state":"(\w+)"/g)].map(([, state]) => state) : [];
+        this.book.say(
+          `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
+        );
       };
       return this.front.ask(who, record, { ...what, done });
     };
