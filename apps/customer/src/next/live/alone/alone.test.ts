@@ -245,6 +245,18 @@ it('names a payment that repeats and what is still being closed, and says off to
       { off: false, tradesNothing: true, pays: [{ to: 'ada', amount: '25' }] },
     ],
     [
+      {
+        ...OFF,
+        isOff: false,
+        stillActs: [{ kind: 'signed', id: 's', title: 'A course', to: 'sam', amount: '49', from: '2027-01-31T12:00:00.000Z', more: 2 }],
+      },
+      { off: false, tradesNothing: true, pays: [{ to: 'sam', every: null, later: { what: 'A course', more: 2 } }] },
+    ],
+    [
+      { ...OFF, isOff: false, unread: ['signed'] },
+      { off: false, tradesNothing: true, unread: ['Payments signed for later'] },
+    ],
+    [
       { ...OFF, isOff: false, unread: ['payment'] },
       { off: false, tradesNothing: true, unread: ['Payments that repeat'] },
     ],
@@ -369,6 +381,36 @@ it.each([
     } else {
       expect(answer).toEqual({ is: 'trades', id: next.id });
       expect(stops()).toEqual(waits ? [{ runId: original.id, positions: 'close' }] : []);
+    }
+  }
+});
+
+it('keeps a funded start across a full inbox and a missing stop answer, and retries the same number', async () => {
+  const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 } };
+  const browser = { asks: [original] };
+  const waiting = { ...ENDED, runId: original.id, testId: original.test, state: 'waiting', startedAt: null, made: null, worth: '200' };
+  for (const step of ['older', 'unread', 'failed', 'done']) {
+    const tab = tradesOf(STEPS, browser);
+    tab.world.ours = { runs: [waiting] };
+    const jobs =
+      step === 'older' || step === 'done'
+        ? Array.from({ length: 20 }, (_, i) => ({ id: String(i), state: 'ended' }))
+        : [{ id: original.id, state: 'ended' }];
+    tab.world.answers = (path) => {
+      if (path === 'assistant.list') return step === 'unread' ? lost : { ok: true, data: { enabled: true, jobs } };
+      if (path === 'strategyRuns.stop') {
+        if (step === 'failed') return lost;
+        tab.world.ours = { runs: [{ ...waiting, state: 'over' }] };
+      }
+      return undefined;
+    };
+    await vi.waitFor(() => expect(tab.alone.runs.read()).toMatchObject({ value: [{ id: original.id, worth: '200' }] }));
+    const stops = tab.calls.filter((c) => c.path === 'strategyRuns.stop');
+    expect(stops.map((c) => c.input)).toEqual(step === 'failed' || step === 'done' ? [{ runId: original.id, positions: 'close' }] : []);
+    if (step === 'done') expect(browser.asks).toEqual([]);
+    else {
+      expect(browser.asks).toMatchObject([original]);
+      if (step === 'failed') expect(browser.asks).toMatchObject([{ assistant: { stopping: true } }]);
     }
   }
 });

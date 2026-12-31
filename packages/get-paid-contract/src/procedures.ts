@@ -7,6 +7,7 @@ import {
   backToSignSchema,
   cardSaleSchema,
   centsSchema,
+  arrivedSchema,
   chatSchema,
   codeSchema,
   everySchema,
@@ -309,6 +310,30 @@ export const GROUP_READ = defineProcedure({
   output: groupSchema,
 });
 
+/** What Discord gives somebody who said yes to us there: a code of its own that works once, and which door of ours it was for. */
+const back = z.object({ chat: chatSchema, code: z.string().min(1).max(200), state: z.string().min(1).max(40) }).strict();
+const backSamples = [
+  { verdict: 'accept', input: { chat: 'discord', code: 'NhhvTDYsFcdgNLnnLijcl7Ku7bEEeee', state: 'abcdefghijkl' } },
+  { verdict: 'refuse', input: { chat: 'discord', code: '', state: 'abcdefghijkl' } },
+] as const;
+const arrive = { ...base, method: 'POST', input: back, output: arrivedSchema, samples: backSamples } as const;
+/** A leader comes back from letting our bot into a server. Only whoever asked for this group can give it one. */
+export const GROUP_ARRIVE = defineProcedure({
+  ...arrive,
+  name: 'get_paid.groups.arrive',
+  path: '/v1/arrive',
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...CHAT, ...NOT_FOUND, ...OVER },
+});
+/** A member comes back from the chat, in whichever browser it opened. */
+export const OPEN_ARRIVE = defineProcedure({
+  ...arrive,
+  name: 'get_paid.open.arrive',
+  path: '/v1/open/arrive',
+  access: open,
+  refusals: { ...INPUT, ...CHAT, ...NOT_FOUND, ...OVER },
+});
+
 // What a buyer does: signed in, and once more for anybody.
 
 const readPage = { ...base, method: 'GET', params: byCode, output: pageSchema } as const;
@@ -565,6 +590,8 @@ export const practiceChatSchema = z.object({
   people: z.array(z.object({ name: z.string(), is: z.enum(['owner', 'doorman', 'member', 'asking', 'out']), me: z.boolean() })),
   said: z.array(z.object({ from: z.string(), words: z.string() })),
   faults: z.object({ slow: z.boolean(), wait: z.boolean(), lost: z.boolean(), noRights: z.boolean() }),
+  /** The chat sends whoever opened the door back to a page of ours with this, as Discord does. */
+  back: back.nullable(),
 });
 export type PracticeChat = z.infer<typeof practiceChatSchema>;
 /** Opens a door of the practice chat, as an app on a phone would: whoever has the link is whoever they are there. */
@@ -578,7 +605,7 @@ export const PRACTICE_CHAT = defineProcedure({
   input: z
     .object({
       /** The door that the group or the purchase gave. */
-      door: z.string().max(300),
+      door: z.string().max(800),
       /** Which practice account. The browser makes it, so two people are never the same one. */
       account: buyerAccount(),
       do: z.enum(['look', 'open', 'open_channel', 'join', 'leave', 'remove_doorman', 'let_doorman_back', 'slow', 'wait', 'lost', 'well']),

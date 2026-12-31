@@ -182,6 +182,15 @@ export const seatSchema = z.object({
 });
 export type Seat = z.infer<typeof seatSchema>;
 
+/** What somebody reads who came back from a chat. `link`: where the group is. `code`: the page they joined on. `group`: the leader's own. */
+export const arrivedSchema = z.object({
+  says: z.string(),
+  link: z.string().nullable(),
+  code: codeSchema.nullable(),
+  group: idSchema.nullable(),
+});
+export type Arrived = z.infer<typeof arrivedSchema>;
+
 /** What somebody bought, as they see it themselves. */
 export const purchaseSchema = z.object({
   id: idSchema,
@@ -405,6 +414,8 @@ export const morningSchema = z.object({
   members: z.object({ now: z.number().int(), fresh: z.number().int(), left: z.number().int(), endsSoon: z.number().int() }),
   offers: z.array(offerSchema),
   groups: z.array(groupSchema),
+  /** The chats that our doorman can work in right now. */
+  chats: z.array(chatSchema),
   /** Everything this person buys themselves. */
   buys: z.array(purchaseSchema),
   practice: z.boolean(),

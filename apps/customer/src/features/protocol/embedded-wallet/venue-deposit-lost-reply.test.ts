@@ -110,13 +110,31 @@ describe('#13163 a send whose answer was lost', () => {
   it('says that the very same one went out before, and that nobody knows, each in its own words', async () => {
     const answers = [
       { status: 422, body: { error: 'already_waiting' } },
+      { status: 422, body: { error: 'already_waiting', agoMs: 60_000 } },
       { status: 503, body: { error: 'not_known' } },
     ];
-    const client = testProviderClient({ post: async () => answers.shift() ?? null, ticket: 'of this wallet' });
+    const client = testProviderClient({ post: async () => answers.shift() ?? null, noPasskey: true, ticketFor: async () => 'for this' });
     const press = () => client.sendTransaction('w1', { chainId: route.chainId, to: route.token, data: '0x', value: '0x1', nonce: 0 });
-    expect([await press(), await press()]).toEqual([
+    expect([await press(), await press(), await press()]).toEqual([
       { ok: false, failure: 'twice' },
+      { ok: false, failure: 'twice', at: expect.closeTo(Date.now() - 60_000, -4) },
       { ok: false, failure: 'down' },
+    ]);
+  });
+
+  // Catches: "your wallet didn’t send it" to somebody who froze their account, and "the service didn’t answer", after which somebody asks whether it went.
+  it('says that the account is frozen, that nobody could say, and that it takes a new sign-in, each in its own words', async () => {
+    const answers = ['frozen', 'unanswered', 'sign in again', 'guardians'].map((why) => ({
+      status: 409,
+      body: { error: 'kept_back', why },
+    }));
+    const client = testProviderClient({ post: async () => answers.shift() ?? null, noPasskey: true, ticketFor: async () => 'for this' });
+    const press = () => client.sendTransaction('w1', { chainId: route.chainId, to: route.token, data: '0x', value: '0x1', nonce: 0 });
+    expect([await press(), await press(), await press(), await press()]).toEqual([
+      { ok: false, failure: 'frozen' },
+      { ok: false, failure: 'freeze_unread' },
+      { ok: false, failure: 'sign_in_again' },
+      { ok: false, failure: 'refused' },
     ]);
   });
 });

@@ -40,6 +40,7 @@ import {
   useStep,
 } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
+import { ReadyHere } from '../columns/ready-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
 import { useOnce, useSellUnread, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
@@ -236,6 +237,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         {future && <SpreadRows plug={plug} market={future} />}
         <Aged id={a.main} told />
         <LateHere markets={a.markets} />
+        <ReadyHere markets={a.markets} review={(draft) => go(sure(draft))} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
           <Picture a={a} market={future} span={span} spot={spot} />

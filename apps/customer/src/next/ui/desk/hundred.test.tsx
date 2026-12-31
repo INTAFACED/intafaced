@@ -43,7 +43,25 @@ class Alone extends Component<{ children: ReactNode }, { broke: string | null }>
   }
 }
 const reads: string[] = [];
-const WHO: Plug = { ...plug, real: partial<NonNullable<Plug['real']>>({ read: (address) => void reads.push(address) }) };
+const ether = {
+  id: 'ETH',
+  symbol: 'ETH',
+  name: 'Ethereum',
+  group: 'crypto',
+  main: 'ETH-PERP',
+  future: 'ETH-PERP',
+  own: null,
+  about: null,
+  markets: ['ETH-PERP'],
+};
+const steady = (value: unknown) => {
+    const now = { is: 'known', value, at: 0 };
+    return { read: () => now, watch: () => () => {} } as never;
+  },
+  ETHER = steady(ether),
+  NONE = steady(null);
+const COINS = { ...plug.daily!, assets: steady([ether]), asset: (id: string) => (id.startsWith('ETH') ? ETHER : NONE) };
+const WHO: Plug = { ...plug, daily: COINS, real: partial<NonNullable<Plug['real']>>({ read: (address) => void reads.push(address) }) };
 function Page(): JSX.Element {
   const [text, open] = useState<string | null>(null);
   look = open;
@@ -105,7 +123,7 @@ async function first(text: string): Promise<string> {
     .trim();
 }
 
-it('holds a hundred of them, and what came after them', () => expect(Object.values(HUNDRED).flat()).toHaveLength(109));
+it('holds a hundred of them, and what came after them', () => expect(Object.values(HUNDRED).flat()).toHaveLength(141));
 // Catches: nothing found by whoever looks for the reason they wrote beside a trade, or an answer in its place that leads away from the desk.
 it('leads to the notes', async () => {
   for (const typed of ['note', 'my notes', 'my setups', 'add a note']) expect(await first(typed), typed).toMatch(/Your notes and setups/);

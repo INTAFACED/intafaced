@@ -24,7 +24,7 @@ export interface AloneAsk {
   /** Its own number, made when the form was opened: the same press again finds what the first one did. */
   readonly id: string;
   readonly test: string;
-  readonly assistant?: { readonly until: string; readonly ordersPerMinute: number };
+  readonly assistant?: { readonly until: string; readonly ordersPerMinute: number; readonly stopping?: true };
   readonly name: string;
   readonly coin: string;
   readonly candleMs: number;
@@ -169,8 +169,10 @@ export interface AlonePays {
   /** Null: whoever gets it shows no name. */
   readonly to: string | null;
   readonly amount: Dec;
-  /** "week". */
-  readonly every: string;
+  /** "week". Null: it is signed for a day, and `later` says which. */
+  readonly every: string | null;
+  /** What it is for, when the next one goes, and how many more of the same come after it. They end it where they bought it. */
+  readonly later?: { readonly what: string; readonly from: Time; readonly more: number };
   /** They stopped it already, and its last one could still be taken. */
   readonly stopping: boolean;
 }

@@ -167,7 +167,11 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
             id: `kept ${one.address}`,
             face: 'lock',
             name: called,
-            more: `${ours} Whoever has your main key can go to the network without us: only your limit a day and the waits hold them.`,
+            more: `${ours} ${
+              one.key === 'wallet' || one.key === 'wallet, closed'
+                ? 'The wallet that owns it gives nothing away either, if we made it for you. Whoever has the key of one that you brought, or whose key you took out,'
+                : 'Whoever has your main key'
+            } can go to the network without us: only your limit a day and the waits hold them.`,
             at,
           },
         }
@@ -177,7 +181,7 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
             id: `kept ${one.address}`,
             face: 'alarm',
             name: called,
-            more: `${ours} But whoever has your everyday wallet can go to the network without us, and take ${today}. If somebody may have it, switch it off as well.`,
+            more: `${ours} The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take ${today} without us. If somebody may have it, switch it off as well.`,
             at,
             ...(frozen && (one.key === 'main' || one.key === 'wallet') && { off: one.address }),
           },
@@ -237,9 +241,6 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
           });
       }
   }
-  for (const m of of(from.moves) ?? [])
-    if (LEAVES.includes(m.kind) && !m.canStop && (m.state === 'moving' || m.state === 'asking'))
-      runs.push({ id: `move ${m.id}`, face: 'out', name: m.words, more: m.now.words, at: ACTIVITY });
   const bank = of(from.bank),
     named = (payee: string | undefined): string | null => {
       const one = bank?.payees.find((p) => p.id === payee);
@@ -331,6 +332,19 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       stop: { of: 'bank', plan: o.plan },
     });
   }
+  // A purchase, a bill and a bank transfer stand among the moves as well. A bill or a transfer that its own list has told is left out here by its id.
+  // The bank numbers an approved purchase otherwise than a move of Spending, so where the card's own list is read, it has told all of them.
+  const told = new Set([...ofBills, ...(bank?.orders.map((o) => o.id) ?? [])].map((id) => `spent:bill:${id}`)),
+    byCard = of(from.card) !== null;
+  for (const m of of(from.moves) ?? [])
+    if (
+      LEAVES.includes(m.kind) &&
+      !m.canStop &&
+      (m.state === 'moving' || m.state === 'asking') &&
+      !told.has(m.id) &&
+      !(byCard && m.id.startsWith('spent:card:'))
+    )
+      runs.push({ id: `move ${m.id}`, face: 'out', name: m.words, more: m.now.words, at: ACTIVITY });
   const at = of(from.standing);
   for (const s of at?.stops ?? [])
     decide.push({

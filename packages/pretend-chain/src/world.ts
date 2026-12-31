@@ -231,10 +231,10 @@ export class World {
       return s;
     };
     let empty: S | null = null;
-    const states = new Set([...this.byHash.values()].map((b) => b.state));
-    for (const state of states) {
-      const old = state.contracts.get(address);
-      const map = state.contracts;
+    // Blocks in which only a number was used up share what the contracts remember, and each of those changes once.
+    const maps = new Set([...this.byHash.values()].map((b) => b.state.contracts));
+    for (const map of maps) {
+      const old = map.get(address);
       if (!madeBy(contract, old)) {
         empty ??= fresh();
         map.set(address, empty);

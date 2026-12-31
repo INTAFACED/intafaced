@@ -2,6 +2,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { cmp, isZero } from '../../../base/dec.ts';
 import { readPay, type PayWay } from '../../../base/pay-said.ts';
+import { limitSays } from '../../../base/spend-day.ts';
 import type { CardReport, PocketCard } from '../../../plug/rooms/card.ts';
 import type { PayPart, ShopCode, TillBill } from '../../../plug/rooms/pay.ts';
 import type { Pocket, SpendNow } from '../../../plug/spend.ts';
@@ -281,7 +282,13 @@ export const sumOfBill = (bill: TillBill): string => cash(fromMinor(bill.minor))
 
 const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spending', savings: 'Savings' };
 /** Where it lies. A person is paid from the wallet, a card pays from Spending. What can't be read is named: the figure is without it. */
-export function splitSays({ parts, bills, promised, elsewhere }: Pick<SpendNow, 'parts' | 'bills' | 'promised' | 'elsewhere'>): string {
+export function splitSays({
+  today,
+  parts,
+  bills,
+  promised,
+  elsewhere,
+}: Pick<SpendNow, 'today' | 'parts' | 'bills' | 'promised' | 'elsewhere'>): string {
   const there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
     unread = parts.filter((one) => one.amount === null).map((one) => POCKET[one.pocket]),
     earns = there.find((one) => one.pocket === 'savings'),
@@ -298,5 +305,6 @@ export function splitSays({ parts, bills, promised, elsewhere }: Pick<SpendNow, 
     signed = promised ? `${cash(promised)} more is promised already, to links and payments that haven’t left yet.` : '',
     beside = elsewhere ? `${cash(elsewhere)} more in your wallet is another coin or on another network, so it can’t pay by name.` : '',
     aside = bills ? `${cash(bills.amount)} more is set aside for ${bills.many === 1 ? bills.name : `${bills.many} bills`}.` : '';
-  return [lies || (missing ? '' : 'Nothing is there yet.'), missing, signed, beside, aside].filter(Boolean).join(' ');
+  const limit = today === undefined ? '' : limitSays(today, cash(today));
+  return [limit, lies || (missing ? '' : 'Nothing is there yet.'), missing, signed, beside, aside].filter(Boolean).join(' ');
 }
