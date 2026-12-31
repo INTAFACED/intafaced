@@ -161,7 +161,7 @@ function Next({ ahead, offers, to }: { ahead: Ahead; offers: readonly Offer[]; t
     link = (id: string): Offer | undefined => offers.find((o) => o.id === id);
   if (count === 0 && goes.length === 0) return null;
   return (
-    <Box title="The next 30 days" more={count > 0 ? sum(amount) : undefined} className="gr-list">
+    <Box title="The month ahead" more={count > 0 ? sum(amount) : undefined} className="gr-list">
       <p className="rk-note">
         {count > 0
           ? `Signed by your members, and it comes by itself on its day. They can stop before that.`

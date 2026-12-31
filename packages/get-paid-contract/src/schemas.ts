@@ -323,8 +323,8 @@ export const needsSchema = z.object({
 });
 export type Needs = z.infer<typeof needsSchema>;
 
-/** So many days ahead a leader sees. */
-export const AHEAD_DAYS = 30;
+/** So many days ahead a leader sees: as long as the longest month, so that everybody who pays by the month stands in it. */
+export const AHEAD_DAYS = 31;
 /**
  * What members have signed for the days ahead, and who goes. It is a promise and no money yet: a wallet can be empty by then, and anybody can stop before
  * their day. Null: the network can't be seen, or there are too many to add up.
