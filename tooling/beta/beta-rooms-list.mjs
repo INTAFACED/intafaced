@@ -246,9 +246,10 @@ const EVERY_ROOM = [
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
   },
   {
-    // Nobody but the rooms below its name in MONEY_ROOMS asks it, so it has no address at the front door and no name outside.
+    // The rooms named in MONEY_ROOMS ask it before they agree to a payment, and through the front door people ask what of theirs can still go.
     name: 'money',
     is: 'What is promised out of a wallet',
+    edge: 'MONEY_URL',
     port: 4062,
     service: 'svc-money',
     schema: 'money',
@@ -264,6 +265,9 @@ const EVERY_ROOM = [
       MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
       // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
       MONEY_ROOMS: 'people-pay,get-paid',
+      // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
+      MONEY_DAY_MOST: '1000',
+      MONEY_BILLS_MOST: '5000',
     },
   },
   {

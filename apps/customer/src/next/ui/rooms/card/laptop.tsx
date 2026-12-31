@@ -1,0 +1,200 @@
+/** Card on the laptop: the card with what it can spend, what was bought, and what it may do, beside each other. */
+import { useSyncExternalStore, type JSX } from 'react';
+import type { CardPart } from '../../../plug/rooms/card.ts';
+import { Title } from '../../glass/parts.tsx';
+import { Pane } from '../../glass/pool.tsx';
+import type { ScreenProps } from '../screen.ts';
+import { Plate } from './metal.tsx';
+import {
+  Bad,
+  Can,
+  Face,
+  Freeze,
+  Lately,
+  Make,
+  May,
+  NoneYet,
+  Pile,
+  Places,
+  Purchases,
+  Purposes,
+  Refused,
+  Shut,
+  Tells,
+  Unread,
+  Weeks,
+  useDraft,
+} from './parts.tsx';
+import { counts, lostOf, nameOf, useCards } from './state.ts';
+import './card.css';
+
+export function Card(props: ScreenProps<CardPart>): JSX.Element {
+  const { owner } = props.engine,
+    user = useSyncExternalStore(owner.watch, owner.read, owner.read);
+  return user ? <Yours key={user} {...props} /> : <First engine={props.engine} press={props.door} words="Sign in" makes />;
+}
+function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
+  const now = useCards(engine, at, to),
+    lost = lostOf(at, now),
+    making = now.makes !== false && (at === 'new' || at.startsWith('new/') || !!lost),
+    form = useDraft(at, lost),
+    bought = now.bought ?? [],
+    shops = [...new Set(bought.filter(counts).map((x) => x.shop))];
+  if (!now.all) return <Waits engine={engine} lost={now.lost} />;
+  if (!now.card)
+    return (
+      <First
+        engine={engine}
+        press={() => void now.first()}
+        busy={now.busy === 'first'}
+        bad={now.bad}
+        makes={now.makes}
+        words="Get this card"
+      />
+    );
+  /** One card and nothing bought: the card lies where it lay at the welcome, and beside it what comes next. */
+  const fresh = !making && now.open.length < 2 && !!now.bought && !bought.length;
+  return (
+    <div className={`cd${fresh ? ' fresh' : ''}`}>
+      <Pane className="cd-card" label={making ? 'One more card' : 'Your card'}>
+        <Face now={now} engine={engine} draft={making ? form.draft : null} />
+        {making ? (
+          <>
+            <div className="cd-under">
+              <div className="cd-can">
+                <h2>{lost ? `Instead of ${nameOf(lost)}, •• ${lost.panTail}` : 'One more card'}</h2>
+                <p className="rk-note">
+                  {lost
+                    ? 'It gets another number. A shop that charges the old one by itself needs this one.'
+                    : 'It pays from the same Spending as your others.'}
+                </p>
+              </div>
+              {now.open.length ? (
+                <button type="button" className="m-copy" onClick={() => to(now.open[0]!.id)}>
+                  Cancel
+                </button>
+              ) : null}
+            </div>
+            <Make now={now} engine={engine} old={lost} shops={shops} {...form} />
+            <Bad now={now} />
+          </>
+        ) : (
+          <>
+            <div className="cd-under">
+              <Can now={now} />
+              <Freeze now={now} />
+            </div>
+            <Bad now={now} />
+            {bought.length ? (
+              <div className="cd-out">
+                <Lately now={now} />
+                <Weeks now={now} many={30} />
+              </div>
+            ) : null}
+            <May key={now.card.id} now={now} engine={engine} to={to} />
+          </>
+        )}
+      </Pane>
+      {fresh ? null : (
+        <Pane className="cd-bought" label="Purchases">
+          <Title>Purchases</Title>
+          <Refused now={now} />
+          {bought.length ? <Purchases key={now.card.id} now={now} to={to} /> : <NoneYet now={now} engine={engine} />}
+        </Pane>
+      )}
+      <div className="cd-side">
+        {fresh ? (
+          <Pane label="Purchases">
+            <Title>Purchases</Title>
+            <NoneYet now={now} engine={engine} />
+          </Pane>
+        ) : (
+          <Pane label="Your cards">
+            <Title>Your cards</Title>
+            <Pile now={now} engine={engine} to={to} making={making} />
+          </Pane>
+        )}
+        {now.makes === false ? null : (
+          <Pane label="A card for one thing">
+            <Title>A card for one thing</Title>
+            <Purposes to={to} at={at} />
+          </Pane>
+        )}
+        {shops.length > 1 ? (
+          <Pane label="Where it goes">
+            <Title>Where it goes</Title>
+            <Places now={now} />
+          </Pane>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+/** Not read yet: the panes stand where they will stand, so nothing jumps when the answer is there. Not to be read: the card, and what that means. */
+function Waits({ engine, lost }: { engine: CardPart; lost: boolean }): JSX.Element {
+  return (
+    <div className={`cd${lost ? ' first' : ''}`}>
+      <Pane className="cd-card" label="Your card">
+        <Plate engine={engine} />
+        {lost ? null : <Unread lost={false} />}
+      </Pane>
+      {lost ? (
+        <Pane className="cd-tells" label="Your cards">
+          <Unread lost />
+        </Pane>
+      ) : (
+        <>
+          <Pane className="cd-bought" label="Purchases">
+            <Title>Purchases</Title>
+          </Pane>
+          <div className="cd-side">
+            <Pane className="cd-rest" label="Your cards">
+              <Title>Your cards</Title>
+            </Pane>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+/** Nobody's yet: the card lies there already, and one press makes it theirs. */
+function First({
+  engine,
+  press,
+  words,
+  makes,
+  busy = false,
+  bad = null,
+}: {
+  engine: CardPart;
+  press(): void;
+  words: string;
+  /** Null: not known yet. */
+  makes: boolean | null;
+  busy?: boolean;
+  bad?: string | null;
+}): JSX.Element {
+  return (
+    <div className="cd first">
+      <Pane className="cd-card" label="Your card">
+        <Plate engine={engine} name="Everyday" />
+      </Pane>
+      <Pane className="cd-tells" label="What it does">
+        <h2>Spend what you made. Your trades don’t notice.</h2>
+        <Tells />
+        {makes === false ? (
+          <Shut />
+        ) : (
+          <button type="button" className="press" disabled={busy || !makes} onClick={press}>
+            {busy ? 'Making it yours' : words}
+          </button>
+        )}
+        {bad ? (
+          <p className="rk-warn" role="alert">
+            {bad}
+          </p>
+        ) : null}
+      </Pane>
+    </div>
+  );
+}

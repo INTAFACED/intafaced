@@ -193,3 +193,26 @@ it('what was signed before svc-money was there is told to it first', async () =>
   expect(await purse(ida)).toMatchObject({ free: '0', promised: '10' });
   expect(await friend(ida, '1')).toEqual({ ok: false, code: 'money.not_enough' });
 });
+
+// Catches: a limit or an "off" that holds for a friend and not for a seller, and a no that nobody can read.
+it('what somebody said about their wallet holds for a purchase as well, and the no says which it was', async () => {
+  const maya = await w.person('maya');
+  const joe = await w.person('joe', 100);
+  const say = async (what: 'off' | 'on' | 'day', body: object = {}) => {
+    const headers = { ...w.door.says(joe.key), 'content-type': 'application/json' };
+    const answer = await fetch(`${money.url}/v1/${what}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    expect(answer.status).toBe(200);
+  };
+  await say('day', { day: '30' });
+  expect(await friend(joe, '20')).toMatchObject({ ok: true });
+  const dear = await opened(joe, (await w.offer(maya, { amount: '10.000001' })).code);
+  expect(await w.no(joe, call.BUY_SIGN, await signs(joe, dear))).toBe('409 get_paid.over_day');
+  const fits = await signs(joe, await opened(joe, (await w.offer(maya, { amount: '10' })).code));
+  await say('off');
+  expect(await w.no(joe, call.BUY_SIGN, fits)).toBe('409 get_paid.wallet_off');
+  expect(await w.balance(maya)).toBe(0n);
+  await say('on');
+  await w.ok(joe, call.BUY_SIGN, fits);
+  await w.until('it to arrive', joe, fits.params.id, (p) => p.state === 'on');
+  expect(await w.balance(maya)).toBe(usd(10));
+});

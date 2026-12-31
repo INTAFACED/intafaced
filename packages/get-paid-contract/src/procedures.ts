@@ -67,6 +67,8 @@ const SIGN = {
   /** The same wallet signed another one of these a moment ago. */
   'get_paid.have_it': 'CONFLICT',
 } as const;
+/** They turned payments from the wallet that the app gave them off, or want no more to leave it in a day. */
+const WARD = { 'get_paid.wallet_off': 'CONFLICT', 'get_paid.over_day': 'CONFLICT' } as const;
 const STOP = { ...INPUT, ...NOT_FOUND, ...SIGNATURE, ...OVER } as const;
 const CHAT = { 'get_paid.chat_unset': 'SERVICE_UNAVAILABLE', 'get_paid.chat_unseen': 'SERVICE_UNAVAILABLE' } as const;
 
@@ -238,7 +240,7 @@ export const BACK_SIGN = defineProcedure({
   path: '/v1/backs/:id/sign',
   params: byId,
   access: signedIn,
-  refusals: { ...WHO, ...SIGN, 'get_paid.more_than_came': 'CONFLICT' },
+  refusals: { ...WHO, ...SIGN, ...WARD, 'get_paid.more_than_came': 'CONFLICT' },
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,
@@ -371,7 +373,7 @@ export const OPEN_BUY_READ = defineProcedure(readTheirs);
 const SIGNING = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
 const [signMine, signTheirs] = both(
   { name: 'sign', path: '/sign' },
-  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN } },
+  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...WARD } },
   { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN } },
 );
 export const BUY_SIGN = defineProcedure(signMine);

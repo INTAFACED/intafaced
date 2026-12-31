@@ -48,6 +48,10 @@ const saidNo = (code: TakeNo): Error => {
     case 'money.over':
     case 'money.number_used':
       return new Refusal('get_paid.over', 'It is too late for this one.');
+    case 'money.off':
+      return new Refusal('get_paid.wallet_off', 'You turned payments from your wallet off. Nothing was sent.');
+    case 'money.over_day':
+      return new Refusal('get_paid.over_day', 'That is more than you let go in 24 hours. Nothing was sent.');
     case 'money.refund_unknown':
       // It has arrived here, and the other one's look at the network is a moment behind ours.
       return unseen();

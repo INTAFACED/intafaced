@@ -57,7 +57,7 @@ describe('the door to strategies that trade by themselves', () => {
     } = {},
   ) => {
     const { door, runs, signals, live } = on;
-    const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still });
+    const everything = new EverythingOff({ paired: async () => [], byItself: door.byItself, runs, others: [], still });
     const service = new StrategyDoor({
       door,
       live: runs,
@@ -2375,7 +2375,7 @@ describe('the door to strategies that trade by themselves', () => {
     await w.signal({ userId: w.userId, runId }, 'short');
     await service.runs.tick();
     expect((await w.look(run.account)).positions).toEqual([]);
-    expect((await w.first.store.latestSignal({ userId: w.userId, runId }))?.outcome).toBe('not opened: this run is held back right now');
+    expect((await w.first.store.latestSignal({ userId: w.userId, runId }))?.outcome).toBe('not opened: it is held back right now');
     await off.stop({ runId, positions: 'close' });
     await service.runs.tick();
     const { sign } = await off.bringBack({ runId });
