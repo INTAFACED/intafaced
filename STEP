@@ -1,5 +1,4 @@
-await t.go('/'); await page.locator('.doors-card').getByRole('button',{name:/Test an idea/}).click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox').first().fill('Short SOL on the 1 hour chart when the price falls 1% in a candle, take profit at 2%, stop loss at 1%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,900));
+await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(20000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2200));
 print((await page.getByRole('button').allInnerTexts()).join(' / '));
+await t.snap('result');
