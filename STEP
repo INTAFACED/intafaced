@@ -1,5 +1,5 @@
 const no=()=>page.locator('.cd-no').innerText().then(x=>x.replace(/\s+/g,' ')).catch(()=>'(no refusal)');
-await page.getByRole('button',{name:'Review',exact:true}).click();
+await page.getByRole('button',{name:/^Review/}).click();
 const hold=page.getByRole('button',{name:/^Hold to/}).last();await hold.waitFor({timeout:15000});
 print((await hold.innerText()));await hold.click({delay:1500});await page.waitForTimeout(5000);
 print('after:',(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-420));print('refusal:',await no());print(await t.snap('coming'));
