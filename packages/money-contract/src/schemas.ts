@@ -183,6 +183,8 @@ export const wardSchema = z.object({
   most: sumSchema.nullable(),
   /** What was agreed to in the last 24 hours, and what of earlier has begun in them. */
   used: sumSchema,
+  /** So much can still be agreed to now, and not a cent more. What is agreed to for tonight is kept free. Null: there is no limit. */
+  left: sumSchema.nullable(),
   /** When each part of it stops counting, the first one first. */
   frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
   /** A higher one, or none at all, that was asked for and doesn't hold yet. */
@@ -206,3 +208,14 @@ export const receiptsSchema = z.object({
   next: z.string().nullable(),
 });
 export type Receipts = z.infer<typeof receiptsSchema>;
+
+/** One transfer on the network, as `fact.id` names it. */
+export const transferIdSchema = transferSchema.shape.id;
+export const forSchema = z.object({
+  /** The payment of theirs that this transfer was. */
+  paid: receiptSchema.nullable(),
+  /** The payment of theirs that it gave back, or a part of it. */
+  refundOf: receiptSchema.nullable(),
+});
+/** What one transfer was for, for whoever paid. Both null: no payment of theirs in this app was behind it. */
+export type WhatFor = z.infer<typeof forSchema>;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { MoneyUnanswered, type DayDoor, type MoneyDoor } from './door.js';
-import type { OpenPayments, Receipt, Room, Take, Terms, Ward } from './schemas.js';
+import type { OpenPayments, Receipt, Room, Take, Terms, Ward, WhatFor } from './schemas.js';
 import { toAmount, toInstant, toSeconds, toUnits } from './units.js';
 
 /** A network and the promises kept beside it. `memory.ts` is one, and the service with a network of its own is another. */
@@ -32,6 +32,8 @@ export interface MoneyWorld {
 export interface Payer {
   /** The newest first. */
   receipts(): Promise<readonly Receipt[]>;
+  /** What one transfer was for. */
+  whatFor(transfer: string): Promise<WhatFor>;
   open(): Promise<OpenPayments>;
   off(): Promise<OpenPayments>;
   on(): Promise<Ward>;
@@ -532,6 +534,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
         off: false,
         offSince: null,
         day: '50',
+        left: '20',
         most: null,
         used: '30',
         next: null,
@@ -709,6 +712,12 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       const [given, ...others] = await world.payer(them).receipts();
       assert.equal(others.length, 0);
       assert.deepEqual([given?.isRefund, given?.fact?.id], [true, one.refundedBy[0]?.id]);
+      // A line of another list finds the same receipt, and only its owner does.
+      assert.deepEqual(await world.payer(me).whatFor(one.fact.id), { paid: one, refundOf: null });
+      assert.deepEqual(await world.payer(me).whatFor(one.refundedBy[0]!.id), { paid: null, refundOf: one });
+      assert.deepEqual(await world.payer(them).whatFor(one.refundedBy[0]!.id), { paid: given, refundOf: null });
+      assert.deepEqual(await world.payer(them).whatFor(one.fact.id), { paid: null, refundOf: null });
+      assert.deepEqual(await world.payer(me).whatFor(one.fact.id.replace(/\d+$/, '9')), { paid: null, refundOf: null });
     },
   ],
 ];

@@ -216,6 +216,7 @@ export const wardOf = (said: Said, counted: readonly Counted[], when: When): War
     day: day === null ? null : toAmount(day),
     most: most.day === null ? null : toAmount(most.day),
     used: toAmount(usedBy(counted, now)),
+    left: leftIn(day, counted, now).left,
     frees: today.map(({ at, units }) => ({ from: new Date(at + DAY_MS).toISOString(), amount: toAmount(units) })),
     next: waits && { day: next === null ? null : toAmount(next), from: waits.from },
   };

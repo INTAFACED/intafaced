@@ -14,6 +14,7 @@ import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import {
   dayDoor,
   MONEY_DAY,
+  MONEY_FOR,
   MONEY_OFF,
   MONEY_ON,
   MONEY_OPEN,
@@ -193,6 +194,12 @@ export class Service implements MoneyWorld {
     const fetcher: typeof fetch = (to, init) => fetch(to, init?.method === 'POST' ? { ...init, body: init.body ?? '{}' } : init);
     const at = { baseUrl: this.url, sign, errorOf, fetcher };
     return {
+      whatFor: (transfer) =>
+        callHttpRecord(MONEY_FOR, {
+          ...at,
+          input: undefined,
+          fetcher: (to, init) => fetch(`${String(to)}?transfer=${transfer}`, init),
+        }),
       receipts: async () => {
         const all: Receipt[] = [];
         for (let next: string | null = null; ;) {

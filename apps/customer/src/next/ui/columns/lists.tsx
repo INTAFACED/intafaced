@@ -41,6 +41,7 @@ import {
   usePlug,
   when,
 } from './kit.tsx';
+import { WhatFor } from '../glass/what-for.tsx';
 import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
 import { Made, SinceMoved, SoonRow, swapOf, swapped, byTime, useSoon, waitingFor } from './home.tsx';
@@ -225,6 +226,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
                 {l.fee !== null && isZero(l.fee) ? null : (
                   <Fact name={paid ? 'Fee' : 'Fee inside it'}>{l.fee === null ? 'not known' : booked(l.fee)}</Fact>
                 )}
+                <WhatFor line={l.id} as={Fact} />
               </>
             ) : null}
           </>
