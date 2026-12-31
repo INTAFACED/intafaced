@@ -1,3 +1,6 @@
-const c=globalThis.c;
-await kit.signIn(c, c.who).catch(()=>{}); 
-return 'signed in, at '+c.page.url();
+const c=globalThis.c, p=c.page;
+await p.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await p.waitForTimeout(3000);
+await p.goto('https://app.local-test.invalid/my/get-paid/buy-pFEFqwWzCE6kS6yI'); await p.waitForTimeout(10000);
+await c.snap('c-receipt-frozen');
+const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
+return 'PURCHASE: '+txt.slice(80,900);
