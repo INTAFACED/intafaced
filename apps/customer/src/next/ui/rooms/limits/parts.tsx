@@ -56,8 +56,8 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
         <Reading why={now.is === 'unknown' ? now.why : null} />
       )}
       <p className="rk-note">
-        It counts what you pay to people and by link. What you buy from a seller, and what you send to an address in Money, isn’t counted
-        yet.
+        It counts what you pay by card, by bank, to people and by link. What you buy from a seller, and what you send to an address in
+        Money, isn’t counted yet.
       </p>
     </>
   );
@@ -77,7 +77,7 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
   return (
     <div className="lm-now">
       <Sum>{canUse(left)}</Sum>
-      <p className="lm-of">{ward.offSince === null ? 'can still go to people now' : 'could go to people, but you stopped payments'}</p>
+      <p className="lm-of">{ward.offSince === null ? 'can still go now' : 'could go, but you stopped payments to people'}</p>
       <div className="lm-bar" aria-hidden>
         <i style={{ scale: `${part} 1` }} />
       </div>
@@ -223,7 +223,7 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
           ? 'Nothing new goes to people, into a link or into your savings, until you turn it back on. What you signed before still goes.'
           : `Since ${said(offSince, Date.now())}. Nothing new goes to people, into a link or into your savings. What you signed before still goes.`}
       </p>
-      <p className="rk-note">What you buy from a seller, sending to an address in Money, and trading aren’t stopped by this yet.</p>
+      <p className="rk-note">Your card, what you buy from a seller, sending to an address in Money, and trading aren’t stopped by this.</p>
       <button
         type="button"
         className={offSince === null ? 'press quiet' : 'press'}
@@ -240,4 +240,4 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
     </>
   );
 }
-export const TELLS = 'Say how much you pay people in a day at most. See what can still go, and stop paying people with one press.';
+export const TELLS = 'Say how much you pay in a day at most. See what can still go, and stop paying people with one press.';
