@@ -1,7 +1,4 @@
-await page.keyboard.press('Escape');
-const out = {};
-for (const q of ['add a bill','pay rent']) { await page.keyboard.press('Escape'); out[q] = (await t.ask(q)).slice(0,500); await t.draws(10); await t.snap('w-bill-' + q.replace(/ /g,'')); }
-await page.keyboard.press('Escape');
-await t.go('/money'); await t.draws(30); await t.snap('w-money');
-out.money = (await page.locator('body').innerText()).slice(0,1800);
-return out;
+await t.go('/money'); await t.draws(30);
+const c = await page.getByRole('button', { name: /Add bill|What trading costs you/ }).allInnerTexts();
+const s = await page.getByText(/Safe money|Upcoming bills/).allInnerTexts().catch(()=>[]);
+return { c, s };
