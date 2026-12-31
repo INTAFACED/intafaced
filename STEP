@@ -1,8 +1,6 @@
 page.setDefaultTimeout(8000);
 const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button', { name: 'No, change the words' }).click(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /Buy NEAR on the daily/ }).click(); await page.waitForTimeout(5000);
-let y = await read(); print(y.slice(y.indexOf('Test an idea')).slice(0,300));
-const yes = page.getByRole('button', { name: 'Yes, test this' }); if (await yes.count() && await yes.isEnabled()) await yes.click();
-for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); if (await page.locator('.lab-next button').count()) break; }
-await t.snap('l-near-result'); y = await read(); print('RESULT:', y.slice(y.indexOf('New idea')).slice(0,200), (y.match(/On new days\? \| [^|]*/)||[''])[0], (y.match(/Kept back \| [^|]*/)||[''])[0]);
+await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: 'Yes, test this' }).click();
+for (let i = 0; i < 70; i++) { await page.waitForTimeout(1000); if (await page.locator('.lab-next button').count()) break; }
+await page.waitForTimeout(2000); await t.snap('l-near-result'); const y = await read(); print('RESULT:', y.slice(y.indexOf('New idea')).slice(0,200), '|| NEW DAYS:', (y.match(/On new days\? \| [^|]*/)||[''])[0]);
