@@ -25,7 +25,7 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
     if (!answer.ok && answer.code === 'bank.personal_transfer_daily_limit_exceeded')
       throw new BankRefusal('That’s more than your limit for 24 hours still has room for. Nothing was sent. Choose a smaller amount.');
     if (!answer.ok && answer.code === 'bank.partner_move_conflict')
-      throw new BankRefusal('A bill with this name and date already exists. Check it before setting aside more.');
+      throw new BankRefusal('A similar payment is already listed. Check the earlier one before you send another.');
     if (!answer.ok && answer.reason === 'not_supported') throw new NoBankHere('Bank payments aren’t open here yet.');
     if (!answer.ok) throw new Error('The bank hasn’t confirmed this. Check your transfers before trying again.');
     return answer.data;
