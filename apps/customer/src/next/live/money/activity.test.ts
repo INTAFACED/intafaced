@@ -206,6 +206,21 @@ describe('the list of what happened', () => {
     expect(now.sums.net).toBe(sum(now.lines.map((one) => one.effect!)));
   });
 
+  // Catches: a missing wallet fee reported as zero or a partial sum printed as the total.
+  it('keeps the deposit amount when its network cost is missing and counts the confirmed fee once', () => {
+    const deposit = (amount: string | null) => rowsOf(movedOf({ ...month, costs: [cost(hash('b'), '0', 18, { amount })] }), price);
+    const unknown = deposit(null);
+    expect(uncounted(unknown)).toContain('The network fee');
+    const file = activityFile(ask({}, unknown));
+    expect(file).toContain(',USDC,700,not known,not known,');
+    expect(file).toContain(',Total,,,,,not known,not known,');
+    const confirmed = ask({}, deposit('0.00012345'));
+    expect(activityFile(confirmed)).toContain(',USDC,700,0.37035,-0.37035,');
+    expect(confirmed.sums.fees).toBe('-2.41035');
+    const alone = rowsOf(movedOf({ ...none, costs: [cost(hash('9'), '0', 1, { amount: null, failed: true })] }), price);
+    expect(alone).toMatchObject([{ words: 'Network fee', fee: null, effect: null }]);
+  });
+
   // Catches: matching the typed digits alone or skipping a true match written with a sign, zeros or different punctuation.
   it('checks the exact amount in each field after narrowing a search', () => {
     const entry = (id: string, amount: string | null, effect: string | null, coin?: string): Row => ({

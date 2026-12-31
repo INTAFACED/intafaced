@@ -141,6 +141,7 @@ export async function startPracticeServer(
     isReal: options.reader?.fetch === undefined,
     clock: Date.now,
     coins: () => venue.coins(),
+    widestStops: () => venue.widestStops(),
     market: async (coin) => {
       const best = await venue.book(symbolOf(coin), 1).then(
         ({ value }) => value,

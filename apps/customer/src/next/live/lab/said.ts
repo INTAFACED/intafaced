@@ -17,6 +17,8 @@ const SAID: Readonly<Record<RefusalCode, string>> = {
   'lab.hash_wrong': 'The idea changed meanwhile. Read it once more, then test it.',
   'lab.market_unknown': 'There is no such coin to test on.',
   'lab.market_differs': 'The idea names one coin and the test another. Choose one of them.',
+  'lab.stop_too_wide':
+    'The exchange can close a trade in this coin before its price is that far away, so this stop wouldn’t hold. Choose a closer one.',
   'lab.period_invalid': 'These days can’t be tested.',
   'lab.period_too_short': 'This coin hasn’t traded long enough to test the idea on it.',
   'lab.period_too_early': 'There are no prices from that far back.',

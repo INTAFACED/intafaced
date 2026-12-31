@@ -17,6 +17,7 @@ async function door(more: Partial<PastDoorOptions['reader']> = {}) {
     isReal: true,
     clock: () => 99,
     coins: () => ['BTC', 'CASHCAT'],
+    widestStops: () => ({ CASHCAT: '2.7' }),
     market: async () => ({ sizeDecimals: 5, bid: '10', ask: null }),
     reader: {
       pastCandles: async () => [candle],
@@ -43,7 +44,7 @@ it('gives candles, funding and a market as they were published, digit for digit'
   ]);
   expect(await ask(`/past/candles?coin=BTC&interval=1h&from=0&to=${HOUR}`)).toEqual([200, { rows: [[0, '1.10', '2', '1', '1.50', '7']] }]);
   expect(await ask(`/past/funding?coin=BTC&from=0&to=${9 * HOUR}`)).toEqual([200, { rates: [[HOUR + 12, '-0.00001']], next: HOUR + 13 }]);
-  expect(await ask('/past/coins')).toEqual([200, { coins: ['BTC', 'CASHCAT'] }]);
+  expect(await ask('/past/coins')).toEqual([200, { coins: ['BTC', 'CASHCAT'], widestStops: { CASHCAT: '2.7' } }]);
   expect(await ask('/health')).toEqual([418, {}]);
 });
 

@@ -1,9 +1,10 @@
 import { AT_ONCE_MS, within } from './history.js';
-import type { Venue } from './venue.js';
+import type { Listed, Venue } from './venue.js';
 
 /** The names of all markets there are, so that somebody can write any of them. A coin that was listed today is known minutes later. */
 export class Coins {
   private known: readonly string[] = [];
+  private widest: Listed['widestStops'] = {};
   private reading: Promise<void> | null = null;
 
   constructor(
@@ -19,13 +20,18 @@ export class Coins {
     return this.known.length > 0 ? this.known : this.before();
   }
 
+  /** In percent, for a market where a wider stop would come after the exchange has closed the trade by force. Null: any stop holds, or nobody has said. */
+  widestStop(coin: string): string | null {
+    return this.widest[coin] ?? null;
+  }
+
   /** Asked again every few minutes. An empty list is that of an exchange that has just started. */
   async read(): Promise<void> {
     this.reading ??= this.venue
       .coins()
       .then(
-        (coins) => {
-          if (coins.length > 0) this.known = coins;
+        ({ coins, widestStops }) => {
+          if (coins.length > 0) [this.known, this.widest] = [coins, widestStops];
         },
         (error: unknown) => this.log('the list of coins was not read', error instanceof Error ? error.message : String(error)),
       )
