@@ -15,6 +15,8 @@ export interface DueBill {
   dueAt: string;
   stage: 'waiting' | 'reserved' | 'checking' | 'cancelling' | 'cancelled' | 'paid';
   receipt: string | null;
+  /** The money is there, and only today's allowance keeps it waiting. */
+  why?: 'day' | undefined;
 }
 export type PaydayEdit =
   | { kind: 'rule'; weekday: 'friday'; earnings: 'fixed' | 'share' | 'paused'; cap: Dec }

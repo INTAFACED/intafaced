@@ -1,3 +1,4 @@
+import { PRACTICE_VENUE_ID } from '@intafaced/venue-contracts';
 import type { PaidSignatureGate } from './paid-signatures.js';
 import { requiresLiveWalletConnection, type VenueWalletConnectionGate } from './wallet-connection.js';
 import { isExplicitDevOrTest } from '@intafaced/config';
@@ -495,6 +496,7 @@ export type UserVenueDoorCode =
   | 'trade.cancel_all_after_rejected'
   | 'trade.cancel_all_after_unset'
   | 'trade.venue.withdraw_own_wallet_only'
+  | 'trade.venue_withdrawal_limit'
   | 'trade.venue_withdrawal_route_closed'
   | 'trade.venue_withdrawal_route_dearer'
   | 'trade.venue_withdrawal_below_fee'
@@ -3194,6 +3196,19 @@ export class UserVenueDoor {
    * money out of the account first, and a route that closed or grew dearer than the amount would hold it on the way.
    */
   private async assertWithdrawalRouteStands(venue: UserVenue, account: UserVenueAccount, intent: VenueIntent): Promise<void> {
+    if (venue.venue.id === PRACTICE_VENUE_ID && intent.kind === 'withdraw') {
+      const read = await venue.practiceWithdrawal?.(account, intent.amount).catch(() => null);
+      const age = read ? this.deps.now().getTime() - read.asOf.getTime() : Infinity;
+      const room = read?.account && read.venueId === account.venueId && Math.abs(age) <= 60_000 ? read.value : null;
+      if (room?.allowed !== true)
+        throw new UserVenueDoorError(
+          room?.most == null
+            ? 'How much can leave trading is not known. Nothing was sent.'
+            : `Up to ${formatAmount(room.most)} USDC can leave trading safely.${room.why ? ` ${room.why}` : ''} Nothing was sent.`,
+          'trade.venue_withdrawal_limit',
+          409,
+        );
+    }
     switch (await this.withdrawalRouteRefusal(venue, account, intent)) {
       case 'closed':
         throw new UserVenueDoorError(

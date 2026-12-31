@@ -2,7 +2,7 @@
 //! A bill's private partner space is not a customer-created space. Only this bill can debit it.
 use super::{Deps, Refusal, amount_of, at, in_tx, pg, text, validation, with};
 use crate::door::Ctx;
-use crate::partner::{AccountRef, MoveRequest, custody::Held, payouts_account};
+use crate::partner::{AccountRef, MoveRequest, custody::Held, door::fits_a_day, payouts_account};
 use crate::transfers::ports::assert_security_lock_open;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount};
@@ -64,7 +64,7 @@ impl Bill {
         } else {
             &self.stage
         };
-        Json::obj([
+        let mut view = Json::obj([
             ("id", Json::str(self.id.clone())),
             ("name", Json::str(self.label.clone())),
             ("amount", Json::str(format_amount(self.amount))),
@@ -82,7 +82,16 @@ impl Bill {
                 ),
             ),
             ("receipt", super::opt_str(self.receipt.as_ref())),
-        ])
+        ]);
+        let main = AccountRef::main(&self.user, ASSET);
+        if self.stage == "waiting"
+            && (d.t.custody.bank_for(&self.user))
+                .is_some_and(|bank| bank.waits_for_tomorrow(&main, self.amount, d.now()))
+            && let Json::Object(fields) = &mut view
+        {
+            fields.push(("why".to_owned(), Json::str("day")));
+        }
+        view
     }
     fn request(&self, leg: &str, from: AccountRef, to: AccountRef) -> MoveRequest {
         MoveRequest {
@@ -240,6 +249,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         }
     } else {
         may_send(d, user, amount)?;
+        fits_a_day(ASSET, amount)?;
     }
     if id.len() != 36
         || !id.bytes().enumerate().all(|(i, c)| {
