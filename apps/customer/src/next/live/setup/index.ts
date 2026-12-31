@@ -22,7 +22,7 @@ import { CONFLICT } from '../../../features/watchlists/rebase';
 import { callAs, type ApiClient } from '../../../shared/api';
 import type { Follow } from '../kept';
 import type { Store } from '../store';
-import { pieceName, pieceOf, same, wayOf, type Pieces, type Way } from './parts';
+import { pieceName, pieceOf, same, TICKET, wayOf, type Pieces, type Way } from './parts';
 
 /** A hand that drags an edge writes many times. */
 const WAIT_MS = 1_500;
@@ -83,6 +83,13 @@ function changes(way: Way, was: unknown, next: unknown): { readonly now: Pieces;
   };
 }
 
+/** `ask`: also when nothing changed here. `still`: somebody works on this window. `last`: the page is closing. */
+interface How {
+  readonly ask: boolean;
+  readonly still: boolean;
+  readonly last?: boolean;
+}
+
 export interface SetupDeps {
   readonly api: () => Pick<ApiClient, 'call'>;
   readonly userId: Store<string | null>;
@@ -95,6 +102,8 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
   let seen: { readonly user: string; readonly records: Map<SetupNamespace, { version: number; value: SetupValue }> } | null = null;
   let queue: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Somebody has pressed something on this page since they came. */
+  let touched = false;
   const waits = new Set<SetupNamespace>();
   /** Something here may not be in the account yet. */
   const owed = new Set<SetupNamespace>(SETUP_NAMESPACES);
@@ -166,6 +175,24 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
     return out;
   }
 
+  /**
+   * What they arranged here before they had an account comes along with them, once, and stands under nobody's name any more. Only where neither the account nor
+   * they have anything of their own, and never what a visitor typed.
+   */
+  function bring(user: string, ns: SetupNamespace): void {
+    const { at } = timesOf(user),
+      start = keyOf('visitor', '');
+    for (const key of Object.keys(localStorage)) {
+      const name = key.startsWith(start) ? key.slice(start.length) : '',
+        way = wayOf(name);
+      if (way?.in !== ns || name === 'command') continue;
+      // A desk writes down by itself what everybody begins with, and `wrote` knows that from what somebody arranged.
+      const theirs = [...way.apart(readKey(keyOf(user, name))).keys()];
+      if (theirs.some((piece) => at[pieceName(name, piece)] !== BEFORE)) continue;
+      if (write(keyOf(user, name), readKey(key))) localStorage.removeItem(key);
+    }
+  }
+
   /** Puts what is newer in the account into this browser. `still`: somebody is working here, and no desk moves under their hand. */
   function take(user: string, ns: SetupNamespace, value: SetupValue, still: boolean): void {
     const times = timesOf(user),
@@ -208,11 +235,12 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
     showAll(ns, still);
   }
   function showAll(ns: SetupNamespace, still: boolean): void {
-    for (const [name, all] of looks) if (wayOf(name)?.in === ns && !(still && name === 'desk:boxes')) for (const look of all) look();
+    for (const [name, all] of looks)
+      if (wayOf(name)?.in === ns && !(still && name === 'desk:boxes') && !(touched && TICKET.has(name))) for (const look of all) look();
   }
 
   /** One record: what the account has comes here, and what is newer here goes there. */
-  async function carry(user: string, ns: SetupNamespace, { ask, still, last = false }: { ask: boolean; still: boolean; last?: boolean }) {
+  async function carry(user: string, ns: SetupNamespace, { ask, still, first, last = false }: How & { first: boolean }) {
     for (let turn = 0; turn < 4; turn += 1) {
       if (userId.read() !== user) return;
       const client = api();
@@ -225,6 +253,7 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
         const isNew = there?.version !== read.data.version;
         there = { version: read.data.version, value: read.data.value ?? {} };
         records.set(ns, there);
+        if (first && read.data.value === null) bring(user, ns);
         if (isNew) take(user, ns, there.value, still);
         else showAll(ns, still);
         if (isNew) owed.add(ns);
@@ -255,11 +284,12 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
       }
     }
   }
-  function run(all: readonly SetupNamespace[], how: { ask: boolean; still: boolean; last?: boolean }): Promise<void> {
+  function run(all: readonly SetupNamespace[], how: How): Promise<void> {
     const user = userId.read();
     if (user === null) return Promise.resolve();
     queue = queue.then(async () => {
-      await Promise.all(all.map((ns) => carry(user, ns, how).catch(() => undefined)));
+      const first = !timesOf(user).met;
+      await Promise.all(all.map((ns) => carry(user, ns, { ...how, first }).catch(() => undefined)));
     });
     return queue;
   }
@@ -280,7 +310,10 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
   function start(): () => void {
     let looked = 0,
       pressed = 0;
-    const hand = (): void => void (pressed = now());
+    const hand = (): void => {
+      pressed = now();
+      touched = true;
+    };
     const look = (still: boolean): void => {
       looked = now();
       void run(SETUP_NAMESPACES, { ask: true, still });
@@ -295,6 +328,7 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
       clearTimeout(timer);
       waits.clear();
       seen = null;
+      touched = false;
       for (const ns of SETUP_NAMESPACES) owed.add(ns);
       look(false);
     });

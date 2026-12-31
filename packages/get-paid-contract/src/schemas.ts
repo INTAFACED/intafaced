@@ -57,13 +57,13 @@ export const groupSchema = z.object({
 export type Group = z.infer<typeof groupSchema>;
 
 /**
- * What a leader asks money for. `once`: as often as somebody buys it. `invoice`: once, by whoever it is for. `member`: again and again, with a place in
- * a group if there is one.
+ * What a leader asks money for. `once`: as often as somebody buys it. `invoice`: once, by whoever it is for. `sale`: once, by whoever stands at the till,
+ * and only for some minutes. `member`: again and again, with a place in a group if there is one.
  */
 export const offerSchema = z.object({
   id: idSchema,
   code: codeSchema,
-  kind: z.enum(['once', 'invoice', 'member']),
+  kind: z.enum(['once', 'invoice', 'member', 'sale']),
   title: z.string(),
   amount: sumSchema,
   every: everySchema.nullable(),
@@ -72,6 +72,12 @@ export const offerSchema = z.object({
   /** `open`: anybody can buy. `closed`: nobody new, and whoever is a member stays one. `ended`: nobody is charged any more. */
   state: z.enum(['open', 'closed', 'ended']),
   invoice: z.object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema, paid: z.boolean() }).nullable(),
+  /** The name over the door. Null: the seller goes by their own. */
+  shop: z.string().nullable(),
+  /** After this nobody can pay it any more. */
+  dueAt: instantSchema.nullable(),
+  /** Of what is paid only once: whether it is. */
+  paid: z.boolean(),
   /** People who are in now, or who paid once. */
   members: z.number().int(),
   got: sumSchema,
@@ -102,6 +108,8 @@ export const pageSchema = z.object({
   leader: leaderSchema,
   group: z.object({ chat: chatSchema, title: z.string().nullable(), ready: z.boolean() }).nullable(),
   invoice: z.object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema }).nullable(),
+  shop: z.string().nullable(),
+  dueAt: instantSchema.nullable(),
   /** Why nothing can be bought now. Null: it can. */
   shut: z.enum(['closed', 'ended', 'paid', 'overdue', 'door', 'service']).nullable(),
   network: networkSchema,
@@ -150,9 +158,13 @@ export const paymentSchema = z.object({
   payBefore: instantSchema,
   covers: z.object({ from: instantSchema, until: instantSchema }).nullable(),
   transaction: transactionSchema.nullable(),
+  /** When it arrived. `final` says whether that is certain. */
+  paidAt: instantSchema.nullable(),
   /** What went back of it, and what is on its way back. */
   back: sumSchema,
   backComing: sumSchema,
+  /** When the last part of it was back in their wallet for good. Null: nothing is, yet. */
+  backAt: instantSchema.nullable(),
 });
 export type Payment = z.infer<typeof paymentSchema>;
 
@@ -286,9 +298,12 @@ export const cameSchema = z.object({
   wallet: addressSchema,
   for: z.string(),
   kind: offerSchema.shape.kind,
+  code: codeSchema,
   amount: sumSchema,
   back: sumSchema,
   backComing: sumSchema,
+  /** When the last part of it was back in their wallet for good. Null: nothing is, yet. */
+  backAt: instantSchema.nullable(),
   at: instantSchema,
   final: z.boolean(),
   transaction: transactionSchema.nullable(),
@@ -296,6 +311,9 @@ export const cameSchema = z.object({
   left: sumSchema,
 });
 export type Came = z.infer<typeof cameSchema>;
+/** One sale, or anything else that is sold by a link, with every payment of it, however long ago. */
+export const saleSchema = z.object({ offer: offerSchema, came: z.array(cameSchema) });
+export type Sale = z.infer<typeof saleSchema>;
 /** One thing that only the leader can settle. `twice`: the same person paid the same thing twice within a day. */
 export const needsSchema = z.object({
   what: z.enum(['twice', 'door', 'waiting', 'final']),

@@ -1,7 +1,7 @@
 // What the gate on the feature records has to catch, each planted once in the repository as it stands.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, check, find, ofFile, listsOf, load, NEXT, screensOf, wordsOf } from './feature.mjs';
+import { answer, check, find, ofFile, listsOf, guide, load, NEXT, screensOf, wordsOf } from './feature.mjs';
 
 const world = await load();
 /** The repository with one file changed, or gone. Nothing is written. */
@@ -53,6 +53,26 @@ test('an action and a room without a record fail', () => {
     );
   assert.equal(wrong.filter((w) => w.includes('the action "plug:juggle" has no record')).length, 1);
   assert.equal(wrong.filter((w) => w.includes('the room "attic" has no record')).length, 1);
+});
+
+test('a feature that moves money says what else has to agree, another one doesn’t, and a place there that is gone fails', () => {
+  const said = (name) =>
+    answer(
+      world,
+      world.features.find((f) => f.name === name),
+      'x',
+    );
+  assert.match(said('Card'), /MONEY THAT MOVES OR IS SPENT[^]*own\.ts#books: another account opened in between/);
+  assert.match(said('Card'), /READS spendable[^\n]*\n {2}worked out in: .*room\.rs#of_card/);
+  assert.doesNotMatch(said('Close a trade'), /MONEY THAT MOVES/);
+  const lost = 'services/svc-notify/src/events.ts';
+  assert.ok(check(planted({ gone: [lost] })).some((w) => w.includes(`money: ${lost} is gone`)));
+});
+
+test('a service that no record names fails', () => {
+  const wrong = check(planted({ services: [...world.services, 'services/svc-tides'] }));
+  assert.equal(wrong.length, 1);
+  assert.match(wrong[0], /^services\/svc-tides: no record names it.*services\/svc-tides\/<name>\.feature\.ts/);
 });
 
 test('a list that can’t be read any more fails instead of passing empty', () => {
@@ -114,4 +134,31 @@ test('no screen is said only of what no person can reach', () => {
     listed.filter((f) => !screensOf(world, f).length || said(f.name)).map((f) => f.name),
     [],
   );
+});
+
+test('two features never have one name, and may share a word to ask with', () => {
+  const twin = (more) => check({ ...world, features: [...world.features, { ...trailing, path: `${NEXT}/twin.feature.ts`, ...more }] });
+  assert.match(
+    twin({ called: [] }).join('\n'),
+    /twin\.feature\.ts: "Trailing stop" is what .*trailing-stop\.feature\.ts is called already/,
+  );
+  assert.match(twin({ name: 'Trail', called: [] }).join('\n'), /is called already/);
+  const other = { name: 'Tide stop', called: ['trailing'] };
+  assert.deepEqual(twin(other), []);
+  assert.equal(find({ features: [...world.features, { ...trailing, ...other }] }, 'trailing').length, 2);
+});
+
+test('the lists for the people’s guide hold every panel under the name the desk shows', () => {
+  const lists = guide(world);
+  assert.match(lists, /\*\*Depth, Trade flow, Large trades, Volume by price\.\*\* /);
+  assert.equal(lists.match(/^- \*\*([^*]+)\.\*\*/gm).flatMap((x) => x.split(',')).length, world.lists.panels.has.length);
+  assert.match(lists, /\*\*Shift\+H\*\* close half/);
+});
+
+test('words that only stand inside a record are not taken for its name', () => {
+  const tide = { ...trailing, name: 'Tide table', called: ['ebb'], for: 'Says when the harbour floods.' },
+    names = (asked, onlyNames) => find({ features: [tide] }, asked, onlyNames).map((f) => f.name);
+  assert.deepEqual(names('harbour floods', true), []);
+  assert.deepEqual(names('harbour floods'), ['Tide table']);
+  assert.deepEqual(names('ebb', true), ['Tide table']);
 });

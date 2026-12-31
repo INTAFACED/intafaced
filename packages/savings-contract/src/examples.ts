@@ -38,6 +38,8 @@ const on: Overview = {
   asOf: { block: '1200', at: T0 },
   coin: 'USDC',
   network: 'Base Sepolia',
+  dollars: { chainId: 84532, token: `0x${'d0'.repeat(20)}` },
+  at: [`0x${'5a'.repeat(20)}`, `0x${'b0'.repeat(20)}`],
   practice: true,
   state: 'on',
   plan: { keep: '200', most: '10000', until: at(365 * 24 * 60) },

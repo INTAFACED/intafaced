@@ -184,6 +184,12 @@ importers:
       '@intafaced/rail-kit':
         specifier: workspace:*
         version: link:../../packages/rail-kit
+      '@intafaced/savings-contract':
+        specifier: workspace:*
+        version: link:../../packages/savings-contract
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       '@intafaced/spendable':
         specifier: workspace:*
         version: link:../../packages/spendable

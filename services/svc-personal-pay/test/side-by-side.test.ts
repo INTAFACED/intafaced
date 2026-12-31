@@ -14,7 +14,7 @@ import { signWith, until, usd, World, type Human } from './support/world.js';
 let w: World;
 let other: { running: Running; url: string };
 beforeAll(async () => {
-  w = await World.create();
+  w = await World.create(2);
   w.env.DATABASE_POOL_MAX = '2';
   await w.start();
   other = await w.another();

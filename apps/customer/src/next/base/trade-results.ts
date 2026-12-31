@@ -9,10 +9,14 @@
  * Buying and selling a coin itself is no trade: what that made stands in Activity.
  */
 import type { Dec, Side, Time, Trade } from '../plug.ts';
-import { div, fromAtoms, toAtoms } from './dec.ts';
+import { cmp, div, fromAtoms, toAtoms } from './dec.ts';
 
 /** What the sums need of a trade. A public account tells less than one's own. */
-export type Closed = Pick<Trade, 'id' | 'market' | 'side' | 'result' | 'closedAt'> & Partial<Pick<Trade, 'openedAt' | 'ended' | 'said'>>;
+export type Closed = Pick<Trade, 'id' | 'market' | 'side' | 'result' | 'closedAt'> &
+  Partial<Pick<Trade, 'openedAt' | 'ended' | 'said'>> & {
+    /** What the person calls this kind of trade (`withSetups` in `trade-notes.ts`). Null: they gave it no name. */ readonly setup?:
+      string | null;
+  };
 
 export interface TradeResults {
   readonly count: number;
@@ -127,13 +131,24 @@ export interface Which {
   readonly to?: Time;
   readonly market?: string | null;
   readonly side?: Side | null;
+  /** `NO_SETUP`: those without one. */
+  readonly setup?: string | null;
 }
-export const closedIn = <T extends Closed>(trades: readonly T[], { from = -Infinity, to = Infinity, market, side }: Which): T[] =>
-  trades.filter((one) => one.closedAt >= from && one.closedAt < to && (!market || one.market === market) && (!side || one.side === side));
+export const NO_SETUP = 'No setup';
+const setupOf = (one: Closed): string => one.setup ?? NO_SETUP;
+export const closedIn = <T extends Closed>(trades: readonly T[], { from = -Infinity, to = Infinity, market, side, setup }: Which): T[] =>
+  trades.filter(
+    (one) =>
+      one.closedAt >= from &&
+      one.closedAt < to &&
+      (!market || one.market === market) &&
+      (!side || one.side === side) &&
+      (!setup || setupOf(one) === setup),
+  );
 
 // ---------------------------------------------------------------- side by side
 
-export const GROUPS = ['Market', 'Side', 'Closed by', 'Time held', 'Weekday', 'Hour opened'] as const;
+export const GROUPS = ['Market', 'Setup', 'Side', 'Closed by', 'Time held', 'Weekday', 'Hour opened'] as const;
 export type GroupBy = (typeof GROUPS)[number];
 export interface TradeGroup {
   readonly name: string;
@@ -165,6 +180,7 @@ function groupOf(one: Closed, by: GroupBy): readonly [number, string] | null {
   if (by === 'Side') return one.side === 'long' ? [0, 'Long'] : [1, 'Short'];
   if (by === 'Closed by') return one.ended ? [ENDS.indexOf(one.ended), ENDED[one.ended]] : null;
   if (by === 'Market') return [0, one.market];
+  if (by === 'Setup') return [one.setup ? 0 : 1, setupOf(one)];
   if (one.openedAt === undefined) return null;
   if (by === 'Time held') {
     const i = HELD.findIndex(([most]) => one.closedAt - one.openedAt! < most);
@@ -178,7 +194,10 @@ function groupOf(one: Closed, by: GroupBy): readonly [number, string] | null {
   const from = Math.floor(opened.getHours() / SPAN) * SPAN;
   return [from, `${two(from)}:00 to ${two(from + SPAN)}:00`];
 }
-/** Every trade stands in one group, and all groups together are all of them. Markets go by how much they moved, the rest in their own order. */
+/**
+ * Every trade stands in one group, and all groups together are all of them. Markets go by how much they moved, setups by what they
+ * brought, and the rest in their own order.
+ */
 export function groupsOf(trades: readonly Closed[], by: GroupBy): TradeGroup[] {
   const all = new Map<string, { at: number; of: Closed[] }>();
   for (const one of trades) {
@@ -194,5 +213,7 @@ export function groupsOf(trades: readonly Closed[], by: GroupBy): TradeGroup[] {
   const groups = [...all]
     .sort(([, a], [, b]) => (a.at === b.at ? 0 : a.at - b.at))
     .map(([name, { of }]): TradeGroup => ({ name, ...(by === 'Market' ? { market: name } : {}), results: tradeResults(of) }));
+  if (by === 'Setup')
+    return groups.sort((a, b) => (a.name === NO_SETUP ? 1 : b.name === NO_SETUP ? -1 : cmp(b.results.total, a.results.total)));
   return by === 'Market' ? groups.sort((a, b) => (size(b) > size(a) ? 1 : size(b) < size(a) ? -1 : 0)) : groups;
 }

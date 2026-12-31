@@ -12,7 +12,7 @@ import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
-import { countOf, ideasMost, tradesItself, yoursOf } from '../../base/also.ts';
+import { countOf, endedNow, ideasMost, liesIn, tradesItself, yoursOf } from '../../base/also.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sub } from '../../base/dec.ts';
 import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
@@ -395,6 +395,7 @@ const WHERE = {
   protected: 'In protected money',
   ideas: 'With your ideas',
   orders: 'In your wallet for orders',
+  savings: 'In your savings',
 } as const;
 /** "How much btc do I have", "my sol", "how much money do I have". */
 function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
@@ -1068,6 +1069,16 @@ function safeIn(plug: Plug): { readonly short: string | null; readonly unread: s
   const reads = now.is === 'loading' || ('value' in now && now.value.coming);
   return { short: null, unread: `Your safe money ${reads ? 'is still being read' : 'can’t be read right now'}` };
 }
+/** The ideas that ended by themselves, as long as Home speaks of them: their money waits there for one press. Null: there is none. */
+function endedIn(plug: Plug): string | null {
+  const also = alsoIn(plug),
+    gone = also ? endedNow(also, known(plug.alone?.settled?.read()) ?? []) : [];
+  if (gone.length > 1) return `${gone.length} of your ideas ended by themselves. Home shows what waits in their accounts.`;
+  if (!gone[0]) return null;
+  const { name, coin, ...one } = gone[0],
+    lies = liesIn(one);
+  return `“${name}” on ${coin} ended by itself. ${lies === null ? 'What waits in its account can’t be read right now.' : `${cash(lies)} waits in its account.`}`;
+}
 /** "What can hurt me?": the lines that stand on Home, the most pressing first. What nobody can press away (a market that is closed now) is said as well. */
 function whatNeeds(plug: Plug, t: string): Asked | null {
   if (!asksSafe(t)) return null;
@@ -1075,6 +1086,8 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
   if (no) return no;
   const all = needs(plug),
     safe = safeIn(plug),
+    ended = endedIn(plug),
+    idea = ended ? [ended] : [],
     line = (n: Need): string => `${n.words}${n.cost ? `: ${costOf(n)}` : ''}.`,
     rest = (known(plug.dangers.read()) ?? []).filter((d) => !(d.fix && d.market) && !d.draft && !leftFor(plug).isLeft(d)),
     other = rest.filter((d) => d.kind !== 'stop' && d.kind !== 'slip').map((d) => plain(d.words)),
@@ -1093,22 +1106,33 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
   if (other.length) {
     const first = all.filter((n) => n.page.k === 'exit'),
       then = all.filter((n) => n.page.k !== 'exit'),
-      words = [...first.map(line), ...other, ...then.map(line)],
+      words = [...first.map(line), ...other, ...then.map(line), ...idea],
       count = words.length + (safe.short ? 1 : 0);
     return five(count === 1 ? 'One thing to know' : `${count} things to know`, words, safe.short);
   }
-  if (safe.short && all.length) return five(`${all.length + 1} things need you`, all.map(line), safe.short);
+  if (safe.short && all.length) return five(`${all.length + 1} things need you`, [...all.map(line), ...idea], safe.short);
   // What the stops would cost needs nobody, so it comes after what does.
   const costs = rest.map((d) => plain(d.words));
-  if (safe.short) return five('One thing needs you', [safe.short, ...costs]);
-  if (safe.unread && !all.length) return five(safe.unread, costs, null, 'So nobody can say whether it is short. Try again in a moment.');
+  if (safe.short) return five('One thing needs you', [safe.short, ...idea, ...costs]);
+  if (safe.unread && !all.length)
+    return five(safe.unread, [...idea, ...costs], null, 'So nobody can say whether it is short. Try again in a moment.');
+  if (!all.length && ended)
+    return five(
+      ended.startsWith('“') ? 'An idea of yours ended' : 'Ideas of yours ended',
+      [ended, ...costs],
+      null,
+      'Home has the press that brings its money back.',
+    );
   if (!all.length && rest.length) {
     const hasShort = Boolean(positionsWithExits(plug.positions.read())?.some((p) => p.side === 'short'));
     return five(hasShort ? 'Only what your auto-closes would cost' : 'Only what your auto-sells would cost', costs);
   }
   return say(
     all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now',
-    all.slice(0, 5).map((n) => says(n.words, n.cost ? costOf(n) : n.market ? 'not known' : 'waits')),
+    [
+      ...all.slice(0, ended ? 4 : 5).map((n) => says(n.words, n.cost ? costOf(n) : n.market ? 'not known' : 'waits')),
+      ...idea.map((words) => says(words, '')),
+    ],
     page,
     MINE,
   );
@@ -1294,6 +1318,8 @@ export const asksRisk = (text: string): boolean =>
     text,
   );
 const loseInCents = (v: Dec): Dec => round(v, 2, 'half-up');
+/** What some lines come to, each in the cents it is written in. */
+const loseInAll = (all: readonly { change: Dec }[]): Dec => tot(all.map((x) => loseInCents(x.change)));
 /** "How much can I lose": from now on, to every stop. Each part counts in whole cents, or the sum over the lines would be a cent beside them. */
 function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (!asksRisk(t)) return null;
@@ -1332,14 +1358,14 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     else if (c.is === 'fired') firing.push({ p, goes: stillGoes({ side: p.side, fired: p.fired! }, baseOf(plug, p.market), many) });
     else partly.push(p);
   }
-  const v = tot(held.map((x) => loseInCents(x.change))),
+  const v = loseInAll(held),
     lying = countedIn(holdings.is === 'known' ? holdings.value : []).filter(
       (h) => h.asset !== 'USDC' && cmp(h.amount, '0') > 0 && (!a || h.asset === a.symbol),
     ),
     { guarded, loose: unconfirmed, bare: owned } = riskOfCoins(plug, lying),
     priced = owned.flatMap((h) => inCents(h) ?? []),
     coins = priced.length ? tot(priced) : null,
-    lost = tot(guarded.map((x) => x.change)),
+    lost = loseInAll(guarded),
     theirs = guarded.length === 1 ? guarded[0]!.asset : 'coins';
   missing.push(...(also?.unread.map((one) => `${one} can’t be read right now.`) ?? []));
   if (also?.coming) missing.push('Some of what trades by itself is still being read.');
@@ -1446,7 +1472,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[1]!,
         lose,
         ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, change),
-        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, tot(rest.map((x) => loseInCents(x.change)))),
+        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, loseInAll(rest)),
       ),
       ...upTo(
         room[4]!,
@@ -1466,7 +1492,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[2]!,
         guarded,
         (x) => gain(`${x.asset} you own, to its auto-sell`, x.change),
-        (more, rest) => gain(`${more} coins, to their auto-sells`, tot(rest.map((x) => x.change))),
+        (more, rest) => gain(`${more} coins, to their auto-sells`, loseInAll(rest)),
       ),
       ...upTo(
         room[3]!,
