@@ -1,9 +1,11 @@
-for (const c of ['BTC','ETH','SOL']) { print(await t.long(c, 1000)); print(await t.close(c)); print(await t.short(c, 700)); print(await t.close(c)); }
-await page.goto('/trade/BTC-PERP').catch(()=>{});
+await page.getByRole('button', { name: 'Open the desk' }).click();
 await page.waitForTimeout(5000);
 print(page.url());
-print(await page.evaluate(() => [...document.querySelectorAll('.historyNav button')].map(b=>b.textContent).join('|')));
-await page.locator('.historyNav button', { hasText: 'Results' }).first().click();
+const tabs = page.locator('.historyNav button', { hasText: 'Results' });
+if (!(await tabs.count())) print(await page.evaluate(() => [...document.querySelectorAll('.summit .head')].map(b=>b.textContent.slice(0,60)).join(' || ')));
+const h = page.getByRole('button', { name: /^History/ }).or(page.getByRole('tab', { name: /^History/ })).first();
+if (!(await tabs.count()) && await h.count()) { await h.click(); await page.waitForTimeout(1500); }
+await tabs.first().click();
 await page.waitForTimeout(3000);
 await t.snap('desk-results');
 print(await page.locator('.results').first().innerText());
