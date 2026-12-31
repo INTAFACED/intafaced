@@ -1,1 +1,1 @@
-console.log('hello'); return page.url();
+return { text: (await page.locator('body').innerText()).slice(0,1200), press: await kit.pressable(page) };
