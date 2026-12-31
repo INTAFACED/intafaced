@@ -1,10 +1,7 @@
-const r=[];
-await page.getByRole('button',{name:/Confirm reverse/}).click(); await page.waitForTimeout(8000);
-r.push((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/Receipt .{0,200}/)?.[0]);
-await page.getByRole('button',{name:/Done/}).click().catch(()=>{});
-r.push(await t.close('SOL').then(x=>JSON.stringify(x).slice(0,160)).catch(e=>e.message.slice(0,200)));
-await t.go('/home').catch(()=>{}); await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000);
-await page.getByRole('tab',{name:/^History/}).or(page.getByRole('button',{name:/^History/})).first().click(); await page.waitForTimeout(3000);
-await t.snap('r1-history');
-r.push((await page.locator('button:visible, [role=tab]:visible, select:visible').evaluateAll(els=>els.map(e=>(e.tagName==='SELECT'?'select:'+e.getAttribute('aria-label'):(e.innerText||e.getAttribute('aria-label')||'')).replace(/\s+/g,' ').trim()))).filter(Boolean).slice(-40).join(' | '));
-return r;
+await page.getByRole('tab',{name:'Closed trades'}).or(page.getByRole('button',{name:'Closed trades'})).first().click(); await page.waitForTimeout(3000);
+await t.snap('r2-closed');
+const c = await page.locator('table:visible').last().innerText();
+await page.getByRole('tab',{name:'Results'}).or(page.getByRole('button',{name:'Results'})).first().click(); await page.waitForTimeout(3000);
+await t.snap('r3-results');
+const s = await page.locator('.results').first().innerText();
+return {c, s: s.replace(/\t/g,' | ')};
