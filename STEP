@@ -1,0 +1,5 @@
+await page.goto('https://app.local-test.invalid/trade/futures').catch(e=>print(e.message.slice(0,100)));
+await page.waitForTimeout(4000);
+print(page.url());
+print(await page.evaluate(()=>[...document.querySelectorAll('button,[role=tab]')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.textContent||'').trim()).filter(Boolean).slice(0,120).join(' | ')));
+await t.snap('desk');
