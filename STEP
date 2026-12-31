@@ -1,12 +1,10 @@
-const S = kit.wait, p2 = W.B.page;
-W.pay = async (much, name, to = W.handle) => { const p = page;
-  const field = p.locator('input[placeholder="0"]:visible').first(); if (!(await field.count())) { await p.getByRole('button', { name: /Pay somebody/ }).first().click(); await S(1000); }
-  await p.locator('input[placeholder="0"]:visible').first().fill(String(much)); await p.getByPlaceholder('Their @handle').first().fill('@' + to); await S(1500);
-  const b = p.getByRole('button', { name: /^Review/ }).last(); if (!(await b.count())) return 'no review: ' + (await W.btn(p)).slice(-200) + ' ## ' + (await W.text(p, 400));
-  await b.click({ timeout: 4000 }).catch(() => print('review off')); await S(2000); await t.snap(name + '-review');
-  const read = await W.text(p, 500);
-  if (await p.getByRole('button', { name: /old to/ }).count()) { await W.hold(p, /old to/); await S(3500); } else print('nothing to hold');
+const S = kit.wait;
+W.fin = async (much, name) => { const p = page;
+  const got = p.getByLabel(/They get/).first(); await (await got.count() ? got : p.locator('input[placeholder="0"]:visible').first()).fill(String(much)); await S(1200);
+  const who = p.getByRole('button', { name: new RegExp('@' + W.handle) }).first(); if (await who.count()) { await who.click(); await S(1200); }
+  const b = p.getByRole('button', { name: /^(Review|Pay \$|Look at it|Next)/ }).last(); if (!(await b.count())) return 'no review ' + (await W.text(p, 500)) + ' ## ' + (await W.btn(p)).slice(-250);
+  print('button: ' + (await b.innerText()) + (await b.isDisabled() ? ' OFF' : '')); await b.click({ timeout: 3000 }).catch(() => print('not pressed')); await S(1800); await t.snap(name + '-review');
+  const read = await W.text(p, 450);
+  if (await p.getByRole('button', { name: /old to/ }).count()) { await W.hold(p, /old to/); await S(4000); } else print('nothing to hold');
   await t.snap(name); return 'REVIEW ' + read + ' ## AFTER ' + (await W.text(p, 600)); };
-await W.B.go('/money'); await p2.getByRole('button', { name: /Pay somebody/ }).first().click(); await S(1500);
-W.handle = /You are @(\w+)/.exec(await p2.locator('body').innerText())?.[1]; print(W.handle);
-print(await W.pay(600, 'c-600')); print(JSON.stringify(W.net));
+print(await W.fin(600, 'c-600')); print(JSON.stringify(W.net)); print(await page.evaluate(() => (window.__pk ?? []).join()));
