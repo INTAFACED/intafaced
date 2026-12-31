@@ -1,3 +1,0 @@
-const css = `.rm .press:disabled::before{--under-foot:rgba(0,0,0,.18)} .cd-back-form > div > .press{--bh:32px} .ph .rm .cd-back-form > div > :is(.press,.m-copy){--bh:40px;--bf:14px}`;
-await page.addStyleTag({ content: css }); await ph.page.addStyleTag({ content: css });
-await page.waitForTimeout(400); await t.snap('q5'); await ph.page.locator('.cd-back-form').evaluate((e) => e.scrollIntoView({ block: 'nearest' })); await ph.page.waitForTimeout(500); await ph.snap('q5'); return 'ok';
