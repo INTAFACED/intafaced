@@ -619,10 +619,12 @@ export class GetPaid implements Part {
     for (const b of this.buys.filter((one) => one.offer === o)) {
       const first = [...b.parts.values()].find(({ n }) => n === 1);
       if (first === undefined || first.pressedAt === null) continue;
-      const { deal, pressedAt } = first;
+      const { deal, pressedAt, signedAt } = first;
       const name = `${o.marker} of ${b.who.key} (${b.id.slice(0, 4)})`;
       const free = deal.validAfter + 1n - pressedAt;
       const isTrial = free > 7_200n;
+      // Right after some days went by at once a service can count from before them or from after them, and nobody can tell which of the two it did.
+      if (isTrial !== deal.validAfter + 1n - signedAt > 7_200n) continue;
       const other = had.get(b.who);
       if (deal.yes && isTrial) {
         this.book.must('1 once', other === undefined, () => `${name} has free days, and they had them with ${other} already`);
@@ -1229,19 +1231,21 @@ export class GetPaid implements Part {
     // Whoever has missed a month, or got it back, is out, and is never charged for a later one.
     return before.some((d) => book.moved(d).length === 0 || wentBack(d)) ? 'a month before it never came' : undefined;
   }
-  /** What was agreed to and whose time ends before that second leaves now, if it leaves at all. */
+  /** What was agreed to and whose time ends before that second leaves first, each on its own day, if it leaves at all. */
   private async beforeThen(second: bigint): Promise<void> {
     const { book, world, rounds } = this.town;
     const isLeft = (d: Deal): boolean =>
-      d.yes &&
-      !d.stopping &&
-      d.validAfter < BigInt(world.seconds) &&
-      d.validBefore <= second &&
-      !book.everUsed(d) &&
-      this.endedBy(d) === undefined;
-    for (let i = 0; i < 12 && book.deals.some(isLeft); i++) {
-      await world.blocks(2);
-      await rounds();
+      d.yes && !d.stopping && d.validAfter + 5n < second && d.validBefore <= second && !book.everUsed(d) && this.endedBy(d) === undefined;
+    const had = new Set<Deal>();
+    for (;;) {
+      const [next] = book.deals.filter((d) => !had.has(d) && isLeft(d)).sort((x, y) => Number(x.validAfter - y.validAfter));
+      if (next === undefined) return;
+      had.add(next);
+      if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
+      for (let i = 0; i < 12 && isLeft(next); i++) {
+        await world.blocks(2);
+        await rounds();
+      }
     }
   }
   async unsettled(): Promise<string[]> {
