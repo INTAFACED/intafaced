@@ -1,11 +1,8 @@
-const pg = p.page;
-const read = async () => { const x = await pg.locator('body').innerText(); return (x.match(/Our warnings[^\n]*/g)||['(no warnings sentence)']).join(' || ') + (x.includes('Switch them on')?' [Switch them on]':''); };
-const now = await read();
+const pg = p.page; globalThis.block2 = false; globalThis.block = false;
+const b = pg.getByRole('button',{name:'Switch them on'});
+if (!(await b.count())) return 'no button: '+(await pg.locator('body').innerText()).slice(-800);
+await b.first().click(); await pg.waitForTimeout(15000);
+const read = async () => { const x = await pg.locator('body').innerText(); return ((x.match(/Our warnings[^\n]*/g)||['(no warnings sentence)']).join(' || ')+(x.includes('Switch them on')?' [Switch them on]':'')+' page:'+x.includes('Nothing is in it yet')); };
+const a = await read(); await p.snap('switched-on');
 await pg.reload(); await pg.waitForTimeout(15000);
-if (!(await pg.locator('body').innerText()).includes('Nothing is in it yet')) { await pg.goto(new URL('/uc/account?kept=1', pg.url()).href); await pg.waitForTimeout(8000); }
-const after = await read();
-await p.snap('after-reload');
-await t.go('/home').catch(()=>{}); await page.goto(new URL('/uc/account?kept=1', page.url()).href); await page.waitForTimeout(10000);
-const lap = await page.locator('body').innerText();
-await t.snap('laptop-account');
-return 'phone: '+now+'\nafter reload: '+after+'\nlaptop: '+(lap.match(/Our warnings[^\n]*/g)||['(no warnings sentence)']).join(' || ')+' protected-page:'+lap.includes('Nothing is in it yet');
+return 'after press: '+a+'\nafter reload: '+await read();
