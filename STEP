@@ -1,8 +1,10 @@
+t = await home('phone');
 const page2 = await t.page.context().newPage();
 const cdp = await page2.context().newCDPSession(page2);
 await cdp.send('WebAuthn.enable');
 await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
 globalThis.p = page2;
+globalThis.say = async () => print((await p.locator('body').innerText()).slice(0,3500), '\nBUTTONS', (await p.locator('button:visible').allInnerTexts()).join(' | '), '\nINPUTS', await p.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(x=>x.placeholder+'~'+(x.getAttribute('aria-label')||'')+'~'+x.type)));
 await p.goto('https://app.local-test.invalid/uc/account?kept=protect');
 await p.waitForTimeout(6000);
-print(await p.locator('body').innerText());
+await say();
