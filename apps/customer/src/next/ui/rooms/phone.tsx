@@ -36,7 +36,7 @@ export function Rooms(props: RoomsProps): JSX.Element {
         <button type="button" className="back-to" onClick={back}>
           ← Back
         </button>
-        <h1>{room ? room.title : EVERYTHING_TITLE}</h1>
+        <h1>{at?.startsWith('till/pay/') ? 'Pay' : room ? room.title : EVERYTHING_TITLE}</h1>
       </header>
       {room ? inside : <Everything {...props} />}
     </main>

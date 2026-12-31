@@ -94,3 +94,28 @@
     color: var(--w1);
   }
 }
+.rm .till {
+  & .till-paid {
+    font-size: 38px;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+  }
+  & details {
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+  & summary {
+    cursor: pointer;
+  }
+  & details p {
+    margin-top: 6px;
+    user-select: text;
+  }
+  & .till-return .hold {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--w2);
+    font-size: var(--rk-small);
+  }
+}
