@@ -1,30 +1,16 @@
-await kit.room('get-paid');
-const T = async (l) => (await l.innerText()).replace(/\s+/g, ' ').trim();
+// The digits in a name are no amount, before it is known whether somebody can be paid by name.
+const lines = ['pay @trader_783165a38938 0.5 every day', 'pay @trader_783165a38938 0.5', 'send to @trader_783165a38938', 'pay @trader_783165a38938 $0.50 every day', 'send €20 to @ana9', 'send 20 to ana'];
 for (const size of ['laptop', 'phone']) {
-  const one = size === 'laptop' ? t : await home('phone');
-  const p = one.page;
-  await p.goto('/my/get-paid');
-  await one.settle();
-  const line = p.getByLabel('What you sell, and for how much');
-  await line.waitFor({ timeout: 60000 });
-  await line.fill('2 a week coaching 50');
-  await p.waitForTimeout(700);
-  print(`${size} ASKS ${await T(p.locator('.gr-sell'))}`);
-  await one.snap('asks');
-  await p.getByRole('button', { name: /^\$50 a week/ }).click();
-  await p.waitForTimeout(500);
-  print(`${size} PRESSED ${await T(p.locator('.gr-sell'))}`);
-  await one.snap('pressed');
-  for (const x of ['Coaching 100 AUD', 'Trading group 50']) {
-    await line.fill(x);
-    await p.waitForTimeout(400);
-    print(`${size} "${x}" ${await T(p.locator('.gr-said'))} | ${(await p.locator('.gr-lines button').allInnerTexts()).join(' / ').replace(/\s+/g, ' ')}`);
+  const w = await open(size);
+  const h = await w.holdBack('rooms', { fail: 503 });
+  await w.page.goto(new URL('/money', w.page.url()).href);
+  await kit.settlePage?.(w.page);
+  let i = 0;
+  for (const line of lines) {
+    print(`${size} HELD "${line}" => ${await w.ask(line)}`);
+    if (i++ < 2) print(await w.snap(`held-${i}`));
+    if (size === 'laptop') await w.page.keyboard.press('Escape');
   }
-  if (size === 'phone') {
-    await line.fill('Trading group $50/mo');
-    await p.getByRole('button', { name: 'Make the link' }).click();
-    await p.waitForTimeout(6000);
-    print(`LINK ${(await T(p.locator('body'))).slice(0, 600)}`);
-    await one.snap('link');
-  }
+  print(`${size} held ${h.times()} times; asked: ${JSON.stringify(h.asked ?? null)}`);
+  await h.letGo();
 }
