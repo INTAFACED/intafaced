@@ -1,3 +1,1 @@
-const b=page.getByRole('button',{name:/Hold to pay/}); const bb=await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(25000); await t.snap('buyer-paid');
-return (await page.locator('body').innerText()).slice(90,1200);
+return JSON.stringify({kit:Object.keys(kit), t:Object.keys(t), user: typeof user});
