@@ -1,7 +1,8 @@
 import { dayDate, clockTime } from './shared';
 import { useState } from 'react';
 import type { Market, Plug, Spread, SpreadTerms } from '../plug';
-import { spreadSize } from './spread';
+import { workingSpread } from './spread';
+import { spreadSize } from './spread-size';
 import { cmp } from './dec';
 import { money } from './format';
 import './spread.css';
@@ -12,8 +13,10 @@ export function SpreadField({
   size,
   value,
   change,
+  protectedFills,
 }: {
   market: Market;
+  protectedFills: boolean;
   mark: string | null;
   size: string | null;
   value: SpreadTerms | null;
@@ -51,14 +54,19 @@ export function SpreadField({
             '5 to 180 whole minutes · waiting for valid terms'
           )}
         </div>
-        <div className="warn">No automatic stop on new fills. Stopping leaves the filled trade open.</div>
+        <div className={protectedFills ? '' : 'warn'}>
+          {protectedFills
+            ? 'The stop covers each fill. Stopping the spread keeps the trade and its stop.'
+            : 'No automatic stop on new fills. Stopping leaves the filled trade open.'}
+        </div>
       </>
     )
   );
 }
 function status(row: Spread, at: number) {
   if (row.status === 'cancelling') return 'Stopping · a piece may still fill';
-  if (row.status === 'failed') return 'Ended early';
+  if (row.stopEnded) return 'Spread ended · stop fired, changed or removed';
+  if (row.status === 'failed') return row.stop ? 'Spread ended early · check fills and stop' : 'Ended early';
   if (row.status === 'cancelled') return 'Stopped';
   if (row.status === 'completed') return cmp(row.totalQty, row.filled) === 0 ? 'Filled' : 'Ended short';
   if (row.paused) return 'Paused';
@@ -67,7 +75,7 @@ function status(row: Spread, at: number) {
   const seconds = Math.ceil((Date.parse(row.endsAt) - at) / 1000);
   return seconds > 60 ? `~${Math.ceil(seconds / 60)} min left` : seconds > 0 ? `~${seconds}s left` : 'Finishing';
 }
-export function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: number; old: boolean; history: boolean }) {
+function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: number; old: boolean; history: boolean }) {
   const [busy, start] = useState(false),
     [failed, warn] = useState(false);
   async function change(action: 'stop' | 'pause' | 'resume') {
@@ -85,7 +93,7 @@ export function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug;
   return (
     <div className="spreadLine" data-own>
       <strong>
-        {row.symbol.replace(/-PERP$/, '')} · {row.side === 'buy' ? 'Buy' : 'Sell'} TWAP
+        {row.symbol.replace(/-PERP$/, '')} · {row.side === 'buy' ? 'Buy' : 'Sell'} spread
       </strong>
       <span>
         {row.filled} / {row.totalQty} filled
@@ -102,7 +110,7 @@ export function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug;
           {row.fillIds.length} {row.fillIds.length === 1 ? 'fill' : 'fills'} · {dayDate(row.createdAt)}, {clockTime(row.createdAt)}
         </span>
       ) : (
-        row.status !== 'cancelling' && (
+        (row.status === 'active' || row.status === 'sending') && (
           <>
             {row.status === 'active' && (
               <button type="button" disabled={busy || (old && row.paused)} onClick={() => void change(row.paused ? 'resume' : 'pause')}>
@@ -116,6 +124,38 @@ export function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug;
         )
       )}
       {failed && <span role="alert">Change unconfirmed. Check again.</span>}
+    </div>
+  );
+}
+
+export function Rows({
+  rows,
+  plug,
+  market,
+  at,
+  old,
+  history,
+}: {
+  rows: readonly Spread[];
+  plug: Plug;
+  market?: string | undefined;
+  at: number;
+  old: boolean;
+  history: boolean;
+}) {
+  const list = rows.filter(
+    (row) =>
+      (history ||
+        workingSpread(row) ||
+        ((row.stopEnded || row.status === 'failed') && row.endedAt && at - Date.parse(row.endedAt) < 180000)) &&
+      (!market || market === row.symbol),
+  );
+  if (!list.length) return null;
+  return (
+    <div className="spreadRows">
+      {list.map((row) => (
+        <Line key={row.id} plug={plug} row={row} at={at} old={old} history={history} />
+      ))}
     </div>
   );
 }
