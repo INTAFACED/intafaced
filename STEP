@@ -1,0 +1,7 @@
+const S = kit.wait; globalThis.W = {};
+W.text = async (p, n = 900) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-n);
+W.btn = async (p) => (await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ');
+W.tap = (p) => p.evaluate(() => { window.__pk = []; for (const k of ['create', 'get']) { const real = navigator.credentials[k].bind(navigator.credentials); navigator.credentials[k] = async (o) => { const r = await real(o); window.__pk.push(k); return r; }; } });
+const [b, out] = await Promise.all([kit.another('laptop', 'second'), t.out(3000)]);
+W.B = b; W.handle = b.who.handle; print('second person is in'); print(JSON.stringify(out));
+await t.go('/money'); await S(2000); print(await W.btn(page)); await t.snap('a-money');
