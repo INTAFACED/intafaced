@@ -1,6 +1,6 @@
+t = await home('phone');
 const pg = t.page;
-await pg.getByRole('button', { name: 'My main key is on this device' }).click();
-await pg.waitForTimeout(4000);
-await t.snap('gh-kept-phone-mine');
-const main = await pg.locator('body').innerText();
-return { text: main.slice(main.indexOf('Your account\n') , main.indexOf('Your account\n') + 1500), press: (await kit.pressable(pg)).slice(0, 2000) };
+await pg.goto(new URL('/uc/account?kept=protect&of=500-5', pg.url()).href);
+await pg.waitForTimeout(6000);
+await t.snap('gh-kp1');
+return { vp: pg.viewportSize(), text: (await pg.locator('body').innerText()).slice(0, 2500), press: (await kit.pressable(pg)).slice(0, 1500) };
