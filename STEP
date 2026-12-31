@@ -1,5 +1,7 @@
-await page.getByRole('button',{name:'Open them now'}).click();
-await new Promise(r=>setTimeout(r,10000)); await t.draws(60);
-await t.snap('opened');
+await page.getByRole('button',{name:'Show it these figures'}).click();
+await new Promise(r=>setTimeout(r,8000)); await t.draws(60);
 const s = await one('status');
-return (await page.locator('body').innerText()).slice(0,2500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,900)+'\n'+s.slice(0,900)
+const p = await one('prepare_run',{maxOpen:'100',maxLeverage:'2',dailyLoss:'10',totalLoss:'20',ordersPerMinute:5,until:'2027-01-01T20:00:00Z'});
+await new Promise(r=>setTimeout(r,6000)); await t.draws(60);
+await t.snap('shared');
+return s.slice(-900)+'\n'+p.slice(-500)+'\n'+(await page.locator('body').innerText()).slice(0,2500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,900)
