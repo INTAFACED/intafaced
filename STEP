@@ -1,7 +1,12 @@
-await t.go('/home').catch(()=>{});
-const b = page.getByRole('button',{name:/Borrow a public account/});
-await b.first().waitFor({timeout:12000}).catch(()=>{});
-print('offers', await b.count());
-if (await b.count()) { await b.first().click(); await page.waitForTimeout(8000);
- const c=page.getByRole('button',{name:'Copy it here'}).first(); if(await c.count()){await c.click();await page.waitForTimeout(5000);} }
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900)); await t.snap('first-copy');
+const text = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
+await page.context().clearCookies();
+await page.goto('https://app.local-test.invalid/home').catch(e=>print(String(e)));
+const b = page.getByRole('button',{name:/Borrow a public account/}).first();
+await b.waitFor({timeout:25000}); await b.click();
+await page.getByText('Make an account to keep it').first().waitFor({timeout:25000});
+print('visitor:', (await text()).slice(0,400)); await t.snap('visitor');
+const all=await page.getByRole('button',{name:'Sign in',exact:true}).filter({visible:true}).all();
+const at=await Promise.all(all.map(async x=>({x,b:await x.boundingBox()}))); at.sort((a,c)=>a.b.y-c.b.y);
+await at[0].x.click(); await page.waitForTimeout(2500);
+print('url', page.url(), await page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent).map(i=>(i.ariaLabel||i.name||i.type)+(i.value?' filled':' empty')).join(', ')));
+await t.snap('signin');
