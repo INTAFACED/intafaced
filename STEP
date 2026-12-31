@@ -1,0 +1,39 @@
+const cdp = await page.context().newCDPSession(page);
+let frames = {}, bytes = 0;
+await cdp.send('Network.enable');
+cdp.on('Network.webSocketFrameReceived', (e) => { const d = e.response.payloadData; bytes += d.length; const m = /"ch":"(\w+)"/.exec(d.slice(0, 200)); const k = m ? m[1] : 'other'; frames[k] = (frames[k] ?? 0) + 1; });
+let reqs = 0; page.on('request', (r) => /\/api\//.test(r.url()) && reqs++);
+await cdp.send('Performance.enable');
+const met = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+const scripts = new Map();
+cdp.on('Debugger.scriptParsed', (s) => scripts.set(s.scriptId, s.url));
+await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+const rest = async (name, ms, top = 0) => {
+  frames = {}; bytes = 0; reqs = 0;
+  if (top) await cdp.send('Profiler.start');
+  const a = await met(); await page.waitForTimeout(ms); const b = await met();
+  const d = (k) => Math.round((b[k] - a[k]) * 1000);
+  print(name, JSON.stringify({ s: ms / 1000, task: d('TaskDuration'), script: d('ScriptDuration'), layout: d('LayoutDuration'), style: d('RecalcStyleDuration'), layouts: b.LayoutCount - a.LayoutCount, frames, kb: Math.round(bytes / 1024), reqs, nodes: b.Nodes }));
+  if (!top) return;
+  const { profile } = await cdp.send('Profiler.stop');
+  const self = new Map(), byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  profile.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0)));
+  const parent = new Map(); for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const key = (n) => `${n.callFrame.functionName || '-'}|${n.callFrame.url}|${n.callFrame.lineNumber}|${n.callFrame.columnNumber}`;
+  const S = new Map(), T = new Map();
+  for (const [id, us] of self) {
+    const seen = new Set(); let at = id;
+    S.set(key(byId.get(id)), (S.get(key(byId.get(id))) ?? 0) + us);
+    while (at !== undefined) { const k = key(byId.get(at)); if (!seen.has(k)) { seen.add(k); T.set(k, (T.get(k) ?? 0) + us); } at = parent.get(at); }
+  }
+  const src = new Map();
+  const say = async (k) => {
+    const [fn, url, line, col] = k.split('|'); if (!url.startsWith('http')) return fn + ' ' + url.slice(-30);
+    if (!src.has(url)) src.set(url, await page.evaluate((u) => fetch(u).then((r) => r.text()), url).catch(() => ''));
+    const l = src.get(url).split('\n')[+line] ?? '';
+    return `${fn} ${url.split('/').at(-1).slice(0, 14)}:${line}:${col} «${l.slice(Math.max(0, +col - 25), +col + 150)}»`;
+  };
+  for (const [what, m] of [['SELF', S], ['TOTAL', T]]) { print('--' + what); for (const [k, us] of [...m].sort((a, b) => b[1] - a[1]).slice(0, top)) print(`${(us / 1000).toFixed(1)}ms ${await say(k)}`); }
+};
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await page.waitForTimeout(6000);
+await rest('desk rest', 10000); await rest('desk rest', 10000, 45);
