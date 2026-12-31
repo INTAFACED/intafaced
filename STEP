@@ -1,23 +1,20 @@
-const ph=await open('phone');
-if(!t.friend) throw Error('receiver not ready');
-async function person(browser){
-  await browser.go('/money');
-  const me=browser.page.locator('.pay-me:visible').first();
-  await me.waitFor({timeout:9000}).catch(()=>{});
-  const s=(await me.allInnerTexts())[0]||'';
-  print('PAY my name shown',s.includes('@'),s.includes('Nobody finds'));
-  return s.match(/@[a-zA-Z0-9_]+/)?.[0];
-}
-t.receiverName=await person(t.friend);
-t.payerName=await person(ph);
-if(t.receiverName&&t.payerName){
- for(const [browser,query] of [[ph,'pay '+t.receiverName+' 4.50 for lunch'],[t.friend,'ask '+t.payerName+' 2 for tea']]){
-   await browser.go('/my/pay');
-   const p=browser.page,field=p.getByLabel('Who or what you pay').first();
-   await field.fill(query,{timeout:13000});
-   await p.waitForTimeout(1900);
-   print('PAY preview',await p.locator('.py-can').allInnerTexts(),await p.locator('.py-hits b').allInnerTexts().then(l=>l.map(x=>x.replace(/@\w+/g,'friend'))));
-   await field.press('Enter');await p.waitForTimeout(2000);
-   print('PAY draft', (await p.getByRole('dialog').last().innerText({timeout:5000}).catch(()=>'' )).replace(/@\w+/g,'friend').slice(-370));
+const p=(await open('phone')).page,q=t.friend.page;
+const text=async page=>(await page.getByRole('dialog').last().innerText({timeout:4000}).catch(()=>'' )).replace(/@\w+/g,'friend').replace(/0x[0-9a-f]+/ig,'address').slice(-560);
+const ask=q.getByRole('button',{name:/^Ask @.* for \$2$/}).last();
+if(await ask.isVisible() && (await ask.innerText()).includes(t.payerName)){await ask.click({timeout:8500});await q.waitForTimeout(1300)}
+print('RESULT request',await text(q));
+const review=p.getByRole('button',{name:'Review',exact:true}).last();
+if(await review.isVisible()) await review.click({timeout:9000});
+await p.waitForTimeout(3100);
+const pane=p.locator('.pay-sure:visible').last();
+print('PAY review',await text(p));
+if(await pane.isVisible()){
+ const raw=await pane.innerText();
+ const hold=pane.getByRole('button',{name:'Hold to pay',exact:true});
+ const checks=pane.locator('input[type=checkbox]');
+ print('PAY terms',raw.includes(t.receiverName),raw.includes('$4.50'),await checks.count(),await hold.isVisible());
+ if(raw.includes(t.receiverName)&&raw.includes('$4.50') && await hold.isVisible()&&await hold.isEnabled()&&await checks.count()===0){
+ await hold.click({delay:1150,timeout:8500});await p.waitForTimeout(5500);
+ print('RESULT direct',await text(p));
  }
 }
