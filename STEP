@@ -1,2 +1,10 @@
-const p = O.page; await mine(p); print(await say(p,300));
-await back(p, '400.01'); await O.snap('10-over'); await mine(p); await back(p, '400'); print(await say(p,200)); await mine(p); await back(p, '0.01'); await O.snap('11-cent-over');
+globalThis.P = print;
+globalThis.tick = async (b) => { for (const c of await b.locator('label.k-check').all()) if (!(await c.locator('input').isChecked())) await c.click(); };
+globalThis.back = async (p, n) => { const n0 = signs.length, w0 = await usd(O.address); if (!(await p.locator('.k-in').filter({hasText:/Send back/}).count())) await row(p,'Send back').click(); await p.waitForTimeout(1500);
+  await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); const look = (await box(p).innerText()).replace(/\n+/g,' / ');
+  const h = box(p).getByRole('button',{name:/Hold/}); if (await h.count()) { await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(15000); }
+  P('BACK', n, '| LOOK', look.slice(0,420), '| THEN', (await box(p).innerText().catch(()=>'')).replace(/\n+/g,' / ').slice(0,300), '| moved', Math.round(((await usd(O.address))-w0)*100)/100, 'inside', await usd(safe), 'signs', signs.slice(n0).map(x=>x[0])); };
+globalThis.sendIn = async (p, n) => { const n0 = signs.length, a = await usd(safe); await row(p,'Send in').click().catch(()=>{}); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(15000);
+ P('SEND IN', n, '->', (await say(p, 260)), '| inside', a, '->', await usd(safe), 'signs', signs.slice(n0).map(x=>x[0])); };
+globalThis.mine = async (p) => { await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(6000); if (!(await k(p).locator('button.y-row',{hasText:'Send in'}).count())) { await p.locator('button:visible',{hasText:/Nothing is protected yet|A stolen everyday wallet|Protected money/}).last().click(); await p.waitForTimeout(3000); } };
+const p = O.page; await mine(p); print(await say(p,900)); print(await k(p).locator('button').allInnerTexts()); await O.snap('12-waiting');
