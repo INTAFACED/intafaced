@@ -1,7 +1,2 @@
-await page.getByRole('tab',{name:'Closed trades'}).or(page.getByRole('button',{name:'Closed trades'})).first().click(); await page.waitForTimeout(3000);
-await t.snap('r2-closed');
-const c = await page.locator('table:visible').last().innerText();
-await page.getByRole('tab',{name:'Results'}).or(page.getByRole('button',{name:'Results'})).first().click(); await page.waitForTimeout(3000);
-await t.snap('r3-results');
-const s = await page.locator('.results').first().innerText();
-return {c, s: s.replace(/\t/g,' | ')};
+const m = await kit.venueMoney(t.user ?? await t.wallet);
+return JSON.stringify(m).slice(0,6000);
