@@ -4,6 +4,7 @@ import './no-owner-stacks.testkit.ts';
 import { act, Component, useState, type JSX, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import type { Plug } from '../../plug';
 import { Bench, Desk } from './boxes/Boxes';
 import { DeskBar } from './boxes/DeskBar';
 import { searchChart } from './chart-focus';
@@ -41,6 +42,8 @@ class Alone extends Component<{ children: ReactNode }, { broke: string | null }>
     return this.state.broke === null ? this.props.children : <div className="inkbody">BROKE {this.state.broke}</div>;
   }
 }
+const reads: string[] = [];
+const WHO: Plug = { ...plug, real: partial<NonNullable<Plug['real']>>({ read: (address) => void reads.push(address) }) };
 function Page(): JSX.Element {
   const [text, open] = useState<string | null>(null);
   look = open;
@@ -54,7 +57,7 @@ function Page(): JSX.Element {
     tell: () => {},
   };
   return (
-    <Engine.Provider value={plug}>
+    <Engine.Provider value={WHO}>
       <Shell.Provider value={shell as never}>
         <Bench>
           <DeskBar />
@@ -106,6 +109,32 @@ it('holds a hundred of them, and what came after them', () => expect(Object.valu
 // Catches: nothing found by whoever looks for the reason they wrote beside a trade, or an answer in its place that leads away from the desk.
 it('leads to the notes', async () => {
   for (const typed of ['note', 'my notes', 'my setups', 'add a note']) expect(await first(typed), typed).toMatch(/Your notes and setups/);
+});
+// Catches: the trades somebody made elsewhere, answered with the ones they made here.
+it('leads to the trades of a public address, and reads none by itself', async () => {
+  const missed: string[] = [];
+  for (const typed of [
+    'show me my real trades',
+    'my real trades',
+    'real trades',
+    'my past trades',
+    'what did I really make',
+    'import my trades',
+    'connect my address',
+  ]) {
+    const said = await first(typed);
+    if (!/My real trades/.test(said)) missed.push(`“${typed}” → ${said.slice(0, 170)}`);
+  }
+  expect(missed).toEqual([]);
+  await first(`0x${'a1'.repeat(20)}`);
+  expect(document.querySelector('.inkbody')?.textContent).toContain('What this address made and lost');
+  expect(reads).toEqual([]);
+});
+// Catches: a morning in one sentence, read as a trade or as one of its parts.
+it('opens one page for a whole morning', async () => {
+  expect(await first('set up my morning: ETH and SOL, risk 1%, alert me if BTC breaks yesterday’s high, no trades before 9')).toMatch(
+    /^Do: Set up your morning · All of it on one page\. Nothing is set yet/,
+  );
 });
 it.each(Object.entries(HUNDRED))(
   'answers what is asked to %s, and names every miss',
