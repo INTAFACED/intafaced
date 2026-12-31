@@ -452,7 +452,7 @@ function GlassBody({
       <div className="own" ref={own} data-ahead="own">
         {visits ? null : (
           <Pane
-            className={`coins${few ? ' few' : ''}`}
+            className={`coins${few ? ' few' : ''}${coins.some((h) => (h.name ?? '').length > 12) ? ' long' : ''}`}
             label={holdingsTitle}
             style={{ minHeight: volumeBelow || (few && reading) ? ownHeight : undefined }}
           >
@@ -1132,7 +1132,7 @@ const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh
 );
 const summed = (all: readonly (Dec | null | undefined)[]): Dec | null =>
   all.length && all.every((x) => x) ? (all as Dec[]).reduce((a, b) => add(a, b)) : null;
-const Have = memo(function Have({ asset, name }: { asset: string; name: string }): JSX.Element {
+export const Have = memo(function Have({ asset, name }: { asset: string; name: string }): JSX.Element {
   const plug = usePlug(),
     a = known(plug.daily?.asset(asset).read()),
     id = a?.id ?? asset,

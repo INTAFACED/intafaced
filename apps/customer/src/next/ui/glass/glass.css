@@ -1410,16 +1410,15 @@ body {
 .home .mid {
   container: mid/size;
 }
-/* A coin's name and how much of it there is come first, by the width of the card and not of the window: a wide window has a narrow card too, beside a coin's page. So the columns
-   get narrower, then the price goes, then the line. */
-@container own (max-width: 681px) {
+/* A coin's name comes first, by the width of the card and not of the window: a wide window has a narrow card too, beside a coin's page. So the columns get narrower, then the price
+   goes, then the line. Beside a long name both go a step earlier. */
+@container own (min-width: 518px) and (max-width: 681px) {
   .home .coins .have {
-    & .way,
-    & .each {
-      width: 62px;
-    }
     & .n {
       width: 80px;
+    }
+    & :is(.way, .each) {
+      width: 62px;
     }
     & .made {
       width: 74px;
@@ -1428,23 +1427,19 @@ body {
       width: 58px;
     }
   }
+  .home .coins.long .have .each {
+    display: none;
+  }
 }
 @container own (max-width: 586px) {
-  .home .coins .have .each {
+  .home .coins .have .each,
+  .home .coins.long .have .way {
     display: none;
   }
 }
 @container own (max-width: 517px) {
-  .home .coins .have {
-    & .way {
-      display: none;
-    }
-    & .n {
-      width: 88px;
-    }
-    & .made {
-      width: 84px;
-    }
+  .home .coins .have .way {
+    display: none;
   }
 }
 @container own (max-width: 400px) {
