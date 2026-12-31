@@ -2,7 +2,7 @@ import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
 import { FIND_LASTS_SECONDS, findData, MOST_MONTHS } from '@intafaced/get-paid-contract';
 import type { Address, Hex } from 'viem';
-import type { App } from './app.js';
+import { nowOf, type App } from './app.js';
 import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, nonceOf, ownId } from './ids.js';
 import { judge } from './judge.js';
@@ -16,6 +16,7 @@ import {
   caseOf,
   isNearEnd,
   isOnlyOnce,
+  isTooLate,
   isUnsigned,
   termsOf,
   toSignOf,
@@ -29,6 +30,7 @@ import { purchaseOf, shutOf } from './views.js';
 
 const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.');
 const over = (why: string) => new Refusal('get_paid.over', why);
+const tooLate = () => over('This took too long. Open the link again.');
 const wrongSignature = () => new Refusal('get_paid.signature_wrong', 'The signature doesn’t fit. Nothing was sent.');
 const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
   closed: 'Nobody new is taken here right now.',
@@ -243,7 +245,7 @@ export async function words(app: App, buyer: Buyer, id: string): Promise<{ purch
       now = await whole(app, buyer, id);
     }
   }
-  const rows = member(now) ? toSignOf(now) : [];
+  const rows = member(now) && !isTooLate(now, nowOf(app) ?? 0n) ? toSignOf(now) : [];
   // Somebody who has stopped, or been put out, gets nothing more to sign for this one.
   return { purchase: await purchaseOf(app, now), toSign: rows.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })) };
 }
@@ -293,7 +295,7 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
   const [first] = rows;
   const wallet = before.member.wallet;
   if (!first || wallet === null) throw notFound();
-  if (before.payments[0]?.signature === null && first.valid_before <= time) throw over('This took too long. Open the link again.');
+  if (isTooLate(before, time)) throw tooLate();
   const good = await fitting(fromTheFirst(rows, signatures), signatures, (p) => app.network.payData(termsOf(p)));
   const said = (p: PaymentRow | undefined) => p && JSON.stringify(app.network.payData(termsOf(p)));
   await withMoney(app, wallet, async (tx, enough) => {
@@ -310,6 +312,8 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
       throw over('It changed at this very moment. Look at it again.');
     if (left.length === 0) return;
     const isNew = !now.payments.some((p) => p.signature !== null || p.seen !== null);
+    // Time went on since they were asked, and so did the network.
+    if (isTooLate(now, seenNow(app).time)) throw tooLate();
     if (isNew) {
       const shut = await shutNow(app, tx, now.offer);
       if (shut !== null) throw new Refusal('get_paid.over', SHUT[shut]);
