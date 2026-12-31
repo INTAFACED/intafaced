@@ -1,8 +1,20 @@
-await page.reload();
-await page.waitForTimeout(4000);
-await t.go('/money');
-await page.getByRole('button', { name: /^Pay somebody/ }).click();
-await page.waitForTimeout(8000);
-await t.snap('after-reload-' + Date.now());
-const body = (await page.locator('body').innerText());
-return { pay: body.slice(body.lastIndexOf('Say how much') >= 0 ? body.lastIndexOf('Say how much') : -900), p: (await kit.pressable(page)).split('button "Save it as a file",')[1] };
+const pick = async (every) => {
+  await page.getByRole('textbox', { name: 'They get $' }).fill('5');
+  await page.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
+  await page.getByRole('button', { name: /@trader_d5a895b22f0e/ }).click();
+  if (every) await page.getByRole('button', { name: every, exact: true }).click();
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: /^Review/ }).click();
+  await page.waitForTimeout(6000);
+  const b = await page.locator('body').innerText();
+  return b.slice(b.lastIndexOf('Save it as a file'));
+};
+const once = await pick(null);
+await t.snap('review-once-again');
+await page.getByRole('button', { name: 'Back', exact: true }).last().click();
+await page.waitForTimeout(1500);
+await page.reload(); await page.waitForTimeout(4000); await t.go('/money');
+await page.getByRole('button', { name: /^Pay somebody/ }).click(); await page.waitForTimeout(3000);
+const weekly = await pick('Every week');
+await t.snap('review-weekly');
+return { once, weekly, p: (await kit.pressable(page)).split('button "Save it as a file",')[1] };
