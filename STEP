@@ -1,6 +1,8 @@
-await page.getByRole('button', { name: 'See how it does' }).click();
-await page.waitForTimeout(3000);
-await page.getByRole('button', { name: 'Stop it', exact: true }).click();
-await page.waitForTimeout(6000);
-await t.snap('stopped');
-return (await page.locator('body').innerText()).slice(0,1200) + '\n---\n' + await kit.pressable(page);
+await page.getByRole('button', { name: /^Bring its/ }).click();
+await page.waitForTimeout(8000);
+await t.snap('brought');
+const a = (await page.locator('body').innerText()).slice(0,1500) + '\n---\n' + await kit.pressable(page);
+await t.go('/money');
+await page.waitForTimeout(5000);
+await t.snap('money-back');
+return a + '\n=== MONEY\n' + (await page.locator('body').innerText()).slice(0,500);
