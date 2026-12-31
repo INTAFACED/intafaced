@@ -1,8 +1,0 @@
-t = await home('laptop'); const p = t.page;
-await p.goto(kit.PUBLIC + '/'); await p.waitForTimeout(12000);
-const main = async () => (await p.locator('.home').first().innerText({ timeout: 3000 }).catch(() => 'none')).replace(/\s+/g, ' ');
-const state = async () => { const x = await main(); return (/as it was at [\d:]+/.exec(x) ?? /Your (trading )?account[^.]*\./.exec(x) ?? ['settled'])[0]; };
-await p.keyboard.press('Control+k'); const box = p.getByRole('combobox').filter({ visible: true }).last(); await box.pressSequentially('what if BNB falls 10%');
-let last = '';
-for (let i = 0; i < 75; i++) { const now = await state() + ' | ' + (await p.locator('.price-total p').filter({ visible: true }).first().innerText({ timeout: 300 }).catch(() => '-')); if (now !== last) print(i + 's: ' + now); last = now; await p.waitForTimeout(1000); }
-print((await main()).slice(0, 700));
