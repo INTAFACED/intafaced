@@ -19,6 +19,11 @@ const DAY_MS: i64 = 86_400_000;
 
 /// The purchase that a card's move belongs to, by the name the move carries.
 fn purchase(key: &str) -> Option<&str> {
+    // A hold that ran out comes back as `TEST-card-partner:card.partner.hold:<id>:expired`.
+    let key = key
+        .strip_prefix("TEST-card-partner:")
+        .and_then(|k| k.strip_suffix(":expired"))
+        .unwrap_or(key);
     let (step, rest) = key.strip_prefix("card.partner.")?.split_once(':')?;
     if step == "notice" {
         rest.split(':').next()
@@ -649,6 +654,17 @@ mod tests {
         step(
             "card.partner.notice:old:9:card_refund",
             CardStep::Refund,
+            "100",
+            T,
+        )
+        .unwrap();
+        assert_eq!(room(T), Some(amt("300")));
+        // One that ran out gives its room back too.
+        step("card.partner.hold:three", CardStep::Hold, "100", T).unwrap();
+        assert_eq!(room(T), Some(amt("200")));
+        step(
+            "TEST-card-partner:card.partner.hold:three:expired",
+            CardStep::Release,
             "100",
             T,
         )
