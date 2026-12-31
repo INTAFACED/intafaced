@@ -1,6 +1,17 @@
-const p = await home('phone'); const pg = p.page;
-const clean = async () => (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').replace(/\n+/g,' / ');
-await pg.getByText('Follow a trader').first().click(); await pg.waitForTimeout(8000);
-if (!/This is a vault/.test(await clean())) { const box = pg.getByPlaceholder(/Paste an address/); await box.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a'); await pg.waitForTimeout(15000); }
-const x = await clean(); print(x.slice(0,900));
-await p.snap('follow-vault');
+const w = await open('laptop');
+const p = w.page;
+const idea = async (text, answer, name) => {
+  await w.go('/lab');
+  const box = p.locator('textarea').filter({ visible: true }).first();
+  await box.waitFor({ timeout: 30000 });
+  await box.fill(text);
+  await p.getByRole('button', { name: 'Read it back to me' }).filter({ visible: true }).first().click();
+  await p.getByText(answer).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+  print(name + ': ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/.{0,200}(?:over how many|10 candles|crosses above 50|over 14 candles).{0,300}/i)?.[0]);
+  print(await w.snap(name));
+};
+await idea('Buy SOL when momentum is above 5, stop 3%', /over how many/i, 'asked');
+await p.getByText('Nearly your idea').filter({ visible: true }).first().click();
+await p.getByText(/This is what will be tested/).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+print('tapped: ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/This is what will be tested.{0,420}/)?.[0]);
+print(await w.snap('tapped'));
