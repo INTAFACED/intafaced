@@ -108,7 +108,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     );
     k.money().fund(HOLDER, None, "USDC", "40");
     let now = k.door.now().0;
-    let submit = |id: &str, first: i64, cost: &str, cadence: &str, times: &str| {
+    let submit_as = |source: &str, id: &str, first: i64, cost: &str, cadence: &str, times: &str| {
         call(
             &k,
             HOLDER,
@@ -123,10 +123,13 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
                 ("debit", Json::str(cost)),
                 ("cadence", Json::str(cadence)),
                 ("times", Json::str(times)),
-                ("source", Json::str("new")),
+                ("source", Json::str(source)),
                 ("firstMs", Json::str(first.to_string())),
             ]),
         )
+    };
+    let submit = |id: &str, first: i64, cost: &str, cadence: &str, times: &str| {
+        submit_as("new", id, first, cost, cadence, times)
     };
     let id = uuid();
     assert_ne!(submit(&id, now, "1000", "once", "1").0, 200);
@@ -177,4 +180,53 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             .unwrap()
             .get(0);
     assert_eq!(count, 3);
+    // Payday has already reserved rent. The destination can change once, the
+    // debit and due time cannot, and neither driver gets a second reserve.
+    let rent_id = uuid();
+    let due = now + 86400000;
+    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at) VALUES ($1::text::uuid,$2,'Rent',12.52,timestamptz 'epoch'+$3::bigint * interval '1 millisecond','reserved',now())",&[&rent_id,&HOLDER,&due]).unwrap();
+    k.door.automations_deps(k.door.now(), |d| {
+        use svc_bank::partner::{AccountRef, MoveRequest};
+        let from = AccountRef::main(HOLDER, "USDC");
+        let to = AccountRef {
+            space_id: Some(format!("bill:{rent_id}")),
+            ..from.clone()
+        };
+        let reserve = MoveRequest {
+            key: format!("dated-bill:{rent_id}:reserve"),
+            from,
+            to,
+            amount: service_kit::money::Amount::from_scaled(1252 * 10000000000000000),
+            payees: None,
+        };
+        d.t.custody
+            .bank_for(HOLDER)
+            .unwrap()
+            .move_(&reserve, d.now())
+            .unwrap();
+    });
+    assert_ne!(
+        submit_as("bill", &rent_id, due + 1, "1252", "once", "1").0,
+        200
+    );
+    assert_ne!(submit_as("new", &rent_id, due, "1252", "once", "1").0, 200);
+    for _ in 0..2 {
+        assert_eq!(
+            text(
+                &submit_as("bill", &rent_id, due, "1252", "once", "1").ok(),
+                "stage"
+            ),
+            "reserved"
+        );
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    }
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.cancel",
+        &Json::obj([("id", Json::str(&rent_id))]),
+    )
+    .ok();
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
 }
