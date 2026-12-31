@@ -92,7 +92,7 @@ type Asked = Pick<FillRow, 'given' | 'pays'> & { readonly need: bigint };
 async function decide(app: App, person: PersonRow, { given, need, pays }: Asked): Promise<Decided> {
   // One after the other: the wallet is never read of an earlier moment than what is on its way.
   const picture = await pictureOf(app, person);
-  const purse = picture && (await purseOf(app, person));
+  const purse = picture && (await purseOf(app, person, pays));
   if (picture === null || purse === null) throw unseen();
   const { position, plan, going } = picture;
   const outs = going.filter((move) => move.way === 'out');
@@ -136,6 +136,10 @@ async function decide(app: App, person: PersonRow, { given, need, pays }: Asked)
     await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
     return { row: made };
   };
+  // Paid or promised already, and somebody asks once more: a page of before, for example. Nothing comes out a second time, unless the wallet has less than
+  // was promised out of it.
+  const needs = stillNeeds({ need: need.toString(), pays }, purse.settled);
+  if (needs === 0n && purse.free >= 0n) return inTurn((tx) => put(tx, null));
   const stillNeed = (some: readonly FillRow[]): readonly bigint[] => some.map((one) => stillNeeds(one, purse.settled));
   const still = { coming: stillNeed(before), told: stillNeed(had) };
   // What those before them still take of what is coming. The rest of what they need lies in the wallet, and isn't there for this one.
@@ -148,12 +152,12 @@ async function decide(app: App, person: PersonRow, { given, need, pays }: Asked)
   const spares = inAll(outs.map(spare));
   // Nor what somebody is about to pay with, as long as savings have enough. That holds as well when something else has taken a part of it since. If not,
   // whoever was told longest ago and still hasn't paid gives way first.
-  const withKept = (aside: bigint): bigint => need - has + aside;
+  const withKept = (aside: bigint): bigint => needs - has + aside;
   const givesWay = [...still.told.map((_, i) => inAll(still.told.slice(i))), 0n];
   const ready = (plan === undefined || plan.off_at !== null ? 0n : BigInt(plan.keep)) - spares;
   /** What comes out for it when so much can: its own share, and with it what stays ready in the wallet, once also when two payments ask side by side. */
   const wanted = (can: bigint) => {
-    const share = givesWay.map(withKept).find((its) => its <= can + spares) ?? need - has;
+    const share = givesWay.map(withKept).find((its) => its <= can + spares) ?? needs - has;
     const both =
       share <= 0n ? null : payWithSavings({ need: share, wallet: 0n, keep: ready > 0n ? ready : 0n, can, worth: position.worth - out });
     return { can, share, units: both?.out ?? share };
@@ -168,6 +172,8 @@ async function decide(app: App, person: PersonRow, { given, need, pays }: Asked)
   if (its !== all && pays !== null && (await wereFor(app.sql, late, pays))) return 'again';
   const [enough] = outs.filter((move) => spare(move) >= share);
   if (enough !== undefined) return inTurn((tx) => put(tx, { move: enough.id, share, least: BigInt(enough.units) - spare(enough) + share }));
+  // It brings too little now, because they need more or have less than they did. Once it is there only the rest follows it: never both beside each other.
+  if (pays !== null && (await wereFor(app.sql, outs, pays))) return 'again';
   // Neither of them is enough alone. Once what is coming is there, the rest can follow it.
   if (share > can && share <= can + spares) return 'again';
   if (position.worth - out + goingIn(picture) + spares < share)
