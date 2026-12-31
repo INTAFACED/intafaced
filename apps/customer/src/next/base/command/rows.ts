@@ -1193,6 +1193,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
             `look|${text.trim()}`,
           ),
           ...(s.plug.copy ? [useRow(s, s.plug.copy, text.trim())] : []),
+          // What the screen itself makes of an address, such as the results of its trades.
+          ...[s.host.says?.(text) ?? []].flat().map((p) => placeRow(s, p)),
         ],
       },
     ];

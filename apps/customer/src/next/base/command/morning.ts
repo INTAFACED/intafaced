@@ -75,6 +75,8 @@ export interface MorningLine {
   readonly part: number | null;
   readonly title: string;
   readonly note: string;
+  /** What else there is to know of it, for whoever wants to read it. */
+  readonly more?: string;
   /** Why it can't be set. It holds the whole press back, except on a line that sets nothing. */
   readonly off: string | null;
   /** `off` is about the moment and not about the words: such an alert is there already. The rest goes without it. */
@@ -185,6 +187,8 @@ function sizes(s: Seen, part: string, markets: readonly Market[], i: number): Mo
   };
 }
 
+/** What can't be taken back is said without a press. */
+const HARD = /can’t be made shorter|cancel/i;
 /** A line of Search as a line here. */
 const asLine = (row: Row, i: number, id: string): MorningLine => {
   const go = row.acts?.find((a) => a.id === 'make' || a.id === 'review' || a.id === 'set') ?? row.acts?.[0],
@@ -193,7 +197,8 @@ const asLine = (row: Row, i: number, id: string): MorningLine => {
     id,
     part: i,
     title: row.title,
-    note: [row.note, first.note].filter(Boolean).join(' · '),
+    note: [row.note, ...first.note.split(/(?<=\.)\s+/).filter((x) => HARD.test(x))].filter(Boolean).join(' · '),
+    ...(first.note && { more: first.note }),
     off: row.off ?? first.off ?? (go ? null : 'This can’t be set here.'),
     // It is read to its end, and only what is there now stands against it.
     ...((first.off || (row.off && row.acts?.some((a) => a.id === 'make'))) && { skips: true as const }),

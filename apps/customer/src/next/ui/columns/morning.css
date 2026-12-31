@@ -30,6 +30,13 @@
     color: #69e4b4;
     opacity: 1;
   }
+  & summary {
+    width: fit-content;
+    margin-block-start: 4px;
+    font-size: 12px;
+    opacity: 0.6;
+    cursor: pointer;
+  }
   & .m-line {
     display: flex;
     gap: 12px;
@@ -72,7 +79,7 @@
   }
   & dl > div {
     display: grid;
-    grid-template-columns: 4.5em 1fr auto;
+    grid-template-columns: 3.4em 1fr auto;
     gap: 10px;
     align-items: center;
     padding-block-start: 6px;
@@ -106,8 +113,27 @@
     gap: 6px;
   }
 }
+:is(.glass, .ph) .mornings {
+  padding: 0 22px 22px;
+  & .primary {
+    min-height: 46px;
+    padding: 10px 18px;
+    border: 1px solid rgb(255 255 255 / 0.5);
+    border-radius: 10px;
+    background: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.03));
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+}
 @media (pointer: coarse) {
-  .mornings :is(button, input) {
+  .mornings :is(button, input, summary) {
+    min-width: 44px;
     min-height: 44px;
   }
 }

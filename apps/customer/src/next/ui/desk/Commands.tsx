@@ -673,6 +673,27 @@ export function Commands({
           setTimeout(() => saveAs(document));
         },
       },
+      ...(p.real
+        ? [
+            {
+              id: 'real',
+              title: 'My real trades',
+              called: [
+                'real trades',
+                'show me my real trades',
+                'my past trades',
+                'past trades',
+                'what did i really make',
+                'import my trades',
+                'connect my address',
+              ],
+              also: 'real trades past import history address what did i make',
+              now: () => 'What a public address made and lost',
+              kind: 'room' as const,
+              go: () => popup('real'),
+            },
+          ]
+        : []),
       { id: 'equity', title: 'Trading account', also: 'equity balance', kind: 'room', go: () => popup('account') },
       {
         id: 'walk',
@@ -781,7 +802,7 @@ export function Commands({
       });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market, clickOn, clickOffered]);
+  }, [shell, popup, go, out, p.person, p.real, p.replay, p.borrowed, store, hand, now, countCharts, chart, market, clickOn, clickOffered]);
   useLayoutEffect(() => {
     if (alerts && !alerts.handle.current) alerts.mount(<ScanObserver alerts={alerts} />);
   }, [alerts]);
@@ -829,7 +850,22 @@ export function Commands({
       ),
       ...(watch ? researchPlaces(p, store, saved, watch, openScan) : []),
     ],
-    says: (text) => deskWish(text, wishes, ways) ?? says(text),
+    says: (text) => {
+      const address = /^0x[0-9a-f]{40}$/i.exec(text.trim())?.[0],
+        { real } = p;
+      if (address && real)
+        return {
+          id: 'real-of',
+          title: 'What this address made and lost',
+          kind: 'room',
+          now: () => 'Every finished trade of it',
+          go: () => {
+            real.read(address);
+            popup('real');
+          },
+        };
+      return deskWish(text, wishes, ways) ?? says(text);
+    },
     beside,
     review,
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),

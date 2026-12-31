@@ -24,7 +24,7 @@ function person(more: { positions?: readonly Position[]; mark?: string; high?: n
     went: string[] = [],
     lists: (readonly string[])[] = [],
     alerts = partial<NonNullable<Plug['daily']>['alerts']>({
-      ...live(partial<Alerts>({ watched: 'always' })),
+      ...live(partial<Alerts>({ watched: 'always', list: [] })),
       look: () => ({ way: 'up' as const, away: '0.01', problem: null }),
       make: async (ask: AlertAsk) => {
         asks.push(ask);
@@ -113,6 +113,7 @@ it('says what each part would do, and sets nothing by saying it', () => {
     ['ETH', '5,000.00 USDC · 2.5 ETH', 'long eth risk 1% stop 2%'],
     ['SOL', '5,000.00 USDC · 2.5 SOL', 'long sol risk 1% stop 2%'],
   ]);
+  // What can't be taken back stands there without a press.
   expect(m.lines[4]!.note).toMatch(/can’t be made shorter/);
   expect([asks, done, went, lists]).toEqual([[], [], [], []]);
 });
@@ -173,6 +174,22 @@ it('sets no pause for an hour that is over today', () => {
   expect(line).toMatchObject({ off: 'It is past 9 already.', skips: true });
   expect(line!.run).toBeUndefined();
   expect(morningOf(late, ['no trades until 9']).lines[0]).toMatchObject({ off: null });
+});
+// Catches: "same as yesterday" that makes an alert on an indicator a second time, so that it rings twice.
+it('makes no alert twice', async () => {
+  const { seen, asks } = person(),
+    text = ['alert me if eth rsi below 30'],
+    first = morningOf(seen, text);
+  expect(first.lines[0]).toMatchObject({ off: null });
+  await setMorning(first, () => {});
+  const { on } = asks[0]!;
+  vi.spyOn(seen.plug.daily!.alerts, 'read').mockReturnValue({
+    is: 'known',
+    at: 0,
+    value: partial<Alerts>({ list: [partial<Alert>({ market: 'ETH-PERP', state: 'watching', again: false, on: on! })] }),
+  });
+  expect(morningOf(seen, text).lines[0]).toMatchObject({ off: 'You have this alert already.', skips: true });
+  expect(morningOf(seen, ['alert me if eth rsi below 25']).lines[0]).toMatchObject({ off: null });
 });
 it('takes off a line and keeps the rest of its part', () => {
   const { seen } = person();

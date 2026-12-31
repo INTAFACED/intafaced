@@ -122,6 +122,12 @@ export function MorningPage({
                 <div>
                   <b>{say(l.title)}</b>
                   {l.note && <p>{say(l.note)}</p>}
+                  {l.more && !r && (
+                    <details>
+                      <summary>What this does</summary>
+                      <p>{say(l.more)}</p>
+                    </details>
+                  )}
                   {r ? <p role="status">{say(r.words)}</p> : l.off !== null && <p className="m-off">{say(l.off)}</p>}
                 </div>
                 {mine && edit?.id !== l.id && (
