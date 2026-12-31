@@ -1,6 +1,4 @@
 const q = globalThis.buyer;
-await q.getByRole('button',{name:/^Send \$44/}).dispatchEvent('click'); await q.waitForTimeout(30000);
-print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(150,1300));
-print(JSON.stringify(await q.locator('button:visible').allInnerTexts()));
-await page.reload(); await t.draws(100); await page.waitForTimeout(5000);
-print('SELLER:', (await page.locator('body').innerText()).replace(/\n/g,' ').replace(/https?:\/\/\S{20,}|0x[0-9a-fA-F…\.]{4,}/g,'…').slice(100,700));
+await q.getByRole('button',{name:'Stop',exact:true}).dispatchEvent('click'); await q.waitForTimeout(8000);
+print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(150,1100));
+print(JSON.stringify(await q.locator('button:visible, input:visible').evaluateAll(e=>e.map(b=>(b.getAttribute('aria-label')||b.textContent||b.type)))));
