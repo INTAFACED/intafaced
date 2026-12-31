@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { fork } from 'node:child_process';
 import { randomBytes, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -65,6 +65,10 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
       },
     });
     const [msg] = await once(issuer, 'message', { signal: AbortSignal.timeout(10000) });
+    for (const suffix of ['', '-wal', '-shm']) {
+      const info = statSync(join(dir, 'events.db' + suffix), { throwIfNoEntry: false });
+      if (!suffix || info) assert.equal(info.mode & 0o077, 0);
+    }
     return 'http://127.0.0.1:' + msg.port;
   };
   t.after(() => {

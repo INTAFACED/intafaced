@@ -60,7 +60,7 @@ function testPayIn(chain) {
   };
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain, cardIssuer }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({
   name: 'bank',
   rust: true,
   env: () => ({
@@ -84,7 +84,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     ...(PUBLIC_ORIGIN === TEST_SITE && secrets.moneyRooms
       ? { BANK_TEST_SALES_URL: 'http://127.0.0.1:4064', BANK_TEST_SALES_SIGNING: secrets.moneyRooms }
       : {}),
-    ...cardIssuer,
     ...addressBookCap(),
     ...offrampCooling(),
     BANK_DESTINATION_SANCTIONS: LOCAL_TEST_SANCTIONED_DESTINATION,
