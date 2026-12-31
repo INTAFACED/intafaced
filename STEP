@@ -1,7 +1,4 @@
-const sp = globalThis.__second.page;
-await sp.getByRole('button',{name:/Ask @trader_12331110f7e2 for \$200/}).click(); await sp.waitForTimeout(5000);
-await globalThis.__second.snap('asked');
-const p = P.page; await p.bringToFront(); await P.go('/money'); await p.waitForTimeout(4000);
-await P.snap('money-with-ask');
+const p = P.page;
+await p.getByRole('button',{name:/@paytwo_34 asks you/}).click(); await p.waitForTimeout(2500);
+print(await p.locator('.sh').last().innerText());
 print(await kit.pressable(p));
-print((await p.locator('body').innerText()).match(/[^\n]*(asks|\$200)[^\n]*/g));
