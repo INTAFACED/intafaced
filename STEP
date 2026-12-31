@@ -1,4 +1,5 @@
-await page.mouse.click(1336,167, {clickCount:3}); await page.keyboard.type('5'); await page.waitForTimeout(500);
-await page.getByRole('button',{name:'Allow stops'}).click(); await page.waitForTimeout(5000);
-await t.snap('s3');
-return (await kit.pressable(page)).slice(-700);
+await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(2000); await t.snap('s4');
+const txt = await page.locator('body').innerText(); const i = txt.indexOf('Review ·', txt.indexOf('Review · long')+5);
+const rev = txt.slice(i, i+900);
+await page.getByRole('button',{name:/^Confirm/}).click(); await page.waitForTimeout(6000); await t.snap('s5');
+return {rev, book: await t.book()};
