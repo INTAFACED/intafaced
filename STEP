@@ -1,18 +1,14 @@
 const a=t.w.me,b=t.w.friend;
-const {until}=await import(process.cwd()+'/tooling/life/world.mjs');
-const bills=await t.billsFor(b),row=bills.find(r=>r[0]==='Studio');
-const stamp=t.leaveTime;
-if(!(stamp>Date.now()+45000&&row?.[1]==='reserved'&&(await t.billsFor(a)).some(x=>x[0]==='Rent'&&x[1]==='paid')))throw Error('Check payment times first');
-await kit.clock(new Date(stamp-44000).toISOString());
-await page.waitForTimeout(5000);
-print('BILL before',await t.billsFor(b),new Date().toISOString());print('BALANCE before',await t.bookFor(b));
-await b.t.snap('37-hold');
-if(Date.now()>=stamp||!(await t.billsFor(b)).some(x=>x[1]==='reserved'))throw Error('Check pending at cutoff');
-await kit.clock(new Date(stamp+1000).toISOString());const ms=Date.now();
-await until('paid',async()=>(await t.billsFor(b)).some(x=>x[0]==='Studio'&&x[1]==='paid'),{seconds:80,every:600});
-print('TIME paid',(Date.now()-ms)/1000,await t.billsFor(b));
-print('BILL after',await t.seeBills(b,'38'));await b.t.go('/my/pay');await b.t.page.waitForTimeout(4000);await b.t.snap('39-pay');
-print('MONEY second',await b.t.page.locator('.py-can').allInnerTexts());await t.go('/my/pay');await page.waitForTimeout(4000);await t.snap('40-pay');print('MONEY first',await page.locator('.py-can').allInnerTexts());
-for(const p of [a,b]){await p.t.go('/money/activity');await p.t.page.waitForTimeout(3300);await p.t.snap('41-activity');print('RESULT activity',(await p.t.page.locator('.dayof .told:visible').allInnerTexts()).map(x=>x.match(/Rent|Laundry|Studio|\$[\d,.]+/ig)));}
-await page.waitForTimeout(32000);
-print('BALANCE after',await t.bookFor(a),await t.bookFor(b));print('BILL last',await t.billsFor(a),await t.billsFor(b));
+const {rows}=await import(process.cwd()+'/tooling/life/world.mjs');
+const {cents,said}=await import(process.cwd()+'/tooling/life/adds.mjs');
+for(const p of [a,b]){
+ const r=await rows(sql=>sql`select kind,amount::text,moved_at_ms::text,from_space like 'bill:%' as released,to_space like 'bill:%' as reserved,to_user='partner:outbound-payments' as paid from bank.partner_moves where (from_user=${p.id} or to_user=${p.id}) and asset='USDC' order by seq`);
+ const date=ms=>new Date(+ms).toISOString();
+ print('TIME ledger',r.map(x=>[x.kind,said(cents(x.amount)),date(x.moved_at_ms),x.paid?'paid':x.reserved?'reserved':x.released?'returned':x.kind]));
+ const landed=r.find(x=>x.kind==='pay_in'&&cents(x.amount)===950000000n);
+ if(landed)print('TIME payday',(Number(landed.moved_at_ms)-t.fridayPressed)/1000);
+ const held=r.find(x=>x.reserved&&cents(x.amount)===1200010000n),paid=r.find(x=>x.paid);
+ if(held&&paid)print('TIME held seconds',(Number(paid.moved_at_ms)-Number(held.moved_at_ms))/1000);
+ print('BALANCE final',await t.bookFor(p));
+}
+await t.openPlan();await t.snap('42-final');print('RESULT same plan',await t.billsFor(a));
