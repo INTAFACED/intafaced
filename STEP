@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:'Every week'}).click(); await page.waitForTimeout(800);
-print(await kit.pressable(page));
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
-print(await kit.pressable(page)); await t.snap('review'); print((await page.locator('body').innerText()).slice(60,1100));
+const h = page.getByRole('button',{name:'Hold to pay'}); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(25000);
+print((await page.locator('body').innerText()).slice(60,1500)); await t.snap('sent'); print(await kit.pressable(page));
