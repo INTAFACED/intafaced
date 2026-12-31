@@ -100,7 +100,7 @@ export interface DayDoor {
    * Before money leaves Spending, by the key of that move. Not `ok`: nothing may leave. The same key counts once. `happened`: it left while nobody
    * answered here, so it is counted and not judged. `bill`: money that is set aside for one, which counts for itself.
    */
-  take(what: Left & { readonly counts: 'day' | 'bill'; readonly happened: boolean }): Promise<DayAnswer>;
+  take(what: Left & { readonly counts: 'day' | 'bill'; readonly happened: boolean; readonly lookup?: true }): Promise<DayAnswer>;
   /**
    * All that has come back of it so far. Less than was said before changes nothing. A key whose whole amount came back is over: also when this comes
    * before the question did, so that one that was still on its way counts nothing. Another try takes another key.

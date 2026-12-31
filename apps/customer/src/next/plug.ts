@@ -143,6 +143,8 @@ export interface Who {
   name: string | null;
   /** Why this person can't trade right now, in plain words; null when they can. */
   blocked: string | null;
+  /** Somebody was signed in here, and a freeze of that account ended it. Whose it was isn't said: anybody may hold this device now. */
+  ended?: 'freeze';
   /**
    * The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be
    * read or sent. `allows`: it lets this browser trade, which our service refuses while the account is frozen.
@@ -1272,6 +1274,7 @@ export interface Plug {
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
   spreads?:{orders:Live<readonly Spread[]>; change(row:Spread,action:'stop'|'pause'|'resume'):Promise<boolean>};
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
+  previewBill?(bill: Pick<import('./plug/payday.ts').DueBill, 'id'|'name'|'amount'|'dueAt'>): Promise<import('./plug/payday.ts').BillEstimate | null>;
   editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<import('./plug/payday.ts').PaydayReply>;
   payFills?: Live<readonly Fill[]>;
   readPayHistory?(address: string, signal: AbortSignal): Promise<import('./plug/payday.ts').PastPay | null>;

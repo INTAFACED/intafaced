@@ -3,7 +3,7 @@
  * with the page that says it.
  */
 import type { Dec } from '../plug.ts';
-import type { AloneRun } from '../plug/alone.ts';
+import type { AloneRun, PermissionNow } from '../plug/alone.ts';
 import type { Also, EndedIdea } from '../plug/also.ts';
 import { add, round, sign } from './dec.ts';
 import { ALL_OF_IT } from './also.ts';
@@ -26,9 +26,25 @@ export const endedNow = ({ ended }: Pick<Also, 'ended'>, settled: readonly strin
     (one) => !isEmpty(one) && !settled.includes(settledAs(one)) && (one.worth !== null || isBusy(one) || !settled.includes(emptyAs(one))),
   );
 
-/** What came of bringing it back. `sum`: the amount as it is written. Null: nothing was there. */
-export const backWords = (sum: string | null): string =>
-  sum === null ? 'Nothing is there any more.' : `${sum} is back with the rest of your money.`;
+/** A start that they took back, while something they had signed for it had no answer yet. */
+export const ARRIVES = {
+  money: 'The money you signed for it has no answer from the exchange yet, so it may still arrive.',
+  permission: 'The permission you signed for it has no answer from the exchange yet, so it may still arrive.',
+} as const;
+/** What came of bringing it back. `permission`: what became of the one they gave to a start that never traded. `sum`: the amount as it is written. Null: nothing was there. */
+export const backWords = (sum: string | null, permission?: PermissionNow): string =>
+  [
+    sum === null ? (permission ? '' : 'Nothing is there any more.') : `${sum} is back with the rest of your money.`,
+    permission ? PERMISSION[permission] : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+const PERMISSION: Readonly<Record<PermissionNow, string>> = {
+  gone: 'The exchange no longer lists its permission to trade.',
+  arrives: `${ARRIVES.permission} Nothing here uses it.`,
+  stays: 'The exchange doesn’t take its permission back. Nothing here uses it, and it ends by itself.',
+  unread: 'Whether the exchange still lists its permission can’t be read right now. Nothing here uses it.',
+};
 export const ALONE_LOST = 'That didn’t work. Look at what stands here before you press again.';
 
 /** An idea of theirs that trades one coin, or still ends there: its name, and what it does now. */

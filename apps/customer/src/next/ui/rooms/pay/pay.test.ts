@@ -310,6 +310,47 @@ describe('what goes out in the next days while the account is frozen', () => {
     expect(due).toMatchObject({ title: PAUSED, sum: null, unread: true });
   });
 });
+// Catches: a sum of what goes out that leaves out a bill about to go, counts one nobody can answer for, or stands where the bills weren't read.
+describe('bills that don’t simply go out on their day', () => {
+  const now = Date.parse('2027-01-20T12:00:00Z'),
+    HOUR = 3_600_000,
+    iso = (ms: number): string => new Date(ms).toISOString();
+  const with_ = (more: object) => ({
+    is: 'known' as const,
+    at: now,
+    value: {
+      rule: null,
+      moves: [],
+      bills: [{ id: 'b', name: 'Rent', amount: '3000', dueAt: iso(now - 12 * HOUR), stage: 'reserved' as const, receipt: null, ...more }],
+    },
+  });
+  it('counts one for a new recipient on the later day it really leaves', () => {
+    const due = dueOf([], with_({ leavesAt: iso(now + 18 * HOUR) }), now);
+    expect(due).toMatchObject({
+      sum: '3000',
+      all: [{ name: 'Rent', at: now + 18 * HOUR, under: 'Set aside · new recipient', paused: false }],
+    });
+  });
+  it('counts one that is due and goes as soon as its money is there, and none that may be gone or waits for a yes', () => {
+    expect(dueOf([], with_({ stage: 'waiting' }), now)).toMatchObject({ sum: '3000', all: [{ under: 'Not set aside yet · due now' }] });
+    for (const more of [{ stage: 'checking' }, { pause: '5' }, { stage: 'cancelling' }, { dueAt: iso(now + 31 * 24 * HOUR) }])
+      expect(dueOf([], with_(more), now)).toMatchObject({ sum: null, all: [] });
+  });
+  it('lists one that nobody can answer for right now, and counts it nowhere', () => {
+    const due = dueOf([], with_({ dueAt: iso(now + 5 * HOUR), pause: 'unknown' }), now);
+    expect(due).toMatchObject({
+      title: 'Due in the next 30 days',
+      sum: null,
+      all: [{ under: 'Can’t be checked right now', paused: false }],
+    });
+  });
+  it('says that the bills can’t be read where the answer came without them', () => {
+    expect(dueOf([], { is: 'known', at: now, value: { rule: null, moves: [], bills: undefined } }, now)).toMatchObject({
+      unread: true,
+      sum: null,
+    });
+  });
+});
 // Catches: a weekly payment that went out twice and was then stopped, struck out as if nobody had been paid.
 it('strikes an amount only where nothing went out', () => {
   const each = (...all: PayItem['state'][]) => all.map((state, at) => ({ id: `${at}`, at, state }));

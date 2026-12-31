@@ -4044,7 +4044,7 @@
     },
     {
       "t": "enum",
-      "values": ["reserve", "cancel", "resume", "release"]
+      "values": ["reserve", "cancel", "resume", "release", "preview"]
     },
     {
       "t": "string",
@@ -4365,6 +4365,20 @@
     {
       "t": "union",
       "options": [521, 522]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{4}-\\d\\d-\\d\\d$/"
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["day", 524]],
+      "catchall": "strict"
     }
   ],
   "inputs": {
@@ -4455,6 +4469,7 @@
     "spaces.setBillsPot": 355,
     "spaces.setGoal": 358,
     "spaces.setLock": 361,
+    "spendingDay": 525,
     "testPartner.fund": 364,
     "testPartner.set": 469,
     "testPartner.spend": 396,

@@ -487,16 +487,18 @@ export function createPay(deps: PayDeps): Pay {
     return str(left < ZERO ? ZERO : left);
   };
   const moreOf = (one: { from: string; amount: Dec } | undefined) => (one ? { from: Date.parse(one.from), amount: one.amount } : null);
+  const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
+    if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
+    if (!day?.limited || day.left === null) return {};
+    const today = { left: day.left, more: moreOf(day.frees[0]) };
+    return { today, keeps: { left: day.left, words: limitSays(today) } };
+  };
   const now = live(whose, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s, held, day }) => ({
+      ...keepsOf(day),
       most: withSavings(get),
       ...asSaved(joins(get)),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
-      ...(day?.off
-        ? { stopped: true as const }
-        : day?.limited && day.left !== null
-          ? { today: { left: day.left, more: moreOf(day.frees[0]) } }
-          : {}),
       chainId: s.chainId,
       off: !get(deps.runs)
         ? AWAY

@@ -1,5 +1,6 @@
 /** What goes out in the next days without another press: payments that repeat, and the bills they gave a date. */
 import type { JSX } from 'react';
+import { billGoes } from '../../../base/bill-goes.ts';
 import { add } from '../../../base/dec.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { PayItem } from '../../../plug/pay.ts';
@@ -27,6 +28,8 @@ export interface Due {
   readonly of: PayItem | null;
   /** The account is frozen, so it doesn't go. */
   readonly paused: boolean;
+  /** Whether it goes can't be said right now, so it is in no sum. */
+  readonly unsure?: boolean;
 }
 export interface AllDue {
   /** The next one first, and what is paused after all that goes. */
@@ -37,16 +40,11 @@ export interface AllDue {
   readonly unread: boolean;
   readonly title: string;
 }
-const BILL: Partial<Record<NonNullable<PaydayPlan['bills']>[number]['stage'], string>> = {
-  waiting: 'Not set aside yet',
-  checking: 'Being set aside',
-  reserved: 'Set aside',
-};
 /** `frozen`: what the account says of itself. Each payment says it too, and either is enough: one may have been read before the other. */
 export function dueOf(items: readonly PayItem[], plan: Known<PaydayPlan> | null, now = Date.now(), frozen = false): AllDue {
   const until = now + DAYS * DAY,
     soon = (at: number): boolean => at > now && at <= until,
-    bills = plan === null ? [] : plan.is === 'known' || plan.is === 'old' ? (plan.value.bills ?? []) : null;
+    bills = plan === null ? [] : plan.is === 'known' || plan.is === 'old' ? (plan.value.bills ?? null) : null;
   const all: Due[] = [
     ...items
       .filter((x) => x.kind === 'repeat' && x.way === 'out' && x.state === 'runs')
@@ -72,18 +70,38 @@ export function dueOf(items: readonly PayItem[], plan: Known<PaydayPlan> | null,
         });
       }),
     ...(bills ?? []).flatMap((b) => {
-      const at = Date.parse(b.dueAt),
-        under = BILL[b.stage],
-        paused = frozen || b.pause === 'paused';
-      return under && soon(at) ? [{ key: b.id, at, more: false, name: b.name, under, amount: b.amount, of: null, paused }] : [];
+      const goes = billGoes(b, now, frozen),
+        due = Date.parse(b.dueAt),
+        line = { key: b.id, more: false, name: b.name, amount: b.amount, of: null };
+      if (goes.is === 'leaves') {
+        // One whose day has come and that hasn't left goes as soon as nothing holds it back.
+        if (goes.from <= now - DAY || goes.from > until) return [];
+        const set = goes.set === null ? 'Checking its money' : goes.set ? 'Set aside' : 'Not set aside yet';
+        return [
+          {
+            ...line,
+            at: goes.from,
+            under: goes.wait === 'new' ? `${set} · new recipient` : goes.due ? `${set} · due now` : set,
+            paused: false,
+          },
+        ];
+      }
+      if (due > until) return [];
+      if (goes.is === 'paused') return [{ ...line, at: due, under: goes.due ? 'Due now' : 'On its day', paused: true }];
+      return goes.is === 'unsure' ? [{ ...line, at: due, under: 'Can’t be checked right now', paused: false, unsure: true }] : [];
     }),
   ].sort((a, b) => Number(a.paused) - Number(b.paused) || a.at - b.at);
-  const goes = all.filter((x) => !x.paused);
+  const goes = all.filter((x) => !x.paused && !x.unsure);
   return {
     all,
     sum: bills && goes.length ? add('0', ...goes.map((x) => x.amount)) : null,
     unread: !bills,
-    title: goes.length || !all.length ? `Goes out in the next ${DAYS} days` : 'Paused while your account is frozen',
+    title:
+      goes.length || !all.length
+        ? `Goes out in the next ${DAYS} days`
+        : all.every((x) => x.paused)
+          ? 'Paused while your account is frozen'
+          : `Due in the next ${DAYS} days`,
   };
 }
 /** Null where nothing is due: then it isn't there. */
@@ -94,7 +112,7 @@ export function useDue(items: readonly PayItem[] | null): AllDue | null {
     plan = useLive(payPlan ?? NEVER);
   if (!items || (payPlan && plan.is === 'loading')) return null;
   const due = dueOf(items, payPlan ? plan : null, Date.now(), frozen);
-  return due.all.length ? due : null;
+  return due.all.length || due.unread ? due : null;
 }
 export function GoesOut({ due, opens }: { due: AllDue; /** Opens the payment it belongs to. */ opens(id: string): void }): JSX.Element {
   /** The title says it of all of them. Where some still go, each says it of itself. */

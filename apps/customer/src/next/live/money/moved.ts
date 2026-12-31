@@ -283,7 +283,8 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
       name,
       between: true,
       words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${said}`,
-      more: `${one.kind === 'in' ? 'From' : 'To'} ${said}`,
+      // The line has named them already.
+      more: null,
     };
   });
 }

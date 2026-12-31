@@ -11,3 +11,15 @@ export function orderWorthAtMost(
   if (side === 'buy') return mul(amount, price, 'ceil');
   return bid === null ? null : mul(amount, max(price, bid), 'ceil');
 }
+
+type Order = { readonly kind: string } & Partial<
+  Record<'reduceOnly' | 'timeInForce' | 'trigger' | 'parentClientOrderKey' | 'closesEntryKey', unknown>
+>;
+/** One order that only closes what is open, at once: it can't rest, wait for a price or belong to another. */
+export const closesAtOnce = (intent: Order): boolean =>
+  intent.kind === 'place_order' &&
+  intent.reduceOnly === true &&
+  intent.timeInForce === 'IOC' &&
+  !intent.trigger &&
+  !intent.parentClientOrderKey &&
+  !intent.closesEntryKey;

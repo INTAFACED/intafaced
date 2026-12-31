@@ -791,6 +791,36 @@ it('brings the money back with one signature, also with a second press after an 
   expect(one.signs).toHaveLength(1);
 });
 
+// Catches: "Nothing is there any more" over a permission that still stands at the exchange, and a wallet that signs away another one than that.
+it('takes back the permission of a start that never traded, after its money', async () => {
+  const back = (agentAddress: string, on = ACCOUNT) => toSign('let_it_trade', on, { kind: 'revoke_agent', agentAddress });
+  const sayOf = async (sign: ReturnType<typeof back>, last: object = {}) => {
+    const one = tradesOf();
+    await withRun(one);
+    let step = 0;
+    one.world.answers = (path) => {
+      if (path !== 'strategyRuns.bringBack') return undefined;
+      if (one.calls.at(-1)!.input['signed']) step += 1;
+      const data = [
+        { amount: '412.5', sign: HOME },
+        { amount: null, sign, takesBack: { agent: AGENT } },
+        { amount: null, sign: null, ...last },
+      ][step];
+      return { ok: true, data };
+    };
+    return { answer: await one.alone.bringBack(RUN), signs: one.signs.length };
+  };
+  expect(await sayOf(back(AGENT))).toEqual({ answer: { ok: true, amount: '412.5', permission: 'gone' }, signs: 2 });
+  for (const wrong of [back(OWNER), back(AGENT, ''), toSign('let_it_trade', ACCOUNT, { kind: 'approve_agent', agentAddress: AGENT })])
+    expect(await sayOf(wrong)).toMatchObject({ answer: { ok: false }, signs: 1 });
+
+  const arrives = tradesOf();
+  await withRun(arrives);
+  arrives.world.answers = (path) =>
+    path === 'strategyRuns.bringBack' ? { ok: true, data: { amount: null, sign: null, permission: 'arrives' } } : undefined;
+  expect(await arrives.alone.bringBack(RUN)).toEqual({ ok: true, amount: null, permission: 'arrives' });
+});
+
 const LEFT = { symbol: 'BTC-PERP', side: 'long', size: '0.004', stop: null };
 /** As the exchange writes it for a wallet: with our usual fee and until when it takes it. */
 const CLOSE = {

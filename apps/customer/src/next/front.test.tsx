@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { toldAtTheDoor } from './base/ended-by-freeze';
 import type { ProductProps } from './base/house';
 import { still } from './base/known';
 import type { Plug } from './plug';
@@ -390,5 +391,27 @@ it('the desk that folds away stands before Home measures anything', async () => 
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  }
+});
+
+// Catches: a payment that stays open on a device that a freeze signed out, with the name and the sum on it. A sheet that closes steps back in the browser,
+// and that calls the way to the door off.
+it('begins again at the door on a device that a freeze signed out, also when a sheet closes meanwhile, and once only', async () => {
+  const replace = vi.spyOn(location, 'replace').mockImplementation(() => undefined),
+    from = plug.who;
+  try {
+    Object.assign(plug, { who: still({ is: 'known', value: { as: 'visitor', name: null, blocked: null, ended: 'freeze' }, at: 0 }) });
+    await open('/money?part=pay&to=somebody');
+    const door = '/login?redirect=%2Fmoney';
+    expect(replace.mock.calls).toEqual([[door]]);
+    expect(toldAtTheDoor()).toBe(true);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(replace.mock.calls).toEqual([[door], [door]]);
+    await act(async () => root.unmount());
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(replace).toHaveBeenCalledTimes(2);
+  } finally {
+    Object.assign(plug, { who: from });
+    replace.mockRestore();
   }
 });

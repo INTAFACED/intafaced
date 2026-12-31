@@ -2,6 +2,7 @@
 //! A bill's private partner space is not a customer-created space. Only this bill can debit it.
 use super::{Deps, Refusal, amount_of, at, in_tx, pg, text, validation, with};
 use crate::automations::{
+    bill_wait,
     dated::{self, Decision},
     new_payee,
 };
@@ -72,12 +73,14 @@ impl Bill {
     }
     fn view(&self, d: &Deps<'_>) -> Result<Json, Refusal> {
         let history = d.t.w.lock.pauses(&self.user, d.now().0).ok();
-        self.view_at(d, history.as_ref())
+        self.view_at(d, history.as_ref(), &bill_wait::Room::default(), None)
     }
     fn view_at(
         &self,
         d: &Deps<'_>,
         history: Option<&crate::transfers::ports::Pauses>,
+        room: &bill_wait::Room,
+        route: Option<(&str, bool)>,
     ) -> Result<Json, Refusal> {
         let stage = if self.stage == "reserved"
             && !d
@@ -110,38 +113,19 @@ impl Bill {
             ),
             ("receipt", super::opt_str(self.receipt.as_ref())),
         ]);
-        let main = AccountRef::main(&self.user, ASSET);
-        // A bill that goes by bank transfer tells its own reason there.
-        if self.stage == "waiting"
-            && !self.routed
-            && (d.t.custody.bank_for(&self.user)).is_some_and(|bank| {
-                bank.waits_for_tomorrow(&main, &self.pot(), self.amount, d.now())
-            })
-            && let Json::Object(fields) = &mut view
-        {
-            fields.push(("why".to_owned(), Json::str("day")));
+        let (status, transfer) = route.unwrap_or((stage, false));
+        bill_wait::Bill {
+            id: &self.id,
+            user: &self.user,
+            stage: status,
+            amount: self.amount,
+            setup: self.set_up.0,
+            due: self.due.0,
+            reviewed: self.reviewed,
+            sent: self.sent,
+            transfer,
         }
-        if !self.sent
-            && matches!(self.stage.as_str(), "waiting" | "reserved")
-            && let Some(h) = history
-            && let Some(at) = new_payee::later(
-                d.store(),
-                &self.id,
-                dated::first_day(self.set_up.0, h),
-                h,
-                self.due,
-                d.now(),
-            )?
-            && let Json::Object(fields) = &mut view
-        {
-            fields.push(("leavesAt".to_owned(), Json::str(at.iso())));
-        }
-        if !self.sent && matches!(self.stage.as_str(), "waiting" | "reserved") {
-            dated::explain(
-                &mut view,
-                dated::decide(history, self.set_up.0, self.due.0, self.reviewed, d.now().0),
-            );
-        }
+        .explain(d, history, room, &mut view)?;
         Ok(view)
     }
     fn request(&self, leg: &str, from: AccountRef, to: AccountRef) -> MoveRequest {
@@ -330,16 +314,27 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         return Ok(Json::Array(Vec::new()));
     }
     let rows = with(d.store(), |c| {
-        c.query(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE user_id=$1 ORDER BY (stage IN ('waiting','reserved','cancelling')) DESC,due_at,id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
+        let goes_now = crate::automations::bank::orders::goes_now();
+        c.query(&format!("SELECT b.id::text,b.user_id,b.label,b.amount::text,floor(extract(epoch from b.due_at)*1000)::int8,b.stage,b.receipt,b.bank_routed,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,b.reviewed_ms,o.stage,{goes_now}
+          FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON b.bank_routed AND o.id=b.id
+          WHERE b.user_id=$1 ORDER BY (b.stage IN ('waiting','reserved','cancelling')) DESC,b.due_at,b.id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
     })?;
     let history = if rows.is_empty() {
         None
     } else {
         d.t.w.lock.pauses(user, d.now().0).ok()
     };
+    let room = bill_wait::Room::default();
     Ok(Json::Array(
         rows.iter()
-            .map(|r| Bill::row(r)?.view_at(d, history.as_ref()))
+            .map(|r| {
+                Bill::row(r)?.view_at(
+                    d,
+                    history.as_ref(),
+                    &room,
+                    r.get::<_, Option<&str>>(11).map(|stage| (stage, r.get(12))),
+                )
+            })
             .collect::<Result<Vec<_>, _>>()?,
     ))
 }
@@ -560,6 +555,23 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         ));
     }
     let now = d.now();
+    if action == "preview" {
+        if due.0 <= now.0 || due.0 > now.0.saturating_add(366 * DAY) {
+            return Err(validation("Choose a future due date."));
+        }
+        return bill_wait::Bill {
+            id,
+            user,
+            stage: "preview",
+            amount,
+            setup: now.0,
+            due: due.0,
+            reviewed: None,
+            sent: false,
+            transfer: false,
+        }
+        .preview(d, name);
+    }
     let existing = in_tx(d.store(), |c| {
         if !cancel && due.0 > now.0 && due.0 <= now.0.saturating_add(366 * DAY) {
             // A second review on another device has a different request ID.

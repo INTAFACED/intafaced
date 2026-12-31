@@ -96,6 +96,7 @@ import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageF
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import {
+  cents,
   ANOTHER_ACCOUNT,
   bothFirst,
   EXCHANGE_AWAY,
@@ -175,6 +176,10 @@ export interface OrdersDeps {
   readonly turnedDown?: (what: Offered) => string | null;
   /** The exchange said that this browser may not trade yet, asked for if nobody knows. False when nobody could say: then sending finds out, before anything is signed. */
   readonly tradingFirst?: () => boolean | Promise<boolean>;
+  /** The wallet signs this close or cancel by itself, so it needs no permission (`createAccess`). `lacks`: none is here that could sign it. */
+  readonly closesByWallet?: (lacks: boolean) => Promise<boolean>;
+  /** The account is known to be frozen: then no permission can be given, and none is offered. */
+  readonly frozenNow?: () => Promise<boolean>;
   /** The same for our fee: then both are asked for in one step, before an order that has one. */
   readonly feeFirst?: () => boolean;
   /** What was read ahead about our fee. Only for what a screen says while its own read is on its way: a review asks the exchange itself. */
@@ -352,6 +357,20 @@ const TIDY_WAITS_MS = 15_000;
 /** Whatever comes first: the answer, or null once this time is over. The question goes on. */
 const within = <T>(job: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([job, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+const ONLY_THIS = 'Your account is frozen: this only closes, and the dollars stay in your trading account.';
+const ONLY_NOW = refusal('next.frozen_only_now', 'Your account is frozen, so a trade closes only at the market. Nothing was sent.');
+const ONLY_CLOSES = refusal(
+  'next.frozen_only_closes',
+  'Your account is frozen, so its stop and target stay where they are. You can still close all or a part of it. Nothing was sent.',
+);
+const EXITS_STAY = refusal(
+  'next.frozen_exits_stay',
+  'Your account is frozen, so the stop and target of an open trade stay. You can still close the trade, and take back orders that wait. Nothing was sent.',
+);
+const NOTHING_NEW = refusal(
+  'next.frozen',
+  'Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.',
+);
 const REVIEW_OLD: Refusal = { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
 
 const frozen = <T>(value: T): T => {
@@ -401,6 +420,8 @@ export function createOrders(deps: OrdersDeps) {
     offer,
     turnedDown: whyNot,
     tradingFirst,
+    closesByWallet,
+    frozenNow,
     feeFirst: lacksFee,
     asksThem,
     shownAt,
@@ -876,6 +897,9 @@ export function createOrders(deps: OrdersDeps) {
     reads?: Reads,
   ): Promise<Ready | { readonly ok: false; readonly refusal: Refusal; readonly quote?: string }> {
     const no = (why: Refusal, facts?: Facts) => ({ ok: false as const, refusal: why, quote: facts?.market.quoteAsset });
+    const isBare = closesBare(draft);
+    const cant = isBare ? bareCant(draft) : null;
+    if (cant) return no(cant);
     if (draft.do !== 'close') await tidied(market);
     const { owner } = acting();
     const stood = owner ? stands(owner) : 0;
@@ -910,9 +934,30 @@ export function createOrders(deps: OrdersDeps) {
     const needed = unreadOpening(draft, facts);
     if (needed) return no(needed, facts);
     if (isRarer(draft) || ofCoin(draft, facts)) await bringRarer().catch(() => undefined);
-    const planned = planOf(draft, facts, depthFor(draft, market));
+    // Its targets can't be set anew for what stays, so they stay as they are: they can't close more than is open.
+    const planned = planOf(
+      draft,
+      isBare ? { ...facts, status: { ...facts.status, severalTargets: false } } : facts,
+      depthFor(draft, market),
+    );
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
+    if (isBare) {
+      const [before, after] = [plan.preview.before.free, plan.preview.after.free].map((one) => dec(one));
+      const back =
+        before && after && after > before ? `About ${cents(str(sub(after, before)))} ${facts.market.quoteAsset} comes free again. ` : '';
+      const words = `${plan.words} ${back}${ONLY_THIS}`;
+      plan = { ...plan, words, steps: plan.steps.filter((step) => step.do === 'order' || step.do === 'sweep') };
+    }
+    if (draft.do === 'cancel' && acting().session()?.closesByWallet) {
+      if (takesExit(plan, facts)) return no(EXITS_STAY, facts);
+      // What filled keeps its stop where the exchange leaves it there. A new one needs a key.
+      if (plan.steps.some((step) => step.do === 'keep'))
+        plan = {
+          ...plan,
+          words: `${plan.words} Your account is frozen, so if that stop or target ends with the order, no new one can be set for the part that filled. You can close that part.`,
+        };
+    }
     const fee = feeRefusal(plan, facts);
     if (fee) return no(fee, facts);
     let judgedAt: string | null = null;
@@ -1140,8 +1185,10 @@ export function createOrders(deps: OrdersDeps) {
     const draft = frozen(structuredClone(asked));
     // On a new phone or browser nothing can be sent until its wallet allowed it once: said here with the step that gives it, and never only
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
-    if (await mayNotTrade(asked))
+    if (await mayNotTrade(asked)) {
+      if (await frozenNow?.()) return NOTHING_NEW;
       return offeredWith(lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST);
+    }
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);
     if (!market && draft.do === 'change order') {
@@ -1158,9 +1205,31 @@ export function createOrders(deps: OrdersDeps) {
     return offeredWith(one.refusal);
   }
   /** A close doesn't wait for that answer: where nobody knows, sending finds out before anything is signed. */
-  const mayNotTrade = async ({ do: does }: Draft): Promise<boolean> => {
+  const mayNotTrade = async (draft: Draft): Promise<boolean> => {
     const asked = Promise.resolve(tradingFirst?.() ?? false);
-    return does === 'close' || does === 'close all' ? !!(await within(asked, WAITS_MS)) : asked;
+    if (draft.do !== 'close' && draft.do !== 'close all' && draft.do !== 'cancel') return asked;
+    const lacks = draft.do === 'cancel' ? await asked : !!(await within(asked, WAITS_MS));
+    if (draft.do === 'close' && tradesCoins(draft.market)) return lacks;
+    return !(await closesByWallet?.(lacks)) && lacks;
+  };
+  /** A close that the wallet signs by itself. It also takes back what still waits, but sets and moves nothing: that needs a key, and a freeze gives none. */
+  const closesBare = (draft: Draft): boolean =>
+    draft.do === 'close' && !tradesCoins(draft.market) && acting().session()?.closesByWallet === true;
+  const bareCant = (draft: Draft): Refusal | null => {
+    if (draft.do !== 'close') return null;
+    if (draft.kind === 'limit') return ONLY_NOW;
+    return draft.stopTo !== undefined || draft.targetTo !== undefined ? ONLY_CLOSES : null;
+  };
+  /** Whether this cancel takes the stop or the target of a trade that is open. One that still waits for its entry protects nothing yet. */
+  const takesExit = ({ steps }: Plan, facts: Facts): boolean => {
+    const gone = new Set(steps.flatMap((step) => (step.do === 'act' ? step.gone : [])));
+    return facts.orders.some(
+      (o) =>
+        o.trigger &&
+        !o.waitsForEntry &&
+        (gone.has(o.venueClientOrderId ?? '') || gone.has(o.venueOrderId ?? '')) &&
+        (tradesCoins(o.symbol) || (o.reduceOnly && positionIn(facts) !== null)),
+    );
   };
   /** What stops it, with the step that gives what is missing. */
   function offeredWith(refusal: Refusal): Refused {
@@ -1216,7 +1285,9 @@ export function createOrders(deps: OrdersDeps) {
       quote,
       ready[0]?.facts.status,
     );
-    return 'refused' in said ? said : seal(draft, ready, { ...said, wide: true, turned });
+    if ('refused' in said) return said;
+    const isBare = draft.do === 'close all' && acting().session()?.closesByWallet === true;
+    return seal(draft, ready, { ...said, ...(isBare ? { words: `${said.words} ${ONLY_THIS}` } : {}), wide: true, turned });
   }
 
   /** A close waits for one that has no answer, for as long as that is about to be found out. Nothing else stands in the way of closing everything. */

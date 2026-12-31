@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNod
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import { holdingOf } from '../../../base/also-said.ts';
+import { ARRIVES, holdingOf } from '../../../base/also-said.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
@@ -470,6 +470,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
               {run.needsThem ? <b className="warn">It can’t close that any more. Only your own wallet can.</b> : null}
             </>
           )}{' '}
+          <Left run={run} />
           {lies}
         </p>
       ) : run.state === 'waiting' ? (
@@ -503,6 +504,20 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
       ) : null}
     </div>
   );
+}
+/** What they had signed for it before they took it back. */
+function Left({ run: { left } }: { run: AloneRun }): JSX.Element | null {
+  if (!left) return null;
+  if (left.arrives)
+    return (
+      <b className="warn">
+        {ARRIVES[left.arrives]}{' '}
+        {left.arrives === 'money' ? 'If it does, you can bring it back here.' : 'If it does, you can take it back here.'} It trades
+        nothing.{' '}
+      </b>
+    );
+  if (left.permission === null) return <>Whether the exchange still lists its permission can’t be read right now. </>;
+  return left.permission ? <>The exchange still lists the permission you gave it. Nothing here uses it. </> : null;
 }
 const stepWords = (ms: number): string => {
   const step = (Object.keys(STEP_MS) as (keyof typeof STEP_MS)[]).find((one) => STEP_MS[one] === ms);
@@ -792,7 +807,9 @@ export function StopIt({
       // Its trade was kept, it can still get one, or nobody can say. It stands in an account of its own, so this is where it can be closed.
       closes = holds || run.leaving,
       // Without a figure the button names none. The exchange knows what lies there, and also says when that is nothing.
-      brings = !run.leaving && !run.holds?.length && (stands ? sign(stands) > 0 : run.unread);
+      brings = !run.leaving && !run.holds?.length && (stands ? sign(stands) > 0 : run.unread),
+      // The exchange is asked once more, and says also when that permission is gone already.
+      ends = !brings && !closes && run.left?.arrives == null && !!run.left && run.left.permission !== false;
     return (
       <>
         {closes ? (
@@ -800,7 +817,7 @@ export function StopIt({
             {busy ? 'Closing it' : run.holds?.length ? 'Close its trade' : 'Close whatever it holds'}
           </button>
         ) : null}
-        {brings ? (
+        {brings || ends ? (
           <button
             type="button"
             className={closes ? 'press quiet' : 'press'}
@@ -808,7 +825,11 @@ export function StopIt({
             aria-busy={alone.busy === back}
             onClick={() => alone.bringBack(run.id)}
           >
-            {alone.busy === back ? 'Waiting for your wallet' : `Bring its ${stands ? exact(stands, false) : 'money'} back`}
+            {alone.busy === back
+              ? 'Waiting for your wallet'
+              : ends
+                ? 'Take its permission back'
+                : `Bring its ${stands ? exact(stands, false) : 'money'} back`}
           </button>
         ) : null}
       </>
@@ -909,9 +930,11 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
                 ? 'Stopped, and still closing'
                 : run.leaving
                   ? 'Stopped, and its last order has no answer yet'
-                  : run.holds?.length
-                    ? `Over, and ${run.needsThem ? 'only you can close' : 'still holds'} ${holdingOf(run.holds)}`
-                    : `Over${run.ended ? ` since ${when(run.ended)}` : ''}`}
+                  : run.left?.arrives
+                    ? 'Taken back, and what you signed has no answer yet'
+                    : run.holds?.length
+                      ? `Over, and ${run.needsThem ? 'only you can close' : 'still holds'} ${holdingOf(run.holds)}`
+                      : `Over${run.ended ? ` since ${when(run.ended)}` : ''}`}
         </small>
         {why ? <small>{why}</small> : null}
       </span>
@@ -1066,7 +1089,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
         ) : null}
         {may ? (
           stops(holds || leaving?.closes === true, holds && !leaving)
-        ) : kept.some(({ id }) => !alone.list?.find((one) => one.id === id)?.needsThem) ? (
+        ) : kept.some(({ id }) => alone.list?.some((one) => one.id === id && !one.needsThem && !one.left)) ? (
           <p className="picks">
             <button type="button" className="press" disabled={alone.busy !== null} aria-busy={busy} onClick={() => stopAll(true)}>
               {busy ? 'Closing' : 'Close what you kept'}
