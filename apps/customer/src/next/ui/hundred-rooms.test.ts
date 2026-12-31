@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** The same hundred requests on Home and on the phone: what each of the two would show first. */
 import { expect, it } from 'vitest';
+import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import type { Row } from '../base/command/index.ts';
 import type { Plug } from '../plug.ts';
@@ -55,6 +56,11 @@ it('says that no trade is closed yet', () => {
     for (const typed of ['win rate', 'average win', 'profit factor'])
       expect(first(phone, typed, fresh)).toMatch(/^Answer: No closed trade/);
 });
+// Catches: "not here yet" said to somebody who asked for their own figure or for something that is here, because one word is the same.
+it.each(['tell me what I paid in funding this week', 'chart options', 'trailing 30 days pnl', 'my earnings this week'])(
+  '“%s” is never answered with what isn’t built',
+  (typed) => expect(notYet(typed)).toBeNull(),
+);
 // Catches: an alert at a price of $30, offered to whoever asked for one at an RSI of 30 (seen on a tester, 31 Dec 2026).
 it('makes no price out of an indicator', () => {
   for (const typed of ['alert me when eth rsi below 30', 'tell me when btc funding is above 0.01']) {
