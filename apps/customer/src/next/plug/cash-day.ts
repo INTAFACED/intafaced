@@ -11,6 +11,8 @@ export interface CashDay {
   readonly day: string;
   readonly opening: Dec;
   readonly closing: Dec;
+  /** Positive savings earnings below a whole cent. */
+  readonly underCent?:true;
   readonly changes: readonly CashLine[];
   /** Already taken out when reserved. Never subtract again. */
   readonly fromAside: readonly CashLine[];

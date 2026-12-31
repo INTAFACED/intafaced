@@ -172,16 +172,27 @@ export function cashRecord(
   if (sumOf(entries.map((line) => dec(line.amount)!)) !== change) return { why: 'The entries don’t explain the change in cash.' };
   const opening = floor(oldWallet) + floor(oldSavings) + floor(first),
     closing = floor(wallet) + floor(savings) + floor(last);
-  const changes = entries.map((line) => ({ ...line, amount: str(inCents(dec(line.amount)!)) })).filter((line) => line.amount !== '0');
+  // A saving of 1.96 cents can only pay for one cent, as in Savings. Show a carry
+  // from an earlier day's fraction separately. The other lines use the monthly rule.
+  const changes = entries
+    .map((line) => ({ ...line, amount: str(line.id === 'earned' && earned > ZERO ? floor(earned) : inCents(dec(line.amount)!)) }))
+    .filter((line) => line.amount !== '0');
   // Only after every pocket reconciles at full precision. As in the monthly statement, show any fractions left by cent rounding.
   const cents = closing - opening - sumOf(changes.map((line) => dec(line.amount)!));
-  if (cents !== ZERO) changes.push({ id: 'rounding', words: 'Rounding to cents', at: end, amount: str(cents) });
+  if (cents !== ZERO)
+    changes.push({
+      id: 'rounding',
+      words: cents < ZERO ? 'Rounding · Pay uses whole cents' : 'Rounding · cents now available',
+      at: end,
+      amount: str(cents),
+    });
   return {
     statement: {
       day,
       opening: str(opening),
       closing: str(closing),
       changes,
+      ...(earned > ZERO && floor(earned) === ZERO ? { underCent: true as const } : {}),
       fromAside,
       wallet: str(floor(wallet)),
       savings: str(floor(savings)),

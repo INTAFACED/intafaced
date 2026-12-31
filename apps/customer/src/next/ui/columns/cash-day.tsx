@@ -1,6 +1,9 @@
 import { useState, useSyncExternalStore, type JSX } from 'react';
+import { utcDay } from '../../../shared/time.ts';
+import { billTime, billSays } from '../../base/bill-goes.ts';
+import { NOT_YET } from '../../base/known.ts';
 import { checkCash } from '../../base/cash-day.ts';
-import { isZero, neg, sub } from '../../base/dec.ts';
+import { cmp, isZero, neg, sub } from '../../base/dec.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { veil } from '../../base/veil.ts';
 import type { Dec, Plug } from '../../plug.ts';
@@ -8,9 +11,8 @@ import type { Money } from '../../plug/money.ts';
 import { Sign, cash, usePlug } from './kit.tsx';
 import './cash-day.css';
 
-type Sources = Required<Pick<Plug, 'pay' | 'person' | 'spend'>> & { money: Money; read: NonNullable<Money['cashDay']> };
-const date = (time: number) =>
-  new Date(time).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+type Sources = Pick<Plug, 'payPlan'> &
+  Required<Pick<Plug, 'pay' | 'person' | 'spend'>> & { money: Money; read: NonNullable<Money['cashDay']> };
 function Pair({
   words,
   amount,
@@ -29,10 +31,12 @@ function Pair({
     </div>
   );
 }
-function Entries({ money, read, spend, pay, person }: Sources): JSX.Element {
-  const day = new Date(useNow()).toISOString().slice(0, 10),
+function Entries({ money, read, spend, pay, person, payPlan }: Sources): JSX.Element {
+  const time = useNow(),
+    day = utcDay(time),
     from = Date.parse(day + 'T00:00:00Z'),
     to = from + 86_400_000;
+  const plan = useLive(payPlan ?? NOT_YET);
   const record = useLive(read(day)),
     now = useLive(spend.now),
     send = useLive(pay.now),
@@ -74,6 +78,14 @@ function Entries({ money, read, spend, pay, person }: Sources): JSX.Element {
   const { payable, held, more, promised, wallet } = checked,
     total = all.value.sums,
     fees = moves.value.sums.fees;
+  const nextBill = free.bills;
+  const matching =
+    plan.is === 'known' && nextBill?.many === 1
+      ? plan.value.bills?.filter(
+          (b) => b.name === nextBill.name && Date.parse(b.dueAt) === nextBill.due && cmp(b.amount, nextBill.amount) === 0,
+        )
+      : null;
+  const waiting = matching?.length === 1 ? billSays(matching[0]!, time, frozen) : null;
   const heldBills = bank?.stuck.find((s) => s.why === 'bills');
   const holds = bank?.stuck.filter((s) => (s.why !== 'bills' || !free.bills) && !isZero(s.amount)) ?? [];
   return (
@@ -87,6 +99,7 @@ function Entries({ money, read, spend, pay, person }: Sources): JSX.Element {
         {!isZero(promised) ? <Pair words="Still promised in your wallet" amount={neg(promised)} change /> : null}
         <Pair words="Free cash now" amount={free.now} strong />
       </dl>
+      {entry.underCent ? <p>Savings earned less than a cent today.</p> : null}
       <dl>
         <Pair words="Spending" amount={entry.spending} />
         <Pair words="Wallet" amount={wallet} />
@@ -101,7 +114,7 @@ function Entries({ money, read, spend, pay, person }: Sources): JSX.Element {
       </dl>
       {more ? (
         <p>
-          {cash(more.amount)} more fits from {date(more.from)}.
+          {cash(more.amount)} more fits from {billTime(more.from)}.
         </p>
       ) : null}
       <dl>
@@ -113,7 +126,7 @@ function Entries({ money, read, spend, pay, person }: Sources): JSX.Element {
               (free.bills.many > 1 ? free.bills.many + ' bills · next ' : 'Set aside for ') +
               free.bills.name +
               ' · due ' +
-              date(free.bills.due)
+              billTime(free.bills.due)
             }
             amount={free.bills.amount}
           />
@@ -121,7 +134,7 @@ function Entries({ money, read, spend, pay, person }: Sources): JSX.Element {
         {holds.map((h, i) => (
           <Pair
             key={i}
-            words={h.words + (h.until ? ' · until ' + date(h.until) : h.why === 'card' ? ' · until settled or released' : '')}
+            words={h.words + (h.until ? ' · until ' + billTime(h.until) : h.why === 'card' ? ' · until settled or released' : '')}
             amount={h.amount}
           />
         ))}
@@ -130,6 +143,7 @@ function Entries({ money, read, spend, pay, person }: Sources): JSX.Element {
           <Pair key={line.id} words={line.words} amount={line.amount} />
         ))}
       </dl>
+      {waiting ? <p>{waiting}</p> : null}
       <p>Separate from the cash sum</p>
       <dl>
         <Pair words="Closed trades and sales" amount={total.closed} change />
@@ -142,10 +156,10 @@ function Entries({ money, read, spend, pay, person }: Sources): JSX.Element {
   );
 }
 export function CashDay(): JSX.Element | null {
-  const { money, spend, pay, person, borrowed, replayAt } = usePlug();
+  const { money, spend, pay, person, borrowed, replayAt, payPlan } = usePlug();
   const hidden = useSyncExternalStore(veil.watch, veil.on);
   if (hidden || borrowed || replayAt !== undefined || !money?.cashDay || !spend || !pay || !person) return null;
-  return <Disclosure money={money} read={money.cashDay} pay={pay} spend={spend} person={person} />;
+  return <Disclosure {...(payPlan ? { payPlan } : {})} money={money} read={money.cashDay} pay={pay} spend={spend} person={person} />;
 }
 function Disclosure(sources: Sources): JSX.Element {
   const [open, set] = useState(false);

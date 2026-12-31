@@ -99,7 +99,8 @@ it('keeps a bill paid from yesterday’s reserve beside the sum and preserves a 
       opening: '635.84',
       closing: '635.84',
       fromAside: [{ amount: '-800' }],
-      changes: [{ amount: '0.01' }, { amount: '-0.01' }],
+      underCent: true,
+      changes: [],
     },
   });
 });
@@ -160,4 +161,26 @@ it('counts a late withdrawal when the wallet receives it even across midnight', 
       settled,
     ),
   ).toMatchObject({ statement: { changes: [], closing: '0' } });
+});
+
+it('after midnight, keeps the available cent of interest without calling the fraction a loss', () => {
+  const saved = {
+    day,
+    opens: { ...chain.opens, wallet: '100', worth: '899.00006' },
+    closes: { ...chain.closes, wallet: '100', worth: '899.019694' },
+    earned: '0.019634',
+  };
+  expect(cashRecord(day, { held: false }, saved, [], 'Base')).toMatchObject({
+    statement: { opening: '999', closing: '999.01', changes: [{ words: 'Savings earned', amount: '0.01' }] },
+  });
+  const kept = { ...chain, closes: { ...chain.closes, wallet: '100', worth: '898.999999' }, earned: '-0.000001' };
+  expect(
+    cashRecord(day, { held: false }, kept, [move('arrival', '999', 'From trading'), move('save', '-899', 'To savings', '899')], 'Base'),
+  ).toMatchObject({
+    statement: {
+      opening: '0',
+      closing: '998.99',
+      changes: [{ amount: '999' }, { words: 'Rounding · Pay uses whole cents', amount: '-0.01' }],
+    },
+  });
 });
