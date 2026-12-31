@@ -1,0 +1,1 @@
+for (const q of ['alert me when eth rsi below 30','average r','Show me BTC on the 15 minute chart','Show me markets with rising open interest','win rate this month','bail at -5']) { try { print('Q',q,'=>',String(await t.ask(q)).replace(/\s*\n\s*/g,' | ').slice(0,420)); } catch(e){ print('ERR',q,String(e).slice(0,200)); } }
