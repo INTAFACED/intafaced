@@ -1,7 +1,7 @@
 t = await home('phone'); page = t.page;
 const room = async () => { await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(8000);
   const send = page.getByRole('button',{name:'Send in',exact:true});
-  if (!(await send.count())) { await page.getByRole('button',{name:/^(Nothing is protected|Protect your money|Protected money|\$[\d,.]+ protected)|protected/i}).first().click(); await page.waitForTimeout(7000); } };
+  if (!(await send.count())) { await page.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money/}).filter({visible:true}).last().click(); await page.waitForTimeout(7000); } };
 await room();
 await page.getByRole('button',{name:/^A day out of it/}).click(); await page.waitForTimeout(3000);
 const big = page.getByText('$2,000',{exact:true}).filter({visible:true}); if (await big.count()) await big.last().click(); await page.waitForTimeout(3000);
