@@ -1,1 +1,5 @@
-console.log('hello', page.url()); return 'ret'
+await page.keyboard.press('Escape');
+const a = await t.long('BTC', 1000, { limit: 40000, stop: false });
+await t.go('/'); await t.draws(30);
+await t.snap('w-home');
+return a;
