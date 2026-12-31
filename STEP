@@ -1,6 +1,12 @@
-const p = t.page;
+await page.keyboard.press('Escape').catch(()=>{});
+const m = await home('phone'); const p = m.page;
 await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(5000);
 await p.getByRole('button', { name: /^Freeze everything/ }).first().click(); await p.waitForTimeout(2000);
-let s = await p.locator('body').innerText();
-await t.snap('freeze-ask');
-return s.slice(s.lastIndexOf('Freeze everything'), s.lastIndexOf('Freeze everything')+600) + '\n' + JSON.stringify(await p.locator('button:visible').allInnerTexts()).slice(-300);
+const names = JSON.stringify(await p.locator('button:visible').allInnerTexts()).slice(-200);
+await m.snap('freeze-ask');
+const b = p.getByRole('button', { name: 'Hold to freeze with my passkey' });
+await b.scrollIntoViewIfNeeded(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
+await p.waitForTimeout(8000);
+await m.snap('frozen');
+const s = await p.locator('body').innerText();
+return p.viewportSize().width + ' ' + p.url() + '\n' + names + '\n' + s.slice(0,800);
