@@ -135,6 +135,19 @@ it('what comes back to stay ready in the wallet serves the second one, as far as
   for (const amount of ['300', '150', '100']) expect(await w.pay(cid, amount)).toBe(true);
 });
 
+// Catches: "you don't have enough" about money that is there, half of it on its way out already and half still to be asked for.
+it('two that need all they have together: the second gets what comes anyway and the rest, and both can be paid', async () => {
+  const ron = await w.saver(1_000);
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const first = await asks(ron, '500');
+  await stop.here;
+  const second = asks(ron, '500');
+  await Promise.race([second, new Promise((ready) => setTimeout(ready, 500))]);
+  stop.goOn();
+  for (const id of [first, await second]) expect(await became(ron, id)).toMatchObject({ state: 'there' });
+  expect([await w.pay(ron, '500'), await w.pay(ron, '500')]).toEqual([true, true]);
+});
+
 // Catches: "it is there" about money that never came, because the pool had less when it was asked.
 it('switched off, and the pool has less than the payment needs: what came is theirs, and the payment is told no', async () => {
   const dan = await w.saver(500, '0');
@@ -197,5 +210,35 @@ it('what was paid and what comes back for it land in one block, and a node’s c
     await round();
     expect(await w.ok(ivy, call.SAVINGS_FILL_READ, { at: { id: its } })).toMatchObject({ state: 'there' });
     expect(await w.pay(ivy, '230')).toBe(true);
+  });
+});
+
+// Catches: the same dollars told to two payments, because one that is paid long since still counts as waiting for its money after a block was taken back.
+it('paid, and the block that its money came in is taken back: the next two need nearly everything, and both can be paid', async () => {
+  const kim = await w.saver(1_000);
+  expect(await w.fill(kim, '300')).toMatchObject({ state: 'there' });
+  await w.roundsByHand(async (round) => {
+    await w.chain.mint(kim.wallet.address, usd(400));
+    expect(await w.pay(kim, '300')).toBe(true);
+    await round();
+    await w.chain.replace(3);
+    // It goes out again only later. The payment is in a block again before that.
+    await w.sendsAgainIn(kim, 60);
+    await w.chain.again();
+    expect(await w.has(kim)).toBe(usd(300));
+    await round();
+    const first = await asks(kim, '500');
+    await round();
+    await round();
+    const second = asks(kim, '590');
+    await Promise.race([second, new Promise((ready) => setTimeout(ready, 500))]);
+    await w.sendsAgainIn(kim, -60);
+    await round();
+    await round();
+    const id = await second;
+    await round();
+    await round();
+    for (const one of [first, id]) expect((await w.ok(kim, call.SAVINGS_FILL_READ, { at: { id: one } })).state).toMatch(/^(there|enough)$/);
+    expect([await w.pay(kim, '500'), await w.pay(kim, '590')]).toEqual([true, true]);
   });
 });
