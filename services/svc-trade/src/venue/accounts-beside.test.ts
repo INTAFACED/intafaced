@@ -1,6 +1,6 @@
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import {
@@ -16,7 +16,8 @@ import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { PersonDayCounter } from './person-day.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { UserVenueDoor } from './user-venue-door.js';
+import { MemoryTradingRestrictionRead, movesMoneyAway, WHILE_FROZEN } from './trading-restriction.js';
+import { UserVenueDoor, type UserVenueDoorDeps } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
@@ -45,7 +46,11 @@ afterEach(() => {
 });
 
 /** The practice exchange behind the door that every order of a person goes through. */
-function world(strategyRuns?: boolean, venueId = 'practice') {
+function world(
+  strategyRuns?: boolean,
+  venueId = 'practice',
+  { tradingRestriction, store = new InMemoryPreparedActionStore() }: Partial<Pick<UserVenueDoorDeps, 'tradingRestriction' | 'store'>> = {},
+) {
   const file = new PracticeStore(':memory:');
   files.push(file);
   const now = () => new Date();
@@ -91,7 +96,8 @@ function world(strategyRuns?: boolean, venueId = 'practice') {
     appEnv: 'test',
     slippageCapBps: 50,
     closeSlippageBps: 1000,
-    store: new InMemoryPreparedActionStore(),
+    store,
+    ...(tradingRestriction && { tradingRestriction }),
     stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
     builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], venueId)),
@@ -259,4 +265,130 @@ it('reviews a smaller payday from the same wallet only until a signature is stor
   expect((await door.submit(person, second.actionKey, signature)).replayed).toBe(true);
   expect(sends).toHaveBeenCalledTimes(1);
   expect(venue.pendingWithdrawals()).toMatchObject([{ withdrawal: { amount: a('23.05') } }]);
+});
+
+describe('while somebody has their account frozen', () => {
+  const FROZEN = { code: 'trade.account_frozen_self', status: 423 };
+  const UNREAD = { code: 'trade.account_restriction_unavailable', status: 503 };
+  const isOff = { freeze: FROZEN, 'no answer': UNREAD };
+  type Off = keyof typeof isOff;
+
+  const frozenWorld = async () => {
+    const [who, store] = [new MemoryTradingRestrictionRead(), new InMemoryPreparedActionStore()];
+    const w = world(true, PRACTICE_VENUE_ID, { tradingRestriction: who, store });
+    await w.press({ kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') });
+    await w.press(opening());
+    const sub = (await w.venue.subAccounts(w.main)).value[0]!.subAccount;
+    await w.press(move(sub, '1000', 'into_sub_account', 'first'));
+    let n = 0;
+    const leaving = (destination: string): VenueIntent => ({
+      kind: 'withdraw',
+      asset: withdrawalAssetOf(w.venue.venue, 'USDC'),
+      amount: a('100'),
+      destination,
+      withdrawalKey: `withdraw:test:${++n}`,
+    });
+    const WAYS = {
+      'to their own address': () => leaving(owner),
+      'to another address': () => leaving(`0x${'c0'.repeat(20)}`),
+      'to an account beside': () => move(sub, '100', 'into_sub_account', `in-${++n}`),
+      'home from an account beside': () => move(sub, '100', 'out_of_sub_account', `out-${++n}`),
+    } as const;
+    return {
+      ...w,
+      store,
+      ways: WAYS,
+      set: (off: Off | null) => {
+        who.down = off === 'no answer';
+        who.selfFrozenUsers.clear();
+        if (off === 'freeze') who.selfFrozenUsers.add(USER);
+      },
+      ready: (intent: VenueIntent) => w.door.prepare(person, { owner, signer: { role: 'owner', address: owner }, intent }),
+      money: async () => [await w.equity(), await w.equity(sub)],
+    };
+  };
+  const EVERY = (['to their own address', 'to another address', 'to an account beside', 'home from an account beside'] as const).flatMap(
+    (way) => (['freeze', 'no answer'] as const).map((off) => ({ way, off })),
+  );
+
+  // Catches: money that goes although its person has frozen everything, whenever the freeze came and wherever the money would go.
+  it.each(EVERY)('no money goes $way after a $off, and it goes again afterwards', async ({ way, off }) => {
+    const w = await frozenWorld();
+    const refused = isOff[off];
+    const before = await w.money();
+    const early = await w.ready(w.ways[way]());
+    const late = await w.ready(w.ways[way]());
+
+    // Before it is asked for.
+    w.set(off);
+    const asked = w.ways[way]();
+    await expect(w.press(asked)).rejects.toMatchObject(refused);
+    expect(await w.store.find(USER, 'withdrawalKey' in asked ? asked.withdrawalKey : 'moveKey' in asked ? asked.moveKey : '')).toBeNull();
+    // Between the question and their signature, also when it is asked for once more.
+    await expect(w.door.submit(person, early.actionKey, await w.sign(early.prepared))).rejects.toMatchObject(refused);
+    await expect(w.ready(early.prepared.intent)).rejects.toMatchObject(refused);
+    // In the moment between their signature and the exchange.
+    w.set(null);
+    const signs = w.store.signOnce.bind(w.store);
+    const once = vi.spyOn(w.store, 'signOnce').mockImplementationOnce(async (...of) => {
+      const stored = await signs(...of);
+      w.set(off);
+      return stored;
+    });
+    await expect(w.door.submit(person, late.actionKey, await w.sign(late.prepared))).rejects.toMatchObject(refused);
+    expect(once).toHaveBeenCalledOnce();
+    expect(await w.money()).toEqual(before);
+    // What was refused stays refused, also once it is open again.
+    w.set(null);
+    expect((await w.door.submit(person, late.actionKey, await w.sign(late.prepared))).outcome).toMatchObject({
+      definite: true,
+      accepted: false,
+    });
+    expect(await w.money()).toEqual(before);
+    expect(await w.press(w.ways[way]())).toMatchObject({ definite: true, accepted: true });
+    expect(await w.money()).not.toEqual(before);
+  });
+
+  // Catches: a move that may have gone through before the freeze, told as refused or sent a second time while it is frozen.
+  it('neither sends again nor calls refused what left before the freeze and had no answer', async () => {
+    const w = await frozenWorld();
+    const { actionKey, prepared } = await w.ready(w.ways['to another address']());
+    const signature = await w.sign(prepared);
+    const submits = w.venue.submit.bind(w.venue);
+    const wire = vi.spyOn(w.venue, 'submit').mockImplementationOnce(async (...of) => {
+      await submits(...of);
+      return { definite: false, reason: 'timeout' };
+    });
+    expect((await w.door.submit(person, actionKey, signature)).outcome).toEqual({ definite: false, reason: 'timeout' });
+    const [after, sent] = [await w.money(), wire.mock.calls.length];
+    w.set('freeze');
+    expect((await w.door.submit(person, actionKey, signature)).outcome.definite).toBe(false);
+    expect([await w.money(), wire.mock.calls.length]).toEqual([after, sent]);
+  });
+
+  // Catches: a kind of action that moves money away and that nobody thought of when the freeze was written.
+  it('knows of every kind that moves money to another account', () => {
+    const kinds = Object.keys(WHILE_FROZEN) as VenueIntent['kind'][];
+    expect(kinds.filter((kind) => movesMoneyAway({ kind })).toSorted()).toEqual([
+      'move_position',
+      'staking_delegate',
+      'staking_transfer',
+      'sub_account_transfer',
+      'usd_send',
+      'vault_transfer',
+      'withdraw',
+    ]);
+  });
+
+  // Catches: a freeze that also shuts what makes somebody safer.
+  it('still takes orders back and closes what is open', async () => {
+    const w = await frozenWorld();
+    await w.press(w.order('buy', '0.01'));
+    await w.press(w.order('buy', '0.01', { type: 'limit', timeInForce: 'GTC', price: a('50000'), clientOrderKey: 'test:rests' }));
+    w.set('freeze');
+    await expect(w.press(w.order('buy', '0.01'))).rejects.toMatchObject(FROZEN);
+    expect(await w.press({ kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: 'test:rests' })).toMatchObject({ accepted: true });
+    expect(await w.press(w.order('sell', '0.01', { reduceOnly: true }))).toMatchObject({ accepted: true });
+    expect((await w.venue.positions(w.main)).value.filter(({ size }) => size > 0n)).toEqual([]);
+  });
 });

@@ -45,14 +45,15 @@ export const asksIdeasNow = (): void => {
   if (user !== null) reads?.again?.(user);
 };
 
-/** The accounts this browser last knew of. Somebody without one must not wait for this read, nor hear that it failed. */
+/** The accounts this browser last knew of. The total of somebody without one must not wait for this read. */
 const memory = createPlaceMemory('ideas-at');
 const AWAY = { missing: 'unread', why: 'What your ideas trade with can’t be read right now.' } as const;
 /** The part isn't there at all, so there is nothing of it to read. */
 const OFF: ReadonlySet<string> = new Set(['quant.signal_runs_off', 'quant.live_disabled']);
 const NONE: readonly Run[] = [];
 
-const runs: Store<Answer<readonly Run[]>> = derive((get) => {
+/** As the service says it, for every sentence about what they have. "None" is only what an answer of now says, and nothing this browser remembers. */
+const runsNow: Store<Answer<readonly Run[]>> = derive((get) => {
   const user = get(userId);
   if (user === null || !reads) return { value: NONE, at: 0 };
   const known = memory.last(user);
@@ -62,8 +63,14 @@ const runs: Store<Answer<readonly Run[]>> = derive((get) => {
     memory.keep(user, [...new Set(one.data.runs.map((run) => low(run.account)))]);
     return { value: one.data.runs, at: one.at, ...(one.failure || one.unsure ? { late: true } : {}) };
   }
-  const nothing = known?.length === 0 || OFF.has(one.failure?.code ?? '');
-  return nothing ? { value: NONE, at: 0 } : one.failure ? AWAY : LOADING;
+  return OFF.has(one.failure?.code ?? '') ? { value: NONE, at: 0 } : one.failure ? AWAY : LOADING;
+});
+/** By what this browser last knew they had none. That is no answer about now. */
+export const hadNoIdea = (user: string): boolean => memory.last(user)?.length === 0;
+/** For the total: somebody without one doesn't wait for this read, nor hears that it failed. */
+const runs: Store<Answer<readonly Run[]>> = derive((get) => {
+  const [user, now] = [get(userId), get(runsNow)];
+  return !has(now) && user !== null && hadNoIdea(user) ? { value: NONE, at: 0 } : now;
 });
 
 export interface InIdeas {
@@ -158,7 +165,7 @@ export const tradesAlone: Live<readonly AlsoRun[]> = live(
 );
 /** The accounts beside their own that their ideas trade in, in small letters. What lies there is counted and judged as theirs, by its name. */
 export const ideaAccounts: Store<Answer<readonly string[]>> = derive((get) => {
-  const now = get(runs);
+  const now = get(runsNow);
   return has(now) ? { ...now, value: now.value.map((run) => low(run.account)) } : now;
 });
 export interface IdeaMoves {

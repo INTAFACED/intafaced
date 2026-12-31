@@ -69,6 +69,19 @@ test('a feature that moves money says what else has to agree, another one doesnâ
   assert.ok(check(planted({ gone: [lost] })).some((w) => w.includes(`money: ${lost} is gone`)));
 });
 
+test('what limits an order names every way that sends one, read from the code', () => {
+  const said = answer(
+    world,
+    world.features.find((f) => f.name === 'Own rules'),
+    'x',
+  );
+  for (const file of ['own-agent-trading', 'venue-convert', 'agent-orders', 'strategy-door'])
+    assert.match(said, new RegExp(`every way an order leaves[^\\n]*${file}\\.ts`));
+  assert.doesNotMatch(said, /every way an order leaves[^\n]*testkit/);
+  const blind = { ...world.waysIn, order: { ...world.waysIn.order, found: ['nobody.says(', 'x'] } };
+  assert.ok(check(planted({ waysIn: blind })).some((w) => w.includes('hardly any service holds "nobody.says("')));
+});
+
 test('a service that no record names fails', () => {
   const wrong = check(planted({ services: [...world.services, 'services/svc-tides'] }));
   assert.equal(wrong.length, 1);

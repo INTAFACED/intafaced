@@ -1,35 +1,42 @@
 /** What goes on beside the trades of the account, read once for every screen, and the verdict "Can I walk away?" with it. */
-import { alsoOf, alsoWords, bareIdea, kindOf } from '../base/also';
+import { alsoNow, alsoOf, alsoWords, walkBeside } from '../base/also';
 import type { Known, Live } from '../plug';
 import type { Also } from '../plug/also';
 import type { FromWallet } from '../plug/from-wallet';
+import type { NextDoor } from '../plug/next-door';
 import type { Pay } from '../plug/pay';
-import type { Leaving, Walk } from '../plug/waits';
-import { ideaAccounts, tradesAlone } from './money/ideas';
+import type { Leaving } from '../plug/waits';
+import { hadNoIdea, tradesAlone } from './money/ideas';
 import { owner, userId } from './services';
 import { derive, has, type Get } from './store';
 
 interface Parts {
   readonly fromWallet: Pick<FromWallet, 'here' | 'items'>;
   readonly pay: Pick<Pay, 'here' | 'items'>;
+  /** The services that run beside the app. */
+  readonly rooms: Live<readonly NextDoor[]>;
 }
-const NOTHING: Also = { ideas: [], ended: [], ideasUnread: false, orders: [], pays: [], unread: [], coming: false };
-export function createAlso({ fromWallet, pay }: Parts): Live<Also> {
+const NOTHING: Also = alsoNow(undefined);
+export function createAlso({ fromWallet, pay, rooms }: Parts): Live<Also> {
   let last: { readonly said: string; readonly value: Also } | null = null;
   return derive<Known<Also>>((get: Get) => {
-    if (get(userId) === null) return { is: 'known', value: NOTHING, at: 0 };
-    // Somebody without an idea isn't asked for their ideas every few seconds: the read of the total, once a minute, says that there is none.
-    const accounts = get(ideaAccounts);
-    const none = has(accounts) && accounts.value.length === 0;
-    const at = (here: Live<boolean>): boolean => {
+    const user = get(userId);
+    if (user === null) return { is: 'known', value: NOTHING, at: 0 };
+    /** Undefined: that service doesn't run here. Whether it does has to be read first, so until then nobody says that nothing of it goes on. */
+    const of = <T>(name: string, here: Live<boolean>, items: Live<readonly T[]>): Known<readonly T[]> | undefined => {
       const is = get(here);
-      return 'value' in is && is.value;
+      if ('value' in is && is.value) return get(items);
+      const beside = get(rooms);
+      if (!('value' in beside)) return beside;
+      return beside.is === 'old' && beside.value.some((one) => one.name === name) ? get(items) : undefined;
     };
-    const wallet = get(owner).address !== null && at(fromWallet.here);
+    const wallet = get(owner).address !== null ? of('onchain', fromWallet.here, fromWallet.items) : undefined;
+    const pays = of('people-pay', pay.here, pay.items);
     const value = alsoOf({
-      ...(none ? {} : { runs: get(tradesAlone) }),
-      ...(wallet ? { orders: get(fromWallet.items) } : {}),
-      ...(at(pay.here) ? { pays: get(pay.items) } : {}),
+      runs: get(tradesAlone),
+      hadNone: hadNoIdea(user),
+      ...(wallet ? { orders: wallet } : {}),
+      ...(pays ? { pays } : {}),
     });
     // The same object while nothing in it changed: a read of every few seconds draws no screen again.
     const said = JSON.stringify(value);
@@ -38,24 +45,14 @@ export function createAlso({ fromWallet, pay }: Parts): Live<Also> {
   });
 }
 
-/** The verdict about the trades, with what speaks against leaving elsewhere. Undefined: it is still being read, so nobody is told that they can go. */
-export function walkBeside(walk: Walk | undefined, also: Also): Walk | undefined {
-  if (!walk) return undefined;
-  const bare = bareIdea(also);
-  // A trade of their own that needs them comes first: this one is said once that is repaired.
-  if (bare && walk.is !== 'not yet')
-    return { is: 'not yet', words: 'Not yet', line: `Your ${kindOf(bare.run)} holds ${bare.coin}, and nothing protects it.`, fix: null };
-  if (walk.is !== 'go') return walk;
-  if (also.unread[0]) return { is: 'cant tell', words: 'I can’t tell', line: `${also.unread[0]} can’t be read right now.`, fix: null };
-  return also.coming ? undefined : walk;
-}
 /** What stays when the last page closes, with what goes on beside the exchange's own orders. */
 export const withAlso = (leaving: Live<Leaving>, also: Live<Also>): Live<Leaving> =>
   derive<Known<Leaving>>((get) => {
     const [now, there] = [get(leaving), get(also)];
-    if (!('value' in now) || !('value' in there)) return now;
-    const { walk, ...rest } = now.value;
-    const beside = walkBeside(walk, there.value);
-    const words = alsoWords(there.value);
+    if (!('value' in now)) return now;
+    const { walk, ...rest } = now.value,
+      all = alsoNow(there);
+    const beside = walkBeside(walk, all);
+    const words = alsoWords(all);
     return { ...now, value: { ...rest, words: words ? `${rest.words} ${words}` : rest.words, ...(beside ? { walk: beside } : {}) } };
   });

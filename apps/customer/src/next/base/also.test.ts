@@ -1,13 +1,12 @@
 /** TEST figures. What goes on beside the account, and the verdict with it. */
 import { expect, it } from 'vitest';
-import { walkBeside } from '../live/also';
 import type { Known } from '../plug';
 import type { AloneRun } from '../plug/alone';
 import type { AlsoRun } from '../plug/also';
 import type { WalletOrder } from '../plug/from-wallet';
 import type { PayItem } from '../plug/pay';
 import type { Walk } from '../plug/waits';
-import { alsoOf, alsoWords, bareIdea, ideasMost } from './also';
+import { alsoOf, alsoWords, bareIdea, ideasMost, walkBeside } from './also';
 import { answerQuestion, sentence, type Question } from './command/questions';
 
 const read = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
@@ -87,7 +86,12 @@ it('counts one whose permission ended by its stop, because it can’t stop itsel
   const held = { side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '12.5' } } as const;
   expect(most({ permission, holds: [held] })).toBe('12.5');
   expect(most({ permission, holds: [{ ...held, stop: null }] })).toBe(null);
-  expect(most({ permission: { ...permission, over: false }, holds: [held] })).toBe('10');
+  // Catches: "can lose about $10" of one whose stop lies $12.50 away: its limit closes it only while our service reaches the exchange.
+  expect(most({ permission: { ...permission, over: false }, holds: [held] })).toBe('12.5');
+  expect(most({ holds: [{ ...held, stop: { at: '9', loss: '4' } }] })).toBe('10');
+  // What nothing protects, and what nobody can read, has no most, also while it trades.
+  expect(most({ holds: [held, { ...held, stop: null }] })).toBe(null);
+  expect(most({ holds: null })).toBe(null);
 });
 /** A trader they copy trades by itself as well, and is no idea of theirs. */
 const copy = (some: Partial<AloneRun> = {}): AlsoRun => ({ ...run({ id: 'c1', ...some }), coin: null, what: 'copy' });

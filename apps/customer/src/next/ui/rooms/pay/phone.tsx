@@ -13,6 +13,7 @@ import type { ScreenProps } from '../screen.ts';
 import { sum } from '../../pay/words.ts';
 import { DUE, GoesOut, useDue } from './next.tsx';
 import { AtShop, Bill, Examples, Line, People, Ways, type Begins } from './parts.tsx';
+import { Invoice } from './invoice.tsx';
 import './pay.css';
 
 export function PayPhone(props: ScreenProps<PayPart>): JSX.Element {
@@ -44,6 +45,12 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     asked.current = id;
     begin.current.people({ names: [id] });
   }, [kind, id, pay]);
+  if (kind === 'invoice' && id)
+    return (
+      <Pane className="py-main" label="Pay an invoice">
+        <Invoice key={id} engine={engine} id={id} back={() => to('')} />
+      </Pane>
+    );
   if (kind === 'bill' && id)
     return (
       <Pane className="py-main" label="A bill">
@@ -98,7 +105,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <div className="ttl">
             <h2>Also between people</h2>
           </div>
-          <Ways begins={begins} />
+          <Ways begins={begins} bank={engine.bank} invoice={() => to('invoice/new')} />
         </Pane>
       ) : null}
     </div>

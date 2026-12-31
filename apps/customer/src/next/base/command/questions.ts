@@ -7,7 +7,7 @@ import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
 import type { Also } from '../../plug/also.ts';
-import { bareIdea, countOf, ideasMost, kindOf, yoursOf } from '../also.ts';
+import { bareIdea, countOf, heldWords, holdersOf, holdsNone, ideasMost, kindOf, sortsOf, yoursOf } from '../also.ts';
 import { atStake } from '../at-stake.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
@@ -310,18 +310,38 @@ function besideThem(r: Reply, f: QuestionFacts, q: Question, unknown: Reply): Re
       'cant tell',
       q.de
         ? 'was ohne dich weiterläuft, lässt sich gerade nicht lesen'
-        : `${f.also.unread[0] ?? 'What your idea can lose'} can’t be read right now`,
+        : `${f.also.unread[0] ?? `What ${yoursOf(f.also.ideas.filter((one) => one.most === null).map(({ run }) => run))} can lose`} can’t be read right now`,
     );
-  if (!sign(most)) return r;
-  const runs = f.also.ideas.map(({ run }) => run);
+  const runs = f.also.ideas.map(({ run }) => run),
+    still = holdersOf(f.also).map(({ run }) => run);
+  if (!sign(most) && !still.length) return r;
   const german = countOf(runs, (n, kind) =>
     kind === 'idea' ? (n === 1 ? 'deine Idee' : `deine ${n} Ideen`) : n === 1 ? 'dein kopierter Trader' : `deine ${n} kopierten Trader`,
   ).replace(' and ', ' und ');
-  const own = say(
-    `${yoursOf(runs)} can lose about ${cost(most, false)} more today`,
-    `${german} ${runs.length === 1 ? 'kann' : 'können'} heute noch etwa ${cost(most, true)} verlieren`,
-  );
+  const own = sign(most)
+    ? say(
+        `${yoursOf(runs)} can lose about ${cost(most, false)} more today`,
+        `${german} ${runs.length === 1 ? 'kann' : 'können'} heute noch etwa ${cost(most, true)} verlieren`,
+      )
+    : say(
+        `${still.length === 1 ? `one of your ${sortsOf(still)} has a trade` : `${still.length} of your ${sortsOf(still)} have trades`} open`,
+        `${still.length === 1 ? 'eines davon, was von selbst handelt, hat' : `${still.length} davon, was von selbst handelt, haben`} noch etwas offen`,
+      );
   return { ...r, why: r.why ? `${own}. ${r.why[0]!.toUpperCase()}${r.why.slice(1)}` : own };
+}
+/** No trade of the account is open. What an idea holds is said beside it, and where that isn't known nobody says "none". */
+function noneOpen(f: QuestionFacts, q: Question, unknown: Reply): Reply {
+  const say = (en: string, german: string) => (q.de ? german : en);
+  const none = reply(say('You have no open trades', 'Du hast keine offenen Trades'));
+  if (!f.also || holdsNone(f.also)) return none;
+  if (f.also.coming) return unknown;
+  const said = besideThem({ ...none, is: 'yes' }, f, q, unknown);
+  if (said.is !== 'yes') return said;
+  return reply(
+    say('You have no open trades of your own', 'Du hast keine eigenen offenen Trades'),
+    'answer',
+    say(heldWords(f.also).join(' '), 'was für dich von selbst handelt, hat etwas offen'),
+  );
 }
 const safety = (q: Question, f: QuestionFacts, unknown: Reply): Reply =>
   besideThem(namingAll(safetyOf(q, f, unknown), f, q.de), f, q, unknown);
@@ -434,19 +454,25 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
   if (short) return short;
   if (walk?.is === 'cant tell' || night?.doubts.length)
     return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));
+  /** An idea holds a trade too, and that one isn't theirs to forget. */
+  const own = !f.also || holdsNone(f.also) ? '' : de ? 'eigenen ' : 'of your own ';
   if (f.positions?.length === 0 && f.orders?.length === 0 && f.clearBook) {
-    if (f.allCash)
+    if (f.allCash && !own && !f.also?.ideas.length)
       return de
         ? reply('Ja, gerade ist nichts investiert, also verringern fallende Preise dein Geld nicht', 'yes')
         : reply('Yes', 'yes', 'Nothing is invested now, so price drops can’t lower your dollars');
     return de
-      ? reply('Ja, du hast gerade keine offenen Trades oder Aufträge', 'yes')
-      : reply('Yes', 'yes', 'You have no open trades or orders right now');
+      ? reply(`Ja, du hast gerade keine ${own}offenen Trades oder Aufträge`, 'yes')
+      : reply('Yes', 'yes', `You have no open trades or orders ${own}right now`);
   }
   if (walk?.is === 'go' || night?.is === 'go' || night?.is === 'empty') {
     const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0);
     // Whoever reads only the first words must not hear that all is well: a stop limits a loss, and bills aren't in here.
-    if (empty) return reply(de ? 'Du hast keine offenen Trades oder Aufträge' : 'You have no open trades or orders', 'yes');
+    if (empty)
+      return reply(
+        de ? `Du hast keine ${own}offenen Trades oder Aufträge` : `You have no open trades or orders${own && ' of your own'}`,
+        'yes',
+      );
     // Only where the night's judge counts a stop for all of every trade: one that goes with a smaller target is none.
     const covered = night ? night.covered === night.rows.length : walk?.covered === true;
     const sides = f.positions?.map((p) => p.side) ?? night?.rows.map((r) => r.side) ?? null;
@@ -520,7 +546,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     say('I can’t tell from the current account data', 'Das kann ich mit den aktuellen Kontodaten nicht sagen'),
     'cant tell',
   );
-  const none = reply(say('You have no open trades', 'Du hast keine offenen Trades'));
+  const none = (): Reply => noneOpen(f, q, unknown);
   const ps = f.positions;
   switch (intent) {
     case 'unknown':
@@ -532,22 +558,32 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       return safety(q, f, unknown);
     case 'trouble': {
       if (!ps) return unknown;
-      if (!ps.length) return none;
+      if (!ps.length) return none();
       const a = safety(q, f, unknown);
       if (a.market && a.is === 'no' && ps.some((p) => p.market === a.market)) return { ...a, is: 'answer', words: a.why, why: '' };
       if (!f.dangers || (a.is === 'cant tell' && !f.dangers.length)) return unknown;
       const d = f.dangers.find((d) => d.market && ps.some((p) => p.market === d.market));
+      // No trade of the account, and still the one that is in trouble.
+      if (!d && f.also && bareIdea(f.also)) return a;
       return d
         ? reply(first(d.words), 'answer', '', null, d.market)
         : reply(say('No single open trade has a warning right now', 'Für keinen einzelnen Trade liegt gerade eine Warnung vor'));
     }
     case 'stops': {
       if (!ps) return unknown;
-      if (!ps.length) return none;
+      if (!ps.length) return none();
       const missing = ps.find((p) => p.guardsRead === 'known' && coverOf(p).is !== 'whole');
       if (!missing)
         return ps.every((p) => p.guardsRead === 'known')
-          ? reply(say('Every open trade has a stop for the full size', 'Jeder offene Trade hat einen Stopp für die ganze Position'), 'yes')
+          ? besideThem(
+              reply(
+                say('Every open trade has a stop for the full size', 'Jeder offene Trade hat einen Stopp für die ganze Position'),
+                'yes',
+              ),
+              f,
+              q,
+              unknown,
+            )
           : unknown;
       const name = coin(missing.market);
       const guard = stopNoun(missing.side);
@@ -570,7 +606,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       return soldReply(f, de);
     case 'liquidation': {
       if (!ps) return unknown;
-      if (!ps.length) return none;
+      if (!ps.length) return none();
       let closest: Position | undefined;
       for (const p of ps) {
         if (p.unread?.includes('liquidation')) return unknown;
@@ -580,10 +616,15 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       }
       if (!closest)
         return reply(
-          say(
-            'No open trade has a forced-close price at its current size',
-            'Bei der aktuellen Größe hat kein Trade einen Zwangsschließungskurs',
-          ),
+          f.also && !holdsNone(f.also)
+            ? say(
+                'No open trade of your own has a forced-close price at its current size',
+                'Bei der aktuellen Größe hat keiner deiner eigenen Trades einen Zwangsschließungskurs',
+              )
+            : say(
+                'No open trade has a forced-close price at its current size',
+                'Bei der aktuellen Größe hat kein Trade einen Zwangsschließungskurs',
+              ),
         );
       const name = coin(closest.market),
         price = amount(closest.liquidation!, de),
