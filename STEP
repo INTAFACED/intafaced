@@ -1,3 +1,17 @@
-const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { faults } = await live({ t, kit, print, ...{"goes":"restart","bad":"second"} });
-if (faults.length) throw new Error(`${faults.length} things don't hold`);
+const { execFile } = await import('node:child_process');
+const { promisify } = await import('node:util');
+const os = await import('node:os');
+const BASE = 'a3e2b41e1e72068c028cfe63c25b3c2d4bba2fd4', FILE = 'apps/customer/src/next/ui/glass/parts.tsx';
+const sh = async (cmd) => (await promisify(execFile)('bash', ['-c', cmd], { maxBuffer: 1 << 28 }).catch((e) => { throw Error(`${cmd}\n${e.stdout?.slice(-1500)}\n${e.stderr?.slice(-1500)}`); })).stdout;
+print(os.cpus().length + ' cores', os.cpus()[0].model, (await sh('git rev-parse HEAD')).trim());
+await sh(`git fetch -q --depth 1 origin ${BASE} && git diff --name-only ${BASE} HEAD`).then((s) => print('differs from base in:', s.trim().replaceAll('\n', ', ')));
+await sh(`cd apps/customer && node_modules/.bin/vite build --outDir /tmp/change --emptyOutDir > /tmp/b1.log 2>&1`);
+await sh(`git show ${BASE}:${FILE} > ${FILE} && cd apps/customer && node_modules/.bin/vite build --outDir /tmp/base --emptyOutDir > /tmp/b2.log 2>&1; cd ../.. && git checkout -q -- ${FILE}`);
+print('built both', await sh('ls /tmp/base/index.html /tmp/change/index.html'));
+
+const list = ['laptop activity', 'laptop money', 'laptop markets', 'phone activity', 'phone money', 'laptop home'];
+for (const only of list) {
+  const key = only.replace(' ', '-');
+  await Promise.all([['base', 'a'], ['change', 'b'], ['base', 'c']].map(([dist, n]) => sh(`node apps/customer/speed/ruler.mjs --dist /tmp/${dist} --only '${only}' --pictures /tmp/${key}-${n} 2>&1`)));
+  print(only + '\n' + (await sh(`node apps/customer/speed/pictures.mjs /tmp/${key}-a /tmp/${key}-b /tmp/${key}-c 2>&1 | tail -25`)));
+}
