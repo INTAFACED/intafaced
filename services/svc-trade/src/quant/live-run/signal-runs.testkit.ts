@@ -132,7 +132,11 @@ const mortal = (sql: Sql, death: Steps): Sql =>
       const isStatement = Array.isArray(args[0]) && 'raw' in args[0];
       if (!isStatement || isPart(text)) return ask();
       if (isWrite(text)) return death.step(text.trim().replace(/\s+/g, ' ').slice(0, 60), ask);
-      return death.isDead ? Promise.reject(new Error('TEST: this process is dead')) : ask();
+      if (!death.isDead) return ask();
+      const isOver = Promise.reject(new Error('TEST: this process is dead'));
+      // A question can be put together from several ones, and then only the whole of it is waited for.
+      isOver.catch(() => undefined);
+      return isOver;
     },
     get: (target, name) => {
       const value: unknown = Reflect.get(target, name, target);
