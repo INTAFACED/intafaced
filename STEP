@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Account',exact:true}).click(); await page.waitForTimeout(2500);
-await t.snap('23-account');
+await page.context().grantPermissions(['notifications']).catch(e=>e.message);
+await page.getByRole('button',{name:/What we tell you/}).click(); await page.waitForTimeout(3000);
+await t.snap('24-telling');
 const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return {url:page.url(), press:(await kit.pressable(page)).slice(0,1500), has: all.match(/What we tell you[^|]*/g)};
+return {words: all.slice(all.indexOf('What we tell you'), all.indexOf('What we tell you')+1800)};
