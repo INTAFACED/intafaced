@@ -1,4 +1,3 @@
-const b = page.getByRole('button', { name: /Hold to buy/ }); const bb = await b.boundingBox();
-await page.mouse.move(bb.x + bb.width/2, bb.y + bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(8000);
-await t.snap('bought'); return (await page.locator('body').innerText()).split('From its top').pop().slice(-1200)
+await page.waitForTimeout(20000); await t.snap('after'); const a = (await page.locator('body').innerText()).split('From its top').pop().slice(-700);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000); await t.go('/money'); await page.waitForTimeout(8000); await t.snap('money');
+return [a, '--- MONEY', (await page.locator('body').innerText()).slice(0,2200)].join('\n')
