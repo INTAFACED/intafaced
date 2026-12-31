@@ -1,0 +1,97 @@
+// Synthetic directory. Only these non-routable fixtures can acquire a beneficiary
+// token. No submitted name, routing code or account number is written to the book.
+const directory = [
+  ['de', 'DE', 'Test House', '', 'DE09000000000000000001', 'EUR', 90n],
+  ['gb', 'GB', 'Test Cottage', '000000', '00000001', 'GBP', 80n],
+  ['us', 'US', 'Test Apartment', '000000000', '0000000001', 'USD', 100n],
+  ['id', 'ID', 'Test Villa', '000', '0000000001', 'IDR', 16000n],
+  ['returned', 'GB', 'Test Return', '000000', '00000002', 'GBP', 80n],
+  ['stopped', 'US', 'Test Stop', '000000000', '0000000002', 'USD', 100n],
+].map(([token, country, name, bank, account, currency, perDollar]) => ({ token, country, name, bank, account, currency, perDollar }));
+const text = (s) => (typeof s === 'string' && s.length <= 90 ? s : '');
+const tidy = (s) => text(s).replace(/[ -]/g, '').toUpperCase();
+const normal = (s) => text(s).trim().replace(/ +/g, ' ').toUpperCase();
+const valid = (s) => typeof s === 'string' && /^[a-z0-9_-]{1,96}$/.test(s);
+function verify(q) {
+  const row = directory.find(
+    (x) => x.country === q.country && typeof q.bank === 'string' && x.bank === tidy(q.bank) && x.account === tidy(q.account),
+  );
+  if (!row) return { match: 'unknown' };
+  if (normal(q.name) !== normal(row.name)) return { match: 'different' };
+  return { match: 'exact', token: row.token, name: row.name, country: row.country, tail: row.account.slice(-4), currency: row.currency };
+}
+function quote({ token, minor }) {
+  const target = directory.find((x) => x.token === token);
+  if (!target || typeof minor !== 'string' || !/^[1-9][0-9]{0,11}$/.test(minor)) return null;
+  // TEST units per USD. Always round the cost up to a whole cent, once.
+  const cents = (BigInt(minor) * 100n + target.perDollar - 1n) / target.perDollar;
+  if (cents > 999999999999n) return null;
+  return { token, minor, currency: target.currency, debit: String(cents), fee: '0', simulated: true };
+}
+const DAY = 86400000;
+export function bankBook(db, clock) {
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+ CREATE TABLE IF NOT EXISTS orders(ref TEXT PRIMARY KEY,terms TEXT NOT NULL,started INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS journal(seq INTEGER PRIMARY KEY,ref TEXT NOT NULL,at INTEGER NOT NULL,state TEXT NOT NULL,UNIQUE(ref,state));`);
+  const read = db.prepare('SELECT terms,started FROM orders WHERE ref=?');
+  const append = db.prepare('INSERT OR IGNORE INTO journal(ref,at,state) VALUES(?,?,?)');
+  const history = db.prepare('SELECT state,at FROM journal WHERE ref=? ORDER BY seq');
+  const atomic = (run) => {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const out = run();
+      db.exec('COMMIT');
+      return out;
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  };
+  function lookup(ref) {
+    if (!valid(ref)) return null;
+    const row = read.get(ref);
+    if (!row) return { state: 'missing', ref };
+    const terms = JSON.parse(row.terms);
+    const now = clock();
+    const due = (delay, state) => {
+      if (now >= row.started + delay) append.run(ref, row.started + delay, state);
+    };
+    if (terms.token === 'stopped') due(10000, 'stopped');
+    else {
+      due(10000, 'on_way');
+      due(30000, 'arrived');
+      if (terms.token === 'returned') due(3 * DAY, 'returned');
+    }
+    const events = history.all(ref);
+    return { ...terms, ref, state: events.at(-1).state, events };
+  }
+  function request(q) {
+    if (q?.op === 'directory')
+      return { accounts: directory.map(({ country, name, account, bank, currency }) => ({ country, name, account, bank, currency })) };
+    if (q?.op === 'verify') return verify(q);
+    if (q?.op === 'quote') return quote(q);
+    if (q?.op === 'lookup') return atomic(() => lookup(q.ref));
+    if (q?.op === 'statement')
+      return atomic(() => ({
+        transfers: db
+          .prepare('SELECT ref FROM orders ORDER BY rowid')
+          .all()
+          .map((x) => lookup(x.ref)),
+      }));
+    if (q?.op !== 'submit' || !valid(q.ref)) return null;
+    const terms = quote(q);
+    if (!terms || terms.currency !== q.currency || terms.debit !== q.debit || terms.fee !== q.fee) return null;
+    return atomic(() => {
+      const existing = read.get(q.ref);
+      const saved = JSON.stringify(terms);
+      if (existing && existing.terms !== saved) return { state: 'conflict', ref: q.ref };
+      if (!existing) {
+        const now = clock();
+        db.prepare('INSERT INTO orders VALUES(?,?,?)').run(q.ref, saved, now);
+        append.run(q.ref, now, 'accepted');
+      }
+      return lookup(q.ref);
+    });
+  }
+  return { request };
+}

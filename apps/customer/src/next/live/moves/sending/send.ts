@@ -1134,6 +1134,7 @@ export function createSending(deps: SendingDeps) {
     if (elsewhere) return elsewhere;
     /** What can't be written down doesn't leave. */
     let unkept = false;
+    let paydayStopped = false;
     const note = (next: Partial<Entry>) => {
       try {
         kept.change(one.id, next);
@@ -1174,7 +1175,11 @@ export function createSending(deps: SendingDeps) {
           note({ is: 'going', sentAt: now(), why: null });
           if (!unkept) handed.add(one.id);
         },
-        leaves: () => !unkept && safe(),
+        leaves: () => {
+          if (unkept) return false;
+          paydayStopped = !safe();
+          return !paydayStopped;
+        },
       });
     let result: ActionResult;
     try {
@@ -1186,6 +1191,15 @@ export function createSending(deps: SendingDeps) {
       result = { kind: 'unknown', clientOrderId: null, nonce: null };
     }
     if (unkept) throw new BookUnread('what leaves could not be written down');
+    // A stop or the payday may have changed while the wallet was open. The owner signed.
+    // Let the venue confirm the signed request never went out before offering another review.
+    if (paydayStopped && result.kind === 'rejected')
+      result = {
+        kind: 'refused',
+        code: 'next.payday',
+        message: 'Your payday or trading limit changed. Review payday again.',
+        beforeWallet: false,
+      };
     const refusal = await after(kept, one.id, result);
     if (result.kind === 'outcome' && result.outcome.accepted && result.nonce) rememberPayday(one, result.nonce);
     return refusal;

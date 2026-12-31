@@ -71,3 +71,19 @@ it('says nothing about a strategy that runs or that its person stopped, and one 
   await tellEnded(db.sql, tell, mine.now);
   expect(said).toEqual([ended[1]?.runId, ended[0]?.runId]);
 });
+
+it('reads both positions and orders again before reporting that the practice account is clear', async () => {
+  const w = world();
+  const run = await w.start();
+  await w.signal(run, 'long');
+  await w.first.runs.tick();
+  expect(await w.first.signals.exposureAtStop(run.userId, run.runId)).toBe('unknown');
+  const running = await w.first.live.find(run.userId, run.runId);
+  if (!running) throw new Error('expected a running strategy');
+  await w.first.signals.stop(running, 'end_time', true);
+  expect(await w.first.signals.exposureAtStop(run.userId, run.runId)).toBe('closing');
+  for (let i = 0; i < 3; i++) await w.first.runs.tick();
+  expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [] });
+  expect(await w.first.signals.exposureAtStop(run.userId, run.runId)).toBe('closed');
+  expect(await w.first.signals.exposureAtStop(run.userId + '-other', run.runId)).toBe('unknown');
+});

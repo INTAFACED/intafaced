@@ -12,6 +12,7 @@ export interface Again {
 }
 export interface Stand {
   room: Room;
+  /** Where in `more`: "card/limits". */ part?: string | undefined;
   trail: readonly Page[];
 }
 const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell', 'surepay']);
@@ -30,13 +31,13 @@ export function overWhat(page: Page, trail: readonly Page[]): Page {
   const cut = trail.findIndex((p) => ONCE.has(p.k));
   return { ...page, asked: { ...page.asked, before: cut < 0 ? trail : trail.slice(0, cut) } };
 }
-const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay', 'lab', 'follow']);
+const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay', 'lab', 'follow', 'more']);
 /** Where a stand is, for the address: the trade or the coin that lies open, or else the room. */
 export function visitOf(s: Stand): Visit {
   const p = s.trail.findLast((x) => x.k === 'coin' || dealOfPage(x)),
     deal = p && dealOfPage(p);
   if (deal) return { room: 'deal', market: deal.market, ...(deal.id ? { part: deal.id } : {}) };
-  return p?.k === 'coin' ? { room: 'coin', part: p.id } : { room: s.room };
+  return p?.k === 'coin' ? { room: 'coin', part: p.id } : { room: s.room, ...(s.part ? { part: s.part } : {}) };
 }
 /** Where the page opens: where this step of the browser's history stood, or else what the address asks for. */
 export function standAt(at: Visit | undefined): Stand {
@@ -48,11 +49,16 @@ export function standAt(at: Visit | undefined): Stand {
     const before = kept.s.trail.slice(0, cut),
       deal = pressedIn(history.state) ?? dealOfPage(kept.s.trail.at(-1)!),
       there = before.at(-1);
-    return { room: kept.s.room, trail: !deal || (there?.k === 'deal' && there.market === deal.market) ? before : [...before, deal] };
+    return { ...kept.s, trail: !deal || (there?.k === 'deal' && there.market === deal.market) ? before : [...before, deal] };
   }
   const page = pageAt(at);
-  return { room: at && ROOMS.has(at.room) ? (at.room as Room) : 'home', trail: page && (page.k !== 'account' || page.act) ? [page] : [] };
+  return {
+    ...stoodIn(at && ROOMS.has(at.room) ? (at.room as Room) : 'home', at?.part),
+    trail: page && (page.k !== 'account' || page.act) ? [page] : [],
+  };
 }
+/** Only `more` has parts that are steps of their own. */
+const stoodIn = (room: Room, part?: string): Omit<Stand, 'trail'> => (room === 'more' && part ? { room, part } : { room });
 interface Steps {
   /** They went back to what lay open before a comparison, which can be as long as what they left. */
   closing: boolean;
@@ -161,6 +167,7 @@ export function useWayBack(
   }, []);
 }
 
+const same = (a: Stand, b: Stand): boolean => a.room === b.room && a.part === b.part && JSON.stringify(a.trail) === JSON.stringify(b.trail);
 /** Room + sheet trail kept alive across Desk visits (`<Activity>`) and sign-in Door overlays (`under`), synced to `useWayBack`. */
 export function useGlassStand(
   at: Visit | undefined,
@@ -168,8 +175,9 @@ export function useGlassStand(
   href?: (v: Visit) => string,
 ): {
   room: Room;
+  part: string | undefined;
   trail: readonly Page[];
-  go: React.Dispatch<React.SetStateAction<Room>>;
+  go: (room: Room, part?: string) => void;
   set: React.Dispatch<React.SetStateAction<readonly Page[]>>;
   /** Goes back until so many pages are left. From a coin that was chosen in a comparison it leads to that one. */
   back: (keep: number) => void;
@@ -178,12 +186,16 @@ export function useGlassStand(
 } {
   const [begun] = useState(() => standAt(at)),
     [trail, set] = useState<readonly Page[]>(begun.trail),
-    [room, go] = useState<Room>(begun.room),
+    [{ room, part }, stand] = useState<Omit<Stand, 'trail'>>(() => stoodIn(begun.room, begun.part)),
     [again, say] = useState<Again | null>(null);
+  const go = useCallback((to: Room, its?: string): void => {
+    stand((was) => (was.room === to && was.part === (to === 'more' ? its || undefined : undefined) ? was : stoodIn(to, its)));
+  }, []);
   const atRef = useRef(at);
   atRef.current = at;
-  const standRef = useRef({ room, trail });
-  standRef.current = { room, trail };
+  const now = useMemo<Stand>(() => ({ ...stoodIn(room, part), trail }), [room, part, trail]);
+  const standRef = useRef(now);
+  standRef.current = now;
   const wasUnder = useRef(under);
   const underAt = useRef<string | null>(under ? JSON.stringify(at) : null);
   const catchingUp = useRef(false);
@@ -202,11 +214,11 @@ export function useGlassStand(
   // Runs each time Home comes to be seen, also the first time of one that was built hidden: it may have been built for another room than the one they go to.
   useLayoutEffect(() => {
     const next = standAt(atRef.current);
-    if (next.room === standRef.current.room && JSON.stringify(next.trail) === JSON.stringify(standRef.current.trail)) return;
+    if (same(next, standRef.current)) return;
     catchingUp.current = true;
-    go(next.room);
+    go(next.room, next.part);
     set(next.trail);
-  }, []);
+  }, [go]);
   useLayoutEffect(() => {
     const key = JSON.stringify(at);
     if (under) {
@@ -221,20 +233,20 @@ export function useGlassStand(
       // A payment link that waited for them to sign in is what they came for: its page stays, and taking it away would forget the link.
       if (before !== key && !standRef.current.trail.some((p) => p.k === 'collect')) {
         const next = standAt(at);
-        if (next.room !== standRef.current.room || JSON.stringify(next.trail) !== JSON.stringify(standRef.current.trail)) {
+        if (!same(next, standRef.current)) {
           catchingUp.current = true;
-          go(next.room);
+          go(next.room, next.part);
           set(next.trail);
         }
       }
     }
-  }, [under, at]);
+  }, [under, at, go]);
   useWayBack(
-    useMemo(() => ({ room, trail }), [room, trail]),
+    now,
     (s) => {
       const now = standRef.current,
         from = steps.current.back && s.room === now.room ? comparedIn(now.trail) : null;
-      go(s.room);
+      go(s.room, s.part);
       set(s.trail);
       say({ words: from && JSON.stringify(from.before) === JSON.stringify(s.trail) ? from.words : null });
     },
@@ -243,5 +255,5 @@ export function useGlassStand(
     catchingUp,
     steps,
   );
-  return { room, trail, go, set, back, again };
+  return { room, part, trail, go, set, back, again };
 }

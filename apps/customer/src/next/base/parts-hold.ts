@@ -108,6 +108,8 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   shared: null,
   replay: null,
   lab: null,
+  // each room says itself what it couldn't read
+  more: null,
   replayAt: null,
   replayUntil: null,
   lines: null,
