@@ -1,0 +1,10 @@
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,700)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 400)); } };
+await page.setViewportSize({ width: 1710, height: 980 });
+await tried('people', async () => { const { person, tool, until } = await import('file://' + process.cwd() + '/tooling/life/world.mjs'); const p = globalThis.me ??= person(t, 'buyer'); await page.goto(kit.PUBLIC + '/money'); await until('person', async () => p.id, { seconds: 30 }); await tool('/set', { owner: p.id, custody: 'off' }); await until('Spending', async () => (await tool('/standing', { owner: p.id, open: true })).status === 200, { seconds: 40 }); return (await tool('/fund', { owner: p.id, fundId: 'look:buyer', assetId: 'USDC', amount: '146.50' })).status; });
+await tried('phone', async () => { globalThis.ph ??= await home('phone'); });
+const look = (who, size, n, path) => tried(size + ' ' + n, async () => { const p = who.page; await p.goto(kit.PUBLIC + path); await p.locator('main').last().waitFor({ timeout: 15000 }); await p.waitForTimeout(3500); await who.snap('r1-' + n); return (await kit.squash(p.locator('main').last())).slice(0, 400); });
+const rooms = [['money', '/money'], ['pay', '/my/pay'], ['getpaid', '/my/get-paid'], ['till', '/my/till']];
+await Promise.all([(async () => { for (const [n, p] of rooms) await look(t, 'laptop', n, p); })(), (async () => { for (const [n, p] of rooms) await look(ph, 'phone', n, p); })()]);
+await Promise.all([tried('laptop payday', async () => { await page.goto(kit.PUBLIC + '/money'); await page.getByRole('button', { name: 'Pay yourself' }).first().click({ timeout: 20000 }); await page.waitForTimeout(3000); await t.snap('r1-payday'); return (await page.locator('dialog.pd-sheet').innerText()).slice(0, 700); }), tried('phone payday', async () => { const p = ph.page; await p.goto(kit.PUBLIC + '/money'); const s = p.locator('.pd-start').first(); await s.waitFor({ timeout: 20000 }); await s.click(); await p.waitForTimeout(3000); await ph.snap('r1-payday'); })]);
+return out.join('\n');
