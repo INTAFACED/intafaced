@@ -4,9 +4,9 @@ await t.go('/home'); await page.waitForTimeout(4000);
 const laptopBefore = (await top(page)).slice(0,60);
 const seen = new Set();
 for (const p of [page, ph.page]) p.on('request', r => { const u = new URL(r.url()); if (/saving|v1\/plans/i.test(u.pathname)) seen.add(r.method()+' '+u.pathname.replace(/[0-9a-f-]{16,}/g,'…')); });
-await page.goto('about:blank').catch(()=>{});
+
 await ph.page.bringToFront();
-await ph.t.go('/money'); await ph.page.waitForTimeout(3000);
+await ph.go('/money'); await ph.page.waitForTimeout(3000);
 const phoneMoney = await top(ph.page);
 await ph.page.getByRole('button',{name:/^Savings/}).first().click();
 await ph.page.waitForTimeout(3000);
