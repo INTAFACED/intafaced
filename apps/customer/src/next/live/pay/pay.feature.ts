@@ -8,6 +8,7 @@ export default {
     'The wallet signs exactly what was read.',
     'One form is one payment, however often it is pressed.',
     'A link’s secret stays behind the # and in no request.',
+    'Nothing goes out for a frozen account, whenever it was signed.',
   ],
   note: 'A repeating payment goes on without the app: it stands in plug.also.',
   reads: ['spendable', 'account'],

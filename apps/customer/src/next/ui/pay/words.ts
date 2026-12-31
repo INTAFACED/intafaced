@@ -70,7 +70,16 @@ export const STATE: Record<PayState, readonly [string, Tone]> = {
 };
 /** Its page went before it was signed. */
 const CUT: readonly [string, Tone] = ['Nothing was sent', 'doubt'];
-export const stateOf = (x: Pick<PayItem, 'state' | 'cut'>): readonly [string, Tone] => (x.cut ? CUT : STATE[x.state]);
+/** They froze their account before it went. */
+const PAUSED: readonly [string, Tone] = ['Paused', 'doubt'];
+export const stateOf = (x: Pick<PayItem, 'state' | 'cut'> & Partial<Pick<PayItem, 'waits'>>): readonly [string, Tone] =>
+  x.cut ? CUT : x.waits === 'frozen' ? PAUSED : STATE[x.state];
+const pausedSays = (x: PayItem): string =>
+  x.kind === 'repeat'
+    ? 'Paused: you froze your account. The next ones don’t go out while it is frozen.'
+    : x.state === 'collecting'
+      ? 'Paused: you froze your account, so it isn’t handed on. You can take it back.'
+      : `Paused: you froze your account. Nothing was sent. If you unfreeze it in time, it goes by itself${x.kind === 'payment' ? untilOf(x) : ''}, and only once.`;
 /** It is over, and no money changed hands: its amount is struck out wherever it stands in a list. */
 export const nothingMoved = (x: Pick<PayItem, 'state' | 'cut' | 'each'>): boolean =>
   // One that repeats can be stopped after some of its times went out, or while nobody can say so of one.
@@ -86,7 +95,7 @@ export function openSays(x: PayItem): string {
     const last = x.each?.filter((e) => e.state !== 'planned').at(-1);
     return `${openSays({ ...x, kind: 'payment', state: last?.state ?? 'unsure', note: null })} It is what you pay them ${x.every ? EVERY[x.every] : 'again and again'}.`;
   }
-  return x.state === 'on its way'
+  return x.state === 'on its way' && x.waits !== 'frozen'
     ? `${what} is on its way already.`
     : x.state === 'unsure'
       ? `${what} may be on its way. Nobody can say yet.`
@@ -104,6 +113,8 @@ export function runsSay(x: PayItem): string {
 /** Under the state on its own page: what it means for the person who reads it. */
 export function meansOf(x: PayItem): string | null {
   if (x.waits === 'money') return 'There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.';
+  if (x.waits === 'frozen') return pausedSays(x);
+  if (x.waits === 'left_before_freeze') return 'It went out before you froze your account and can’t be called back. It can still arrive.';
   if (x.waits === 'service') return 'Payments go out a little later than usual right now. It goes by itself, and only once.';
   if (x.cut)
     return x.may.includes('finish')
@@ -188,7 +199,7 @@ export function saysOf(x: PayItem): Said {
       const next = x.each?.find((e) => e.state === 'planned' || e.state === 'on its way');
       return {
         title: capital(`${who}, ${x.every ? EVERY[x.every] : 'again and again'}`),
-        under: x.state === 'runs' && next ? `Next ${fullDay(next.at)}${about}` : `${state}${about}`,
+        under: x.state === 'runs' && next && x.waits !== 'frozen' ? `Next ${fullDay(next.at)}${about}` : `${state}${about}`,
         tone,
       };
     }
