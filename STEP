@@ -68,6 +68,7 @@ async function run(name,width,latency=0,diag=false){
     const valid=['BTC','ETH','SOL'].every(s=>x.includes(s))
     return {valid,correct: ['1m','15m','4h'].every((step,i)=>window.firstProbe.intervals['chart'+(i+1)]===step&&window.firstProbe.feeds['chart'+(i+1)]==='BTC-PERP'),...(!valid?{sample:x.slice(0,75)}:{})}
   })
+  if(diag)print(await p.evaluate(()=>performance.getEntriesByType('resource').map(e=>{ const u=new URL(e.name),asks=u.searchParams.getAll('ask'),entries=(asks.length?asks:[e.name]).map(a=>{const x=new URL(a,location.origin);return x.pathname.split('/').pop()+(x.searchParams.get('interval')||'')}).join(',');return [entries,Math.round(e.startTime),Math.round(e.responseEnd),e.decodedBodySize]}).filter(a=>/candles|tickers|auth.refresh/.test(a[0]))))
   print({name,width,...checks,latency,used,input,quote,typed,main:paint.chart1,linked:Math.max(paint.chart2,paint.chart3),account,end,kept,boxes,late,errors:errors.length,...(diag||late?rec:{})})
   await p.keyboard.press('Backspace')
  }finally{
@@ -76,4 +77,4 @@ async function run(name,width,latency=0,diag=false){
   await session.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1})
  }
 }
-try{for(const width of [1920,5120])for(const name of 'afgh'+'hgfa'+'ghaf'+'fahg')await run(name,width,100)}finally{p.off('pageerror',error);await session.detach()}
+try{for(const name of 'afd')await run(name,5120,100,true)}finally{p.off('pageerror',error);await session.detach()}
