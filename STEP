@@ -1,3 +1,2 @@
-const S = kit.wait; const say = async (n = 900) => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); return w.slice(i > 0 ? i : -n).slice(0, n); };
-const h = page.getByRole('button', { name: /^Hold to/ }).filter({ visible: true }).last(); const x = await h.boundingBox(); await page.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await page.mouse.down(); await S(2500); await page.mouse.up();
-await S(20000); print(await say(900)); await t.snap('out-done');
+const S = kit.wait; const say = async (n = 700) => (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n);
+print(page.url()); print((await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(Boolean).slice(0, 90).join(' | '));
