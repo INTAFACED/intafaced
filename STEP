@@ -14,10 +14,11 @@ const crash = async (A, w) => {
   print(`crashed: main ${main}, its window still answering ${popAlive}`);
   await A.close().catch(() => {}); await w.close().catch(() => {});
 };
-await view('c0-before');
-// case 1: watchlist out, browser tab dies
-await leaveViewer(); let A = await openA(); let w = await popOut(A, 'Watchlist box'); print('while out, main window:', await desk(A)); await crash(A, w);
-await view('c1-watchlist-back');
-// case 2: order panel out with a loss typed, tab dies
-await leaveViewer(); A = await openA(); w = await popOut(A, 'Order box'); await w.getByRole('textbox', { name: 'How much can you lose?' }).fill('7'); await sleep(1000); await crash(A, w);
-await view('c2-order-back');
+await leaveViewer(); let A = await openA(); let w = await popOut(A, 'ETH 15m box');
+print(await w.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.innerText.replace(/\n/g, ' ')).join(' | ')));
+print((await w.locator('body').innerText()).replace(/\n/g, ' ').slice(0, 200));
+// close the window the orderly way
+await w.close({ runBeforeUnload: true }); await sleep(2000); print('after orderly close, main:', await desk(A));
+await A.getByRole('button', { name: 'BTC box', exact: true }).first().click();
+print(await A.evaluate(() => [...document.querySelectorAll('[role=menu] *, [role=dialog] *')].filter((e) => !e.children.length).map((e) => e.textContent.trim()).filter(Boolean).join(' | ')));
+await A.keyboard.press('Escape'); await A.close();
