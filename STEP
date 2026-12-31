@@ -1,12 +1,12 @@
-t = await home('laptop'); const p = t.page;
+t = await home('phone'); const p = t.page;
 let asked = 0; p.on('request', (r) => { if (r.url().includes('strategyRuns.list')) asked++; });
 await p.goto(kit.PUBLIC + '/'); await p.waitForTimeout(14000);
 const box = p.getByRole('combobox').filter({ visible: true }).last();
-if ('laptop' === 'laptop') await p.keyboard.press('Control+k'); else await box.click({ timeout: 4000 }).catch(() => {});
+if ('phone' === 'laptop') await p.keyboard.press('Control+k'); else await box.click({ timeout: 4000 }).catch(() => {});
 for (const [name, words] of [['everything', 'what if everything falls 10%'], ['bnb', 'what if BNB falls 10%']]) {
   await box.fill(''); await box.pressSequentially(words); await p.waitForTimeout(name === 'bnb' ? 4000 : 9000);
   const el = p.locator('.price-total').filter({ visible: true }).first();
-  print('laptop ' + name + ' asked ' + asked + ': ' + (await el.innerText({ timeout: 4000 }).catch(() => 'none')).replace(/\s+/g, ' '));
+  print('phone ' + name + ' asked ' + asked + ': ' + (await el.innerText({ timeout: 4000 }).catch(() => 'none')).replace(/\s+/g, ' '));
   print(JSON.stringify(await el.locator('p').evaluate((e) => [e.scrollWidth, e.clientWidth, e.scrollHeight, e.clientHeight], null, { timeout: 2000 }).catch(() => null)));
-  await t.snap('laptop-dark-' + name);
+  await t.snap('phone-dark-' + name);
 }
