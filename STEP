@@ -1,2 +1,14 @@
-print(await page.evaluate(() => JSON.stringify([...document.querySelectorAll('.oneClick,.orderAction,[role=dialog]')].map((e) => e.innerText.replace(/\s+/g, ' ').slice(0,300)))));
-await t.snap('now');
+await page.evaluate(() => { const o = (window.__oc = { log: [], t: 0 }); addEventListener('pointerdown', () => { o.t = performance.now(); }, true); let was = ''; new MutationObserver(() => { const now = [...document.querySelectorAll('.oneClickSaid,.notice')].map((e) => (e.classList.contains('oneClickSaid') ? 'ONE-CLICK ' : 'DESK ') + e.innerText.replace(/\s+/g, ' ')).join(' + '); if (now !== was) { was = now; o.log.push(Math.round((performance.now() - o.t) / 100) / 10 + ' s ' + (now || 'nothing')); } }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); });
+const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join('\n   '));
+await page.unrouteAll();
+let lost = 0; const seen = [];
+await page.route(/\/api\/.*submit/, async (route) => { seen.push(new URL(route.request().url()).pathname); if (lost++ === 0) { const r = await route.fetch().catch(() => null); seen.push('answer ' + r?.status() + ' dropped'); await route.abort('connectionreset'); } else await route.continue(); });
+const cta = page.locator('.orderAction .cta:visible').filter({ hasText: / now/ }).first();
+await cta.waitFor({ timeout: 25000 }); print('key: ' + (await cta.innerText())); await cta.click();
+for (let i = 0; i < 12; i++) { await page.waitForTimeout(400); if (await page.locator('.oneClickSaid[data-is=no]').count()) break; }
+await t.snap('lost'); await log('at first'); print(seen.join(', '));
+for (let i = 0; i < 35; i++) { await page.waitForTimeout(1000); if (!(await page.locator('.oneClickSaid').count())) break; }
+await t.snap('answered'); await log('then');
+print('said now: ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClickSaid,.notice')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' + ') || 'nothing')));
+const n = await page.evaluate(() => document.body.innerText.match(/Orders?\s*\(?\d+/g)); print('orders ' + n);
+print('submits in all: ' + seen.length + ' ' + seen.join(', '));
