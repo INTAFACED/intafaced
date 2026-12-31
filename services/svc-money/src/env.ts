@@ -38,6 +38,8 @@ const schema = baseEnvSchema
       MONEY_DAY_MOST: blankable(payAmountSchema.optional()),
       /** The same for money that is set aside for bills, which counts for itself. */
       MONEY_BILLS_MOST: blankable(payAmountSchema.optional()),
+      /** Where svc-notify hears what people have to know of their money. Blank: nobody is told, and everything else goes on. */
+      NATS_URL: blankable(z.string().trim().min(1).optional()),
       MONEY_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(2_000)),
       /** Who knows whether somebody has frozen everything of theirs. NO DEFAULT money.identity_unset */
       IDENTITY_URL: blankable(z.string().url().optional()),

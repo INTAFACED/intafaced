@@ -8,9 +8,9 @@ const { env } = settings;
 const { app, server, watch, close } = await build(settings);
 let bus: Promise<JetStreamEventBus> | null = null;
 /** Reached only once there is something to tell. A try that failed is made anew. */
-const events = (): Promise<JetStreamEventBus> =>
+const events = (servers: string) => (): Promise<JetStreamEventBus> =>
   (bus ??= JetStreamEventBus.connect({
-    servers: env.NATS_URL,
+    servers,
     producer: env.SERVICE_NAME,
     streamPrefix: env.NATS_STREAM_PREFIX,
     ownedStreams: ['money'],
@@ -18,16 +18,16 @@ const events = (): Promise<JetStreamEventBus> =>
     bus = null;
     throw err;
   }));
-const teller = new Teller(app, events);
+const teller = env.NATS_URL === undefined ? null : new Teller(app, events(env.NATS_URL));
 await server.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 watch.start();
-teller.start();
+if (teller) teller.start();
+else app.log.warn('NATS_URL is blank, so nobody is told of their money');
 for (const signal of ['SIGTERM', 'SIGINT'] as const)
   process.once(
     signal,
     () =>
-      void teller
-        .stop()
+      void Promise.resolve(teller?.stop())
         .then(() => bus?.then((one) => one.close()).catch(() => undefined))
         .then(close)
         .then(() => process.exit(0)),
