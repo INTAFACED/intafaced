@@ -1,22 +1,4 @@
-const prep = async (tp, sizeName) => {
-  const p = tp.page;
-  await tp.go('/lab'); await p.waitForTimeout(3000);
-  await p.getByRole('button',{name:/RSI/}).first().click().catch(async()=>{ await p.getByText(/Buy BTC on the 1 hour chart when the 14 RSI/).last().click(); });
-  await p.waitForTimeout(8000);
-  await p.getByRole('button',{name:'Let it trade by itself'}).first().click(); await p.waitForTimeout(3000);
-  const k = p.getByRole('button',{name:'I know that is too little to go by'}); if (await k.isVisible().catch(()=>false)) await k.click();
-  await p.waitForTimeout(1500);
-  await p.getByRole('textbox',{name:/It gets/}).fill('100');
-  await p.getByRole('textbox',{name:/One trade is worth/}).fill('50');
-  await p.getByRole('textbox',{name:/in a day/}).fill('20');
-  await p.getByRole('textbox',{name:/in all/}).fill('40');
-  await p.waitForTimeout(2000);
-  print(sizeName, 'ready:', await p.getByRole('button',{name:'Let it trade',exact:true}).isEnabled());
-  return p;
-};
-await page.reload(); await page.waitForTimeout(6000);
-await t.go('/'); await page.waitForTimeout(2000); await t.go('/lab'); await page.waitForTimeout(3000);
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Test an idea\n'), b.indexOf('Test an idea\n')+900));
-await page.getByRole('button',{name:/RSI/}).last().click(); await page.waitForTimeout(8000);
-b = await page.locator('body').innerText(); print((b.match(/.{0,200}(already trades|I want another one|Let it trade by itself|See how it does).{0,200}/gs)||[]).join('\n~~\n'));
+await page.getByRole('button',{name:'See how it does'}).click(); await page.waitForTimeout(4000);
 print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(x=>x.length<60)));
+const P = (await open('phone')).page;
+print('PHONE', await P.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')+(e.disabled?' (off)':'')).filter(x=>x.length<60)));
