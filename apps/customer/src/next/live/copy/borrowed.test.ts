@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { behindEach } from '../../base/aside';
+import { bareTradesLine, bareTradesOf } from '../../base/bare-trades';
 import { cmp, sub } from '../../base/dec';
 import { byLoss, moveOf, percentAsked } from '../../base/trade-risk';
 import type { Draft, Known, Plug, Quote } from '../../plug';
@@ -135,7 +137,11 @@ function person(as: 'visitor' | 'person' = 'person') {
     candles: () => mine,
     watchlist: mine,
     copy,
-    kept: (name: string, first: unknown) => ({ ...mine, set: (value: unknown) => void saved.set(name, value ?? first) }),
+    kept: (name: string, first: unknown) => ({
+      ...mine,
+      read: () => ({ ...mine.read(), value: saved.get(name) ?? mine.read().value }),
+      set: (value: unknown) => void saved.set(name, value ?? first),
+    }),
     ...Object.fromEntries(
       ['positions', 'orders', 'account', 'holdings', 'fills', 'trades', 'events', 'dangers', 'past'].map((k) => [k, mine]),
     ),
@@ -196,6 +202,35 @@ it('moves only what follows the price, and to the last digit', () => {
     ['HYPE', '210'],
     ['USDC', '9985.82'],
   ]);
+});
+
+// Catches: the open result of a trade with money of its own taken off twice, or not at all, before the others are said to share the rest.
+it.each([
+  // 300 was put in and it made 300: 600 of the 1,000 is its own, and 400 is shared
+  ['300', '300'],
+  // all of what was put in was taken out again, and more: -300 and 900 are 600 as well
+  ['-300', '900'],
+])('says a read trade without a stop can cost what the others share: %s put in, %s made', (margin, result) => {
+  const { plug, go } = person();
+  const alone = { ...own, margin, result };
+  const shares = trade({ market: 'ETH-PERP', side: 'long', size: '10', value: '20000', result: '0', leverage: '50', margin: '400' });
+  const guard = { ...stop, market: 'SOL-PERP', trigger: '55', size: '10' };
+  const { positions, account } = readBook(plug, {
+    ...found,
+    dollars: sub('1000', result),
+    trades: [shares, alone],
+    orders: [guard],
+    coins: [],
+  });
+  const said = () => {
+    const [open, money] = [value(positions.read()), value(account.read())];
+    const behind = behindEach(money, open);
+    return [money.equity, behind['ETH-PERP'], bareTradesLine(bareTradesOf(open, { backingEquity: behind }))?.cost];
+  };
+  expect(said()).toEqual(['1000', '400', '400']);
+  // what it makes from here on is its own too, and the others share no more for it
+  go({ 'SOL-PERP': quote('61') });
+  expect(said()).toEqual(['1005.55', '400', '400']);
 });
 
 // Catches: "Prices live" over a price of before the reading, and a price that nobody has as if it were one of now.
@@ -261,7 +296,9 @@ it('takes nothing of the person’s own account, and leaves what they keep about
   go(THEN);
   for (const part of Object.values(desk)) if (part && typeof part === 'object' && 'read' in part) (part as Plug['account']).read();
   const PUBLIC = ['who', 'markets', 'quotes', 'quote', 'book', 'prints', 'candles', 'lately', 'glass', 'watchlist', 'copy', 'kept'];
-  expect([...taken].filter((name) => !PUBLIC.includes(name))).toEqual([]);
+  // `replay`: only whether there is a room for its ten minutes, and nothing of it is handed on.
+  expect([...taken].filter((name) => ![...PUBLIC, 'replay'].includes(name))).toEqual([]);
+  expect(desk.replay).toBeUndefined();
   for (const name of ['money', 'daily', 'person', 'owned', 'waits', 'seen', 'told', 'records', 'lines'] as const)
     expect(desk[name]).toBeUndefined();
   // whose it is isn't known, so the desk says nothing about its past instead of "none"
@@ -274,6 +311,21 @@ it('takes nothing of the person’s own account, and leaves what they keep about
   // how the desk is laid out is the person's, whoever's account stands on it
   desk.kept!('desk:boxes', null as unknown).set('wide');
   expect([...saved]).toEqual([['desk:boxes', 'wide']]);
+  // Only the named scan collection follows the person through read-only desks.
+  const scans = [{ id: '1', name: 'Morning', set: { floor: 1 } }];
+  desk.kept!('desk:scans', null as unknown).set(scans);
+  desk.kept!('desk:scans:receipt', null as unknown).set('theirs');
+  expect(saved.get('desk:scans')).toEqual(scans);
+  expect(saved.has('desk:scans:receipt')).toBe(false);
+  expect(lookOnly(plug, found, SIGNED_IN).kept!('desk:scans', null as unknown).read()).toMatchObject({ value: scans });
+});
+
+// Catches: "No matches" for the ten costly minutes on the desk, while Home offers them for this very account (seen on the beta).
+it('says whether its ten minutes can be looked for, and never offers them where there is no room for it', () => {
+  const { plug } = person();
+  expect(lookOnly(plug, found, SIGNED_IN).borrowed!.replays).toBeUndefined();
+  const there = new Proxy(plug, { get: (of, name) => (name === 'replay' ? {} : Reflect.get(of, name)) });
+  expect(lookOnly(there, found, SIGNED_IN).borrowed!.replays).toBe(true);
 });
 
 // Catches: a trade or a percent of one account asked about the next one, and an address told of an account that was only lent.

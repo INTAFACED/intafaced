@@ -63,7 +63,7 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
     'core-ops',
     '0',
     'Referral position mechanics',
-    requestPath('svc-identity', 'INTAFACED_FLAG_REFERRAL_QUEUE', 'requireWaitlist().position'),
+    requestPath('svc-identity', 'INTAFACED_FLAG_REFERRAL_QUEUE', 'requireWaitlist().enroll'),
   ),
   def('mining.testnet', 'mining-pool', '0', 'PoW pool in testnet mode', NOT_ENFORCED),
 
@@ -120,6 +120,12 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   def('tax.export', 'tax', 'V', 'Per-jurisdiction lot export packs (FIFO/LIFO/HIFO, caller-selected)', NOT_ENFORCED),
   def('quant.sandbox', 'quant', 'V', 'Sandboxed strategy runtime (TypeScript and Python)', NOT_ENFORCED),
   def('campaigns.catalogue', 'campaigns', null, 'Campaign catalogue, participations and the operator desk', NOT_ENFORCED),
+  def('lab.drafts', 'lab', null, 'Strategy lab: an idea in words, tested on past prices', NOT_ENFORCED),
+  def('follow.results', 'follow', null, 'What following a trader would have left after costs', NOT_ENFORCED),
+  def('personalPay.requests', 'personal-pay', null, 'Asking, splitting, repeating and links between people', NOT_ENFORCED),
+  def('getPaid.offers', 'get-paid', null, 'Links, memberships and invoices that people are paid by', NOT_ENFORCED),
+  def('money.wallet', 'money', null, 'What is promised out of a wallet, and the limit and the off switch of its owner', NOT_ENFORCED),
+  def('onchainDesk.orders', 'onchain-desk', null, 'On-chain orders that a person signs with their own wallet', NOT_ENFORCED),
 ];
 
 export const FLAG_KEYS = FLAG_REGISTRY.map((f) => f.key);

@@ -25,9 +25,10 @@ const server = Fastify({
   // Which address somebody looks up is their business: the log has the route only.
   logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
 });
+const sql = openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
 const venue = new VenueClient(settings, settings.weightPerMinute, settings.venueUrl === EXCHANGE.api);
 const app: App = {
-  sql: openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX),
+  sql,
   venue,
   pace: new Pace(settings.weightPerMinute),
   settings,
@@ -35,7 +36,7 @@ const app: App = {
   publicUrl,
   log: server.log,
   markets: marketsReader(),
-  prices: new DayPrices(),
+  prices: new DayPrices(sql),
 };
 await storeKnownApps(app.sql);
 

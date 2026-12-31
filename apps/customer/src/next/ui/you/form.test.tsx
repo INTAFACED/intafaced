@@ -106,6 +106,37 @@ it.each(['desktop', 'phone'])('names the selected passkey before confirming remo
   if (screen === 'desktop') expect(document.querySelector('.y-hand')?.getAttribute('aria-label')).toBe('Take away Travel phone');
 });
 
+// Catches: "your account has none" over nothing but "Try again", which can never work.
+it.each([
+  ['next.no_authenticator', { do: 'new recovery codes' }, 'Add an authenticator', 'add authenticator'],
+  ['next.no_factor', { do: 'remove way in', id: 'first' }, 'Add a passkey', 'add passkey'],
+] as const)('leads to what the account lacks: %s', async (code, wants, words, to) => {
+  const go = vi.fn(),
+    security = partial<Security>({
+      ways: [{ id: 'first', kind: 'passkey', words: 'Home laptop', added: null, for: ['sign in'] }],
+      idle: { seconds: null, range: { from: 60, to: 3600 } },
+    }),
+    person = partial<PersonHere>({
+      security: still({ is: 'known', value: security, at: 0 }),
+      can: () => false,
+      before: () => ({ refused: null, takes: [] }),
+      over: () => undefined,
+      do: async (): Promise<Answer> => ({ result: 'refused', code, words: 'Your account has none.' }),
+    });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({ person }) })}>
+        <AccountForm act={wants} back={() => undefined} go={go} />
+      </HouseIs.Provider>,
+    ),
+  );
+  expect(document.body.textContent).toContain('Your account has none.');
+  expect(document.body.textContent).not.toContain('Try again');
+  const lead = [...document.querySelectorAll('button')].find((one) => one.textContent === words)!;
+  await act(async () => lead.click());
+  expect(go).toHaveBeenCalledExactlyOnceWith({ do: to });
+});
+
 // Catches: a change to the account left open for five minutes, which then says "start again" at every press and can't be started again.
 it('starts again after the proof stood open for too long', async () => {
   let n = 0;

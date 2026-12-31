@@ -1,25 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlSpotConditionalStore, type SpotConditional } from './spot-conditional-store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
-
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The spot conditional store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 const USER = '11111111-1111-4111-8111-1111111111c8';
 const OWNER = '0x00000000000000000000000000000000000000c8';
@@ -56,7 +39,7 @@ describe('SqlSpotConditionalStore on Postgres (trade.user_venue_spot_conditional
   let db: TestDatabase | undefined;
   let store: SqlSpotConditionalStore;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase();
     store = new SqlSpotConditionalStore(db.sql);
   });
   afterAll(async () => {

@@ -57,6 +57,7 @@ let crmSql: ReturnType<typeof postgres> | null = null;
 const poolMax = Number(process.env.OPS_DATABASE_POOL_MAX);
 if (process.env.DATABASE_URL && Number.isInteger(poolMax) && poolMax > 0) {
   const candidate = postgres(process.env.DATABASE_URL, {
+    infer: true,
     max: poolMax,
     backoff: databaseRetrySeconds,
     idle_timeout: 30,

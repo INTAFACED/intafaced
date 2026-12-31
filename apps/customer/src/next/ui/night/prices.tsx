@@ -28,7 +28,7 @@ export const Prices = memo(function Prices({ values, mark }: { values: readonly 
   );
 });
 
-export function Key({ kind }: { kind: 'stop' | 'ring' | 'forced' }) {
+export function Key({ kind }: { kind: 'stop' | 'forced' }) {
   return <i className={`symbol ${kind}`} aria-hidden="true" />;
 }
 
@@ -54,11 +54,6 @@ export function Ruler({ row: r }: { row: NightRow }) {
   const place = (distance: number) => Math.max(0, Math.min(100, (100 / (MARKS.length - 1)) * (Math.log10(distance) + 2)));
   const levels = [
     { kind: 'stop', at: r.stop, distance: r.toStop === null ? null : chartValue(r.toStop) },
-    {
-      kind: 'ring',
-      at: r.ring?.price ?? null,
-      distance: r.ring === null || mark <= 0 ? null : Math.abs(chartValue(r.ring.price) - mark) / mark,
-    },
     { kind: 'forced', at: r.forced, distance: r.room === null ? null : chartValue(r.room) },
   ] as const;
   const points = levels.flatMap((level) =>
@@ -76,7 +71,7 @@ export function Ruler({ row: r }: { row: NightRow }) {
         return (
           <span
             key={kind}
-            className={`pin ${kind === 'ring' && r.ring?.set ? 'armed' : ''}`}
+            className="pin"
             style={{ left: `${x}%`, top: `calc(50% + ${near ? (i - (points.length - 1) / 2) * 13 : 0}px)` }}
             title={price(at)}
           >

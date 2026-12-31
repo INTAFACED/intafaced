@@ -8,6 +8,8 @@ import {
   IDENTITY_AUTH_LOGOUT,
 } from '@intafaced/contracts/identity-auth-procedures';
 import { sessionSchema } from '@intafaced/contracts/customer-session-session-restore';
+import { opensAhead } from '../../data/page-away';
+import { lentTurn } from './lent-turn';
 import { channelMessage, tabChoice } from './session-restore-stored';
 export { sessionSchema } from '@intafaced/contracts/customer-session-session-restore';
 
@@ -68,9 +70,9 @@ function definiteRefusal(result: Extract<ApiResult<Session>, { ok: false }>): bo
 
 function browserLocks(): LockManagerLike | undefined {
   try {
-    return typeof navigator !== 'undefined' && navigator.locks
-      ? { request: (name, callback) => navigator.locks.request(name, callback) }
-      : undefined;
+    if (typeof navigator === 'undefined' || !navigator.locks) return undefined;
+    const own: LockManagerLike = { request: (name, callback) => navigator.locks.request(name, callback) };
+    return opensAhead() ? lentTurn(own) : own;
   } catch {
     return undefined;
   }

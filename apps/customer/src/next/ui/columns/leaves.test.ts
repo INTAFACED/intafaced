@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
+import type { Holding } from '../../plug.ts';
 import type { Place } from '../../plug/money.ts';
-import { leavesOf } from './leaves.ts';
+import { add } from '../../base/dec.ts';
+import { written } from '../../live/money/cents.ts';
+import { freePart, leavesOf } from './leaves.ts';
 
 // Catches: "$11,106.03 can leave now" over a trading account that couldn't be read, and "Can leave now $0.00" where nobody had said it (the beta, 25 Dec 2026).
 test('promises only what was just read: an old figure has its time, and what nobody said is no zero', () => {
@@ -17,4 +20,28 @@ test('promises only what was just read: an old figure has its time, and what nob
   expect(leavesOf(place({ read: 'unknown', mayLeave: '0' }), [silent])).toMatchObject({ amount: null, now: false });
   const check: Place['stuck'][number] = { why: 'check', words: 'We couldn’t read what may leave', amount: '50', until: null };
   expect(leavesOf(place({ mayLeave: '0', stuck: [check] }), [])).toMatchObject({ amount: null, now: false });
+});
+
+// Catches: $480.28 in the strip above and $480.29 in the panel below it, while the total counts the cent that lies in neither part.
+test('the parts of all the money come to the total, and what may leave is still never a cent more than there is', () => {
+  const place = (where: 'trading' | 'wallet', value: string): Place =>
+      ({ where, name: where, keptBy: '', address: null, read: 'known', at: 0, value, mayLeave: value, stuck: [] }) as Place,
+    { places } = written({ holdings: [], places: [place('trading', '9500'), place('wallet', '480.287')] }),
+    [trading, wallet] = places as [Place, Place];
+  expect([trading.value, wallet.value]).toEqual(['9500', '480.29']);
+  expect(add(freePart(trading), freePart(wallet))).toBe('9980.29');
+  expect(freePart(wallet)).toBe('480.29');
+  expect(wallet.mayLeave).toBe('480.28');
+  // Where something is missing nothing is evened out, and a real difference is no rounding.
+  expect(freePart({ ...wallet, read: 'unknown' })).toBe('480.28');
+  expect(freePart({ ...wallet, value: '500' })).toBe('480.28');
+  expect(freePart({ ...wallet, value: '0.01', mayLeave: '0' })).toBe('0');
+  // Three places share out the cents of the total, and the one with a coin in it can stand two above what may leave of it.
+  const three = written({
+    holdings: [{ asset: 'ETH', where: 'wallet', value: '20.208', price: '1577' } as Holding],
+    places: [place('trading', '100.004'), { ...place('wallet', '7.004'), where: 'spending' }, place('wallet', '20.208')],
+  }).places;
+  expect(three.map((p) => add(p.value, `-${p.mayLeave}`))).toContain('0.02');
+  expect(three.map(freePart)).toEqual(three.map((p) => p.value));
+  expect(freePart({ ...wallet, value: '480.32' })).toBe('480.28');
 });

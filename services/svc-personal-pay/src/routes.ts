@@ -1,0 +1,94 @@
+import { writtenCalls, type Serve } from '@intafaced/feature-kit';
+import * as call from '@intafaced/personal-pay-contract';
+import type { FastifyInstance } from 'fastify';
+import type { App } from './app.js';
+import { leave } from './leave.js';
+import * as links from './links.js';
+import * as payments from './payments.js';
+import { lookUp, nobody, somebody } from './people.js';
+import { outcomeOf } from './outcomes.js';
+import * as repeats from './repeats.js';
+import { inTurn } from './turns.js';
+import { overviewOf, paymentOf } from './views.js';
+
+/**
+ * Every call is one signed-in person's. What isn't theirs is not found, whatever it is.
+ *
+ * The app believes a "no" of ours, and somebody who reads that nothing was sent pays again. So a refusal is only for what is certain. What broke in the
+ * middle is `personal_pay.internal`, which the front door passes on as "it may have gone through", and the app asks `OUTCOME_READ`.
+ */
+export function registerRoutes(server: FastifyInstance, app: App): void {
+  const { who } = app;
+  const written = writtenCalls(server, 'personal_pay');
+  const turn = inTurn();
+  const serve: Serve = (record, handle, bodyLimit) =>
+    written(
+      record,
+      (one, reply) =>
+        record.transport === 'http' && record.method === 'GET'
+          ? handle(one, reply)
+          : turn(`${who(one.req.headers).id} ${one.params.id ?? one.params.code ?? 'new'}`, () => handle(one, reply)),
+      bodyLimit,
+    );
+  const idOf = (params: Record<string, string>): string => params.id ?? '';
+  const codeOf = (params: Record<string, string>): string => params.code ?? '';
+
+  /** What nobody can be called is asked of no one, and answers as a name that nobody has. */
+  const nameOf = (params: Record<string, string>): string => {
+    const typed = call.handleSchema.safeParse(params.handle);
+    if (!typed.success) throw nobody();
+    return typed.data;
+  };
+
+  serve(call.OVERVIEW_READ, async ({ req }) => {
+    const me = who(req.headers);
+    return overviewOf(app, me.id, (await app.people.me(me)).wallet);
+  });
+  serve(call.OUTCOME_READ, ({ req, params }) => outcomeOf(app, who(req.headers), idOf(params)));
+  serve(call.REVIEW_LEAVE, ({ req, params }) => leave(app, who(req.headers), idOf(params)));
+  serve(call.PEOPLE_LOOKUP, async ({ req, params }): Promise<call.Lookup> => {
+    const me = who(req.headers);
+    const typed = call.handleSchema.safeParse(params.handle);
+    return (typed.success ? await lookUp(app, me, typed.data) : null)?.lookup ?? { found: false };
+  });
+
+  serve(call.PEOPLE_WALLET, async ({ req, params }): Promise<call.PeopleWallet> => {
+    const { row, changed } = await somebody(app, who(req.headers), nameOf(params));
+    return { handle: row.handle, address: row.wallet, changed };
+  });
+
+  serve(call.SENDS_CREATE, ({ req, input }) => payments.createSend(app, who(req.headers), input));
+  serve(call.ASKS_CREATE, ({ req, input }) => payments.createAsk(app, who(req.headers), input));
+  serve(call.BILLS_CREATE, ({ req, input }) => payments.createBill(app, who(req.headers), input));
+  serve(call.BILL_READ, ({ req, params }) => payments.readBill(app, who(req.headers), idOf(params)));
+  serve(call.PAYMENT_READ, async ({ req, params }) => {
+    const me = who(req.headers);
+    return paymentOf(app, await payments.mine(app, me, idOf(params)), me.id);
+  });
+  serve(call.PAYMENT_WORDS, ({ req, params, input }) =>
+    payments.wordsFor(app, who(req.headers), { id: idOf(params), saw: input?.sawChange }),
+  );
+  serve(call.PAYMENT_SIGN, ({ req, params, input }) => payments.signPayment(app, who(req.headers), { id: idOf(params), ...input }));
+  serve(call.PAYMENT_DECLINE, ({ req, params, input }) => payments.decline(app, who(req.headers), { id: idOf(params), ...input }));
+  serve(call.PAYMENT_WITHDRAW, ({ req, params }) => payments.withdraw(app, who(req.headers), idOf(params)));
+  serve(call.PAYMENT_REMIND, ({ req, params }) => payments.remind(app, who(req.headers), idOf(params)));
+  serve(call.PAYMENT_STOP_WORDS, async ({ req, params }) => {
+    const me = who(req.headers);
+    const row = await payments.mine(app, me, idOf(params));
+    return { toSign: payments.stopWords(app, me, row.from_user === me.id && row.repeat_id === null ? [row] : []) };
+  });
+  serve(call.PAYMENT_STOP, ({ req, params, input }) => payments.stopPayment(app, who(req.headers), { id: idOf(params), ...input }));
+
+  serve(call.REPEATS_CREATE, ({ req, input }) => repeats.createRepeat(app, who(req.headers), input));
+  serve(call.REPEAT_READ, ({ req, params }) => repeats.readRepeat(app, who(req.headers), idOf(params)));
+  serve(call.REPEAT_SIGN, ({ req, params, input }) => repeats.signRepeat(app, who(req.headers), { id: idOf(params), ...input }));
+  serve(call.REPEAT_STOP_WORDS, ({ req, params }) => repeats.repeatStopWords(app, who(req.headers), idOf(params)));
+  serve(call.REPEAT_STOP, ({ req, params, input }) => repeats.stopRepeat(app, who(req.headers), { id: idOf(params), ...input }));
+
+  serve(call.LINKS_CREATE, ({ req, input }) => links.createLink(app, who(req.headers), input));
+  serve(call.LINK_READ, ({ req, params }) => links.readLink(app, who(req.headers), codeOf(params)));
+  serve(call.LINK_SIGN, ({ req, params, input }) => links.signLink(app, who(req.headers), { code: codeOf(params), ...input }));
+  serve(call.LINK_COLLECT, ({ req, params, input }) => links.collect(app, who(req.headers), { code: codeOf(params), ...input }));
+  serve(call.LINK_BACK_WORDS, ({ req, params }) => links.backWords(app, who(req.headers), codeOf(params)));
+  serve(call.LINK_TAKE_BACK, ({ req, params, input }) => links.takeBack(app, who(req.headers), { code: codeOf(params), ...input }));
+}

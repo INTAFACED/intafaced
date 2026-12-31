@@ -28,6 +28,8 @@ const source = {
   at: z.string(),
   /** False: the account was trading while it was read, so an order or a trade of that second may be missing. */
   steady: z.boolean(),
+  /** The exchange named only a part of the orders that wait there, so any of the others may be a stop. Absent: it named all. */
+  ordersCut: z.literal(true).optional(),
   /** What the account is worth there, and what the copy is worth here at the same prices. */
   there: amount,
   here: amount,
@@ -314,14 +316,40 @@ export const ACCOUNT_LOOK_READ = defineProcedure({
 const accountBeforeSchema = z.object({
   before: z
     .object({
-      /** `missing`: the exchange didn't tell it. `too_often`: too many ask right now. Both can be asked again a minute later. */
+      /**
+       * `coming`: nothing is known yet while the lists are empty. Once trades stand in them no more will come, and only what holding the newest one
+       * cost is still being read. `missing`: the exchange didn't tell it. `too_often`: too many ask right now. Both can be asked again a minute later.
+       */
       state: z.enum(['coming', 'here', 'missing', 'too_often']),
       /** A borrowed book. One exact fill would say whose it is, so it has only closed trades, with their day. */
       lent: z.boolean(),
-      /** From here on no trade is missing. Null: there never was an older one, or `state` isn't `here`. */
+      /** From here on no trade is missing. Null: there never was an older one, or the lists are empty and `state` isn't `here`. */
       from: z.string().nullable(),
       /** Trades in futures that are over. `result` is after their fees, and what holding them cost or brought is not in it. */
-      closed: z.array(z.object({ symbol: z.string(), side: z.enum(['long', 'short']), result: amount, closedAt: z.string() })),
+      closed: z.array(
+        z.object({
+          symbol: z.string(),
+          side: z.enum(['long', 'short']),
+          result: amount,
+          closedAt: z.string(),
+          /** How it went, exact. Never there for a borrowed book. */
+          trade: z
+            .object({
+              openedAt: z.string(),
+              size: amount,
+              /** Both are averages over its fills, rounded half up. */
+              entry: amount,
+              exit: amount,
+              /** Before fees: `result` is this less `fees`. */
+              made: amount,
+              fees: amount,
+              fills: z.number().int(),
+              /** Below zero: it was paid. Null: not known to the last hour, or it isn't the newest trade. */
+              funding: amount.nullable(),
+            })
+            .optional(),
+        }),
+      ),
       fills: z.array(
         z.object({
           id: z.string(),

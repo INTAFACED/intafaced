@@ -2,22 +2,19 @@
  * One desk, two times. The desk of now and the desk of the recorded hour stand on each other, in the same boxes at the same size. One of them is
  * drawn and hears the keys; the other one is hidden and at rest. Nothing of the recorded hour can reach an account: it has a plug of its own.
  */
-import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { backToNow, doneRecorded, handOver, recordedAt, recordedSession, runRecorded, watchRecordedAt } from '../../../base/recorded';
-import { roomOf } from '../../../base/size';
+import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { backToNow, recordedAt, recordedOffered, recordedSession, watchRecordedAt } from '../../../base/recorded';
 import type { ProductProps } from '../../../base/house';
-import type { Dec, Live, Plug } from '../../../plug';
-import type { ReplayDecision, ReplayScenarioPublic } from '../../../plug/replay';
-import { kinds } from '../boxes/Boxes';
+import type { Live, Plug } from '../../../plug';
+import type { ReplayScenarioPublic } from '../../../plug/replay';
 import { useFeed, val } from '../core';
-import { recordedDesks } from './boxes';
-import { RecordedContext, type RecordedDesk } from './now';
-import { calm, drawn, sweep, type Sweep } from './sweep';
-import './recorded.css';
+import { calm } from './calm';
+import type { Sweep } from './sweep';
+import './times.css';
 
-type Make = typeof import('../../replay/replay-plug').createReplayPlug;
-let made: Make | null = null;
-const bring = (): Promise<Make> => import('../../replay/replay-plug').then((m) => (made = m.createReplayPlug));
+type Parts = typeof import('./Hour');
+let came: Parts | null = null;
+const bring = (): Promise<Parts> => import('./Hour').then((m) => (came = m));
 
 const NOTHING: Live<ReplayScenarioPublic> = { read: () => UNREAD, watch: () => () => {} },
   UNREAD = { is: 'loading' } as const;
@@ -26,67 +23,6 @@ type Leave = ProductProps['leave'];
 type Ahead = ProductProps['ahead'];
 /** Within this time of its first picture the desk only settles. */
 const JUST_CAME = 250;
-
-function Hour({
-  plug,
-  scenario,
-  make,
-  leave,
-  children,
-}: {
-  plug: Plug;
-  scenario: ReplayScenarioPublic;
-  make: Make;
-  leave: Leave;
-  children: (plug: Plug, market: string) => ReactNode;
-}) {
-  const [running, run] = useState(false),
-    [stop, askStop] = useState<Dec | null>(null),
-    sending = useRef(false),
-    here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => void (here.current = false);
-  }, []);
-  const decide = useCallback(
-    async (decision: ReplayDecision): ReturnType<RecordedDesk['decide']> => {
-      if (sending.current) return { ok: false, words: 'The ten minutes are running already.' };
-      sending.current = true;
-      run(true);
-      const it = await runRecorded(plug.replay!, scenario, decision);
-      sending.current = false;
-      run(false);
-      if (!it.ok) return it;
-      // They went back meanwhile: nothing opens over what they look at now.
-      if (!here.current) return { ok: true };
-      handOver({ scenario, decision, result: it.value });
-      doneRecorded();
-      leave?.({ room: 'replay' });
-      return { ok: true };
-    },
-    [plug, scenario, leave],
-  );
-  const own = useMemo(() => {
-    const room = roomOf(window),
-      other = scenario.markets.find((m) => m.symbol !== scenario.primaryMarket)?.symbol ?? null;
-    return make({
-      scenario,
-      onDecision: decide,
-      boxes: recordedDesks(
-        Math.max(300, Math.round(room.w - 8)),
-        Math.max(200, Math.round(room.h - 62)),
-        kinds,
-        scenario.primaryMarket,
-        other,
-      ),
-    });
-  }, [make, scenario, decide]);
-  const now = useMemo<RecordedDesk>(
-    () => ({ scenario, decide, running, stop, askStop, back: backToNow }),
-    [scenario, decide, running, stop],
-  );
-  return <RecordedContext.Provider value={now}>{children(own, scenario.primaryMarket)}</RecordedContext.Provider>;
-}
 
 export function Times({
   plug,
@@ -103,33 +39,34 @@ export function Times({
   children: ReactNode;
 }) {
   const asked = useSyncExternalStore(watchRecordedAt, recordedAt, () => null),
-    // Whoever has an account is never offered it, so nothing of it is loaded for them until they ask.
-    wants = val(useFeed(plug.who))?.as === 'visitor' || asked !== null,
+    // Whoever isn't offered it, as everybody with an account, loads nothing of it until they ask.
+    visitor = val(useFeed(plug.who))?.as === 'visitor',
+    wants = (visitor && recordedOffered()) || asked !== null,
     source = wants ? recordedSession(plug.replay!, asked ?? undefined) : NOTHING,
     session = useFeed(source),
     scenario = val(session) ?? null,
-    [make, take] = useState<Make | null>(() => made),
-    open = asked !== null && scenario !== null && make !== null;
+    [parts, take] = useState<Parts | null>(() => came),
+    open = asked !== null && scenario !== null && parts !== null;
   // Its files come while they read the invitation, so the press finds everything here.
   useEffect(() => {
-    if (make || !scenario) return;
+    if (parts || !scenario) return;
     let gone = false;
     bring().then(
       (it) => void (gone || take(() => it)),
       () => undefined,
     );
     return () => void (gone = true);
-  }, [make, scenario]);
+  }, [parts, scenario]);
   const [stands, stand] = useState<Stands>(open ? 'then' : 'now'),
     // Another number is another visit: a desk that was left starts again from the first minute.
     [visit, again] = useState(0),
     [ahead, build] = useState(open);
   // The recorded desk is built at rest, once the desk of now has had its time.
   useEffect(() => {
-    if (ahead || !scenario || !make) return;
+    if (ahead || !scenario || !parts) return;
     const t = setTimeout(() => build(true), 700);
     return () => clearTimeout(t);
-  }, [ahead, scenario, make, visit]);
+  }, [ahead, scenario, parts, visit]);
   const outer = useRef<HTMLDivElement>(null),
     inner = useRef<HTMLDivElement>(null),
     live = useRef<HTMLDivElement>(null),
@@ -161,13 +98,13 @@ export function Times({
       over = outer.current,
       still = inner.current,
       comes = from ? over : live.current;
-    if (!over || !still || !comes) return settle(from);
+    if (!over || !still || !comes || !parts) return settle(from);
     if (from) over.style.transform = 'translateX(100%)';
     let gone = false,
       runs: Sweep | null = null;
-    void drawn(comes).then(() => {
+    void parts.drawn(comes).then(() => {
       if (gone) return;
-      way.current = runs = sweep(over, still, from, settle);
+      way.current = runs = parts.sweep(over, still, from, settle);
       over.style.transform = '';
       runs.to(wanted.current);
     });
@@ -177,7 +114,7 @@ export function Times({
       way.current = null;
       over.style.transform = '';
     };
-  }, [stands, settle]);
+  }, [stands, settle, parts]);
   // Every way out of the recorded hour leads through Home, so its files come while somebody makes up their mind.
   useEffect(() => {
     if (stands !== 'then') return;
@@ -197,7 +134,7 @@ export function Times({
     const at =
       stands === 'then'
         ? outer.current?.querySelector<HTMLElement>('.decide')
-        : live.current?.querySelector<HTMLElement>('.takeOver button.primary');
+        : live.current?.querySelector<HTMLElement>('.takeOver button.primary, .guestOwn');
     at?.focus({ preventScroll: true });
   }, [stands]);
   // While the line runs nobody can press what they can't see yet, and Escape turns it round.
@@ -228,13 +165,13 @@ export function Times({
   const waits = asked !== null && !open;
   return (
     <>
-      {scenario && make && (ahead || open || stands !== 'now') && (
+      {scenario && parts && (ahead || open || stands !== 'now') && (
         <Activity key={`then:${visit}`} mode={stands === 'now' ? 'hidden' : 'visible'}>
           <div className="otherTime" ref={outer} inert={stands === 'both'}>
             <div className="otherTimeIn" ref={inner}>
-              <Hour plug={plug} scenario={scenario} make={make} leave={leave}>
+              <parts.Hour plug={plug} scenario={scenario} leave={leave}>
                 {recorded}
-              </Hour>
+              </parts.Hour>
             </div>
           </div>
         </Activity>

@@ -37,7 +37,7 @@ describe.skipIf(!live)('applyMigrations', () => {
 
   // Catches: two copies of a service starting together both run the starting schema and one dies or leaves half a database; only two real connections show it.
   it('makes a fresh database once when two runners start together', async () => {
-    const second = postgres(db.url, { max: 1, onnotice: () => undefined });
+    const second = postgres(db.url, { infer: true, max: 1, onnotice: () => undefined });
     try {
       const files = { [START]: 'SELECT pg_sleep(0.05); CREATE TABLE kit.a (n int);' };
       const lines = (await Promise.all([run(files), run(files, second)])).flat();

@@ -18,6 +18,16 @@ function dice(seed: number) {
   };
 }
 const amount = (value: number, digits: number) => d(value.toFixed(digits));
+/** The same question has the same answer, so it is worked out once. */
+function once<K, V>(of: (key: K) => V): (key: K) => V {
+  const known = new Map<K, V>();
+  return (key) => {
+    let is = known.get(key);
+    if (is === undefined) known.set(key, (is = of(key)));
+    return is;
+  };
+}
+const isoOnce = once(iso);
 
 interface Booked {
   readonly at: number;
@@ -28,11 +38,8 @@ interface Booked {
   readonly size: Scaled;
 }
 const OPENED = Date.UTC(2026, 9, 3, 9, 12);
-/**
- * Somebody who always has a trade open and some coins, from October until March: what they had at any moment is known to the last digit. `midnights`: the
- * exchange keeps a point at midnight itself, as our own does. Without it there is a point every four hours for thirty days, and one a week before.
- */
-function somebody(seed: number, midnights: boolean) {
+/** Somebody who always has a trade open and some coins, from October until March: what they had at any moment is known to the last digit. */
+const lived = once((seed: number) => {
   const roll = dice(seed);
   const wave = [roll() * 9, 3 + roll() * 5, roll() * 9, 17 + roll() * 20] as const;
   const cost = (base: number) => (at: number) =>
@@ -78,28 +85,53 @@ function somebody(seed: number, midnights: boolean) {
       booked.push({ at, dollars: ZERO, coins: ZERO, made: sub(-times(size, future(at)), fee), size });
     }
   }
-  const until = (at: number) => booked.filter((one) => one.at <= at);
-  const total = (rows: readonly Booked[], of: 'dollars' | 'coins' | 'made' | 'size') => sumOf(rows.map((one) => one[of]));
-  const made = (at: number) => add(total(until(at), 'made'), times(total(until(at), 'size'), future(at)));
-  const dollars = (at: number) => add(total(until(at), 'dollars'), made(at));
-  const worth = (at: number) => add(dollars(at), times(total(until(at), 'coins'), coin(at)));
-
+  // Booked from old to new. What all of them came to by each one is added up once, and not from the first day on for every moment.
+  const totals = { dollars: [ZERO], coins: [ZERO], made: [ZERO], size: [ZERO] };
+  for (const one of booked)
+    for (const of of ['dollars', 'coins', 'made', 'size'] as const) totals[of].push(add(totals[of].at(-1)!, one[of]));
+  /** How many of them there were by then. */
+  const until = once((at: number) => {
+    let [low, high] = [0, booked.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (booked[middle]!.at <= at) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  });
+  const total = (at: number, of: keyof typeof totals) => totals[of][until(at)]!;
+  const made = once((at: number) => add(total(at, 'made'), times(total(at, 'size'), future(at))));
+  const dollars = once((at: number) => add(total(at, 'dollars'), made(at)));
+  const coins = once((at: number) => total(at, 'coins'));
+  const worth = once((at: number) => add(dollars(at), times(coins(at), coin(at))));
+  const point = once((at: number) => ({ at: isoOnce(at), value: str(made(at)) }));
+  const movedUntil = once((now: number) => {
+    const fills = lists.fills.filter((one) => Date.parse(one.filledAt) <= now);
+    return movedOf({ ...lists, fills, arrivals: lists.arrivals.filter((one) => Date.parse(one.arrivedAt) <= now) });
+  });
+  return { coin: once(coin), dollars, coins, worth, point, movedUntil };
+});
+/**
+ * One of them, as an exchange tells of them. `midnights`: it keeps a point at midnight itself, as our own does. Without it there is a point every four
+ * hours for thirty days, and one a week before.
+ */
+function somebody(seed: number, midnights: boolean) {
+  const { coin, dollars, coins, worth, point, movedUntil } = lived(seed);
   const record = (now: number) => {
     const at = new Set([OPENED - MINUTE, OPENED, now]);
     for (let t = OPENED + 7 * DAY; t < now; t += 7 * DAY) at.add(t);
     for (let t = OPENED + 97 * MINUTE; t < now; t += 4 * HOUR) if (t > now - 30 * DAY) at.add(t);
     if (midnights) for (let t = Date.UTC(2026, 9, 4); t <= now; t += DAY) at.add(t);
-    return [...at].sort((a, b) => a - b).map((t) => ({ at: iso(t), value: str(made(t)) }));
+    return [...at].sort((a, b) => a - b).map(point);
   };
   /** As the page counts it. `found`: money that lay there from the first day, and that no list tells the coming of. `silent`: a place didn't answer. */
   const read = (now: number, kept: KeptMonths, more: { readonly found?: Scaled; readonly silent?: string } = {}) => {
-    const seen = { ...lists, fills: lists.fills.filter((one) => Date.parse(one.filledAt) <= now) };
-    const moved = movedOf({ ...seen, arrivals: lists.arrivals.filter((one) => Date.parse(one.arrivedAt) <= now) });
+    const moved = movedUntil(now);
     const line = record(now);
     const end = dec(line.at(-1)!.value)!;
     const has = [
       { where: 'trading' as const, asset: 'USDC', amount: dollars(now) },
-      { where: 'trading' as const, asset: 'HYPE', amount: total(until(now), 'coins') },
+      { where: 'trading' as const, asset: 'HYPE', amount: coins(now) },
       ...(more.found ? [{ where: 'wallet' as const, asset: 'USDC', amount: more.found }] : []),
     ];
     const pins = pinsOf(kept);
@@ -129,13 +161,20 @@ function keeping(kept: KeptMonths, next: ReturnType<typeof monthsOf>['next']): K
   for (const one of next.months) if (one.id > (months.at(-1)?.id ?? '')) months.push(one);
   return { opening: kept.opening ?? next.opening, months };
 }
-const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'corrected'] as const;
+const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'rounding', 'corrected'] as const;
+const IN_CENTS = /^-?\d+(\.\d{1,2})?$/;
+/** Every line of every statement is looked at. `expect` is only asked for one that doesn't hold, because asking takes longer than the sum itself. */
 function addUp(all: readonly Statement[]) {
   for (const one of all) {
-    expect(str(sumOf([one.start, ...LINES.map((line) => one[line] ?? '0')].map(d))), one.name).toBe(one.end);
-    for (const line of ['start', 'end', ...LINES] as const) expect(one[line] ?? '0').toMatch(/^-?\d+(\.\d{1,2})?$/);
+    const end = str(sumOf([one.start, ...LINES.map((line) => one[line] ?? '0')].map(d)));
+    if (end !== one.end) expect(end, one.name).toBe(one.end);
+    for (const line of ['start', 'end', ...LINES] as const)
+      if (!IN_CENTS.test(one[line] ?? '0')) expect(one[line] ?? '0').toMatch(IN_CENTS);
   }
-  for (let k = 1; k < all.length; k++) expect([all[k]!.end, all[k]!.to]).toEqual([all[k - 1]!.start, all[k - 1]!.from]);
+  for (let k = 1; k < all.length; k++) {
+    const [older, newer] = [all[k]!, all[k - 1]!];
+    if (older.end !== newer.start || older.to !== newer.from) expect([older.end, older.to]).toEqual([newer.start, newer.from]);
+  }
 }
 const NOTHING_KEPT: KeptMonths = { opening: null, months: [] };
 /** 31 December, 08:00 in Bali: from here the exchange's record has only one point a week for the end of November. */
@@ -171,8 +210,10 @@ describe('the months on paper', () => {
         addUp(statements);
         expect(corrected).toBe('0');
         for (const month of statements) {
-          expect([month.start, month.end], `${seed} ${month.name}`).toEqual([month.from, month.to].map((at) => cents(one.worth(at))));
-          if (midnights && month.id !== '2026-10') expect(iso(month.from)).toBe(`${month.id}-01T00:00:00.000Z`);
+          const had = [month.from, month.to].map((at) => cents(one.worth(at)));
+          if (month.start !== had[0] || month.end !== had[1]) expect([month.start, month.end], `${seed} ${month.name}`).toEqual(had);
+          const begins = `${month.id}-01T00:00:00.000Z`;
+          if (midnights && month.id !== '2026-10' && isoOnce(month.from) !== begins) expect(iso(month.from)).toBe(begins);
           if (month.running) continue;
           expect(over.get(month.id) ?? month).toEqual(month);
           over.set(month.id, month);
@@ -255,5 +296,80 @@ describe('the months on paper', () => {
     expect(statements[0]!.note).toBe(`What happened since 1 Dec, 00:00 UTC can’t be told right now. ${why}`);
     expect([next, corrected]).toEqual([null, '0']);
     expect(one.read(COARSER, kept, wallet).statements[0]).toMatchObject({ id: '2026-12', running: true, start: kept.months[1]!.end });
+  });
+
+  /** One month from its first moment until now, with exactly this in it. */
+  const oneMonth = (
+    did: Partial<Record<'deposits' | 'withdrawals' | 'apart' | 'trading' | 'funding' | 'fees', string>>,
+    { start, prices, coins = ['ETH'] }: { start: string; prices: string; coins?: readonly string[] },
+  ) => {
+    const [t, now] = [Date.UTC(2026, 11, 3), Date.UTC(2026, 11, 30)];
+    const none = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
+    const parts = { ...none, ...Object.fromEntries(Object.entries(did).map(([line, amount]) => [line, d(amount)])) };
+    const worth = sumOf([d(start), ...Object.values(parts), d(prices)]);
+    const past = {
+      moments: [
+        { t, worth: d(start), ...parts },
+        { t: now, worth, ...none },
+      ],
+      stopped: null,
+      note: null,
+      costs: { coins, price: () => d('1576') },
+    };
+    const read = (at: number, kept = NOTHING_KEPT) =>
+      monthsOf(
+        {
+          ...past,
+          moments: [
+            past.moments[0]!,
+            ...[Math.min(at, NEW_YEAR), at].filter((t, i, all) => t !== all[i - 1]).map((t) => ({ ...past.moments[1]!, t })),
+          ],
+        },
+        kept,
+      );
+    return { read, now };
+  };
+
+  // Catches: $0.99 in fees where exactly $1.00 was paid, because the coins cost a part of a cent more by now (seen on a test machine, 30 Dec 2026).
+  it('never bends what was paid or what came in: a change of price has a line of its own', () => {
+    const did = { deposits: '1.572', withdrawals: '-21.7', fees: '-1' };
+    const { read, now } = oneMonth(did, { start: '10000', prices: '0.0046' });
+    const [december] = read(now).statements;
+    expect(december).toMatchObject({ in: '1.57', out: '-21.7', fees: '-1', funding: '0', trading: '0', coins: '0.01', end: '9978.88' });
+    expect(december!.rounding).toBeUndefined();
+    addUp(read(now).statements);
+
+    const roll = dice(5);
+    for (let k = 0; k < 400; k++) {
+      const any = (size: number) => ((roll() - 0.5) * size).toFixed(6);
+      const paid = { deposits: any(9).replace('-', ''), withdrawals: any(9), apart: any(3), funding: any(2), fees: any(1) };
+      const more = k % 2 ? { trading: any(20) } : {};
+      const [one] = oneMonth({ ...paid, ...more }, { start: '500', prices: k % 3 ? any(4) : '0', coins: k % 3 ? ['ETH'] : [] }).read(
+        now,
+      ).statements;
+      addUp([one!]);
+      const { in: came, out, apart = '0', funding, fees } = one!;
+      expect({ came, out, apart, funding, fees }).toEqual({
+        came: cents(d(paid.deposits)),
+        out: cents(d(paid.withdrawals)),
+        apart: cents(d(paid.apart)),
+        funding: cents(d(paid.funding)),
+        fees: cents(d(paid.fees)),
+      });
+    }
+  });
+
+  // Catches: a cent that nobody can explain, or "Your coins" for somebody who never had one.
+  it('calls the cent that rounding leaves over by its name where no price has a part in it, also in a month that is kept', () => {
+    const { read, now } = oneMonth({ deposits: '10.004', fees: '-0.004', funding: '0.004' }, { start: '100.004', prices: '0', coins: [] });
+    const [december] = read(now).statements;
+    expect(december).toMatchObject({ in: '10', fees: '0', funding: '0', coins: '0', rounding: '0.01', end: '110.01' });
+    addUp([december!]);
+    const { statements, next } = read(Date.UTC(2027, 0, 1, 3));
+    const over = statements.find((one) => one.id === '2026-12')!;
+    expect(over).toMatchObject({ running: false, coins: '0', rounding: '0.01' });
+    const kept = keeping(NOTHING_KEPT, next);
+    expect(sumOf([kept.months[0]!.start, kept.months[0]!.in, kept.months[0]!.coins].map(d))).toBe(d(kept.months[0]!.end));
+    expect(read(Date.UTC(2027, 0, 2), kept).statements.at(-1)).toEqual(over);
   });
 });

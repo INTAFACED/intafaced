@@ -3,6 +3,7 @@
  * On the Mac and the phone it is the last line under the trades. Each house gives it its own measures.
  */
 import type { JSX } from 'react';
+import { answerTo } from '../../base/answer-to.ts';
 import { add, cmp } from '../../base/dec.ts';
 import { filteredAnswers } from '../../base/known.ts';
 import type { Dec, Draft, MarketId, Outcome, Position, Told } from '../../plug.ts';
@@ -22,14 +23,16 @@ const endOf = (all: readonly Position[], what: 'stop' | 'target'): AllEnd => {
   const whole = all.flatMap((p) => (p[what] && p[what].covers === undefined ? [p[what]] : [])),
     figures = whole.map((x) => x.ahead ?? null),
     stay = all.length - whole.length;
-  if (all.some((p) => p.guardsRead !== 'known') || figures.some((x) => x === null))
-    return { sum: null, words: `${what === 'stop' ? 'Stops' : 'Targets'} not known` };
-  if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? 'No stop to count on' : `No ${what}` };
+  const hasShort = all.some((p) => p.side === 'short');
+  const noun = what === 'stop' ? (hasShort ? 'auto-close' : 'auto-sell') : 'target';
+  const capPlural = what === 'stop' ? (hasShort ? 'Auto-closes' : 'Auto-sells') : 'Targets';
+  if (all.some((p) => p.guardsRead !== 'known') || figures.some((x) => x === null)) return { sum: null, words: `${capPlural} not known` };
+  if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? `No ${noun} to count on` : `No ${noun}` };
   return {
     sum: (figures as Dec[]).reduce((a, b) => add(a, b)),
     words: stay
-      ? `at ${whole.length === 1 ? `one ${what}` : `${whole.length} ${what}s`}, ${stay === 1 ? 'one stays' : `${stay} stay`} open`
-      : `at every ${what}`,
+      ? `at ${whole.length === 1 ? `one ${noun}` : `${whole.length} ${noun}s`}, ${stay === 1 ? 'one stays' : `${stay} stay`} open`
+      : `at every ${noun}`,
   };
 };
 export const allEnds = (all: readonly Position[]): readonly [AllEnd, AllEnd] => [endOf(all, 'stop'), endOf(all, 'target')];
@@ -96,10 +99,12 @@ export function leftOpen(
       .filter(stayed);
   return only.length ? { do: 'close all', only, ...(draft.share ? { share: draft.share } : {}) } : null;
 }
-export function useLeftOpen(draft: Draft, out: Outcome, since: number | undefined): ReturnType<typeof leftOpen> {
+/** Only an answer to one of its own presses counts: "it never arrived" of another one would offer a second close of what this one may be closing. */
+export function useLeftOpen(draft: Draft, out: Outcome): ReturnType<typeof leftOpen> {
   const plug = usePlug(),
-    from = since ?? Infinity,
-    holds = useKnown(plug.holds),
-    told = (useKnown(draft.do === 'close all' ? filteredAnswers(plug) : undefined) ?? []).filter((x) => x.at >= from);
-  return leftOpen(draft, out, useKnown(plug.positions), told, !holds || holds.some((x) => x.since >= from));
+    answers = useKnown(draft.do === 'close all' ? filteredAnswers(plug) : undefined),
+    presses =
+      out.result === 'unanswered' ? (out.presses ?? []) : out.result === 'accepted' ? (out.parts ?? []).flatMap((x) => x.press ?? []) : [],
+    told = presses.flatMap((press) => answerTo(press, answers) ?? []);
+  return leftOpen(draft, out, useKnown(plug.positions), told, !presses.length || told.length < presses.length);
 }

@@ -4,21 +4,13 @@
  * and nothing more of it has filled: no exchange we use can do both in one step with our fee, and the rule against sending the same
  * order twice from two devices only knows new orders.
  */
-import {
-  canonical,
-  entryKeyOf,
-  keys,
-  sentTogether,
-  type ExitLeg,
-  type OrderIntent,
-  type VenueAccountSummary,
-  type VenueOrder,
-} from '../../../features/trade/plain';
+import { canonical, entryKeyOf, keys, sentTogether, type ExitLeg, type OrderIntent, type VenueOrder } from '../../../features/trade/plain';
 import type { Draft, Preview } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
-import { positionIn, type Facts } from './facts';
-import { exitsOf, isExit, kindOf, orderFill } from './guards';
+import { freed } from './aside';
+import { dollarsIn, freeAfter, positionIn, withMoreFree, type Facts } from './facts';
+import { attachedExits, exitsOf, isExit, kindOf, orderFill } from './guards';
 import { owes } from './keep';
 import { cancelStep, CHANGED, first, newDraft, no, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
@@ -33,17 +25,16 @@ export const orderIn = (f: Pick<Facts, 'orders'>, id: string): VenueOrder | null
 /** The account as if this order had never been placed: the margin the exchange keeps for it is free. */
 export function withoutIt(f: Facts, order: VenueOrder): Facts {
   const goes = [order, ...exitsOf(f, order.venueClientOrderId ?? '')];
-  const free = dec(f.summary?.free);
   const locked = dec(order.locked) ?? ZERO;
   // A sale of a coin keeps the coin aside, and no dollars.
   const inCoin = isCoin(f) && order.side === 'sell';
-  const summary = f.summary && free !== null && !inCoin ? { ...f.summary, free: str(add(free, locked)) } : f.summary;
+  const summary = inCoin ? f.summary : withMoreFree(f, isCoin(f) ? locked : freed([order], f));
   const { coins } = f;
   const back = coins && (inCoin ? { ...coins, coin: add(coins.coin, locked) } : { ...coins, dollars: add(coins.dollars, locked) });
   return {
     ...f,
     orders: f.orders.filter((o) => !goes.includes(o)),
-    summary: summary as VenueAccountSummary | null,
+    summary,
     ...(back ? { coins: back } : {}),
   };
 }
@@ -70,7 +61,12 @@ export function planChange(draft: Change, f: Facts): Planned {
   const samePrice = compare(dec(price) ?? ZERO, dec(order.price)!) === 0;
   if (samePrice && size === total) return no('next.no_change', 'That is how it already is.');
 
-  const exits = exitsOf(f, id);
+  const exits = attachedExits(f, id);
+  if (exits.some((o) => !o.waitsForEntry))
+    return no(
+      'next.stop_not_together',
+      'An exit is already active for this order. Changing the rest would leave it without that exit. Cancel the rest instead.',
+    );
   if (exits.length > 0 && filled > ZERO)
     return no(
       'next.stop_not_together',
@@ -133,8 +129,14 @@ export function planChange(draft: Change, f: Facts): Planned {
         }) as const,
     ),
   ];
+  /** What the smaller purchase of a coin leaves over. Where nothing was free it may first have to fill what a trade keeps back. */
+  const withDollars = (made: Preview): Preview => {
+    const [was, is] = [dec(made.before.free), dec(made.after.free)];
+    if (!isCoin(f) || order.side === 'sell' || was === null || is === null) return made;
+    return { ...made, after: { ...made.after, free: freeAfter([dollarsIn(f, sub(is, was))]) } };
+  };
   const say = (preview: Preview) => {
-    const made = judged.before(preview);
+    const made = withDollars(judged.before(preview));
     return {
       preview: made,
       words: [
@@ -222,11 +224,13 @@ export function judge(
   if (!fine.rests) return AT_ONCE(price);
   const now = blank(f);
   // The figures before the change are those with the order as it is.
-  const [free, others, locked] = [dec(now.before.free), dec(now.before.marginUsed), dec(order.locked) ?? ZERO];
+  const [free, others, keeps] = [dec(now.before.free), dec(now.before.marginUsed), freed([order], { ...f, orders: [...f.orders, order] })];
+  const had = free === null || keeps === null ? null : sub(free, keeps);
   const before = {
     ...now.before,
-    free: free === null ? null : str(sub(free, locked)),
-    marginUsed: others === null ? null : str(add(others, locked)),
+    // Below zero the exchange says zero.
+    free: had === null ? null : str(had > ZERO ? had : ZERO),
+    marginUsed: others === null || keeps === null ? null : str(add(others, keeps)),
   };
   return { preview, before: (made) => ({ ...made, before }), ...('ending' in fine ? { ending: fine.ending } : {}) };
 }

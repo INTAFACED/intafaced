@@ -26,6 +26,9 @@ function text(value: bigint): Dec {
   return `${value < 0n ? '-' : ''}${abs / SCALE}${frac && `.${frac}`}`;
 }
 
+/** For summing many amounts before formatting the result. Each atom is 10^-18 of the same unit. */
+export { parse as toAtoms, text as fromAtoms };
+
 function divide(numerator: bigint, denominator: bigint, rounding: Rounding): bigint {
   if (denominator === 0n) throw new Error('Division by zero');
   const negative = numerator < 0n !== denominator < 0n;
@@ -59,6 +62,13 @@ export const min = (a: Dec, b: Dec): Dec => (cmp(a, b) <= 0 ? a : b);
 export const max = (a: Dec, b: Dec): Dec => (cmp(a, b) >= 0 ? a : b);
 export const sign = (a: Dec): -1 | 0 | 1 => cmp(a, '0');
 export const isZero = (a: Dec): boolean => sign(a) === 0;
+/** The middle one, and halfway between the two in the middle of an even number of them. Null for none. */
+export function median(all: readonly Dec[]): Dec | null {
+  const s = [...all].sort(cmp),
+    low = s[(s.length - 1) >> 1],
+    high = s[s.length >> 1];
+  return low === undefined || high === undefined ? null : low === high ? high : mul(add(low, high), '0.5', 'half-up');
+}
 
 /** Whole shares which add up to the requested units. Keep the exact remainders, even when two weights differ by a single last digit. */
 export function apportion(parts: readonly Dec[], units: 100 | 1000): bigint[] | null {
@@ -83,13 +93,27 @@ export const toStep = (a: Dec, step: Dec, rounding: Rounding): Dec => {
   const s = parse(step);
   return text(divide(parse(a), s, rounding) * s);
 };
+/** What one unit of the last of so many decimals is in the whole numbers above. */
+const UNITS = Array.from({ length: DECIMALS + 1 }, (_, places) => 10n ** BigInt(DECIMALS - places));
+const unitOf = (places: number): bigint => UNITS[places] ?? 10n ** BigInt(DECIMALS - places);
 /** To a number of decimals, 0 to 18. */
 export const round = (a: Dec, places: number, rounding: Rounding): Dec => {
-  const unit = 10n ** BigInt(DECIMALS - places);
+  const unit = unitOf(places);
   return text(divide(parse(a), unit, rounding) * unit);
 };
+/** The same, as a count of the smallest step that is shown: "1.005" to 2 decimals is 101. For writing an amount without reading it again and again. */
+export const inUnits = (a: Dec, places: number, rounding: Rounding): bigint => divide(parse(a), unitOf(places), rounding);
+const stepPlaces = new Map<Dec, number>();
 /** The number of decimals in a step: "0.01" has 2, "10" has 0. */
-export const places = (step: Dec): number => plain(step).split('.')[1]?.length ?? 0;
+export function places(step: Dec): number {
+  let count = stepPlaces.get(step);
+  if (count === undefined) {
+    count = plain(step).split('.')[1]?.length ?? 0;
+    if (stepPlaces.size > 200) stepPlaces.clear();
+    stepPlaces.set(step, count);
+  }
+  return count;
+}
 
 /** From a float that is only for drawing, such as a height in the chart, to an exact price on its step. */
 export const fromPixel = (value: number, step: Dec): Dec => toStep(value.toFixed(Math.min(DECIMALS, places(step) + 2)), step, 'half-up');

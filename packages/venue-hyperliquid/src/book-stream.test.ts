@@ -135,7 +135,7 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
       onBook: (b) => books.push(b),
       onRefusal: (r) => refusals.push(r),
     });
-    await expect.poll(() => s.sockets.length).toBe(1);
+    await expect.poll(() => s.sockets.length, { interval: 1 }).toBe(1);
     s.socket().onopen?.();
     s.socket().confirmAll();
 

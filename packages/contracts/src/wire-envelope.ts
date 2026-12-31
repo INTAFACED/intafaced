@@ -57,6 +57,11 @@ export const p2pLimitSchema = z.object({
     .optional(),
 });
 
+/** One place in a text somebody wrote, and why it was refused. `line` counts from 1; null: it is about what isn't there. */
+export const textProblemSchema = z.object({ line: z.number().int().min(0).nullable(), text: z.string(), why: z.string() });
+/** A whole text near the one that was refused, and what stands otherwise in it. */
+export const textOfferSchema = z.object({ kind: z.string(), text: z.string().min(1), changed: z.array(z.string()).min(1) });
+
 export const errorEnvelopeSchema = z
   .object({
     error: z
@@ -92,6 +97,16 @@ export const errorEnvelopeSchema = z
     requiredTier: kycLadderLevelSchema.optional().catch(undefined),
     name: z.string().optional(),
     sent: z.literal(false).optional().catch(undefined),
+    problems: z.array(textProblemSchema).max(200).optional().catch(undefined),
+    offers: z.array(textOfferSchema).max(20).optional().catch(undefined),
+    waitSeconds: z.number().int().nonnegative().optional().catch(undefined),
+    understood: z.array(z.string()).max(50).optional().catch(undefined),
+    wouldLose: z
+      .array(z.object({ ideaId: z.string(), name: z.string() }))
+      .max(200)
+      .optional()
+      .catch(undefined),
+    costsNothing: z.object({ from: z.string(), to: z.string() }).optional().catch(undefined),
   })
   .passthrough();
 

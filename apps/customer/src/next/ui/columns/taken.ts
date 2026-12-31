@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cmp, div, round, sub, toStep } from '../../base/dec.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Plug, Position, Preview } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -112,7 +113,7 @@ export function useTaken(): Taken {
             ? 'Say what you can lose.'
             : 'Your account is still being read.'
           : needs && !mine
-            ? 'Set your stop.'
+            ? `Set your ${stopNoun(t.side)}.`
             : null;
   const how: TakeHow | null =
       risk && m && !asks ? { risk, leverage: String(Math.min(m.maxLeverage || 1, FIRST_LEVER)), ...(mine ? { stop: mine } : {}) } : null,
@@ -189,6 +190,7 @@ export interface Given {
   m: Market | null;
   stop: Dec | null;
   target: Dec | null;
+  /** What stands where there is no stop or target to show. */ none: 'none' | 'not read';
   /** Null: `why` says it. */ url: string | null;
   why: string | null;
   /** What whoever sends it should know before. */ note: string | null;
@@ -202,36 +204,38 @@ export function useGiven(market: MarketId): Given {
     a = useAsset(idOf(plug, market));
   if (!p) {
     const why = known(read) ? 'This trade is over.' : read.is === 'unknown' ? read.why : 'Your trade is still being read.';
-    return { p, a, m, stop: null, target: null, url: null, why, note: null };
+    return { p, a, m, stop: null, target: null, none: 'not read', url: null, why, note: null };
   }
   const { side, entry } = p,
     long = side === 'long',
-    blind = p.guardsRead === 'unknown' || p.guardsRead === 'old',
+    blind = p.guardsRead !== 'known',
     [first, last] = [coverage(p), coverage(p, 'target')],
     stop = first.full && first.trigger ? first.trigger : null,
     goal = last.full && last.trigger ? last.trigger : null,
     target = goal && cmp(goal, entry) * (long ? 1 : -1) > 0 ? goal : null,
     url = blind ? null : (plug.shared?.plain({ market, side, entry, stop, target }) ?? null);
+  const guard = stopNoun(side);
   return {
     p,
     a,
     m,
     stop,
     target,
+    none: blind ? 'not read' : 'none',
     url,
     why: url
       ? null
       : blind
-        ? 'Your stop and your target can’t be read right now, so the link could be wrong. It comes as soon as they are.'
+        ? `Your ${guard} and your target can’t be read right now, so the link could be wrong. It comes as soon as they are.`
         : 'This trade can’t go into a link.',
     note: !url
       ? null
       : stop && cmp(stop, entry) * (long ? 1 : -1) >= 0
-        ? 'Your stop is at your entry or past it, so nobody can take it at your price any more. They can plan their own from it.'
+        ? `Your ${guard} is at your entry or past it, so nobody can take it at your price any more. They can plan their own from it.`
         : !stop && p.stop
-          ? 'Your stop isn’t for all of the trade, so the link goes without one, and whoever opens it sets their own.'
+          ? `Your ${guard} isn’t for all of the trade, so the link goes without one, and whoever opens it sets their own.`
           : !stop
-            ? 'Your trade has no stop, so whoever opens it sets their own.'
+            ? `Your trade has no ${guard}, so whoever opens it sets their own.`
             : null,
   };
 }

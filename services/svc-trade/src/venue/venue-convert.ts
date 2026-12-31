@@ -496,9 +496,11 @@ export class VenueConverts {
           detail: 'our builder fee is not published (owner value blank), so no sell is priced',
         });
       const discount = preview.value.feeDiscount;
+      // The preview knows what they agreed to, so its rate is the one their order carries.
+      const rate = preview.value.builderFeeBps ?? published.feeBps;
       builderFee = {
         kind: 'quote_asset',
-        bps: discount ? discountedBuilderFee(published.feeBps, discount.bps) : published.feeBps,
+        bps: discount ? discountedBuilderFee(rate, discount.bps) : rate,
         amount: preview.value.builderFee.known ? { known: true, value: preview.value.builderFee.value.amount } : { known: false },
       };
     }

@@ -18,6 +18,7 @@ import { inspectPage } from './page-diagnostics.mjs';
 import { buildStrangersRoster } from './personas.mjs';
 import { assertTapeCleanForPublicGit, detectLeaks, scrubText, scrubValue } from './scrub.mjs';
 import { recordRunToLedger } from './scoreboard.mjs';
+import { addTimes, splitTime } from './walk-clock.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const BETA_DIR = path.join(os.homedir(), '.intafaced', 'beta');
@@ -578,12 +579,16 @@ async function serveSession(opts) {
   };
 
   // Navigate to the beta root as a brand-new visitor
+  const times = [];
   const startNav = Date.now();
   await page.goto(`${PUBLIC_ORIGIN}/`, { waitUntil: 'domcontentloaded' });
+  const openingIdleFrom = Date.now();
   await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+  const openingSyncMs = Date.now() - openingIdleFrom;
   await waitMs(800);
-  const initialWaitMs = Date.now() - startNav;
-  waits.push({ step: 0, stage: 'signIn', reason: 'initial page load', ms: initialWaitMs });
+  const opening = { ms: Date.now() - startNav, pauseMs: 800, syncMs: openingSyncMs };
+  times.push(splitTime(opening.ms, opening));
+  waits.push({ step: 0, stage: 'signIn', reason: 'initial page load', ...opening });
 
   const shot0 = path.join(sessionDir, 'step-00.png');
   await safeScreenshot(page, shot0, hidden);
@@ -825,9 +830,13 @@ async function serveSession(opts) {
     }
 
     // Brief human visual settle
+    const idleFrom = Date.now();
     await page.waitForLoadState('networkidle', { timeout: 1200 }).catch(() => {});
+    const syncMs = Date.now() - idleFrom;
     await waitMs(350);
     const elapsedMs = Date.now() - t0;
+    // A newcomer who chose to wait did so for a reason nobody measured, so that isn't taken off as scripted.
+    times.push(splitTime(elapsedMs, { pauseMs: 350, syncMs }));
 
     const diag = await inspectPage(page, { foreignIdentifiers, secretValues: domSecrets });
     layoutHistory.push({ step: stepNum, ...diag });
@@ -853,6 +862,8 @@ async function serveSession(opts) {
         stage: currentStage,
         reason: diag.loadingSignals[0] ?? `${act} response`,
         ms: elapsedMs,
+        pauseMs: 350,
+        syncMs,
       });
     }
 
@@ -1029,6 +1040,7 @@ async function serveSession(opts) {
         closeTrade: { ok: stageTiming.closeTrade.ok, durationMs: stageTiming.closeTrade.durationMs, stuck: stageTiming.closeTrade.stuck },
         withdraw: { ok: stageTiming.withdraw.ok, durationMs: stageTiming.withdraw.durationMs, stuck: stageTiming.withdraw.stuck },
       },
+      walks: [{ by: 'newcomer', time: addTimes(times) }],
       hesitations,
       wrongPresses,
       misreadSentences,

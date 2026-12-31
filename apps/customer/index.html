@@ -46,6 +46,16 @@
       #root:not(:empty) + .opening {
         display: none;
       }
+      /* Somebody new meets the welcome first (`app/boot.ts`). Only where that takes long does this line say what they wait for. */
+      .comes-new .opening {
+        opacity: 0;
+        animation: opening-late 0.3s 2.5s forwards;
+      }
+      @keyframes opening-late {
+        to {
+          opacity: 1;
+        }
+      }
     </style>
   </head>
   <body>

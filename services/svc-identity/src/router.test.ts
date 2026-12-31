@@ -1037,43 +1037,43 @@ describe('kyc.getDocument is compliance-only bytes, never a public/user read', (
   });
 });
 
-describe('waitlist waves — rank on the public read, second-person release', () => {
+describe('waitlist waves — second-person release', () => {
   function wavesRouter(waveSize: number | undefined, approvals?: Parameters<typeof createIdentityRouter>[2]['actionApprovals']) {
     const store = new MemoryWaitlistStore();
-    const waitlist = new WaitlistService(store, { drop: '0' }, waveSize);
+    const waitlist = new WaitlistService(store, { drop: '0' }, { waveSize });
     const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, waitlist, actionApprovals: approvals });
     return { api, store };
   }
 
-  async function seed(api: ReturnType<typeof createIdentityRouter>) {
+  async function seed({ api, store }: ReturnType<typeof wavesRouter>) {
     const pub = api.createCaller(await ctx([]));
-    const a = await pub.waitlist.enroll({ email: 'a@example.com' });
-    const b = await pub.waitlist.enroll({ email: 'b@example.com' });
-    const c = await pub.waitlist.enroll({ email: 'c@example.com' });
+    for (const name of ['a', 'b', 'c']) await pub.waitlist.enroll({ email: `${name}@example.com` });
+    const c = (await store.getByEmail('c@example.com'))!;
     await pub.waitlist.enroll({ email: 'c1@example.com', referralCode: c.referralCode });
-    return { pub, a, b, c };
+    return { c };
   }
 
   it('release without an approval refuses action_approval.missing and releases nobody', async () => {
     const consumed: unknown[] = [];
-    const { api } = wavesRouter(2, {
+    const list = wavesRouter(2, {
       async consume(service, input) {
         consumed.push(input);
         return stubActionApprovals().consume(service, input);
       },
     });
-    const { pub, c } = await seed(api);
-    const op = api.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
+    const { c } = await seed(list);
+    const op = list.api.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
     const err = await op.waitlist.waves.release({ waveNumber: 1 }).catch((e: unknown) => e);
     expect(codeOf(err)).toBe('PRECONDITION_FAILED');
     expect(String((err as { message?: string }).message)).toContain('action_approval.missing');
-    expect((await pub.waitlist.position({ referralCode: c.referralCode })).release).toBeNull();
+    expect(await list.store.standing(c)).toMatchObject({ rank: 1, release: null });
     expect(consumed).toEqual([]);
   });
 
   it('release needs admin:write and a second factor', async () => {
-    const { api } = wavesRouter(2, stubActionApprovals());
-    await seed(api);
+    const list = wavesRouter(2, stubActionApprovals());
+    await seed(list);
+    const { api } = list;
     const reader = api.createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
     expect(codeOf(await reader.waitlist.waves.release({ waveNumber: 1, approvalId: 'a', operationId: 'o' }).catch((e: unknown) => e))).toBe(
       'FORBIDDEN',

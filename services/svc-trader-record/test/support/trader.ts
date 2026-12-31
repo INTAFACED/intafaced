@@ -73,10 +73,11 @@ export function hashAt(t: number, number: number): string {
     .toString(16)
     .padStart(8, '0')}${id.padStart(34, '7')}`;
 }
+const USUAL_RATE = num('0.0000125');
 /** The funding rate of a market in an hour: mostly the usual one, now and then another, also below nothing. */
 export function rateAt(coin: string, hour: number): bigint {
   const x = chance(`${coin} ${hour}`);
-  return x < 0.6 ? num('0.0000125') : BigInt(Math.round((x - 0.75) * 400_000)) * 100n;
+  return x < 0.6 ? USUAL_RATE : BigInt(Math.round((x - 0.75) * 400_000)) * 100n;
 }
 
 /** When a payment of funding is made: a moment after its hour. */
@@ -90,8 +91,18 @@ export const SCHEDULE = {
     { ntlCutoff: '2000000.0', cross: '0.00035', add: '0.00008', spotCross: '0.0005', spotAdd: '0.0002' },
   ],
 };
+const CUTOFFS = SCHEDULE.tiers.map((tier) => num(tier.ntlCutoff));
 /** The number a market has in an order. */
-const ASSETS: Record<string, number> = { BTC: 0, ETH: 1, 'xyz:TSLA': 110_000, 'xyz:GOLD': 110_001, 'unp:GOLD': 120_000, '@107': 10_107 };
+const ASSETS: Record<string, number> = {
+  BTC: 0,
+  ETH: 1,
+  SOL: 2,
+  HYPE: 3,
+  'xyz:TSLA': 110_000,
+  'xyz:GOLD': 110_001,
+  'unp:GOLD': 120_000,
+  '@107': 10_107,
+};
 /** An app that takes a fee and publishes no file. */
 const QUIET = `0x${'8'.repeat(40)}`;
 
@@ -216,6 +227,14 @@ interface Position {
   cost: bigint;
   mark: bigint;
 }
+/** What an account had from a moment on. */
+interface Had {
+  readonly t: number;
+  readonly cash: bigint;
+  readonly coins: bigint;
+  readonly held: ReadonlyMap<string, bigint>;
+  readonly net: bigint;
+}
 interface Entry {
   readonly moves?: [string, bigint][];
   readonly why?: Why;
@@ -246,6 +265,16 @@ function called(start: bigint, change: bigint): string {
   return start <= 0n ? 'Open Short' : -change <= start ? 'Close Long' : 'Long > Short';
 }
 
+/** Rows never change once they are written, so a list of them is copied as it is. What is kept by name can change, and is copied whole. */
+const copied = (value: any): any =>
+  value instanceof Map
+    ? new Map([...value].map(([key, one]) => [key, copied(one)]))
+    : Array.isArray(value)
+      ? value.slice()
+      : value !== null && typeof value === 'object'
+        ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, copied(one)]))
+        : value;
+
 export class Trader {
   readonly address: string;
   /** Raw cash: the traded value of open positions is in it. */
@@ -264,6 +293,13 @@ export class Trader {
   private clock = 0;
   private samples: { span: string; t: number }[] | null = null;
   private readonly spans = new Map<string, [number, bigint, bigint][]>();
+  /** Where prices go on without this trader, what the account was worth at any moment follows from this and from the prices. */
+  private readonly past: Had[] = [];
+  private begin = 0;
+  /** What positions there are and what they cost, until the next trade. Many rows in a row have the same. */
+  private open: { held: ReadonlyMap<string, bigint>; costs: ReadonlyMap<string, bigint>; cost: bigint } | null = null;
+  /** Days of funding that are one row by now, by the moment before which they are. Nothing is added to them any more. */
+  private merged = new Map<number, any[]>();
   private readonly ranges = new Map<string, Map<number, [bigint, bigint, bigint]>>();
   private readonly twapOrders = new Map<number, { coin: string; side: string; start: number; end: number; size: bigint; value: bigint }>();
   private readonly otherSide: Account['otherSide'] = {};
@@ -301,6 +337,15 @@ export class Trader {
     this.mergedBefore = Math.floor(now / DAY) * DAY - 7 * DAY;
   }
 
+  /** The same person at a later moment, who goes on from here by themselves. */
+  carriedOn(now: number): Trader {
+    const next = new Trader(this.address.slice(2), now, this.priceOf);
+    const { now: _now, mergedBefore: _before, merged, ...rest } = this;
+    for (const [name, value] of Object.entries(rest)) (next as any)[name] = copied(value);
+    next.merged = merged;
+    return next;
+  }
+
   private book(t: number, coin: string, amount: bigint, why: Why, id = ''): void {
     if (amount === 0n) return;
     this.cash.set(coin, (this.cash.get(coin) ?? 0n) + amount);
@@ -310,31 +355,75 @@ export class Trader {
   /** What the venue does by itself up to `t`: funding at every hour, and noting down what the account is worth. */
   private until(t: number): void {
     if (this.samples === null) {
-      const begin = t - 1_000;
-      const span = (name: string, from: number, steps: number): { span: string; t: number }[] =>
-        [...Array(steps + 1)].map((_, i) => ({
-          span: name,
-          t: i === 0 ? from : Math.floor((from + ((this.now - from) * i) / (steps + 0.2)) / 60_000) * 60_000 + 40,
-        }));
-      this.samples = [
-        ...span('allTime', begin, 85),
-        ...span('month', Math.max(begin, this.now - 30 * DAY), 68),
-        ...span('week', Math.max(begin, this.now - 7 * DAY), 67),
-        ...span('day', Math.max(begin, this.now - DAY), 20),
-      ]
-        .filter((s) => s.t >= begin)
-        .sort((a, b) => a.t - b.t);
-      this.clock = begin;
-      this.saw(SPOT, begin, this.hypeMark);
+      this.begin = t - 1_000;
+      this.samples = this.priceOf === undefined ? this.moments() : [];
+      this.clock = this.begin;
+      this.saw(SPOT, this.begin, this.hypeMark);
     }
     if (t < this.clock) throw new Error(`the model only goes forward: ${new Date(t).toISOString()}`);
+    if (t > this.clock) this.keep(this.clock);
     for (let pays = Math.floor(this.clock / HOUR) * HOUR + 20; ; pays += HOUR) {
       const stop = Math.min(pays, t);
       while (this.samples[0] && this.samples[0].t < stop) this.sample(this.samples.shift()!);
       if (pays >= t) break;
-      if (pays >= this.clock) this.payFunding(pays - 20);
+      if (pays >= this.clock) {
+        this.payFunding(pays - 20);
+        this.keep(pays);
+      }
     }
     this.clock = t;
+  }
+  /** The moments up to now at which the venue notes what the account is worth. */
+  private moments(): { span: string; t: number }[] {
+    const { begin } = this;
+    const span = (name: string, from: number, steps: number): { span: string; t: number }[] =>
+      [...Array(steps + 1)].map((_, i) => ({
+        span: name,
+        t: i === 0 ? from : Math.floor((from + ((this.now - from) * i) / (steps + 0.2)) / 60_000) * 60_000 + 40,
+      }));
+    return [
+      ...span('allTime', begin, 85),
+      ...span('month', Math.max(begin, this.now - 30 * DAY), 68),
+      ...span('week', Math.max(begin, this.now - 7 * DAY), 67),
+      ...span('day', Math.max(begin, this.now - DAY), 20),
+    ]
+      .filter((s) => s.t >= begin)
+      .sort((a, b) => a.t - b.t);
+  }
+  /** Notes what the account has from `t` on. */
+  private keep(t: number): void {
+    if (this.priceOf === undefined) return;
+    const { held } = this.opened();
+    const [cash, coins] = [this.cash.get('USDC')! + this.vault, (this.cash.get('HYPE') ?? 0n) + this.staked];
+    const last = this.past.at(-1);
+    if (last && last.cash === cash && last.coins === coins && last.held === held && last.net === this.net) return;
+    this.past.push({ t, cash, coins, held, net: this.net });
+  }
+  /** What the account was worth at every moment the venue noted it. */
+  private noted(): ReadonlyMap<string, [number, bigint, bigint][]> {
+    const { priceOf, past } = this;
+    if (priceOf === undefined) return this.spans;
+    const spans = new Map<string, [number, bigint, bigint][]>();
+    let i = 0;
+    for (const { span, t } of this.moments()) {
+      if (t >= this.now) break;
+      while (past[i + 1] !== undefined && past[i + 1]!.t <= t) i++;
+      const { cash, coins, held, net } = past[i]!;
+      let value = cash + times(coins, priceOf(SPOT, t));
+      for (const [coin, size] of held) if (paidIn(coin) === 'USDC') value += times(size, priceOf(coin, t));
+      (spans.get(span) ?? spans.set(span, []).get(span)!).push([t, floorTo(value, MICRO), net]);
+    }
+    return spans;
+  }
+  private opened(): NonNullable<Trader['open']> {
+    if (this.open !== null) return this.open;
+    let cost = 0n;
+    for (const [coin, p] of this.positions) if (paidIn(coin) === 'USDC') cost += p.cost;
+    return (this.open = {
+      held: new Map([...this.positions].filter(([, p]) => p.size !== 0n).map(([coin, p]) => [coin, p.size])),
+      costs: new Map([...this.positions].map(([coin, p]) => [coin, p.cost])),
+      cost,
+    });
   }
   private remark(t: number): void {
     if (this.priceOf === undefined) return;
@@ -369,8 +458,7 @@ export class Trader {
     }
   }
   private note(what: Pick<Truth, 't' | 'kind' | 'id' | 'coin' | 'amount' | 'token'> & Partial<Truth>): void {
-    let open = 0n;
-    for (const [coin, p] of this.positions) if (paidIn(coin) === 'USDC') open += p.cost;
+    const { held, costs, cost } = this.opened();
     this.truth.push({
       side: null,
       size: 0n,
@@ -383,10 +471,10 @@ export class Trader {
       place: false,
       fees: [],
       ...what,
-      wallet: this.cash.get('USDC')! + open,
+      wallet: this.cash.get('USDC')! + cost,
       coins: this.cash.get('HYPE') ?? 0n,
-      held: new Map([...this.positions].filter(([, p]) => p.size !== 0n).map(([coin, p]) => [coin, p.size])),
-      costs: new Map([...this.positions].map(([coin, p]) => [coin, p.cost])),
+      held,
+      costs,
       vault: this.vault,
       staked: this.staked,
     });
@@ -706,6 +794,7 @@ export class Trader {
         closed = floorTo(times(start > 0n ? price - entry : entry - price, out), MICRO);
       }
       this.positions.set(coin, { size: start + change, cost: start + change === 0n ? 0n : cost, mark: price });
+      this.open = null;
       feeToken = paidIn(coin);
       this.book(t, feeToken, -signed, 'perps');
       this.book(t, feeToken, -venueFee, 'perps_venue_fees');
@@ -768,7 +857,7 @@ export class Trader {
       const { taker = 0n, maker = 0n } = this.volumes.get(dateOf(t - day * DAY)) ?? {};
       volume += taker + maker;
     }
-    const tier = SCHEDULE.tiers.findLast((x) => volume >= num(x.ntlCutoff))!;
+    const tier = SCHEDULE.tiers.findLast((_, i) => volume >= CUTOFFS[i]!)!;
     let rate = num(coin === SPOT ? (crossed ? tier.spotCross : tier.spotAdd) : crossed ? tier.cross : tier.add);
     // Markets of other deployers take double, and in growth mode a tenth of that.
     if (coin === DEX_COIN) rate /= 5n;
@@ -856,6 +945,7 @@ export class Trader {
 
   /** One more moment at which the venue notes what the account is worth. */
   point(t: number): this {
+    if (this.priceOf !== undefined) throw new Error('where prices go on without the trader, its moments are the ones of the venue');
     this.until(t);
     this.sample({ span: 'allTime', t });
     return this;
@@ -913,6 +1003,11 @@ export class Trader {
   /** The venue lists the hours of older days as one row per day and market, stamped at the midnight before. */
   private listedFunding(): any[] {
     const kept = this.funding.filter((f) => f.time >= this.mergedBefore);
+    return [...this.mergedFunding(), ...kept].sort((a, b) => a.time - b.time);
+  }
+  private mergedFunding(): any[] {
+    const known = this.merged.get(this.mergedBefore);
+    if (known) return known;
     const merged = new Map<string, { time: number; coin: string; sum: bigint; size: bigint; rate: bigint; n: bigint }>();
     for (const { time, delta } of this.funding.filter((x) => x.time < this.mergedBefore)) {
       const day = Math.floor(time / DAY) * DAY;
@@ -935,7 +1030,8 @@ export class Trader {
         nSamples: Number(m.n),
       },
     }));
-    return [...rows, ...kept].sort((a, b) => a.time - b.time);
+    if (this.clock >= this.mergedBefore) this.merged.set(this.mergedBefore, rows);
+    return rows;
   }
 
   /** What the venue would answer now. `errors` lets it lie. */
@@ -974,6 +1070,7 @@ export class Trader {
       const total = coin === UNPRICED_IN ? amount - rawStrange : amount;
       if (coin !== 'USDC' && total !== 0n) balances.push({ coin, token: 150, total: str(total), hold: '0.0', entryNtl: '0.0' });
     }
+    const spans = this.noted();
     const header = 'time,user,coin,side,px,sz,crossed,special_trade_type,tif,is_trigger,counterparty,closed_pnl,twap_id,builder_fee';
     return {
       address: this.address,
@@ -1002,7 +1099,7 @@ export class Trader {
       // Profit counts from the first point of a span.
       // The last point is the moment of the answer.
       portfolio: ['day', 'week', 'month', 'allTime'].map((span): [string, any] => {
-        const points = [...(this.spans.get(span) ?? []), [this.now, floorTo(this.equity(), MICRO), this.net] as const];
+        const points = [...(spans.get(span) ?? []), [this.now, floorTo(this.equity(), MICRO), this.net] as const];
         const [, value = 0n, net = 0n] = points[0] ?? [];
         const base = span === 'allTime' ? 0n : value - net;
         return [

@@ -1,22 +1,50 @@
 import { orderEditProblem } from '../../base/order-edit.ts';
+import { moveTitle } from '../../base/command/words.ts';
+import { aboutSize } from '../../base/about-size.ts';
+import { answersTo, answerTo } from '../../base/answer-to.ts';
 import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
-import { stopAction, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
-import { takeWarmReview, type RowHold } from './parts/RowExit';
+import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { coverage, type Cover, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused } from '../../plug';
+import type {
+  Dec,
+  Draft,
+  Live,
+  Market,
+  Order,
+  OrderRecord,
+  Outcome,
+  Plug,
+  Position,
+  Preview,
+  Quote,
+  Reviewed,
+  Refused,
+  Side,
+} from '../../plug';
 import {
   base,
   called,
   cash,
+  gets,
   costs,
   makes,
   clock,
@@ -30,6 +58,7 @@ import {
   time,
   tone,
   units,
+  useAccountScope,
   useFeed,
   useMarket,
   useNow,
@@ -43,20 +72,24 @@ import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/shared-link';
 import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
+import { useHeard } from '../columns/left.ts';
 import { Field, Leverage } from './look';
-import { missingSays } from '../../base/aside';
+import { missingSays, worthName } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
 import { whatGoes } from '../../base/reviews';
-import { dollars, noLess, shownOpenSums } from '../../base/dollars';
+import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '../../base/dollars';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
+import { takeReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/kept.ts';
 import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
+import { waitingAfter } from '../columns/waiting.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
+import { GuestDoor, useVisits } from './parts/TakeOver';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 import { Guarded, Guards } from './Guards';
@@ -65,6 +98,7 @@ import { Rungs } from './parts/Ladder';
 
 import { Card, Window } from './card';
 import { HoldingCost, memory, TradeReceipt } from './after';
+import './after/receipt.css';
 import { isTrade, type Kept } from './after/receipt';
 import { ENTER } from '../../base/keys.ts';
 export { Card, Window };
@@ -95,7 +129,16 @@ function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
   if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
   return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
 }
-function headline(d: Draft) {
+/** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
+const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
+  const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
+  return kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '';
+};
+function headline(d: Draft, markets?: readonly Market[]) {
+  if (d.do === 'move orders' && markets) {
+    const m = markets.find((one) => one.id === d.market);
+    return moveTitle(d, m?.kind === 'spot' ? `${m.base} coin` : (m?.base ?? d.market));
+  }
   if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
   if (d.do === 'close' && d.share === '0.5') return 'Close half';
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
@@ -150,16 +193,42 @@ const Liquidation = ({ v }: { v: Preview }) => (
     {v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after)}
   </Pair>
 );
-const SetAside = ({ v }: { v: Preview }) => (
+const SetAside = ({ v, sums }: { v: Preview; sums: ShownOpenSums }) => (
   <Pair name="Set aside">
-    {cash(v.before.marginUsed)} → {cash(v.after.marginUsed)}
+    {cash(shownShort(v.before).marginUsed)} → {cash(sums.marginUsedAfter)}
   </Pair>
 );
 const long = (x: { days: number; over: boolean }) => (x.over ? 'over ' : '') + x.days;
-function Details({ sealed }: { sealed: Reviewed }) {
+function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
   const { draft: d, preview: v } = sealed;
+  const openOrders = val(useFeed(usePlug().orders));
+  const singleCancelId = d.do === 'cancel' && Array.isArray(d.orders) && d.orders.length === 1 ? d.orders[0]! : null;
+  const singleOrder = singleCancelId ? (openOrders?.find((o) => o.id === singleCancelId || o.venueId === singleCancelId) ?? null) : null;
+  const cancelRef = singleOrder ? (singleOrder.venueId ?? singleOrder.id) : singleCancelId;
+  const parentOrder =
+    singleOrder?.waitsFor && singleOrder.waitsFor !== 'its entry'
+      ? (openOrders?.find((o) => o.id.toLowerCase() === singleOrder.waitsFor!.toLowerCase()) ?? null)
+      : null;
+  const childExits =
+    singleOrder && !singleOrder.waitsFor
+      ? (openOrders?.filter((o) => o.waitsFor && o.waitsFor.toLowerCase() === singleOrder.id.toLowerCase()) ?? [])
+      : [];
   return (
     <div className="facts">
+      {cancelRef && <Pair name="Order ref">{cancelRef}</Pair>}
+      {parentOrder && (
+        <Pair name="Attached to">
+          {parentOrder.side === 'buy' ? 'Buy' : 'Sell'} {units(parentOrder.size)} at {price(parentOrder.price)} (
+          {parentOrder.venueId ?? parentOrder.id})
+        </Pair>
+      )}
+      {childExits.length > 0 && (
+        <Pair name={childExits.length > 1 ? 'Waiting exits' : 'Waiting exit'}>
+          {childExits
+            .map((e) => `${e.role === 'target' ? 'Target' : 'Stop'} ${price(e.trigger ?? e.price)} (${e.venueId ?? e.id})`)
+            .join(', ')}
+        </Pair>
+      )}
       {d.do === 'open' && (
         <>
           <Pair name={d.kind === 'limit' ? 'Limit' : 'Market'}>
@@ -208,10 +277,13 @@ function Details({ sealed }: { sealed: Reviewed }) {
         d.do === 'leverage' ||
         d.do === 'margin' ||
         (d.do === 'close' && (v.liquidation.after || v.noLiquidationAfter))) && <Liquidation v={v} />}
-      {d.do !== 'ladder' && <SetAside v={v} />}
-      <Pair name="Equity">
-        {cash(v.before.equity)} → {cash(v.after.equity)}
-      </Pair>
+      {d.do !== 'ladder' && <SetAside v={v} sums={sums} />}
+      {/* What lies beside a coin isn't worked out where that side has money of its own, so this line says nothing there. */}
+      {v.before.equity === null && v.before.apart ? null : (
+        <Pair name={worthName(v, 'Equity')}>
+          {cash(shownShort(v.before).equity)} → {cash(sums.equityAfter)}
+        </Pair>
+      )}
     </div>
   );
 }
@@ -284,6 +356,7 @@ function Confirm({
   const now = useNow(1000),
     remaining = over ? 0 : Math.max(1, Math.ceil((sealed.until - now) / 1000));
   const { draft: d, preview: v } = sealed,
+    sums = shownOpenSums(v),
     p = usePlug(),
     account = useFeed(p.account),
     holds = useFeed(p.holds),
@@ -315,11 +388,12 @@ function Confirm({
       !last ||
       last.guardsRead === 'unknown' ||
       (last.guardsRead === 'old' && d.do === 'protect' && d.stop !== 'keep' && v.stood === undefined);
+  const priceBehind = quote?.is === 'known' && now - quote.at > 15000;
   const stale =
     (d.do === 'protect' && (!online || guardsMissing)) ||
     (d.do === 'protect all' && !online) ||
     ((d.do === 'open' || d.do === 'ladder' || d.do === 'flip') &&
-      (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));
+      (!online || val(account) == null || quote?.is !== 'known' || priceBehind));
   // A browser takes the keyboard from a button that goes off. Where that was only the wait for a price, it comes back with the button, unless the
   // person has taken it somewhere else meanwhile.
   const waits = stale || !remaining;
@@ -468,6 +542,10 @@ function Confirm({
       )
     );
   };
+  const reviewSide = draftExitSide(d, current?.side, m?.kind === 'spot');
+  const reviewGuard = reviewSide ? stopNoun(reviewSide) : 'auto-exit';
+  const reviewGuardCap = reviewSide ? stopCap(reviewSide) : 'Auto-exit';
+  const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : 'No auto-exit';
   return (
     <>
       {sealed.changed?.map((change, i) => (
@@ -481,7 +559,9 @@ function Confirm({
       {swap && (
         <button type="button" className="offer" disabled={turning} onClick={swap}>
           <span>
-            {cover!.taken ? 'Leave the added ' + units(cover!.adds) + ' without a stop' : 'Cover the added ' + units(cover!.adds) + ' too'}
+            {cover!.taken
+              ? `Leave the added ${units(cover!.adds)} without an ${reviewGuard}`
+              : 'Cover the added ' + units(cover!.adds) + ' too'}
           </span>
           {letters && (
             <>
@@ -511,14 +591,19 @@ function Confirm({
             <Rungs list={v.rungs} base={base(d.market)} m={m} />
             <Pair name="Average if all fill">{price(v.average, m)}</Pair>
             <Pair name="Order value">{cash(v.value)}</Pair>
-            <SetAside v={v} />
+            <SetAside v={v} sums={sums} />
           </>
         )}
         {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
         {(opening(d) || d.do === 'protect') && (
           <>
             {stays && (
-              <Pair name={(several ? 'Stops' : 'Stop ' + price(stays)) + (part ? ' · what it covers' : told('stop', ' · est.'))}>
+              <Pair
+                name={
+                  (several ? `${reviewGuardCap}s` : `${reviewGuardCap} ${price(stays)}`) +
+                  (part ? ' · what it covers' : told('stop', ' · est.'))
+                }
+              >
                 <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
               </Pair>
             )}
@@ -526,14 +611,14 @@ function Confirm({
               <Pair
                 name={
                   at === 'none'
-                    ? 'Stop'
+                    ? reviewGuardCap
                     : at === 'entry'
                       ? 'Break-even'
-                      : 'Stop ' + price(at) + (adds ? those + ', about' : told('stop', ' · about'))
+                      : `${reviewGuardCap} ${price(at)}` + (adds ? those + ', about' : told('stop', ' · about'))
                 }
               >
                 {at === 'none' ? (
-                  <span className="warn">{d.do === 'protect' ? 'Remove' : 'No stop'}</span>
+                  <span className="warn">{d.do === 'protect' ? 'Remove' : reviewNoStop}</span>
                 ) : stopResult != null ? (
                   <span className={tone(stopResult)}>{makes(stopResult)}</span>
                 ) : d.do === 'open' && !v.price ? (
@@ -543,24 +628,24 @@ function Confirm({
                 )}
               </Pair>
             )}
-            {d.stop !== 'none' && since('stop')}
+            {d.stop !== 'none' && d.stop !== 'keep' && since('stop')}
             {other && (
               <Pair name={other.label(price(other.price))}>
                 <span className={tone(other.makes)}>{makes(other.makes)}</span>
               </Pair>
             )}
             {reach && (
-              <Pair name={STOP_SAYS.reach(reach, price(reach.price))}>
+              <Pair name={STOP_SAYS.reach(reach, price(reach.price), reviewSide)}>
                 <span className={tone(reach.makes)}>{makes(reach.makes)}</span>
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (
-              <Pair name={several || !stands || cmp(stands, at!) !== 0 ? 'Whole position at its stops' : 'Whole position'}>
+              <Pair name={several || !stands || cmp(stands, at!) !== 0 ? `Whole position at its ${reviewGuard}s` : 'Whole position'}>
                 <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
               </Pair>
             )}
             {part && (adds || stays) && (
-              <Pair name="Stops cover">
+              <Pair name={`${reviewGuardCap} covers`}>
                 <span className="warn">
                   {units(part.covers)} of {units(part.of)} {base(d.market)}
                 </span>
@@ -598,12 +683,12 @@ function Confirm({
               name={
                 left.stop
                   ? several && d.do === 'close'
-                    ? 'Stops' + told('stop', ' · est.')
-                    : 'Stop ' + price(left.stop) + told('stop', ' · est.')
-                  : 'Stop'
+                    ? `${reviewGuardCap}s` + told('stop', ' · est.')
+                    : `${reviewGuardCap} ${price(left.stop)}` + told('stop', ' · est.')
+                  : reviewGuardCap
               }
             >
-              {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">No stop</span>}
+              {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">{reviewNoStop}</span>}
             </Pair>
             {left.stop && since('stop')}
             {left.target && (
@@ -627,9 +712,9 @@ function Confirm({
         {v.before.free === null || v.after.free === null ? (
           <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
         ) : (
-          cmp(v.before.free, shownOpenSums(v).freeAfter ?? v.after.free) !== 0 && (
+          cmp(shownShort(v.before).free!, sums.freeAfter!) !== 0 && (
             <Pair name="Available">
-              {cash(v.before.free)} → <b>{cash(shownOpenSums(v).freeAfter ?? v.after.free)}</b>
+              {gets(v.before.free)} → <b>{cash(sums.freeAfter)}</b>
             </Pair>
           )
         )}
@@ -646,13 +731,13 @@ function Confirm({
             </span>
           </Pair>
         )}
-        {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin, true)}</Pair>}
+        {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin && add(v.margin, v.waits ?? '0'), true)}</Pair>}
       </div>
       {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
         <summary>Order details</summary>
-        <Details sealed={sealed} />
+        <Details sealed={sealed} sums={sums} />
       </details>
       {current && d.do === 'protect' && valid(d.stop) && tooLate(current, d.stop) && (
         <p className="warn">Liquidation at {price(current.liquidation)} comes before this stop.</p>
@@ -701,13 +786,24 @@ function Confirm({
           ) : (
             <>
               {notYet(d) ? 'Not set yet · ' : ''}
-              {stale ? 'Waiting for fresh data' : remaining ? <span>Valid for {remaining}s</span> : 'Checking the price again…'}
+              {stale ? (
+                priceBehind && online && val(account) != null && (d.do === 'open' || d.do === 'ladder' || d.do === 'flip') ? (
+                  'Waiting for a fresh price. Check your connection and device time.'
+                ) : (
+                  'Waiting for fresh data'
+                )
+              ) : remaining ? (
+                <span>Valid for {remaining}s</span>
+              ) : (
+                'Checking the price again…'
+              )}
             </>
           )}
         </small>
         <button
           ref={go}
           className={'primary ' + (danger ? 'danger' : (opens?.side ?? ''))}
+          data-opening={d.do === 'open' || undefined}
           type="button"
           disabled={busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged)}
           onKeyDown={(e) => {
@@ -720,7 +816,11 @@ function Confirm({
             'Sending…'
           ) : (
             <>
-              {d.do === 'protect' || d.do === 'protect all' ? pressed(whatGoes(d, v)) : <Confirms what={pressed(d)} side={!!opens} />}{' '}
+              {d.do === 'protect' || d.do === 'protect all' ? (
+                pressed(whatGoes(d, v))
+              ) : (
+                <Confirms what={pressed(d) + sortOf(d, val(listed))} side={!!opens} />
+              )}{' '}
               <kbd>{ENTER}</kbd>
             </>
           )}
@@ -729,14 +829,30 @@ function Confirm({
     </>
   );
 }
-/** What the exchange said in the end about an order that had no answer, and what stands there now. */
-function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () => void }) {
+/** What the exchange said in the end about a press that had no answer, and what stands there now. `atOnce`: what the rest of that press was told at once. */
+function Late({
+  told: all,
+  atOnce,
+  draft: d,
+  close,
+}: {
+  told: readonly Told[];
+  atOnce?: string | undefined;
+  draft: Draft;
+  close: () => void;
+}) {
   const p = usePlug(),
     positions = useFeed(p.positions),
     orders = useFeed(p.orders);
-  const pos = positions.is === 'known' && positions.at >= told.at ? positions.value.find((r) => r.market === told.market) : undefined,
+  useHeard(p, all);
+  const says: readonly Pick<Told, 'review' | 'words' | 'reached'>[] = atOnce ? [...all, { words: atOnce, reached: false }] : all;
+  // What stands in one market says nothing about a press that was in several.
+  const told = all.length === 1 && !atOnce ? all[0]! : null;
+  const pos =
+      told && positions.is === 'known' && positions.at >= told.at ? positions.value.find((r) => r.market === told.market) : undefined,
     status = pos && coverage(pos);
   const bare =
+    told &&
     !pos &&
     (opening(d) || d.do === 'flip') &&
     positions.is === 'known' &&
@@ -746,14 +862,21 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
     !orders.value.some((o) => o.market === told.market);
   return (
     <div className="receipt" role="status">
-      <p className="statement">{dollars(told.words)}</p>
-      {bare && <p className="warn">You have no position and no order in {base(told.market)}.</p>}
+      {says.map((one) => (
+        <p key={one.review ?? 'at once'} className={says.length > 1 && !one.reached ? 'statement warn' : 'statement'}>
+          {dollars(one.words)}
+        </p>
+      ))}
+      {d.do === 'cancel' && (
+        <Left ids={d.orders} open={orders.is === 'known' && all.every((one) => orders.at > one.at) ? orders.value : null} />
+      )}
+      {told && bare && <p className="warn">You have no position and no order in {base(told.market)}.</p>}
       {pos && status && (
         <div className="facts">
           <Pair name="Open position">
             {units(pos.size)} {base(pos.market)} {pos.side}
           </Pair>
-          <Pair name="Stop">
+          <Pair name={stopCap(pos.side)}>
             {status.full && status.trigger ? (
               <span className="pos">{price(status.trigger)} · Active</span>
             ) : (
@@ -771,45 +894,172 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
     </div>
   );
 }
+/**
+ * After a cancel whose answer got lost: which of exactly these orders still wait. One that is gone may have filled before the cancel came, so it is never
+ * called cancelled. `open`: null until the orders were read after the answer.
+ */
+function Left({ ids, open }: { ids: readonly string[] | 'all'; open: readonly { id: string; venueId?: string }[] | null }) {
+  const history = usePlug().past ? 'History → Orders' : 'History → Fills';
+  if (ids === 'all' || !ids.length || !open) return <p className="warn">Check Open orders to see what still waits.</p>;
+  const still = ids.filter((id) => open.some((o) => o.id === id || o.venueId === id)).length,
+    one = ids.length === 1;
+  if (still)
+    return (
+      <p className="warn">
+        {one ? 'That order is still open.' : `${still} of these ${ids.length} orders ${still === 1 ? 'is' : 'are'} still open.`}
+      </p>
+    );
+  return (
+    <p>
+      {one
+        ? `That order is no longer open. Check ${history} to see whether it filled.`
+        : `These orders are no longer open. Check ${history} to see whether any of them filled.`}
+    </p>
+  );
+}
 /** What an exit is called while nobody has read what became of it. */
 const UNREAD = /^(Unknown|Check|Unconfirmed|Waiting)/;
 /** So long an answer may be there before the account was read again. Whoever is still waiting then is told to look. */
 const READ_AGAIN_MS = 5000;
+type Part = NonNullable<Extract<Outcome, { result: 'accepted' }>['parts']>[number];
+/** What an order did that leaves a position on its own side. */
+const ENTERS: ReadonlySet<OrderRecord['did']> = new Set(['opened', 'added', 'turned']);
+/** This position is the one the order filled into. One from before everything that was read has no beginning, and an order that added to it proves it. */
+const startedBy = (pos: Position, fill: OrderRecord): boolean => (pos.openedAt === null ? fill.did === 'added' : pos.openedAt <= fill.at);
+/** A changed stop is there once it is read at the price that was asked for, over the whole position. One at another price says nothing about it. */
+function exitStands(d: Draft, asked: Dec | null | undefined, pos: Position, status: Cover, before: Side | undefined): boolean {
+  if (d.do === 'protect' && d.stop === 'keep') return status.full || !!status.all;
+  if (d.do !== 'protect' && (d.do !== 'flip' || !before || pos.side === before)) return false;
+  return status.full && !!status.trigger && !!asked && cmp(status.trigger, asked) === 0;
+}
 function Receipt({
-  out,
+  out: answer,
+  accountUnread = false,
   sealed,
   close,
   since,
+  beforeSide,
   again,
   brought,
 }: {
   out: Outcome;
+  accountUnread?: boolean;
   sealed: Reviewed;
   close: () => void;
   since: number;
+  /** Position side held before this order was sent, used before the post-order position is read (especially for flip and protect). */
+  beforeSide?: Side | undefined;
   again?: () => void;
   /** The stops of the orders that are cancelled. */ brought?: readonly { market: string; stop: string }[];
 }) {
   const { go, popup, market: shown } = useShell(),
     p = usePlug(),
-    positions = useFeed(p.positions),
-    orders = useFeed(p.orders),
+    positions = useFeed(accountUnread ? NOT_YET : p.positions),
+    orders = useFeed(accountUnread ? NOT_YET : p.orders),
     holds = useFeed(p.holds);
   const d = sealed.draft,
     market = 'market' in d ? d.market : null;
+  const told = val(useFeed(toldOf(p)));
+  /** What became of a part that had no answer, by the name of its own press. */
+  const endOf = (r: Part) => (r.state === 'unanswered' && !accountUnread ? answerTo(r.press, told) : undefined);
+  // Closing everything has a receipt of its own, which hears them itself.
+  useHeard(p, d.do !== 'close all' && answer.result === 'accepted' ? (answer.parts?.flatMap((r) => endOf(r) ?? []) ?? []) : []);
   const listed = useFeed(p.markets);
   const coinStop = d.do === 'protect' && val(listed)?.some((m) => m.id === market && m.kind === 'spot');
-  const fresh = positions.is === 'known' && positions.at >= since;
-  const pos = fresh ? positions.value.find((r) => r.market === market) : null;
-  const status = pos ? coverage(pos) : null;
+  // An execution is history. Its position and exits still need a current read.
+  const [later, advance] = useState<Made['record']>(null);
+  const [stood, stands] = useState<'open' | 'gone' | null>(null);
+  /** When the account was first read without the part that filled. */ const [none, sees] = useState<number | null>(null);
+  const over = stood === 'gone';
+  // A resting limit can fill after the acknowledgement. Only its own execution record can advance the receipt.
+  // A position alone might be from another order, and an attached exit has its own fills.
+  const records = useFeed(accountUnread ? NOT_YET : (p.records ?? NORECORDS));
+  const made = madeBy(val(records) ?? null, answer);
+  const record = made.record;
+  let closedByExit = false;
+  if (
+    !over &&
+    answer.result === 'accepted' &&
+    d.do === 'open' &&
+    records.is === 'known' &&
+    records.at >= since &&
+    record &&
+    record.market === d.market &&
+    record.side === (d.side === 'long' ? 'buy' : 'sell') &&
+    !record.asked?.closesOnly &&
+    record.did &&
+    sealed.preview.size &&
+    cmp(record.size, sealed.preview.size) <= 0
+  ) {
+    // The whole trade can fit between position reads. While the entry can still fill, even a close can be followed by another opening.
+    closedByExit =
+      (record.did === 'opened' || record.did === 'added') &&
+      record.state !== 'waits' &&
+      cmp(record.size, sealed.preview.size) === 0 &&
+      records.value.some(
+        (exit) =>
+          exit.did === 'closed' &&
+          exit.market === record.market &&
+          exit.side !== record.side &&
+          exit.asked?.closesOnly &&
+          exit.asked.trigger &&
+          exit.at >= record.at &&
+          answer.orders.some((id) => id.toLowerCase() === exit.id.toLowerCase()),
+      );
+    // The first look for the stop can fail. The order's own fill then dates the read that has to show it: an older one can lack what was added.
+    const unseen = !later && !answer.protected && ENTERS.has(record.did) && cmp(record.size, answer.filled) === 0;
+    if (closedByExit || unseen || (d.kind === 'limit' && cmp(record.size, later?.size ?? answer.filled) > 0)) advance(record);
+  }
+  const fresh = positions.is === 'known' && positions.at >= since && (!later || positions.at >= later.at);
+  const pos = fresh && !over ? positions.value.find((r) => r.market === market) : null;
+  // A partial fill can be stopped out and the rest open a new position. Only follow a disappearance after the full entry.
+  const complete =
+    d.do !== 'open' ||
+    d.kind !== 'limit' ||
+    (answer.result === 'accepted' && sealed.preview.size && cmp(later?.size ?? answer.filled, sealed.preview.size) === 0);
+  if (closedByExit || (fresh && !pos && stood === 'open')) stands('gone');
+  // A reversal closes one position on its way: only the one on the other side is its own.
+  else if (complete && pos && stood === null && !(d.do === 'flip' && pos.side === beforeSide)) stands('open');
+  const staleSide = val(positions)?.find((r) => r.market === market)?.side;
+  const receiptSide = coinStop
+    ? ('coin' as const)
+    : pos
+      ? pos.side
+      : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
+  const status = pos && (!later || (d.do === 'open' && pos.side === d.side)) ? coverage(pos) : null;
+  const asked =
+    answer.result !== 'accepted'
+      ? null
+      : d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
+        ? valid(d.stop)
+          ? d.stop
+          : sealed.preview.cover?.taken
+            ? sealed.preview.cover.stop
+            : sealed.preview.exits?.stop
+        : d.do === 'flip'
+          ? sealed.preview.exits?.stop
+          : null;
+  const out =
+    later && answer.result === 'accepted' && d.do === 'open'
+      ? {
+          ...answer,
+          filled: later.size,
+          price: later.price,
+          protected: !!pos && pos.side === d.side && startedBy(pos, later) && !!(status?.full || status?.all),
+        }
+      : answer.result === 'accepted' && !answer.protected && pos && status && exitStands(d, asked, pos, status, beforeSide)
+        ? { ...answer, protected: true }
+        : answer;
+  const watch = out.result === 'accepted' && out.protected && (status?.full || status?.all) ? market : null;
+  const quote = useFeed(useMemo<Live<Quote>>(() => (watch ? p.quote(watch) : NOT_YET), [p, watch]));
   // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
   const [early, waits] = useState(true);
   useEffect(() => {
     const t = setTimeout(() => waits(false), READ_AGAIN_MS);
     return () => clearTimeout(t);
   }, []);
-  const reads = early && (!status || UNREAD.test(status.status));
-  const made = madeBy(val(useFeed(p.records ?? NORECORDS)) ?? null, out);
+  const covers = !!(status?.full || status?.all);
+  const reads = early && (!status || UNREAD.test(status.status) || (covers && out.result === 'accepted' && !out.protected));
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
@@ -844,7 +1094,7 @@ function Receipt({
   const rest =
     orders.is === 'known' &&
     orders.at >= since &&
-    orders.value.some(
+    orders.value.find(
       (o) =>
         out.orders.includes(o.id) &&
         o.market === market &&
@@ -853,6 +1103,18 @@ function Receipt({
         o.role !== 'target' &&
         cmp(waitingSize(o), '0') > 0,
     );
+  const waitingStop =
+    rest && orders.is === 'known' && orders.value.some((o) => o.market === rest.market && o.role === 'stop' && o.waitsFor === rest.id);
+  /**
+   * What filled is closed again, and the rest still waits with its stop behind it. Or a reversal closed the old position and nothing is open now. Never
+   * kept: a new position can still show. The first look at the account may have left before the fill, or between the two orders of a reversal, so one look
+   * without a position says nothing yet: a later one has to say the same.
+   */
+  const empty = fresh && !pos && (d.do === 'flip' || (partial && d.do === 'open' && !!rest && !!waitingStop)) ? positions.at : null;
+  if (empty === null ? none !== null : none === null || empty < none) sees(empty);
+  const twice = !reads && empty !== null && none !== null && empty > none;
+  const ended = twice && d.do === 'open',
+    /** Nothing is open after the reversal, so there is no stop to speak of. */ nothing = twice && d.do === 'flip';
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;
   /** Something of the trade went and the rest is still there, or nobody knows that yet: then the receipt is about both. */
@@ -910,18 +1172,15 @@ function Receipt({
                         ? 'Change accepted'
                         : 'Check positions'
                     : 'Change accepted';
+  // A mark at a trigger can arrive before the account reflects the fill.
+  const live = quote.is === 'known' && quote.at >= since ? quote.value.mark : null;
+  const reached = (trigger: string) =>
+    !!pos && [pos.mark, live].some((mark) => !!mark && cmp(mark, trigger) * (pos.side === 'long' ? 1 : -1) <= 0);
+  const checking = status?.trigger
+    ? reached(status.trigger)
+    : status?.all && pos?.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && reached(g.trigger));
   const checked = out.protected && status?.full,
     parted = out.protected && status?.all;
-  const asked =
-    d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
-      ? valid(d.stop)
-        ? d.stop
-        : sealed.preview.cover?.taken
-          ? sealed.preview.cover.stop
-          : sealed.preview.exits?.stop
-      : d.do === 'flip'
-        ? sealed.preview.exits?.stop
-        : null;
   const missing =
     ((opening(d) && filled) || (d.do === 'protect' && !coinStop) || d.do === 'flip') &&
     !checked &&
@@ -948,7 +1207,8 @@ function Receipt({
     );
   if (d.do === 'ladder') return <Laddered out={out} sealed={sealed} close={close} />;
   if (d.do === 'move orders') return <Moved out={out} close={close} />;
-  if (d.do === 'protect all') return <Guarded out={out} list={sealed.preview.guards ?? []} close={close} />;
+  if (d.do === 'protect all')
+    return <Guarded out={out} list={sealed.preview.guards ?? []} endOf={endOf} positions={positions} close={close} />;
   // What filled is open, and the stop that came with it isn't there: the next step is that stop, not a list of answers.
   const lost =
     d.do === 'cancel' && fresh
@@ -961,7 +1221,7 @@ function Receipt({
       : null;
   if (lost) return <Bare pos={lost.mine} stop={lost.stop} close={close} filled={lost.words} />;
   if (d.do === 'close all' && out.parts?.length)
-    return <Cleared out={out} flat={!!flat} partial={!!d.share && cmp(d.share, '1') < 0} since={since} close={close} />;
+    return <Cleared draft={d} out={out} flat={!!flat} partial={!!d.share && cmp(d.share, '1') < 0} since={since} close={close} />;
   return (
     <div className="receipt" role="status">
       {plain && !coinStop && <Leaves close={close} />}
@@ -979,7 +1239,11 @@ function Receipt({
       {!filled && !out.parts && !(coinStop && d.do === 'protect' && d.stop === 'none') && (
         <p>{dollars(d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words)}</p>
       )}
-      {partial && <p className="warn">{rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}</p>}
+      {partial && (
+        <p className="warn">
+          {ended ? 'What filled is no longer open. The rest still waits.' : rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}
+        </p>
+      )}
       {less && (
         <Rest
           b={base(market)}
@@ -992,15 +1256,23 @@ function Receipt({
       )}
       {!less && !coinStop && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
-          <Pair name="Stop">
-            {waiting ? (
+          <Pair name={(over && !waiting) || nothing ? 'Position' : stopCap(receiptSide)}>
+            {over && !waiting ? (
+              'Closed since this order'
+            ) : nothing ? (
+              'None open'
+            ) : waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
-              ) : rest ? (
+              ) : waitingStop ? (
                 'Awaiting fill'
               ) : (
                 'Unconfirmed'
               )
+            ) : ended ? (
+              'Awaiting fill'
+            ) : (checked || parted) && checking ? (
+              'Checking'
             ) : checked && pos ? (
               <span className="pos">{price(status.trigger)} · Active</span>
             ) : parted && pos ? (
@@ -1011,6 +1283,11 @@ function Receipt({
               <span className="warn">{status && !status.full ? status.status : 'Unconfirmed'}</span>
             )}
           </Pair>
+          {!waiting && status?.uncovered && pos && (
+            <p className="warn">
+              {status.uncovered} {base(pos.market)} uncovered
+            </p>
+          )}
           {pos && d.do !== 'flip' && (
             <Pair name="Open position">
               {units(pos.size)} {base(pos.market)} {pos.side}
@@ -1018,7 +1295,7 @@ function Receipt({
           )}
           {pos && d.do === 'flip' && <Pair name="Entry">{price(pos.entry)}</Pair>}
           {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
-          {missing && pos && !reads && (
+          {missing && status && !covers && pos && !reads && pos.guardsRead === 'known' && (
             <button className="minor" onClick={() => popup({ edit: pos })}>
               {stopAction(false, pos.side)}
             </button>
@@ -1029,7 +1306,7 @@ function Receipt({
         <div className="facts">
           {out.parts.map((r, i) => (
             <p key={i} className={r.state === 'done' ? '' : 'warn'}>
-              {dollars(r.words)}
+              {dollars(endOf(r)?.words ?? r.words)}
             </p>
           ))}
         </div>
@@ -1111,7 +1388,7 @@ function Rest({
         </Pair>
       ) : null}
       <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
-      <Pair name="Stop">{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
+      <Pair name={stopCap(left?.side ?? now?.side)}>{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
       <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
       {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
     </div>
@@ -1155,12 +1432,14 @@ const NORECORDS: NonNullable<Plug['records']> = none;
 const NOTRADES: NonNullable<Plug['trades']> = none;
 /** Out of everything: what it all earned, then each market by itself. */
 function Cleared({
+  draft,
   out,
   flat,
   partial,
   since,
   close,
 }: {
+  draft: Draft;
   out: Extract<Outcome, { result: 'accepted' }>;
   flat: boolean;
   partial: boolean;
@@ -1168,17 +1447,26 @@ function Cleared({
   close: () => void;
 }) {
   const p = usePlug(),
-    { popup } = useShell(),
-    positions = val(useFeed(p.positions)),
+    { popup, review } = useShell(),
+    read = useFeed(p.positions),
+    positions = val(read),
+    orders = val(useFeed(p.orders)) ?? null,
+    waiting = waitingAfter(p, draft, out, orders, positions ?? null, val(useFeed(p.markets)) ?? null).left,
     trades = val(useFeed(p.trades ?? NOTRADES)),
     told = val(useFeed(toldOf(p)));
   // A close without an answer hears its end here too, each for itself: the exchange is asked until it knows.
+  const endOf = (r: Part) => (r.state === 'unanswered' ? answerTo(r.press, told) : undefined);
+  useHeard(
+    p,
+    out.parts!.flatMap((r) => endOf(r) ?? []),
+  );
   const parts = out.parts!.map((r) => {
-    const end = r.state === 'unanswered' ? told?.find((t) => t.market === r.market && t.at >= since) : null;
+    const end = endOf(r);
     if (!end) return r;
-    const gone = end.reached && positions && !positions.some((x) => x.market === r.market),
+    const gone = end.reached && read.is === 'known' && read.at > end.at && !read.value.some((x) => x.market === r.market),
       trade = gone ? trades?.find((t) => t.market === r.market && t.closedAt >= since) : null;
-    return trade
+    // Its result takes the place of the engine's words only where the orders are read: until then those words alone say what still waits.
+    return trade && orders
       ? { ...r, state: 'done' as const, words: base(r.market) + ' ' + trade.side, result: trade.result }
       : { ...r, words: end.words, ended: true, gone };
   });
@@ -1189,7 +1477,7 @@ function Cleared({
       {earned != null && (
         <>
           <h2 className={'earned ' + tone(earned)}>{cash(earned, true)}</h2>
-          <small>Net P&L · After fees and funding</small>
+          <small>Whole trade P&L · After fees and funding</small>
         </>
       )}
       <p className={open.length ? 'warn' : ''}>
@@ -1210,7 +1498,10 @@ function Cleared({
         {[...open, ...parts.filter((r) => r.state === 'done')].map((r) => {
           const pos = positions?.find((x) => x.market === r.market);
           return r.state === 'done' ? (
-            <Pair key={r.market} name={<>{r.words.replace(/ closed$/, '')}</>}>
+            <Pair
+              key={r.market}
+              name={(r.result != null && r.words.endsWith(' closed') ? 'Last close · ' : '') + r.words.replace(/ closed$/, '')}
+            >
               {r.result != null ? <b className={tone(r.result)}>{cash(r.result, true)}</b> : partial ? 'Reduced' : 'Closed'}
             </Pair>
           ) : (
@@ -1231,8 +1522,21 @@ function Cleared({
           );
         })}
       </div>
+      {waiting && <p className="warn">{waiting.words}</p>}
       <div className="confirmFoot">
-        <span />
+        {waiting ? (
+          <button
+            className="minor"
+            onClick={() => {
+              close();
+              setTimeout(() => review(waiting.cancel));
+            }}
+          >
+            {waiting.name}
+          </button>
+        ) : (
+          <span />
+        )}
         <button className="primary" autoFocus onClick={close}>
           Done <kbd>{ENTER}</kbd>
         </button>
@@ -1333,10 +1637,45 @@ const READ_MS = 400;
 const SLOW = 3000;
 /** Where something just couldn't be read, the same order is reviewed again after this long. */
 const SOON = 1200;
+/** Nobody is signed in: what this trade comes to, and the way to an account. */
+function Looks({ draft }: { draft: Draft }) {
+  const p = usePlug(),
+    id = 'market' in draft ? (draft.market ?? '') : '',
+    m = useMarket(id),
+    quote = val(useFeed(useMemo<Live<Quote>>(() => (id ? p.quote(id) : NOT_YET), [p, id]))),
+    about = aboutSize(draft, m, quote);
+  return (
+    <GuestDoor
+      says={
+        about && m && draft.do === 'open'
+          ? `About ${units(about.size)} ${m.base}. If the price ${draft.side === 'long' ? 'falls' : 'rises'} to your stop at ${price(about.stop, m)}, that loses about ${cash(about.risk)}, before fees. Sign in to check it and send it.`
+          : 'Sign in to check it and send it. Prices and charts here are live.'
+      }
+    />
+  );
+}
 /** No review yet. What the person can allow right here is the button, and then the same order is reviewed again: nothing is typed twice. */
 function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; close: () => void; again: () => void }) {
   const [asking, ask] = useState(false),
-    { next } = why;
+    { next } = why,
+    { ref, ...permit } = useMeant(
+      next?.words ?? '',
+      asking,
+      () => {
+        if (!next) return;
+        ask(true);
+        void next.start().finally(again);
+      },
+      true,
+    );
+  // The checking message held focus until it disappeared. Leave Dismiss alone if the person tabbed there.
+  const permission = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (button && document.activeElement === document.body) button.focus({ preventScroll: true });
+      return ref(button);
+    },
+    [ref],
+  );
   return (
     <>
       <p className="statement" role="alert">
@@ -1347,14 +1686,7 @@ function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; clos
           Try again now
         </button>
       ) : next ? (
-        <button
-          className="primary"
-          disabled={asking}
-          onClick={() => {
-            ask(true);
-            void next.start().finally(again);
-          }}
-        >
+        <button key={next.words} type="button" className="primary" disabled={asking} ref={permission} {...permit}>
           {asking ? (next.waits ?? 'Waiting for your wallet') : next.words}
         </button>
       ) : (
@@ -1394,26 +1726,40 @@ function Checking({ hold }: { hold?: RowHold | undefined }) {
 export function Review({
   draft,
   close,
+  sends,
   accepted,
+  refused: declined,
   hold,
 }: {
   hold?: RowHold;
   draft: Draft;
   close: () => void;
-  accepted: (draft: Draft) => void;
+  /** Said before anything of that press leaves. `press`: the name its hold goes by (`Hold.review`). */
+  sends?: ((press: string) => void) | undefined;
+  accepted: (draft: Draft, press: string) => void;
+  /** Nothing of it went out. */
+  refused?: ((draft: Draft, press: string) => void) | undefined;
 }) {
   const [options] = useTicketOptions();
   const p = usePlug(),
     { tell, popup } = useShell(),
     lock = useRef(false),
     quit = useRef<AbortController>(null),
-    sentAt = useRef(0);
+    sentAt = useRef(0),
+    scope = useFeed(p.noticeScope ?? NOT_YET),
+    sentFor = useRef<string | null>(null),
+    sentBy = useRef<Plug>(null),
+    heldSide = useRef<Side | undefined>(undefined);
   const [left, leaves] = useState(false),
     [asked, ask] = useState(false);
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
-  const changed = useReviewChanged(p, busy || !!out),
+  const visits = useVisits(),
+    changed = useReviewChanged(p, busy || !!out),
+    anotherAccount =
+      changed || (sentFor.current !== null && scope.is === 'known' && scope.value !== null && sentFor.current !== scope.value),
+    accountUnread = sentFor.current !== null && (scope.is !== 'known' || scope.value === null),
     dismiss = changed && !busy && !out;
   useEffect(() => {
     if (dismiss) close();
@@ -1492,7 +1838,7 @@ export function Review({
     let alive = true;
     const from = Date.now();
     was.current = null;
-    const pending = (revision === 0 ? takeWarmReview(p, meant.current.is) : null) ?? p.review(meant.current.is, 'lasts');
+    const pending = (revision === 0 ? takeReview(p, meant.current.is, 'lasts') : null) ?? p.review(meant.current.is, 'lasts');
     void pending.then(
       (v) => {
         lasted.current = Date.now() - from;
@@ -1513,6 +1859,23 @@ export function Review({
     if (!stands) return;
     let on = true,
       t: ReturnType<typeof setTimeout> | undefined;
+    // A timer may renew a price, but must never turn cancelling a waiting exit into removing live protection.
+    const waiting = stands.preview.waitingExits;
+    const retire = () => {
+      if (!on || lock.current) return;
+      on = false;
+      was.current = null;
+      setSealed({
+        refused: 'next.account_changed',
+        words: 'The order changed. Its exit may now cover an open position. Nothing was sent. Review it again.',
+      });
+    };
+    const check = () => {
+      const now = p.orders.read();
+      if (now.is === 'known' && now.value.some((order) => !order.waitsFor && waiting?.includes(order.id))) retire();
+    };
+    const unwatch = waiting?.length ? p.orders.watch(check) : undefined;
+    if (unwatch) check();
     const soon = () => {
       if (on) t = setTimeout(reread, SOON);
     };
@@ -1521,6 +1884,7 @@ export function Review({
       void p.review(meant.current.is, 'lasts').then((v) => {
         if (!on || lock.current) return;
         if ('refused' in v && v.again) return soon();
+        if (!('refused' in v) && waiting?.some((id) => !v.preview.waitingExits?.includes(id))) return retire();
         lasted.current = Date.now() - from;
         if (!('refused' in v)) was.current = { is: stands, until: Math.min(stands.until, Date.now() + READ_MS) };
         setSealed(v);
@@ -1529,6 +1893,7 @@ export function Review({
     const stop = renew(stands.until, reread, undefined, soonEnough(lasted.current));
     return () => {
       on = false;
+      unwatch?.();
       stop();
       clearTimeout(t);
     };
@@ -1542,7 +1907,8 @@ export function Review({
   const keep = useStored<Kept | null>('receipt', null)[1];
   // Only a new answer is kept, with the review it answers.
   const file = useEffectEvent(() => {
-    if (!changed && out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out)) keep({ at: sentAt.current, out, sealed });
+    if (!anotherAccount && !accountUnread && out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out))
+      keep({ at: sentAt.current, out, sealed });
   });
   useEffect(() => file(), [out]);
   function refresh() {
@@ -1584,20 +1950,26 @@ export function Review({
     setSealed(read);
     refuse(null);
     sentAt.current = Date.now();
+    sentFor.current = val(scope) ?? null;
+    sentBy.current = p;
+    heldSide.current = 'market' in d ? val(p.positions.read())?.find((r) => r.market === d.market)?.side : undefined;
     setBusy(true);
     leaves(false);
     ask(false);
     quit.current = new AbortController();
+    sends?.(read.id);
     try {
       const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true) });
       if (answer.result === 'refused' && answer.code === 'next.stopped') {
+        declined?.(d, read.id);
         close();
         tell(answer.words, true);
         return;
       }
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
-      if (answer.result === 'accepted') accepted(d);
+      if (answer.result === 'accepted') accepted(d, read.id);
+      else if (answer.result === 'refused') declined?.(d, read.id);
     } catch {
       result({ result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' });
     } finally {
@@ -1623,9 +1995,11 @@ export function Review({
     held = holds.is === 'known' ? holds.value.some((h) => h.since >= sentAt.current - 2000) : null,
     waited = useRef(false);
   // `accepted` is new at every draw and must never ask again by itself.
-  const took = useEffectEvent((draft: Draft) => accepted(draft));
+  const took = useEffectEvent((draft: Draft, press: string) => accepted(draft, press)),
+    tookNo = useEffectEvent((draft: Draft, press: string) => declined?.(draft, press));
   useEffect(() => {
-    if (out?.result !== 'unanswered' || !sealed || 'refused' in sealed) return;
+    // Only whoever sent it knows this press: anybody else would say that nothing was sent.
+    if (out?.result !== 'unanswered' || !sealed || 'refused' in sealed || p !== sentBy.current) return;
     if (held) {
       waited.current = true;
       return;
@@ -1637,7 +2011,8 @@ export function Review({
       (answer) => {
         if (!alive) return;
         result(answer);
-        if (answer.result === 'accepted') took(sealed.draft);
+        if (answer.result === 'accepted') took(sealed.draft, sealed.id);
+        else if (answer.result === 'refused') tookNo(sealed.draft, sealed.id);
       },
       () => {},
     );
@@ -1645,39 +2020,59 @@ export function Review({
       alive = false;
     };
   }, [out, held, sealed, p]);
+  const listed = val(useFeed(p.markets));
   const told = val(useFeed(toldOf(p))),
-    late =
-      out?.result === 'unanswered' && 'market' in draft
-        ? told?.find((t) => t.market === draft.market && t.at >= sentAt.current)
-        : undefined;
+    // Only by the names of this press, and only on the account that sent it. An answer for the same market, even of the same moment, is another press's.
+    late = out?.result === 'unanswered' && !anotherAccount && !accountUnread ? answersTo(out.presses, told) : undefined;
   // What did reach the exchange can be a step before the order, so this never says that the order went through: the words below do.
-  const title = late
-    ? late.reached
-      ? 'Exchange answered'
-      : 'Declined'
-    : out
-      ? out.result === 'accepted'
-        ? 'Receipt'
-        : out.result === 'refused'
-          ? LATE.has(out.code)
-            ? 'Not sent'
-            : 'Declined'
-          : 'Unconfirmed'
-      : 'Review · ' + headline(sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft);
+  const goes = sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft,
+    title = late
+      ? late.some((one) => one.reached)
+        ? 'Exchange answered'
+        : // It may simply never have arrived, and then nobody declined it.
+          'Didn’t go through'
+      : out
+        ? out.result === 'accepted'
+          ? 'Receipt'
+          : out.result === 'refused'
+            ? LATE.has(out.code)
+              ? 'Not sent'
+              : 'Declined'
+            : 'Unconfirmed'
+        : 'Review · ' + headline(goes, listed) + sortOf(goes, listed);
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
-  const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
+  const final = late
+    ? late.every((one) => one.reached) && !(out?.result === 'unanswered' && out.atOnce)
+    : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
   return (
     <Window title={title} kind="review" busy={busy} beside={final} stop={stop} close={close}>
       {p.mode === 'watching' && <small>View only</small>}
       {!sealed ? (
         <Checking hold={revision === 0 ? hold : undefined} />
       ) : 'refused' in sealed ? (
-        <NotYet draft={draft} why={sealed} close={close} again={refresh} />
+        visits && sealed.refused === 'next.no_wallet' ? (
+          <Looks draft={draft} />
+        ) : (
+          <NotYet draft={draft} why={sealed} close={close} again={refresh} />
+        )
       ) : late ? (
-        <Late told={late} draft={draft} close={close} />
+        <Late told={late} atOnce={out?.result === 'unanswered' ? out.atOnce : undefined} draft={sealed.draft} close={close} />
+      ) : anotherAccount && out?.result === 'unanswered' ? (
+        <OtherAccount unanswered close={close} />
+      ) : anotherAccount && out?.result === 'accepted' && (sealed.draft.do === 'open' || sealed.draft.do === 'close all') ? (
+        <OtherAccount close={close} />
       ) : out ? (
-        <Receipt brought={brought} since={sentAt.current} out={out} sealed={sealed} close={close} again={again} />
+        <Receipt
+          accountUnread={sealed.draft.do === 'open' && accountUnread}
+          brought={brought}
+          since={sentAt.current}
+          beforeSide={heldSide.current}
+          out={out}
+          sealed={sealed}
+          close={close}
+          again={again}
+        />
       ) : (
         <Confirm
           hold={revision === 0 ? hold : undefined}
@@ -1695,15 +2090,39 @@ export function Review({
     </Window>
   );
 }
+function OtherAccount({ unanswered = false, close }: { unanswered?: boolean; close: () => void }) {
+  return (
+    <div className="receipt" role="status">
+      <p>
+        {unanswered
+          ? 'This was sent from your other account and has no answer yet. Don’t send it again. Switch back to that account to see what became of it.'
+          : 'Switch back to the account that placed this order to see its receipt.'}
+      </p>
+      <button className="primary" onClick={close}>
+        Done
+      </button>
+    </div>
+  );
+}
 /** The receipt of before the reload, as it stood. */
 export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) {
+  const scope = useAccountScope();
+  const [openedFor] = useState(scope);
+  const { draft, id } = kept.sealed;
+  const key = JSON.stringify([id, 'market' in draft && draft.market, kept.out.orders]);
+  if (scope !== openedFor)
+    return (
+      <Window title="Receipt" kind="review" close={close}>
+        <OtherAccount close={close} />
+      </Window>
+    );
   return (
     <Window title="Receipt" kind="review" close={close}>
       <small>
         {day(kept.at) === day(Date.now()) ? '' : day(kept.at) + ' '}
         {clock(kept.at)}
       </small>
-      <Receipt since={0} out={kept.out} sealed={kept.sealed} close={close} />
+      <Receipt key={key} since={0} out={kept.out} sealed={kept.sealed} close={close} />
     </Window>
   );
 }
@@ -1714,7 +2133,12 @@ export function EditMargin({ r }: { r: Position }) {
     positions = useFeed(p.positions),
     current = currentPosition(positions, r.market);
   const [change, setChange] = useState<'add' | 'take'>('add'),
-    [amount, setAmount] = useState('');
+    [amount, write] = useState(''),
+    [max, follow] = useState(false);
+  const setAmount = (value: string, useMax = false) => {
+    follow(useMax);
+    write(value);
+  };
   useFeed(p.previewChanges ?? NOT_YET);
   const title = base(r.market) + ' · Margin';
   let unavailable: ReactNode;
@@ -1744,8 +2168,9 @@ export function EditMargin({ r }: { r: Position }) {
     adding = change === 'add',
     shares = adding ? ['0.25'] : ['0.25', '0.5'],
     maxText = own && '$' + money(round(own.most, 2, 'floor'));
+  if (max && own && valid(own.most) && own.most !== amount) write(own.most);
   const chip = (label: string, pick: string, title = cash(pick)) => (
-    <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick)}>
+    <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick, label === 'Max')}>
       {label}
     </button>
   );
@@ -1754,6 +2179,8 @@ export function EditMargin({ r }: { r: Position }) {
     <Card typed title={title}>
       <form
         className="marginEdit"
+        // Even a decimal point that leaves the amount unchanged ends Max.
+        onInput={() => follow(false)}
         onSubmit={(e) => {
           e.preventDefault();
           if (after) review(draft);
@@ -1776,7 +2203,10 @@ export function EditMargin({ r }: { r: Position }) {
           startHere
           label={adding ? 'Add margin' : 'Remove margin'}
           value={amount}
-          change={setAmount}
+          // Field repeats the current value on focus.
+          change={(value) => {
+            if (value !== amount) setAmount(value);
+          }}
           unit={own?.asset ?? 'USDC'}
           step="1"
         />
@@ -1796,8 +2226,8 @@ export function EditMargin({ r }: { r: Position }) {
             {after && ' → ' + cash(after.margin)}
           </Pair>
           <Pair name="Available">
-            {cash(own?.before.free)}
-            {after && ' → ' + cash(after.free)}
+            {gets(own?.before.free)}
+            {after && ' → ' + gets(after.free)}
           </Pair>
           <Pair name="Liquidation">
             {own?.safe ? 'None at size' : price(v.liquidation.before, m)}
@@ -1835,6 +2265,8 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     goal = coverage(r, 'target');
   const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.none && m ? stopPrice(m, r.mark, r.side) : '')),
     [target, setTarget] = useState(goal.trigger ?? '');
+  /** None stands, and the field above already holds a price for one: "No auto-sell" under it would deny what the field shows. */
+  const proposed = !!active.none && valid(stop);
   const changed = stop !== (active.trigger ?? '') || target !== (goal.trigger ?? '');
   const exits: Draft = {
     do: 'protect',
@@ -1843,6 +2275,12 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     target: target === (goal.trigger ?? '') ? 'keep' : target || 'none',
   };
   const canEdit = changed && (!stop || valid(stop)) && (!target || valid(target));
+  /** Enter in a price asks for the same review as the button. */
+  const enters = (e: ReactKeyboardEvent) => {
+    if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || !canEdit) return;
+    e.preventDefault();
+    review(exits);
+  };
   const trial = canEdit && current && !changedPosition ? p.preview(exits) : null;
   const wider = trial && current && valid(stop) ? lessAtStop(current, stop, trial.ifStop) : null;
   if (changedPosition || (positions.is === 'known' && !current))
@@ -1858,10 +2296,22 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       </Pair>
       <Pair name="Entry">{price(r.entry)}</Pair>
       <HoldingCost r={r} />
-      <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
-        <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
-      </Field>
-      <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
+      <div className="stopField" onKeyDown={enters}>
+        <Field
+          // Whoever asked for this window wants to change the price. One who brought a new price goes on from the button.
+          startHere={!(initialStop && canEdit)}
+          step={m?.priceStep(valid(stop) ? stop : r.mark)}
+          label={stopFormLabel(r.side)}
+          value={stop}
+          change={setStop}
+        >
+          <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
+        </Field>
+        {proposed && <small className="warn">Not set yet</small>}
+      </div>
+      <div onKeyDown={enters}>
+        <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
+      </div>
       {r.guards?.map((g) => (
         <Pair
           key={g.orderId}
@@ -1874,7 +2324,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           {g.covers} at {price(g.trigger)}
         </Pair>
       ))}
-      {!active.full && !active.all && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
+      {!active.full && !active.all && !proposed && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
       {rest && coversRest(current, rest) && (
         <button className="minor" onClick={() => review(rest)}>
           Cover all of it
@@ -1882,18 +2332,24 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       )}
       {tooLate(current ?? r, stop) && (
         <p role="status" className="warn">
-          Liquidation at {price((current ?? r).liquidation)} comes before this stop.
+          Liquidation at {price((current ?? r).liquidation)} comes before this {stopNoun(r.side)}.
         </p>
       )}
       {!stop && active.trigger && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
       {atStop(trial) != null && (
-        <Pair name={aheadAt(trial, 'stop') === null ? 'At stop · est. after fees' : 'At stop from now · est. after fees'}>
+        <Pair
+          name={
+            aheadAt(trial, 'stop') === null
+              ? `At ${stopNoun(r.side)} · est. after fees`
+              : `At ${stopNoun(r.side)} from now · est. after fees`
+          }
+        >
           <b className={tone(atStop(trial))}>{makes(atStop(trial))}</b>
         </Pair>
       )}
       {wider && (
         <p role="status" className="warn">
-          {wider.less ? cash(wider.less) + ' more at risk.' : 'This moves your stop further away.'}
+          {wider.less ? cash(wider.less) + ' more at risk.' : `This moves your ${stopNoun(r.side)} further away.`}
         </p>
       )}
       <button className="primary" data-start={initialStop && canEdit ? '' : undefined} disabled={!canEdit} onClick={() => review(exits)}>
@@ -1934,11 +2390,8 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           </button>
         </div>
       </details>
-      <div className="chips">
-        <button
-          style={{ flex: 1.8 }}
-          onClick={() => review({ do: 'close', market: r.market, share: '0.5', kind: 'market', stopTo: 'entry' })}
-        >
+      <div className="chips wraps">
+        <button onClick={() => review({ do: 'close', market: r.market, share: '0.5', kind: 'market', stopTo: 'entry' })}>
           Close half · Stop to break-even
         </button>
         <button onClick={() => review({ do: 'flip', market: r.market })}>Reverse</button>
@@ -1991,7 +2444,11 @@ export function Edit({ item, stop }: { item: Position | Order; stop?: Dec }) {
 export function Risk() {
   return (
     <Card title="What can hurt me?">
-      <RiskList />
+      {useVisits() ? (
+        <GuestDoor says="Nothing yet: you have no account open. Once you do, this lists what your open trades could cost you." />
+      ) : (
+        <RiskList />
+      )}
     </Card>
   );
 }

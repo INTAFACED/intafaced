@@ -214,7 +214,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     const e = await refusedAs(trading.preview(person, AGENT, buy(uuid('0e'))));
     expect(e.code).toBe('agents.allowance_unset');
     expect(e.message).toContain('no allowance');
-    expect((await refusedAs(trading.place(person, AGENT, buy(uuid('0e'))))).code).toBe('agents.allowance_unset');
+    expect((await refusedAs(trading.place(person, AGENT, buy(uuid('0e')), 'hand'))).code).toBe('agents.allowance_unset');
     expect(await agentKeys()).toEqual([]);
     expect((await sim.openOrders(subA)).value).toEqual([]);
     expect((await sim.openOrders(main())).value).toEqual([]);
@@ -248,7 +248,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     expect((await store.admit(d, new Date(TEST_NOW_MS))).admitted).toBe(true);
     await store.refuse(USER, orderId);
     expect(await store.admit(d, new Date(TEST_NOW_MS))).toMatchObject({ admitted: false, refusal: 'draw_refused' });
-    expect((await refusedAs(trading.place(person, AGENT, buy(orderId)))).code).toBe('agents.order_refused');
+    expect((await refusedAs(trading.place(person, AGENT, buy(orderId), 'hand'))).code).toBe('agents.order_refused');
     expect(await agentKeys()).toEqual([]);
     expect((await sim.openOrders(subA)).value).toEqual([]);
     expect((await sim.fills(subA, new Date(0))).value).toEqual([]);
@@ -257,8 +257,8 @@ describe("a person's own agent trading their venue sub-account under an allowanc
   it('#6 money: two draws at once that together exceed the allowance admit one', async () => {
     await active('20');
     const [x, y] = await Promise.allSettled([
-      trading.place(person, AGENT, buy(uuid('0e'), '0.0002')),
-      trading.place(person, AGENT, buy(uuid('0e'), '0.0002')),
+      trading.place(person, AGENT, buy(uuid('0e'), '0.0002'), 'hand'),
+      trading.place(person, AGENT, buy(uuid('0e'), '0.0002'), 'hand'),
     ]);
     const outcomes = [x, y].map((r) => (r.status === 'fulfilled' ? 'placed' : (r.reason as AgentAccountError).code)).sort();
     expect(outcomes).toEqual(['agents.allowance_exceeded', 'placed']);
@@ -268,13 +268,13 @@ describe("a person's own agent trading their venue sub-account under an allowanc
 
   it('#7: revoking ends admission at once, then asks the wallet to sign the venue revoke; an order already sent is read back', async () => {
     const v = await active();
-    const first = await trading.place(person, AGENT, buy(uuid('0e')));
+    const first = await trading.place(person, AGENT, buy(uuid('0e')), 'hand');
     expect((await trading.list(person, AGENT))[0]).toMatchObject({ status: 'active', agentKeyHeld: true });
     const revoked = await trading.revoke(person, AGENT, v.allowanceId);
     expect(revoked).toMatchObject({ status: 'revoked', permissionOnVenue: true, agentKeyHeld: false });
     expect(revoked.next).toMatchObject({ step: 'revoke_agent', actionKey: allowanceRevokeKey(v.allowanceId) });
     const sentBefore = (await agentKeys()).length;
-    expect((await refusedAs(trading.place(person, AGENT, buy(uuid('0e'))))).code).toBe('agents.allowance_revoked');
+    expect((await refusedAs(trading.place(person, AGENT, buy(uuid('0e')), 'hand'))).code).toBe('agents.allowance_revoked');
     expect((await refusedAs(trading.preview(person, AGENT, buy(uuid('0e'))))).code).toBe('agents.allowance_revoked');
     expect((await agentKeys()).length).toBe(sentBefore);
     const done = await trading.submit(person, AGENT, v.allowanceId, revoked.next!.actionKey, await sign(revoked.next!.prepared));
@@ -286,7 +286,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
 
   it('J-wallet-13 #1: the event revokes every live allowance of that person at once, none of another, and twice is one revoke', async () => {
     const v = await active();
-    await trading.place(person, AGENT, buy(uuid('0e')));
+    await trading.place(person, AGENT, buy(uuid('0e')), 'hand');
     const AGENT2 = '22222222-2222-4222-8222-2222222222f3';
     const waiting = await trading.grant(person, AGENT2, {
       allowanceId: uuid('a12'),
@@ -318,7 +318,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     const [view] = await trading.list(person, AGENT);
     expect(view).toMatchObject({ status: 'revoked', agentKeyHeld: false, next: { step: 'revoke_agent' } });
     freeze.frozenUsers.delete(USER);
-    expect((await refusedAs(trading.place(person, AGENT, buy(uuid('0e'))))).code).toBe('agents.allowance_revoked');
+    expect((await refusedAs(trading.place(person, AGENT, buy(uuid('0e')), 'hand'))).code).toBe('agents.allowance_revoked');
   });
 
   it('J-wallet-13 #2: while frozen, granting, signing an allowance and an agent order are refused with the freeze reason; unread refuses too', async () => {
@@ -342,7 +342,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
           await sign(pending.next!.prepared),
         ),
       ),
-      await refusedAs(trading.place(person, AGENT, buy(uuid('0e')))),
+      await refusedAs(trading.place(person, AGENT, buy(uuid('0e')), 'hand')),
     ];
     for (const e of refusals) {
       expect([e.code, e.status]).toEqual(['trade.account_frozen_self', 423]);

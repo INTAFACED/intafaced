@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FocusEvent, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { Dec, Market, Side } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { abs, cmp, div, sub } from '../../../base/dec';
 import { boxOf, roomOf } from '../../../base/size';
 import { useBars } from '../chart';
-import { cash, makes, Pair, pct, price, State, tone, useFeed, usePlug, val } from '../core';
+import { cash, gets, makes, Pair, pct, price, State, tone, useFeed, usePlug, val } from '../core';
 
 /** Compare the proposed stop distance to moves from the open of completed
  * daily candles. No intraday extrapolation and no money inferred from a bar. */
@@ -45,21 +46,22 @@ export function StopHistory({ m, anchor, stop, side }: { m: Market; anchor: Dec;
   );
 }
 
-type Point = { x: number; y: number; price: Dec };
+type Point = { x: number; y: number; price: Dec; root: Element };
 export function usePricePoint() {
   const [point, set] = useState<Point | null>(null);
   function show(e: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>) {
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-price]') : null;
-    if (!el?.dataset.price) {
+    const root = el?.closest('.summit');
+    if (!el?.dataset.price || !root) {
       set(null);
       return;
     }
     const rect = boxOf(el),
-      room = roomOf();
+      room = roomOf(el.ownerDocument.defaultView ?? window);
     const x = rect.left > 250 ? rect.left - 240 : Math.min(rect.right + 10, room.w - 240);
     const y = Math.min(room.h - 175, Math.max(8, rect.top - 55));
     const price = el.dataset.price;
-    set((last) => (last?.price === price && last.x === x && last.y === y ? last : { price, x, y }));
+    set((last) => (last?.price === price && last.x === x && last.y === y && last.root === root ? last : { price, x, y, root }));
   }
   const clear = () => set(null);
   useEffect(() => {
@@ -76,6 +78,8 @@ export function usePricePoint() {
   }, [point]);
   return { point, show, clear };
 }
+/** Drawn on the desk itself, as `MarketPeek` is: every box is a layer of its own, and a fixed place in it counts from the box's corner.
+ * Not a popover: an open one means that something lies over the desk, and then its keys are off. */
 export function PriceStudy({ point, m }: { point: Point; m: Market }) {
   const p = usePlug(),
     account = useFeed(p.account),
@@ -88,7 +92,7 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
     return null;
   const result = p.whatIf({ [m.id]: point.price }),
     r = result.positions.find((x) => x.market === m.id);
-  return (
+  return createPortal(
     <div role="tooltip" className="priceStudy" style={{ left: point.x, top: point.y }}>
       <Pair
         name={
@@ -106,10 +110,11 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
         </Pair>
       )}
       <Pair name="Equity">{cash(result.equity)}</Pair>
-      <Pair name="Available">{cash(result.free)}</Pair>
+      <Pair name="Available">{gets(result.free)}</Pair>
       <Pair name="Open P&L">
         <span className={tone(result.openProfit)}>{cash(result.openProfit, true)}</span>
       </Pair>
-    </div>
+    </div>,
+    point.root,
   );
 }

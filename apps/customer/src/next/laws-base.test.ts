@@ -317,7 +317,7 @@ describe('base/command/typed and rows invariants (#17581, #18105, #18227, #18247
     const partialAccount = seenFor([BTC_PERP], {
       positions: [pos],
       quotes: { 'BTC-PERP': partial<Quote>({ mark: '50000' }) },
-      account: partial<Account>({ equity: '0', unread: ['equity'] }),
+      account: partial<Account>({ equity: null }),
       whatIf: () => ({ ...whatIfResult, change: '-1200' }),
     });
     const change = answer(partialAccount, shelf([BTC_PERP]), 'if everything falls 10%');
@@ -367,7 +367,7 @@ describe('base/command/typed and rows invariants (#17581, #18105, #18227, #18247
   // Catches: a known account's placeholder shown or copied as a real balance, or silently substituted for an unread total across places.
   it('answers only from the requested account amount and its own read', () => {
     const names = shelf([BTC_PERP]);
-    const s = seenFor([BTC_PERP], { account: partial<Account>({ equity: '100', withdrawable: '0', unread: ['equity', 'withdrawable'] }) });
+    const s = seenFor([BTC_PERP], { account: partial<Account>({ equity: null, withdrawable: '0', unread: ['withdrawable'] }) });
     for (const key of ['equity', 'withdrawable']) {
       const row = answer(s, names, key);
       expect(row?.title).toBe('Not known right now');

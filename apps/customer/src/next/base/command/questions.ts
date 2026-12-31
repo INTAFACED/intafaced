@@ -2,18 +2,39 @@
 import type { Answer } from '../../night/answer.ts';
 import type { Danger, Dec, MarketId, Order, Position } from '../../plug.ts';
 import type { Move, Sums } from '../../plug/money.ts';
-import type { Line, WorstDayMove } from '../../plug/lines.ts';
+import type { Line, StopSoldNow, WorstDayMove } from '../../plug/lines.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
+import type { Also } from '../../plug/also.ts';
+import { bareIdea, ideasMost } from '../also.ts';
 import { atStake } from '../at-stake.ts';
+import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
 import { coverOf, shareCovered } from '../cover.ts';
-import { abs, cmp, isDec, mul, plain, round, sign } from '../dec.ts';
+import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
+import { amount, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
 import { askNoStopButton, askNoStopReason, stopNoun } from '../stop-words.ts';
+import { shrinkButton, tightenButton } from './shared-words.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
+
+/** Everything they have, in the figures that stand on Home. */
+export interface WholeMoney {
+  total: Dec;
+  /** It is the last whole one, of this time, because a place doesn't answer. Null: it is of now. */
+  had: { at: string } | { on: string } | null;
+  /** What nobody could read, a sentence each. `total` is then without it, or of before. */
+  unread: readonly string[];
+  /** The list "What you own". A null value has no price now, and `total` is without it. */
+  lines: readonly {
+    of: { dollars: 'trading' | 'wallet' | 'spending' | 'protected' | 'ideas' | 'orders' | 'on its way' } | { coin: string };
+    value: Dec | null;
+  }[];
+  /** A copied account stands in trading, and the total is that account alone. */
+  copied: boolean;
+}
 
 export interface QuestionFacts {
   now: number;
@@ -28,21 +49,31 @@ export interface QuestionFacts {
   dangers?: readonly Danger[] | null;
   positions?: readonly Position[] | null;
   orders?: readonly Order[] | null;
+  /** The coins they own of what they trade. Null: that can't be read. Not there: this reader knows the trades alone. */
+  owns?: readonly string[] | null;
   moves?: readonly Move[] | null;
   equity?: Dec | null;
+  /** Null: nobody can say it now. Not there: this reader knows the trading account alone, and says so. */
+  whole?: WholeMoney | null;
+  /** What a stop did in the last twelve hours. Null: it can't be read, or no fresh price is there. */
+  sold?: StopSoldNow | null;
   withdrawable?: Dec | null;
   /** Activity for the requested period, only when every source answered. Negative means paid. */
-  sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind'> | null;
+  sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind' | 'missingFees'> | null;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
   cover?: { short: Dec; through: string | null } | null;
   /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
   safe?: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'moveOffer'> | null;
   /** What can still leave for safe money although a forced close comes nearer. Worked out only when the answer is about that. */
   spare?: () => SafeMoneyStatus['moveOffer'];
+  /** What trades or pays beside the account. Not there: this reader knows the account alone. */
+  also?: Also | null;
   /** Optional coin worst-day history for standalone unprotected-trade answers (same helper as Home, desk, and Raycast). */
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
-  /** Optional per-market cross-margin backing equity (for multi-list accounts where main equity does not back second lists). */
+  /** What the money is worth that a cross trade in each market shares (`behindEach` in `../aside.ts`). Null, or not there: not known, and no loss is said. */
   backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
+  /** Each list of markets has money of its own (`Account.together`), so what the trades of one can lose ends there. */
+  apart?: boolean;
 }
 
 export interface Reply {
@@ -53,7 +84,7 @@ export interface Reply {
   market: MarketId | null;
   /** It is about safe money that is short, so Money's own offer goes with it. */
   safe?: true;
-  /** The trade is too large for one order: a single stop would not close it, so none is offered with this. */
+  /** No single stop is offered with this, because the trade is too large for one order or its market takes too little of it. The button shows the trade. */
   large?: true;
 }
 const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string | null = null, market: MarketId | null = null): Reply => ({
@@ -68,24 +99,12 @@ const coin = (id: string) =>
     .split(':')
     .pop()!
     .replace(/-PERP$/, '');
-/** Thousands apart, and every digit there is: a price keeps its own. */
-const grouped = (x: Dec, by: string, point: string): string => {
-  const [whole = '0', rest] = plain(x).split('.');
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, by) + (rest ? point + rest : '');
-};
-const amount = (x: Dec, de: boolean) => (de ? `${grouped(x, '.', ',')} USD` : `${sign(x) < 0 ? '−' : ''}$${grouped(abs(x), ',', '.')}`);
 const cost = (x: Dec, de: boolean): string => {
   const magnitude = abs(x);
   const cents = money(magnitude);
   if (sign(magnitude) && cents === '0.00') return de ? 'weniger als 0,01 USD' : 'less than $0.01';
   return de ? cents.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.')) + ' USD' : '$' + cents;
 };
-/** As Money writes it: no cents where there are none. What is missing is rounded up, what moves is rounded down. */
-const cents = (x: Dec, de: boolean, way: 'ceil' | 'floor') => {
-  const [whole, part] = plain(round(x, 2, way)).split('.');
-  return amount(part ? `${whole}.${part.padEnd(2, '0')}` : whole!, de);
-};
-const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
 const trimEnd = (text: string) => text.trim().replace(/[.!]+$/, '');
 const sideOf = (market: MarketId | null, f: QuestionFacts): Position['side'] | undefined => {
@@ -93,33 +112,6 @@ const sideOf = (market: MarketId | null, f: QuestionFacts): Position['side'] | u
   const targetCoin = coin(market);
   return (f.positions.find((p) => sameMarket(p.market, market)) ?? f.positions.find((p) => coin(p.market) === targetCoin))?.side;
 };
-
-/** Whole dollars from $100 up, rounded up so a loss never sounds smaller than it is. */
-function lossLabel(x: Dec, de: boolean): string {
-  const magnitude = abs(x);
-  const places = cmp(magnitude, '100') >= 0 ? 0 : 2;
-  const rounded = round(magnitude, places, 'ceil');
-  const [full = '0', cents = ''] = rounded.split('.');
-  const groupedNum = full.replace(/\B(?=(\d{3})+(?!\d))/g, de ? '.' : ',');
-  const formatted = places === 0 ? groupedNum : `${groupedNum}${de ? ',' : '.'}${cents.padEnd(2, '0')}`;
-  return de ? `${formatted} USD` : `$${formatted}`;
-}
-
-export function tightenButton(name: string, loss: Dec, covered: number, steps = 1, de = false): string {
-  const shown = lossLabel(loss, de);
-  if (steps > 1) {
-    if (de) return `${name}-Stopp näher setzen (1 von ${steps}; ${shown} gesamt nach allen ${steps})`;
-    return `Move ${name} stop (1 of ${steps}; ${shown} total after ${steps === 2 ? 'both' : `all ${steps}`})`;
-  }
-  if (de) return `${name}-Stopp näher setzen (neuer Verlust ${shown}${covered > 1 ? ' gesamt' : ''})`;
-  return `Move ${name} stop (new loss ${shown}${covered > 1 ? ' total' : ''})`;
-}
-
-export function shrinkButton(name: string, share: Dec, de = false): string {
-  if (cmp(share, '1') >= 0) return de ? `${name} schließen` : `Close ${name}`;
-  const pct = round(mul(share, '100', 'ceil'), 0, 'ceil');
-  return de ? `${name} um ${pct} % kürzen` : `Cut ${name} by ${pct}%`;
-}
 
 /** Shared unprotected-position sentence (same function as Home, desk, and Raycast) when `facts.line` was not passed in. */
 const unprotectedReason = (market: MarketId | null, f: QuestionFacts): string | null => {
@@ -148,9 +140,7 @@ export function unprotected(market: MarketId | null, f: QuestionFacts): Unprotec
       ? danger.cost
       : null;
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
-  const hasMarketBacking = f.backingEquity !== undefined && f.backingEquity !== null && Object.hasOwn(f.backingEquity, pos.market);
-  const marketEquity = hasMarketBacking ? (f.backingEquity![pos.market] ?? null) : (f.equity ?? null);
-  const maxLoss = maxRealLossForPosition(pos, bareSize, marketEquity, liqCap, hasMarketBacking ? true : !pos.market.includes(':'));
+  const maxLoss = maxRealLossForPosition(pos, bareSize, f.backingEquity?.[pos.market] ?? null, liqCap);
   const kind = cover.is === 'late' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   return unprotectedLine({
     coin: targetCoin,
@@ -195,15 +185,80 @@ function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
   return bare[most]!.market;
 }
 
+/** An amount exactly as Home writes it. */
+const onHome = (x: Dec, de: boolean): string => {
+  const [text, minus] = [money(abs(x)), money(x).startsWith('−') ? '−' : ''];
+  return minus + (de ? text.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.')) + ' USD' : '$' + text);
+};
+/** More coins than this are counted: the sentence has to be read at a glance. */
+const COINS = 3;
+const DOLLARS = {
+  trading: ['in dollars in trading', 'als Dollar im Handel'],
+  wallet: ['in dollars in your wallet', 'als Dollar in deiner Wallet'],
+  spending: ['in dollars to spend', 'als Dollar zum Ausgeben'],
+  protected: ['in dollars in protected money', 'als Dollar im geschützten Geld'],
+  ideas: ['with your ideas', 'bei deinen Ideen'],
+  orders: ['in dollars for orders from your wallet', 'als Dollar für Orders aus deiner Wallet'],
+  'on its way': ['in dollars on its way', 'als Dollar unterwegs'],
+} as const;
+/** Where it lies, in one sentence. Empty: there is nothing to tell apart. */
+function whereItLies(lines: WholeMoney['lines'], de: boolean): string {
+  const some = lines.flatMap(({ of, value }) => (value === null || money(value) === money('0') ? [] : [{ of, value }]));
+  const coins = some.flatMap(({ of, value }) => ('coin' in of ? [{ name: of.coin, value }] : [])).sort((a, b) => cmp(b.value, a.value));
+  const named = coins.slice(0, coins.length > COINS + 1 ? COINS : coins.length);
+  const rest = coins.length - named.length;
+  const parts = [
+    ...some.flatMap(({ of, value }) => ('dollars' in of ? [`${onHome(value, de)} ${DOLLARS[of.dollars][de ? 1 : 0]}`] : [])),
+    ...named.map((c) => `${onHome(c.value, de)} in ${c.name}`),
+    // Without an amount: this sum stands nowhere on Home.
+    ...(rest ? [de ? `der Rest in ${rest} weiteren Coins` : `the rest in ${rest} other coins`] : []),
+  ];
+  if (!parts.length) return '';
+  const listed = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${parts.at(-1)!}` : parts[0]!;
+  return de ? `Das sind ${listed}` : `That is ${listed}`;
+}
+/** "How much do I have": Home's own total and where it lies. A part never stands as the whole. */
+function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: boolean): Reply | null {
+  if (!w || !valid(w.total)) {
+    if (!valid(trading)) return null;
+    const v = onHome(trading, de);
+    return reply(de ? `Du hast ${v} im Handel. Der Rest ist gerade nicht bekannt` : `You have ${v} in trading. The rest isn’t known now`);
+  }
+  const v = onHome(w.total, de);
+  const dark = w.lines.flatMap(({ of, value }) => (value === null && 'coin' in of ? [of.coin] : []));
+  const missing = [
+    w.unread.length === 0
+      ? ''
+      : de
+        ? 'Ein Teil konnte nicht gelesen werden'
+        : w.unread.length > 1
+          ? `${w.unread.length} places couldn’t be read`
+          : trimEnd(w.unread[0]!),
+    dark.length === 0
+      ? ''
+      : dark.length > 1
+        ? de
+          ? `${dark.length} Coins haben gerade keinen Preis und sind nicht mitgezählt`
+          : `${dark.length} coins have no price now and aren’t counted`
+        : de
+          ? `${dark[0]!} hat gerade keinen Preis und ist nicht mitgezählt`
+          : `${dark[0]!} has no price now and isn’t counted`,
+  ];
+  // What is listed is of now, and never the parts of a total of before.
+  const why = [w.had ? '' : whereItLies(w.lines, de), ...missing].filter(Boolean).join('. ');
+  if (w.had) {
+    const [en, german] = 'at' in w.had ? [`at ${w.had.at}`, `um ${w.had.at}`] : [`on ${w.had.on}`, `am ${w.had.on}`];
+    return reply(de ? `Was du ${german} hattest: ${v}` : `What you had ${en}: ${v}`, 'answer', why);
+  }
+  if (w.unread.length) return reply(de ? `Was gelesen werden konnte: ${v}` : `What could be read: ${v}`, 'answer', why);
+  if (w.copied) return reply(de ? `Deine Kopie ist ${v} wert` : `Your copy is worth ${v}`, 'answer', why);
+  return reply(de ? `Du hast ${v}` : `You have ${v}`, 'answer', why);
+}
+
 /** Safe money that Money calls short, and how much of it Money offers to move. */
 function shortSafe(f: QuestionFacts, no: string, de: boolean): Reply | null {
-  const { shortfall = null, inTransitToSafe = null } = f.safe ?? {};
-  if (!valid(shortfall) || sign(shortfall) <= 0) return null;
-  const short = cents(shortfall, de, 'ceil');
-  const leaving = valid(inTransitToSafe) && sign(inTransitToSafe) > 0 ? cents(inTransitToSafe, de, 'floor') : null;
-  const said = de
-    ? `Deinem sicheren Geld fehlen ${short}` + (leaving ? `, ${leaving} sind schon unterwegs` : '')
-    : `Your safe money is ${short} short` + (leaving ? `, with ${leaving} already on its way` : '');
+  const said = safeShortWords(f.safe, de);
+  if (said === null) return null;
   const [free, spare] = [f.safe?.moveOffer ?? null, f.spare?.() ?? null];
   const offer = free ?? spare;
   const move = offer && valid(offer.amount) ? cents(offer.amount, de, 'floor') : null;
@@ -215,7 +270,55 @@ function shortSafe(f: QuestionFacts, no: string, de: boolean): Reply | null {
   return { ...reply(no, 'no', move && !free ? `${said}. ${cost}` : said, todo), safe: true };
 }
 
-function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
+/**
+ * Several trades without a stop are all named, in the sentence of "Can I walk away?" itself: one alone would read as if the others were fine. The
+ * stop that goes with the answer is for the first of them. In German each answer still names one, and so does Raycast (`night`), which compares the
+ * trades one by one while their past comes in and says how far it is.
+ */
+function namingAll(r: Reply, f: QuestionFacts, de: boolean): Reply {
+  if (de || f.night || r.is !== 'no' || r.market === null || !f.positions) return r;
+  const bare = bareTradesOf(f.positions, f);
+  const about = f.positions.find((p) => sameMarket(p.market, r.market));
+  if (bare.length < 2 || !about || about.guardsRead !== 'known' || coverOf(about).is !== 'none') return r;
+  const large = /It is too large for one order.*$/.exec(r.why)?.[0];
+  const all = trimEnd(bareTradesLine(bare)!.words);
+  const name = coin(about.market);
+  if (large) return { ...r, why: `${all}. ${large.replace(/^It/, name)}` };
+  // Beside several names the button says whose stop it sets.
+  return { ...r, why: all, todo: r.todo === askNoStopButton(about.side, false) ? `${r.todo} for ${name}` : r.todo };
+}
+
+/** An all-clear about the trades of the account, with what an idea beside them can still lose. One that is bare or unread takes it back. */
+function besideThem(r: Reply, f: QuestionFacts, q: Question, unknown: Reply): Reply {
+  if (r.is !== 'yes' || !f.also) return r;
+  const say = (en: string, german: string) => (q.de ? german : en);
+  const bare = bareIdea(f.also);
+  if (bare)
+    return reply(
+      q.direct ? say('No', 'Nein') : say('Needs attention', 'Handlungsbedarf'),
+      'no',
+      say(`your idea holds ${bare.coin}, and nothing protects it`, `deine Idee hält ${bare.coin}, und nichts schützt das`),
+    );
+  const most = ideasMost(f.also);
+  if (f.also.unread.length || most === null)
+    return reply(
+      unknown.words,
+      'cant tell',
+      q.de
+        ? 'was ohne dich weiterläuft, lässt sich gerade nicht lesen'
+        : `${f.also.unread[0] ?? 'What your idea can lose'} can’t be read right now`,
+    );
+  if (!sign(most)) return r;
+  const n = f.also.ideas.length;
+  const own = say(
+    `your ${n === 1 ? 'idea' : `${n} ideas`} can lose about ${cost(most, false)} more today`,
+    `${n === 1 ? 'deine Idee kann' : `deine ${n} Ideen können`} heute noch etwa ${cost(most, true)} verlieren`,
+  );
+  return { ...r, why: r.why ? `${own}. ${r.why[0]!.toUpperCase()}${r.why.slice(1)}` : own };
+}
+const safety = (q: Question, f: QuestionFacts, unknown: Reply): Reply =>
+  besideThem(namingAll(safetyOf(q, f, unknown), f, q.de), f, q, unknown);
+function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
   const no = direct ? (de ? 'Nein' : 'No') : de ? 'Handlungsbedarf' : 'Needs attention';
   const { line, walk, night } = f;
   // The invitation to choose a safe amount says nothing about the current risk. A known shortfall does.
@@ -265,6 +368,13 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
         : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}s of ${grouped(each, ',', '.')} ${name} each`;
       return { ...reply(no, 'no', `${bare}. ${many}`, de ? `${name} zeigen` : `Show ${name}`, market), large: true };
     }
+    // No stop can be named for it now, for example because its market takes too little at once. What it can cost is known all the same.
+    const nameless = !fix && (walk.bare?.[0] ?? /^(\S+) has no (?:stop|auto-(?:sell|close))/i.exec(walk.line)?.[1]);
+    const bare = nameless ? f.positions?.find((p) => p.market === nameless || coin(p.market) === nameless)?.market : undefined;
+    if (bare) {
+      const words = first((!de && unprotectedReason(bare, f)) || askNoStopReason(coin(bare), sideOf(bare, f), de));
+      return { ...reply(no, 'no', words, de ? `${coin(bare)} zeigen` : `Show ${coin(bare)}`, bare), large: true };
+    }
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
     const side = sideOf(market, f);
     const action =
@@ -281,11 +391,13 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     const other =
       market !== null &&
       (de
-        ? market !== named || /has no (?:stop|auto-(?:sell|close))/i.test(walk.line)
-        : /has no (?:stop|auto-(?:sell|close))/i.test(walk.line))
+        ? market !== named || /ha(?:s|ve) no (?:stop|auto-(?:sell|close))/i.test(walk.line)
+        : /ha(?:s|ve) no (?:stop|auto-(?:sell|close))/i.test(walk.line))
         ? askNoStopReason(coin(market), side, de)
         : null;
-    return reply(no, 'no', shared ?? other ?? first(walk.line), action, market);
+    // Where the most it can cost is known, that stays beside the reason.
+    const worst = /At worst you lose the \$\S+ set aside for it/.exec(walk.line)?.[0];
+    return reply(no, 'no', shared ?? other ?? `${first(walk.line)}${worst ? `. ${worst}` : ''}`, action, market);
   }
   if (night?.is === 'not yet' && night.why[0]) {
     const named = night.why[0];
@@ -330,7 +442,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     if (empty) return reply(de ? 'Du hast keine offenen Trades oder Aufträge' : 'You have no open trades or orders', 'yes');
     // Only where the night's judge counts a stop for all of every trade: one that goes with a smaller target is none.
     const covered = night ? night.covered === night.rows.length : walk?.covered === true;
-    const stake = covered ? atStake(f.dangers, f.positions?.length ?? night?.rows.length ?? null, de) : null;
+    const sides = f.positions?.map((p) => p.side) ?? night?.rows.map((r) => r.side) ?? null;
+    const stake = covered ? atStake(f.dangers, f.positions?.length ?? night?.rows.length ?? null, de, sides, f.owns) : null;
     return stake === null
       ? reply(
           de ? 'Prüfung bestanden' : 'Check passed',
@@ -351,6 +464,48 @@ const periods = {
   'this week': ['this week', 'diese Woche'],
   'last week': ['last week', 'letzte Woche'],
 };
+/** It never says that the stop saved anything: what would have happened without it nobody knows. */
+function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
+  const say = (en: string, german: string) => (de ? german : en);
+  if (!sold) return reply(say('I can’t say that right now', 'Das kann ich gerade nicht sagen'), 'cant tell');
+  const activity = say('Open Activity', 'Aktivität öffnen');
+  if (sold.is === 'none' || sold.until <= now)
+    return reply(
+      say('No auto-sell sold in the last 12 hours', 'In den letzten 12 Stunden hat kein Auto-Verkauf verkauft'),
+      'answer',
+      '',
+      activity,
+    );
+  if (sold.is !== 'sold')
+    return reply(
+      sold.side === 'long'
+        ? say(
+            'An auto-sell sold part of a trade in the last 12 hours. That isn’t compared with the price now',
+            'In den letzten 12 Stunden hat ein Auto-Verkauf einen Teil eines Trades verkauft. Das wird nicht mit dem Kurs jetzt verglichen',
+          )
+        : say(
+            'An auto-close bought back part of a short trade in the last 12 hours. That isn’t compared with the price now',
+            'In den letzten 12 Stunden hat ein Auto-Ausstieg einen Teil eines Short-Trades zurückgekauft. Das wird nicht mit dem Kurs jetzt verglichen',
+          ),
+      'answer',
+      '',
+      activity,
+    );
+  if (!de) return reply(sold.words);
+  const german = (text: string) => text.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.'));
+  const size = sold.size.replace(/^\S+/, german);
+  const [stop, did, way] = sold.side === 'short' ? ['Auto-Ausstieg', 'zurückgekauft', 'höher'] : ['Auto-Verkauf', 'verkauft', 'niedriger'];
+  const then =
+    sold.than === 'further' && sold.by !== null
+      ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.by, true)} ${way}`
+      : sold.than === 'not further'
+        ? `Der Kurs ist jetzt nicht ${way}`
+        : `Der Kurs ist jetzt für diese Menge um weniger als einen Cent ${way}`;
+  // The size stands once: here, or in the sentence after it.
+  const what = sold.than === 'further' ? '' : `${size} `;
+  return reply(`Dein ${stop} hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD ${did}. ${then}`);
+}
+
 export function answerQuestion(q: Question, f: QuestionFacts): Reply {
   const { de, intent } = q;
   const say = (en: string, german: string) => (de ? german : en);
@@ -404,6 +559,8 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         missing.market,
       );
     }
+    case 'sold':
+      return soldReply(f, de);
     case 'liquidation': {
       if (!ps) return unknown;
       if (!ps.length) return none;
@@ -423,7 +580,9 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         );
       const name = coin(closest.market),
         price = amount(closest.liquidation!, de),
-        distance = mul(closest.room!, '100', 'half-up').replace('.', de ? ',' : '.');
+        // Never farther than it is.
+        room = mul(closest.room!, '100', 'floor'),
+        distance = grouped(round(room, cmp(room, '1') < 0 ? 2 : 1, 'floor'), de ? '.' : ',', de ? ',' : '.');
       return reply(
         say(
           `${name} is closest to a forced close at ${price}, ${distance}% away`,
@@ -459,9 +618,11 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     }
     case 'balance':
     case 'withdrawable': {
+      if (intent === 'balance' && !q.trading && f.whole !== undefined) return everything(f.whole, f.equity, de) ?? unknown;
       const value = intent === 'balance' ? f.equity : f.withdrawable;
       if (!valid(value)) return unknown;
-      const v = amount(value, de);
+      // The worth as Home writes it. What can leave is never said higher than it is.
+      const v = intent === 'balance' ? (sign(value) < 0 ? '−' : '') + cost(value, de) : cents(value, de, 'floor');
       return reply(
         intent === 'balance'
           ? say(`Your trading account is worth ${v}`, `Dein Handelskonto ist ${v} wert`)
@@ -471,6 +632,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'fees':
     case 'funding':
     case 'result': {
+      if (intent !== 'funding' && f.sums?.missingFees) return unknown;
       const value = intent === 'result' ? f.sums?.earned : f.sums?.[intent];
       if (!valid(value) || (intent === 'result' && f.sums?.blind?.length)) return unknown;
       const v = cost(value, de),
@@ -516,8 +678,8 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       if (sign(c.short) > 0)
         return reply(
           say(
-            `You’re ${amount(c.short, de)} short for the bills you entered`,
-            `Für deine eingetragenen Rechnungen fehlen ${amount(c.short, de)}`,
+            `You’re ${cents(c.short, de, 'ceil')} short for the bills you entered`,
+            `Für deine eingetragenen Rechnungen fehlen ${cents(c.short, de, 'ceil')}`,
           ),
           'no',
         );

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { drawRight, gainsIn, pen, scaleOf } from './hero-ink.ts';
+import { gainsIn } from './gains.ts';
+import { besideOf, drawRight, exposureOf, pen, scaleOf } from './hero-ink.ts';
 
 // Catches: Home clips the first sentence or draws the second over the ticks (#18094). DOM visibility misses text inside a canvas.
 test.each([
@@ -20,7 +21,7 @@ test.each([
     },
   } as CanvasRenderingContext2D;
   const scale = scaleOf([], 100, [], h);
-  drawRight(pen(g, 1, h), { x0, x1, edge, flat: [], bent: null, stops: [] }, scale);
+  drawRight(pen(g, 1, h), { x0, x1, edge, exposure: exposureOf([], false), flat: [], bent: null, stops: [] }, scale);
 
   expect(ticks).toBeLessThan(h);
   const copy = lines.filter(({ y }) => y < ticks);
@@ -59,4 +60,37 @@ test('a gain is green and a loss red on every side of now', () => {
       { move: 0.2, change: 0 },
     ]).map(({ up }) => up),
   ).toEqual([null]);
+});
+
+// Catches: the amount of a move beyond the edge of a small window, where the label beside the hand kept its side without room for it.
+test('the label beside the hand stays inside the picture, on its own side wherever it fits there', () => {
+  expect(besideOf(300, 178, 700, 'right')).toBe(314);
+  expect(besideOf(300, 178, 700, 'left')).toBe(108);
+  expect(besideOf(600, 178, 700, 'right')).toBe(408);
+  expect(besideOf(100, 178, 700, 'left')).toBe(114);
+  for (const side of ['left', 'right'] as const)
+    for (let x = 0; x <= 320; x += 5) {
+      const at = besideOf(x, 178, 320, side);
+      expect([x, at >= 0 && at + 178 <= 320]).toEqual([x, true]);
+    }
+});
+
+// Catches: a hedge or a small holding mistaken for an account with only dollars (#20095).
+test.each([
+  { positions: [{ side: 'short' }], coins: true, says: 'offset each other' },
+  { positions: [], coins: true, says: 'little change' },
+  { positions: [{ side: 'long' }], coins: false, says: 'little change' },
+] as const)('a flat line with $positions and coins=$coins never asks its owner to buy a coin', ({ positions, coins, says }) => {
+  const words: string[] = [];
+  const g = {
+    measureText: (text: string) => ({ width: text.length * 6 }),
+    fillRect(_x: number, _y: number, _w: number, _h: number) {},
+    fillText(text: string, _x: number, _y: number) {
+      words.push(text);
+    },
+  } as CanvasRenderingContext2D;
+  const exposure = exposureOf(positions, coins);
+  drawRight(pen(g, 1, 150), { x0: 400, x1: 493, edge: 553, flat: [], bent: null, stops: [], exposure }, scaleOf([], 100, [], 150));
+  expect(words.join(' ')).toContain(says);
+  expect(words.join(' ')).not.toContain('Buy a coin');
 });

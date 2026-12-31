@@ -20,7 +20,10 @@ import { cell, type Cell } from './cell';
 import { derive, type Store } from './store';
 
 const POLL_MS = 500;
-const MAX_POLL_ERRORS = 4;
+/** One trade of a play account is found in a few milliseconds, so the first looks come quickly and each waits twice as long, up to `POLL_MS`. */
+const FIRST_POLL_MS = 40;
+/** After a look without an answer the wait is the long one, so a line that is gone for two seconds is still waited for. */
+const MAX_POLL_ERRORS = 5;
 
 interface LookupWire {
   readonly id: string;
@@ -77,10 +80,12 @@ async function pollLookup(
   if (!current) return { ok: false, words: 'Could not start the lookup. Try again.' };
   const jobId = current.id;
   let pollErrors = 0;
+  let wait = FIRST_POLL_MS;
 
   while (current.state === 'waiting' || current.state === 'reading') {
     if (current.phase) opts?.onProgress?.(current.phase);
-    await pauseUntilPoll(POLL_MS, signal);
+    await pauseUntilPoll(wait, signal);
+    wait = Math.min(wait * 2, POLL_MS);
     if (signal?.aborted) {
       calls.cancel();
       return { ok: false, words: 'Lookup was cancelled.' };
@@ -92,6 +97,7 @@ async function pollLookup(
     }
     if (!polled.ok) {
       pollErrors += 1;
+      wait = POLL_MS;
       if (pollErrors >= MAX_POLL_ERRORS) return { ok: false, words: errorWords(polled.message) };
       continue;
     }

@@ -1,4 +1,4 @@
-// Only reasons supplied by the judgement may propose a price or offer a watch.
+// Only reasons supplied by the judgement may propose a price.
 import { useEffect, useRef, useState } from 'react';
 import type { Checked } from '../../night';
 import type { Answer, Nights, Reason } from '../../night/answer';
@@ -61,7 +61,7 @@ function CopyPrice({ price }: { price: string }) {
     return (
       <label className="manual">
         Copy this price
-        <input aria-label="Stop price" readOnly ref={field} value={price} onFocus={(e) => e.target.select()} />
+        <input aria-label="Exit price" readOnly ref={field} value={price} onFocus={(e) => e.target.select()} />
       </label>
     );
   return (
@@ -85,54 +85,6 @@ export function Repair({ reason: r, line }: { reason: Reason; line: string }) {
       {r.each != null && <span>Each order closes {quantity(r.each)}</span>}
       {r.price != null && <CopyPrice key={r.price} price={r.price} />}
     </div>
-  );
-}
-
-export function Offer({
-  answer: a,
-  clock,
-  ring,
-  sound,
-  note,
-}: {
-  answer: Answer;
-  clock: string;
-  ring(): void;
-  sound: boolean;
-  note: string | null;
-}) {
-  const quiet = a.why.some((r) => r.what === 'quiet');
-  const allowed = a.offer !== null || a.is === 'go' || a.is === 'empty' || quiet;
-  return (
-    <section className="band watch">
-      <h3>
-        <Icon of="bell" />
-        Until {clock}
-      </h3>
-      <div className="explanation">
-        {a.offer !== null && <p>{a.offer}</p>}
-        {a.wait !== null && <p>{a.wait}</p>}
-        {(allowed || a.wait === null) && (
-          <p>
-            {allowed
-              ? 'I can ring only while this page stays open, sound is on and your device stays awake. A ring closes nothing.'
-              : 'A ring can’t take the place of what’s missing.'}
-          </p>
-        )}
-        {note && (
-          <p className="amber" role="alert">
-            {note}
-          </p>
-        )}
-      </div>
-      <span className="dim">{sound ? 'Sound on' : 'Sound off'}</span>
-      {allowed && (
-        <button type="button" className="secondary" onClick={ring}>
-          {quiet ? 'Turn on sound' : a.offer === null ? 'Keep watch' : a.is === 'not yet' ? 'Ring me instead' : 'Ring me on the way'}
-          <Icon of="right" size={13} />
-        </button>
-      )}
-    </section>
   );
 }
 
@@ -167,7 +119,10 @@ export function Receipt({
         ) : (
           <div className="checks">
             <Fact name="Open positions" value={c?.positions} />
-            <Fact name="Whole market stops in time" value={c?.stops} />
+            <Fact
+              name={a?.rows.some((r) => r.side === 'short') ? 'Whole market auto-closes in time' : 'Whole market auto-sells in time'}
+              value={c?.stops}
+            />
             <Fact name="Orders that can open something" value={c?.opens} />
             <Fact name="Orders in progress" value={c?.works} />
             <Fact name="Order books" value={c && `${c.books} of ${c.positions}`} />

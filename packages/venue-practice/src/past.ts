@@ -458,17 +458,14 @@ export function pastOf(
   };
 }
 
-/**
- * Money that came or left there, as this exchange tells of its own. A coin that nobody can own here moved no dollar and isn't told. Neither is
- * what went to the person's own stake, as with an account that isn't a copy: nobody else got it.
- */
+/** Money that came or left there, as this exchange tells of its own. A coin that nobody can own here moved no dollar and isn't told. */
 function moveOf(one: RealMove, coins: RealCoins): PastMove[] {
   const asset = coinNamed(one.coin, coins);
-  if (asset === null || one.what === 'staking') return [];
+  if (asset === null) return [];
   const [id, amount, at] = [`${COPIED}${one.id}`, abs(one.amount), new Date(one.atMs)];
   const feeAsset = one.fee === ZERO ? null : coinNamed(one.feeCoin, coins);
   const cost = feeAsset === null ? {} : { accountFee: one.fee };
-  if (one.what === 'vault' || one.what === 'sub_account')
+  if (one.what === 'vault' || one.what === 'sub_account' || one.what === 'staking')
     return [
       {
         is: 'own',

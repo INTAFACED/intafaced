@@ -1,5 +1,5 @@
 import { createCipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { Sql } from 'postgres';
+import type { ReservedSql, Sql } from 'postgres';
 import type {
   SupportComment,
   SupportGuestCreateResult,
@@ -100,7 +100,7 @@ function seal(key: Buffer, value: string): string {
   return ['v1', iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), body.toString('base64url')].join('.');
 }
 
-async function inTransaction<T>(conn: Sql, body: (tx: Sql) => Promise<T>): Promise<T> {
+async function inTransaction<T>(conn: ReservedSql, body: (tx: ReservedSql) => Promise<T>): Promise<T> {
   await conn`BEGIN`;
   try {
     const result = await body(conn);
@@ -178,7 +178,7 @@ export class GuestRequests {
   }
 
   private async createHeld(
-    held: Sql,
+    held: ReservedSql,
     email: string,
     category: SupportTicketCategory,
     values: ReturnType<GuestRequests['values']>,
@@ -265,7 +265,7 @@ export class GuestRequests {
     return { guestRequestId: row.id, state: 'check_email', linkExpiresAt: row.token_expires_at!.toISOString() };
   }
 
-  private async settle(db: Sql, row: Row, outcome: { status: Row['status']; code: string | null }): Promise<void> {
+  private async settle(db: Sql | ReservedSql, row: Row, outcome: { status: Row['status']; code: string | null }): Promise<void> {
     await db`UPDATE support.guest_requests SET status = ${outcome.status}, delivery_code = ${outcome.code}, updated_at = now()
       WHERE id = ${row.id} AND send_ordinal = ${row.send_ordinal} AND status <> 'verified'`;
   }

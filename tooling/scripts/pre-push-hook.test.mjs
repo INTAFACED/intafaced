@@ -1,43 +1,113 @@
-import { test } from 'node:test';
+import { test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFileSync, spawn } from 'node:child_process';
+import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ownTemp } from './own-temp.test-util.mjs';
+
+process.env.TMPDIR = ownTemp();
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const git = (cwd, ...a) =>
   execFileSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && k !== 'GITHUB_ACTIONS'));
 
-function plant({ prettier = null, oxlint = false, base = {}, change = {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'pre-push-'));
+// No clean-up after each step, nothing that has to survive a power cut, and no signature of whoever runs this.
+const THROWAWAY = `[gc]
+\tauto = 0
+[maintenance]
+\tauto = false
+[receive]
+\tautogc = false
+[core]
+\tfsync = none
+[commit]
+\tgpgsign = false
+[user]
+\temail = t@example.invalid
+\tname = t
+`;
+// The remote is named from the checkout, so that a copy pushes to the remote copied with it.
+const CHECKOUT = `${THROWAWAY}[remote "origin"]
+\turl = ../remote.git
+\tfetch = +refs/heads/*:refs/remotes/origin/*
+`;
+/** One program to its end, without holding up the other tests. */
+const run = (command, args, { input = '', ...options }) =>
+  new Promise((resolve, reject) => {
+    const child = spawn(command, args, { ...options, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (text) => (stdout += text));
+    child.stderr.setEncoding('utf8').on('data', (text) => (stderr += text));
+    child.on('error', reject).on('close', (status) => resolve({ status, stdout, stderr }));
+    child.stdin.on('error', () => undefined).end(input);
+  });
+
+let free = Math.min(4, availableParallelism());
+const waiting = [];
+/** Every test has repositories of its own and mostly waits for a push, so a few run at once. Each still reports for itself. */
+function test(name, body) {
+  const work = (async () => {
+    if (free > 0) free -= 1;
+    else await new Promise((resolve) => waiting.push(resolve));
+    try {
+      await body();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free += 1;
+    }
+  })();
+  work.catch(() => undefined);
+  nodeTest(name, () => work);
+}
+
+const TEMP = mkdtempSync(join(tmpdir(), 'pre-push-'));
+
+function writeAll(work, files) {
+  for (const [f, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, f)), { recursive: true });
+    writeFileSync(join(work, f), body);
+  }
+}
+
+const planted = new Map();
+/** The remote and the checkout as every test finds them, on `feat` with nothing changed yet: made once for each `base`, then copied. */
+function plantedOn(base) {
+  const key = JSON.stringify(base);
+  if (planted.has(key)) return planted.get(key);
+  const dir = join(TEMP, `base-${planted.size}`);
   const remote = join(dir, 'remote.git');
   const work = join(dir, 'work');
-  execFileSync('git', ['init', '-q', '--bare', remote]);
-  execFileSync('git', ['init', '-q', '-b', 'main', work]);
-  git(work, 'config', 'user.email', 't@example.invalid');
-  git(work, 'config', 'user.name', 't');
+  execFileSync('git', ['init', '-q', '-b', 'main', '--template=', work]);
+  appendFileSync(join(work, '.git', 'config'), CHECKOUT);
   mkdirSync(join(work, '.githooks'), { recursive: true });
-  copyFileSync(join(ROOT, '.githooks', 'pre-push'), join(work, '.githooks', 'pre-push'));
+  // The few seconds a push gives the lint are for people who wait; a crowded test machine may take longer (lint-ratchet.test.mjs holds the limit).
+  const hook = readFileSync(join(ROOT, '.githooks', 'pre-push'), 'utf8').replace(/--within \d+ /, '--within 120 ');
+  writeFileSync(join(work, '.githooks', 'pre-push'), hook);
   chmodSync(join(work, '.githooks', 'pre-push'), 0o755);
   mkdirSync(join(work, 'tooling', 'scripts'), { recursive: true });
   writeFileSync(join(work, '.gitignore'), 'node_modules\n');
   writeFileSync(join(work, 'README.md'), 'base\n');
-  const write = (files) => {
-    for (const [f, body] of Object.entries(files)) {
-      mkdirSync(dirname(join(work, f)), { recursive: true });
-      writeFileSync(join(work, f), body);
-    }
-  };
-  write(base);
+  writeAll(work, base);
   git(work, 'add', '-A');
   git(work, 'commit', '-q', '-m', 'base');
-  git(work, 'remote', 'add', 'origin', remote);
-  git(work, 'push', '-q', 'origin', 'main');
-  git(work, 'fetch', '-q', 'origin');
+  git(work, 'clone', '-q', '--bare', '--template=', '.', remote);
+  appendFileSync(join(remote, 'config'), THROWAWAY);
+  git(work, 'update-ref', 'refs/remotes/origin/main', 'main');
   git(work, 'config', 'core.hooksPath', '.githooks');
+  git(work, 'checkout', '-q', '-b', 'feat');
+  planted.set(key, dir);
+  return dir;
+}
+
+function plant({ prettier = null, oxlint = false, base = {}, change = {} } = {}) {
+  const dir = mkdtempSync(join(TEMP, 'test-'));
+  const work = join(dir, 'work');
+  cpSync(plantedOn(base), dir, { recursive: true, preserveTimestamps: true });
   if (prettier !== null) {
     mkdirSync(join(work, 'node_modules', '.bin'), { recursive: true });
     writeFileSync(join(work, 'node_modules', '.bin', 'prettier'), `#!/bin/sh\n${prettier}\n`);
@@ -47,14 +117,11 @@ function plant({ prettier = null, oxlint = false, base = {}, change = {} } = {})
     writeFileSync(join(work, 'node_modules', '.bin', 'oxlint'), `#!/bin/sh\nexec '${join(ROOT, 'node_modules', '.bin', 'oxlint')}' "$@"\n`);
     chmodSync(join(work, 'node_modules', '.bin', 'oxlint'), 0o755);
   }
-  git(work, 'checkout', '-q', '-b', 'feat');
-  mkdirSync(join(work, 'src'), { recursive: true });
-  writeFileSync(join(work, 'src', 'a.ts'), 'export const a = 1;\n');
-  write(change);
+  writeAll(work, { 'src/a.ts': 'export const a = 1;\n', ...change });
   git(work, 'add', '-A');
   git(work, 'commit', '-q', '-m', 'change');
-  const push = (ref = 'feat', env = BUILDER) => {
-    const r = spawnSync('git', ['push', 'origin', `HEAD:refs/heads/${ref}`], { cwd: work, encoding: 'utf8', env });
+  const push = async (ref = 'feat', env = BUILDER) => {
+    const r = await run('git', ['push', 'origin', `HEAD:refs/heads/${ref}`], { cwd: work, env });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
   return { push, work, done: () => rmSync(dir, { recursive: true, force: true }) };
@@ -64,10 +131,10 @@ const RED_SCAN = {
   'tooling/ci/secret-scan.mjs': `console.log('scan ran');\nprocess.exit(1);\n`,
 };
 
-test('a direct push to main is still refused, before any check runs', () => {
+test('a direct push to main is still refused, before any check runs', async () => {
   const p = plant({ prettier: 'exit 0', base: RED_SCAN });
   try {
-    const r = p.push('main');
+    const r = await p.push('main');
     assert.notEqual(r.code, 0, r.out);
     assert.match(r.out, /Direct push to main refused/);
     assert.doesNotMatch(r.out, /scan ran/);
@@ -76,11 +143,11 @@ test('a direct push to main is still refused, before any check runs', () => {
   }
 });
 
-test('a push that only deletes a branch runs no checks', () => {
+test('a push that only deletes a branch runs no checks', async () => {
   const p = plant({ prettier: 'exit 0', base: RED_SCAN });
   try {
     git(p.work, 'push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/gone');
-    const r = spawnSync('git', ['push', 'origin', ':refs/heads/gone'], { cwd: p.work, encoding: 'utf8', env: BUILDER });
+    const r = await run('git', ['push', 'origin', ':refs/heads/gone'], { cwd: p.work, env: BUILDER });
     assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
     assert.doesNotMatch(`${r.stdout}${r.stderr}`, /\bran\b/);
   } finally {
@@ -101,7 +168,7 @@ const RATCHET = Object.fromEntries(
 const COPY = 'apps/customer/src/features/more/agents-catalogue-copy.ts';
 const copy = (lines) => ({ [COPY]: `export const en = {\n  windowState: 'State',\n${lines.map((l) => `  ${l}\n`).join('')}};\n` });
 
-test('a push that raises a lint rule in the files it touches is refused, named, as CI would (J-agents-01 a6e6a2e3, replayed)', () => {
+test('a push that raises a lint rule in the files it touches is refused, named, as CI would (J-agents-01 a6e6a2e3, replayed)', async () => {
   const p = plant({
     prettier: 'exit 0',
     oxlint: true,
@@ -110,7 +177,7 @@ test('a push that raises a lint rule in the files it touches is refused, named, 
   });
   try {
     const started = Date.now();
-    const r = p.push();
+    const r = await p.push();
     assert.notEqual(r.code, 0, r.out);
     assert.match(
       r.out,
@@ -123,7 +190,7 @@ test('a push that raises a lint rule in the files it touches is refused, named, 
   }
 });
 
-test('a rule main gained after the branch was cut refuses the push though origin/main is stale (J-derivatives-04 ea7d4f6c, replayed)', () => {
+test('a rule main gained after the branch was cut refuses the push though origin/main is stale (J-derivatives-04 ea7d4f6c, replayed)', async () => {
   const off = JSON.parse(RATCHET['.oxlintrc.json']);
   off.rules['garden/no-history-comment'] = 'off';
   const file = 'apps/customer/tests/real-app/J-x.pw.mjs';
@@ -141,7 +208,7 @@ test('a rule main gained after the branch was cut refuses the push though origin
     git(p.work, 'push', '-q', '--no-verify', 'origin', 'main');
     git(p.work, 'update-ref', 'refs/remotes/origin/main', stale);
     git(p.work, 'checkout', '-q', 'feat');
-    const r = p.push();
+    const r = await p.push();
     assert.notEqual(r.code, 0, r.out);
     assert.match(r.out, /garden\/no-history-comment\[private-record\] rose from 0 to 1/);
     assert.match(r.out, /apps\/customer\/tests\/real-app\/J-x\.pw\.mjs:1 {2}\[private-record\]/);
@@ -151,10 +218,10 @@ test('a rule main gained after the branch was cut refuses the push though origin
   }
 });
 
-test('no oxlint in the worktree: the push is refused, with how to install it, never let through unchecked', () => {
+test('no oxlint in the worktree: the push is refused, with how to install it, never let through unchecked', async () => {
   const p = plant({ prettier: 'exit 0', base: { ...RATCHET, ...copy([]) }, change: copy(["paidOwed: 'Owed, not collected yet',"]) });
   try {
-    const r = p.push();
+    const r = await p.push();
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /lint-ratchet needs this worktree's oxlint — push refused\. Install it: pnpm install --frozen-lockfile/);
   } finally {
@@ -162,27 +229,33 @@ test('no oxlint in the worktree: the push is refused, with how to install it, ne
   }
 });
 
-test('until the launch a push waits for no lint and needs no install, and a secret still stops it; any other word is strict', () => {
+// Catches: the lint gone from the push again, one that can't run holding a push up, a push that hides it was not linted, and any
+// of this reaching the launch.
+test("until the launch a finding refuses the push, a linter that can't run says so and lets it through; any other word is strict", async () => {
   const phase = (word) => ({ 'tooling/ci/phase.mjs': `export const PHASE = '${word}';\n` });
-  const change = copy(["paidOwed: 'Owed, not collected yet',"]);
-  for (const [base, code] of [
-    [{ ...RATCHET, ...phase('building') }, 0],
-    [{ ...RATCHET, ...phase('launch') }, 1],
-    [{ ...RATCHET, ...phase('bulding') }, 1],
-    [{ ...RATCHET, ...RED_SCAN, ...phase('building') }, 1],
+  const red = copy(["paidOwed: 'Owed, not collected yet',"]);
+  const clean = copy(["windowSize: 'Size',"]);
+  for (const [base, change, oxlint, code, says] of [
+    [phase('building'), red, true, 1, /garden\/no-promise-copy rose from 0 to 1[^]*- lint-ratchet\n/],
+    [phase('building'), clean, true, 0, null],
+    [phase('building'), red, false, 0, /not linted here: the push goes on, and GitHub lints it/],
+    [phase('launch'), red, false, 1, /- lint-ratchet \(no oxlint\)/],
+    [phase('bulding'), red, false, 1, /- lint-ratchet \(no oxlint\)/],
+    [{ ...RED_SCAN, ...phase('building') }, clean, true, 1, /- secrets/],
   ]) {
-    const p = plant({ prettier: 'exit 0', base: { ...base, ...copy([]) }, change });
+    const p = plant({ prettier: 'exit 0', oxlint, base: { ...RATCHET, ...base, ...copy([]) }, change });
     try {
-      const r = p.push();
+      const r = await p.push();
       assert.equal(r.code, code, r.out);
-      if (base[Object.keys(RED_SCAN)[0]]) assert.match(r.out, /- secrets/);
+      if (says) assert.match(r.out, says);
+      else assert.doesNotMatch(r.out, /lint/);
     } finally {
       p.done();
     }
   }
 });
 
-test('a pushed workflow that may write statuses is refused, named; one that only reads goes through', () => {
+test('a pushed workflow that may write statuses is refused, named; one that only reads goes through', async () => {
   const workflow = (perm) =>
     `on: pull_request\npermissions:\n  ${perm}\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
   for (const [perm, code] of [
@@ -193,7 +266,7 @@ test('a pushed workflow that may write statuses is refused, named; one that only
     try {
       mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
       copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
-      const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+      const r = await p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
       assert.equal(r.code, code, r.out);
       if (code) {
         assert.match(r.out, /workflows may not write commit statuses or checks/);
@@ -205,19 +278,20 @@ test('a pushed workflow that may write statuses is refused, named; one that only
   }
 });
 
-const pushRefs = (p, ...refs) =>
-  (({ status, stdout, stderr }) => ({ code: status, out: `${stdout}${stderr}` }))(
-    spawnSync('git', ['push', 'origin', ...refs.map((r) => `HEAD:refs/heads/${r}`)], { cwd: p.work, encoding: 'utf8', env: BUILDER }),
-  );
+const pushRefs = async (p, ...refs) => {
+  const args = ['push', 'origin', ...refs.map((r) => `HEAD:refs/heads/${r}`)];
+  const { status, stdout, stderr } = await run('git', args, { cwd: p.work, env: BUILDER });
+  return { code: status, out: `${stdout}${stderr}` };
+};
 
 // Catches: a proto/* branch riding along lets another branch, or main, past its checks.
-test('a push that sends a proto/* branch with another branch runs every check, and with main is refused', () => {
+test('a push that sends a proto/* branch with another branch runs every check, and with main is refused', async () => {
   const p = plant({ prettier: 'exit 0', base: RED_SCAN });
   try {
-    const r = pushRefs(p, 'proto/a', 'feat/a');
+    const r = await pushRefs(p, 'proto/a', 'feat/a');
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /- secrets/);
-    const m = pushRefs(p, 'proto/a', 'main');
+    const m = await pushRefs(p, 'proto/a', 'main');
     assert.equal(m.code, 1, m.out);
     assert.match(m.out, /Direct push to main refused/);
   } finally {
@@ -226,14 +300,14 @@ test('a push that sends a proto/* branch with another branch runs every check, a
 });
 
 // Catches: the proto/* skip moved above the workflow-writes refusal, so a trial's workflow could write statuses the moment it is pushed.
-test('a proto/* push that adds a workflow which may write statuses or checks is refused, named', () => {
+test('a proto/* push that adds a workflow which may write statuses or checks is refused, named', async () => {
   for (const perm of ['statuses: write', 'checks: write']) {
     const workflow = `on: push\npermissions:\n  ${perm}\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
     const p = plant({ prettier: 'exit 0', change: { '.github/workflows/w.yml': workflow } });
     try {
       mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
       copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
-      const r = p.push('proto/direction-x', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+      const r = await p.push('proto/direction-x', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
       assert.equal(r.code, 1, r.out);
       assert.match(r.out, /workflows may not write commit statuses or checks/);
       assert.match(r.out, /- workflow writes/);
@@ -244,7 +318,7 @@ test('a proto/* push that adds a workflow which may write statuses or checks is 
 });
 
 // Catches: the proto/* skip dropping the secret scan with the quality checks, so a trial could publish a credential.
-test('a proto/* push that adds a credential-shaped literal is refused by the secret scan; a clean one goes through', () => {
+test('a proto/* push that adds a credential-shaped literal is refused by the secret scan; a clean one goes through', async () => {
   const url = ['postgres://', 'admin', ':', 'Zq8vT3kLw9pXr2', '@db.internal:5432/app'].join('');
   for (const [body, code] of [
     [`database:\n  url: ${url}\n`, 1],
@@ -254,7 +328,7 @@ test('a proto/* push that adds a credential-shaped literal is refused by the sec
     try {
       mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
       copyFileSync(join(ROOT, 'tooling', 'ci', 'secret-scan.mjs'), join(p.work, 'tooling', 'ci', 'secret-scan.mjs'));
-      const r = p.push('proto/direction-x');
+      const r = await p.push('proto/direction-x');
       assert.equal(r.code, code, r.out);
       if (code) {
         assert.match(r.out, /SECRET SCAN FAILED/);
@@ -267,7 +341,7 @@ test('a proto/* push that adds a credential-shaped literal is refused by the sec
 });
 
 // Catches: the secret scan skipped when a proto/* trial shares no history with origin/main, so its changed files come up empty.
-test('an orphan proto/* trial with a credential-shaped literal is refused by the secret scan', () => {
+test('an orphan proto/* trial with a credential-shaped literal is refused by the secret scan', async () => {
   const url = ['postgres://', 'admin', ':', 'Zq8vT3kLw9pXr2', '@db.internal:5432/app'].join('');
   const p = plant({ prettier: 'exit 0' });
   try {
@@ -279,7 +353,7 @@ test('an orphan proto/* trial with a credential-shaped literal is refused by the
     copyFileSync(join(ROOT, 'tooling', 'ci', 'secret-scan.mjs'), join(p.work, 'tooling', 'ci', 'secret-scan.mjs'));
     git(p.work, 'add', 'config/app.yml', 'tooling/ci/secret-scan.mjs');
     git(p.work, 'commit', '-q', '-m', 'orphan trial');
-    const r = p.push('proto/orphan');
+    const r = await p.push('proto/orphan');
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /SECRET SCAN FAILED/);
     assert.match(r.out, /- secrets/);
@@ -288,13 +362,13 @@ test('an orphan proto/* trial with a credential-shaped literal is refused by the
   }
 });
 
-test('a push touching no workflow file skips spawning workflow-writes.mjs', () => {
+test('a push touching no workflow file skips spawning workflow-writes.mjs', async () => {
   const p = plant({
     prettier: 'exit 0',
     base: { 'tooling/ci/workflow-writes.mjs': "console.error('workflow-writes ran unexpectedly');\nprocess.exit(1);\n" },
   });
   try {
-    const r = p.push();
+    const r = await p.push();
     assert.equal(r.code, 0, r.out);
     assert.doesNotMatch(r.out, /workflow-writes ran unexpectedly/);
   } finally {
@@ -302,7 +376,7 @@ test('a push touching no workflow file skips spawning workflow-writes.mjs', () =
   }
 });
 
-test('renaming a file into .github/workflows/ still invokes workflow-writes.mjs and refuses checks: write', () => {
+test('renaming a file into .github/workflows/ still invokes workflow-writes.mjs and refuses checks: write', async () => {
   const badWorkflow =
     'on: pull_request\npermissions:\n  checks: write\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n';
   const p = plant({ prettier: 'exit 0', base: { 'draft-workflow.yml': badWorkflow } });
@@ -312,7 +386,7 @@ test('renaming a file into .github/workflows/ still invokes workflow-writes.mjs 
     copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
     git(p.work, 'mv', 'draft-workflow.yml', '.github/workflows/renamed.yml');
     git(p.work, 'commit', '-q', '-m', 'rename into workflows');
-    const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+    const r = await p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /workflows may not write commit statuses or checks/);
     assert.match(r.out, /- workflow writes/);
@@ -321,7 +395,7 @@ test('renaming a file into .github/workflows/ still invokes workflow-writes.mjs 
   }
 });
 
-test('an orphan push with no merge-base against origin/main still invokes workflow-writes.mjs and refuses checks: write', () => {
+test('an orphan push with no merge-base against origin/main still invokes workflow-writes.mjs and refuses checks: write', async () => {
   const badWorkflow = 'on: push\npermissions:\n  checks: write\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n';
   const p = plant({ prettier: 'exit 0' });
   try {
@@ -333,7 +407,7 @@ test('an orphan push with no merge-base against origin/main still invokes workfl
     copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
     git(p.work, 'add', '.github/workflows/bad.yml', 'tooling/ci/workflow-writes.mjs');
     git(p.work, 'commit', '-q', '-m', 'orphan bad workflow');
-    const r = p.push('orphan-wf', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+    const r = await p.push('orphan-wf', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /workflows may not write commit statuses or checks/);
     assert.match(r.out, /- workflow writes/);
@@ -343,14 +417,14 @@ test('an orphan push with no merge-base against origin/main still invokes workfl
 });
 
 // Catches: git C-quoting paths containing quotes/backslashes (even with core.quotePath=false) bypassing workflow-writes detection.
-test('a workflow filename containing a double-quote still invokes workflow-writes.mjs and refuses checks: write', () => {
+test('a workflow filename containing a double-quote still invokes workflow-writes.mjs and refuses checks: write', async () => {
   const badWorkflow =
     'on: pull_request\npermissions:\n  checks: write\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n';
   const p = plant({ prettier: 'exit 0', change: { '.github/workflows/a"b.yml': badWorkflow } });
   try {
     mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
     copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
-    const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+    const r = await p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /workflows may not write commit statuses or checks/);
     assert.match(r.out, /- workflow writes/);
@@ -360,7 +434,7 @@ test('a workflow filename containing a double-quote still invokes workflow-write
 });
 
 // Catches: silent failure of git diff enumeration letting a push past secret-scan/workflow-writes.
-test('a git diff enumeration error fails closed and refuses the push', () => {
+test('a git diff enumeration error fails closed and refuses the push', async () => {
   const p = plant({ prettier: 'exit 0' });
   const shimDir = mkdtempSync(join(tmpdir(), 'pre-push-git-shim-'));
   try {
@@ -372,10 +446,9 @@ test('a git diff enumeration error fails closed and refuses the push', () => {
     );
     chmodSync(shimGit, 0o755);
     const sha = git(p.work, 'rev-parse', 'HEAD').trim();
-    const r = spawnSync('/bin/sh', [join(p.work, '.githooks', 'pre-push'), 'origin', 'https://example.invalid/repo.git'], {
+    const r = await run('/bin/sh', [join(p.work, '.githooks', 'pre-push'), 'origin', 'https://example.invalid/repo.git'], {
       cwd: p.work,
       input: `refs/heads/feat ${sha} refs/heads/feat 0000000000000000000000000000000000000000\n`,
-      encoding: 'utf8',
       env: { ...BUILDER, PATH: `${shimDir}:${BUILDER.PATH ?? ''}` },
     });
     const out = `${r.stdout}${r.stderr}`;

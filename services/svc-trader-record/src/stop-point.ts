@@ -10,6 +10,7 @@ export type StopPoint =
   | 'funding.written'
   | 'ledger.read'
   | 'ledger.written'
+  | 'reading.saved'
   | 'record.built'
   | 'record.stored'
   | 'delete.begun'

@@ -35,12 +35,19 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
     devices = useKnown(p?.devices),
     me = useKnown(p?.me),
     keys = useKnown(act.do === 'end key' || act.do === 'end all keys' ? p?.keys : undefined),
-    why = useWhy('Your account', p?.security, ...(act.do === 'end key' || act.do === 'end all keys' ? [p?.keys] : []));
+    needsActs = !!p?.ready && act.do !== 'sign out',
+    actsHere = useKnown(needsActs ? p?.ready : undefined),
+    why = useWhy(
+      'Your account',
+      p?.security,
+      ...(act.do === 'end key' || act.do === 'end all keys' ? [p?.keys] : []),
+      ...(needsActs ? [p?.ready] : []),
+    );
   // What the form is about stays, also when the list it came from changes under it.
   const deed = useRef<Deed | null>(null),
     // An end of keys names them first, so it waits until they are read.
     named = !p?.keys || !!keys || (act.do !== 'end key' && act.do !== 'end all keys'),
-    ready = !!p && named && (!!safe || !!deedOf(act, null, null, null)?.always);
+    ready = !!p && named && (!needsActs || actsHere === true) && (!!safe || !!deedOf(act, null, null, null)?.always);
   if (ready && !deed.current) deed.current = deedOf(act, safe, devices, me?.handle ?? null);
   if (!p || !ready) return <p className="y-say">{why ?? 'This can’t be done here.'}</p>;
   if (!deed.current) return <p className="y-say">This can’t be done here.</p>;
@@ -120,6 +127,14 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     };
   }, [p]);
 
+  /** What the account lacks for this. Trying again can't help, adding it does. */
+  const lacks: { words: string; to: Act } | null =
+    wrong?.code === 'next.no_authenticator'
+      ? { words: 'Add an authenticator', to: { do: 'add authenticator' } }
+      : (wrong?.code === 'next.no_factor' || wrong?.code === 'identity.second_factor_required') && order.do !== 'add passkey'
+        ? { words: 'Add a passkey', to: { do: 'add passkey' } }
+        : null;
+
   if (done)
     return done.once.length ? (
       <Once of={done.once} words={done.words} kept={() => setDone({ ...done, once: [] })} />
@@ -179,6 +194,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           {wrong ? <Wrongly of={wrong} /> : null}
           {before.refused ? null : wrong?.code === NEW_FIRST ? (
             <Press press={() => go({ do: 'renew password' })}>Take a new password</Press>
+          ) : lacks ? (
+            <Press press={() => go(lacks.to)}>{lacks.words}</Press>
           ) : deed.asks ? (
             wrong ? (
               <Press press={send}>Try again</Press>

@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       shards:
-        description: 'Number of parallel windows-latest Chrome shards (1-10)'
+        description: 'Windows machines the newcomers are divided over. Two do the twelve there are in one round each.'
         required: false
-        default: '4'
+        default: '2'
         type: string
 
 permissions:
@@ -34,7 +34,17 @@ jobs:
     name: Build customer app and practice services (JS only)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      shards: ${{ steps.shards.outputs.list }}
     steps:
+      - name: How many Windows machines
+        id: shards
+        env:
+          WANTED: ${{ inputs.shards || '2' }}
+        run: |
+          if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
+          echo "list=[$(seq -s, 1 "$WANTED")]" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -92,54 +102,15 @@ jobs:
           retention-days: 1
           compression-level: 1
 
-  build-practice-rust-win:
-    name: Build Windows svc-ledger and svc-bank (cached Rust)
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Compute Rust cache name
-        id: rust-cache
-        shell: bash
-        run: |
-          HASH=$(sha256sum Cargo.lock | cut -c1-16)
-          echo "cache_id=strangers-win-rust-v1-${HASH}" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/release/deps
-            target/release/build
-            target/release/incremental
-            target/release/svc-ledger.exe
-            target/release/svc-bank.exe
-          key: ${{ steps.rust-cache.outputs.cache_id }}
-          restore-keys: |
-            strangers-win-rust-v1-
-      - name: Build svc-ledger and svc-bank for Windows
-        shell: bash
-        run: cargo build --release -p svc-ledger -p svc-bank
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: strangers-practice-rust-win
-          path: |
-            target/release/svc-ledger.exe
-            target/release/svc-bank.exe
-          retention-days: 1
-          compression-level: 1
-
   windows-chrome:
     name: Real Windows Chrome (shard ${{ matrix.shard }})
-    needs: [build-practice-js, build-practice-rust-win]
+    needs: [build-practice-js]
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: ${{ fromJSON(needs.build-practice-js.outputs.shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -155,13 +126,47 @@ jobs:
         with:
           name: strangers-practice-js-build
           path: ${{ runner.temp }}/js-build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: strangers-practice-rust-win
-          path: target/release
       - name: Unpack JS build outputs
         shell: pwsh
         run: tar.exe -xf "$env:RUNNER_TEMP\js-build\js-outputs.tar"
+      # The finished programs are kept under everything they are made of, so they are built only when that changed.
+      # A cache of `target` alone never helped: a fresh checkout looks newer to cargo than what it built, so every run
+      # compiled both again for three minutes.
+      - name: Compute Rust cache names
+        id: rust-key
+        shell: bash
+        run: |
+          MADE_OF=$(git ls-tree -r HEAD -- crates Cargo.toml Cargo.lock rust-toolchain.toml .cargo | sha256sum | cut -c1-16)
+          DEPS=$(sha256sum Cargo.lock | cut -c1-16)
+          echo "bins=strangers-win-rust-bins-v1-${MADE_OF}" >> "$GITHUB_OUTPUT"
+          echo "deps=strangers-win-rust-v1-${DEPS}" >> "$GITHUB_OUTPUT"
+      - name: The finished svc-ledger and svc-bank
+        id: rust-bins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target/release/svc-ledger.exe
+            target/release/svc-bank.exe
+          key: ${{ steps.rust-key.outputs.bins }}
+      - name: What they are built from, when they have to be
+        if: steps.rust-bins.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/release/deps
+            target/release/build
+            target/release/incremental
+            target/release/svc-ledger.exe
+            target/release/svc-bank.exe
+          key: ${{ steps.rust-key.outputs.deps }}
+          restore-keys: |
+            strangers-win-rust-v1-
+      - name: Build svc-ledger and svc-bank for Windows
+        if: steps.rust-bins.outputs.cache-hit != 'true'
+        shell: bash
+        run: cargo build --release -p svc-ledger -p svc-bank
       - name: Compute Windows binary cache name
         id: bins-key
         shell: pwsh
@@ -219,19 +224,11 @@ jobs:
         run: |
           export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
           mkdir -p "$RUNNER_TEMP/win-out"
-          SHARD_COUNT=$(node -e '
-            const fs = require("node:fs");
-            const files = fs.existsSync("tooling/strangers/tapes") ? fs.readdirSync("tooling/strangers/tapes").filter((f) => f.endsWith(".json")).sort() : [];
-            const assigned = files.filter((_, i) => i % 12 === (${{ matrix.shard }} - 1));
-            console.log(assigned.length);
-          ')
-          echo "Shard ${{ matrix.shard }}/12 assigned $SHARD_COUNT tape(s)."
-          if [ "$SHARD_COUNT" -eq 0 ]; then
-            echo '{"runs":[]}' > "$RUNNER_TEMP/win-out/windows-results.json"
-            exit 0
-          fi
+          # All of a machine's newcomers trade at the same time, as people do, on the one stack it starts.
           node tooling/strangers/windows-practice-stack.mjs \
-            --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" "${{ matrix.shard }}/12"
+            --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" \
+            "${{ matrix.shard }}/${{ strategy.job-total }}" 6
+          cat "$RUNNER_TEMP/win-out/windows-scoreboard.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Real Windows Chrome results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

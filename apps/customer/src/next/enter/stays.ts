@@ -3,12 +3,25 @@
  * desk itself with everything on it, and no picture of it. A desk that is taken out of the page, as that of a replay, is put back on top for as long.
  * It hears nothing any more: no press, no key, no price.
  */
+import { pageZoom } from '../base/page-zoom';
+import { dropSize, keepSize, restHidden, RESTING, seen } from '../base/rest';
 import type { Place } from './load';
 
-const HIDDEN = '[style*="display: none"]';
-/** Set while it stands there, for the styles (`ui/desk/desk.css`). */
-const LEAVING = 'leaving';
-const sizeNow = (): number => Number(document.documentElement.style.zoom) || 1;
+/** What an app hides of it as it leaves: the desk, whatever it lies in, and what each box holds. Asked of every style on the page it takes ten times as long. */
+const hiddenOn = (desk: HTMLElement): HTMLElement[] => {
+  const all = [...desk.querySelectorAll<HTMLElement>('.boxHost > *')];
+  for (let el: HTMLElement | null = desk; el; el = el.parentElement) all.push(el);
+  return all.filter((el) => el.style.display === 'none');
+};
+/** Set while it stands there, for the styles (`ui/desk/desk.css`). `ANEW`: the browser had let go of it, so what comes in on it would come in once more. */
+const LEAVING = 'leaving',
+  ANEW = 'anew';
+/**
+ * Who presses or types never means a desk that is going. It isn't `inert`: that word, like every other one that all of it inherits, makes the browser work
+ * out the look of its 1,400 parts anew in the middle of the press. The canvas over it takes what is pressed, `desk-way.ts` stops what comes through, and it
+ * keeps no focus.
+ */
+const letGo = (e: FocusEvent): void => (e.target as HTMLElement).blur?.();
 
 export interface Stays {
   /** Only these places of it are left, in dots of the screen; `k`: the dots of one point. */
@@ -17,8 +30,8 @@ export interface Stays {
 }
 /** What the desk was drawn with. */
 const DRAWN = ['--px', '--one'] as const;
-const OVER = { zIndex: '99', pointerEvents: 'none' } as const;
-const outermost = (desk: HTMLElement): HTMLElement | null => {
+/** What the app hid of it: the desk itself, or the frame it lies in. */
+export const outermost = (desk: HTMLElement): HTMLElement | null => {
   let hid: HTMLElement | null = null;
   for (let el: HTMLElement | null = desk; el; el = el.parentElement) if (el.style.display === 'none') hid = el;
   return hid;
@@ -32,12 +45,12 @@ const putBack = (all: readonly MutationRecord[]): void => {
  * is only just taking it (`Settled`). A desk that is merely hidden then stands again before anything asks where it is, so the browser never lays it out anew.
  */
 export function willStay(): (when?: 'at once') => Stays | null {
-  const desk = [...document.querySelectorAll<HTMLElement>('.summit')].find((el) => el.getClientRects().length);
+  const desk = [...document.querySelectorAll<HTMLElement>('.summit')].find(seen);
   if (!desk) return () => null;
-  const size = sizeNow(),
+  const size = pageZoom(),
     { style } = desk,
     drawn = DRAWN.map((name) => [name, style.getPropertyValue(name)] as const),
-    before = new Set(document.querySelectorAll(HIDDEN)),
+    before = new Set(hiddenOn(desk)),
     rolled = [...desk.querySelectorAll('.scroll')].filter((el) => el.scrollTop).map((el) => [el, el.scrollTop] as const),
     // Whoever takes a desk out of the page empties its boxes too. What they took is put back in its place.
     refill = new MutationObserver((all) => {
@@ -54,7 +67,7 @@ export function willStay(): (when?: 'at once') => Stays | null {
       document.body.append(all);
       refill.takeRecords();
       for (const [el, top] of rolled) el.scrollTop = top;
-      return clipped(all, size, () => {
+      return clipped(all, size, true, () => {
         refill.disconnect();
         all.remove();
       });
@@ -68,8 +81,8 @@ export function willStay(): (when?: 'at once') => Stays | null {
     // Leaving hid the desk and each of its boxes. Whatever was hidden before, such as a tab behind another one, stays hidden. The app goes on working on what
     // it has hidden: it hides it once more, and counts with the size of Home. That is kept for the end.
     const stand = (): void => {
-      for (const el of [root, ...root.querySelectorAll<HTMLElement>(HIDDEN)])
-        if (el.style.display === 'none' && !before.has(el)) {
+      for (const el of hiddenOn(desk))
+        if (!before.has(el)) {
           hid.add(el);
           el.style.removeProperty('display');
         }
@@ -88,24 +101,25 @@ export function willStay(): (when?: 'at once') => Stays | null {
     });
     watch.observe(root, { attributes: true, attributeFilter: ['style'], subtree: true });
     // Home is drawn at a size of its own. The desk keeps the one it had, so that not a line of it moves.
-    style.zoom = String(size / sizeNow());
-    style.setProperty('--vw', `calc(1vw / ${size})`);
-    style.setProperty('--vh', `calc(1vh / ${size})`);
+    keepSize(desk, size);
     // A frame of its own depth comes up with it.
-    if (root !== desk) Object.assign(root.style, OVER);
-    return clipped(desk, size, () => {
+    if (root !== desk) root.style.zIndex = '99';
+    return clipped(desk, size, when !== 'at once', () => {
       watch.disconnect();
-      for (const name of ['zoom', '--vw', '--vh']) style.removeProperty(name);
-      if (root !== desk) for (const name of ['z-index', 'pointer-events']) root.style.removeProperty(name);
+      if (root !== desk) root.style.removeProperty('z-index');
       for (const [name, now] of after) style.setProperty(name, now);
       for (const el of hid) el.style.setProperty('display', 'none', 'important');
+      restHidden();
+      if (!desk.matches(RESTING)) dropSize(desk);
     });
   };
 }
 /** `size`: how large the page was drawn when its places were measured. */
-function clipped(el: HTMLElement, size: number, end: () => void): Stays {
+function clipped(el: HTMLElement, size: number, anew: boolean, end: () => void): Stays {
   el.classList.add(LEAVING);
-  el.inert = true;
+  el.classList.toggle(ANEW, anew);
+  el.addEventListener('focusin', letGo);
+  if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   // Whoever reads the page by its names finds Home's buttons alone: both rooms have a "Close all".
   el.setAttribute('aria-hidden', 'true');
   return {
@@ -116,8 +130,8 @@ function clipped(el: HTMLElement, size: number, end: () => void): Stays {
     },
     end() {
       el.style.removeProperty('clip-path');
-      el.classList.remove(LEAVING);
-      el.inert = false;
+      el.classList.remove(LEAVING, ANEW);
+      el.removeEventListener('focusin', letGo);
       el.removeAttribute('aria-hidden');
       end();
     },

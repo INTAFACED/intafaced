@@ -412,8 +412,12 @@ describe('what happened while somebody was away', () => {
       market: 'BTC-PERP',
     });
     expect(fill({ symbol: 'BTC-PERP', side: 'sell', qty: '1', price: '90000', exit: 'stop_loss' })).toMatchObject({
-      title: 'BTC: stop hit',
+      title: 'BTC: auto-sell hit',
       words: 'Sold 1 BTC at 90,000.',
+    });
+    expect(fill({ symbol: 'ETH-PERP', side: 'buy', qty: '1', price: '3200', exit: 'stop_loss' })).toMatchObject({
+      title: 'ETH: auto-close hit',
+      words: 'Bought 1 ETH at 3,200.',
     });
     // The figure of the exchange leaves the fee out: a close that lost by its fee would read as won.
     const sale = {
@@ -501,7 +505,7 @@ describe('what happened while somebody was away', () => {
       words: expect.stringContaining('Your trades held $805.10 of the $1,000.00 you had for trading then.'),
     });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2' }).words).toBe(
-      'Your stop at 64 didn’t go through, and 1.2 SOL was left without it. The page of SOL says what protects it now.',
+      'Your auto-close (stop loss) at 64 didn’t go through, and 1.2 SOL was left without it. The page of SOL says what protects it now.',
     );
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP' })).toMatchObject({ title: 'T', words: 'B' });
   });
@@ -565,5 +569,49 @@ describe('what reaches somebody', () => {
     expect(names).toContain('alert-ways');
     expect(names).toContain('telegram');
     expect(names).not.toContain('told');
+  });
+});
+
+describe('an answer about a trader', () => {
+  const told = (params: Notification['params']) =>
+    messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind: 'follow.look.answered',
+        title: 'Your answer about a trader is ready',
+        body: 'Open it.',
+        severity: 'info',
+        readAt: null,
+        createdAt: '2026-12-24T10:00:00Z',
+        params,
+      }),
+    );
+  // Catches: a notice that leads to the room and leaves them to search which of three answers it meant.
+  it('leads to that one, and says when it was asked for', () => {
+    const askedAt = new Date(2026, 11, 24, 9, 5).toISOString();
+    expect(told({ lookId: 'l1', askedAt })).toMatchObject({ look: 'l1', words: 'You asked at 09:05. Open it.', about: 'news' });
+  });
+  it('stands in the service’s words when it carries less', () => {
+    const plain = told({});
+    expect([plain.words, 'look' in plain]).toEqual(['Open it.', false]);
+  });
+});
+
+describe('a message about an idea at work', () => {
+  // Catches: one that names only the coin, so that a press opens BTC and not the idea that stopped.
+  it.each(['trade.strategy_run.ended', 'trade.strategy_run.permission_ends'])('says which idea it is: %s', (kind) => {
+    const one = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind,
+        title: 'Dip buyer has stopped trading',
+        body: 'Nothing of it is open.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2026-12-31T06:00:00Z',
+        params: { name: 'Dip buyer', runId: 'r1', symbol: 'BTC-PERP' },
+      }),
+    );
+    expect(one).toMatchObject({ idea: 'r1', market: 'BTC-PERP', about: 'order' });
   });
 });

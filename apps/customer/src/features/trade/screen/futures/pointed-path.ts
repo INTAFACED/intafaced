@@ -120,25 +120,40 @@ interface Asked {
 /** `rests`: the size of the exit that stands at this price. It keeps that size, so what an order adds beyond it isn't closed there. */
 export function onTheWay({ rests = null, ...asked }: Asked & { readonly rests?: string | null }): PathResult {
   const own = dec(rests);
-  if (own === null) return walked(asked, null);
-  return { ...walked(asked, own), left: walked({ ...asked, size: rests }, null).left };
+  if (own === null) return walked(asked, null, asked.position);
+  return { ...walked(asked, own, asked.position), left: walked({ ...asked, size: rests }, null, asked.position).left };
 }
 
 /** What the whole position makes: each stop and target closes its own part on the way, and whatever is still open counts as closed there. */
-export const wholeOnTheWay = (asked: Omit<Asked, 'size'>): PathResult => walked({ ...asked, size: asked.position.size }, null);
+export const wholeOnTheWay = (asked: Omit<Asked, 'size'>): PathResult =>
+  walked({ ...asked, size: asked.position.size }, null, asked.position);
+
+type Start = Pick<VenuePosition, 'symbol' | 'side' | 'size' | 'entryPrice'>;
+/** What the orders of a market make on the way there while no position stands in it: the first that fills opens one, and its own stop and target come with it. */
+export const openedOnTheWay = ({
+  symbol,
+  mark,
+  ...asked
+}: Omit<Asked, 'size' | 'position' | 'mark'> & { symbol: string; mark: string }): PathResult =>
+  walked({ ...asked, mark, position: null, size: '0' }, null, { symbol, side: 'long', size: '0', entryPrice: mark });
 
 /** `most`: an order that adds counts only as far as the position stays within this size. */
-function walked({ position, mark, to, orders, basis, size: asked }: Asked, most: Scaled | null): PathResult {
+function walked(
+  { position: held, mark, to, orders, basis, size: asked }: Omit<Asked, 'position'> & { readonly position: VenuePosition | null },
+  most: Scaled | null,
+  position: Start,
+): PathResult {
   const [from, price, whole, entry, closes] = [dec(mark), dec(to), dec(position.size), dec(position.entryPrice), dec(asked)];
   const plain = (): PathResult => ({
-    net: basis && asked !== null ? netAt(position, to, basis, { size: asked, before: '0' }) : null,
+    net: held && basis && asked !== null ? netAt(held, to, basis, { size: asked, before: '0' }) : null,
     closes: asked,
     met: [],
     left: null,
     open: position.size,
     exited: '0',
   });
-  if (from === null || price === null || whole === null || whole <= ZERO || entry === null || compare(from, price) === 0) return plain();
+  if (from === null || price === null || whole === null || (whole <= ZERO && held) || entry === null || compare(from, price) === 0)
+    return plain();
   const rises = price > from;
   const further = (a: Scaled, b: Scaled) => (rises ? a > b : a < b);
   const here = orders.filter((order) => order.symbol === position.symbol);

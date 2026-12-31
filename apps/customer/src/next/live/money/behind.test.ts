@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dec } from '../../../data/decimal';
 import { createBehind } from './behind';
 
-const of = (asset: string, amount: string) => ({ asset, amount: dec(amount)! });
+/** `at`: when it moved. Long ago, where the test doesn't say. */
+const of = (asset: string, amount: string, at = 0) => ({ asset, amount: dec(amount)!, at });
 const lies = (dollars: string, eth = '0.001') => [
   { ...of('USDC', dollars), each: dec('1')! },
   { ...of('ETH', eth), each: dec('1564')! },
@@ -34,7 +35,8 @@ describe('a wallet that is read more often than the list of what moved in it', (
   it('waits for the wallet where the list is the first to tell', () => {
     const behind = createBehind(dec('1')!);
     behind('ann', lies('123'), came);
-    const sent = [...came, of('USDC', '-5')];
+    later(6);
+    const sent = [...came, of('USDC', '-5', Date.now() - 2_000)];
     expect(behind('ann', lies('123'), sent)).toBe(true);
     later(8);
     expect(behind('ann', lies('118'), sent)).toBe(false);
@@ -42,15 +44,38 @@ describe('a wallet that is read more often than the list of what moved in it', (
     expect(behind('ann', lies('118'), came)).toBe(true);
     expect(behind('ann', lies('118'), sent)).toBe(false);
   });
-  it('believes after a minute what a list only now tells of the past', () => {
+  it('believes after a minute what a list tells and the wallet never shows', () => {
     const behind = createBehind(dec('1')!);
     behind('ann', lies('123'), came);
-    const older = [...came, of('USDC', '40')];
+    later(6);
+    const older = [...came, of('USDC', '40', Date.now() - 2_000)];
     expect(behind('ann', lies('123'), older)).toBe(true);
     later(61);
     expect(behind('ann', lies('123'), older)).toBe(false);
     later(1);
     expect(behind('ann', lies('123'), older)).toBe(false);
+  });
+  // Catches: "It began with $6,865.30" for $6,864.24 as long as the wallet couldn't be read after a payment (the beta, 29 Dec 2026, #20050).
+  it('waits for a wallet that can’t be read as long as that takes, and still believes news of the past', () => {
+    const behind = createBehind(dec('1')!);
+    const readAt = Date.now();
+    behind('ann', lies('123'), came, undefined, readAt);
+    later(6);
+    const sent = [...came, of('USDC', '-5', Date.now() - 2_000)];
+    for (const seconds of [0, 61, 400]) {
+      later(seconds);
+      expect(behind('ann', lies('123'), sent, undefined, readAt, true)).toBe(true);
+    }
+    expect(behind('ann', lies('118'), sent)).toBe(false);
+    // a page that first counts in the silence has nothing to compare with, and the time of the payment says enough
+    expect(behind('ben', lies('123'), sent, undefined, readAt, true)).toBe(true);
+    expect(behind('ben', lies('118'), sent)).toBe(false);
+
+    const other = createBehind(dec('1')!);
+    other('ann', lies('123'), came, undefined, readAt);
+    const older = [...came, of('USDC', '40', readAt - 86_400_000)];
+    // it moved before the wallet was read, so it is in what lies there, and there is nothing to wait for
+    expect(other('ann', lies('123'), older, undefined, readAt, true)).toBe(false);
   });
   it('waits a minute at most, and for nobody else', () => {
     const behind = createBehind(dec('1')!);
@@ -63,5 +88,111 @@ describe('a wallet that is read more often than the list of what moved in it', (
     expect(behind('ann', lies('118'), came)).toBe(false);
     later(10);
     expect(behind('ann', lies('118'), came)).toBe(false);
+  });
+  // Catches: "loading", or $5 too much, for a minute after the wallet and its list agreed, because the first look was at a list that knew of a payment
+  // before the wallet did (an outside reader, 28 Dec 2026).
+  it.each([
+    ['out', '-5', '118'],
+    ['in', '5', '128'],
+  ])('goes on at once when the wallet shows a payment %s that the list told first', (_, amount, then) => {
+    const behind = createBehind(dec('1')!);
+    const told = [...came, of('USDC', amount, Date.now() - 1_000)];
+    expect(behind('ann', lies('123'), told, undefined, Date.now() - 5_000)).toBe(false);
+    later(5);
+    expect(behind('ann', lies(then), told)).toBe(false);
+    // the next one of the same amount is another one, and the line that is there tells nothing of it
+    later(10);
+    const more = String(Number(then) + Number(amount));
+    expect(behind('ann', lies(more), told)).toBe(true);
+    later(10);
+    expect(behind('ann', lies(more), [...told, of('USDC', amount, Date.now() - 12_000)])).toBe(false);
+  });
+  it('goes on only with the second of two payments that the list told first', () => {
+    const behind = createBehind(dec('1')!);
+    const told = [...came, of('USDC', '-5', Date.now() - 2_000), of('USDC', '-7', Date.now() - 1_000)];
+    expect(behind('ann', lies('123'), told, undefined, Date.now() - 5_000)).toBe(false);
+    later(5);
+    expect(behind('ann', lies('118'), told)).toBe(true);
+    later(10);
+    expect(behind('ann', lies('111'), told)).toBe(false);
+  });
+  it('lets no payment of the same amount from before explain one that no list tells of yet', () => {
+    const behind = createBehind(dec('1')!);
+    const week = [...came, of('USDC', '-5', Date.now() - 7 * 86_400_000), of('USDC', '-5', Date.now() - 20_000)];
+    expect(behind('ann', lies('113'), week)).toBe(false);
+    later(10);
+    expect(behind('ann', lies('108'), week)).toBe(true);
+    later(20);
+    expect(behind('ann', lies('108'), [...week, of('USDC', '-5', Date.now() - 22_000)])).toBe(false);
+  });
+  it('goes on at once when the list tells of what this wallet had from the first look on', () => {
+    const behind = createBehind(dec('1')!);
+    expect(behind('ann', lies('118'), came)).toBe(false);
+    later(8);
+    expect(behind('ann', lies('118'), [...came, of('USDC', '-5', Date.now() - 12_000)])).toBe(false);
+  });
+  it('with the time of the lists: goes on at once when a coin lies there that the lists told first, and waits for one they don’t tell', () => {
+    const behind = createBehind(dec('0.01')!);
+    const hype = (amount: string) => [{ ...of('HYPE', amount), each: dec('40')! }];
+    const start = Date.now();
+    const told = [of('HYPE', '3'), of('HYPE', '2', start - 1_000)];
+    expect(behind('ann', hype('3'), told, start, start - 2_000)).toBe(false);
+    later(2);
+    expect(behind('ann', hype('5'), told, start)).toBe(false);
+    later(2);
+    expect(behind('ann', hype('7'), told, start)).toBe(true);
+    later(10);
+    expect(behind('ann', hype('7'), [...told, of('HYPE', '2', start + 3_000)], start + 13_000)).toBe(false);
+  });
+  // Catches: $1,080 for yesterday's $1,000 while the exchange's list was from before a reward of $80 (an outside reader, 27 Dec 2026).
+  it('with the time of the lists: counts what no list tells only once they were read after it came, also on the first look', () => {
+    const behind = createBehind(dec('0.01')!);
+    const reward = [{ ...of('HYPE', '2'), each: dec('40')! }];
+    const start = Date.now();
+    expect(behind('ann', reward, null)).toBe(true);
+    // no minute is long enough while nobody reads the lists again
+    for (const seconds of [0, 30, 300]) {
+      later(seconds);
+      expect(behind('ann', reward, [], start - 10_000)).toBe(true);
+    }
+    expect(behind('ann', reward, [], start)).toBe(false);
+    // somebody whose coins the lists explain waits for nothing, whenever those were read
+    expect(behind('ben', reward, [of('HYPE', '2')], start - 10_000)).toBe(false);
+  });
+  // Catches: a past that was counted too high and stays so for ten seconds more, although the list tells of the coin by now.
+  it('with the time of the lists: lets a wrong past go at once when a list tells of what lay there, whatever else no list explains', () => {
+    const behind = createBehind(dec('0.01')!);
+    const lay = [
+      { ...of('HYPE', '2'), each: dec('40')! },
+      { ...of('PURR', '100'), each: dec('0.1')! },
+    ];
+    const start = Date.now();
+    expect(behind('ann', lay, [], start - 4_000)).toBe(false);
+    later(26);
+    expect(behind('ann', lay, [of('HYPE', '2')], start + 26_000)).toBe(false);
+    // a coin that left while no list tells of it yet is another matter
+    later(20);
+    expect(behind('ann', [lay[0]!], [of('HYPE', '2'), of('PURR', '5'), of('PURR', '-5')], start + 26_000)).toBe(true);
+  });
+  it('with the time of the lists: goes on at once when they agree again, and believes a list that was read after the change', () => {
+    const behind = createBehind(dec('0.01')!);
+    const hype = (amount: string) => [{ ...of('HYPE', amount), each: dec('40')! }];
+    const start = Date.now();
+    expect(behind('ann', hype('5'), [of('HYPE', '3')], start)).toBe(false);
+    later(20);
+    expect(behind('ann', hype('7'), [of('HYPE', '3')], start + 15_000)).toBe(true);
+    // the list tells of it, and is right by its amount alone
+    expect(behind('ann', hype('7'), [of('HYPE', '3'), of('HYPE', '2')], start + 15_000)).toBe(false);
+    later(20);
+    // nothing tells where this one came from: known only once every list was read after it
+    expect(behind('ann', hype('8'), [of('HYPE', '5')], start + 39_000)).toBe(true);
+    later(15);
+    expect(behind('ann', hype('8'), [of('HYPE', '5')], start + 55_000)).toBe(false);
+    // the list is the first to tell that it left: what lies there is read every two seconds
+    later(1);
+    const left = [of('HYPE', '5'), of('HYPE', '-1', Date.now())];
+    expect(behind('ann', hype('8'), left, start + 55_000)).toBe(true);
+    later(1);
+    expect(behind('ann', hype('7'), left, start + 55_000)).toBe(false);
   });
 });

@@ -25,10 +25,14 @@ import { apartWords, downTo, getsCents, paysCents, sellsAll, unsoldStep } from '
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
 import { blank, CLOSED, feeUnread, onlyCancels, onlyCancelsWhy, OWN_RULE, PASSED, type Found, type Judged } from './rules';
+import { ourWayOut } from './so-far';
 import { coinOf, feeFirst, passedWords, shown, type Refusal } from './words';
 
 export type CoinDraft = Extract<Draft, { do: 'open' | 'close' }>;
 export const isCoin = ({ market }: Pick<Facts, 'market'>): boolean => market.kind === 'spot';
+/** A coin is sold at the fee they agreed to, even if that is less than we ask now. The exchange can't take one from who never agreed to any. */
+export const sellsAtAgreed = ({ feeAllowed, feeAgreed }: Pick<Facts, 'feeAllowed' | 'feeAgreed'>): boolean =>
+  feeAllowed !== false || (dec(feeAgreed ?? null) ?? ZERO) > ZERO;
 /** The draft as one about a coin. Null: it is about a future, or about something that was sent before. */
 export const ofCoin = (draft: Draft, f: Facts): CoinDraft | null =>
   isCoin(f) && (draft.do === 'open' || draft.do === 'close') ? draft : null;
@@ -224,9 +228,9 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
     const passed = passedWords(side === 'buy' ? 'long' : 'short', priced.price, (side === 'buy' ? best?.ask : best?.bid)!);
     if (passed) problems.push({ field: 'price', code: PASSED, words: passed, weight: 'warns' });
   }
-  // A purchase has no fee of ours, so nobody has to agree to one.
+  // A purchase has no fee of ours, so nobody has to agree to one. A sale goes at what they agreed to, so only who never did is asked.
   if (side === 'sell' && f.feeAllowed === null) problems.push(feeUnread(f));
-  else if (side === 'sell' && !f.feeAllowed)
+  else if (side === 'sell' && !sellsAtAgreed(f))
     problems.push({
       field: 'account',
       code: 'next.fee_not_allowed',
@@ -256,7 +260,10 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
   /** What it trades at if all of it went now, or once its price is there. */
   const fills = rests ? at : dec((side === 'buy' ? best?.ask : best?.bid) ?? price)!;
   const rate = rests ? market.makerFeeBps : market.takerFeeBps;
-  const [venueBps, ownBps] = [rate.known ? dec(rate.value) : null, side === 'buy' ? ZERO : (dec(status.builder?.feeBps) ?? ZERO)];
+  const [venueBps, ownBps] = [
+    rate.known ? dec(rate.value) : null,
+    side === 'buy' ? ZERO : (dec(sellsAtAgreed(f) ? ourWayOut(f) : status.builder?.feeBps) ?? ZERO),
+  ];
   const gross = mul(many, fills, side === 'buy' ? 'ceil' : 'floor');
   const fees = venueBps === null ? null : { venue: shareOf(side === 'buy' ? many : gross, venueBps), own: shareOf(gross, ownBps) };
   const figures = (fee: CoinFees | null): Preview => {

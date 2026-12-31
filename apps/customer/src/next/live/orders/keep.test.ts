@@ -171,7 +171,7 @@ describe('cancelling the rest of an order that filled in part', () => {
       x.priceTo(BTC, '49000');
     };
     expect(lines(await sent(tab, made))).toEqual([
-      'refused: That order was gone already: filled or cancelled. The stop at 48,000 covers the 1 you keep. The target at 52,000 covers the 1 you keep.',
+      'refused: That order already filled. The stop at 48,000 covers the 1 you keep. The target at 52,000 covers the 1 you keep.',
     ]);
     expect(stands(x)).toEqual(['stop_loss 1 at 48000', 'take_profit 1 at 52000']);
   });
@@ -366,12 +366,14 @@ describe('cancelling the rest of an order that filled in part', () => {
     owes(x, '0.4');
     const made = await reviewed(tab, { do: 'cancel', orders: 'all', market: BTC });
     const says = 'Of the BTC order at 49,000, 0.4 filled: its stop at 48,000 and target at 52,000 are put back on the 0.4.';
-    expect(made.words).toBe(`Cancel 2 BTC orders. ${says}`);
+    expect(made.words).toBe(`Cancel 2 BTC orders. ${says} The waiting auto-sell at 46,000 on a cancelled entry also ends.`);
     x.state.stopsAllowed = true;
     await press(tab, buys('1', { market: 'SOL-PERP', price: '90', stop: 'none', target: 'none' }));
     x.state.stopsAllowed = false;
     const all = await reviewed(tab, { do: 'cancel', orders: 'all' });
-    expect(all.words).toBe(`Cancel 3 orders in BTC and SOL. Your stops and targets stay. ${says}`);
+    expect(all.words).toBe(
+      `Cancel 3 orders in BTC and SOL. Your auto-sells and targets on open positions stay. ${says} The waiting BTC auto-sell at 46,000 on a cancelled entry also ends.`,
+    );
     expect(await sent(tab, all)).toMatchObject({ result: 'accepted' });
     expect([entries(x), stands(x)]).toEqual([[], ['stop_loss 0.4 at 48000', 'take_profit 0.4 at 52000']]);
     expect(x.orders.get(id)!.status).toBe('canceled');
@@ -451,10 +453,10 @@ describe('cancelling the rest of an order that filled in part', () => {
     await press(tab, buys('0.2', { kind: 'market', price: undefined, target: 'none' }));
     const [large, small] = exits(x, 'stop_loss').map((o) => o.venueClientOrderId!);
     expect((await reviewed(tab, cancel(large!))).words).toBe(
-      'Cancel your BTC stop at 48,000. Your stops then cover 0.2 of 0.6 BTC. The rest has no stop.',
+      'Cancel your BTC stop at 48,000. Your auto-sells then cover 0.2 of 0.6 BTC. The rest has no auto-sell.',
     );
     await press(tab, cancel(large!));
-    expect((await reviewed(tab, cancel(small!))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no stop.');
+    expect((await reviewed(tab, cancel(small!))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no auto-sell.');
   });
 
   describe('of a position with several stops', () => {
@@ -504,10 +506,10 @@ describe('cancelling the rest of an order that filled in part', () => {
         result: 'refused',
         code: 'next.account_changed',
         words:
-          'Your stops have changed since your review. Your BTC position would now have no stop at all. Nothing was sent. Review it again.',
+          'Your auto-sells have changed since your review. Your BTC position would now have no auto-sell at all. Nothing was sent. Review it again.',
       });
       expect([x.cancels, x.state.submits - before]).toEqual([[], 0]);
-      expect((await reviewed(tab, cancel(large))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no stop.');
+      expect((await reviewed(tab, cancel(large))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no auto-sell.');
       expect(await press(tab, cancel(large))).toMatchObject({ result: 'accepted' });
       expect([x.cancels, x.state.submits - before]).toEqual([[true], 1]);
     });
@@ -562,5 +564,51 @@ describe('cancelling the rest of an order that filled in part', () => {
     }
     expect(told.there).toBeGreaterThan(10);
     expect(told.not).toBeGreaterThan(10);
+  });
+
+  // Catches: cancelling a protected entry omitting its attached waiting stop, or cancelling a waiting stop omitting that its entry becomes unprotected.
+  describe('linked waiting exits at cancel review', () => {
+    it('discloses attached waiting exits when cancelling an unfilled entry while leaving a second protected entry untouched', async () => {
+      const x = exchange();
+      const tab = x.tab();
+      await press(tab, buys('0.2', { price: '47000', stop: '46000', target: '51000' }));
+      await press(tab, buys('0.3', { price: '45000', stop: '44000', target: 'none' }));
+      const [first, second] = x.resting(BTC).filter((o) => !o.reduceOnly);
+      const made = await reviewed(tab, cancel(first!.venueClientOrderId!));
+      expect(made.words).toBe('Cancel your BTC order at 47,000. Its waiting auto-sell at 46,000 and target at 51,000 also end.');
+      expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
+      expect(x.resting(BTC).map((o) => [o.venueClientOrderId, o.reduceOnly, o.trigger?.price ?? o.price])).toEqual([
+        [second!.venueClientOrderId, false, '45000'],
+        [expect.any(String), true, '44000'],
+      ]);
+    });
+
+    it('warns when cancelling a waiting stop on its own, stays silent when its parent entry goes with it, and refuses if the entry filled meanwhile', async () => {
+      const x = exchange();
+      const tab = x.tab();
+      await press(tab, buys('0.2', { price: '47000', stop: '46000', target: 'none' }));
+      const entry = x.resting(BTC).find((o) => !o.reduceOnly)!;
+      const stop = x.resting(BTC).find((o) => o.waitsForEntry && o.trigger?.role === 'stop_loss')!;
+
+      const stopAlone = await reviewed(tab, cancel(stop.venueClientOrderId!));
+      expect(stopAlone.preview.waitingExits).toEqual([stop.venueClientOrderId]);
+      expect(stopAlone.words).toBe('Cancel your BTC stop at 46,000. Your waiting BTC buy at 47,000 then has no auto-sell.');
+
+      const bothTogether = await reviewed(tab, {
+        do: 'cancel',
+        market: BTC,
+        orders: [entry.venueClientOrderId!, stop.venueClientOrderId!],
+      });
+      expect(bothTogether.words).toBe('Cancel 2 BTC orders.');
+
+      // Entry fills while the waiting-stop cancel review is open: stop now covers a live position, so refuse and ask for fresh review.
+      x.priceTo(BTC, '47000');
+      expect(await sent(tab, stopAlone)).toMatchObject({
+        result: 'refused',
+        code: 'next.account_changed',
+        words: expect.stringContaining('Its entry filled since your review'),
+      });
+      expect(x.resting(BTC).some((o) => o.venueClientOrderId === stop.venueClientOrderId && !o.waitsForEntry)).toBe(true);
+    });
   });
 });

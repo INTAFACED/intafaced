@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Rows that stay where they are while what stands over them is read again. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

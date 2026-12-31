@@ -6,7 +6,7 @@ import { usdc, World } from '../test/support/world.js';
 
 /**
  * Everything on this computer, to click through: a database, a network, the service, a server that prints the webhooks it gets, and a
- * stand-in wallet in the pages. No other computer is asked. Ctrl+C stops all of it.
+ * pair of stand-in wallets in the pages. No other computer is asked. Ctrl+C stops all of it.
  *
  *   npm run local               the network is a pretend one in memory
  *   npm run local -- --anvil    a local chain with Circle's own USDC code and our real contract. Needs Foundry
@@ -35,7 +35,13 @@ const people = world.people(6);
 await world.chain.block(people[5]!.address);
 
 await world.start({
-  env: { HTTP_PORT: String(PORT), APP_ENV: 'dev', PAYOUT_DESK_POLL_MS: '500', PAYOUT_DESK_TEST_WALLET_RPC: world.chain.url },
+  env: {
+    HTTP_PORT: String(PORT),
+    APP_ENV: 'dev',
+    PAYOUT_DESK_POLL_MS: '500',
+    PAYOUT_DESK_TEST_WALLET_RPC: world.chain.url,
+    PAYOUT_DESK_TWO_APPROVERS_FROM: '1000',
+  },
 });
 world.firmServer.findSecret = async (name) => {
   const [row] = await world.sql<{ id: string }[]>`SELECT id FROM webhook_endpoints WHERE url = ${world.firmServer.url(name)}`;
@@ -53,5 +59,5 @@ A list to paste. USDC refuses the last person here, so the desk will say so:
 name,address,reference,amount
 ${people.map((p) => `${p.name},${p.address},${p.reference},${p.amount}`).join('\n')}
 
-The firm's owner holds 10000 test USDC. Webhooks appear below. Ctrl+C stops everything.
+The test wallet holds 10000 test USDC. Webhooks appear below. Ctrl+C stops everything.
 `);

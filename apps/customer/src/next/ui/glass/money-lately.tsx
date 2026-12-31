@@ -1,15 +1,21 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
-import { add, isZero, mul, neg, sub } from '../../base/dec.ts';
-import { useState, type JSX, type ReactNode } from 'react';
-import type { Dec, Refused } from '../../plug.ts';
+import { add, isZero, neg } from '../../base/dec.ts';
+import { coinFill, fillPrice } from '../../base/activity-amounts.ts';
+import { short } from '../../base/format.ts';
+import { useMemo, useState, type JSX, type ReactNode } from 'react';
+import type { Dec } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { booked, listed } from '../columns/cents.ts';
-import { everywhere, numberWords } from '../columns/locale.ts';
+import { everywhere } from '../columns/locale.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
+import { keep } from '../columns/paper.tsx';
+import { stillComes } from '../columns/rest.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
+import { NO_YEAR, YEAR_FILE, yearLacks, yearLines } from '../columns/taxes.tsx';
+import { bareName, whoseRates } from './cost-rows.ts';
 import { secs } from './money-form.tsx';
-import { Lens, Title } from './parts.tsx';
+import { Fits, Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 
 const END: Record<string, string> = {
@@ -27,37 +33,34 @@ export const coinIn = (l: Line): { asset: string; size: string; way: string; at:
   const m = /^([\d.,]+) (\S+) (bought|sold) at ([\d.,]+)/.exec(l.words);
   if (m) return { size: m[1]!, asset: m[2]!, way: m[3]!, at: m[4]!, usd: null };
   // the exchange names the pair, "BTC-USDC bought", with "0.00208 at 48031" under it
-  const pair = /^([^\s-]+)-(?!PERP)\S+ (bought|sold)$/.exec(l.words),
-    did = /^([\d.]+) at ([\d.]+)$/.exec(l.more ?? '');
-  return pair && did
-    ? {
-        size: did[1]!,
-        asset: pair[1]!,
-        way: pair[2]!,
-        at: numberWords(Number(did[2]), { maximumFractionDigits: 6 }),
-        usd: l.amount ? null : mul(did[1]!, did[2]!, 'half-up'),
-      }
-    : null;
+  const fill = coinFill(l);
+  return fill ? { ...fill, at: fillPrice(fill.price) } : null;
 };
 /** A line's amount holds its fee and `out` doesn't, so the fees are named beside it: −$145.00 is "$144.00 went out, $1.00 in fees". */
-const inOut = (s: Sums): string =>
+const sumsOf = (s: Sums): string[] =>
   [
     isZero(s.in) ? '' : `${cash(s.in)} came in`,
     isZero(s.out) ? '' : `${cash(neg(s.out))} went out`,
-    isZero(s.fees) ? '' : `${booked(neg(s.fees))} in fees`,
-  ]
-    .filter(Boolean)
-    .join(', ');
+    s.missingFees ? 'fees not known' : isZero(s.fees) ? '' : `${booked(neg(s.fees))} in fees`,
+  ].filter(Boolean);
+/** Each sum whole, or not at all: `.l-sums` hides what has no room on its line. */
+const Whole = ({ of }: { of: readonly string[] }): JSX.Element => (
+  <>
+    {of.map((x, i) => (
+      <i key={x}>{i ? `, ${x}` : x}</i>
+    ))}
+  </>
+);
 /** What came before the lines that have room, with its own sums. */
 function Before({ to, many: n }: { to: number; many: number }): JSX.Element {
   const open = useOpen(),
     a = useKnown(usePlug().money?.activity({ what: 'money', to }));
   return (
-    <button type="button" className="item" onClick={() => open('', { k: 'activity' })}>
+    <button type="button" className="item l-before" onClick={() => open('', { k: 'activity' })}>
       <Sign of="line" />
       <span className="name">
         {n} earlier
-        <small>{a?.sums ? inOut(a.sums) : ''}</small>
+        <small className="l-sums">{a?.sums ? <Whole of={sumsOf(a.sums)} /> : null}</small>
       </span>
     </button>
   );
@@ -79,7 +82,21 @@ export function Lately(): JSX.Element {
     rows = Math.max(3, h > 340 ? Math.ceil(places / cols) : Math.min(fit, Math.max(5, Math.ceil(places / cols))));
   return (
     <Pane className="lately" label="What moved lately">
-      <Title press={() => open('', { k: 'activity' })} more={a?.sums ? <span className="dim">{inOut(a.sums)}</span> : null}>
+      <Title
+        press={() => open('', { k: 'activity' })}
+        more={
+          a?.sums ? (
+            <span className="dim l-sums">
+              <Whole of={sumsOf(a.sums)} />
+            </span>
+          ) : lines.length && a?.coming?.length ? (
+            // Where the total stood it says why it is gone (#19916). Without a line the list itself says so.
+            <span className="dim">
+              <Fits of={stillComes(a.coming)} short="Still being read" />
+            </span>
+          ) : null
+        }
+      >
         What moved lately
       </Title>
       <div className="l-list" ref={box} style={{ gridTemplateRows: `repeat(${rows},minmax(0,${h > 340 ? '46px' : '1fr'}))` }}>
@@ -120,22 +137,8 @@ export function Lately(): JSX.Element {
     </Pane>
   );
 }
-/** Puts a file of theirs on their computer, and says how that went. */
-async function keep(ask: Promise<{ name: string; type: string; text: string } | Refused>, say: (words: string) => void): Promise<void> {
-  const f = await ask.catch(() => null);
-  if (!f || 'refused' in f) {
-    say(f && 'refused' in f ? f.words : 'It didn’t work. Try again.');
-    return;
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([f.text], { type: f.type }));
-  a.download = f.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  say('Saved');
-}
-/** What every month did. `each`: side by side, as many as there is room for. */
-export function Months({ each }: { each?: boolean }): JSX.Element {
+/** What every month did. `each`: side by side, as many as there is room for. `taxes`: a door to the years, where they have no card of their own. */
+export function Months({ each, taxes }: { each?: boolean; taxes?: boolean }): JSX.Element {
   const plug = usePlug(),
     all = useKnown(plug.money?.statements) ?? [],
     [id, pick] = useState<string | null>(null),
@@ -171,18 +174,35 @@ export function Months({ each }: { each?: boolean }): JSX.Element {
       </header>
       <div className="mo-in" ref={box}>
         {s ? (
-          <Month key={s.id} s={s} low={h > 0 && h < LOW} />
+          <Month key={s.id} s={s} low={h > 0 && h < LOW} taxes={!!taxes} />
         ) : (
-          <Why what="Your months" of={[plug.money?.statements]} none="Your first month begins when money comes in." />
+          <>
+            <Why what="Your months" of={[plug.money?.statements]} none="Your first month begins when money comes in." />
+            {taxes ? (
+              <div className="mo-foot">
+                <ToTaxes />
+              </div>
+            ) : null}
+          </>
         )}
       </div>
     </Pane>
   );
 }
+/** The years stand on a page of their own, and are there while no month can be read. */
+function ToTaxes(): JSX.Element | null {
+  const plug = usePlug(),
+    open = useOpen();
+  return plug.money?.years ? (
+    <button type="button" onClick={() => open('', { k: 'taxes' })}>
+      For your taxes
+    </button>
+  ) : null;
+}
 /** Below this many pixels eight lines, the note and the button don't all have room. */
 const LOW = 210;
 /** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended. `low`: only the lines in which something happened. */
-function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
+function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean }): JSX.Element {
   const plug = usePlug(),
     [said, tell] = useState('');
   const lines: readonly (readonly [string, Dec])[] = [
@@ -193,6 +213,7 @@ function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
     ['Funding', s.funding],
     ['Fees', s.fees],
     ...(s.apart ? [['Not counted here', s.apart] as const] : []),
+    ...(s.rounding ? [['Rounding', s.rounding] as const] : []),
     ...(s.corrected ? [['Correction', s.corrected] as const] : []),
   ];
   // Only for drawing: where each step begins and ends.
@@ -233,8 +254,11 @@ function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
           <span className="n">{cash(s.end)}</span>
         </div>
       </div>
-      <div className="mo-foot">
-        <p className="words">{s.note}</p>
+      <div className={`mo-foot${low ? ' low' : ''}`}>
+        <p className="words" title={s.note ?? undefined}>
+          {s.note}
+        </p>
+        {taxes ? <ToTaxes /> : null}
         <button type="button" onClick={() => void keep(plug.money!.file({ statement: s.id }), tell)}>
           {said || 'Save it as a file'}
         </button>
@@ -247,33 +271,26 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
   const plug = usePlug(),
     all = useKnown(plug.money?.years) ?? [],
     [said, tell] = useState<Readonly<Record<string, string>>>({}),
-    of = (y: Year): readonly (readonly [string, Dec])[] => [
-      ['Trades', sub(y.closed, y.sold ?? '0')],
-      ...(y.sold ? [['Coins you sold', y.sold] as const] : []),
-      ['Funding', y.funding],
-      ['Fees', y.fees],
-      [y.running ? 'So far' : 'Together', y.booked],
-    ],
     file = (y: Year): JSX.Element => (
       <button type="button" onClick={() => void keep(plug.money!.file({ year: y.id }), (w) => tell((o) => ({ ...o, [y.id]: w })))}>
-        {said[y.id] ?? 'Every trade as a file'}
+        {said[y.id] ?? YEAR_FILE}
       </button>
     ),
-    none = all.length ? null : <Why what="Your years" of={[plug.money?.years]} none="No trade has ended yet." />;
+    none = all.length ? null : <Why what="Your years" of={[plug.money?.years]} none={NO_YEAR} />;
   if (tall)
     return (
       <Pane className="years tall" label="For your taxes">
         <Title more={all[0] ? file(all[0]) : null}>For your taxes{all[0] ? `, ${all[0].id}` : ''}</Title>
         <div className="list">
           {all[0]
-            ? of(all[0]).map(([n, v]) => (
+            ? yearLines(all[0]).map(([n, v]) => (
                 <div key={n} className="co-line">
                   <span className="name">{n}</span>
                   <span className={`n wide ${tone(v)}`}>{cash(v, true)}</span>
                 </div>
               ))
             : none}
-          {all[0] ? <p className="v-none">Coins you kept and trades still open aren’t in it.</p> : null}
+          {all[0] ? <p className="v-none">{yearLacks(all[0])}</p> : null}
         </div>
       </Pane>
     );
@@ -284,7 +301,7 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
         {all.slice(0, 2).map((y) => (
           <div key={y.id} className="y-line">
             <strong>{y.id}</strong>
-            {of(y).map(([n, v]) => (
+            {yearLines(y).map(([n, v]) => (
               <span key={n} className="y-cell">
                 <small>{n}</small>
                 <b className={tone(v)}>{cash(v, true)}</b>
@@ -298,10 +315,45 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
     </Pane>
   );
 }
+/** One rate. Where another row has the same name, a press names every market it is for. */
+function Rate({
+  of,
+  whose,
+  now,
+  waits,
+}: {
+  of: { name: string; markets: readonly string[] };
+  whose: ReturnType<typeof whoseRates>[number] | undefined;
+  now: string;
+  waits: string;
+}): JSX.Element {
+  const [on, set] = useState(false),
+    line = (
+      <>
+        <span className="name">
+          {of.name === 'Perps' ? 'Coins, long and short' : of.name === 'Spot' ? 'Coins to own' : of.name}
+          <small>{whose ? whose.said : of.markets.length === 1 ? bareName(of.markets[0]!) : `${of.markets.length} markets`}</small>
+        </span>
+        <span className="n">{now}</span>
+        <span className="n">{waits}</span>
+      </>
+    );
+  if (!whose) return <div className="co-line">{line}</div>;
+  return (
+    <>
+      <button type="button" className="co-line co-whose" aria-expanded={on} onClick={() => set(!on)}>
+        {line}
+      </button>
+      {on ? <p className="co-all">{whose.all.join(', ')}</p> : null}
+    </>
+  );
+}
 /** What it costs, apart from the network: moving money, and trading with it. */
 export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
   const plug = usePlug(),
     fees = useKnown(plug.money?.fees),
+    market = useKnown(plug.markets),
+    whose = useMemo(() => whoseRates(fees?.trading ?? [], new Map(market?.map((m) => [m.id, m]))), [fees, market]),
     ways = useKnown(plug.money?.ways) ?? [],
     [box, { h }] = useSize<HTMLDivElement>(),
     all = ways.filter((x) => x.asset === 'USDC' && x.to !== x.from),
@@ -326,15 +378,8 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
         </Title>
         <div className="list">
           {fees ? null : <Why what="The fees" of={[plug.money?.fees]} />}
-          {fees?.trading.map((f) => (
-            <div key={`${f.name} ${f.markets[0] ?? ''}`} className="co-line">
-              <span className="name">
-                {f.name === 'Perps' ? 'Coins, long and short' : f.name === 'Spot' ? 'Coins to own' : f.name}
-                <small>{f.markets.length === 1 ? f.markets[0]!.replace(/^\w+:|-.*$/g, '') : `${f.markets.length} markets`}</small>
-              </span>
-              <span className="n">{rate(f.now)}</span>
-              <span className="n">{rate(f.waits)}</span>
-            </div>
+          {fees?.trading.map((f, i) => (
+            <Rate key={`${f.name} ${f.markets[0] ?? ''}`} of={f} whose={whose[i]} now={rate(f.now)} waits={rate(f.waits)} />
           ))}
           {fees?.volume ? (
             <div className="co-line">
@@ -345,7 +390,11 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
           {fees?.next ? (
             <div className="co-line">
               <span className="name dim" data-open>
-                Futures, from {cash(fees.next.volume).split('.')[0]}
+                {/* "Futures, from $5,000,000", and "From $5M" where that has no room: an amount that is cut reads like another one. */}
+                <Fits
+                  of={`Futures, from ${cash(fees.next.volume).split('.')[0]}`}
+                  short={`From $${short(fees.next.volume).replace(/\.0+(?=[A-Z])/, '')}`}
+                />
               </span>
               <span className="n">{rate(fees.next.now)}</span>
               <span className="n">{rate(fees.next.waits)}</span>

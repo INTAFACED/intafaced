@@ -30,6 +30,23 @@ const left = (more: Partial<Left> = {}): Left => ({
 const first = (lists: Partial<typeof none>, now = NOW) => movesOf(movedOf({ ...none, ...lists }), now)[0]!;
 
 describe('where money is that moves', () => {
+  it('distinguishes practice dollars from a deposit in the receipt as well as the list', () => {
+    const credit = { asset: 'USDC', amount: '500', arrivedAt: iso(NOW) };
+    const grant = first({ arrivals: [{ ...credit, kind: 'transfer_in', arrivalId: 'granted:3-0' }] });
+    expect(grant).toMatchObject({
+      from: { where: 'outside', name: 'INTAFACED', address: null },
+      to: { where: 'trading' },
+      amount: '500',
+      fee: '0',
+      arrives: '500',
+      proof: null,
+    });
+    expect(grant.steps.map((step) => step.words)).toEqual(['Dollars added by INTAFACED', 'Reached your trading account']);
+    const deposit = first({ arrivals: [{ ...credit, kind: 'deposit', arrivalId: 'external' }] });
+    expect(deposit.steps[0]?.words).toBe('Seen on the network');
+    expect(deposit.from).toEqual({ where: 'outside', address: null });
+  });
+
   it('tells what leaves, what it costs and what lands, and those add up', () => {
     for (const one of movesOf(moved, NOW))
       if (one.fee !== null && one.arrives !== null) expect(one.amount).toBe(str(dec(one.fee)! + dec(one.arrives)!));
@@ -46,6 +63,17 @@ describe('where money is that moves', () => {
     const told = (id: string) => movesOf(moved, NOW, [id]).find((one) => one.id === done!.id);
     expect(told(done!.id.split(':').at(-1)!.toLowerCase())).toMatchObject({ state: 'moving', endedAt: null, now: { where: 'on its way' } });
     expect(told('another')).toEqual(done);
+  });
+
+  // Catches: hiding what was credited when only the separate network cost is missing.
+  it('keeps what arrived in trading when the network fee is unknown', () => {
+    const all = movedOf({ ...month, costs: [cost(hash('b'), '0', 18, { amount: null })] });
+    expect(movesOf(all, NOW).find((one) => one.kind === 'deposit')).toMatchObject({
+      amount: '700',
+      arrives: '700',
+      fee: null,
+      state: 'arrived',
+    });
   });
 
   // Catches: a fee that was paid in another coin told as no fee at all.
@@ -127,6 +155,11 @@ describe('where money is that moves', () => {
     expect(line({ passed: way })).toMatchObject({ state: 'on its way', words: 'USDC on its way' });
     expect(line({ passed: way, landings: [landing('credited')] })).toEqual(there);
     expect(line({ passed: way, arrivals: [arrival(hash('9'))] })).toEqual(there);
+    const restored = first({ passed: way, arrivals: [arrival(hash('9'))] });
+    expect(restored.startedAt).toBe(way[0]!.at);
+    expect(restored.endedAt).toBe(ago(minutes(1)));
+    expect(restored.steps.at(-1)?.at).toBe(restored.endedAt);
+    expect(first({ passed: way, landings: [landing('credited')] }).steps.at(-1)).toMatchObject({ state: 'done', at: null });
     // the wallet's list is older than the arrival, so it can't show it yet
     expect(line({ arrivals: [arrival(hash('9'))], walletTo: ago(minutes(2)) })).toEqual(there);
     const outside = { words: 'USDC deposited', kind: 'in' };
@@ -202,6 +235,25 @@ describe('where money is that moves', () => {
     for (const destination of ['0xmara', none.address]) {
       const one: Departed = { departureId: 'x', kind, asset: 'USDC', amount: '144', accountFee: '1', destination, leftAt: iso(ago(5)) };
       expect(first({ departed: [one] })).toMatchObject({ amount: '145', fee: '1', arrives: '144' });
+    }
+  });
+
+  // Catches: "Moved to your wallet, on its way" beside "Received +$99.00" for the same money, until the exchange said that it had paid it out.
+  it('tells a withdrawal as arrived as soon as the wallet shows it, and never by the arrival of something else', () => {
+    const goes = { status: 'pending', destination: none.address } as const;
+    const came = (amount: string, ago: number, more = {}) => passed('in', 'USDC', amount, minutes(ago), hash('a'), more);
+    const known = left({ ...goes, networkFee: { known: true, value: '1' } }),
+      unsaid = left({ ...goes, networkFee: { known: false } });
+    for (const one of [known, unsaid]) {
+      const all = movedOf({ ...none, left: [one], passed: [came('99', 1)] });
+      expect(all).toMatchObject([{ kind: 'own', state: 'done', amount: '99', words: 'USDC moved to your wallet' }]);
+      expect(all[0]).not.toHaveProperty('unsaid');
+      expect(str(all[0]!.legs.reduce((sum, l) => sum + l.amount, 0n) + (all[0]!.fee?.amount ?? 0n))).toBe('0');
+      // more than was sent, far less, another coin that calls itself the same, and what lay there long before
+      for (const other of [came('101', 1), came('90', 1), came('99', 1, { sure: false }), came('99', 60)])
+        expect(movedOf({ ...none, left: [one], passed: [other] }).find((x) => x.what === 'transfer')).toMatchObject({
+          state: 'on its way',
+        });
     }
   });
 

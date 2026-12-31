@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
+import { allEdges, namesFile, pathReadEdges, thereIn } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { building } from './phase.mjs';
 import { SPLIT, WHOLE_SHARD_SECONDS, needsEvm, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
@@ -18,9 +18,12 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 // A change to one of these can move any package's tests.
 export const FULL_TRIGGERS = [
+  '.github/actions/node/',
+  '.github/actions/node-modules/',
   '.github/actions/test-infra/',
   '.github/workflows/ci.yml',
   'tooling/ci/ci-affected.mjs',
+  'tooling/ci/services.sh',
   'tooling/ci/test-env.sh',
   'tooling/ci/test-shards.mjs',
   'tooling/ci/test-typecheck.mjs',
@@ -60,9 +63,10 @@ export function outsideReaders(files, root = ROOT) {
     .split('\n')
     .filter((f) => /\.(?:m?js|sh)$/.test(f) && !f.includes('.test.'))
     .map((f) => [f, readFileSync(`${root}/${f}`, 'utf8')]);
+  const isThere = thereIn(root);
   const read = new Set(files);
-  for (const f of read) for (const [script, text] of scripts) if (text.includes(`/${f.split('/').pop()}`)) read.add(script);
-  return Object.fromEntries(Object.keys(pathReadEdges([...read], root)).map((reader) => [reader, files]));
+  for (const f of read) for (const [script, text] of scripts) if (namesFile(text, f, script, isThere, false)) read.add(script);
+  return Object.fromEntries(Object.keys(pathReadEdges([...read], root, isThere)).map((reader) => [reader, files]));
 }
 const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
 const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));
@@ -70,7 +74,7 @@ const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_
 // The app's own folder. Everything outside reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so
 // until the launch a change in there waits for its own tests alone (project-state decision PR #5549).
 const NEXT_FRONT = 'apps/customer/src/next/';
-export const NEXT_SHARD = 'next';
+export const NEXT_SHARDS = [1, 2, 3, 4, 5].map((i) => `next ${i}/5`);
 export const onlyNextFront = (files, early = building) =>
   early && files.some((f) => f.startsWith(NEXT_FRONT)) && files.every((f) => f.startsWith(NEXT_FRONT) || f.endsWith('.md'));
 
@@ -297,7 +301,7 @@ export function baseRef(env = process.env) {
 
 export function bareShards(matrix, list = getShardList(), tested = null) {
   return matrix.filter((id) => {
-    if (id === NEXT_SHARD) return true;
+    if (NEXT_SHARDS.includes(id)) return true;
     const m = /^(\d+)\/(\d+)$/.exec(id);
     if (m === null) return Array.isArray(tested) && tested.length > 0 && !needsServices({ names: tested });
     return Number(m[2]) === list.length && !needsServices(list[Number(m[1]) - 1]);
@@ -307,7 +311,7 @@ export function bareShards(matrix, list = getShardList(), tested = null) {
 // `tested`: what the one job of a small change tests, or null when nobody could say.
 export function evmShards(matrix, list = getShardList(), tested = null) {
   return matrix.filter((id) => {
-    if (id === NEXT_SHARD) return false;
+    if (NEXT_SHARDS.includes(id)) return false;
     const m = /^(\d+)\/(\d+)$/.exec(id);
     if (m === null) return tested === null || needsEvm({ names: tested });
     return Number(m[2]) !== list.length || needsEvm(list[Number(m[1]) - 1]);
@@ -338,7 +342,7 @@ function githubOutput(flags, tested = [], nextOnly = false) {
   for (const line of lines) console.log(line);
   if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
-  const matrix = nextOnly ? [NEXT_SHARD] : shardMatrix(flags, tested);
+  const matrix = nextOnly ? NEXT_SHARDS : shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix, undefined, tested))}`;
   const evm = `evm=${JSON.stringify(evmShards(matrix, undefined, tested))}`;

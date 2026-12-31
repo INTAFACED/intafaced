@@ -8,10 +8,10 @@ import { cash, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { useScenario } from '../first/scenario.tsx';
-import { useReading } from '../first/book.tsx';
+import { useReading } from '../first/reading.tsx';
 
-/** So much of a row may be hidden and it still stands there. */
-const EDGE = 11;
+/** So much of a row may be hidden and its words are still whole. */
+const EDGE = 3;
 
 /** Which rows lie wholly in what is seen, from their places in the list. Null: all of them, also without the line that would say it. */
 export function outOf(
@@ -39,11 +39,10 @@ export function Below({ rows }: { rows: readonly MarketId[] }): JSX.Element {
     const look = (): void => {
       const own = [...list.children].slice(0, rows.length).filter((x) => x instanceof HTMLElement),
         start = own[0]?.offsetTop ?? 0,
-        now = outOf(
-          own.map((x) => ({ top: x.offsetTop - start, foot: x.offsetTop - start + x.offsetHeight })),
-          { from: list.scrollTop, to: list.scrollTop + list.clientHeight },
-          self.current?.offsetHeight ?? 0,
-        );
+        places = own.map((x) => ({ top: x.offsetTop - start, foot: x.offsetTop - start + x.offsetHeight })),
+        now = outOf(places, { from: list.scrollTop, to: list.scrollTop + list.clientHeight }, self.current?.offsetHeight ?? 0);
+      // Where the last whole row ends: the fade under it begins there (glass.css).
+      list.style.setProperty('--whole', `${(places[(now?.below ? now.hidden[0]! : places.length) - 1]?.foot ?? 0) - list.scrollTop}px`);
       set(now ? `${now.below ? 'below' : 'above'} ${now.hidden.map((i) => rows[i]).join(' ')}` : '');
     };
     look();

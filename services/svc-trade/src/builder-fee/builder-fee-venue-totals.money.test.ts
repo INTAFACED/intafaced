@@ -95,11 +95,25 @@ const venueTotals = (earned: string, unclaimed = earned): VenueBuilderTotal[] =>
   { asset: 'USDC', earned: a(earned), unclaimed: a(unclaimed) },
 ];
 
-async function recon(fills: UserVenueFill[], totals: Totals, builder: string | null = BUILDER) {
+async function recon(
+  fills: UserVenueFill[],
+  totals: Totals,
+  builder: string | null = BUILDER,
+  missed: readonly { venueClientOrderIds: readonly string[]; shares: readonly BuilderFeeShare[] }[] = [],
+) {
   const venue = venueWith(fills, totals);
   await postBuilderFees({ venue, ledger, store, ourOrders: ours, now: () => READ_AT });
   const read = await builderFeeRecon(
-    { venue, ledger, store, routedOrders: async () => new Map(), ourOrders: ours, builder, now: () => READ_AT },
+    {
+      venue,
+      ledger,
+      store,
+      routedOrders: async () => new Map(),
+      ourOrders: ours,
+      missedParts: async () => missed,
+      builder,
+      now: () => READ_AT,
+    },
     since,
     to,
   );
@@ -138,6 +152,17 @@ describe("the leader's part of a fee is never ours", () => {
     expect((await recon(twoFills(), venueTotals('0.41'))).verdict).toBe('matched');
     expect(await booked()).toBe(a('0.41'));
     expect(ledger.journal()).toHaveLength(2);
+  });
+
+  // Catches: a leader's money that stays with us in silence, because the order went out while nobody could say whose member it was.
+  it('a part that an order did not carry is named as owed to the leader, and our books still agree with the exchange', async () => {
+    const parts = [fill('t1', '0.25'), fill('t2', '0.000001'), { ...fill('t3', '0.399999'), venueClientOrderId: 'c-t2' }];
+    const missed = [{ venueClientOrderIds: ['c-t2'], shares: [{ address: LEADER, perHundredThousand: 60_000 }] }];
+    const v = await recon(parts, venueTotals('0.65'), BUILDER, missed);
+    // 0.0000006 + 0.2399994
+    expect(v.missedParts).toEqual([{ address: LEADER, assetId: 'USDC', amount: '0.24', fills: 2 }]);
+    expect(v.verdict).toBe('matched');
+    expect((await recon(parts, venueTotals('0.65'))).missedParts).toEqual([]);
   });
 
   // Catches: a leader the exchange did not pay, unseen because our books are compared with themselves.

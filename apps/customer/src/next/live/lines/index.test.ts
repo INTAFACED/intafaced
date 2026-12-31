@@ -138,8 +138,8 @@ describe('one-line contract and arbitrator', () => {
     expect(isOpen(samples[5]!.press)).toBe(false);
   });
 
-  it('orders strictly: forced close > unprotected > day limit > safe money > win', () => {
-    expect(URGENCY_ORDER).toEqual(['forced', 'unprotected', 'day-limit', 'safe-money', 'win']);
+  it('orders strictly: forced close > unprotected > day limit > safe money > win > what a stop sold', () => {
+    expect(URGENCY_ORDER).toEqual(['forced', 'unprotected', 'day-limit', 'safe-money', 'win', 'told']);
     const forced = makeLine({ id: 'open:a', moment: 'open', stake: '10' });
     const unprotected = makeLine({ id: 'leave:a', moment: 'leave', stake: '50000' });
     const dayLimit = makeLine({ id: 'day:a', moment: 'day', stake: '90000' });
@@ -147,8 +147,9 @@ describe('one-line contract and arbitrator', () => {
     const safeBefore = makeLine({ id: 'before:a', moment: 'before', stake: '5000' });
     const safeStart = makeLine({ id: 'start:a', moment: 'start', stake: '999999' });
     const win = makeLine({ id: 'win:a', moment: 'win', stake: '1000000' });
+    const sold = makeLine({ id: 'sold:a', moment: 'sold', stake: '9000000' });
 
-    const ordered = [forced, unprotected, dayLimit, safeLoss, safeBefore, safeStart, win];
+    const ordered = [forced, unprotected, dayLimit, safeLoss, safeBefore, safeStart, win, sold];
     for (let i = 0; i < ordered.length; i += 1) {
       for (let j = i + 1; j < ordered.length; j += 1) {
         const a = ordered[i]!;
@@ -159,6 +160,22 @@ describe('one-line contract and arbitrator', () => {
         expect(chooseLine([a, b], NOW)).toEqual(a);
       }
     }
+
+    // Active safe money in trading outranks the optional one-time daily-limit setup offer (`day:offer`),
+    // while a reached daily loss limit (`press: null`) still outranks safe money.
+    const dayOffer = makeLine({
+      id: 'day:offer',
+      moment: 'day',
+      urgency: 'day-limit',
+      words: 'You’ve lost $250 today with no daily limit.',
+      button: 'Set $500 limit',
+      press: { open: 'day-limit', most: '500' },
+      stake: '250',
+    });
+    expect(chooseLine([dayOffer, safeStart], NOW)).toEqual(safeStart);
+    expect(chooseLine([safeStart, dayOffer], NOW)).toEqual(safeStart);
+    expect(chooseLine([dayOffer, win], NOW)).toEqual(dayOffer);
+    expect(chooseLine([dayLimit, safeStart], NOW)).toEqual(dayLimit);
   });
 
   it('respects explicit urgency overrides (e.g. a before-trade draft causing a forced close)', () => {
@@ -260,7 +277,7 @@ describe('one-line contract and arbitrator', () => {
   });
 
   it('routes desk slots cleanly and restricts off-screen push notices to forced and unprotected only', () => {
-    const moments: readonly Moment[] = ['start', 'before', 'open', 'day', 'loss', 'win', 'leave'];
+    const moments: readonly Moment[] = ['start', 'before', 'open', 'day', 'loss', 'win', 'leave', 'sold'];
     for (const moment of moments) {
       const slot = deskSlotOf({ moment });
       expect(slot === 'ticket' || slot === 'positions').toBe(true);
@@ -277,6 +294,7 @@ describe('one-line contract and arbitrator', () => {
     expect(isUrgentNotice({ moment: 'start' })).toBe(false);
     expect(isUrgentNotice({ moment: 'loss' })).toBe(false);
     expect(isUrgentNotice({ moment: 'win' })).toBe(false);
+    expect(isUrgentNotice({ moment: 'sold' })).toBe(false);
   });
 
   afterEach(() => {

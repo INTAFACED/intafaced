@@ -162,6 +162,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
+  white-space: nowrap;
   height: 24px;
   padding: 0 9px;
   border-radius: 5px;
@@ -170,6 +172,23 @@
   color: var(--w2);
   font: 540 11.5px/16px inherit;
   cursor: pointer;
+}
+
+/* In half a window the three don't fit beside each other: what is asked gets a line of its own. */
+@media (max-width: 1100px) {
+  .rp-desk-quiet {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 6px;
+    row-gap: 5px;
+  }
+  .rp-desk-quiet > .rp-quiet-left {
+    flex: 1;
+  }
+  .rp-desk-quiet > .rp-desk-ask {
+    order: 1;
+    flex: 0 0 100%;
+  }
 }
 
 .rp-desk-quiet .back-to:hover {
@@ -267,7 +286,8 @@
   flex: 1;
   min-height: 240px;
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, auto);
+  place-content: center;
   padding: 28px 24px;
 }
 
@@ -292,8 +312,9 @@
 
 .rp-state-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   margin-top: 6px;
 }
 
@@ -620,9 +641,10 @@
 
 .rp-done-hero-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 10px 14px;
 }
 
 .rp-done-sentence {
@@ -908,6 +930,15 @@
 
 .ph .rp-ph-top :is(.rp-quiet-crumb, .rp-link-quiet) {
   font-size: 11.5px;
+}
+/* The day and the minute are what tells one moment from another: on a narrow phone they take a second line. */
+.ph .rp-ph-top .rp-quiet-crumb {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 15px;
+}
+.rp-when {
+  white-space: nowrap;
 }
 .rp-ph-top .back-to {
   --bh: 32px;
@@ -1514,4 +1545,51 @@
 .rp-did-row {
   grid-template-columns: 58px minmax(0, 1fr) auto;
   color: var(--w2);
+}
+
+/* Half a window: the two columns stand under each other, each as wide as its figures need, and the page scrolls. */
+@media (max-width: 1100px) {
+  .rp-done-grid,
+  .rp-done-grid.is-single {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .rp-done-grid :is(.rp-done-hero, .rp-done-breakdown) {
+    flex: none;
+  }
+  .rp-done-grid .rp-done-chart {
+    flex: none;
+    height: 200px;
+  }
+  .rp-done-grid > .rp-race-hero {
+    min-height: 380px;
+  }
+  .rp-done-grid .rp-minutes .rp-mini-body {
+    flex: none;
+    height: 260px;
+  }
+  .rp-done-grid .rp-mkt-list,
+  .rp-done-grid .rp-did {
+    max-height: none;
+  }
+  /* The race over the whole width, and under it the two charts beside each other over the list. */
+  .rp-race-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(410px, 1fr) max-content;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .rp-race-side {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    & .rp-mini-pane {
+      height: 190px;
+    }
+    & .rp-movers-pane {
+      grid-column: 1 / -1;
+      max-height: none;
+    }
+  }
 }

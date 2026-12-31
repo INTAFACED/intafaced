@@ -32,6 +32,7 @@ export default function DoorSheet({
   leave,
   alone,
   brings,
+  link = false,
 }: {
   door: AtDoor;
   /** The page they came for. None: signing in. */ part?: DoorPart | undefined;
@@ -42,12 +43,21 @@ export default function DoorSheet({
   /** Looks around without signing in. */ leave(): void;
   /** The room behind it isn't there yet. */ alone: boolean;
   /** They have read an account before they had one here, and it becomes theirs once they are in. */ brings: boolean;
+  /** A payment link brought them, and it waits until they are in. */ link?: boolean;
 }): JSX.Element {
   const at = known(useLive(door.door)),
-    help = part !== undefined && part !== 'new';
+    fresh = part === 'new',
+    help = part !== undefined && !fresh;
   useEffect(
-    () => void door.enter({ do: 'open', ...(back ? { back } : {}), ...(invite ? { invite } : {}), ...(help ? { help } : {}) }),
-    [door, back, invite, help],
+    () =>
+      void door.enter({
+        do: 'open',
+        ...(back ? { back } : {}),
+        ...(invite ? { invite } : {}),
+        ...(help ? { help } : {}),
+        ...(fresh ? { fresh } : {}),
+      }),
+    [door, back, invite, help, fresh],
   );
   // What the door says to somebody stands beside signing in, so the page that helped them leads there.
   const told = help && at?.at === 'name' && at.said !== undefined;
@@ -89,7 +99,7 @@ export default function DoorSheet({
   }, []);
   const [comes] = useState(!alone);
   return (
-    <div className={`glass over dr${alone ? ' alone' : ''}${comes ? ' comes' : ''}`}>
+    <div className={`glass over surfaceControls dr${alone ? ' alone' : ''}${comes ? ' comes' : ''}`}>
       {alone ? (
         <header className="bar">
           <span className="brand">
@@ -105,7 +115,9 @@ export default function DoorSheet({
             <Sign of="shut" />
           </button>
         ) : null}
-        {at ? <Step at={at} door={door} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} brings={brings} /> : null}
+        {at ? (
+          <Step at={at} door={door} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} brings={brings} link={link} />
+        ) : null}
       </Over>
     </div>
   );

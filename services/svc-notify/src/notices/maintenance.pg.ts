@@ -37,7 +37,7 @@ export class SqlMaintenanceStore implements MaintenanceStore {
     if (noticeIds.length === 0) return [];
     const rows = await this.sql<MovePg[]>`
       SELECT notice_id, state, moved_by, reason, moved_at FROM notify.maintenance_moves
-       WHERE notice_id = ANY(${this.sql.array([...noticeIds])}::uuid[]) ORDER BY moved_at, state
+       WHERE notice_id = ANY(${[...noticeIds]}::uuid[]) ORDER BY moved_at, state
     `;
     return rows.map(fromMove);
   }
@@ -46,7 +46,7 @@ export class SqlMaintenanceStore implements MaintenanceStore {
     if (noticeIds.length === 0) return new Set();
     const rows = await this.sql<{ notice_id: string }[]>`
       SELECT DISTINCT notice_id FROM notify.maintenance_moves
-       WHERE notice_id = ANY(${this.sql.array([...noticeIds])}::uuid[]) AND state IN ('completed', 'cancelled')
+       WHERE notice_id = ANY(${[...noticeIds]}::uuid[]) AND state IN ('completed', 'cancelled')
     `;
     return new Set(rows.map((r) => r.notice_id));
   }
@@ -83,9 +83,9 @@ export class SqlMaintenanceStore implements MaintenanceStore {
       INSERT INTO notify.maintenance_reminders (notice_id, offset_minutes, due_at, skipped)
       SELECT ${noticeId}::uuid, r.offset_minutes, r.due_at, NULLIF(r.skipped, '')
         FROM unnest(
-          ${this.sql.array(reminders.map((r) => r.offsetMinutes))}::integer[],
-          ${this.sql.array(reminders.map((r) => r.dueAt.toISOString()))}::timestamptz[],
-          ${this.sql.array(reminders.map((r) => r.skipped ?? ''))}::text[]
+          ${reminders.map((r) => r.offsetMinutes)}::integer[],
+          ${reminders.map((r) => r.dueAt.toISOString())}::timestamptz[],
+          ${reminders.map((r) => r.skipped ?? '')}::text[]
         ) AS r(offset_minutes, due_at, skipped)
       ON CONFLICT (notice_id, offset_minutes) DO NOTHING
     `;
@@ -95,7 +95,7 @@ export class SqlMaintenanceStore implements MaintenanceStore {
     if (noticeIds.length === 0) return [];
     const rows = await this.sql<ReminderPg[]>`
       SELECT notice_id, offset_minutes, due_at, sent_at, skipped FROM notify.maintenance_reminders
-       WHERE notice_id = ANY(${this.sql.array([...noticeIds])}::uuid[])
+       WHERE notice_id = ANY(${[...noticeIds]}::uuid[])
     `;
     return rows.map(fromReminder);
   }

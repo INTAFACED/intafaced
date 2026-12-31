@@ -1,6 +1,8 @@
 /** The lists: what happened, what comes next, and one order. */
 import { Rest } from './rest.tsx';
+import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, mul, toStep } from '../../base/dec.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { Why, Did } from './state.tsx';
 import { useState, type JSX } from 'react';
 import type { Draft } from '../../plug.ts';
@@ -14,7 +16,7 @@ import {
   Face,
   Field,
   Head,
-  Moved,
+  MovedIn,
   Part,
   Price,
   Row,
@@ -51,7 +53,9 @@ import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from './record.ts
 const brief = (t: string): string =>
   t
     .replace('closed at its target', 'hit its target')
-    .replace('closed by its stop', 'hit its stop')
+    .replace('closed by its auto-sell', 'hit its auto-sell')
+    .replace('closed by its auto-close', 'hit its auto-close')
+    .replace('closed by its stop', 'hit its auto-close')
     .replace(/ at [\d.,]+$/, '')
     .replace(/ · \d+ h$/, '');
 const KIND: Record<string, string> = {
@@ -79,8 +83,10 @@ export function Activity(): JSX.Element {
         face={<Sign of="clock" />}
         name="Activity"
         sub={a ? 'What happened, newest first' : 'Reading…'}
-        figure={a?.sums ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''}
-        more={a?.sums ? 'made by trading' : ''}
+        figure={
+          a?.sums?.missingFees ? 'Not known' : a?.sums ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''
+        }
+        more={a?.sums?.missingFees ? 'Missing network fees' : a?.sums ? 'made by trading' : ''}
       />
       <Tabs<NonNullable<ActivityAsk['what']>>
         of={[
@@ -106,14 +112,14 @@ export function Activity(): JSX.Element {
                 id={`line:${l.id}`}
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
-                name={x ?? plain(brief(l.words))}
+                name={x ?? plain(brief(l.words)) + byForce(l)}
                 b={x ? '' : <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />}
                 c={<span className="old">{hour(l.at)}</span>}
               />
             </div>
           );
         })}
-        {a && !a.lines.length ? <p className="empty">Nothing has happened yet. What you do shows up here.</p> : null}
+        {a && !a.lines.length && !a.coming?.length ? <p className="empty">Nothing has happened yet. What you do shows up here.</p> : null}
       </div>
       {live ? <Rest of={live} /> : null}
     </>
@@ -168,7 +174,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     <>
       <Head
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of={KIND[x.what] ?? 'line'} />}
-        name={plain(x.words)}
+        name={plain(x.words) + byForce(l)}
         sub={made ? underOf(made, `${day(made.record!.at)}, ${hour(made.record!.at)}`) : `${day(x.at)}, ${hour(x.at)}`}
         figure={
           made ? (
@@ -235,7 +241,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             <Fact name="Brought, all costs inside">
               <b className={tone(t.result)}>{cash(t.result, true)}</b>
             </Fact>
-            {t.said ? <Fact name="Its stop had promised">{cash(t.said.amount, true)}</Fact> : null}
+            {t.said ? <Fact name={`Its ${stopNoun(t.side)} had promised`}>{cash(t.said.amount, true)}</Fact> : null}
           </>
         ) : null}
         <Part name="From here" />
@@ -413,7 +419,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         figure={<Price live id={o.market} />}
         more={
           <>
-            <Moved live id={o.market} /> in 24h
+            <MovedIn live id={o.market} />
           </>
         }
       />
@@ -462,7 +468,7 @@ export function Told({ words, good, title }: { words: string; good: boolean; tit
         <Head face={<Sign of={good ? 'check' : 'warn'} />} name={good ? 'Done' : 'It didn’t happen'} sub={hour(Date.now())} />
       )}
       <div className="body">
-        {good ? <p className="lead">{words}</p> : <Words warn>{words}</Words>}
+        {good ? <p className="lead">{plain(words)}</p> : <Words warn>{plain(words)}</Words>}
         {title ? null : <Soonest most={12} />}
       </div>
     </>

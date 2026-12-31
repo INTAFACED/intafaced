@@ -32,7 +32,14 @@ const NEVER_BACK = 'You can’t undo it.';
 const of = (value: Dec | null | undefined): Scaled => dec(value) ?? ZERO;
 const off = (words: string | null): Way['off'] => (words === null ? null : { words, until: null });
 const UNSAID_FEE = 'What Spending takes for it isn’t known right now.';
-const place: Record<Where, string> = { trading: 'your trading account', wallet: 'your wallet', spending: 'Spending' };
+const place: Record<Where, string> = {
+  trading: 'your trading account',
+  wallet: 'your wallet',
+  spending: 'Spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+};
 
 function short(where: Where, asset: string, most: Scaled, least: Scaled | null): string | null {
   if (most <= ZERO) return `No ${asset} in ${place[where]} can leave now.`;

@@ -62,6 +62,23 @@ it('stays where the newest answer can’t be read only if it was asked to', () =
   back.leave();
 });
 
+// Catches: a page that was left just as its first figures grew old, and that says "reading" the next time instead of what stood there. And an old figure that
+// takes the place of a newer one.
+it('keeps a figure that grew old before the page was left, with its own time, and never in place of a newer one', () => {
+  localStorage.clear();
+  const first = visit('ann');
+  first.sum.set({ is: 'old', value: '80', at: NOW - 40_000 });
+  first.leave();
+  const back = visit('ann');
+  expect(back.shown.read()).toEqual({ is: 'old', value: '80', at: NOW - 40_000 });
+  back.sum.set(known('90'));
+  back.leave();
+  const again = visit('ann');
+  again.sum.set({ is: 'old', value: '80', at: NOW - 40_000 });
+  again.leave();
+  expect(visit('ann').shown.read()).toEqual({ is: 'old', value: '90', at: NOW });
+});
+
 // Catches: the money of the last person who used this browser on the page of the next one, for as long as theirs is being read.
 it('shows nothing to a visitor, to somebody else, for another wallet, for none, or for another exchange', () => {
   for (const one of [visit(null), visit('ben'), visit('ann', '0xother'), visit('ann', ''), visit('ann', '0xann', 'two')]) {

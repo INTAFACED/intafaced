@@ -1,13 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
 import type http from 'node:http';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { createTestDatabase, resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import type { PayloadOf } from '@intafaced/events';
 import { add, formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { PreparedVenueAction } from '@intafaced/venue-contracts';
@@ -20,8 +17,8 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
-const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const START = Date.parse('2026-12-13T00:00:00.000Z');
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -49,12 +46,7 @@ describe('a top-up that was switched on ends for good', { timeout: 60_000 }, () 
   let told: Told[];
 
   beforeAll(async () => {
-    const dbUrl = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
-    const migrations = readdirSync(drizzle)
-      .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-      .sort()
-      .map((f) => readFileSync(join(drizzle, f), 'utf8'));
-    db = await createTestDatabase({ service: 'trade', url: dbUrl, migrations });
+    db = await createTradeDatabase();
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
   });
   afterAll(async () => {

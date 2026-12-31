@@ -1,19 +1,23 @@
+import { flushSync } from 'react-dom';
+import { beside } from '../../base/windows';
+import { ticketChoice, visibleTickets, type TicketChoice } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
 import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
-import { Accounts, AccountGlance } from './parts/Glance';
-import { TicketOptions } from './parts/Preferences';
+import { Accounts, AccountGlance } from './parts/public-accounts';
 import { ActivityNotice } from './parts/ActivityNotice';
+import { useNoticeAccount } from '../columns/left';
+import { LateNews } from './LateNews';
 import { toldOf } from './told';
-import { Switch } from './look';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
 import {
   createElement,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -31,10 +35,12 @@ import {
 import type { Draft, Live, Looking, Plug } from '../../plug';
 import {
   mostTraded,
+  price as priced,
   base,
   Buffered,
   called,
   cash,
+  gets,
   Cash,
   clock,
   DeskEvents,
@@ -46,6 +52,7 @@ import {
   Shell,
   State,
   Tool,
+  useAccountScope,
   useFeed,
   useMarket,
   useOnline,
@@ -54,49 +61,56 @@ import {
   useShell,
   useStored,
   val,
+  type DeskEventState,
   type DeskOptions,
   type Intent,
   type Page,
+  type Compared,
   type Place,
   type Popup,
 } from './core';
-import { KeyGuide, Keys, DeskKeys } from './Workspace';
+import { useWatchSession, type WatchSession } from './parts/watch-session';
+import { searchChart, chartInFocus } from './chart-focus';
+import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
+import type { KeysAsk } from './boxes/order-ask';
+import { GuestDoor, useVisits } from './parts/TakeOver';
 import { Flow } from './parts/Book';
-import { LookOnly } from './parts/Borrowed';
 import { Watch } from './parts/Markets';
 import { Card, Window } from './card';
 import { AGAIN, useLook, useDeskReader } from './look-up';
 import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
-import { LeftToday } from './Moved';
-import { RecordedBar } from './recorded/Bar';
+import { LeftToday } from './LeftToday';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
 import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
+import { DraftKeeper, makeDrafts } from './drafts';
 import { useWake } from '../glass/wake.ts';
 import './desk.css';
-import './commands.css';
+import './search.css';
 import './after/after.css';
 import './look/finish.css';
-import { missingSays } from '../../base/aside';
+import { wholeMissingSays, wholeOf } from '../../base/aside';
 import { accountWord, lookOnlyWords } from '../../base/borrowed';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
+import { useFrozen } from '../../base/frozen';
 import { chosenName } from '../../base/named';
+import { Mark } from '../you/bits.tsx';
 import { usePress } from '../../base/press';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
-import { usePrices, useUnsure } from '../../base/prices';
+import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
-import { DeskEntry, DeskSeat, isSearchKey } from '../../base/desk-entry';
+import { DeskEntry, DeskSeat, DeskSize, isSearchKey, type SearchSelection } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
   return later<{ shut: () => void; props: P }>(
@@ -122,35 +136,90 @@ const EditModal = modalLater<ComponentProps<typeof import('./Review').Edit>>(() 
 const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').EditMargin>>(() =>
   import('./Review').then((m) => m.EditMargin),
 );
+const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').PriceFrom>>(() =>
+  import('./PriceFrom').then((m) => m.PriceFrom),
+);
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
+const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
+const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
+const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
-function SearchModal({ shut, first, reader }: { shut: () => void; first: string; reader: ReturnType<typeof useDeskReader> }) {
+function DeskSearch({ opened, ...props }: Omit<ComponentProps<typeof SearchModal>, 'alerts'> & { opened: boolean }) {
+  const { observer, alerts } = useWatchSession();
+  return (
+    <>
+      {observer}
+      {opened && <SearchModal {...props} alerts={alerts} />}
+    </>
+  );
+}
+function SearchModal({
+  alerts,
+  shut,
+  first,
+  reader,
+  chart,
+}: {
+  alerts: WatchSession;
+  chart: ReturnType<typeof searchChart>;
+  shut: () => void;
+  first: string;
+  reader: ReturnType<typeof useDeskReader>;
+}) {
   const way = CommandsModal.useWay(true),
+    [startedWaiting] = useState(!way.is),
+    dismiss = useRef<(() => void) | null>(null),
     entry = useContext(DeskEntry),
     [words, type] = useState(first),
     [meant, mean] = useState(first),
-    field = useRef<HTMLInputElement>(null);
+    field = useRef<HTMLInputElement>(null),
+    opening = useRef<{ text: string; at: SearchSelection } | null>(null);
+  // Read the actual selection as the temporary search field leaves. It may have moved since the last letter.
+  const waiting = useCallback((el: HTMLInputElement | null) => {
+    const last = field.current;
+    if (last && last.selectionStart !== null && last.selectionEnd !== null)
+      opening.current = { text: last.value, at: [last.selectionStart, last.selectionEnd, last.selectionDirection ?? 'none'] };
+    field.current = el;
+  }, []);
   if (first !== meant) {
     mean(first);
     type(first);
   }
-  // By now the window has the keyboard, so nothing falls between the two.
-  useEffect(() => {
-    const held = entry?.words();
+  // Before the next key, hand over the selection along with the text, even if the final field is here already.
+  useLayoutEffect(() => {
+    if (!entry?.searching()) return;
+    if (entry.pasted()) reader.pasted.current = true;
+    const [from, to, direction = 'none'] = entry.selection(),
+      held = entry.words();
     if (!held) return;
-    // In the field at once: the next letter may come before React has drawn these.
-    if (field.current) field.current.value += held;
-    type((was) => (was === AGAIN ? '' : was) + held);
-  }, [entry]);
-  if (way.is) return createElement(way.is, { shut, props: { initial: words, ...reader } });
+    const el = field.current,
+      prefix = el?.value ?? (first === AGAIN ? '' : first),
+      text = prefix + held,
+      at: SearchSelection = [prefix.length + from, prefix.length + to, direction];
+    if (el) {
+      el.value = text;
+      el.setSelectionRange(...at);
+    } else opening.current = { text, at };
+    type(text);
+  }, [entry, first, reader]);
+  if (way.is) {
+    const props = { initial: words, opening, chart, alerts, ...reader };
+    if (!startedWaiting) return createElement(way.is, { shut, props });
+    // Keep the native dialog (and the lock on the desk) across the handoff. Only its contents change.
+    return (
+      <Window title="Search" kind="ink" close={() => (dismiss.current ?? shut)()}>
+        {createElement(way.is, { shut, props: { ...props, dismiss } })}
+      </Window>
+    );
+  }
   return (
     <Window title="Search" kind="ink" close={shut}>
       <div className="cmdPanel">
         <div className="inksearch">
           <Icon name="search" size={18} />
           <input
-            ref={field}
+            ref={waiting}
             role="combobox"
             aria-label="Search, trade or do anything"
             aria-expanded={false}
@@ -158,6 +227,8 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
             spellCheck={false}
             value={words === AGAIN ? '' : words}
             onChange={(e) => type(e.target.value)}
+            // What comes out of a chat is read as one idea, also when it came before the search itself.
+            onPaste={() => void (reader.pasted.current = true)}
           />
           <button onClick={shut} aria-label="Close search">
             <kbd>Esc</kbd>
@@ -180,82 +251,42 @@ const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared
   import('./parts/Shared').then((m) => m.SharedTrade),
 );
 const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').Lists>>(() => import('./parts/Lists').then((m) => m.Lists));
-
-function Settings() {
-  const { settings, setSettings, popup } = useShell();
-  const labels: Partial<Record<keyof DeskOptions, string>> = { volume: 'Volume bars', levels: 'Show positions and orders on chart' };
-  return (
-    <Card title="Desk settings">
-      {(Object.keys(labels) as (keyof DeskOptions)[]).map((k) => (
-        <Switch key={k} label={labels[k]!} on={settings[k]} change={(on) => setSettings({ ...settings, [k]: on })} />
-      ))}
-      <DeskSize />
-      <div className="spread">
-        <button className="minor" onClick={() => popup('keys')}>
-          Trading keys
-        </button>
-      </div>
-      <TicketOptions />
-      <div className="facts">
-        <Pair name="Search and trade">{keys('mod K')}</Pair>
-        <Pair name="Switch market">↑ ↓</Pair>
-        <Pair name="Review a close">Hold F</Pair>
-        <Pair name="Set a limit">Click a price</Pair>
-      </div>
-    </Card>
-  );
-}
 const useSize = () => useSyncExternalStore(pageSize.watch, pageSize.read);
-/** Here for whoever doesn't know its keys. Where somebody else holds the size of the page there is nothing to change. */
-function DeskSize() {
-  const size = useSize();
-  return size === null ? null : (
-    <div className="spread">
-      Size of the desk
-      <span className="deskSize">
-        <button aria-label="Smaller" onClick={() => pageSize.step(-1)}>
-          <kbd>−</kbd>
-        </button>
-        <button title="Back to the first size" onClick={() => pageSize.step(0)}>
-          {Math.round(size * 100)}%
-        </button>
-        <button aria-label="Bigger" onClick={() => pageSize.step(1)}>
-          <kbd>=</kbd>
-        </button>
-      </span>
-    </div>
-  );
-}
 function AccountBox() {
   const p = usePlug(),
     s = useFeed(p.account),
     a = val(s),
     lies = a && inTrading(a),
     { go, popup, connected, out } = useShell(),
-    name = val(useFeed(p.who))?.name;
+    name = val(useFeed(p.who))?.name,
+    visits = useVisits();
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
     <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
-      <Buffered of={s}>
-        {a && (
-          <>
-            <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
-            {lies!.parts.map(({ name, of, cents }) => (
-              <Pair key={name} name={name}>
-                <Cash of={of} says={cents} />
-              </Pair>
-            ))}
-            <Pair name="Available">{cash(a.free)}</Pair>
-            <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
-            <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
-            {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
-            {missingSays({ before: a, after: a }, cash) && <p className="warn">{missingSays({ before: a, after: a }, cash)}</p>}
-          </>
-        )}
-      </Buffered>
+      {visits ? (
+        <GuestDoor says="No account open. Prices, charts and books here are live." />
+      ) : (
+        <Buffered of={s}>
+          {a && (
+            <>
+              <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
+              {lies!.parts.map(({ name, of, cents }) => (
+                <Pair key={name} name={name}>
+                  <Cash of={of} says={cents} />
+                </Pair>
+              ))}
+              <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
+              <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
+              <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
+              {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
+              {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
+            </>
+          )}
+        </Buffered>
+      )}
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
-      {p.mode !== 'watching' && connected && (
+      {p.mode !== 'watching' && connected && !visits && (
         <>
           <button className="primary" onClick={() => go('money')}>
             Money and activity
@@ -360,6 +391,12 @@ function Mode() {
     )
   );
 }
+const LookOnly = later<object>(() => import('./parts/LookOnly').then((m) => m.LookOnly));
+/** Whose account this is, when it is a borrowed one. Until that line is here it says "View only" and leads out all the same. */
+function Whose() {
+  const way = LookOnly.useWay(true);
+  return way.is ? createElement(way.is) : <Mode />;
+}
 /** Something happened that they haven't read: a dot at the way to it. One that can't wait is told apart by its shape and its words too. */
 function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
   const box = val(useFeed(inbox));
@@ -367,6 +404,16 @@ function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
   const urgent = box.list.some((m) => !m.read && m.weight === 'urgent'),
     words = `${box.unread} new${urgent ? ', one can’t wait' : ''}`;
   return <i id="desk-new" className={urgent ? 'newHere urgent' : 'newHere'} role="img" aria-label={words} title={words} />;
+}
+/** While it is frozen the desk says so at their name too, as every other room does. */
+function FrozenHere() {
+  const { go } = useShell();
+  return useFrozen(usePlug()) ? (
+    <button className="frozenHere" aria-label="Frozen, open your account" onClick={() => go('account')}>
+      <Mark of="cold" />
+      Frozen
+    </button>
+  ) : null;
 }
 function Top() {
   const { go, popup, connected } = useShell(),
@@ -380,33 +427,52 @@ function Top() {
     recorded = useRecorded();
   return (
     <header className="topbar">
-      <button className={says ? 'brand named' : 'brand tip'} aria-label="Home" {...presses} onPointerLeave={drop} onPointerCancel={drop}>
+      <button
+        className={says ? 'brand named' : 'brand tip'}
+        aria-label="Home"
+        data-goes="home"
+        {...presses}
+        onPointerLeave={drop}
+        onPointerCancel={drop}
+      >
         <img src={mark} alt="" />
         {says ? 'Home' : <span role="tooltip">Home</span>}
       </button>
       <nav>
         {recorded ? (
-          <RecordedBar now={recorded} />
+          <recorded.Bar now={recorded} />
         ) : (
           <>
             <DeskBar />
-            <button onClick={() => go('markets')}>
+            <button data-goes="markets" onClick={() => go('markets')}>
               <Icon name="markets" size={13} />
               Markets
             </button>
           </>
         )}
       </nav>
-      <button className="search" aria-label="Search" onClick={() => popup('search')}>
+      <button
+        className="search"
+        aria-label="Search"
+        data-goes="search"
+        onMouseDown={(e) => {
+          if (chartInFocus()) e.preventDefault();
+        }}
+        onClick={() => popup('search')}
+      >
         <Icon name="search" size={13} />
         <span>{asks ?? 'Search'}</span>
         <kbd>{cap('mod')}</kbd>
         <kbd>K</kbd>
       </button>
       <div className="status">
-        {p.borrowed ? <LookOnly /> : <Mode />}
+        {p.borrowed ? <Whose /> : <Mode />}
         {/* The words beside it say whose account this is. */}
-        <button aria-label={p.borrowed ? 'Account details' : 'Trading account'} onClick={() => popup('account')}>
+        <button
+          aria-label={p.borrowed ? 'Account details' : 'Trading account'}
+          data-goes="trading account"
+          onClick={() => popup('account')}
+        >
           <Icon name="money" size={13} />
           <span className="accountName">{p.borrowed ? 'Details' : 'Trading account'}</span>
           <Icon name="down" size={12} />
@@ -415,11 +481,20 @@ function Top() {
         {p.mode === 'watching' && !(p.borrowed && who?.as === 'visitor') ? null : who?.as === 'visitor' ? (
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
-          <button className="avatar tip" aria-label={own} aria-describedby="desk-new" onClick={() => go(p.person ? 'account' : 'home')}>
-            {chosenName(who?.name)?.slice(0, 2).toUpperCase() ?? 'Me'}
-            <span role="tooltip">{own}</span>
-            {p.daily ? <NewHere inbox={p.daily.inbox} /> : null}
-          </button>
+          <>
+            <FrozenHere />
+            <button
+              className="avatar tip"
+              aria-label={own}
+              aria-describedby="desk-new"
+              data-goes="account"
+              onClick={() => go(p.person ? 'account' : 'home')}
+            >
+              {chosenName(who?.name)?.slice(0, 2).toUpperCase() ?? 'Me'}
+              <span role="tooltip">{own}</span>
+              {p.daily ? <NewHere inbox={p.daily.inbox} /> : null}
+            </button>
+          </>
         )}
       </div>
     </header>
@@ -437,15 +512,26 @@ function FlowBox() {
     </Card>
   );
 }
+/** Words that come and go in the room of others, so that nothing beside them moves. */
+const InRoomOf = ({ word, children }: { word: string; children: string }) => (
+  <span className="inRoom">
+    <span aria-hidden>{word}</span>
+    <span>{children}</span>
+  </span>
+);
 function Footer() {
-  const { market, popup } = useShell(),
+  const { market, popup, compared, recompare } = useShell(),
     p = usePlug(),
     online = useOnline(),
     q = useQuote(market),
     s = useFeed(p.holds);
   const waits = useOverdue(val(s)),
     // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
-    told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders })),
+    told = usePrices(
+      q,
+      useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders }),
+      val(q)?.tradesOf !== undefined,
+    ),
     live = useFeed(p.markets).is === 'known',
     foot = useRef<HTMLElement>(null),
     recorded = useRecorded();
@@ -457,9 +543,15 @@ function Footer() {
       <span role="status">
         <i className="dot" />
         <span className="sayAll">
-          {p.replayAt === undefined
-            ? told.say
-            : `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
+          {p.replayAt === undefined ? (
+            told.say === TRADES_LATE ? (
+              <InRoomOf word={prices.word}>{told.say}</InRoomOf>
+            ) : (
+              told.say
+            )
+          ) : (
+            `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`
+          )}
         </span>
         <span className="sayShort">
           {p.replayAt !== undefined ? (recorded ? 'Recorded prices' : 'Replay') : online ? 'Reconnecting…' : 'Offline'}
@@ -477,13 +569,30 @@ function Footer() {
         ))
       )}
       <i className="grow" />
-      <button onClick={() => popup('watch')}>↑ ↓ Markets</button>
-      <button onClick={() => popup('search')}>{keys('mod K')} Search</button>
+      {compared && (
+        <button data-goes="comparison" onClick={recompare}>
+          Back to {compared.names} <kbd>Esc</kbd>
+        </button>
+      )}
+      <button data-goes="watch" onClick={() => popup('watch')}>
+        ↑ ↓ Markets
+      </button>
+      <button
+        data-goes="search"
+        onMouseDown={(e) => {
+          if (chartInFocus()) e.preventDefault();
+        }}
+        onClick={() => popup('search')}
+      >
+        {keys('mod K')} Search
+      </button>
       <DeskKeys />
-      <button aria-label="Desk keys" onClick={() => popup('keyGuide')}>
+      <button aria-label="Desk keys" onFocus={ShortcutsModal.near} onPointerEnter={ShortcutsModal.near} onClick={() => popup('keyGuide')}>
         ?
       </button>
-      <button onClick={() => popup('risk')}>What can hurt me?</button>
+      <button data-goes="risk" onClick={() => popup('risk')}>
+        What can hurt me?
+      </button>
     </footer>
   );
 }
@@ -518,15 +627,53 @@ function WithHands({ children }: { children: ReactNode }) {
   }, [link]);
   return <HandsContext.Provider value={hands}>{children}</HandsContext.Provider>;
 }
-/** How many real pixels one of ours has: it changes with the size of the page and with the monitor. */
-const useSharp = () =>
-  useSyncExternalStore(
-    (f) => {
-      window.addEventListener('resize', f);
-      return () => window.removeEventListener('resize', f);
-    },
-    () => sharpOf(),
-  );
+const resized = (f: () => void) => {
+  window.addEventListener('resize', f);
+  return () => window.removeEventListener('resize', f);
+};
+/**
+ * How many real pixels one of ours has: it changes with the size of the desk and with the monitor. The page takes the size of Home while the desk still
+ * stands, and a desk that is built behind Home has never had its own. Asked of the page, all of it was drawn for a size nobody sees it at, and once more
+ * at every way in.
+ */
+const useSharp = () => {
+  const size = useContext(DeskSize);
+  return useSyncExternalStore(resized, () => (size === null ? sharpOf() : (devicePixelRatio || 1) * size));
+};
+type TicketQuestion = NonNullable<DeskEventState['limit']> | Intent;
+/** The press that chose a result may still be down. Held Enter belongs to Search, never to the order it returns to. */
+const heldEnter = (e: KeyboardEvent) => {
+  if (e.repeat && e.key === 'Enter') e.preventDefault();
+};
+/** The way back to a field of the ticket, or null where nobody was writing. */
+function ticketOpener(on: Element | null) {
+  if (!(on instanceof HTMLInputElement) || on.readOnly || on.selectionStart === null || on.selectionEnd === null) return null;
+  const ticket = on.closest<HTMLElement>('.summit .workArea .ticket'),
+    label = on.closest<HTMLElement>('[data-label]')?.dataset.label,
+    market = ticket?.dataset.market;
+  if (!ticket || !market || !label) return null;
+  const { value, selectionStart, selectionEnd, selectionDirection } = on;
+  return () => {
+    if (
+      !document.contains(on) ||
+      !ticket.contains(on) ||
+      ticket.dataset.market !== market ||
+      on.closest<HTMLElement>('[data-label]')?.dataset.label !== label
+    )
+      return;
+    if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert]')) return;
+    on.focus({ preventScroll: true });
+    if (document.activeElement !== on) return;
+    on.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? 'none');
+    on.addEventListener('keydown', heldEnter);
+  };
+}
+function purpose(intent: Intent) {
+  if (intent.example) return 'for the example order';
+  if (intent.action === 'Focus size') return 'to focus Size';
+  if (intent.action.startsWith('Size ')) return 'to set Size to ' + intent.action.slice(5);
+  return 'for ' + intent.action;
+}
 function WorkspaceApp({
   at,
   leave,
@@ -576,26 +723,146 @@ function WorkspaceApp({
   });
   // The desk leads here; what the address says is read in the effect above.
   useEffect(() => follow(), [place.market]);
-  const [notice, say] = useState({ words: '', good: false }),
-    tell = useCallback((words: string, good = false) => say({ words, good }), []);
+  const noticeAccount = useNoticeAccount(p),
+    scope = useAccountScope();
+  const [match, showMatch] = useState<{ account: typeof noticeAccount; scope: typeof scope; words: string } | null>(null);
+  if (match && (match.account !== noticeAccount || match.scope !== scope)) showMatch(null);
+  const [notice, say] = useState<{
+      account: typeof noticeAccount;
+      words: string;
+      good: boolean;
+      hint?: 'ticket' | undefined;
+      /** The price or shortcut that waits for a ticket. It is kept nowhere else, so it goes with the question. */
+      asks?: TicketQuestion | undefined;
+    }>({
+      account: noticeAccount,
+      words: '',
+      good: false,
+    }),
+    tell = useCallback(
+      (words: string, good = false, hint?: 'ticket' | 'scan', asks?: TicketQuestion) => {
+        if (hint === 'scan') return showMatch({ account: noticeAccount, scope, words });
+        say((now) => (now.account === noticeAccount ? { account: noticeAccount, words, good, hint, asks } : now));
+      },
+      [noticeAccount, scope],
+    );
+  // A passing message belongs to the account that received it, even while the desk stays mounted.
+  if (notice.account !== noticeAccount) say({ account: noticeAccount, words: '', good: false });
+  // A ticket hint answers one shortcut. A new choice or layout makes that answer obsolete.
+  useEffect(() => {
+    if (notice.hint !== 'ticket') return;
+    const { asks } = notice;
+    let from: { x: number; y: number } | null = null;
+    const dragged = (event: MouseEvent) => from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 4;
+    let ended = false;
+    const end = () => {
+      ended = true;
+      say((now) => (now === notice ? { account: noticeAccount, words: '', good: false } : now));
+    };
+    const take = (one: TicketChoice) => {
+      end();
+      if (!asks) return;
+      const stay = one.typing();
+      if ('price' in asks) {
+        instruct(null);
+        limitTo({ ...asks, seat: one.seat, stay });
+        return;
+      }
+      // Finish the shortcut before React runs the button's own click, even when it chooses the opposite side.
+      flushSync(() => instruct({ ...asks, ticket: one.seat, stay }));
+      // The chosen ticket has heard it, even if it only moved the keyboard and kept no draft.
+      instruct(null);
+    };
+    /** A press or a key inside one of the tickets answers the question. True while it stays open. */
+    const answers = (event: Event): boolean => {
+      if (!asks) return false;
+      // A drag can end without a click, or back where it began.
+      if (event.type === 'pointermove') return !dragged(event as PointerEvent);
+      if (event.type === 'pointercancel') return false;
+      // On the way there: the keyboard goes past the other ticket, and a ticket can wait behind a tab.
+      if (event.type === 'focusin') return true;
+      if (event.type !== 'resize' && (event.target as Partial<Element> | null)?.closest?.('[data-tab]')) return true;
+      const one = ticketChoice(event.target, asks.market, 'price' in asks ? 'price' : 'shortcut');
+      if (event.type === 'keydown') {
+        const { key } = event as KeyboardEvent;
+        if (key === 'Tab' || key === 'Shift') return true;
+        if (!one || (key !== 'Enter' && key !== ' ')) return false;
+        // The button's own click follows, and says it.
+        if (one.clicks(key)) return true;
+        if (key !== 'Enter') return false;
+        // This Enter says which ticket. The next one opens its review.
+        event.preventDefault();
+        event.stopPropagation();
+        take(one);
+        return true;
+      }
+      if (event.type === 'pointerdown') {
+        const { clientX: x, clientY: y } = event as PointerEvent;
+        from = { x, y };
+        return !!one && !one.acts;
+      }
+      if (event.type !== 'click') return false;
+      // The press itself has already ended it anywhere else.
+      if (!one) return true;
+      const click = event as MouseEvent;
+      if (one.acts || (click.detail && dragged(click))) return false;
+      const box = event.target as HTMLInputElement;
+      if (box.type === 'checkbox') {
+        // A redraw in the middle of its own click puts the tick back. It is pressed once the ticket has what waited.
+        event.preventDefault();
+        event.stopPropagation();
+        setTimeout(() => box.isConnected && box.click());
+      }
+      take(one);
+      return true;
+    };
+    const dismiss = (event: Event) => {
+      if (ended) return;
+      if (event.type === 'keydown' && ((event as KeyboardEvent).repeat || (event as KeyboardEvent).isComposing)) return;
+      if (event.type === 'focusin' && !(event.target as Partial<Element> | null)?.closest?.('.orderForm')) return;
+      // Dismissing a background match says nothing about the ticket still waiting for an answer.
+      if (
+        (event.type === 'pointerdown' || (event.type === 'keydown' && ['Enter', ' '].includes((event as KeyboardEvent).key))) &&
+        (event.target as Element | null)?.closest?.('[data-scan-note] button')
+      )
+        return;
+      if (!answers(event)) end();
+    };
+    const changes = [
+      'pointerdown',
+      'keydown',
+      'focusin',
+      'resize',
+      'pagehide',
+      ...(asks ? (['click'] as const) : []),
+      ...(asks && 'action' in asks ? (['pointermove', 'pointercancel'] as const) : []),
+    ] as const;
+    const windows = [window, ...beside].filter((win) => !win.closed);
+    for (const win of windows) for (const name of changes) win.addEventListener(name, dismiss, true);
+    return () => {
+      for (const win of windows)
+        if (win === window || beside.has(win)) for (const name of changes) win.removeEventListener(name, dismiss, true);
+    };
+  }, [notice, noticeAccount]);
   // Settled before anything below is drawn, so no box begins with a market that doesn't exist.
   const meant = useMeant(unread === place.market ? unread : null);
   if (meant) {
     setUnread(null);
     if (meant.market !== unread) setPlace({ page: 'desk', market: meant.market });
-    if (!meant.known) say({ words: `No market has the name in this address, so ${called(meant.market)} opened.`, good: false });
+    if (!meant.known)
+      say({ account: noticeAccount, words: `No market has the name in this address, so ${called(meant.market)} opened.`, good: false });
   }
   // Good news has been read after a moment; what went wrong stays until somebody has seen it.
   useEffect(() => {
     if (!notice.good) return;
-    const end = setTimeout(() => say((now) => (now === notice ? { words: '', good: false } : now)), 4500);
+    const end = setTimeout(() => say((now) => (now === notice ? { account: noticeAccount, words: '', good: false } : now)), 4500);
     return () => clearTimeout(end);
-  }, [notice]);
+  }, [notice, noticeAccount]);
   useEffect(() => {
     if (looking?.words) tell(looking.words);
   }, [looking, tell]);
   const [modal, show] = useState<Dialog | null>(() => (recordOf(p) ? null : sharedAtStart())),
-    [command, seed] = useState('');
+    [command, seed] = useState<{ text: string; chart: ReturnType<typeof searchChart> }>({ text: '', chart: null });
   // A shared trade opens by itself, and never over something that is being looked at or reviewed.
   const came = useCame();
   useEffect(() => {
@@ -624,19 +891,34 @@ function WorkspaceApp({
     show({ edit: match, ...(stop ? { stop } : {}) });
     here?.({ room: 'desk', market: match.market });
   }, [stopLink, positions, modal, p.mode, p.lines, here]);
-  // An order without an answer that is answered later, also after a reload. Its own window says it there, so here it is said to whoever closed that.
-  const told = val(useFeed(toldOf(p)))?.[0],
-    heard = useRef(Date.now()),
+  // An order whose answer came late and that arrived whole needs nobody, so it is said in passing. Its own window says it there, so here it is said to
+  // whoever closed that. After every other answer somebody may have to act: `LateNews` keeps those until they were read.
+  const told = val(useFeed(toldOf(p)))?.find((one) => one.whole),
+    heard = useRef({ account: noticeAccount, at: Date.now() }),
     reviewing = !!modal && typeof modal === 'object' && 'draft' in modal;
   useEffect(() => {
-    if (!told || told.at <= heard.current) return;
-    heard.current = told.at;
+    if (heard.current.account !== noticeAccount) heard.current = { account: noticeAccount, at: Date.now() };
+    if (!told || told.at <= heard.current.at) return;
+    heard.current.at = told.at;
     if (!reviewing) tell(told.words, told.reached);
-  }, [told, reviewing, tell]);
-  const [settings, setSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
-  const [limit, limitTo] = useState<{ market: string; price: string; side?: 'long' | 'short' } | null>(null);
+  }, [told, reviewing, tell, noticeAccount]);
+  const drafts = useMemo(() => (void p, makeDrafts()), [p]);
+  // A new choice, account, copy or run ends any question about a ticket.
+  const forgetQuestion = useCallback(() => say((now) => (now.asks ? { account: now.account, words: '', good: false } : now)), []);
+  useEffect(() => drafts.watch(forgetQuestion), [drafts, forgetQuestion]);
+  const [settings, keepSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
+  // It is a new function at every draw. As one that stays, the shell below stays too, and with it every box that reads it: a new shell draws the whole desk.
+  const keeps = useRef(keepSettings);
+  keeps.current = keepSettings;
+  const setSettings = useCallback((next: DeskOptions) => keeps.current(next), []);
+  const [limit, limitTo] = useState<DeskEventState['limit']>(null);
+  const [pressed, press] = useState<DeskEventState['limit']>(null);
   const [instruction, instruct] = useState<Intent | null>(null);
   const [accepted, setAccepted] = useState<Draft | null>(null);
+  /** Where the market on screen was chosen from. Another market, an order that was taken and leaving the desk all end it. */
+  const [chosen, setChosen] = useState<Compared | null>(null),
+    compared = chosen?.market === place.market ? chosen : null;
+  if (chosen && !compared) setChosen(null);
   useAcceptedMargins(accepted);
   // Leaving the desk (including into hidden <Activity> or via browser Back) never leaves a stale Review dialog, draft instruction, or accepted leverage to replay on return.
   useEffect(
@@ -645,16 +927,82 @@ function WorkspaceApp({
       limitTo(null);
       instruct(null);
       setAccepted(null);
+      setChosen(null);
     },
     [],
   );
-  const prepare = useCallback((intent: Intent) => {
-    setPlace({ page: 'desk', market: intent.market });
-    limitTo(null);
-    instruct(intent);
-  }, []);
+  const askTicket = useCallback(
+    (asks: TicketQuestion) => {
+      const why =
+        'price' in asks
+          ? 'for ' +
+            priced(
+              asks.price,
+              val(p.markets.read())?.find((one) => one.id === asks.market),
+            )
+          : purpose(asks);
+      tell(`Choose the ${called(asks.market)} ticket ${why}: click it, or press Enter in it.`, false, 'ticket', asks);
+    },
+    [p, tell],
+  );
+  const prepare = useCallback(
+    (intent: Intent) => {
+      press(null);
+      forgetQuestion();
+      const { visible, matching } = visibleTickets(intent.market);
+      if (!intent.example && intent.market === place.market && visible.length && !matching.length) {
+        tell(`Open the ${called(intent.market)} ticket to edit this order.`, false, 'ticket');
+        return;
+      }
+      // A mounted follower can still be waiting for layout. Keep both drafts before changing markets.
+      const follows =
+        intent.market !== place.market &&
+        !matching.length &&
+        (drafts.seats(place.market).length > 1 || visibleTickets(place.market).matching.length > 1);
+      if (matching.length > 1 || follows) {
+        if (follows) setPlace({ page: 'desk', market: intent.market });
+        limitTo(null);
+        instruct(null);
+        askTicket(intent);
+        return;
+      }
+      const ticket = matching[0]?.dataset.seat;
+      // "Buy at market" is said about a market that isn't in the ticket: that is a whole new order, and nothing of an older one there slips into it.
+      if (!drafts.has(intent.market) && (intent.example || /^(Buy|Sell)/.test(intent.action))) drafts.drop(intent.market);
+      setPlace({ page: 'desk', market: intent.market });
+      limitTo(null);
+      instruct(ticket ? { ...intent, ticket } : intent);
+    },
+    [drafts, tell, place.market, askTicket, forgetQuestion],
+  );
+  // After a confirmed market switch the followers have registered their new market, including detached tickets.
+  // Address just one ticket before paint. A hidden tab must never inherit the click when it comes back.
+  useLayoutEffect(() => {
+    if (!pressed) return;
+    press(null);
+    const seats = drafts.seats(pressed.market);
+    if (seats.length === 1) limitTo({ ...pressed, seat: seats[0]! });
+    else if (seats.length > 1) askTicket(pressed);
+    else tell(`Open the ${called(pressed.market)} ticket to edit this order.`, false, 'ticket');
+  }, [pressed, drafts, tell, askTicket]);
+  const take = useCallback(
+    (price: string, market: string, side?: 'long' | 'short') => {
+      forgetQuestion();
+      instruct(null);
+      limitTo(null);
+      press({ market, price, side });
+    },
+    [forgetQuestion],
+  );
+  // The work area becomes inert before the native Search dialog can remember its opener.
+  const beforeSearch = useRef<HTMLElement | ReturnType<typeof ticketOpener>>(null);
+  const signedIn = val(useFeed(p.who))?.as === 'person';
+  useLayoutEffect(() => {
+    beforeSearch.current = null;
+  }, [noticeAccount, signedIn]);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
+      beforeSearch.current = null;
       show(null);
       if (page !== 'desk') {
         if (!leave) {
@@ -675,20 +1023,66 @@ function WorkspaceApp({
     [leave, enter],
   );
   const popup = useCallback((next: Popup | null, text = '') => {
-    seed(text);
+    if (next === 'search') {
+      const chart = searchChart(),
+        on = document.activeElement;
+      // Asked for again from a window it opened, the way back is still the one from before.
+      if (typeof beforeSearch.current !== 'function') beforeSearch.current = chart && on instanceof HTMLElement ? on : ticketOpener(on);
+      seed({ text, chart });
+    }
     show(next);
   }, []);
+  useLayoutEffect(() => {
+    if (modal === 'search') return;
+    const to = beforeSearch.current;
+    // A window that Search opened over the ticket has the keys until it is put away. Then the amount goes on. An order's review ends that.
+    if (typeof modal === 'string' && typeof to === 'function') return;
+    beforeSearch.current = null;
+    // A new dialog, a chosen destination or a replaced chart owns its own keys. A destination that opens a moment later takes them then.
+    const chart = command.chart;
+    if (modal || under || !to || document.activeElement !== document.body) return;
+    // Left on the page, the next digit of an amount would be a trading key and set another size.
+    if (!(to instanceof HTMLElement)) return to();
+    if (!chart || !document.contains(to)) return;
+    if (to.closest('[hidden],[inert]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
+    if (to.closest<HTMLElement>('.chart')?.dataset.market === chart.market) to.focus({ preventScroll: true });
+  }, [modal, command.chart, under]);
+  const choose = useCallback(
+    (from: { words: string; names: string }, market: string) => {
+      // From one comparison to the next, the way back still leads to where they began.
+      setChosen({ ...from, market, before: compared?.before ?? place.market });
+      go('desk', market);
+    },
+    [go, place.market, compared],
+  );
+  const recompare = useCallback(() => {
+    if (!compared) return;
+    setChosen(null);
+    go('desk', compared.before);
+    popup('search', compared.words);
+  }, [go, popup, compared]);
+  const stood = useRef<HTMLElement | null>(null);
   const review = useCallback(
     (draft: Draft, hold?: RowHold) => {
       if (p.mode === 'watching') {
         tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
         return;
       }
+      // The ticket may be on another screen. Ask for the review window while the press still belongs to the user.
+      if (beside.size) window.focus();
+      // The desk sleeps under the review and forgets where somebody stood. As in the search, only where the keyboard stood is returned to.
+      const on = document.activeElement;
+      if (on instanceof HTMLElement && on.closest('.workArea')) stood.current = on.matches(':focus-visible') ? on : null;
       show((current) => (current && typeof current === 'object' && 'draft' in current ? current : { draft, hold }));
     },
     [p, tell],
   );
-  const signedIn = val(useFeed(p.who))?.as === 'person';
+  useEffect(() => {
+    if (modal) return;
+    const to = stood.current;
+    stood.current = null;
+    if (to?.isConnected && (!document.activeElement || document.activeElement === document.body)) to.focus({ preventScroll: true });
+  }, [modal]);
   // Whose desk this is no longer counts from the press on: nothing of it stays open meanwhile.
   const signOut = useMemo(
     () =>
@@ -710,16 +1104,20 @@ function WorkspaceApp({
   }, [size, tell]);
   const asking = modal && typeof modal === 'object' && 'draft' in modal ? modal.draft : null;
   const connected = !!leave;
-  const deskEvents = useMemo(() => ({ limit, accepted, instruction, asking }), [limit, accepted, instruction, asking]);
+  const deskEvents = useMemo(() => ({ limit, accepted, instruction, asking, drafts }), [limit, accepted, instruction, asking, drafts]);
   const shell = useMemo(
     () => ({
       ...place,
       asking: null,
+      drafts,
       connected,
       tell,
       go,
       out: signOut,
       popup,
+      compared,
+      choose,
+      recompare,
       review,
       workspace: 'Trading' as const,
       layout: () => {},
@@ -734,14 +1132,19 @@ function WorkspaceApp({
           tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
           return;
         }
-        setPlace({ page: 'desk', market });
-        instruct(null);
-        limitTo({ market, price, side });
+        if (market === place.market || drafts.has(market)) take(price, market, side);
+        else {
+          popup({ pressed: { price, market, side }, from: place.market });
+          // It may have been pressed in a window of its own, and the question stands here.
+          if (!document.hasFocus()) window.focus();
+        }
       },
     }),
     // The mode is read when a price is pressed. Volatile ticket/review state flows through DeskEvents.
-    [p, tell, connected, place, go, signOut, popup, review, settings, setSettings, prepare],
+    [p, tell, connected, place, go, signOut, popup, compared, choose, recompare, review, settings, setSettings, prepare, take, drafts],
   );
+  /** An order begun in another window goes to another market only after a yes, also for a key. */
+  const keysAsk: KeysAsk = useRef(null);
   useEffect(() => {
     if (under) return;
     function keys(e: KeyboardEvent) {
@@ -777,6 +1180,21 @@ function WorkspaceApp({
         return;
       }
       if (
+        e.key === 'Escape' &&
+        compared &&
+        !modal &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !document.querySelector('.summit :popover-open, .summit [role=menu], .summit dialog[open], .summit [data-unit-menu]') &&
+        !(e.target instanceof Element && e.target.closest('canvas,select,[contenteditable=true],dialog'))
+      ) {
+        e.preventDefault();
+        (keysAsk.current?.recompare ?? recompare)();
+        return;
+      }
+      if (
         modal ||
         document.querySelector('.summit :popover-open, .summit [role=menu]') ||
         e.ctrlKey ||
@@ -797,10 +1215,13 @@ function WorkspaceApp({
         !(e.target instanceof Element && e.target.closest('button,a,summary,[role=button],[tabindex]')) &&
         !document.querySelector('.summit .waitReady')
       ) {
-        const order = [...document.querySelectorAll<HTMLFormElement>('.workArea form.orderForm')].find((f) => f.getClientRects().length);
-        if (order) {
+        // A detached ticket may come first. Page focus can identify a market, never one of two drafts for it.
+        const { visible, matching } = visibleTickets(place.market);
+        if (visible.length) {
           e.preventDefault();
-          order.requestSubmit();
+          if (matching.length === 1) matching[0]!.requestSubmit();
+          else if (matching.length) tell(`Choose the ${called(place.market)} ticket you want to review.`, false, 'ticket');
+          else tell(`Open the ${called(place.market)} ticket to review this order.`, false, 'ticket');
         }
         return;
       }
@@ -824,19 +1245,28 @@ function WorkspaceApp({
         const ids = val(p.watchlist.read());
         if (ids?.length) {
           e.preventDefault();
-          go('desk', ids[next(ids.indexOf(place.market), ids.length)]);
+          (keysAsk.current?.go ?? go)('desk', ids[next(ids.indexOf(place.market), ids.length)]);
         }
       }
     }
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [go, p, place, modal, popup, under]);
+  }, [go, p, place, modal, popup, compared, recompare, under, tell]);
   // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
   const entry = useContext(DeskEntry);
   useEffect(() => {
+    // The way around stands over it: what they typed is for the line that it opens (`ui/around/`), or for this one if it doesn't come.
+    if (under) return;
     if (entry?.searching()) popup('search');
     else entry?.cancel();
-  }, [entry, popup]);
+  }, [entry, popup, under]);
+  // How the desk looks now, for the first moment of their next visit.
+  const front = useRef(place.market);
+  front.current = place.market;
+  useEffect(() => {
+    if (under || p.replayAt !== undefined || p.mode === 'watching') return;
+    return p.lastPicture?.('last', (user) => import('./last-picture').then((one) => one.take(user, front.current)));
+  }, [p, under]);
   const seat = useContext(DeskSeat);
   useEffect(() => {
     const what = seat?.take();
@@ -844,10 +1274,12 @@ function WorkspaceApp({
     else if (what) popup(what);
   }, [seat, popup]);
   useEffect(() => {
-    // Once the desk is open and settled, warm Review and Search so Enter and ⌘K open with 0 ms wait (never fetched on Home).
+    // Once the desk is open and settled, warm Review, Search and the settings so Enter, ⌘K and the gear open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
       ReviewModal.near();
+      PriceFromModal.near();
       CommandsModal.near();
+      SettingsModal.near();
     }, 400);
     return () => clearTimeout(t);
   }, []);
@@ -855,7 +1287,7 @@ function WorkspaceApp({
   return (
     <Shell.Provider value={shell}>
       <DeskEvents.Provider value={deskEvents}>
-        <Bench bolder={!!bolder}>
+        <Bench bolder={!!bolder} keys={keysAsk}>
           <Bolder on={!!bolder} />
           <div
             className="summit"
@@ -863,25 +1295,24 @@ function WorkspaceApp({
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >
             <div className="workArea" inert={!!modal || under} aria-hidden={modal || under ? true : undefined}>
-              <Pulse />
-              <ActivityNotice />
-              <Top />
-              <TicketLink>
-                <WithHands>
-                  <MovingStop>
-                    <Desk />
-                    <Rooms />
-                  </MovingStop>
-                </WithHands>
-              </TicketLink>
-              <Footer />
+              {WORK}
             </div>
-            {notice.words && (
-              <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
-                <span>{dollars(notice.words)}</span>
-                <Tool name="close" label="Dismiss notification" click={() => tell('')} />
-              </div>
-            )}
+            {/* One below the other: what was just pressed never takes the place of an answer nobody has read yet. */}
+            <div className="notices">
+              {match && (
+                <div role="status" className="notice good" data-scan-note>
+                  <span>{match.words}</span>
+                  <Tool name="close" label="Dismiss scan notification" click={() => showMatch(null)} />
+                </div>
+              )}
+              {notice.words && (
+                <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
+                  <span>{dollars(notice.words)}</span>
+                  <Tool name="close" label="Dismiss notification" click={() => tell('')} />
+                </div>
+              )}
+              <LateNews quiet={reviewing} />
+            </div>
             {modal === 'signIn' && (
               <Card title="Sign in">
                 <p>Sign in from the app. You can keep looking around here.</p>
@@ -890,11 +1321,10 @@ function WorkspaceApp({
                 </button>
               </Card>
             )}
-            {modal === 'search' && <SearchModal shut={shutModal} first={command} reader={reader} />}
-            {modal === 'settings' && <Settings />}
+            <DeskSearch opened={modal === 'search'} shut={shutModal} first={command.text} chart={command.chart} reader={reader} />
+            {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
-            {modal === 'keys' && <Keys />}
-            {modal === 'keyGuide' && <KeyGuide />}
+            {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
             {modal === 'account' && <AccountBox />}
             {modal === 'watch' && (
               <Card title="Markets">
@@ -917,16 +1347,37 @@ function WorkspaceApp({
                 <EditModal shut={shutModal} props={{ item: modal.edit, ...(modal.stop ? { stop: modal.stop } : {}) }} />
               ) : 'margin' in modal ? (
                 <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
+              ) : 'pressed' in modal ? (
+                <PriceFromModal
+                  shut={shutModal}
+                  props={{
+                    ...modal.pressed,
+                    from: modal.from,
+                    keep: shutModal,
+                    take: () => {
+                      show(null);
+                      setPlace({ page: 'desk', market: modal.pressed.market });
+                      take(modal.pressed.price, modal.pressed.market, modal.pressed.side);
+                    },
+                  }}
+                />
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
               ) : (
                 <ReviewModal
                   key={modal.draft.do}
                   hold={modal.hold}
-                  accepted={(draft) => {
+                  sends={(press) => drafts.sends(press, modal.draft)}
+                  accepted={(draft, press) => {
+                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close') drafts.went(draft.market, press, draft);
                     setAccepted(draft);
+                    setChosen(null);
+                    stood.current = null;
                     limitTo(null);
                     instruct(null);
+                  }}
+                  refused={(draft, press) => {
+                    if ('market' in draft && draft.market) drafts.refused(draft.market, press, modal.draft);
                   }}
                   draft={modal.draft}
                   close={shutModal}
@@ -938,6 +1389,24 @@ function WorkspaceApp({
     </Shell.Provider>
   );
 }
+/** Each part of it hears by itself of what it shows. As one piece it isn't drawn again with everything around it, such as at each way here and back. */
+const WORK = (
+  <>
+    <DraftKeeper />
+    <Pulse />
+    <ActivityNotice />
+    <Top />
+    <MovingStop>
+      <TicketLink>
+        <WithHands>
+          <Desk />
+          <Rooms />
+        </WithHands>
+      </TicketLink>
+      <Footer />
+    </MovingStop>
+  </>
+);
 // Forget retained rows, draft edits and pending dialogs at an account boundary.
 function AccountScope({
   source,
@@ -952,7 +1421,7 @@ function AccountScope({
   return <WorkspaceApp key={scope} {...props} looking={state} />;
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
-export default function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
+function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
   useWake();
   useLayoutEffect(() => {
     finish.set(version);
@@ -986,3 +1455,5 @@ function RecordedWorkspace({ market, leave, bolder }: { market: string; leave: P
   const at = useMemo(() => ({ room: 'desk' as const, market }), [market]);
   return <WorkspaceApp at={at} leave={leave} bolder={bolder} />;
 }
+/** The page around it draws itself again at every step; the desk only when something it was given changed. */
+export default memo(Desktop);

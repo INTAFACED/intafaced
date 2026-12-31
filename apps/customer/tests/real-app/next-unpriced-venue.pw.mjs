@@ -28,7 +28,7 @@ test('J-wallet-01 #4 an asset without a price keeps its quantity, never a guesse
   await openToTrade(page, run.read().listed, privateKey);
   await page.goto('/money');
   await expectFront(page, 'next');
-  const total = page.getByRole('region', { name: 'All your money', exact: true });
+  const total = page.getByRole('region', { name: 'Everything you have', exact: true });
   const trading = page.getByRole('region', { name: 'Trading', exact: true });
   const coin = trading.getByRole('button', { name: /XYZ/ });
   const connect = walletPress(page);

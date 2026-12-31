@@ -1,9 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import postgres from 'postgres';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts';
-import { migrateOutreach } from '../db/migrate.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { OutreachCrm } from './crm.js';
 import { OutreachError } from './config.js';
 import { createOutreachRouter } from './router.js';
@@ -51,10 +50,9 @@ const fixture = () => {
 };
 
 describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled cluster privacy on isolated PostgreSQL', () => {
-  let db: TestDatabase, crm: OutreachCrm, notify: ReturnType<typeof fixture>;
+  let db: Awaited<ReturnType<typeof opsDatabase>>, crm: OutreachCrm, notify: ReturnType<typeof fixture>;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'ops' });
-    await migrateOutreach(db.sql);
+    db = await opsDatabase();
   });
   beforeEach(async () => {
     await db.sql`TRUNCATE ops.crm_contacts,ops.crm_organisations,ops.crm_rate_windows,ops.crm_workflow_audit,ops.crm_erasure_intents,ops.crm_erased_requests CASCADE`;
@@ -88,7 +86,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
       code: 'ops.crm.revision_conflict',
     });
     expect((await db.sql`SELECT count(*)::int AS count FROM ops.crm_contacts`)[0]?.count).toBe(1);
-    const restarted = postgres(db.url, { max: 1 });
+    const restarted = postgres(db.url, { infer: true, max: 1 });
     try {
       const recovered = new OutreachCrm(restarted, config, undefined, notify.port);
       await expect(

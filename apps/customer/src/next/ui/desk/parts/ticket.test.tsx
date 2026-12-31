@@ -1,14 +1,34 @@
 // @vitest-environment happy-dom
+import '../no-owner-stacks.testkit.ts';
 import { act, Activity, Profiler, type ReactNode, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
-import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Setting, Who } from '../../../plug';
+import { ONE_LINE_STORAGE_KEY } from '../../../base/one-line';
+import type {
+  Account,
+  Draft,
+  Known,
+  Live,
+  Market,
+  Order,
+  OrderRecord,
+  Plug,
+  Position,
+  Preview,
+  Quote,
+  Setting,
+  UsualKept,
+  Who,
+} from '../../../plug';
+import type { Move } from '../../../plug/money';
+import type { Standing } from '../../../plug/person';
 import type { Rules } from '../../../plug/rest';
 import { SEEN } from '../../columns/meant';
 import { DeskEvents, type DeskEventState, Engine, Shell, useDeskEvents } from '../core';
-import { TicketLink } from '../Link';
+import { TicketLink, useLink } from '../Link';
+import { FirstSteps } from '../FirstTrade';
 import { openVeil } from '../../../base/veil';
 import { useAcceptedMargins } from '../margins';
 import { DeskKeys } from '../Workspace';
@@ -79,6 +99,7 @@ beforeEach(() => {
   set = undefined;
   kept = new Map();
   rules = {};
+  left = {};
   refuses = () => false;
   copies = 1;
   review.mockClear();
@@ -137,6 +158,8 @@ function Accepts() {
 }
 /** What a test's own market says differently. */
 let rules: Partial<Market> = {};
+/** The orders and the money moves that a test's own person has behind them. */
+let left: Partial<Plug> = {};
 async function showTicket(
   positions: Position[] = [],
   orders: Order[] = [],
@@ -159,6 +182,7 @@ async function showTicket(
     ...(previewChanges ? { previewChanges } : {}),
     ...(ownRules ? { rest: partial<NonNullable<Plug['rest']>>({ rules: ownRules }) } : {}),
     ...(now ? { setting: () => now } : {}),
+    ...left,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
     preview: (draft: Draft) => {
@@ -210,6 +234,140 @@ const typeIntoFocus = (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+// Catches: a new ticket turning a loss budget into a reviewable order value. Both sizes are valid decimals and use different units.
+test('a fresh practice ticket waits for a size after the first order and remembers only the chosen unit', async () => {
+  document.getElementById('root')!.dataset.moneyMode = 'test';
+  const page = async (placed: boolean) => {
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById('root')!);
+    left = {
+      mode: 'practice',
+      book: () => NOT_YET,
+      account: live({ ...account, free: '9950.21', equity: '10000', hasPlacedOrder: placed }),
+    };
+    return showTicket();
+  };
+  const field = () => document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!;
+  const pair = () => [sizeIn().textContent, field().value];
+  const type = async (value: string) => {
+    act(() => field().focus());
+    await typeIntoFocus(value);
+  };
+  const empty = async () => {
+    expect(document.querySelector<HTMLButtonElement>('.orderAction [type=submit]')!.disabled).toBe(true);
+    await send();
+    expect(review).not.toHaveBeenCalled();
+  };
+  await page(false);
+  expect(pair()).toEqual(['Loss', '']);
+  await type('2');
+  const render = await page(false);
+  expect(pair()).toEqual(['Loss', '']);
+  await type('2');
+  await render({
+    accepted: {
+      do: 'open',
+      market: 'ETH-PERP',
+      kind: 'market',
+      side: 'long',
+      size: { in: 'quote', amount: '50' },
+      stop: 'none',
+      target: 'none',
+    },
+  });
+  expect(pair()).toEqual(['Loss', '2']);
+  await page(true);
+  expect(pair()).toEqual(['USDC', '']);
+  await empty();
+  await press('Set size to $500.00');
+  expect(pair()).toEqual(['USDC', '500']);
+  expect(review).not.toHaveBeenCalled();
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '500' });
+  review.mockClear();
+  await slideTo('Loss');
+  await type('2');
+  await page(true);
+  expect(pair()).toEqual(['Loss', '']);
+  await empty();
+  await slideTo('USDC');
+  await type('37');
+  await page(false);
+  expect(pair()).toEqual(['USDC', '']);
+  await empty();
+  await type('37');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '37' });
+  await type('');
+  expect(pair()).toEqual(['USDC', '']);
+  await press('10%');
+  expect(pair()).toEqual(['USDC', '995.02']);
+  expect(sendToExchange).not.toHaveBeenCalled();
+});
+
+// The chart needs a valid proposal. What fits only needs the side of the ticket beside it.
+test.each([false, true])('What fits keeps the chosen side through edits, permission pending = %s', async (blocked) => {
+  left = {
+    watchlist: Object.assign(live([market.id]), { set: vi.fn() }),
+    quotes: live({}),
+    ...(blocked ? { who: live(partial<Who>({ as: 'person', blocked: 'Permission needed' })) } : {}),
+  };
+  const render = await showTicket();
+  let read!: ReturnType<typeof useLink>['read'];
+  function Observe() {
+    read = useLink().read;
+    return null;
+  }
+  const panels = (first = true, second = false) =>
+    render(
+      {},
+      <>
+        <Activity mode={first ? 'visible' : 'hidden'}>
+          <Ticket m={market} />
+        </Activity>
+        {second && <Ticket m={market} />}
+        <Observe />
+        <FirstSteps orders={false} />
+      </>,
+    );
+  await panels();
+  const how = () => document.querySelector('.fits .fitHow')?.textContent;
+  const button = () => document.querySelector<HTMLButtonElement>('.fits button[aria-label]')!;
+  expect(how()).toContain('1× long');
+  await act(async () => box().focus());
+  await typeIntoFocus('300');
+  await press('Sell / Short');
+  expect(how()).toContain('$500.00 · 1× short');
+  expect(button().getAttribute('aria-label')).toBe('Try X short at 1×');
+  if (blocked) expect(read()).toBeNull();
+  else expect(read()?.draft).toMatchObject({ side: 'short', size: { amount: '300' } });
+  await act(async () => button().click());
+  expect(prepare).toHaveBeenCalledWith({
+    market: market.id,
+    action: 'Try trade',
+    example: { side: 'short', amount: '500', unit: 'quote', leverage: '1', stop: '102' },
+  });
+  expect(box().value).toBe('300');
+  asked.length = 0;
+  await act(async () => box().focus());
+  await typeIntoFocus('301');
+  await typeIntoFocus('');
+  expect(how()).toContain('1× short');
+  expect(read()).toBeNull();
+  expect(asked.some((d) => d.do === 'open' && d.size.amount === '500')).toBe(false);
+  await panels(true, true);
+  expect(button()).toBeNull();
+  expect(document.body.textContent).toContain('Show a single X ticket');
+  await panels(false, true);
+  expect(how()).toContain('1× long');
+  await panels();
+  expect(how()).toContain('1× short');
+  await press('Buy / Long');
+  expect(how()).toContain('1× long');
+  expect(review).not.toHaveBeenCalled();
+  expect(sendToExchange).not.toHaveBeenCalled();
+});
 
 // Catches: the last permission arrives on a quiet market and the ticket waits for another tick to enable Review.
 test('a preview update rechecks the ticket without a price change and never grants permission by itself', async () => {
@@ -508,8 +666,78 @@ test('adding to a position labels both whole-position estimates from entry', asy
   await showTicket([held]);
   const shown = document.querySelector('.wholeRisk')!.textContent;
   expect(shown).toContain('Whole position');
-  expect(shown).toContain('At stop from entry−$16.85');
+  expect(shown).toContain('At auto-sell from entry−$16.85');
   expect(shown).toContain('At target from entry+$18.50');
+});
+
+// Catches: "At auto-sell" over a short's auto-close, because the word followed the buy that closes it (#19688). Both words are text to a type.
+test.each([
+  ['short', 'long', 'At auto-close from now−$4.05'],
+  ['long', 'short', 'At auto-sell from now−$4.05'],
+] as const)('taking part of a %s off names its own protection, whichever way the order goes', async (held, order, words) => {
+  const [stop, target] = held === 'short' ? ['102', '96'] : ['98', '104'];
+  const position = partial<Position>({
+    market: market.id,
+    side: held,
+    size: '1',
+    guardsRead: 'known',
+    entry: '100',
+    mark: '100',
+    stop: { orderId: 'stop', trigger: stop, result: '-4.05', open: '-4', ahead: '-4.05' },
+    target: { orderId: 'target', trigger: target, result: '3.95', open: '4', ahead: '3.95' },
+  });
+  says = { effect: 'shrinks', ifStop: '-4.05', ifTarget: '3.95', aheadIfStop: '-4.05', aheadIfTarget: '3.95' };
+  await showTicket([position]);
+  await press('limit');
+  await press(order === 'long' ? 'Buy / Long' : 'Sell / Short');
+  await act(async () =>
+    [...document.querySelectorAll('label')]
+      .find((one) => one.textContent === 'Reduce only')!
+      .querySelector('input')!
+      .click(),
+  );
+  expect(asked.at(-1)).toMatchObject({ do: 'close', kind: 'limit', share: '0.5' });
+  const form = document.querySelector('form')!;
+  expect(form.querySelector('.wholeRisk')!.textContent).toContain(words);
+  expect(form.textContent!.toLowerCase()).not.toContain(held === 'short' ? 'auto-sell' : 'auto-close');
+});
+
+// Catches: "Margin $6,737.19" for an order of $4,838.16, because what already waits keeps 1,900 more at its leverage.
+test('what waiting orders keep more is a line of its own, and all of it adds up', async () => {
+  says = {
+    margin: '4838.16',
+    waits: '1900',
+    fee: '0.967632',
+    before: { equity: '10539.828314', free: '6739.828314', marginUsed: '1900' },
+    after: { equity: '10539.828314', free: '1.668314', marginUsed: '8638.16' },
+  };
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('4838');
+  const shown = document.querySelector('.estimate')!.textContent;
+  expect(shown).toContain('Margin · fee on fill$4,838.16 · $0.97');
+  expect(shown).toMatch(/Waiting orders at \d+×\+\$1,900\.00/);
+  expect(shown).toContain('Available after$1.66');
+  // 6,739.828314 is free: never "Now $6,739.83"
+  expect(shown).toContain('Now $6,739.82');
+});
+
+// Catches: margin and what is left that don't add up, because the larger side that waits already holds a part of it.
+test('what waiting orders on the other side keep already is a line of its own', async () => {
+  says = {
+    margin: '4838.16',
+    shares: '4000',
+    fee: '0.967632',
+    before: { equity: '10539.83', free: '6539.83', marginUsed: '4000' },
+    after: { equity: '10539.83', free: '5701.67', marginUsed: '4838.16' },
+  };
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('4838');
+  const shown = document.querySelector('.estimate')!.textContent;
+  expect(shown).toContain('Margin · fee on fill$4,838.16 · $0.97');
+  expect(shown).toMatch(/Kept for waiting (sales|purchases) already−\$4,000\.00/);
+  expect(shown).toContain('Available after$5,701.67');
 });
 
 // Catches: "−$2,597 if it only fills at 52,326" where the exchange closes the trade by force: the stop never fills there.
@@ -526,6 +754,36 @@ test.each([
   expect(lines).toEqual([words]);
 });
 
+test.each(['USDC', 'X', '% max'])('the 50% button always sizes order value from available funds, even after %s', async (unit) => {
+  left = { account: live({ ...account, free: '10004.88' }) };
+  await showTicket();
+  if (unit !== 'USDC') await slideTo(unit);
+  expect(document.body.textContent).toContain('% of available USDC as order value');
+  await press('50%');
+  expect(sizeIn().textContent).toBe('USDC');
+  expect(box().value).toBe('5002.44');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '5002.44' });
+  expect(sendToExchange).not.toHaveBeenCalled();
+});
+
+test('a typed percentage follows the chosen basis and Max always freezes the same quote amount', async () => {
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('50%');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '500' });
+  await slideTo('% max');
+  await typeIntoFocus('50%');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'free', amount: '0.5' });
+  await press('Max');
+  expect(sizeIn().textContent).toBe('USDC');
+  expect(box().value).toBe('497.24');
+  await slideTo('Risk');
+  await typeIntoFocus('1%');
+  expect(box().value).toBe('12.34');
+});
 test('the ticket asks for exactly what was typed, and Max and a risk are never rounded up', async () => {
   await showTicket();
   await act(async () => {
@@ -633,7 +891,7 @@ test('Desk ticket lines add up to the exact cent at rest and while typing, inclu
       after: {
         equity: (4146.18 - spread - feeAtAsk).toFixed(8),
         free: freeAfter.toFixed(8),
-        marginUsed: (1958.09 + markMargin + spread - feeAtAsk).toFixed(8),
+        marginUsed: (1958.09 + markMargin - feeAtAsk).toFixed(8),
       },
       impact: {
         status: short > 0 ? 'danger' : 'safe',
@@ -954,14 +1212,31 @@ describe('the margin and the leverage in the head of the ticket', () => {
   });
 });
 
-const priceField = (name: 'Stop price' | 'Target price') => document.querySelector<HTMLInputElement>(`[data-label="${name}"] input`)!;
+const priceField = (name: 'Auto-sell price' | 'Auto-close price' | 'Target price') =>
+  document.querySelector<HTMLInputElement>(`[data-label="${name}"] input`)!;
 const distances = () => [...document.querySelectorAll('.exitChips button')].map((one) => one.textContent);
 const tick = (words: string) => [...document.querySelectorAll('label')].find((one) => one.textContent === words)?.querySelector('input');
 
 // Catches: a distance on the wrong side of the price, so that a stop closes the trade at once, and chips that stay in the way (#5686).
 test.each([
-  ['Buy / Long', { stop: ['−1%', '−2%', '−3%', '−5%'], target: ['+1%', '+2%', '+3%', '+5%'], at: { stop: '97', target: '103' } }],
-  ['Sell / Short', { stop: ['+1%', '+2%', '+3%', '+5%'], target: ['−1%', '−2%', '−3%', '−5%'], at: { stop: '103', target: '97' } }],
+  [
+    'Buy / Long',
+    {
+      stopLabel: 'Auto-sell price' as const,
+      stop: ['−1%', '−2%', '−3%', '−5%'],
+      target: ['+1%', '+2%', '+3%', '+5%'],
+      at: { stop: '97', target: '103' },
+    },
+  ],
+  [
+    'Sell / Short',
+    {
+      stopLabel: 'Auto-close price' as const,
+      stop: ['+1%', '+2%', '+3%', '+5%'],
+      target: ['−1%', '−2%', '−3%', '−5%'],
+      at: { stop: '103', target: '97' },
+    },
+  ],
 ] as const)('%s: the distances stand under a stop or a target only while it has the focus', async (side, want) => {
   await showTicket();
   await press(side);
@@ -971,11 +1246,11 @@ test.each([
   await nextFrame();
   expect(document.activeElement).toBe(priceField('Target price'));
   expect(distances()).toEqual(want.target);
-  await act(async () => priceField('Stop price').focus());
+  await act(async () => priceField(want.stopLabel).focus());
   expect(distances()).toEqual(want.stop);
   await press(want.stop[2]);
-  expect(priceField('Stop price').value).toBe(want.at.stop);
-  expect(document.activeElement).toBe(priceField('Stop price'));
+  expect(priceField(want.stopLabel).value).toBe(want.at.stop);
+  expect(document.activeElement).toBe(priceField(want.stopLabel));
   await act(async () => priceField('Target price').focus());
   expect(distances()).toEqual(want.target);
   const chip = document.querySelector('.exitChips button')!;
@@ -1001,24 +1276,24 @@ test('the distances of the stop stand under both fields, and say whose they are'
   await nextFrame();
   const chips = () => document.querySelector('.exitChips')!;
   expect(chips().querySelector('small')!.textContent).toBe('Target');
-  await act(async () => priceField('Stop price').focus());
-  expect(chips().querySelector('small')!.textContent).toBe('Stop');
+  await act(async () => priceField('Auto-sell price').focus());
+  expect(chips().querySelector('small')!.textContent).toBe('Auto-sell');
   expect(distances()).toEqual(['−1%', '−2%', '−3%', '−5%']);
   expect(priceField('Target price').compareDocumentPosition(chips()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(chips().previousElementSibling).toBe(priceField('Target price').closest('.exitFields > div'));
-  const stood = priceField('Stop price').value;
+  const stood = priceField('Auto-sell price').value;
   await pointer('pointerdown', priceField('Target price'));
   await act(async () => priceField('Target price').focus());
   await pointer('pointerup', priceField('Target price'));
   await act(async () => priceField('Target price').click());
   expect(document.activeElement).toBe(priceField('Target price'));
   expect(chips().querySelector('small')!.textContent).toBe('Target');
-  expect(priceField('Stop price').value).toBe(stood);
+  expect(priceField('Auto-sell price').value).toBe(stood);
   // With the target gone they stand under the stop, and none are left of a field that went.
   await press('− Target');
   expect(distances()).toEqual([]);
-  await act(async () => priceField('Stop price').focus());
-  expect(chips().previousElementSibling).toBe(priceField('Stop price').closest('.exitFields > div'));
+  await act(async () => priceField('Auto-sell price').focus());
+  expect(chips().previousElementSibling).toBe(priceField('Auto-sell price').closest('.exitFields > div'));
 });
 
 // Catches: + Target in one ticket that puts the cursor in another, where the next key changes an order nobody looks at.
@@ -1073,18 +1348,84 @@ test('the distances count from the limit, and from the trigger where there is on
   await press('limit');
   await act(async () => document.querySelector<HTMLInputElement>('[data-label="Limit price"] input')!.focus());
   await typeIntoFocus('80');
-  await act(async () => priceField('Stop price').focus());
+  await act(async () => priceField('Auto-sell price').focus());
   await press('−5%');
-  expect(priceField('Stop price').value).toBe('76');
+  expect(priceField('Auto-sell price').value).toBe('76');
   await press('Trigger');
   // A trigger that isn't filled in is no price to count from.
-  await act(async () => priceField('Stop price').focus());
+  await act(async () => priceField('Auto-sell price').focus());
   expect(distances()).toEqual([]);
   await act(async () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!.focus());
   await typeIntoFocus('200');
-  await act(async () => priceField('Stop price').focus());
+  await act(async () => priceField('Auto-sell price').focus());
   await press('−5%');
-  expect(priceField('Stop price').value).toBe('190');
+  expect(priceField('Auto-sell price').value).toBe('190');
+});
+
+// Catches: a limit past the open trade's auto-sell that kept it as its own, so that it couldn't be reviewed though nobody had typed an auto-sell.
+test('a limit past the auto-sell of the open trade gets one of its own, and a typed one stays', async () => {
+  await showTicket([
+    partial<Position>({
+      market: market.id,
+      side: 'long',
+      size: '1',
+      entry: '102',
+      mark: '100',
+      stop: { orderId: 'stop', trigger: '90', result: '-12', open: '-12', ahead: '-10' },
+      target: null,
+      guardsRead: 'known',
+    }),
+  ]);
+  const limitTo = async (price: string) => {
+    await act(async () => document.querySelector<HTMLInputElement>('[data-label="Limit price"] input')!.focus());
+    await typeIntoFocus(price);
+  };
+  await press('limit');
+  await limitTo('95');
+  expect(priceField('Auto-sell price').value).toBe('90');
+  await limitTo('80');
+  expect(Number(priceField('Auto-sell price').value)).toBeLessThan(80);
+  await act(async () => priceField('Auto-sell price').focus());
+  await typeIntoFocus('70');
+  await limitTo('85');
+  expect(priceField('Auto-sell price').value).toBe('70');
+});
+
+// Catches: a limit past the price whose suggested auto-sell lies past the price too, so that it couldn't be reviewed though nobody had typed one.
+test('a limit that would trade at once gets its auto-sell and its distances from the price now', async () => {
+  await showTicket();
+  const limitTo = async (price: string) => {
+    await act(async () => document.querySelector<HTMLInputElement>('[data-label="Limit price"] input')!.focus());
+    await typeIntoFocus(price);
+  };
+  await press('limit');
+  await limitTo('90');
+  expect(priceField('Auto-sell price').value).toBe('88.2');
+  await limitTo('110');
+  expect(priceField('Auto-sell price').value).toBe('98');
+  await act(async () => priceField('Auto-sell price').focus());
+  await press('−5%');
+  expect(priceField('Auto-sell price').value).toBe('95');
+});
+
+// Catches: picking a new price silently removing the trader's maker-only constraint.
+test('changing a limit from the book keeps Post only through review until explicitly cleared', async () => {
+  const render = await showTicket();
+  await press('limit');
+  await act(async () => tick('Post only')!.click());
+  for (const price of ['99.95', '99.9', '99.95']) {
+    await render({ limit: { market: market.id, price } });
+    expect(tick('Post only')!.checked).toBe(true);
+    expect(review).not.toHaveBeenCalled();
+  }
+  await send();
+  expect(review).toHaveBeenCalledTimes(1);
+  expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'maker only' });
+  await act(async () => tick('Post only')!.click());
+  await render({ limit: { market: market.id, price: '99.9' } });
+  await send();
+  expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'rests' });
+  expect(sendToExchange).not.toHaveBeenCalled();
 });
 
 // Catches: an order that was meant to wait and takes the market's price (#5686).
@@ -1093,7 +1434,7 @@ test('Post only stands beside Stop and Target on a limit order, and is what goes
   expect(tick('Post only')).toBeUndefined();
   await press('limit');
   const post = tick('Post only')!;
-  expect(post.closest('.toggles')).toBe(tick('Stop')!.closest('.toggles'));
+  expect(post.closest('.toggles')).toBe(tick('Auto-sell')!.closest('.toggles'));
   expect(post.checked).toBe(false);
   await send();
   expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', lasts: 'rests' });
@@ -1140,13 +1481,13 @@ test.each([
 // Catches: a unit that needs a second press, or a risk without a stop to count it by (#5686).
 test('one press changes the unit: down, over to Risk, up', async () => {
   await showTicket();
-  await act(async () => tick('Stop')!.click());
-  expect(tick('Stop')!.checked).toBe(false);
+  await act(async () => tick('Auto-sell')!.click());
+  expect(tick('Auto-sell')!.checked).toBe(false);
   expect(units()).toEqual([]);
   await slideTo('Risk');
   expect(units()).toEqual([]);
   expect(sizeIn().textContent).toBe('Risk');
-  expect(tick('Stop')!.checked).toBe(true);
+  expect(tick('Auto-sell')!.checked).toBe(true);
   expect(document.activeElement).toBe(document.querySelector('[data-label="Risk $"] input'));
   expect(box().value).toBe('');
 });
@@ -1155,7 +1496,7 @@ test('a click leaves the units open for a second click, and a press elsewhere pu
   await showTicket();
   await pointer('pointerdown', sizeIn());
   await pointer('pointerup', sizeIn());
-  expect(units().map((one) => one.textContent)).toEqual(['USDC', 'X', '% free', 'Risk']);
+  expect(units().map((one) => one.textContent)).toEqual(['USDC', 'X', '% max', 'Risk']);
   expect(sizeIn().getAttribute('aria-expanded')).toBe('true');
   await pointer('pointerdown', document.body);
   expect(units()).toEqual([]);
@@ -1249,4 +1590,216 @@ test('what was typed is still there after the desk was away', async () => {
   await desk('visible');
   expect(box().value).toBe('37');
   expect(document.querySelector('.orderAction button[type=submit]')!.textContent).toMatch(/short/i);
+});
+
+// Catches: money left trading and the size to begin with stays what it was, one that the free money can't carry, one that takes the place of what
+// somebody typed, one that is forgotten while the money is away, or one that comes again and again after three larger orders.
+test('while money is away from trading the size begins with the usual one made smaller, and three larger ones end it', async () => {
+  localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+  const at = Date.now();
+  const ordered = [1000, 900, 5000].map((worth, i) =>
+    partial<OrderRecord>({ did: 'opened', from: at - 3_600_000 * (i + 1), size: String(worth), price: '1' }),
+  );
+  const took = (amount: string) =>
+    partial<Move>({
+      asset: 'USDC',
+      amount,
+      arrives: amount,
+      state: 'arrived',
+      from: { where: 'trading' },
+      to: { where: 'wallet' },
+      startedAt: at - 60_000,
+      endedAt: at,
+    });
+  let usual: Known<UsualKept | null> = { is: 'known', value: null, at };
+  const heard = new Set<() => void>();
+  const usualSize: NonNullable<Plug['usualSize']> = {
+    read: () => usual,
+    watch(run) {
+      heard.add(run);
+      return () => void heard.delete(run);
+    },
+    set(value) {
+      usual = { is: 'known', value, at };
+      for (const run of heard) run();
+    },
+  };
+  const shown = () => document.querySelector('.orderForm .smallerLine')?.textContent;
+  const smaller = () => document.querySelector<HTMLButtonElement>('.orderForm .smallerLine button')!;
+  const chosen = () => smaller().getAttribute('aria-pressed');
+  const anew = async (some: Partial<Plug> = {}) => {
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById('root')!);
+    left = { ...left, ...some };
+    return showTicket();
+  };
+  const suggested = () => asked.findLast((draft) => draft.do === 'open' && draft.stop !== 'none');
+  try {
+    // $1,234.79 is there and $411.60 left: three quarters stayed.
+    const money = partial<NonNullable<Plug['money']>>({ crossed: live([took('411.6')]) });
+    left = { records: live(ordered), money, usualSize };
+    await showTicket();
+    expect(box().value).toBe('749');
+    expect(shown()).toBe('You took out $411.60.Your usual $1,000 is now$749');
+    expect(chosen()).toBe('true');
+    expect(suggested()).toMatchObject({ size: { in: 'quote', amount: '749' } });
+    act(() => box().focus());
+    await typeIntoFocus('1000');
+    expect(box().value).toBe('1000');
+    expect(chosen()).toBe('false');
+    await act(async () => smaller().click());
+    expect(suggested()).toMatchObject({ size: { in: 'quote', amount: '749' } });
+    expect(chosen()).toBe('true');
+    // While the lists are read, nothing stands there that would change by itself a moment later. If it takes long, it begins as for everybody.
+    const newer = ordered.map((one) => ({ ...one, from: at }));
+    let moves: Known<readonly Move[]> = { is: 'loading' };
+    const told = new Set<() => void>();
+    const slow: Live<readonly Move[]> = { read: () => moves, watch: (run) => (told.add(run), () => void told.delete(run)) };
+    vi.useFakeTimers();
+    for (const late of [false, true]) {
+      moves = { is: 'loading' };
+      await anew({ records: live(newer), money: { ...money, crossed: slow } });
+      expect(box().value).toBe('');
+      expect(shown()).toBe('');
+      if (late) await act(async () => vi.advanceTimersByTime(2_000));
+      expect(box().value).toBe(late ? '100' : '');
+      moves = money.crossed!.read();
+      await act(async () => told.forEach((run) => run()));
+      expect(box().value).toBe(late ? '100' : '749');
+      // its two rows stand there from the start
+      expect(shown()).toBe(late ? '' : 'You took out $411.60.Your usual $1,000 is now$749');
+    }
+    vi.useRealTimers();
+    // A week on the exchange lists none of the orders from before the money left.
+    left = { ...left, records: live(newer) };
+    let sent = 0;
+    for (const typed of ['749', '1000', '1000', '1000']) {
+      const render = await anew({ money });
+      expect(box().value).toBe('749');
+      act(() => box().focus());
+      await typeIntoFocus(typed);
+      await send();
+      await render({ accepted: review.mock.lastCall![0] as Draft });
+      // The field stays empty after an order. The line offers it again, until the third larger one.
+      expect(box().value).toBe('');
+      if (++sent < 4) expect(chosen()).toBe('false');
+      else expect(shown()).toBeUndefined();
+    }
+    await anew();
+    expect(box().value).toBe('100');
+    expect(shown()).toBeUndefined();
+    // Their usual $60,000 needs more than is free at this leverage: then it begins as it does for everybody, with the line under it.
+    usualSize.set(null);
+    await anew({ records: live(ordered.map((one) => ({ ...one, size: '60000' }))) });
+    expect(box().value).toBe('100');
+    expect(shown()).toMatch(/Your usual \$60,000 is now\$44,999$/);
+    expect(chosen()).toBe('false');
+    expect(usual.value?.usual).toBe('60000');
+  } finally {
+    vi.useRealTimers();
+    left = {};
+    localStorage.removeItem(ONE_LINE_STORAGE_KEY);
+  }
+});
+
+// Catches: money leaves trading while the desk is hidden, and the ticket decides on what it knew before that it begins without the smaller size (#19907).
+test('money that leaves trading while the desk is hidden makes the size smaller on the first return', async () => {
+  localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+  const at = Date.now();
+  const orders = [1000, 900, 5000].map((worth, i) =>
+    partial<OrderRecord>({ did: 'opened', from: at - 3_600_000 * (i + 1), size: String(worth), price: '1' }),
+  );
+  const told = <T,>(first: T) => {
+    let now = live(first).read();
+    const heard = new Set<() => void>();
+    return {
+      read: () => now,
+      watch: (run: () => void) => (heard.add(run), () => void heard.delete(run)),
+      set(value: T) {
+        now = { is: 'known', value, at };
+        for (const run of heard) run();
+      },
+    };
+  };
+  const usualSize = told<UsualKept | null>(null);
+  usualSize.set(null);
+  const crossed = told<readonly Move[]>([]);
+  const shown = () => document.querySelector('.orderForm .smallerLine')?.textContent;
+  try {
+    left = { records: live(orders), money: partial<NonNullable<Plug['money']>>({ crossed }), usualSize };
+    const desk = <Ticket m={market} />;
+    let turn: (mode: 'visible' | 'hidden') => void = () => {};
+    // Only the hiding changes, as on the way Home and back: nothing else makes the ticket draw again.
+    function Hides() {
+      const [mode, to] = useState<'visible' | 'hidden'>('visible');
+      turn = to;
+      return <Activity mode={mode}>{desk}</Activity>;
+    }
+    const stand = (mode: 'visible' | 'hidden') => act(async () => turn(mode));
+    await (
+      await showTicket()
+    )({}, <Hides />);
+    expect(box().value).toBe('100');
+    expect(shown()).toBeUndefined();
+    await stand('hidden');
+    // The money room keeps the size while the desk hears nothing.
+    await act(async () => {
+      crossed.set([
+        partial<Move>({
+          asset: 'USDC',
+          amount: '411.6',
+          arrives: '411.6',
+          state: 'arrived',
+          from: { where: 'trading' },
+          to: { where: 'wallet' },
+          startedAt: at - 60_000,
+          endedAt: at,
+        }),
+      ]);
+      usualSize.set({ asset: 'USDC', since: at - 3 * 3_600_000, usual: '1000', larger: 0 });
+    });
+    await stand('visible');
+    expect(shown()).toBe('You took out $411.60.Your usual $1,000 is now$749');
+    expect(box().value).toBe('749');
+  } finally {
+    left = {};
+    localStorage.removeItem(ONE_LINE_STORAGE_KEY);
+  }
+});
+
+// Catches: a frozen account that is offered "Allow trading" and hears only after the press why nothing can be sent (#20077), or that can't close any more.
+test('a frozen account hears why nothing can be sent before any press, and still closes where this browser may trade', async () => {
+  const start = vi.fn(async () => {}),
+    action = () => document.querySelector<HTMLButtonElement>('.orderAction .cta')!,
+    line = () => document.querySelector('.orderAction small')!.textContent,
+    only = () =>
+      act(async () =>
+        [...document.querySelectorAll('label')]
+          .find((one) => one.textContent === 'Reduce only')!
+          .querySelector('input')!
+          .click(),
+      ),
+    position = partial<Position>({ market: market.id, side: 'long', size: '1', guardsRead: 'known', entry: '100', mark: '100' });
+  left = { person: partial<NonNullable<Plug['person']>>({ standing: live(partial<Standing>({ is: 'frozen' })) }) };
+  vi.useFakeTimers();
+  try {
+    await showTicket([position], [], { words: 'Allow trading', allows: true, start });
+    // It is asked for at the first free moment.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(line()).toContain('Your account is frozen');
+    expect(line()).toContain('no new order can be sent');
+    expect(action().textContent).toContain('Review');
+    expect(action().disabled).toBe(true);
+    await only();
+    // Letting this browser trade is refused too while it is frozen, so a close isn't led there either.
+    expect(line()).toContain('trading can’t be allowed');
+    expect(action().disabled).toBe(true);
+    await showTicket([position]);
+    expect(line()).not.toContain('frozen');
+    expect(action().disabled).toBe(false);
+    expect(start).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    left = {};
+  }
 });

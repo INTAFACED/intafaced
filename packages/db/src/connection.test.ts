@@ -1,10 +1,11 @@
 import { once } from 'node:events';
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createDb } from './drizzle.js';
 import { postgresAvailable } from './testing.js';
 
 const REAL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
+const LONGEST_PAUSE_MS = 750; // of databaseRetrySeconds
 const live = await postgresAvailable(REAL);
 
 it.skipIf(!live)(
@@ -29,8 +30,21 @@ it.skipIf(!live)(
     const url = new URL(REAL);
     url.host = `127.0.0.1:${port}`;
     const db = createDb({ url: url.href, schema: 'public', max: 10 }, {});
+    // The pool's clock runs with the real one, and jumps over the pause before a new try, once a round. A longer pause than
+    // the pool's own is waited out in full, and counts in `back` like the jump does.
+    const realTimeout = setTimeout;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    let seen = process.hrtime.bigint();
+    const clock = setInterval(() => {
+      const passed = Number((process.hrtime.bigint() - seen) / 1_000_000n);
+      seen += BigInt(passed) * 1_000_000n;
+      vi.advanceTimersByTime(passed);
+    }, 2);
     const everybody = async () => {
-      const all = await Promise.allSettled(Array.from({ length: 10 }, () => db.sql`SELECT pg_sleep(0.01)`));
+      const asked = Promise.allSettled(Array.from({ length: 10 }, () => db.sql`SELECT pg_sleep(0.01)`));
+      await new Promise((resolve) => realTimeout(resolve, 10)); // the last round's sockets have closed, and the pause runs
+      vi.advanceTimersByTime(LONGEST_PAUSE_MS);
+      const all = await asked;
       return new Set(all.map((one) => one.status));
     };
     try {
@@ -46,6 +60,8 @@ it.skipIf(!live)(
       expect(Date.now() - back).toBeLessThan(5000);
     } finally {
       await db.sql.end({ timeout: 1 });
+      clearInterval(clock);
+      vi.useRealTimers();
       door.close();
       cut();
     }

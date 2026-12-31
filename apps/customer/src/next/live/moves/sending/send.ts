@@ -9,7 +9,8 @@ import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE } from '@intafaced/contract
 import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
-import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
+import type { VenuePosition, VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
+import { withDepositAccount } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { confirmWithStepUp } from '../../../../features/account/plain';
 import { defaultWay, withdrawWays, WAY_CHANGED } from '../../../../features/money/move/move-flow';
@@ -45,7 +46,8 @@ import { wentNowhere, type ApiClient, type ApiResult } from '../../../../shared/
 import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
 import { noAnswer, passes, refusedAs, said as cleanWords, shown, type Refusal } from '../../orders/words';
-import { begun, BookUnread, ofAccount, open, type Book, type Entry } from './book';
+import { alone as inTurn, type Locks } from './alone';
+import { begun, BookUnread, ofAccount, open, WALLET_MS, type Book, type Entry } from './book';
 import {
   AGAIN,
   callOf,
@@ -86,10 +88,6 @@ import {
 const REVIEW_MS = 60_000;
 const LOOK_MS = 4_000;
 const OLD_MS = 3_600_000;
-/** A press waits this long for whatever else this browser does with the same wallet's money. */
-const TURN_MS = 6_000;
-/** A wallet that never answered about a deposit can still be holding the question: this long nobody says that it didn't leave. */
-const WALLET_MS = 10 * 60_000;
 /** After this long a deposit that nobody has seen holds back nothing any more. The person is asked before the same goes out again. */
 const UNSEEN_MS = 60 * 60_000;
 /** A payment out of Spending that the bank doesn't list after this long never reached it. */
@@ -121,10 +119,12 @@ export interface Credit {
 }
 
 export interface SendingDeps {
+  readonly payday?: import('../../../plug/payday.ts').PaydayGuard;
   readonly api: () => ApiClient;
   readonly acting: () => Acting;
   readonly status: () => VenueUp | null;
   readonly summary: VenueApi['accountSummary'];
+  readonly positions: VenueApi['positions'];
   readonly account: () => Pick<ReturnType<typeof createVenueAccountApi>, 'status' | 'withdrawalTerms' | 'withdrawals' | 'deposits'>;
   /** Our service says whether this wallet may move money now: its connection, and the checks every deposit and withdrawal has to pass. */
   readonly allowed: (owner: string, action: 'withdraw' | 'deposit') => Promise<ApiResult<unknown>>;
@@ -135,6 +135,8 @@ export interface SendingDeps {
   readonly elsewhere: (owner: string, chainId: number) => boolean;
   /** Has the wallet sign and send a deposit under the number the network expects next. */
   readonly pay: Pay;
+  /** Whether it is the wallet we made for them. One they brought is asked for the plain payment and nothing else. */
+  readonly ours: (owner: string) => boolean;
   readonly hides: (chainId: number) => boolean;
   /** The coins in the wallet whose contract is known for sure, on every network it is used on. */
   readonly purses: (owner: string) => Promise<readonly Purse[] | Refusal>;
@@ -167,7 +169,7 @@ export interface SendingDeps {
   /** Which move a press in this page is carrying through right now. */
   readonly works?: (id: string | null) => void;
   readonly book: (owner: string) => Book;
-  readonly locks?: Pick<LockManager, 'request'>;
+  readonly locks?: Locks;
   /** What tells this page from every other: two tabs that review in the same moment never name two moves the same. */
   readonly page?: string;
   readonly now?: () => number;
@@ -213,6 +215,7 @@ const NO_GAS_PRICE = no('next.fee_unknown', 'The network doesn’t say what it t
 export const UNANSWERED = 'We didn’t hear back. We are asking the exchange, and nothing sends it again.';
 const LOOK_AGAIN = 'Look again. Nothing left.';
 const ELSE = `Another account stands here now. ${LOOK_AGAIN}`;
+const NO_ACCOUNT = unread('Which account this goes to couldn’t be read. Nothing left. Try again in a moment.');
 
 /** What an answer of our own services says to a person: their code in front of the sentence is for us. */
 const said = (answer: Parameters<typeof refusedAs>[0]): Refusal =>
@@ -308,10 +311,15 @@ export function gone(
     ...others.map((one) => add(dec(one.amount) ?? ZERO, one.fee.known ? (dec(one.fee.value) ?? ZERO) : ZERO)),
   ].reduce(add, ZERO);
 }
+/** The open trades as the exchange lists them. Null: they couldn't be read. */
+type Trades = readonly Pick<VenuePosition, 'marginMode' | 'size'>[] | null;
+/** An isolated trade keeps its own margin, so what leaves the account doesn't move its forced close. What isn't known counts as shared. */
+const shares = (trades: Trades): boolean =>
+  trades === null || trades.some((one) => one.marginMode !== 'isolated' && dec(one.size) !== ZERO);
 export function outFacts(
   summary: Extract<Awaited<ReturnType<VenueApi['accountSummary']>>, { ok: true }>['data']['value'],
   terms: VenueWithdrawalTerms,
-  { waits, exchange, hides }: { waits: Scaled; exchange: string; hides: (chainId: number) => boolean },
+  { waits, exchange, hides, trades }: { waits: Scaled; exchange: string; hides: (chainId: number) => boolean; trades: Trades },
 ): OutFacts | null {
   const may = dec(summary.withdrawable);
   if (may === null) return null;
@@ -325,7 +333,7 @@ export function outFacts(
     ways,
     first: way.id === ways[0]!.id,
     hidden: way.chainId !== null && hides(way.chainId),
-    held: (dec(summary.usedMargin) ?? ZERO) > ZERO,
+    held: (dec(summary.usedMargin) ?? ZERO) > ZERO && shares(trades),
   };
 }
 /** What a coin in the wallet can pay, or why that isn't known. */
@@ -359,26 +367,7 @@ export function createSending(deps: SendingDeps) {
   const handed = new Set<string>();
   let reviews = 0;
 
-  /** One thing at a time for one wallet, over all tabs. Null: somebody else is at it. */
-  async function alone<T>(owner: string, work: () => Promise<T>, waits: boolean): Promise<{ done: T } | null> {
-    const name = `if.next.money.${owner}`;
-    if (!waits) return locks.request(name, { ifAvailable: true }, async (lock) => (lock ? { done: await work() } : null));
-    const over = new AbortController();
-    let mine = false;
-    const timer = setTimeout(() => over.abort(), TURN_MS);
-    try {
-      return await locks.request(name, { signal: over.signal }, async () => {
-        mine = true;
-        clearTimeout(timer);
-        return { done: await work() };
-      });
-    } catch (error) {
-      if (over.signal.aborted && !mine) return null;
-      throw error;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+  const alone = <T>(owner: string, work: () => Promise<T>, waits: boolean) => inTurn(locks, owner, work, waits);
   const exchange = () => keeperOf(status()) ?? 'The exchange';
   /** Nobody reads this wallet on that network. Only a wallet that is on another one is asked to switch: any other just didn't answer. */
   const silent = (owner: string, chainId: number, network: string): Refusal =>
@@ -451,7 +440,7 @@ export function createSending(deps: SendingDeps) {
   function payTo(draft: ToSomebody): MoneyPreview {
     const purses = glance.purses();
     if ('why' in purses) return stopped('account', purses.why);
-    const purse = purseFor(purses, draft.asset, draft.amount);
+    const purse = purseFor(purses, draft.asset, draft.amount, draft.network);
     if (!purse) return stopped('asset', noPurse(purses, draft.asset));
     const rows = walletRows(acting().owner);
     if (isRefusal(rows)) return stopped('account', rows.words);
@@ -478,9 +467,12 @@ export function createSending(deps: SendingDeps) {
   }
   async function outNow(
     owner: string,
+    /** Whether to look at the open trades too: only what is shown needs them. */
+    looks = false,
   ): Promise<{ facts: OutFacts; list: readonly Listed[]; asset: VenueWithdrawalAsset; terms: VenueWithdrawalTerms } | Refusal> {
-    const sum = await deps.summary(owner);
+    const [sum, open] = await Promise.all([deps.summary(owner), looks ? deps.positions(owner) : null]);
     if (!sum.ok) return said(sum);
+    const trades = open?.ok ? open.data.value : null;
     const { asset } = sum.data.value;
     const [cost, list] = await Promise.all([account().withdrawalTerms(owner, asset), listed(owner)]);
     if (!cost.ok) return said(cost);
@@ -490,7 +482,7 @@ export function createSending(deps: SendingDeps) {
       .list()
       .filter((one) => ofAccount(one, stands));
     const waits = gone('trading', its, list, now());
-    const facts = outFacts(sum.data.value, cost.data.value, { waits, exchange: exchange(), hides: deps.hides });
+    const facts = outFacts(sum.data.value, cost.data.value, { waits, exchange: exchange(), hides: deps.hides, trades });
     return facts ? { facts, list, asset, terms: cost.data.value } : NO_LIMIT;
   }
   async function inNow(
@@ -671,7 +663,7 @@ export function createSending(deps: SendingDeps) {
   ): Promise<Looked | Refusal> {
     // the service decides it again, but after the person has proven who they are: here it costs them nothing
     if (to !== null && (await deps.verified()) === false) return UNVERIFIED;
-    const told = await outNow(owner);
+    const told = await outNow(owner, true);
     if (isRefusal(told)) return told;
     const { facts, list, asset } = told;
     const goes = till ? outToSpending(facts, till) : wayOut(facts, to !== null);
@@ -682,8 +674,12 @@ export function createSending(deps: SendingDeps) {
     if (stops) return stops;
     const { networkFee, beside } = costOf(way)!;
     const signed = str(sub(dec(view.amount)!, beside));
+    const payday = draft.do === 'move' ? draft.payday : undefined;
+    if (payday && (!till || !payday.startsWith('pay-yourself:rule:') || !deps.payday?.allowed(payday, owner, view.amount!)))
+      return no('next.payday', 'Check this payday and what can leave trading now.');
     const entry: Entry = {
       ...blank('withdraw', owner, view, to),
+      ...(payday ? { key: payday } : {}),
       into: till?.door.address ?? null,
       asset,
       signed,
@@ -718,6 +714,15 @@ export function createSending(deps: SendingDeps) {
       ),
     };
   }
+  /**
+   * What the wallet pays into trading. The chain names only the wallet, so where the exchange reads it, which is practice alone, the payment says itself
+   * which account it was confirmed for. Null: nobody knows which one.
+   */
+  function callIn(route: VenueDepositRoute, units: bigint, { owner, account: its }: Pick<Entry, 'owner' | 'account'>) {
+    const call = callOf(route, units);
+    if (!route.namesAccount || !deps.ours(owner)) return call;
+    return its === null ? null : { ...call, data: withDepositAccount(call.data, its) };
+  }
   async function reviewIn(draft: MoneyDraft, owner: string, rows: readonly Entry[]): Promise<Looked | Refusal> {
     const [told, seen] = await Promise.all([inNow(owner), account().deposits(owner)]);
     if (isRefusal(told)) return told;
@@ -728,13 +733,15 @@ export function createSending(deps: SendingDeps) {
     if (stops) return stops;
     const units = toTokenUnits(view.amount!, route.tokenDecimals);
     if (units === null) return no('next.stopped', `${coin} can’t be split that finely. Use fewer decimal places.`);
-    const call = callOf(route, units);
+    const plain = blank('deposit', owner, view);
+    const call = callIn(route, units, plain);
+    if (!call) return NO_ACCOUNT;
     const fee = await estimateCallFee(read, route.chainId, { from: owner, ...call });
     const checked = checkDeposit({ amount: view.amount!, route, funds, fee });
     if (!checked.ok) return no(`next.${checked.stop.kind}`, STOPS[checked.stop.kind]);
     if (!fee.known) return NO_GAS_PRICE;
     const entry: Entry = {
-      ...blank('deposit', owner, view),
+      ...plain,
       door: { chainId: route.chainId, token: low(route.token), decimals: route.tokenDecimals, address: low(route.address) },
       gas: { coin: facts.gas.coin, fee: fee.amount },
     };
@@ -762,7 +769,7 @@ export function createSending(deps: SendingDeps) {
   async function reviewTo(draft: ToSomebody, owner: string, rows: readonly Entry[], to: string): Promise<Looked | Refusal> {
     const purses = await deps.purses(owner);
     if (isRefusal(purses)) return purses;
-    const purse = purseFor(purses, draft.asset, draft.amount);
+    const purse = purseFor(purses, draft.asset, draft.amount, draft.network);
     if (!purse) return no('next.stopped', noPurse(purses, draft.asset));
     const { chainId, network, token, decimals, coin } = purse;
     if (purses.some((one) => one.token !== null && low(one.token) === to))
@@ -1107,6 +1114,8 @@ export function createSending(deps: SendingDeps) {
   }
 
   async function withdraw(kept: Book, one: Entry): Promise<Refusal | null> {
+    const safe = () => !one.key.startsWith('pay-yourself:rule:') || deps.payday?.allowed(one.key, one.owner, one.amount) === true;
+    if (!safe()) return ends(kept, one.id, no('next.payday', 'Check this payday and what can leave trading now.'));
     const told = await outNow(one.owner);
     if (isRefusal(told)) return waits(kept, one.id, told);
     const changed = moreNow(one, told);
@@ -1115,6 +1124,7 @@ export function createSending(deps: SendingDeps) {
     if (elsewhere) return elsewhere;
     /** What can't be written down doesn't leave. */
     let unkept = false;
+    let paydayStopped = false;
     const note = (next: Partial<Entry>) => {
       try {
         kept.change(one.id, next);
@@ -1155,7 +1165,11 @@ export function createSending(deps: SendingDeps) {
           note({ is: 'going', sentAt: now(), why: null });
           if (!unkept) handed.add(one.id);
         },
-        leaves: () => !unkept,
+        leaves: () => {
+          if (unkept) return false;
+          paydayStopped = !safe();
+          return !paydayStopped;
+        },
       });
     let result: ActionResult;
     try {
@@ -1167,7 +1181,21 @@ export function createSending(deps: SendingDeps) {
       result = { kind: 'unknown', clientOrderId: null, nonce: null };
     }
     if (unkept) throw new BookUnread('what leaves could not be written down');
-    return after(kept, one.id, result);
+    // A stop or the payday may have changed while the wallet was open. The owner signed.
+    // Let the venue confirm the signed request never went out before offering another review.
+    if (paydayStopped && result.kind === 'rejected')
+      result = {
+        kind: 'refused',
+        code: 'next.payday',
+        message: 'Your payday or trading limit changed. Review payday again.',
+        beforeWallet: false,
+      };
+    const refusal = await after(kept, one.id, result);
+    if (result.kind === 'outcome' && result.outcome.accepted && result.nonce) rememberPayday(one, result.nonce);
+    return refusal;
+  }
+  function rememberPayday(one: Entry, nonce: string) {
+    if (one.key.startsWith('pay-yourself:rule:')) void deps.payday?.recorded(one.key, one.owner, one.amount, nonce).catch(() => undefined);
   }
   async function after(kept: Book, id: string, result: ActionResult): Promise<Refusal | null> {
     if (result.kind === 'outcome') {
@@ -1226,7 +1254,10 @@ export function createSending(deps: SendingDeps) {
     const { door } = one;
     const told = await inNow(one.owner);
     if (isRefusal(told)) return waits(kept, one.id, told);
+    // the chain names the wallet and not the account behind it, so the exchange says right before it leaves which one that is
+    const stood = one.account === null ? null : await account().deposits(one.owner);
     if (!ofAccount(one, accountStanding(one.owner))) return ends(kept, one.id, no('next.changed', ELSE));
+    if (stood && !stood.ok) return waits(kept, one.id, UNREAD);
     const { facts, funds, read } = told;
     const { route } = facts;
     const elsewhere =
@@ -1237,8 +1268,10 @@ export function createSending(deps: SendingDeps) {
     if (elsewhere) return ends(kept, one.id, no('next.changed', `The exchange takes money in at another place now. ${LOOK_AGAIN}`));
     if ((dec(one.amount) ?? ZERO) > facts.may) return ends(kept, one.id, no('next.not_enough', STOPS.not_enough));
     const units = toTokenUnits(one.amount, route.tokenDecimals)!;
-    const call = { chainId: route.chainId, ...callOf(route, units) };
-    return goes(kept, one, call, read, (fee) => {
+    const call = callIn(route, units, one);
+    // written down before anybody knew which account it was for, so nobody can say where it belongs
+    if (!call) return ends(kept, one.id, no('next.changed', ELSE));
+    return goes(kept, one, { chainId: route.chainId, ...call }, read, (fee) => {
       const checked = checkDeposit({ amount: one.amount, route, funds, fee });
       return checked.ok ? null : no(`next.${checked.stop.kind}`, STOPS[checked.stop.kind]);
     });
@@ -1279,7 +1312,8 @@ export function createSending(deps: SendingDeps) {
     // from here on it may be out
     kept.change(one.id, { is: 'going', sentAt: now(), why: null });
     handed.add(one.id);
-    return askFor(kept, kept.of(one.id)!);
+    // it was asked for before and only had to hear once more who asks: what stops this try says nothing about that
+    return askFor(kept, kept.of(one.id)!, one.sentAt !== null);
   }
   /** Asks Spending for a payment, for the first time or once more: under the same id and signature it is always the same one. `asked`: it is on its list already. */
   async function askFor(kept: Book, one: Entry, asked = false): Promise<Refusal | null> {
@@ -1340,7 +1374,8 @@ export function createSending(deps: SendingDeps) {
     if (isRefusal(told)) return kept.change(one.id, { why: told.words }, 'left');
     const { route, network, gas } = told.facts;
     const units = toTokenUnits(one.amount, route.tokenDecimals);
-    const fee = units === null ? null : await estimateCallFee(told.read, route.chainId, { from: one.owner, ...callOf(route, units) });
+    const call = units === null ? null : (callIn(route, units, one) ?? callOf(route, units));
+    const fee = call && (await estimateCallFee(told.read, route.chainId, { from: one.owner, ...call }));
     if (!fee?.known) return kept.change(one.id, { why: NO_GAS_PRICE.words }, 'left');
     kept.change(
       one.id,
@@ -1522,8 +1557,10 @@ export function createSending(deps: SendingDeps) {
   function wroteArrival(kept: Book, one: Entry, list: readonly Listed[]): void {
     const row = ofAccount(one, accountStanding(one.owner)) ? list.find((each) => each.nonce === one.nonce) : undefined;
     const at = row?.arrivedAt ? Date.parse(row.arrivedAt) : now();
-    if (row?.status === 'done') kept.change(one.id, { endedAt: at }, 'left');
-    else if (row?.status === 'failed' || now() - (one.sentAt ?? one.at) > OLD_MS) askedAbout.add(one.id);
+    if (row?.status === 'done') {
+      if (one.nonce) rememberPayday(one, one.nonce);
+      kept.change(one.id, { endedAt: at }, 'left');
+    } else if (row?.status === 'failed' || now() - (one.sentAt ?? one.at) > OLD_MS) askedAbout.add(one.id);
   }
   /** Our service lists every withdrawal it sent, with what the exchange shows of it. What isn't on that list, it says for good. */
   async function findWithdrawal(kept: Book, one: Entry, list: readonly Listed[]): Promise<void> {
@@ -1540,7 +1577,13 @@ export function createSending(deps: SendingDeps) {
     else if (state === 'refused') end(kept, one.id, `${sentence(detail ?? '')} Nothing left.`, {}, 'asking');
     else if (state === 'never_sent') end(kept, one.id, 'It never left. The money is in trading.', {}, 'asking');
     else if (state === 'elsewhere')
-      end(kept, one.id, 'It was asked of an exchange we no longer trade on, so we can’t find out what became of it.', {}, 'asking');
+      end(
+        kept,
+        one.id,
+        'It was asked of an exchange we no longer trade on, so we can’t find out what became of it.',
+        { doubt: true },
+        'asking',
+      );
     // `lapsed` is worked out from orders and says nothing about money: the list above tells when a withdrawal can't arrive any more
     else return;
     moved();

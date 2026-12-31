@@ -15,6 +15,8 @@ export type Link = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export interface BoxProps<S = unknown> {
   /** The same for as long as the box lives, also after a reload. */
   id: string;
+  /** Tells it apart from a box of the same name that stands in a window of its own. Absent: its `id` does. */
+  seat?: string;
   /** The market this box shows, already worked out through its link. A box that follows no market ignores it. */
   market: MarketId;
   /** Another market, here and in every box of the same link. */

@@ -1,6 +1,7 @@
 import type { Deleted } from '@intafaced/trader-record-contract';
 import type { App } from '../app.js';
 import { stopPoint } from '../stop-point.js';
+import type { Db } from '../store/db.js';
 
 const SAYS: Record<Deleted['left'], string> = {
   nothing: 'Deleted. We keep nothing about this address.',
@@ -11,16 +12,23 @@ const SAYS: Record<Deleted['left'], string> = {
 };
 
 /**
+ * Until the end of the transaction nobody else begins or deletes a record of this address, also not another server on the same database. Two
+ * that delete the last two records at once would each still see the record of the other, and both would leave what was read.
+ */
+export const holdAddress = (tx: Db, address: string) => tx`SELECT pg_advisory_xact_lock(hashtext(${`trader_record.address:${address}`}))`;
+
+/**
  * Takes a record away, and with the last one of an address everything we hold about it: all of it or nothing. Nobody may be reading for it any
  * more, see `Jobs.remove`. `unaskedDays`: only if nobody has asked for it in so many days. Null: it isn't there, or somebody has.
  *
  * A signed file stays genuine. The check goes by its bytes and our key, and never by what is stored here.
  */
 export async function forget(
-  { sql }: App,
+  { sql }: Pick<App, 'sql'>,
   { id, address, unaskedDays }: { id: string; address: string; unaskedDays: number | null },
 ): Promise<Deleted | null> {
   const left = await sql.begin(async (tx): Promise<Deleted['left'] | null> => {
+    await holdAddress(tx, address);
     const [gone] = await tx`DELETE FROM records WHERE id = ${id}
       AND (${unaskedDays}::int IS NULL OR last_asked_at < now() - make_interval(days => ${unaskedDays}::int)) RETURNING content_id`;
     if (gone === undefined) return null;
@@ -34,7 +42,7 @@ export async function forget(
     stopPoint('delete.begun');
     const [other] = await tx`SELECT 1 FROM records WHERE address = ${address} LIMIT 1`;
     if (other !== undefined) return 'same_address';
-    for (const table of ['fills', 'funding', 'ledger_updates', 'read_progress', 'bridge_proofs'])
+    for (const table of ['fills', 'funding', 'ledger_updates', 'read_progress', 'bridge_proofs', 'readings', 'reading_answers'])
       await tx`DELETE FROM ${tx(table)} WHERE address = ${address}`;
     await tx`DELETE FROM counterparts WHERE looked_up_for = ${address}`;
     // Every row about an address hangs on this one, so nothing can be left, and nothing can come after it.

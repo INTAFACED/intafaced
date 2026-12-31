@@ -379,19 +379,27 @@ export class PostgresNotifyStore implements NotifyStore {
     return rows[0] ? fromPg(rows[0]) : null;
   }
 
-  private inbox(userId: string, shownOnly = false) {
+  private ownNotices(userId: string, shownOnly: boolean) {
     const shown = shownOnly ? this.sql`AND NOT inbox_hidden` : this.sql``;
     return this.sql`
       SELECT id, user_id, kind, title_key, body_key, params, href, severity,
              read_at, source_subject, source_idempotency_key, created_at
         FROM notify.notifications
        WHERE user_id = ${userId} ${shown}
-      UNION ALL
+    `;
+  }
+
+  private everybodysNotices(userId: string) {
+    return this.sql`
       SELECT s.id, ${userId}::text AS user_id, s.kind, s.title_key, s.body_key, s.params, s.href, s.severity,
              r.read_at, s.source_subject, s.source_idempotency_key, s.created_at
         FROM notify.system_notices s
         LEFT JOIN notify.system_notice_reads r ON r.notice_id = s.id AND r.user_id = ${userId}
     `;
+  }
+
+  private inbox(userId: string, shownOnly = false) {
+    return this.sql`${this.ownNotices(userId, shownOnly)} UNION ALL ${this.everybodysNotices(userId)}`;
   }
 
   async insertSystemNotice(input: SystemNoticeInput): Promise<{ inserted: boolean }> {
@@ -421,17 +429,21 @@ export class PostgresNotifyStore implements NotifyStore {
     const limit = query.limit;
 
     const unread = query.unreadOnly ? this.sql`AND read_at IS NULL` : this.sql``;
-    const after = query.cursor
-      ? this.sql`AND (created_at, id) < (SELECT created_at, id FROM inbox WHERE id = ${query.cursor})`
+    const last = query.cursor
+      ? this
+          .sql`WITH last AS MATERIALIZED (SELECT created_at, id FROM (${this.inbox(query.userId, true)}) inbox WHERE id = ${query.cursor})`
       : this.sql``;
+    const after = query.cursor ? this.sql`AND (created_at, id) < (SELECT created_at, id FROM last)` : this.sql``;
+    const newest = this.sql`ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}`;
+    // Each half gives no more than this page needs, so that the newest are found by the index and the rest of the inbox is never sorted.
+    const half = (notices: ReturnType<typeof this.ownNotices>) =>
+      this.sql`(SELECT * FROM (${notices}) half WHERE true ${unread} ${after} ${newest})`;
     const rows = await this.sql<PgRow[]>`
-      WITH inbox AS (${this.inbox(query.userId, true)})
+      ${last}
       SELECT id, user_id, kind, title_key, body_key, params, href, severity,
              read_at, source_subject, source_idempotency_key, created_at
-        FROM inbox
-       WHERE true ${unread} ${after}
-       ORDER BY created_at DESC, id DESC
-       LIMIT ${limit + 1}
+        FROM (${half(this.ownNotices(query.userId, true))} UNION ALL ${half(this.everybodysNotices(query.userId))}) inbox
+       ${newest}
     `;
 
     const hasMore = rows.length > limit;

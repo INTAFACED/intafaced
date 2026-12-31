@@ -5,7 +5,7 @@ import type { Context } from '@intafaced/contracts/trpc';
 import { add, parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
 import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
-import { Lookers } from './account-copy.js';
+import { LENT_LOOKS, Lookers } from './account-copy.js';
 import { replayRouter, type ReplayDoor } from './replay.js';
 
 const VISITOR_A = '11111111-1111-4111-8111-1111111111a1';
@@ -27,7 +27,7 @@ function makeCaller(
 
 type Venue = Awaited<ReturnType<ReplayDoor['venue']>>;
 
-function makeDoor(venue: PracticeVenue): ReplayDoor {
+function makeDoor(venue: PracticeVenue, instead: Partial<Venue> = {}): ReplayDoor {
   const connected = partial<Venue>({
     venue: venue.venue,
     replayScenarios: () => venue.replayScenarios(),
@@ -36,10 +36,12 @@ function makeDoor(venue: PracticeVenue): ReplayDoor {
     replayLookup: (scope, req) => venue.replayLookup(scope, req),
     replayOwnAccount: (scope, account, req) => venue.replayOwnAccount(scope, account, req),
     replayRun: (scope, req) => venue.replayRun(scope, req),
+    ...instead,
   });
   return partial<ReplayDoor>({
     venue: async () => connected,
     account: async (owner) => ({ venueId: venue.venue.id, owner: owner.toLowerCase(), subAccount: null }),
+    perpetualFees: async () => ({ feeBps: parseAmount('0.5'), markets: [] }),
   });
 }
 
@@ -83,6 +85,26 @@ describe('svc-trade replayRouter', () => {
       expect(loaded.scenario.id).toBe(first.id);
       expect(loaded.scenario.leadCandles.length).toBeGreaterThan(0);
       expect('revealedCandles' in loaded.scenario).toBe(false);
+      // What each market charges crosses with it, so the desk doesn't fall back on the account's own rate for gold or a stock.
+      expect(loaded.scenario.markets[0]).toMatchObject({ makerFeeBps: '1.5', takerFeeBps: '4.5' });
+
+      // Whether every order that stood then is told gets to the app too: without it, a missing stop would read as none.
+      const partly = makeDoor(venue, {
+        replayScenario: async (scope, id) => {
+          const answer = await venue.replayScenario(scope, id);
+          return {
+            ...answer,
+            value: answer.value && {
+              ...answer.value,
+              ordersWhole: false,
+              markets: answer.value.markets.map((m) => ({ ...m, platformFeeBps: parseAmount('0.5') })),
+            },
+          };
+        },
+      });
+      const { scenario: told } = await makeCaller(partly).scenario({ visitor: VISITOR_A, scenarioId: first.id });
+      expect(told.ordersWhole).toBe(false);
+      expect(told.markets[0]?.platformFeeBps).toBe('0.5');
 
       // Identical decisions always yield identical $0.00 receipts across tRPC
       const same = await caller.run({ visitor: VISITOR_A, scenarioId: first.id, decisionB: null, decisionA: null });
@@ -150,6 +172,25 @@ describe('svc-trade replayRouter', () => {
 
       const offline = makeCaller(null);
       await expect(offline.scenarios({})).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' } satisfies Partial<TRPCError>);
+    } finally {
+      close();
+    }
+  });
+
+  // Catches: "Too many lookups from this network" over an account that we lend ourselves, after a few people behind one connection had looked at it.
+  it('counts a lent account apart from pasted addresses, and still stops a flood', async () => {
+    const { venue, close } = makePracticeVenue();
+    try {
+      const now = () => 1_700_000_000_000,
+        ctx: Context = partial<Context>({ principal: null, service: null, region: 'XX', requestId: 'r', callerIp: '198.51.100.7' }),
+        caller = replayRouter(makeDoor(venue), new Lookers(now), new Lookers(now, LENT_LOOKS)).createCaller(ctx),
+        lent = async () => (await caller.lookup({ visitor: VISITOR_A, book: '1766570000000-1' })).lookup?.outcome,
+        pasted = async () => (await caller.lookup({ visitor: VISITOR_B, address: 'not-valid' })).lookup?.outcome,
+        tooOften = { ok: false, failure: 'too_often' };
+      for (let i = 0; i < 10; i += 1) expect(await pasted()).not.toMatchObject(tooOften);
+      expect(await pasted()).toMatchObject(tooOften);
+      for (let i = 0; i < 60; i += 1) expect(await lent()).not.toMatchObject(tooOften);
+      expect(await lent()).toMatchObject(tooOften);
     } finally {
       close();
     }
@@ -223,6 +264,8 @@ describe('svc-trade replayRouter', () => {
         venue: venue.venue,
         replayOwnAccount: async (_scope, _account, req) => {
           if (req.kind === 'start') {
+            // Our part goes along, so that a simulated fill is charged what the same real order is.
+            expect(req.fees).toEqual({ feeBps: parseAmount('0.5'), markets: [] });
             return {
               venueId: venue.venue.id,
               asOf: new Date(),
@@ -249,6 +292,7 @@ describe('svc-trade replayRouter', () => {
       const legacyDoor = partial<ReplayDoor>({
         venue: async () => legacyVenue,
         account: async (owner) => ({ venueId: venue.venue.id, owner: owner.toLowerCase(), subAccount: null }),
+        perpetualFees: async () => ({ feeBps: parseAmount('0.5'), markets: [] }),
       });
       const legacyUser = makeCaller(legacyDoor, { callerIp: '203.0.113.14', principal: makePrincipal('user-legacy') });
 

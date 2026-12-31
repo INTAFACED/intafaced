@@ -30,6 +30,10 @@
 }
 .summit .status:has(> .lookOnly) {
   min-width: 0;
+  max-width: 100%;
+}
+.summit .lookOnly > .lookShort {
+  display: none;
 }
 .summit .ifMoves {
   border-top: 1px solid var(--line);
@@ -80,8 +84,17 @@
     outline: 1px solid var(--fg);
   }
 }
-@container desk (max-width:1250px) {
+/* The whole line ran under the search here. When it was read stays; the rest is in the title. */
+@container desk (max-width:1760px) {
   .summit .lookOnly > .lookRead {
+    display: none;
+  }
+  .summit .lookOnly > .lookShort {
+    display: inline;
+  }
+}
+@container desk (max-width:1250px) {
+  .summit .lookOnly > .lookShort {
     display: none;
   }
 }

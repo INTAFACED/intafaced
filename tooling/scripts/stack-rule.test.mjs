@@ -39,6 +39,15 @@ test('the rule holds agents only, and a stack that already runs stays usable', (
   assert.match(start(['services/svc-trade/src/index.ts', SCREEN], { platform: 'darwin' }), /^refusing/);
 });
 
+// Catches: a cloud session refused the stack it needs to walk a changed screen, though it shares its machine with nobody.
+test('a cloud session on Linux may start a stack for any change, and nobody else gains by it', () => {
+  const cloud = { ...agent, CLAUDE_CODE_REMOTE: 'true' };
+  for (const files of [[SCREEN], ['docs/x.md'], ['apps/customer/tests/real-app/next-door.pw.mjs'], null])
+    assert.equal(start(files, { env: cloud }), null, String(files));
+  assert.match(start([SCREEN], { env: cloud, platform: 'darwin' }), /^refusing/);
+  assert.match(start([SCREEN], { env: { ...agent, CLAUDE_CODE_REMOTE: 'false' } }), /^refusing/);
+});
+
 test('a refusal carries the command for this branch and the walks that show the change', () => {
   const say = start([SCREEN, 'apps/customer/tests/real-app/next-door.pw.mjs']);
   assert.match(

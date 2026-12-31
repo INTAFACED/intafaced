@@ -3,9 +3,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
+import { resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { relayStaffAccountFreezeEvents } from '../controls/staff-account-freeze.js';
+import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { relayKycCaseEvents } from '../kyc/cases.js';
 import { relayDeathNoticeEvents } from './death-notices.js';
 import { relaySecurityFactorEvents } from './factor-changed-notice.js';
@@ -75,7 +76,7 @@ describe('what another process wrote is told at the next look, on Postgres', () 
   beforeAll(async () => {
     const url = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
     db = await createTestDatabase({ service: 'identity', url, migrations });
-    other = postgres(db.url, { max: 1, onnotice: () => undefined });
+    other = postgres(db.url, { infer: true, max: 1, onnotice: () => undefined });
     await other`INSERT INTO identity.users (id, handle, email, password_hash) VALUES (${USER}, 'mara', 'mara@example.com', 'x')`;
   });
   afterAll(async () => {

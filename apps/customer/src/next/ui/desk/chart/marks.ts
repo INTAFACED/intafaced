@@ -1,4 +1,5 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
+import { alertStateShort, isOpen } from '../../../base/alerts.ts';
 import { madeInCents } from '../../../base/total.ts';
 import type { Alert } from '../../../plug/markets.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
@@ -13,6 +14,8 @@ export interface Mark {
   kind: 'last' | 'entry' | 'stop' | 'target' | 'liq' | 'order' | 'draft' | 'draft stop' | 'draft target' | 'alert' | 'wait' | 'even';
   value: Dec;
   name: string;
+  /** The whole of it for a screen reader, where the name is short. */
+  says?: string;
   /** Behind the name when there is room. */
   extra?: string;
   ink: MarkInk;
@@ -202,6 +205,22 @@ export function marksOf(m: Mine): Mark[] {
   }
   for (const a of m.alerts) {
     if (a.state === 'ended') continue;
+    if (isOpen(a)) {
+      // Nobody has said yet that it watches here, so it is as faint and broken as whatever isn't placed. The next pull goes after this one.
+      out.push({
+        key: `alert-${a.id}`,
+        id: a.id,
+        kind: 'alert',
+        value: a.price,
+        name: a.state === 'saving' ? 'Saving' : a.state === 'leaving' ? 'Going' : 'Not sure',
+        says: `Alert ${alertStateShort(a)}`,
+        ink: 'draft',
+        firm: false,
+        drag: a.state !== 'leaving' && !a.fresh,
+        ...(a.state === 'leaving' || a.fresh ? {} : { gone: 'alert' as const }),
+      });
+      continue;
+    }
     out.push({
       key: `alert-${a.id}`,
       id: a.id,

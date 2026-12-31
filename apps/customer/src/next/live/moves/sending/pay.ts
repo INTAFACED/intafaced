@@ -11,6 +11,12 @@ const ours = (address: string) => {
   return now?.wallet?.address.toLowerCase() === address.toLowerCase() ? now : null;
 };
 
+/** Whether `pay` asks the wallet we made, and not one that their browser brings. */
+export const paysItself = (address: string): boolean => {
+  const own = ours(address);
+  return !!own?.wallet && !!own.provider;
+};
+
 /**
  * The wallet we made reads through our own service, any other through the browser it lives in. Where our service can't answer for that
  * network, the wallet that is open here still can.

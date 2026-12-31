@@ -1,12 +1,17 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import type { Candle, Dec, Market, Side } from '../../plug';
+import { NOT_YET } from '../../base/known';
+import { dayOf } from '../../base/day';
+import { DaySpan } from '../../base/day-words';
+import { useMemo, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react';
+import type { Candle, Dec, Live, Market, Side } from '../../plug';
+import type { Moved } from '../../plug/markets';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
-import { useProposal } from './Link';
+import { useLink, useProposal } from './Link';
 import {
   base,
   Buffered,
   cash,
+  gets,
   makes,
   Icon,
   pct,
@@ -23,8 +28,9 @@ import {
 } from './core';
 import { NO_DAYS, snapped, Spark, trendInk, useBars, useTrendBars } from './chart';
 import { useChartPriority } from './parts/MarketPeek';
-import { useGuest } from './parts/TakeOver';
+import { useGuest, useOwnTrades } from './parts/TakeOver';
 import { shifted, stopPrice } from './parts/plan';
+import './first-trade.css';
 import { keys } from '../../base/keys';
 
 /** What stands over the markets: that nothing is open only where that is known. */
@@ -108,6 +114,7 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
     replay = usePlug().replayAt !== undefined,
     quote = useQuote(id),
     q = val(quote),
+    { move, closed } = dayOf(q),
     history = useTrendBars(id, kept, live);
   const bars = history?.length && q ? [...history, { t: history.at(-1)!.t, v: toPixel(q.mark) }] : history;
   return (
@@ -117,9 +124,11 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
       </td>
       <td>{price(q?.mark)}</td>
       {!replay && (
-        <td className={tone(q?.change24h, 'percent')}>
-          {pct(q?.change24h)}
-          <small> 24h</small>
+        <td className={tone(move, 'percent')}>
+          {pct(move)}{' '}
+          <small>
+            <DaySpan closed={closed} else="24h" />
+          </small>
         </td>
       )}
       <td className="plotCell">
@@ -128,7 +137,7 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
         ) : (
           !!bars?.length && (
             <div className="rangeSpark">
-              <Spark points={bars} color={trendInk(q?.change24h)} />
+              <Spark points={bars} color={trendInk(move)} />
             </div>
           )
         )}
@@ -145,24 +154,29 @@ function MarketStudy({
   swap,
   bare,
   ids,
+  moving,
+  stays,
 }: {
   swap: ReactNode;
   ids?: readonly string[];
+  /** These are the ones that moved furthest in a day, and where that was read. */ moving?: Live<unknown>;
+  stays?: HTMLAttributes<HTMLDivElement>;
   /** The free money, when it is too little for any order. */ bare?: Dec;
 }) {
   const p = usePlug(),
     watch = useFeed(p.watchlist),
     heading = useHeading(),
+    moves = useFeed(moving ?? NOT_ASKED),
     { popup, go, market } = useShell(),
-    rows = (ids ?? val(watch) ?? []).slice(0, 8),
+    rows = (ids ?? val(watch) ?? []).slice(0, moving ? 14 : 8),
     days = val(useFeed(p.lately ?? NO_DAYS)),
     // A failed batch isn't eight missing markets. A successful empty reply can mean the service keeps no lines.
     missing = days ? rows.filter((id) => !days[id]?.length) : [],
     ready = useChartPriority(market, missing, []);
   return (
-    <div className="study">
+    <div className="study" {...stays}>
       <div className="studyHead">
-        <b>{bare ? cash(bare) + ' free' : heading}</b>
+        <b>{bare ? gets(bare) + ' free' : moving ? 'Moving most' : heading}</b>
         {bare && (
           <>
             <small>Too little for an order</small>
@@ -172,12 +186,14 @@ function MarketStudy({
           </>
         )}
         <i className="grow" />
-        <button onClick={() => popup('search')}>
-          Find a market <kbd>{keys('mod K')}</kbd>
-        </button>
+        {!moving && (
+          <button onClick={() => popup('search')}>
+            Find a market <kbd>{keys('mod K')}</kbd>
+          </button>
+        )}
         {swap}
       </div>
-      <Buffered of={watch}>
+      <Buffered of={moving ? moves : watch}>
         <table>
           <thead>
             <tr>
@@ -196,6 +212,45 @@ function MarketStudy({
         </table>
       </Buffered>
     </div>
+  );
+}
+const NOT_ASKED: Live<never> = { read: () => NO_MOVES, watch: () => () => {} },
+  NO_MOVES = { is: 'loading' } as const;
+const byMove = (a: { by: Dec }, b: { by: Dec }): number => Math.abs(Number(b.by)) - Math.abs(Number(a.by));
+/**
+ * What stands under Positions while nobody is signed in: what moved furthest in a day, counted as on Home, and one quiet way to their own trades.
+ * The list holds still while somebody points at it.
+ */
+function Movers({ of }: { of: Live<Moved> }) {
+  const p = usePlug(),
+    own = useOwnTrades(),
+    moved = val(useFeed(of)),
+    [held, hold] = useState<readonly string[] | null>(null);
+  const ids = useMemo(() => {
+    const quotes = val(p.quotes.read());
+    return [...(moved?.up ?? []), ...(moved?.down ?? [])]
+      .flatMap(({ future }) => (future ? [{ id: future, by: dayOf(quotes?.[future]).move ?? '0' }] : []))
+      .sort(byMove)
+      .map((one) => one.id);
+  }, [moved, p]);
+  return (
+    <MarketStudy
+      moving={of}
+      ids={held ?? ids}
+      stays={{
+        onMouseEnter: () => hold(ids),
+        onMouseLeave: () => hold(null),
+        onFocusCapture: () => hold((was) => was ?? ids),
+        onBlur: (e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) hold(null);
+        },
+      }}
+      swap={
+        <button type="button" className="guestOwn" onClick={own}>
+          Use my own trades <Icon name="arrow" size={12} />
+        </button>
+      }
+    />
   );
 }
 function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
@@ -413,7 +468,19 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
     account = useFeed(p.account),
     markets = useFeed(p.markets),
     watch = useFeed(p.watchlist),
-    plan = useProposal(m.id);
+    link = useLink();
+  // Each row sizes its own example. A quote or size edit alone never reprices the other markets.
+  const side = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket === 'several' ? ticket : (ticket?.side ?? 'long');
+  });
+  const leverage = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket && ticket !== 'several' ? ticket.leverage : '1';
+  });
+  // A limit can change while both the market and the ticket are quiet.
+  useFeed(p.previewChanges ?? NOT_YET);
+  useFeed(p.rest?.rules ?? NOT_YET);
   const money = val(account)?.free ?? null;
   const list = useMemo(() => {
     const all = val(markets) ?? [],
@@ -437,15 +504,16 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
         bare={money && p.mode !== 'watching' && list.length ? money : undefined}
       />
     );
+  if (side === 'several') return <div className="pending">Show a single {m.base} ticket to compare order sizes.</div>;
   const amount = min('500', round(div(mul(money, '99', 'floor'), '100', 'floor'), 2, 'floor'));
-  const side = plan?.draft.side ?? 'long',
-    leverage = p.fits ? (plan?.draft.leverage ?? '1') : '1';
   return (
     <div className="study fits">
       <div className="studyHead">
-        <b>What fits · {cash(money)}</b>
-        <small>
-          {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop
+        <b>What fits · {gets(money)}</b>
+        <small className="fitHow">
+          <span title={`Follows the side of the visible ${m.base} opening ticket. Without one, the example starts long.`}>
+            {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop example
+          </span>
         </small>
         {swap}
       </div>
@@ -476,12 +544,14 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
 }
 
 /** `age` says how old the empty list is, when it couldn't be read again: the study stays, and its head says it once. */
-export function FirstSteps({ orders, held, age }: { orders: boolean; held?: string; age?: ReactNode }) {
+export function FirstSteps({ orders, held, age, guest }: { orders: boolean; held?: string; age?: ReactNode; guest?: boolean }) {
   const m = useMarket(useShell().market),
     p = usePlug(),
     [stops, show] = useState(false);
   if (!m) return null;
   if (orders) return <LimitStudy m={m} age={age} />;
+  const moved = guest && p.daily?.moved();
+  if (moved) return <Movers of={moved} />;
   if (held) return <BuyingPower m={m} held={held} swap={null} />;
   const swap = (
     <>

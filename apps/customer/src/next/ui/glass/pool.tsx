@@ -46,6 +46,19 @@ const watchStanding = (f: () => void): (() => void) => {
 };
 export const useStanding = (): Pool | null => useSyncExternalStore(watchStanding, () => stands);
 
+/** What shows of a pane in a column that scrolls (`data-rolls`): its glass ends where its letters do. */
+function shown(el: HTMLElement, b: DOMRect): { y: number; h: number } {
+  let top = b.top,
+    foot = b.bottom;
+  for (let roll = el.closest('[data-rolls]'); roll; roll = roll.parentElement?.closest('[data-rolls]') ?? null) {
+    const r = roll.getBoundingClientRect();
+    if (!r.width) continue; // on this screen it is no box of its own
+    top = Math.max(top, r.top);
+    foot = Math.min(foot, r.bottom);
+  }
+  return { y: top, h: Math.max(0, foot - top) };
+}
+
 /** So long a new pane comes up, the last of them included. */
 const RISES = 1000;
 /** `long`: the canvas is as tall as what scrolls in it, so glass and letters move as one. */
@@ -99,9 +112,10 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       // How far a pane has come up is asked only while it comes up: that question costs more than where it stands.
       for (const [el, { since, ...k }] of looks.current) {
         const b = el.getBoundingClientRect(),
+          seen = shown(el, b),
           on = now - since > RISES ? 1 : Number(getComputedStyle(el).getPropertyValue('--on') || 1);
         const was = l.panes.get(el),
-          next: Drawn = { x: (b.x - at.x) * z, y: (b.y - at.y) * z, w: b.width * z, h: b.height * z, on, ...k };
+          next: Drawn = { x: (b.x - at.x) * z, y: (seen.y - at.y) * z, w: b.width * z, h: seen.h * z, on, ...k };
         if (
           !was ||
           was.x !== next.x ||
@@ -153,7 +167,10 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     const wheel = (): void => l.rest(260),
       scroll = (e: Event): void => {
         l.rest(260);
-        if (e.target instanceof Element && e.target.classList.contains('list')) cut(e.target);
+        if (!(e.target instanceof Element)) return;
+        if (e.target.classList.contains('list')) cut(e.target);
+        // The panes themselves move: their glass goes with them.
+        if (e.target.hasAttribute('data-rolls')) pool.stir(120);
       },
       key = (e: KeyboardEvent): void => {
         if (e.target instanceof HTMLInputElement) l.rest(420);
@@ -236,6 +253,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
   return (
     <PoolIs.Provider value={pool}>
       <canvas ref={ink} className={`pool${long ? ' long' : ''}${bare ? ' bare' : ''}`} data-calm={calm} aria-hidden />
+      {bare ? <div className="ground" aria-hidden /> : null}
       {children}
     </PoolIs.Provider>
   );

@@ -1,19 +1,21 @@
 /* oxlint-disable typescript/no-explicit-any -- the exchange answers in open JSON, and a wrong answer is what these tests hand in */
-import { describe, expect, it } from 'vitest';
-import { DOLLARS, PERPS_AND_COINS, tablesOf } from '../../src/domain/tables.js';
+import { describe, expect, it, vi } from 'vitest';
+import { DOLLARS, PERPS_AND_COINS, ROUNDING, tablesOf } from '../../src/domain/tables.js';
 import { pdfOf } from '../../src/files/pdf.js';
 import { signedBy } from '../../src/files/signed-by.js';
 import { summary } from '../../src/files/summary.js';
 import { Stakes } from '../../src/store/load.js';
 import { DayPrices, Lookups } from '../../src/venue/proofs.js';
 import { assess, type Assessed } from '../support/assess.js';
-import { Page } from '../support/page.js';
+import { finished, Page, serving } from '../support/page.js';
 import { pdfText, readPdf } from '../support/read-back.js';
 import { DAY, HOUR, num, SPOT, str, Trader, UNPRICED, ZEROS } from '../support/trader.js';
 import { checkPrinted, compare } from '../support/truth.js';
 
 /** What page one says, and what one answer alone may decide. What needs a server is in `test/e2e/gaps.test.ts`. */
 const BY = signedBy({ label: 'INTAFACED', test: true, keyId: 'TEST-0123456789abcdef' }, 'http://127.0.0.1');
+// One fixed moment, far from a full hour. In the first moments of an hour its funding is due and not yet listed, and then no record fits.
+vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-28T12:30:00Z') });
 const today = Math.floor(Date.now() / DAY) * DAY;
 const at = (daysAgo: number, minutes = 0): number => today - daysAgo * DAY + minutes * 60_000;
 const open = (r: Assessed): string[] => r.verdict.checks.filter((c) => c.outcome !== 'passed').map((c) => c.name);
@@ -95,12 +97,22 @@ it('7: crumbs that the venue sold before the start make the dollars at the start
 });
 
 describe('8: the overview says what a sum leaves out', () => {
-  it('a perp that is paid in another coin is in no sum of dollars, and a coin without a price is named', async () => {
-    const trader = plain('6801')
-      .trade(at(6, 5), SPOT, 'B', '20', '10')
-      .receive(at(6, 6), 'JUNK', '7', '0.0', 'spotTransfer')
-      .trade(at(5, 5), 'ETH', 'B', '3000', '1')
-      .trade(at(4, 5), UNPRICED, 'B', '100', '1');
+  // The made-up exchange draws its funding from the date, and that decides whether the lines, each cut to cents, add up by themselves. So
+  // these two days are fixed: on the first they do, and on the second they lack a cent, which has to have a line of its own.
+  it.each([
+    ['2026-12-26', []],
+    ['2026-12-27', [ROUNDING]],
+  ])('a perp paid in another coin is in no sum of dollars, and a coin without a price is named (%s)', async (date, rounding) => {
+    const midnight = Date.parse(date);
+    const on = (daysAgo: number, minutes: number): number => midnight - daysAgo * DAY + minutes * 60_000;
+    const trader = new Trader('6801', midnight + 12 * HOUR)
+      .deposit(on(20, 1), '10000')
+      .trade(on(9, 5), 'BTC', 'B', '60000', '0.1')
+      .trade(on(8, 5), 'BTC', 'A', '60100', '0.1')
+      .trade(on(6, 5), SPOT, 'B', '20', '10')
+      .receive(on(6, 6), 'JUNK', '7', '0.0', 'spotTransfer')
+      .trade(on(5, 5), 'ETH', 'B', '3000', '1')
+      .trade(on(4, 5), UNPRICED, 'B', '100', '1');
     const r = await assess(trader.account(), null);
     expect(r.result.signable).toBe(false);
     const perps = tableOf(r, 'Result of perps, in USDC')!;
@@ -110,6 +122,7 @@ describe('8: the overview says what a sum leaves out', () => {
       'Funding',
       "Hyperliquid's fees",
       'Open at the end: ETH',
+      ...rounding,
     ]);
     const [together, ...parts] = perps.rows.map((row) => Math.round(Number(row.amount) * 100));
     expect(together).toBe(parts.reduce((sum, part) => sum + part, 0));
@@ -338,26 +351,23 @@ describe('whoever reads no further than the dollar account learns what else was 
 });
 
 describe('5: the page and the files count alike', () => {
-  const shown = (r: Assessed, signed: boolean): [string, string[][]][] => {
-    const page = new Page(() => ({ keys: [], how: '', pointsPerMinute: null }));
-    const files = signed ? [{ format: 'csv', keyId: 'TEST-1', sha256: '', bytes: 1 }] : [];
-    page.show({
-      id: '1',
-      address: '0x',
-      result: { ...r.result, signedBy: signed ? BY.says : null, files, overviews: [], noFile: null, events: r.rows.length },
-    });
-    const out: [string, string[][]][] = [];
-    const all = page.$('record').children;
-    // The first thing on the screen as well: who signs and what it is worth, or that nobody does.
-    expect(all[0]!.className).toBe('banner');
-    expect(all[0]!.textContent).toMatch(
+  const shown = async (r: Assessed, signed: boolean): Promise<[string, string[][]][]> => {
+    const record = finished('0x', r);
+    const page = await Page.open(serving([record]), { hash: `#${record.record.id}` });
+    // Beside the figures stands who signs and what it is worth, or that nobody does.
+    expect(page.$('.file .seal').textContent).toMatch(
       signed ? /^Signed by INTAFACED, but only with a TEST KEY\. That proves nothing yet/ : /^NOT SIGNED/,
     );
-    for (const [i, node] of all.entries()) {
-      if (node.tag !== 'h2' || all[i + 1]?.className !== 'wrap') continue;
-      const rows = all[i + 1]!.children[0]!.children.filter((c) => c.tag === 'tr');
-      out.push([node.textContent, rows.map((row) => row.children.map((cell) => cell.textContent))]);
-    }
+    expect(page.all('.not-signed').length > 0).toBe(!signed);
+    const out = page.all('.figures section.t').map((t): [string, string[][]] => [
+      t.querySelector('h3').textContent,
+      [...t.querySelectorAll('.item')].map((row) => {
+        const [name, more] = [row.querySelector('.name'), row.querySelector('.name small')?.textContent ?? ''];
+        // What the figure is exactly, the page says besides.
+        return [name.childNodes[0].textContent, row.querySelector('.n').textContent, more.replace(/^exactly [^ ]+(, |$)/, '')];
+      }),
+    ]);
+    await page.close();
     return out;
   };
   it.each<[string, boolean, () => Trader]>([
@@ -382,18 +392,16 @@ describe('5: the page and the files count alike', () => {
   ])('%s', async (_, signed, make) => {
     const r = await assess(make().account(), null);
     expect(r.verdict.signable).toBe(signed);
-    const page = shown(r, signed);
+    const page = await shown(r, signed);
     const lines = summary('0x', { r: { ...r.result, events: r.rows.length }, by: signed ? BY : null });
-    const titles = new Set(r.result.tables.map((t) => t.title));
-    expect(page.filter(([title]) => titles.has(title)).map(([title]) => title)).toEqual([...titles]);
-    for (const [title, rows] of page.filter(([t]) => titles.has(t))) {
+    expect(page.map(([title]) => title)).toEqual(r.result.tables.map((t) => t.title));
+    const plainly = (text: string): string => text.replaceAll('−', '-').replaceAll(/[,()]/g, '').replace(/\s+/g, ' ').trim();
+    for (const [title, rows] of page) {
       const from = lines.findIndex(([label]) => label === title) + 1;
       expect(from).toBeGreaterThan(0);
-      for (const [i, [says, amount, more]] of rows.entries()) {
-        const [label, value] = lines[from + i]!;
-        expect(label).toBe(`  ${says}`);
-        expect(value.replace(`${amount}, `, `${amount} `).replace(/\s+/g, ' ')).toBe(`${amount} ${more}`.trim().replace(/\s+/g, ' '));
-      }
+      // The page puts what it all comes to at the end, as on every bill.
+      const inFile = lines.slice(from, from + rows.length).map(([label, value]) => `${label.trim()}: ${plainly(value)}`);
+      expect(rows.map(([says, amount, more]) => `${says}: ${plainly(`${amount} ${more}`)}`).sort()).toEqual(inFile.sort());
     }
   });
 });

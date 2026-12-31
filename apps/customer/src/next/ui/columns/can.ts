@@ -7,8 +7,7 @@ import { mayHold, unreadOf } from '../../base/total.ts';
 import type { Account, Dec, Holding, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Gap, MoneyDraft, Way, Where } from '../../plug/money.ts';
-import { exact } from './cents.ts';
-import { cash } from './kit.tsx';
+import { exact, gets } from './cents.ts';
 import { known, type Page } from './trail.ts';
 
 /** Only the play engine can let money arrive by itself. What the exchange calls play money is another thing: there the services are real. */
@@ -122,22 +121,68 @@ export function firstFor(
 /** The same of every place at once, for whoever says how much of a coin somebody has, or that they have none. */
 export function unreadHere(plug: Plug, asset?: string): readonly Gap[] {
   const gaps = plug.money?.gaps?.read();
-  if (!gaps) return [];
+  const own: readonly Gap[] =
+    asset !== undefined && walletHas(plug, asset).is === 'unread'
+      ? [
+          {
+            id: 'own-wallet',
+            where: 'wallet',
+            words: 'What your own wallet holds couldn’t be read',
+            asset,
+            amount: null,
+            since: Date.now(),
+          },
+        ]
+      : [];
+  if (!gaps) return own;
   return 'value' in gaps
-    ? unreadOf(gaps.value, asset)
+    ? [...unreadOf(gaps.value, asset), ...own]
     : [{ id: 'gaps', where: null, words: 'Some balances couldn’t be read', asset: null, amount: null, since: Date.now() }];
 }
 
+/** `none` only where that was read just now, or where no wallet of theirs trades this coin. `unproven`: it says nothing before they show that it is theirs. */
+export type WalletHas = { is: 'has'; amount: Dec } | { is: 'none' | 'reading' | 'unread' | 'unproven' };
+/** What of a coin lies in the wallet that trades it itself. */
+export function walletHas(plug: Plug, coin: string): WalletHas {
+  const it = plug.fromWallet;
+  if (!it || !known(it.here.read())) return { is: 'none' };
+  const now = it.now.read();
+  if (!('value' in now)) return { is: now.is === 'loading' ? 'reading' : 'unread' };
+  const { coins, wallet, have, reading } = now.value,
+    amount = have[coin];
+  if (!coins.includes(coin) || wallet === 'none') return { is: 'none' };
+  if (wallet === 'unproven') return { is: 'unproven' };
+  if (amount === undefined) return { is: reading ? 'reading' : 'unread' };
+  if (cmp(amount, '0') > 0) return { is: 'has', amount };
+  return { is: now.is === 'old' ? 'reading' : 'none' };
+}
+/** Whether their own wallet can sell some of this coin itself. While nobody could read how much it holds, it still can, and the form says what is missing. */
+export const walletSells = (plug: Plug, coin: string): boolean => {
+  const { is } = walletHas(plug, coin);
+  return is === 'has' || (is === 'unread' && !!known(plug.fromWallet?.now.read())?.coins.includes(coin));
+};
 /** Whether some of this coin can be sold from here: what lies in trading, and what lies in the wallet only where the engine sells from there. */
 export const sells = (plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonly Holding[]): boolean =>
+  walletSells(plug, a.symbol) ||
   all.some(
     (h) => h.asset === a.symbol && cmp(h.amount, '0') > 0 && (h.where === 'trading' ? !!a.own : h.where === 'wallet' && !!plug.money?.sale),
   );
-export const inWallet = (coin: string): string =>
-  `Your ${coin} lies in your own wallet. It can’t be sold from here: only a coin that you bought here can.`;
+const placesWith = (all: readonly Holding[], coin: string): ReadonlySet<Where> =>
+  new Set(all.filter((h) => h.asset === coin && !h.aside && cmp(h.amount, '0') > 0).map((h) => h.where));
+/**
+ * Of a coin that lies in several places: which of it can't be sold from here, and which can. Null: none of it lies in their own wallet, or that one can
+ * be sold there too.
+ */
+export function staysInWallet(plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonly Holding[]): string | null {
+  const coin = a.symbol,
+    places = placesWith(all, coin);
+  if (!places.has('wallet') || plug.money?.sale || (walletSells(plug, coin) && !places.has('orders'))) return null;
+  const now = plug.fromWallet && known(plug.fromWallet.here.read()) ? known(plug.fromWallet.now.read()) : null,
+    on = known(plug.money?.places.read())?.find((p) => p.where === 'wallet')?.on ?? [],
+    can = [...(a.own ? ['in trading'] : []), ...(now?.network && now.coins.includes(coin) ? [`on ${now.network}`] : [])];
+  return `Your ${coin} ${on.length === 1 ? `on ${on[0]}` : 'in your own wallet'} can’t be sold from here.${can.length ? ` ${coin} ${can.join(' or ')} can.` : ''}`;
+}
 
-/** What a new trade may use, in a line of its own. An account that is still being read isn't one whose exchange says too little. */
+/** What a new trade may use, in a line of its own, rounded down: a cent that is offered here is never refused. An account that is still being read isn't one whose exchange says too little. */
 export const youCanUse = (a: Account | null | undefined, free: Dec | null | undefined): string =>
-  a && free === null ? 'What you can use isn’t known right now' : `You can use ${cash(free)}`;
-/** What can buy a coin. Where the exchange keeps the dollars for coins apart from those behind futures, only they can. */
-export const buysWith = (a: Account | null | undefined): Dec | null => (a ? (a.forCoins?.free ?? a.free) : null);
+  a && free === null ? 'What you can use isn’t known right now' : `You can use ${gets(free)}`;

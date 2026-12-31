@@ -465,7 +465,7 @@ describe('one confirmation is one order', () => {
     const w = world();
     const tab = w.tab();
     const made = await reviewed(tab);
-    expect(made.words).toContain('Stop at 2,900');
+    expect(made.words).toContain('Auto-sell at 2,900');
     // Read after it filled: whoever tells of it needs no list from before the order.
     expect(await tab.send(made)).toMatchObject({ result: 'accepted', filled: '0.5', protected: true, left: { side: 'long', size: '0.5' } });
     expect([...w.held.values()]).toMatchObject([{ stop: '2900' }]);
@@ -925,8 +925,13 @@ describe('what isn’t known', () => {
     if (apart) expect(await tab.review(draft)).toMatchObject({ refused: 'next.account_changed' });
   });
 
-  // The venue's quote describes the position only. Changing leverage can separately change a resting bid's hold, even without a position.
-  it.each([true, false])('leaves free funds unknown while a resting entry can be repriced (position: %s)', async (hasPosition) => {
+  // The venue's quote describes the position only. What a resting entry keeps is its own value at the leverage of now, so the review adds it. One
+  // against the open trade closes a part of it first, and only the exchange knows what it then keeps.
+  it.each([
+    ['a trade and a bid that adds to it', true, 'buy', { free: '9250', marginUsed: '1150' }],
+    ['a bid alone', false, 'buy', { free: '9200', marginUsed: '1200' }],
+    ['a trade and more for sale than it holds', true, 'sell', { free: null, marginUsed: null }],
+  ])('a leverage review counts what a resting entry keeps then: %s', async (_, hasPosition, side, then) => {
     const w = world();
     if (hasPosition) w.state.position = { side: 'long', size: '1' };
     w.state.aside = '1000';
@@ -939,13 +944,13 @@ describe('what isn’t known', () => {
             venueOrderId: 'bid',
             venueClientOrderId: 'my-bid',
             symbol: 'ETH-PERP',
-            side: 'buy',
+            side: side as 'buy',
             type: 'limit',
             timeInForce: 'GTC',
-            price: '2000',
-            amount: '1',
+            price: '1000',
+            amount: '2',
             filled: '0',
-            remaining: '1',
+            remaining: '2',
             averagePrice: '0',
             status: 'open',
             locked: '400',
@@ -958,9 +963,9 @@ describe('what isn’t known', () => {
     );
     const tab = w.tab();
     const { preview } = await reviewed(tab, { do: 'leverage', market: 'ETH-PERP', leverage: '10', marginMode: 'cross' });
-    // The bid keeps 400 beside the margin of 1,000, and what it keeps at another leverage is as unknown.
-    expect(preview.before.marginUsed).toBe('1400');
-    expect(preview.after).toEqual({ equity: '10000', free: null, marginUsed: null });
+    // It keeps 400 beside the margin of 1,000 at 5x, and 200 at 10x. The trade itself keeps 50 less.
+    expect(preview.before.free).toBe('9000');
+    expect(preview.after).toEqual({ equity: '10000', ...then });
     expect(preview.margin).toBe(hasPosition ? '-50' : '0');
     expect(w.state.submits).toBe(0);
   });
@@ -1272,7 +1277,7 @@ describe('the stop its owner asked for', () => {
     await tab.send(await reviewed(tab));
     const draft = { do: 'protect', market: 'ETH-PERP', stop: '2950', target: 'keep' } as const;
     const { preview, words } = await reviewed(tab, draft);
-    expect(words).toContain('Move the stop of your ETH long from 2,900 to 2,950.');
+    expect(words).toContain('Move the auto-sell of your ETH long from 2,900 to 2,950.');
     expect(preview.ifStop).toBe('-26.63625');
     w.venue.feeTier = vi.fn(async () => lost) as never;
     expect((await reviewed(w.tab(), draft)).preview.ifStop).toBeNull();
@@ -1418,7 +1423,7 @@ it('never calls an order accepted that was refused, and tells what went through 
   const tab = w.tab();
   w.state.noOrders = true;
   const answer = await tab.send(await reviewed(tab, buy({ leverage: '10' })));
-  expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*leverage in ETH to 10x/) });
+  expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*leverage in ETH to 10×/) });
   expect(w.state.submits).toBe(2);
   expect(w.state.position).toBeNull();
 });
@@ -1431,7 +1436,7 @@ describe('the margin an order names', () => {
     const w = world();
     const tab = w.tab();
     const made = await reviewed(tab, buy({ marginMode: 'isolated', ...(leverage ? { leverage } : {}) }));
-    expect(made.words).toMatch(/^Buy .* Your leverage in ETH becomes 5x, isolated margin\.$/);
+    expect(made.words).toMatch(/^Buy .* Your leverage in ETH becomes 5×, isolated margin\.$/);
     expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
     expect(sent(w).map(({ kind }) => kind)).toEqual(['update_leverage', 'place_orders']);
     expect(sent(w)[0]).toMatchObject({ symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' });
@@ -1441,9 +1446,25 @@ describe('the margin an order names', () => {
     const w = world();
     const tab = w.tab();
     const same = await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }));
-    expect(same.words).not.toContain('leverage');
+    expect(same.words).toMatch(/^Buy .* Your leverage in ETH stays 5×, cross margin\.$/);
     const both = await reviewed(tab, buy({ leverage: '3', marginMode: 'isolated' }));
-    expect(both.words).toMatch(/^Buy .* Your leverage in ETH becomes 3x, isolated margin\.$/);
+    expect(both.words).toMatch(/^Buy .* Your leverage in ETH becomes 3×, isolated margin\.$/);
+  });
+
+  // Catches: a review that leaves out the leverage or the margin because the order changes neither.
+  it('is said with the leverage where the draft names neither, and sends no change of it', async () => {
+    const w = world();
+    w.state.set = { leverageBps: 200_000, marginMode: 'cross' };
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    expect(made.words).toMatch(/^Buy .* Your leverage in ETH stays 20×, cross margin\.$/);
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(sent(w).map(({ kind }) => kind)).toEqual(['place_orders']);
+  });
+  it('is said to be unread where the exchange gives none, and never made up', async () => {
+    const w = world();
+    w.venue.leverage.mockResolvedValue(ok({ venueId: 'sim', value: null, asOf: new Date().toISOString() }) as never);
+    expect((await reviewed(w.tab())).words).toMatch(/ Your leverage in ETH can't be read right now\.$/);
   });
 
   // Catches: a review that says "5× cross" and an order that goes out isolated, because another tab changed the market in between.
@@ -1488,7 +1509,7 @@ describe('the margin an order names', () => {
     expect(await sent).toMatchObject({
       result: 'refused',
       code: 'next.leverage_unsure',
-      words: expect.stringContaining("We can't see yet that ETH is set to 3x, isolated margin. Your order has not been sent."),
+      words: expect.stringContaining("We can't see yet that ETH is set to 3×, isolated margin. Your order has not been sent."),
     });
     expect(w.venue.prepare.mock.calls.map(([asked]) => asked.intent.kind)).toEqual(['update_leverage']);
     expect(w.state.position).toBeNull();
@@ -1519,7 +1540,9 @@ describe('the margin an order names', () => {
       refused: 'next.margin_mode_open',
       words: 'Isolated or cross can only be changed while you have nothing open in ETH.',
     });
-    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).not.toContain('our leverage');
+    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).toMatch(
+      / Your leverage in ETH stays 5×, cross margin\.$/,
+    );
   });
 
   it('is refused where the market doesn’t take it', async () => {

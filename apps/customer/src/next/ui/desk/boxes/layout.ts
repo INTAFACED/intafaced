@@ -40,7 +40,7 @@ export interface Meta {
 }
 export type Know = (id: Id) => Meta;
 /** The seam between boxes belongs to the finish. */
-let GAP = 4;
+export let GAP = 4;
 export const setGap = (px: number): void => {
   GAP = px;
 };
@@ -51,11 +51,11 @@ export const ids = (n: Node): Id[] => groups(n).flatMap((g) => g.tabs);
 export const groupOf = (n: Node, id: Id): Group | undefined => groups(n).find((g) => g.tabs.includes(id));
 export const at = (n: Node, path: string): Node | undefined =>
   path === '' ? n : path.split('.').reduce<Node | undefined>((x, i) => (x && !isGroup(x) ? x.parts[Number(i)] : undefined), n);
-const join = (path: string, i: number): string => (path === '' ? String(i) : `${path}.${i}`);
+export const join = (path: string, i: number): string => (path === '' ? String(i) : `${path}.${i}`);
 
 // ---------------------------------------------------------------- how small, how large
 
-const isBar = (n: Node, know: Know): boolean => isGroup(n) && n.tabs.length === 1 && know(n.tabs[0]!).tall !== undefined;
+export const isBar = (n: Node, know: Know): boolean => isGroup(n) && n.tabs.length === 1 && know(n.tabs[0]!).tall !== undefined;
 type Axis = 'w' | 'h';
 export function least(n: Node, axis: Axis, know: Know, comfort = false): number {
   if (isGroup(n))
@@ -258,7 +258,7 @@ export function tidy(n: Node, know: Know): Node {
   }
   return { dir: n.dir, parts, sizes };
 }
-const swapIn = (n: Node, g: string, by: (x: Group) => Node | null): Node | null => {
+export const swapIn = (n: Node, g: string, by: (x: Group) => Node | null): Node | null => {
   if (isGroup(n)) return n.g === g ? by(n) : n;
   const next = n.parts.map((p) => swapIn(p, g, by));
   if (next.every((p, i) => p === n.parts[i])) return n;

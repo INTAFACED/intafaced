@@ -20,22 +20,14 @@ export function didOf(markets: readonly MarketId[], mine: Mine): Did | null {
   const sales = markets.flatMap((one) => (one in mine.sold ? [mine.sold[one] ?? null] : []));
   if (open.length === 0 && over.length === 0 && !missing && sales.length === 0) return null;
   const blind = sales.includes(null);
-  const unread = [
-    ...(open.some((one) => one.paid === null) ? (['funding'] as const) : []),
-    ...(missing ? (['trades'] as const) : []),
-    ...(blind ? (['coins'] as const) : []),
-  ];
+  const unread = [...(missing ? (['trades'] as const) : []), ...(blind ? (['coins'] as const) : [])];
   const sold = blind || sales.length === 0 ? null : total(sales.flatMap((one) => one ?? []));
   const closed = total(over.map((one) => one.result));
-  const profit = total(open.map((one) => one.profit));
   const by = over.map((one) => dec(one.result) ?? ZERO).sort(compare);
   const [worst, best] = [by[0], by.at(-1)];
   return {
-    total: str(sumOf([closed, profit, sold ?? ZERO])),
     closed: str(closed),
     ...(sold === null ? {} : { sold: str(sold) }),
-    open: str(profit),
-    funding: str(total(open.map((one) => one.paid?.funding ?? '0'))),
     ...(unread.length > 0 ? { unread } : {}),
     trades: over.length,
     won: by.filter((one) => one > ZERO).length,

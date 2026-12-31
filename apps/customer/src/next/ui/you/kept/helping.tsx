@@ -1,0 +1,166 @@
+/**
+ * The other side: whom somebody helps back in, and whose heir they are. They get here first by the link their friend sent after setting it up, which
+ * shows that it is the right wallet and leaves the friend's address with them. That address is what a person without any device needs first.
+ */
+import { useEffect, useRef, useState, type JSX } from 'react';
+import type { Refused } from '../../../plug.ts';
+import type { Helped } from '../../../plug/protected.ts';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import type { Act } from '../../columns/trail.ts';
+import { Mark, Press } from '../bits.tsx';
+import { ONLY_OPEN_FRIEND } from '../../../base/protected-said.ts';
+import { Copy } from './copy.tsx';
+import { addressIn, linkBad, long } from './ends.ts';
+import { Heard, Order } from './order.tsx';
+import { NotYet, Setting, startFrom } from './protect.tsx';
+import { at } from './rescue.tsx';
+import { short } from './said.ts';
+
+/** What goes on at that account. `worry`: they had better call, because only the person knows whether it is right. */
+export function helpedNow({ who, account, heir }: Helped): { readonly head: string; readonly words: string; readonly worry: boolean } {
+  const name = who.name ?? 'your friend';
+  if (account.next?.by === 'guardians')
+    return {
+      head: `A new key was named for ${name}`,
+      words: `From ${at(account.next.from)} it can take the account over, and nothing leaves until then. If ${name} knows nothing of it, they have to stop it before.`,
+      worry: true,
+    };
+  if (account.heir?.opens)
+    return heir
+      ? { head: 'You asked for the account', words: `If ${name} is there after all, one press of theirs ends it.`, worry: false }
+      : {
+          head: `The heir of ${name} asked for the account`,
+          words: `They get it on ${at(account.heir.opens)}. If ${name} is alive, call them: one press of theirs ends it.`,
+          worry: true,
+        };
+  if (account.waiting.length > 0 || account.next)
+    return {
+      head: `Something waits at the account of ${name}`,
+      words: 'Their main key asked for a change. Mostly that is them. If they know nothing of it, somebody else has their key.',
+      worry: true,
+    };
+  return { head: 'Nothing is going on', words: 'If they lose their key they call you. Then you sign for their new one.', worry: false };
+}
+export function Helping({ id, phone, go }: { id: string | undefined; phone: boolean; go(act: Act): void }): JSX.Element {
+  const part = usePlug().protected,
+    all = useKnown(part?.helps),
+    own = (useKnown(part?.accounts) ?? []).map((one) => one.address.toLowerCase()),
+    asked = addressIn(id),
+    /** Whose heir they were a moment ago. */ heirOf = useRef<readonly string[]>([]);
+  // It has just become theirs: from here on they see it, and not a list that it has left.
+  useEffect(() => {
+    const got = own.find((one) => heirOf.current.includes(one));
+    if (got) go({ do: 'kept money', id: got });
+    heirOf.current = (all ?? []).flatMap((one) => (one.heir ? [one.who.address.toLowerCase()] : []));
+  });
+  if (!part || !all) return <p className="y-say">The network can’t be read right now.</p>;
+  if (asked && own.includes(asked.toLowerCase()))
+    return <p className="y-say">This is your own account. Send the link to your friends: it opens on their devices, with their wallets.</p>;
+  if (asked && !all.some((one) => one.who.address.toLowerCase() === asked.toLowerCase())) return <Named account={asked} />;
+  if (!all.length) return <p className="y-say">Nobody has named you yet. When a friend does, they send you a link, and it opens here.</p>;
+  return (
+    <div className="k-set k-helped">
+      {all.map((one) => (
+        <One key={one.who.address} of={one} phone={phone} go={go} />
+      ))}
+      <p className="y-say">{ONLY_OPEN_FRIEND}</p>
+    </div>
+  );
+}
+function Named({ account }: { account: string }): JSX.Element {
+  const part = usePlug().protected,
+    [name, setName] = useState(''),
+    [busy, setBusy] = useState(false),
+    [said, say] = useState<Refused | null>(null);
+  const keep = async (): Promise<void> => {
+    setBusy(true);
+    say(null);
+    const out = await part!.help(account, name);
+    setBusy(false);
+    if (out !== true) say(out);
+  };
+  return (
+    <div className="k-set">
+      <p className="y-lead">
+        Somebody named you for their protected money. If they lose their key, you and their other friends bring them back. It costs you
+        nothing, and nobody gets into your wallet by it.
+      </p>
+      <p className="y-say">{ONLY_OPEN_FRIEND}</p>
+      <dl className="k-what">
+        <dt>Their account</dt>
+        <dd>{short(account)}</dd>
+      </dl>
+      <input
+        className="k-field"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="What do you call them?"
+        aria-label="What you call them"
+        maxLength={40}
+      />
+      {said ? <Heard of={said} /> : null}
+      <Press off={busy || !name.trim()} press={() => void keep()}>
+        {busy ? 'One moment…' : 'I help them'}
+      </Press>
+    </div>
+  );
+}
+function One({ of, phone, go }: { of: Helped; phone: boolean; go(act: Act): void }): JSX.Element {
+  const { who, account } = of,
+    now = helpedNow(of);
+  return (
+    <div className="k-part">
+      <h3>
+        {who.name ?? short(who.address)}{' '}
+        <small>{of.heir ? (of.guardian ? 'you help, and you are the heir' : 'you are the heir') : 'you help'}</small>
+      </h3>
+      <p className={now.worry ? 'k-key copied' : 'k-key'}>
+        <Mark of={now.worry ? 'alarm' : 'check'} />
+        <span>
+          <b>{now.head}</b>
+          <small>{now.words}</small>
+        </span>
+      </p>
+      <p className="k-address">{who.address}</p>
+      <Copy of={linkBad('key lost', who.address)}>Copy the link they need if they lose everything</Copy>
+      {of.heir && account.heir ? <Heir of={of} phone={phone} go={go} /> : null}
+    </div>
+  );
+}
+/** They are gone. It opens in three steps: the silence, the asking, and the notice in which one press of theirs ends it. */
+function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(act: Act): void }): JSX.Element | null {
+  const offer = useKnown(usePlug().protected?.offer) ?? null,
+    heir = account.heir!;
+  if (!offer) return null;
+  if (account.restsUntil !== null)
+    return <p className="y-say">It is being settled whose this account is. Until then you can’t ask for it.</p>;
+  if (heir.opens === null)
+    return account.now < heir.from ? (
+      <>
+        <p className="y-say">You can ask for the account from {at(heir.from)}, if their main key does nothing until then.</p>
+        {offer.notYet ? <NotYet why={offer.notYet} /> : null}
+      </>
+    ) : (
+      <>
+        <p className="y-say">
+          Their main key has been silent for {long(heir.silence)}. Try to reach them first: we can tell them only while their app is open.
+        </p>
+        {offer.notYet ? (
+          <NotYet why={offer.notYet} />
+        ) : (
+          <Order order={{ do: 'inherit', account: account.address }} look="Ask for the account" hold="Hold to ask for it" phone={phone} />
+        )}
+      </>
+    );
+  return account.now < heir.opens ? (
+    <p className="y-say">You asked for it. You can take it from {at(heir.opens)}, unless they show that they are there.</p>
+  ) : (
+    <Setting
+      offer={offer}
+      start={{ ...startFrom(account, offer), friends: 5, people: [] }}
+      take={{ account: account.address, as: 'heir' }}
+      phone={phone}
+      done={() => go({ do: 'kept money', id: account.address })}
+    />
+  );
+}

@@ -1,20 +1,25 @@
+import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
+import { whileItRests } from '../../../base/press';
 import { LossLine } from '../../columns/LossLine.tsx';
+import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
+import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
 import { still } from '../../../base/still.ts';
 import { accountWord } from '../../../base/borrowed.ts';
 import { inAndOut } from './cost';
-import { AccountGlance } from './Glance';
+import { AccountGlance } from './public-accounts';
 import { LastWeek, Snapshot } from './Snapshot';
 import { StopHistory } from './PriceStudy';
 import { asRead, coverage, useNearLiquidation } from '../protection';
 import { useMeant } from '../../columns/meant.ts';
 import { useLink } from '../Link';
+import { useDraftEpoch } from '../drafts';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { useGuest } from './TakeOver';
@@ -32,6 +37,7 @@ import {
   called,
   Cash,
   cash,
+  gets,
   makes,
   Icon,
   Pair,
@@ -110,7 +116,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
                 {pos.noLiquidation && !pos.unread?.includes('liquidation') ? 'None at size' : price(pos.liquidation, m)}
               </Pair>
               {pos.room != null && <Pair name="Distance">{pct(pos.room, 1, false)}</Pair>}
-              <Pair name="Stop">{stop?.full ? price(stop.trigger, m) : stop?.status}</Pair>
+              <Pair name={stopCap(pos.side)}>{stop?.full ? price(stop.trigger, m) : stop?.status}</Pair>
               <Pair name="Target">{target?.full ? price(target.trigger, m) : target?.status}</Pair>
             </div>
           ) : (
@@ -164,7 +170,8 @@ const AWAY = [
 ] as const;
 /** A stop or a target: its field, and what puts its price at a distance. */
 interface Exit {
-  name: 'Stop' | 'Target';
+  kind: 'stop' | 'target';
+  name: string;
   /** Whether it stands above the price. */ up: boolean;
   set(price: string): void;
   field: ReactNode;
@@ -182,8 +189,8 @@ function ExitFields({
   /** The price they are counted from. */ from: string | null | undefined;
   exits: Exit[];
 }) {
-  const [here, be] = useState<Exit['name'] | null>(null);
-  const exit = exits.find((one) => one.name === here);
+  const [here, be] = useState<Exit['kind'] | null>(null);
+  const exit = exits.find((one) => one.kind === here);
   // A field that goes while somebody is in it says nothing.
   if (here && !exit) be(null);
   if (!exits.length) return null;
@@ -195,7 +202,7 @@ function ExitFields({
       }}
     >
       {exits.map((one) => (
-        <div key={one.name} onFocus={() => be(one.name)}>
+        <div key={one.kind} onFocus={() => be(one.kind)}>
           {one.field}
         </div>
       ))}
@@ -224,9 +231,10 @@ const RISKS = [
   ['0.5%', '0.005'],
   ['1%', '0.01'],
 ] as const;
-type TicketProps = { m: Market; orderLine?: ReactNode };
-export function Ticket({ m, orderLine }: TicketProps) {
-  return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket m={m} orderLine={orderLine} />;
+type TicketProps = { m: Market; seat?: string | undefined; orderLine?: ReactNode };
+export function Ticket({ m, seat, orderLine }: TicketProps) {
+  const epoch = useDraftEpoch();
+  return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket key={epoch} m={m} seat={seat} orderLine={orderLine} />;
 }
 function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
@@ -240,9 +248,9 @@ function focusSize(form: HTMLFormElement | null) {
   input.focus();
   input.select();
 }
-function OrderTicket({ m, orderLine }: TicketProps) {
+function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const form = useRef<HTMLFormElement>(null);
-  const t = usePlan(m),
+  const t = usePlan(m, seat),
     { preview: v, quote: q, side, pos, selected } = t;
   const link = useLink();
   const marketEstimate = m.kind === 'perp' && t.draft?.do === 'open' && t.draft.kind === 'market' && !t.draft.when;
@@ -271,10 +279,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             : null
           : null
         : (aim?.makes ?? atTarget(v));
+  /** Whose auto-sell or auto-close the words mean: the open position's while the order only makes it smaller, else the order's own. */
+  const guarded = selected ? selected.side : side;
   const exitLabel = (what: 'stop' | 'target') => {
     const fromNow = !own && aheadAt(v, what) !== null;
     const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
-    return <span aria-label={`Estimated profit or loss${basis} if filled at the ${what}`}>{`At ${what}${basis}`}</span>;
+    const word = what === 'stop' ? stopNoun(guarded) : 'target';
+    return <span aria-label={`Estimated profit or loss${basis} if filled at the ${word}`}>{`At ${word}${basis}`}</span>;
   };
   const smaller =
     opens?.size.in === 'quote' && v?.value != null && cmp(round(opens.size.amount, 2, 'half-up'), round(v.value, 2, 'half-up')) > 0;
@@ -286,6 +297,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
   const { stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t,
     wrong = t.ladder && t.turnedDown ? null : t.issue;
+  // An incomplete amount or a pending permission hides the chart proposal, not the side button.
+  // Hidden Activity tabs unregister until they are shown again.
+  const studyLeverage = t.p.fits && opens && v && !wrong ? (opens.leverage ?? '1') : '1';
+  useLayoutEffect(
+    () => (selected ? undefined : link.showTicket({ market: m.id, side, leverage: studyLeverage })),
+    [link, m.id, selected, side, studyLeverage],
+  );
   const linkKey =
     opens && v && !wrong
       ? JSON.stringify([
@@ -338,21 +356,25 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     [link],
   );
   const byLoss = !selected && t.unit === 'loss';
-  const [details, expand] = useState(false);
+  // What was brought back is never out of sight: the short form shows no stop, no target and no Post only.
+  const [details, expand] = useState(t.keptMore);
   const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = form.current?.querySelector<HTMLInputElement>('[data-label="Stop price"] input');
+      const input = form.current?.querySelector<HTMLInputElement>(
+        '[data-label="Auto-sell price"] input, [data-label="Auto-close price"] input, [data-label="Stop price"] input',
+      );
       input?.focus();
       input?.select();
     });
   }
   const byRisk = byLoss || (!selected && t.unit === 'risk');
+  const futuresSize = !selected && !t.ladder && m.kind === 'perp';
   const sizeUnits = [
     { unit: 'quote', words: m.quote },
     { unit: 'base', words: m.base },
-    { unit: 'percent', words: '% free' },
+    { unit: 'percent', words: futuresSize ? '% max' : '% free' },
     ...(t.offerLoss || byLoss
       ? [{ unit: 'loss', words: 'Loss' } as const]
       : m.kind === 'perp'
@@ -363,23 +385,26 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     // Post only has its tick. The list is there only for what the tick can't say.
     fills = rests && !t.ladder && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
+  const guardCap = stopCap(guarded);
   const exits: Exit[] = [];
   if (!selected && t.protect)
     exits.push({
-      name: 'Stop',
+      kind: 'stop',
+      name: guardCap,
       up: side === 'short',
       set: t.stopTo,
-      field: <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />,
+      field: <Field label={`${guardCap} price`} step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />,
     });
   if (!selected && t.targetEnabled)
     exits.push({
+      kind: 'target',
       name: 'Target',
       up: side === 'long',
       set: t.targetTo,
       field: <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
     });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
-  const { accepted, limit, instruction } = useDeskEvents(),
+  const { limit, instruction } = useDeskEvents(seat ?? ''),
     waiting = useFeed(t.p.orders),
     allPositions = useFeed(t.p.positions),
     allBills = useFeed(t.p.bills ?? NO_BILLS),
@@ -430,13 +455,19 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           return { ...o, stop };
         })
       : null;
-  const fresh = tabbed?.market !== m.id || tabbed.after !== accepted;
+  const fresh = tabbed?.market !== m.id || tabbed.after !== t.emptied;
   function takeUsual() {
     if (!usual) return;
-    tab({ market: m.id, after: accepted });
+    tab({ market: m.id, after: t.emptied });
     t.protectTo(true);
     t.stopTo(usual.price);
-    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.ticket [data-label="Stop price"] input')?.focus());
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLInputElement>(
+          '.ticket [data-label="Auto-sell price"] input, .ticket [data-label="Auto-close price"] input, .ticket [data-label="Stop price"] input',
+        )
+        ?.focus(),
+    );
   }
   const [picking, pick] = useState(false),
     { stopTo } = t;
@@ -447,7 +478,10 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       pick(false);
     });
     const cancel = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open],:popover-open,[data-unit-menu]')) pick(false);
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open],:popover-open,[data-unit-menu]')) return;
+      // One Escape is one step back: it doesn't lead away from this market too.
+      e.preventDefault();
+      pick(false);
     };
     window.addEventListener('keydown', cancel, true);
     return () => {
@@ -470,11 +504,26 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>
       </>
     );
-  const { popup, review, go: walk } = useShell(),
-    guest = useGuest();
+  const { popup, review, go: walk, tell, prepare } = useShell(),
+    guest = useGuest(),
+    carried = useRef(t.heard?.instruction ?? null);
   const carryOut = useEffectEvent(() => {
-    if (!instruction || instruction.market !== m.id || t.p.mode === 'watching') return;
+    if (!instruction || instruction.market !== m.id || instruction === carried.current || t.p.mode === 'watching') return;
+    carried.current = instruction;
     const { action, example } = instruction;
+    if (instruction.ticket) {
+      if (instruction.ticket !== seat) return;
+      // Chosen among two: its exposure shows, as in a lone ticket after the same key.
+      if (instruction.stay !== undefined) edit(true);
+    } else {
+      // A market change can bring a second ticket into view between the key and this layout effect.
+      const { matching } = visibleTickets(m.id);
+      if (matching.length && matching[0] !== form.current) return;
+      if (matching.length > 1) {
+        prepare(instruction);
+        return;
+      }
+    }
     if (example) {
       t.reduceTo(false);
       t.sideChange(example.side);
@@ -489,10 +538,12 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       t.targetTo(null);
       return;
     }
-    if (action.startsWith('Size ')) t.setPct(div(action.slice(5, -1), '100', 'half-up'));
-    else if (action === 'Focus size') focusSize(form.current);
-    else {
-      if (t.selected) t.sizeTo(null);
+    if (action.startsWith('Size ')) {
+      if (byRisk) tell('Choose a risk percentage under Size.', false, 'ticket');
+      else t.setPct(div(action.slice(5, -1), '100', 'half-up'));
+    } else if (action === 'Focus size') {
+      if (!instruction.stay) focusSize(form.current);
+    } else {
       t.reduceTo(false);
       t.ladderTo(false);
       t.sideChange(action.startsWith('Buy') ? 'long' : 'short');
@@ -501,15 +552,22 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   });
   // An instruction is carried out once, on the ticket as it stands then, synchronously before paint so buffered keys land on Frame 1.
   useLayoutEffect(() => carryOut(), [instruction, m.id]);
-  const booked = useRef<typeof limit>(null);
+  const booked = useRef<typeof limit>(t.heard?.limit ?? null);
   useLayoutEffect(() => {
-    if (limit && limit !== booked.current && limit.market === m.id && t.kind === 'limit' && t.ref === limit.price) {
+    if (!limit || limit === booked.current || limit.market !== m.id) return;
+    // A refused price can equal an end of the ladder. It must never select Size, even after leaving the ladder.
+    if (t.ladder) {
+      booked.current = limit;
+      return;
+    }
+    if (t.kind === 'limit' && t.ref === limit.price) {
       // Each click, even at the same price, sends the next digit to Size before it can be a percentage shortcut.
       booked.current = limit;
-      focusSize(form.current);
+      if (!limit.stay) focusSize(form.current);
     }
   }, [limit, m.id, t]);
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
+  const suggestedSize = hidden ? null : t.suggestedSize;
   const emptySize = t.sizeText === '' && t.issue === 'Enter a size above zero';
   const resolvedOrderLine = orderLine ?? (deskLine ? <TicketOneLine line={deskLine} /> : null);
   const candidateLine = !t.next && !t.warning && (!t.issue || emptySize) ? resolvedOrderLine : null;
@@ -565,6 +623,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         }}
         onChange={() => edit(true)}
         className="scroll orderForm"
+        data-seat={seat}
         data-loss={byLoss ? (details ? 'details' : 'simple') : undefined}
         data-market-estimate={marketEstimate ? estimate : undefined}
         data-limit-estimate={rests && !t.ladder && m.kind === 'perp' ? estimate : undefined}
@@ -606,6 +665,14 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             </div>
           </div>
         )}
+        {t.keptFrom !== null && (
+          <div className="spread keptDraft">
+            <small>Unsent order from {doneAt(t.keptFrom)}</small>
+            <button type="button" className="minor" onClick={t.startAgain}>
+              Start again
+            </button>
+          </div>
+        )}
         <div className="side">
           {(['long', 'short'] as const).map((s) => (
             <button
@@ -616,7 +683,6 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               onClick={() => {
                 t.reduceTo(false);
                 t.sideChange(s);
-                if (selected) t.sizeTo(null);
               }}
             >
               <Icon name="coin" />
@@ -711,13 +777,17 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             />
           )}
         </Field>
+        {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
         {byLoss && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
           </button>
         )}
+        {futuresSize && (
+          <small>{byRisk ? 'Risk · % of equity' : '% of available ' + m.quote + ' as order value · Max with leverage'}</small>
+        )}
         {byRisk ? (
-          <div className="chips">
+          <div className="chips" data-size-chips>
             {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => (
               <button
                 title={word + ' of equity'}
@@ -726,7 +796,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                 disabled={!t.a}
                 onClick={() => {
                   t.unitTo(t.unit);
-                  t.sizeTo(byLoss ? (riskOf(t.a!, share) ?? '') : round(mul(t.a!.equity, share, 'floor'), 2, 'floor'));
+                  const { equity } = t.a!;
+                  const of = byLoss ? riskOf(t.a!, share) : equity && round(mul(equity, share, 'floor'), 2, 'floor');
+                  t.sizeTo(of ?? '');
                 }}
               >
                 {word}
@@ -739,13 +811,26 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               aria-pressed={picking}
               onClick={() => pick(!picking)}
             >
-              {picking ? '✓ ' : ''}Stop on chart
+              {picking ? '✓ ' : ''}
+              {guardCap} on chart
             </button>
           </div>
         ) : (
-          <div className="chips">
+          <div className="chips" data-size-chips>
             {t.options.sizes.map((s) => (
-              <button type="button" key={s} onClick={() => t.setPct(div(String(s), '100', 'half-up'))}>
+              <button
+                type="button"
+                key={s}
+                title={
+                  futuresSize
+                    ? s === 100
+                      ? 'Maximum order with leverage, after fees'
+                      : s + '% of available ' + m.quote + ' as order value'
+                    : undefined
+                }
+                disabled={futuresSize && s !== 100 && t.free == null}
+                onClick={() => t.setPct(div(String(s), '100', 'half-up'))}
+              >
                 {s === 100 ? 'Max' : s + '%'}
               </button>
             ))}
@@ -754,22 +839,14 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         <div className="toggles">
           {pos && (
             <label>
-              <input
-                type="checkbox"
-                checked={!!selected}
-                onChange={(e) => {
-                  t.reduceTo(e.target.checked);
-                  t.unitTo('quote');
-                  t.sizeTo(e.target.checked ? '50' : null);
-                }}
-              />
+              <input type="checkbox" checked={!!selected} onChange={(e) => t.reduceTo(e.target.checked)} />
               Reduce only
             </label>
           )}
           {!selected && m.kind === 'perp' && (
-            <label>
+            <label title={stopFormLabel(side)}>
               <input type="checkbox" disabled={byRisk} checked={t.protect} onChange={(e) => t.protectTo(e.target.checked)} />
-              Stop
+              {guardCap}
             </label>
           )}
           {!selected && m.kind === 'perp' && (
@@ -777,7 +854,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               type="button"
               onClick={(e) => {
                 t.enableTarget(!t.targetEnabled);
-                t.targetTo(t.targetEnabled ? '' : t.ref && valid(t.ref) ? shifted(m, t.ref, side === 'long' ? '1.04' : '0.96') : '');
+                t.targetTo(
+                  t.targetEnabled ? '' : t.starts && valid(t.starts) ? shifted(m, t.starts, side === 'long' ? '1.04' : '0.96') : '',
+                );
                 if (t.targetEnabled) return;
                 // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
                 const ticket = e.currentTarget.closest('.ticket');
@@ -827,7 +906,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           )}
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
-        <ExitFields m={m} from={t.when ?? t.ref} exits={exits} />
+        <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />
         {v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>
@@ -864,6 +943,12 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             ) : (
               sums.margin != null && <Pair name="Margin">{cash(sums.margin)}</Pair>
             )}
+            {sums.shares != null && (
+              <Pair name={'Kept for waiting ' + (opens?.side === 'long' ? 'sales' : 'purchases') + ' already'}>
+                {cash('-' + sums.shares)}
+              </Pair>
+            )}
+            {sums.waits != null && <Pair name={'Waiting orders at ' + opens?.leverage + '×'}>{cash(sums.waits, true)}</Pair>}
             {cost != null && (
               <Pair
                 name={
@@ -890,7 +975,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             <div className="power">
               <Pair name={<b>Available after</b>}>{cash(sums.freeAfter)}</Pair>
               {sums.freeAfter !== null && v.before.equity !== null && (
-                <div className="railBar" role="img" aria-label={'Available now ' + cash(v.before.free)}>
+                <div className="railBar" role="img" aria-label={'Available now ' + gets(v.before.free)}>
                   <i
                     style={{
                       width:
@@ -900,7 +985,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                 </div>
               )}
               <div className="spread">
-                <small>Now {cash(v.before.free)}</small>
+                <small>Now {gets(v.before.free)}</small>
                 <small>
                   {v.liquidation.after && !t.issue
                     ? 'Liq. ' + price(v.liquidation.after, m)
@@ -932,9 +1017,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                   <small>Est. after fees</small>
                 </Pair>
                 {part && (
-                  <Pair name="Stops cover">
+                  <Pair name={`${guardCap} covers`}>
                     <span className="warn">
-                      {units(part.covers)} of {units(part.of)} {m.base}
+                      {units(part.covers)} of {units(part.of)}
                     </span>
                   </Pair>
                 )}
@@ -944,7 +1029,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                       {exitLabel('stop')}
                       <b className={tone(ifStop)}>{makes(ifStop)}</b>
                       {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
-                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m))}</small>}
+                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m), guarded)}</small>}
                     </span>
                   )}
                   {ifTarget != null && (
@@ -961,13 +1046,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         )}
         {(!v || v.value == null) && t.a && (
           <div className="estimate sizing">
-            <Pair name="Available">{cash(t.a.free)}</Pair>
+            <Pair name="Available">{gets(t.free)}</Pair>
             {pos && (
               <Pair name="Open P&L">
                 <span className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</span>
               </Pair>
             )}
-            {v && <Pair name="After reserve">{cash(v.after.free)}</Pair>}
+            {v && <Pair name="After reserve">{gets(v.after.free)}</Pair>}
             {q && <Pair name="Mark">{price(q.mark, m)}</Pair>}
           </div>
         )}
@@ -994,6 +1079,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             ) : emptySize && !t.warning ? (
               byLoss ? (
                 'Enter a loss in dollars to review.'
+              ) : suggestedSize ? (
+                <>
+                  Enter a size to review.
+                  <button key={suggestedSize} type="button" className="useMost" onClick={() => t.typeSize(suggestedSize)}>
+                    Set size to {cash(suggestedSize)}
+                  </button>
+                </>
               ) : (
                 'Enter a size to review.'
               )
@@ -1040,14 +1132,14 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               )
             ) : t.protect && !selected ? (
               t.when != null || t.kind === 'limit' ? (
-                'Stop waits for a fill'
+                `${stopCap(side)} waits for a fill`
               ) : v?.price && valid(t.stopValue) ? (
                 <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
               ) : (
-                'With a stop'
+                `With an ${stopNoun(side)}`
               )
             ) : !selected && m.kind === 'perp' ? (
-              'No stop'
+              noStopStatus(side)
             ) : (
               ''
             )}
@@ -1079,7 +1171,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               disabled={!!t.issue || !v}
               type="submit"
               ref={go.ref}
-              onPointerDown={go.onPointerDown}
+              onPointerDown={(e) => {
+                go.onPointerDown();
+                if (e.isPrimary && e.button === 0) t.begins();
+              }}
+              {...whileItRests(t.begins)}
               onKeyDown={go.onKeyDown}
             >
               {m.open ? (

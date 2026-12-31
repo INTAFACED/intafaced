@@ -27,6 +27,10 @@
     translate: -50% calc(-50% + 26px);
   }
 }
+/* Only the place the next Tab begins at. */
+.glass .stage > .side {
+  outline: 0;
+}
 .glass .stage.dock {
   flex-direction: row;
   overflow: hidden;
@@ -244,10 +248,15 @@
     gap: 7px;
     padding: 0 11px 0 6px;
     font-weight: 460;
+    /* What doesn't fit goes to the next line, out of sight. The first one never does: it leaves the heading its room. */
+    max-width: calc(100% - 84px);
   }
   & b {
     font-weight: 540;
     color: var(--w1);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   & .way {
     width: 44px;
@@ -306,13 +315,13 @@
     gap: 9px;
     padding-inline: 16px 10px;
   }
-  /* What is traded stands over its price: the buttons beside it buy and sell that, so it never goes. */
+  /* What is traded stands over its price: the buttons beside it buy and sell that, so it never goes. How far back goes under both, or "SP500 perpetual, index" is cut. */
   .glass .coin-main > .c-head {
     display: grid;
-    grid-template: 17px 22px / auto minmax(0, 1fr) auto auto;
+    grid-template: 17px 22px auto / auto minmax(0, 1fr) auto;
+    row-gap: 0;
     align-content: center;
     & > .face,
-    & > .lens,
     & > .c-desk {
       grid-row: 1/3;
     }
@@ -339,10 +348,12 @@
     }
     & .lens {
       --bp: 6px;
-      grid-column: 3;
+      grid-area: 3/1/4/4;
+      justify-self: start;
+      margin-top: 2px;
     }
     & .c-desk {
-      grid-column: 4;
+      grid-column: 3;
     }
     & h1 {
       position: absolute;
@@ -360,21 +371,12 @@
   .glass .c-facts > :nth-child(n + 5) {
     display: none;
   }
-}
-/* Too narrow for all of it in one line: how far back goes under it, and what is traded keeps the room it needs. */
-@container main (max-width:310px) {
-  .glass .coin-main > .c-head {
-    grid-template: 17px 22px 30px / auto minmax(0, 1fr) auto;
-    row-gap: 0;
-    & > .lens {
-      grid-area: 3/1/4/4;
-      justify-self: start;
-      align-self: end;
-    }
-    & > .c-desk {
-      grid-column: 3;
-    }
+  /* Without its small line the first one fits beside the heading. */
+  .glass .c-alike .way {
+    display: none;
   }
+}
+@container main (max-width:310px) {
   .glass .c-facts > :nth-child(n + 4),
   .glass .c-alike {
     display: none;
@@ -402,11 +404,14 @@
 }
 .glass .s-do {
   display: flex;
+  /* Four of them beside each other in the narrowest side; with wider letters the last one goes under the others instead of out of the box. */
+  flex-wrap: wrap;
   gap: 6px;
   padding: 0 0 6px;
-  & button {
+  & :is(button, .reads) {
     flex: 1;
     --bh: 32px;
+    --bp: 8px;
     --bf: 12.5px;
   }
   & .bell {
@@ -447,6 +452,14 @@
   }
   &.warm h3 {
     color: var(--warn);
+  }
+  /* An amount beside a heading is never the part that gives way: the words take a second line. */
+  &.sum h3 {
+    white-space: normal;
+    text-wrap: pretty;
+  }
+  &.sum > header > span {
+    flex: none;
   }
 }
 .glass .s-do + .own > .group:first-child,
@@ -687,6 +700,17 @@
   width: auto;
   color: var(--down);
 }
+/* What needs somebody is a sentence with a number in it, so all of it is read. */
+.glass .warm .s-line {
+  height: auto;
+  min-height: 30px;
+  padding-block: 6px;
+  & .name {
+    white-space: normal;
+    text-wrap: pretty;
+    line-height: 17px;
+  }
+}
 .glass .usual {
   & > div {
     display: flex;
@@ -884,6 +908,12 @@
     color: var(--w3);
     font-weight: 460;
   }
+  /* a few words where the others have a sum: quieter, and no wider than their column */
+  & i.later {
+    font-size: 11px;
+    font-weight: 460;
+    color: var(--w3);
+  }
   &.head {
     font-size: 11px;
     padding-top: 12px;
@@ -939,9 +969,11 @@
 }
 .glass .f-head {
   display: flex;
+  /* What has no room beside the choice stands whole under it. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: 30px;
   white-space: nowrap;
   & b {
@@ -1251,6 +1283,7 @@
   }
   & .small-field {
     flex: 1;
+    min-width: 0;
     height: 32px;
   }
 }
@@ -1271,6 +1304,8 @@
     color: var(--w3);
   }
   & input {
+    /* Safari counts a field's own width too, and pushed it out of its row. */
+    width: 74px;
     flex: 0 1 74px;
     min-width: 0;
     text-align: right;
@@ -1293,6 +1328,10 @@
   min-height: 36px;
   display: flex;
   align-items: center;
+}
+/* Stands there also while it is empty, so that a screen reader hears what comes into it. */
+.glass .alert-said {
+  display: contents;
 }
 .glass .say-so {
   font-size: 12px;
@@ -1413,6 +1452,19 @@
     inset: -12px -18px -22px;
     background: linear-gradient(transparent, #0c0f10 16px);
     pointer-events: none;
+  }
+}
+/* Safari can't tell when it stands at the foot. In a window where it may, it always has its ground: without it the figures shine through the button. */
+@supports not (container-type: scroll-state) {
+  @media (max-height: 900px) {
+    .glass .r-foot::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -12px -18px -22px;
+      background: linear-gradient(transparent, #0c0f10 16px);
+      pointer-events: none;
+    }
   }
 }
 /* Beside Home the panel is as tall as the window. There the foot stays near its words. */
@@ -1629,9 +1681,12 @@
 .glass .lists {
   display: flex;
   flex-direction: column;
+  /* In a narrow panel the spans stand under the name: the last of them would be cut away beside it. */
   & .f-head {
     min-height: 30px;
     margin-bottom: 2px;
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
   & .f-head .lens {
     --bp: 9px;
@@ -1660,7 +1715,13 @@
   display: flex;
   align-items: baseline;
   gap: 11px;
-  white-space: nowrap;
+  /* What it made and what can leave: a second line where the column is narrow, and each amount in one piece. */
+  & > span {
+    text-wrap: pretty;
+  }
+  & :is(strong, b) {
+    white-space: nowrap;
+  }
   padding: 4px 0 8px;
   font-size: 12px;
   color: var(--w3);
@@ -1931,6 +1992,7 @@
     position: relative;
     opacity: 0.9;
     &::after {
+      box-sizing: border-box;
       content: '';
       position: absolute;
       right: 0;

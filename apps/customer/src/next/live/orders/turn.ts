@@ -2,11 +2,13 @@
  * Turning a position around: the whole of it closes first, with an order that can only close, and only when nothing is open any more
  * does the other side open, its stop signed with it. So a stop that fires in between never leaves a new trade nobody asked for.
  */
-import type { ExitLeg, VenueAccountSummary, VenuePosition } from '../../../features/trade/plain';
+import type { ExitLeg, VenuePosition } from '../../../features/trade/plain';
 import type { Preview } from '../../plug';
+import { stopNoun } from '../../base/stop-words';
 import { add, dec, str, sub, times, ZERO } from './amounts';
+import type { Money } from './aside';
 import type { Depth } from './cost';
-import { positionIn, type Facts } from './facts';
+import { positionIn, withMoreFree, type Facts } from './facts';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
 import { blank, judgeClose, standing, type CloseOrder } from './rules';
 import { toStep } from './so-far';
@@ -51,12 +53,11 @@ function onceClosed(f: Facts, { position, brings, result }: CloseOrder): Facts {
     summary:
       summary &&
       ({
-        ...summary,
+        ...withMoreFree(f, back),
         equity: moved(summary.equity, more),
-        free: moved(summary.free, back),
         usedMargin: moved(summary.usedMargin, -margin),
         ...(cross?.known ? { crossAvailable: { known: true, value: moved(cross.value, isolated ? back : add(more, kept)) } } : {}),
-      } as VenueAccountSummary),
+      } as Money),
     soFar: null,
   };
 }
@@ -125,7 +126,10 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     ...(f.orders.some((o) => o.symbol === market.symbol && !o.reduceOnly && !o.trigger)
       ? { after: { ...gets.after, free: null, marginUsed: null } }
       : {}),
-    problems: [...gets.problems, ...(stop ? [] : [{ field: 'stop', words: `The new ${now} has no stop.`, weight: 'warns' } as const])],
+    problems: [
+      ...gets.problems,
+      ...(stop ? [] : [{ field: 'stop', words: `The new ${now} has no ${stopNoun(now)}.`, weight: 'warns' } as const]),
+    ],
   };
   const { order } = closing;
   return {

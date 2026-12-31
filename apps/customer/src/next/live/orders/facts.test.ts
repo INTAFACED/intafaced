@@ -56,8 +56,10 @@ it('polls together and splits a press into figures and review checks without adv
   const market = ['/api/v1/venue/markets', '/api/v1/venue/best-prices'];
   const account = ['/api/v1/venue/positions', '/api/v1/venue/orders/open', '/api/v1/venue/account-summary', '/api/v1/venue/leverage'];
   // On a cold start the account reads first need to learn who reads the wallet.
-  expect(await asked()).toEqual([review, [...market, '/api/v1/venue/status'], account]);
-  expect(await asked()).toEqual([review, [...market, ...account]]);
+  // The list of all markets goes by itself, so that no price and nothing of the account waits until all of it is read.
+  const [list, best] = market;
+  expect(await asked()).toEqual([review, [best, '/api/v1/venue/status'], [list], account]);
+  expect(await asked()).toEqual([review, [best, ...account], [list]]);
   expect(await asked(inCompany())).toEqual([[...review, ...market, ...account]]);
   // A ticket must not request an entire day of trades on every poll when there is no loss limit.
   expect(loss).toHaveLength(3);

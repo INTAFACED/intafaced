@@ -16,10 +16,12 @@ export function openRoom(name: string, w: number, h: number): Window | null {
   doc.open();
   doc.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
   doc.close();
+  win.addEventListener('pagehide', () => beside.delete(win), { once: true });
   dressed(win);
   doc.title = name;
   doc.documentElement.lang = document.documentElement.lang;
   doc.documentElement.toggleAttribute('data-bars', document.documentElement.hasAttribute('data-bars'));
+  doc.addEventListener('selectstart', () => doc.documentElement.toggleAttribute('data-selects', true), { capture: true, once: true });
   for (const el of document.querySelectorAll('style,link[rel=stylesheet]')) doc.head.append(doc.importNode(el, true));
   doc.body.innerHTML = '<div class="summit"><div class="deskWindow"></div></div>';
   // Keys mean the same there as here: ⌘K opens in the main window.

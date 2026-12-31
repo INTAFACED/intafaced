@@ -1,13 +1,17 @@
 /** Moving, sending and adding money from anywhere in the app: the same hand as in the money room, in the sheet. */
-import { useMemo, type JSX } from 'react';
+import { useMemo, useRef, type JSX } from 'react';
 import { ColIs, type Col } from '../columns/kit.tsx';
+import { useOn } from '../columns/kept.ts';
+import { nowhere } from '../columns/later.tsx';
 import { useMove } from '../columns/state.tsx';
 import type { Page } from '../columns/trail.ts';
+import { GlassCollect, GlassPaid, GlassSurePay } from '../pay/glass.tsx';
 import { Form, MoveCard, Review, Waits, useTill } from './money-form.tsx';
 import './money.css';
 
-const FILLS: ReadonlySet<string> = new Set(['shift', 'send', 'people', 'add']);
-export const isMoney = (p: Page): boolean => FILLS.has(p.k) || p.k === 'suremoney' || p.k === 'move';
+const FILLS: ReadonlySet<string> = new Set(['shift', 'send', 'people', 'add', 'pay']),
+  ENDS: ReadonlySet<string> = new Set(['suremoney', 'move', 'surepay', 'paid', 'collect']);
+export const isMoney = (p: Page): boolean => FILLS.has(p.k) || ENDS.has(p.k);
 const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: null, from: null };
 /** The form stays mounted under its review, so that Escape finds everything that was typed. After the review the move takes the place of both, so nobody goes back to a review that was sent. */
 export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
@@ -15,11 +19,16 @@ export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
     first = trail.findIndex((_, i) => trail.slice(i).every(isMoney)),
     n = trail.findLastIndex((p) => FILLS.has(p.k)),
     page = n >= first ? trail[n] : undefined,
-    [t, set] = useTill(page);
+    [t, set] = useTill(page),
+    box = useRef<HTMLDivElement>(null);
+  // The form begins as "Move" and turns into what was asked for only then: the amount that had the focus goes, and "Add money" has none.
+  useOn([t.mode], () => {
+    if (nowhere()) box.current?.closest<HTMLElement>('[role=dialog]')?.focus({ preventScroll: true });
+  });
   const here = useMemo<Col>(() => ({ ...HOME, lane: 'stage', at: n }), [n]),
     after = useMemo<Col>(() => (first > 0 ? { ...HOME, lane: 'stage', at: first - 1 } : HOME), [first]);
   return (
-    <div className="money in-sheet">
+    <div className="money in-sheet" ref={box}>
       {page ? (
         <div hidden={last !== page}>
           <ColIs.Provider value={here}>
@@ -34,6 +43,18 @@ export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
       ) : last.k === 'move' ? (
         <ColIs.Provider value={after}>
           <MoveIn id={last.id} />
+        </ColIs.Provider>
+      ) : last.k === 'surepay' ? (
+        <ColIs.Provider value={after}>
+          <GlassSurePay key={JSON.stringify(last.draft)} draft={last.draft} />
+        </ColIs.Provider>
+      ) : last.k === 'paid' ? (
+        <ColIs.Provider value={after}>
+          <GlassPaid key={last.id} id={last.id} />
+        </ColIs.Provider>
+      ) : last.k === 'collect' ? (
+        <ColIs.Provider value={after}>
+          <GlassCollect />
         </ColIs.Provider>
       ) : null}
     </div>

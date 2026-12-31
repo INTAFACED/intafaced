@@ -77,18 +77,10 @@ jobs:
             exit 1
           fi
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: ./.github/actions/node-modules
         if: steps.plan.outputs.files != ''
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.plan.outputs.files != ''
-        with:
-          node-version-file: .node-version
-          cache: pnpm
       - uses: ./.github/actions/journey-runner
         if: steps.plan.outputs.files != ''
-      - name: Install
-        if: steps.plan.outputs.files != ''
-        run: pnpm install --frozen-lockfile
       - name: Install the browser
         if: steps.plan.outputs.files != ''
         timeout-minutes: 15

@@ -57,7 +57,7 @@ function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, 
   if (!read) return accepted;
   if (!held)
     return coin
-      ? { ...OPEN, title: `No ${b} is left here`, words: 'It was sold or moved, so its stop has nothing left to sell.' }
+      ? { ...OPEN, title: `No ${b} is left here`, words: 'It was sold or moved, so its auto-sell has nothing left to sell.' }
       : { ...OPEN, title: `${b} is closed`, words: 'The trade has ended, and its protection with it.' };
   if (held.read !== 'known') return accepted;
   const { gone, left } = otherwise({ stop, target }, held);
@@ -110,32 +110,52 @@ export function standsNow(draft: Draft, now: Seen): Now {
   return HOLDS;
 }
 
-/** How long a list that was asked for before the press may still come in after it. */
+/** How long a list that was asked for before the exchange had the order may still come in after its answer. */
 const SETTLES_MS = 5000;
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
-/** Read after `since`. The exchange has its own clock, and this computer's may be ahead of it: then any reading that is newer than the first one here counts. */
-function useReadSince(live: Live<unknown> | undefined, since: number): boolean {
+/** Read after `then`. The exchange has its own clock, and this computer's may be ahead of it: then any reading that is newer than the first one here counts. */
+function useReadSince(live: Live<unknown> | undefined, then: number): boolean {
   const now: Known<unknown> = useLive(live ?? NEVER),
     at = 'at' in now ? now.at : null,
     first = useRef(at);
-  return now.is === 'known' && (now.at >= since || first.current === null || now.at > first.current);
+  return now.is === 'known' && (now.at >= then || first.current === null || now.at > first.current);
 }
-export function useStands(draft: Draft, out: Outcome, since: number, made: Made): Now {
+/**
+ * Whether an order rests, by the list of what does. Null: nobody knows. The list is late now and then, and whoever reads that an order is gone sends it
+ * again. So it is gone only when the list had it and has it no more, or when it is missing in one that came in long enough after the answer.
+ */
+function useRests(live: Live<unknown>, read: boolean, heard: number): (here: boolean) => boolean | null {
+  const now: Known<unknown> = useLive(live),
+    at = 'at' in now ? now.at : null,
+    /** When it came in here, by this computer's own clock. Of the first one only the exchange's is known. */ came = useRef({
+      at,
+      when: at ?? 0,
+    }),
+    had = useRef(false);
+  if (came.current.at !== at) came.current = { at, when: Date.now() };
+  return (here) => {
+    had.current ||= here;
+    if (!read) return null;
+    return here || (had.current || came.current.when >= heard + SETTLES_MS ? false : null);
+  };
+}
+/** `since`: when it was sent. `heard`: when its answer came, and on a slow line that is much later. */
+export function useStands(draft: Draft, out: Outcome, since: number, made: Made, heard = since): Now {
   const plug = usePlug(),
     market: MarketId | null = 'market' in draft && draft.market ? draft.market : null,
     isTrade = !market || trades(market),
     positions = useKnown(plug.positions),
     owned = useKnown(isTrade ? undefined : plug.owned),
-    listed = useReadSince(isTrade ? plug.positions : plug.owned, since),
+    listed = useReadSince(isTrade ? plug.positions : plug.owned, heard),
     // Whatever needs somebody comes from here, and a list nobody could read has nothing in it.
     judged = useLive(plug.dangers).is === 'known',
     orders = useKnown(plug.orders),
-    ordersRead = useReadSince(plug.orders, since),
+    rests = useRests(plug.orders, useReadSince(plug.orders, heard), heard),
     over = useKnown(isTrade && market ? plug.trades : undefined)?.filter((x) => x.market === market && x.closedAt >= since) ?? [],
-    [settled, settle] = useState(() => Date.now() - since > SETTLES_MS),
+    [settled, settle] = useState(() => Date.now() - heard > SETTLES_MS),
     /** The side that was there after the press. */ had = useRef<Side | null>(null);
-  useOn([since], () => {
-    const t = setTimeout(() => settle(true), Math.max(0, since + SETTLES_MS - Date.now()));
+  useOn([heard], () => {
+    const t = setTimeout(() => settle(true), Math.max(0, heard + SETTLES_MS - Date.now()));
     return () => clearTimeout(t);
   });
   const held = market ? heldIn(market, { positions, owned }) : null,
@@ -170,7 +190,8 @@ export function useStands(draft: Draft, out: Outcome, since: number, made: Made)
         : draft.do === 'open' || draft.do === 'close' || draft.do === 'ladder'
           ? out.orders
           : [],
-    ids = new Set(mine.map((x) => x.toLowerCase()));
+    ids = new Set(mine.map((x) => x.toLowerCase())),
+    here = (orders ?? []).some((x) => ids.has(x.id.toLowerCase()) && x.role !== 'stop' && x.role !== 'target' && !x.waitsFor);
   if (held) had.current = held.side;
   const now = standsNow(draft, {
     b: market ? baseOf(plug, market) : '',
@@ -183,11 +204,7 @@ export function useStands(draft: Draft, out: Outcome, since: number, made: Made)
     became,
     side,
     filled,
-    rests: ordersRead
-      ? (orders ?? []).some((x) => ids.has(x.id.toLowerCase()) && x.role !== 'stop' && x.role !== 'target' && !x.waitsFor)
-      : r?.state === 'waits'
-        ? true
-        : null,
+    rests: rests(here) ?? (r?.state === 'waits' ? true : null),
     told: !!r?.state && r.state !== 'waits',
   });
   return judged ? now : { ...now, stands: false };

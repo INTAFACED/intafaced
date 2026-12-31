@@ -1,8 +1,9 @@
+import { announcedWallet } from '../../features/protocol/embedded-wallet/announced-wallet';
 import { announce, FIRST_WALLET_RDNS } from '../../features/protocol/embedded-wallet/embedded-provider';
 import { createEmbeddedWalletApi, runSignRequest, type NodeRead, type SignRequest, type SignResult } from '../../features/protocol/plain';
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { firstAddress, type DiscoveredWallet } from '../../shared/eip1193';
-import type { Refused } from '../plug';
+import type { OwnWallet, Refused } from '../plug';
 import { cell } from './cell';
 import { chosenOf } from './chosen';
 import { api, choice, made, madeWallet, passkeyHere, signIn, userId, wallet, walletNow } from './services';
@@ -41,7 +42,8 @@ async function offer(): Promise<void> {
   const own = made.read(),
     user = userId.read();
   if (!own?.provider || !own.wallet) return;
-  const { announcedWallet } = await import('../../features/protocol/embedded-wallet/announced-wallet');
+  // Whoever tells of the wallet goes on telling others first, and by then somebody else may sit here.
+  await Promise.resolve();
   if (userId.read() !== user) return;
   const one = announcedWallet(own.provider, own.wallet, OWN, undefined, undefined, onChain);
   shut = !one;
@@ -139,6 +141,25 @@ export async function sign(request: SignRequest, chainId: number): Promise<SignR
   if (answer.status === 'rejected' && maybeElsewhere) pick(true);
   return answer;
 }
+
+const SHOWN = 24;
+/**
+ * The wallets of a browser in which nobody is signed in. Each gives its address after a yes in the wallet itself: it signs nothing, and it isn't the
+ * wallet of this tab afterwards. Which one it was is kept nowhere.
+ */
+export const ownWallets = (): readonly OwnWallet[] =>
+  userId.read() !== null
+    ? []
+    : walletNow.read().wallets.map(({ info, provider }) => ({
+        name: info.name.trim().slice(0, SHOWN) || 'your wallet',
+        async address() {
+          try {
+            return firstAddress(await provider.request({ method: 'eth_requestAccounts' }));
+          } catch {
+            return null;
+          }
+        },
+      }));
 
 /** Whose wallet this tab holds. */
 let whose: string | null = null;

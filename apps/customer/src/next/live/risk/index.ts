@@ -1,5 +1,5 @@
 /** "What can hurt me?" and what stays when the last page closes, for the person's own account. Nothing here sends anything. */
-import { dec, str, type Scaled } from '../../../data/decimal';
+import { add, dec, str, sub, type Scaled } from '../../../data/decimal';
 import type { Bill, Danger, Dec, Draft, DraftImpact, Known, Live, MarketId, Preview } from '../../plug';
 import type { WorstDayMove } from '../../plug/lines';
 import type { Gap, Place } from '../../plug/money';
@@ -10,7 +10,7 @@ import type { After } from '../act';
 import type { Have } from '../money/have';
 import { depth, markets, quote } from '../market';
 import { cell } from '../cell';
-import { derive, has, live, map, type Get } from '../store';
+import { derive, has, live, map, type Get, type Pace } from '../store';
 import { billDangersOf, dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { assessLiveDraft, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
 import { mostOf } from './most';
@@ -54,6 +54,8 @@ function walkCheck(
   worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>,
 ): Live<Leaving> {
   const listeners = new Set<() => void>();
+  /** What was offered last, and to whom. It stays the offer while it does what it was for. */
+  let offered: { readonly to: string; readonly fix: Draft | null } | null = null;
   const checked = derive<Known<Leaving>>((get) => {
     const mod = get(loader.loaded);
     if (mod.is === 'unknown') return mod;
@@ -62,7 +64,9 @@ function walkCheck(
     const own = get(risked);
     if (!has(own)) return summary;
     const wd = worstDay ? valueOf(get(worstDay)) : null;
-    const walk = mod.value.check(get, around(get, own.value), wd);
+    const to = whose(get);
+    const walk = mod.value.check(get, around(get, own.value), wd, offered?.to === to ? offered.fix : null);
+    if (walk) offered = { to, fix: walk.fix };
     return walk ? { ...summary, value: { ...summary.value, walk } } : summary;
   });
   return {
@@ -79,6 +83,21 @@ function walkCheck(
   };
 }
 
+/** Who it is, what they have without what a price moves (their trades, stops and orders), and whether that is of now. */
+const heldNow = derive((get): readonly unknown[] => {
+  const own = get(risked);
+  if (!has(own)) return [whose(get), own.missing];
+  const { mode, positions: trades, orders, protections } = own.value;
+  return [
+    whose(get),
+    own.late,
+    mode,
+    orders,
+    protections,
+    trades.map((one) => [one.symbol, one.side, one.size, one.marginMode, one.leverageBps].join(' ')).join(),
+  ];
+});
+
 const sameRecord = (a: Readonly<Record<MarketId, Dec>>, b: Readonly<Record<MarketId, Dec>>): boolean => {
   const keysA = Object.keys(a);
   if (keysA.length !== Object.keys(b).length) return false;
@@ -87,6 +106,8 @@ const sameRecord = (a: Readonly<Record<MarketId, Dec>>, b: Readonly<Record<Marke
 
 /** A price moves a stop that holds on the worst day by little, and to judge it takes longer than to count the whole account. */
 const STOPS_EVERY_MS = 3_000;
+/** At the next price both nearly always say the same. */
+const DANGERS_EVERY_MS = 2_000;
 /**
  * Judge-verified wide stop prices for Home, desk, and phone using only light already-subscribed feeds.
  * Lazy-loads `./walk-away` only when at least one bare position and readable worst-day history exist.
@@ -105,12 +126,7 @@ function stopsCheck(
     return last;
   };
   // a trade, a stop or an order counts at once, and so does what this waits for
-  const but = derive((get): readonly unknown[] => {
-    const own = get(risked);
-    const held = has(own) ? own.value : null;
-    const trades = held?.positions.map((one) => [one.symbol, one.side, one.size, one.marginMode, one.leverageBps].join(' ')).join();
-    return [get(loader.loaded), worstDay && get(worstDay), get(holds), held?.mode, held?.orders, held?.protections, trades];
-  });
+  const but = derive((get): readonly unknown[] => [get(loader.loaded), worstDay && get(worstDay), get(holds), get(heldNow)]);
   const check = (get: Get): Known<Readonly<Record<MarketId, Dec>>> => {
     if (!worstDay) return empty();
     const summary = get(leaving);
@@ -195,19 +211,26 @@ export function createRisk({
     };
   };
   const reading: Get = (one) => one.read();
-  const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))));
+  const pace: Pace = { everyMs: DANGERS_EVERY_MS, but: derive((get): readonly unknown[] => [get(holds), get(heldNow)]) };
+  const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))), pace);
   // Home needs only what stays at the exchange.
-  const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))));
+  const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))), pace);
   const loader = createWalkLoader();
   const walkAway = walkCheck(leaving, around, loader, worstDay);
   const sharedStops = stopsCheck(leaving, around, loader, holds, worstDay);
+  /** Where the market has money of its own behind it, the review counts that alone. What else there is stays as it is. */
+  const sumsOnce = ({ before, after }: Preview): After['sums'] => {
+    if (!after.apart) return after;
+    const [all, was, is] = [dec(valueOf(account.read())?.together?.equity), dec(before.equity), dec(after.equity)];
+    return { ...after, equity: all === null || was === null || is === null ? null : str(sub(add(all, is), was)), free: null };
+  };
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
   const after = (draft: Draft | null | undefined): After | null => {
     const own = risked.read();
     if (!has(own) || draft?.do !== 'open') return null;
     const then = preview(draft);
     const made = supposed(own.value, draft, then, setting(draft.market, draft));
-    return made && { account: made, sums: then.after };
+    return made && { account: made, sums: sumsOnce(then) };
   };
   const impactFor = (draft: Draft, then: Preview): DraftImpact | undefined => {
     if (draft.do !== 'open') return undefined;
@@ -252,6 +275,12 @@ export function createRisk({
     return impact ? { ...then, impact } : then;
   };
   return {
+    /** What a question about the whole account rests on beside its own reading. Null: the account isn't read yet. */
+    around: (get: Get): Around | null => {
+      const own = get(risked);
+      return has(own) ? around(get, own.value) : null;
+    },
+    pace,
     dangers,
     leaving,
     walkAway,

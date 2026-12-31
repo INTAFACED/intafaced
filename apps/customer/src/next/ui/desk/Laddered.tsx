@@ -1,6 +1,7 @@
 import { add, cmp, mul, sub } from '../../base/dec';
 import { dollars } from '../../base/dollars';
 import { ENTER } from '../../base/keys';
+import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words';
 import type { Dec, Draft, Outcome, Preview, Reviewed, Size } from '../../plug';
 import { base, Icon, Pair, price } from './core';
 import { Rungs } from './parts/Ladder';
@@ -83,12 +84,16 @@ export function Laddered({ out, sealed, close }: { out: Accepted; sealed: Review
           ))
         )}
         {quiet && <Pair name="Average if all fill">{price(v.average)}</Pair>}
-        <Pair name="Stop">
+        <Pair name={stopCap(d.side)}>
           {stop && !odd ? (
             price(stop) + ' · With each order'
           ) : (
             <span className="warn">
-              {!stop ? 'No stop' : bare ? 'Not with every order · Check open orders' : 'A stop or a target is missing · Check open orders'}
+              {!stop
+                ? noStopStatus(d.side)
+                : bare
+                  ? 'Not with every order · Check open orders'
+                  : `An ${stopNoun(d.side)} or a target is missing · Check open orders`}
             </span>
           )}
         </Pair>

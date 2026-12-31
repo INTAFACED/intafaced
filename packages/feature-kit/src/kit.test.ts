@@ -116,10 +116,28 @@ describe('a written call', () => {
       { verdict: 'refuse', input: { n: 'one' } },
     ],
   });
+  const nothing = defineProcedure({
+    ...record,
+    name: 'demo.nothing',
+    path: '/v1/nothing',
+    input: z.undefined(),
+    samples: [
+      { verdict: 'accept', input: undefined },
+      { verdict: 'refuse', input: { n: 1 } },
+    ],
+  });
+  const maybe = defineProcedure({
+    ...record,
+    name: 'demo.maybe',
+    path: '/v1/maybe',
+    input: z.object({ n: z.number().default(1) }).optional(),
+  });
   const server = Fastify();
   let serve: Serve;
   beforeAll(async () => {
     serve = writtenCalls(server, 'demo');
+    serve(nothing, async ({ input }) => ({ sum: input === undefined ? 0 : 1 }));
+    serve(maybe, async ({ input }) => ({ sum: input === undefined ? 0 : input.n }));
     serve(record, async ({ input }, reply) => {
       if (input.n === 1) return { sum: 2, secret: 'not in the record' } as { sum: number };
       if (input.n === 2) throw new Refusal('demo.too_much', 'That is too much.');
@@ -130,10 +148,10 @@ describe('a written call', () => {
     await server.ready();
   });
   afterAll(() => server.close());
-  const post = async (payload: unknown) => {
+  const post = async (payload: unknown, url = '/v1/add') => {
     const { statusCode, body } = await server.inject({
       method: 'POST',
-      url: '/v1/add',
+      url,
       headers: { 'content-type': 'application/json' },
       payload: typeof payload === 'string' ? payload : JSON.stringify(payload),
     });
@@ -144,6 +162,13 @@ describe('a written call', () => {
   it('gives out what its record says, and nothing else', async () => {
     expect(await post({ n: 1 })).toEqual([200, { sum: 2 }]);
     expect(await post({ n: 4 })).toEqual([200, 'a file']);
+  });
+  it('a call that takes nothing is served with an empty body too, as the app sends it, and with no other', async () => {
+    for (const none of ['null', {}]) expect(await post(none, '/v1/nothing')).toEqual([200, { sum: 0 }]);
+    for (const some of [{ n: 1 }, [], '""', 0]) expect(await post(some, '/v1/nothing')).toEqual([400, refusal('demo.input_invalid')]);
+    // Where a body means something, an empty one stays what it is, and what is missing in it is named.
+    expect(await post({}, '/v1/maybe')).toEqual([200, { sum: 1 }]);
+    expect(await post({})).toEqual([400, refusal('demo.input_invalid')]);
   });
   it('a call that takes something has to name the refusal of what it cannot read', () => {
     const { refusals: _, ...rest } = record;

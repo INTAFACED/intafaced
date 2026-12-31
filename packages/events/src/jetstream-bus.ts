@@ -175,6 +175,10 @@ export class JetStreamEventBus implements EventBus {
         messages.stop();
         await pump.catch(() => undefined);
       },
+      behind: async () => {
+        const { num_pending: waiting, num_ack_pending: open } = await this.jsm.consumers.info(stream, opts.durable);
+        return waiting + open;
+      },
     };
 
     if (opts.signal) opts.signal.addEventListener('abort', () => void sub.unsubscribe(), { once: true });

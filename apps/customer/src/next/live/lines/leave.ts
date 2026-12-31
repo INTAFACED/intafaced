@@ -5,7 +5,8 @@
  * Reuses the app's existing risk calculations (`dangers`, `leaving`, `walk`, `coverOf`, `stopAway`, `usualStop`).
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
-import { shrinkButton, tightenButton } from '../../base/command/questions.ts';
+import { behindEach, worthBehind } from '../../base/aside.ts';
+import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { waitingSize } from '../../base/distance.ts';
@@ -45,12 +46,12 @@ function stopIsSafe(pos: Position, stop: Dec): boolean {
 }
 
 /** Propose a protective stop reusing `base/offer.ts` (`stopAway`) and `base/usual-stop.ts` (`usualStop`). */
-function proposeStop(pos: Position, market: Market | undefined, equity: Dec | null, usual: Dec | null): Draft | null {
+function proposeStop(pos: Position, market: Market | undefined, behind: Dec | null, usual: Dec | null): Draft | null {
   if (market && !market.open) return null;
   if (!isDec(pos.mark) || sign(pos.mark) <= 0) return null;
   const away = stopAway(usual && isDec(usual) && sign(usual) > 0 ? usual : USUAL_FALLBACK, {
     value: pos.value,
-    equity,
+    equity: behind,
     room: pos.room,
   });
   const tick = market ? market.priceStep(pos.mark) : '0.01';
@@ -80,7 +81,7 @@ function fixForPosition(
   danger: Danger | null,
   facts: Facts,
   market: Market | undefined,
-  equity: Dec | null,
+  behind: Dec | null,
   usual: Dec | null,
   worstDay: import('../../plug/lines.ts').WorstDayMove | null,
 ): LinePress {
@@ -114,17 +115,26 @@ function fixForPosition(
     const rest = coverAll(pos);
     if (rest) return rest;
   }
-  return proposeStop(pos, market, equity, usual) ?? { open: 'stop', market: pos.market };
+  return proposeStop(pos, market, behind, usual) ?? { open: 'stop', market: pos.market };
 }
+
+/**
+ * What the loss is worked out from comes in several answers: the coin's year, the worth of the account, and the most this trade can lose. With one of
+ * them still on its way the same trade would be told with another loss a moment later. One that can't be read is an answer too.
+ */
+const lossComes = (market: MarketId, { account, dangers, worstDay }: Facts): boolean =>
+  account.is === 'loading' || dangers.is === 'loading' || (worstDay !== undefined && worstDay[market] === undefined);
 
 function positionCandidate(
   pos: Position,
   facts: Facts,
   dangers: readonly Danger[] | null,
   markets: readonly Market[] | null,
-  equity: Dec | null,
+  behind: Dec | null,
+  shared: Dec | null,
   usual: Dec | null,
   quietBareMarkets: Set<MarketId>,
+  stillRead: Set<MarketId>,
 ): UnprotectedCandidate | null {
   if (!isDec(pos.size) || sign(pos.size) <= 0) return null;
   const cover = coverOf(pos);
@@ -137,6 +147,11 @@ function positionCandidate(
 
   // Never say "has no stop" when stops couldn't be read (`guardsRead === 'unknown' || guardsRead === 'old'`).
   if (cover.is === 'unread') {
+    // Right after an order of theirs the list is only on its way. After a close the trade itself is gone a moment later.
+    if (pos.guardsCome) {
+      stillRead.add(pos.market);
+      return null;
+    }
     const stake = isDec(pos.value) && sign(pos.value) > 0 ? pos.value : '0';
     return {
       rank: 1,
@@ -204,6 +219,11 @@ function positionCandidate(
     };
   }
 
+  if (lossComes(pos.market, facts)) {
+    stillRead.add(pos.market);
+    return null;
+  }
+
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
   const kindTag = cover.is === 'late' || danger?.kind === 'late stop' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   const button = kindTag === 'late-stop' ? stopAction(true, pos.side) : kindTag === 'part-stop' ? 'Cover it' : stopAction(false, pos.side);
@@ -228,14 +248,14 @@ function positionCandidate(
     }
   }
 
-  const press = fixForPosition(pos, cover, kindTag, danger, facts, market, equity, usual, worstDay);
+  const press = fixForPosition(pos, cover, kindTag, danger, facts, market, behind, usual, worstDay);
 
   // Cap at the true liquidation ceiling when `dangers` computed one, and at account equity / isolated margin.
   const liqCap =
     danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
       ? danger.cost
       : null;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, equity, liqCap);
+  const maxLoss = maxRealLossForPosition(pos, bareSize, shared, liqCap);
   const estimate = unprotectedLine({
     coin,
     side: pos.side,
@@ -288,6 +308,12 @@ function positionCandidate(
   };
 }
 
+/** A trade lacks a part of its protection, and what it could lose is still being read: its sentence follows in a moment. */
+export function leaveComes(facts: Facts): boolean {
+  const positions = facts.mode === 'watching' ? null : val(facts.positions);
+  return !!positions?.some((pos) => isDec(pos.size) && sign(pos.size) > 0 && coverOf(pos).is !== 'whole' && lossComes(pos.market, facts));
+}
+
 /** Exact dollar stake of waiting entry orders that could open a position while away. */
 function waitingEntryStake(orders: readonly Order[], facts: Facts): Dec | null {
   const quotes = val(facts.quotes);
@@ -314,9 +340,8 @@ export function leave(facts: Facts): Line | null {
   const dangers = val(facts.dangers);
   const markets = val(facts.markets);
   const account = val(facts.account);
-  const equity =
-    account && !account.unread?.includes('equity') && isDec(account.equity) && sign(account.equity) > 0 ? account.equity : null;
   const usual = val(facts.usualStop);
+  const shared = behindEach(account, positions ?? []);
 
   // If positions failed to load while the person is explicitly leaving, say so honestly instead of staying falsely quiet.
   if (positions === null) {
@@ -339,8 +364,20 @@ export function leave(facts: Facts): Line | null {
   // Evaluate every open position for missing, partial, late, fired, or unreadable stops.
   const candidates: UnprotectedCandidate[] = [];
   const quietBareMarkets = new Set<MarketId>();
+  const stillRead = new Set<MarketId>();
   for (const pos of positions) {
-    const candidate = positionCandidate(pos, facts, dangers, markets, equity, usual, quietBareMarkets);
+    const behind = account && worthBehind(account, pos.market);
+    const candidate = positionCandidate(
+      pos,
+      facts,
+      dangers,
+      markets,
+      behind,
+      shared[pos.market] ?? null,
+      usual,
+      quietBareMarkets,
+      stillRead,
+    );
     if (candidate) candidates.push(candidate);
   }
 
@@ -348,10 +385,13 @@ export function leave(facts: Facts): Line | null {
     candidates.sort((a, b) => a.rank - b.rank || cmp(b.stake, a.stake) || (a.market < b.market ? -1 : a.market > b.market ? 1 : 0));
     return candidates[0]!.line;
   }
+  if (stillRead.size > 0) return null;
 
   // All open positions either have whole stops or were intentionally kept quiet by `no_stop_prod_wd_liq`.
   // Check the night's walk-away judge (`live/risk/walk.ts`), without re-emitting a silenced bare-stop trade.
-  const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  const judged = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  // A trade that is kept quiet here never hides what else is missing.
+  const walk = judged?.bare?.some((id) => quietBareMarkets.has(id)) ? (judged.other ?? null) : judged;
   if (!walk) return null;
 
   if (walk.is === 'not yet') {
@@ -362,7 +402,12 @@ export function leave(facts: Facts): Line | null {
       fix === null &&
       [...quietBareMarkets].some((id) => {
         const c = coinOf(id, markets);
-        return walk.line.startsWith(`${c} has no stop`) || walk.line.startsWith(`Your ${c} trade has no auto-`);
+        return (
+          walk.line.startsWith(`${c} has no stop`) ||
+          walk.line.startsWith(`${c} has no auto-sell`) ||
+          walk.line.startsWith(`${c} has no auto-close`) ||
+          walk.line.startsWith(`Your ${c} trade has no auto-`)
+        );
       })
     )
       return null;

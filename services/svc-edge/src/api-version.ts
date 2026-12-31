@@ -30,8 +30,8 @@ export type VersionDecision =
 const isVersioned = (pathname: string) => pathname === '/api/v1' || pathname.startsWith('/api/v1/');
 
 const UNSET_MESSAGE =
-  `This call names no API version. Send the ${API_VERSION_HEADER} header (for example ${API_VERSIONS[API_VERSIONS.length - 1]}), ` +
-  'or set your account default API version on the API keys page.';
+  `This call names no API version. Send the header ${API_VERSION_HEADER} with every call, ` +
+  `for example ${API_VERSION_HEADER}: ${API_VERSIONS[API_VERSIONS.length - 1]}.`;
 const UNKNOWN_MESSAGE = `The ${API_VERSION_HEADER} header names no API version. Versions: ${API_VERSIONS.join(', ')}.`;
 
 export function negotiateApiVersion(input: {

@@ -5,6 +5,7 @@ import { accountHeard } from '../../../shared/account-stands';
 import { holdBook } from '../../../features/trade/plain';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { SwapAsk } from '../../plug/markets';
+import { clock } from '../orders/names';
 import { OWNER, world, type AcceptFault, type QuoteFault, type World } from './coins.testkit';
 
 const T0 = Date.parse('2026-12-24T01:00:00.000Z');
@@ -196,6 +197,19 @@ describe('nothing goes out twice', () => {
   });
 
   // Catches: a coin sold from the copy that another tab put in the place of the account it was reviewed on.
+  it('uses the practice account already read for the review, never just the wallet', async () => {
+    const other = '0x00000000000000000000000000000000000000b7';
+    w.state.owner = other;
+    w.state.practice = true;
+    const tab = w.tab();
+    expect(await refusedBy(tab, buying('0.002'))).toBe('next.account_unread');
+    accountHeard(other, { venueId: 'sim', account: '7', asOf: new Date(T0 - 1000).toISOString() });
+    const review = await reviewed(tab, buying('0.002'));
+    expect(review.id).toContain('cq-p7_');
+    expect((await tab.coins.send(review)).result).toBe('accepted');
+    expect(w.went[0]?.key).toContain(`convert:${other}:cq-p7_`);
+  });
+
   it('refuses a review of the account that stood behind the wallet before', async () => {
     const tab = w.tab();
     const stands = (account: string, seconds: number) =>
@@ -275,6 +289,45 @@ describe('nothing goes out twice', () => {
     expect(await refusedBy(again, buying('0.002'))).toBe('next.arrived');
     expect(await refusedBy(again, buying('0.002'))).toBe('reviewed');
     expect(w.went).toHaveLength(1);
+  });
+
+  // Catches: the window of a lost purchase that never hears its own answer, because a coin's press goes by another name than its review.
+  it.each(['cut after', 'cut before'] as const)('says under which name the answer to a lost one will come (%s)', async (fault) => {
+    const tab = w.tab();
+    w.state.submit = fault;
+    w.state.settle = false;
+    const answer = await tab.coins.send(await reviewed(tab, buying('0.002')));
+    if (answer.result !== 'unanswered') throw new Error(answer.result);
+    w.state.settle = true;
+    w.state.submit = null;
+    await later(tab);
+    const now = tab.orders.became.read();
+    expect(answer.presses).toHaveLength(1);
+    expect('value' in now && now.value.map((one) => one.review)).toEqual(answer.presses);
+  });
+
+  // Catches: an earlier purchase sounding like a receipt for the order being reviewed now.
+  it('dates the previous coin order by the press and sends nothing on the new review', async () => {
+    const tab = w.tab();
+    w.state.submit = 'cut after';
+    w.state.settle = false;
+    const earlier = await reviewed(tab, buying('0.002'));
+    const pressed = Date.now();
+    expect((await tab.coins.send(earlier)).result).toBe('unanswered');
+    vi.setSystemTime(pressed + 120_000);
+    w.state.settle = true;
+    w.state.submit = null;
+    const again = w.tab();
+    await later(again);
+    const review = await again.coins.review(selling('0.1'));
+    expect(review).toMatchObject({ refused: 'next.arrived' });
+    if (!('refused' in review)) throw new Error('Expected the earlier result.');
+    expect(review.words).toContain(`Earlier order at ${clock(pressed)}`);
+    expect(review.words).not.toContain(clock(Date.now()));
+    expect(review.words).toContain('bought 0.002 of 0.002 BTC at 50,000');
+    expect(review.words).toContain('Nothing was sent now.');
+    expect(w.went).toHaveLength(1);
+    expect(w.state.submits).toBe(1);
   });
 
   it('finds out that a lost one never left, takes it back so that it never can, and lets the person go on', async () => {
@@ -405,6 +458,29 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' }).problems[0]!.words).toContain('500.00 USDC lies on the futures side');
   });
 
+  // Catches: "buy $10 of BTC", the smallest order the app names, asked to allow trading and then refused with no amount that can go (#20054).
+  it('a purchase that is too small says first which amount can go, and that amount can', async () => {
+    const tab = w.tab();
+    const dollars = (amount: string): Draft => ({ ...buying('1'), size: { in: 'quote', amount } }) as Draft;
+    const words = 'Too small: the exchange takes orders from 10 USDC, and BTC goes in steps of 0.00001. Type 11 USDC or more.';
+    // 10 dollars buy 0.00019 at 50,750, the worst price, and that is worth 9.65.
+    for (const session of ['needed', w.state.session] as const) {
+      w.state.session = session;
+      expect(await tab.coins.review(dollars('10'))).toEqual({ refused: 'next.too_small', words });
+      expect(tab.coins.preview(dollars('10')).problems).toEqual([{ field: 'size', words, weight: 'stops' }]);
+    }
+    expect(w.state.asked).toBe(0);
+    // Only our service sees that it is too small, because the price rose just before it was asked.
+    w.state.quote = 'too small';
+    expect(await tab.coins.review(dollars('10.16'))).toEqual({ refused: 'next.too_small', words });
+    w.state.quote = null;
+    // The amount it names still goes at a higher price.
+    w.state.ask = '51000';
+    const review = await reviewed(tab, dollars('11'));
+    expect(review.preview.size).toBe('0.00021');
+    expect(await tab.coins.send(review)).toMatchObject({ result: 'accepted' });
+  });
+
   // Catches: somebody who paid in, can't buy a coin with it and is told of no way, or is offered one balance where even that wouldn't pay.
   it('dollars that lie with the futures come with the step that makes one balance, as long as both together would pay', async () => {
     const tab = w.tab();
@@ -425,6 +501,24 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(first()).toMatchObject({ words: 'You have 40.00 USDC to buy with.', fits: '40' });
     expect(first()!.next).toBeUndefined();
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.not_enough');
+  });
+
+  // Catches: "You have no USDC" beside $10,000 that stand behind an open trade, and what a coin costs gone with the dollars for it.
+  it('dollars held behind an open trade are named as held, and what the coin would cost is still told', () => {
+    const tab = w.tab();
+    const ask = { from: 'USDC', to: 'BTC', give: '100' } as const;
+    const before = tab.coins.swap(ask);
+    w.state.dollars = ZERO;
+    w.state.held = dec('1000')!;
+    const now = tab.coins.swap(ask);
+    expect(now.problems.map((one) => one.words)).toEqual([
+      'Your USDC in trading is held behind your open trades and orders, so it can’t buy a coin right now.',
+    ]);
+    expect(now).toMatchObject({ draft: null, gets: before.gets, cost: before.cost, fee: before.fee });
+    expect(before.fee).not.toBeNull();
+    expect(tab.coins.swap({ ...ask, give: 'all' })).toMatchObject({ draft: null, gives: null, problems: now.problems });
+    w.state.held = ZERO;
+    expect(tab.coins.swap(ask).problems[0]!.words).toBe('You have no USDC to buy with in trading.');
   });
 
   it('a wallet that isn’t there, trading that isn’t allowed, and a fee nobody agreed to', async () => {

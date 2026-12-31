@@ -7,6 +7,8 @@ import { NOT_YET } from '../../base/known.ts';
 import type { Plug } from '../../plug.ts';
 import Phone from './index.tsx';
 import { useOpens, type Open } from './opens.ts';
+// The page fetches its sheets only when it is asked: here at the start, beside everything else, and not in the middle of a test.
+import './sheet.tsx';
 
 // opens.ts listens on this object from the first visit, before any field is focused.
 const viewport = vi.hoisted(() => {
@@ -46,7 +48,7 @@ beforeEach(async () => {
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
-  const plug: Partial<Plug> = { mode: 'test', markets: NOT_YET, holdings: NOT_YET, account: NOT_YET };
+  const plug: Partial<Plug> = { mode: 'test', who: NOT_YET, markets: NOT_YET, holdings: NOT_YET, account: NOT_YET };
   act(() => root.render(<Phone plug={plug as Plug} />));
   home = history.state;
   act(() => button('SOL').click());

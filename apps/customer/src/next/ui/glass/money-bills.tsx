@@ -415,24 +415,22 @@ export function BillsPane(): JSX.Element | null {
                 ) : null}
               </>
             ) : null}
-            {winLine && safeStatus?.covered ? (
-              <div className="ms-win" role="status">
-                <p className="ms-status">{winLine.words}</p>
-                {winLine.button ? (
-                  <button
-                    type="button"
-                    className="mb-save ms-move"
-                    onClick={() =>
-                      open('go', { k: 'suremoney', draft: winLine.press as Extract<typeof winLine.press, { do: 'move' }> }, true)
-                    }
-                  >
-                    {winLine.button}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
           </div>
         )}
+        {winLine && (!configured || safeStatus?.covered) ? (
+          <div className="ms-win" role="status">
+            <p className="ms-status">{winLine.words}</p>
+            {winLine.button ? (
+              <button
+                type="button"
+                className="mb-save ms-move"
+                onClick={() => open('go', { k: 'suremoney', draft: winLine.press as Extract<typeof winLine.press, { do: 'move' }> }, true)}
+              >
+                {winLine.button}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <div className="ms-sub">
           <div className="ms-sub-head">
             <span>Upcoming bills</span>

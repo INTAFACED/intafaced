@@ -27,7 +27,7 @@ const FACE: Readonly<Record<string, MarkOf>> = {
 };
 const listed = (all: readonly string[]): string => (all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 /** The sentence at the top: where it stands, and what doesn't reach them. Push and Telegram send only their own warnings and none of the kinds below, so neither counts as a general way for them. */
-export function reachOf(ways: Told['ways']): string {
+export function reachOf(ways: Told['ways'], canPush = false): string {
   const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram' && w.way !== 'push'),
     telegram = ways.some((w) => w.way === 'telegram' && w.state === 'on'),
     pushWay = ways.find((w) => w.way === 'push'),
@@ -49,7 +49,9 @@ export function reachOf(ways: Told['ways']): string {
       : 'we can’t send mail, text messages or anything to your phone';
   const extra = `${push ? device : ''}${telegram ? chat : ''}`;
   return `It stands in What happened, with a sign at your name.${
-    extra ? `${extra} Look in here for the rest.` : ` Outside the app nothing reaches you: ${why}. So look in here when a trade is open.`
+    extra
+      ? `${extra} Look in here for the rest.`
+      : ` Outside the app nothing reaches you: ${why}. So ${canPush ? 'turn on alerts on this device below, or ' : ''}look in here when a trade is open.`
   }`;
 }
 
@@ -128,7 +130,7 @@ export function Telling(): JSX.Element {
 
   return (
     <div className="y-form">
-      <p className="y-lead">{reachOf(t.ways)}</p>
+      <p className="y-lead">{reachOf(t.ways, canPush)}</p>
       {canPush ? (
         <section>
           <h3>On this device</h3>

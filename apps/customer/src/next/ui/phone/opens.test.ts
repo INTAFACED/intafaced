@@ -285,3 +285,28 @@ it('preserves review-uniqueness and receipt-freshness invariants across complex 
     }
   }
 });
+
+// Catches: a second real order out of the filled form that still stood under the page of the one that was just sent from the wallet.
+it('takes the review and its form away under an order that was just sent from the wallet, and nothing under one that is only looked at', () => {
+  const coin: Any = { k: 'coin', id: 'ETH' },
+    form: Any = { k: 'swap', id: 'ETH', way: 'buy' },
+    sell: Any = { k: 'sell', id: 'ETH' },
+    other: Any = { k: 'swap', id: 'SOL', way: 'buy' },
+    sure: Any = { k: 'surewallet', ask: { do: 'now', side: 'buy', coin: 'ETH', give: '50', opened: 1 } },
+    sent: Any = { k: 'fromwallet', id: 'o1', sent: 'ETH' },
+    looked: Any = { k: 'fromwallet', id: 'o0' },
+    kept = (pages: readonly Any[], page: Any, openerLive = true): readonly Any[] =>
+      keepUnder(
+        pages.map((p) => ({ page: p })),
+        pages.length - 1,
+        page,
+        openerLive,
+      ).map((x) => x.page);
+  expect(kept([coin, form, sure], sent)).toEqual([coin]);
+  expect(kept([coin, sell, sure], sent)).toEqual([coin]);
+  expect(kept([coin, other, sure], sent)).toEqual([coin, other]);
+  // The review was put away before the answer came.
+  expect(kept([coin, form], sent, false)).toEqual([coin]);
+  // "Check it", from the review of the same order: it is still there to go back to.
+  expect(kept([coin, form, sure], looked)).toEqual([coin, form, sure]);
+});

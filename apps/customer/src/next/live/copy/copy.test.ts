@@ -6,6 +6,7 @@ import type { CopyNow } from '../../plug/copy';
 import { cell } from '../cell';
 import { createCopy } from './index';
 import { worthOf } from './line';
+import { lookOnly } from './look-only';
 import { ALL_HERE, historyOf, NONE_YET, type Reading, type View } from './words';
 
 /** Made up, like every account here. */
@@ -43,7 +44,11 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 /** `says`: what our service answers one after the other, the last one again and again. Null: the answer is lost. 'no': it isn't allowed. */
-function page(says: (View | null | 'no' | 'venue_down')[], address: string | null = ME) {
+function page(
+  says: (View | null | 'no' | 'venue_down')[],
+  address: string | null = ME,
+  pendingElsewhere = (_address: string, _stands: string, _paid: readonly string[]) => false,
+) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const [changed, grew] = [vi.fn(), vi.fn()];
   const waits: number[] = [];
@@ -56,6 +61,7 @@ function page(says: (View | null | 'no' | 'venue_down')[], address: string | nul
     return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
   };
   const part = createCopy({
+    pendingElsewhere,
     api: () => ({ call }) as never,
     owner: { read: () => ({ address, unknown: false }), watch: () => () => undefined },
     changed,
@@ -459,6 +465,38 @@ it('only an order that was left out on the trade’s own coin could be its stop'
   expect(guards({ leftInAll: 1 })).toEqual(['unknown', 'unknown']);
 });
 
+// Catches: "Your BTC long has no auto-sell" about an account with more than a hundred orders, whose stop is among those nobody was told of (#19580).
+it('of an account whose orders were named only in part, no trade is said to have no stop, and the page says why', async () => {
+  const about = { side: 'long', entry: '100', size: '10', value: '1000', leverage: 2, isolated: false } as const;
+  const waiting = { symbol: 'BTC-PERP', side: 'buy', kind: 'limit', trigger: null, price: '50', limit: true, size: '1' } as const;
+  const rest = { closesOnly: false, placedAt: source.at, behind: null } as const;
+  const whole = {
+    ...found,
+    left: [],
+    leftInAll: 0,
+    turned: [],
+    positions: [{ ...about, symbol: 'BTC-PERP', margin: '500', result: '0', liquidation: null }],
+    orders: Array.from({ length: 100 }, (_, i) => ({ ...waiting, ...rest, id: String(i) })),
+  };
+  const told = async (one: typeof whole & { ordersCut?: true }) => {
+    const read = { ...none, reading: { ...done, found: one }, traded: true, refused: 'has_traded' as const };
+    const { part, seen } = page([none, { ...none, reading }, read]);
+    await pass();
+    void part.read({ address: THERE });
+    await pass();
+    const state = seen.find((s) => s.at === 'read');
+    if (state?.at !== 'read') throw new Error('no account read');
+    const desk = lookOnly({} as never, state.found, { mayRead: () => false });
+    const dangers = desk.dangers.read();
+    return { why: state.found.ordersCut, words: 'value' in dangers ? dangers.value.map(({ words }) => words) : null };
+  };
+  expect(await told({ ...whole, ordersCut: true })).toEqual({
+    why: expect.stringContaining('at most 100 waiting orders'),
+    words: ['BTC: its auto-sell couldn’t be read.'],
+  });
+  expect(await told(whole)).toEqual({ why: null, words: ['BTC has no auto-sell.'] });
+});
+
 // An account with a sale resting above the mark keeps only the move up to its sale price for the part sold.
 it('carries the read account’s resting sale into a price scenario before the copy', async () => {
   const { part, seen } = page([none, { ...none, reading }, { ...none, reading: done, traded: true, refused: 'has_traded' }]);
@@ -656,4 +694,19 @@ it('keeps the same Clear question when only the chart arrives', async () => {
   if (!('to' in yes) || yes.to !== 'work') throw new Error('missing answer');
   await yes.run();
   expect(sent.at(-1)?.input).toMatchObject({ stands: '2', evenTraded: true });
+});
+
+it('refreshes a payment into a saved account until it is listed, without another action or reload', async () => {
+  const next = { ...none, stands: '2', paidElsewhere: [] };
+  const receipt = '7:0xab:0';
+  const { part, sent } = page(
+    [next, next, { ...next, paidElsewhere: [receipt] }],
+    ME,
+    (address, stands, paid) => address === ME && stands === '2' && !paid.includes(receipt),
+  );
+  await pass(4100);
+  expect(part.which.read()).toMatchObject({ is: 'known', value: { account: '2', paidElsewhere: [receipt] } });
+  await pass(12000);
+  expect(sent).toHaveLength(3);
+  expect(new Set(sent.map((x) => x.path)).size).toBe(1);
 });

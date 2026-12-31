@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../../shared/api';
 import { api, userId } from '../services';
 import { derive } from '../store';
-import { partnerMemory, spending, withLast } from './reads';
+import { headAhead, partnerMemory, spending, withHead, withLast } from './reads';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -170,4 +170,24 @@ it('shows Spending at sixty seconds when verification succeeds on the same clien
   } finally {
     stop();
   }
+});
+
+// Catches: the coins of a wallet waiting for one question after another while the app opens, and a wallet read at a block of long ago.
+it('has the newest block at hand once, for the first read, and asks for it itself where that one didn’t come or is old', async () => {
+  vi.useFakeTimers();
+  const asked: string[] = [];
+  const node = async (method: string, params: unknown[]) => (asked.push(`${method} ${String(params[0])}`), { number: `0x${asked.length}` });
+  headAhead('ann:1', node);
+  headAhead('ann:1', node);
+  const line = withHead('ann:1', node);
+  expect(await line('eth_getBalance', ['0xann', '0x1'])).toEqual({ number: '0x2' });
+  expect(await line('eth_getBlockByNumber', ['latest', false])).toEqual({ number: '0x1' });
+  expect(await line('eth_getBlockByNumber', ['latest', false])).toEqual({ number: '0x3' });
+
+  headAhead('ben:1', node);
+  vi.advanceTimersByTime(3_001);
+  expect(await withHead('ben:1', node)('eth_getBlockByNumber', ['latest', false])).toEqual({ number: '0x5' });
+
+  headAhead('cat:1', () => Promise.reject(new Error('away')));
+  expect(await withHead('cat:1', node)('eth_getBlockByNumber', ['latest', false])).toEqual({ number: '0x6' });
 });

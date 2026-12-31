@@ -1,4 +1,5 @@
 /** Keeps the figures beside the timeline current and draws the account history when a header is mounted. */
+import { coverOf } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
 import { toPixel } from '../../base/dec.ts';
 import { exactGain } from '../../base/made.ts';
@@ -154,6 +155,8 @@ export class Engine {
       this.go();
     };
     for (const range of ['3M', '1D'] as const) this.headOffs.push(this.plug.worth(range, 'everything').watch(redraw));
+    // It answers after the trades do, and the words under the line rest on it.
+    if (this.plug.leaving) this.headOffs.push(this.plug.leaving.watch(() => this.go(true)));
   }
   private detachHead(): void {
     for (const off of this.headOffs.splice(0)) off();
@@ -353,43 +356,67 @@ export class Engine {
           .filter((q) => isWithout(q) && (q.side === 'long') === m.move < 0)
           .map((q) => n.markets.get(q.market)?.base ?? q.market);
       const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
+      const hasShort = [...n.positions.values()].some((q) => q.side === 'short');
+      const guard = hasShort ? 'auto-close' : 'auto-sell';
       put(
         p.words,
         [
           gone.length ? `${list(gone)} would be force-closed.` : '',
           i.unsure ? 'A forced close can’t be ruled out.' : '',
-          stops.length ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? 'their stops' : 'its stop'}.` : '',
+          stops.length
+            ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? `their ${guard}s` : `its ${guard}`}.`
+            : '',
           targets.length
             ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their targets' : 'its target'}.`
             : '',
-          bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no stop and keep${bare.length > 1 ? '' : 's'} losing.` : '',
-          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? 'No stop and no target is reached.' : '',
+          bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no ${guard} and keep${bare.length > 1 ? '' : 's'} losing.` : '',
+          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? `No ${guard} and no target is reached.` : '',
         ]
           .filter(Boolean)
           .join(' '),
         bare.length || gone.length ? 'warn' : '',
       );
     } else {
-      const l = held(this.plug.leaving?.read()),
-        bare = l?.bare.map((id) => n.markets.get(id)?.base ?? id) ?? [];
-      put(
-        p.words,
-        !n.positions.size
-          ? n.all
-            ? 'No trade is open.'
-            : ''
-          : bare.length
-            ? l!.bare.some((id) => n.positions.get(id)?.fired || n.positions.get(id)?.stop)
-              ? `Don’t leave it alone yet. ${l!.words}`
-              : `Don’t leave it alone yet: ${bare.join(' and ')} ha${bare.length > 1 ? 've' : 's'} no stop.`
-            : 'Every trade has its stop.',
-        bare.length ? 'warn' : '',
-      );
+      const said = this.aloneSays();
+      put(p.words, said.words, said.warn ? 'warn' : '');
     }
     if (!this.headDirty && Date.now() - this.worthAt < 1000) return;
     this.headDirty = false;
     this.worthAt = Date.now();
     this.headPicture(p, t, W1, W2, H);
+  }
+  /** Whether the trades can be left alone, in words. What wasn't read is no "none" and no "every": then it says so instead. */
+  private aloneSays(): { words: string; warn?: true } {
+    const { positions, positionsRead, markets, all } = this.now,
+      trades = [...positions.values()];
+    if (!trades.length && !all) return { words: '' };
+    if (positionsRead !== 'known')
+      return { words: positionsRead === 'loading' ? 'Reading your trades…' : 'Your trades can’t be read right now.' };
+    if (!trades.length) return { words: 'No trade is open.' };
+    const guard = trades.some((q) => q.side === 'short') ? 'auto-close' : 'auto-sell',
+      unread = { words: `Your ${guard}s can’t be read right now.` },
+      l = this.plug.leaving?.read();
+    if (!l) return { words: '' };
+    if (l.is === 'loading') return { words: `Reading your ${guard}s…` };
+    if (l.is !== 'known') return unread;
+    const { bare, words } = l.value;
+    if (bare.length) {
+      // One that covers a part, or that fired, is no "none": what stays at the exchange has the words for it.
+      const some = bare.some((id) => {
+        const q = positions.get(id);
+        return q && !isWithout(q);
+      });
+      const names = bare.map((id) => markets.get(id)?.base ?? id);
+      return {
+        words: some
+          ? `Don’t leave it alone yet. ${words}`
+          : `Don’t leave it alone yet: ${names.join(' and ')} ha${names.length > 1 ? 've' : 's'} no ${guard}.`,
+        warn: true,
+      };
+    }
+    if (trades.some((q) => q.guardsRead !== 'known')) return unread;
+    // What is known of the trades may be newer than `leaving`: one that has just opened isn't in it yet.
+    return { words: trades.every((q) => coverOf(q).is === 'whole') ? `Every trade has its ${guard}.` : '' };
   }
   private headPicture(h: HeadParts, t: Then, W1: number, W2: number, H: number): void {
     const p = pen(h.canvas, W1 + W2, H),
@@ -459,7 +486,7 @@ export class Engine {
     }
     // Both halves say what they are, right where they begin.
     const c = held(this.plug.change(rangeOf(this.line.span), 'everything').read()),
-      by = c ? toPixel(exactGain(c)) : null;
+      by = c && !c.misses ? toPixel(exactGain(c)) : null;
     if (drawn && seen.length > 2 && by !== null) {
       const s = `${spanOf(this.line.span).says}  `,
         w = g.measureText(s).width,

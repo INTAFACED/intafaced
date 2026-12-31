@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { randomInt } from 'node:crypto';
+import { chown, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -31,17 +32,29 @@ async function linkLibraries(): Promise<void> {
   }
 }
 
-/** A port nobody uses at this moment. */
+/** Between the local test stacks (up to 28000) and what the system hands out by itself: from 32768 on Linux, from 49152 on a Mac. */
+const PORTS = { from: 28_100, count: 4_600 };
+let nextPort = randomInt(PORTS.count);
+
+/**
+ * A port nobody uses, and that nobody comes by before its server listens: the system gives none of these to a server that asks for any
+ * port, nor to a connection, and this process goes through all of them before it gives one again. A server that took the port in between
+ * used to answer in place of the one that was meant.
+ */
 export async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => (typeof address === 'object' && address ? resolve(address.port) : reject(new Error('no port'))));
-    });
-  });
+  for (let tried = 0; tried < PORTS.count; tried++) {
+    const port = PORTS.from + nextPort;
+    nextPort = (nextPort + 1) % PORTS.count;
+    if (await canListen(port)) return port;
+  }
+  throw new Error('no port is free');
 }
+const canListen = (port: number): Promise<boolean> =>
+  new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on('error', (err: NodeJS.ErrnoException) => (err.code === 'EADDRINUSE' ? resolve(false) : reject(err)));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
 
 export interface StartOptions {
   /**
@@ -61,6 +74,19 @@ export interface LocalPostgres {
 const OWNER = 'owner.pid';
 const run = promisify(execFile);
 const remove = (dir: string): Promise<void> => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+
+interface User {
+  readonly uid: number;
+  readonly gid: number;
+}
+const isRoot = (): boolean => process.platform === 'linux' && process.getuid?.() === 0;
+/** Postgres refuses to run as root, as everything does in some cloud sessions. There it runs as `nobody`, whom every Linux has. */
+async function withoutRights(): Promise<User | undefined> {
+  if (!isRoot()) return undefined;
+  const id = async (which: '-u' | '-g'): Promise<number> => Number((await run('id', [which, 'nobody'])).stdout);
+  return { uid: await id('-u'), gid: await id('-g') };
+}
+
 function alive(pid: number): boolean {
   if (!(pid > 0)) return false;
   try {
@@ -94,11 +120,12 @@ export async function postgresProcesses(): Promise<PostgresProcess[]> {
         ]
       : ['ps', ['-A', '-o', 'pid=,ppid=,args=']];
   const { stdout } = await run(program, args, { maxBuffer: 1 << 26, windowsHide: true });
-  return [...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.*postgres.*)$/gim)].map(([, pid, parent, command = '']) => ({
-    pid: Number(pid),
-    parent: Number(parent),
-    command,
-  }));
+  return (
+    [...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.*postgres.*)$/gim)]
+      .map(([, pid, parent, command = '']) => ({ pid: Number(pid), parent: Number(parent), command }))
+      // It has ended. Only its number stays until process 1 has asked after it, which takes a while in some containers.
+      .filter(({ command }) => !command.trimEnd().endsWith('<defunct>'))
+  );
 }
 
 /**
@@ -117,7 +144,22 @@ async function shutDown(dir: string): Promise<void> {
 async function askToStop(dir: string, pid: number): Promise<void> {
   if (alive(pid)) {
     const control = join(binaries(), 'native', 'bin', process.platform === 'win32' ? 'pg_ctl.exe' : 'pg_ctl');
-    await run(control, ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-w', '-t', '30'], { windowsHide: true }).catch(() => undefined);
+    // `pg_ctl` refuses root too, and only listens to the user whose folder it is.
+    const folder = isRoot() ? await stat(dir).catch(() => undefined) : undefined;
+    const args = ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-W'];
+    // It only asks. The waiting is done here: `pg_ctl` would look ten times a second, and a stop takes less.
+    const asked = await run(control, args, { windowsHide: true, uid: folder?.uid, gid: folder?.gid }).then(
+      () => true,
+      () => false,
+    );
+    const off = { good: (on: boolean) => !on, everyMs: 5 };
+    if (asked) {
+      // Its file goes last. Then only the process itself has to end, or, in some containers, process 1 has to ask after it, which can take long.
+      await until('the server to stop', async () => alive(pid) && (await serverOf(dir)) === pid, { ...off, seconds: 30 }).catch(
+        () => undefined,
+      );
+      await until('its process to end', () => alive(pid), { ...off, seconds: 0.5 }).catch(() => undefined);
+    }
   }
   end([pid]);
 }
@@ -171,8 +213,10 @@ export async function startPostgres(
   const prefix = `${feature}-pg-`;
   await sweep(prefix);
   await linkLibraries();
+  const user = await withoutRights();
   const dir = await mkdtemp(join(tmpdir(), prefix));
   await writeFile(join(dir, OWNER), String(process.pid));
+  if (user) await chown(dir, user.uid, user.gid);
   const port = await freePort();
   const server = new EmbeddedPostgres({
     databaseDir: join(dir, 'data'),
@@ -180,9 +224,11 @@ export async function startPostgres(
     password: 'postgres',
     port,
     persistent: true,
-    initdbFlags: ['--encoding=UTF8', '--locale=C'],
+    // Nobody needs this database after the computer itself has gone down, so nothing waits for the disk: neither here nor in `fsync` below.
+    initdbFlags: ['--encoding=UTF8', '--locale=C', '--no-sync'],
     // Nobody copies this database, so it need not write everything twice.
     postgresFlags: [
+      'fsync=off',
       'wal_level=minimal',
       'max_wal_senders=0',
       'max_wal_size=64MB',
@@ -196,11 +242,18 @@ export async function startPostgres(
     },
     onError: () => undefined,
   });
+  // As root the library looks for a user `postgres`, whom not every computer has. This is where it asks who that is.
+  if (user) Reflect.set(server, 'getUidAndGid', () => Promise.resolve(user));
+  /**
+   * The library listens for the first Ctrl+C only. With nobody listening, a second one ends the program in the middle of its cleaning up. The
+   * library stops listening just before it calls us, and writes out what was said after we are through. So this listens from before the first
+   * one until the program is gone.
+   */
+  const hold = (): void => undefined;
+  process.on('SIGINT', hold);
+  let ending = false;
   let stopped: Promise<void> | undefined;
   const cleanUp = async (): Promise<void> => {
-    // The library listens for the first Ctrl+C only. With nobody listening, a second one would end the program in the middle of this.
-    const hold = (): void => undefined;
-    process.on('SIGINT', hold);
     try {
       await shutDown(dir);
       Reflect.set(server, 'process', undefined);
@@ -208,19 +261,18 @@ export async function startPostgres(
       await remove(join(dir, 'data'));
       await remove(dir);
     } finally {
-      process.off('SIGINT', hold);
+      if (!ending) process.off('SIGINT', hold);
     }
   };
   /** Once, however often and by whomever it is asked for. */
   const stop = (): Promise<void> => (stopped ??= cleanUp());
   /**
    * This reaches into the library, so its version is pinned exactly: `embedded-postgres` 16.16.0-beta.19. Whoever updates it looks at both of
-   * these again, and runs the tests of Ctrl+C.
+   * these and at `getUidAndGid` above again, and runs the tests of Ctrl+C.
    * - On Ctrl+C it calls `stop` of every server and ends the program when they are through, after five seconds at the latest. It does not wait
    *   for anything else. So its `stop` has to be ours, or the folder stays.
    * - `process` is the server it has started. It would end it once more, by its number, and wait for an exit that has passed.
    */
-  let ending = false;
   server.stop = () => {
     ending = true;
     return stop().catch(() => undefined);

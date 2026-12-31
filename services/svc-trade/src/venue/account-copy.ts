@@ -22,6 +22,7 @@ import {
   type AccountCopyMade,
   type AccountFound,
   type AccountReading,
+  type AccountTradeBefore,
   type AsOf,
   type BorrowedBook,
   type UserVenueAccount,
@@ -62,11 +63,15 @@ const refusalOf: RefusalOf = (err) => {
 
 const some = (amount: Amount | null): string | null => (amount === null ? null : formatAmount(amount));
 
-type Source = Pick<AccountCopyMade, 'address' | 'at' | 'steady' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'>;
-const sourceOf = ({ address, at, steady, there, here, elsewhere, left, leftInAll, turned }: Source) => ({
+type Source = Pick<
+  AccountCopyMade,
+  'address' | 'at' | 'steady' | 'ordersCut' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'
+>;
+const sourceOf = ({ address, at, steady, ordersCut, there, here, elsewhere, left, leftInAll, turned }: Source) => ({
   address,
   at: at.toISOString(),
   steady,
+  ...(ordersCut && { ordersCut }),
   there: formatAmount(there),
   here: formatAmount(here),
   elsewhere: some(elsewhere),
@@ -105,12 +110,28 @@ const readingOf = (reading: AccountReading) => ({
   others: [...reading.others],
   found: reading.found && foundOf(reading.found),
 });
+const tradeOf = ({ openAt, size, entryPrice, closePrice, pricePnl, feesTotal, fills, fundingTotal }: AccountTradeBefore) => ({
+  openedAt: openAt.toISOString(),
+  size: formatAmount(size),
+  entry: formatAmount(entryPrice),
+  exit: formatAmount(closePrice),
+  made: formatAmount(pricePnl),
+  fees: formatAmount(feesTotal),
+  fills,
+  funding: some(fundingTotal ?? null),
+});
 const beforeOf = ({ value }: AsOf<AccountBefore | null>) => ({
   before: value && {
     state: value.state,
     lent: value.lent,
     from: value.tradesFrom?.toISOString() ?? null,
-    closed: value.closed.map(({ result, filledAt, ...c }) => ({ ...c, result: formatAmount(result), closedAt: filledAt.toISOString() })),
+    closed: value.closed.map(({ symbol, side, result, filledAt, trade }) => ({
+      symbol,
+      side,
+      result: formatAmount(result),
+      closedAt: filledAt.toISOString(),
+      ...(trade && !value.lent && { trade: tradeOf(trade) }),
+    })),
     fills: value.fills.map(({ size, price, fee, realisedPnl, filledAt, ...f }) => ({
       ...f,
       size: formatAmount(size),
@@ -166,13 +187,18 @@ export type CopyClosed = Payload<'venueCopyClosed'>;
  * Says once that a copy is gone, whichever way it went: taken back, replaced by another, or changed on another device. It goes by what stands there at
  * every look. What it saw is kept here only: after a restart the copy is looked up before a press takes it away.
  */
-class CopiesSeen {
+export class CopiesSeen {
   private readonly copies = new Map<string, { readonly stands: string; readonly copiedAt: Date }>();
 
   constructor(private readonly left: ((copy: CopyClosed) => Promise<void>) | null) {}
 
   has(account: UserVenueAccount): boolean {
     return this.left === null || this.copies.has(accountTag(account));
+  }
+
+  async look(userId: string, account: UserVenueAccount, venue: ConnectedUserVenue): Promise<void> {
+    const there = await venue.accountCopy?.(account);
+    if (there) await this.saw(userId, account, there.value);
   }
 
   async saw(userId: string, account: UserVenueAccount, { stands, copy }: UserVenueAccountCopy): Promise<void> {
@@ -205,17 +231,13 @@ class CopiesSeen {
  * A public account of the real exchange as play money. The practice exchange does all of it and keeps the address: this service only hands
  * the wish on and never writes the address down. Whose account it is, the guard on every `owner` has already asked.
  */
-export function accountCopyRouter(door: AccountCopyDoor | null | undefined, left: ((copy: CopyClosed) => Promise<void>) | null = null) {
+export function accountCopyRouter(door: AccountCopyDoor | null | undefined, seen: CopiesSeen = new CopiesSeen(null)) {
   const guards = { refusalOf, checks: venueChecks };
-  const seen = new CopiesSeen(left);
   type Ask = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenueAccountCopy>> | undefined;
   const told = async ({ userId, owner }: { userId: string; owner: string }, ask: Ask, mayLeave = false) => {
     const venue = await connected(door);
     const account = await (door ?? unavailable(venue)).account(owner);
-    if (mayLeave && !seen.has(account)) {
-      const before = await venue.accountCopy?.(account);
-      if (before) await seen.saw(userId, account, before.value);
-    }
+    if (mayLeave && !seen.has(account)) await seen.look(userId, account, venue);
     const now = (await ask(venue, account)) ?? unavailable(venue);
     await seen.saw(userId, account, now.value);
     return viewOf(now);
@@ -270,6 +292,11 @@ const LOOKS = [
   { most: 10, inMs: 60_000 },
   { most: 60, inMs: 3_600_000 },
 ] as const;
+/** An account that we lend is looked up once for everybody and then kept, so asking for it costs the exchange nothing. Only a flood is stopped. */
+export const LENT_LOOKS = [
+  { most: 60, inMs: 60_000 },
+  { most: 600, inMs: 3_600_000 },
+] as const;
 const LOOKERS_KEPT = 20_000;
 const TOO_OFTEN = { id: '', book: null, state: 'failed', ahead: 0, failure: 'too_often', byKey: false, others: [], found: null } as const;
 
@@ -277,14 +304,17 @@ const TOO_OFTEN = { id: '', book: null, state: 'failed', ahead: 0, failure: 'too
 export class Lookers {
   private readonly asked = new Map<string, number[]>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly looks: typeof LOOKS | typeof LENT_LOOKS = LOOKS,
+  ) {}
 
   /** Whether this address may have one more account read. Asking counts. */
   may(from: string | undefined): boolean {
     const key = networkOf(from);
     const now = this.now();
-    const times = (this.asked.get(key) ?? []).filter((at) => now - at < LOOKS[1].inMs);
-    const may = LOOKS.every(({ most, inMs }) => times.filter((at) => now - at < inMs).length < most);
+    const times = (this.asked.get(key) ?? []).filter((at) => now - at < this.looks[1].inMs);
+    const may = this.looks.every(({ most, inMs }) => times.filter((at) => now - at < inMs).length < most);
     if (may) times.push(now);
     // Whoever asked last stands last, so the first ones here are those who asked longest ago.
     this.asked.delete(key);

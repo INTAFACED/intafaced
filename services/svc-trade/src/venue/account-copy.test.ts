@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts/trpc';
 import { partial } from '@intafaced/service-kit/testing';
 import type { AccountCopyMade, UserVenueAccountCopy } from '@intafaced/venue-contracts';
-import { accountCopyRouter, type AccountCopyDoor, type CopyClosed } from './account-copy.js';
+import { accountCopyRouter, CopiesSeen, type AccountCopyDoor, type CopyClosed } from './account-copy.js';
 
 type Venue = Awaited<ReturnType<AccountCopyDoor['venue']>>;
 
@@ -32,7 +32,15 @@ function desk() {
       orders: 0,
       coins: 0,
     };
-    const copy = { ...none, address: null, at: new Date(COPIED), steady: true, reading: 'r', copiedAt: new Date(COPIED) };
+    const copy = {
+      ...none,
+      address: null,
+      at: new Date(COPIED),
+      steady: true,
+      ordersCut: true as const,
+      reading: 'r',
+      copiedAt: new Date(COPIED),
+    };
     now = { ...now, stands, copy: copied ? partial<AccountCopyMade>(copy) : null };
   };
   const answer = async () => ({ venueId: 'practice', value: now, asOf: new Date(), reportedAt: new Date() });
@@ -49,7 +57,12 @@ function desk() {
       account: async (owner: string) => ({ venueId: 'practice', owner, subAccount: null }),
     });
     const principal = partial<NonNullable<Context['principal']>>({ userId: PERSON, scopes: ['trade:read', 'trade:write'], tier: 'basic' });
-    return accountCopyRouter(door, closed).createCaller({ principal, service: null, region: 'XX', requestId: 'r' } as Context);
+    return accountCopyRouter(door, new CopiesSeen(closed)).createCaller({
+      principal,
+      service: null,
+      region: 'XX',
+      requestId: 'r',
+    } as Context);
   };
   return { start, stand, closed };
 }
@@ -61,7 +74,8 @@ it('says once that a copy is gone, however it went', async () => {
   const first = start();
   expect(await first.get({ owner: OWNER })).toMatchObject({ paidElsewhere: ['1:0xab:0'] });
   stand('2', true);
-  await first.get({ owner: OWNER });
+  // Catches: the app never hearing that the exchange named only a part of the orders (#19580).
+  expect(await first.get({ owner: OWNER })).toMatchObject({ copy: { ordersCut: true } });
   expect(closed).not.toHaveBeenCalled();
 
   const later = start();

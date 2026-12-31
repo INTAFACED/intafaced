@@ -82,8 +82,7 @@
   }
   /* What was found, and what heads a sheet, goes on in a second line. */
   .ph .fr :is(b, small),
-  .ph .sh header p,
-  .ph .sh .row .name {
+  .ph .sh header p {
     white-space: normal;
     text-wrap: pretty;
   }

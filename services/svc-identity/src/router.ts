@@ -139,6 +139,7 @@ import {
   IDENTITY_AUTH_STEP_UP_PAY,
 } from '@intafaced/contracts/identity-auth-procedures';
 import {
+  IDENTITY_WAITLIST_ENROLL,
   IDENTITY_WAITLIST_WAVES_LIST,
   IDENTITY_WAITLIST_WAVES_RELEASE,
   IDENTITY_WAITLIST_MINE,
@@ -449,11 +450,8 @@ export function toTrpcError(err: unknown): TRPCError {
     switch (err.code) {
       case 'waitlist.unbuilt':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${err.message} [${err.code}]`, cause: err });
-      case 'waitlist.not_found':
       case 'waitlist.unknown_referrer':
         return new TRPCError({ code: 'NOT_FOUND', message: `${err.message} [${err.code}]`, cause: err });
-      case 'waitlist.self_referral':
-      case 'waitlist.referral_locked':
       case 'waitlist.wave_unknown':
         return new TRPCError({ code: 'CONFLICT', message: `${err.message} [${err.code}]`, cause: err });
       case 'waitlist.email_unverified':
@@ -806,23 +804,6 @@ const inlineSchema33 = z.array(
     frozenAt: z.string(),
   }),
 );
-const inlineSchema44 = z.object({
-  email: z.string().email().max(320),
-  referralCode: z
-    .string()
-    .regex(/^[a-fA-F0-9]{12}$/)
-    .optional(),
-});
-const inlineSchema45 = z.object({
-  id: z.string().guid(),
-  email: z.string(),
-  position: z.number().int().positive(),
-  referralCode: z.string(),
-  referredBy: z.string().nullable(),
-  referredCount: z.number().int().min(0),
-  created: z.boolean(),
-});
-const inlineSchema46 = z.object({ referralCode: z.string().regex(/^[a-fA-F0-9]{12}$/) });
 const inlineSchema47 = z.object({
   limit: z.number().int().min(1).max(200),
   offset: z.number().int().min(0).default(0),
@@ -2862,36 +2843,17 @@ export function createIdentityRouter(
     }),
 
     waitlist: router({
-      enroll: publicProcedure
-        .input(inlineSchema44)
-        .output(inlineSchema45)
-        .mutation(async ({ input }) => {
+      enroll: mountRecord(
+        IDENTITY_WAITLIST_ENROLL,
+        async ({ input }) => {
           try {
-            const out = await requireWaitlist().enroll(input);
-            return {
-              id: out.entry.id,
-              email: out.entry.email,
-              position: out.entry.position,
-              referralCode: out.entry.referralCode,
-              referredBy: out.entry.referredBy,
-              referredCount: out.entry.referredCount,
-              created: out.created,
-            };
+            return await requireWaitlist().enroll(input);
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
-
-      position: publicProcedure
-        .input(inlineSchema46)
-        .output(waitlistPlaceOutput)
-        .query(async ({ input }) => {
-          try {
-            return waitlistPlaceView(await requireWaitlist().position(input.referralCode));
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       mine: mountRecord(
         IDENTITY_WAITLIST_MINE,

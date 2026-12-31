@@ -1,0 +1,104 @@
+import { readFileSync } from 'node:fs';
+import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv } from '@intafaced/config';
+import { fieldOf, hexOf } from '@intafaced/feature-kit';
+import { TEST_NETWORKS } from '@intafaced/get-paid-contract';
+import { z } from 'zod';
+
+/** Compose files pass an unset variable as an empty string. */
+const blankable = <T extends z.ZodTypeAny>(inner: T) =>
+  z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), inner);
+const url = blankable(z.string().url().optional());
+
+const schema = baseEnvSchema.merge(httpEnvSchema).merge(
+  z.object({
+    SERVICE_NAME: z.string().default('svc-get-paid'),
+    HTTP_HOST: z.string().default('127.0.0.1'),
+    HTTP_PORT: z.coerce.number().int().default(4064),
+    DATABASE_URL: z.string().url(),
+    DATABASE_POOL_MAX: blankable(z.coerce.number().int().min(2).max(50).default(4)),
+    /** The node of the network the wallets are on. NO DEFAULT get_paid.network_unset */
+    GET_PAID_RPC_URL: url,
+    GET_PAID_CHAIN_ID: blankable(z.coerce.number().int().default(84532)),
+    /** The dollars, by their contract. NO DEFAULT get_paid.network_unset */
+    GET_PAID_TOKEN: blankable(
+      z
+        .string()
+        .regex(/^0x[0-9a-fA-F]{40}$/)
+        .optional(),
+    ),
+    GET_PAID_COIN: blankable(z.string().default('USDC')),
+    /** Where a transaction can be looked at: `<this>/tx/<hash>`. Blank: nowhere. */
+    GET_PAID_EXPLORER: url,
+    /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there. Blank: nothing goes out. */
+    GET_PAID_KEY_FILE: blankable(z.string().optional()),
+    /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
+    GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
+    GET_PAID_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(1_000)),
+    /** After this long without a trace, what we sent goes out again. The token takes it once. */
+    GET_PAID_RETRY_SECONDS: blankable(z.coerce.number().int().min(1).max(3_600).default(20)),
+    /** Where the doorman's chats are, and where people open them. The practice town of this machine, or the real ones. Blank: none. */
+    GET_PAID_TELEGRAM_API: url,
+    GET_PAID_TELEGRAM_LINK: url,
+    GET_PAID_DISCORD_API: url,
+    /** Practice only: the program that plays the chats and the made-up people. */
+    GET_PAID_TOWN_URL: url,
+    /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
+    IDENTITY_URL: url,
+    PROTOCOL_URL: url,
+    EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
+    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
+    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
+  }),
+);
+
+interface Keys {
+  readonly relayer: `0x${string}` | null;
+  readonly telegram: string | null;
+  readonly discord: string | null;
+}
+/** Errors name the setting and never what is in the file. */
+function keysFrom(path: string | undefined): Keys {
+  if (path === undefined) return { relayer: null, telegram: null, discord: null };
+  let file: unknown;
+  try {
+    file = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    throw new Error('get_paid.key_file_unreadable: the file named by GET_PAID_KEY_FILE is missing or not JSON');
+  }
+  const text = (name: string): string | null => {
+    const value = fieldOf(file, name);
+    return typeof value === 'string' && value !== '' ? value : null;
+  };
+  const relayer = text('relayer');
+  if (relayer !== null && !/^0x[0-9a-f]{64}$/.test(relayer)) throw new Error('get_paid.key_file_field: "relayer" in that file is no key');
+  return { relayer: relayer === null ? null : hexOf(relayer), telegram: text('telegram'), discord: text('discord') };
+}
+const isHere = (at: string): boolean => ['127.0.0.1', 'localhost'].includes(new URL(at).hostname);
+
+export function readSettings() {
+  const env = loadEnv(schema);
+  const { GET_PAID_RPC_URL: node, GET_PAID_TOKEN: token, GET_PAID_CHAIN_ID: chainId } = env;
+  // Any other is refused at the start: real money needs the launch hardening first.
+  const network = TEST_NETWORKS[chainId];
+  if (network === undefined) throw new Error('get_paid.network_refused: only a test network, whose money is worth nothing');
+  if (node === undefined || token === undefined)
+    throw new Error('get_paid.network_unset: GET_PAID_RPC_URL and GET_PAID_TOKEN say where the dollars are');
+  const practice = env.GET_PAID_PRACTICE === 'on';
+  if (practice && !isHere(node)) throw new Error('get_paid.practice_refused: practice needs a network of ours on this machine');
+  if (env.IDENTITY_URL === undefined || env.PROTOCOL_URL === undefined)
+    throw new Error('get_paid.people_unset: IDENTITY_URL and PROTOCOL_URL say who people are');
+  const chats = [env.GET_PAID_TELEGRAM_API, env.GET_PAID_DISCORD_API, env.GET_PAID_TOWN_URL].flatMap((at) => at ?? []);
+  // Made-up people never write to a real chat, and practice dollars never open a real door.
+  if (practice && !chats.every(isHere)) throw new Error('get_paid.practice_refused: in practice the chats are ours too');
+  if (!practice && env.GET_PAID_TOWN_URL !== undefined) throw new Error('get_paid.practice_refused: made-up people live in practice only');
+  return {
+    env,
+    practice,
+    trust: edgeTrustFromEnv(env),
+    network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.GET_PAID_EXPLORER ?? null },
+    keys: keysFrom(env.GET_PAID_KEY_FILE),
+    identityUrl: env.IDENTITY_URL,
+    protocolUrl: env.PROTOCOL_URL,
+  };
+}
+export type Settings = ReturnType<typeof readSettings>;

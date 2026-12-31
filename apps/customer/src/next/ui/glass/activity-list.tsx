@@ -1,22 +1,35 @@
 /** What happened, line by line and day by day. A press opens a line where it stands, with everything that led to it. */
-import { numberWords } from '../columns/locale.ts';
-import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import {
+  memo,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from 'react';
+import { flushSync } from 'react-dom';
+import { byForce, dayResult, fillPrice } from '../../base/activity-amounts.ts';
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Known, Trade } from '../../plug.ts';
-import type { Activity, ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
+import type { ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
 import { booked, listed, madeIn } from '../columns/cents.ts';
 import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { SaveList } from '../columns/paper.tsx';
 import { Rest } from '../columns/rest.tsx';
 import { Why, summed } from '../columns/state.tsx';
-import { closesAll, lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
+import { WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, starts, tellsWhole } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { daySpan, keyDay, longDay, useRoom, type Kind } from './activity-look.ts';
 import { Story } from './activity-story.tsx';
 import { KIND, coinIn } from './money-lately.tsx';
 import { Lens } from './parts.tsx';
 import { Pane } from './pool.tsx';
-import { useOn } from '../columns/kept.ts';
+import { useOn, useOnLayout } from '../columns/kept.ts';
 import { withKept } from '../columns/with-kept.ts';
 
 /** One line of the list: one thing that happened, or the funding of a day (of an hour, for who asks for funding alone). */
@@ -35,14 +48,12 @@ const wordsOf = (l: Line): ReactNode => {
   return (
     <>
       {w}
+      {byForce(l)}
       {more || l.more ? (
         <small>
           {more
             ? `for ${more}`
-            : plain(l.more!).replace(
-                /^([\d.,]+) at ([\d.]+)$/,
-                (_, a: string, p: string) => `${many(a)} at ${numberWords(Number(p), { maximumFractionDigits: 6 })}`,
-              )}
+            : plain(l.more!).replace(/^([\d.,]+) at ([\d.]+)$/, (_, a: string, p: string) => `${many(a)} at ${fillPrice(p)}`)}
         </small>
       ) : null}
     </>
@@ -51,6 +62,19 @@ const wordsOf = (l: Line): ReactNode => {
 
 const nearEnd = (el: HTMLElement): boolean => el.scrollHeight - el.scrollTop - el.clientHeight < 500;
 const FIRST_FRAME_ROWS = 30;
+/** Lines that stand ready past each edge of what is seen, and by how many at once that part moves on. */
+const BEYOND = 30,
+  STEP = 10;
+/** The lines `from` up to `to` stand on the page. All others are only as much room as they take, a line `row` high and the name of a day `head`. */
+interface Part {
+  from: number;
+  to: number;
+  row: number;
+  head: number;
+}
+/** How high it stands, in the page's own points. Before it is laid out it has no height, and what the style sheet gives it counts. */
+const highOf = (el: Element | null, or: number): number => (el && parseFloat(getComputedStyle(el).height)) || or;
+const Space = ({ high }: { high: number }): JSX.Element => <div aria-hidden style={{ height: high }} />;
 
 export function List({
   days,
@@ -79,61 +103,116 @@ export function List({
       [look.kind, look.span, look.market, text],
     ),
     live = useMemo(() => plug.money?.activity(ask), [plug, ask]);
-  const now = useKnown(live),
-    was = useRef<Activity | null>(null);
-  // Being read from the beginning is another account in the place of the one before: its lines go at once.
-  if (now || live?.read().is === 'loading') was.current = now;
+  // The live reading already carries the last good value during a refresh.
+  const now = useKnown(live);
   const narrowed = !!(look.span || look.market || text || look.kind !== 'all'),
     /** Only the list with everything: what fits a question isn't known from the few lines that are kept. */
     kept = narrowed || !seen || !('value' in seen) ? undefined : seen,
-    a = useMemo(() => withKept(now ?? was.current, kept?.value ?? null), [now, kept]),
+    a = useMemo(() => withKept(now, kept?.value ?? null), [now, kept]),
     sums = a?.sums,
-    /** What the picked days made is what the calendar says of them, to the cent. */
+    /** What the picked days made is what the calendar says of them, to the cent. What fits a search comes to what its lines say. */
     made = useMemo(() => {
-      if (!look.span || look.market || text || look.kind !== 'all') return sums?.earned ?? null;
+      if (sums?.missingFees) return null;
+      if (text) {
+        const sum = a?.comesTo ?? null;
+        if (look.market || (look.kind !== 'all' && look.kind !== 'trades') || !a?.lines.length || a.more) return sum;
+        const first = keyDay(a.lines[0]!.at);
+        return first === keyDay(a.lines.at(-1)!.at) ? dayResult(sum, days.get(first)) : sum;
+      }
+      if (!look.span || look.market || look.kind !== 'all') return sums?.earned ?? null;
       const { from, to } = look.span;
-      return madeIn([...days.values()].filter((d) => d.at >= from && d.at < to)).made;
-    }, [look.span, look.market, look.kind, text, days, sums]);
+      const selected = [...days.values()].filter((d) => d.at >= from && d.at < to);
+      return selected.some((d) => d.missingFees) ? null : madeIn(selected).made;
+    }, [look.span, look.market, look.kind, text, days, sums, a]);
   const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding' ? 'hour' : 'day', a?.more).map(rowOf), [a, look.kind]),
     /** Lines that stand together count as one, so who sees all of them hears a number only when the last one is read. */
     count = a?.more ? (sums?.lines ?? null) : rows.length,
     byId = useMemo(() => new Map(trades.map((t) => [t.id, t])), [trades]);
   const groups = useMemo(() => {
-    const out: { key: string; rows: Row[] }[] = [];
-    for (const r of rows) {
+    /** `first`: which line of the whole list its first one is. */
+    const out: { key: string; first: number; rows: Row[] }[] = [];
+    for (const [i, r] of rows.entries()) {
       const k = keyDay(r.at);
       if (out.at(-1)?.key === k) out.at(-1)!.rows.push(r);
-      else out.push({ key: k, rows: [r] });
+      else out.push({ key: k, first: i, rows: [r] });
     }
     return out;
   }, [rows]);
   const last = useMemo(() => lastOf(a?.lines ?? [], byId), [a, byId]);
+  const tradeOf = (l: Line): Trade | undefined => (l.trade ? byId.get(l.trade) : undefined),
+    inPart = (l: Line): boolean => partOf(l, tradeOf(l), last.has(l.id));
+  /** Above a single line a sum has the digits of that line: a fee under a dime keeps more than its cents, and so does money that moved. */
+  const headed = (sum: Dec | null): string => {
+    const only = text && rows.length === 1 && !a?.more ? rows[0]!.line : undefined;
+    if (!only || !a?.comesTo) return cash(sum, true);
+    if (only.what === 'trade' && onlyFee(only, tradeOf(only), inPart(only))) return booked(a.comesTo, true);
+    return only.what === 'trade' || only.what === 'funding' ? cash(sum, true) : listed(only.what, a.comesTo, true);
+  };
   const open =
     look.open === null
       ? null
       : ((rows.find((r) => r.key === look.open) ?? rows.find((r) => r.line && r.line.trade === look.open && !starts(r.line)))?.key ?? null);
-  const [expanded, expand] = useState(false);
+  const loose = !look.span && !!(look.market || text),
+    /** Each day begins with its name. */
+    named = !loose && !(look.span && groups.length === 1);
+  const [expanded, expand] = useState(false),
+    [part, setPart] = useState<Part>({ from: 0, to: FIRST_FRAME_ROWS, row: 30, head: 32 }),
+    /** The line the keyboard stands on. It stays on the page however far the list is rolled, or the keyboard would lose its place. */
+    [held, hold] = useState<string | null>(null);
+  const openAt = useMemo(() => (open === null ? -1 : rows.findIndex((r) => r.key === open)), [rows, open]),
+    heldAt = useMemo(() => (held === null ? -1 : rows.findIndex((r) => r.key === held)), [rows, held]);
+  /** Puts the lines on the page that are seen now, and some on both sides. */
+  const follow = (): void => {
+    const el = box.current;
+    if (!el) return;
+    const row = highOf(el.querySelector('.a-line:not(.open)'), part.row),
+      head = highOf(el.querySelector('h3'), part.head),
+      tall = openAt < 0 ? 0 : Math.max(0, highOf(el.querySelector('[data-unfolded]'), row) - row);
+    const lineAt = (y: number): number => {
+      let top = 0;
+      for (const g of groups) {
+        const here = openAt >= g.first && openAt < g.first + g.rows.length,
+          high = (named ? head : 0) + g.rows.length * row + (here ? tall : 0);
+        if (y < top + high) {
+          let down = y - top - (named ? head : 0);
+          const opens = (openAt - g.first) * row;
+          if (here && down > opens) down = Math.max(opens, down - tall);
+          return g.first + Math.min(g.rows.length - 1, Math.max(0, Math.floor(down / row)));
+        }
+        top += high;
+      }
+      return Math.max(0, rows.length - 1);
+    };
+    const first = lineAt(el.scrollTop),
+      last = lineAt(el.scrollTop + el.clientHeight),
+      from = Math.max(0, Math.floor((first - BEYOND) / STEP) * STEP),
+      to = Math.ceil((last + 1 + BEYOND) / STEP) * STEP;
+    if (from === part.from && to === part.to && row === part.row && head === part.head) return;
+    const move = (): void => setPart({ from, to, row, head });
+    // Rolled further than what stands ready: it comes with this picture, and nobody sees the empty room.
+    if (expanded && (first < part.from || last >= Math.min(part.to, rows.length))) flushSync(move);
+    else move();
+  };
+  const following = useEffectEvent(follow);
   useEffect(() => {
     if (expanded) return;
-    const raf = requestAnimationFrame(() => startTransition(() => expand(true)));
+    const raf = requestAnimationFrame(() =>
+      startTransition(() => {
+        expand(true);
+        following();
+      }),
+    );
     return () => cancelAnimationFrame(raf);
   }, [expanded]);
-  const visibleGroups = useMemo(() => {
-    if (expanded || open !== null || rows.length <= FIRST_FRAME_ROWS) return groups;
-    const sliced: { key: string; rows: Row[] }[] = [];
-    let left = FIRST_FRAME_ROWS;
-    for (const g of groups) {
-      if (left <= 0) break;
-      if (g.rows.length <= left) {
-        sliced.push(g);
-        left -= g.rows.length;
-      } else {
-        sliced.push({ key: g.key, rows: g.rows.slice(0, left) });
-        left = 0;
-      }
-    }
-    return sliced;
-  }, [groups, expanded, open, rows.length]);
+  useEffect(() => {
+    if (!expanded) return;
+    const sizes = new ResizeObserver(() => following());
+    sizes.observe(box.current!);
+    return () => sizes.disconnect();
+  }, [expanded]);
+  useOnLayout([rows, open, named], () => {
+    if (expanded) follow();
+  });
   // What stands open is brought into sight, and a new question begins at its first line.
   useEffect(() => {
     if (open)
@@ -162,16 +241,83 @@ export function List({
   });
   const walk = (e: React.KeyboardEvent): void => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const all = [...box.current!.querySelectorAll<HTMLElement>('[data-line]')],
-      i = all.indexOf(document.activeElement as HTMLElement),
-      to = all[i + (e.key === 'ArrowDown' ? 1 : -1)];
+    const on = (document.activeElement as HTMLElement | null)?.dataset.line,
+      i = on === undefined ? -1 : rows.findIndex((r) => r.key === on),
+      to = rows[i + (e.key === 'ArrowDown' ? 1 : -1)] ?? rows[0];
     if (i < 0 && !(e.target as HTMLElement).matches('input')) return;
     e.preventDefault();
     e.stopPropagation();
-    (to ?? all[0])?.focus();
+    if (!to) return;
+    const line = (): HTMLElement | undefined =>
+      [...box.current!.querySelectorAll<HTMLElement>('[data-line]')].find((l) => l.dataset.line === to.key);
+    if (!line()) flushSync(() => hold(to.key));
+    line()?.focus();
   };
-  const loose = !look.span && !!(look.market || text),
-    title =
+  /** The lines of one day that stand on the page: those in sight, and the open one and the keyboard's wherever they are. */
+  const standing = (first: number, many: number): number[] => {
+    const end = first + many,
+      from = Math.max(first, part.from),
+      to = Math.min(end, part.to),
+      out = [...new Set([openAt, heldAt])].filter((i) => i >= first && i < end && (i < part.from || i >= part.to));
+    for (let i = from; i < to; i++) out.push(i);
+    return out.sort((x, y) => x - y);
+  };
+  const { row: rowHigh, head: headHigh } = part;
+  const daysOf = (): ReactNode[] => {
+    const out: ReactNode[] = [];
+    let room = 0;
+    for (const g of groups) {
+      const here = standing(g.first, g.rows.length);
+      if (!here.length) {
+        room += (named ? headHigh : 0) + g.rows.length * rowHigh;
+        continue;
+      }
+      if (room) out.push(<Space key={`before ${g.key}`} high={room} />);
+      room = 0;
+      const d = days.get(g.key),
+        showDay = d && !look.market && !text && (look.kind === 'all' || look.kind === 'trades'),
+        lines: ReactNode[] = [];
+      let next = g.first;
+      for (const i of here) {
+        const r = g.rows[i - g.first]!;
+        if (i > next) lines.push(<Space key={`before ${r.key}`} high={(i - next) * rowHigh} />);
+        next = i + 1;
+        lines.push(
+          <OneRow
+            key={r.key}
+            r={r}
+            day={!d?.missingFees && g.rows.length === 1 && !look.market && (look.kind === 'all' || look.kind === 'trades') ? d : undefined}
+            loose={loose}
+            on={open === r.key}
+            trade={r.line && tradeOf(r.line)}
+            part={!!r.line && inPart(r.line)}
+          />,
+        );
+      }
+      const after = g.first + g.rows.length - next;
+      out.push(
+        <section key={g.key}>
+          {named ? (
+            <h3>
+              <button type="button" tabIndex={-1} onClick={() => put({ span: daySpan(g.rows[0]!.at), open: null })}>
+                {longDay(g.rows[0]!.at)}
+              </button>
+              {showDay && d.missingFees ? (
+                <span>Fee unknown</span>
+              ) : showDay && Number(d.booked) ? (
+                <span className={tone(d.cents)}>{cash(d.cents, true)}</span>
+              ) : null}
+            </h3>
+          ) : null}
+          {lines}
+          {after ? <Space key="after" high={after * rowHigh} /> : null}
+        </section>,
+      );
+    }
+    if (room) out.push(<Space key="after" high={room} />);
+    return out;
+  };
+  const title =
       look.span?.name ??
       (look.market
         ? `Everything with ${baseOf(plug, look.market)}`
@@ -241,17 +387,21 @@ export function List({
         <span>
           {a ? (
             <>
-              {count === null || (a.more && look.kind === 'all') ? '' : count === 1 ? 'one line' : `${count} lines`}
+              {count === null || (!count && a.coming?.length) || (a.more && look.kind === 'all')
+                ? ''
+                : count === 1
+                  ? 'one line'
+                  : `${count} lines`}
               {!sums ? null : money ? (
                 <>
                   {Number(sums.in) ? <b className="up">{cash(sums.in, true)}</b> : null}
                   {Number(sums.out) ? <b>{cash(sums.out, true)}</b> : null}
                 </>
-              ) : text && !look.span && !look.market && !Number(sums.closed) && !Number(sums.funding) && Number(sums.net) ? (
-                // only money that came or went fits: what the lines come to together, and not what their fees took
-                <b className={Number(sums.net) > 0 ? 'up' : undefined}>{cash(sums.net, true)}</b>
               ) : (look.span || (text && !look.market)) && Number(made) ? (
-                <b className={tone(made)}>{cash(made, true)}</b>
+                // money that went out is no loss
+                <b className={text && Number(made) < 0 && !Number(sums.closed) && !Number(sums.funding) ? undefined : tone(made)}>
+                  {headed(made)}
+                </b>
               ) : null}
             </>
           ) : null}
@@ -261,39 +411,19 @@ export function List({
         className="list a-lines"
         ref={box}
         onKeyDown={walk}
+        onFocus={(e) => {
+          const line = e.target.closest('.a-line')?.querySelector<HTMLElement>('[data-line]')?.dataset.line;
+          if (line !== undefined) hold(line);
+        }}
         onScroll={(e) => {
-          if (expanded && nearEnd(e.currentTarget)) older();
+          if (!expanded || e.target !== e.currentTarget) return;
+          follow();
+          if (nearEnd(e.currentTarget)) older();
         }}
       >
-        {visibleGroups.map((g) => {
-          const d = days.get(g.key);
-          return (
-            <section key={g.key}>
-              {loose || (look.span && groups.length === 1) ? null : (
-                <h3>
-                  <button type="button" tabIndex={-1} onClick={() => put({ span: daySpan(g.rows[0]!.at), open: null })}>
-                    {longDay(g.rows[0]!.at)}
-                  </button>
-                  {d && !look.market && !text && (look.kind === 'all' || look.kind === 'trades') && Number(d.booked) ? (
-                    <span className={tone(d.cents)}>{cash(d.cents, true)}</span>
-                  ) : null}
-                </h3>
-              )}
-              {g.rows.map((r) => (
-                <OneRow
-                  key={r.key}
-                  r={r}
-                  loose={loose}
-                  on={open === r.key}
-                  trade={r.line?.trade ? byId.get(r.line.trade) : undefined}
-                  part={!!r.line?.trade && partOf(r.line, byId.get(r.line.trade), last.has(r.line.id))}
-                />
-              ))}
-            </section>
-          );
-        })}
+        {daysOf()}
         {a ? null : <Why what="What happened" of={[live]} />}
-        {a && !rows.length ? (
+        {a && !rows.length && !a.coming?.length ? (
           <p className="words a-none">
             {narrowed
               ? 'Nothing fits. Try fewer words, or “Show all”.'
@@ -306,11 +436,10 @@ export function List({
           </button>
         ) : a && rows.length ? (
           <>
-            {look.span &&
-            rows.some((r) => r.line && last.has(r.line.id) && !starts(r.line) && closesAll(r.line, byId.get(r.line.trade!)!)) ? (
-              <p className="a-note">What a trade made counts everything it paid since its first day, also before this one.</p>
+            {look.span && rows.some((r) => r.line && tellsWhole(r.line, tradeOf(r.line), inPart(r.line))) ? (
+              <p className="a-note">{WHOLE_TRADE}</p>
             ) : null}
-            <Save ask={ask} />
+            <SaveList ask={ask} className="a-older" />
           </>
         ) : null}
       </div>
@@ -329,14 +458,16 @@ function Funding({ of }: { of: readonly Line[] }): JSX.Element {
     </>
   );
 }
-function OneRow({
+const OneRow = memo(function OneRow({
   r,
+  day: alone,
   on,
   trade,
   loose,
   part,
 }: {
   r: Row;
+  day: Day | undefined;
   on: boolean;
   /** One fill of several: it says what it did itself. */ part: boolean;
   /** No day stands above it, so the line says its own. */ loose: boolean;
@@ -349,13 +480,26 @@ function OneRow({
     ends = trade && l && !part && !starts(l) ? trade : undefined,
     c = l ? coinIn(l) : null,
     paid = !!l && !c && onlyFee(l, trade, part);
+  const shines = useRef(false);
+  // A line that leaves the page as the list rolls on hears no more that the hand has left it.
+  useEffect(
+    () => () => {
+      if (shines.current) lamp.light(null);
+    },
+    [lamp],
+  );
   const lit = (now?: boolean): void => {
-      if (ends) lamp.light({ key: ends.id, ids: new Set([ends.id]) }, now);
+      if (!ends) return;
+      shines.current = true;
+      lamp.light({ key: ends.id, ids: new Set([ends.id]) }, now);
     },
     dim = (): void => {
-      if (ends) lamp.light(null);
+      if (!ends) return;
+      shines.current = false;
+      lamp.light(null);
     },
-    sum: Dec | null = l ? madeBy(l, trade, part) : summed(r.all!);
+    result = l ? madeBy(l, trade, part) : summed(r.all!),
+    sum: Dec | null = !l || l.what === 'funding' || l.what === 'trade' ? dayResult(result, alone) : result;
   const dollars = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l ? listed(l.what, sum, l.what !== 'transfer') : cash(sum, true),
     figure = (l ? inCoin(l) : null) ?? dollars,
     colour = c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(l?.coin ?? sum);
@@ -364,7 +508,7 @@ function OneRow({
       <button
         type="button"
         className="item"
-        data-line=""
+        data-line={r.key}
         aria-expanded={on}
         onPointerEnter={() => lit()}
         onPointerLeave={dim}
@@ -390,28 +534,4 @@ function OneRow({
       {on ? <Story of={l ? [l] : r.all!} trade={ends ?? (part ? trade : undefined)} /> : null}
     </div>
   );
-}
-/** The lines that stand here as a file, with all that wasn't read yet. */
-function Save({ ask }: { ask: ActivityAsk }): JSX.Element {
-  const plug = usePlug(),
-    [said, tell] = useState('');
-  const save = async (): Promise<void> => {
-    const f = await plug.money!.file({ activity: ask }).catch(() => null);
-    if (!f || 'refused' in f) {
-      tell(f && 'refused' in f ? f.words : 'It didn’t work. Try again.');
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([f.text], { type: f.type }));
-    a.download = f.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    tell('Saved');
-  };
-  useEffect(() => tell(''), [ask]);
-  return (
-    <button type="button" className="a-older" onClick={() => void save()}>
-      {said || 'Save this list as a file'}
-    </button>
-  );
-}
+});

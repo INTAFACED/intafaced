@@ -3,10 +3,12 @@
  * shown them. Whoever has seen how it ended finds it again at the end of Home. Every size, price and time is read from the loaded session.
  */
 import { useContext, useEffect, useLayoutEffect, useState, type JSX } from 'react';
-import { FIRST, recordedDone, recordedOnPhone, recordedSession } from '../../../base/recorded.ts';
+import { FIRST, recordedDone, recordedOffered, recordedOnPhone, recordedSession } from '../../../base/recorded.ts';
 import { FIRST_WORDS, coin, figure, holds, whenOf } from '../../../base/recorded-words.ts';
+import { stopNoun } from '../../../base/stop-words.ts';
 import { dayHeading } from '../../../base/shared.ts';
 import { useLive } from '../../../base/use-live.ts';
+import { WholeWords } from '../../../base/whole-words.tsx';
 import type { Live, Plug } from '../../../plug.ts';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { What } from '../../first/what.tsx';
@@ -26,9 +28,9 @@ export interface Ten {
 }
 /** `first`: it stands above everything else, also while it is still on its way. `again`: they have seen how it ended. */
 export function useTen(plug: Plug, visits: boolean): { first: boolean; ten: Ten | null; again: boolean } {
-  const wants = visits && !!plug.replay && recordedOnPhone(),
-    session = useLive(wants ? recordedSession(plug.replay!) : NONE),
-    [done, know] = useState(recordedDone);
+  const [done, know] = useState(recordedDone),
+    wants = visits && !!plug.replay && recordedOnPhone() && (done || recordedOffered()),
+    session = useLive(wants ? recordedSession(plug.replay!) : NONE);
   // Home is only out of sight while they decide: back here it is no longer put in front of them.
   useLayoutEffect(() => know(recordedDone()), []);
   const hour = 'value' in session ? session.value : null,
@@ -56,7 +58,9 @@ export function Offer({ ten }: { ten: Ten | null }): JSX.Element {
     <Pane className={waited ? 'tn-offer tn-came' : 'tn-offer'} label="A recorded trade">
       <What />
       <small className="tn-when">{whenOf(ten?.hour ?? FIRST_WORDS)} · Recorded prices</small>
-      <h2>{ten ? holds(ten.hour) : FIRST_WORDS.holds}</h2>
+      <h2>
+        <WholeWords>{ten ? holds(ten.hour) : FIRST_WORDS.holds}</WholeWords>
+      </h2>
       <p>The next ten minutes are hidden.</p>
       {ten ? (
         <Hour of={ten.hour} position={ten.position} />
@@ -88,7 +92,7 @@ export function Again({ ten }: { ten: Ten }): JSX.Element {
       <span>
         <b>{dayHeading(ten.hour.startMs, 'device')} again</b>
         <small>
-          {figure(ten.position.size)} {coin(ten.position)}, no stop, ten minutes
+          {figure(ten.position.size)} {coin(ten.position)}, no {stopNoun(ten.position.side)}, ten minutes
         </small>
       </span>
       <i aria-hidden>→</i>

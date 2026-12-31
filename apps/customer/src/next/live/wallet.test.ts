@@ -146,6 +146,16 @@ it('goes on with the wallet they chose, on this device and at the next visit', a
   expect(at.choice).toBeNull();
 });
 
+// Catches: a small file of its own for this last step. Everybody who is signed in waited for it, and only then the desk asked what this browser may do.
+it('opens ours as soon as it is known, without another file', async () => {
+  at.said = HAS_OURS;
+  const { startWallet } = await import('./wallet');
+  vi.stubGlobal('window', new EventTarget());
+  startWallet();
+  for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  expect(at.held).toBe(OURS);
+});
+
 // Catches: the money of the wallet we made shown to somebody who trades from another one that is still locked.
 it('opens neither ours nor a locked one by itself when they chose the locked one', async () => {
   Object.assign(at, { said: HAS_OURS, choice: 'io.metamask' });
@@ -223,4 +233,31 @@ it('shows the card before it asks for a passkey that never opened here, and asks
   await use(OURS as never);
   expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'rejected' });
   expect(asked).toHaveBeenCalled();
+});
+
+// Catches: "Show my trades" that asks a visitor's wallet before the press, wants a signature from it, or takes it as the wallet of this tab.
+it('gets a visitor their own address and nothing else from a wallet', async () => {
+  const address = `0x${'a'.repeat(40)}`,
+    asked: string[] = [],
+    one = (name: string, answer: () => unknown) => ({
+      info: { uuid: name, name, rdns: name },
+      provider: { request: async ({ method }: { method: string }) => (asked.push(method), answer()) },
+    }),
+    says = [
+      one('  Yes  ', () => [address]),
+      one('Empty', () => []),
+      one('Wrong', () => ['bitcoin:abc']),
+      one('No', () => {
+        throw Object.assign(new Error('TEST'), { code: 4001 });
+      }),
+    ];
+  Object.assign(at, { user: null, wallets: says });
+  const { ownWallets } = await import('./wallet');
+  const all = ownWallets();
+  expect([all.map((x) => x.name), asked]).toEqual([['Yes', 'Empty', 'Wrong', 'No'], []]);
+  expect(await Promise.all(all.map((x) => x.address()))).toEqual([address, null, null, null]);
+  expect(new Set(asked)).toEqual(new Set(['eth_requestAccounts']));
+  expect([at.connect.mock.calls, at.held]).toEqual([[], null]);
+  at.user = 'TEST-user';
+  expect(ownWallets()).toEqual([]);
 });

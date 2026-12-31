@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PQ_RELAY_URL } from '../local-test-chain.mjs';
+import { walletNodesWith } from '../../beta/beta-rooms-list.mjs';
 import { TEST_CHAIN_ID } from '../local-test-facts.mjs';
 import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../local-test-venue.mjs';
 import { NO_PASSKEY, REMEMBERED, shortWayIn } from '../short-way-in.mjs';
@@ -57,10 +58,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
               IDENTITY_URL: urlOf('identity'),
               PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
               ...(() => {
-                // Without the live test network a wallet's money lies on the stack's own TEST chain.
-                const nodes =
-                  walletProviderNodes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '', process.env) ||
-                  (chain?.rpcUrl ? JSON.stringify({ [TEST_CHAIN_ID]: chain.rpcUrl }) : '');
+                // Whatever else is there, the stack's own TEST chain is one of them: play money and protected money lie on it. A room that plays a
+                // network of its own is found there too. So this wallet knows every network the TEST provider's wallet knows.
+                const live = walletProviderNodes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '', process.env);
+                const known = { ...(chain?.rpcUrl ? { [TEST_CHAIN_ID]: chain.rpcUrl } : {}), ...(live ? JSON.parse(live) : {}) };
+                const nodes = walletNodesWith(Object.keys(known).length ? JSON.stringify(known) : '');
                 return nodes ? { PROTOCOL_WALLET_NODE_URLS: nodes } : {};
               })(),
               ...(process.env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH
@@ -81,6 +83,13 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       ...(chain?.p2pEscrowJudge ? { PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS: chain.p2pEscrowJudge } : {}),
       ...(chain?.pqFactory && !PUBLIC_ORIGIN
         ? { PROTOCOL_PQ_FACTORY_ADDRESS: chain.pqFactory, PROTOCOL_PQ_RELAY_URL: PQ_RELAY_URL, PROTOCOL_PQ_RELAY_SENDS_PER_DAY: '1000' }
+        : {}),
+      // The protected account: on a test stack, and under a public name such as the beta's only once somebody switches it on.
+      ...(chain?.accountKeeper && (!PUBLIC_ORIGIN || process.env.LOCAL_STACK_PROTECTED_ACCOUNT === 'on')
+        ? {
+            PROTOCOL_ACCOUNT_KEEPERS: JSON.stringify({ [TEST_CHAIN_ID]: chain.accountKeeper }),
+            PROTOCOL_ACCOUNT_KEEPER_PRACTICE: 'on',
+          }
         : {}),
       ...(chain?.accountFactory && chain?.accountImplementation
         ? { PROTOCOL_FACTORY_ADDRESS: chain.accountFactory, PROTOCOL_IMPLEMENTATION_ADDRESS: chain.accountImplementation }

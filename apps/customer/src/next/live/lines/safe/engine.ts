@@ -504,6 +504,10 @@ export function assessSafeWin(facts: SafeAccountFacts, precomputedBound?: Return
   if (facts.recentTrades === null) {
     return { ...NO_WIN, is: 'unknown', why: 'Closed trades haven’t loaded yet.' };
   }
+  // Profit from before the last withdrawal has had its offer. Until that is read, all of the day's would be told as new.
+  if (facts.lastWithdrawalToSafeAt === undefined) {
+    return { ...NO_WIN, is: 'unknown', why: 'What left trading hasn’t loaded yet.' };
+  }
 
   const dayStart = utcDayStart(facts.now);
   const windowStart = Math.max(dayStart, facts.winHandledAt ?? 0, facts.lastWithdrawalToSafeAt ?? 0);
@@ -560,7 +564,9 @@ export function assessSafeWin(facts: SafeAccountFacts, precomputedBound?: Return
     return { ...NO_WIN, winAmount: formatDec(netWin), maxSafeWithdraw: formatDec(bound.max) };
   }
 
-  const winStr = formatUsd(netWin, 'floor');
+  // Realized profit uses the same nearest-cent (`half-up`) rounding as Home, Desk, Trading, and Month by month (`madeBy`);
+  // the proposed move stays rounded down (`floor`) so it can never exceed what is available.
+  const winStr = formatUsd(netWin, 'half-up');
   const moveStr = formatUsd(moveAmount, 'floor');
   const press: MoneyMove = {
     do: 'move',

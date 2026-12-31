@@ -5,14 +5,14 @@
 import { useEffect, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { atThat } from '../../base/at-price.ts';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
-import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
+import { coinIn, entry, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
-import { countedIn, totalOf } from '../../base/total.ts';
+import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, MarketId, Order, Owned, Position, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { cash, many, pct, plain, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
-import { usePartOnly } from '../columns/state.tsx';
+import { useUnread } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { atPoint, endWords, growing, onTheWay } from '../desk/chart/point.ts';
 import { makes } from './cents.ts';
@@ -59,7 +59,7 @@ function useThere({ a, market }: Where, price: Dec) {
     quote = useLive(plug.quote(id)),
     mark = known(quote)?.mark ?? null,
     account = useKnown(plug.account),
-    part = usePartOnly(),
+    unread = useUnread().length > 0,
     positions = useLive(plug.positions),
     trades = known(positions),
     current = positions.is === 'known' && quote.is === 'known',
@@ -83,14 +83,29 @@ function useThere({ a, market }: Where, price: Dec) {
     (x) =>
       cmp(x.amount ?? '0', '0') > 0 || (mark && cmp(price, mark) < 0 && x.waits?.some((w) => w.what === 'buy' && cmp(w.price, price) >= 0)),
   );
+  // An order that waits where they have no trade opens one, once the price is that far.
+  const waits =
+    market && trades && !row && orders.some((x) => x.market === market && entry(x)) && listed?.find((x) => x.id === market)?.kind !== 'spot'
+      ? [{ market, mark }]
+      : [];
   // The trade is asked for at exactly this price, so that a finger on the line of a stop means that stop.
-  const there =
-    move && (row || coins.length)
-      ? ifMoved((prices) => plug.whatIf(row ? { ...prices, [row.market]: price } : prices), row ? [row] : [], coins, move, [], price)
+  const asked =
+    move && (row || coins.length || waits.length)
+      ? ifMoved(
+          (prices) => plug.whatIf(market && (row || waits.length) ? { ...prices, [market]: price } : prices),
+          row ? [row] : [],
+          coins,
+          move,
+          waits,
+          price,
+        )
       : null;
+  const opens = asked?.opened[0] ?? null,
+    there = row || coins.length || opens ? asked : null;
   const mine = row ? (there?.ends.find((x) => x.market === row.market) ?? null) : null,
     way = mark && row ? onTheWay(orders, row.market, mark, price) : [],
-    all = account && !part ? totalOf(account) : null;
+    // Never `totalOf`: without the other places that is trading alone. And with a place unread `everything` can be a part as well (#19365).
+    all = unread ? null : (account?.everything ?? null);
   const side: Side = mark && cmp(price, mark) > 0 ? 'short' : 'long',
     risk = riskOf(account, FIRST_RISK),
     stop = m ? toStep(price, m.priceStep(price), 'half-up') : price;
@@ -115,6 +130,7 @@ function useThere({ a, market }: Where, price: Dec) {
     coins,
     there,
     mine,
+    opens,
     way,
     /** Everything they have there. Null: a part of it isn't known. */ worth: all && there?.change != null ? add(all, there.change) : null,
     current,
@@ -259,6 +275,15 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
           {x.way.length === 1
             ? `Your ${x.way[0]!.side} at ${priced(m, x.way[0]!.price)} fills on the way.`
             : `${x.way.length} of your orders fill on the way.`}
+        </p>
+      ) : null}
+      {x.opens ? (
+        <p className={x.opens.profit === null ? 'warn' : ''}>
+          {x.opens.profit === null
+            ? 'The order that waits here isn’t counted.'
+            : x.opens.ends === 'liquidation'
+              ? `Your order that waits fills on the way, and the exchange closes it by force at ${priced(m, x.opens.met.at(-1)!.price)}. This is the least it costs${there?.worst ? `, at worst ${cash(there.worst, true)}` : ''}.`
+              : `Your order that waits fills on the way${x.opens.ends ? `, and its ${x.opens.ends} closes it` : ''}.`}
         </p>
       ) : null}
       {there?.own.flatMap((one) =>

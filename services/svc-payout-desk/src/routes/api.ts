@@ -4,7 +4,7 @@ import * as calls from '@intafaced/payout-desk-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getAddress, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
-import { CHAIN, EXPLORER, PUBLIC_NODE, TOKEN } from '../chain/network.js';
+import { CHAIN, TOKEN } from '../chain/network.js';
 import { approve } from '../domain/approvals.js';
 import { countWrong } from '../domain/callers.js';
 import {
@@ -18,10 +18,12 @@ import {
   openFirm,
   shutKey,
   startSignIn,
+  stillHolds,
   withWallet,
 } from '../domain/firms.js';
 import { keyed, readKey } from '../domain/idempotency.js';
 import {
+  aloneUsed,
   changeList,
   createPayout,
   findPayout,
@@ -32,13 +34,24 @@ import {
   preparedBy,
   requestApproval,
   retryReturned,
+  takeUp,
   withdraw,
   type PayoutRow,
 } from '../domain/payouts.js';
 import { Refusal } from '../errors.js';
 import { newId } from '../ids.js';
 import { one, transact } from '../store/db.js';
-import { approvalView, deliveries, payoutView, receiptView, retriesView, statement, statementCsv, summaries } from '../store/views.js';
+import {
+  approvalView,
+  deliveries,
+  payoutView,
+  receiptView,
+  retriesView,
+  statement,
+  statementCsv,
+  summaries,
+  walletHolds,
+} from '../store/views.js';
 import { webhookTarget } from '../webhooks/address.js';
 import { endpointSecret } from '../webhooks/deliver.js';
 
@@ -70,16 +83,24 @@ export function registerApi(server: FastifyInstance, app: App): void {
   /** Somebody else asked for this one. A key that only prepares reads what became of it, and nothing about who approves it. */
   const hides = (holder: KeyHolder, p: PayoutRow) => holder.onlyPrepare && p.made_with !== holder.keyId;
   const view = async (holder: KeyHolder, id: string) => viewOf(holder, await own(sql, { holder, id }));
+  /** In practice nobody waits long for an approval that has ended to be certainly over. */
+  const hurryWhenOver = ({ approval, final, state }: Pick<calls.Payout, 'approval' | 'final' | 'state'>): void => {
+    const isOpen = !final && !['paid', 'expired', 'closed'].includes(state);
+    if (approval && isOpen && Date.parse(approval.expiresAt) <= Date.now()) app.practice?.hurry();
+  };
   const viewOf = async (holder: KeyHolder, row: PayoutRow) => {
     const payout = await payoutView(app, row);
-    return hides(holder, row) ? { ...payout, approval: null, approveUrl: null } : payout;
+    hurryWhenOver(payout);
+    const lines = holder.onlyPrepare ? payout.lines.map((l) => ({ ...l, lately: null })) : payout.lines;
+    return hides(holder, row) ? { ...payout, lines, approval: null, approveUrl: null } : { ...payout, lines };
   };
 
   serve(calls.CONFIG_READ, async () => ({
     chainId: CHAIN.id,
-    network: CHAIN.name,
-    rpcUrl: PUBLIC_NODE,
-    explorerUrl: EXPLORER,
+    network: settings.place.name,
+    rpcUrl: settings.place.rpcUrl,
+    explorerUrl: settings.place.explorerUrl,
+    practice: settings.place.practice,
     token: getAddress(TOKEN),
     contract: getAddress(app.chain.contract),
     maxPeople: settings.limits.people,
@@ -102,11 +123,17 @@ export function registerApi(server: FastifyInstance, app: App): void {
             { ...input.settings, secondApprover: input.settings.secondApprover === null ? null : hexOf(input.settings.secondApprover) },
     }),
   );
-  serve(calls.FIRMS_OPEN, ({ input, req }) => openFirm(app, { caller: caller(req), account: settings.accountOf(req.headers), input }));
+  serve(calls.FIRMS_OPEN, async ({ input, req }) => {
+    const opened = await openFirm(app, { caller: caller(req), account: settings.accountOf(req.headers), input });
+    app.practice?.topUp(lowerHex(opened.firm.wallet));
+    return opened;
+  });
   serve(calls.FIRM_SETTINGS, ({ input, req }) => changeSettings(app, caller(req), input));
   serve(calls.FIRM_READ, async ({ req }) => {
     const { firmId, scope, expiresAt } = await anyKey(req);
-    return { ...firmView(await firmById(sql, firmId)), key: { scope, expiresAt: expiresAt.toISOString() } };
+    const firm = await firmById(sql, firmId);
+    const alone = firm.wallet_kind === 'safe' || firm.second_approver !== null ? null : formatAmount(await aloneUsed(app, firmId));
+    return { ...firmView(firm), holds: await walletHolds(app, firm), aloneUsed: alone, key: { scope, expiresAt: expiresAt.toISOString() } };
   });
   serve(calls.KEYS_CREATE, async ({ input, req }) => createKey(app, await fullKey(req), input));
 
@@ -151,11 +178,17 @@ export function registerApi(server: FastifyInstance, app: App): void {
   serve(calls.PAYOUT_REQUEST, async ({ input, params, req }) => {
     const holder = await fullKey(req);
     await requestApproval(app, { holder, id: payoutId(params), input });
+    if (app.practice) app.practice.topUp((await firmById(sql, holder.firmId)).wallet);
     return view(holder, sure(params.id));
   });
   serve(calls.PAYOUT_WITHDRAW, async ({ params, req }) => {
     const holder = await fullKey(req);
     await withdraw(app, holder, payoutId(params));
+    return view(holder, sure(params.id));
+  });
+  serve(calls.PAYOUT_TAKE_UP, async ({ params, req }) => {
+    const holder = await fullKey(req);
+    await takeUp(app, holder, payoutId(params));
     return view(holder, sure(params.id));
   });
   serve(calls.PAYOUT_RETRY, async ({ params, req }) => {
@@ -194,7 +227,11 @@ export function registerApi(server: FastifyInstance, app: App): void {
   });
 
   const code = (params: Record<string, string>) => (params.code ?? '').slice(0, 100);
-  serve(calls.APPROVAL_READ, ({ params }) => approvalView(app, code(params)));
+  serve(calls.APPROVAL_READ, async ({ params }) => {
+    const seen = await approvalView(app, code(params));
+    hurryWhenOver(seen.payout);
+    return seen;
+  });
   serve(calls.APPROVAL_SIGN, async ({ input, params, req }) => {
     const signed = { version: input.version, wallet: lowerHex(input.wallet), signature: hexOf(input.signature) };
     await countWrong(app, caller(req), () => approve(app, code(params), signed));
@@ -203,7 +240,8 @@ export function registerApi(server: FastifyInstance, app: App): void {
   serve(calls.RECEIPT_READ, ({ params }) => receiptView(app, code(params)));
 
   serve(calls.WEBHOOKS_CREATE, async ({ input, req }) => {
-    const { firmId, madeBy } = await fullKey(req);
+    const holder = await fullKey(req);
+    const { firmId, madeBy } = holder;
     const target = await webhookTarget(input.url, settings.webhookTestHosts);
     if (!target)
       throw new Refusal(
@@ -212,7 +250,7 @@ export function registerApi(server: FastifyInstance, app: App): void {
       );
     const url = target.url.toString();
     const row = await transact(sql, async (tx) => {
-      await tx`SELECT 1 FROM firms WHERE id = ${firmId} FOR NO KEY UPDATE`;
+      await stillHolds(tx, holder);
       const have = await tx<
         { id: string; url: string }[]
       >`SELECT id, url FROM webhook_endpoints WHERE firm_id = ${firmId} AND removed_at IS NULL`;

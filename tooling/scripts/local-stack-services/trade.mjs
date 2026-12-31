@@ -1,3 +1,4 @@
+import { edgeRooms } from '../../beta/beta-rooms-list.mjs';
 import { userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { dayLinesPace, venueListings } from '../local-test-listings.mjs';
@@ -60,6 +61,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     TRADE_FEE_TIER_JOBS_INTERVAL_MS: '5000',
     TRADE_VIP_PROOF_KEY: secrets.tradeVipProofKey,
     TRADE_AGENT_KEY_SEED: secrets.tradeAgentKeySeed,
+    // Blank is off: no order asks which partner desk its owner is in, and none carries a leader's part (beta-host.mjs leaders-part).
+    TRADE_PARTNER_DESK_URL: process.env.LOCAL_STACK_PARTNER_DESK_URL?.trim() ?? '',
+    TRADE_PARTNER_DESK_SECRET: secrets.tradePartnerDesk,
     // LOCAL TEST, not an owner decision (option B, 2026-10-13). Fee schedule reference: OKX's public
     // regular-user spot tier, maker 8 bps, taker 10 bps, no maker rebate (makerRebateBps omitted).
     // Without it the fee pages refuse trade.fee_schedule_blank (services/svc-trade/src/spot/fee-schedule.ts).
@@ -128,6 +132,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
           TRADE_AGENT_MAX_DAILY_LOSS: testValue('TRADE_AGENT_MAX_DAILY_LOSS'),
           TRADE_QUANT_LIVE: 'on',
           TRADE_QUANT_LIVE_HEARTBEAT_MS: testValue('TRADE_QUANT_LIVE_HEARTBEAT_MS'),
+          // Strategies that trade by themselves: off, also on the beta, until whoever starts this stack asks for them.
+          TRADE_STRATEGY_RUNS: process.env.LOCAL_STACK_STRATEGY_RUNS === 'on' ? 'on' : '',
+          TRADE_STRATEGY_MAX_ORDER_NOTIONAL: testValue('TRADE_STRATEGY_MAX_ORDER_NOTIONAL'),
+          TRADE_LAB_URL: edgeRooms().LAB_URL ?? '',
+          TRADE_ONCHAIN_DESK_URL: edgeRooms().ONCHAIN_DESK_URL ?? '',
+          TRADE_PERSONAL_PAY_URL: edgeRooms().PERSONAL_PAY_URL ?? '',
           TRADE_USER_VENUE_ORDERS_PAGE_MAX:
             process.env.LOCAL_STACK_USER_VENUE_ORDERS_PAGE_MAX === 'off' ? '' : testValue('TRADE_USER_VENUE_ORDERS_PAGE_MAX'),
           // A fee paid in practice money is never INTAFACED's money, so none of it reaches the ledger.

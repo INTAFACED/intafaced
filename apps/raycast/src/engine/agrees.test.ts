@@ -7,7 +7,7 @@ import { dangersOf } from '../../../customer/src/next/live/risk/dangers';
 import { ownOf } from '../../../customer/src/next/live/risk/own.testkit';
 import type { Reading } from '../../../customer/src/next/night';
 import { factsOf } from '../../../customer/src/next/night/facts';
-import { NONE, judge } from '../../../customer/src/next/night/judge';
+import { judge } from '../../../customer/src/next/night/judge';
 import { Exchange, KINDS, NOW, random } from '../../../customer/src/next/night/storm.testkit';
 import { DAY, maintenance, mul, parse, type Rules } from '../../../customer/src/next/night/sums';
 import { aroundOf } from './account';
@@ -133,7 +133,7 @@ const SHARED_UNPROTECTED =
 const valueOf = (x: Exchange) => x.held.reduce((all, { size, mark }) => all + Math.abs(size) * mark, 0);
 const stopsOf = (x: Exchange) => {
   const facts = factsOf({ ...x.reading(), until: NOW + DAY, known: new Set() });
-  return -Number(judge(facts, NONE, { ears: false, rings: false }).answer.worth.hit);
+  return -Number(judge(facts).answer.worth.hit);
 };
 /** The search takes the first sentence. */
 const firstOf = (line: string) => line.split(/[.!?](?:\s|$)/)[0]!;
@@ -247,6 +247,27 @@ describe('am I safe', () => {
     const result = tell(x.reading());
     expect(result.safe.is).toBe('no');
     expect(result.safe.why).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost $1,800. Want one?');
+  });
+
+  // Catches: "up to $1,000" for a trade that can lose 850, because the 150 behind the isolated one were counted behind it as well.
+  it('caps a cross trade on one balance by what the isolated ones leave: 1,000 − 150 = 850', () => {
+    const held = { leverage: 10, funding: 0, mark: 100, size: 200, book: [[99.99, 5000]] as [number, number][] };
+    const cost = (cash: number, isolated: string | null) => {
+      const x = new Exchange('one for all');
+      x.cash['USDC'] = cash;
+      x.held = [{ ...held, id: 'BTC', entry: 100, shared: true, own: 0 }];
+      // 200 put in and 50 of that lost: 150 can still go
+      if (isolated) x.held.push({ ...held, id: isolated, entry: 100.25, shared: false, own: 200 });
+      return tell(x.reading(), [], null, 'BTC-PERP').safe.why;
+    };
+    const says = (sum: string) => `Your BTC trade has no auto-sell; a 10% drop would cost ${sum}. Want one?`;
+    // the worth of all of it is what is shared and 150 beside it: 1,000, then 5,000
+    expect(cost(850, 'ETH')).toBe(says('up to $850'));
+    expect(cost(850, 'xyz:NVDA')).toBe(says('up to $850'));
+    expect(cost(4850, 'ETH')).toBe(says('$2,000'));
+    expect(cost(5000, null)).toBe(says('$2,000'));
+    // it stands on USDT, so nothing of it lies in these dollars
+    expect(cost(1000, 'cash:TSLA')).toBe(says('up to $1,000'));
   });
 
   // Catches: a yes that stands on something nobody read.

@@ -130,9 +130,22 @@ afterEach(async () => {
   box.remove();
   vi.useRealTimers();
 });
-/** In small steps, because the page only draws between them. */
+/** How far the test's clock is from the next thing that waits on it. 0 when it can't tell. */
+const untilNext = (): number => {
+  const { clock } = setTimeout as {
+    clock?: { now: number; timers?: Record<string, { callAt: number }> | Map<number, { callAt: number }> };
+  };
+  if (!clock) return 0;
+  const waiting = clock.timers instanceof Map ? [...clock.timers.values()] : Object.values(clock.timers ?? {});
+  return Math.min(...waiting.map((one) => one.callAt)) - clock.now;
+};
+/** In small steps, because the page only draws between them. The steps before the next one in which something is due are taken with it. */
 const pass = async (ms: number) => {
-  for (let gone = 0; gone < ms; gone += 50) await act(async () => vi.advanceTimersByTimeAsync(50));
+  for (let left = Math.ceil(ms / 50); left > 0;) {
+    const steps = Math.min(left, Math.max(1, Math.ceil(untilNext() / 50)));
+    await act(async () => vi.advanceTimersByTimeAsync(steps * 50));
+    left -= steps;
+  }
 };
 const hand = (on: Element, type: string) =>
   act(
@@ -186,6 +199,37 @@ test.each<[string, JSX.Element]>([
   await pass(35_000);
   await press();
   expect(sent).toHaveLength(1);
+});
+
+// Catches: a review that opens as a small empty sheet and jumps up a quarter of a second later, and figures that nobody has checked yet being sent.
+test.each<[string, (source: Plug) => JSX.Element]>([
+  ['the Mac', (source) => inHouse(<MacOrder draft={close} />, source)],
+  ['the phone', (source) => inHouse(<PhoneSure draft={close} at={0} />, source)],
+])('%s: a review stands at once with the figures of its form, and sends only what was checked', async (_, page) => {
+  let answer: (now: object) => void = () => undefined;
+  const says = () => box.textContent!,
+    source = {
+      ...plug,
+      preview: () => ({ ...order, fee: '0.31' }) as never,
+      review: () => new Promise<never>((go) => (answer = go as never)),
+    };
+  await act(async () => root.render(page(source)));
+  await pass(700);
+  expect(says()).toContain('0.31');
+  expect(says()).toContain('Reading the price and the rules');
+  await press();
+  expect(sent).toHaveLength(0);
+  await act(async () => answer({ id: 'checked', draft: close, preview: order, words: 'TEST', until: Date.now() + 30_000 }));
+  expect(says()).not.toContain('0.31');
+  expect(says()).toContain('0.30');
+  await press();
+  expect(sent).toEqual(['checked']);
+  // A no leaves none of them standing.
+  await act(async () => root.render(null));
+  await act(async () => root.render(page(source)));
+  await act(async () => answer({ refused: 'next.closed', words: 'Not now.' }));
+  expect(says()).toContain('Not now.');
+  expect(says()).not.toContain('0.31');
 });
 
 // Catches: "Hold to long" without a word for an order that was typed or spoken, where the form says that it leaves too little for the rent and
@@ -600,6 +644,30 @@ test.each(PAGES)('%s: a coin purchase rounds the fee up and shows only the balan
   expect(box.textContent).not.toMatch(/Trading account|All of it/);
 });
 
+// Catches: "Allow trading in this tab first" twice on the phone's review, once as the refusal and once as the problem of its figures (#19913).
+test.each(PAGES)('%s: a review that waits for a permission says so once, beside what else is wrong', async (where, page) => {
+  const words = 'Allow trading in this tab first.',
+    other = 'TEST: something else to know.',
+    next = { words: 'Allow trading', start: async () => undefined },
+    source: Plug = {
+      ...plug,
+      preview: () =>
+        ({
+          ...order,
+          problems: [
+            { field: 'account', words, weight: 'stops', next },
+            { field: 'size', words: other, weight: 'warns' },
+          ],
+        }) as never,
+      review: async () => ({ refused: 'trade.venue_session_needed', words: `${words} Nothing was sent.`, next }) as never,
+    };
+  await act(async () => root.render(page(close, source)));
+  await pass(700);
+  expect(box.textContent!.split(words)).toHaveLength(2);
+  expect(box.querySelector('button.go, button.press')?.textContent).toContain(next.words);
+  if (where === 'the phone') expect(box.textContent).toContain(other);
+});
+
 // Catches: confirming a new recipient twice, or no explanation of what still needs confirming (#18114).
 const firstSend: MoneyDraft = { do: 'send', from: 'wallet', to: 'TEST-1234', amount: '25', asset: 'USDC' };
 test.each<[string, JSX.Element]>([
@@ -864,13 +932,56 @@ test.each(screens)('%s keeps a late read but never renews an unsent review for a
   expect(box.textContent).not.toContain('account changed');
   await draw(live({ at: 'copied', made: { copied: 2, address: 'TEST' } }));
   await pass(35_000);
-  await hold();
   expect(reviews).toBe(1);
-  expect(sent).toEqual([]);
   expect(box.textContent).toContain('account changed');
   await draw(one);
-  await hold();
+  await pass(35_000);
+  expect(box.textContent).toContain('account changed');
+  // The one button left opens a new review for the account that stands now. Pressed twice it sends nothing, and only that new review can be sent, once.
+  expect(box.querySelector('button.hold')).toBeNull();
+  const anew = [...box.querySelectorAll('button')].filter((b) => b.textContent.startsWith('Open a new review'));
+  expect(anew).toHaveLength(1);
+  await act(async () => (anew[0]!.click(), anew[0]!.click()));
+  await pass(700);
+  expect(reviews).toBe(2);
   expect(sent).toEqual([]);
+  expect(box.textContent).not.toContain('account changed');
+  await hold();
+  await hold();
+  expect(sent).toEqual(['r2']);
+});
+
+// Catches: the review of "close everything" on a borrowed account, dead over the new account that was made from it ("The account changed").
+test.each(screens)('%s goes on by itself for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
+  const none = async () => ({ refused: 'next.nothing', words: 'Nothing here yet.' }) as never,
+    money = plug.money!,
+    empty: Partial<Plug> = { review: none, money: { ...money, review: none, sale: { ...money.sale!, review: none } } };
+  const draw = async (some: Partial<Plug>) => {
+    const source = { ...plug, ...some };
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: source, open: () => undefined, leave: () => undefined })}>{page}</HouseIs.Provider>,
+      ),
+    );
+    await pass(700);
+  };
+  await draw({
+    ...empty,
+    mode: 'watching',
+    who: live<Who>({ as: 'visitor' } as Who),
+    borrowed: partial<NonNullable<Plug['borrowed']>>({}),
+  });
+  expect(box.textContent).toContain('This needs your account. A new account starts with a copy of this one.');
+  const copy = (now: unknown) => partial<NonNullable<Plug['copy']>>({ now: live(now) as never });
+  // The account is there a few seconds before its copy.
+  await draw({ ...empty, copy: copy({ at: 'none' }) });
+  expect(box.textContent).not.toContain('account changed');
+  await draw({ copy: copy({ at: 'copied', made: { copied: 1, address: null } }) });
+  expect(box.textContent).not.toContain('account changed');
+  expect([reviews, sent]).toEqual([1, []]);
+  await hold();
+  await hold();
+  expect(sent).toEqual(['r1']);
 });
 
 // Catches: an unconfirmed copy hiding a confirmed wallet switch at renewal.

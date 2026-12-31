@@ -9,6 +9,7 @@ import type { WaitAsk, WaitLook, When } from '../../plug/waits';
 import { called, names, say } from '../say/reader';
 import { ONE, abs, div, mul, num, parse, posOf, text, toStep, usd, ZERO, type Amount, type Look, type Mine } from '../say/seen';
 import { coinOf } from '../orders/words';
+import { happensAt } from './happens';
 import { actWords, waitsFor } from './words';
 
 /** When the candle of now ends. */
@@ -393,16 +394,21 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
     ask,
     does,
     effect: effectOf(d, does, m),
+    ...termsOf(s, m, d, does),
     warns: first(s, m, mark, there, d) ?? warned,
     problem: null,
     next: [],
   };
 }
 
-/** The price it happens at. A candle may close beyond a line that the price is past already: then the best anybody can say is the price now. */
-export function happensAt({ is, way, price }: When, mark: Amount | null): Amount {
-  const line = parse(price);
-  return is === 'close' && mark !== null && (way === 'up' ? mark > line : mark < line) ? mark : line;
+/** An order that waits can't bring a leverage (plan.ts), so what it will use has to be said before it is kept. */
+function termsOf(s: Mine, m: Market, d: Draft, p: Preview): Pick<WaitLook, 'currentTerms'> {
+  if (d.do !== 'open' || m.kind !== 'perp' || p.effect === 'closes' || p.effect === 'shrinks') return {};
+  if (s.unread || s.old) return { currentTerms: null };
+  const open = posOf(s, m.id);
+  if (open) return { currentTerms: { leverage: text(open.lev), marginMode: open.iso !== null ? 'isolated' : 'cross' } };
+  const set = s.setting(m.id);
+  return { currentTerms: set && { leverage: text(set.lev), marginMode: set.mode } };
 }
 
 /** The dollars of it, in one line. */

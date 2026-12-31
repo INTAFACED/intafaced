@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Bill, Dec, Holding, Trade, Who } from '../../../plug.ts';
 import type { Gap, Move, Place, Way } from '../../../plug/money.ts';
 import { cell } from '../../cell.ts';
+import { derive } from '../../store.ts';
 import type { Scope } from '../../kept.ts';
 import type { Have } from '../../money/have.ts';
 import { buildImpactAccount } from '../../risk/impact-adapter.ts';
@@ -500,6 +501,58 @@ describe('SAFE MONEY — Pillar 4: after a win & forced-close preservation', () 
     expect(isValidLine(win.line!, NOW)).toBe(true);
   });
 
+  it('rounds realized profit half-up to match Home/Desk/Trading while keeping the proposed move rounded down', () => {
+    // 66.9365 rounds half-up to $66.94 (matching madeBy / money), whereas floor would give $66.93.
+    const facts = baseFacts({
+      explicitTarget: null,
+      places: [place('trading', '5000'), place('wallet', '2500')],
+      holdings: [holding('trading', 'USDC', '5000'), holding('wallet', 'USDC', '2500')],
+      recentTrades: [{ id: 'w-round', result: '66.9365', closedAt: NOW - 10 * 60_000 }],
+    });
+    const win = assessSafeWin(facts);
+    expect(win.is).toBe('offer');
+    expect(win.winAmount).toBe('66.9365');
+    expect(win.moveAmount).toBe('22.31');
+    expect(win.arrivesAmount).toBe('21.31');
+    expect(win.line).toMatchObject({
+      moment: 'win',
+      words: 'Move $22.31 of your $66.94 profit from trading to your wallet?',
+      button: 'Move $22.31',
+      press: { do: 'move', asset: 'USDC', amount: '22.31', from: 'trading', to: 'wallet' },
+      stake: '22.31',
+    });
+    expect(win.line && isValidLine(win.line, NOW)).toBe(true);
+
+    // Even when netWin / 3 has a high fractional cent (66.959 / 3 = 22.319666...), the move stays floored at $22.31
+    // while realized profit rounds half-up to $66.96.
+    const flooredMove = assessSafeWin({
+      ...facts,
+      recentTrades: [{ id: 'w-floor-move', result: '66.959', closedAt: NOW - 10 * 60_000 }],
+    });
+    expect(flooredMove.is).toBe('offer');
+    expect(flooredMove.moveAmount).toBe('22.31');
+    expect(flooredMove.line).toMatchObject({
+      words: 'Move $22.31 of your $66.96 profit from trading to your wallet?',
+      button: 'Move $22.31',
+      press: { do: 'move', asset: 'USDC', amount: '22.31', from: 'trading', to: 'wallet' },
+    });
+
+    // When capped by withdrawable balance (22.319), the move stays floored at $22.31 so it never exceeds what is available.
+    const cappedMove = assessSafeWin({
+      ...facts,
+      tradingWithdrawable: '22.319',
+      mainCrossPoolEquity: '22.319',
+      inTradingValue: '22.319',
+      places: [place('trading', '22.319'), place('wallet', '2500')],
+      holdings: [holding('trading', 'USDC', '22.319'), holding('wallet', 'USDC', '2500')],
+      withdrawWay: { to: 'wallet', fee: '1', least: '2', most: '22.319', off: false },
+      recentTrades: [{ id: 'w-cap', result: '90', closedAt: NOW - 10 * 60_000 }],
+    });
+    expect(cappedMove.is).toBe('offer');
+    expect(cappedMove.moveAmount).toBe('22.31');
+    expect(cappedMove.line?.button).toBe('Move $22.31');
+  });
+
   it('says NOTHING after a win when any cross position has a finite liquidation price, is a short, pays funding, or mode is portfolio_margin', () => {
     const crossLongWithLiq: SafePositionFact = {
       symbol: 'BTC-PERP',
@@ -658,6 +711,11 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     expect(parseSafeAmount('1$2')).toBeNull();
     expect(formatUsd(123456n * 10n ** 16n, 'floor')).toBe('$1,234.56');
     expect(formatUsd(4n * 10n ** 15n, 'ceil')).toBe('$0.01');
+    expect(formatUsd(669_365n * 10n ** 14n, 'floor')).toBe('$66.93');
+    expect(formatUsd(669_365n * 10n ** 14n, 'half-up')).toBe('$66.94');
+    expect(formatUsd(66_935n * 10n ** 15n, 'half-up')).toBe('$66.94');
+    expect(formatUsd(669_349n * 10n ** 14n, 'half-up')).toBe('$66.93');
+    expect(formatUsd(66_995n * 10n ** 15n, 'half-up')).toBe('$67');
 
     const scope = fakeScope('user-a:0xaaa:hl:own');
     const store = createSafeMoneyStore(scope);
@@ -716,6 +774,8 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       at: NOW,
     });
     const moves = cell<readonly Move[]>({ is: 'known', value: [], at: NOW });
+    const leftLists = cell<null>({ is: 'known', value: null, at: NOW });
+    const explained = cell<boolean | 'loading'>({ is: 'known', value: true, at: NOW });
     const trades = cell<readonly Trade[]>({
       is: 'known',
       value: [
@@ -756,6 +816,11 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       tradingStays: () => false,
       ways,
       moves,
+      leftRead: derive((get) => get(leftLists).is === 'known'),
+      explained: derive((get) => {
+        const now = get(explained);
+        return now.is === 'known' && now.value;
+      }),
       trades,
       platformFeeBps: () => '0',
       moneyPreview: (d) => ({ amount: d.amount === 'all' ? '2500' : d.amount }),
@@ -781,6 +846,42 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     });
     const firstLine = part.line.read();
     expect(firstLine.is === 'known' && firstLine.value?.moment).toBe('win');
+
+    // Catches: profit from before the last withdrawal told as new while nobody has read yet what left trading.
+    const [won] = 'value' in trades.read() ? (trades.read() as { value: readonly Trade[] }).value : [];
+    const earlier: Trade = { ...won!, id: 'win-0', result: '600', closedAt: NOW - 20 * 60_000 };
+    const words = () => {
+      const now = part.line.read();
+      return now.is === 'known' ? (now.value?.words ?? null) : null;
+    };
+    moves.set({ is: 'loading' });
+    trades.set({ is: 'known', value: [won!, earlier], at: NOW });
+    expect(words()).toBeNull();
+    const left: Partial<Move> = { from: { where: 'trading' }, to: { where: 'wallet' }, state: 'arrived', startedAt: NOW - 10 * 60_000 };
+    moves.set({ is: 'known', value: [left as Move], at: NOW });
+    expect(words()).toBe('Move $300 of your $900 profit from trading to your wallet?');
+    // Catches: profit that was taken out offered again because the exchange's list of withdrawals failed, which leaves `moves` read but empty (#19651).
+    moves.set({ is: 'known', value: [], at: NOW });
+    leftLists.set({ is: 'unknown', why: 'No answer.' });
+    expect(words()).toBeNull();
+    leftLists.set({ is: 'known', value: null, at: NOW });
+    // Catches: "Move $501 of your $1,504 profit" where only $902 of it was made after money left that the exchange's list of withdrawals doesn't show.
+    trades.set({
+      is: 'known',
+      value: [
+        { ...won!, result: '902' },
+        { ...earlier, result: '602' },
+      ],
+      at: NOW,
+    });
+    expect(words()).toBe('Move $501.33 of your $1,504 profit from trading to your wallet?');
+    explained.set({ is: 'known', value: false, at: NOW });
+    expect([words(), part.line.read().is]).toEqual([null, 'known']);
+    // Catches: what stands under it on Home jumping when the offer comes a moment later, because nobody said that one may follow (#19678).
+    explained.set({ is: 'known', value: 'loading', at: NOW });
+    expect(part.line.read()).toEqual({ is: 'loading' });
+    explained.set({ is: 'known', value: true, at: NOW });
+    trades.set({ is: 'known', value: [won!], at: NOW });
 
     // Set safe money to $2,500 -> fully covered by $2,500 in wallet -> win offer appears!
     expect(part.setTarget('2500')).toBe(true);

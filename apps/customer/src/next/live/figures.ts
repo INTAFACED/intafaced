@@ -1,11 +1,11 @@
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import { add, compare, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
 import { restingExits } from '../../features/trade/screen/futures/exit-figures';
-import { isOwnExit, wholeOnTheWay } from '../../features/trade/screen/futures/pointed-path';
+import { isOwnExit, openedOnTheWay, wholeOnTheWay, type PathResult } from '../../features/trade/screen/futures/pointed-path';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { metFirst } from './orders/guards';
 import { leaves, type SoFar } from './orders/so-far';
-import type { Book, Dec, Exit, Level, Position, Time, WhatIf } from '../plug';
+import type { Book, Dec, Exit, Level, MarketId, Position, Time, WhatIf } from '../plug';
 
 const DAY_MS = 86_400_000;
 
@@ -167,14 +167,35 @@ export function standsWith(
   const last = path.met.at(-1);
   const profit = dec(path.net);
   if (fills === 0 || !last || profit === null) return null;
-  const met = path.met.map((one) => ({
-    what: isOwnExit(one) ? (one.trigger?.role === 'stop_loss' ? ('stop' as const) : ('target' as const)) : one.side,
-    price: one.trigger?.price ?? one.price,
-  }));
+  const met = metOn(path);
   const open = (dec(path.open) ?? ZERO) > ZERO;
   if (open || path.left) return { price, profit, ends: over && open ? 'liquidation' : null, parted: true, fills, met };
   const ends = isOwnExit(last) ? (last.trigger?.role === 'stop_loss' ? 'stop' : 'target') : null;
   return { price: last.trigger?.price ?? last.price, profit, ends, parted: true, fills, met };
+}
+
+const metOn = (path: PathResult): NonNullable<WhatIf['positions'][number]['met']> =>
+  path.met.map((one) => ({
+    what: isOwnExit(one) ? (one.trigger?.role === 'stop_loss' ? 'stop' : 'target') : one.side,
+    price: one.trigger?.price ?? one.price,
+  }));
+
+/**
+ * A market where no position stands but an order waits: what it makes from the price it fills at, with the stop and the target that come with it.
+ * Null where nothing fills on the way. `profit` is null where nobody can say: the price isn't known, or a stop waits and not for which order.
+ */
+export function opensWith(
+  symbol: MarketId,
+  orders: readonly VenueOrder[],
+  mark: Dec | null,
+  asked: Dec,
+): NonNullable<WhatIf['opened']>[number] | null {
+  if (mark === null) return { market: symbol, profit: null, met: [], ends: null };
+  const path = openedOnTheWay({ symbol, mark, to: asked, orders, basis: NO_FEES });
+  const last = path.met.at(-1);
+  if (!last) return null;
+  const ends = path.left || !isOwnExit(last) ? null : last.trigger?.role === 'stop_loss' ? 'stop' : 'target';
+  return { market: symbol, profit: path.net, met: metOn(path), ends };
 }
 
 /** Lets only so many run at once. Who is `first` goes before everybody who waits. */

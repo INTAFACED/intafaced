@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -98,9 +98,18 @@ function buildRuntimeSecrets(email, viewerSlug) {
   const hexPriv = `0x${randHex(32)}`;
   const pemPriv = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   const userPwd = `P${randHex(6)}!9a`;
-  const mailedCode = String(100_000 + (randomBytes(3).readUIntBE(0, 3) % 900_000));
+  // Twelve digits, the most the mailbox hands out: six also stand by chance in a time or an id on the tape (#19470). No time in ms holds
+  // these before 2052, and the scrubber, which blanks codes of 4 to 8 digits, can't hide a leaked one from the search.
+  const mailedCode = `59${String(randomInt(10 ** 10)).padStart(10, '0')}`;
   const testEmail = `${viewerSlug}.1@local-test.invalid`;
   return { email, viewerSlug, testEmail, realUserId, jwt, signerTicket, apiKey, hexPriv, pemPriv, userPwd, mailedCode };
+}
+
+// Every secret here is made up, so a failure may show the text around the hit.
+function assertNotOnDisk({ file, text }, name, secret) {
+  const at = text.indexOf(secret);
+  const around = at === -1 ? '' : JSON.stringify(text.slice(Math.max(0, at - 80), at + secret.length + 80));
+  assert.equal(at, -1, `planted secret ${name} leaked into ${file} at ${at}: ${around}`);
 }
 
 function collectAllDiskText(dir) {
@@ -979,7 +988,7 @@ test('end-to-end proxy tap scrubs Brotli/gzip responses, strips x-beta-rid, bloc
   assert.ok(disk.length > 0);
   for (const { file, text } of disk) {
     for (const [name, secret] of Object.entries(s)) {
-      assert.equal(text.includes(secret), false, `planted secret ${name} leaked into ${file}`);
+      assertNotOnDisk({ file, text }, name, secret);
     }
     assert.equal(text.includes('/poisoned'), false, `spoofed event from bob leaked into ${file}`);
   }

@@ -1,5 +1,6 @@
 /** What the app does for one person on this device. It is kept where today's pages keep it, so both say the same. */
 import { currentPreferences, savePreferences } from '../../../shared/preferences';
+import { pictureGone } from '../../base/film-picture';
 import type { Live } from '../../plug';
 import type { Answer, Settings } from '../../plug/person';
 import { cell } from '../cell';
@@ -20,7 +21,10 @@ export function createSettings(): { now: Live<Mine>; set(change: Partial<Setting
   return {
     now,
     set({ hideAmounts }) {
-      if (hideAmounts !== undefined) savePreferences({ hideBalances: hideAmounts });
+      if (hideAmounts !== undefined) {
+        savePreferences({ hideBalances: hideAmounts });
+        pictureGone();
+      }
       look();
       return done(kept().hideAmounts ? 'Your amounts are hidden.' : 'Your amounts are shown.');
     },

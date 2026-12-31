@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
 import { dec, str } from './amounts';
-import { aheadAt, atExit, atStop, atTarget, sinceAt, wholeAhead } from '../../base/exits';
+import { aheadAt, atExit, atStop, atTarget, sinceAt, stopOf, wholeAhead } from '../../base/exits';
 import { exitTold } from '../figures';
 import { walked } from '../trades-of';
 import type { Facts } from './facts';
@@ -343,6 +343,11 @@ describe('what a review says about a trade that was closed in part', () => {
     // 1 more at 110, out at 105: 5 and the fees 0.0275 in and 0.05775 out. The 1 at 100 leaves at its own 95: 5.05225, after the 9.2295 so far
     const both = judgeOpen({ ...add, stop: '105', target: '120' }, f).preview;
     expect(both).toMatchObject({ effect: 'adds', ownIfStop: '-5.08525', ifStop: '-0.908', restIfStop: '-10.11' });
+    // Whole position in the review and ticket includes both the carried 0.405 and the new 0.0275.
+    expect(atStop(both)).toBe('-10.5425');
+    expect(stopOf(both)).toMatchObject({ makes: '-5.08525', whole: '-10.5425' });
+    expect(atTarget({ ...both, restIfTarget: '10' })).toBe('9.5675');
+    expect(atStop({ ...both, carriedByRest: null })).toBeNull();
     // out at 120: 10 less 0.0275 and 0.066. What was there has no target, so the whole of it has none
     expect(both).toMatchObject({ ownIfTarget: '9.9065', ifTarget: null });
     expect(both).not.toHaveProperty('restIfTarget');
@@ -386,13 +391,13 @@ describe('what a review says about a trade that was closed in part', () => {
   it('says one figure for a stop from the form to the receipt: what it still costs from the price of now', () => {
     const asked = judgeProtect(protect('95', 'keep'), facts({ orders: [] as never })).preview;
     // from 110 to 95 on 1, and 0.05225 to leave
-    expect([atStop(asked), sinceAt(asked, 'stop')]).toEqual(['-15.05225', '-5.05225']);
+    expect([atStop(asked), sinceAt(asked, 'stop')]).toEqual(['-15.05225', '-5.45725']);
     const stands = { ...stop, trigger: { ...stop.trigger, price: '95' } } as never;
     const told = (size: string, sum: Facts['soFar']) =>
       exitTold({ ...position, size }, [stands], 'stop_loss', { sum: stillOf(sum, position), bps: wayOutBps(facts()) });
     expect(atExit(told('1', facts().soFar))).toBe('-15.05225');
     const half = judgeClose(close('0.5'), facts()).preview;
-    expect([atStop(half), sinceAt(half, 'stop')]).toEqual(['-7.526125', '-2.526125']);
+    expect([atStop(half), sinceAt(half, 'stop')]).toEqual(['-7.526125', '-2.728625']);
     expect(atExit(told('0.5', null))).toBe('-7.526125');
   });
 
@@ -406,7 +411,7 @@ describe('what a review says about a trade that was closed in part', () => {
     // Every screen leads with that one. What it makes from its entry is another figure, and only said where somebody can read how it began.
     expect([atTarget(unread), aheadAt(unread, 'target'), sinceAt(unread, 'target')]).toEqual(['9.934', '9.934', null]);
     const read = judgeProtect(protect('keep', '120'), facts()).preview;
-    expect([atTarget(read), aheadAt(read, 'target'), sinceAt(read, 'target')]).toEqual(['9.934', '9.934', '19.934']);
+    expect([atTarget(read), aheadAt(read, 'target'), sinceAt(read, 'target')]).toEqual(['9.934', '9.934', '19.529']);
     const { market } = facts();
     const free = judgeClose(close('0.5'), facts({ market: { ...market, takerFeeBps: { known: false } } as never })).preview;
     expect([free.fee, free.earns, free.fromEntry, free.restIfStop]).toEqual([null, undefined, undefined, null]);

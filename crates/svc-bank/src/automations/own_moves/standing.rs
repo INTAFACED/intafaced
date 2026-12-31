@@ -1,9 +1,12 @@
 //! What one person has in Spending while money moves, for the stack's own tools. The TEST partner forgets its book when it
 //! starts again; with these figures the beta's loop gives back exactly what lay there, and no move is lost or made twice.
 
+mod commitments;
+use crate::cards::reads::CardHoldBook;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
+use std::sync::Mutex;
 
 use super::own_move_key;
 use crate::db::Store;
@@ -19,6 +22,7 @@ const LOOKS: usize = 5;
 struct Out {
     sent: Amount,
     opening: Vec<(String, Amount)>,
+    bills: Vec<(String, Amount)>,
 }
 
 fn out(store: &Store, user_id: &str) -> Result<Out, Refusal> {
@@ -32,6 +36,7 @@ fn out(store: &Store, user_id: &str) -> Result<Out, Refusal> {
         let mut all = Out {
             sent: Amount::ZERO,
             opening: Vec::new(),
+            bills: Vec::new(),
         };
         for r in &rows {
             let text = |i: usize| -> Result<String, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
@@ -40,6 +45,21 @@ fn out(store: &Store, user_id: &str) -> Result<Out, Refusal> {
                 all.sent = plus(all.sent, amount)?;
             } else {
                 all.opening.push((text(0)?, amount));
+            }
+        }
+        // A bill may have changed since the last saved TEST snapshot. A payment leaves the
+        // account for good. A reservation still belongs to this person, in its own space.
+        let rows = c.query("SELECT id::text,stage,amount::text FROM bank.dated_bills WHERE user_id=$1 AND stage IN ('paid','reserved','cancelling') ORDER BY id FOR SHARE", &[&user_id]).map_err(|e|pg(&e))?;
+        for r in rows {
+            let amount = parse_amount(r.try_get::<_, &str>(2).map_err(|e| pg(&e))?)
+                .map_err(Refusal::Other)?;
+            if r.try_get::<_, &str>(1).map_err(|e| pg(&e))? == "paid" {
+                all.sent = plus(all.sent, amount)?;
+            } else {
+                all.bills.push((
+                    format!("bill:{}", r.try_get::<_, &str>(0).map_err(|e| pg(&e))?),
+                    amount,
+                ));
             }
         }
         Ok(all)
@@ -86,23 +106,52 @@ fn not_yet() -> Refusal {
 
 /// `free` is what the partner shows, `beside` lies in Spaces or is held for a card. `waiting` was paid in and isn't free yet, `leaving` was
 /// taken out of `free` and hasn't reached the wallet: together they are what the person has here. `seen` is all that was paid in since this bank started, up to block `head`, and
-/// `sent` all that ever left. `open`: an account that holds nothing is opened, so that it reads zero and not as none.
+/// `sent` all that ever left. `open`: nothing is owed to this account. It is opened, so
+/// that it reads zero and not as none, and is never given anything back later.
 pub fn standing(
     partner: &TestPartner,
     rail: Option<&PayInRail>,
     store: &Store,
     user_id: &str,
-    open: bool,
+    cards: &Mutex<CardHoldBook>,
+    request: &Json,
     now: Instant,
 ) -> Result<Json, Refusal> {
     let rail = rail.ok_or_else(not_yet)?;
-    if open {
-        partner.lock().open_currency(user_id, ASSET, now)?;
+    if let Some(saved) = request.get("restore") {
+        let orders = out(store, user_id)?;
+        let mut holds = cards
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        return commitments::restore(
+            &mut partner.lock(),
+            &mut holds,
+            user_id,
+            saved,
+            &orders,
+            now,
+        );
+    }
+    if let Some(since) = request.get("since").and_then(Json::as_whole) {
+        rail.resume(user_id, u64::try_from(since).map_err(|_| not_yet())?);
+    }
+    if request.get("open") == Some(&Json::Bool(true)) {
+        partner
+            .lock()
+            .fund_nothing(user_id, commitments::FUND, ASSET, now)?;
     }
     for _ in 0..LOOKS {
         let before = out(store, user_id)?;
         let mut leaving = Amount::ZERO;
         let mut aside = Ok(Amount::ZERO);
+        let mut saved = Json::Null;
+        // Card operations acquire the card book before the funds. Never invert that order.
+        let mut holds = cards
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        holds.adopt(Some(partner), None);
+        // A book that isn't read yet shows nothing, and whoever keeps this answer would keep that nothing.
+        partner.lock().sure()?;
         let read = rail.arriving(user_id, || {
             let state = partner.lock();
             leaving = before
@@ -113,8 +162,10 @@ pub fn standing(
                     all.checked_add(*a).unwrap_or(all)
                 });
             aside = beside(&state.book, user_id);
+            saved = commitments::save(&state.book, &holds, user_id, &before);
             state.book.amount(&AccountRef::main(user_id, ASSET))
         });
+        drop(holds);
         let Some((arriving, free)) = read else {
             return Err(not_yet());
         };
@@ -129,6 +180,12 @@ pub fn standing(
                 "head",
                 Json::int(i64::try_from(arriving.head).unwrap_or(i64::MAX)),
             ),
+            (
+                "since",
+                Json::int(i64::try_from(arriving.since).map_err(|_| not_yet())?),
+            ),
+            ("commitments", saved),
+            ("reservedBills", Json::Bool(!before.bills.is_empty())),
             ("free", amount(free)),
             ("beside", amount(aside?)),
             ("waiting", amount(arriving.waiting)),

@@ -63,6 +63,10 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
   let sim: TestVenueSimulator;
   let url: string;
   let n = 0;
+  let clock = TEST_NOW_MS;
+  beforeEach(() => {
+    clock = TEST_NOW_MS;
+  });
 
   beforeAll(async () => {
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
@@ -86,7 +90,11 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
       store,
       stepUp: noStepUp,
       builder: null,
-      now: () => new Date(TEST_NOW_MS),
+      now: () => new Date(clock),
+      // The door waits here for the venue to end an agent: the test's own clock moves on by that time.
+      wait: async (ms) => {
+        clock += ms;
+      },
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,

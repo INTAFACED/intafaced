@@ -7,6 +7,7 @@
  *
  * ⌘K, Ctrl K and, outside a text field, `/` open it. `box.open('long btc ')` opens it with a text from a button of your own.
  */
+import { seen } from '../rest.ts';
 import {
   type ChangeEvent,
   type ClipboardEvent,
@@ -72,7 +73,7 @@ export function useCommand(plug: Plug, host: Host) {
       if (!(mod && (e.key.toLowerCase() === 'k' || e.code === 'KeyK')) && !(!mod && e.key === '/' && !writes(document.activeElement)))
         return;
       // A list with its own finder says / beside it, so there the key belongs to that field.
-      if (!mod && document.querySelector<HTMLElement>('[data-slash]')?.offsetParent) return;
+      if (!mod && [...document.querySelectorAll<HTMLElement>('[data-slash]')].some((el) => el.offsetParent && seen(el))) return;
       e.preventDefault();
       e.stopPropagation();
       open();
@@ -92,6 +93,8 @@ export function useCommand(plug: Plug, host: Host) {
       if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
       return;
     }
+    // A native dialog takes focus when opened. Focusing inside it while closed forces an extra desk layout.
+    if (panel.current?.closest('dialog:not([open])')) return;
     if (state.step === 'review') panel.current?.focus({ preventScroll: true });
     else
       (panel.current?.querySelector<HTMLElement>('[data-command-focus]') ?? (state.step === 'list' ? input.current : panel.current))?.focus(
@@ -101,7 +104,11 @@ export function useCommand(plug: Plug, host: Host) {
   // `step` is made of these: the cursor moves only when the step does.
   useLayoutEffect(() => stand(), [step]);
   useLayoutEffect(() => {
-    if (state.open && state.select) input.current?.select();
+    const el = input.current;
+    if (!state.open || !state.select || !el) return;
+    // Remember the range without asking the closed dialog to focus the input. Window restores it on open.
+    if (el.closest('dialog:not([open])')) el.setSelectionRange(0, el.value.length);
+    else el.select();
   }, [state.select, state.open]);
   // While speaking, scroll the field to the end so the words just spoken (e.g. the stop) stay in view.
   const spokenText = state.open && state.step === 'list' && command.isSpoken() ? state.text : '';
@@ -121,7 +128,20 @@ export function useCommand(plug: Plug, host: Host) {
     });
     return () => cancelAnimationFrame(frame);
   }, [command, reviewed]);
-  const chosen = useCallback<RefCallback<HTMLElement>>((el) => el?.scrollIntoView({ block: 'nearest' }), []);
+  const chosen = useCallback<RefCallback<HTMLElement>>((el) => {
+    if (!el) return;
+    const show = (): void => el.scrollIntoView({ block: 'nearest' });
+    const closed = el.closest('dialog:not([open])');
+    if (!closed) return show();
+    // Nothing scrolls in a closed dialog. The remembered row is shown once it opens, still before the first paint.
+    const opening = new MutationObserver(() => {
+      if (!closed.hasAttribute('open')) return;
+      opening.disconnect();
+      show();
+    });
+    opening.observe(closed, { attributes: true, attributeFilter: ['open'] });
+    return () => opening.disconnect();
+  }, []);
 
   const rowId = (i: number): string => `${id}row${i}`,
     actId = (i: number): string => `${id}act${i}`;
@@ -252,7 +272,7 @@ export function useCommand(plug: Plug, host: Host) {
       'aria-label': 'Search the actions',
       'aria-expanded': true,
       'aria-controls': `${id}acts`,
-      'aria-activedescendant': state.menu?.acts.length ? actId(state.menu.at) : undefined,
+      'aria-activedescendant': state.menu?.acts[state.menu.at] ? actId(state.menu.at) : undefined,
       autoComplete: 'off',
       spellCheck: false,
       value: state.menu?.text ?? '',
@@ -266,7 +286,11 @@ export function useCommand(plug: Plug, host: Host) {
       'aria-disabled': !!state.menu?.acts[i]?.off || undefined,
       ref: i === state.menu?.at ? chosen : undefined,
       onMouseDown: keep,
-      onClick: (): void => command.menuRun(i),
+      onClick: (): void => {
+        const menu = state.menu,
+          act = menu?.acts[i];
+        if (menu && act) command.run(menu.row, act.id);
+      },
     }),
     /** On the field of a question. */
     askField: (f: Field, i: number) => ({

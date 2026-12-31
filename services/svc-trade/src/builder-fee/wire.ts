@@ -7,6 +7,7 @@ import { SqlPreparedActionStore, signedActionsEpoch } from '../venue/prepared-ac
 import { parseBuilderFee, type UserVenueDoor } from '../venue/user-venue-door.js';
 import { UnsupportedVenueCapabilities, isNotOfferedError } from '../venue/venue-capabilities.js';
 import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
+import { missedLeaderParts } from '../partner-desk/desk-orders.js';
 import { collectBuilderFees, type BuilderFeeClaimReader } from './builder-fee-collect.js';
 import { SqlOwnFundsSweepStore } from './own-funds-sweep-store.js';
 import { sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
@@ -74,6 +75,7 @@ export function wireBuilderFees(deps: {
           venue: userVenue ? () => userVenue.venue() : null,
           ledger,
           store: builderFeeStore,
+          missedParts: (venueId, until) => missedLeaderParts(sql, venueId, until),
           routedOrders: (venueId, ids) => venueActions.builderFeeOrders(venueId, ids),
           ourOrders: (venueId, account, ids) => venueActions.builderFeeSharesOf(venueId, account, ids),
           builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS)?.address ?? null,

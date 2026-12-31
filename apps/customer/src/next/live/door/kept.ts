@@ -5,7 +5,13 @@
 import { z } from 'zod';
 
 const KEY = 'intafaced.door.code';
-const waiting = z.object({ flowId: z.string().guid(), name: z.string().min(1).max(320), againAt: z.number(), until: z.number() });
+const waiting = z.object({
+  flowId: z.string().guid(),
+  name: z.string().min(1).max(320),
+  againAt: z.number(),
+  until: z.number(),
+  /** It was asked for to make an account, not to sign in. */ fresh: z.boolean().optional(),
+});
 export type Waiting = z.infer<typeof waiting>;
 
 export function keep(one: Waiting | null): void {

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 /** What a receipt says of a stop, a trade and an order while the exchange's lists change under it, on the phone and on the Mac. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Exit, Known, Live, Market, Order, Outcome, Owned, Plug, Position, Trade } from '../../plug.ts';
+import type { Danger, Draft, Exit, Hold, Known, Live, Market, Order, Outcome, Owned, Plug, Position, Trade } from '../../plug.ts';
 import { Receipt } from '../glass/stage-sure.tsx';
 import { HouseIs, type House } from './kit.tsx';
 import { Done } from './sure.tsx';
@@ -52,7 +53,7 @@ const ALONE = 'You can leave it alone';
 
 let root: Root, box: HTMLElement;
 const text = (): string => box.textContent ?? '';
-const show = (page: JSX.Element, more: Partial<Plug>): void => {
+const show = (page: JSX.Element, more: Partial<Plug>, open?: House['open']): void => {
   const plug = partial<Plug>({
     markets: cell([market('SOL-PERP', 'perp'), market('SOL-USDC', 'spot')]),
     dangers: cell([]),
@@ -64,7 +65,7 @@ const show = (page: JSX.Element, more: Partial<Plug>): void => {
     trades: cell([]),
     ...more,
   });
-  act(() => root.render(<HouseIs.Provider value={partial<House>({ plug })}>{page}</HouseIs.Provider>));
+  act(() => root.render(<HouseIs.Provider value={partial<House>({ plug, ...(open ? { open } : {}) })}>{page}</HouseIs.Provider>));
 };
 /** Long enough that what is missing isn't only late. */
 const later = (): void => act(() => void vi.advanceTimersByTime(5_100));
@@ -99,6 +100,30 @@ test('what a trade had stops being announced the moment its receipt says that it
 });
 
 for (const [where, Page] of BOTH) {
+  // Catches: "ETH is closed" with "Also needs you: ETH has no auto-sell, −$9,961.56" under it, because the dangers are from before the press (beta, phone).
+  test(`${where}: what a trade without a stop could cost goes with the trade, and an order without an answer stays`, () => {
+    const danger = (market: string): Danger =>
+        partial<Danger>({ kind: 'no stop', market, words: 'TEST', title: `${market} has no stop`, cost: '900', fix: protect('63', 'keep', market) }),
+      dangers = cell<readonly Danger[]>([danger('SOL-PERP'), danger('ETH-PERP')]),
+      positions = cell<readonly Position[]>([short(null)]),
+      close: Draft = { do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' },
+      told = (left: Extract<Outcome, { result: 'accepted' }>['left'], more: Partial<Plug> = {}): void =>
+        show(<Page key={String(left?.size)} draft={close} out={accepted({ filled: '2', price: '59.827', left })} words="TEST" since={SENT} />, {
+          positions,
+          dangers,
+          ...more,
+        });
+    told(null);
+    expect(text()).toContain('SOL is closed');
+    expect(text()).not.toContain('SOL-PERP has no stop');
+    expect(text()).toContain('ETH-PERP has no stop');
+    told(null, { holds: cell<readonly Hold[]>([partial<Hold>({ market: 'SOL-PERP', since: 1, words: 'TEST' })]) });
+    expect(text()).toContain('no answer yet');
+    // What is still open keeps its own.
+    told({ side: 'short', size: '1' });
+    expect(text()).toContain('SOL-PERP has no stop');
+  });
+
   // Catches: "Your stop stands. Nothing else needs you. You can leave it alone" 25 seconds after another device had closed the trade and the exchange had
   // cancelled that stop (two devices on one account, seen on the beta).
   test(`${where}: a stop stands only as long as the exchange lists it`, () => {
@@ -228,6 +253,91 @@ for (const [where, Page] of BOTH) {
     act(() => orders.set([], SENT + 200));
     expect(text()).toContain('It doesn’t wait any more');
     expect(text()).not.toMatch(/It waits|leave it alone|SOL long at 40/);
+  });
+
+  // Catches: "It doesn’t wait any more" over a buy that rested at the exchange, because the answer took longer than the five seconds that were counted from
+  // the press, and the only list there was came from before the exchange had the order (#19217). Whoever reads that sends it again.
+  test(`${where}: an order whose answer came late isn’t told as gone by a list from before it`, () => {
+    const orders = cell<readonly Order[]>([]),
+      answered = SENT + 20_000,
+      limit = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'limit', price: '40' } as Draft;
+    vi.setSystemTime(answered);
+    // Read while the order was on its way.
+    orders.set([], SENT + 9_000);
+    show(<Page draft={limit} out={accepted()} words="SOL long at 40." since={SENT} heard={answered} />, { orders });
+    expect(text()).toContain('It waits for your price');
+    // Long after that, on a machine where the next list takes its time.
+    later();
+    expect(text()).toContain('It waits for your price');
+    act(() => orders.set([partial<Order>({ id: '0x1', market: 'SOL-PERP' })], answered + 5_000));
+    expect(text()).toContain('It waits for your price');
+    // It was listed, and then it isn't: now it is gone.
+    act(() => orders.set([], answered + 6_000));
+    expect(text()).toContain('It doesn’t wait any more');
+  });
+  test(`${where}: an order that no list ever had is told as gone by one that came long enough after its answer`, () => {
+    const orders = cell<readonly Order[]>([]),
+      limit = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'limit', price: '40' } as Draft;
+    vi.setSystemTime(SENT + 20_000);
+    show(<Page draft={limit} out={accepted()} words="SOL long at 40." since={SENT} heard={SENT + 20_000} />, { orders });
+    act(() => orders.set([], SENT + 20_100));
+    expect(text()).toContain('It waits for your price');
+    later();
+    act(() => orders.set([], SENT + 25_100));
+    expect(text()).toContain('It doesn’t wait any more');
+  });
+  // The same late answer, of a stop: "Your stop isn’t there" over one that stands.
+  test(`${where}: a stop whose answer came late isn’t told as missing by a list from before it`, () => {
+    const positions = cell<readonly Position[]>([]);
+    vi.setSystemTime(SENT + 20_000);
+    positions.set([short(null)], SENT + 9_000);
+    show(<Page draft={protect('63')} out={accepted()} words="TEST" since={SENT} heard={SENT + 20_000} />, { positions });
+    later();
+    expect(text()).toContain('Your change was accepted');
+    act(() => positions.set([short('63')], SENT + 25_200));
+    expect(text()).toContain('Your stop stands');
+  });
+
+  // Catches: "Every trade is closed. Nothing else needs you. You can leave it alone" over an order that can open a trade while nobody looks (beta, phone).
+  test(`${where}: closing everything names the order that still waits, and leads to cancelling exactly that one`, () => {
+    const order = (id: string, more: Partial<Order> = {}): Order =>
+        partial<Order>({
+          id,
+          market: 'XRP-PERP',
+          side: 'buy',
+          kind: 'limit',
+          size: '657',
+          filled: '0',
+          price: '0.76',
+          trigger: null,
+          closesOnly: false,
+          ...more,
+        }),
+      orders = cell<readonly Order[]>([]),
+      positions = cell<readonly Position[]>([]),
+      opened: unknown[] = [],
+      out = accepted({ filled: '100', parts: [{ market: 'SOL-PERP', words: 'SOL short 2 closed', state: 'done' }] });
+    positions.set([]);
+    // The stop of that order opens nothing, a coin is no trade, and what waited where a trade closed is cancelled by the close itself.
+    orders.set([
+      order('0xa'),
+      order('0xb', { closesOnly: true, role: 'stop', waitsFor: '0xa' }),
+      order('0xc', { market: 'SOL-USDC' }),
+      order('0xd', { market: 'SOL-PERP' }),
+    ]);
+    show(
+      <Page draft={{ do: 'close all' }} out={out} words="TEST" since={SENT} />,
+      { orders, positions, markets: cell([market('SOL-PERP', 'perp'), partial<Market>({ ...market('XRP-PERP', 'perp'), base: 'XRP' })]) },
+      (...page) => void opened.push(page),
+    );
+    expect(text()).toContain('Every trade is closed');
+    expect(text()).toContain('Your order to buy 657 XRP at 0.760 still waits, and can open a new trade.');
+    expect(text()).not.toContain(ALONE);
+    act(() => [...box.querySelectorAll('button')].find((x) => x.textContent?.includes('Cancel the XRP order'))!.click());
+    expect(JSON.stringify(opened)).toContain('{"do":"cancel","orders":["0xa"],"market":"XRP-PERP"}');
+    act(() => orders.set([], SENT + 200));
+    expect(text()).not.toMatch(/still waits|Cancel the/);
+    if (Page === Done) expect(text()).toContain(ALONE);
   });
 }
 const turn = () => ({

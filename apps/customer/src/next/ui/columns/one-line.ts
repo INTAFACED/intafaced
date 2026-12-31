@@ -3,13 +3,16 @@
  * `one-line` switch, translates its button press into the existing Home/Phone navigation and confirmation pages,
  * and manages the one-time device alert offer right after clicking "Later" on an unprotected trade.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useReducer, useRef, useState } from 'react';
 import { isDraft, isMoneyMove, isOpen, urgencyOf } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
-import type { Line } from '../../plug/lines.ts';
+import type { Line, Soon } from '../../plug/lines.ts';
 import type { Telling } from '../../plug/person.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed } from './alone.ts';
+import { useKnown } from './kit.tsx';
+import { useWhy } from './state.tsx';
 import { coinOf, idOf, leadsTo, type Page } from './trail.ts';
 
 const NO_LINE: Live<Line | null> = still<Line | null>({ is: 'known', value: null, at: 0 });
@@ -25,6 +28,80 @@ export function useHomeOneLine(plug: Plug): Line | null {
   const state = useLive(active && plug.lines ? plug.lines.now : NO_LINE);
   if (!active) return null;
   return 'value' in state ? state.value : null;
+}
+
+const NOTHING_FOLLOWS: Live<Soon> = still<Soon>({ is: 'known', value: 'no', at: 0 });
+const NEVER_HERE: Live<boolean> = still<boolean>({ is: 'loading' });
+
+/**
+ * The sentence comes a moment after the rest of Home, and what stands under it may not move then: a finger is on its way to it. So its place is kept
+ * free, as high as the sentence, until there is one. `room`: keep it now. Somebody for whom there was nothing to say at the last visit has no room there,
+ * and once it is kept it stays for as long as they look, though nothing comes: then the next visit has none. `quiet`: there was nothing to say last time,
+ * and nobody knows yet what there is now. Safe money that is short, or that can't be read, has the card also where nothing was said last time.
+ * `card`: something stands in this place while it is read, so that a first visit keeps it, too. `letGo`: nobody looks at it now, so it may go when nothing came.
+ */
+export function useLineRoom(
+  plug: Plug,
+  line: Line | null,
+  { on, card = false }: { on: boolean; card?: boolean },
+): { readonly room: boolean; readonly quiet: boolean; letGo(): void } {
+  const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
+    soon = 'value' in follows ? follows.value : 'maybe',
+    said = useLive(plug.seen?.said ?? NEVER_HERE),
+    safe = useSafeNote(plug),
+    last = useRef<boolean | null>(null),
+    kept = useRef(false),
+    [, again] = useReducer((n: number) => n + 1, 0),
+    letGo = useCallback(() => {
+      kept.current = false;
+      again();
+    }, []);
+  // `old` is the last visit's. What this one finds out is for the next.
+  if (said.is === 'old') last.current ??= said.value;
+  if (!on || line) kept.current = false;
+  else if (
+    (!safe.clear && (!safe.reading || last.current)) ||
+    (last.current !== false && (soon === 'comes' || (soon === 'maybe' && (last.current ?? card))))
+  )
+    kept.current = true;
+  return { room: kept.current, quiet: last.current === false && soon === 'maybe', letGo };
+}
+
+/**
+ * What the card in that place says as long as there is no sentence: first that it is being read, and where none comes, for the rest of this visit, that
+ * nothing needs them. `calm`: that is so. A trade without its whole protection is never called an all-clear, there it only says what stays at the exchange.
+ * Nor is an account whose safe money is short, or not read yet. `speaks`: something is said there that they have to read, so a title alone isn't enough. Of a
+ * trade without its whole protection the trade's own row says it.
+ */
+export function useRoomCard(
+  plug: Plug,
+  { trades, calm }: { trades: boolean; calm: boolean },
+): { readonly title: string; readonly words: string; readonly read: boolean; readonly speaks: boolean } {
+  const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
+    unread = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    unsure = useUnconfirmed(plug, trades),
+    why = unread ?? unsure,
+    leaving = useKnown(plug.leaving),
+    comes = !('value' in follows) || follows.value !== 'no',
+    walk = useAlone(plug, trades && !why && !comes),
+    safe = useSafeNote(plug),
+    asked = useAsked(plug),
+    words =
+      (leaving && staysWords(leaving, walk)) ??
+      (!calm ? null : plug.money ? `Nothing ${asked ? 'else' : 'of yours'} waits.` : 'None of your trades needs you.');
+  if (why || comes || !words)
+    return {
+      title: 'What needs you',
+      words: why ?? 'Reading your account…',
+      read: false,
+      speaks: !!why && !/^(Still r|R)eading /.test(why),
+    };
+  return {
+    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe, asked) : 'What needs you',
+    words: safe.words + words + aloneBut(walk),
+    read: true,
+    speaks: (!safe.clear && !safe.reading) || (calm && !!aloneBut(walk)),
+  };
 }
 
 export interface PushOfferState {

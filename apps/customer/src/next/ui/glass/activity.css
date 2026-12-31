@@ -89,10 +89,13 @@
     fill: #fff;
   }
 }
+/* It has the height above the line to itself, and moves along with the day without leaving the chart. */
 .activity .a-tip {
   position: absolute;
+  top: -2px;
   white-space: nowrap;
   font-size: 11.5px;
+  line-height: 14px;
   color: var(--w2);
   pointer-events: none;
   text-shadow:
@@ -336,11 +339,11 @@
   }
   & .up b {
     bottom: calc(100% - var(--zero));
-    background: linear-gradient(rgba(var(--u), calc(0.88 * var(--seen))), rgba(var(--u), calc(0.66 * var(--seen))));
+    background-image: linear-gradient(rgba(var(--u), calc(0.88 * var(--seen))), rgba(var(--u), calc(0.66 * var(--seen))));
   }
   & .down b {
     top: var(--zero);
-    background: linear-gradient(rgba(var(--d), calc(0.7 * var(--seen))), rgba(var(--d), calc(0.88 * var(--seen))));
+    background-image: linear-gradient(rgba(var(--d), calc(0.7 * var(--seen))), rgba(var(--d), calc(0.88 * var(--seen))));
   }
   &.hours {
     & i {
@@ -351,6 +354,53 @@
       position: absolute;
       left: 50%;
       translate: -50% 0;
+    }
+    & .up .face {
+      top: calc(var(--zero) + 6px);
+    }
+    & .down .face {
+      top: auto;
+      bottom: calc(100% - var(--zero) + 6px);
+    }
+  }
+  /* More trades than have room side by side: they stand at their times, the smaller in front, and the coins that fit have places of their own. */
+  &.dense {
+    & > i {
+      position: absolute;
+      top: 0;
+    }
+    /* The dark of the day lies under each of them, so that the one behind doesn't shine through. */
+    & > i b {
+      background-color: rgba(var(--g0), calc(0.85 * var(--seen)));
+      box-shadow: 0 0 0 1px rgba(var(--g0), calc(0.7 * var(--seen)));
+    }
+    & :is(.coins, .shining) {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 50;
+      pointer-events: none;
+    }
+    /* As every coin in here: its own look, but once for all of them. */
+    & .coins {
+      filter: var(--coin);
+      color: var(--w1);
+      transition: opacity 0.2s;
+    }
+    & .shining > span {
+      position: absolute;
+    }
+    /* A long "253 of 400 won" goes under the hours, not into them. */
+    &.low u {
+      bottom: -12px;
+    }
+    &.low + .a-won {
+      bottom: 3px;
+    }
+  }
+  &:is(.hours, .dense) {
+    & .face {
       transition: opacity 0.2s;
       & .coin,
       & svg,
@@ -360,13 +410,6 @@
       }
       width: 15px;
       height: 15px;
-    }
-    & .up .face {
-      top: calc(var(--zero) + 6px);
-    }
-    & .down .face {
-      top: auto;
-      bottom: calc(100% - var(--zero) + 6px);
     }
     bottom: 28px;
     & u {
@@ -395,6 +438,13 @@
     }
   }
 }
+/* A day of a hundred trades keeps all of them inside: they stand side by side without a gap. */
+.activity .a-blocks.crowd {
+  gap: 0 !important;
+  & i {
+    min-width: 0;
+  }
+}
 .activity .a-days.lit .a-blocks {
   & i:not(.on) b {
     --seen: 0.18;
@@ -407,6 +457,12 @@
   }
   & .on b {
     filter: brightness(1.14);
+  }
+  & .coins {
+    opacity: calc(0.18 * 0.18);
+  }
+  & .shining .face {
+    opacity: 1;
   }
 }
 .activity .a-won {
@@ -439,7 +495,10 @@
   border-radius: calc(8px * var(--k));
   white-space: nowrap;
   transition: background 0.18s;
+  /* As wide as the week's own place, so that a sum without room there takes its short form instead of lying on the day beside it. */
   & strong {
+    width: 100%;
+    text-align: end;
     font-size: 15px;
     line-height: 20px;
     font-weight: 570;
@@ -452,10 +511,13 @@
   & strong.down {
     color: var(--down);
   }
+  /* "12 of 14 won (partial)" breaks into two lines before it lies on the day beside it. */
   & small {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
+    text-align: end;
+    white-space: normal;
   }
   &:not(:disabled):hover {
     background: var(--wash);
@@ -624,7 +686,7 @@
     font-size: 11px;
   }
   & .fig {
-    width: 78px;
+    width: max(78px, calc(var(--fig, 0) * 7.1px));
   }
   &.on,
   &[aria-pressed='true'] {
@@ -636,6 +698,30 @@
 }
 .activity .a-from:has(.lens button:first-of-type[aria-selected='true']):has(.a-src .name small) .a-src .name {
   width: 76px;
+}
+/* In a narrow box the names and the sums stay whole. The lines between them go first, and then what the rest is made of. */
+.activity .a-from {
+  container: from / inline-size;
+}
+@container from (max-width: 350px) {
+  .activity .a-from .a-rest {
+    display: none;
+  }
+}
+@container from (max-width: 280px) {
+  .activity .a-from .lens button {
+    padding-inline: 6px;
+  }
+  .activity .a-from .title {
+    gap: 8px;
+  }
+  .activity .a-from:not(:has(.lens button:first-of-type[aria-selected='true'])) .a-src .a-bar,
+  .activity .a-from:has(.a-src .name small) .a-src .a-bar {
+    display: none;
+  }
+  .activity .a-from .item.a-src .name {
+    flex: 1 1 auto;
+  }
 }
 .activity .a-bar {
   flex: 1;
@@ -690,6 +776,17 @@
   & .name,
   & .n {
     position: relative;
+  }
+  /* How it ended stands there whole or not at all. */
+  & .name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+    height: 1lh;
+  }
+  & .name small {
+    margin-inline-start: 0;
   }
 }
 .activity .a-wash {
@@ -1027,10 +1124,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-top: 7px;
   font-size: 11.5px;
+  line-height: 15px;
   color: var(--w3);
   & button {
+    flex: none;
     gap: 7px;
     padding: 0 12px 0 7px;
   }
@@ -1184,6 +1284,48 @@
     padding: 0 8px;
   }
 }
+/* Below that a day is too narrow for its date and a sum in whole dollars side by side: both move to the edges, then get a little smaller. */
+@media (min-width: 1161px) and (max-width: 1340px) {
+  .activity .a-top {
+    inset-inline: 6px;
+    gap: 3px;
+  }
+  .activity .a-well {
+    padding-inline: 6px;
+  }
+}
+@media (min-width: 1161px) and (max-width: 1240px) {
+  .activity {
+    grid-template-columns: minmax(0, 1fr) 410px;
+  }
+  .activity .a-week {
+    padding-right: 4px;
+    & strong {
+      font-size: 14px;
+    }
+    & small {
+      font-size: 10.5px;
+      letter-spacing: -0.015em;
+    }
+  }
+  .activity .a-worst .title {
+    gap: 8px;
+    padding-right: 10px;
+    & .asks {
+      font-size: 11px;
+    }
+  }
+  .activity .a-top {
+    inset-inline: 5px;
+    & .a-date {
+      font-size: 11px;
+    }
+    & .a-fig {
+      font-size: 11.5px;
+      letter-spacing: -0.03em;
+    }
+  }
+}
 @media (max-height: 860px) {
   .activity {
     grid-template-rows: 92px minmax(0, 1fr) 190px;
@@ -1192,10 +1334,187 @@
     grid-template-rows: 92px minmax(0, 1fr) 360px;
   }
 }
+/* In a low window the three markets give their charts away, so that the days above them keep their dates and sums apart. */
+@media (max-height: 700px) {
+  .activity.fresh {
+    grid-template-rows: 92px minmax(0, 1fr) 250px;
+  }
+  .activity .a-begin {
+    gap: 10px;
+    padding: 16px 24px 18px;
+    & .way {
+      display: none;
+    }
+    & .a-three button {
+      padding-block: 10px;
+    }
+  }
+}
+/* Where the box is too low for all of it, the words step back: the three markets and the ways on never lie on each other. */
+.activity .a-begin {
+  container: begin / size;
+}
+@container begin (max-width: 440px) {
+  .activity .a-ways {
+    gap: 6px;
+    & button {
+      --bp: 8px;
+      flex: 1 1 auto;
+    }
+  }
+}
+@container begin (max-height: 214px) or ((max-width: 440px) and (max-height: 292px)) {
+  .activity .a-begin p {
+    display: none;
+  }
+  .activity .a-three button {
+    padding-block: 4px;
+  }
+  .activity .a-three strong {
+    margin-top: 4px;
+  }
+}
 .activity .a-note {
   padding: 10px 12px 0;
   font-size: 11.5px;
   line-height: 16px;
   color: var(--w4);
   text-wrap: pretty;
+}
+/* Half a window: the days take the whole width, and what they came from and the list share the rest. */
+@media (max-width: 1160px) {
+  .activity {
+    grid-template: 92px minmax(0, 1fr) minmax(0, 0.86fr) / minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-areas: 'lead lead' 'cal cal' 'under list';
+    & .a-under {
+      grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    }
+    & .a-from {
+      grid-column: 1 / -1;
+    }
+  }
+  .activity.fresh {
+    grid-template: 92px minmax(0, 0.9fr) minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-areas: 'lead lead' 'cal cal' 'begin list';
+  }
+  .activity .a-ways {
+    flex-wrap: wrap;
+  }
+}
+/* The worst shares its row with a question: there the question gets smaller, never the heading cut. */
+@media (max-width: 1160px) {
+  .activity .a-worst .title {
+    gap: 6px;
+    padding-inline-end: 10px;
+    & .asks {
+      font-size: 11px;
+    }
+  }
+}
+/* Where the week's place is narrow, two lines of its words have room under its sum. */
+@media (max-width: 960px), (min-width: 1161px) and (max-width: 1400px) {
+  .activity .a-week {
+    padding-right: 4px;
+    & strong {
+      line-height: 17px;
+    }
+    & small {
+      font-size: 10.5px;
+      line-height: 12px;
+    }
+  }
+}
+@media (max-width: 940px) {
+  .activity .a-worst .title {
+    padding-inline: 10px 8px;
+    & .asks {
+      font-size: 10.5px;
+      letter-spacing: -0.03em;
+    }
+  }
+  /* The rows below it as well: "BTC long" to its last letter beside a loss with cents. */
+  .activity .a-one {
+    gap: 7px;
+    padding-inline: 6px;
+    & .name,
+    & .n {
+      letter-spacing: -0.025em;
+    }
+  }
+}
+/* Low as well: every trade stands in the list, so the best and the worst give way. */
+@media (max-width: 1160px) and (max-height: 819px) {
+  .activity .a-under {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    & .a-best,
+    & .a-worst {
+      display: none;
+    }
+  }
+}
+/* Narrower than that the list needs the whole width too. */
+@media (max-width: 860px) {
+  .activity {
+    grid-template: 92px minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template-areas: 'lead' 'cal' 'list';
+    & .a-under {
+      display: none;
+    }
+  }
+  .activity.fresh {
+    grid-template: 92px minmax(0, 0.8fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template-areas: 'lead' 'cal' 'begin';
+    & .a-list {
+      display: none;
+    }
+  }
+  .activity .a-top {
+    inset-inline: 5px;
+    gap: 3px;
+    & .a-date {
+      font-size: 11px;
+    }
+    & .a-fig {
+      font-size: 11.5px;
+      letter-spacing: -0.03em;
+    }
+  }
+  .activity .a-well,
+  .activity .a-names span {
+    padding-inline: 5px;
+  }
+  .activity .a-names > span:last-child {
+    padding-inline: 0;
+    white-space: nowrap;
+  }
+}
+/* A day has room for its date or its sum: the sum goes under the date. */
+@media (max-width: 760px) {
+  .activity .pane.a-lead {
+    gap: 14px;
+    padding-inline: 14px;
+  }
+  .activity .a-made strong {
+    font-size: 27px;
+    line-height: 34px;
+  }
+  .activity .a-lead :is(.a-course, .a-few) {
+    display: none;
+  }
+  .activity .a-facts {
+    flex: 1;
+    grid-template-columns: repeat(2, auto);
+    column-gap: 12px;
+  }
+  .activity .a-top {
+    flex-direction: column;
+    gap: 0;
+    & .a-fig {
+      flex: none;
+      text-align: start;
+    }
+  }
+  .activity .a-day .a-blocks {
+    top: 48px;
+  }
 }

@@ -55,17 +55,18 @@ import {
   type StepUpBegin,
 } from '../../../features/account/plain';
 import { requestOwnerPasskey } from '../../../features/session/plain';
-import { signOut } from '../../../features/session/page-session';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
 import { dayIn, monthLong, weekdayLong } from '../../base/shared';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
+import { CAN } from './can';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
-import { disablePushDevice, disconnectPushForSignOut, enablePushDevice, tellAbout, verifyPushCode } from './telling';
+import { leave } from './leave';
+import { disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };
@@ -87,41 +88,6 @@ const SPENT: ReadonlySet<string> = new Set(['auth.mfa_invalid', 'identity.step_u
 const RECOVERS: ReadonlySet<string> = new Set(['identity.step_up.totp_replace', 'identity.step_up.totp_disable']);
 /** The service knows the person, and refuses the password they chose. */
 const NOT_GOOD: ReadonlySet<string> = new Set(['auth.password_policy', 'auth.password_breached', 'auth.password_unchanged']);
-/** Whoever acts for a person gets no more than these; the others are absent, and nothing offers them. */
-const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
-  'change handle',
-  'be findable',
-  'prove email',
-  'change password',
-  'renew password',
-  'add passkey',
-  'rename passkey',
-  'ask for my passkey',
-  'add authenticator',
-  'replace authenticator',
-  'new recovery codes',
-  'remove way in',
-  'set idle sign-out',
-  'stop the reset',
-  'sign out',
-  'sign out device',
-  'forget device',
-  'sign out the others',
-  'that was me',
-  'let in',
-  'freeze',
-  'ask to unfreeze',
-  'unfreeze',
-  'someone got in',
-  'looked over',
-  'tell of stolen money',
-  'close account',
-  'keep account',
-  'end key',
-  'end all keys',
-  'tell me by',
-  'tell me about',
-]);
 const PASSWORD = {
   tooShort: 'Take 12 characters or more.',
   tooLong: 'That is too long. 72 letters are the most.',
@@ -143,7 +109,6 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
   Person,
   'before' | 'do' | 'prove' | 'again' | 'over'
 > & {
-  can(what: PersonOrder['do']): boolean;
   /** How many days an account stays open once its closing was asked for, as our service just said. */
   waits(days: number | null): void;
 } {
@@ -673,11 +638,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
         seconds === null ? 'You stay signed in until you leave.' : `You are signed out after ${waits(seconds * 1000)} without use.`,
       );
     },
-    'sign out': async () => {
-      await disconnectPushForSignOut(api(), owner());
-      await signOut();
-      return done('Signed out.');
-    },
+    'sign out': () => leave(api(), owner()),
     'sign out device': async ({ id: familyId }) => {
       const answer = await api().call(IDENTITY_REVOKE_SESSION_FAMILY, { familyId });
       again('sessions', 'trusted');
@@ -785,7 +746,6 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
 
   return {
     waits: (days) => void (waitDays = days),
-    can: (what) => what === 'set' || (CAN.has(what) && userId() !== null),
     before(order): Before {
       const takes: string[] = [];
       let no: string | null = null;

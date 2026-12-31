@@ -1,9 +1,16 @@
 /** Shared room command setup and result-to-page resolver for desktop palette and phone dock. */
 import { pageForLine } from './columns/one-line.ts';
-import { Command, type Place, type Row as Found } from '../base/command/index.ts';
+import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
-import { REPLAY_ALSO, REPLAY_TITLE } from '../base/replay-of.ts';
+import { FOLLOW_ALSO, FOLLOW_CALLED, FOLLOW_TITLE, followRuns } from '../base/follow-of.ts';
+import { asTicket, marginStore, needsAccount, ticketOptions } from '../base/ticket-terms.ts';
+import { current } from '../base/command/suggestion.ts';
+import { borrowedNow } from '../base/borrowed.ts';
+import { placesNextDoor } from '../base/next-door.ts';
+import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
+import { labPlaces } from '../base/lab-of.ts';
+import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
 
@@ -15,6 +22,7 @@ export function createRoomCommand({
   here,
   go,
   visit,
+  own,
   onColours,
   phone = false,
 }: {
@@ -22,6 +30,7 @@ export function createRoomCommand({
   here(): MarketId | null;
   go(p: Page): void;
   visit(v: Visit, to: (p: Page) => void, looking: boolean): void;
+  own?(): void;
   onColours(): void;
   phone?: boolean;
 }) {
@@ -64,8 +73,10 @@ export function createRoomCommand({
     ['next', 'What comes next', [], 'orders stops targets waiting', { k: 'next' }],
     ['activity', 'Activity', ['profit'], 'history trades orders journal results pnl loss what happened', { k: 'activity' }],
     ['markets', 'Markets', ['prices'], phone ? 'coins' : 'coins shares stocks', { k: 'markets' }],
+    ['assistant', 'Your AI', ['assistant', 'pair', 'keys'], 'program mcp', { k: 'account', act: { do: 'keys' } }],
+    ['taxes', 'For your taxes', ['tax', 'taxes', 'tax report', 'tax form'], 'year file csv export statement', { k: 'taxes' }],
     ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
-    ['people', 'Send money', ['transfer'], 'pay', { k: 'people' }],
+    ['people', 'Send money', ['transfer', 'pay'], '', { k: 'people' }],
     ['withdraw', 'Withdraw to your wallet', ['cash out'], 'take', { k: 'shift', from: 'trading', to: 'wallet' }],
     ['trading', 'Trading account', [], 'margin free', { k: 'place', where: 'trading' }],
     ['wallet', 'Your wallet', ['wallet'], 'coins', { k: 'place', where: 'wallet' }],
@@ -81,11 +92,32 @@ export function createRoomCommand({
     places.push({ id, title, called, also, kind: 'room', go: () => to(page) });
   places.push({
     id: 'replay',
-    title: REPLAY_TITLE,
+    get title() {
+      return borrowedNow(plug) ? REPLAY_THEIRS : REPLAY_TITLE;
+    },
     also: REPLAY_ALSO,
     kind: 'room',
     go: () => visit({ room: 'replay' }, to, looking),
   });
+  if (plug.follow)
+    places.push({
+      id: 'follow',
+      title: FOLLOW_TITLE,
+      called: FOLLOW_CALLED,
+      also: FOLLOW_ALSO,
+      now: () => 'Paste a trader’s address, and see what following them would really have left you.',
+      kind: 'room',
+      go: () => visit({ room: 'follow' }, to, looking),
+    });
+  // The desk and the phone each have a screen of their own for it, at the same address.
+  if (plug.replay && (phone ? recordedOnPhone() : recordedOn()))
+    places.push({
+      id: 'recorded',
+      title: RECORDED_TITLE,
+      also: RECORDED_ALSO,
+      kind: 'room',
+      go: () => visit({ room: 'desk', part: RECORDED }, to, looking),
+    });
   places.push({
     id: 'colours',
     title: 'Colours',
@@ -97,12 +129,41 @@ export function createRoomCommand({
     },
   });
   places.push(feesPlace((it) => to(nowherePage(it))));
+  // The desk alone reads the signed-in person's saved scans in this browser.
+  const scans: Place = {
+    id: 'my-scans',
+    title: 'My scans',
+    whole: ['saved scans'],
+    kind: 'room',
+    now: () => 'Open desk Search for scans saved in this browser.',
+    go: () => visit({ room: 'desk', deskSearch: 'my scans' }, to, looking),
+  };
+  const options = ticketOptions(plug);
   const c = new Command(plug, {
+    terms: (said) => {
+      const d = said.draft;
+      if (d?.do !== 'open' || d.when || d.closesOnly) return said;
+      const who = plug.who.read();
+      if ('value' in who && needsAccount(who.value)) return said;
+      return asTicket(plug, said, options);
+    },
+    tradeSettings: (market) => {
+      const current = plug.setting?.(market);
+      return [options, marginStore(plug), ...(current ? [current] : [])];
+    },
     tells: true,
     owns: true,
     here,
     open: (m: MarketId) => to(coinOf(plug, m)),
-    places,
+    // A room of another service is offered while that service answers, and not a moment longer.
+    places: () => [
+      ...places.filter((one) => one.id !== 'follow' || followRuns(plug)),
+      ...(!phone && current(plug.who)?.as === 'person' && !plug.borrowed && !borrowedNow(plug) && plug.replayAt === undefined
+        ? [scans]
+        : []),
+      ...labPlaces(plug, { here, visit: (v) => visit(v, to, looking) }),
+      ...placesNextDoor(plug.nextDoor),
+    ],
     prepareStop: (line) => {
       const page = pageForLine(plug, line);
       if (page) to(page);
@@ -113,7 +174,16 @@ export function createRoomCommand({
     told: (words, good) => to({ k: 'told', words, good }),
     person: (act) => to({ k: 'account', act }),
     visit: (v) => visit(v, to, looking),
+    // Whether an address can be read here is known a moment after the page stands.
+    get own() {
+      return plug.copy ? own : undefined;
+    },
   });
+  /** What stands to be read and confirmed once, such as a day limit. Null: nothing does. */
+  const reads = (): Ask | null => {
+    const { step, ask } = c.read();
+    return step === 'ask' && ask && !ask.ask.fields.length ? ask.ask : null;
+  };
   const lead = (r: Found | undefined): Page | null => {
     if (!r || r.gone) return null;
     const t = r.thing;
@@ -128,6 +198,8 @@ export function createRoomCommand({
     if (t.is === 'danger')
       return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
     if (t.is === 'place') {
+      // Only the places built here honour `looking`. A shared action like “Show me around” runs only when chosen.
+      if (!places.includes(t.place)) return null;
       caught = null;
       looking = true;
       try {
@@ -154,5 +226,5 @@ export function createRoomCommand({
     }
     return null;
   };
-  return { c, lead };
+  return { c, lead, reads };
 }

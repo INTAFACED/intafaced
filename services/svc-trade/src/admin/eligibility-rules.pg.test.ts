@@ -1,28 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { principalFor } from '../spot/testing.js';
 import { MemoryApprovalBook, payloadHash } from './common.js';
 import { TradeOpsAdmin } from './service.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((file) => file.endsWith('.sql') && !file.endsWith('.down.sql'))
-  .sort()
-  .map((file) => readFileSync(join(drizzle, file), 'utf8'));
-
-const rawUrl = process.env.TEST_DATABASE_URL?.trim();
-if (!rawUrl) throw new Error('TEST_DATABASE_URL is unset; this suite does not start Docker');
-const url = (() => {
-  const parsed = new URL(rawUrl);
-  const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-  if (name.endsWith('_test')) return rawUrl;
-  parsed.pathname = '/intafaced_test';
-  return parsed.toString();
-})();
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 const OP = '33333333-3333-4333-8333-333333333333';
 const APPROVER = '44444444-4444-4444-8444-444444444444';
@@ -57,7 +38,7 @@ describe('who may trade derivatives: the published identity level (D-account-07)
   let admin: TradeOpsAdmin;
 
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url, migrations });
+    db = await createTradeDatabase();
   }, 120_000);
 
   afterAll(async () => {

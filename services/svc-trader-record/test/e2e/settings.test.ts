@@ -1,8 +1,7 @@
 /* oxlint-disable typescript/no-explicit-any -- the exchange answers in open JSON, and a wrong answer is what these tests hand in */
 import { throughout } from '@intafaced/feature-test-kit';
 import { randomUUID } from 'node:crypto';
-import { request } from 'node:http';
-import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 import { DAY, Trader } from '../support/trader.js';
 import { World } from '../support/world.js';
 
@@ -61,9 +60,10 @@ it('with a small share it says how long it takes, and nobody waits with an open 
   // What the tests before have asked.
   await w.reads();
   await w.asked();
-  expect((await w.call('/v1/pace')).body).toEqual({ pointsPerMinute: 50, small: 15, middle: 48, keepDays: null });
+  expect((await w.call('/v1/pace')).body).toEqual({ pointsPerMinute: 50, small: 20, middle: 48, keepDays: null });
   const begun = (await w.call('/v1/records', { address: first!.address })).body;
-  expect(begun.progress.minutesLeft).toBe(15);
+  // Nobody knows how many pages there are before every list is read.
+  expect(begun.progress).toMatchObject({ minutesLeft: null, readTo: null });
   // By now the share of this minute is used up: a list nobody knows the length of counts as a full page.
   await w.until(async () => (await w.asked()).some((line) => line.startsWith('delegatorHistory')), 'the first one is being read');
   const late = await w.call('/v1/records', { address: second!.address, from: new Date(today - 2 * DAY).toISOString() });
@@ -71,7 +71,7 @@ it('with a small share it says how long it takes, and nobody waits with an open 
   // Whatever the first one needs next has to wait for the next minute. The answer didn't.
   expect((await w.reads()).filter((type) => type.startsWith('userFills'))).toEqual([]);
   // Two share the points now, so for both it takes longer.
-  expect(late.body.progress.minutesLeft).toBeGreaterThan(20);
+  expect(late.body.progress).toMatchObject({ minutesLeft: null, isBesideOthers: true });
   await w.service.kill();
   await w.sql`UPDATE records SET state = 'failed', failure = '{"code":"trader_record.internal","says":"over"}' WHERE state = 'reading'`;
 });
@@ -116,23 +116,6 @@ it('every refusal has its name at the top, also outside a written call', async (
   );
   await refused(await fetch(`${w.service.url}/v1/records/none`), 404, 'trader_record.record_not_found');
   await refused(await fetch(`${w.service.url}/nowhere`), 404, 'trader_record.not_found');
-  await w.service.kill();
-});
-
-it('a large file is checked alone, a small one beside it, and somebody who hangs up makes room', async () => {
-  await w.start();
-  const large = { fileBase64: 'A'.repeat(5 * 1024 * 1024) };
-  const upload = request(`${w.service.url}/v1/verify`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'content-length': 90 * 1024 * 1024 },
-  });
-  upload.on('error', () => undefined);
-  upload.write('{"fileBase64":"');
-  const statusOf = async (body: object): Promise<number> => (await w.call('/v1/verify', body)).status;
-  await vi.waitFor(async () => expect(await statusOf(large)).toBe(503), { timeout: 20_000 });
-  expect(await statusOf({ fileBase64: 'aGVsbG8=' })).toBe(200);
-  upload.destroy();
-  await vi.waitFor(async () => expect(await statusOf(large)).toBe(200), { timeout: 20_000 });
   await w.service.kill();
 });
 

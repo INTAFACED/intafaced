@@ -14,25 +14,42 @@ function unchanged(from: ReadonlyMap<Store<unknown>, unknown>): boolean {
   return true;
 }
 
-type Sources = ReadonlyMap<Store<unknown>, unknown>;
+/** Sources, and what each of them said. Two lists and no map: a screen that is drawn walks them hundreds of times, and a list is walked much faster. */
+interface Sources {
+  readonly ones: readonly Store<unknown>[];
+  readonly said: readonly unknown[];
+}
+function stillSay({ ones, said }: Sources): boolean {
+  for (let at = 0; at < ones.length; at += 1) if (ones[at]!.read() !== said[at]) return false;
+  return true;
+}
 /** For the `read` of each value that is worked out: the sources below it, and what they said when it came out as `seen`. Null: that isn't known. */
 const restsOn = new WeakMap<() => unknown, (seen: unknown) => Sources | null>();
 /**
  * The sources below all of these. A figure of the account rests on a few of them along hundreds of ways, and at each new price every way was walked to
  * see whether anything had changed. Now each source is asked once. Null: one of them changed in between, so only the whole way can tell.
  */
-function sourcesOf(from: Sources): Sources | null {
+function sourcesOf(from: ReadonlyMap<Store<unknown>, unknown>): Sources | null {
   const all = new Map<Store<unknown>, unknown>();
+  /** False: it said something else on another way. */
+  const add = (one: Store<unknown>, said: unknown): boolean => {
+    const before = all.get(one);
+    if (before !== undefined || all.has(one)) return before === said;
+    all.set(one, said);
+    return true;
+  };
   for (const [one, seen] of from) {
     const below = restsOn.get(one.read);
-    const its = below ? below(seen) : new Map([[one, seen]]);
-    if (!its) return null;
-    for (const [source, said] of its) {
-      if (all.has(source) && all.get(source) !== said) return null;
-      all.set(source, said);
+    if (!below) {
+      if (!add(one, seen)) return null;
+      continue;
     }
+    const its = below(seen);
+    // what rests on one figure alone rests on the same sources, and nobody changes these lists
+    if (!its || from.size === 1) return its;
+    for (let at = 0; at < its.ones.length; at += 1) if (!add(its.ones[at]!, its.said[at])) return null;
   }
-  return all;
+  return { ones: [...all.keys()], said: [...all.values()] };
 }
 
 /**
@@ -69,7 +86,7 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
   const read = (): T => {
     if (made && stands() > 0) return made.value;
     if (made) {
-      if (made.sources && unchanged(made.sources)) return made.value;
+      if (made.sources && stillSay(made.sources)) return made.value;
       if (unchanged(made.from)) {
         // a source says something else, and what stands on it came out the same
         made.sources = sourcesOf(made.from);
@@ -170,6 +187,23 @@ export function lingering<T>(one: Store<T>, forMs: number): Store<T> {
     },
   };
 }
+
+/**
+ * Whether that moment has come, and whoever watches hears of it then. For what stands only for a while: nothing else that is read has to change when that
+ * while is over, so without this the figure would go on standing.
+ */
+export const reached = (at: Time): Store<boolean> => ({
+  read: () => Date.now() >= at,
+  watch(onChange) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      const left = at - Date.now();
+      if (left > 0) timer = setTimeout(() => (Date.now() >= at ? onChange() : again()), left);
+    };
+    again();
+    return () => clearTimeout(timer);
+  },
+});
 
 const unheard = new Set<() => void>();
 const listening = new Map<() => void, number>();
@@ -331,8 +365,12 @@ export function perKeyLately<T extends Store<unknown>>(make: (key: string) => T,
   };
 }
 
-/** What one reading of the services says. `late`: this is the last good answer, and the newest read failed. */
-export type Answer<T> = { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string };
+/**
+ * What one reading of the services says. `late`: this is the last good answer, and the newest read failed. `over`: what was known before can't be true
+ * any more, so it doesn't stay either.
+ */
+export type Answer<T> =
+  { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string; over?: boolean };
 
 export const LOADING = { missing: 'loading' } as const;
 export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: boolean } => 'value' in one;
@@ -340,9 +378,9 @@ export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: bool
 /**
  * An answer as a screen gets it. Once there was a good one it never goes away because a read is slow or fails: it stays,
  * as `old`, with the time it was true. `whose` says what it is about (a person's wallet, a market): when that changes,
- * the last answer was about something else and is gone.
+ * the last answer was about something else and is gone. It also goes where the answer itself says that it is `over`.
  */
-export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<T>): Live<T> {
+export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<T>, pace?: Pace): Live<T> {
   let last: { whose: string; value: T; at: Time } | null = null;
   return derive<Known<T>>((get) => {
     const about = whose(get);
@@ -352,9 +390,10 @@ export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<
       last = { whose: about, value: now.value, at: now.at };
       return { is: now.late ? 'old' : 'known', value: now.value, at: now.at };
     }
+    if (now.missing === 'unread' && now.over) last = null;
     if (last) return { is: 'old', value: last.value, at: last.at };
     return now.missing === 'loading' ? { is: 'loading' } : { is: 'unknown', why: now.why };
-  });
+  }, pace);
 }
 
 /** The same answer, about something worked out from it. */

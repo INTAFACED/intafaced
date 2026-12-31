@@ -7,7 +7,7 @@ import { cmp, sub, toPixel, add, div, mul, isZero } from '../../base/dec.ts';
 import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import type { Change, Dec, Holding, MarketId, Plug } from '../../plug.ts';
 import { Engine, type HeadParts, type Shape } from '../sheet/engine.ts';
-import { dollars, pct, tone as toneOf } from '../sheet/figures.ts';
+import { dollars, gained, pct, tone as toneOf } from '../sheet/figures.ts';
 import { Line, momentAt, moveWord, placeOf, rangeOf, spanOf, stamp, type Moment } from '../sheet/moment.ts';
 import { markOf, type If, type Row } from '../sheet/rows.ts';
 import { HouseIs, useSize } from './kit.tsx';
@@ -289,7 +289,7 @@ export class Times {
   since(): { made: number; added: number } | null {
     const u = this.until(),
       c = known(this.plug.change(rangeOf(this.line.span), 'everything').read());
-    if (!u || !c) return null;
+    if (!u || !c || c.misses) return null;
     return {
       made: toPixel(sub(exactGain(c), exactGain(u))),
       added: toPixel(sub(add(c.deposits, c.withdrawals), add(u.deposits, u.withdrawals))),
@@ -452,9 +452,8 @@ export class Times {
       q = toPixel(this.engine.now.quotes[market]?.mark ?? p.mark);
     return b === null ? none : say((q * b - Number(p.entry)) * toPixel(p.size) * (p.side === 'long' ? 1 : -1));
   }
-  /** Which moment it is, in words. */
-  word(): string {
-    const m = this.at;
+  /** Which moment it is, in words. What draws with the line itself names the line's own moment: `at` follows only with the next frame. */
+  word(m: Moment = this.at): string {
     return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move, m.only?.symbol) : '';
   }
 }
@@ -532,7 +531,7 @@ export function useHead(): { word: string; figure: string; tone: string; more: s
       t.word(),
       v === null ? 'Not known' : dollars(v, 0),
       tone(c),
-      c === null ? '' : then ? `${dollars(c, 0, true)} since then` : `${dollars(c, 0, true)}  ${all ? pct(c / all, 1) : ''}`,
+      c === null ? '' : then ? `${gained(c)} since then` : `${dollars(c, 0, true)}  ${all ? pct(c / all, 1) : ''}`,
       then ? '1' : '',
     ].join('|');
   });

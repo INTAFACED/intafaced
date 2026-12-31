@@ -1,5 +1,6 @@
 /** What led to a line. For a trade: the way of the price while it was open, every step with its cost, and what its stop had said. */
 import { coverOf } from '../../base/cover.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
@@ -31,6 +32,7 @@ import { useRecordOf } from '../columns/made.ts';
 import { GuardedNow, OrderRows } from '../columns/record.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, keyDay } from './activity-look.ts';
+import { freeSpot, type Spot } from './apart.ts';
 
 const STEPS: readonly (readonly [Step, number])[] = [
   ['5m', 3e5],
@@ -139,21 +141,36 @@ function Path({ c }: { c: Course }): JSX.Element {
       },
       inR = left > w - 120,
       outR = end > w - 110;
-    const inTop = over(inR ? left - 90 : left, inR ? left : left + 90, E) ? y + 6 : y - 20,
+    let inTop = over(inR ? left - 90 : left, inR ? left : left + 90, E) ? y + 6 : y - 20,
       outTop = over(outR ? end - 90 : end, outR ? end : end + 90, O) ? Y(O) + 7 : Y(O) - 20;
+    // A trade of a few minutes begins and ends at one spot: then the higher price stands above both, and the lower one under them.
+    const [inFrom, outFrom] = [inR ? left - 110 : left, outR ? end - 110 : end + 8];
+    if (Math.abs(inFrom - outFrom) < 110 && Math.abs(inTop - outTop) < 16) {
+      const [above, under] = [Math.min(y, Y(O)) - 20, Math.max(y, Y(O)) + 7];
+      [inTop, outTop] = O > E ? [under, above] : [above, under];
+    }
+    const inside = (top: number): number => Math.max(-2, Math.min(h - 14, top)),
+      spot = (from: number, top: number): Spot => ({ from, to: from + 110, top: inside(top) }),
+      // The stop's name turns at the right edge like the others. Where it would lie on one of them it stays away: the line under the drawing says the stop too.
+      stopR = left > w - 110,
+      [above, under] = near ? [Y(S!) - 15, Y(S!) + 3] : [0, 0],
+      stop = near
+        ? freeSpot(
+            (S! > hi0 ? [above, under] : [under, above]).map((top) => spot(stopR ? left - 110 : Math.max(0, left), top)),
+            [spot(inFrom, inTop), spot(outFrom, outTop)],
+          )
+        : null;
     tags = (
       <>
-        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: Math.max(-2, Math.min(h - 14, inTop)) }}>
-          In at {priced(m, c.entry)}
-        </span>
+        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: inside(inTop) }}>In at {priced(m, c.entry)}</span>
         <span
           className={won ? 'up' : 'down'}
-          style={{ ...(outR ? { right: Math.max(0, w - end) } : { left: end + 8 }), top: Math.max(-2, Math.min(h - 14, outTop)) }}
+          style={{ ...(outR ? { right: Math.max(0, w - end) } : { left: end + 8 }), top: inside(outTop) }}
         >
           {c.running ? 'Now' : 'Out at'} {priced(m, c.exit)}
         </span>
-        {near && Math.abs(Y(S!) - Y(O)) > 16 && Math.abs(Y(S!) - y) > 16 ? (
-          <span className="warn" style={{ left: Math.max(0, left), top: S! > hi0 ? Y(S!) - 15 : Y(S!) + 3 }}>
+        {stop ? (
+          <span className="warn" style={{ ...(stopR ? { right: w - left } : { left: stop.from }), top: stop.top }}>
             Stop {priced(m, c.stop)}
           </span>
         ) : null}
@@ -215,7 +232,7 @@ function Steps({
           {
             id: o.id,
             at: o.at,
-            word: o.side === 'buy' ? 'Bought' : 'Sold',
+            word: o.by === 'liquidation' ? 'Liquidated' : o.side === 'buy' ? 'Bought' : 'Sold',
             more: `${many(o.size, 8)} at ${priced(m, o.price)}`,
             effect: entry ? neg(o.fee) : o.brings,
             end: o.did === 'closed',
@@ -328,11 +345,11 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
       <Steps id={t.id} market={t.market} from={t.openedAt} to={t.closedAt} m={m} sum={t.result} last="The whole trade" />
       {s ? (
         <p className="s-said">
-          Its stop at {priced(m, s.stop)} would have {toPixel(s.amount) < 0 ? 'cost' : 'kept'} <b>{cash(s.amount).replace('−', '')}</b>.
-          {parts.length ? ` The difference: ${parts.join(', ')}.` : ''}
+          Its {stopNoun(t.side)} at {priced(m, s.stop)} would have {toPixel(s.amount) < 0 ? 'cost' : 'kept'}{' '}
+          <b>{cash(s.amount).replace('−', '')}</b>.{parts.length ? ` The difference: ${parts.join(', ')}.` : ''}
         </p>
       ) : s === null ? (
-        <p className="s-said">It had no stop.</p>
+        <p className="s-said">It had no {stopNoun(t.side)}.</p>
       ) : null}
       {children}
       {again ? (
@@ -344,19 +361,26 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
       <Foot
         market={t.market}
         id={t.id}
-        more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? 'by its stop' : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
+        more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? `by its ${stopNoun(t.side)}` : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
       />
     </>
   );
 }
 /** What stands under an open trade about its stop, where that isn't simply there. */
-const AND: Readonly<Record<ReturnType<typeof coverOf>['is'], string>> = {
-  whole: '',
-  part: ', with a stop for only a part of it',
-  late: ', with a stop that comes after its liquidation',
-  fired: ', its stop fired',
-  none: ', without a stop',
-  unread: '',
+const andStop = (state: ReturnType<typeof coverOf>['is'], side: Side): string => {
+  const guard = stopNoun(side);
+  switch (state) {
+    case 'part':
+      return `, with an ${guard} for only a part of it`;
+    case 'late':
+      return `, with an ${guard} that comes after its liquidation`;
+    case 'fired':
+      return `, its ${guard} fired`;
+    case 'none':
+      return `, without an ${guard}`;
+    default:
+      return '';
+  }
 };
 function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Element {
   const m = useMarket(p.market),
@@ -369,7 +393,7 @@ function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Elem
       />
       <Steps market={p.market} from={from} to={now} m={m} sum={p.profit} last="The price since then" open />
       {children}
-      <Foot market={p.market} id={null} more={`Open for ${long(now - from)}${AND[coverOf(p).is]}`} />
+      <Foot market={p.market} id={null} more={`Open for ${long(now - from)}${andStop(coverOf(p).is, p.side)}`} />
     </>
   );
 }

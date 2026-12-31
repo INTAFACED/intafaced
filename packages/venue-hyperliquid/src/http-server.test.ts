@@ -78,6 +78,46 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     rows = Object.freeze([Object.freeze({ ...first, amount: parseAmount('7') })]);
     expect((await read())[0]).not.toBe(before[0]);
   });
+  // Catches: a market that moved sent with its old price or in another shape, and one that stayed still packed again for every new list.
+  it('writes only the markets that moved, and the whole list exactly as if every one had been written anew', async () => {
+    const base = recorded();
+    const at = new Date(RECORDED_ORDER_NOW_MS);
+    const rule = Object.freeze({ known: true, value: at });
+    const row = (symbol: string, price: string) =>
+      Object.freeze({
+        symbol,
+        mark: { known: true, value: parseAmount(price) },
+        tickSize: parseAmount('0.1'),
+        markRule: rule,
+        oracleRule: Object.freeze({ known: true, value: 7n }),
+        feeTerms: Object.freeze({ known: true, value: Object.freeze({ feeTimes: parseAmount('1'), left: undefined }) }),
+        orderTypes: Object.freeze(['limit', undefined, null]),
+        index: undefined,
+        maxOrderQty: null,
+      });
+    const still = row('BTC-PERP', '100000');
+    const answer = (value: readonly unknown[]) =>
+      Object.freeze({ venueId: base.venue.id, account: undefined, value: Object.freeze(value), asOf: at, reportedAt: at });
+    let list = answer([still, row('ETH-PERP', '1576.6'), { symbol: 'open', mark: 1n }]);
+    const venue = Object.assign(base, { markets: async () => list });
+    const plain = (value: unknown) =>
+      JSON.stringify(encodeVenueWire(value), (_key, inner: unknown) => (typeof inner === 'bigint' ? inner.toString() : inner));
+    const read = async () => {
+      const [status, wire] = await post(venue, '/markets', { account: null });
+      expect(status).toBe(200);
+      expect(userVenueAnswerJson(wire)).toBe(plain(list));
+      expect(userVenueAnswerJson(wire)).toBe(plain(list));
+      return (wire as { value: readonly unknown[] }).value;
+    };
+    const before = await read();
+    list = answer([still, row('ETH-PERP', '1576.7')]);
+    const after = await read();
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).toMatchObject({ mark: { value: '1576.7' } });
+    list = answer([]);
+    expect(await read()).toEqual([]);
+  });
+
   it("the scheduled-cancel read takes svc-trade's record of the signed ones over the wire, its times as times (#13209)", async () => {
     const at = new Date(RECORDED_ORDER_NOW_MS + 60_000);
     const signed = { unanswered: false, accepted: [{ preparedAt: new Date(RECORDED_ORDER_NOW_MS), cancelsAt: at }] };
@@ -297,6 +337,74 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     expect([formatAmount(arrived!.amount), formatAmount(arrived!.accountFee!)]).toEqual(['999', '1']);
   });
 
+  // Catches: coins that went into staking and stand in no list, so every day before counted them as never owned. Shapes as the exchange lists them.
+  it('the own-moves read lists what was staked and what came back, in the coin itself', async () => {
+    const NOW = RECORDED_ORDER_NOW_MS;
+    const stake = { type: 'cStakingTransfer', token: 'HYPE' };
+    const ledger = [
+      { ...stake, amount: '100.10989801', isDeposit: true },
+      { ...stake, amount: '2.880815', isDeposit: false },
+    ].map((delta, n) => ({ time: NOW + n, hash: `0x${String(n).repeat(64)}`, delta }));
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(NOW + 60_000),
+      fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(ledger) }),
+    });
+    const moves = (await venue.ownMoves(RECORDED_ORDER_ACCOUNT)).value;
+    expect(moves.map((one) => [one.with, one.direction, one.asset, formatAmount(one.amount), one.place])).toEqual([
+      ['staking', 'out', 'HYPE', '100.10989801', ''],
+      ['staking', 'in', 'HYPE', '2.880815', ''],
+    ]);
+  });
+
+  // Catches: a claimed reward, an airdrop, a loan or a fee that stands in no list, so every day before it is told too high, and what stayed inside
+  // the account or stands in its result already told a second time (#19172). Shapes as the exchange lists them on public accounts.
+  it('the own-moves read lists what the exchange itself gave, lent and took, and nothing that stayed inside the account', async () => {
+    const NOW = RECORDED_ORDER_NOW_MS;
+    const lends = { type: 'borrowLend', token: 'USDC' };
+    const ledger = [
+      { type: 'accountActivationGas', token: 'USDC', amount: '1.0' },
+      { type: 'rewardsClaim', amount: '4487.624824', token: '' },
+      { type: 'rewardsClaim', amount: '12.5', token: 'USDH' },
+      { type: 'spotGenesis', token: 'KNTQ', amount: '20767.64622' },
+      { type: 'spotGenesis', token: 'MAX', amount: '0.0' },
+      { type: 'spotGenesis', token: 'USDC', amount: '-27581.486048' },
+      { ...lends, operation: 'supply', amount: '63.0', interestAmount: '0.0' },
+      { ...lends, operation: 'withdraw', amount: '63.73831119', interestAmount: '0.73831119' },
+      { ...lends, operation: 'borrow', amount: '500.0', interestAmount: '0.0' },
+      { ...lends, operation: 'repay', amount: '501.28183898', interestAmount: '1.28183898' },
+      { type: 'deployGasAuction', token: 'HYPE', amount: '500.0' },
+      { type: 'gossipPriorityGasAuction', token: 'HYPE', amount: '0.1' },
+      { type: 'activateDexAbstraction', dex: 'xyz', token: 'USDC', amount: '699.560636' },
+      { type: 'reserveRequestWeight', usdc: '10.0', weight: 20_000 },
+    ].map((delta, n) => ({ time: NOW + n, hash: `0x${n.toString(16).repeat(64)}`, delta }));
+    const answering = (rows: unknown) =>
+      new HyperliquidTestnetUserVenue({
+        appEnv: 'test',
+        clock: () => new Date(NOW + 60_000),
+        fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(rows) }),
+      });
+    const venue = answering(ledger);
+    const moves = (await venue.ownMoves(RECORDED_ORDER_ACCOUNT)).value;
+    expect(moves.map((one) => [one.with, one.direction, one.asset, formatAmount(one.amount), one.place])).toEqual([
+      ['opening', 'out', 'USDC', '1', ''],
+      ['reward', 'in', 'USDC', '4487.624824', ''],
+      ['reward', 'in', 'USDH', '12.5', ''],
+      ['airdrop', 'in', 'KNTQ', '20767.64622', ''],
+      ['airdrop', 'out', 'USDC', '27581.486048', ''],
+      ['lending', 'out', 'USDC', '63', ''],
+      ['lending', 'in', 'USDC', '63.73831119', ''],
+      ['loan', 'in', 'USDC', '500', ''],
+      ['loan', 'out', 'USDC', '501.28183898', ''],
+      ['auction', 'out', 'HYPE', '500', ''],
+      ['auction', 'out', 'HYPE', '0.1', ''],
+    ]);
+    expect((await venue.arrivals(RECORDED_ORDER_ACCOUNT)).value).toEqual([]);
+    expect((await venue.departures(RECORDED_ORDER_ACCOUNT)).value).toEqual([]);
+    const odd = answering([{ time: NOW, hash: `0x${'1'.repeat(64)}`, delta: { ...lends, operation: 'swapped', amount: '1.0' } }]);
+    await expect(odd.ownMoves(RECORDED_ORDER_ACCOUNT)).rejects.toThrow('does not say what it did');
+  });
+
   // Catches: "not known" for good after a move to a sub-account or a vault (#17004), the leader's part of a vault counted as money that
   // came back, a move of somebody else in the same vault, and a move told as money that arrived from or went to somebody. Shapes as the testnet answers them.
   it('the own-moves read lists what went to and from sub-accounts and vaults, and the other two lists leave it out', async () => {
@@ -453,12 +561,13 @@ describe('a caller that hangs up before its answer', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     try {
-      const signal = AbortSignal.timeout(300);
-      expect(await Promise.all([ask(url, '/submit', { prepared: {}, signature: {} }, signal), orders(url, 1, signal)])).toEqual([
-        'left',
-        'left',
-      ]);
-      await expect.poll(() => callers.get('read')?.aborted).toBe(true);
+      const leaving = new AbortController();
+      const { signal } = leaving;
+      const answers = Promise.all([ask(url, '/submit', { prepared: {}, signature: {} }, signal), orders(url, 1, signal)]);
+      await expect.poll(() => callers.size, { interval: 1 }).toBe(2);
+      leaving.abort();
+      expect(await answers).toEqual(['left', 'left']);
+      await expect.poll(() => callers.get('read')?.aborted, { interval: 1 }).toBe(true);
       expect(callers.get('submit')).toBeNull();
     } finally {
       server.closeAllConnections();

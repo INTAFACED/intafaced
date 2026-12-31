@@ -1,0 +1,1054 @@
+[
+  {
+    "say": "Buy Ethereum whenever it drops below $3000 and sell it when it goes back up to $3500. Put $500 in each time.",
+    "means": "Market: ETH, on 1 hour candles. Buy (go long) when the closing price crosses below 3000. Leave the long position when the closing price crosses above 3500. Each trade is $500. Stop: 0% from the entry."
+  },
+  {
+    "say": "5m SOL: long on first green candle close back above VWAP after a sweep below it, stop 0.6% below entry, scalp 1.1% target.",
+    "means": "Market: SOL, on 5 minute candles. Buy (go long) when the candle closes higher than it opened and (the closing price crosses above the VWAP of the day so far (UTC)). Stop: 0.6% from the entry. Target: it leaves at the first close that is 1.1% or more in profit."
+  },
+  {
+    "say": "ETH 1h MACD(12,26,9) crosses above signal line while below zero -> long. Close when MACD crosses back below signal. Use a 3% hard stop just in case.",
+    "means": "Market: ETH, on 1 hour candles. Buy (go long) when (the MACD (averages of 12 and 26 candles) crosses above the MACD's signal line (12, 26, 9)) and (the MACD (averages of 12 and 26 candles) is below 0). Leave the long position when the MACD (averages of 12 and 26 candles) crosses below the MACD's signal line (12, 26, 9). Stop: 3% from the entry."
+  },
+  {
+    "say": "When Bitcoin makes minus 4% in one 4h candle, buy with 1000 dollar. Close the position when it is plus 6% or after 3 days latest.",
+    "means": "Market: BTC, on 4 hour candles. Buy (go long) when the closing price is more than 4% below where it was 1 candle earlier. Leave the long position when it has held the long position for 18 candles. Each trade is $1000. Stop: 0% from the entry. Target: it leaves at the first close that is 6% or more in profit."
+  },
+  {
+    "say": "Buy XRP when RSI 14 in 1 hour is under 25 and put a stop loss in 2.5%. Take profit of 7% if it bounce.",
+    "means": "Market: XRP, on 1 hour candles. Buy (go long) when the RSI of the closing price over 14 candles is below 25. Stop: 2.5% from the entry. Target: it leaves at the first close that is 7% or more in profit."
+  },
+  {
+    "say": "If DOGE pump more than 12% in 1 day, short next day open. Cut loss at 8%, take profit 10%.",
+    "means": "Market: DOGE, on 1 hour candles. Sell short when the closing price rises to more than 12% above where it was 24 candles earlier. Stop: 8% from the entry. Target: it leaves at the first close that is 10% or more in profit."
+  },
+  {
+    "say": "Okay so basically buy Bitcoin whenever it's down uh three days in a row, like three red daily candles, and then just hold it for a week and sell, wait no put a five percent stop loss on it too.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is below the closing price of the candle before, 3 candles in a row and the candle closes lower than it opened, 3 candles in a row. Leave the long position when it has held the long position for 7 candles. Stop: 5% from the entry."
+  },
+  {
+    "say": "lng avax 15m close>bb mid + rsi>50, sl 1.5%, tp 3.5%, 20% acct",
+    "means": "Market: AVAX, on 15 minute candles. Buy (go long) when (the closing price is above the simple average of the closing price over 20 candles) and (the RSI of the closing price over 14 candles is above 50). Each trade uses 20% of the money there is at that moment. Stop: 1.5% from the entry. Target: it leaves at the first close that is 3.5% or more in profit."
+  },
+  {
+    "say": "buy solana whne it breaks teh 20 day high, sell if it drops 6% from teh top, test on last 2 years",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 20 candles before. Leave the long position when the closing price is more than 6% below the highest price since the entry. Stop: 6% from the entry."
+  },
+  {
+    "say": "Classic golden cross on Bitcoin. Buy when the 50-day moving average crosses over the 200-day moving average, sell when it crosses back under. All in, no stops, just ride the cycle.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the simple average of the closing price over 50 candles crosses above the simple average of the closing price over 200 candles. Leave the long position when the simple average of the closing price over 50 candles crosses below the simple average of the closing price over 200 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "ETH daily breakout: enter long on close above 14-day Donchian high. Initial stop at 2x ATR(14) below entry. Size each trade so hitting the stop loses exactly 1% of equity. Exit on close below 7-day Donchian low.",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 14 candles before. Leave the long position when (the closing price is below the lowest low of the 7 candles before) or (the closing price is below (the price at the entry - 2 times the average true range over 14 candles as it was at the entry)). Each trade uses 10% of the money there is at that moment. Stop: 0% from the entry."
+  },
+  {
+    "say": "Trade LINK both ways on 4h using Supertrend(10,3). Go long when it flips green, flip to short when it turns red. Always in the market.",
+    "means": "Market: LINK, on 4 hour candles. Buy (go long) when the closing price crosses above the supertrend line (10 candles, 3 ranges). Sell short when the closing price crosses below the supertrend line (10 candles, 3 ranges). A signal the other way closes the position and opens the opposite one. Stop: 0% from the entry."
+  },
+  {
+    "say": "Fade extreme moves on BTC 1h: whenever price closes more than 2.5 standard deviations below the 20-period SMA, buy and exit when price returns to the 20 SMA. Stop at 4%.",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price is below the lower Bollinger band (20 candles, 2.5 deviations). Leave the long position when the high is at or above the simple average of the closing price over 20 candles. Stop: 4% from the entry."
+  },
+  {
+    "say": "Whenever BTC is down 15% from its 30-day high, buy $2000 worth and hold until it gets back to a new 30-day high.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is more than 15% below the highest high of the 30 candles before. Leave the long position when the high is at or above the highest high of the 30 candles before. Each trade is $2000. Stop: 0% from the entry."
+  },
+  {
+    "say": "Short PEPE whenever it pumps 20% or more in 4 hours and RSI(14) on the 1h is above 80. Cover at +12% profit or stop out at -7%.",
+    "means": "Market: kPEPE, on 1 hour candles. Sell short when (the closing price rises to more than 20% above where it was 4 candles earlier) and (the RSI of the closing price over 14 candles is above 80). Stop: 7% from the entry. Target: it leaves at the first close that is 12% or more in profit."
+  },
+  {
+    "say": "Asset: BNB\nTimeframe: 1h\nLong entry: EMA(9) crosses above EMA(21) AND volume > 1.5 * SMA(volume, 20)\nStop loss: 2.0% from entry\nTake profit: 4.5% from entry\nMax concurrent positions: 1\nPosition size: 25% of equity",
+    "means": "Market: BNB, on 1 hour candles. Buy (go long) when (the exponential average of the closing price over 9 candles crosses above the exponential average of the closing price over 21 candles) and (the volume is above 1.5 times the simple average of the volume over 20 candles). Each trade uses 25% of the money there is at that moment. Stop: 2% from the entry. Target: it leaves at the first close that is 4.5% or more in profit."
+  },
+  {
+    "say": "ADA 1d RSI<30 buy, RSI>65 sell, SL 8%",
+    "means": "Market: ADA, on 1 day candles. Buy (go long) when the RSI of the closing price over 14 candles is below 30. Leave the long position when the RSI of the closing price over 14 candles is above 65. Stop: 8% from the entry."
+  },
+  {
+    "say": "Would I have made money just buying Bitcoin every Monday morning and selling it Friday night?",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when it is Monday and it is 08:00 UTC. Leave the long position when it is Saturday and it is 00:00 UTC. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy Dogecoin when it goes up 10% in a day because it's trending, then sell if it goes up another 15% or drops 5%.",
+    "means": "Market: DOGE, on 1 hour candles. Buy (go long) when the closing price rises to more than 10% above where it was 24 candles earlier. Stop: 5% from the entry. Target: it leaves at the first close that is 15% or more in profit."
+  },
+  {
+    "say": "SOL 15m Bollinger Bands (20, 2): when candle closes outside the upper band and next candle closes back inside, short it. Target the lower band, stop above the wick high.",
+    "means": "Market: SOL, on 15 minute candles. Sell short when (the closing price is above the upper Bollinger band (20 candles, 2 deviations)) 1 candle earlier and (the closing price crosses below the upper Bollinger band (20 candles, 2 deviations)). Leave the short position when (the low is at or below the lower Bollinger band (20 candles, 2 deviations)) or (the closing price is above the high as it was at the entry). Stop: 0% from the entry."
+  },
+  {
+    "say": "Short Ethereum when the 1h candle closes under 200 EMA and ADX(14) is over 25. Stop loss 2,5% and take profit 5%.",
+    "means": "Market: ETH, on 1 hour candles. Sell short when (the closing price is below the exponential average of the closing price over 200 candles) and (the ADX over 14 candles is above 25). Stop: 2.5% from the entry. Target: it leaves at the first close that is 5% or more in profit."
+  },
+  {
+    "say": "Buy ARB when 4h Stochastic(14,3,3) K cross above D under 20. Sell when K cross below D above 80. Stop 4%.",
+    "means": "Market: ARB, on 4 hour candles. Buy (go long) when (the stochastic %K over 14 candles, smoothed over 3 crosses above the simple average of the stochastic %K over 14 candles, smoothed over 3 over 3 candles) and (the simple average of the stochastic %K over 14 candles, smoothed over 3 over 3 candles is below 20). Leave the long position when (the stochastic %K over 14 candles, smoothed over 3 crosses below the simple average of the stochastic %K over 14 candles, smoothed over 3 over 3 candles) and (the simple average of the stochastic %K over 14 candles, smoothed over 3 over 3 candles is above 80). Stop: 4% from the entry."
+  },
+  {
+    "say": "Alright test this on Eth, um, anytime it drops like eight percent from yesterday's high just buy it, and then sell when it bounces back five percent, no wait four percent, yeah four percent, and if it keeps falling get out at minus six.",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the closing price falls to more than 8% below the high of the candle before. Stop: 6% from the entry. Target: it leaves at the first close that is 4% or more in profit."
+  },
+  {
+    "say": "shrt doge 1h pump>7% in 2h, sl 3.5% tp 6%",
+    "means": "Market: DOGE, on 1 hour candles. Sell short when the closing price rises to more than 7% above where it was 2 candles earlier. Stop: 3.5% from the entry. Target: it leaves at the first close that is 6% or more in profit."
+  },
+  {
+    "say": "long btc on 15 min when 9 ema croses 21 ema, exits when it croses bak, stoplos 1%",
+    "means": "Market: BTC, on 15 minute candles. Buy (go long) when the exponential average of the closing price over 9 candles crosses above the exponential average of the closing price over 21 candles. Leave the long position when the exponential average of the closing price over 9 candles crosses below the exponential average of the closing price over 21 candles. Stop: 1% from the entry."
+  },
+  {
+    "say": "Buy Litecoin on a breakout above its 52-week high. Use a 12% trailing stop and never average down.",
+    "means": "Market: LTC, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 364 candles before. Leave the long position when the closing price is more than 12% below the highest price since the entry. Stop: 12% from the entry."
+  },
+  {
+    "say": "Long ETH whenever daily close is above the 100-day EMA and 10-day EMA is above 30-day EMA. Stay long until 10 EMA drops below 30 EMA. Compound full account.",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when (the closing price is above the exponential average of the closing price over 100 candles) and (the exponential average of the closing price over 10 candles is above the exponential average of the closing price over 30 candles). Leave the long position when the exponential average of the closing price over 10 candles crosses below the exponential average of the closing price over 30 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "BTC 4h -4% buy +3% sell -2% stop",
+    "means": "Market: BTC, on 4 hour candles. Buy (go long) when the closing price is more than 4% below where it was 1 candle earlier. Stop: 2% from the entry. Target: it leaves at the first close that is 3% or more in profit."
+  },
+  {
+    "say": "Does shorting XRP whenever RSI goes over 75 on the 4-hour chart and closing at RSI 50 actually work?",
+    "means": "Market: XRP, on 4 hour candles. Sell short when the RSI of the closing price over 14 candles crosses above 75. Leave the short position when the RSI of the closing price over 14 candles is at or below 50. Stop: 0% from the entry."
+  },
+  {
+    "say": "Just buy $100 of Bitcoin every time it drops 3% and never sell at a loss, only sell when it's up 5%.",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price falls to more than 3% below where it was 24 candles earlier. Each trade is $100. Stop: 0% from the entry. Target: it leaves at the first close that is 5% or more in profit."
+  },
+  {
+    "say": "Buy UNI on the daily if it closes above its 50-day SMA with volume at least double the 20-day average. Sell if it loses the 50 SMA or hits +25%. Stop loss 8%.",
+    "means": "Market: UNI, on 1 day candles. Buy (go long) when (the closing price is above the simple average of the closing price over 50 candles) and (the volume is at or above 2 times the simple average of the volume over 20 candles). Leave the long position when the closing price crosses below the simple average of the closing price over 50 candles. Stop: 8% from the entry. Target: it leaves at the first close that is 25% or more in profit."
+  },
+  {
+    "say": "BTC 4h Ichimoku (9,26,52): go long when price is above the cloud and Tenkan crosses above Kijun. Exit when Tenkan crosses back below Kijun. No shorting.",
+    "means": "Market: BTC, on 4 hour candles. Buy (go long) when (the closing price is above the upper edge of the Ichimoku cloud (9, 26, 52)) and (the middle between the highest high and the lowest low of 9 candles crosses above the middle between the highest high and the lowest low of 26 candles). Leave the long position when the middle between the highest high and the lowest low of 9 candles crosses below the middle between the highest high and the lowest low of 26 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy AAVE when it makes a new 10 day low and then closes higher than the open of the same day. Stop under this day low, target 12%.",
+    "means": "Market: AAVE, on 1 day candles. Buy (go long) when (the low is below the lowest low of the 10 candles before) and the candle closes higher than it opened. Leave the long position when the closing price is below the low as it was at the entry. Stop: 0% from the entry. Target: it leaves at the first close that is 12% or more in profit."
+  },
+  {
+    "say": "In 15 minutes chart for SOL, buy when EMA 20 cross up EMA 50 and price is above EMA 200. Put trailing stop of 2%.",
+    "means": "Market: SOL, on 15 minute candles. Buy (go long) when (the exponential average of the closing price over 20 candles crosses above the exponential average of the closing price over 50 candles) and (the closing price is above the exponential average of the closing price over 200 candles). Leave the long position when the closing price is more than 2% below the highest price since the entry. Stop: 2% from the entry."
+  },
+  {
+    "say": "ETH 1h drop below lower Bollinger band (20,2) and RSI below 30 -> buy. Take profit at middle band, cut loss 2.5%.",
+    "means": "Market: ETH, on 1 hour candles. Buy (go long) when (the closing price crosses below the lower Bollinger band (20 candles, 2 deviations)) and (the RSI of the closing price over 14 candles is below 30). Leave the long position when the high is at or above the simple average of the closing price over 20 candles. Stop: 2.5% from the entry."
+  },
+  {
+    "say": "shrt eth if it goes up 6% in 4 hrs, sell back at -3% down or stop at +4% up",
+    "means": "Market: ETH, on 1 hour candles. Sell short when the closing price rises to more than 6% above where it was 4 candles earlier. Stop: 4% from the entry. Target: it leaves at the first close that is 3% or more in profit."
+  },
+  {
+    "say": "Buy Ethereum on a 10% pullback while it's still trading above its 200-day moving average. Sell if it closes below the 200 DMA or rallies 20% from my buy price.",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when (the closing price falls to more than 10% below the highest high of the 30 candles before) and (the closing price is above the simple average of the closing price over 200 candles). Leave the long position when the closing price is below the simple average of the closing price over 200 candles. Stop: 0% from the entry. Target: it leaves at the first close that is 20% or more in profit."
+  },
+  {
+    "say": "Daily BTC RSI(2) under 10 while price is above the 200 SMA -> buy at the close. Exit as soon as a daily candle closes above the 5-day SMA.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when (the RSI of the closing price over 2 candles is below 10) and (the closing price is above the simple average of the closing price over 200 candles). Leave the long position when the closing price is above the simple average of the closing price over 5 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Catch knives on SOL: if it drops 12% in a single day, buy at the daily close and hold for 4 days. Put a 10% stop just in case it's a real crash.",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when the closing price is more than 12% below where it was 1 candle earlier. Leave the long position when it has held the long position for 4 candles. Stop: 10% from the entry."
+  },
+  {
+    "say": "DOGE 15m vol>3x avg + green bar -> long, +2% tp, -1% sl",
+    "means": "Market: DOGE, on 15 minute candles. Buy (go long) when (the volume is above 3 times the simple average of the volume over 20 candles) and the candle closes higher than it opened. Stop: 1% from the entry. Target: it leaves at the first close that is 2% or more in profit."
+  },
+  {
+    "say": "If I buy ETH whenever the daily candle has a super long lower wick (at least twice the body size) and hold for 3 days, does that beat just holding ETH?",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the lower wick is at or above 2 times the body of the candle. Leave the long position when it has held the long position for 3 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy Bitcoin when it goes down two days in a row and sell when it goes up two days in a row.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is below the closing price of the candle before, 2 candles in a row. Leave the long position when the closing price is above the closing price of the candle before, 2 candles in a row. Stop: 0% from the entry."
+  },
+  {
+    "say": "XRP 4h: long when Hull MA(55) turns green (slopes up) AND MACD histogram is positive. Exit when Hull MA turns red. 3.5% stop.",
+    "means": "Market: XRP, on 4 hour candles. Buy (go long) when (the Hull average of 55 candles is above the Hull average of 55 candles 1 candle earlier) and (the MACD histogram (12, 26, 9) is above 0). Leave the long position when the Hull average of 55 candles is below the Hull average of 55 candles 1 candle earlier. Stop: 3.5% from the entry."
+  },
+  {
+    "say": "I want to test buying DOT always on the 1st of the month and selling on the 10th of the month, with 50% of my capital, stop loss 7%.",
+    "means": "Market: DOT, on 1 hour candles. Buy (go long) when it is day 1 of the month and it is 00:00 UTC. Leave the long position when it is day 10 of the month and it is 00:00 UTC. Each trade uses 50% of the money there is at that moment. Stop: 7% from the entry."
+  },
+  {
+    "say": "Short Bitcoin if the 4 hour candle makes a big red drop of 3% and volume is high. Close the short when it drops 4% more, stop loss 2%.",
+    "means": "Market: BTC, on 4 hour candles. Sell short when (the closing price is more than 3% below where it was 1 candle earlier) and (the volume is above the simple average of the volume over 20 candles). Stop: 2% from the entry. Target: it leaves at the first close that is 4% or more in profit."
+  },
+  {
+    "say": "BNB daily: buy when price break above 20 EMA and RSI(14) between 50 and 70. Take profit 12%, stop loss 5%.",
+    "means": "Market: BNB, on 1 day candles. Buy (go long) when (the closing price crosses above the exponential average of the closing price over 20 candles) and ((the RSI of the closing price over 14 candles is at or above 50) and (the RSI of the closing price over 14 candles is at or below 70)). Stop: 5% from the entry. Target: it leaves at the first close that is 12% or more in profit."
+  },
+  {
+    "say": "buy link whn macd histgram goes from red to gren on the 4h, sell whn it goes bak red, no stop",
+    "means": "Market: LINK, on 4 hour candles. Buy (go long) when the MACD histogram (12, 26, 9) crosses above 0. Leave the long position when the MACD histogram (12, 26, 9) crosses below 0. Stop: 0% from the entry."
+  },
+  {
+    "say": "Sell Bitcoin short on a death cross—50-day SMA crossing under the 200-day SMA—and cover when price closes back above the 50-day SMA. Keep a 10% protective stop.",
+    "means": "Market: BTC, on 1 day candles. Sell short when the simple average of the closing price over 50 candles crosses below the simple average of the closing price over 200 candles. Leave the short position when the closing price crosses above the simple average of the closing price over 50 candles. Stop: 10% from the entry."
+  },
+  {
+    "say": "Ride AVAX on the daily using a 10/30 EMA crossover. Long only, go in with 100%, exit on the cross back down, and add a 15% trailing stop so I don't give back huge spikes.",
+    "means": "Market: AVAX, on 1 day candles. Buy (go long) when the exponential average of the closing price over 10 candles crosses above the exponential average of the closing price over 30 candles. Leave the long position when (the exponential average of the closing price over 10 candles crosses below the exponential average of the closing price over 30 candles) or (the closing price is more than 15% below the highest price since the entry). Stop: 15% from the entry."
+  },
+  {
+    "say": "Coin: BTC\nTimeframe: 1d\nStrategy: Long-only momentum\nEntry: 14-day rate of change > 10% AND close > SMA(50)\nExit: close < SMA(50) OR 14-day rate of change < 0%\nStop: 8% trailing from highest close since entry\nInitial capital: $10,000, invest 100%",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when (the change of the close over 14 candles in percent is above 10) and (the closing price is above the simple average of the closing price over 50 candles). Leave the long position when ((the closing price is below the simple average of the closing price over 50 candles) or (the change of the close over 14 candles in percent is below 0)) or (the closing price is more than 8% below the highest price since the entry). Stop: 8% from the entry."
+  },
+  {
+    "say": "SOL 1h short <50EMA + RSI<45, cover RSI<30, sl 2%",
+    "means": "Market: SOL, on 1 hour candles. Sell short when (the closing price is below the exponential average of the closing price over 50 candles) and (the RSI of the closing price over 14 candles is below 45). Leave the short position when the RSI of the closing price over 14 candles is below 30. Stop: 2% from the entry."
+  },
+  {
+    "say": "Is it actually profitable to buy BTC every time it drops 2% in an hour and sell it 4 hours later?",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price is more than 2% below where it was 1 candle earlier. Leave the long position when it has held the long position for 4 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "15m ETH range scalp: buy when Stochastic RSI hits 0 and turns up, short when it hits 100 and turns down. Only when ADX(14) < 20. Stop 0.8%, TP 1.2%.",
+    "means": "Market: ETH, on 15 minute candles. Buy (go long) when (the stochastic of the RSI over 14 candles, smoothed over 3 crosses above 0) and (the ADX over 14 candles is below 20). Sell short when (the stochastic of the RSI over 14 candles, smoothed over 3 crosses below 100) and (the ADX over 14 candles is below 20). A signal the other way closes the position and opens the opposite one. Stop: 0.8% from the entry. Target: it leaves at the first close that is 1.2% or more in profit."
+  },
+  {
+    "say": "BTC 1h Keltner Channels (20, 2 ATR): go long when a candle closes above the upper Keltner channel, exit when a candle closes below the middle EMA(20). No fixed stop or target.",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price is above (the exponential average of the closing price over 20 candles + 2 times the average true range over 20 candles). Leave the long position when the closing price is below the exponential average of the closing price over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "When Solana loses 5% since yesterday close and is still over the 100 day line, buy it for 500$. Sell at plus 8% or stop at minus 4%.",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when (the closing price is more than 5% below where it was 1 candle earlier) and (the closing price is above the simple average of the closing price over 100 candles). Each trade is $500. Stop: 4% from the entry. Target: it leaves at the first close that is 8% or more in profit."
+  },
+  {
+    "say": "Buy OP when the 4h candle close above the last 10 candles high. Stop loss in the low of the entry candle, take profit 3x the stop.",
+    "means": "Market: OP, on 4 hour candles. Buy (go long) when the closing price is above the highest high of the 10 candles before. Leave the long position when (the closing price is below the low as it was at the entry) or (the closing price is at or above (the price at the entry + 3 times (the price at the entry - (the larger of the low as it was at the entry and 10% below the price at the entry)))). Stop: 0% from the entry."
+  },
+  {
+    "say": "TRX 4h: if EMA 12 cross under EMA 26 -> short. Close short when EMA 12 cross over EMA 26 or profit reach 5%. Cut loss 2.5%.",
+    "means": "Market: TRX, on 4 hour candles. Sell short when the exponential average of the closing price over 12 candles crosses below the exponential average of the closing price over 26 candles. Leave the short position when the exponential average of the closing price over 12 candles crosses above the exponential average of the closing price over 26 candles. Stop: 2.5% from the entry. Target: it leaves at the first close that is 5% or more in profit."
+  },
+  {
+    "say": "long bnb on daly if it cloeses above 30 sma and yesterday was belwo, exit if it closes under 30 sma, 5% stop",
+    "means": "Market: BNB, on 1 day candles. Buy (go long) when (the closing price is above the simple average of the closing price over 30 candles) and (the closing price of the candle before is below the simple average of the closing price over 30 candles 1 candle earlier). Leave the long position when the closing price is below the simple average of the closing price over 30 candles. Stop: 5% from the entry."
+  },
+  {
+    "say": "Short ETH on the daily if price makes a new 20-day low while the 50-day EMA is sloping down. Trail stop at 3x ATR(14) above the lowest low since entry.",
+    "means": "Market: ETH, on 1 day candles. Sell short when (the closing price is below the lowest low of the 20 candles before) and (the exponential average of the closing price over 50 candles is below the exponential average of the closing price over 50 candles 1 candle earlier). Leave the short position when the closing price is above (the lowest price since the entry + 3 times the average true range over 14 candles). Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy LINK on 4h when price drops at least 6% below its 20-bar EMA. Sell as soon as price gets back within 1% of the 20 EMA, or after 12 bars max. Stop at 5%.",
+    "means": "Market: LINK, on 4 hour candles. Buy (go long) when the closing price falls to more than 6% below the exponential average of the closing price over 20 candles. Leave the long position when (the size of (the closing price - the exponential average of the closing price over 20 candles) without its sign is at or below 0.01 times the exponential average of the closing price over 20 candles) or it has held the long position for 12 candles. Stop: 5% from the entry."
+  },
+  {
+    "say": "Asset: BTC\nTF: 1h\nLong when: SuperTrend(10, 2) is bullish AND SuperTrend(20, 4) is bullish AND RSI(14) crosses above 50\nExit: SuperTrend(10, 2) turns bearish\nStop: 2.5%\nTarget: none\nDate range: 2023-01-01 to 2025-12-31",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when ((the closing price is above the supertrend line (10 candles, 2 ranges)) and (the closing price is above the supertrend line (20 candles, 4 ranges))) and (the RSI of the closing price over 14 candles crosses above 50). Leave the long position when the closing price crosses below the supertrend line (10 candles, 2 ranges). Stop: 2.5% from the entry."
+  },
+  {
+    "say": "ETH 4h close > 20d hi long, close < 10d lo exit",
+    "means": "Market: ETH, on 4 hour candles. Buy (go long) when the closing price is above the highest high of the 120 candles before. Leave the long position when the closing price is below the lowest low of the 60 candles before. Stop: 0% from the entry."
+  },
+  {
+    "say": "What happens if I short BTC every time it goes up 4 days in a row and cover after 2 days?",
+    "means": "Market: BTC, on 1 day candles. Sell short when the closing price is above the closing price of the candle before, 4 candles in a row. Leave the short position when it has held the short position for 2 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy Solana when it's cheaper than it was last week by at least 10%, and sell once I make $100 profit on a $1000 trade.",
+    "means": "Market: SOL, on 1 hour candles. Buy (go long) when the closing price is more than 10% below where it was 168 candles earlier. Each trade is $1000. Stop: 0% from the entry. Target: it leaves at the first close that is 10% or more in profit."
+  },
+  {
+    "say": "Long Chainlink on 1 day chart when CCI(20) goes over +100, close the trade when CCI goes back under 0. Stop at 6%.",
+    "means": "Market: LINK, on 1 day candles. Buy (go long) when the CCI over 20 candles crosses above 100. Leave the long position when the CCI over 20 candles crosses below 0. Stop: 6% from the entry."
+  },
+  {
+    "say": "Buy Bitcoin when it make a big green candle of more than 3% in 1 hour and put trailing stop of 1.5%. No take profit, let it run.",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price is more than 3% above where it was 1 candle earlier. Leave the long position when the closing price is more than 1.5% below the highest price since the entry. Stop: 1.5% from the entry."
+  },
+  {
+    "say": "Uh let's test Ripple, XRP, whenever it's been flat—actually no, let's do when it breaks above the highest price of the last seven days, buy it with half my account, and sell it if it drops four percent or makes ten percent.",
+    "means": "Market: XRP, on 1 day candles. Buy (go long) when the closing price crosses above the highest high of the 7 candles before. Each trade uses 50% of the money there is at that moment. Stop: 4% from the entry. Target: it leaves at the first close that is 10% or more in profit."
+  },
+  {
+    "say": "buy doge whne rsi 14 is belwo 20 on 15m and sell at rsi 50, stoploss 3%",
+    "means": "Market: DOGE, on 15 minute candles. Buy (go long) when the RSI of the closing price over 14 candles is below 20. Leave the long position when the RSI of the closing price over 14 candles is at or above 50. Stop: 3% from the entry."
+  },
+  {
+    "say": "Buy Ethereum whenever the 10-day moving average is above the 20-day, and the 20-day is above the 50-day. Exit to cash if the 10-day dips below the 20-day. Keep it simple, daily closes only.",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when (the simple average of the closing price over 10 candles is above the simple average of the closing price over 20 candles) and (the simple average of the closing price over 20 candles is above the simple average of the closing price over 50 candles). Leave the long position when the simple average of the closing price over 10 candles crosses below the simple average of the closing price over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Go long BTC on the 1d whenever price closes above the upper 20-day Bollinger Band(20, 2) and stay in until a daily candle closes below the 20-day SMA.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is above the upper Bollinger band (20 candles, 2 deviations). Leave the long position when the closing price is below the simple average of the closing price over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "On 1h ADA, buy when Williams %R(14) drops below -90 and closes back above -80. Exit when Williams %R crosses above -20 or at 3% stop.",
+    "means": "Market: ADA, on 1 hour candles. Buy (go long) when (the Williams %R over 14 candles crosses above minus 80) and (the lowest of the Williams %R over 14 candles over 10 candles is below minus 90). Leave the long position when the Williams %R over 14 candles crosses above minus 20. Stop: 3% from the entry."
+  },
+  {
+    "say": "Short any big altcoin pump—let's use LINK—if it's up 15% in 24 hours and closes a 1h candle below the 9 EMA. Stop above the 24h high, target 8%.",
+    "means": "Market: LINK, on 1 hour candles. Sell short when (the closing price is more than 15% above where it was 24 candles earlier) and (the closing price is below the exponential average of the closing price over 9 candles). Leave the short position when the closing price is above the highest high of the 24 candles before as it was at the entry. Stop: 0% from the entry. Target: it leaves at the first close that is 8% or more in profit."
+  },
+  {
+    "say": "Pair: XRP/USDT\nTimeframe: 4h\nEntry (Long): MFI(14) < 20 AND Close > EMA(200)\nEntry (Short): MFI(14) > 80 AND Close < EMA(200)\nStop Loss: 3.0%\nTake Profit: 6.0%\nPosition Size: 100% equity, 1x leverage, no pyramiding",
+    "means": "Market: XRP, on 4 hour candles. Buy (go long) when (the money flow index over 14 candles is below 20) and (the closing price is above the exponential average of the closing price over 200 candles). Sell short when (the money flow index over 14 candles is above 80) and (the closing price is below the exponential average of the closing price over 200 candles). A signal the other way closes the position and opens the opposite one. Stop: 3% from the entry. Target: it leaves at the first close that is 6% or more in profit."
+  },
+  {
+    "say": "BTC 1d >50SMA long, <50SMA flat",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is above the simple average of the closing price over 50 candles. Leave the long position when the closing price is below the simple average of the closing price over 50 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Would buying SOL every time it drops 10% from its 7-day high and taking profit at +10% beat buy and hold over the past year?",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when the closing price falls to more than 10% below the highest high of the 7 candles before. Stop: 0% from the entry. Target: it leaves at the first close that is 10% or more in profit."
+  },
+  {
+    "say": "ETH 4h: long when EMA(21) > EMA(55) and RSI(14) pulls back below 45 then crosses back above 50. Exit when RSI(14) hits 75 or price closes below EMA(55).",
+    "means": "Market: ETH, on 4 hour candles. Buy (go long) when (the exponential average of the closing price over 21 candles is above the exponential average of the closing price over 55 candles) and ((the RSI of the closing price over 14 candles crosses above 50) and (the lowest of the RSI of the closing price over 14 candles over 10 candles is below 45)). Leave the long position when (the RSI of the closing price over 14 candles is at or above 75) or (the closing price is below the exponential average of the closing price over 55 candles). Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy Bitcoin when the 4h MACD line is over 0 and price makes a new 12 bar high. Take profit by 5%, stop loss by 2,5%.",
+    "means": "Market: BTC, on 4 hour candles. Buy (go long) when (the MACD (averages of 12 and 26 candles) is above 0) and (the closing price is above the highest high of the 12 candles before). Stop: 2.5% from the entry. Target: it leaves at the first close that is 5% or more in profit."
+  },
+  {
+    "say": "Short DOGE when price is below 200 EMA in 1 hour and RSI touch 70 from below. Put stop 3% and close when RSI arrive at 35.",
+    "means": "Market: DOGE, on 1 hour candles. Sell short when (the closing price is below the exponential average of the closing price over 200 candles) and (the RSI of the closing price over 14 candles crosses above 70). Leave the short position when the RSI of the closing price over 14 candles is at or below 35. Stop: 3% from the entry."
+  },
+  {
+    "say": "bnb 1d 20/50 ema x lng only, trail 10%, start $5k",
+    "means": "Market: BNB, on 1 day candles. Buy (go long) when the exponential average of the closing price over 20 candles crosses above the exponential average of the closing price over 50 candles. Leave the long position when the closing price is more than 10% below the highest price since the entry. Stop: 10% from the entry."
+  },
+  {
+    "say": "short sui if it drops belwo the 4h 50 ema and voluem is higher then avg, cover at 6% profit, stop at 3%",
+    "means": "Market: SUI, on 4 hour candles. Sell short when (the closing price crosses below the exponential average of the closing price over 50 candles) and (the volume is above the simple average of the volume over 20 candles). Stop: 3% from the entry. Target: it leaves at the first close that is 6% or more in profit."
+  },
+  {
+    "say": "Buy Bitcoin on any daily close that puts it more than 2% above its 20-day moving average, and sell on any daily close more than 2% below the 20-day moving average. That envelope avoids whipsaws.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is more than 2% above the simple average of the closing price over 20 candles. Leave the long position when the closing price is more than 2% below the simple average of the closing price over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy ETH every time it falls 7% in 48 hours. Hold until it recovers to the price it was at before the drop. No stop.",
+    "means": "Market: ETH, on 1 hour candles. Buy (go long) when the closing price falls to more than 7% below where it was 48 candles earlier. Leave the long position when the closing price is at or above the closing price 48 candles earlier as it was at the entry. Stop: 0% from the entry."
+  },
+  {
+    "say": "Short ARB every time it rallies into the 200-day EMA from below and prints a red daily candle. Stop 5% above entry, take profit 15%.",
+    "means": "Market: ARB, on 1 day candles. Sell short when ((the closing price of the candle before is below the exponential average of the closing price over 200 candles 1 candle earlier) and (the high is at or above the exponential average of the closing price over 200 candles)) and the candle closes lower than it opened. Stop: 5% from the entry. Target: it leaves at the first close that is 15% or more in profit."
+  },
+  {
+    "say": "XRP 4h BB(20,2) lower touch buy, upper touch sell, sl 4%",
+    "means": "Market: XRP, on 4 hour candles. Buy (go long) when the low is at or below the lower Bollinger band (20 candles, 2 deviations). Leave the long position when the high is at or above the upper Bollinger band (20 candles, 2 deviations). Stop: 4% from the entry."
+  },
+  {
+    "say": "What if I just buy ETH whenever it closes above yesterday's high and sell whenever it closes below yesterday's low?",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the closing price is above the high of the candle before. Leave the long position when the closing price is below the low of the candle before. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy Cardano whenever it goes under $0.50 and sell at $0.65, stop if it goes below $0.42.",
+    "means": "Market: ADA, on 1 hour candles. Buy (go long) when the closing price crosses below 0.50. Leave the long position when (the closing price is at or above 0.65) or (the closing price is below 0.42). Stop: 0% from the entry."
+  },
+  {
+    "say": "If Ethereum falls 2% in 15 minutes and then the next 15 minute candle is green, buy with 30% of account. Take profit 1,5%, stop loss 1%.",
+    "means": "Market: ETH, on 15 minute candles. Buy (go long) when (the closing price is more than 2% below where it was 1 candle earlier) 1 candle earlier and the candle closes higher than it opened. Each trade uses 30% of the money there is at that moment. Stop: 1% from the entry. Target: it leaves at the first close that is 1.5% or more in profit."
+  },
+  {
+    "say": "Buy Bitcoin on Sunday if the whole week was red, and sell on Wednesday. Stop loss 5% just in case.",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when (it is Sunday and it is 00:00 UTC) and (the closing price is below the closing price 168 candles earlier). Leave the long position when it is Wednesday and it is 00:00 UTC. Stop: 5% from the entry."
+  },
+  {
+    "say": "SUI 1h: buy when 5 EMA cross up 13 EMA and 13 EMA above 34 EMA. Close when 5 EMA cross down 13 EMA. Stop 2%.",
+    "means": "Market: SUI, on 1 hour candles. Buy (go long) when (the exponential average of the closing price over 5 candles crosses above the exponential average of the closing price over 13 candles) and (the exponential average of the closing price over 13 candles is above the exponential average of the closing price over 34 candles). Leave the long position when the exponential average of the closing price over 5 candles crosses below the exponential average of the closing price over 13 candles. Stop: 2% from the entry."
+  },
+  {
+    "say": "Can you check uh buying Doge when it doubles its normal daily volume and closes green, yeah like twice the twenty day average volume, and then holding it for three days with a six percent stop loss?",
+    "means": "Market: DOGE, on 1 day candles. Buy (go long) when ((the volume is at or above 2 times the simple average of the volume over 20 candles) and the candle closes higher than it opened) and (the volume is at or above 2 times the simple average of the volume over 20 candles). Leave the long position when it has held the long position for 3 candles. Stop: 6% from the entry."
+  },
+  {
+    "say": "buy avax on 4h if it drops 8% from the 3 day high, sel when it goes up 6%, stopp 4%",
+    "means": "Market: AVAX, on 4 hour candles. Buy (go long) when the closing price falls to more than 8% below the highest high of the 18 candles before. Stop: 4% from the entry. Target: it leaves at the first close that is 6% or more in profit."
+  },
+  {
+    "say": "Buy Bitcoin when it closes in the top 10% of its daily range on above-average volume, and sell at the close two trading days later. Use a 4% stop.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when (the closing price is at or above (the high - 0.1 times the range of the candle)) and (the volume is above the simple average of the volume over 20 candles). Leave the long position when it has held the long position for 2 candles. Stop: 4% from the entry."
+  },
+  {
+    "say": "AVAX daily trend: long on close above 20-day high if 20-day ATR/price < 8% (avoid blow-off volatility). Stop at 2x ATR(20), trail at 2.5x ATR(20) from highest high. Risk 0.5% equity per trade, 0.05% fee + 0.05% slippage per side.",
+    "means": "Market: AVAX, on 1 day candles. Buy (go long) when (the closing price is above the highest high of the 20 candles before) and (100 times (the average true range over 20 candles / the closing price) is below 8). Leave the long position when (the closing price is below (the price at the entry - 2 times the average true range over 20 candles as it was at the entry)) or (the closing price is below (the highest price since the entry - 2.5 times the average true range over 20 candles)). Each trade uses 5% of the money there is at that moment. Stop: 0% from the entry."
+  },
+  {
+    "say": "Long SOL whenever the weekly close is higher than the close 4 weeks ago and above the 10-week SMA. Exit when weekly close drops below the 10-week SMA.",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when ((the closing price is above the closing price 28 candles earlier) and it is Monday) and (the closing price is above the simple average of the closing price over 70 candles). Leave the long position when (the closing price is below the simple average of the closing price over 70 candles) and it is Monday. Stop: 0% from the entry."
+  },
+  {
+    "say": "ETH 15m: when price stretches more than 2x ATR(14) above the 20 EMA, short it back to the 20 EMA. Stop at 3x ATR(14) above the 20 EMA.",
+    "means": "Market: ETH, on 15 minute candles. Sell short when the closing price crosses above (the exponential average of the closing price over 20 candles + 2 times the average true range over 14 candles). Leave the short position when (the low is at or below the exponential average of the closing price over 20 candles) or (the closing price is above (the exponential average of the closing price over 20 candles + 3 times the average true range over 14 candles) as it was at the entry). Stop: 0% from the entry."
+  },
+  {
+    "say": "Whenever BTC drops 20% from its recent peak, buy 100% in and hold for 6 months, no matter what happens in between.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price falls to more than 20% below the highest high of the 30 candles before. Leave the long position when it has held the long position for 180 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Coin: ETH\nCandles: 1d\nSide: Long\nEntry: RSI(14) crosses above 55 AND ADX(14) > 22 AND +DI(14) > -DI(14)\nExit: -DI(14) crosses above +DI(14)\nStop: 6% fixed\nTarget: none\nSize: $2,500 fixed notional per trade",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when ((the RSI of the closing price over 14 candles crosses above 55) and (the ADX over 14 candles is above 22)) and (the rising side of the ADX (DI+) over 14 candles is above the falling side of the ADX (DI-) over 14 candles). Leave the long position when the falling side of the ADX (DI-) over 14 candles crosses above the rising side of the ADX (DI+) over 14 candles. Each trade is $2500. Stop: 6% from the entry."
+  },
+  {
+    "say": "LINK 15m MACD>0 & close>VWAP long, close<VWAP exit, sl 1%",
+    "means": "Market: LINK, on 15 minute candles. Buy (go long) when (the MACD (averages of 12 and 26 candles) is above 0) and (the closing price is above the VWAP of the day so far (UTC)). Leave the long position when the closing price is below the VWAP of the day so far (UTC). Stop: 1% from the entry."
+  },
+  {
+    "say": "Could you make money shorting meme coins like PEPE every time they close up 15% on the day and just holding the short for 24 hours with a 10% stop?",
+    "means": "Market: kPEPE, on 1 hour candles. Sell short when the closing price rises to more than 15% above where it was 24 candles earlier. Leave the short position when it has held the short position for 24 candles. Stop: 10% from the entry."
+  },
+  {
+    "say": "Buy Bitcoin whenever the price is lower than yesterday and sell whenever it's 1% higher than what I paid.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is below the closing price of the candle before. Stop: 0% from the entry. Target: it leaves at the first close that is 1% or more in profit."
+  },
+  {
+    "say": "Buy Ethereum every time the 4h candle close green above the 21 EMA after 2 red candles. Put stop loss 2% and take profit 5%.",
+    "means": "Market: ETH, on 4 hour candles. Buy (go long) when the candle closes higher than it opened and (the candle closes lower than it opened, 2 candles in a row 1 candle earlier and (the closing price is above the exponential average of the closing price over 21 candles)). Stop: 2% from the entry. Target: it leaves at the first close that is 5% or more in profit."
+  },
+  {
+    "say": "SOL 1h: buy when MACD line cross above 0. Sell when MACD line cross below 0. Use 4% stop loss, 50% capital.",
+    "means": "Market: SOL, on 1 hour candles. Buy (go long) when the MACD (averages of 12 and 26 candles) crosses above 0. Leave the long position when the MACD (averages of 12 and 26 candles) crosses below 0. Each trade uses 50% of the money there is at that moment. Stop: 4% from the entry."
+  },
+  {
+    "say": "Wait let's try something on Link, Chainlink, uh whenever it's down like fifteen percent for the month—no let's say ten percent in seven days—buy it and hold until RSI on the daily goes over sixty, and put an eight percent stop loss on it.",
+    "means": "Market: LINK, on 1 day candles. Buy (go long) when the closing price is more than 10% below where it was 7 candles earlier. Leave the long position when the RSI of the closing price over 14 candles crosses above 60. Stop: 8% from the entry."
+  },
+  {
+    "say": "ada 4h lng rsi(14)<35 & >200ema, tp 8%, sl 4%, max 1 pos",
+    "means": "Market: ADA, on 4 hour candles. Buy (go long) when (the RSI of the closing price over 14 candles is below 35) and (the closing price is above the exponential average of the closing price over 200 candles). Stop: 4% from the entry. Target: it leaves at the first close that is 8% or more in profit."
+  },
+  {
+    "say": "buy btc on 1hr whne price crosses abve the 50 ema and volume is 2x avrg, sell at +3% or stop at -1.5%",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when (the closing price crosses above the exponential average of the closing price over 50 candles) and (the volume is above 2 times the simple average of the volume over 20 candles). Stop: 1.5% from the entry. Target: it leaves at the first close that is 3% or more in profit."
+  },
+  {
+    "say": "Long DOGE on 4h whenever price is above both the 50 EMA and 200 EMA and makes a new 10-bar high. Trail stop at 8% from the peak.",
+    "means": "Market: DOGE, on 4 hour candles. Buy (go long) when ((the closing price is above the exponential average of the closing price over 50 candles) and (the closing price is above the exponential average of the closing price over 200 candles)) and (the closing price is above the highest high of the 10 candles before). Leave the long position when the closing price is more than 8% below the highest price since the entry. Stop: 8% from the entry."
+  },
+  {
+    "say": "Short BTC on 1h when close is more than 3% above the 24-bar SMA and the candle closes red. Cover when price returns to the 24-bar SMA. Stop 2%.",
+    "means": "Market: BTC, on 1 hour candles. Sell short when (the closing price is more than 3% above the simple average of the closing price over 24 candles) and the candle closes lower than it opened. Leave the short position when the low is at or below the simple average of the closing price over 24 candles. Stop: 2% from the entry."
+  },
+  {
+    "say": "Short OP on 4h whenever it bounces up to the 20 EMA in a downtrend (20 EMA < 50 EMA < 200 EMA) and prints a bearish engulfing candle. Stop above the engulfing high, target 2R.",
+    "means": "Market: OP, on 4 hour candles. Sell short when ((((the closing price of the candle before is below the exponential average of the closing price over 20 candles 1 candle earlier) and (the high is at or above the exponential average of the closing price over 20 candles)) and (the exponential average of the closing price over 20 candles is below the exponential average of the closing price over 50 candles)) and (the exponential average of the closing price over 50 candles is below the exponential average of the closing price over 200 candles)) and (((the closing price of the candle before is above the opening price of the candle before) and the candle closes lower than it opened) and ((the closing price of the candle before is at or below the opening price) and (the closing price is at or below the opening price of the candle before))). Leave the short position when (the closing price is above the high as it was at the entry) or (the closing price is at or below (the price at the entry - 2 times ((the smaller of the high as it was at the entry and 10% above the price at the entry) - the price at the entry))). Stop: 0% from the entry."
+  },
+  {
+    "say": "SUI 1d -10% buy, hold 7d, sl 7%",
+    "means": "Market: SUI, on 1 day candles. Buy (go long) when the closing price is more than 10% below where it was 1 candle earlier. Leave the long position when it has held the long position for 7 candles. Stop: 7% from the entry."
+  },
+  {
+    "say": "Buy Bitcoin when it goes up 3 days in a row and sell if it drops 5% from wherever it gets to.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is above the closing price of the candle before, 3 candles in a row. Leave the long position when the closing price is more than 5% below the highest price since the entry. Stop: 5% from the entry."
+  },
+  {
+    "say": "DOT 4h: long when Bollinger Band width is below 5% and price closes above the upper band(20,2) with RSI(14) > 60. Stop at the lower band, TP 10%.",
+    "means": "Market: DOT, on 4 hour candles. Buy (go long) when ((100 times ((the upper Bollinger band (20 candles, 2 deviations) - the lower Bollinger band (20 candles, 2 deviations)) / the simple average of the closing price over 20 candles) is below 5) and (the closing price is above the upper Bollinger band (20 candles, 2 deviations))) and (the RSI of the closing price over 14 candles is above 60). Leave the long position when the closing price is below the lower Bollinger band (20 candles, 2 deviations) as it was at the entry. Stop: 0% from the entry. Target: it leaves at the first close that is 10% or more in profit."
+  },
+  {
+    "say": "ATOM 4h: short if close below lower Keltner channel (20, 2) and volume > 1.5x 20-bar average. Cover at middle line, stop 3%.",
+    "means": "Market: ATOM, on 4 hour candles. Sell short when (the closing price is below (the exponential average of the closing price over 20 candles - 2 times the average true range over 20 candles)) and (the volume is above 1.5 times the simple average of the volume over 20 candles). Leave the short position when the high is at or above the exponential average of the closing price over 20 candles. Stop: 3% from the entry."
+  },
+  {
+    "say": "uni 1d >50sma + macd xup -> lng, sl 6% tp 18%",
+    "means": "Market: UNI, on 1 day candles. Buy (go long) when (the closing price is above the simple average of the closing price over 50 candles) and (the MACD (averages of 12 and 26 candles) crosses above the MACD's signal line (12, 26, 9)). Stop: 6% from the entry. Target: it leaves at the first close that is 18% or more in profit."
+  },
+  {
+    "say": "long solana on 4hr whn it closes above the 100 ema, close whn rsi hits 75 or it drops 5%",
+    "means": "Market: SOL, on 4 hour candles. Buy (go long) when the closing price is above the exponential average of the closing price over 100 candles. Leave the long position when the RSI of the closing price over 14 candles is at or above 75. Stop: 5% from the entry."
+  },
+  {
+    "say": "Trade Bitcoin long and short on the daily with a 15-day / 45-day SMA crossover. Always invested 100%, no stop loss, test from 2020 onwards.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the simple average of the closing price over 15 candles crosses above the simple average of the closing price over 45 candles. Sell short when the simple average of the closing price over 15 candles crosses below the simple average of the closing price over 45 candles. A signal the other way closes the position and opens the opposite one. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy any time the 4h candle closes down at least 5% and RSI(14) is below 25 on AAVE. Exit on the first green 4h candle close or at a 4% stop.",
+    "means": "Market: AAVE, on 4 hour candles. Buy (go long) when (the closing price is more than 5% below where it was 1 candle earlier) and (the RSI of the closing price over 14 candles is below 25). Leave the long position when the candle closes higher than it opened. Stop: 4% from the entry."
+  },
+  {
+    "say": "Short ETH whenever a 1h candle spikes up more than 2.5% and closes in the bottom half of its range (rejection). Stop above the candle high, target 3%.",
+    "means": "Market: ETH, on 1 hour candles. Sell short when (the closing price is more than 2.5% above where it was 1 candle earlier) and (the closing price is at or below (the low + 0.5 times the range of the candle)). Leave the short position when the closing price is above the high as it was at the entry. Stop: 0% from the entry. Target: it leaves at the first close that is 3% or more in profit."
+  },
+  {
+    "say": "ETH 1d RSI<25 buy $1k, +12% sell",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the RSI of the closing price over 14 candles is below 25. Each trade is $1000. Stop: 0% from the entry. Target: it leaves at the first close that is 12% or more in profit."
+  },
+  {
+    "say": "What if I just buy whenever a coin—say SOL—drops 5% from its daily open and sell when it's back to the daily open, with a 3% stop?",
+    "means": "Market: SOL, on 1 hour candles. Buy (go long) when the closing price falls to more than 5% below the open of the day so far (UTC). Leave the long position when the high is at or above the open of the day so far (UTC). Stop: 3% from the entry."
+  },
+  {
+    "say": "Say I put $100 in bitcoin every time it went under 60k and waited for 70k",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price crosses below 60000. Leave the long position when the closing price is at or above 70000. Each trade is $100. Stop: 0% from the entry."
+  },
+  {
+    "say": "SOL 1m take the first green close after 4 reds, out after 2 mins max or +0.4%",
+    "means": "Market: SOL, on 1 minute candles. Buy (go long) when the candle closes lower than it opened, 4 candles in a row 1 candle earlier and the candle closes higher than it opened. Leave the long position when it has held the long position for 2 candles. Stop: 0% from the entry. Target: it leaves at the first close that is 0.4% or more in profit."
+  },
+  {
+    "say": "BTCUSDT 4H EMA(9) crosses up EMA(21) with RSI(14) > 50. exit on bearish cross",
+    "means": "Market: BTC, on 4 hour candles. Buy (go long) when (the exponential average of the closing price over 9 candles crosses above the exponential average of the closing price over 21 candles) and (the RSI of the closing price over 14 candles is above 50). Leave the long position when the exponential average of the closing price over 9 candles crosses below the exponential average of the closing price over 21 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "eth perp 15m rsi14 <25 long tp 1.5 sl .7 both in %",
+    "means": "Market: ETH, on 15 minute candles. Buy (go long) when the RSI of the closing price over 14 candles is below 25. Stop: 0.7% from the entry. Target: it leaves at the first close that is 1.5% or more in profit."
+  },
+  {
+    "say": "by solana each frdiay night sell all monday mornign",
+    "means": "Market: SOL, on 1 hour candles. Buy (go long) when it is Saturday and it is 00:00 UTC. Leave the long position when it is Monday and it is 08:00 UTC. Stop: 0% from the entry."
+  },
+  {
+    "say": "Risk 0.5% of equity buying a new 20 day high in BTC. Stop 2 x daily ATR(14) from fill, take 3R.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 20 candles before. Leave the long position when (the closing price is below (the price at the entry - 2 times the average true range over 14 candles as it was at the entry)) or (the closing price is at or above (the price at the entry + 3 times (the price at the entry - (the larger of (the price at the entry - 2 times the average true range over 14 candles as it was at the entry) and 10% below the price at the entry)))). Each trade uses 5% of the money there is at that moment. Stop: 0% from the entry."
+  },
+  {
+    "say": "Stay in ether as long as the 50 day average is above the 200 day and in cash the rest of the time",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the simple average of the closing price over 50 candles is above the simple average of the closing price over 200 candles. Leave the long position when the simple average of the closing price over 50 candles is at or below the simple average of the closing price over 200 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "ADA hourly Bollinger 20,2 buy a close outside the lower band and sell the touch of the middle line",
+    "means": "Market: ADA, on 1 hour candles. Buy (go long) when the closing price is below the lower Bollinger band (20 candles, 2 deviations). Leave the long position when the high is at or above the simple average of the closing price over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "BNB below 500. Out at 550.",
+    "means": "Market: BNB, on 1 hour candles. Buy (go long) when the closing price is below 500. Leave the long position when the closing price is at or above 550. Stop: 0% from the entry."
+  },
+  {
+    "say": "btc 4h macd 12/26/9 bull x below 0 long, bear x anywhere flat",
+    "means": "Market: BTC, on 4 hour candles. Buy (go long) when (the MACD (averages of 12 and 26 candles) crosses above the MACD's signal line (12, 26, 9)) and (the MACD (averages of 12 and 26 candles) is below 0). Leave the long position when the MACD (averages of 12 and 26 candles) crosses below the MACD's signal line (12, 26, 9). Stop: 0% from the entry."
+  },
+  {
+    "say": "Run a classic 55 day breakout on LTC with a 20 day low as the exit, longs only",
+    "means": "Market: LTC, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 55 candles before. Leave the long position when the closing price is below the lowest low of the 20 candles before. Stop: 0% from the entry."
+  },
+  {
+    "say": "Short BTC 2% above today's VWAP and buy it back at VWAP. Reset at 0 UTC.",
+    "means": "Market: BTC, on 1 hour candles. Sell short when the closing price is more than 2% above the VWAP of the day so far (UTC). Leave the short position when the low is at or below the VWAP of the day so far (UTC). Stop: 0% from the entry."
+  },
+  {
+    "say": "Once ETH breaks $2500 from above open a short. Bail if it gets back to 2550, cover 2300.",
+    "means": "Market: ETH, on 1 hour candles. Sell short when the closing price crosses below 2500. Leave the short position when (the closing price is at or above 2550) or (the closing price is at or below 2300). Stop: 0% from the entry."
+  },
+  {
+    "say": "RSI 30 in 70 out",
+    "means": "Market: NOCOIN, on 1 hour candles. Buy (go long) when the RSI of the closing price over 14 candles is at or below 30. Leave the long position when the RSI of the closing price over 14 candles is at or above 70. Stop: 0% from the entry."
+  },
+  {
+    "say": "4hr XRP / USDT bullish engulfing above 200 EMA, long at next bar open SL engulfing candle low TP 2x risk",
+    "means": "Market: XRP, on 4 hour candles. Buy (go long) when (((the closing price of the candle before is below the opening price of the candle before) and the candle closes higher than it opened) and ((the opening price is at or below the closing price of the candle before) and (the opening price of the candle before is at or below the closing price))) and (the closing price is above the exponential average of the closing price over 200 candles). Leave the long position when (the closing price is below the low as it was at the entry) or (the closing price is at or above (the price at the entry + 2 times (the price at the entry - (the larger of the low as it was at the entry and 10% below the price at the entry)))). Stop: 0% from the entry."
+  },
+  {
+    "say": "link 1d 3 higher lows -> long, 1st lower low -> gtfo",
+    "means": "Market: LINK, on 1 day candles. Buy (go long) when the low is above the low of the candle before, 3 candles in a row. Leave the long position when the low is below the low of the candle before. Stop: 0% from the entry."
+  },
+  {
+    "say": "On ETH daily my setup is RSI(2) below 5 but price above the 200 sma, exit on a close over the 5 sma",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when (the RSI of the closing price over 2 candles is below 5) and (the closing price is above the simple average of the closing price over 200 candles). Leave the long position when the closing price is above the simple average of the closing price over 5 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "ada spot 1h close > pdh + vol > 2x prev bar. sl pdl tp 5%",
+    "means": "Market: ADA, on 1 hour candles. Buy (go long) when (the closing price is above the high of the day before (UTC)) and (the volume is above 2 times the volume 1 candle earlier). Leave the long position when the closing price is below the low of the day before (UTC) as it was at the entry. Stop: 0% from the entry. Target: it leaves at the first close that is 5% or more in profit."
+  },
+  {
+    "say": "BTC 1D long when tenkan crosses over kijun above cloud default ichimoku settings, exit close inside cloud",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when (the middle between the highest high and the lowest low of 9 candles crosses above the middle between the highest high and the lowest low of 26 candles) and (the closing price is above the upper edge of the Ichimoku cloud (9, 26, 52)). Leave the long position when (the closing price is below the upper edge of the Ichimoku cloud (9, 26, 52)) and (the closing price is above the lower edge of the Ichimoku cloud (9, 26, 52)). Stop: 0% from the entry."
+  },
+  {
+    "say": "So on the four hour for Solana I want the nine moving average to cross the twenty one going up not down and then I'd probably get out when it goes the other way",
+    "means": "Market: SOL, on 4 hour candles. Buy (go long) when the simple average of the closing price over 9 candles crosses above the simple average of the closing price over 21 candles. Leave the long position when the simple average of the closing price over 9 candles crosses below the simple average of the closing price over 21 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "BTC 200dma touch from above, hold 90d",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when (the closing price of the candle before is above the simple average of the closing price over 200 candles 1 candle earlier) and (the low is at or below the simple average of the closing price over 200 candles). Leave the long position when it has held the long position for 90 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Any edge in buying the next open on a daily SOL candle that finishes in the bottom 5% of its range and selling the next close?",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when the closing price is at or below (the low + 0.05 times the range of the candle). Leave the long position when it has held the long position for 1 candle. Stop: 0% from the entry."
+  },
+  {
+    "say": "SUI 1h volume spike buy",
+    "means": "Market: SUI, on 1 hour candles. Buy (go long) when the volume is above the simple average of the volume over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "I'm only interested in holding Solana when the 30 day EMA has been rising for a full week, cash as soon as it ticks down",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when the exponential average of the closing price over 30 candles is above the exponential average of the closing price over 30 candles 1 candle earlier, 7 candles in a row. Leave the long position when the exponential average of the closing price over 30 candles is below the exponential average of the closing price over 30 candles 1 candle earlier. Stop: 0% from the entry."
+  },
+  {
+    "say": "On a 5 minute chart of XRP sell the third close in a row above the upper Bollinger (20,2) and cover the first close back inside",
+    "means": "Market: XRP, on 5 minute candles. Sell short when the closing price is above the upper Bollinger band (20 candles, 2 deviations), 3 candles in a row. Leave the short position when the closing price crosses below the upper Bollinger band (20 candles, 2 deviations). Stop: 0% from the entry."
+  },
+  {
+    "say": "TradingView BTCUSD 1h long on MACD histogram going from dark red to light red 12 26 9, close on dark green to light green",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when (the MACD histogram (12, 26, 9) is below 0) and ((the MACD histogram (12, 26, 9) is above the MACD histogram (12, 26, 9) 1 candle earlier) and (the MACD histogram (12, 26, 9) 1 candle earlier is at or below the MACD histogram (12, 26, 9) 2 candles earlier)). Leave the long position when (the MACD histogram (12, 26, 9) is above 0) and ((the MACD histogram (12, 26, 9) is below the MACD histogram (12, 26, 9) 1 candle earlier) and (the MACD histogram (12, 26, 9) 1 candle earlier is at or above the MACD histogram (12, 26, 9) 2 candles earlier)). Stop: 0% from the entry."
+  },
+  {
+    "say": "BTC short after 5 up days, cover first down day",
+    "means": "Market: BTC, on 1 day candles. Sell short when the candle closes higher than it opened, 5 candles in a row. Leave the short position when the candle closes lower than it opened. Stop: 0% from the entry."
+  },
+  {
+    "say": "what if I just bought bitcoin every monday and sold it on friday",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when it is Monday and it is 00:00 UTC. Leave the long position when it is Friday and it is 00:00 UTC. Stop: 0% from the entry."
+  },
+  {
+    "say": "SOL 1m, long every time it dumps 0.8% in one candle, out at +0.4 or -0.3",
+    "means": "Market: SOL, on 1 minute candles. Buy (go long) when the closing price is more than 0.8% below where it was 1 candle earlier. Stop: 0.3% from the entry. Target: it leaves at the first close that is 0.4% or more in profit."
+  },
+  {
+    "say": "EMA 9 crosses 21 on the 15m go long, cross back close it",
+    "means": "Market: NOCOIN, on 15 minute candles. Buy (go long) when the exponential average of the closing price over 9 candles crosses above the exponential average of the closing price over 21 candles. Leave the long position when the exponential average of the closing price over 9 candles crosses below the exponential average of the closing price over 21 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "I want buy DOGE when is going down 10 percent and sell when I win 5 percent",
+    "means": "Market: DOGE, on 1 hour candles. Buy (go long) when the closing price falls to more than 10% below where it was 24 candles earlier. Stop: 0% from the entry. Target: it leaves at the first close that is 5% or more in profit."
+  },
+  {
+    "say": "if XRP already green 3 day in a row, I short it, close after 2 day",
+    "means": "Market: XRP, on 1 day candles. Sell short when the candle closes higher than it opened, 3 candles in a row. Leave the short position when it has held the short position for 2 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Open long on BNB if price break maximum of last 20 days. Close if break minimum of 10 days.",
+    "means": "Market: BNB, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 20 candles before. Leave the long position when the closing price is below the lowest low of the 10 candles before. Stop: 0% from the entry."
+  },
+  {
+    "say": "eth 4h rsi<30 buy, rsi>70 sell, sl 5%",
+    "means": "Market: ETH, on 4 hour candles. Buy (go long) when the RSI of the closing price over 14 candles is below 30. Leave the long position when the RSI of the closing price over 14 candles is above 70. Stop: 5% from the entry."
+  },
+  {
+    "say": "buy btc wehn it goes abve the 200 day avrage and sel when it gose under",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price crosses above the simple average of the closing price over 200 candles. Leave the long position when the closing price crosses below the simple average of the closing price over 200 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Accumulate Ether on a golden cross, liquidate on the death cross. Nothing fancy.",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the simple average of the closing price over 50 candles crosses above the simple average of the closing price over 200 candles. Leave the long position when the simple average of the closing price over 50 candles crosses below the simple average of the closing price over 200 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Long BTC on a daily close above the 20-day high, initial stop 2 ATR below entry, risking 1% of a $50,000 account per trade.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 20 candles before. Leave the long position when the closing price is below (the price at the entry - 2 times the average true range over 14 candles as it was at the entry). Each trade uses 10% of the money there is at that moment. Stop: 0% from the entry."
+  },
+  {
+    "say": "Stay long SOL as long as price is over its 50 day moving average, otherwise sit in cash",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when the closing price is above the simple average of the closing price over 50 candles. Leave the long position when the closing price is at or below the simple average of the closing price over 50 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Fade LINK whenever it closes outside the lower bollinger band, exit at the middle band",
+    "means": "Market: LINK, on 1 hour candles. Buy (go long) when the closing price is below the lower Bollinger band (20 candles, 2 deviations). Leave the long position when the high is at or above the simple average of the closing price over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Every time AVAX is 15% off its high I put in $200. I never sell.",
+    "means": "Market: AVAX, on 1 day candles. Buy (go long) when the closing price falls to more than 15% below the highest high of the 30 candles before. Each trade is $200. Stop: 0% from the entry."
+  },
+  {
+    "say": "short pepe after any day it pumps more than 20%, cover next day",
+    "means": "Market: kPEPE, on 1 day candles. Sell short when the closing price is more than 20% above where it was 1 candle earlier. Leave the short position when it has held the short position for 1 candle. Stop: 0% from the entry."
+  },
+  {
+    "say": "Instrument: ETH\nTimeframe: 1h\nEntry: close > SMA(100) AND RSI(14) < 40\nExit: RSI(14) > 60\nStop: 3%\nSize: 25% of equity",
+    "means": "Market: ETH, on 1 hour candles. Buy (go long) when (the closing price is above the simple average of the closing price over 100 candles) and (the RSI of the closing price over 14 candles is below 40). Leave the long position when the RSI of the closing price over 14 candles is above 60. Each trade uses 25% of the money there is at that moment. Stop: 3% from the entry."
+  },
+  {
+    "say": "btc macd cross long",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the MACD (averages of 12 and 26 candles) crosses above the MACD's signal line (12, 26, 9). Stop: 0% from the entry."
+  },
+  {
+    "say": "supertrend 10,3 flip strategy on solana daily, long and short",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when the closing price crosses above the supertrend line (10 candles, 3 ranges). Sell short when the closing price crosses below the supertrend line (10 candles, 3 ranges). A signal the other way closes the position and opens the opposite one. Stop: 0% from the entry."
+  },
+  {
+    "say": "When the bitcoin make a new maximum of one month I enter, and I go out if it fall 8% from the more high price",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 30 candles before. Leave the long position when the closing price is more than 8% below the highest price since the entry. Stop: 8% from the entry."
+  },
+  {
+    "say": "buy SUI when volume big like 3x than normal and candle is up, sell when profit 10% or loss 5%",
+    "means": "Market: SUI, on 1 hour candles. Buy (go long) when (the volume is above 3 times the simple average of the volume over 20 candles) and the candle closes higher than it opened. Stop: 5% from the entry. Target: it leaves at the first close that is 10% or more in profit."
+  },
+  {
+    "say": "For LTC I use stochastic. Under 20 I buy, over 80 I sell, only on day chart.",
+    "means": "Market: LTC, on 1 day candles. Buy (go long) when the stochastic %K over 14 candles is below 20. Leave the long position when the stochastic %K over 14 candles is above 80. Stop: 0% from the entry."
+  },
+  {
+    "say": "so the idea is ethereum, right, if it goes three days down in a row then I get in, and I get out on the first day it closes up",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the closing price is below the closing price of the candle before, 3 candles in a row. Leave the long position when the candle closes higher than it opened. Stop: 0% from the entry."
+  },
+  {
+    "say": "shrot etherum evry time rsi goes ovr 75, close at 50",
+    "means": "Market: ETH, on 1 hour candles. Sell short when the RSI of the closing price over 14 candles crosses above 75. Leave the short position when the RSI of the closing price over 14 candles is at or below 50. Stop: 0% from the entry."
+  },
+  {
+    "say": "SOL daily. Enter on a 10/30 SMA cross. Hard stop 7%. Never more than 10% of equity in the position. What's the max drawdown?",
+    "means": "Market: SOL, on 1 day candles. Buy (go long) when the simple average of the closing price over 10 candles crosses above the simple average of the closing price over 30 candles. Each trade uses 10% of the money there is at that moment. Stop: 7% from the entry."
+  },
+  {
+    "say": "If BTC gets 6% away below its 20 day average, buy and wait for it to snap back to the average",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is more than 6% below the simple average of the closing price over 20 candles. Leave the long position when the high is at or above the simple average of the closing price over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "IF BTC 1d return <= -3% THEN buy at next open. Hold exactly 5 bars. No stop, no TP. Fees 0.1% per side.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the change of the close over 1 candles in percent is at or below minus 3. Leave the long position when it has held the long position for 5 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "doge -15% buy +20% sell",
+    "means": "Market: DOGE, on 1 hour candles. Buy (go long) when the closing price falls to more than 15% below where it was 24 candles earlier. Stop: 0% from the entry. Target: it leaves at the first close that is 20% or more in profit."
+  },
+  {
+    "say": "Please sell short ADA when the price is touching 1 dollar and buy again in 0.70",
+    "means": "Market: ADA, on 1 hour candles. Sell short when the closing price is at or above 1. Leave the short position when the closing price is at or below 0.70. Stop: 0% from the entry."
+  },
+  {
+    "say": "hmm let's say I buy a hundred bucks of solana every time it falls below a hundred and fifty dollars and sell when it gets to two hundred",
+    "means": "Market: SOL, on 1 hour candles. Buy (go long) when the closing price crosses below 150. Leave the long position when the closing price is at or above 200. Each trade is $100. Stop: 0% from the entry."
+  },
+  {
+    "say": "biu xrp if it dorps 5% in an hour adn sell after 6 huors",
+    "means": "Market: XRP, on 1 hour candles. Buy (go long) when the closing price is more than 5% below where it was 1 candle earlier. Leave the long position when it has held the long position for 6 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy Litecoin on a new 52-week high and hang on until it gives back a quarter from the peak.",
+    "means": "Market: LTC, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 364 candles before. Leave the long position when the closing price is more than 25% below the highest price since the entry. Stop: 25% from the entry."
+  },
+  {
+    "say": "I want a reward-to-risk of 3:1 on BTC pullbacks to the 100 EMA on the 4-hour, with the stop 1.5 ATR away. Show me the win rate.",
+    "means": "Market: BTC, on 4 hour candles. Buy (go long) when (the closing price of the candle before is above the exponential average of the closing price over 100 candles 1 candle earlier) and (the low is at or below the exponential average of the closing price over 100 candles). Leave the long position when (the closing price is below (the price at the entry - 1.5 times the average true range over 14 candles as it was at the entry)) or (the closing price is at or above (the price at the entry + 3 times (the price at the entry - (the larger of (the price at the entry - 1.5 times the average true range over 14 candles as it was at the entry) and 10% below the price at the entry)))). Stop: 0% from the entry."
+  },
+  {
+    "say": "both directions on ETH: long above the 100 day, short below it, flip on the close",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the closing price is above the simple average of the closing price over 100 candles. Sell short when the closing price is below the simple average of the closing price over 100 candles. A signal the other way closes the position and opens the opposite one. Stop: 0% from the entry."
+  },
+  {
+    "say": "SOL, hourly. RSI 2 under 5 and price still above the 200 hour average. Get out when price closes over the 5 hour average.",
+    "means": "Market: SOL, on 1 hour candles. Buy (go long) when (the RSI of the closing price over 2 candles is below 5) and (the closing price is above the simple average of the closing price over 200 candles). Leave the long position when the closing price is above the simple average of the closing price over 5 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Rules for SOLUSDT, 15 minute bars. Long when EMA(12) > EMA(26) and volume > SMA(volume, 20) * 1.5. Exit on EMA(12) < EMA(26). Trailing stop 2%.",
+    "means": "Market: SOL, on 15 minute candles. Buy (go long) when (the exponential average of the closing price over 12 candles is above the exponential average of the closing price over 26 candles) and (the volume is above 1.5 times the simple average of the volume over 20 candles). Leave the long position when (the exponential average of the closing price over 12 candles is below the exponential average of the closing price over 26 candles) or (the closing price is more than 2% below the highest price since the entry). Stop: 2% from the entry."
+  },
+  {
+    "say": "short sol under 200ma",
+    "means": "Market: SOL, on 1 day candles. Sell short when the closing price is below the simple average of the closing price over 200 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "What happens if I short Dogecoin every time it goes up 30% in a week?",
+    "means": "Market: DOGE, on 1 hour candles. Sell short when the closing price rises to more than 30% above where it was 168 candles earlier. Stop: 0% from the entry."
+  },
+  {
+    "say": "after 5 red 4h candles on XRP I expect a bounce. buy, hold 3 candles",
+    "means": "Market: XRP, on 4 hour candles. Buy (go long) when the candle closes lower than it opened, 5 candles in a row. Leave the long position when it has held the long position for 3 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "death cross short on ADA, daily, hold till golden cross",
+    "means": "Market: ADA, on 1 day candles. Sell short when the simple average of the closing price over 50 candles crosses below the simple average of the closing price over 200 candles. Leave the short position when the simple average of the closing price over 50 candles crosses above the simple average of the closing price over 200 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "ARB range: buy 0.40 sell 0.55",
+    "means": "Market: ARB, on 1 hour candles. Buy (go long) when the closing price is at or below 0.40. Leave the long position when the closing price is at or above 0.55. Stop: 0% from the entry."
+  },
+  {
+    "say": "When DOGE stretches more than two ATRs above its 20 EMA on the hourly, short it back to the EMA. Bail if it goes another ATR against me.",
+    "means": "Market: DOGE, on 1 hour candles. Sell short when the closing price crosses above (the exponential average of the closing price over 20 candles + 2 times the average true range over 14 candles). Leave the short position when (the low is at or below the exponential average of the closing price over 20 candles) or (the closing price is above (the price at the entry + the average true range over 14 candles as it was at the entry)). Stop: 0% from the entry."
+  },
+  {
+    "say": "ltc 4h ema50 bounce, tp5 sl2",
+    "means": "Market: LTC, on 4 hour candles. Buy (go long) when ((the closing price of the candle before is above the exponential average of the closing price over 50 candles 1 candle earlier) and (the low is at or below the exponential average of the closing price over 50 candles)) and (the closing price is above the exponential average of the closing price over 50 candles). Stop: 2% from the entry. Target: it leaves at the first close that is 5% or more in profit."
+  },
+  {
+    "say": "sol ls, long pdh brk, short pdl brk, 15m, rr 2",
+    "means": "Market: SOL, on 15 minute candles. Buy (go long) when the closing price crosses above the high of the day before (UTC). Sell short when the closing price crosses below the low of the day before (UTC). A signal the other way closes the position and opens the opposite one. Stop: 0% from the entry. Target: it leaves at the first close that is 20% or more in profit."
+  },
+  {
+    "say": "wnat to try ichimoku on btc , buy abvoe the clodu sell below",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price is above the upper edge of the Ichimoku cloud (9, 26, 52). Leave the long position when the closing price is below the lower edge of the Ichimoku cloud (9, 26, 52). Stop: 0% from the entry."
+  },
+  {
+    "say": "doge 5m: 3 green candles with rising volume = long, exit on first red close, max loss 0.5%",
+    "means": "Market: DOGE, on 5 minute candles. Buy (go long) when the candle closes higher than it opened, 3 candles in a row and ((the volume is above the volume 1 candle earlier) and (the volume 1 candle earlier is above the volume 2 candles earlier)). Leave the long position when the candle closes lower than it opened. Stop: 0.5% from the entry."
+  },
+  {
+    "say": "Each time TON go up 3% in one hour I buy 100 USD and after 2 days I sell, how much I earn?",
+    "means": "Market: TON, on 1 hour candles. Buy (go long) when the closing price is more than 3% above where it was 1 candle earlier. Leave the long position when it has held the long position for 48 candles. Each trade is $100. Stop: 0% from the entry."
+  },
+  {
+    "say": "I usually entry when MACD histogram change from red to green in H4, coin SOL, cut loss 4%, take profit 8%",
+    "means": "Market: SOL, on 4 hour candles. Buy (go long) when the MACD histogram (12, 26, 9) crosses above 0. Stop: 4% from the entry. Target: it leaves at the first close that is 8% or more in profit."
+  },
+  {
+    "say": "my idea is with media movil of 30 days: buy when price pass up, sell when pass down. In Cardano.",
+    "means": "Market: ADA, on 1 day candles. Buy (go long) when the closing price crosses above the simple average of the closing price over 30 candles. Leave the long position when the closing price crosses below the simple average of the closing price over 30 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "BTC strategy. Condition for buy: RSI less 35 and price touch lower Bollinger. Condition for sell: price touch upper Bollinger.",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when (the RSI of the closing price over 14 candles is below 35) and (the low is at or below the lower Bollinger band (20 candles, 2 deviations)). Leave the long position when the high is at or above the upper Bollinger band (20 candles, 2 deviations). Stop: 0% from the entry."
+  },
+  {
+    "say": "yeah so um I'm thinking avalanche, buy the breakout, like if it breaks above the high of the last week, and put a stop, I dunno, five percent",
+    "means": "Market: AVAX, on 1 hour candles. Buy (go long) when the closing price crosses above the highest high of the 168 candles before. Stop: 5% from the entry."
+  },
+  {
+    "say": "xrp 1d gc/dc l/s no sl",
+    "means": "Market: XRP, on 1 day candles. Buy (go long) when the simple average of the closing price over 50 candles crosses above the simple average of the closing price over 200 candles. Sell short when the simple average of the closing price over 50 candles crosses below the simple average of the closing price over 200 candles. A signal the other way closes the position and opens the opposite one. Stop: 0% from the entry."
+  },
+  {
+    "say": "ETH 4h. Entry on 20/50 EMA cross up. Position sized off a 2.5% stop so that each loss costs me 0.5% of equity. No pyramiding.",
+    "means": "Market: ETH, on 4 hour candles. Buy (go long) when the exponential average of the closing price over 20 candles crosses above the exponential average of the closing price over 50 candles. Each trade uses 20% of the money there is at that moment. Stop: 2.5% from the entry."
+  },
+  {
+    "say": "Williams %R below -90 on litecoin daily is a buy for me, out above -30",
+    "means": "Market: LTC, on 1 day candles. Buy (go long) when the Williams %R over 14 candles is below minus 90. Leave the long position when the Williams %R over 14 candles is above minus 30. Stop: 0% from the entry."
+  },
+  {
+    "say": "Please calculate if I buy NEAR when three white soldiers on 1D and hold 10 days.",
+    "means": "Market: NEAR, on 1 day candles. Buy (go long) when the candle closes higher than it opened, 3 candles in a row. Leave the long position when it has held the long position for 10 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "ada stratgy: evrytime it falls bellow 20 dya low buy ,sel aftr 3 dys",
+    "means": "Market: ADA, on 1 day candles. Buy (go long) when the closing price crosses below the lowest low of the 20 candles before. Leave the long position when it has held the long position for 3 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "buy NEAR on every 8% red day, take 12% profit on each bag, no selling at a loss ever",
+    "means": "Market: NEAR, on 1 day candles. Buy (go long) when the closing price is more than 8% below where it was 1 candle earlier. Stop: 0% from the entry. Target: it leaves at the first close that is 12% or more in profit."
+  },
+  {
+    "say": "eth fri buy sun sell",
+    "means": "Market: ETH, on 1 hour candles. Buy (go long) when it is Friday and it is 00:00 UTC. Leave the long position when it is Sunday and it is 00:00 UTC. Stop: 0% from the entry."
+  },
+  {
+    "say": "With 500 dollars, buy litecoin in the support of 60 and sell in the resistance of 90. If break 55 I go out.",
+    "means": "Market: LTC, on 1 hour candles. Buy (go long) when the closing price is at or below 60. Leave the long position when (the closing price is at or above 90) or (the closing price crosses below 55). Each trade is $500. Stop: 0% from the entry."
+  },
+  {
+    "say": "ETH if candle 15 minute close above bollinger upper I follow buy, sell when candle close under middle",
+    "means": "Market: ETH, on 15 minute candles. Buy (go long) when the closing price is above the upper Bollinger band (20 candles, 2 deviations). Leave the long position when the closing price is below the simple average of the closing price over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "What's the expectancy of buying BTC at a 3-day low in an uptrend (above 200 SMA), exit on first close above prior day's high, 4% disaster stop?",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when (the closing price is below the lowest low of the 3 candles before) and (the closing price is above the simple average of the closing price over 200 candles). Leave the long position when the closing price is above the high of the candle before. Stop: 4% from the entry."
+  },
+  {
+    "say": "XRP 5m. Enter long: close < BB_lower(20, 2.5). Exit: close > BB_mid OR bars_held > 36. SL -1.2%. Slippage 0.05%.",
+    "means": "Market: XRP, on 5 minute candles. Buy (go long) when the closing price is below the lower Bollinger band (20 candles, 2.5 deviations). Leave the long position when (the closing price is above the simple average of the closing price over 20 candles) or it has held the long position for 36 candles. Stop: 1.2% from the entry."
+  },
+  {
+    "say": "MACD above zero + price above ema200 long ETH 1d, exit macd cross down, trailing 6%",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when (the MACD (averages of 12 and 26 candles) is above 0) and (the closing price is above the exponential average of the closing price over 200 candles). Leave the long position when (the MACD (averages of 12 and 26 candles) crosses below the MACD's signal line (12, 26, 9)) or (the closing price is more than 6% below the highest price since the entry). Stop: 6% from the entry."
+  },
+  {
+    "say": "Buy the Bitcoin in the fall of 4% in one day, but only 20% of my money every time, and sell all when recover 6%",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price falls to more than 4% below where it was 24 candles earlier. Each trade uses 20% of the money there is at that moment. Stop: 0% from the entry. Target: it leaves at the first close that is 6% or more in profit."
+  },
+  {
+    "say": "coin LTC, waiting price touch MA200 in H1, then buy, target profit 3%, no cut loss",
+    "means": "Market: LTC, on 1 hour candles. Buy (go long) when (the closing price of the candle before is above the simple average of the closing price over 200 candles 1 candle earlier) and (the low is at or below the simple average of the closing price over 200 candles). Stop: 0% from the entry. Target: it leaves at the first close that is 3% or more in profit."
+  },
+  {
+    "say": "Is possible to make test with two conditions: ETH price over EMA 100 and green candle after two red? Exit by trailing 3 percent.",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when (the closing price is above the exponential average of the closing price over 100 candles) and (the candle closes lower than it opened, 2 candles in a row 1 candle earlier and the candle closes higher than it opened). Leave the long position when the closing price is more than 3% below the highest price since the entry. Stop: 3% from the entry."
+  },
+  {
+    "say": "DOT I buy each sunday evening for 50 dollar, during all year, after look what is result",
+    "means": "Market: DOT, on 1 hour candles. Buy (go long) when it is Sunday and it is 20:00 UTC. Each trade is $50. Stop: 0% from the entry."
+  },
+  {
+    "say": "by bitcoin evry time teh price is under 50 ma on 15 min and rsi under 25 , tekprofit 1,5%",
+    "means": "Market: BTC, on 15 minute candles. Buy (go long) when (the closing price is below the simple average of the closing price over 50 candles) and (the RSI of the closing price over 14 candles is below 25). Stop: 0% from the entry. Target: it leaves at the first close that is 1.5% or more in profit."
+  },
+  {
+    "say": "Two standard deviations under the 50 day is where I start buying TON; I'm done once it's back to the 50.",
+    "means": "Market: TON, on 1 day candles. Buy (go long) when the closing price is below the lower Bollinger band (50 candles, 2 deviations). Leave the long position when the high is at or above the simple average of the closing price over 50 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "eth 200ma long/short",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the closing price crosses above the simple average of the closing price over 200 candles. Sell short when the closing price crosses below the simple average of the closing price over 200 candles. A signal the other way closes the position and opens the opposite one. Stop: 0% from the entry."
+  },
+  {
+    "say": "If Ethereum drops below $2000 buy $500 worth and sell it when it gets back to $2400",
+    "means": "Market: ETH, on 1 hour candles. Buy (go long) when the closing price crosses below 2000. Leave the long position when the closing price is at or above 2400. Each trade is $500. Stop: 0% from the entry."
+  },
+  {
+    "say": "SOL 5m chart, long when price reclaims VWAP with volume at least 1.5x the 20 bar average, quick 0.8% scalp target, 0.4% hard stop",
+    "means": "Market: SOL, on 5 minute candles. Buy (go long) when (the closing price crosses above the VWAP of the day so far (UTC)) and (the volume is above 1.5 times the simple average of the volume over 20 candles). Stop: 0.4% from the entry. Target: it leaves at the first close that is 0.8% or more in profit."
+  },
+  {
+    "say": "Buy BTC on the 4h whenever it pulls back to the 50 EMA during an uptrend (price above 200 EMA), put stop under the recent swing low and hold until it closes below the 20 EMA",
+    "means": "Market: BTC, on 4 hour candles. Buy (go long) when ((the closing price of the candle before is above the exponential average of the closing price over 50 candles 1 candle earlier) and (the low is at or below the exponential average of the closing price over 50 candles)) and (the closing price is above the exponential average of the closing price over 200 candles). Leave the long position when (the closing price is below the exponential average of the closing price over 20 candles) or (the closing price is below the lowest of the low over 10 candles as it was at the entry). Stop: 0% from the entry."
+  },
+  {
+    "say": "ETHUSDT 1H Supertrend(10, 3) flips green while RSI(14) > 50 -> go long, flip red -> close. Add a 5% trailing stop just in case.",
+    "means": "Market: ETH, on 1 hour candles. Buy (go long) when (the closing price crosses above the supertrend line (10 candles, 3 ranges)) and (the RSI of the closing price over 14 candles is above 50). Leave the long position when (the closing price crosses below the supertrend line (10 candles, 3 ranges)) or (the closing price is more than 5% below the highest price since the entry). Stop: 5% from the entry."
+  },
+  {
+    "say": "I want to make a buy in Bitcoin when it have 3 red days in a row, then sell after 2 green days or if I lose 6 percent",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the candle closes lower than it opened, 3 candles in a row. Leave the long position when the candle closes higher than it opened, 2 candles in a row. Stop: 6% from the entry."
+  },
+  {
+    "say": "When DOGE pump more than 12% in 4 hour candle, open short immediately. Take profit 6%, stop loss 5%, use 20% of wallet.",
+    "means": "Market: DOGE, on 4 hour candles. Sell short when the closing price is more than 12% above where it was 1 candle earlier. Each trade uses 20% of the money there is at that moment. Stop: 5% from the entry. Target: it leaves at the first close that is 6% or more in profit."
+  },
+  {
+    "say": "Buy me LINK each time the daily MACD line crosses above the signal line below zero, and close the position as soon as MACD crosses back down.",
+    "means": "Market: LINK, on 1 day candles. Buy (go long) when (the MACD (averages of 12 and 26 candles) crosses above the MACD's signal line (12, 26, 9)) and (the MACD (averages of 12 and 26 candles) is below 0). Leave the long position when the MACD (averages of 12 and 26 candles) crosses below the MACD's signal line (12, 26, 9). Stop: 0% from the entry."
+  },
+  {
+    "say": "L BTC 15m 9/21 ema x up, vol > 2x avg, sl 1.2%, tp 2.5%, 25% eq",
+    "means": "Market: BTC, on 15 minute candles. Buy (go long) when (the exponential average of the closing price over 9 candles crosses above the exponential average of the closing price over 21 candles) and (the volume is above 2 times the simple average of the volume over 20 candles). Each trade uses 25% of the money there is at that moment. Stop: 1.2% from the entry. Target: it leaves at the first close that is 2.5% or more in profit."
+  },
+  {
+    "say": "byu xrp wen rsi goes under 25 on 4hr chart, sel wen it hits 65, stp loss 7%",
+    "means": "Market: XRP, on 4 hour candles. Buy (go long) when the RSI of the closing price over 14 candles crosses below 25. Leave the long position when the RSI of the closing price over 14 candles is at or above 65. Stop: 7% from the entry."
+  },
+  {
+    "say": "Classic golden cross on Bitcoin: accumulate a full position when the 50-day simple moving average crosses above the 200-day simple moving average, and liquidate on the death cross.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the simple average of the closing price over 50 candles crosses above the simple average of the closing price over 200 candles. Leave the long position when the simple average of the closing price over 50 candles crosses below the simple average of the closing price over 200 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Trade AVAX both ways on daily Donchian channels: long on a 30-day high breakout, exit on a 15-day low, short on a 30-day low breakout, cover on a 15-day high.",
+    "means": "Market: AVAX, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 30 candles before. Leave the long position when the closing price is below the lowest low of the 15 candles before. Sell short when the closing price is below the lowest low of the 30 candles before. Leave the short position when the closing price is above the highest high of the 15 candles before. A signal the other way closes the position and opens the opposite one. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy BNB on the 1h when price closes below the lower Bollinger Band (20, 2.5) and RSI(7) is under 20. Sell when price touches the middle band or after 24 hours, whichever comes first.",
+    "means": "Market: BNB, on 1 hour candles. Buy (go long) when (the closing price is below the lower Bollinger band (20 candles, 2.5 deviations)) and (the RSI of the closing price over 7 candles is below 20). Leave the long position when (the high is at or above the simple average of the closing price over 20 candles) or it has held the long position for 24 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Asset: SUI\nTimeframe: 1h\nEntry (long): close > EMA(50) AND EMA(20) > EMA(50) AND ADX(14) > 25 AND RSI(14) crosses above 55\nStop: entry * 0.965\nTarget: entry * 1.07\nSize: 50% equity\nPeriod: 2024-01-01 to 2025-12-31",
+    "means": "Market: SUI, on 1 hour candles. Buy (go long) when (((the closing price is above the exponential average of the closing price over 50 candles) and (the exponential average of the closing price over 20 candles is above the exponential average of the closing price over 50 candles)) and (the ADX over 14 candles is above 25)) and (the RSI of the closing price over 14 candles crosses above 55). Each trade uses 50% of the money there is at that moment. Stop: 3.5% from the entry. Target: it leaves at the first close that is 7% or more in profit."
+  },
+  {
+    "say": "ETH 1d above 100 SMA buy, below sell",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the closing price is above the simple average of the closing price over 100 candles. Leave the long position when the closing price is below the simple average of the closing price over 100 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Would I have made money just buying ADA every time it fell 8% in a week and holding it for 14 days?",
+    "means": "Market: ADA, on 1 day candles. Buy (go long) when the closing price falls to more than 8% below where it was 7 candles earlier. Leave the long position when it has held the long position for 14 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy Bitcoin when it goes up 2 days in a row and sell when it goes down 1 day",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is above the closing price of the candle before, 2 candles in a row. Leave the long position when the closing price is below the closing price of the candle before. Stop: 0% from the entry."
+  },
+  {
+    "say": "If Solana price touch the 200 moving average in 4 hours chart and make a green candle, enter long with 1000 dollars. Put stop in 3% down and take profit in 9% up.",
+    "means": "Market: SOL, on 4 hour candles. Buy (go long) when ((the closing price of the candle before is above the simple average of the closing price over 200 candles 1 candle earlier) and (the low is at or below the simple average of the closing price over 200 candles)) and the candle closes higher than it opened. Each trade is $1000. Stop: 3% from the entry. Target: it leaves at the first close that is 9% or more in profit."
+  },
+  {
+    "say": "Buy ARB when daily RSI below 30 and MACD histogram turn from red to green. Hold until profit 15% or RSI over 70. No stop loss.",
+    "means": "Market: ARB, on 1 day candles. Buy (go long) when (the RSI of the closing price over 14 candles is below 30) and (the MACD histogram (12, 26, 9) crosses above 0). Leave the long position when the RSI of the closing price over 14 candles is above 70. Stop: 0% from the entry. Target: it leaves at the first close that is 15% or more in profit."
+  },
+  {
+    "say": "hey test this for me buy doge whenever it goes up like five percent in an hour with big volume and then just trail a stop three percent behind it see if catching those random pumps actually works",
+    "means": "Market: DOGE, on 1 hour candles. Buy (go long) when (the closing price is more than 5% above where it was 1 candle earlier) and (the volume is above the simple average of the volume over 20 candles). Leave the long position when the closing price is more than 3% below the highest price since the entry. Stop: 3% from the entry."
+  },
+  {
+    "say": "S AVAX 1h rsi>78 + bear eng, sl above candle hi, tp 1:3 rr",
+    "means": "Market: AVAX, on 1 hour candles. Sell short when (the RSI of the closing price over 14 candles is above 78) and (((the closing price of the candle before is above the opening price of the candle before) and the candle closes lower than it opened) and ((the closing price of the candle before is at or below the opening price) and (the closing price is at or below the opening price of the candle before))). Leave the short position when (the closing price is above the high as it was at the entry) or (the closing price is at or below (the price at the entry - 3 times ((the smaller of the high as it was at the entry and 10% above the price at the entry) - the price at the entry))). Stop: 0% from the entry."
+  },
+  {
+    "say": "Fade extreme moves on XRP 4h: short when price is 8% above the 20 SMA, long when price is 8% below the 20 SMA, exit both when price returns to the 20 SMA, 5% stop.",
+    "means": "Market: XRP, on 4 hour candles. Buy (go long) when the closing price is more than 8% below the simple average of the closing price over 20 candles. Leave the long position when the high is at or above the simple average of the closing price over 20 candles. Sell short when the closing price is more than 8% above the simple average of the closing price over 20 candles. Leave the short position when the low is at or below the simple average of the closing price over 20 candles. A signal the other way closes the position and opens the opposite one. Stop: 5% from the entry."
+  },
+  {
+    "say": "Short ADA on 4h whenever it rallies into the 200 EMA from below and prints a shooting star or red candle. Stop 2% above the 200 EMA, take profit at 8%.",
+    "means": "Market: ADA, on 4 hour candles. Sell short when ((the closing price of the candle before is below the exponential average of the closing price over 200 candles 1 candle earlier) and (the high is at or above the exponential average of the closing price over 200 candles)) and (((the upper wick is at or above 2 times the body of the candle) and (the lower wick is below the body of the candle)) or the candle closes lower than it opened). Leave the short position when the closing price is above 2% above the exponential average of the closing price over 200 candles as it was at the entry. Stop: 0% from the entry. Target: it leaves at the first close that is 8% or more in profit."
+  },
+  {
+    "say": "short DOGE 4h RSI > 80, cover < 50, SL 6%",
+    "means": "Market: DOGE, on 4 hour candles. Sell short when the RSI of the closing price over 14 candles is above 80. Leave the short position when the RSI of the closing price over 14 candles is below 50. Stop: 6% from the entry."
+  },
+  {
+    "say": "What if you just buy the coin on the 1st of every month and sell it on the 10th, does that actually work on BTC?",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when it is day 1 of the month and it is 00:00 UTC. Leave the long position when it is day 10 of the month and it is 00:00 UTC. Stop: 0% from the entry."
+  },
+  {
+    "say": "buy when it drops 10% and sell when it goes up 10%",
+    "means": "Market: NOCOIN, on 1 hour candles. Buy (go long) when the closing price falls to more than 10% below where it was 24 candles earlier. Stop: 0% from the entry. Target: it leaves at the first close that is 10% or more in profit."
+  },
+  {
+    "say": "5m ETH: fade 3 consecutive green candles that each close outside the upper Bollinger Band(20,2). Short on close of the 3rd candle, TP 0.7%, SL 0.45%.",
+    "means": "Market: ETH, on 5 minute candles. Sell short when the candle closes higher than it opened, 3 candles in a row and the closing price is above the upper Bollinger band (20 candles, 2 deviations), 3 candles in a row. Stop: 0.45% from the entry. Target: it leaves at the first close that is 0.7% or more in profit."
+  },
+  {
+    "say": "BTC 4H Ichimoku: long when price breaks above the Kumo cloud and Tenkan > Kijun. Exit when price closes back inside the cloud. No shorts.",
+    "means": "Market: BTC, on 4 hour candles. Buy (go long) when (the closing price crosses above the upper edge of the Ichimoku cloud (9, 26, 52)) and (the middle between the highest high and the lowest low of 9 candles is above the middle between the highest high and the lowest low of 26 candles). Leave the long position when (the closing price is below the upper edge of the Ichimoku cloud (9, 26, 52)) and (the closing price is above the lower edge of the Ichimoku cloud (9, 26, 52)). Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy LTC when the price break the maximum of the last 7 days, exit if price go down 4% from the highest point after I buy",
+    "means": "Market: LTC, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 7 candles before. Leave the long position when the closing price is more than 4% below the highest price since the entry. Stop: 4% from the entry."
+  },
+  {
+    "say": "On 15m chart of SOL, if 5 EMA cross above 13 EMA and volume bigger than previous candle, buy. Sell when 5 EMA cross below 13 EMA. Stop 1.5%.",
+    "means": "Market: SOL, on 15 minute candles. Buy (go long) when (the exponential average of the closing price over 5 candles crosses above the exponential average of the closing price over 13 candles) and (the volume is above the volume 1 candle earlier). Leave the long position when the exponential average of the closing price over 5 candles crosses below the exponential average of the closing price over 13 candles. Stop: 1.5% from the entry."
+  },
+  {
+    "say": "Test on NEAR: whenever the 1h candle has a lower wick at least twice as long as its body and touches a 24h low, buy it, stop below the wick, target 4%.",
+    "means": "Market: NEAR, on 1 hour candles. Buy (go long) when (the lower wick is at or above 2 times the body of the candle) and (the low is at or below the lowest low of the 24 candles before). Leave the long position when the closing price is below the low as it was at the entry. Stop: 0% from the entry. Target: it leaves at the first close that is 4% or more in profit."
+  },
+  {
+    "say": "L ETH 1d bnc off 200sma (low<=200sma & cls>200sma), sl -5%, tp +15%, 1 trade max",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when ((((the closing price of the candle before is above the simple average of the closing price over 200 candles 1 candle earlier) and (the low is at or below the simple average of the closing price over 200 candles)) and (the closing price is above the simple average of the closing price over 200 candles)) and (the low is at or below the simple average of the closing price over 200 candles)) and (the closing price is above the simple average of the closing price over 200 candles). Stop: 5% from the entry. Target: it leaves at the first close that is 15% or more in profit."
+  },
+  {
+    "say": "sell short solana if it drops thru 50 ema on 1h with big red bar, tp 5% sl 2.5%",
+    "means": "Market: SOL, on 1 hour candles. Sell short when (the closing price crosses below the exponential average of the closing price over 50 candles) and the candle closes lower than it opened. Stop: 2.5% from the entry. Target: it leaves at the first close that is 5% or more in profit."
+  },
+  {
+    "say": "SOL 1m first green after 4 reds, grab .35%, bail below the green low",
+    "means": "Market: SOL, on 1 minute candles. Buy (go long) when the candle closes lower than it opened, 4 candles in a row 1 candle earlier and the candle closes higher than it opened. Leave the long position when the closing price is below the low as it was at the entry. Stop: 0% from the entry. Target: it leaves at the first close that is 0.35% or more in profit."
+  },
+  {
+    "say": "On a weekly close above 70k I'd pick up some BTC and give it a month",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when (the closing price is above 70000) and it is Monday. Leave the long position when it has held the long position for 30 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "ETHUSDT 4H EMA 9 crosses up through 21 and RSI(14) > 50. Close on bearish cross",
+    "means": "Market: ETH, on 4 hour candles. Buy (go long) when (the exponential average of the closing price over 9 candles crosses above the exponential average of the closing price over 21 candles) and (the RSI of the closing price over 14 candles is above 50). Leave the long position when the exponential average of the closing price over 9 candles crosses below the exponential average of the closing price over 21 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "buy doge each monday with 20 dollars no sell please",
+    "means": "Market: DOGE, on 1 hour candles. Buy (go long) when it is Monday and it is 00:00 UTC. Each trade is $20. Stop: 0% from the entry."
+  },
+  {
+    "say": "when xrp already pump 10 percent in 1 hour i open short close if back half",
+    "means": "Market: XRP, on 1 hour candles. Sell short when the closing price is more than 10% above where it was 1 candle earlier. Leave the short position when the closing price is at or below ((the closing price of the candle before + the closing price) / 2) as it was at the entry. Stop: 0% from the entry."
+  },
+  {
+    "say": "btc 15m brk prev day hi long tp 2r sl prev day mid",
+    "means": "Market: BTC, on 15 minute candles. Buy (go long) when the closing price is above the high of the day before (UTC). Leave the long position when (the closing price is below ((the high of the day before (UTC) + the low of the day before (UTC)) / 2) as it was at the entry) or (the closing price is at or above (the price at the entry + 2 times (the price at the entry - (the larger of ((the high of the day before (UTC) + the low of the day before (UTC)) / 2) as it was at the entry and 10% below the price at the entry)))). Stop: 0% from the entry."
+  },
+  {
+    "say": "etherum down 6% from yesterdays close buy it sell wen its back there",
+    "means": "Market: ETH, on 1 day candles. Buy (go long) when the closing price is more than 6% below where it was 1 candle earlier. Leave the long position when the closing price is at or above the closing price of the candle before as it was at the entry. Stop: 0% from the entry."
+  },
+  {
+    "say": "Stay in bitcoin as long as the daily close is over the 200 SMA, in cash the rest of the time",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is above the simple average of the closing price over 200 candles. Leave the long position when the closing price is at or below the simple average of the closing price over 200 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "XRP long under $2",
+    "means": "Market: XRP, on 1 hour candles. Buy (go long) when the closing price is below 2. Stop: 0% from the entry."
+  },
+  {
+    "say": "5 min btc take out last bar low then reclaim it, market buy, out next candle close",
+    "means": "Market: BTC, on 5 minute candles. Buy (go long) when (the low is below the low of the candle before) and (the closing price is above the low of the candle before). Leave the long position when it has held the long position for 1 candle. Stop: 0% from the entry."
+  },
+  {
+    "say": "Hold AVAX from Friday close through Sunday night every week for the last 2 years",
+    "means": "Market: AVAX, on 1 hour candles. Buy (go long) when it is Saturday and it is 00:00 UTC. Leave the long position when it is Monday and it is 00:00 UTC. Stop: 0% from the entry."
+  },
+  {
+    "say": "if 3 days bitcoin finish negative i buy in day 4 and keep until friday",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the candle closes lower than it opened, 3 candles in a row. Leave the long position when it is Friday and it is 00:00 UTC. Stop: 0% from the entry."
+  },
+  {
+    "say": "shrot solana at 180 cover 165 stpo 185",
+    "means": "Market: SOL, on 1 hour candles. Sell short when the closing price is at or above 180. Leave the short position when (the closing price is at or below 165) or (the closing price is above 185). Stop: 0% from the entry."
+  },
+  {
+    "say": "DOGE hourly close 8 percent above 20 sma is a short for me, buy it back when the gap is 1 percent",
+    "means": "Market: DOGE, on 1 hour candles. Sell short when the closing price is more than 8% above the simple average of the closing price over 20 candles. Leave the short position when the closing price is at or below 1% above the simple average of the closing price over 20 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "If close[t] > max(high[t-10:t]) enter next open. Exit after 5 bars. BTC daily, no overlapping trades.",
+    "means": "Market: BTC, on 1 day candles. Buy (go long) when the closing price is above the highest high of the 10 candles before. Leave the long position when it has held the long position for 5 candles. Stop: 0% from the entry."
+  },
+  {
+    "say": "Buy a pullback to the 50 day line in LINK only if the 200 day is still rising",
+    "means": "Market: LINK, on 1 day candles. Buy (go long) when ((the closing price of the candle before is above the simple average of the closing price over 50 candles 1 candle earlier) and (the low is at or below the simple average of the closing price over 50 candles)) and (the simple average of the closing price over 200 candles is above the simple average of the closing price over 200 candles 1 candle earlier). Stop: 0% from the entry."
+  },
+  {
+    "say": "buy bittcoin if it drops 1000 dolars in ten mins then wait 2 hrs to sel",
+    "means": "Market: BTC, on 5 minute candles. Buy (go long) when the closing price is below (the closing price 2 candles earlier - 1000). Leave the long position when it has held the long position for 24 candles. Stop: 0% from the entry."
+  }
+]

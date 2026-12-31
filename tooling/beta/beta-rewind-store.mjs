@@ -189,7 +189,8 @@ export function decompressBounded(
   }
 }
 
-function dirStats(dir) {
+/** `seen` counts a file once however many builds share it as a hard link. */
+function dirStats(dir, seen = new Set()) {
   let bytes = 0;
   let newestMtimeMs = 0;
   let entries;
@@ -201,13 +202,14 @@ function dirStats(dir) {
   for (const e of entries) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) {
-      const sub = dirStats(full);
+      const sub = dirStats(full, seen);
       bytes += sub.bytes;
       if (sub.newestMtimeMs > newestMtimeMs) newestMtimeMs = sub.newestMtimeMs;
     } else {
       try {
         const st = fs.statSync(full);
-        bytes += st.size;
+        if (st.nlink === 1 || !seen.has(st.ino)) bytes += st.size;
+        if (st.nlink > 1) seen.add(st.ino);
         if (st.mtimeMs > newestMtimeMs) newestMtimeMs = st.mtimeMs;
       } catch {}
     }
@@ -237,9 +239,48 @@ function pruneSubdir(subDir, now, retentionMs) {
   return deleted;
 }
 
+/** The kept builds with the time each was last served, the oldest first. */
+export function keptBuilds(rewindDir) {
+  const builds = [];
+  let entries = [];
+  try {
+    entries = fs.readdirSync(path.join(rewindDir, 'builds'), { withFileTypes: true });
+  } catch {}
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+    const full = path.join(rewindDir, 'builds', entry.name);
+    let servedMs = NaN;
+    try {
+      servedMs = Date.parse(JSON.parse(fs.readFileSync(path.join(full, 'meta.json'), 'utf8'))?.archivedAt ?? '');
+    } catch {}
+    try {
+      if (!Number.isFinite(servedMs)) servedMs = fs.statSync(full).mtimeMs;
+    } catch {
+      continue;
+    }
+    builds.push({ name: entry.name, full, servedMs });
+  }
+  return builds.sort((a, b) => a.servedMs - b.servedMs);
+}
+
+/** Builds that no recording was made on, the oldest first. The newest may be on people's screens, and so may one from the last hour. */
+function spareBuilds(rewindDir, now) {
+  const named = new Set();
+  for (const hour of fs.readdirSync(rewindDir)) {
+    if (hourStartMs(hour) === null) continue;
+    try {
+      for (const [, sha] of fs.readFileSync(path.join(rewindDir, hour, 'index.ndjson'), 'utf8').matchAll(/"servedCommit":"([0-9a-f]+)"/gi))
+        named.add(sha);
+    } catch {}
+  }
+  return keptBuilds(rewindDir)
+    .slice(0, -1)
+    .filter((build) => build.servedMs + HOUR_MS <= now && !named.has(build.name));
+}
+
 /**
  * Deletes hourly folders whose hour end + retentionMs <= now, expired files under artifacts/ and tests/,
- * and oldest hourly folders if total size exceeds maxBytes.
+ * and, while the total size exceeds maxBytes, first the builds nobody was recorded on, then the oldest hourly folders.
  */
 export function pruneExpired(rewindDir, { now = Date.now(), retentionMs = RETENTION_MS, maxBytes = MAX_TOTAL_BYTES } = {}) {
   refuseLiveFilesUnderTest(rewindDir);
@@ -248,7 +289,7 @@ export function pruneExpired(rewindDir, { now = Date.now(), retentionMs = RETENT
   try {
     entries = fs.readdirSync(rewindDir, { withFileTypes: true });
   } catch {
-    return { deletedHours, deletedArtifacts: [], deletedTests: [], totalBytes: 0 };
+    return { deletedHours, deletedBuilds: [], deletedArtifacts: [], deletedTests: [], totalBytes: 0 };
   }
 
   const remainingHours = [];
@@ -261,7 +302,7 @@ export function pruneExpired(rewindDir, { now = Date.now(), retentionMs = RETENT
       fs.rmSync(full, { recursive: true, force: true });
       deletedHours.push(e.name);
     } else {
-      remainingHours.push({ name: e.name, full, startMs, bytes: dirStats(full).bytes });
+      remainingHours.push({ name: e.name, full, startMs });
     }
   }
 
@@ -270,14 +311,18 @@ export function pruneExpired(rewindDir, { now = Date.now(), retentionMs = RETENT
 
   let totalBytes = dirStats(rewindDir).bytes;
   remainingHours.sort((a, b) => a.startMs - b.startMs);
-  while (totalBytes > maxBytes && remainingHours.length > 0) {
-    const oldest = remainingHours.shift();
-    fs.rmSync(oldest.full, { recursive: true, force: true });
-    deletedHours.push(oldest.name);
-    totalBytes = Math.max(0, totalBytes - oldest.bytes);
+  const deletedBuilds = [];
+  let spare = totalBytes > maxBytes ? spareBuilds(rewindDir, now) : [];
+  while (totalBytes > maxBytes && spare.length + remainingHours.length > 0) {
+    const build = spare.shift();
+    const { full, name } = build ?? remainingHours.shift();
+    fs.rmSync(full, { recursive: true, force: true });
+    (build ? deletedBuilds : deletedHours).push(name);
+    if (!build) spare = spareBuilds(rewindDir, now);
+    totalBytes = dirStats(rewindDir).bytes;
   }
 
-  return { deletedHours, deletedArtifacts, deletedTests, totalBytes };
+  return { deletedHours, deletedBuilds, deletedArtifacts, deletedTests, totalBytes };
 }
 
 function readGzipNdjson(filePath) {

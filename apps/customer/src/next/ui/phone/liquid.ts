@@ -104,12 +104,17 @@ export function pourInto(gl: WebGL2RenderingContext, at: Record<string, WebGLUni
   gl.uniform3fv(at['base']!, is.subarray(27, 30));
 }
 /** The liquid that is on the screen, how far the page is scrolled, and who wants to hear when one of the two changed (lens.tsx). */
-export const shown: { liquid: Liquid | null; scroll: number; heard: Set<() => void>; tell(): void } = {
+export const shown: {
+  liquid: Liquid | null;
+  scroll: number;
+  heard: Set<(now?: number) => void>;
+  /** `now`: this frame is for the liquid alone, and nothing else moves. */ tell(now?: number): void;
+} = {
   liquid: null,
   scroll: 0,
   heard: new Set(),
-  tell() {
-    for (const f of this.heard) f();
+  tell(now) {
+    for (const f of this.heard) f(now);
   },
 };
 
@@ -118,6 +123,10 @@ type Name = 'flow' | 'soft' | 'ground' | 'pane';
 const FINE = 1.5;
 /** How far above its first line the liquid still stands, for a page that is pulled down. */
 const ABOVE = 220;
+/** While it only flows, the next picture comes once this many ms have passed. */
+const FLOWS = 64;
+/** It gets up so long before that picture is due, so that it never comes a frame late. */
+const EARLY = 12;
 
 export class Liquid {
   readonly panes = new Map<unknown, Glass>();
@@ -133,6 +142,8 @@ export class Liquid {
   private to = new Float32Array(36);
   private tinted = false;
   private raf = 0;
+  /** It sleeps from one picture to the next, and for how long. */ private nap: ReturnType<typeof setTimeout> | undefined;
+  private slept = 0;
   private last = 0;
   private t = 12 + Math.random() * 20;
   private speed = 1;
@@ -147,6 +158,7 @@ export class Liquid {
   private long = 0;
   private finger = { x: 0, y: 0, on: 0, want: 0 };
   private awake = performance.now() + 20_000;
+  /** Somebody asked it to look: whoever floats above hears of that frame too, also when nothing had to be drawn. */ private asked = false;
   /** Asked while something moves: where the panes stand. True as long as they do. */
   measure: () => boolean = () => false;
   /** Something lies over it, or the page flies: nothing flows. */
@@ -180,6 +192,7 @@ export class Liquid {
   }
   close(): void {
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.nap);
     this.raf = -1;
     this.canvas.removeEventListener('webglcontextlost', this.lose);
     this.canvas.removeEventListener('webglcontextrestored', this.back);
@@ -192,11 +205,14 @@ export class Liquid {
   private lose = (e: Event): void => {
     e.preventDefault();
     this.lost = true;
+    // Chrome paints a canvas without graphics white.
+    this.canvas.style.visibility = 'hidden';
   };
   private back = (): void => {
     this.lost = false;
     this.tex = [];
     this.build();
+    this.canvas.style.visibility = '';
     this.fresh = false;
     this.touch();
   };
@@ -278,6 +294,8 @@ export class Liquid {
   };
   private go(): void {
     if (!this.raf && !document.hidden) {
+      clearTimeout(this.nap);
+      this.slept = 0;
       if (performance.now() - this.last > 80) {
         this.last = performance.now();
         this.lateFrames = 0;
@@ -292,6 +310,11 @@ export class Liquid {
   };
   touch(): void {
     this.stale = true;
+    this.go();
+  }
+  /** Looks where the panes stand in the next frame. It draws only when one of them moved. */
+  look(): void {
+    this.asked = true;
     this.go();
   }
   /** Takes another tone. It doesn't jump there, it runs into it. */
@@ -341,8 +364,6 @@ export class Liquid {
       return;
     }
     this.top = top;
-    this.canvas.style.height = `${high}px`;
-    this.canvas.style.transform = `translate3d(0,${top}px,0)`;
     this.fresh = false;
     this.touch();
   }
@@ -353,7 +374,8 @@ export class Liquid {
     if (document.hidden) return;
     // go() resets the clock after an idle spell. Count only consecutive late frames during motion.
     const gap = now - this.last;
-    this.lateFrames = this.active && gap > 200 ? this.lateFrames + 1 : 0;
+    this.lateFrames = this.active && gap - this.slept > 200 ? this.lateFrames + 1 : 0;
+    this.slept = 0;
     if (this.lateFrames === 3) return this.onStall();
     // Input can arrive after the browser timestamps the frame which is about to run.
     const dt = Math.max(0, Math.min(80, gap));
@@ -380,7 +402,7 @@ export class Liquid {
     // It is slow: from one picture to the next a fold moves less than half a px, so fifteen a second are enough. Only a pane or a light that moves needs every one.
     let flow = false;
     this.since += dt;
-    if (this.speed > 0 && !this.flying && this.since > 64) {
+    if (this.speed > 0 && !this.flying && this.since > FLOWS) {
       this.t += (this.since / 24_000) * this.speed;
       this.since = 0;
       flow = true;
@@ -390,12 +412,30 @@ export class Liquid {
     if (turns) this.stale = true;
     // Only redraw WebGL when something actually changed (measure() calls touch() -> stale whenever any pane moves or rises).
     if (flow || lit || this.stale) {
+      // While only the liquid flows, the floating glass goes along in this very frame: one of its own would wake the page again.
+      const alone = !lit && !this.stale && !moving;
       if (flow || turns) this.fresh = false;
       this.stale = turns;
-      this.draw();
+      this.draw(alone ? now : undefined);
+    } else if (this.asked) {
+      this.asked = false;
+      shown.tell();
     }
-    if (!this.raf && (this.speed > 0 || moving || lit || this.stale)) this.raf = requestAnimationFrame(this.frame);
+    if (this.raf) return;
+    if (moving || lit || this.stale || (this.speed > 0 && (this.lateFrames || now < this.sampleUntil)))
+      this.raf = requestAnimationFrame(this.frame);
+    else if (this.speed > 0) this.rest((this.flying ? FLOWS : FLOWS - this.since) - EARLY);
   };
+  /** Nothing moves but the liquid itself: every frame before its next picture would wake the whole page for nothing. Whatever happens meanwhile wakes it (go). */
+  private rest(ms: number): void {
+    const up = (): void => {
+      if (!this.raf) this.raf = requestAnimationFrame(this.frame);
+    };
+    clearTimeout(this.nap);
+    if (ms < 4) return up();
+    this.slept = ms;
+    this.nap = setTimeout(up, ms);
+  }
 
   private fit(i: number, w: number, h: number): void {
     const x = this.tex[i]!,
@@ -416,9 +456,10 @@ export class Liquid {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x.t, 0);
     this.fresh = false;
   }
-  private draw(): void {
+  private draw(now?: number): void {
+    this.asked = false;
     this.paint();
-    shown.tell();
+    shown.tell(now);
   }
   private paint(): void {
     const { gl, canvas, at, is } = this;
@@ -427,6 +468,9 @@ export class Liquid {
       k = Math.min(FINE, devicePixelRatio || 1) * sharp,
       W = Math.round(this.wide * k),
       H = Math.round(this.high * k);
+    // Together with what is drawn for that place: before that, the last picture would be stretched, and the glass would lie beside its cards.
+    canvas.style.height = `${this.high}px`;
+    canvas.style.transform = `translate3d(0,${this.top}px,0)`;
     if (canvas.width !== W || canvas.height !== H) {
       canvas.width = W;
       canvas.height = H;

@@ -13,7 +13,7 @@ import {
   reachesRust,
   diffBase,
   mergeEdges,
-  NEXT_SHARD,
+  NEXT_SHARDS,
   onlyNextFront,
   readEdges,
   reachesLook,
@@ -92,10 +92,13 @@ test('classify: a tooling file runs only the product tests that read it', () => 
     'read by a test',
   );
   assert(same(pick(classify(rule, { readers: {} })), none), 'read by none');
+  const count = ['tooling/lint/count-rule.mjs'];
+  const readers = affectedFilters(count, readEdges(count));
   assert(
-    affectedFilters(rule, readEdges(rule)).includes('./packages/config'),
-    'the real tree: a lint rule change runs the test in packages/config that reads it',
+    ['./packages/i18n', './packages/ui'].every((p) => readers.includes(p)),
+    'the real tree: a change to it runs the two tests that read it',
   );
+  assert(!affectedFilters(rule, readEdges(rule)).includes('./packages/config'), 'the real tree: `./index.js` there is its own index');
   assert(same(affectedFilters(['packages/contracts/src/x.ts'], {}), ['...[origin/main]']), 'a contracts diff picks its dependents');
 });
 
@@ -211,11 +214,17 @@ test("until the launch a change in the app's own folder alone waits for its own 
   ])
     assert(!onlyNextFront([...next, other], true), other);
   assert(!onlyNextFront(['docs/a.md'], true), 'notes alone start no test');
-  nodeAssert.deepEqual([bareShards([NEXT_SHARD]), evmShards([NEXT_SHARD], undefined, null)], [[NEXT_SHARD], []], 'no database, no chain');
+  nodeAssert.deepEqual([bareShards(NEXT_SHARDS), evmShards(NEXT_SHARDS, undefined, null)], [NEXT_SHARDS, []], 'no database, no chain');
+  // Catches: a piece that no job runs.
+  nodeAssert.deepEqual(
+    NEXT_SHARDS,
+    NEXT_SHARDS.map((_, i) => `next ${i + 1}/${NEXT_SHARDS.length}`),
+  );
   const ci = readFileSync(join(ROOT_FOR_TEST, '.github/workflows/ci.yml'), 'utf8');
   const paths = /echo '([^']+)' > "\$RUNNER_TEMP\/only\.txt"/.exec(ci)[1].split(' ');
   nodeAssert.deepEqual(paths, ['src/next/', 'src/app/next-door.test.ts']);
   for (const path of paths) assert(existsSync(join(ROOT_FOR_TEST, 'apps/customer', path)), path);
+  assert(ci.includes('echo "${SHARD#next }" > "$RUNNER_TEMP/piece.txt"'), 'each job runs its own piece of them');
 });
 
 test('reachesLook: a change a Customer room or the kit draws (#9325)', () => {

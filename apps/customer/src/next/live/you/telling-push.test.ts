@@ -13,7 +13,8 @@ import { channelState } from '../../../features/notifications/screen/prefs';
 import { clearPushOwner, readPushOwner, writePushOwner, type PushHost } from '../../../features/notifications/screen/push-device';
 import { createAlerts } from '../alerts';
 import { cell } from '../cell';
-import { disablePushDevice, disconnectPushForSignOut, enablePushDevice, reconcilePushOwner, tellingOf, type Told } from './telling';
+import { disconnectPushForSignOut, reconcilePushOwner, tellingOf, type Told } from './telling';
+import { disablePushDevice, enablePushDevice } from './telling-sends';
 
 const VAPID_KEY = Buffer.alloc(65, 9).toString('base64url');
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-abc';
@@ -89,6 +90,159 @@ describe('device push setup and cross-user isolation', () => {
     expect(verifiedCodes).toEqual(['314159']);
     expect(mutedCalls).toEqual([{ channel: 'push', muted: false }]);
     expect(readPushOwner()).toBe('user-a');
+  });
+
+  it('arms the verification wait only after subscribe and registerTarget complete, and names rate-limit refusals clearly', async () => {
+    vi.useFakeTimers();
+    try {
+      const listeners = new Set<(event: { data?: unknown }) => void>();
+      const startMessages = vi.fn();
+      let subscribeCalls = 0;
+      let finishSubscribe!: () => void;
+      let finishRegister!: () => void;
+      const host: PushHost = {
+        Notification: { permission: 'granted', requestPermission: vi.fn(async () => 'granted') },
+        PushManager: {},
+        navigator: {
+          userAgent: 'Mozilla/5.0 Chrome/134.0',
+          serviceWorker: {
+            startMessages,
+            register: vi.fn(async () => ({
+              active: {},
+              pushManager: {
+                getSubscription: vi.fn(async () => null),
+                subscribe: vi.fn(async () => {
+                  subscribeCalls += 1;
+                  await new Promise<void>((resolve) => {
+                    finishSubscribe = resolve;
+                  });
+                  return { toJSON: () => JSON.parse(SUB_ADDRESS) };
+                }),
+              },
+            })),
+            addEventListener: (_type, fn) => listeners.add(fn),
+            removeEventListener: (_type, fn) => listeners.delete(fn),
+          },
+        },
+      };
+      const api = fakeApi({
+        [NOTIFY_PUSH_KEY.name]: () => ({ ok: true, data: { publicKey: VAPID_KEY, unsetCode: null } }),
+        [NOTIFY_REGISTER_TARGET.name]: async () => {
+          await new Promise<void>((resolve) => {
+            finishRegister = resolve;
+          });
+          return {
+            ok: true,
+            data: { status: 'sent', channel: 'push', code: null, expiresAt: new Date(Date.now() + 60_000).toISOString() },
+          };
+        },
+        [NOTIFY_VERIFY_TARGET.name]: (input) => ({
+          ok: true,
+          data: { verified: (input as { code: string }).code === '654321', code: null },
+        }),
+        [NOTIFY_SET_MUTE.name]: () => ({ ok: true, data: [{ channel: 'push', muted: false }] }),
+      });
+
+      const pending = enablePushDevice(api, 'user-slow', host, { verifyWaitMs: 1_000 });
+      // Advance 5,000ms (> verifyWaitMs) during subscribe and another 5,000ms during registerTarget: wait timer must NOT expire yet!
+      await vi.advanceTimersByTimeAsync(5_000);
+      finishSubscribe();
+      await vi.advanceTimersByTimeAsync(5_000);
+      finishRegister();
+      await vi.advanceTimersByTimeAsync(500);
+      for (const fn of listeners) fn({ data: { type: 'intafaced:push-verify', body: 'Your code is 654321.' } });
+
+      const result = await pending;
+      expect(result).toEqual({ kind: 'answer', answer: { result: 'done', words: 'Alerts are on for this device.' } });
+      expect(subscribeCalls).toBe(1);
+      expect(startMessages).toHaveBeenCalledTimes(1);
+
+      const limitedApi = fakeApi({
+        [NOTIFY_PUSH_KEY.name]: () => ({ ok: true, data: { publicKey: VAPID_KEY, unsetCode: null } }),
+        [NOTIFY_REGISTER_TARGET.name]: () => ({
+          ok: true,
+          data: { status: 'refused', channel: 'push', code: 'channel.register_rate_limited', expiresAt: new Date().toISOString() },
+        }),
+      });
+      const limitedPending = enablePushDevice(limitedApi, 'user-limited', host, { verifyWaitMs: 1_000 });
+      await vi.advanceTimersByTimeAsync(0);
+      finishSubscribe();
+      const limited = await limitedPending;
+      expect(limited).toEqual({
+        kind: 'answer',
+        answer: {
+          result: 'refused',
+          code: 'next.channel.register_rate_limited',
+          words: 'Too many tries. Wait a few minutes, then try again.',
+        },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks a new address again while its push service does not know it yet, and stops once this browser gave it up', async () => {
+    vi.useFakeTimers();
+    try {
+      const listeners = new Set<(event: { data?: unknown }) => void>();
+      const host: PushHost = {
+        Notification: { permission: 'granted', requestPermission: vi.fn(async () => 'granted') },
+        PushManager: {},
+        navigator: {
+          serviceWorker: {
+            register: vi.fn(async () => ({
+              active: {},
+              pushManager: {
+                getSubscription: vi.fn(async () => null),
+                subscribe: vi.fn(async () => ({ toJSON: () => JSON.parse(SUB_ADDRESS) })),
+              },
+            })),
+            addEventListener: (_type, fn) => listeners.add(fn),
+            removeEventListener: (_type, fn) => listeners.delete(fn),
+          },
+        },
+      };
+      const asked: unknown[] = [];
+      let readyAt = Date.now() + 15_000;
+      const api = fakeApi({
+        [NOTIFY_PUSH_KEY.name]: () => ({ ok: true, data: { publicKey: VAPID_KEY, unsetCode: null } }),
+        [NOTIFY_REGISTER_TARGET.name]: (input) => {
+          asked.push(input);
+          const expiresAt = new Date(Date.now() + 60_000).toISOString();
+          if (Date.now() < readyAt)
+            return { ok: true, data: { status: 'refused', channel: 'push', code: 'channel.address_not_ready', expiresAt } };
+          queueMicrotask(() => {
+            for (const fn of listeners) fn({ data: { type: 'intafaced:push-verify', body: 'Your code is 314159.' } });
+          });
+          return { ok: true, data: { status: 'sent', channel: 'push', code: null, expiresAt } };
+        },
+        [NOTIFY_REMOVE_TARGET.name]: () => ({ ok: true, data: { removed: true } }),
+        [NOTIFY_VERIFY_TARGET.name]: () => ({ ok: true, data: { verified: true, code: null } }),
+        [NOTIFY_SET_MUTE.name]: () => ({ ok: true, data: [{ channel: 'push', muted: false }] }),
+      });
+
+      const young = enablePushDevice(api, 'user-young', host);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await young).toEqual({ kind: 'answer', answer: { result: 'done', words: 'Alerts are on for this device.' } });
+      expect(new Set(asked.map((input) => JSON.stringify(input))).size).toBe(1);
+
+      // An address that stays gone ends with the plain sentence, not with an endless wait.
+      readyAt = Infinity;
+      const gone = enablePushDevice(api, 'user-gone', host);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await gone).toMatchObject({ answer: { result: 'refused', words: 'Could not reach this device yet. Try again.' } });
+
+      // Switched off or signed out during the wait: the address is not registered once more.
+      asked.length = 0;
+      const left = enablePushDevice(api, 'user-left', host);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await disconnectPushForSignOut(api, 'user-left', host);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await left).toMatchObject({ answer: { result: 'refused' } });
+      expect(asked).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('removes server target and browser subscription on sign-out and on switching to another user', async () => {

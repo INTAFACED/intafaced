@@ -7,6 +7,7 @@ import { add, cmp, mul, neg, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import type { Dec, Draft, MarketId, Plug, Position, Preview, Side } from '../../plug.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
+import { useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
 
 export interface TradeThen {
@@ -16,7 +17,7 @@ export interface TradeThen {
   /** What closing that part puts in the account. */ brings: Dec | null;
   stop: Dec | null;
   target: Dec | null;
-  /** It isn't there yet. */ fresh?: { market: MarketId; leverage: string };
+  /** It isn't there yet. Without a leverage, its sentence named none. */ fresh?: { market: MarketId; leverage: Dec | null };
 }
 export interface Then {
   key: string;
@@ -52,6 +53,13 @@ export function useWould<T>(of: (t: Then) => T): T | null {
       return t ? (of(t) ?? null) : null;
     };
   return useSyncExternalStore(w.watch, read, read);
+}
+
+/** The leverage a trade that isn't there yet would open with: its own, or the one its market is set to, as the review counts. Null: not read. */
+export function useFreshLeverage(fresh: NonNullable<TradeThen['fresh']>): Dec | null {
+  const plug = usePlug(),
+    set = useKnown(fresh.leverage === null ? plug.setting?.(fresh.market) : undefined);
+  return fresh.leverage ?? set?.leverage ?? null;
 }
 
 const less = (a: Dec, b: Dec): Dec => {
@@ -154,7 +162,7 @@ function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 
         brings: null,
         stop: v.exits?.stop ?? null,
         target: v.exits?.target ?? null,
-        fresh: { market, leverage: String(d.leverage ?? '') },
+        fresh: { market, leverage: d.leverage ?? null },
       });
     }
   }

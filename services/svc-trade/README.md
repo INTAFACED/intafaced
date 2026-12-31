@@ -29,6 +29,20 @@ A call that names a wallet (`owner`) is answered only to the person whose wallet
 
 Post `builderFeeEarn` once per fill on an order our door signed; both sides of one trade post twice. Other fills are `not_our_order`, never posted. `admin.builderFees.recon` is read only and the venue's totals decide; unknown totals read `totals_unknown`. Collect posts one `builderFeeReceive` per claim (docs/adr/2026-11-10-launch-money-model.md, rule 5).
 
+### A leader's part (`src/partner-desk/`)
+
+Off unless `TRADE_PARTNER_DESK_URL` is set, and never on a live venue. With it, an order on a perpetual asks svc-partner-desk which desk its owner is in: the fee is the lower of ours and what the owner agreed to, and the leader's part is signed into it, so the exchange pays the leader itself and our books hold what is left. The order gives that question 400 ms. Without an answer it carries the last known part, or none.
+
+Each such order keeps what it knew (`trade.user_venue_actions.leader_part`), and `venue.leader_parts` finishes it within seconds of the exchange's answer:
+
+- `to_report`: the part was signed. The desk's service is told of the order, so that its statement adds up. Practice orders are not told: that service doesn't read practice.
+- `to_check`: nobody could say. The desk's service is asked who was a member at that moment. Nobody: `done`. A member: `missed`, the alert `trade.leader_part_missed`, and the amount stands under "Owed to leaders of partner desks" in the console's treasury page until a person pays it.
+- `report_refused` with the alert `trade.leader_part_not_reported`: the desk's service doesn't know these terms.
+
+When the exchange refuses an order for the split itself (`trade.leader_part_refused_by_venue`), that desk's orders go out without the part for an hour, noted as `to_check`: a member can always trade and close.
+
+An order asked for again keeps the part it was first prepared with. An amended order pays nobody at Hyperliquid, neither the leader nor us: its `modify` has no builder. Sales of coins carry no part.
+
 ## Events
 
 Publishes the notices of a person's own venue account, wallet and bots (`packages/events/src/catalog.ts`). Consumes only the freeze and restriction events of svc-identity (`src/self-freeze-events.ts`).
@@ -50,5 +64,5 @@ The ledger lets this service post our own money only (project-state decision PR 
 - A look of the balance watch is a glance first (`balanceGlance`, 4 of the venue's weight): it reads the whole balance only when a total moved, and fills and arrivals only when something other than a price did, once more 45 seconds later.
 - Margin warnings (`src/venue/margin-use-watch.ts`): an account that may hold a position is read first, in a part of the venue's request limit that no other job can use (`watch` in `packages/venue-hyperliquid/src/budget.ts`). When one can't be read for 5 minutes, `workItems.list` refuses `trade.margin_use_unread`, so Home says it couldn't check Trade, and the log's `trade.margin_use_watch.minute` line becomes a warning.
 - Closed-app urgent notices (`src/venue/urgent-notice-watch.ts`): watches linked accounts in the same `watch` lane for only two dangers that cannot wait while the app is closed — a trade without a protective exchange stop (missing, partial, or past liquidation) using the same past-year worst-day or 10% math as on screen, and a forced close within 10% of liquidation (rearms at 15%). Publishes `intafaced.trade.venue_urgent_notice.triggered` once per trade and danger, strictly to the account's own user, and never as a push to trade. Idle accounts pay only one `positions` read per hour; open-position accounts check `positions` every 3 minutes and `openOrders` immediately on fills/size changes or every 30 minutes, sharing a 6-hour per-coin daily-candle cache.
-- A person's own rules while their desk is closed (`src/venue/own-rule-watch.ts`): a daily loss limit that stops new trades is counted here too, and once it is reached, or somebody asked for no new trades until later (`coolDown.hold`), their own orders that wait to open something are cancelled with the key of the protections permission. Stops, targets, sales of coins and an order that fits into the position it goes against stay, and so does every order our door didn't place. It looks at 4 accounts a minute, in the background share of the venue's request limit; the door turns new orders down at once in any case.
+- A person's own rules while their desk is closed (`src/venue/own-rule-watch.ts`): a daily loss limit that stops new trades is counted here too, and once it is reached, or somebody asked for no new trades until later (`coolDown.hold`), their own orders that wait to open something are cancelled with the key of the protections permission. Stops, targets, sales of coins and an order that fits into the position it goes against stay, and so does every order our door didn't place. External venues keep their background allowance of 4 accounts a minute. In practice the worker rotates through up to 4 accounts each turn, repricing the open part until the account changes or the day needs recounting. A waiting order can still fill before cancellation reaches the venue. The door checks new orders on submission.
 - A key-signed call that fails is never retried against the shared secret (`crates/svc-ledger/CALLER-BINDING.md`).

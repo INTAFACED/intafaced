@@ -4,6 +4,28 @@ import { waitlistPlaceOutput, waveOutput } from './identity-call-schemas.js';
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
+/** Everybody gets this one answer: it never says whether the address was already on the list, nor anything about its entry. */
+export const IDENTITY_WAITLIST_ENROLL = defineProcedure({
+  ...base,
+  name: 'identity.waitlist.enroll',
+  kind: 'mutation',
+  path: 'waitlist.enroll',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({
+    email: z.string().email().max(320),
+    referralCode: z
+      .string()
+      .regex(/^[a-fA-F0-9]{12}$/)
+      .optional(),
+  }),
+  output: z.object({ accepted: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { email: 'a@example.com' } },
+    { verdict: 'refuse', input: { email: 'a@example.com', referralCode: 'x' } },
+  ],
+});
+
 export const IDENTITY_WAITLIST_WAVES_LIST = defineProcedure({
   ...base,
   name: 'identity.waitlist.waves.list',

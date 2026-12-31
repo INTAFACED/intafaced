@@ -1,16 +1,13 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import postgres, { type Sql } from 'postgres';
-import { createTestDatabase, resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
-import { migrateOutreach } from '../db/migrate.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { SqlReversalStore } from './store.js';
 
-let database: TestDatabase;
+let database: Awaited<ReturnType<typeof opsDatabase>>;
 let sql: Sql;
 beforeAll(async () => {
-  const url = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
-  database = await createTestDatabase({ service: 'ops', url });
-  sql = postgres(database.url, { max: 2, onnotice: () => undefined });
-  await migrateOutreach(sql);
+  database = await opsDatabase();
+  sql = postgres(database.url, { infer: true, max: 2, onnotice: () => undefined });
 });
 afterAll(async () => {
   await sql?.end({ timeout: 2 });

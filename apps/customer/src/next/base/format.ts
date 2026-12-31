@@ -1,19 +1,21 @@
 /** How a number looks. Exact text in, text for a person out. Every sign is a real minus, and every digit has one width. */
 import type { Dec, Known, Time } from '../plug.ts';
-import { abs, cmp, div, mul, places, round, sign } from './dec.ts';
+import { div, inUnits, mul, places } from './dec.ts';
 
 export const UNKNOWN = 'Unknown';
 const MINUS = '−';
 
-/** Exactly `count` decimals, thousands apart: "45,312.00". */
-function digits(a: Dec, count: number): string {
-  const [whole = '0', frac = ''] = round(abs(a), count, 'half-up').split('.');
-  return whole.replace(/\B(?=(\d{3})+$)/g, ',') + (count ? `.${frac.padEnd(count, '0')}` : '');
-}
-/** The sign of what is shown, so that "-0.001" never reads "−0.00". */
+/**
+ * Exactly `count` decimals, thousands apart: "45,312.00". The sign is that of what is shown, so that "-0.001" never reads "−0.00". An open desk writes
+ * hundreds of these a second, so the amount is read and rounded once.
+ */
 function signed(a: Dec, count: number, plus: boolean): string {
-  const s = sign(round(a, count, 'half-up'));
-  return (s < 0 ? MINUS : s > 0 && plus ? '+' : '') + digits(a, count);
+  const units = inUnits(a, count, 'half-up'),
+    all = (units < 0n ? -units : units).toString().padStart(count + 1, '0'),
+    whole = all.length - count;
+  let out = units < 0n ? MINUS : units > 0n && plus ? '+' : '';
+  for (let i = 0; i < whole; i++) out += (i > 0 && (whole - i) % 3 === 0 ? ',' : '') + all[i]!;
+  return count ? `${out}.${all.slice(whole)}` : out;
 }
 
 /** A price by its step: `price('45312', market.priceStep('45312'))` is "45,312". */
@@ -32,11 +34,15 @@ const UNITS = [
 /** For a list or an axis, three figures: "2.71B", "548M", "12.4K", "840". */
 export function short(a: Dec): string {
   for (const [unit, name] of UNITS) {
-    const v = div(a, unit, 'half-up');
-    for (const count of [2, 1, 0]) {
-      if (cmp(abs(round(v, count, 'half-up')), count === 2 ? '10' : count === 1 ? '100' : '1000') < 0)
-        return signed(v, name ? count : Math.min(2, count * 2), false) + name;
-    }
+    const v = div(a, unit, 'half-up'),
+      // Below 10 with two decimals, below 100 with one, below 1,000 with none: each of them is less than a thousand of the smallest step that is shown.
+      fits = (count: number): boolean => {
+        const units = inUnits(v, count, 'half-up');
+        return -1000n < units && units < 1000n;
+      };
+    if (!fits(0)) continue;
+    const count = fits(2) ? 2 : fits(1) ? 1 : 0;
+    return signed(v, name ? count : Math.min(2, count * 2), false) + name;
   }
   return `${signed(div(a, '1000000000000', 'half-up'), 0, false)}T`;
 }

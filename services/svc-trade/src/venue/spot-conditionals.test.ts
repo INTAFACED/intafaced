@@ -1,12 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type http from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
-import { keccak256, toHex, type TypedDataDefinition } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import { keccak256, toHex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
-import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
+import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
@@ -16,6 +16,7 @@ import { VenueSpotConditionals, spotKeys } from './spot-conditionals.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { applyUnsigned, askDirectly, seedTestVenueUnsigned, SignedHere } from './venue-without-wait.testkit.js';
 import { watchedVenue } from './watched-venue.test-harness.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -43,7 +44,9 @@ const owner = wallet.address.toLowerCase();
 const BUILDER = '0x00000000000000000000000000000000000000b3';
 const REGION = 'DE';
 const SEED = 'intafaced unit TEST spot conditional seed';
-const trader = (name: string) => privateKeyToAccount(keccak256(toHex(`intafaced TEST spot conditional trader ${name}`)));
+const trader = (name: string) =>
+  privateKeyToAccount(keccak256(toHex(`intafaced TEST spot conditional trader ${name}`))).address.toLowerCase();
+const signedHere = new SignedHere();
 
 describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_000 }, () => {
   let server: http.Server;
@@ -58,8 +61,8 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       chainId: 84532,
       cancelsPerAction: 10,
     }));
-    await seedTestVenue(sim);
-    venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
+    await seedTestVenueUnsigned(sim);
+    venueId = ((await (await askDirectly(server)(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
   });
   afterAll(
     () =>
@@ -100,29 +103,18 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     (await sim.fills(account(), new Date(0))).value.filter((x) => x.venueClientOrderId === cloid);
 
   async function signAndSend(prepared: { actionKey: string; prepared: PreparedVenueAction }) {
-    const t = prepared.prepared.typedData as TypedDataDefinition;
-    const signature = await wallet.signTypedData(t);
-    return door.submit(person, prepared.actionKey, { digest: prepared.prepared.digest, signature, signedBy: owner });
+    return door.submit(person, prepared.actionKey, await signedHere.sign(wallet, prepared.prepared));
   }
 
-  async function outside(
-    key: PrivateKeyAccount,
-    intent: Omit<PlaceUserOrderIntent, 'kind' | 'builderFee' | 'reduceOnly' | 'clientOrderKey'>,
-  ) {
-    const who = key.address.toLowerCase();
-    const prepared = await sim.prepare(
-      account(who),
-      { role: 'owner', address: who },
-      {
-        kind: 'place_order',
-        reduceOnly: false,
-        builderFee: null,
-        clientOrderKey: `order:${who}:${id('o')}`,
-        ...intent,
-      },
-    );
-    const signature = await key.signTypedData(prepared.typedData as TypedDataDefinition);
-    return sim.submit(prepared, { digest: prepared.digest, signature, signedBy: who });
+  /** What other people do at the venue is only the market these orders stand in. */
+  async function outside(who: string, intent: Omit<PlaceUserOrderIntent, 'kind' | 'builderFee' | 'reduceOnly' | 'clientOrderKey'>) {
+    return applyUnsigned(sim, account(who), {
+      kind: 'place_order',
+      reduceOnly: false,
+      builderFee: null,
+      clientOrderKey: `order:${who}:${id('o')}`,
+      ...intent,
+    });
   }
 
   const seller = trader('seller');
@@ -135,7 +127,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   beforeEach(async () => {
     BASE = `SC${(n += 1)}X`;
     SYM = `${BASE}-USDC`;
-    const added = await fetch(`${url}/test/market-add`, {
+    const added = await askDirectly(server)(`${url}/test/market-add`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ symbol: SYM, baseAsset: BASE, quoteAsset: 'USDC', maxOrderQty: null, maxOrderNotional: null }),
@@ -158,7 +150,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       recordedAt: new Date('2026-01-01T00:00:00.000Z'),
     });
     door = new UserVenueDoor({
-      connect: (watched = watchedVenue(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }))).connect,
+      connect: (watched = watchedVenue(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000, fetch: askDirectly(server) }))).connect,
       appEnv: 'test',
       store: (actions = new InMemoryPreparedActionStore()),
       stepUp: { check: async () => ({ ok: true }) } as never,
@@ -169,6 +161,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
       now: () => new Date(TEST_NOW_MS + doorAhead),
+      recoverSigner: signedHere.recover,
     } as never);
     doorAhead = 0;
     engineAhead = 0;
@@ -178,18 +171,11 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     for (const [who, asset] of [
       [owner, BASE],
       [owner, 'USDC'],
-      [seller.address.toLowerCase(), BASE],
-      [buyer.address.toLowerCase(), 'USDC'],
+      [seller, BASE],
+      [buyer, 'USDC'],
     ] as const)
       sim.deposit(account(who), asset, a(asset === 'USDC' ? '100000' : '10'), `chain:spot-cond:${id('d')}`);
-    await signAndSend(
-      await door.prepare(person, {
-        owner,
-        signer: { role: 'owner', address: owner },
-        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
-        actionKey: `builder-fee:${owner}:${id('fee')}`,
-      }),
-    );
+    applyUnsigned(sim, account(), { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') });
     await printAt('100');
   });
 
@@ -996,8 +982,7 @@ describe('conditional spot orders against the real practice exchange (project-st
     });
 
     const signAndSend = async (prepared: { actionKey: string; prepared: PreparedVenueAction }) => {
-      const signature = await wallet.signTypedData(prepared.prepared.typedData as TypedDataDefinition);
-      return door.submit(person, prepared.actionKey, { digest: prepared.prepared.digest, signature, signedBy: owner });
+      return door.submit(person, prepared.actionKey, await signedHere.sign(wallet, prepared.prepared));
     };
 
     // Approve builder fee + agent and buy 10 HYPE spot so the account holds extra free HYPE alongside the OCO.

@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { parseAmount } from '@intafaced/money-math';
 import type { Address, Hex } from 'viem';
+import { inject } from 'vitest';
 import type { App } from '../../src/app.js';
 import { digestOf } from '../../src/chain/chain.js';
+import { TEST_NETWORK } from '../../src/chain/network.js';
 import { Lines } from '../../src/chain/line.js';
 import { approve, toSign } from '../../src/domain/approvals.js';
 import { firmById, type KeyHolder } from '../../src/domain/firms.js';
@@ -11,22 +11,27 @@ import { createPayout, requestApproval, versionOf, type PayoutRow } from '../../
 import { newId, sha256 } from '../../src/ids.js';
 import { openDatabase, type Sql } from '../../src/store/db.js';
 import { startPostgres } from '@intafaced/feature-test-kit';
+import { copyOf, giveTables, neverWaitForTheDisk } from './database.js';
 import { FINAL_SECONDS, PAID_AFTER_SECONDS, signed, type SimChain } from './sim-chain.js';
 
 /** A database with our tables, for the tests with the chain in memory. */
 export async function simDatabase(): Promise<{ sql: Sql; stop: () => Promise<void> }> {
-  const postgres = await startPostgres('payout-desk', { reports: true });
-  const url = await postgres.database('payout_desk_sim');
-  const cwd = fileURLToPath(new URL('../..', import.meta.url));
-  const env = { ...process.env, DATABASE_URL: url };
-  const made = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], { cwd, env, encoding: 'utf8' });
-  if (made.status !== 0) throw new Error(made.stdout + made.stderr);
+  // The run has a Postgres with our tables already. The run of these tests alone has none.
+  const ready = inject('ready');
+  const { url, drop } = ready === undefined ? await own() : await copyOf(ready);
   const sql = openDatabase(url, 5);
   const stop = async () => {
     await sql.end();
-    await postgres.stop();
+    await drop();
   };
   return { sql, stop };
+}
+async function own(): ReturnType<typeof copyOf> {
+  const postgres = await startPostgres('payout-desk', { reports: true });
+  const url = await postgres.database('payout_desk_sim');
+  await neverWaitForTheDisk(url);
+  giveTables(url);
+  return { url, drop: postgres.stop };
 }
 
 export function simApp(sql: Sql, chain: SimChain, relayer: Address, approvalSeconds: number, relayBumpSeconds = 1_000): App {
@@ -36,6 +41,7 @@ export function simApp(sql: Sql, chain: SimChain, relayer: Address, approvalSeco
     lines: new Lines(chain.app),
     settings: {
       publicUrl: 'http://localhost',
+      place: TEST_NETWORK,
       paidAfterSeconds: PAID_AFTER_SECONDS,
       finalSeconds: FINAL_SECONDS,
       approvalSeconds,
@@ -51,6 +57,7 @@ export function simApp(sql: Sql, chain: SimChain, relayer: Address, approvalSeco
       accountOf: () => null,
       callerLimits: { signInRequestsPerHour: 1_000, newDesksPerDay: 1_000 },
     },
+    practice: null,
     log: { info: () => undefined, warn: () => undefined },
     head: 0n,
     synced: false,
@@ -95,22 +102,22 @@ export interface SimLine {
 export const payoutOf = async (sql: Sql, id: string): Promise<PayoutRow> =>
   (await sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`)[0]!;
 
-export async function ask(app: App, holder: KeyHolder, id: string): Promise<void> {
+export async function ask(app: App, holder: KeyHolder, id: string, payAgainFor?: string): Promise<void> {
   const { version } = await payoutOf(app.sql, id);
   const { warnings } = await versionOf(app.sql, id, version);
-  await requestApproval(app, { holder, id, input: { version, acceptWarnings: warnings } });
+  await requestApproval(app, { holder, id, input: { version, acceptWarnings: warnings, payAgainFor } });
 }
 /** A payout that the firm has approved. Gives the call that anybody can send now. */
-export async function approved(app: App, holder: KeyHolder, lines: SimLine[]): Promise<{ id: string; call: Hex }> {
+export async function approved(app: App, holder: KeyHolder, lines: SimLine[], title = 'Sim'): Promise<{ id: string; call: Hex }> {
   return approvedAgain(
     app,
     holder,
-    await createPayout(app, { holder, keyed: { key: newId(), hash: sha256(newId()) }, input: { title: 'Sim', list: { lines } } }),
+    await createPayout(app, { holder, keyed: { key: newId(), hash: sha256(newId()) }, input: { title, list: { lines } } }),
   );
 }
 /** The same for a payout that is there already. */
-export async function approvedAgain(app: App, holder: KeyHolder, id: string): Promise<{ id: string; call: Hex }> {
-  await ask(app, holder, id);
+export async function approvedAgain(app: App, holder: KeyHolder, id: string, payAgainFor?: string): Promise<{ id: string; call: Hex }> {
+  await ask(app, holder, id, payAgainFor);
   const payout = await payoutOf(app.sql, id);
   const version = await versionOf(app.sql, id, 1);
   const firm = await firmById(app.sql, holder.firmId);

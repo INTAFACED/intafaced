@@ -1,0 +1,229 @@
+//! A bill is a capability to see the shop and amount. Its code contains no account details.
+//! A new attempt is possible only after an unambiguous refusal of the last one.
+mod worker;
+use super::Receiver;
+use crate::{
+    cards::{Deps, core::text, own},
+    door::Ctx,
+    errors::Refusal,
+    partner::refuse,
+    spaces::space::{pg, with},
+};
+use service_kit::json::Json;
+pub(crate) use worker::run;
+
+fn unavailable() -> Refusal {
+    refuse(
+        "bank.partner_unset",
+        "This checkout isn’t available. No new payment was sent.",
+    )
+}
+struct Bill {
+    id: String,
+    shop: String,
+    category: String,
+    minor: String,
+    expired: bool,
+    started: bool,
+    mine: bool,
+    seller: bool,
+    card: Option<String>,
+    state: String,
+    attempt: Option<String>,
+}
+
+impl Bill {
+    fn read(d: &Deps<'_>, id: &str, user: &str) -> Result<Self, Refusal> {
+        with(d.store(), |c| {
+            let row=c.query_opt("SELECT id::text,shop,category,minor::text,expired,payer_id IS NOT NULL,coalesce(payer_id=$2,false),owner_id=$2,
+                CASE WHEN payer_id=$2 THEN card_id::text END,state,attempt::text
+                FROM bank.till_status WHERE id=$1::text::uuid
+                AND (payer_id=$2 OR owner_id=$2 OR state IN ('open','declined'))",
+                &[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(unavailable)?;
+            Ok(Self {
+                id: row.get(0),
+                shop: row.get(1),
+                category: row.get(2),
+                minor: row.get(3),
+                expired: row.get(4),
+                started: row.get(5),
+                mine: row.get(6),
+                seller: row.get(7),
+                card: row.get(8),
+                state: row.get(9),
+                attempt: row.get(10),
+            })
+        })
+    }
+    fn view(&self) -> Json {
+        Json::obj([
+            ("id", Json::str(&self.id)),
+            ("shop", Json::str(&self.shop)),
+            ("category", Json::str(&self.category)),
+            ("minor", Json::str(&self.minor)),
+            (
+                "state",
+                Json::str(if self.state == "declined" && !self.mine && !self.seller {
+                    "open"
+                } else {
+                    &self.state
+                }),
+            ),
+            ("mine", Json::Bool(self.mine)),
+            ("seller", Json::Bool(self.seller)),
+            ("cardId", self.card.clone().map_or(Json::Null, Json::str)),
+        ])
+    }
+}
+
+pub(crate) fn answer(
+    d: &Deps<'_>,
+    ctx: &Ctx<'_>,
+    issuer: Option<&Receiver>,
+) -> Result<Json, Refusal> {
+    let issuer = issuer.filter(|r| r.1.is_some()).ok_or_else(unavailable)?;
+    d.assert_module_enabled()?;
+    d.assert_issuer_may_mutate()?;
+    let p = ctx.principal.ok_or_else(unavailable)?;
+    let user = &p.user_id;
+    let field = |name| text(&ctx.input, name);
+    if ctx.call.path == "cards.sample" {
+        return sample(d, issuer, user, field("cardId"), field("action"));
+    }
+    let id = field("id");
+    let shop = field("shop");
+    let category = field("category");
+    let minor = field("minor");
+    if ctx.call.path == "cards.openBill" {
+        let cents = minor.parse::<i64>().map_err(|_| unavailable())?;
+        if !(1..=999_999_999_999).contains(&cents)
+            || minor != cents.to_string()
+            || shop.trim() != shop
+            || shop.is_empty()
+            || shop.chars().any(char::is_control)
+            || shop.chars().count() > 64
+            || category.len() != 4
+            || !category.bytes().all(|c| c.is_ascii_digit())
+        {
+            return Err(unavailable());
+        }
+        with(d.store(), |c| {
+            // Renew the account's sample only before its first claim or after
+            // a final refusal. A missing reply never creates a second bill.
+            c.execute("INSERT INTO bank.test_bills AS b(id,owner_id,shop,category,minor) VALUES ($1::text::uuid,$2,$3,$4,$5)
+                ON CONFLICT (id) DO UPDATE SET expires_at=now()+interval '5 minutes'
+                WHERE b.owner_id=excluded.owner_id AND b.shop=excluded.shop AND b.category=excluded.category AND b.minor=excluded.minor
+                  AND b.shop='Corner Cafe' AND b.category='5812' AND b.minor=450 AND b.expires_at<=now()
+                  AND (b.payer_id IS NULL OR (b.payer_id=b.owner_id AND EXISTS (
+                    SELECT 1 FROM bank.purchase_status s WHERE s.card_id=b.card_id AND s.purchase='bill-'||b.attempt::text
+                    AND s.closed AND s.deadline=0 AND s.held=0 AND s.charged=0 AND s.excess=0 AND s.standby=0
+                    AND NOT EXISTS (SELECT 1 FROM bank.card_notices n WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND NOT n.done))))",
+                &[&id,user,&shop,&category,&cents]).map(|_|()).map_err(|e|pg(&e))
+        })?;
+    }
+    let bill = Bill::read(d, id, user)?;
+    if ctx.call.path == "cards.bill" {
+        return Ok(bill.view());
+    }
+    if bill.shop != shop || bill.minor != minor || bill.category != category {
+        return Err(unavailable());
+    }
+    if ctx.call.path == "cards.openBill" {
+        return if bill.seller {
+            Ok(bill.view())
+        } else {
+            Err(unavailable())
+        };
+    }
+    if ctx.call.path != "cards.payBill" {
+        return Err(unavailable());
+    }
+    if crate::cards::step_up::enforced(d) {
+        return Err(refuse(
+            "bank.step_up_required",
+            "Paying a bill by card needs a fresh confirmation, and that can't be asked for here yet. Nothing was paid.",
+        ));
+    }
+    let card = own(d, user, field("cardId"))?;
+    if !card.simulated
+        || card.issuer != "card-sim"
+        || card.asset_id != "USDC"
+        || card.id != field("cardId")
+    {
+        return Err(unavailable());
+    }
+    if bill.started && bill.state != "declined" {
+        if !bill.mine || bill.card.as_deref() != Some(&card.id) {
+            return Err(unavailable());
+        }
+        return Ok(bill.view());
+    }
+    if bill.expired || d.t.custody.bank_for(user).is_none() || card.status != "active" {
+        return Err(unavailable());
+    }
+    let attempt = if bill.started {
+        service_kit::approvals::random_uuid().map_err(|_| unavailable())?
+    } else {
+        id.to_owned()
+    };
+    let won = with(d.store(), |c| {
+        c.execute("UPDATE bank.test_bills b SET payer_id=$2,card_id=$3::text::uuid,attempt=$4::text::uuid,next_try=now()
+         FROM bank.till_status s WHERE b.id=$1::text::uuid AND s.id=b.id AND s.state IN ('open','declined')
+          AND b.attempt IS NOT DISTINCT FROM $5::text::uuid AND now()<b.expires_at",
+      &[&id,user,&card.id,&attempt,&bill.attempt]).map_err(|e|pg(&e))
+    })?;
+    let latest = Bill::read(d, id, user)?;
+    if won == 0 && (!latest.mine || latest.card.as_deref() != Some(&card.id)) {
+        return Err(unavailable());
+    }
+    Ok(latest.view())
+}
+
+/// This is a non-spending sample. Activation changes only the simulated maker's
+/// delivery record. A sample can neither unlock the linked card nor start a payment.
+fn sample(
+    d: &Deps<'_>,
+    issuer: &Receiver,
+    user: &str,
+    id: &str,
+    action: &str,
+) -> Result<Json, Refusal> {
+    if !matches!(action, "read" | "order" | "send" | "receive" | "activate") {
+        return Err(unavailable());
+    }
+    let card = own(d, user, id)?;
+    if !card.simulated || card.issuer != "card-sim" || card.asset_id != "USDC" || card.id != id {
+        return Err(unavailable());
+    }
+    crate::locks::with_lock(d.store(), "card-notice", &card.id, || {
+        let current = own(d, user, id)?;
+        if action != "read" && current.shown_status() != "active" {
+            return Err(unavailable());
+        }
+        let reply = issuer
+            .send(Json::obj([
+                ("is", Json::str("sample")),
+                ("card", Json::str(id)),
+                ("action", Json::str(action)),
+            ]))
+            .ok_or_else(unavailable)?;
+        if reply.get("card") != Some(&Json::str(id))
+            || reply.get("simulated") != Some(&Json::Bool(true))
+        {
+            return Err(unavailable());
+        }
+        let Some(Json::String(state)) = reply.get("state") else {
+            return Err(unavailable());
+        };
+        if !matches!(
+            state.as_str(),
+            "none" | "ordered" | "sent" | "delivered" | "activated"
+        ) {
+            return Err(unavailable());
+        }
+        Ok(Json::obj([
+            ("simulated", Json::Bool(true)),
+            ("state", Json::str(state)),
+        ]))
+    })
+}

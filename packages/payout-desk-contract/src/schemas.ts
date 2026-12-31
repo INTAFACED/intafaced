@@ -19,7 +19,7 @@ const idSchema = z.string().regex(/^[0-9a-f-]{36}$/);
 const instantSchema = z.string().min(20).max(30);
 const labelSchema = z.string().min(1).max(200);
 
-export const fields = { id: idSchema, instant: instantSchema, label: labelSchema };
+export const fields = { id: idSchema, instant: instantSchema, label: labelSchema, amountOut: amountOutSchema };
 
 /**
  * `draft`: a list that can still be fixed. `awaiting_approval`: fixed, somebody has to sign. `approved`: everybody signed, not sent yet;
@@ -76,6 +76,12 @@ export const problemSchema = z.object({
   level: z.enum(['error', 'warning']),
   code: problemCodeSchema,
   message: z.string(),
+  /**
+   * The payout that pays this address the same amount already, or that is for the same thing by its title, whatever the amount. `amount` is what
+   * this address gets from it. Null as `paidAt`: it is not paid yet and still can be. Whoever asks for approval of a list with such a line says
+   * what the new payment is for: see `payAgainFor`. Lists that were checked before 27 December 2026 have no `amount`.
+   */
+  earlier: z.object({ title: labelSchema, amount: amountOutSchema.optional(), paidAt: instantSchema.nullable() }).optional(),
 });
 export type Problem = z.infer<typeof problemSchema>;
 
@@ -126,6 +132,12 @@ export const lineSchema = z.object({
   amount: z.string(),
   /** This firm never paid this address before. */
   newAddress: z.boolean(),
+  /**
+   * What this firm paid this address in the last seven days, in other payouts: the sum, and the newest one's title and time. It is no warning
+   * by itself; when everybody of a list has one, each gets a problem with an `earlier`. Null when there is nothing, once this payout is paid, and
+   * for a key that only prepares.
+   */
+  lately: z.object({ amount: amountOutSchema, payouts: z.number().int().positive(), title: labelSchema, paidAt: instantSchema }).nullable(),
   state: lineStateSchema,
   /** The person's own page. Null until approval was asked for. */
   receiptUrl: z.string().nullable(),
@@ -135,6 +147,8 @@ export type Line = z.infer<typeof lineSchema>;
 export const payoutSummarySchema = z.object({
   id: idSchema,
   title: labelSchema,
+  /** The payout these people came back from. */
+  retryOf: idSchema.nullable(),
   state: payoutStateSchema,
   outcome: outcomeSchema,
   /** Nothing can change it any more. A payout is `paid` some seconds after it was sent, and final about 15 minutes later. */
@@ -180,8 +194,9 @@ export const payoutSchema = payoutSummarySchema.extend({
     })
     .nullable(),
   networkCost: networkCostSchema.nullable(),
-  /** The payout these people came back from, and the one they went into. */
-  retryOf: idSchema.nullable(),
+  /** What people are paid for who were already paid for the same thing or got the same amount before, in the firm's own words: "January 2027". Null when nobody is. */
+  paysAgainFor: z.string().nullable(),
+  /** The payout that people who came back from this one went into. */
   retriedBy: idSchema.nullable(),
   lines: z.array(lineSchema),
 });
@@ -191,12 +206,19 @@ export type Payout = z.infer<typeof payoutSchema>;
 export const retrySchema = payoutSummarySchema.omit({ approveUrl: true }).extend({
   /** The payout these people came back from. */
   retryOf: idSchema,
-  lines: z.array(lineSchema.omit({ receiptUrl: true, newAddress: true })),
+  lines: z.array(lineSchema.omit({ receiptUrl: true, newAddress: true, lately: true })),
 });
 export type Retry = z.infer<typeof retrySchema>;
 
 /** What a wallet needs to know a network it has never heard of. `rpcUrl` is a public node, for the wallet and not for us. */
-export const networkSchema = z.object({ chainId: z.number().int(), name: z.string(), rpcUrl: z.string(), explorerUrl: z.string() });
+export const networkSchema = z.object({
+  chainId: z.number().int(),
+  name: z.string(),
+  rpcUrl: z.string(),
+  explorerUrl: z.string(),
+  /** A network of our own on one machine, where everybody gets money that isn't real and a wallet made in the page is enough. */
+  practice: z.boolean(),
+});
 
 /** What an approver sees. */
 export const approvalSchema = z.object({
@@ -229,9 +251,14 @@ export const receiptSchema = z.object({
   state: z.enum([...lineStateSchema.options, 'replaced', 'withdrawn']),
   /** Nothing can change it any more. */
   final: z.boolean(),
-  transaction: transactionSchema.nullable(),
+  /**
+   * Where the network's own records show this one payment. Not the transaction: that one holds everybody who was paid with this person. Null as
+   * long as there is no payment.
+   */
+  proofUrl: z.string().nullable(),
   paidAt: instantSchema.nullable(),
   network: z.string(),
+  practice: z.boolean(),
 });
 export type Receipt = z.infer<typeof receiptSchema>;
 
@@ -251,7 +278,9 @@ export const statementSchema = z.object({
   networkCost: networkCostSchema,
   networkCostPaidBy: addressSchema,
   /** `logIndex` is where on the chain this line is recorded: the token's transfer, or the contract's note that it came back. */
-  lines: z.array(lineSchema.omit({ receiptUrl: true, newAddress: true }).extend({ logIndex: z.number().int().nonnegative() })),
+  lines: z.array(
+    lineSchema.omit({ receiptUrl: true, newAddress: true, lately: true }).extend({ logIndex: z.number().int().nonnegative() }),
+  ),
   /** The token's own transfers, read from the chain again for this answer and compared with every line above. */
   check: z.object({
     /** Null: we cannot prove now that the block it was read from belongs to the chain, or the contract has not said that it paid. Then it says nothing about the payout: ask again. */
@@ -267,6 +296,7 @@ export const configSchema = z.object({
   network: z.string(),
   rpcUrl: z.string(),
   explorerUrl: z.string(),
+  practice: z.boolean(),
   token: addressSchema,
   contract: addressSchema,
   maxPeople: z.number().int(),
@@ -319,7 +349,7 @@ export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
  * What an event says about a payout: what happened, and to which one. Nothing in it opens a page of ours, so whoever reads it gets no list and
  * no person. For more, ask with a key. The transaction is public on the network.
  */
-export const webhookPayoutSchema = payoutSummarySchema.omit({ approveUrl: true });
+export const webhookPayoutSchema = payoutSummarySchema.omit({ approveUrl: true, retryOf: true });
 export type WebhookPayout = z.infer<typeof webhookPayoutSchema>;
 
 export const deliverySchema = z.object({

@@ -1,6 +1,7 @@
 import { dec, ZERO } from '../../../data/decimal';
 import { didNothing, FORMER_EXCHANGE, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
 import { round } from '../../base/dec';
+import { LOOK_ON_DESK } from '../../base/where-orders';
 import type { Draft, Hold } from '../../plug';
 import { rungName, type Step } from './plan';
 import { isVenueOrderWorking } from './order-status';
@@ -31,7 +32,13 @@ const wordsOf = ({ market, since, words }: Held): string =>
 
 export const asHold = (held: Held): Hold => {
   const first = held.sent[0];
-  return { market: held.market, since: held.since, words: wordsOf(held), ...(first?.by === 'order' ? { orderId: first.id } : {}) };
+  return {
+    market: held.market,
+    since: held.since,
+    review: held.review,
+    words: wordsOf(held),
+    ...(first?.by === 'order' ? { orderId: first.id } : {}),
+  };
 };
 
 export const heldBack = ({ market, since }: Held): Refusal => ({
@@ -42,9 +49,32 @@ export const heldBack = ({ market, since }: Held): Refusal => ({
 /** Said of the order that was asked for when something before it stopped: true while that is on its way, after a reload and for good. */
 export const UNSENT = 'Your order has not been sent.';
 export const before = (went: readonly string[]): string[] => (went.length > 0 ? ['This did go through before it:', ...went] : []);
+/** A refusal says "that order", so it is kept apart from the one that has no answer. */
+export const notBefore = (failed: readonly string[]): string[] =>
+  failed.length > 0 ? ["This didn't go through before it:", ...failed] : [];
 
-/** One step by a name of its own. */
-export function nameOf(step: Step, market: string): string {
+/** Some of the orders that one press cancels, where the exchange takes only so many at once. */
+const cancelOf = (many: number, market: string, other = ''): string =>
+  `The cancel of ${many} ${other}${coinOf(market)} order${many === 1 ? '' : 's'}`;
+const asksCancel = (step: Step): number => (step.do === 'act' && step.asked ? step.gone.length : 0);
+/** Said of the cancels that were still to come: each is a signature of its own, and none of them goes out by itself. */
+export function uncancelled(later: readonly Step[], market: string): string[] {
+  const many = later.reduce((sum, step) => sum + asksCancel(step), 0);
+  return many > 0 ? [`${cancelOf(many, market, 'other ')} wasn't sent.`] : [];
+}
+/** Said after the name of a cancel of several orders. */
+const SOME_GONE = 'did reach the exchange, but not every order was gone when we looked. Check your open orders.';
+/** What was cancelled may have filled a moment before. `name`: how that step was called while it had no answer. */
+function goneWords(name: string, market: string): string {
+  const what = /^The cancel of (.+)$/s.exec(name)?.[1]?.replace(/^y/, 'Y');
+  return what && /^\d+ .+ orders$/.test(what)
+    ? `${what} no longer wait at the exchange. Each of them was cancelled, or it filled first.`
+    : `${what ?? `What was to be cancelled in ${coinOf(market)}`} no longer waits at the exchange. It was cancelled, or it filled first.`;
+}
+
+/** One step by a name of its own. `steps`: all of its press. */
+export function nameOf(step: Step, market: string, steps: readonly Step[] = []): string {
+  if (asksCancel(step) > 0 && steps.filter((one) => asksCancel(one) > 0).length > 1) return cancelOf(asksCancel(step), market);
   const coin = coinOf(market);
   if (step.rung) return rungName(step.rung);
   if (step.moves && step.do !== 'keep')
@@ -180,7 +210,11 @@ export const nothingLeft = (held: Held, found: Exclude<Found, { is: 'waiting' }>
   held.after?.length === 0 &&
   !BESIDE.test(held.words);
 
-function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 'waiting' }>, lacks: readonly string[]): string {
+function endOf(
+  { market, does, since, words, sent, after = [] }: Held,
+  found: Exclude<Found, { is: 'waiting' }>,
+  lacks: readonly string[],
+): string {
   const coin = coinOf(market);
   const [, name, said = ''] = BESIDE.exec(words) ?? [];
   const rest = said.replace(` ${BOTH_MAY_REST}`, '');
@@ -190,6 +224,9 @@ function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 
     // One of a ladder that arrived may be over already. What is there is never said to wait, and nothing is said to be bought.
     if (found.is === 'reached' && !name.startsWith('The') && didNothing(found.order))
       return `${name} did reach the exchange and is over since: nothing of it was bought or sold.${rest}`;
+    // A cancel that never arrived looks just like this once its order has filled. Whoever believes it was cancelled places another one, and holds both.
+    if (found.is === 'reached' && found.gone && name.startsWith('The cancel')) return `${goneWords(name, market)}${rest}`;
+    if (found.is === 'reached' && found.some) return `${name} ${SOME_GONE}${rest}`;
     // An order that is there without its stop is never told as one that simply arrived.
     if (found.is === 'reached') return `${[`${name} did reach the exchange.`, ...lacks].join(' ')}${rest}`;
     if (found.is === 'elsewhere') return `${name} ${FORMER_EXCHANGE}${rest}`;
@@ -198,10 +235,20 @@ function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 
   if (found.is === 'refused')
     return `The exchange turned down what was sent in ${coin}${found.why ? `: ${found.why}` : ''}. Nothing was bought or sold.`;
   if (found.is === 'elsewhere') return `What was sent in ${coin} ${FORMER_EXCHANGE}`;
-  if (found.is === 'never') return `What was sent in ${coin} never reached the exchange, and it can't any more. You can send it again.`;
+  if (found.is === 'never' && does === 'other' && sent.length === 1 && sent[0]?.by === 'gone')
+    return `Your cancellation in ${coin} at ${clock(since)} never reached the exchange. ${LOOK_ON_DESK}`;
+  // A lost order is no longer told once one like it was taken. Of a change nobody can tell that, so it says which one it was.
+  if (found.is === 'never')
+    return does === 'other'
+      ? `Your change in ${coin} at ${clock(since)} never reached the exchange. Check the current settings before making another change.`
+      : `What was sent in ${coin} never reached the exchange, and it can't any more. You can send it again.`;
   const { order } = found;
   // What was to follow it never goes out by itself. That is said whatever is known of the order: also when only our service can say it arrived.
   const unsent = [...lacks, ...after].map((one) => ` ${one}`).join('');
+  // A cancel that never arrived looks just like this once its order has filled, so it is told by what is known: that nothing waits any more.
+  if (!order && found.gone)
+    return `What you cancelled in ${coin} no longer waits at the exchange. It was cancelled, or it filled first.${unsent}`;
+  if (!order && found.some) return `What you cancelled in ${coin} ${SOME_GONE}${unsent}`;
   if (!order) return `What was sent in ${coin} did reach the exchange.${unsent}`;
   // One that may wait doesn't end because the price moved: it was cancelled, such as by the press itself when the exchange turned its stop down.
   if (didNothing(order) && !(order.status === 'canceled' && order.timeInForce !== 'IOC'))
@@ -210,9 +257,12 @@ function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 
   return `${orderWords(market, { ...order, trigger: order.trigger ?? undefined }, stands)}${unsent}`;
 }
 
+/** Words that were kept before an average had six figures still hold all its decimals. */
+const shorter = (words: string): string =>
+  words.replace(/ at ([\d,]+\.\d{7,})/g, (_, price: string) => ` at ${averaged(price.replace(/,/g, ''))}`);
 /** The same, also for what today's desk found out: it keeps no words. One from before its order was kept can't be looked up, so it never says "rests". */
 export const toldWords = ({ market, since, words, reached, order }: Told): string =>
-  (order ? words : words.replace(/^(Your order did reach the exchange) and rests there:/, '$1:')) ||
+  shorter(order ? words : words.replace(/^(Your order did reach the exchange) and rests there:/, '$1:')) ||
   (reached
     ? `What was sent in ${coinOf(market)} at ${clock(since)} did reach the exchange.`
     : `What was sent in ${coinOf(market)} at ${clock(since)} bought and sold nothing.`);

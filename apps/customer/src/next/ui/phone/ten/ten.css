@@ -46,6 +46,7 @@
   line-height: 25px;
   font-weight: 620;
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 .ph .tn-offer h2 {
   margin-top: 4px;
@@ -151,6 +152,7 @@
   }
   /* Two short lines: this can be taken. */
   & b::before {
+    box-sizing: border-box;
     content: '';
     position: absolute;
     left: 7px;

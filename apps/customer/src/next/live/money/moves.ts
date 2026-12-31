@@ -7,8 +7,22 @@ import type { End, Move, MoveStep, Somebody, Where } from '../../plug/money';
 import type { Moved } from './moved';
 import { NOBODY, type Names } from './names';
 
-export const PLACE: Record<Where, string> = { trading: 'your trading account', wallet: 'your wallet', spending: 'Spending' };
-const HOLDS: Record<Where, string> = { trading: 'In your trading account.', wallet: 'In your wallet.', spending: 'In Spending.' };
+export const PLACE: Record<Where, string> = {
+  trading: 'your trading account',
+  wallet: 'your wallet',
+  spending: 'Spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+};
+const HOLDS: Record<Where, string> = {
+  trading: 'In your trading account.',
+  wallet: 'In your wallet.',
+  spending: 'In Spending.',
+  protected: 'In protected money.',
+  ideas: 'With your ideas.',
+  orders: 'In your wallet for orders.',
+};
 const size = (one: Scaled) => (one < ZERO ? -one : one);
 const time = (one: string | null | undefined): Time | null => (one ? Date.parse(one) : null);
 const GRACE_MS = 180_000;
@@ -28,7 +42,11 @@ function ends(one: Moved): { from: End; to: End } {
     const still = one.where !== one.to ? one.where : null;
     return { from: { where: out?.where ?? still ?? 'wallet' }, to: { where: one.to } };
   }
-  if (one.kind === 'in') return { from: { where: 'outside', address: one.other }, to: { where: one.where ?? 'wallet' } };
+  if (one.kind === 'in')
+    return {
+      from: { where: 'outside', address: one.other, ...(one.name ? { name: one.name } : {}) },
+      to: { where: one.where ?? 'wallet' },
+    };
   const lost = one.row && 'landing' in one.row;
   const from: End = { where: lost ? 'wallet' : (one.where ?? 'wallet') };
   return {
@@ -99,7 +117,7 @@ export function moveOf(one: Moved, now: Time): Move {
     (to.where === 'somebody' || to.where === 'outside' ? 'its address' : one.elsewhere ? 'the account you had then' : PLACE[to.where]);
 
   const steps: MoveStep[] = [];
-  if (start === null) steps.push(step('Seen on the network', one.at));
+  if (start === null) steps.push(step(one.grant ? 'Dollars added by INTAFACED' : 'Seen on the network', one.at));
   else if (asking || (spending && spending.status !== 'sent')) steps.push(step(`Leaving ${PLACE[start]}`, null, 'now'));
   else steps.push(step(`Left ${PLACE[start]}`, one.at));
   if (landing && !lost)
@@ -114,7 +132,8 @@ export function moveOf(one: Moved, now: Time): Move {
         'now',
       ),
     );
-  if (state === 'arrived') steps.push(step(`Reached ${name}`, time(left?.arrivedAt) ?? one.at));
+  const reached = one.creditedAt === undefined ? (time(left?.arrivedAt) ?? one.at) : one.creditedAt;
+  if (state === 'arrived') steps.push(step(`Reached ${name}`, reached, 'done'));
   else if (state === 'not credited') steps.push(step('Not credited', one.at, 'failed'));
   else if (state === 'came back')
     steps.splice(0, steps.length, step(`Didn’t leave ${start ? PLACE[start] : 'where it was'}`, one.at, 'failed'));
@@ -158,13 +177,13 @@ export function moveOf(one: Moved, now: Time): Move {
     words: one.words,
     asset: one.asset,
     amount: str(gross),
-    fee: unsaid ? null : str(inside),
+    fee: unsaid || one.networkFeeUnknown ? null : str(inside),
     arrives: unsaid ? null : lost ? '0' : str(sub(gross, inside)),
     ...(beside ? { also: { asset: beside.asset, amount: str(beside.amount) } } : {}),
     from,
     to,
     startedAt: one.at,
-    endedAt: state === 'moving' || state === 'asking' ? null : (time(left?.arrivedAt) ?? one.at),
+    endedAt: state === 'moving' || state === 'asking' ? null : (reached ?? one.at),
     state,
     late,
     ...(unread ? { unread } : {}),
@@ -201,7 +220,7 @@ export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly str
 export function peopleOf(moved: readonly Moved[], names: Names = NOBODY): Somebody[] {
   const by = new Map<string, Somebody>();
   for (const one of moved) {
-    if (one.kind !== 'out' || one.state !== 'done' || one.other === null || one.legs.every((leg) => leg.gas)) continue;
+    if (one.kind !== 'out' || one.state !== 'done' || one.other === null || one.between || one.legs.every((leg) => leg.gas)) continue;
     const was = by.get(one.other);
     by.set(one.other, {
       id: one.other,

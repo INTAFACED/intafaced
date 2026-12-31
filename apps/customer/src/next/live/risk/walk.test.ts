@@ -4,7 +4,7 @@ import { Exchange, NOW, edge, random, type Held, type Stop } from '../../night/s
 import type { Answer } from '../../night/answer';
 import { offeredStop, worstDayStopPrice } from '../../base/worst-day';
 import type { Store } from '../store';
-import { ownOf } from './own.testkit';
+import { asksYes, ownOf } from './own.testkit';
 import type { Own } from './walk';
 
 // our reading of the account waits for the browser's own sign-in and wallet
@@ -73,14 +73,20 @@ describe('can I walk away', () => {
     const x = long();
     x.closes = [{ id: 'BTC', kind: 'limit', at: 110, size: 1, worst: 110, opens: true }];
     const first = walkOf(ownOf(x));
-    expect(first).toMatchObject({ line: 'BTC has no stop. One more thing is missing.', fix: { do: 'protect' } });
+    expect(first).toMatchObject({
+      line: 'Your BTC trade has no auto-sell; a 10% drop would cost $10. One more thing is missing.',
+      fix: { do: 'protect' },
+    });
     const next = walkOf(ownOf(pressed(x, first.fix!)));
-    expect(next).toEqual({
+    const waits = {
       is: 'not yet',
       words: 'Not yet',
       line: 'An order for BTC waits and can open something while you’re away.',
       fix: { do: 'cancel', market: 'BTC-PERP', orders: ['5000'] },
-    });
+    };
+    expect(next).toEqual(waits);
+    // Whoever has spoken of the trade already finds the rest beside it.
+    expect([first.bare, first.other]).toEqual([['BTC-PERP'], waits]);
     expect(walkOf(ownOf(pressed(pressed(x, first.fix!), next.fix!)))).toMatchObject({ is: 'go' });
   });
 
@@ -92,7 +98,7 @@ describe('can I walk away', () => {
     const wide = worstDayStopPrice(bare)!;
     expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: wide, target: 'keep' })))).toMatchObject({
       is: 'not yet',
-      line: expect.stringMatching(/^The BTC stop holds until/),
+      line: expect.stringMatching(/^In a crash the exchange can close the BTC trade before its auto-sell does\. The auto-sell holds until/),
     });
     const stopOffered = offeredStop({ ...bare, alone: true, tested: fix?.do === 'protect' ? fix.stop : null })!;
     expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: stopOffered, target: 'keep' }))).is).toBe('go');
@@ -104,7 +110,12 @@ describe('can I walk away', () => {
     x.cash[''] = 50_000_000;
     x.held = [held({ size: 700_000, book: Array.from({ length: 20 }, (_, i) => [99.99 - i * 0.01, 100_000] as const) })];
     const walk = walkOf(ownOf(x));
-    expect(walk).toMatchObject({ is: 'not yet', line: 'BTC has no stop.', fix: null, split: { market: 'BTC-PERP' } });
+    expect(walk).toMatchObject({
+      is: 'not yet',
+      line: expect.stringMatching(/^Your BTC trade has no auto-sell; /),
+      fix: null,
+      split: { market: 'BTC-PERP' },
+    });
     const { parts, each } = walk.split!;
     expect(parts).toBe(3);
     expect(Number(each) * 100).toBeLessThanOrEqual(30_000_000);
@@ -243,6 +254,45 @@ describe('can I walk away', () => {
     expect(walkOf(ownOf(afterBoth)).is).toBe('go');
   });
 
+  // Catches: a button whose stop and loss jump by a whole step ("new loss $2,691", then "$2,533") while the price moved by next to nothing.
+  it('keeps the stop it offered while that one still does its job, and only then', () => {
+    const at = (cash: number): Exchange => {
+      const x = long([stop(82)]);
+      x.cash[''] = cash;
+      return x;
+    };
+    const closer = (x: Exchange, was?: Parameters<typeof walkOf>[2]) => {
+      const walk = walkOf(ownOf(x), null, was);
+      if (walk.fix?.do !== 'protect') throw new Error('no closer stop');
+      return { fix: walk.fix, stop: Number(walk.fix.stop), loss: Number(walk.fixLoss) };
+    };
+    // Two amounts a cent apart, with a whole step between their stops.
+    const steps = Array.from({ length: 400 }, (_, i) => Math.round((16 - i * 0.01) * 100) / 100);
+    let before = Infinity;
+    const edge = steps.findIndex((cash) => {
+      const { stop } = closer(at(cash));
+      const leaps = stop - before > 0.5;
+      before = stop;
+      return leaps;
+    });
+    expect(edge).toBeGreaterThan(0);
+    const [more, less] = [at(steps[edge - 1]!), at(steps[edge]!)];
+    const [wide, near] = [closer(more), closer(less)];
+    expect(wide.loss - near.loss).toBeGreaterThan(0.5);
+
+    // The nearer one holds on both sides, so it stays. Its loss is counted for the stop that is offered.
+    expect(closer(more, near.fix)).toEqual(near);
+    // The wider one doesn't hold any more: what repairs nothing isn't offered.
+    expect(closer(less, wide.fix)).toEqual(near);
+    // One from another market, from far away or from the other side of the price is no offer for this trade.
+    for (const was of [
+      { ...near.fix, market: 'ETH-PERP' },
+      { ...near.fix, stop: '99.4' },
+      { ...near.fix, stop: '104' },
+    ])
+      expect(closer(more, was)).toEqual(wide);
+  });
+
   // Catches: all stops set, no set of stops (even 0.5%) can hold in a crash, leaving the person with nothing to press.
   it('says moving stops closer is not enough and offers shrinking the heaviest trade when no stop set can hold', () => {
     // 1. Together-unfixable: $19 cash backing BTC (size 1, $100) and ETH (size 1.2, $120 — heaviest), both with 1% stops.
@@ -256,7 +306,7 @@ describe('can I walk away', () => {
     const togetherFirst = walkOf(ownOf(togetherX));
     expect(togetherFirst.is).toBe('not yet');
     expect(togetherFirst.line).toMatch(/^If BTC and ETH leap against you together/);
-    expect(togetherFirst.line).toContain('Moving the stops closer isn’t enough.');
+    expect(togetherFirst.line).toContain('Moving the auto-sells closer isn’t enough.');
     expect(togetherFirst.fix).toMatchObject({ do: 'close', market: 'ETH-PERP', kind: 'market' });
     const togetherShare = Number((togetherFirst.fix as Extract<typeof togetherFirst.fix, { do: 'close' }>).share);
     expect(togetherShare).toBeGreaterThan(0);
@@ -273,7 +323,7 @@ describe('can I walk away', () => {
 
     const lateFirst = walkOf(ownOf(lateX));
     expect(lateFirst.is).toBe('not yet');
-    expect(lateFirst.line).toContain('Moving the stops closer isn’t enough.');
+    expect(lateFirst.line).toContain('Moving the auto-sells closer isn’t enough.');
     expect(lateFirst.fix).toMatchObject({ do: 'close', market: 'ETH-PERP', kind: 'market' });
     expect(walkOf(ownOf(pressed(lateX, lateFirst.fix!))).is).toBe('go');
   });
@@ -298,12 +348,38 @@ describe('can I walk away', () => {
     x.stops = [stop(1528.9, { id: 'ETH' })];
     expect(walkOf(ownOf(x))).toMatchObject({
       is: 'not yet',
-      line: 'The ETH stop is only just ahead of the forced close, and a day of fees can put the forced close first. At worst you lose the $9.94 set aside for it.',
+      line: 'The ETH auto-sell is only just ahead of the forced close, and a day of fees can put the forced close first. At worst you lose the $9.94 set aside for it.',
       fix: { do: 'close', market: 'ETH-PERP' },
     });
     // The exchange closes this one at about 1,520: a stop below that really is too late.
     x.stops = [stop(1510, { id: 'ETH' })];
-    expect(walkOf(ownOf(x)).line).toContain('The ETH stop comes too late. The exchange closes you first.');
+    expect(walkOf(ownOf(x)).line).toContain('The ETH auto-sell comes too late. The exchange closes you first.');
+  });
+
+  // Catches: "The ETH auto-sell holds until 0.1% past its price." as all somebody hears after they set the stop we offered.
+  it('says of a stop that may fill too late in a crash what happens then, and what it costs at worst', () => {
+    const x = new Exchange('person');
+    x.hours = 24;
+    x.cash[''] = 9200;
+    x.held = [
+      held({
+        id: 'ETH',
+        size: 0.1264,
+        mark: 1572.1,
+        entry: 1573.7,
+        leverage: 20,
+        shared: false,
+        own: 9.86,
+        book: Array.from({ length: 20 }, (_, i) => [1572 - i * 0.1, 50] as const),
+      }),
+    ];
+    x.stops = [stop(1541.6, { id: 'ETH' })];
+    expect(walkOf(ownOf(x))).toMatchObject({
+      is: 'not yet',
+      line: expect.stringMatching(
+        /^In a crash the exchange can close the ETH trade before its auto-sell does\. The auto-sell holds until \d\.\d% past its price\. At worst you lose the \$\d+\.\d\d set aside for it\.$/,
+      ),
+    });
   });
 
   // Catches: "Not yet" over a stop for a part, without how much is open or with a repair that repairs nothing.
@@ -312,7 +388,7 @@ describe('can I walk away', () => {
     const first = walkOf(ownOf(x));
     expect(first).toMatchObject({
       is: 'not yet',
-      line: 'The BTC stop covers only 0.06 of 1.',
+      line: 'The BTC auto-sell covers only 0.06 of 1.',
       fix: { do: 'protect', market: 'BTC-PERP', stop: '95' },
     });
     expect(walkOf(ownOf(pressed(x, first.fix!))).is).toBe('go');
@@ -422,12 +498,21 @@ describe('can I walk away', () => {
     x.stops = [stop(95, { id: 'xyz:NVDA' })];
     expect(x.ask().is).toBe('go');
     expect(walkOf(ownOf(x))).toMatchObject({ is: 'cant tell', line: 'I couldn’t read the money behind your NVDA position.' });
+    // Without its stop that is a no, whatever stands behind it, and what it would cost is not known.
+    x.stops = [];
+    expect(walkOf(ownOf(x))).toEqual({
+      is: 'not yet',
+      words: 'Not yet',
+      line: 'Your NVDA trade has no auto-sell on drops. What a bad move would cost can’t be read right now.',
+      fix: null,
+      bare: ['xyz:NVDA-PERP'],
+    });
   });
 
   it('a stop that belongs to an entry which hasn’t filled protects nothing', () => {
     const own = ownOf(long([stop(95)]));
     const waits = { ...own, orders: own.orders.map((one) => ({ ...one, waitsForEntry: true })) };
-    expect(walkOf(waits)).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
+    expect(walkOf(waits)).toMatchObject({ is: 'not yet', line: 'Your BTC trade has no auto-sell; a 10% drop would cost $10.' });
   });
 
   // Catches: "BTC has no stop" with an offer to set another one, while the exchange still sells the rest of the one that fired.
@@ -445,11 +530,14 @@ describe('can I walk away', () => {
     });
     expect(walkOf({ ...own, orders: half })).toMatchObject({
       is: 'not yet',
-      line: expect.stringMatching(/^The stop on BTC fired, and \S+ is still being sold\. Nothing guarantees its price\.$/),
+      line: expect.stringMatching(/^The auto-sell on BTC fired, and \S+ is still being sold\. Nothing guarantees its price\.$/),
       fix: null,
     });
     const gone = half.map((one) => ({ ...one, status: 'cancelled' }) as const);
-    expect(walkOf({ ...own, orders: gone })).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
+    expect(walkOf({ ...own, orders: gone })).toMatchObject({
+      is: 'not yet',
+      line: 'Your BTC trade has no auto-sell; a 10% drop would cost $10.',
+    });
   });
 
   it('a stop without a time counts as hanging on the smaller target beside it', () => {
@@ -457,6 +545,14 @@ describe('can I walk away', () => {
     expect(walkOf({ ...own, placedAt: new Map() }).is).toBe('not yet');
   });
 });
+
+/** The answer alone. A market that takes no order now gets the same one, and no repair is worked out that nobody reads here. */
+const isOf = (own: Own) => walkOf({ ...own, closed: () => 'TEST' }).is;
+/**
+ * Whether it is a yes, for the search of accounts that get one. A book only ever adds a doubt, or a size its market takes, and that size
+ * counts for nobody who gets a yes: so what is missing without the books is missing with them, and nobody has to read them for that.
+ */
+const goes = (own: Own) => isOf({ ...own, book: () => null }) !== 'not yet' && isOf(own) === 'go';
 
 /** Shared positions on a list somebody else runs stand on money our reading doesn't show, unless the account shares all of it. */
 const readable = (x: Exchange) => x.shares || x.held.every(({ id, shared }) => !shared || !id.includes(':'));
@@ -467,14 +563,16 @@ describe.each(['person', 'one for all'] as const)('what leaves trading, %s', (ki
     const seen = { yes: 0, no: 0 };
     for (let done = 0, tried = 0; done < 40 && tried < 4_000; tried += 1) {
       const x = random(kind);
-      if (!readable(x) || x.held.length === 0 || walkOf(ownOf(x)).is !== 'go') continue;
+      if (!readable(x) || x.held.length === 0) continue;
+      const own = ownOf(x);
+      if (!goes(own)) continue;
       done += 1;
       const pot = x.pot(x.held[0]!.id);
       for (const share of [0.02, 0.2, 0.6, 1]) {
         const out = Math.max(0, (x.cash[pot] ?? 0) * share);
-        const [y, fine] = [x.copy(), goesWithout(ownOf(x), out.toFixed(6))];
+        const [y, fine] = [x.copy(), goesWithout(own, out.toFixed(6))];
         y.cash[pot] = (y.cash[pot] ?? 0) - Number(out.toFixed(6));
-        if (fine) expect(walkOf(ownOf(y)).is).not.toBe('not yet');
+        if (fine) expect(isOf(ownOf(y))).not.toBe('not yet');
         seen[fine ? 'yes' : 'no'] += 1;
       }
     }
@@ -486,13 +584,15 @@ describe.each(['person', 'one for all'] as const)('what leaves trading, %s', (ki
 // Catches: a second set of rules growing here, so that the night says "Not yet" and the desk says "You can go" about the same account.
 describe.each(['person', 'one for all'] as const)('the same made-up accounts, %s', (kind) => {
   it('get the same answer here as in the night, and a repair takes its reason away', { timeout: 60_000 }, () => {
-    const seen = { go: 0, 'not yet': 0, 'cant tell': 0, ring: 0 };
+    const seen = { go: 0, 'not yet': 0, 'cant tell': 0 };
     let repaired = 0;
     for (let done = 0; done < 60;) {
       const any = random(kind);
+      // its money, all that `edge` changes, has no part in this
+      if (!readable(any)) continue;
       any.hours = 24;
-      const x = done % 2 === 0 ? (edge(any, (y) => y.ask().is === 'go') ?? any) : any;
-      if (!readable(x) || x.forced().length > 0) continue;
+      const x = done % 2 === 0 ? (edge(any, asksYes) ?? any) : any;
+      if (x.forced().length > 0) continue;
       done += 1;
       const night = x.ask();
       const walk = walkOf(ownOf(x));
@@ -534,7 +634,7 @@ describe('our own reading of it', () => {
     put('next-placed', good([]));
     put('next-programs', good([]));
     put('next-our-programs', good([]));
-    put('next-sub-accounts-in-use', good(0));
+    put('next-sub-accounts-used', good([]));
     put('perps-account-summary', good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
     const get = (<T>(one: Store<T>) => (says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
     const about = { closed: () => null, silent: () => false, now: NOW };
@@ -569,7 +669,7 @@ describe('our own reading of it', () => {
     const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
     for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs']) put(`${one}:${ME}`, good([]));
     put(`risk-mode:${ME}`, good({ mode: 'standard' }));
-    put(`next-sub-accounts-in-use:${ME}`, good(0));
+    put(`next-sub-accounts-used:${ME}`, good([]));
     put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
     const near = { bids: [line(['48877', '20']), line(['48858', '10'])], asks: [line(['48878', '5'])] };
     put('next-held-book:BTC-PERP', good(near));
@@ -595,6 +695,11 @@ describe('our own reading of it', () => {
     // The step of 48,850 may hold a part of what stands at 48,858 already.
     says.set(wide, good({ bids: (['48870', '48860', '48850', '48840', '48830'] as const).map((price) => line([price, '60'])), asks: [] }));
     expect(bids('50')).toEqual([...nearest, ['48840', '60'], ['48830', '60']]);
+    // Catches: "Am I safe?" of 421 BTC and 44,718 HYPE that named no stop for either, because even those lines didn't hold all the HYPE.
+    const widest = read('next-held-book-widest:BTC-PERP', none, 1e9) as Store<unknown>;
+    expect(asked.has(widest)).toBe(false);
+    says.set(widest, good({ bids: (['48800', '48700', '48600'] as const).map((price) => line([price, '900'])), asks: [] }));
+    expect(bids('500')).toEqual([...nearest, ['48840', '60'], ['48830', '60'], ['48700', '900'], ['48600', '900']]);
   });
 
   // Catches: "Not answered yet" for ten seconds with seven open trades: their books were asked only once everything else had come.

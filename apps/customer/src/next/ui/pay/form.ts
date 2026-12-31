@@ -1,0 +1,318 @@
+/** Paying somebody, asking for money and sharing a bill are one form: an amount, who, and what for. What it holds and what it comes to. */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { cmp, isDec, neg } from '../../base/dec.ts';
+import type { Dec, Refused } from '../../plug.ts';
+import type { AskDraft, Every, Payee, PayDraft, PayProblem } from '../../plug/pay.ts';
+import { useOn } from '../columns/kept.ts';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import type { PayWay } from '../../base/pay-said.ts';
+import { inWholeCents, sameFor, sharesOf, type Shares } from './shares.ts';
+import { at, keyOf, short, sum } from './words.ts';
+
+export interface PayAsked {
+  way?: PayWay;
+  who?: readonly Payee[];
+  /** As a sentence said them. Each is looked up, and nobody is chosen where two are called that. */
+  names?: readonly string[];
+  amount?: Dec;
+  note?: string;
+  every?: Every;
+  link?: boolean;
+  me?: boolean;
+}
+/** A name that was typed and isn't somebody yet. */
+export interface Hunted {
+  name: string;
+  is: 'looking' | 'nobody' | 'which' | 'failed';
+  /** Who it can be. */
+  of: readonly Payee[];
+  words: string;
+}
+const HANDLE = /^[a-zA-Z0-9_]{3,32}$/;
+const bare = (t: string): string => t.trim().replace(/^@/, '').toLowerCase();
+/** Whose handle begins like that, among those they know. */
+export const beginsLike = (people: readonly Payee[], typed: string): readonly Payee[] => {
+  const t = bare(typed);
+  return t ? people.filter((p) => keyOf(p).startsWith(t) || !!p.was?.toLowerCase().startsWith(t)) : [];
+};
+const isRefused = (x: Payee | null | Refused): x is Refused => !!x && 'refused' in x;
+/** More would no longer be a bill among friends. */
+export const MOST_PEOPLE = 20;
+/** Lookups are counted, so a name is asked for once somebody rests, or at once on Enter. */
+const RESTS_MS = 650;
+/** How many times a repeat goes when it is chosen, and at most: each is agreed to at the start, so it has an end. */
+export const MOST_TIMES = 12;
+const FIRST_TIMES: Record<Every, number> = { day: 7, week: 4, month: 12 };
+
+export function usePayForm(asked: PayAsked) {
+  const pay = usePlug().pay!,
+    now = useKnown(pay.now),
+    listed = useKnown(pay.people),
+    people = listed ?? [];
+  const [way, go] = useState<PayWay>(asked.way ?? 'pay'),
+    [text, type] = useState(asked.amount ?? ''),
+    [who, choose] = useState<readonly Payee[]>(asked.who ?? []),
+    [hunted, hunt] = useState<readonly Hunted[]>(() =>
+      (asked.names ?? []).slice(0, MOST_PEOPLE).map((name) => ({ name, is: 'looking' as const, of: [], words: 'Looking…' })),
+    ),
+    [note, write] = useState(asked.note ?? ''),
+    [every, setEvery] = useState<Every | null>(asked.every ?? null),
+    [times, setTimes] = useState(FIRST_TIMES[asked.every ?? 'week']),
+    [link, setLink] = useState(asked.link ?? false),
+    [me, withMe] = useState(asked.me ?? true),
+    [own, set] = useState<ReadonlyMap<string, string>>(new Map()),
+    [query, seek] = useState(''),
+    [hit, found] = useState<{ query: string; is: Payee | null | Refused } | null>(null),
+    [looking, look] = useState(''),
+    [opened] = useState(() => Date.now()),
+    alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
+  const drop = (p: Payee): void => {
+    choose((all) => all.filter((x) => keyOf(x) !== keyOf(p)));
+    set((o) => new Map([...o].filter(([k]) => k !== keyOf(p))));
+  };
+  const add = (p: Payee): void => {
+    choose((all) =>
+      way === 'pay' || way === 'ask' ? [p] : all.some((x) => keyOf(x) === keyOf(p)) || all.length >= MOST_PEOPLE ? all : [...all, p],
+    );
+    if (way === 'pay') setLink(false);
+    seek('');
+    found(null);
+  };
+  /** Everybody who is chosen, looked up again: a name can be another person's since. */
+  const lookAnew = async (): Promise<void> => {
+    const now = await Promise.all(who.map(async (p) => [keyOf(p), await pay.find(p.handle).catch(() => null)] as const));
+    if (!alive.current) return;
+    const is = new Map(now.flatMap(([k, p]) => (p && !isRefused(p) ? [[k, p] as const] : [])));
+    ask.current.clear();
+    choose((all) => all.map((p) => is.get(keyOf(p)) ?? p));
+  };
+  const ask = useRef(new Map<string, Promise<Payee | null | Refused>>());
+  const find = (handle: string): Promise<Payee | null | Refused> => {
+    const was = ask.current.get(handle);
+    if (was) return was;
+    const next = pay.find(handle).catch((): Refused => ({ refused: 'next.no_answer', words: `@${handle} can’t be looked up right now.` }));
+    ask.current.set(handle, next);
+    // One that failed is worth asking again.
+    void next.then((x) => isRefused(x) && ask.current.delete(handle));
+    return next;
+  };
+
+  // Each name of a sentence, once: somebody they know by exactly that handle, else whoever has it.
+  const begun = useRef(new Set<string>());
+  useOn([hunted, listed, pay], () => {
+    if (listed === null) return;
+    for (const { name, is } of hunted) {
+      if (is !== 'looking' || begun.current.has(name)) continue;
+      begun.current.add(name);
+      const t = bare(name),
+        near = beginsLike(listed, t),
+        same = near.find((p) => keyOf(p) === t),
+        over = (p: Payee): void => {
+          choose((all) => (all.some((x) => keyOf(x) === keyOf(p)) ? all : [...all, p]));
+          hunt((all) => all.filter((x) => x.name !== name));
+        },
+        stays = (next: Omit<Hunted, 'name'>): void => hunt((all) => all.map((x) => (x.name === name ? { ...next, name } : x)));
+      if (same) over(same);
+      else if (!HANDLE.test(t))
+        stays(
+          near.length
+            ? { is: 'which', of: near, words: 'Who do you mean?' }
+            : { is: 'nobody', of: [], words: 'That can’t be a handle. Type theirs, or leave it out.' },
+        );
+      else
+        void find(t).then((x) => {
+          if (!alive.current) return;
+          const is = x && !isRefused(x) ? x : null;
+          // Somebody they never paid has just this name, and somebody they know has nearly the same: only the person can say who is meant.
+          if (is && !near.length) over(is);
+          // Asking moves nothing, and who is asked stands in the form: the one they know who is nearly called that is who they mean.
+          else if (!x && near.length === 1 && asked.way !== 'pay') over(near[0]!);
+          else if (is || near.length) stays({ is: 'which', of: is ? [...near, is] : near, words: 'Who do you mean?' });
+          else if (x && isRefused(x)) stays({ is: 'failed', of: [], words: x.words });
+          else stays({ is: 'nobody', of: [], words: 'Nobody here has that handle.' });
+        });
+    }
+  });
+
+  // What is typed in the field: at once among those they know, and once they rest, by the whole handle.
+  const q = bare(query),
+    chosen = (p: Payee): boolean => who.some((x) => keyOf(x) === keyOf(p)),
+    near = beginsLike(people, q).filter((p) => !chosen(p)),
+    exactly = near.some((p) => keyOf(p) === q);
+  const lookUp = (): void => {
+    if (!HANDLE.test(q) || exactly) return;
+    look(q);
+    void find(q).then((is) => {
+      if (alive.current) found({ query: q, is });
+    });
+  };
+  useOn([q, exactly, pay], () => {
+    if (!HANDLE.test(q) || exactly) return;
+    const t = setTimeout(lookUp, RESTS_MS);
+    return () => clearTimeout(t);
+  });
+  const mine = hit?.query === q ? hit.is : undefined,
+    fresh = mine && !isRefused(mine) && !chosen(mine) && !near.some((p) => keyOf(p) === keyOf(mine)) ? [mine] : [],
+    hits = [...near, ...fresh].slice(0, 5),
+    none = !q
+      ? null
+      : hits.length
+        ? null
+        : /[^a-z0-9_]/.test(q)
+          ? 'A handle has letters, digits and _ only.'
+          : q.length < 3
+            ? null
+            : mine === undefined
+              ? looking === q
+                ? 'Looking…'
+                : null
+              : isRefused(mine)
+                ? mine.words
+                : mine === null
+                  ? `Nobody here is called @${q}.`
+                  : 'Already in it.';
+
+  const typed = isDec(text) && cmp(text, '0') > 0 ? text : null,
+    amount = typed && inWholeCents(typed) ? typed : null;
+  const shares: Shares | null = useMemo(() => {
+    if (way === 'pay' || !amount || !who.length) return null;
+    if (way === 'ask') return { mine: null, each: new Map([[keyOf(who[0]!), amount]]), left: '0' };
+    const fixed = new Map([...own].flatMap(([k, t]) => (isDec(t) && cmp(t, '0') >= 0 && inWholeCents(t) ? [[k, t] as const] : [])));
+    return sharesOf(amount, who.map(keyOf), me, fixed);
+  }, [way, amount, who, me, own]);
+  const said = note.trim() ? { note: note.trim() } : {},
+    to = who[0];
+  const draft: PayDraft | null =
+    way !== 'pay' || !amount
+      ? null
+      : link
+        ? { do: 'link', amount, days: LINK_DAYS, opened, ...said }
+        : !to
+          ? null
+          : every
+            ? { do: 'repeat', to, amount, every, times, opened, ...said }
+            : { do: 'pay', to, amount, opened, ...said };
+  const request: AskDraft | null =
+    way === 'pay' || !amount || !shares || hunted.length
+      ? null
+      : { from: who.map((p) => ({ who: p, amount: shares.each.get(keyOf(p))! })), total: amount, opened, ...said };
+  const problems: readonly PayProblem[] = draft ? pay.look(draft) : [],
+    stops = (field: PayProblem['field'], words: string): PayProblem => ({ field, words, weight: 'stops' }),
+    zero = request?.from.find((x) => cmp(x.amount, '0') <= 0);
+  /** The first thing that is in the way, in words. What is only not filled in yet is said by the button. */
+  const bad: PayProblem | undefined =
+    typed && !amount
+      ? stops('amount', partly(typed))
+      : shares && cmp(shares.left, '0') < 0
+        ? stops('amount', `The shares come to ${sum(neg(shares.left))} more than the bill.`)
+        : shares && cmp(shares.left, '0') > 0
+          ? stops('amount', `${sum(shares.left)} of the bill is nobody’s yet.`)
+          : zero
+            ? stops('to', `${at(zero.who)} would be asked for nothing. Take them out, or give them a share.`)
+            : way === 'pay' && !link && to?.noWallet
+              ? stops('to', `${at(to)} has no wallet yet, so nothing can arrive.`)
+              : (problems.find((p) => p.weight === 'stops') ?? problems[0]);
+  /** What is still to be filled in, as the button says it. Null: all of it is. */
+  const missing =
+    hunted.length > 0
+      ? hunted.some((h) => h.is === 'looking')
+        ? 'Looking for them'
+        : `Say who ${hunted[0]!.name} is`
+      : !typed
+        ? 'Say how much'
+        : !(link && way === 'pay') && !who.length
+          ? 'Say who'
+          : null;
+  const same = shares && sameFor(shares),
+    // None while the amount can't be asked for: then the button names nobody's figure.
+    asks = shares && to && shares.each.get(keyOf(to));
+  return {
+    now,
+    people,
+    way,
+    turn(next: PayWay) {
+      go(next);
+      if (next !== 'split') {
+        choose((all) => all.slice(0, 1));
+        set(new Map());
+      }
+      if (next !== 'pay') {
+        setLink(false);
+        setEvery(null);
+      }
+    },
+    text,
+    type,
+    amount,
+    who,
+    toggle: (p: Payee) => (chosen(p) ? drop(p) : add(p)),
+    chosen,
+    add,
+    drop,
+    hunted,
+    /** One of those it can be, or null to leave the name out. */
+    settle(h: Hunted, p: Payee | null) {
+      hunt((all) => all.filter((x) => x !== h));
+      if (p) choose((all) => (all.some((x) => keyOf(x) === keyOf(p)) ? all : [...all, p]));
+    },
+    note,
+    write,
+    every,
+    times,
+    setTimes,
+    repeat(next: Every | null) {
+      setEvery(next);
+      if (next) setTimes(FIRST_TIMES[next]);
+    },
+    link,
+    byLink(on: boolean) {
+      setLink(on);
+      if (on) {
+        choose([]);
+        setEvery(null);
+      }
+    },
+    me,
+    withMe,
+    own,
+    /** A share of somebody's own. Null: an equal one again. */
+    share: (p: Payee, t: string | null) =>
+      set((o) => (t === null ? new Map([...o].filter(([k]) => k !== keyOf(p))) : new Map(o).set(keyOf(p), t))),
+    query,
+    seek,
+    lookUp,
+    lookAnew,
+    hits,
+    none,
+    shares,
+    same,
+    draft: draft && bad?.weight !== 'stops' && !hunted.length ? draft : null,
+    request: request && bad?.weight !== 'stops' ? request : null,
+    bad,
+    /** What it would take from the wallet, where nothing but the amount can be in its way. */
+    short: draft && !problems.some((p) => p.field !== 'amount' && p.weight === 'stops') && !to?.noWallet ? amount : null,
+    missing,
+    /** What a press on the button does, in words. */
+    does:
+      missing ??
+      (way === 'pay'
+        ? 'Review'
+        : who.length === 1
+          ? `Ask ${at(to!)}${asks ? ` for ${short(asks)}` : ''}`
+          : `Ask ${who.length} people for ${same ? `${short(same)} each` : 'their share'}`),
+  };
+}
+export type PayForm = ReturnType<typeof usePayForm>;
+/** So long a link can be collected, and so long an ask can be paid. */
+export const LINK_DAYS = 7;
+/** "1.250" is 1250 in half of the world and 1.25 in the other. */
+function partly(x: Dec): string {
+  const [whole = '', part = ''] = x.split('.');
+  return part.length === 3 && whole !== '0' && whole.length < 4
+    ? `This can be ${whole}${part} or ${whole}.${part}. Write it without the point, or with two digits after it.`
+    : 'A payment has no part of a cent.';
+}

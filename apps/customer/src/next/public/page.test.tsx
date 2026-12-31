@@ -22,12 +22,10 @@ vi.mock('../night', () => ({
 import type { Exchange } from './exchange';
 import { FUNDS } from './funds';
 import { Page } from './page';
-import { showWatch } from '../night/ring';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = Date.UTC(2026, 11, 22, 15, 20);
 const KEY = '4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318';
-const QUIET = showWatch(null, NOW);
 
 function fakeNight(): FakeNight {
   const ears = new Set<() => void>();
@@ -36,7 +34,6 @@ function fakeNight(): FakeNight {
     answer: null,
     seen: null,
     nights: null,
-    watch: QUIET,
     pending: null,
     history: null,
     checked: null,
@@ -54,11 +51,7 @@ function fakeNight(): FakeNight {
       return () => ears.delete(ear);
     },
     comeBack: () => true,
-    ears: () => {},
     know: () => {},
-    ring: () => null,
-    gotIt: () => {},
-    stop: () => {},
     close() {
       this.closed = true;
     },

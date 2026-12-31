@@ -3,6 +3,7 @@ import type { RecordEvent, RecordResult } from '@intafaced/trader-record-contrac
 import { marketsReader, type App } from '../../src/app.js';
 import { buildRecord, Failure, readAccount } from '../../src/domain/build.js';
 import { endOf } from '../../src/domain/end.js';
+import { forgetReading } from '../../src/store/readings.js';
 import { VenueError } from '../../src/errors.js';
 import { parseAmount } from '../../src/money.js';
 import { Pace } from '../../src/domain/pace.js';
@@ -62,13 +63,27 @@ export class World {
   now: number;
   /** How far our own clock is off. */
   private off = 0;
-  readonly app: App;
+  app: App;
   private count = 0;
+  /** When the process we are in began. Its clock that only goes forward counts from there. */
+  private born = 0;
+  /** After so many more requests the power goes. */
+  private cutAfter = Infinity;
+  private cut: () => void = () => undefined;
 
   constructor(
     readonly seed: number,
     met: Map<string, number>,
-    { share = SHARE, people }: { readonly share?: number; readonly people?: (market: Market, now: number) => readonly Person[] } = {},
+    {
+      share = SHARE,
+      people,
+      cuts = 0,
+    }: {
+      /** How likely the power goes while a record is being made. */
+      readonly cuts?: number;
+      readonly share?: number;
+      readonly people?: (market: Market, now: number) => readonly Person[];
+    } = {},
   ) {
     this.random = randomOf(seed);
     const { whole, chance } = this.random;
@@ -87,9 +102,10 @@ export class World {
     this.db = new MemoryDb(() => this.now);
     const log = (data: object, message: string): void =>
       void this.told.push(`${new Date(this.now).toISOString()} ${message} ${JSON.stringify(data)}`);
-    this.app = {
+    this.cuts = { chance: cuts, random: randomOf(seed ^ 0x5eed) };
+    this.start = (isAgain) => ({
       sql: this.db.sql,
-      venue: new VenueClient(PLACES, share),
+      venue: new VenueClient(PLACES, share, isAgain),
       pace: new Pace(share),
       settings: {
         ourFee: { perpBps: parseAmount('3'), spotBps: parseAmount('8') },
@@ -107,8 +123,30 @@ export class World {
       publicUrl: URL_OF,
       log: { info: log, warn: log },
       markets: marketsReader(),
-      prices: new DayPrices(),
-    };
+      prices: new DayPrices(this.db.sql),
+    });
+    this.app = this.start(false);
+  }
+  private readonly cuts: { readonly chance: number; readonly random: Random };
+  /** A process that has just begun: it knows what stands in the database and nothing else. */
+  private readonly start: (isAgain: boolean) => App;
+
+  /** For the next record: after so many requests the power goes, and after so many more once more. */
+  interruptAfter: number[] = [];
+  /** `work` in a process that stands still for good after so many more requests, as if the power went. True: it went. */
+  async until(requests: number, work: () => Promise<unknown>): Promise<boolean> {
+    this.cutAfter = requests;
+    const gone = new Promise<true>((resolve) => (this.cut = () => resolve(true)));
+    try {
+      return await Promise.race([gone, work().then(() => false)]);
+    } finally {
+      this.cutAfter = Infinity;
+    }
+  }
+  restart(): void {
+    this.now += 5_000;
+    this.born = this.now;
+    this.app = this.start(true);
   }
 
   /** Everything the service takes from outside, for as long as `work` runs. */
@@ -120,16 +158,20 @@ export class World {
       fetch: globalThis.fetch,
       abort: AbortSignal.timeout,
     };
-    const begin = this.now;
+    this.born = this.now;
     Date.now = () => this.now + this.off;
-    performance.now = () => this.now - begin;
+    performance.now = () => this.now - this.born;
     AbortSignal.timeout = () => new AbortController().signal;
     globalThis.setTimeout = ((run: (...args: unknown[]) => void, ms = 0, ...args: unknown[]) => {
-      this.now += ms;
+      this.now += Math.ceil(ms);
       queueMicrotask(() => run(...args));
       return { unref: () => undefined, ref: () => undefined };
     }) as never;
     globalThis.fetch = (async (url: string, init?: { body?: string }) => {
+      if (--this.cutAfter < 0) {
+        this.cut();
+        return new Promise(() => undefined);
+      }
       // An answer takes a moment, and in that moment the venue goes on.
       this.now += this.random.whole(20, 900);
       const file = /\/Mainnet\/builder_fills\/(.*)\.csv\.lz4$/.exec(url);
@@ -220,9 +262,13 @@ export class World {
     await this.account(address);
     await this.db
       .sql`INSERT INTO records (id, address, caller, asked_from_ms, state) VALUES (${id}, ${address}, ${'somebody'}, ${askedFrom}, 'reading')`;
+    const build = (): Promise<void> => buildRecord(this.app, { id, address, askedFrom, caller: 'somebody' });
     for (let tries = 1; ; tries++)
       try {
-        await buildRecord(this.app, { id, address, askedFrom, caller: 'somebody' });
+        const { random } = this.cuts;
+        for (const requests of this.interruptAfter.splice(0)) if (await this.until(requests, build)) this.restart();
+        while (random.chance(this.cuts.chance) && (await this.until(random.whole(0, 70), build))) this.restart();
+        if (this.db.all('records').find((r) => r.id === id)!.state === 'reading') await build();
         break;
       } catch (err) {
         if (err instanceof Failure) return { kind: 'failed', why: err.code };
@@ -230,7 +276,11 @@ export class World {
         if (err instanceof Unknown) throw err;
         // As in jobs.ts: something went wrong on our side.
         if (!(err instanceof VenueError)) return { kind: 'failed', why: `crashed: ${String(err)}` };
-        if (tries === 20) return { kind: 'failed', why: 'trader_record.venue_unavailable' };
+        if (tries === 20) {
+          await forgetReading(this.db.sql, { address, askedFrom });
+          await this.db.sql`UPDATE records SET state = 'failed' WHERE id = ${id}`;
+          return { kind: 'failed', why: 'trader_record.venue_unavailable' };
+        }
         // As in jobs.ts.
         this.now += Math.min(60_000, 1_000 * 2 ** Math.min(tries, 6));
       }

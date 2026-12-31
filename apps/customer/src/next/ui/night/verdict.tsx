@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { Icon } from './art';
 import type { Answer } from '../../night/answer';
-import { DAY, HOUR, type Time } from '../../night/sums';
+import { DAY, HOUR } from '../../night/sums';
 import type { Night } from '../../night';
 import { cash, hh } from './say';
 import { useNow, useShown } from './use-night';
@@ -28,20 +28,19 @@ interface Props {
   night: Night;
   answer: Answer | null;
   children: ReactNode;
-  watchingSince: Time | null;
   example: boolean;
   complete: boolean;
   old?: boolean;
 }
-export function Verdict({ night, answer: a, children, watchingSince, example, complete, old = false }: Props) {
+export function Verdict({ night, answer: a, children, example, complete, old = false }: Props) {
   return (
     <section className="answer">
       <div className="verdict" role="status" aria-atomic="true">
         <h2>
-          <Icon of={!a ? 'clock' : a.is === 'go' || a.is === 'empty' ? 'check' : a.is === 'ring' ? 'bell' : 'info'} size={18} />
+          <Icon of={!a ? 'clock' : a.is === 'go' || a.is === 'empty' ? 'check' : 'info'} size={18} />
           {a?.words ?? (example ? 'Reading a public fund…' : 'Reading your positions…')}
         </h2>
-        <p>{a?.line ?? 'I’ll check the stops first, then replay the last 30 nights.'}</p>
+        <p>{a?.line ?? 'I’ll check auto-sell / auto-close first, then replay the last 30 nights.'}</p>
         {!example && a?.is === 'not yet' && a.why[0]?.todo && <b className="next-step">{a.why[0].todo}</b>}
       </div>
       <div className="identity">
@@ -49,7 +48,6 @@ export function Verdict({ night, answer: a, children, watchingSince, example, co
         {a && (
           <span className="stamp">
             <Seen night={night} old={old} />
-            {watchingSince !== null && ` · watching since ${hh(watchingSince)}`}
           </span>
         )}
       </div>
@@ -58,13 +56,14 @@ export function Verdict({ night, answer: a, children, watchingSince, example, co
   );
 }
 function Worth({ answer: { worth, covered, rows } }: { answer: Answer }) {
+  const hasShort = rows.some((r) => r.side === 'short');
   return (
     <div className="facts">
       <span>
         Open value <b>{cash(worth.all)}</b>
       </span>
       <span>
-        Stops in time{' '}
+        {hasShort ? 'Auto-closes in time' : 'Auto-sells in time'}{' '}
         <b>
           {covered} of {rows.length}
         </b>
@@ -75,7 +74,7 @@ function Worth({ answer: { worth, covered, rows } }: { answer: Answer }) {
         </span>
       ) : (
         <span>
-          If every stop hits <b>{cash(worth.hit, true)}</b>
+          If every {hasShort ? 'auto-close' : 'auto-sell'} hits <b>{cash(worth.hit, true)}</b>
         </span>
       )}
     </div>

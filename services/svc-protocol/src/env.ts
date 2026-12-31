@@ -133,6 +133,10 @@ const schema = serviceEnvSchema
       PROTOCOL_EMBEDDED_WALLET_TEST_URL: blankIsUnset(z.string().max(200).optional()),
       /** The nodes a made wallet's own balances are read from, as JSON {"<chainId>": "<node URL>"} (src/embedded-wallet/node-read.ts). The owner's setting, NO DEFAULT: blank refuses every read (`wallet.node_unset`) and a wallet at the owner's provider shows its balances unread. */
       PROTOCOL_WALLET_NODE_URLS: blankIsUnset(z.string().max(4000).optional()),
+      /** Where the protected account's contract stands, as JSON {"<chainId>": "<address>"} (src/keeper/where.ts). The owner's setting, NO DEFAULT: blank is switched off. Test networks only: another chain refuses to boot. */
+      PROTOCOL_ACCOUNT_KEEPERS: blankIsUnset(z.string().max(1000).optional()),
+      /** `on`: whoever opens protected money finds the coins for the network's fee in their wallet (src/keeper/practice.ts). Blank is off. Any chain but one of ours on this machine refuses to boot. */
+      PROTOCOL_ACCOUNT_KEEPER_PRACTICE: blankIsUnset(z.enum(['on']).optional()),
       /** The calendar month's (UTC) ceiling on signatures prepared for wallets at the owner's paid provider (src/embedded-wallet/paid-signatures.ts). The owner's setting, NO DEFAULT: blank refuses every one (`wallet.paid_signature_ceiling_unset`); a wallet at the TEST provider is never counted. */
       PROTOCOL_PAID_SIGNATURES_PER_MONTH: blankIsUnset(z.string().max(16).optional()),
       IDENTITY_URL: blankIsUnset(z.string().url().optional()),

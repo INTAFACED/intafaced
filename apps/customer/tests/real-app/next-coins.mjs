@@ -4,7 +4,7 @@ import { venueRecord } from './venue.mjs';
 import { START } from './next-venue.mjs';
 import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy, windowsAway } from './next-front.mjs';
 
-export async function coinsOnRecord(page, owner, review, home, displayStep) {
+export async function coinsOnRecord(page, owner, review, home, decimals) {
   const read = async (path, extra) => (await venueRecord(owner, path, extra)).value;
   const history = async () => (await read('/order-history')).map(({ order }) => order);
   const balances = async () => {
@@ -51,9 +51,11 @@ export async function coinsOnRecord(page, owner, review, home, displayStep) {
 
     const locate = await home();
     await expectFront(page, 'next');
-    // Home truncates a small coin to the displayed precision. The two balances above stay exact.
-    const step = toUnits(displayStep);
-    const shown = fromUnits((coins / step) * step);
+    // Home writes an amount below one coin whole up to eight decimals. A longer one is cut to `decimals` and has to say so with "…".
+    // The two balances above stay exact.
+    const exact = fromUnits(coins);
+    const [ones, rest = ''] = exact.split('.');
+    const shown = rest.length > 8 ? `${ones}.${rest.slice(0, decimals)}…` : exact;
     const owned = page.getByRole('region', { name: 'What you own', exact: true });
 
     await expect(locate(owned, shown)).toBeVisible({ timeout: 30_000 });

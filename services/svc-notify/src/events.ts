@@ -2,6 +2,7 @@ import {
   agentActionCompleted,
   agentActionRejected,
   personalTransferPosted,
+  billToNewPayee,
   payDepositCreditPosted,
   coreOpsReconciliationAlertAccepted,
   coreOpsReconciliationAlertOpened,
@@ -12,6 +13,7 @@ import {
   agentAlertFired,
   agentApprovalRequested,
   agentRunCompleted,
+  followLookCompleted,
   supportTicketResolved,
   fillSettled,
   kycApproved,
@@ -25,6 +27,8 @@ import {
   venueProfitLockReady,
   venueExitFailed,
   venueUrgentNotice,
+  strategyPermissionEnds,
+  strategyRunEnded,
   venueAutoTopUpEnded,
   venueBalanceChanged,
   orderUpdated,
@@ -37,6 +41,7 @@ import {
   p2pTradeDisputed,
   p2pTradeFiatSent,
   positionUpdated,
+  protocolProtectedAccountWarned,
   rankUpdated,
   securityFactorChanged,
   wiringSocketReason,
@@ -64,10 +69,20 @@ function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   return `notify.trade.urgent.${payload.danger}.title_${payload.side}`;
 }
 
+/** The page of one idea that trades by itself. `visitAt` in the app reads this address. */
+const ideaPage = (runId: string): string => `/lab?run=${runId}`;
+/** "Is being closed" only while a trade of it is. Where nobody could say, the message sends them to look. */
+function runEndedBodyKey({ reason, exposure }: PayloadOf<'strategyRunEnded'>): MessageKey {
+  const body = `notify.trade.strategy_run.ended.body_${reason}` as const;
+  return !exposure || exposure.state === 'unknown' ? body : `${body}_${exposure.state}`;
+}
+
 function urgentNoticeBodyKey(payload: PayloadOf<'venueUrgentNotice'>): string {
+  const most = payload.costIsMost === true ? '_most' : '';
   if (payload.danger === 'forced_close') {
+    if (payload.distancePct === '0') return `notify.trade.urgent.forced_close.body_at${payload.cost === null ? '' : '_most'}`;
     return payload.cost !== null && payload.basis === 'liquidation'
-      ? 'notify.trade.urgent.forced_close.body_liquidation'
+      ? `notify.trade.urgent.forced_close.body_liquidation${most}`
       : 'notify.trade.urgent.forced_close.body_unread';
   }
   if (payload.cost === null || payload.basis === 'unread') {
@@ -75,10 +90,10 @@ function urgentNoticeBodyKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   }
   if (payload.basis === 'worst_day') {
     return payload.danger === 'no_stop'
-      ? 'notify.trade.urgent.no_stop.body_worst_day'
-      : `notify.trade.urgent.${payload.danger}.body_worst_day_${payload.side}`;
+      ? `notify.trade.urgent.no_stop.body_worst_day${most}`
+      : `notify.trade.urgent.${payload.danger}.body_worst_day_${payload.side}${most}`;
   }
-  return `notify.trade.urgent.${payload.danger}.body_ten_pct_${payload.side}`;
+  return `notify.trade.urgent.${payload.danger}.body_ten_pct_${payload.side}${most}`;
 }
 import { notifyEventConsumerCount } from './event-wiring-matrix.js';
 
@@ -155,6 +170,9 @@ export interface SubscribeOptions {
   readonly now?: () => Date;
 }
 
+const UTC_MINUTE = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' });
+const utcMinute = (iso: string): string => `${UTC_MINUTE.format(new Date(iso))} UTC`;
+
 /** A person's own agent has a page; a built-in one is on the page of all agents. */
 const agentPage = (agentId: string): string => (z.guid().safeParse(agentId).success ? `/agents/${agentId}` : '/agents');
 
@@ -174,15 +192,19 @@ interface Attachment {
 
 const ALERT_MEASURE_WORDS = { refusal_rate: 'Refusal rate', failure_rate: 'Failure rate', cost: 'Cost in the fee asset' } as const;
 
+/** Of something that can cost somebody everything: a database that is away for an hour mustn't be the end of it. The tries come 8 seconds apart. */
+const A_DAY_OF_TRIES = 10_800;
+
 async function attach<K extends EventName>(
   bus: EventBus,
   event: K,
   subject: string,
   durable: string,
   handler: Handler<K>,
+  maxDeliver?: number,
 ): Promise<Attachment> {
   try {
-    return { subscription: await bus.subscribe(event, handler, { durable }), pending: null };
+    return { subscription: await bus.subscribe(event, handler, { durable, ...(maxDeliver && { maxDeliver }) }), pending: null };
   } catch (err) {
     return {
       subscription: null,
@@ -617,6 +639,29 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
+    attach(bus, 'billToNewPayee', billToNewPayee.subject, 'notify-bill-new-payee', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'bank.bill.new_payee',
+          titleKey: 'notify.bank.bill_new_payee.title',
+          bodyKey: 'notify.bank.bill_new_payee.body',
+          params: {
+            name: payload.name,
+            amount: payload.amount,
+            assetId: payload.assetId,
+            leavesAt: payload.leavesAt.slice(0, 16).replace('T', ' '),
+          },
+          href: '/money',
+          severity: 'action',
+          sourceSubject: billToNewPayee.subject,
+          sourceIdempotencyKey: `${payload.billId}:${payload.setUpAt}`,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
     attach(bus, 'recurringBuySuspended', recurringBuySuspended.subject, 'notify-recurring-buy-suspended', async (payload) => {
       nakIfRetryable(
         await notify.create({
@@ -716,6 +761,27 @@ export async function subscribeNotificationEvents(
           sourceIdempotencyKey: payload.runId,
           outOfApp: asked !== null,
           ...(asked ? { askedChannels: [asked], onlyAsked: true } : {}),
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'followLookCompleted', followLookCompleted.subject, 'notify-follow-look-completed', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: `follow.look.${payload.outcome}`,
+          titleKey: `notify.follow.look.${payload.outcome}.title`,
+          bodyKey: `notify.follow.look.${payload.outcome}.body`,
+          params: { lookId: payload.lookId, askedAt: payload.askedAt },
+          href: `/follow?look=${payload.lookId}`,
+          severity: 'info',
+          sourceSubject: followLookCompleted.subject,
+          sourceIdempotencyKey: payload.lookId,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
         }),
       );
     }),
@@ -834,6 +900,22 @@ export async function subscribeNotificationEvents(
     attach(bus, 'venueOrderFilled', venueOrderFilled.subject, 'notify-venue-order-filled', async (payload) => {
       const { exit, result, fee, asset, stillOpen, orderKey, fills } = payload;
       const what = exit ? (`venue_exit.${exit.as}` as const) : 'venue_fill';
+      const titleSuffix =
+        exit?.as === 'stop_loss'
+          ? payload.side === 'sell'
+            ? payload.test
+              ? 'title_long_test'
+              : 'title_long'
+            : payload.side === 'buy'
+              ? payload.test
+                ? 'title_short_test'
+                : 'title_short'
+              : payload.test
+                ? 'title_test'
+                : 'title'
+          : payload.test
+            ? 'title_test'
+            : 'title';
       const outcome =
         result !== undefined && fee !== undefined && asset !== undefined && stillOpen !== undefined
           ? { result, fee, asset, stillOpen }
@@ -843,7 +925,7 @@ export async function subscribeNotificationEvents(
         await notify.create({
           userId: payload.userId,
           kind: 'trade.fill',
-          titleKey: payload.test ? `notify.trade.${what}.title_test` : `notify.trade.${what}.title`,
+          titleKey: `notify.trade.${what}.${titleSuffix}`,
           bodyKey: outcome ? `notify.trade.venue_fill.body_${ending}` : 'notify.trade.fill.body',
           params: {
             symbol: payload.symbol,
@@ -888,6 +970,8 @@ export async function subscribeNotificationEvents(
           venueRiskAlerted,
           venueExitFailed,
           venueUrgentNotice,
+          strategyRunEnded,
+          strategyPermissionEnds,
           venueAutoTopUpEnded,
           venueProfitLockReady,
           venueBalanceChanged,
@@ -912,6 +996,35 @@ export async function subscribeNotificationEvents(
         }),
       );
     }),
+  );
+
+  pendingAttachments.push(
+    attach(
+      bus,
+      'protocolProtectedAccountWarned',
+      protocolProtectedAccountWarned.subject,
+      'notify-protected-account-warned',
+      async (payload) => {
+        nakIfRetryable(
+          await notify.create({
+            userId: payload.userId,
+            kind: `protocol.protected_account.${payload.warning}`,
+            titleKey: `notify.protocol.protected_account.${payload.warning}.title`,
+            bodyKey: `notify.protocol.protected_account.${payload.warning}.body`,
+            params: {
+              account: `${payload.account.slice(0, 6)}…${payload.account.slice(-4)}`,
+              address: payload.account,
+              from: payload.from === null ? '' : utcMinute(payload.from),
+            },
+            href: null,
+            severity: 'critical',
+            sourceSubject: protocolProtectedAccountWarned.subject,
+            sourceIdempotencyKey: payload.warningKey,
+          }),
+        );
+      },
+      A_DAY_OF_TRIES,
+    ),
   );
 
   pendingAttachments.push(
@@ -972,6 +1085,44 @@ export async function subscribeNotificationEvents(
           sourceSubject: venueAutoTopUpEnded.subject,
           sourceIdempotencyKey: payload.endKey,
           outOfApp: false,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'strategyRunEnded', strategyRunEnded.subject, 'notify-strategy-run-ended', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.strategy_run.ended',
+          titleKey: 'notify.trade.strategy_run.ended.title',
+          bodyKey: runEndedBodyKey(payload),
+          params: { name: payload.name, runId: payload.runId, symbol: payload.symbol },
+          href: ideaPage(payload.runId),
+          severity: 'action',
+          sourceSubject: strategyRunEnded.subject,
+          sourceIdempotencyKey: payload.endKey,
+          outOfApp: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'strategyPermissionEnds', strategyPermissionEnds.subject, 'notify-strategy-permission-ends', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.strategy_run.permission_ends',
+          titleKey: `notify.trade.strategy_run.permission.title_${payload.when}`,
+          bodyKey: `notify.trade.strategy_run.permission.body_${payload.when}`,
+          params: { name: payload.name, runId: payload.runId, symbol: payload.symbol },
+          href: ideaPage(payload.runId),
+          severity: 'action',
+          sourceSubject: strategyPermissionEnds.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
         }),
       );
     }),

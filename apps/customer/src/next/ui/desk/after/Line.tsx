@@ -1,25 +1,21 @@
 // One quiet line over the positions: what happened while nobody looked, or how the last trade really ended.
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Dec, Trade } from '../../../plug';
-import type { Activity } from '../../../plug/money';
-import type { Away } from '../../../plug/markets';
-import { age } from '../../../base/format';
+import { createElement, useCallback, useEffect, useEffectEvent, useState, type ComponentProps, type ReactNode } from 'react';
+import type { Trade } from '../../../plug';
 import { AGAIN, useAgainWith } from '../../../base/again';
-import { isZero } from '../../../base/dec';
 import { urgencyOf } from '../../../base/one-line';
 import { stopNoun } from '../../../base/stop-words.ts';
 import type { Line } from '../../../plug/lines';
-import { base, cash, price, tone, useFeed, usePlug, useShell, useStored, val } from '../core';
+import { base, price, useFeed, usePlug, useShell, useStored, val } from '../core';
 import { runDeskLinePress, useDeskOneLine } from '../one-line';
 import { useBench, useDesk } from '../boxes/Boxes';
 import { groups } from '../boxes/layout';
 import { coverage } from '../protection';
 import { memory, nothing, type Bare } from './memory';
-import { missed, type Missed } from './missed';
 import { useKept } from './receipt';
 import { SaidWas, usePlayed } from './SaidWas';
 import { Picture } from './Picture';
 import { Ready, useReady } from '../waits';
+import { later } from '../../columns/later.tsx';
 
 /** A closed trade is news for this long; after that it is history. */
 const NEWS = 15 * 60_000;
@@ -30,7 +26,7 @@ export function useMemory() {
   return m;
 }
 /** Without `done` it leaves by itself, and no key takes it away before. */
-function Strip({
+export function Strip({
   children,
   done,
   label,
@@ -98,15 +94,18 @@ export function AfterLine({ kind, head }: { kind: string; head?: boolean }) {
     [store],
   );
   if (p.mode === 'watching' || !place || of(place.on) !== kind) return null;
-  const away = gap?.to ? <WhileAway key={gap.to} from={gap.from} to={gap.to} open={open} head={head} /> : null;
   const win = oneLine?.moment === 'win' ? oneLine : null;
-  const otherLine = oneLine && !win ? oneLine : null;
+  // Whatever else this line has to say comes first.
+  const sold = oneLine?.moment === 'sold' ? oneLine : null;
+  const otherLine = oneLine && !win && !sold ? oneLine : null;
+  const away = gap?.to ? <Gone key={gap.to} from={gap.from} to={gap.to} open={open} head={head} win={win} sold={sold} /> : null;
   if (head) return otherLine ? null : away;
   if (bare) return <NoStop {...bare} />;
-  if (otherLine && (urgencyOf(otherLine) === 'forced' || urgencyOf(otherLine) === 'unprotected')) return <OneLineAfter line={otherLine} />;
+  if (otherLine && (urgencyOf(otherLine) === 'forced' || urgencyOf(otherLine) === 'unprotected'))
+    return <OneLineAfter key={otherLine.id} line={otherLine} />;
   if (ready.first) return <Ready key={ready.first.id} wait={ready.first} more={ready.more} />;
-  if (otherLine) return <OneLineAfter line={otherLine} />;
-  return away && !IN_HEAD.includes(kind) ? away : <LastTrade open={open} win={win} />;
+  if (otherLine) return <OneLineAfter key={otherLine.id} line={otherLine} />;
+  return away && !IN_HEAD.includes(kind) ? away : <LastTrade open={open} win={win} sold={sold} />;
 }
 function OneLineAfter({ line }: { line: Line }) {
   const p = usePlug();
@@ -169,73 +168,22 @@ function NoStop({ market, stop }: Bare) {
     </Strip>
   );
 }
-/** All that happened to the account between two moments, the worst first: the line over the positions and the search tell the same. */
-export function useMissed(from: number, to: number): readonly Missed[] {
-  const p = usePlug();
-  const trades = val(useFeed<readonly Trade[] | null>(p.trades ?? nothing)),
-    past = val(useFeed<readonly import('../../../plug').Past[] | null>(p.past ?? nothing));
-  const events = val(useFeed(p.events)),
-    fills = val(useFeed(p.fills)),
-    orders = val(useFeed(p.orders)),
-    positions = val(useFeed(p.positions));
-  const away = val(useFeed<Away | null>(p.daily?.away ?? nothing));
-  const paid = val(useFeed<Activity | null>(useMemo(() => p.money?.activity({ from, to, what: 'funding' }) ?? nothing, [p, from, to])));
-  const spoke = useRef<string | null>(null);
-  const list = missed({
-    from,
-    to,
-    trades: trades ?? [],
-    past: past ?? [],
-    events: events ?? [],
-    fills: fills ?? [],
-    orders: orders ?? [],
-    positions: positions ?? [],
-    away: away && Math.abs(away.since - from) < 30 * 60_000 ? away : null,
-    funding: paid?.sums?.funding ?? null,
-    ...(spoke.current ? { spoke: spoke.current } : {}),
-  });
-  spoke.current = list.find((x) => x.id === 'move')?.words ?? spoke.current;
-  return list;
-}
-function WhileAway({ from, to, open, head }: { from: number; to: number; open: (kind: string) => void; head?: boolean | undefined }) {
-  const p = usePlug(),
-    m = useMemory(),
-    { go } = useShell(),
-    play = usePlayed();
-  const made = m.made(to, useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from])));
-  const list = useMissed(from, to);
-  if (!list.length) return head ? null : <LastTrade open={open} />;
-  return (
-    <Strip head={head} done={m.forget} label="While you were away">
-      <b>{age(from, to)} away</b>
-      {made && !isZero(made) && (
-        <button onClick={() => open('account')}>
-          Account<b className={tone(made)}>{cash(made, true)}</b>
-        </button>
-      )}
-      {list.slice(0, made ? 3 : 4).map((x) => (
-        <button
-          key={x.id}
-          onClick={() => {
-            if (x.tab) open(x.tab);
-            if (x.trade) play(x.trade);
-            else if (x.market) go('desk', x.market);
-          }}
-        >
-          {x.words}
-          {x.figure && <b className={tone(x.figure.sign)}>{x.figure.text}</b>}
-        </button>
-      ))}
-      {list.length > (made ? 3 : 4) && (
-        <button className="muted" onClick={() => open('history')}>
-          {list.length - (made ? 3 : 4)} more
-        </button>
-      )}
-    </Strip>
-  );
+const Told = later<ComponentProps<typeof import('./Away').WhileAway>>(() => import('./Away').then((m) => m.WhileAway));
+/** Most visits have no absence to tell of, so its words come only with one. Until they are here this line says what it says without them. */
+function Gone(props: ComponentProps<typeof Told>) {
+  const way = Told.useWay(true),
+    { head, open, win = null, sold = null } = props;
+  if (way.is) return createElement(way.is, props);
+  if (way.failed)
+    return (
+      <Strip head={head} label="While you were away">
+        <button onClick={way.again}>What happened while you were away didn’t load. Try again</button>
+      </Strip>
+    );
+  return head ? null : <LastTrade open={open} win={win} sold={sold} />;
 }
 /** The moment a trade closes: what we said, and what it was. */
-function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: Line | null }) {
+export function LastTrade({ open, win = null, sold = null }: { open: (kind: string) => void; win?: Line | null; sold?: Line | null }) {
   const p = usePlug(),
     play = usePlayed(),
     trades = val(useFeed<readonly Trade[] | null>(p.trades ?? nothing)),
@@ -274,6 +222,8 @@ function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: L
           </button>
         )}
       </Strip>
+    ) : win || sold ? (
+      <OneLineAfter line={(win ?? sold)!} />
     ) : null;
   // Closed with one press: they belong together.
   const also = trades.filter((t) => t !== last && last.closedAt - t.closedAt < 3_000 && t.closedAt >= since).length;

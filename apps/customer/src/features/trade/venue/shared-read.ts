@@ -16,7 +16,7 @@ export type SharedRead<T> = {
   reload: () => void;
   live?: boolean;
   lastSaid?: T | null;
-  /** Only about somebody's account: `data` may have changed since (`speaksForNow`), and it is being asked for again. */
+  /** The account or the last marks may have changed while away. Keep their time until a fresh answer comes. */
   unsure?: boolean;
 };
 
@@ -85,6 +85,11 @@ export { READ_STALE };
 
 const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
+/**
+ * Goes up with every change of what `readSnapshot` or `asOfOf` says, about any read, and before anybody is told. While it stands still nobody has to ask
+ * them again. Whoever writes a `snapshot` or an `asOf`, or adds or removes an entry, raises it in the same breath.
+ */
+export const readChanges = { count: 0 };
 const confirmedCancels = new Map<string, Map<string, { expiresAt: number; fastRetries: number }>>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
 
@@ -319,6 +324,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       created.asOf = stampOf(data);
       if (typeof data === 'object' && data !== null) answers.set(data, created);
     }
+    readChanges.count += 1;
     entry = created;
   }
   const own = entry;
@@ -364,7 +370,10 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
     own.live?.stop();
     own.live = null;
     own.paint.drop();
-    if (entries.get(key) === own) entries.delete(key);
+    if (entries.get(key) === own) {
+      entries.delete(key);
+      readChanges.count += 1;
+    }
     if (entries.size > 0) return;
     paceStartsAfresh();
     unlink?.();
@@ -495,6 +504,50 @@ const SHOWN_BY: Readonly<Record<AccountPart, readonly string[]>> = {
   fills: ['f:'],
 };
 
+/** The record is asked for this long after a fill, so that the fills of one order bring it once, and never twice within `RECORD_GAP_MS`. */
+const RECORD_AFTER_MS = 500;
+const RECORD_GAP_MS = 10_000;
+const recordAsks = new Map<string, { readonly timer: ReturnType<typeof setTimeout> | undefined; readonly at: number }>();
+
+const rowsOf = (data: unknown): readonly unknown[] => (plain(data) && Array.isArray(data.value) ? data.value : []);
+const fillIdOf = (row: unknown): unknown => (plain(row) ? row.fillId : undefined);
+const sameFill = (a: unknown, b: unknown): boolean => a === b || fillIdOf(a) === fillIdOf(b);
+
+/** Whether `now` names a fill that `before` doesn't, wherever it stands. An account can have thousands: only the rows between the common top and end are looked up. */
+function bringsFill(before: readonly unknown[], now: readonly unknown[]): boolean {
+  if (before === now) return false;
+  let top = 0;
+  while (top < now.length && top < before.length && sameFill(before[top], now[top])) top += 1;
+  let end = now.length;
+  const gone = before.length - now.length;
+  while (end > top && end + gone > 0 && sameFill(before[end + gone - 1], now[end - 1])) end -= 1;
+  if (end === top) return false;
+  const fresh = new Set<unknown>();
+  for (let at = top; at < end; at += 1) fresh.add(fillIdOf(now[at]));
+  fresh.delete(undefined);
+  for (let at = 0; at < before.length && fresh.size > 0; at += 1) fresh.delete(fillIdOf(before[at]));
+  return fresh.size > 0;
+}
+
+/**
+ * A new fill changes what the account made, and that also needs the exchange's own record, which is dear and otherwise read once a minute. Until it was
+ * read again the day's result could only say "Checking…" (intafaced#19868).
+ */
+function askRecordAfterFill(key: string, before: unknown, now: unknown) {
+  if (!key.startsWith('f:') || before === null || now === null) return;
+  if (before === now || !bringsFill(rowsOf(before), rowsOf(now))) return;
+  const owner = key.split(':')[1]?.toLowerCase();
+  const last = owner ? recordAsks.get(owner) : undefined;
+  if (!owner || last?.timer !== undefined) return;
+  const ask = () => {
+    recordAsks.set(owner, { timer: undefined, at: Date.now() });
+    for (const entry of entries.values()) if (entry.key.toLowerCase().startsWith(`perps-account-history:${owner}:`)) restart(entry);
+  };
+  // this computer's clock was put back: then the time since the last one isn't known, and it doesn't hold this one up
+  const since = last && last.at <= Date.now() ? Date.now() - last.at : Infinity;
+  recordAsks.set(owner, { timer: setTimeout(ask, Math.max(RECORD_AFTER_MS, RECORD_GAP_MS - since)), at: last?.at ?? 0 });
+}
+
 let skippingKey: string | null = null;
 
 function readMoved(owner: string, part: AccountPart) {
@@ -538,6 +591,7 @@ clearsWithAccount((owner) => {
     });
     entry.snapshot = { data: null, failure: null, reload, live: false };
   }
+  readChanges.count += 1;
   for (const entry of emptied) restart(entry);
   return () => {
     for (const entry of emptied) {
@@ -572,6 +626,15 @@ export function reloadAfterOrder(market: string) {
 export function reloadAccountReads(owner: string) {
   const who = owner.toLowerCase();
   for (const entry of entries.values()) if (entry.key.toLowerCase().split(':').includes(who)) restart(entry);
+}
+
+/** A possible price alert is a hint only. Leave requests in progress, failed reads on backoff and hidden tabs alone. */
+export function refreshForAlert(user: string) {
+  if (pageAway()) return;
+  for (const name of ['watched', 'rang', 'inbox']) {
+    const entry = entries.get(`next-${name}:${user}`);
+    if (entry && !entry.inFlight && entry.snapshot.failure === null) restart(entry);
+  }
 }
 
 export function reloadVenueReads(...keys: string[]) {
@@ -636,6 +699,16 @@ async function read(entry: Entry, signal: AbortSignal) {
       entry.startedFromKept = false;
       arm(entry);
       if (wasSilent) answeredAgain();
+      if (entry.live?.read.refreshMs !== undefined && overtook?.ch === 'marks') {
+        // Merge against the actual HTTP timestamp, before sharing can reuse a listing with an older stamp.
+        // A subscriber must never see the cached price between the refresh and the newer live mark.
+        const merged = entry.live.read.apply(reconciled.data, overtook);
+        if (merged !== undefined) {
+          entry.live.up = true;
+          entry.live.heardAt = now;
+        }
+        return publish(entry, merged ?? reconciled.data, null);
+      }
       publish(entry, reconciled.data, null);
       if (entry.live && overtook) {
         if (entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
@@ -700,6 +773,8 @@ function watch(entry: Entry, read: LiveRead<unknown>) {
       if (known && update.at < known.at) return;
       const merged = mergeSinceRead(known, update);
       live.sinceRead = merged;
+      // Keep deltas for the pending read. One changed market cannot renew the others after a pause.
+      if (entry.unsure && !update.whole) return;
       takeLive(entry, live, update.whole ? merged : update);
     },
     down,
@@ -743,7 +818,13 @@ function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUp
     // Never let an older cached replay replace a newer kept or live book (same browser clock: goodAt vs update.at).
     if (entry.goodAt !== null && (entry.startedFromKept ? update.at <= entry.goodAt : update.at < entry.goodAt)) return;
   }
-  const next = live.read.apply(newest, update);
+  // When only the timestamp changed, publish kept the same object. A delayed mark must still
+  // compete with the new timestamp. An unpainted update already carries its own time.
+  const base =
+    update.ch === 'marks' && newest === entry.snapshot.data && entry.asOf !== null && plain(newest) && newest.asOf !== entry.asOf
+      ? { ...newest, asOf: entry.asOf }
+      : newest;
+  const next = live.read.apply(base, update);
   if (next === undefined) return;
   const at = seeded ? Math.min(update.at, now) : now;
   live.up = true;
@@ -877,7 +958,14 @@ function catchUp() {
   const now = Date.now();
   for (const entry of entries.values()) {
     const { failure } = entry.snapshot;
-    if (failure === null && (entry.goodAt === null || fresh(entry))) continue;
+    // A public price list can stay cached through three reads. After a quiet stream, date the
+    // last marks immediately on return, even when a refresh has already started.
+    const marksDue = entry.live?.read.channel.ch === 'marks' && entry.goodAt !== null && now - entry.goodAt >= QUIET_LIVE_MS;
+    if (marksDue && fresh(entry) && !entry.unsure && entry.snapshot.data !== null) {
+      entry.unsure = true;
+      publish(entry, newestOf(entry), failure);
+    }
+    if (!marksDue && failure === null && (entry.goodAt === null || fresh(entry))) continue;
     expireIfOld(entry);
     if (justStarted(entry, now)) continue;
     restart(entry);
@@ -904,6 +992,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   if (next === before.data && nextFailure === before.failure && live === (before.live === true) && unsure === (before.unsure === true)) {
     if (stamp !== null && stamp !== entry.asOf) {
       stampWith(entry, stamp);
+      readChanges.count += 1;
       for (const clock of entry.clocks) clock();
     }
     return;
@@ -911,8 +1000,10 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   stampWith(entry, stamp);
   if (typeof next === 'object' && next !== null) answers.set(next, entry);
   entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid, ...(unsure ? { unsure } : {}) };
+  readChanges.count += 1;
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
+  askRecordAfterFill(entry.key, before.data, next);
   if (entry.key.startsWith('b:') && before.data !== null && next !== null && next !== before.data) {
     const owner = entry.key.slice(2);
     if (owner && owner !== 'null' && isAccountFlat(owner)) {
@@ -935,13 +1026,19 @@ function stampWith(entry: Entry, stamp: string | null) {
 
 const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
 
+/** When the figures of this answer were last said to be so: the time of the read it came from, which moves on while they stay the same. */
+export function asOfOf(answer: { asOf: string } | null | undefined, entry = answer ? answers.get(answer) : undefined): string | null {
+  if (!answer) return null;
+  return entry && entry.snapshot.data === answer && entry.asOf ? entry.asOf : answer.asOf;
+}
+
 /** The clock of the read an answer came from: it moves on while the figures stay the same. */
 export function clockOf(
   answer: { asOf: string } | null | undefined,
   entry = answer ? answers.get(answer) : undefined,
 ): { asOf(): string | null; watch(changed: () => void): () => void } {
   return {
-    asOf: () => (answer ? (entry && entry.snapshot.data === answer && entry.asOf ? entry.asOf : answer.asOf) : null),
+    asOf: () => asOfOf(answer, entry),
     watch(changed) {
       if (!entry) return () => undefined;
       entry.clocks.add(changed);

@@ -11,7 +11,7 @@ vi.mock('@raycast/api', () => ({
 }));
 const { ask } = await import('./answer');
 const { keepAddress } = await import('./keep');
-const { safeText } = await import('./words');
+const { safeText, shortly } = await import('./words');
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 26, 9, 30);
@@ -21,7 +21,7 @@ const OTHER = `0x${'cd'.repeat(20)}`;
 interface Sent {
   method: string;
   id?: number;
-  request?: { type: string; payload: { type: string; user?: string; coin?: string } };
+  request?: { type: string; payload: { type: string; user?: string; coin?: string; req?: { coin: string } } };
   subscription?: { type: string; user?: string; coin?: string };
 }
 /** What the exchange charges, as its own pages say it: 60 for the kind of account, 2 for coins and a book, 20 for the rest. */
@@ -45,12 +45,33 @@ function wrongWith(sent: readonly { url: string; text: string }[], mine: string)
   });
 }
 
+/** One more trade without a stop, beside the BTC one or in place of it. `worst` is the share its price once moved against it in a day. */
+interface Trade {
+  coin: string;
+  /** Below zero for a short. */
+  size: number;
+  mark: number;
+  worst: number;
+  /** The highest leverage of its market. */
+  most: number;
+  /** Money set apart for it alone. */
+  own?: number;
+  /** Fewer than a year for a market that is new. */
+  days?: number;
+}
+/** 20 ETH at 2,000 each, whose worst day fell by 30%. */
+const ETH: Trade = { coin: 'ETH', size: 20, mark: 2_000, worst: 0.3, most: 25 };
+const BTC: Trade = { coin: 'BTC', size: 0.5, mark: 100_000, worst: 0.14, most: 40 };
+
 /** One long BTC trade of 0.5 at 100,000 on 20,000 dollars, bought at 98,000. */
 class Wire {
   readonly sent: { url: string; text: string }[] = [];
   stop: number | null = null;
-  /** A second one: 20 ETH at 2,000 each, whose worst day fell by 30%. */
-  two = false;
+  equity = 20_000;
+  btc = true;
+  more: readonly Trade[] = [];
+  /** The exchange never answers for the history of these. */
+  never: readonly string[] = [];
   refuses = false;
   silent = false;
   readonly weights: { at: number; weight: number }[] = [];
@@ -73,27 +94,52 @@ class Wire {
         return [];
       case 'metaAndAssetCtxs':
         return [
-          { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 40 }, { name: 'ETH', szDecimals: 4, maxLeverage: 25, marginTableId: 25 }], marginTables: [], collateralToken: 0 }, // prettier-ignore
-          [this.price(), this.price('ETH')],
+          { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 40 }, ...this.others.map(({ coin: name, most }) => ({ name, szDecimals: 4, maxLeverage: most, marginTableId: most }))], marginTables: [], collateralToken: 0 }, // prettier-ignore
+          [this.price(), ...this.others.map((one) => this.price(one.coin))],
         ];
       case 'l2Book':
-        return coin === 'ETH'
-          ? { coin, time: Date.now(), levels: [[{ px: '1999', sz: '9000' }], [{ px: '2001', sz: '9000' }]] }
-          : { coin: 'BTC', time: Date.now(), levels: [[{ px: '99990', sz: '900' }], [{ px: '100010', sz: '900' }]] };
+        return { coin, time: Date.now(), levels: [0.9999, 1.0001].map((at) => [{ px: String(Number((this.markOf(coin) * at).toFixed(6))), sz: '1000000' }]) }; // prettier-ignore
       case 'candleSnapshot':
-        if (coin === 'ETH') return this.days(2_000, 1_400);
-        return this.days(100_000, 86_000);
+        return this.days(
+          this.markOf(coin),
+          this.more.find((one) => one.coin === coin),
+        );
       default:
         return null;
     }
   }
-  /** A year at one price, with one day that fell to `low`. */
-  days = (price: number, low: number) => Array.from({ length: 365 }, (_, i) => ({ t: NOW - (NOW % DAY) - (364 - i) * DAY, o: String(price), h: String(price * 1.01), l: String(i === 200 ? low : price * 0.99), c: String(price) })); // prettier-ignore
-  price = (coin = 'BTC') => coin === 'ETH' ? { markPx: '2000', oraclePx: '2000', funding: '0.00001', prevDayPx: '1990' } : { markPx: '100000', oraclePx: '100000', funding: '0.00001', prevDayPx: '99000' }; // prettier-ignore
+  /** ETH is listed also where nobody trades it. */
+  private get others(): readonly Trade[] {
+    return this.more.length === 0 ? [ETH] : this.more;
+  }
+  markOf = (coin = 'BTC'): number => this.others.find((one) => one.coin === coin)?.mark ?? 100_000;
+  /** A year at one price, with one day that went far against the trade: 14% for BTC. */
+  days(price: number, { size, worst, days = 365 }: Trade = BTC) {
+    const [low, high] = size > 0 ? [1 - worst, 1.01] : [0.99, 1 + worst];
+    const at = days - Math.ceil(days / 2);
+    return Array.from({ length: days }, (_, i) => ({ t: NOW - (NOW % DAY) - (days - 1 - i) * DAY, o: String(price), h: (price * (i === at ? high : 1.01)).toFixed(8), l: (price * (i === at ? low : 0.99)).toFixed(8), c: String(price) })); // prettier-ignore
+  }
+  price = (coin = 'BTC') => ({ markPx: String(this.markOf(coin)), oraclePx: String(this.markOf(coin)), funding: '0.00001', prevDayPx: String(this.markOf(coin) * (coin === 'BTC' ? 0.99 : 0.995)) }); // prettier-ignore
   account(user: string) {
-    const position = { coin: 'BTC', szi: '0.5', leverage: { type: 'cross', value: 10 }, entryPx: '98000', positionValue: '50000', unrealizedPnl: '1000', liquidationPx: this.two ? '62379.7' : '61000', marginUsed: '5000' }; // prettier-ignore
-    const eth = { ...position, coin: 'ETH', szi: '20', entryPx: '2000', positionValue: '40000', unrealizedPnl: '0', liquidationPx: '1052.3', marginUsed: '4000' }; // prettier-ignore
-    const state = { time: Date.now(), crossMarginSummary: { accountValue: '20000' }, marginSummary: { accountValue: '20000' }, assetPositions: [{ type: 'oneWay', position }, ...(this.two ? [{ type: 'oneWay', position: eth }] : [])] }; // prettier-ignore
+    const all: Trade[] = [...(this.btc ? [BTC] : []), ...this.more];
+    const kept = ({ size, mark, most }: Trade) => (Math.abs(size) * mark) / 2 / most;
+    const shared = all.filter(({ own }) => own === undefined).reduce((sum, one) => sum + kept(one), 0);
+    const positions = all.map((one) => {
+      const { coin, size, mark, most, own } = one;
+      const value = Math.abs(size) * mark;
+      // From the exchange's own page: where the money behind it is what all of it must keep.
+      const [money, others] = own === undefined ? [this.equity, shared - kept(one)] : [own, 0];
+      const forced = (size * mark - money + others) / (size - Math.abs(size) / 2 / most);
+      const profit = coin === 'BTC' ? 1_000 : 0;
+      return { coin, szi: String(size), leverage: { type: own === undefined ? 'cross' : 'isolated', value: Math.min(10, most) }, entryPx: String(mark - profit / size), positionValue: String(value), unrealizedPnl: String(profit), liquidationPx: forced > 0 ? forced.toFixed(6) : null, marginUsed: String(own ?? value / 10) }; // prettier-ignore
+    });
+    const summary = { accountValue: String(this.equity) };
+    const state = {
+      time: Date.now(),
+      crossMarginSummary: summary,
+      marginSummary: summary,
+      assetPositions: positions.map((position) => ({ type: 'oneWay', position })),
+    };
     return { user, clearinghouseStates: [['', state]] };
   }
   orders(user: string) {
@@ -118,6 +164,7 @@ class FakeSocket {
     const { method, id, request, subscription } = JSON.parse(text) as Sent;
     if (request !== undefined) {
       wire.weights.push({ at: Date.now(), weight: PRICE[request.payload.type] ?? 20 });
+      if (request.payload.type === 'candleSnapshot' && wire.never.includes(request.payload.req?.coin ?? '')) return;
       const response = wire.refuses ? { type: 'error', payload: '429 Too Many Requests' } : { type: 'info', payload: { data: wire.answer(request.payload) } }; // prettier-ignore
       return this.say('post', { id, response });
     }
@@ -158,35 +205,93 @@ describe('one look at a real account', () => {
   it('says what the app says, with the worst day of the past year', async () => {
     await keepAddress(ME);
     // 14% of 50,000.
-    expect(words(await shown())).toMatch(/^# No\n\n\*\*Your BTC trade has no auto-sell; this year’s worst drop would cost \$7,000\. Want one\?\*\*\n\nOn your BTC long, set a stop/); // prettier-ignore
+    expect(words(await shown())).toMatch(/^# No\n\n\*\*Your BTC trade has no auto-sell; this year’s worst drop would cost \$7,000\. Want one\?\*\*\n\nOn your BTC long, set an auto-sell/); // prettier-ignore
     expect(wire.most).toBeLessThanOrEqual(220);
 
     // Set in the app: the next look sees it.
     await pass(60_000);
     wire.stop = 95_000;
     const now = await shown();
-    expect(words(now)).toMatch(/^# If your stop is hit, your account drops by about \$2,5\d\d from here\.\n\n.*\n\nYou have \$20,000\.00 there now\.$/); // prettier-ignore
+    expect(words(now)).toMatch(/^# If your auto-sell is hit, your account drops by about \$2,5\d\d from here\.\n\n.*\n\nYou have \$20,000\.00 there now\.$/); // prettier-ignore
   });
 
-  // Catches: naming the bigger trade after a flat 10%, where the app names the one whose own worst day costs more.
-  it('of two trades without a stop it names the one the app names, once both histories are here', async () => {
+  // Catches: naming the bigger trade after a flat 10%, where the app names the one whose own worst day costs more, and an answer that
+  // sounds final although it isn't.
+  it('of two trades without a stop it says that one isn’t compared yet, and that goes away by itself', async () => {
     await keepAddress(ME);
-    wire.two = true;
-    // 10% of each: BTC 5,000 and ETH 4,000. The first minute has room for one history.
-    expect(words(await shown())).toMatch(
-      /^# No\n\n\*\*Your BTC trade has no auto-sell; this year’s worst drop would cost \$7,000\. Want one\?\*\*/,
+    wire.more = [ETH];
+    // The first minute has room for one history. 30% of 40,000.
+    const first = words(await shown());
+    expect(first).toMatch(
+      /^# No\n\n\*\*Your ETH trade has no auto-sell; this year’s worst drop would cost \$12,000\. Want one\?\*\*\n\nOn your ETH long, set an auto-sell/,
     );
+    expect(first).toMatch(/\n\nSo far: 1 of 2 trades compared\. The rest comes by itself in about a minute\.$/);
     expect(wire.most).toBeLessThanOrEqual(220);
     await pass(60_000);
-    // 30% of 40,000.
-    expect(words(await shown())).toMatch(
-      /^# No\n\n\*\*Your ETH trade has no auto-sell; this year’s worst drop would cost \$12,000\. Want one\?\*\*\n\nOn your ETH long, set a stop/,
-    );
+    const final = words(await shown());
+    expect(final).toMatch(/Your ETH trade has no auto-sell; this year’s worst drop would cost \$12,000/);
+    expect(final).not.toContain('So far');
     await pass(60_000);
     wire.weights.length = 0;
-    expect(words(await shown())).toMatch(/Your ETH trade has no auto-sell/);
+    expect(words(await shown())).toBe(final);
     expect(wire.weights.some(({ weight }) => weight === 27)).toBe(false);
     expect(wrongWith(wire.sent, ME)).toEqual([]);
+  });
+
+  it('says it for five trades too, on the card as well, and never asks more for it', async () => {
+    await keepAddress(ME);
+    wire.equity = 60_000;
+    wire.more = [
+      ETH,
+      { coin: 'SOL', size: 200, mark: 150, worst: 0.35, most: 20 },
+      { coin: 'AVAX', size: -500, mark: 20, worst: 0.9, most: 10 },
+      { coin: 'WIF', size: 9_000, mark: 1, worst: 0.6, most: 5 },
+    ];
+    const first = await shown();
+    expect(words(first)).toMatch(/So far: 1 of 5 trades compared\. The rest comes by itself in about a minute\.$/);
+    expect(first.is === 'told' && shortly(first.told)[1]).toMatch(/^So far: 1 of 5 trades compared\. Checked at /);
+    expect(wire.most).toBeLessThanOrEqual(220);
+    await pass(60_000);
+    const final = words(await shown());
+    // 35% of 30,000 is less than 30% of 40,000.
+    expect(final).toMatch(/Your ETH trade has no auto-sell; this year’s worst drop would cost \$12,000/);
+    expect(final).not.toContain('So far');
+    await pass(60_000);
+    expect(words(await shown())).toBe(final);
+    wire.weights.splice(
+      0,
+      wire.weights.findIndex(({ at }) => at >= NOW + 60_000),
+    );
+    expect(wire.most).toBeLessThanOrEqual(200);
+  });
+
+  // Catches: a promise that the rest comes, where the exchange doesn't send it, and an answer that sounds final without it.
+  it('keeps saying it while a history never comes, and holds the other one back for nothing', async () => {
+    await keepAddress(ME);
+    wire.more = [ETH];
+    wire.never = ['ETH'];
+    const some = /So far: \d of 2 trades compared\. Hyperliquid didn’t send the rest\. I ask again in about a minute\.$/;
+    expect(words(await shown())).toMatch(some);
+    for (let i = 0; i < 3; i++) {
+      await pass(60_000);
+      expect(words(await shown())).toMatch(some);
+    }
+    expect(words(await shown())).toContain('So far: 1 of 2');
+    wire.never = [];
+    await pass(60_000);
+    expect(words(await shown())).toMatch(/Your ETH trade has no auto-sell; this year’s worst drop would cost \$12,000[^]*(?<!minute\.)$/);
+  });
+
+  it('asks no more for a history that can’t change the answer, and says nothing about it', async () => {
+    await keepAddress(ME);
+    // Whatever ETH did: with 1,000 set apart for it alone, it can't cost more than that, and BTC costs 7,000.
+    wire.more = [{ ...ETH, size: 2, own: 1_000 }];
+    const first = words(await shown());
+    expect(first).toMatch(/Your BTC trade has no auto-sell; this year’s worst drop would cost \$7,000/);
+    expect(first).not.toContain('So far');
+    await pass(60_000);
+    expect(words(await shown())).toBe(first);
+    expect(wire.weights.filter(({ weight }) => weight === 27)).toHaveLength(1);
   });
 
   // Catches: an order, a signature, another host or somebody else's account, on the wire itself.

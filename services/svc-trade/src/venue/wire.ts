@@ -19,6 +19,7 @@ import { VenueReadCallers } from './venue-read-callers.js';
 import { registerInternalRealised } from './internal-realised.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
+import { PersonDayCounter } from './person-day.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
 import { createIdentityLiveSignInsRead } from './live-sign-ins.js';
 import { createIdentityKycGatesRead } from './kyc-gates.js';
@@ -52,6 +53,7 @@ import { parseVenueEligibilityLevel } from './venue-eligibility.js';
 import { signerRecoveryThreads } from './signer-recovery.js';
 import { SqlConvertQuoteStore, VenueConverts } from './venue-convert.js';
 import { readVenueLeft } from '../closure/venue-left.js';
+import { wirePartnerDesk } from '../partner-desk/wire.js';
 import { NO_DAY_LINES, parseDayLinesPace, SqlDayLineStore, VenueDayLines, type DayLinesReader } from './venue-day-lines.js';
 
 const SIGNER_RECOVERY_THREADS = 2;
@@ -106,7 +108,9 @@ export function wireUserVenue(deps: {
   );
   const maintenanceBoard = createMarketMaintenanceReader({ notifyUrl: env.NOTIFY_URL });
   const dailyLossStore = new SqlDailyLossLimitStore(sql);
-  const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date() });
+  /** Where strategies trade beside a person, a daily limit is for everything of theirs together. Undefined: each account counts its own day. */
+  const personDays = env.TRADE_STRATEGY_RUNS === 'on' ? new PersonDayCounter() : undefined;
+  const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date(), days: personDays });
   const coolDownStore = new SqlCoolDownStore(sql);
   const coolDown = new CoolDownGuard({ store: coolDownStore, now: () => new Date() });
   const tradeLimitStore = new SqlTradeLimitStore(sql);
@@ -130,6 +134,13 @@ export function wireUserVenue(deps: {
     baseUrl: env.IDENTITY_URL,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: outS2s,
+  });
+  const partnerDesk = wirePartnerDesk({
+    url: env.TRADE_PARTNER_DESK_URL,
+    sql,
+    ...(env.TRADE_PARTNER_DESK_SECRET
+      ? { internalSecret: env.TRADE_PARTNER_DESK_SECRET, s2s: undefined }
+      : { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: outS2s }),
   });
   const protocolUrl = env.PROTOCOL_URL.trim();
   const walletConnection = protocolUrl
@@ -167,6 +178,7 @@ export function wireUserVenue(deps: {
         coolDown,
         tradeLimit,
         tradingRestriction,
+        ...(partnerDesk ? { leaderParts: partnerDesk.leaderParts } : {}),
         liveSignIns,
         rememberSeconds: betaShortcuts().rememberSeconds,
         kycGates,
@@ -174,6 +186,7 @@ export function wireUserVenue(deps: {
         ...(walletConnection ? { walletConnection } : {}),
         ...(pqAccounts ? { pqAccounts } : {}),
         guards: new ActionGuards({ seed: env.TRADE_AGENT_KEY_SEED, openings: new SqlPositionOpenings(sql) }),
+        strategyRuns: env.TRADE_STRATEGY_RUNS === 'on',
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,
@@ -286,6 +299,7 @@ export function wireUserVenue(deps: {
 
   return {
     userVenueDoors,
+    partnerDesk,
     venueLeft: (userId: string) => readVenueLeft({ doors: userVenueDoors, wallets: walletConnection ?? signedWallets }, userId),
     ownWallets: new OwnWallets({
       doors: userVenueDoors,
@@ -301,6 +315,7 @@ export function wireUserVenue(deps: {
     venueDelistingNotices,
     venueConverts,
     dailyLossStore,
+    personDays,
     coolDownStore,
     tradeLimitStore,
     dayLines,

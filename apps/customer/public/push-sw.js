@@ -9,6 +9,10 @@ function sameSite(href) {
   }
 }
 
+self.addEventListener('install', () => {
+  if (typeof self.skipWaiting === 'function') self.skipWaiting();
+});
+
 self.addEventListener('activate', (event) => {
   if (typeof self.clients?.claim === 'function') event.waitUntil(self.clients.claim());
 });

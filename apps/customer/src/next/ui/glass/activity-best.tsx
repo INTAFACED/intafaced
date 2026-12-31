@@ -5,7 +5,7 @@ import { largestFirst } from '../../base/all-of-it.ts';
 import { add, isZero, sign } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
-import { madeIn, partsIn, withRest } from '../columns/cents.ts';
+import { booked, feeNotice, groupedCents, knownSubtotal, madeIn, missingFees, partsIn, withRest } from '../columns/cents.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
 import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
@@ -15,6 +15,8 @@ import { ENDED, daySpan, keyDay, longDay, together, useLamp, useRoom } from './a
 import { Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 
+/** The height above the line where the name and the sum of a day stand, so that nothing of the line runs through them. */
+const NAME = 18;
 /** The sum on its way through the days. The line runs level where nothing was booked, and the hand reads it day by day. */
 function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<string, readonly Trade[]> }): JSX.Element {
   const { look, put, lamp } = useRoom(),
@@ -25,7 +27,7 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
   const lo = Math.min(...vs),
     hi = Math.max(...vs),
     X = (i: number): number => 3 + (i / Math.max(1, vs.length - 1)) * (w - 6),
-    Y = (v: number): number => 8 + (1 - (v - lo) / (hi - lo || 1)) * (h - 16),
+    Y = (v: number): number => NAME + (1 - (v - lo) / (hi - lo || 1)) * (h - NAME - 8),
     zero = Math.max(0, Y(0));
   const d = vs.map((v, i) => (i ? `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(0)} ${Y(v).toFixed(1)}`)).join(''),
     picked = days.findIndex((x) => x.at === look.span?.from && look.span.to - look.span.from < 100_000_000),
@@ -36,26 +38,6 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
     const { left, width } = e.currentTarget.getBoundingClientRect(),
       n = Math.ceil(((e.clientX - left - 3) / Math.max(1, width - 6)) * days.length) - 1;
     return Math.max(0, Math.min(days.length - 1, n));
-  };
-  // The name of the day goes to the corner beside its mark where the line leaves it room.
-  const tip = (): CSSProperties => {
-    const x = X(i! + 1),
-      wide = 190;
-    let best: CSSProperties = {},
-      least = Infinity;
-    for (const right of x > w * 0.5 ? [false, true] : [true, false])
-      for (const top of [true, false]) {
-        const a = right ? x + 10 : x - 10 - wide,
-          z = a + wide;
-        if (a < 0 || z > w) continue;
-        const ys = vs.filter((_, n) => X(n + 1) > a - 4 && X(n) < z + 4).map(Y),
-          hits = ys.filter((y) => (top ? y < 20 : y > h - 18)).length;
-        if (hits < least) {
-          least = hits;
-          best = { ...(right ? { left: x + 10 } : { right: w - x + 10 }), ...(top ? { top: -2 } : { bottom: -2 }) };
-        }
-      }
-    return best;
   };
   const rest = (n: number, now?: boolean): void => {
       const day = days[n]!.at;
@@ -132,14 +114,15 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
             <path className="l" d={d} />
             {on ? (
               <>
-                <path className="z at" d={`M${X(i! + 1)} 0V${h}`} />
+                <path className="z at" d={`M${X(i! + 1)} ${NAME - 3}V${h}`} />
                 <circle cx={X(i! + 1)} cy={Y(vs[i! + 1]!)} r="3.5" />
               </>
             ) : null}
           </svg>
           {on ? (
-            <span className="a-tip" style={tip()}>
-              {longDay(on.at)}
+            <span className="a-tip" style={{ left: X(i! + 1), translate: `${(-100 * X(i! + 1)) / w}%` }}>
+              {/* A narrow chart has room for the short name only; the list says the long one. */}
+              {w < 260 ? day(on.at) : longDay(on.at)}
               <b className={tone(on.cents)}>{cash(on.cents, true)}</b>
             </span>
           ) : null}
@@ -150,55 +133,92 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
 }
 /** So many days with something booked make a line. Fewer are a corner that says nothing. */
 const LINE = 4;
-/** Before there is a line, the trades stand here that ended so far, the largest of them in the order they ended. `day`: all of them ended on it. `none`: said where none did. */
-function Outcomes({ of, day: on, none }: { of: readonly Trade[]; day: number | null; none: string }): JSX.Element {
+/** What a coin that was sold in these days brought, with the fees of buying and selling it: it is no trade, and the figure above counts it. */
+const soldIn = (days: readonly Day[]): { market: string; at: number; made: Dec }[] =>
+  [...new Set(days.flatMap((d) => (d.markets ?? []).flatMap((x) => (x.sold ? x.market : []))))].map((market) => {
+    const of = days.flatMap((d) => (d.markets ?? []).flatMap((x) => (x.market === market ? [{ at: d.at, made: x.booked }] : [])));
+    return { market, at: of.at(-1)!.at, made: add('0', ...of.map((x) => x.made)) };
+  });
+/** One thing that ended: a trade, or a coin that was sold. */
+interface Ended {
+  key: string;
+  market: string;
+  at: number;
+  made: Dec;
+  trade: Trade | null;
+}
+/**
+ * Before there is a line, what ended so far stands here, the largest of it in the order it ended. All that stands here comes to the figure above:
+ * what has no block of its own is in the last one. `none`: said where nothing ended.
+ */
+function Outcomes({ of, days, none }: { of: readonly Trade[]; days: readonly Day[]; none: string }): JSX.Element {
   const plug = usePlug(),
     { put } = useRoom(),
     [box, { w, h }] = useSize<HTMLDivElement>(),
+    on = days.length === 1 ? days[0]!.at : null,
+    { all, rest } = useMemo(() => {
+      const ended = [
+          ...of.map((t): Ended => ({ key: t.id, market: t.market, at: t.closedAt, made: t.result, trade: t })),
+          ...soldIn(days).map((x): Ended => ({ ...x, key: `sold ${x.market}`, trade: null })),
+        ],
+        // what is still open and some fees belong to nothing that ended, and the figure above counts them
+        { lines, rest } = withRest(
+          ended.map((x) => x.made),
+          madeIn(days).made,
+          add('0', ...days.map((d) => d.booked)),
+        );
+      return {
+        all: largestFirst(
+          ended.map((x, i): Ended => ({ ...x, made: lines[i]! })),
+          (x) => x.made,
+        ),
+        rest,
+      };
+    }, [of, days]),
     fits = Math.max(1, Math.floor(w / 78)),
-    many = of.length > fits,
-    shown = useMemo(
-      () =>
-        [...of]
-          .sort((a, b) => Math.abs(Number(b.result)) - Math.abs(Number(a.result)))
-          .slice(0, many ? fits - 1 : fits)
-          .sort((a, b) => a.closedAt - b.closedAt),
-      [of, fits, many],
-    ),
-    /** What the trades without a place here brought, so that all that stands here is all there was. */
-    others = useMemo(() => together(of.filter((t) => !shown.includes(t))), [of, shown]),
-    vs = shown.map((t) => Number(t.result)),
+    // So many have a block of their own. The last place is for the others and for that rest.
+    own = rest === null && all.length <= fits ? all.length : Math.min(all.length, fits - 1),
+    others = all.length - own,
+    more = own < all.length || rest !== null ? add(rest ?? '0', ...all.slice(own).map((x) => x.made)) : null,
+    shown = all.slice(0, own).sort((a, b) => a.at - b.at),
+    vs = shown.map((x) => Number(x.made)),
     won = Math.sqrt(Math.max(0, ...vs)),
     lost = Math.sqrt(Math.max(0, ...vs.map((v) => -v))),
-    one = Math.min(132, w / (shown.length + (many ? 1 : 0) || 1));
+    one = Math.min(132, w / (own + (more === null ? 0 : 1) || 1));
   return (
     <div className="a-few done" ref={box} style={{ '--zero': `${((won / (won + lost || 1)) * 100).toFixed(1)}%` } as CSSProperties}>
       {w ? (
         <Few
           k={Math.min((h - 26) / 1.25 / (won + lost || 1), (one * 0.36) / (Math.max(won, lost) || 1)) ** 2}
           w={one}
-          of={shown.map((t) => ({
-            key: t.id,
-            market: t.market,
-            made: t.result,
-            says: said(t, baseOf(plug, t.market)),
-            press: () => put({ span: daySpan(t.closedAt), market: null, kind: 'all', text: '', open: t.id }),
+          of={shown.map(({ key, market, at, made, trade }) => ({
+            key,
+            market,
+            made,
+            says: trade ? said(trade, baseOf(plug, market)) : `${baseOf(plug, market)} sold, ${cash(made, true)}`,
+            press: () =>
+              put(
+                trade
+                  ? { span: daySpan(at), market: null, kind: 'all', text: '', open: trade.id }
+                  : { span: on === null ? null : daySpan(on), market, kind: 'all', text: '', open: null },
+              ),
           }))}
         />
       ) : null}
-      {w && many ? (
+      {/* "And 133 more" beside nothing is the figure above, said twice. */}
+      {w && own && more !== null ? (
         <button
           type="button"
           className="more"
           onClick={() => put({ span: on === null ? null : daySpan(on), market: null, kind: 'trades', text: '', open: null })}
         >
           <span>
-            and {of.length - shown.length} more
-            <b className={tone(others)}>{cash(others, true)}</b>
+            {others ? `and ${others} more${rest === null ? '' : ', fees'}` : 'open trades, fees'}
+            <b className={tone(more)}>{cash(more, true)}</b>
           </span>
         </button>
       ) : null}
-      {of.length ? null : <p className="words">{none}</p>}
+      {all.length ? null : <p className="words">{none}</p>}
     </div>
   );
 }
@@ -220,14 +240,20 @@ export function Lead({
   const plug = usePlug(),
     gap = useGap(plug.seen?.activity),
     sums = useMemo(() => (read ? madeIn(days) : null), [read, days]),
-    [closed, funding, fees] = sums ? partsIn(sums) : [gap, gap, gap],
+    missing = missingFees(days),
+    [closed, funding, fees] = !sums
+      ? [gap, gap, gap]
+      : missing
+        ? [booked(sums.closed, true), booked(sums.funding, true), booked(sums.fees, true)]
+        : partsIn(sums),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
     won = ended.filter((t) => sign(t.result) > 0).length,
     // figures of the last visit say so once, by the time in the headline's name, and not each by itself
     label = left.length ? ' counted' : '',
     parts = !!sums && closedParts(sums),
-    [whole, cents] = (sums ? cash(sums.made, true) : gap).split('.');
+    subtotal = sums && missing ? knownSubtotal(sums) : null,
+    [whole, cents] = (!sums ? gap : !missing ? cash(sums.made, true) : subtotal === null ? 'Not known' : booked(subtotal, true)).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
     <div>
       <span>{n}</span>
@@ -236,22 +262,23 @@ export function Lead({
     </div>
   );
   return (
-    <Pane className="a-lead" label="What trading made">
+    <Pane className="a-lead" label="Your trades and fees">
       <div className="a-made">
-        <h2>{name}</h2>
-        <strong className={tone(sums?.made)}>
+        <h2>{missing ? `Known subtotal · ${name}` : name}</h2>
+        <strong className={tone(missing ? subtotal : sums?.made)}>
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
+        {missing ? <span>{feeNotice(missing)}</span> : null}
       </div>
-      {!days.length ? (
+      {missing || !days.length ? (
         <div className="a-course" aria-hidden />
       ) : busy >= LINE ? (
         <Course days={days} trades={trades} />
       ) : (
         <Outcomes
           of={ended}
-          day={days.length === 1 ? days[0]!.at : null}
+          days={days}
           none={
             history === 'checking' && !left.length
               ? 'Checking your trades…'
@@ -265,7 +292,10 @@ export function Lead({
           <span className={tone(sums?.closed)}>{closed}</span>,
         )}
         {fact('Funding', <span className={tone(sums?.funding)}>{funding}</span>)}
-        {fact('Fees', <span className={tone(sums?.fees)}>{fees}</span>)}
+        {fact(
+          missing ? 'Known fees' : 'Fees',
+          <span className={tone(sums?.fees)}>{missing && sums && isZero(sums.fees) ? '–' : fees}</span>,
+        )}
         {fact(
           'Won',
           ended.length ? `${won} of ${ended.length}${label}` : '–',
@@ -311,13 +341,11 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
       m.set(k, [...(m.get(k) ?? []), t]);
     }
     // coins that were sold in these weeks, with the fees of buying and selling them, so that nothing large is missing from the list
-    const sold = by === 'coin' ? [...new Set(days.flatMap((d) => (d.markets ?? []).flatMap((x) => (x.sold ? x.market : []))))] : [],
-      brought = (market: string): Dec =>
-        days.flatMap((d) => (d.markets ?? []).filter((x) => x.market === market)).reduce<Dec>((n, x) => add(n, x.booked), '0');
-    const all = [...m, ...sold.map((key): [string, Trade[]] => [key, []])].map(([key, all]) => ({
+    const sold = new Map(by === 'coin' ? soldIn(days).map((x) => [x.market, x.made]) : []);
+    const all = [...m, ...[...sold.keys()].map((key): [string, Trade[]] => [key, []])].map(([key, all]) => ({
       key,
       all,
-      sum: all.length ? together(all) : brought(key),
+      sum: all.length ? together(all) : (sold.get(key) ?? '0'),
       name:
         by === 'coin'
           ? baseOf(plug, key)
@@ -350,9 +378,10 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
   const { lines, rest } = useMemo(() => {
     const sums = groups.map((g) => g.sum),
       exact = days.reduce<Dec>((n, d) => add(n, d.booked), '0');
-    return days.length ? withRest(sums, madeIn(days).made, exact) : { lines: sums, rest: null };
+    return days.length && !missingFees(days) ? groupedCents(groups, madeIn(days).made, exact) : { lines: sums, rest: null };
   }, [groups, days]);
   const sales = by !== 'coin' && days.some((d) => d.markets?.some((x) => x.sold));
+  const more = sales ? 'coins, open trades, fees' : 'open trades, fees';
   const vs = groups.map((g) => Number(g.sum)),
     lo = Math.min(0, ...vs),
     hi = Math.max(0, ...vs),
@@ -393,7 +422,12 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
           label="Where it came from"
         />
       </header>
-      <div className="list" onPointerLeave={back}>
+      {/* the longest sum says how wide their column is */}
+      <div
+        className="list"
+        style={{ '--fig': Math.max(0, ...[...lines, ...(rest === null ? [] : [rest])].map((x) => cash(x, true).length)) } as CSSProperties}
+        onPointerLeave={back}
+      >
         {groups.map((g, i) => {
           const v = Number(g.sum),
             won = g.all.filter((t) => Number(t.result) > 0).length;
@@ -436,8 +470,8 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
         {groups.length && rest !== null ? (
           <div className="item a-src">
             <Sign of="line" />
-            <span className="name" style={{ flex: 1 }}>
-              {sales ? 'The rest: coins, open trades, fees' : 'The rest: open trades, fees'}
+            <span className="name" style={{ flex: 1 }} title={`The rest: ${more}`}>
+              The rest<span className="a-rest">: {more}</span>
             </span>
             <span className={`n fig ${tone(rest)}`}>{cash(rest, true)}</span>
           </div>

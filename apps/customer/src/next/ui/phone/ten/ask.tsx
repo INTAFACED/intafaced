@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { add, cmp, div, isZero, max, min, mul, sub, toStep } from '../../../base/dec.ts';
 import { coin, figure } from '../../../base/recorded-words.ts';
+import { WholeWords } from '../../../base/whole-words.tsx';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { ReplayDecision, ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { firstStop, roundUp } from '../../desk/recorded/steps.ts';
@@ -106,7 +107,9 @@ export function Ask({
   return (
     <>
       <Pane className="tn-hold" label="The trade" r={14}>
-        <h1>{says.holds}</h1>
+        <h1>
+          <WholeWords>{says.holds}</WholeWords>
+        </h1>
         <p>The next ten minutes are hidden.</p>
         {others}
         <dl>

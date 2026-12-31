@@ -7,10 +7,12 @@
 import { add, compare, dec, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { Where } from '../../plug/money';
-import { has, type Answer } from '../store';
+import { has, LOADING, type Answer } from '../store';
 import type { Between } from './have';
 
 export interface Way extends Between {
+  /** The wallet and block where its own list records the debit. */
+  readonly debit?: { readonly id: string; readonly block: number };
   readonly from: Where;
   /** What its old place loses. What arrives (`amount`) can be less, by the fee. */
   readonly takes: Dec;
@@ -18,9 +20,12 @@ export interface Way extends Between {
   readonly there?: true;
   /** No list tells it yet: this browser sent it. */
   readonly unsaid?: true;
+  /** Whether it has arrived is still being read from its new place's own list. */
+  readonly asks?: true;
 }
 /** What lies in one place now. The wallet is one for each network, because one can be silent while the other answers. */
 export interface Lying {
+  readonly block?: number;
   readonly id: string;
   readonly where: Where;
   /** Null: it didn't answer, and what it said before proves nothing now. */
@@ -34,13 +39,21 @@ export interface Lying {
   readonly worth?: Dec | null;
 }
 /**
- * `apart`: only one of trading's two reads knows of a move, so the sum of now would have it twice or not at all.
+ * `apart`: only one of trading's two reads knows of a move, or a new place shows it before its old one was read again, so the sum of now would have it
+ * twice or not at all.
  * `flying`: every move that its new place doesn't show yet, whatever its list says.
  */
 export type Moving = Answer<readonly Between[]> & { readonly apart?: true; readonly flying?: readonly string[] };
 
 /** After this long a place was surely read again. */
-const AGAIN_MS: Readonly<Record<Where, number>> = { trading: 5_000, wallet: 13_000, spending: 13_000 };
+const AGAIN_MS: Readonly<Record<Where, number>> = {
+  trading: 5_000,
+  wallet: 13_000,
+  spending: 13_000,
+  protected: 11_000,
+  ideas: 9_000,
+  orders: 13_000,
+};
 /**
  * A place that doesn't answer any more gets this long to be read again: as long as it stands with what it said (`stands.ts`). One that never answered
  * stands nowhere with an amount, so what the list says is all that anybody knows of it.
@@ -49,6 +62,8 @@ const SLOW_MS = 10 * 60_000;
 /** The lists are read at least this often, so money can have moved this long before its list was seen to say so. */
 const LIST_MS = 20_000;
 const KEEP_MS = 60 * 60_000;
+/** So long a page that has just been opened waits to hear whether money had arrived before it looked. */
+const ASKS_MS = 5_000;
 /** After this long both of trading's reads came again. What only one of them says then, the other won't. */
 const APART_MS = 4_000;
 
@@ -71,6 +86,8 @@ interface Known {
   /** What trading was worth before it moved there. Null: not looked at yet. */
   worth: Scaled | null;
   apartAt: number | null;
+  /** When its new place showed it while its old one still did. */
+  twiceAt: number | null;
   /** Both of trading's reads have it, or nobody can tell any more. */
   whole: boolean;
 }
@@ -110,6 +127,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
   let known: Map<string, Known> | null = null;
   /** What had arrived before anybody looked: it lies in its place. */
   let settled = new Set<string>();
+  let opens: number | null = null;
 
   function look(places: readonly Lying[], now: number): void {
     for (const { id, where, coins, unread = [] } of places) {
@@ -144,9 +162,11 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
 
   return (whose, places, ways) => {
     const now = Date.now();
-    if (person !== whose) [person, lay, steps, known, settled] = [whose, new Map(), [], null, new Set()];
+    if (person !== whose) [person, lay, steps, known, settled, opens] = [whose, new Map(), [], null, new Set(), null];
     look(places, now);
     if (!has(ways)) return ways;
+    // Nobody saw the wallet rise, so only its list can tell. Counted before that answers, the money would stand there twice.
+    if (known === null && ways.value.some((one) => one.asks) && now - (opens ??= now) < ASKS_MS) return LOADING;
     const opened = known === null;
     const before = known ?? new Map<string, Known>();
     known = new Map();
@@ -163,10 +183,11 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         thereAt: null,
         worth: null,
         apartAt: null,
+        twiceAt: null,
         whole: false,
       };
       known.set(way.id, one);
-      one.way = way;
+      one.way = one.way.debit && !way.debit ? { ...way, debit: one.way.debit } : way;
       if (!way.there && !way.unsaid) one.toldAt ??= now;
       one.thereAt = way.there ? (one.thereAt ?? now) : null;
     }
@@ -183,12 +204,39 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       const again =
         !there || (there.coins === null ? there.silent && !lay.has(there.id) : there.at === undefined || there.at >= (one.thereAt ?? 0));
       const over = one.thereAt !== null && gone >= AGAIN_MS[to] && (again || gone >= SLOW_MS);
+      const debit = one.way.debit;
+      const source = debit && places.find((place) => place.where === 'wallet' && place.id === debit.id);
+      if (debit && source?.coins && !source.unread?.includes(one.way.asset) && source.block !== undefined) {
+        // The wallet still includes it, even if trading has already credited it. A timeout cannot settle that disagreement.
+        if (source.block < debit.block) {
+          one.landed ||= moved(one, to, true, dec(amount) ?? ZERO);
+          if (isApart(one, worth, now) || one.landed || one.way.there) apart = true;
+          if (!one.landed && !one.way.there) flying.push(one.way.id);
+          return false;
+        }
+        if (!over && !one.left) {
+          moved(one, from, false, dec(takes) ?? ZERO);
+          one.left = true;
+        }
+      }
       one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
       const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= AGAIN_MS[from];
       one.left ||= late;
       // the exchange can also put it back, before its list says that it didn't go
       const back = () => from === 'trading' && moved(one, from, true, dec(takes) ?? ZERO);
       one.landed ||= one.left && (moved(one, to, true, dec(amount) ?? ZERO) || back());
+      // no list tells the block of a move to or from one of these, so its new place can show it before its old one was read again
+      if (
+        ([to, from].includes('protected') || [to, from].includes('ideas')) &&
+        !one.left &&
+        !one.landed &&
+        moved(one, to, true, dec(amount) ?? ZERO)
+      ) {
+        one.landed = true;
+        one.twiceAt = now;
+      }
+      if (one.left) one.twiceAt = null;
+      if (one.twiceAt !== null && now - one.twiceAt < AGAIN_MS[from]) apart = true;
       // it had moved before anybody could compare the two
       if (from === 'trading' && one.left && (late || one.worth === null)) one.whole = true;
       if (isApart(one, worth, now)) apart = true;

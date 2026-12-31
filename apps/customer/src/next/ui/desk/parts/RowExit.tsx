@@ -1,22 +1,10 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
-import type { Draft, Plug, Position, Refused, Reviewed } from '../../../plug';
-import { base, usePlug, useShell, val } from '../core';
+import type { Position } from '../../../plug';
+import { beginReview } from '../../../base/warm-review';
+import { base, usePlug, useShell } from '../core';
 import { steady } from './steady';
 
 export type RowHold = { position: Position; share: '0.5' | '1'; signal: AbortSignal; cancel: () => void };
-
-/** Short-lived read-only review pre-warmed on pointerdown, consumed once when Review opens via click or hold. */
-const WARM_MS = 1_000;
-const warmByPlug = new WeakMap<Plug, { key: string; at: number; promise: Promise<Reviewed | Refused> }>();
-const warmKey = (d: Draft): string | null => (d.do === 'close' && d.kind === 'market' ? `${d.market}|${d.share}` : null);
-
-export function takeWarmReview(p: Plug, draft: Draft): Promise<Reviewed | Refused> | null {
-  const key = warmKey(draft),
-    entry = key ? warmByPlug.get(p) : undefined;
-  if (!entry || entry.key !== key || Date.now() - entry.at > WARM_MS) return null;
-  warmByPlug.delete(p);
-  return entry.promise;
-}
 
 /** A tap takes the ordinary route. Holding through the visible review can
  * confirm only that same reduction. Release anywhere disarms the gesture, and
@@ -42,19 +30,11 @@ export function RowExit({ position, share }: { position: Position; share: RowHol
     const controller = new AbortController(),
       signal = controller.signal,
       options = { signal, capture: true };
-    // Start the read-only review immediately so both a quick click and a 300 ms hold skip the initial wait. Not where it may answer with what became of an
-    // earlier order: that is said only once, and a hand that leaves early wouldn't have seen it.
-    const told = share === '1' ? undefined : p.told?.read(),
-      tells = !!told && !!val(told)?.some((one) => one.reached && one.market === position.market);
-    const entry = tells ? null : { key: `${position.market}|${share}`, at: Date.now(), promise: p.review(draft, 'lasts') };
-    void entry?.promise.catch(() => {});
-    if (entry) warmByPlug.set(p, entry);
-    const dropWarm = () => {
-      if (entry && warmByPlug.get(p) === entry) warmByPlug.delete(p);
-    };
+    // Both a quick click and a 300 ms hold skip the first wait.
+    const dropWarm = beginReview(p, draft, 'lasts');
     const cancel = () => controller.abort();
     const abandon = () => {
-      dropWarm();
+      dropWarm?.();
       cancel();
     };
     end.current = abandon;

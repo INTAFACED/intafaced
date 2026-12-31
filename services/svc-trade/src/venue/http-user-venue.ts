@@ -3,6 +3,7 @@ import {
   VenueRefusalError,
   decodeVenueWire,
   encodeVenueWire,
+  isLastingWire,
   lastingWire,
   readFillPages,
   readVenueAnswer,
@@ -25,7 +26,9 @@ import {
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import { readServerEvents } from '@intafaced/contracts/push-stream';
+import { askOverOpenLine, type ReadAnswer } from './read-line.js';
 import { requestLane, type RequestLane } from './venue-lane.js';
 
 export interface HttpUserVenueOptions {
@@ -63,7 +66,8 @@ export function readWalletReads(raw: unknown): VenueWalletReads | null {
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
-export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
+/** `practice`: nobody else's route may ask a wallet to put anything into its payment. */
+export function readDepositRoute(raw: unknown, practice = false): UserVenueDepositRoute | null {
   if (raw === null || raw === undefined || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const token = typeof r.token === 'string' ? r.token.toLowerCase() : '';
@@ -101,6 +105,7 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
     warning,
     ...(r.credits === 'sender' || r.credits === 'account' ? { credits: r.credits } : {}),
     arrivalSeconds,
+    ...(practice && r.namesAccount === true ? { namesAccount: true as const } : {}),
   };
 }
 
@@ -135,6 +140,81 @@ function classifyFetchFailure(err: unknown): Failure {
 }
 
 export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
+
+const isValidDate = (d: Date): boolean => !Number.isNaN(d.getTime());
+const fastAmounts = new Map<string, bigint>();
+const fastParseAmount = (text: string): bigint => {
+  const hit = fastAmounts.get(text);
+  if (hit !== undefined) return hit;
+  const amt = parseAmount(text);
+  if (text.length <= 40) {
+    if (fastAmounts.size >= 4_096) fastAmounts.clear();
+    fastAmounts.set(text, amt);
+  }
+  return amt;
+};
+
+/** Fast decoder for the common field-level delta patches (`mark`, `index`, `feed`, `markPrice`, `indexPrice`, `pricesOf`). Returns null to fall back to full `decodeVenueWire`. */
+function fastDecodeFieldPatch(raw: object): Record<string, unknown> | null {
+  const out: Record<string, unknown> = {};
+  for (const k in raw) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') return null;
+    const v: unknown = Reflect.get(raw, k);
+    if (k === 'markPrice' || k === 'indexPrice' || k === 'openPrice' || k === 'baseVolume' || k === 'volume') {
+      if (typeof v !== 'string') return null;
+      out[k] = fastParseAmount(v);
+    } else if (k === 'pricesOf') {
+      if (typeof v !== 'string') return null;
+      const d = new Date(v);
+      if (!isValidDate(d)) return null;
+      out[k] = d;
+    } else if (k === 'mark' || k === 'index') {
+      if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+      const known: unknown = Reflect.get(v, 'known');
+      const val: unknown = Reflect.get(v, 'value');
+      if (known === true && typeof val === 'string') {
+        let n = 0;
+        for (const _ in v) n += 1;
+        if (n !== 2) return null;
+        out[k] = { known: true, value: fastParseAmount(val) };
+      } else if (known === false) {
+        let n = 0;
+        for (const _ in v) n += 1;
+        if (n !== 1) return null;
+        out[k] = { known: false };
+      } else return null;
+    } else if (k === 'feed') {
+      if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+      const known: unknown = Reflect.get(v, 'known');
+      const fv: unknown = Reflect.get(v, 'value');
+      if (known === false) {
+        let n = 0;
+        for (const _ in v) n += 1;
+        if (n !== 1) return null;
+        out[k] = { known: false };
+      } else if (known === true && fv !== null && typeof fv === 'object' && !Array.isArray(fv)) {
+        const state: unknown = Reflect.get(fv, 'state');
+        const lastOracleUpdateAt: unknown = Reflect.get(fv, 'lastOracleUpdateAt');
+        const sr: unknown = Reflect.get(fv, 'staleRule');
+        if (typeof state !== 'string' || typeof lastOracleUpdateAt !== 'string' || sr === null || typeof sr !== 'object') return null;
+        const d = new Date(lastOracleUpdateAt);
+        if (!isValidDate(d)) return null;
+        let fCount = 0;
+        for (const _ in fv) fCount += 1;
+        let rCount = 0;
+        for (const _ in v) rCount += 1;
+        if (fCount !== 3 || rCount !== 2) return null;
+        const srKnown: unknown = Reflect.get(sr, 'known');
+        const srVal: unknown = Reflect.get(sr, 'value');
+        if (srKnown !== true || typeof srVal !== 'string') return null;
+        out[k] = { known: true, value: { state, lastOracleUpdateAt: d, staleRule: { known: true, value: srVal } } };
+      } else return null;
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
 
 const BOOK_STREAM_RETRY_MS = 1_000;
 const BOOK_STREAM_SILENT_MS = 40_000;
@@ -214,7 +294,15 @@ const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
 ]);
 
 /** Account-mutating endpoints dispatched through `userVenueReads`: bump the account's singleflight epoch on start and settle. */
-const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set(['/copy-account', '/undo-copy', '/forget-copied', '/read-for-copy']);
+const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set([
+  '/copy-account',
+  '/undo-copy',
+  '/forget-copied',
+  '/read-for-copy',
+  '/start-run',
+  '/add-to-run',
+  '/bring-run-back',
+]);
 
 const MAX_ACCOUNT_EPOCHS = 16_384;
 const MAX_ETAG_READS = 2_048;
@@ -257,7 +345,7 @@ function etagEntryOf(next: {
 }
 
 function parse304Times(
-  headers: Headers,
+  headers: ReadAnswer['headers'],
 ):
   | { readonly ok: true; readonly asOf: Date; readonly reportedAt: Date | null | undefined }
   | { readonly ok: false; readonly detail: string } {
@@ -309,9 +397,143 @@ function endOfList(text: string): number {
   return READ_AT.test(text.slice(end)) ? end : 0;
 }
 
+/** The calls name what a reader wants of an answer `options` or `opts` (`USER_VENUE_READS`). */
+const asksFresh = ({ options, opts }: Record<string, unknown>): boolean =>
+  [options, opts].some((wants) => typeof wants === 'object' && wants !== null && 'fresh' in wants && wants.fresh === true);
+
+/** Where the JSON value that starts here ends, or -1. What stands inside is judged by JSON.parse; this only finds the end of it. */
+function endOfValue(text: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    if (c === 34) {
+      for (i += 1; text.charCodeAt(i) !== 34; i += 1) {
+        if (i >= text.length) return -1;
+        if (text.charCodeAt(i) === 92) i += 1;
+      }
+      if (depth === 0) return i + 1;
+    } else if (c === 123 || c === 91) depth += 1;
+    else if (c === 125 || c === 93) {
+      if (depth === 0) return i > start ? i : -1;
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    } else if (c === 44 && depth === 0) return i > start ? i : -1;
+  }
+  return -1;
+}
+
+/** A row shorter than this is read out whole when it moved: looking for the part that did costs more. */
+const LONG_ROW = 512;
+/** Where each field of a row stands, counted from the row's start: its name, its value, and the sign after it, three numbers a field. */
+type RowFields = Int32Array;
+/** Every place asked for is there; the 0 is only for the type. */
+const placeOf = (places: Int32Array, i: number): number => places[i] ?? 0;
+/** Where each row of a kept list starts in its text, and one place more: what follows the sign after the last row. */
+interface ListRows {
+  readonly starts: Int32Array;
+  /** Read only once a row has moved. Null: a row that is always read out whole. */
+  readonly fields: (RowFields | null | undefined)[];
+}
+
+interface KeptList {
+  /** The text up to the end of the list, by which it is found. */
+  readonly list: string;
+  readonly read: object;
+  rows?: ListRows | null;
+}
+
+const LIST_BEGINS = /^\{"venueId":"[^"\\]*",(?:"account":"[^"\\]*",)?"value":\[(?=\{)/;
+
+/** Null for a list laid out another way: that one is always read out whole. */
+function rowsOf(list: string): ListRows | null {
+  let at = LIST_BEGINS.exec(list)?.[0].length ?? 0;
+  if (at === 0) return null;
+  const starts = [at];
+  while (at < list.length) {
+    const end = endOfValue(list, at);
+    if (end < 0) return null;
+    at = end + 1;
+    starts.push(at);
+    const after = list[end];
+    if (after === ']') return at === list.length ? { starts: Int32Array.from(starts), fields: [] } : null;
+    if (after !== ',') return null;
+  }
+  return null;
+}
+
+/** Null unless the text names exactly the fields that were read out of it, in their order: none twice, none written another way. */
+function fieldsOf(row: string, read: object): RowFields | null {
+  if (row.length < LONG_ROW || row[0] !== '{') return null;
+  const places: number[] = [];
+  let at = 1;
+  for (const key of Object.keys(read)) {
+    const name = `"${key}":`;
+    if (!row.startsWith(name, at)) return null;
+    const value = at + name.length;
+    const end = endOfValue(row, value);
+    if (end < 0) return null;
+    places.push(at, value, end);
+    at = end + 1;
+    if (row[end] === '}') return at === row.length && places.length === Object.keys(read).length * 3 ? Int32Array.from(places) : null;
+    if (row[end] !== ',') return null;
+  }
+  return null;
+}
+
+interface MovedRow {
+  readonly moved: string[];
+  readonly fields: RowFields;
+  readonly end: number;
+}
+
+/**
+ * What moved in one row: the text of its fields that did, and where all of them stand now. Null when the row holds other fields
+ * than before. Every other sign of the row was compared, so what isn't named here is the same.
+ */
+function movedFields(
+  before: { readonly list: string; readonly start: number; readonly fields: RowFields },
+  text: string,
+  start: number,
+): MovedRow | null {
+  const { list, fields } = before;
+  if (text[start] !== '{') return null;
+  const count = fields.length / 3;
+  const moved: string[] = [];
+  let now = fields;
+  /** How much further back the text stands than it did, for what has moved so far. */
+  let shift = 0;
+  const same = (from: number, to: number) => {
+    const [a, b] = [placeOf(fields, from * 3), placeOf(fields, to * 3 - 1) + 1];
+    return text.slice(start + a + shift, start + b + shift) === list.slice(before.start + a, before.start + b);
+  };
+  for (let f = 0; f < count; f += 1) {
+    // Few fields of a row move, so the next one that did is found by halving, and what lies before it is compared in one piece.
+    const first = f;
+    let last = same(f, count) ? count : count - 1;
+    while (f < last) {
+      const half = (f + last + 1) >> 1;
+      if (same(f, half)) f = half;
+      else last = half - 1;
+    }
+    if (shift !== 0) for (let i = first * 3; i < f * 3; i += 1) now[i] = placeOf(fields, i) + shift;
+    if (f === count) break;
+    const [name, value, end] = [placeOf(fields, f * 3), placeOf(fields, f * 3 + 1), placeOf(fields, f * 3 + 2)];
+    const at = start + name + shift;
+    const valueAt = at + value - name;
+    if (text.slice(at, valueAt) !== list.slice(before.start + name, before.start + value)) return null;
+    const endAt = endOfValue(text, valueAt);
+    if (endAt < 0 || text[endAt] !== list[before.start + end]) return null;
+    moved.push(text.slice(at, endAt));
+    if (now === fields && endAt !== start + end) now = fields.slice();
+    if (now !== fields) now.set([name + shift, value + shift, endAt - start], f * 3);
+    shift = endAt - (start + end);
+  }
+  return { moved, fields: now, end: start + placeOf(now, now.length - 1) + 1 };
+}
+
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'> {
   /** The long lists read out last, by their own text up to the end of the list. They are asked for all the time, so the very same list is not read out twice. */
-  private readonly longLists = new Map<string, object>();
+  private readonly longLists = new Map<string, KeptList>();
   /** Only lists still in longLists, each with the exact request that read it. */
   private readonly fillRequests = new Map<string, string>();
   private longListsSize = 0;
@@ -323,6 +545,16 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   private readonly inFlightFills = new Map<string, Promise<UserVenueFillsPage>>();
   private mutationSeq = 0;
   private readonly accountEpochs = new Map<string, number>();
+  private readonly pathUrls = new Map<string, URL>();
+
+  private urlFor(path: string): URL {
+    let url = this.pathUrls.get(path);
+    if (url === undefined) {
+      url = new URL(path, this.opts.baseUrl);
+      if (this.pathUrls.size < 256) this.pathUrls.set(path, url);
+    }
+    return url;
+  }
 
   private constructor(
     readonly venue: UserVenueDescriptor,
@@ -337,8 +569,12 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute, info.walletReads);
     const reads = userVenueReads((path, body) => client.read(path, body));
     return Object.assign(client, reads, {
-      fills: (account: UserVenueAccount, since: Date, past = false) =>
-        readFillPages(info.venue.id, (from) => client.readFillsPage({ account, since: from, past }), since),
+      fills: (account: UserVenueAccount, since: Date, ...[past = false, opts]: [past?: boolean, opts?: { readonly fresh?: boolean }]) =>
+        readFillPages(
+          info.venue.id,
+          (from) => client.readFillsPage({ account, since: from, past, ...(opts?.fresh === true ? { opts: { fresh: true } } : {}) }),
+          since,
+        ),
     });
   }
 
@@ -372,7 +608,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return {
       venue: v,
       chainId: body.chainId,
-      depositRoute: readDepositRoute(body.deposit),
+      depositRoute: readDepositRoute(body.deposit, v.practice === true),
       walletReads: readWalletReads(body.walletReads),
     };
   }
@@ -387,20 +623,26 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     readonly lane: RequestLane | null;
     readonly accountKey?: string | null;
     readonly timeoutMs?: number | undefined;
+    readonly noDelta?: boolean;
   }): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
-    const { path, bodyJson, lane, accountKey = null, timeoutMs = this.opts.timeoutMs } = req;
-    const f = this.opts.fetch ?? fetch;
-    const etagKey = SINGLEFLIGHT_READS.has(path) ? `${path}\u0000${bodyJson}` : null;
+    const { path, bodyJson, lane, accountKey = null, timeoutMs = this.opts.timeoutMs, noDelta = false } = req;
+    const reads = SINGLEFLIGHT_READS.has(path);
+    const f = this.opts.fetch ?? (reads ? askOverOpenLine : fetch);
+    const etagKey = reads ? `${path}\u0000${bodyJson}` : null;
     const startEpoch = accountKey === null ? 0 : (this.accountEpochs.get(accountKey) ?? 0);
-    const cached = etagKey === null ? undefined : this.etagReads.get(etagKey);
-    let res: Response;
+    const cached = etagKey === null || noDelta ? undefined : this.etagReads.get(etagKey);
+    // Whole-row patches for candles let the server fall back to a full page when the window rolls.
+    const canDelta = (MARKET_LISTS_KEPT.has(path) || path === '/candles') && !noDelta;
+    const wantDelta = canDelta && cached !== undefined && Array.isArray(cached.value);
+    let res: ReadAnswer;
     try {
-      res = await f(new URL(path, this.opts.baseUrl), {
+      res = await f(this.urlFor(path), {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
           ...(lane === null ? {} : { [VENUE_LANE_HEADER]: lane }),
           ...(cached ? { 'if-none-match': cached.etag } : {}),
+          ...(wantDelta ? { 'x-venue-rows-delta': path === '/candles' ? '1' : '2' } : {}),
         },
         body: bodyJson,
         signal: AbortSignal.timeout(timeoutMs),
@@ -431,10 +673,105 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     }
     let text = '';
     let parsed: unknown;
+    const rowsBase = res.status === 200 ? res.headers.get('x-venue-rows-base') : null;
+    if (reused === null && rowsBase !== null) {
+      if (!wantDelta || !cached || !Array.isArray(cached.value)) {
+        if (res.body) await res.body.cancel().catch(() => {});
+        return { ok: false, failure: { kind: 'error_after_send', detail: 'unexpected HTTP 200 row delta response' } };
+      }
+      const recoverFull = (detail: string) => {
+        if (etagKey !== null) this.dropEtagRead(etagKey);
+        if (canDelta) return this.post<T>({ ...req, noDelta: true });
+        return Promise.resolve({ ok: false as const, failure: { kind: 'error_after_send' as const, detail } });
+      };
+      if (rowsBase !== cached.etag) {
+        return recoverFull('HTTP 200 row delta base mismatch');
+      }
+      try {
+        text = await res.text();
+        const rawDelta: unknown = JSON.parse(text);
+        if (rawDelta === null || typeof rawDelta !== 'object' || Array.isArray(rawDelta)) {
+          return recoverFull('HTTP 200 row delta missing patch array');
+        }
+        const rawPatch: unknown = Reflect.get(rawDelta, 'patch');
+        const rawAsOf: unknown = Reflect.get(rawDelta, 'asOf');
+        if (!Array.isArray(rawPatch) || typeof rawAsOf !== 'string') {
+          return recoverFull('HTTP 200 row delta missing patch array');
+        }
+        const asOf = new Date(rawAsOf);
+        if (Number.isNaN(asOf.getTime())) {
+          return recoverFull('HTTP 200 row delta invalid asOf');
+        }
+        let reportedAt: Date | null | undefined;
+        const hasReportedAt = Object.hasOwn(rawDelta, 'reportedAt');
+        if (hasReportedAt) {
+          const rawReportedAt: unknown = Reflect.get(rawDelta, 'reportedAt');
+          if (rawReportedAt === null) reportedAt = null;
+          else if (typeof rawReportedAt === 'string') {
+            reportedAt = new Date(rawReportedAt);
+            if (Number.isNaN(reportedAt.getTime())) {
+              return recoverFull('HTTP 200 row delta invalid reportedAt');
+            }
+          } else {
+            return recoverFull('HTTP 200 row delta invalid reportedAt');
+          }
+        }
+        const nextValue = cached.value.slice();
+        for (const entry of rawPatch) {
+          if (!Array.isArray(entry) || entry.length !== 3) {
+            return recoverFull('HTTP 200 row delta malformed entry');
+          }
+          const idx: unknown = entry[0];
+          const kind: unknown = entry[1];
+          const rawEntry: unknown = entry[2];
+          if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0 || idx >= nextValue.length) {
+            return recoverFull('HTTP 200 row delta index out of range');
+          }
+          if (kind === 1 && rawEntry !== null && typeof rawEntry === 'object' && !Array.isArray(rawEntry)) {
+            const prev = nextValue[idx];
+            if (prev === null || typeof prev !== 'object' || Array.isArray(prev)) {
+              return recoverFull('HTTP 200 field patch target not object');
+            }
+            const patchObj = fastDecodeFieldPatch(rawEntry) ?? decodeVenueWire<Record<string, unknown>>(rawEntry);
+            nextValue[idx] = { ...prev, ...patchObj };
+          } else if (kind === 0) {
+            nextValue[idx] = decodeVenueWire<unknown>(rawEntry);
+          } else {
+            return recoverFull('HTTP 200 row delta unknown patch kind');
+          }
+        }
+        const frozenValue = lastingWire(nextValue);
+        const rawVenueId: unknown = Reflect.get(rawDelta, 'venueId');
+        const rawAccount: unknown = Reflect.get(rawDelta, 'account');
+        if (Object.hasOwn(rawDelta, 'venueId') && typeof rawVenueId !== 'string') {
+          return recoverFull('HTTP 200 row delta invalid venueId');
+        }
+        if (Object.hasOwn(rawDelta, 'account') && typeof rawAccount !== 'string') {
+          return recoverFull('HTTP 200 row delta invalid account');
+        }
+        reused = {
+          ...(typeof rawVenueId === 'string' ? { venueId: rawVenueId } : {}),
+          ...(typeof rawAccount === 'string' ? { account: rawAccount } : {}),
+          value: frozenValue,
+          asOf,
+          ...(hasReportedAt ? { reportedAt } : {}),
+        };
+        if (etagKey !== null) {
+          this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: reused, size: cached.size });
+        }
+      } catch (err) {
+        return recoverFull(
+          err instanceof SyntaxError
+            ? 'the row delta is not JSON'
+            : `the row delta did not parse: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
     if (reused === null) {
       try {
         text = await res.text();
         reused = res.ok ? this.sameList(path, text) : null;
+        if (res.ok && !reused && MARKET_LISTS_KEPT.has(path)) reused = this.movedList(path, text);
         if (res.ok && !reused && path === '/fills' && this.venue.practice && text.length >= LONG_LIST)
           reused = this.appendedFills(bodyJson, text);
         if (reused !== null) {
@@ -501,13 +838,68 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   /** What was read out of the very same list, with this answer's own time. */
   private sameList(path: string, text: string): object | null {
     const end = endOfLongList(path, text);
-    const list = text.slice(0, end);
-    const read = end === 0 ? undefined : this.longLists.get(list);
-    if (!read) return null;
-    this.longLists.delete(list);
-    this.longLists.set(list, read);
-    this.usedLast(path, list);
-    return { ...read, ...decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`)) };
+    const kept = end === 0 ? undefined : this.longLists.get(text.slice(0, end));
+    if (!kept) return null;
+    // From here on by its own text, not by the one that came: the very same string is found without comparing every letter.
+    this.longLists.delete(kept.list);
+    this.longLists.set(kept.list, kept);
+    this.usedLast(path, kept.list);
+    return { ...kept.read, ...decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`)) };
+  }
+
+  /**
+   * A market list in which only some rows moved: those are read out, and every other row stays the object it was. The whole text is
+   * compared with the last one's, so a sign that isn't the same is either read out here or leaves the list to the ordinary reader.
+   */
+  private movedList(path: string, text: string): object | null {
+    const end = endOfLongList(path, text);
+    const last = end === 0 ? undefined : [...(this.marketVersions.get(path) ?? [])].at(-1);
+    const before = last === undefined ? undefined : this.longLists.get(last);
+    if (!before || !('value' in before.read) || !Array.isArray(before.read.value) || !isLastingWire(before.read.value)) return null;
+    const { list } = before;
+    before.rows ??= before.rows === null ? null : rowsOf(list);
+    const old: readonly object[] = before.read.value;
+    const { starts, fields } = before.rows ?? {};
+    if (!starts || !fields || starts.length !== old.length + 1 || text.slice(0, starts[0]) !== list.slice(0, starts[0])) return null;
+    const now: ListRows = { starts: starts.slice(), fields: [...fields] };
+    const moved: { readonly row: number; readonly was: object | null }[] = [];
+    const texts: string[] = [];
+    const first = placeOf(starts, 0);
+    let at = first;
+    for (const [row, was] of old.entries()) {
+      const start = placeOf(starts, row);
+      const next = placeOf(starts, row + 1);
+      if (text.slice(at, at + next - start) === list.slice(start, next)) at += next - start;
+      else {
+        const known: RowFields | null =
+          fields[row] === undefined ? (fields[row] = fieldsOf(list.slice(start, next - 1), was)) : fields[row];
+        const part: MovedRow | null = known ? movedFields({ list, start, fields: known }, text, at) : null;
+        const rowEnd = part?.end ?? endOfValue(text, at);
+        if (rowEnd < 0 || text[rowEnd] !== list[next - 1]) return null;
+        texts.push(part ? `{${part.moved.join()}}` : text.slice(at, rowEnd));
+        moved.push({ row, was: part ? was : null });
+        now.fields[row] = part?.fields;
+        at = rowEnd + 1;
+      }
+      now.starts[row + 1] = at;
+    }
+    if (at !== end) return null;
+    try {
+      const value = [...old];
+      const { value: fresh } = decodeVenueWire<{ value: object[] }>(JSON.parse(`{"value":[${texts.join()}]}`));
+      if (fresh.length !== moved.length) return null;
+      for (const [i, one] of fresh.entries()) {
+        const { row, was } = moved[i] ?? { row: old.length, was: null };
+        value[row] = was ? Object.assign({ ...was }, one) : one;
+      }
+      const times = decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`));
+      const read = { ...before.read, value: lastingWire(value, text.slice(first - 1, end)), ...times };
+      this.keepList({ path, text, read, fillRequest: undefined, rows: now });
+      return read;
+    } catch {
+      // Let the ordinary reader report any malformed JSON, amounts or times.
+      return null;
+    }
   }
 
   /** Practice normally adds a few rows after a trade. Reuse only an exact match through the last old row, including
@@ -518,7 +910,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     for (const [list, key] of this.fillRequests) {
       const n = list.length - 1;
       if (key !== request || n >= end || text[n] !== ',' || text.slice(0, n) !== list.slice(0, n)) continue;
-      const before = this.longLists.get(list);
+      const before = this.longLists.get(list)?.read;
       if (!before || !('value' in before) || !Array.isArray(before.value)) continue;
       try {
         const added: unknown = JSON.parse(`[${text.slice(n + 1, end)}`);
@@ -538,13 +930,13 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return null;
   }
 
-  private keepList(entry: { path: string; text: string; read: unknown; fillRequest: string | undefined }): void {
-    const { path, text, read, fillRequest } = entry;
+  private keepList(entry: { path: string; text: string; read: unknown; fillRequest: string | undefined; rows?: ListRows }): void {
+    const { path, text, read, fillRequest, rows } = entry;
     const end = endOfLongList(path, text);
     if (end === 0 || typeof read !== 'object' || read === null) return;
     const list = text.slice(0, end);
     if (!this.longLists.has(list)) this.longListsSize += end;
-    this.longLists.set(list, read);
+    this.longLists.set(list, { list, read, ...(rows ? { rows } : {}) });
     if (fillRequest !== undefined) this.fillRequests.set(list, fillRequest);
     this.usedLast(path, list);
     for (const oldest of this.longLists.keys()) {
@@ -632,28 +1024,36 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
 
   private read(path: string, body: Record<string, unknown>): Promise<unknown> {
     const lane = requestLane();
-    const bodyJson = JSON.stringify(encodeVenueWire(body));
+    let empty = true;
+    for (const _ in body) {
+      empty = false;
+      break;
+    }
+    const bodyJson = empty ? '{}' : JSON.stringify(encodeVenueWire(body));
     const accountKey = bodyAccountKey(body);
     if (ACCOUNT_MUTATING_PATHS.has(path)) {
       this.bumpAccountEpoch(accountKey);
       return this.sendRead<unknown>({ path, bodyJson, lane, accountKey }).finally(() => this.bumpAccountEpoch(accountKey));
     }
     // A confirmation needs a reading started after this request, even if another confirmation is in flight.
-    const options = body.options;
-    const fresh = typeof options === 'object' && options !== null && 'fresh' in options && options.fresh === true;
-    if (fresh || !SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
+    if (asksFresh(body) || !SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
     const key = this.singleflightKey({ accountKey, lane, path, bodyJson });
     return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey }));
   }
 
-  private readFillsPage(body: { account: UserVenueAccount; since: Date; past: boolean }): Promise<UserVenueFillsPage> {
+  private readFillsPage(body: {
+    readonly account: UserVenueAccount;
+    readonly since: Date;
+    readonly past: boolean;
+    readonly opts?: { readonly fresh: true };
+  }): Promise<UserVenueFillsPage> {
     const lane = requestLane();
     const bodyJson = JSON.stringify(encodeVenueWire(body));
     const accountKey = accountKeyOf(body.account);
-    const key = this.singleflightKey({ accountKey, lane, path: '/fills', bodyJson });
-    return this.singleflight(this.inFlightFills, key, () =>
-      this.sendRead<UserVenueFillsPage>({ path: '/fills', bodyJson, lane, accountKey }),
-    );
+    const send = () => this.sendRead<UserVenueFillsPage>({ path: '/fills', bodyJson, lane, accountKey });
+    // Fresh fills were asked for after this request, even if the same page is on its way to somebody else.
+    if (body.opts) return send();
+    return this.singleflight(this.inFlightFills, this.singleflightKey({ accountKey, lane, path: '/fills', bodyJson }), send);
   }
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {

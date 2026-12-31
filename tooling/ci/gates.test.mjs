@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { GATES, GATES_LAST, gateAnnotation, gatesToRun, changedSinceMain, runGates } from './gates.mjs';
+import { GATES, GATES_LAST, gateAnnotation, gatesToRun, changedSinceMain, runGates, runsAllToolingTests } from './gates.mjs';
 
 const ids = (gates) => gates.map((g) => g.id);
 const now = ids(GATES).filter((id) => id !== 'cross-package-reads');
@@ -59,6 +59,25 @@ test('an unreadable diff (no origin/main, or not a repo) is null, so every gate 
     assert.equal(changedSinceMain(plain), null);
   } finally {
     rmSync(plain, { recursive: true, force: true });
+  }
+});
+
+// Catches: a piece of the tooling tests that no job runs any more, or a job that has its name and runs something else.
+test("CI's parts are all of the tooling tests, and each planted gap is seen", () => {
+  const ci = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.ok(runsAllToolingTests(ci));
+  assert.ok(runsAllToolingTests('        run: node tooling/scripts/tooling-tests.mjs\n'), 'in one step');
+  for (const [from, to] of [
+    [", 'Tooling tests (3/3)'", ''],
+    ["'Tooling tests (1/3)', ", ''],
+    [/, 'Tooling tests \(1\/3\)'.*'Tooling tests \(3\/3\)'/, ''],
+    ['Tooling tests (2/3)', 'Tooling tests (2/4)'],
+    ['tooling-tests.mjs --shard "${piece%)}"', 'tooling-tests.mjs --shard 1/2'],
+    ['tooling-tests.mjs --shard "${piece%)}"', 'tooling-tests.mjs --shard "${piece%)}" || true'],
+  ]) {
+    const planted = ci.replace(from, to);
+    assert.notEqual(planted, ci, String(from));
+    assert.ok(!runsAllToolingTests(planted), `${from} -> ${to}`);
   }
 });
 

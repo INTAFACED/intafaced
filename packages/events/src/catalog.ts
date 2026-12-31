@@ -508,6 +508,38 @@ export const protocolSessionKeyCancelled = defineEvent(
   'A session key was revoked on chain. Consumers stop routing agent execution through it.',
 );
 
+export const PROTECTED_ACCOUNT_WARNINGS = [
+  'payment_asked',
+  'leave_asked',
+  'change_asked',
+  'daily_changed',
+  'owner_named',
+  'owner_overruled',
+  'claim_stopped',
+  'owner_changed',
+  'heir_waits',
+  'silence',
+  'unfollowed',
+  'left_out',
+] as const;
+
+export const protocolProtectedAccountWarned = defineEvent(
+  'protocol',
+  'protected_account',
+  'triggered',
+  1,
+  z.object({
+    userId: userIdSchema,
+    chainId: z.number().int().positive(),
+    account: evmAddressSchema,
+    warning: z.enum(PROTECTED_ACCOUNT_WARNINGS),
+    /** From when it can happen. Null: it has happened. */
+    from: z.string().datetime({ offset: true }).nullable(),
+    warningKey: z.string().min(1).max(256),
+  }),
+  'Something is under way on a protected account that this person follows. Read from the chain: nothing here can cause or stop it. Consumers dedupe on (warningKey).',
+);
+
 export const agentActionCompleted = defineEvent(
   'agents',
   'action',
@@ -627,6 +659,21 @@ export const agentRunCompleted = defineEvent(
     finishedAt: z.string().datetime(),
   }),
   'A background run of an agent session finished. Published once per run, so the person is told once.',
+);
+
+export const followLookCompleted = defineEvent(
+  'follow',
+  'look',
+  'completed',
+  1,
+  z.object({
+    lookId: z.string().guid(),
+    userId: userIdSchema,
+    /** `failed`: their past could not be read. That nobody can say what it would have left is an answer. */
+    outcome: z.enum(['answered', 'failed']),
+    askedAt: z.string().datetime(),
+  }),
+  'What following a trader would have left is worked out, or could not be read, and the person who asked wasn’t looking. Published once per look. At whom they looked is their own matter and stands nowhere in it.',
 );
 
 export const p2pOfferCreated = defineEvent(
@@ -1054,6 +1101,69 @@ export const venueAutoTopUpEnded = defineEvent(
   'Automatic top-up left the app, and one that was switched on for this trade has ended: nothing goes into it by itself any more. svc-trade publishes before it writes the end down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per trade.',
 );
 
+export const strategyRunEnded = defineEvent(
+  'trade',
+  'strategy_run',
+  'closed',
+  1,
+  z.object({
+    endKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    runId: z.string().uuid(),
+    /** What the person called it. */
+    name: z.string().min(1).max(256),
+    symbol: z.string().min(1).max(64),
+    reason: z.enum([
+      'attempts_exhausted',
+      'daily_loss',
+      'total_loss',
+      'person_daily_loss',
+      'unprotected',
+      'strategy_failed',
+      'day_unread',
+      'service_away',
+      'end_time',
+    ]),
+    endedAt: z.string().datetime({ offset: true }),
+    exposure: z.object({ at: z.string().datetime({ offset: true }), state: z.enum(['closed', 'closing', 'unknown']) }).optional(),
+  }),
+  'A strategy that traded by itself has ended without its person asking for it. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per run.',
+);
+
+export const assistantRunObserved = defineEvent(
+  'trade',
+  'assistant_run',
+  'updated',
+  1,
+  z.object({
+    userId: userIdSchema,
+    runId: z.uuid(),
+    reason: z.enum([...strategyRunEnded.schema.shape.reason.options, 'user_stop', 'liquidated', 'account_frozen']),
+    endedAt: z.iso.datetime(),
+    exposure: z.object({ at: z.iso.datetime(), state: z.enum(['closed', 'closing', 'unknown']) }),
+  }),
+  'Current practice account observation for a connected job. Only Identity reads this, without sending another stop notification.',
+);
+
+export const strategyPermissionEnds = defineEvent(
+  'trade',
+  'strategy_permission',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    runId: z.string().uuid(),
+    /** What the person called it. */
+    name: z.string().min(1).max(256),
+    symbol: z.string().min(1).max(64),
+    /** `soon`: within two weeks. `last_day`: within a day. `over`: it has ended, so the strategy opens and closes nothing. */
+    when: z.enum(['soon', 'last_day', 'over']),
+    endsAt: z.string().datetime({ offset: true }),
+  }),
+  'The permission under which a strategy trades by itself ends, and its person can give the next one with one signature. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (noticeKey), so the person is told each of the three once.',
+);
+
 export const venueUrgentNotice = defineEvent(
   'trade',
   'venue_urgent_notice',
@@ -1069,7 +1179,10 @@ export const venueUrgentNotice = defineEvent(
     danger: z.enum(['forced_close', 'no_stop', 'part_stop', 'late_stop']),
     side: z.enum(['long', 'short']),
     cost: z.string().max(40).nullable(),
+    /** `cost` is the most the trade can take, said as "up to". Absent on a notice from before this field. */
+    costIsMost: z.boolean().optional(),
     basis: z.enum(['worst_day', 'ten_pct', 'liquidation', 'unread']),
+    /** In percent, for `forced_close` alone. "0": the price is at the liquidation or past it. */
     distancePct: z
       .string()
       .regex(/^\d{1,10}(\.\d{1,6})?$/)
@@ -1097,6 +1210,24 @@ export const personalTransferPosted = defineEvent(
     postedAt: z.string().datetime({ offset: true }),
   }),
   'A personal send posted. svc-notify writes pay.transfer_sent for the sender and pay.transfer_received for the recipient.',
+);
+
+export const billToNewPayee = defineEvent(
+  'bank',
+  'new_payee_bill',
+  'created',
+  1,
+  z.object({
+    billId: z.string().guid(),
+    userId: userIdSchema,
+    name: z.string().min(1).max(128),
+    amount: amountSchema,
+    assetId: assetIdSchema,
+    leavesAt: z.string().datetime({ offset: true }),
+    /** Sent on to somebody else later, the same bill is set up anew and told of again. */
+    setUpAt: z.string().datetime({ offset: true }),
+  }),
+  'A larger bill was set up for somebody this person never paid before. svc-notify tells the owner at once, while it can still be stopped.',
 );
 
 const reconciliationAlertIdSchema = z.string().guid();
@@ -1397,6 +1528,7 @@ export const EVENT_CATALOG = {
   supportTicketResolved,
   quantOrderFilled,
   personalTransferPosted,
+  billToNewPayee,
   orderFilled,
   orderUpdated,
   fillSettled,
@@ -1405,6 +1537,7 @@ export const EVENT_CATALOG = {
   protocolAccountCreated,
   protocolSessionKeyCreated,
   protocolSessionKeyCancelled,
+  protocolProtectedAccountWarned,
   agentActionCompleted,
   agentActionRejected,
   agentUsageSettled,
@@ -1412,6 +1545,7 @@ export const EVENT_CATALOG = {
   agentAlertFired,
   agentApprovalRequested,
   agentRunCompleted,
+  followLookCompleted,
   p2pOfferCreated,
   p2pEscrowLocked,
   p2pEscrowReleased,
@@ -1435,6 +1569,9 @@ export const EVENT_CATALOG = {
   venueExitFailed,
   venueUrgentNotice,
   venueAutoTopUpEnded,
+  strategyRunEnded,
+  assistantRunObserved,
+  strategyPermissionEnds,
 } as const;
 
 export type EventCatalog = typeof EVENT_CATALOG;

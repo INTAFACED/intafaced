@@ -383,7 +383,7 @@ export class SqlRecurringStore implements RecurringStore {
   async setStatus({ ruleId, status, reason, at, from }: RuleMove) {
     const moved = await this.sql`
       UPDATE trade.recurring_buy_rules SET status = ${status}, status_reason = ${reason}, updated_at = ${at}
-      WHERE rule_id = ${ruleId} AND status = ANY(${this.sql.array([...from])})`;
+      WHERE rule_id = ${ruleId} AND status = ANY(${[...from]})`;
     return moved.count === 1;
   }
 

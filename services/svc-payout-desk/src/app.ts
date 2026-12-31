@@ -3,9 +3,11 @@ import type { Amount } from '@intafaced/money-math';
 import type { Address } from 'viem';
 import type { Chain } from './chain/chain.js';
 import type { Lines } from './chain/line.js';
+import type { Place } from './chain/network.js';
 import type { Sql } from './store/db.js';
 import type { AccountOf } from './domain/accounts.js';
 import type { CallerLimits } from './domain/callers.js';
+import type { Practice } from './practice.js';
 
 export interface Settings {
   /** Where people reach this service, without a trailing slash. Approval links, receipt links and the sign-in message carry it. */
@@ -29,6 +31,8 @@ export interface Settings {
   /** Where the front door stands. Null: there is none, and nobody is believed about where a request came from. */
   readonly door: FrontDoor;
   readonly callerLimits: CallerLimits;
+  /** What people and their wallets are told about the network. */
+  readonly place: Place;
   /** Only somebody who is signed in at INTAFACED opens a new desk. */
   readonly accountsOnly: boolean;
   /** Who that is, when the request came through their front door. */
@@ -62,6 +66,8 @@ export interface App {
   /** Which blocks belong to the chain, as of our last round. */
   readonly lines: Lines;
   readonly settings: Settings;
+  /** Null: this is a network that others run, and nobody is given anything. */
+  readonly practice: Practice | null;
   readonly log: Log;
   /** The newest block the scanner has looked at. */
   head: bigint;

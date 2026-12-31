@@ -5,14 +5,25 @@
  * - Inside stop forms: reads "Auto-sell (stop loss)" / "Auto-close (stop loss)" once so experienced traders also find "stop loss".
  * - Typing or speaking "stop" continues to work unchanged everywhere.
  */
-import type { Side } from '../plug.ts';
+import type { Draft, Side } from '../plug.ts';
 
 export type ExitSide = Side | 'coin';
+
+/** Side of the position a draft governs, for side-aware auto-sell/auto-close labels. */
+export function draftExitSide(draft: Draft, openSide?: Side | null, isSpot = false): ExitSide | undefined {
+  if (isSpot) return 'coin';
+  if (draft.do === 'open' || draft.do === 'ladder') return draft.side;
+  if (draft.do === 'flip') return openSide === 'long' ? 'short' : openSide === 'short' ? 'long' : undefined;
+  return openSide ?? undefined;
+}
 
 export const isShortSide = (side: ExitSide | null | undefined): boolean => side === 'short';
 
 /** Lowercase noun: "auto-sell" for longs/coins, "auto-close" for shorts. */
 export const stopNoun = (side?: ExitSide | null): 'auto-sell' | 'auto-close' => (isShortSide(side) ? 'auto-close' : 'auto-sell');
+
+/** What ends these trades, by name: "auto-sell", or "auto-sell or auto-close" where some are short. Empty: there are none. */
+export const stopNouns = (sides: readonly Side[]): string => [...new Set(sides.map(stopNoun))].sort().reverse().join(' or ');
 
 /** Capitalized noun: "Auto-sell" for longs/coins, "Auto-close" for shorts. */
 export const stopCap = (side?: ExitSide | null): 'Auto-sell' | 'Auto-close' => (isShortSide(side) ? 'Auto-close' : 'Auto-sell');

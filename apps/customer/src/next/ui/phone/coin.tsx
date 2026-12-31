@@ -1,7 +1,9 @@
 import { madeInCents } from '../../base/total.ts';
+import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { several, shareCovered } from '../../base/cover.ts';
+import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
@@ -9,16 +11,38 @@ import { atExit } from '../../base/exits.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { WarmUsual } from '../../base/use-smaller-next.ts';
 import type { Draft, Exit, Live, Owned, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
-import { inWallet } from '../columns/can.ts';
+import { staysInWallet } from '../columns/can.ts';
+import { walletSells } from '../columns/can.ts';
+import { useTradesFromWallet } from '../from-wallet/form.ts';
+import { CoinWalletLines } from '../from-wallet/phone.tsx';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
-import { Face, Moved, Price, Sign, cash, pct, plain, priced, tone, useAsset, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
-import { leave, mayLeave, useLeft } from '../columns/left.ts';
-import { Why } from '../columns/state.tsx';
+import {
+  Face,
+  Moved,
+  MovedIn,
+  Price,
+  Sign,
+  cash,
+  pct,
+  plain,
+  priced,
+  tone,
+  useAsset,
+  useKnown,
+  useMarket,
+  usePlug,
+  useStep,
+} from '../columns/kit.tsx';
+import { LateHere } from '../columns/late-here.tsx';
+import { mayLeave, useLeft } from '../columns/left.ts';
+import { useOnce, useSellUnread, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
+import { Aged } from './aged.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Finger } from './finger.tsx';
 import { useOpens, type Any } from './opens.ts';
@@ -37,20 +61,25 @@ const SPANS: readonly (readonly [Span, string])[] = [
 const HIGH = Math.round(Math.max(220, Math.min(300, innerHeight * 0.29)));
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+/** A button at the foot: its word, where it leads, and its look. */
+type Act = [string, Any, string?];
+/** How many buttons the bar at the foot holds. */
+const PLACES = 3;
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
 export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const a = useAsset(id),
     m = useMarket(a?.main),
     [span, set] = useState<Span>('1D'),
     [spot] = useState(makeSpot),
-    [more, turn] = useState(false),
+    /** What lies behind the three dots. Opened while the page still reads, it stays as it was, so that nothing in it moves under the finger. */
+    [more, turn] = useState<boolean | readonly Act[]>(false),
     open = useOpens(),
     plug = usePlug(),
     rowId = a?.id ?? id;
   usePart(plug.daily?.board ?? NO_BOARD, (b) => {
     const r = b.rows[rowId];
     return r
-      ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
+      ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${dayIn(r).closed}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
       : '';
   });
   const row = known(plug.daily?.board?.read())?.rows[rowId];
@@ -63,14 +92,25 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     p = known(mine),
     blind = mine.is === 'unknown',
     // Nobody is signed in: then nothing of theirs is missing here, and the line below says how to see it.
-    visitor = useKnown(plug.who)?.as === 'visitor';
-  const coin = known(usePart(plug.owned ?? NONE, (all) => coinOf(all.find((x) => x.asset === a?.symbol))));
-  const here = known(
-    usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'trading' && cmp(x.amount, '0') > 0)),
-  );
+    visitor = useKnown(plug.who)?.as === 'visitor',
+    // Then nothing of theirs is on its way: it waits for them, and the button that opens the wallet is behind these.
+    shut = !!useStep('wallet');
+  const coins = usePart(plug.owned ?? NONE, (all) => coinOf(all.find((x) => x.asset === a?.symbol))),
+    coin = known(coins);
+  const inTrading = usePart(plug.holdings, (all) =>
+      all.some((x) => x.asset === a?.symbol && x.where === 'trading' && cmp(x.amount, '0') > 0),
+    ),
+    here = known(inTrading);
   const wallet = known(
     usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'wallet' && cmp(x.amount, '0') > 0)),
   );
+  const walletTrades = !!useTradesFromWallet(a?.symbol) && walletSells(plug, a?.symbol ?? ''),
+    sells = Boolean((here && a?.own) || (wallet && plug.money?.sale) || walletTrades),
+    stays = a ? staysInWallet(plug, a, known(plug.holdings.read()) ?? []) : null,
+    sellable = Boolean(a?.own || plug.money?.sale),
+    unlooked = useSellUnread(a?.symbol),
+    // "Long" and "Short" stood in the bar while what they own couldn't be read. "Sell" then comes behind the dots, so that it takes no place of theirs.
+    late = useOnce(unlooked && sellable && !sells && !shut && !visitor && mine.is !== 'loading' && !p, id);
   const lo = known(usePart(plug.quote(a?.main ?? ''), (x) => x.low24h)),
     hi = known(usePart(plug.quote(a?.main ?? ''), (x) => x.high24h)),
     day = usePart(plug.quote(a?.main ?? ''), (x) => x.change24h);
@@ -96,10 +136,11 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     future = market ?? a.future,
     go = (page: Any): void => open(page, at),
     sure = (draft: Draft): Page => ({ k: 'sure', draft });
+  const sell: Act[] = sells ? [['Sell', { k: 'sell', id: a.id }]] : [];
   // Who has a trade here already adds to that one or makes it smaller, in the place where it lies.
-  const own: [string, Any, string?][] = [
+  const own: Act[] = [
     ...(a.own ? [['Buy', { k: 'swap', id: a.id, way: 'buy' }, market ? '' : 'main'] as [string, Page, string]] : []),
-    ...((here && a.own) || (wallet && plug.money?.sale) ? [['Sell', { k: 'sell', id: a.id }] as [string, Any]] : []),
+    ...(late && !market ? [] : sell),
     ...(future
       ? ([
           ['Long', { k: 'trade', id: a.id, market: future, side: 'long' }, a.own || market ? '' : 'main'],
@@ -107,8 +148,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ] as [string, Page, string?][])
       : []),
   ];
-  const half = market && halfOf(plug, market, a.symbol);
-  const acts: [string, Any, string?][] = market
+  const bar: Act[] = market
     ? [
         [
           stopAction(Boolean(stop), side as Side),
@@ -116,13 +156,17 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           /* bright only when it is certain that there is none */ stop || guards !== 'known' ? '' : 'main',
         ],
         // how much is said already: straight to the review, as from a row on Home and from what is typed
-        ...(half ? [['Close half', sure(half.draft), 'half-size'] as [string, Page, string]] : []),
-        ['Close', sure({ do: 'close', market, share: '1', kind: 'market' })],
+        ['Close half', sure({ do: 'close', market, share: '0.5', kind: 'market' }), 'half-size'],
+        ['Close', sure({ do: 'close', market, share: '1', kind: 'market' }), 'close-all'],
       ]
-    : own.slice(0, 3);
+    : own.slice(0, PLACES);
+  // Which buttons stand here hangs on their trade and on whether they own the coin. Until both are read only those stand that keep their place.
+  const unread = !shut && (mine.is === 'loading' || (!market && !late && inTrading.is === 'loading' && sellable)),
+    acts = !unread ? bar : mine.is === 'loading' || !a.own ? [] : own.slice(0, 1),
+    free = unread ? PLACES - acts.length : 0;
   // A coin they own can have a stop and a target too. Beside a trade in it they stand with what else there is.
   const [owned, held, read] = coin ? coin.split('|') : [],
-    ends: [string, Any, string?][] = owned
+    ends: Act[] = owned
       ? [
           [
             `${held ? 'Move' : 'Set'} ${market ? `auto-sell of your ${a.symbol}` : 'auto-sell'}`,
@@ -132,7 +176,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           [market ? `Target of your ${a.symbol}` : 'Target', { k: 'exit', id: a.id, market: owned, what: 'target' }],
         ]
       : [];
-  const rest: [string, Any, string?][] = market
+  const rest: Act[] = market
     ? [
         ...own,
         ['Close part', { k: 'close', id: a.id, market, share: '0.5' }],
@@ -143,19 +187,20 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ...(plug.shared ? [['Share', { k: 'share', market }] as [string, Page]] : []),
         ['Alert', { k: 'alert', id: a.id, market: a.main }],
       ]
-    : [...ends, ...own.slice(3), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
+    : [...ends, ...own.slice(unread ? acts.length : PLACES), ...(late ? sell : []), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
   const cells: [string, string, string][] = [
     ['Week', pct(row?.week, 1), tone(row?.week, 3)],
     ['Month', pct(row?.month, 1), tone(row?.month, 3)],
     ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
     ['Usual day', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
-    ['Last 24h', row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
+    [dayIn(row).closed === null ? 'Last 24h' : NY_CLOSE.replace('s', 'S'), row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
     ['Traded', row?.volume ? `$${short(row.volume)}` : '–', ''],
     ['From its top', row?.top ? pct(row.top.below, 0) : '–', ''],
     ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],
   ];
   return (
     <>
+      <WarmUsual plug={plug} />
       <div className="sh-body">
         <div className="c-head">
           <span className="c-face">
@@ -173,7 +218,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           <strong>{day.is === 'unknown' ? 'No price right now' : <RollPrice id={a.main} />}</strong>
           {known(day) ? (
             <small>
-              <Moved live id={a.main} /> in 24h
+              <MovedIn live id={a.main} />
             </small>
           ) : null}
           <span>
@@ -186,6 +231,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ) : null}
           </span>
         </div>
+        <Aged id={a.main} told />
+        <LateHere markets={a.markets} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
           <Picture a={a} market={future} span={span} spot={spot} />
@@ -215,15 +262,16 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ) : blind && !visitor ? (
           <p className="words">Your trades can’t be read right now. One may be open here.</p>
         ) : null}
-        {wallet && !here && !plug.money?.sale ? <p className="words">{inWallet(a.symbol)}</p> : null}
+        {stays ? <p className="words">{stays}</p> : null}
         <Yours a={a} rows={40} />
+        <CoinWalletLines coin={a.symbol} />
         <Moves a={a} said />
         <div className="sh-end tall" />
       </div>
       <div className="c-acts nodrag">
         {more ? (
           <div className="c-more float">
-            {rest.map(([w, page, k]) => (
+            {(more === true ? rest : more).map(([w, page, k]) => (
               <button
                 key={w}
                 type="button"
@@ -244,21 +292,28 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             market={future}
             at={at}
             spot={spot}
-            or={acts.map(([w, page, k]) => (
-              <button
-                key={w}
-                type="button"
-                aria-label={w}
-                aria-description={k === 'half-size' && half ? half.amount : undefined}
-                className={k ?? ''}
-                onClick={() => go(page)}
-              >
-                {w}
-                {k === 'half-size' && half ? <small>{half.amount}</small> : null}
-              </button>
-            ))}
+            or={
+              <>
+                {acts.map(([w, page, k]) =>
+                  market && k === 'half-size' ? (
+                    <CloseHalf key={w} market={market} symbol={a.symbol} go={go} />
+                  ) : (
+                    <button key={w} type="button" aria-label={w} className={k ?? ''} onClick={() => go(page)}>
+                      {w}
+                    </button>
+                  ),
+                )}
+                <Reads places={free} />
+              </>
+            }
           />
-          <button type="button" className={`dots${more ? ' on' : ''}`} aria-label="More" aria-expanded={more} onClick={() => turn(!more)}>
+          <button
+            type="button"
+            className={`dots${more ? ' on' : ''}`}
+            aria-label="More"
+            aria-expanded={Boolean(more)}
+            onClick={() => turn(!more && (unread || unlooked || coins.is === 'loading' ? rest : true))}
+          >
             {more ? (
               <svg viewBox="0 0 16 16" aria-hidden>
                 <path d="M4 4l8 8M12 4l-8 8" />
@@ -288,10 +343,10 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
 function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
-  useLeft();
   const plug = usePlug(),
+    { leave } = useLeft(plug),
     open = useOpens(),
-    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
+    all = coinRisks(plug, a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>
@@ -316,7 +371,7 @@ function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | unde
                   : f.do === 'protect'
                     ? leadsTo(plug, d.market!, f).covers
                       ? 'Cover it'
-                      : 'Better stop'
+                      : stopAction(true, positionsWithExits(plug.positions.read())?.find((x) => x.market === d.market)?.side)
                     : 'Repair it'}
               </button>
             ) : null}
@@ -344,9 +399,14 @@ export function CoinSlim({ id }: { id: string }): JSX.Element | null {
         {m?.quote === 'USDC' ? '$' : ''}
         <Price live id={a.main} />
       </span>
-      <small>
-        <Moved live id={a.main} />
-      </small>
+      <Aged
+        id={a.main}
+        or={
+          <small>
+            <Moved live id={a.main} />
+          </small>
+        }
+      />
     </>
   );
 }
@@ -371,7 +431,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
   const end = (what: 'stop' | 'target', name: string, e: Exit | null): JSX.Element => (
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
       {what === 'stop' && c.is === 'late' ? (
-        <b className="warn">Stop after liquidation</b>
+        <b className="warn">{stopCap(p.side)} after liquidation</b>
       ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">{stopCap(p.side)} fired</b>
       ) : p.guardsRead !== 'known' ? (

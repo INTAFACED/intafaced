@@ -6,6 +6,7 @@ import { LOADING, type Store } from '../store';
 import { wordsNow, type Lists } from './as-it-stands';
 import type { Orders } from './engine';
 import { exchange, type Exchange } from './exchange.testkit';
+import { toldWords } from './holds';
 
 const BTC = 'BTC-PERP';
 const draft: Draft = {
@@ -161,6 +162,15 @@ it.each<[string, (x: Exchange, id: string) => void, Partial<VenueOrder> | null, 
   own.read(ended ? { ...order, ...ended } : x.resting(BTC)[0]);
   expect(said(tab.became)).toEqual([says]);
   stop();
+});
+
+// Catches: "at 61.254087998320532217" on Home, from a sentence that was kept before averages had six figures.
+it('shortens an average in words that were kept long ago, and leaves every other figure alone', () => {
+  const words = 'Your order did reach the exchange: bought 1,381.39 of 1,381.39 SOL at 61.254087998320532217.';
+  const told = { market: 'SOL-PERP', since: 0, at: 0, reached: true, words, review: 'r' } as Parameters<typeof toldWords>[0];
+  expect(toldWords(told)).toBe('Your order did reach the exchange: bought 1,381.39 of 1,381.39 SOL at 61.2541.');
+  const small = 'Your order did reach the exchange: 1,000 kPEPE at 0.0038961.';
+  expect(toldWords({ ...told, words: small })).toBe(small);
 });
 
 // Catches: "rests there" from a memory of hours ago, on a page that hasn't read the account yet, or can't.

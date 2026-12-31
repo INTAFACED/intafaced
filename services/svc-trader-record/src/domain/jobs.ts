@@ -6,6 +6,7 @@ import { InTurn } from '../in-turn.js';
 import { FOLLOWED } from './pace.js';
 import { buildRecord, Failure, readAccount, readingOf, type Job } from './build.js';
 import { forget } from './forget.js';
+import { forgetReading } from '../store/readings.js';
 
 /** Addresses worked on side by side. They share one limit on venue reads, and whoever used the least of it goes first. */
 const SIDE_BY_SIDE = 8;
@@ -199,6 +200,7 @@ export class Jobs {
       }
       this.app.pace.done(reading);
       this.failures.delete(reading);
+      await forgetReading(this.app.sql, job);
       const failure: { code: FailureCode; says: string } =
         err instanceof Failure
           ? { code: err.code, says: err.message }

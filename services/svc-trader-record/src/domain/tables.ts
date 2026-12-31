@@ -1,5 +1,5 @@
 import type { RecordResult } from '@intafaced/trader-record-contract';
-import { CENT, parseAmount, type Amount } from '../money.js';
+import { CENT, parseAmount, sum, type Amount } from '../money.js';
 import { sure } from '@intafaced/feature-kit';
 
 type Table = RecordResult['tables'][number];
@@ -12,11 +12,12 @@ export const NOTE_ON_DAY_SUMS = {
   withBalances: `${DAY_SUMS} In the rows it stands at the end of the day, so the balance after a trade or a transfer earlier that day does not have it in yet.`,
 };
 
-/** Whole cents, the half away from nothing. */
-export const toCents = (text: string): bigint => {
-  const amount = parseAmount(text);
-  return (amount + (amount < 0n ? -CENT / 2n : CENT / 2n)) / CENT;
-};
+/**
+ * Whole cents of an exact amount, cut and never rounded up: a gain of 1.239 is 1.23, and a loss of 1.239 is -1.23. Every dollar of a record is
+ * cut like this, a line as much as what the lines come to, so one amount is the same wherever it stands. What it takes from the lines of a sum
+ * has a line of its own.
+ */
+export const toCents = (exact: string | Amount): bigint => (typeof exact === 'string' ? parseAmount(exact) : exact) / CENT;
 export const showCents = (cents: bigint): string => {
   const size = cents < 0n ? -cents : cents;
   return `${cents < 0n ? '-' : ''}${size / 100n}.${(size % 100n).toString().padStart(2, '0')}`;
@@ -33,6 +34,8 @@ export const RESULT = 'Result of perps, in USDC';
 export const AFTER_ALL = 'The result after everything';
 export const FEES = 'All fees, in USDC';
 export const ALL_FEES = 'All fees together';
+/** What the lines above lack, or have too much, because each of them is cut to cents. */
+export const ROUNDING = 'Rounding to whole cents';
 const OTHER_PERPS = 'Perps paid in another coin than USDC. In no sum above';
 const OPEN_AT_START = 'Perps open at the start';
 const coinTable = (coin: string): string => `${coin}, in coins`;
@@ -119,7 +122,8 @@ const names = (list: readonly string[]): string => list.join(', ');
  * The tables of a record as everybody sees them: on the page, in the CSV and in the PDF. They are made here and nowhere else, so they cannot
  * count differently. Whoever has a pocket calculator can add them up: every figure is the sum of figures that stand there.
  *
- * Dollars are in whole cents, with what the rounding makes in all as a line of its own. Coins have so few digits that they stand as they are.
+ * Dollars are in whole cents. What a table comes to is the exact figure, cut to cents, and what the rounding of its lines makes has a line of
+ * its own. Coins have so few digits that they stand as they are.
  */
 export function tablesOf(
   { totals, opening }: Pick<RecordResult, 'totals' | 'opening'>,
@@ -136,17 +140,15 @@ export function tablesOf(
 
   const dollars = sure(accounts[0]).lines;
   const centsOf = (lines: readonly (typeof dollars)[number][]): bigint => lines.reduce((sum, l) => sum + toCents(l.amount), 0n);
+  const roundedBy = (cents: bigint): Row[] => (cents === 0n ? [] : [line(ROUNDING, showCents(cents))]);
   const [inUsdc, inOthers] = [positions.filter((p) => p.paidIn === 'USDC'), positions.filter((p) => p.paidIn !== 'USDC')];
   const open = inUsdc.reduce((sum, p) => sum + (p.result === null ? 0n : toCents(p.result)), 0n);
   const unpriced = inUsdc.filter((p) => p.result === null).map((p) => p.market);
   if (hasPerps) {
     const parts = dollars.filter((l) => l.line in OF_PERPS);
+    const together = toCents(totals.perps.together);
     add(RESULT, [
-      line(
-        AFTER_ALL,
-        showCents(centsOf(parts) + open),
-        unpriced.length === 0 ? '' : `without ${names(unpriced)}, for lack of a last price`,
-      ),
+      line(AFTER_ALL, showCents(together), unpriced.length === 0 ? '' : `without ${names(unpriced)}, for lack of a last price`),
       ...parts.map((l) =>
         line(
           sure(OF_PERPS[l.line]),
@@ -163,17 +165,17 @@ export function tablesOf(
               `size ${p.size}, last price ${p.price}, cost ${showCents(toCents(p.cost))}`,
             ),
       ),
+      ...roundedBy(together - centsOf(parts) - open),
     ]);
   }
 
   for (const { coin, start, lines, end } of accounts) {
     const isDollars = coin === 'USDC';
     const show = (amount: string): string => (isDollars ? showCents(toCents(amount)) : amount);
-    const rounding = start === null ? 0n : toCents(end) - lines.reduce((sum, l) => sum + toCents(l.amount), toCents(start));
     const rows = [
       ...(start === null ? [] : [line(`At the start, ${from.slice(0, 10)}`, show(start))]),
       ...lines.map((l) => line(l.says, show(l.amount))),
-      ...(isDollars && rounding !== 0n ? [line('Rounding to whole cents', showCents(rounding))] : []),
+      ...(isDollars && start !== null ? roundedBy(toCents(end) - centsOf(lines) - toCents(start)) : []),
       line(start === null ? "At the end, by Hyperliquid's count" : `At the end, ${to.slice(0, 10)}`, show(end)),
     ];
     add(isDollars ? DOLLARS : coinTable(coin), rows, isDollars ? alsoNote({ totals, opening }) : null);
@@ -182,10 +184,15 @@ export function tablesOf(
     const inCoins = accounts
       .slice(1)
       .flatMap((a) => a.lines.flatMap((l) => (l.line in OF_FEES ? [`${l.amount.replace('-', '')} ${a.coin}`] : [])));
+    const allFees = toCents(sum(fees.map((l) => parseAmount(l.amount))));
     if (fees.length > 0 || inCoins.length > 0)
       add(
         FEES,
-        [...fees.map((l) => line(sure(OF_FEES[l.line]), showCents(toCents(l.amount)))), line(ALL_FEES, showCents(centsOf(fees)))],
+        [
+          ...fees.map((l) => line(sure(OF_FEES[l.line]), showCents(toCents(l.amount)))),
+          ...roundedBy(allFees - centsOf(fees)),
+          line(ALL_FEES, showCents(allFees)),
+        ],
         inCoins.length === 0 ? null : `Fees that were taken in a coin are not in this sum: ${names(inCoins)}.`,
       );
   }
@@ -213,9 +220,7 @@ export function tablesOf(
         ),
         line(
           'With the dollars and the open positions',
-          showCents(
-            toCents(sure(accounts[0]).end) + open + estimate.coins.reduce((sum, c) => sum + (c.worth === null ? 0n : toCents(c.worth)), 0n),
-          ),
+          showCents(toCents(estimate.together)),
           lacking.length === 0 ? '' : `without ${names(lacking)}, for lack of a price`,
         ),
       ],

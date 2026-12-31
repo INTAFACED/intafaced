@@ -9,9 +9,9 @@
  *  4. The market in front of the person is read once, when the box opens.
  */
 import { samePicture } from './account-picture.ts';
-import { questionsOn } from './account-question.ts';
+import { questionsOn } from './suggestion.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
-import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
+import type { Draft, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { visitAt } from '../../places.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
@@ -26,6 +26,7 @@ import {
   type Row,
   type Seen,
   type Undo,
+  UNREAD,
   actsOf,
   again,
   find,
@@ -38,6 +39,7 @@ import {
 } from './rows.ts';
 import { answered } from './words.ts';
 import { MOD_WORDS } from '../keys.ts';
+import { borrowedNow } from '../borrowed.ts';
 
 export interface AskNow {
   ask: Ask;
@@ -167,7 +169,7 @@ export class Command {
   private follows = '';
   private unfollow: (() => void)[] = [];
   /** The same for what an answer is read from, such as the fees of a week: nobody fetches those unless they are watched. */
-  private reads: Live<unknown> | undefined;
+  private reads: Row['from'];
   private unread: (() => void) | undefined;
   private warm: { id: MarketId; off: (() => void)[] } | null = null;
   private asked = 0;
@@ -176,6 +178,8 @@ export class Command {
   private changed = new Map<string, Time>();
   private kept: { text: string; row: string | null; here: MarketId | null; until: Time } | null = null;
   private recall = -1;
+  /** Somebody signed in saw it open. What they typed is theirs: once they are gone it is neither written down nor shown again. */
+  private theirs = false;
   private turn = 0;
   private armed = 0;
   private ran = false;
@@ -230,6 +234,14 @@ export class Command {
     this.put({ hint: why, refused: this.s.refused + 1 });
   }
 
+  private isPerson(): boolean {
+    return val(this.plug.who.read())?.as === 'person';
+  }
+  /** What stands in the field, for the next time. A box that outlived its person's sign-out remembers nothing. */
+  private recent(text: string): void {
+    if (!this.theirs || this.isPerson()) this.mine.recent(text);
+  }
+
   // ---- open and close
   open(text = ''): void {
     if (this.s.open) {
@@ -245,8 +257,10 @@ export class Command {
     this.alternatives = [];
     this.spoken = false;
     // A trade that didn't name its market must not come back in front of another one.
-    const k = this.kept && !text && this.now() < this.kept.until && this.kept.here === here ? this.kept : null;
+    const isPerson = this.isPerson(),
+      k = this.kept && !text && this.now() < this.kept.until && this.kept.here === here && (!this.theirs || isPerson) ? this.kept : null;
     this.kept = null;
+    this.theirs = isPerson;
     const alive = this.s.review?.state === 'sending' ? this.s.review : null;
     this.s = {
       ...CLOSED,
@@ -275,7 +289,7 @@ export class Command {
       this.alternatives.length > 0 ||
       isSpokenAsk(rows) ||
       (this.spoken && rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
-    if (text && !unresolvedSpoken) this.mine.recent(text);
+    if (text && !unresolvedSpoken) this.recent(text);
     this.kept =
       text && !unresolvedSpoken
         ? { text, row: rows[at]?.id ?? null, here: this.seen.here, until: this.now() + (this.ran ? KEEP_AFTER : KEEP) }
@@ -295,7 +309,10 @@ export class Command {
   }
   private listen(): void {
     const { plug } = this,
-      look = (): void => this.refresh(),
+      look = (): void => {
+        this.theirs ||= this.isPerson();
+        this.refresh();
+      },
       d = plug.daily,
       p = plug.person,
       r = plug.rest,
@@ -318,6 +335,8 @@ export class Command {
       plug.account,
       ...(plug.waits ? [plug.waits] : []),
       ...(plug.copy ? [plug.copy.now] : []),
+      ...(plug.nextDoor ? [plug.nextDoor] : []),
+      ...(plug.more ? [plug.more.rooms] : []),
       plug.markets,
       plug.positions,
       plug.orders,
@@ -325,6 +344,7 @@ export class Command {
       plug.who,
       plug.watchlist,
       ...(plug.trades ? [plug.trades] : []),
+      ...(m?.trades ? [m.trades] : []),
     ])
       this.off.push(l.watch(look));
     this.off.push(this.mine.watch(look));
@@ -373,7 +393,11 @@ export class Command {
     this.put({ hint: i.left.length ? `Left out: ${i.left.join('; ')}.` : 'Read from what you pasted. Check it.' });
     return true;
   }
-  private list(text: string, choose: string | null): void {
+  /** Looks for these words as typing them would, for nobody: nothing opens, changes or is said. The browser has prepared the code by the time somebody types. */
+  rehearse(text: string): void {
+    find(this.seen, text);
+  }
+  private list(text: string, choose: string | null, requireChoice = false): void {
     let groups: readonly Group[] = [],
       hint: string | null = null;
     try {
@@ -392,7 +416,7 @@ export class Command {
       groups,
       rows,
       // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
-      at: at >= 0 ? at : isSpokenAsk(rows) ? -1 : rows.length ? 0 : -1,
+      at: at >= 0 ? at : requireChoice || isSpokenAsk(rows) ? -1 : rows.length ? 0 : -1,
       menu: null,
       hint,
     });
@@ -418,6 +442,7 @@ export class Command {
     this.cool();
     const none = (): void => {},
       off = [this.plug.quote(id).watch(none), this.plug.book(id).watch(none)];
+    for (const setting of this.host.tradeSettings?.(id) ?? []) off.push(setting.watch(() => this.refresh()));
     this.warm = { id, off };
   }
   private cool(): void {
@@ -458,11 +483,16 @@ export class Command {
     const more = (line?.said.next ?? s.rows.find((r) => r.typed)?.next)?.find(
       (n) => n.length > s.text.length && n.toLowerCase().startsWith(s.text.toLowerCase()),
     );
+    // Why a press did nothing leaves with the reason: a sentence that is read by now isn't still getting ready.
+    const { hint } = s,
+      says = (r: Row): boolean => r.off === hint && !r.gone,
+      over = hint !== null && !('hint' in next) && this.s.rows.some(says) && !s.rows.some(says);
     this.put({
       ...next,
+      ...(over ? { hint: null } : {}),
       acts: row ? actsOf(this.seen, row) : [],
       ghost: s.text && more ? more.slice(s.text.length) : '',
-      missing: missing(this.plug),
+      missing: missing(this.plug, s.text),
       loading: loading(this.plug),
     });
     this.follow(s.rows);
@@ -500,8 +530,18 @@ export class Command {
     const byId = new Map<string, Row>();
     for (const g of foundGroups) for (const r of g.rows) byId.set(r.id, r);
     let same = true;
+    /** Warnings that nobody can confirm now each say so in their own place, so the line that says it for all of them isn't needed. */
+    const warned = rows.some((r) => r.id.startsWith('danger:'));
     const turned = (was: Row): Row => {
       let r = byId.get(was.id) ?? null;
+      // They can be read again: the worst of them takes the place of the line that stood there for them, and the others come below.
+      const back = !r && was.id === UNREAD ? foundRows.find((x) => x.thing.is === 'danger' && !names.has(x.id)) : undefined;
+      if (back) {
+        names.set(back.id, back);
+        this.changed.set(back.id, now);
+        same = false;
+        return back;
+      }
       if (!r) {
         try {
           r = again(this.seen, was, text);
@@ -514,7 +554,12 @@ export class Command {
         if (was.gone) return was;
         same = false;
         this.changed.set(was.id, now);
-        return { ...was, gone: true };
+        // The scan may be of whoever was signed in a moment ago, and its name is their own word.
+        return {
+          ...was,
+          gone: true,
+          ...(was.thing.is === 'place' && was.thing.place.kind === 'scan' ? { title: 'Saved scan', note: '' } : {}),
+        };
       }
       const other = turnedInto(was, r);
       if (
@@ -536,7 +581,11 @@ export class Command {
       byId.get('line')?.means !== names.get('line')?.means || byId.get('spoken:conflict')?.means !== names.get('spoken:conflict')?.means;
     const late = foundGroups.flatMap((g) => {
       const fresh = g.rows.filter(
-        (r) => !names.has(r.id) && (r.thing.is !== 'more' || lineChanged || this.spoken) && !/^(market|place):/.test(r.id),
+        (r) =>
+          !names.has(r.id) &&
+          !(warned && r.id === UNREAD) &&
+          (r.thing.is !== 'more' || lineChanged || this.spoken) &&
+          !/^(market|place):/.test(r.id),
       );
       return fresh.length ? [{ title: g.title, rows: fresh }] : [];
     });
@@ -549,13 +598,13 @@ export class Command {
     }
     const menu = this.s.menu && !names.has(this.s.menu.row.id) ? null : this.s.menu;
     if (same) {
-      if (loading(this.plug) !== this.s.loading || missing(this.plug).length !== this.s.missing.length) this.show({});
+      if (loading(this.plug) !== this.s.loading || missing(this.plug, this.s.text).length !== this.s.missing.length) this.show({});
       else this.s = { ...this.s };
       return;
     }
     const all = kept.flatMap((g) => g.rows),
       mine = menu && all.find((r) => r.id === menu.row.id);
-    this.show({ groups: kept, rows: all, at, menu: menu && mine ? this.menuOf(mine, menu.text, menu.at) : null });
+    this.show({ groups: kept, rows: all, at, menu: menu && mine ? this.menuOf(mine, menu.text, menu) : null });
   }
   choose(at: number): void {
     if (at >= 0 && at < this.s.rows.length && at !== this.s.at) this.show({ at, hint: null, menu: null });
@@ -629,7 +678,7 @@ export class Command {
     if (
       /^(copy|line|told|save)$/.test(a.do.to) ||
       /^(alias|unword|forget|save|edit|drop|copy)$/.test(a.id) ||
-      /^(step:|money|move:|wish:|waiting:|ready:|hold:|do:(send|move|wait|use my|clear|forget the)|more:|look)/.test(r.id)
+      /^(step:|beside|money|move:|wish:|waiting:|ready:|hold:|do:(send|move|wait|use my|clear|forget the)|more:|look)/.test(r.id)
     )
       return;
     const t = r.thing;
@@ -665,13 +714,22 @@ export class Command {
       case 'line':
         this.alternatives = [];
         this.spoken = false;
-        return this.list(d.text, null);
-      case 'stay':
-        d.run();
+        return this.list(d.text, d.select ?? null, !!d.select);
+      case 'stay': {
+        const later = d.run();
         if (d.undo) this.undo = d.undo;
         this.put({ step: 'list', ask: null, menu: null, hint: d.said ?? (this.s.ask ? 'Saved.' : null) });
         this.refresh();
-        return this.show({});
+        this.show({});
+        void later?.then((no) => {
+          if (!no) return;
+          // It was taken back already, so there is nothing left to undo.
+          if (d.undo && this.undo === d.undo) this.undo = null;
+          if (this.s.open && this.s.step === 'list' && !this.s.working) this.no(no.words);
+          else this.host.told?.(no.words, false);
+        });
+        return;
+      }
       case 'late':
         return this.do(d.make());
       case 'work':
@@ -700,7 +758,8 @@ export class Command {
       case 'look':
         this.ran = true;
         this.close();
-        void this.plug.look?.(d.address).then(
+        // On Home the other account stands beside the person's own, and only its own desk can close it.
+        void (d.address === null ? (borrowedNow(this.plug) ?? this.plug) : this.plug).look?.(d.address).then(
           (r) => {
             if ('refused' in r) this.host.told?.(r.words, false);
             // The page they borrowed it from, as "Leave" does.
@@ -776,25 +835,29 @@ export class Command {
     if (!row || this.s.step !== 'list') return;
     const at = this.s.rows.findIndex((r) => r.id === row.id);
     if (at >= 0 && at !== this.s.at) this.show({ at });
-    this.put({ menu: this.menuOf(this.s.rows[at] ?? row, '', 0), hint: null });
+    this.put({ menu: this.menuOf(this.s.rows[at] ?? row, ''), hint: null });
   }
-  private menuOf(row: Row, text: string, at: number): MenuNow {
+  private menuOf(row: Row, text: string, prior?: MenuNow): MenuNow {
     const q = text.trim().toLowerCase(),
       all = actsOf(this.seen, row);
     const acts = q
       ? all.filter((a) =>
           q.split(/\s+/).every((w) =>
-            a.title
+            (a.title + ' ' + (a.also ?? ''))
               .toLowerCase()
               .split(/[^\p{L}\p{N}]+/u)
               .some((x) => x.startsWith(w)),
           ),
         )
       : all;
-    return { row, text, acts, at: Math.max(0, Math.min(at, acts.length - 1)) };
+    // Feed updates can insert a Close action ahead of an alert. If the choice went away,
+    // leave Enter unassigned until the trader moves or edits the filter.
+    const selected = prior?.acts[prior.at];
+    const at = prior ? acts.findIndex((a) => a.id === selected?.id && a.title === selected.title) : 0;
+    return { row, text, acts, at };
   }
   menuType(text: string): void {
-    if (this.s.menu) this.put({ menu: this.menuOf(this.s.menu.row, text, 0) });
+    if (this.s.menu) this.put({ menu: this.menuOf(this.s.menu.row, text) });
   }
   menuChoose(at: number): void {
     const m = this.s.menu;
@@ -936,7 +999,7 @@ export class Command {
         this.alternatives.length > 0 ||
         isSpokenAsk(this.s.rows) ||
         (this.spoken && this.s.rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
-      if (!unresolvedSpoken) this.mine.recent(text);
+      if (!unresolvedSpoken) this.recent(text);
       this.alternatives = [];
       this.spoken = false;
       return this.list('', null);
@@ -992,7 +1055,7 @@ export class Command {
       return false;
     }
     if (mod && !alt && !shift && char === '.') return once(() => this.repeat());
-    if (mod && !alt && !shift && char === 'z' && !this.s.text) return once(() => this.takeBack());
+    if (mod && !alt && !shift && char === 'z' && !menu && !this.s.text) return once(() => this.takeBack());
     // An action's own key works in the list and in the open list of actions.
     const own = `${mod ? 'mod+' : ''}${alt ? 'alt+' : ''}${shift ? 'shift+' : ''}${enter ? 'enter' : char}`;
     const target = menu ? menu.row : this.s.rows[this.s.at],
@@ -1084,7 +1147,7 @@ function isSpokenAsk(rows: readonly Row[]): boolean {
 
 // Two different amounts can round to the same displayed cents.
 function sameCopy(a: Row, b: Row): boolean {
-  if (!samePicture(a.picture, b.picture)) return false;
+  if (!samePicture(a.picture, b.picture) || a.acts?.[0]?.title !== b.acts?.[0]?.title) return false;
   if (a.id !== 'answer') return true;
   const copy = (r: Row) => r.acts?.find((x) => x.do.to === 'copy')?.do;
   const x = copy(a),
@@ -1092,10 +1155,18 @@ function sameCopy(a: Row, b: Row): boolean {
   return (x?.to === 'copy' ? x.text : undefined) === (y?.to === 'copy' ? y.text : undefined);
 }
 
-/** Enter would do something else than a moment ago. An offered stop goes with the market, and the review shows its price: under 0.5% it is the same offer. */
+/** The two are farther apart than one part in so many. */
+const apart = (was: string, now: string, parts: string): boolean => cmp(mul(abs(sub(now, was)), parts, 'floor'), abs(was)) > 0;
+/**
+ * Enter would do something else than a moment ago. An offered stop goes with the market, and the review shows its price: under 0.5% it is
+ * the same offer, and so is a loss that moved by less than 2%.
+ */
 function turnedInto(was: Row, now: Row): boolean {
-  if (now.means !== was.means || !now.offers !== !was.offers) return true;
-  return !!now.offers && !!was.offers && cmp(mul(abs(sub(now.offers, was.offers)), '200', 'floor'), abs(was.offers)) > 0;
+  if (now.means !== was.means || !now.offers !== !was.offers || !now.costs !== !was.costs) return true;
+  return (
+    (!!now.offers && !!was.offers && apart(was.offers, now.offers, '200')) ||
+    (!!now.costs && !!was.costs && apart(was.costs, now.costs, '50'))
+  );
 }
 
 /** The same row with the figures of now in it, for those who read them from `thing`. Nothing a person reads as text changed. */
@@ -1104,6 +1175,7 @@ function freshen(was: Row, now: Row): Row {
     was.thing = now.thing;
   if (now.offers) {
     was.offers = now.offers;
+    was.costs = now.costs;
     was.acts = now.acts;
   }
   return was;

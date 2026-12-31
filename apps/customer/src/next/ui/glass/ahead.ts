@@ -7,18 +7,15 @@
  * What is drawn is a copy: Home itself stays hidden and untouched. The copy lies in a closed frame of its own, so that nobody sees, presses, finds or hears
  * it, and no other code meets it.
  */
+import { pageZoom } from '../../base/page-zoom.ts';
 import { sleep } from '@intafaced/contracts/sleep';
 import { measured } from '../../base/boxes-ahead.tsx';
+import { freeMoments } from '../../base/free.ts';
 import { drawAhead, stands } from './liquid.ts';
 import { look } from './tone.ts';
 
-/** For so long the hand has to rest before a step. Whoever never rests waits no longer than `AT_MOST` for the next one. */
-const RESTS_MS = 200,
-  AT_MOST = 3_000;
-const HAND = ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const;
-
-const idle = (): Promise<unknown> =>
-  new Promise((go) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(go) : setTimeout(go, 60)));
+/** A hidden Home is written until nothing in it changes, and no longer than this. */
+const AT_MOST = 3_000;
 const picture = (): Promise<unknown> => new Promise((go) => requestAnimationFrame(go));
 const hidden = (el: Element): boolean => (el as HTMLElement).style.display === 'none';
 
@@ -100,19 +97,7 @@ function showOnly(copy: HTMLElement, part: Element): void {
 
 /** `size`: how large Home will be drawn. It ends when somebody goes there, whatever is left: the page then does the rest itself, as it always did. */
 export async function getReady(size: number, over: AbortSignal): Promise<void> {
-  let hand = performance.now();
-  const touched = (): void => void (hand = performance.now());
-  for (const kind of HAND) addEventListener(kind, touched, { capture: true, passive: true, signal: over });
-  const free = async (): Promise<void> => {
-      const since = performance.now();
-      do await (over.aborted ? null : idle());
-      while (
-        !over.aborted &&
-        performance.now() - hand < RESTS_MS &&
-        performance.now() - since < AT_MOST &&
-        (await sleep(50)) === undefined
-      );
-    },
+  const free = freeMoments(over),
     gone = (): boolean => over.aborted || document.hidden;
   // The page builds the hidden Home bit by bit, whenever the desk leaves it time.
   let ink = document.querySelector<HTMLCanvasElement>('canvas.pool');
@@ -133,7 +118,7 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
   await drawAhead(ink, { tone: look.read(), calm: Number(ink.dataset['calm']) || 0, w, h, free, gone }).catch(() => undefined);
   await free();
   if (gone()) return;
-  const { frame, take, dressed } = frameFor(size, Number(document.documentElement.style.zoom) || 1),
+  const { frame, take, dressed } = frameFor(size, pageZoom()),
     away = (): void => frame.remove();
   over.addEventListener('abort', away, { once: true });
   await Promise.race([dressed, sleep(1_000)]);

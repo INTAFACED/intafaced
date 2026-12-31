@@ -4,24 +4,24 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { useCopiedAt } from '../first/book.tsx';
+import { useCopiedAt } from '../first/reading.tsx';
 import { isWithout } from '../../base/fired.ts';
 import { useBlank } from '../../base/blank.ts';
 import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useUnread, useWhy } from '../columns/state.tsx';
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
-import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug, whole } from '../columns/kit.tsx';
+import { HouseIs, cash, pct, rough, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
-import { dollars } from '../sheet/figures.ts';
+import { dollars, gained } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
-import { ifAll, readNow, type If } from '../sheet/rows.ts';
-import { gainsIn } from '../glass/hero-ink.ts';
+import { ifAll, ifEach, readNow, useAhead, type If } from '../sheet/rows.ts';
+import { gainsIn } from '../glass/gains.ts';
 import { useLean } from '../glass/lean.ts';
 import { fits, useGain, useSpans } from '../glass/reach.ts';
 import { DOWN, UP, tint, useLook } from '../glass/tone.ts';
@@ -45,6 +45,8 @@ const PAST = 0.58,
   FOOT = 26;
 /** So long a finger rests before it reads the line, in ms: a thumb that is about to scroll is never still that long. */
 const REST = 220;
+/** One step for each percent. */
+const MOVES = Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH);
 const SPANS: readonly (readonly [Span, string])[] = [
   ['day', 'Day'],
   ['week', 'Week'],
@@ -80,7 +82,6 @@ export function Scrub(): JSX.Element {
       if (v === null) return null;
       return s !== null && Math.abs(Number(v) - Number(s)) < seeing(Number(v)) ? s : (stood.current = v);
     }),
-    lost = read.is === 'unknown',
     only = usePartOnly(),
     all = only ? null : known(read),
     span = useSyncExternalStore(line.watch, () => line.span),
@@ -96,10 +97,10 @@ export function Scrub(): JSX.Element {
     trades = known(usePart(plug.positions, (p) => p.length > 0)),
     asked = useWould((t) => t.total) !== null,
     some = coins !== false || trades !== false || asked,
-    // The right side is a sum of everything, so it waits until everything is there. The page keeps its height meanwhile.
+    // The right side is a sum of everything, so it waits until everything is there. The page keeps its height meanwhile, and while it can't be read.
     counted = useCounted(),
     moves_ = some && counted === 'all',
-    H = some && !lost ? HIGH : LOW;
+    H = some ? HIGH : LOW;
   const box = useRef<HTMLDivElement>(null),
     ink = useRef<HTMLCanvasElement>(null),
     [w, setW] = useState(0),
@@ -112,7 +113,7 @@ export function Scrub(): JSX.Element {
     }),
     was = was_ ? Number(was_) : null;
   const total = all === null ? null : Number(all);
-  // What is worth what at each move of every price. Read again only when the line is drawn again.
+  // What is worth what at each move of every price, as it was drawn last.
   const curve = useRef<If[]>([]);
   // Whatever opens works with the figures of now, so the line lets go.
   useEffect(() => onOpen(() => line.now()), [line]);
@@ -170,8 +171,14 @@ export function Scrub(): JSX.Element {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
   const blank = useBlank(ink),
-    covered = useContext(BehindSheet);
-  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered, one], () => {
+    covered = useContext(BehindSheet),
+    right = useAhead(
+      { plug, only: one, on: ahead > 0 && total !== null, now: m.is === 'if', quiet: covered },
+      [w, past, pts, came, inked, turn, away, under, l, noLine, blank],
+      (n) => ({ n, flat: ifEach(plug, n, MOVES, one) }),
+    ),
+    [, settle] = useReducer((n: number) => n + 1, 0);
+  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered, one, right], () => {
     const cv = ink.current;
     if (covered || !cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -217,9 +224,7 @@ export function Scrub(): JSX.Element {
       // Money that came in is not a win: it is written where it happened.
       if (!away) {
         const marks = came.flatMap((e) =>
-          e.what === 'deposit' && e.amount && e.at >= Date.now() - ms
-            ? [{ x: here - ((Date.now() - e.at) / ms) * here, amount: e.amount }]
-            : [],
+          !e.out && e.at >= Date.now() - ms ? [{ x: here - ((Date.now() - e.at) / ms) * here, amount: e.amount }] : [],
         );
         g.save();
         g.setLineDash([2, 3]);
@@ -264,24 +269,22 @@ export function Scrub(): JSX.Element {
       g.fillRect(16, mid, here - 16, 1 / s);
     }
     // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
-    if (!ahead) {
+    if (!right) {
       curve.current = [];
       return;
     }
-    const n = readNow(plug),
-      moves: If[] = [],
-      flat: number[] = [];
-    for (let i = 0; i <= 40; i++) {
-      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH, one);
-      flat.push(x.change);
-      moves.push({ ...x, change: x.change + lean(i) });
-    }
+    const { n } = right,
+      flat = right.flat.map((x) => x.change),
+      moves = right.flat.map((x, i): If => ({ ...x, change: x.change + lean(i) })),
+      first = curve.current.length === 0;
     const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
     curve.current = moves;
     // What would be has a scale of its own: from the largest loss to the largest win.
     const far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
       yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
     bend.current = yr;
+    // Whoever points before it stood has the dot on it at once.
+    if (first && m.is === 'if') settle();
     const X = (i: number): number => then + ROOM + (i / 40) * ahead;
     g.fillStyle = tint('t3', 0.26);
     g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.
@@ -595,13 +598,13 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
       'Nothing was recorded then'
     ) : (
       <>
-        <span className={up(made ?? total - was)}>{dollars(made ?? total - was, 0, true)}</span>
-        <span>since then{added && added > 1 ? `, and ${dollars(added, 0)} added` : ''}</span>
+        <span className={up(made ?? total - was)}>{gained(made ?? total - was)}</span>
+        <span>since then{added && added > 1 ? `, and ${dollars(added, added >= 100 ? 0 : 2)} added` : ''}</span>
       </>
     )
   ) : change !== null && total !== null ? (
     <>
-      <span className={up(change)}>{dollars(change, 0, true)}</span>
+      <span className={up(change)}>{gained(change)}</span>
       {total ? (
         <span className={up(change)}>
           {change > 0 ? '+' : ''}
@@ -632,9 +635,11 @@ function Gains({ span }: { span: Span }): JSX.Element {
   const today = useGain('day'),
     of = useGain(span),
     long = span === 'day' ? null : of;
-  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long : null,
+  const more = !today.late && long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
     t = today.did;
-  if (!t || (!Number(t) && !more)) return <> </>;
+  if (today.checking) return <span className="t-gain">Checking… –</span>;
+  if (today.late && !t) return <span className="t-gain">– {today.word}</span>;
+  if (!t || (!Number(t) && !more && !today.late)) return <> </>;
   return (
     <>
       <span className="t-gain">
@@ -644,8 +649,8 @@ function Gains({ span }: { span: Span }): JSX.Element {
       </span>
       {more ? (
         <span className="t-gain more">
-          <b>{whole(more.did, true)}</b>
-          {more.word}
+          <b>{rough(more)}</b>
+          {of.word}
         </span>
       ) : null}
     </>
@@ -654,25 +659,32 @@ function Gains({ span }: { span: Span }): JSX.Element {
 function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const n = readNow(plug),
     base = (id: string): string => n.markets.get(id)?.base ?? id,
-    of = (e: string): string[] => i.ends.filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
+    of = (e: string): string[] =>
+      [...i.ends, ...i.opened].filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
   const met = (what: 'stop' | 'sell' | 'buy'): string[] => i.own.flatMap((c) => c.met.flatMap((x) => (x.what === what ? [c.asset] : [])));
   const stops = [...of('stop'), ...met('stop')],
     targets = [...of('target'), ...met('sell')],
     buys = met('buy'),
+    opens = i.opened.filter((q) => q.met.length > 0),
+    unsaid = i.opened.filter((q) => q.profit === null).map((q) => base(q.market)),
     gone = of('liquidation'),
     bare = [...n.positions.values()].filter((q) => isWithout(q) && (q.side === 'long') === move < 0).map((q) => base(q.market));
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
-  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !bare.length)
-    return 'No stop and no target is reached';
+  const hasShort = [...n.positions.values()].some((q) => q.side === 'short');
+  const guard = hasShort ? 'auto-close' : 'auto-sell';
+  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
+    return `No ${guard} and no target is reached`;
   return [
     gone.length ? `${list(gone)} closed by force` : '',
     i.unsure ? 'a forced close can’t be ruled out' : '',
-    stops.length ? `${count(stops.length, 'stop')} hit` : '',
+    stops.length ? `${count(stops.length, guard)} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
-    bare.length ? `${list(bare)} without a stop` : '',
+    opens.length ? `${list(opens.map((q) => `${base(q.market)} ${q.met[0]!.what}`))} filled` : '',
+    unsaid.length ? `the waiting order in ${list(unsaid)} isn’t counted` : '',
+    bare.length ? `${list(bare)} without an ${guard}` : '',
   ]
     .filter(Boolean)
     .join(', ');

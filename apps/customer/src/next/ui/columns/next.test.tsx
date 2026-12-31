@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** What comes next, from a TEST account. No other market event arrives between the reads. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
@@ -57,7 +58,7 @@ test.each([
     }),
     box = document.createElement('div'),
     root = createRoot(box),
-    empty = () => /no stop/i.test(box.textContent!),
+    empty = () => /no auto-(?:sell|close)/i.test(box.textContent!),
     useLines = Page === Next ? phoneLines : glassLines,
     render = (account: Plug) =>
       act(() =>
@@ -131,7 +132,7 @@ test.each([
     }
     const stop = { orderId: 'stop', trigger: '3200', result: null, open: null };
     act(() => owned.set(known([{ ...coin, stopsRead: 'known', stop }])));
-    for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toMatch(/ETH.*stop/i);
+    for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toMatch(/ETH.*auto-sell/i);
     act(() => owned.set(known([])));
     const answer = () => box.querySelector('output')?.textContent;
     expect(answer()).toMatch(/no price alert/i);

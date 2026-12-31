@@ -5,12 +5,12 @@
  * it filled, and only then the new one is placed, with the stop and the target it had. So there is never more than one of them on its way,
  * and one that filled, went, changed or can't stand at its new price stays as it is, is named, and holds up no other.
  */
-import { priceStepOf, type VenueAccountSummary, type VenueOrder } from '../../../features/trade/plain';
+import { priceStepOf, type VenueOrder } from '../../../features/trade/plain';
 import { moveSays } from '../../base/reviews';
 import type { Draft, Problem } from '../../plug';
 import { add, compare, dec, str, sub, times, ZERO } from './amounts';
 import { judge, orderIn, planChange, withoutIt } from './change';
-import { positionIn, type Facts } from './facts';
+import { freeFor, positionIn, type Facts } from './facts';
 import { exitsOf, kindOf, orderFill } from './guards';
 import { no, type Moving, type Planned, type Step } from './plan';
 import { blank, standing, wholeAtStops, WRONG_SIDE } from './rules';
@@ -45,7 +45,7 @@ function target({ by }: Move, order: VenueOrder, f: Facts): string | null {
 }
 
 /** Why one stays where it is, after its price: "44,310 stays: …". */
-function whyNot({ refused, words }: Refusal, order: VenueOrder, to: string): string {
+function whyNot({ refused, words }: Refusal, to: string): string {
   switch (refused) {
     case 'next.no_change':
       return 'the step is smaller than the smallest price step';
@@ -53,8 +53,6 @@ function whyNot({ refused, words }: Refusal, order: VenueOrder, to: string): str
       return `at ${shown(to)} it would fill at once`;
     case 'next.order_not_ours':
       return "it wasn't placed here";
-    case 'next.stop_not_together':
-      return (dec(order.filled) ?? ZERO) > ZERO ? 'part of it has filled, and moving it would take the stop off that part' : bare(words);
     case WRONG_SIDE:
       return `${shown(to)} is on the wrong side of its own stop or target`;
     default:
@@ -66,10 +64,11 @@ const bare = (words: string): string => words.replace(/\.$/, '').replace(/^(?=[A
 /** The account once this one has moved, for judging the next: the money it takes is taken. */
 function after(f: Facts, order: VenueOrder, to: string, preview: ReturnType<typeof blank>): Facts {
   const { free } = preview.after;
-  const summary = f.summary && free !== null && !order.reduceOnly ? ({ ...f.summary, free } as VenueAccountSummary) : f.summary;
+  const summary = f.summary && !order.reduceOnly ? { ...f.summary, free } : f.summary;
   // A purchase of a coin keeps its whole price aside, an order for a future its margin.
   const locked = f.market.kind === 'spot' && order.side === 'buy' ? preview.value : preview.margin;
-  const orders = f.orders.map((one) => (one === order ? { ...one, price: to, locked: locked ?? one.locked } : one));
+  // It goes out anew, with what is left of it.
+  const orders = f.orders.map((one) => (one === order ? { ...one, price: to, amount: left(order), locked: locked ?? one.locked } : one));
   const dollars = f.market.kind === 'spot' && order.side === 'buy' ? dec(free) : null;
   return { ...f, orders, summary, ...(f.coins && dollars !== null ? { coins: { ...f.coins, dollars } } : {}) };
 }
@@ -125,7 +124,7 @@ export function planMoves(draft: Move, f: Facts, turned: ReadonlyMap<string, str
     }
     const planned = planChange({ do: 'change order', orderId: id, price: to }, then);
     if (!planned.ok) {
-      stay(whyNot(planned.refusal, order, to));
+      stay(whyNot(planned.refusal, to));
       continue;
     }
     const now = orderIn(then, id)!;
@@ -165,7 +164,7 @@ export function planMoves(draft: Move, f: Facts, turned: ReadonlyMap<string, str
         ifStop,
         ifStopNow,
         liquidation: { before: now.liquidation.before, after: now.liquidation.before },
-        after: { ...now.after, free: then.summary?.free ?? null, marginUsed: blank(then).before.marginUsed },
+        after: { ...now.after, free: freeFor(then), marginUsed: blank(then).before.marginUsed },
       },
       words: moveSays({
         moves,
@@ -225,7 +224,7 @@ function movingOf(order: VenueOrder, to: string, f: Facts): Moving {
       if (!same || exits(now, there) !== exits(f, order))
         return { refused: 'next.account_changed', words: 'it was changed since your review, so it stays' };
       const planned = planChange({ do: 'change order', orderId: id, price: to }, now);
-      return planned.ok ? null : { refused: planned.refusal.refused, words: `it stays, because ${whyNot(planned.refusal, there, to)}` };
+      return planned.ok ? null : { refused: planned.refusal.refused, words: `it stays, because ${whyNot(planned.refusal, to)}` };
     },
   };
 }

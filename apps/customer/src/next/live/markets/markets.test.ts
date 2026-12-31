@@ -1,11 +1,14 @@
+import { dayIn } from '../../base/day';
 import { worstDayFromBars, type DailyPriceBar } from '../../base/worst-day';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { encodeCompactMarketDays, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { Candle, Known, Market, MarketId, Position, Quote, Trade } from '../../plug';
 import { cell } from '../cell';
-import type { Answer } from '../store';
+import { asKnown } from '../market';
+import { derive, type Answer, type Get } from '../store';
 import type { Untold } from '../trades-of';
 import { createMarkets } from './index';
+import * as said from './said';
 import { DAY, decodeMarketDaysAnswer, HOUR, type Pasts } from './pasts';
 
 const TODAY = Date.UTC(2026, 11, 24);
@@ -69,10 +72,13 @@ function shelf(
     slices: { read: (): Answer<Pasts['slices']> => ({ value: lines, at: NOW }), watch: () => () => undefined },
     candles: () => cell<readonly Candle[]>({ is: 'unknown', why: 'No candles.' }),
     year: () => ({ read: (): Answer<readonly DailyPriceBar[]> => ({ value: year, at: NOW }), watch: () => () => undefined }),
+    person: cell<string>(known('first')),
+    whose: (get: Get) => valueOf(get(reads.person)),
     positions: cell<readonly Position[]>(known([])),
     trades: cell<readonly Trade[]>(known([])),
     untold: cell<readonly Untold[]>(known([])),
     sold: cell<Readonly<Record<MarketId, string | null>>>(known({})),
+    words: { read: () => said, watch: () => () => undefined },
     now: () => NOW,
   };
   return { reads, part: () => createMarkets(reads) };
@@ -80,6 +86,68 @@ function shelf(
 const THREE = [market('BTC-PERP'), market('xyz:GOLD-PERP', { group: 'metal' }), market('NEW-PERP')];
 
 describe('the whole market at once', () => {
+  // Catches: the days that are over are worked out once for all answers that hold the same list, so what only looks the same must not get another's figures.
+  it('counts a week from the newest answer, and the same closes of other days as other days', () => {
+    const closes = Array.from({ length: 40 }, (_, i) => (i % 2 ? '102' : '100'));
+    const kept = days(closes);
+    const week = { at: new Date(NOW - 7 * DAY).toISOString(), price: '88' };
+    const read = (one: MarketDays) =>
+      valueOf(
+        shelf([market('BTC-PERP')], { 'BTC-PERP': quote('110') }, { 'BTC-PERP': one })
+          .part()
+          .board.read(),
+      ).rows['BTC'];
+    expect(read(kept)).toMatchObject({ week: '0.1', month: '0.07843' });
+    expect(read({ ...kept, weekAgo: week })).toMatchObject({ week: '0.25', month: '0.07843' });
+    expect(read({ ...kept, firstDay: new Date(TODAY - 39 * DAY).toISOString() })).toMatchObject({ month: '0.1' });
+  });
+
+  // Catches: a share that shows +8.2% since New York closed with the × of its 24 hours beside it (#19892).
+  it('measures a day against a usual one by the move that is shown beside it', () => {
+    const closes = Array.from({ length: 40 }, (_, i) => (i % 2 ? '102' : '100'));
+    const closed = (at: string) => ({ sinceClose: { at: Date.parse(at), move: '-0.082' } });
+    const { part } = shelf(
+      [market('NVDA-PERP', { group: 'stock' }), market('AMD-PERP', { group: 'stock' }), market('BTC-PERP')],
+      {
+        'NVDA-PERP': quote('110', closed('2026-12-23T21:00:00Z')),
+        // read at a close long ago: every list shows the 24 hours then
+        'AMD-PERP': quote('110', closed('2026-12-18T21:00:00Z')),
+        'BTC-PERP': quote('110'),
+      },
+      { 'NVDA-PERP': days(closes), 'AMD-PERP': days(closes), 'BTC-PERP': days(closes) },
+    );
+    const { rows } = valueOf(part().board.read());
+    expect(['NVDA', 'AMD', 'BTC'].map((id) => [dayIn(rows[id], NOW).move, rows[id]?.usual, rows[id]?.times])).toEqual([
+      ['-0.082', '0.02', '4.1'],
+      ['0.03', '0.02', '1.5'],
+      ['0.03', '0.02', '1.5'],
+    ]);
+  });
+
+  // Catches: what comes in right after a board was made is never seen, because nothing asks again when its time has passed.
+  it('is made at once when it can be, then at most twice a second, and never leaves out the last thing that came', () => {
+    vi.useFakeTimers({ now: NOW });
+    try {
+      const { reads } = shelf([market('BTC-PERP')], { 'BTC-PERP': quote('110') });
+      const past = cell<Pasts['days']>({ is: 'loading' });
+      const live = createMarkets({ ...reads, days: derive((get) => asKnown(get(past))) });
+      const said: (string | null | undefined)[] = [];
+      const stop = live.board.watch(() => said.push(valueOf(live.board.read()).rows['BTC']?.week));
+      const come = (price: string) =>
+        past.set(known({ 'BTC-PERP': { ...days(['100']), weekAgo: { at: new Date(NOW - 7 * DAY).toISOString(), price } } }));
+      come('100');
+      expect(said).toEqual(['0.1']);
+      come('88');
+      come('55');
+      expect(said).toEqual(['0.1']);
+      vi.advanceTimersByTime(500);
+      expect(said).toEqual(['0.1', '1']);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Catches: a day nobody recorded counted as the day before it or as no move; every figure is still a valid Dec, so types pass.
   it('works out each figure from the closes that are known, and leaves the others open', () => {
     const closes = Array.from({ length: 40 }, (_, i) => (i % 2 ? '102' : '100'));
@@ -290,6 +358,24 @@ describe('finding a market', () => {
   });
 });
 
+// Catches: what a thing is, and the words people say for it, missing for good because the list stood before their file came (#19851).
+it('says what a thing is, and finds it by what people call it, as soon as the words are here', () => {
+  const { reads } = shelf([market('BTC-PERP')], { 'BTC-PERP': quote('2') });
+  let [here, tell]: [typeof said | null, () => void] = [null, () => undefined];
+  const words = { read: () => here, watch: (onChange: () => void) => ((tell = onChange), () => undefined) };
+  const part = createMarkets({ ...reads, words });
+  const heard = vi.fn();
+  const stop = part.assets.watch(heard);
+  expect(valueOf(part.assets.read())[0]).toMatchObject({ id: 'BTC', name: 'Bitcoin', about: null });
+  expect([part.find('bitcoin').length, part.find('xbt').length]).toEqual([1, 0]);
+  here = said;
+  tell();
+  expect(heard).toHaveBeenCalled();
+  expect(valueOf(part.assets.read())[0]!.about).toEqual([expect.any(String), expect.any(String)]);
+  expect(part.find('xbt').map((one) => one.asset.id)).toEqual(['BTC']);
+  stop();
+});
+
 // Catches: "Worst day −16.3%" on the page of a coin and 24% for the same coin in the search: one counted to the close, the other to the lowest price.
 it('counts the worst day of a coin’s page where the search counts it, from the close before to the lowest price', () => {
   const year = Array.from({ length: 30 }, (_, i): DailyPriceBar => ({
@@ -313,10 +399,36 @@ it('counts the worst day of a coin’s page where the search counts it, from the
   expect(facts?.best).toMatchObject({ at: year[13]!.t, change: worstDayFromBars(year, NOW).up });
 });
 
+// Catches: the year gone through again at each price, a tenth of a second on a cheap phone each time.
+it('goes through a year of days once, however many prices come', () => {
+  let looks = 0;
+  const year = Array.from({ length: 365 }, (_, i): DailyPriceBar => ({
+    t: TODAY - (364 - i) * DAY,
+    open: '100',
+    high: '103',
+    get low() {
+      looks += 1;
+      return i === 200 ? '76' : '98';
+    },
+    close: '100',
+  }));
+  const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') }, { 'BTC-PERP': days(['100']) }, {}, year);
+  const facts = part().facts('BTC');
+  const stop = facts.watch(() => undefined);
+  const once = looks;
+  expect(once).toBeGreaterThanOrEqual(365);
+  for (let i = 1; i <= 50; i += 1) {
+    reads.quotes.set(known({ 'BTC-PERP': quote(`${110 + i}`) }));
+    expect(valueOf(facts.read())?.worst?.change).toBe('-0.24');
+  }
+  stop();
+  expect(looks).toBe(once);
+});
+
 describe('what one asset did for a person', () => {
   const trade = (result: string) => ({ market: 'BTC-PERP', result }) as Trade;
   const open = (profit: string, paid: Position['paid']) => ({ market: 'BTC-PERP', profit, paid }) as Position;
-  // Catches: funding that couldn't be read told as "$0", float sums of money, and "you never traded it" while nobody could look.
+  // Catches: float sums of money, and "you never traded it" while nobody could look.
   it('adds exactly, names what it could not read, and never says "never traded" without having looked', () => {
     const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });
     const did = part().did('BTC');
@@ -324,30 +436,49 @@ describe('what one asset did for a person', () => {
     reads.trades.set(known([trade('0.1'), trade('0.2'), trade('-0.05')]));
     reads.positions.set(known([open('1.000000000000000001', { fees: '1', funding: '0.3' })]));
     expect(valueOf(did.read())).toEqual({
-      total: '1.250000000000000001',
       closed: '0.25',
-      open: '1.000000000000000001',
-      funding: '0.3',
       trades: 3,
       won: 2,
       best: '0.2',
       worst: '-0.05',
     });
     reads.positions.set(known([open('1', null)]));
-    expect(valueOf(did.read())?.unread).toEqual(['funding']);
+    expect(valueOf(did.read())?.unread).toBeUndefined();
     reads.untold.set(known([{ market: 'BTC-PERP', at: NOW }]));
-    expect(valueOf(did.read())?.unread).toEqual(['funding', 'trades']);
+    expect(valueOf(did.read())?.unread).toEqual(['trades']);
     reads.untold.set(known([]));
     reads.trades.set(known([]));
     reads.positions.set(known([]));
     // a coin that was only bought and sold has a result too, and one whose cost nobody knows says so
     reads.sold.set(known({ 'BTC-PERP': '-9.421458' }));
-    expect(valueOf(did.read())).toMatchObject({ sold: '-9.421458', total: '-9.421458', trades: 0 });
+    expect(valueOf(did.read())).toMatchObject({ sold: '-9.421458', closed: '0', trades: 0 });
     reads.sold.set(known({ 'BTC-PERP': null }));
-    expect(valueOf(did.read())).toMatchObject({ total: '0', unread: ['coins'] });
+    expect(valueOf(did.read())).toMatchObject({ closed: '0', unread: ['coins'] });
     expect(valueOf(did.read())).not.toHaveProperty('sold');
     reads.positions.set({ is: 'unknown', why: 'Sign in to see it.' });
     expect(part().did('BTC').read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
+  });
+
+  // Catches: a market result outlasting the readings it came from.
+  it('the market result follows the portfolio and keeps its value through a refresh', () => {
+    const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });
+    const did = part().did('BTC');
+    const fails = { is: 'unknown', why: 'The exchange isn’t answering right now.' } as const;
+    reads.trades.set(known([trade('724.61')]));
+    expect(valueOf(did.read())?.closed).toBe('724.61');
+    reads.trades.set(fails);
+    expect(did.read()).toMatchObject({ is: 'old', value: { closed: '724.61' } });
+    // The next portfolio has a different sequence of readings.
+    reads.person.set(known('second'));
+    expect(did.read()).toEqual(fails);
+    reads.trades.set({ is: 'loading' });
+    expect(did.read()).toEqual({ is: 'loading' });
+    reads.trades.set(known([trade('1')]));
+    expect(valueOf(did.read())?.closed).toBe('1');
+    // signed out
+    reads.person.set(known(''));
+    reads.trades.set({ is: 'unknown', why: 'Sign in to see it.' });
+    expect(did.read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
   });
 
   // Catches: compact marketDays replies losing null days or tiny decimals when decoded on the client.

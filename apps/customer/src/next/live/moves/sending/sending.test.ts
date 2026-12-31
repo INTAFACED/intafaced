@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { withDepositAccount } from '@intafaced/venue-contracts';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
+import { transferCalldata } from '../../../../features/protocol/wallet/transfer';
 import type { MoneyDraft } from '../../../plug/money';
 import { accountHeard } from '../../../../shared/account-stands';
 import { LOADING } from '../../store';
 import { depositIn, rowOf } from './rows';
-import { FAST, FRIEND, into, out, OWNER, reviewed, T0, world, type Tab, type World } from './sending.testkit';
+import { FAST, FRIEND, into, out, OWNER, reviewed, T0, toFriend, world, type Tab, type World } from './sending.testkit';
 
 const MINUTE = 60_000;
 beforeEach(() => {
@@ -374,6 +376,63 @@ describe('one confirmation takes money out once', () => {
     expect(w.paid).toEqual([]);
   });
 
+  // Catches: a deposit reviewed for one account and paid into the one that took its place in another tab or on another device since.
+  it('pays nothing in for an account that no longer stands there, or while nobody can say which one does', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    stands('1', 10);
+    const before = await reviewed(tab, into());
+    // this tab only hears of it because it asks
+    w.state.onDeposits = () => stands('2', 11);
+    expect(await tab.send(before)).toMatchObject({
+      result: 'refused',
+      words: 'Another account stands here now. Look again. Nothing left.',
+    });
+    w.state.onDeposits = null;
+    const next = await reviewed(tab, into());
+    w.state.deposits = false;
+    await tab.send(next);
+    expect(w.kept().find((one) => one.id === next.id)).toMatchObject({
+      is: 'sign',
+      why: 'Still reading the exchange. Try again in a moment.',
+    });
+    expect([w.state.prompts, w.chain.sent.length]).toEqual([0, 0]);
+    w.state.deposits = true;
+    await tab.reply(next.id, { signature: 'yes' });
+    expect([w.state.prompts, w.chain.sent.length]).toEqual([1, 1]);
+  });
+
+  // Catches: a payment that doesn’t say which practice account it was confirmed for, or one to a real exchange or from another wallet that is changed.
+  it('says in a payment into practice which account it was confirmed for, and changes no other payment', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    const plain = transferCalldata(`0x${'22'.repeat(20)}`, 20_000_000n);
+    const pays = async () => {
+      expect(await tab.send(await reviewed(tab, into('20')))).toMatchObject({ result: 'accepted' });
+      const { data } = w.chain.sent.at(-1)!;
+      w.credit(w.chain.sent.length - 1);
+      await tab.look();
+      vi.setSystemTime(Date.now() + 20 * MINUTE);
+      return data;
+    };
+    stands('12', 20);
+    // the wallet has it already when another account comes to stand there
+    w.state.onWallet = () => stands('13', 21);
+    w.state.names = true;
+    expect(await pays()).toBe(withDepositAccount(plain, '12'));
+    expect(w.kept()[0]).toMatchObject({ account: '12', is: 'left' });
+    w.state.onWallet = null;
+    // a wallet they brought, and an exchange that doesn't read it
+    w.state.ours = false;
+    expect(await pays()).toBe(plain);
+    [w.state.ours, w.state.names] = [true, false];
+    expect(await pays()).toBe(plain);
+  });
+
   it('lets nothing out that was stopped, turned down, old, copied, or can’t be kept', async () => {
     const w = world();
     const tab = w.tab();
@@ -478,6 +537,44 @@ describe('one confirmation puts money in once', () => {
     expect(w.row().move).toMatchObject({ state: 'arrived', now: { where: 'trading' }, amount: '50', fee: '0', arrives: '50' });
     expect(w.row().move.words).toBe('Moved 50 USDC to trading');
     expect((await reviewed(tab, into('30'))).preview.amount).toBe('30');
+  });
+
+  it('times a deposit by its credit, even when the browser checks the network a minute later', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, into()));
+    vi.setSystemTime(T0 + 55_000);
+    w.credit();
+    vi.setSystemTime(T0 + 2 * MINUTE);
+    await tab.look();
+    const entry = w.kept()[0]!;
+    const deposit = w.seen[0]!;
+    const credit = T0 + MINUTE;
+    const arrival = {
+      arrivalId: `84532:${deposit.txHash}:0`,
+      kind: 'deposit' as const,
+      asset: 'USDC',
+      amount: '50',
+      arrivedAt: new Date(credit).toISOString(),
+    };
+    const list = <T>(value: T[]) => ({ value, at: Date.now() });
+    const told = (...lists: [Parameters<typeof depositIn>[1], Parameters<typeof depositIn>[2]]) =>
+      rowOf(entry, depositIn(entry.tx, ...lists), Date.now()).move;
+    expect(entry.endedAt).toBe(T0 + 2 * MINUTE);
+    for (const coming of [list([deposit]), LOADING, list([{ ...deposit, status: 'confirming' as const }])]) {
+      const move = told(coming, list([{ ...arrival, arrivalId: '84532:0xother:0', arrivedAt: new Date(T0).toISOString() }, arrival]));
+      expect(move).toMatchObject({ state: 'arrived', endedAt: credit });
+      expect(move.steps.map(({ at }) => at)).toEqual([entry.sentAt, null, credit]);
+    }
+    for (const came of [LOADING, list([]), list([{ ...arrival, seenOnly: true as const }])]) {
+      const move = told(list([deposit]), came);
+      expect(move.state).toBe('arrived');
+      expect(move.steps.at(-1)).toMatchObject({ state: 'done', at: null });
+    }
+    const multiple = list([{ ...arrival, arrivalId: `84532:${deposit.txHash}:1`, arrivedAt: new Date(T0).toISOString() }, arrival]);
+    expect(told(LOADING, multiple).steps.at(-1)?.at).toBeNull();
+    expect(told(list([{ ...deposit, depositRef: arrival.arrivalId }]), multiple).steps.at(-1)?.at).toBe(credit);
+    expect(told(list([{ ...deposit, status: 'not_credited' as const }]), list([arrival])).state).toBe('not credited');
   });
 
   // Catches: "Should arrive in trading, takes longer than usual" on a deposit of two hours ago that the exchange had credited, because the
@@ -667,6 +764,25 @@ it('tells a withdrawal as arrived only once the wallet shows it', async () => {
   expect(told(false)).toMatchObject({ state: 'arrived', now: { where: 'wallet' } });
 });
 
+it('tells what goes to their own protected money as money that changes its place', async () => {
+  const w = world({ wallet: '80' });
+  const tab = w.tab();
+  const made = await tab.review({ do: 'send', asset: 'USDC', amount: '5', from: 'wallet', to: FRIEND });
+  if ('refused' in made) throw new Error(made.words);
+  await tab.send(made, { lastFour: FRIEND.slice(-4), accept: made.must.flatMap((one) => (one.must === 'accept' ? [one.id] : [])) });
+  const entry = { ...w.kept()[0]!, is: 'left' as const, endedAt: Date.now() };
+  expect(rowOf(entry, {}, Date.now()).move).toMatchObject({
+    kind: 'send',
+    words: expect.stringMatching(/^Sent /),
+    to: { where: 'somebody' },
+  });
+  const own = rowOf(entry, { behind: true }, Date.now()).move;
+  expect(own).toMatchObject({ kind: 'move', to: { where: 'protected' }, now: { where: 'protected', words: 'It is in protected money.' } });
+  expect(own.words).toMatch(/^Moved 5 USDC to protected money/);
+  expect(own.to).not.toHaveProperty('address');
+  expect(own.steps.at(-1)!.words).toMatch(/^It arrived in protected money/);
+});
+
 describe('what can’t go this way says so in one sentence', () => {
   it.each([
     [{ do: 'send', asset: 'USDC', amount: '5', from: 'spending', to: FRIEND }, 'Money in Spending can’t be sent to somebody from here.'],
@@ -693,10 +809,27 @@ describe('what can’t go this way says so in one sentence', () => {
     for (const draft of [out(), into()]) expect(await words(w.tab(), draft)).toBe('reviewed');
   });
 
-  it('warns that open positions keep less behind them', () => {
-    const w = world();
+  // Catches: a review that says isolated trades may be closed sooner, when what leaves doesn't touch the margin of any of them.
+  it('warns that open positions keep less behind them only where they share the money', async () => {
+    const [own, shared] = [{ marginMode: 'isolated', size: '1' } as const, { marginMode: 'cross', size: '1' } as const];
+    const sooner = { weight: 'warns', words: expect.stringContaining('may close them sooner') };
+    const w = world({ spending: '1' });
     w.state.margin = '40';
-    expect(w.tab().preview(out()).problems).toMatchObject([{ weight: 'warns' }]);
+    w.state.outOn = 84_532;
+    const intoSpending = { ...out(), to: 'spending' } as MoneyDraft;
+    for (const draft of [out(), intoSpending, toFriend('trading')])
+      for (const [trades, said] of [
+        [[own, own], false],
+        [[own, shared], true],
+        // nobody knows how they are held
+        [null, true],
+      ] as const) {
+        w.state.trades = trades && [...trades];
+        const views = [w.tab().preview(draft), (await reviewed(w.tab(), draft)).preview];
+        for (const { problems } of views)
+          if (said) expect(problems).toContainEqual(expect.objectContaining(sooner));
+          else expect(problems).not.toContainEqual(expect.objectContaining(sooner));
+      }
   });
 });
 

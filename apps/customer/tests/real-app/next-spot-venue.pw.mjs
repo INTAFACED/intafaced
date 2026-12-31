@@ -37,7 +37,7 @@ test('buy a coin and sell part of it from Markets, matching each review and both
           .locator('..')
           .getByText(shown, { exact: true });
     },
-    '0.00001',
+    5,
   );
 });
 

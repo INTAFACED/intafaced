@@ -1,6 +1,5 @@
-/** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
+/** What stands on Home while an account is read or was just copied. Nobody else needs it, so it comes only then: import it by `reading.tsx`. */
 import {
-  createContext,
   useContext,
   useEffect,
   useEffectEvent,
@@ -13,84 +12,36 @@ import {
 } from 'react';
 import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { still } from '../../base/known.ts';
+import { askSource } from '../../base/replay-of.ts';
 import type { Known, Live, Plug, Time } from '../../plug.ts';
 import type { Asked } from '../../plug/copy.ts';
 import { Before } from './before.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
-import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
+import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
 import { Holds } from '../columns/holds.tsx';
-import { useLive, useNow, usePart } from '../../base/use-live.ts';
-import { isOwn } from './own.ts';
+import { useLive, useNow } from '../../base/use-live.ts';
 import { openedHere, ownFirst } from './opened-here.ts';
-import { Opens } from '../phone/opens.ts';
+import { Opens, type Any } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
-import { formsOf } from '../glass/stage-ask.ts';
+import { useLineReader } from '../glass/line-reader.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
-import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
+import { asOf, PriceTotal, question, useScenario, exitWord } from './scenario.tsx';
+import { ReadingIs, useReading, type Parts } from './reading.tsx';
 import { signedUsd, dateTime } from '../replay/format.ts';
 import { recentReplay, watchRecentReplay } from '../replay/recent.ts';
 
-const ANY = () => true;
 /** So long the figure of a read stands without its time beside it. */
 const AGO_MS = 60_000;
 /** So long `live/copy` goes on asking for the past of an account, from the moment somebody sees it here. Until then nobody says that there is none. */
 const PAST_MS = 80_000;
-/** The copy whose own figures were on the page. A late refresh, or a walk to another room and back, must never take us back to the public snapshot. */
-const confirmed = new WeakMap<Plug, number>();
-
-export function FirstHome({ first, children, onChoose }: { first: First; children: ReactNode; onChoose?: (() => void) | undefined }) {
-  const plug = usePlug();
-  const state = first.now;
-  const stamp = state?.at === 'copied' ? state.made.copied : null;
-  const account = usePart(seenOf(plug).account, ANY),
-    trades = usePart(plug.positions, ANY);
-  const own = first.copied || (stamp !== null && isOwn(stamp, performance.timeOrigin, account, trades));
-  const live = own || (stamp !== null && confirmed.get(plug) === stamp);
-  useEffect(() => {
-    if (live && stamp !== null) confirmed.set(plug, stamp);
-  }, [live, stamp, plug]);
-  const found = state?.at === 'read' || (state?.at === 'copied' && !live) ? state.found : null;
-  const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [plug, found, first.copy]);
-  const line = useContext(HouseIs).times?.line;
-  const ask = useQuestion(line);
-  const source = first.active ? (read ?? (live ? plug : null)) : plug;
-  // The search line asks about what stands on this page, also while that is somebody else's account.
-  useLayoutEffect(() => {
-    if (!line) return;
-    line.shows = source;
-    return () => {
-      line.shows = null;
-    };
-  }, [line, source]);
-  if (!source)
-    return (
-      <div className="ft-first">
-        <p role="status">Reading your account…</p>
-        <button type="button" className="ft-link" onClick={first.leave}>
-          Home
-        </button>
-      </div>
-    );
-  return (
-    <Scenario plug={source} ask={ask} back={() => line?.now()}>
-      {first.active ? (
-        <Reading first={first} source={source} onChoose={onChoose}>
-          {children}
-        </Reading>
-      ) : (
-        children
-      )}
-    </Scenario>
-  );
-}
-
 /**
  * What is asked: which trade, and how far its price goes. Of a borrowed account the desk asks the same (`Plug.borrowed`), so it stays there when they
  * walk from one room to the other. Of one's own it lasts as long as this page.
@@ -284,25 +235,18 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     copiedAt: made && !snapshot ? made.copied : null,
   };
 }
-/** `enter`: opens the door over this page. */
-const ReadingIs = createContext<
-  | (ReturnType<typeof useAccount> & {
-      enter(part?: string): void;
-      /** Null where the house has no such room. */
-      replay: (() => void) | null;
-    })
-  | null
->(null);
-export const useReading = () => useContext(ReadingIs);
-/** When the account that stands here was copied, also once the reading was closed and Home is their ordinary one. Null: it is no copy, or only read. */
-export function useCopiedAt(): number | null {
-  const { copy } = usePlug(),
-    reading = useReading(),
-    now = useKnown(copy?.seen ?? copy?.now);
-  return reading ? reading.copiedAt : now?.at === 'copied' ? now.made.copied : null;
+/** What reading an account adds to this page. `reading.tsx` tells the page around it. */
+export type Read = ReturnType<typeof useAccount>;
+/** What stands on this page but isn't about the account that is read, such as the sign-in at the top: it leads where it does on every other page. */
+export function Around({ children }: { children: ReactNode }) {
+  const { house, opens } = { house: useContext(HouseIs), opens: useContext(Opens), ...useReading()?.around };
+  return (
+    <HouseIs.Provider value={house}>
+      <Opens.Provider value={opens}>{children}</Opens.Provider>
+    </HouseIs.Provider>
+  );
 }
-
-function Reading({
+export function Reading({
   first,
   source,
   children,
@@ -314,19 +258,19 @@ function Reading({
   onChoose: (() => void) | undefined;
 }) {
   const house = useContext(HouseIs),
+    opens = useContext(Opens),
     r = {
       ...useAccount(first, source, onChoose),
       enter: (part?: string) => house.leave?.({ room: 'door', ...(part ? { part } : {}) }),
       // From the house around this one: an account that is only read has no rooms of its own, and this one is open to everybody.
       replay: house.plug.replay && house.leave ? () => house.leave?.({ room: 'replay' }) : null,
+      around: { house, opens },
+      parts: PARTS,
     };
-  const select = (id: string) => {
-    const trade = known(source.positions.read())?.find((p) => idOf(source, p.market) === id);
-    if (trade) r.choose(trade.market);
-  };
+  /** What would tell of somebody's own money doesn't open. Every coin and the markets belong to everybody. A trade is chosen in the rows of the trades. */
+  const stays = (page: Any | null | undefined): boolean => page?.k !== 'coin' && page?.k !== 'markets';
   // A read is local to Home. The session's time line, order tools and private account pages belong to the signed-in trader.
   // Keep the chart and its selected date mounted as the confirmed account takes over.
-  const opens = useContext(Opens);
   return (
     <ReadingIs.Provider value={r}>
       <HouseIs.Provider
@@ -335,9 +279,8 @@ function Reading({
             ? {
                 plug: source,
                 finds: house.finds,
-                open: (_lane, _at, _id, page) => {
-                  if (page?.k === 'coin') select(page.id);
-                  else if (page?.k === 'markets') house.open(_lane, _at, _id, page);
+                open: (lane, at, id, page, walk) => {
+                  if (!stays(page)) house.open(lane, at, id, page, walk);
                 },
                 desk: house.desk,
               }
@@ -347,8 +290,8 @@ function Reading({
         <Opens.Provider
           value={
             r.snapshot
-              ? (page) => {
-                  if (page?.k === 'coin') select(page.id);
+              ? (page, at, fromId) => {
+                  if (!stays(page)) opens(page, at, fromId);
                 }
               : opens
           }
@@ -459,6 +402,7 @@ function Acceptance() {
     <div className="ft-accept">
       {info.byKey ? <small>{info.byKey}</small> : null}
       {info.restless ? <small>{info.restless}</small> : null}
+      {info.ordersCut ? <small>{info.ordersCut}</small> : null}
       {different ? (
         <small>
           {/* The value above goes on with the prices. These two are of one moment, so that they can be laid side by side. */}
@@ -828,7 +772,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
               <span>{priced(m, row.price)}</span>
             </div>
             <h2>
-              {row.ends ? exitWord(row.ends) : 'Still open'}.{' '}
+              {row.ends ? exitWord(row.ends, focus.side) : 'Still open'}.{' '}
               {cmp(row.change, '0') < 0 ? 'Loss' : cmp(row.change, '0') > 0 ? 'Gain' : 'Change'} from now{' '}
               <b className={tone(row.change)}>{cash(abs(row.change))}</b>.
             </h2>
@@ -891,18 +835,18 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           <h2>
             {focus && !every ? (
               cover?.is === 'part' ? (
-                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have a stop${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
+                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have an ${stopNoun(focus.side)}${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
               ) : (
                 <>
                   {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
                   {exposed
-                    ? ' has no stop. '
+                    ? ` has no ${stopNoun(focus.side)}. `
                     : cover?.is === 'whole'
-                      ? ' has a stop at ' + priced(m, cover.at) + '. '
+                      ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + '. '
                       : cover?.is === 'late'
-                        ? ' has a stop at ' + priced(m, cover.at) + ', after its liquidation. '
+                        ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
                         : cover?.is === 'fired'
-                          ? ' has a stop still filling. '
+                          ? ` has an ${stopNoun(focus.side)} still filling. `
                           : ' is open. '}
                 </>
               )
@@ -933,7 +877,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             </p>
           ) : null}
           {!every && urgent && !gone.length ? <p>Liquidation is about {pct(focus.room, 1, false)} away at current prices.</p> : null}
-          {!every && (focus?.guardsRead === 'unknown' || focus?.guardsRead === 'old') ? <p>Stops could not be verified.</p> : null}
+          {!every && (focus?.guardsRead === 'unknown' || focus?.guardsRead === 'old') ? (
+            <p>{stopCap(focus?.side)} couldn’t be verified.</p>
+          ) : null}
           {gone.length ? (
             <p>{gone.map((p) => baseOf(plug, p.market)).join(', ')} · liquidation on the way. The exchange may keep more.</p>
           ) : null}
@@ -952,12 +898,20 @@ export function Finding({ phone = false }: { phone?: boolean }) {
 /** An amount never leaves its sign on the line before: a word joiner stands between them. */
 const together = (amount: string): string => amount.replace(/^[+−-]/, '$&\u2060');
 
+/** Which public account stands here, also once it is their copy. Neither: nobody knows any more, as with a borrowed one whose reading has ended. */
+function useSource(): { readonly address: string | null; readonly book: string | null } {
+  const { state } = useReading()!;
+  const found = state?.at === 'read' || state?.at === 'copied' ? state.found : null,
+    made = state?.at === 'copied' ? state.made : null;
+  return { address: made?.address ?? found?.address ?? null, book: found?.book ?? null };
+}
+
 const NOBODY_LOOKED: Live<Time | null> = still<Time | null>({ is: 'unknown', why: '' });
 /** The ten minutes of an account that was only read are looked for as soon as it stands here: whoever asks for them has them at once. */
 function useAhead(): Known<Time | null> {
-  const { original, state } = useReading()!;
-  const found = state?.at === 'read' ? state.found : null,
-    [address, book, replay] = [found?.address ?? null, found?.book ?? null, original.replay];
+  const { original } = useReading()!;
+  const { address, book } = useSource(),
+    replay = original.replay;
   const [looking, look] = useState<Live<Time | null>>(NOBODY_LOOKED);
   useEffect(() => {
     const from = address ? { address } : book ? { book } : null;
@@ -966,14 +920,21 @@ function useAhead(): Known<Time | null> {
   return useLive(looking);
 }
 
-/** Under a read or copied account whose trades are already known: enter Both futures for that exact account. `past`: nothing is open there any more, so this stands here only once such minutes were found. */
+/** Under a read or copied account whose trades are already known: enter Both futures for that exact account. `past`: nothing is open there any more, so this stands here only once such minutes were found. Over a copy the same: its own ten minutes are the person's, not these. */
 export function CostliestTenMinutes({ past = false }: { past?: boolean }) {
-  const { info, borrowed, replay } = useReading()!;
+  const { info, borrowed, replay, state } = useReading()!;
+  const { address, book } = useSource();
+  const copied = state?.at === 'copied' ? state.made.copied : null;
   const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
   const ahead = useAhead();
   const began = ahead.is === 'known' ? ahead.value : null,
     none = ahead.is === 'known' && ahead.value === null;
-  if (!replay || (past && !began && !seen)) return null;
+  if (!replay || (past && !began && !seen) || (copied !== null && !began && !seen && ahead.is !== 'loading')) return null;
+  const enter = () => {
+    const from = address ? { address } : book ? { book } : null;
+    if (copied !== null && from) askSource({ from, copied });
+    replay();
+  };
   const when = began ? `: ${dateTime(began)}` : '';
   // It says what somebody gets, not what we call it: most people meet this line before they know the room behind it.
   const line = seen
@@ -986,7 +947,7 @@ export function CostliestTenMinutes({ past = false }: { past?: boolean }) {
           ? `This account had ten costly minutes${when}. What would you have done?`
           : `You had ten costly minutes${when}. What would you do differently?`;
   return (
-    <button type="button" className="ft-query" onClick={replay}>
+    <button type="button" className="ft-query" onClick={enter}>
       <span>{line}</span>
       <b>↗</b>
     </button>
@@ -1008,6 +969,9 @@ export function Tonight() {
   );
 }
 
+/** They come with the account that is read, so a page that shows one never waits for them. */
+const PARTS: Parts = { Around, ReadLine, Finding, CostliestTenMinutes, Tonight };
+
 /** One useful action on the practice account. Remember only which tools were opened for this copy. */
 function Follow({ phone }: { phone: boolean }) {
   const { original, made, focus, symbol, editing, edit, bare, ready, beside } = useReading()!;
@@ -1018,6 +982,7 @@ function Follow({ phone }: { phone: boolean }) {
   const positions = useKnown(original.positions);
   const saved = useMemo(() => original.kept?.('first-look-tools', { copy: 0, stop: false, half: false, opened: false }), [original]);
   const previous = useKnown(saved);
+  const reader = useLineReader();
   if (!focus || !symbol || !made || (!ready && !editing)) return null;
   const done = previous?.copy === made.copied ? previous : { copy: made.copied, stop: false, half: false, opened: false };
   const used = (what: 'stop' | 'half' | 'opened') => saved?.set({ ...done, [what]: true });
@@ -1033,7 +998,7 @@ function Follow({ phone }: { phone: boolean }) {
             edit(!editing);
           }}
         >
-          <span>{editing ? 'A stop on ' + symbol : 'Try a stop on ' + symbol}</span>
+          <span>{editing ? `An ${stopNoun(focus.side)} on ` + symbol : `Try an ${stopNoun(focus.side)} on ` + symbol}</span>
           <b>{editing ? 'Hide' : '↗'}</b>
         </button>
         {editing ? <Stop key={focus.market} source={original} trade={focus} updating={!ready} phone={phone} /> : null}
@@ -1042,7 +1007,9 @@ function Follow({ phone }: { phone: boolean }) {
   }
   const query = 'close half of ' + symbol.toLowerCase();
   // The same first match as the search line. Don't suggest it for two markets with the same name.
-  const match = done.half || beside ? null : formsOf(original, query)[0];
+  // Its files come a moment after the page, and until then no other offer stands here that would have to go again.
+  if (!done.half && !beside && !reader) return null;
+  const match = done.half || beside ? null : reader?.(original, query)[0];
   const draft = !match?.which && match?.page.k === 'sure' ? match.page.draft : null;
   if (draft?.do === 'close' && draft.share === '0.5' && draft.market === focus.market) {
     const preview = original.preview(draft);
@@ -1085,8 +1052,8 @@ function Follow({ phone }: { phone: boolean }) {
       <p>
         {walk
           ? bare.length === 1
-            ? 'One open trade has no stop.'
-            : bare.length + ' open trades have no stop.'
+            ? `One open trade has no ${stopNoun(bare[0]?.side)}.`
+            : `${bare.length} open trades have no ${bare.every((p) => p.side === 'long') ? 'auto-sell' : bare.every((p) => p.side === 'short') ? 'auto-close' : 'auto-sell or auto-close'}.`
           : (detail?.words ?? (
               <>
                 You entered at <b>{priced(market, focus.entry)}</b>. Open P&L{' '}

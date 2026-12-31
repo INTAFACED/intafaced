@@ -1,15 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boxOf } from '../../base/size.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
+import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
+import { oldSince } from '../../base/old.ts';
 import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
-import { baseOf, coinOf, type Need } from '../columns/trail.ts';
+import { baseOf, coinOf, known, type Need } from '../columns/trail.ts';
 import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
-import { isLeft } from '../columns/left.ts';
+import { useLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
-import { useReading } from './book.tsx';
+import { useReading } from './reading.tsx';
 import './trade-risks.css';
 
 // Keep order replies and money separate. Give each trade one route to a repair,
@@ -38,31 +40,41 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
       (protectedTrades.is === 'known' &&
         (positions.length === 0 ||
           (current.is === 'known' && protectedTrades.value && plug.orders.read().is === 'known' && plug.dangers.read().is === 'known'))));
-  return { need, repairs, calm };
+  usePart<unknown, boolean>(plug.orders, () => true);
+  usePart<unknown, boolean>(plug.dangers, () => true);
+  /** As calm as it was when it was read last, and nobody can say now. The card stays, and says so. */
+  const unsure =
+    !repairs.size &&
+    positions !== null &&
+    positions.every((p) => p.guardsRead === 'old' || coverOf(p).is === 'whole') &&
+    oldSince(plug.positions, plug.orders, plug.dangers, positions.length ? plug.account : undefined) !== null;
+  return { need, repairs, calm, unsure };
 }
 
 function reasons(p: Position, dangers: readonly Danger[], track = false) {
   const cover = coverOf(p);
+  const cap = stopCap(p.side);
+  const noun = stopNoun(p.side);
   const parts = [
     cover.is === 'part'
-      ? 'Stop covers ' + shareCovered(cover, p.size)
+      ? `${cap} covers ${shareCovered(cover, p.size)}`
       : cover.is === 'none'
-        ? 'No stop'
+        ? noStopStatus(p.side)
         : cover.is === 'whole'
-          ? 'Stop set'
+          ? `${cap} set`
           : cover.is === 'late'
-            ? 'Stop after liquidation'
+            ? `${cap} after liquidation`
             : cover.is === 'fired'
-              ? 'Stop still filling'
-              : 'Stops unknown',
+              ? `${cap} still filling`
+              : `${cap} unknown`,
   ];
   if (p.room !== null && cmp(p.room, '0.1') <= 0) parts.push('Liquidation ' + pct(p.room, 1, false) + ' away');
   for (const d of dangers) {
-    if (d.market !== p.market || d.draft || isLeft(d)) continue;
+    if (d.market !== p.market || d.draft) continue;
     if (d.kind === 'weekend' || d.kind === 'closed market') parts.push('May jump at open');
     if (d.kind === 'funding') parts.push('High funding');
     if (d.kind === 'crash') parts.push('Sharp move');
-    if (d.kind === 'stop' && d.fix) parts.push('Large loss at stop');
+    if (d.kind === 'stop' && d.fix) parts.push(`Large loss at ${noun}`);
     if (d.kind === 'near liquidation' && p.room === null) parts.push('Near liquidation');
   }
   // The position track already names the stop or its absence.
@@ -172,7 +184,8 @@ function Comparison({
 }) {
   const plug = usePlug(),
     open = useOpen(),
-    dangers = useKnown(plug.dangers) ?? [];
+    left = useLeft(plug),
+    dangers = (useKnown(plug.dangers) ?? []).filter((d) => !left.isLeft(d));
   const scenario = useScenario();
   const forecast = scenario?.result;
   const target = (id: string) => forecast?.ends.get(id);
@@ -185,7 +198,9 @@ function Comparison({
   // Asked about one price, its trade stands first: the others keep their order and their figures below it.
   const shown = scenario?.only ? [...all.filter(asked), ...all.filter((row) => !asked(row))] : all;
   const lead = scenario?.only ? rows.find(asked) : worst;
-  const list = useRiskRows(inTrades ? '' : shown.map((row) => row.trade.market).join('|'));
+  /** The orders that wait and open a trade on the way: the figure above the rows counts them, so they are rows as well. */
+  const opens = (forecast?.answer.opened ?? []).map((one) => ({ ...one, change: one.profit === null ? null : target(one.market)!.change }));
+  const list = useRiskRows(inTrades ? '' : [...shown.map((row) => row.trade.market), ...opens.map((one) => one.market)].join('|'));
   const repairFor = (market: string) => {
     const repair = repairs.get(market);
     if (!repair) return null;
@@ -225,7 +240,7 @@ function Comparison({
         scenario ? (
           <p className="risk-lead">
             {baseOf(plug, lead.trade.market)} {lead.trade.side} ·{' '}
-            {target(lead.trade.market) ? exitWord(target(lead.trade.market)?.ends) : 'Unknown'}
+            {target(lead.trade.market) ? exitWord(target(lead.trade.market)?.ends, lead.trade.side) : 'Unknown'}
           </p>
         ) : (
           <p className="risk-lead">
@@ -285,7 +300,7 @@ function Comparison({
                   <span>
                     <strong>{symbol}</strong> {p.side}{' '}
                     {scenario ? (
-                      <small>{target(p.market) ? exitWord(target(p.market)?.ends) : 'Unknown'}</small>
+                      <small>{target(p.market) ? exitWord(target(p.market)?.ends, p.side) : 'Unknown'}</small>
                     ) : (
                       <>
                         <span className="risk-move">
@@ -307,6 +322,24 @@ function Comparison({
               </div>
             );
           })}
+          {opens.map(({ market, ends, change }) => {
+            const ord = (known(plug.orders.read()) ?? []).find((o) => o.market === market && !o.closesOnly);
+            const ordSide = ord ? (ord.side === 'buy' ? 'long' : 'short') : undefined;
+            return (
+              <div key={market} className="risk-row">
+                <button className="risk-pick" type="button" onClick={() => open('', coinOf(plug, market))}>
+                  <Face of={baseOf(plug, market)} share={marketsBy(plug).get(market)?.group === 'stock'} />
+                  <span>
+                    <strong>{baseOf(plug, market)}</strong> order that waits{' '}
+                    <small>{change === null ? 'Not counted' : ends ? exitWord(ends, ordSide) : 'Fills'}</small>
+                  </span>
+                </button>
+                <span className="risk-value">
+                  <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
       <p className="risk-note">
@@ -319,7 +352,9 @@ function Comparison({
         ) : (
           <>
             {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees
-            {limited ? ' · Some margins or stops can’t be read' : ''}
+            {limited
+              ? ` · Some margins or ${rows.every((r) => r.trade.side === 'long') ? 'auto-sells' : rows.every((r) => r.trade.side === 'short') ? 'auto-closes' : 'auto-exits'} can’t be read`
+              : ''}
             {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
           </>

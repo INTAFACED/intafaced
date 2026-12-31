@@ -1,22 +1,21 @@
 import { test, expect } from './journey.mjs';
 import { signUp } from './desk.mjs';
-import { api, fromUnits, journeyState, restartService, signOutBrowser, toUnits } from './stack.mjs';
-import { sameDecimal, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
+import { api, fromUnits, journeyState, signOutBrowser, toUnits } from './stack.mjs';
+import { asHyperliquid } from './next-venue.mjs';
+import { sameDecimal, venueForThisFile, venueRecord } from './venue.mjs';
 import { accountShown, allowStops, numbersIn, review } from './next-front.mjs';
 
-// The TEST exchange takes orders the way Hyperliquid does: a trading session's key signs them, an order and its stop leave in one
-// signed action, and a stop looks at the mark price. Every walk has a wallet of its own, so each stands alone and can be run
-// again. Every figure is TEST.
-const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
-
-/** Each file signs up both people in the browser and keeps its own accounts across worker restarts. */
-export function frontVenue(name) {
+/** Each file signs up both people in the browser and keeps its own accounts across worker restarts. `ready` as in venueForThisFile. */
+export function frontVenue(name, { ready } = {}) {
   const run = journeyState(`next-${name}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
   test.describe.configure({ mode: 'default' });
-  venueForThisFile(test);
-  test.beforeAll(async ({ browser }) => {
-    test.setTimeout(300_000);
-    if (!(process.env.JOURNEY_RUN_ID && run.read().listed)) {
+  venueForThisFile(test, 'on', {
+    ready: async () => {
+      await asHyperliquid();
+      await ready?.();
+    },
+    beside: async (browser) => {
+      if (process.env.JOURNEY_RUN_ID && run.read().listed) return;
       const page = await browser.newPage();
       try {
         const listed = await signUp(page, 'nextyes', { landing: '/verification' });
@@ -26,11 +25,7 @@ export function frontVenue(name) {
       } finally {
         await page.close();
       }
-    }
-    expect((await testVenue('/test/switches', AS_HYPERLIQUID)).body).toMatchObject(AS_HYPERLIQUID);
-    for (const symbol of ['BTC-PERP', 'ETH-PERP'])
-      expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
-    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
+    },
   });
   return run;
 }

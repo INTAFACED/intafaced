@@ -56,7 +56,10 @@ export interface Read {
   readonly stops: readonly StopRow[] | null;
   readonly orders: readonly VenueOrder[] | null;
   readonly allowed: boolean | null;
+  /** Whether they agreed to a fee of ours at all: a sale goes at that one. Null: that can't be read. */
   readonly agreed: boolean | null;
+  /** The most of it they agreed to, where that is known. */
+  readonly feeAgreed?: string | undefined;
 }
 /** What was read about one coin, as the stop needs it. */
 export function nowOf(row: VenueMarket, up: VenueUp | null, read: Read): CoinNow {
@@ -69,7 +72,14 @@ export function nowOf(row: VenueMarket, up: VenueUp | null, read: Read): CoinNow
     step: (at) => priceStepOf(row, at),
     bid: read.bid,
     has: read.has,
-    bps: up && read.fee !== null ? wayOutBps({ market: { takerFeeBps: { known: true, value: read.fee } }, status: up }) : null,
+    bps:
+      up && read.fee !== null
+        ? wayOutBps({
+            market: { takerFeeBps: { known: true, value: read.fee } },
+            status: up,
+            feeAgreed: read.agreed ? read.feeAgreed : undefined,
+          })
+        : null,
     cost: read.cost,
     stops: read.stops?.filter((one) => one.symbol === row.symbol) ?? null,
     target: target ? canonical(target) : null,
@@ -80,7 +90,7 @@ export function nowOf(row: VenueMarket, up: VenueUp | null, read: Read): CoinNow
 
 /** What `glance` rests on for one market. */
 export const coinRead =
-  (holdings: Live<readonly Holding[]>, may: (get: Get, what: 'stops' | 'fee') => boolean | null) =>
+  (holdings: Live<readonly Holding[]>, may: (get: Get, what: 'stops' | 'fee') => boolean | null, most: () => string | null = () => null) =>
   (get: Get, symbol: string): { row: VenueMarket; up: VenueUp | null; read: Omit<Read, 'bid'> } | { why: string } => {
     const row = get(listing).data?.value.find((one) => one.symbol === symbol);
     if (!row) return { why: 'What can be traded here is still being read.' };
@@ -100,6 +110,7 @@ export const coinRead =
         orders: account.orNull(account.openOrders(get)),
         allowed: may(get, 'stops'),
         agreed: may(get, 'fee'),
+        feeAgreed: most() ?? undefined,
         fee: coinFee(row, tier(get)),
       },
     };
@@ -118,6 +129,9 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
     if (!listed) return LOADING;
     const { up } = get(venueStatus);
     const [stops, open, level] = [stopsOf(get), account.openOrders(get), tier(get)];
+    // a coin can't be sold at no fee of ours, so who never agreed to one is asked for today's first and pays that
+    const most = up?.builder ? (account.orNull(account.feeMost(get)) ?? undefined) : undefined;
+    const feeAgreed = (dec(most ?? null) ?? ZERO) > ZERO ? most : undefined;
     return map(rows, (all) =>
       all.flatMap((one): Owned[] => {
         const row =
@@ -133,7 +147,8 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
           stops: account.orNull(stops),
           orders: account.orNull(open),
           allowed: null,
-          agreed: null,
+          agreed: feeAgreed === undefined ? null : true,
+          feeAgreed,
           fee: coinFee(row, level),
         });
         return [
@@ -147,7 +162,7 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
               size,
               now,
               salesIn(account.orNull(open) ?? [], row.symbol),
-              up && row.makerFeeBps.known ? makerBps(row, up) : null,
+              up && row.makerFeeBps.known ? makerBps(row, up, feeAgreed) : null,
               one.bought?.at ?? null,
             ),
             stopsRead: !has(stops) ? 'unknown' : stops.late ? 'old' : 'known',
@@ -157,9 +172,9 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
     );
   });
 }
-/** A sale that waits pays the exchange its smaller fee, and ours. */
-const makerBps = (row: VenueMarket, up: VenueUp): Scaled | null =>
-  wayOutBps({ market: { ...row, takerFeeBps: row.makerFeeBps }, status: up });
+/** A sale that waits pays the exchange its smaller fee, and ours as they agreed to it. */
+const makerBps = (row: VenueMarket, up: VenueUp, feeAgreed: string | undefined): Scaled | null =>
+  wayOutBps({ market: { ...row, takerFeeBps: row.makerFeeBps }, status: up, feeAgreed });
 
 /** The stop and the target of a coin as every list shows them: of several the one the price meets first. */
 export function endsOf(
@@ -210,8 +225,9 @@ const failedOf = ({ asset, market, failed }: Owned): Danger[] =>
         {
           kind: 'stop',
           market,
-          title: `${asset} you own: its stop didn’t sell`,
-          words: `Your stop on ${asset} at ${shown(failed.stop)} was reached and didn’t sell, so you still have it. ${failed.words}`.trim(),
+          title: `${asset} you own: its auto-sell didn’t sell`,
+          words:
+            `Your auto-sell on ${asset} at ${shown(failed.stop)} was reached and didn’t sell, so you still have it. ${failed.words}`.trim(),
           cost: null,
           fix: { do: 'close', market, share: '1', kind: 'market' },
         },

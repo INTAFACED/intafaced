@@ -2,6 +2,7 @@
  * The recorded trade somebody can take over without an account: ten real minutes of the market, with the next ten hidden until they decide.
  * Here is what every room of it needs and no screen of its own: the switch, the session once it is loaded, and whether somebody has done it.
  */
+import { DESK_PATHS } from '../../app/desk-paths';
 import type { Known, Live } from '../plug.ts';
 import type { ReplayCallResult, ReplayDecision, ReplayPart, ReplayRunResult, ReplayScenarioPublic } from '../plug/replay.ts';
 
@@ -10,7 +11,10 @@ const SWITCH = 'ten-minutes',
   ON = true,
   /** The same on the phone, which has a design of its own: `?ten-minutes-phone=0` turns off only that one. */
   PHONE = 'ten-minutes-phone',
-  ON_PHONE = true;
+  ON_PHONE = true,
+  /** Whether it is put in front of whoever has no account yet. Off: it waits in the search. `?ten-minutes-offer=1` offers it in this tab. */
+  OFFER = 'ten-minutes-offer',
+  OFFERED = false;
 const store = (kind: 'local' | 'session'): Storage | null => {
   try {
     return kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage;
@@ -40,6 +44,7 @@ function turned(name: string, first: boolean): boolean {
 }
 export const recordedOn = (): boolean => turned(SWITCH, ON);
 export const recordedOnPhone = (): boolean => recordedOn() && turned(PHONE, ON_PHONE);
+export const recordedOffered = (): boolean => recordedOn() && turned(OFFER, OFFERED);
 /** For a test: the next question reads the address again. */
 export const askAgain = (): void => read.clear();
 
@@ -129,8 +134,7 @@ export function recordedSession(replay: ReplayPart, id: string = FIRST): Session
 
 // ---------------------------------------------------------------- where it stands: on the desk, and in the desk's address
 
-const ASKED = 'recorded',
-  DESK = '/trade/futures';
+const ASKED = 'recorded';
 const moved = new Set<() => void>();
 const tell = (): void => {
   for (const f of moved) f();
@@ -139,7 +143,8 @@ const tell = (): void => {
 let stood: string | null = null;
 export function recordedAt(): string | null {
   if (typeof location === 'undefined') return null;
-  if (location.pathname.replace(/(.)\/+$/, '$1') === DESK) stood = recordedOn() ? new URLSearchParams(location.search).get(ASKED) : null;
+  if (DESK_PATHS.has(location.pathname.replace(/(.)\/+$/, '$1')))
+    stood = recordedOn() ? new URLSearchParams(location.search).get(ASKED) : null;
   return stood;
 }
 export function watchRecordedAt(f: () => void): () => void {
@@ -173,6 +178,10 @@ export function backToNow(): void {
   history.replaceState(null, '', url);
   tell();
 }
+
+/** What every search calls it, and other words somebody may look for it with. */
+export const RECORDED_TITLE = 'Take over a recorded trade';
+export const RECORDED_ALSO = 'both futures replay ten minutes 25 december example try without an account losing trade hidden prices';
 
 // ---------------------------------------------------------------- decided
 

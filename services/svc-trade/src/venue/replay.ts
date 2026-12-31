@@ -26,11 +26,11 @@ import {
   type ReplayScenarioPublic,
   type ReplayScenarioSummary,
 } from '@intafaced/venue-contracts';
-import { Lookers } from './account-copy.js';
+import { LENT_LOOKS, Lookers } from './account-copy.js';
 import { UserVenueDoorError, type ConnectedUserVenue, type UserVenueDoor } from './user-venue-door.js';
 import { venueChecks } from './venue-trade-clear.js';
 
-export type ReplayDoor = Pick<UserVenueDoor, 'venue' | 'account'>;
+export type ReplayDoor = Pick<UserVenueDoor, 'venue' | 'account' | 'perpetualFees'>;
 
 type ReplayErrorCode = 'trade.replay_unavailable' | 'trade.replay_request_invalid' | 'trade.replay_not_found';
 
@@ -84,6 +84,7 @@ const positionOf = (p: ReplayPosition) => ({
   marginMode: p.marginMode,
   unrealisedPnl: formatAmount(p.unrealisedPnl),
   liquidationPrice: some(p.liquidationPrice),
+  ...(p.noLiquidation ? { noLiquidation: true as const } : {}),
 });
 
 const eventOf = (e: ReplayEvent) => ({
@@ -140,6 +141,9 @@ const scenarioOf = (s: ReplayScenarioPublic) => ({
     markPrice: formatAmount(m.markPrice),
     bid: formatAmount(m.bid),
     ask: formatAmount(m.ask),
+    ...(m.makerFeeBps === undefined ? {} : { makerFeeBps: formatAmount(m.makerFeeBps) }),
+    ...(m.takerFeeBps === undefined ? {} : { takerFeeBps: formatAmount(m.takerFeeBps) }),
+    ...(m.platformFeeBps === undefined ? {} : { platformFeeBps: formatAmount(m.platformFeeBps) }),
   })),
   leadCandles: s.leadCandles.map(seriesOf),
   startEquity: formatAmount(s.startEquity),
@@ -159,7 +163,9 @@ const scenarioOf = (s: ReplayScenarioPublic) => ({
     triggerPrice: some(o.triggerPrice),
     size: formatAmount(o.size),
     reduceOnly: o.reduceOnly,
+    ...(o.platformFeeBps === undefined ? {} : { platformFeeBps: formatAmount(o.platformFeeBps) }),
   })),
+  ...(s.ordersWhole === undefined ? {} : { ordersWhole: s.ordersWhole }),
   gaps: [...s.gaps],
 });
 
@@ -294,7 +300,11 @@ const TOO_OFTEN_REPLY = {
  * Isolated ten-minute twin-future replay over the practice exchange's in-memory engine.
  * Every scenario derived from a pasted public address is scoped strictly to the caller's unguessable visitor token and never logged or written to disk.
  */
-export function replayRouter(door: ReplayDoor | null | undefined, lookers: Lookers = new Lookers()) {
+export function replayRouter(
+  door: ReplayDoor | null | undefined,
+  lookers: Lookers = new Lookers(),
+  lent: Lookers = new Lookers(Date.now, LENT_LOOKS),
+) {
   const guards = { refusalOf };
   const ownGuards = { refusalOf, checks: venueChecks };
   const tradeJobs = new Set<string>();
@@ -334,7 +344,7 @@ export function replayRouter(door: ReplayDoor | null | undefined, lookers: Looke
       REPLAY_FROM_ADDRESS,
       async ({ input, ctx }) => {
         const venue = await connected(door);
-        if (!lookers.may(ctx.callerIp)) return TOO_OFTEN_REPLY;
+        if (!('book' in input ? lent : lookers).may(ctx.callerIp)) return TOO_OFTEN_REPLY;
         const from = 'book' in input ? { book: input.book } : { address: input.address };
         const res = (await venue.replayFromAddress?.(scopeOf(input.visitor), from)) ?? unavailable(venue);
         return addressResultOf(res.value);
@@ -354,7 +364,7 @@ export function replayRouter(door: ReplayDoor | null | undefined, lookers: Looke
           return { lookup: res.value ? lookupOf(res.value) : null };
         }
         if (input.address !== undefined || input.book !== undefined) {
-          if (!lookers.may(ctx.callerIp)) {
+          if (!(input.book === undefined ? lookers : lent).may(ctx.callerIp)) {
             return { lookup: { id: '', state: 'failed' as const, ahead: 0, phase: '', outcome: TOO_OFTEN_REPLY } };
           }
           const from = input.book !== undefined ? { book: input.book } : { address: input.address ?? '' };
@@ -376,13 +386,15 @@ export function replayRouter(door: ReplayDoor | null | undefined, lookers: Looke
         if (input.trade !== undefined && input.start !== true) {
           throw new ReplayError('trade can only be passed when start is true', 'trade.replay_request_invalid');
         }
-        const account = await (door ?? unavailable(venue)).account(input.owner);
+        const own = door ?? unavailable(venue);
+        const account = await own.account(input.owner);
+        const fees = input.start === true && input.cancel !== true ? await own.perpetualFees(ctx.principal, input.owner) : null;
         const scope = ownScopeOf(ctx.principal.userId, input.visitor);
         const req =
           input.cancel === true
             ? ({ kind: 'cancel' } as const)
             : input.start === true
-              ? ({ kind: 'start', ...(input.trade ? { trade: input.trade } : {}) } as const)
+              ? ({ kind: 'start', ...(input.trade ? { trade: input.trade } : {}), ...(fees ? { fees } : {}) } as const)
               : ({ kind: 'poll' } as const);
         const res = (await venue.replayOwnAccount?.(scope, account, req)) ?? unavailable(venue);
         const lookup = res.value;

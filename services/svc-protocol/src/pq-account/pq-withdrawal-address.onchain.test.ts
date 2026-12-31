@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
-import { bytesToHex, encodeAbiParameters, getAddress, hexToBytes, keccak256, toHex, type Address, type Hex } from 'viem';
+import { bytesToHex, encodeAbiParameters, getAddress, keccak256, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
+import { PQ_SEND_GAS, pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
 import {
   readPqAccount,
   readWithdrawalAddresses,
@@ -24,12 +24,9 @@ if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but n
 
 const CORE_WRITER: Address = '0x3333333333333333333333333333333333333333';
 const DELAY = 60n;
-const pqKey = (seedByte: number) => slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(seedByte));
-const MAIN = pqKey(11);
-const BACKUP = pqKey(12);
-const STRANGER = pqKey(13);
-const sign = (digest: string, key: { secretKey: Uint8Array }) =>
-  bytesToHex(slh_dsa_sha2_128s.sign(hexToBytes(digest as Hex), key.secretKey));
+const MAIN = pqTestKey(11);
+const BACKUP = pqTestKey(12);
+const STRANGER = pqTestKey(13);
 const someAddress = () => privateKeyToAccount(generatePrivateKey()).address;
 
 describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-27 #5)', () => {
@@ -47,6 +44,7 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
       chain: clients.walletClient.chain,
       to,
       data,
+      gas: PQ_SEND_GAS,
     });
     return { status: 200, body: { hash } };
   };
@@ -116,7 +114,13 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
       ),
     );
     expect(signed.delaySeconds).toBe(String(DELAY));
-    const after = await send({ action: 'add', to, deadline: signed.deadline, by: 'backup', signature: sign(signed.digest, BACKUP) });
+    const after = await send({
+      action: 'add',
+      to,
+      deadline: signed.deadline,
+      by: 'backup',
+      signature: await pqSign(signed.digest, BACKUP),
+    });
     const entry = after.addresses.find((a) => a.address === to);
     expect(entry).toBeDefined();
     expect(BigInt(entry!.usableAt) - (await chainSeconds())).toBe(DELAY);
@@ -126,25 +130,25 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
   it('cancels an address before its wait is over, under the main passkey; it is gone from the list', async () => {
     const to = someAddress();
     const add = await prepare('add', to);
-    await send({ action: 'add', to, deadline: add.deadline, by: 'main', signature: sign(add.digest, MAIN) });
+    await send({ action: 'add', to, deadline: add.deadline, by: 'main', signature: await pqSign(add.digest, MAIN) });
     const cancel = await prepare('cancel', to);
     expect(cancel.digest).not.toBe(add.digest);
-    const after = await send({ action: 'cancel', to, deadline: cancel.deadline, by: 'main', signature: sign(cancel.digest, MAIN) });
+    const after = await send({ action: 'cancel', to, deadline: cancel.deadline, by: 'main', signature: await pqSign(cancel.digest, MAIN) });
     expect(after.addresses.some((a) => a.address === to)).toBe(false);
     const again = await prepare('add', to);
-    await send({ action: 'add', to, deadline: again.deadline, by: 'main', signature: sign(again.digest, MAIN) });
+    await send({ action: 'add', to, deadline: again.deadline, by: 'main', signature: await pqSign(again.digest, MAIN) });
     expect((await listed()).filter((a) => a.address === to)).toHaveLength(1);
   }, 240_000);
 
   it('refuses a stranger’s signature, an add signature used to cancel, another address, a used one and a late one; nothing changes', async () => {
     const to = someAddress();
     const signed = await prepare('add', to);
-    const good = sign(signed.digest, MAIN);
+    const [good, strangers] = await Promise.all([pqSign(signed.digest, MAIN), pqSign(signed.digest, STRANGER)]);
     const count = sent.length;
     const before = await listed();
-    await expect(
-      send({ action: 'add', to, deadline: signed.deadline, by: 'main', signature: sign(signed.digest, STRANGER) }),
-    ).rejects.toThrow(/^protocol\.pq_signature:/);
+    await expect(send({ action: 'add', to, deadline: signed.deadline, by: 'main', signature: strangers })).rejects.toThrow(
+      /^protocol\.pq_signature:/,
+    );
     await expect(send({ action: 'add', to, deadline: signed.deadline, by: 'backup', signature: good })).rejects.toThrow(
       /^protocol\.pq_signature:/,
     );
@@ -161,12 +165,12 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
       /^protocol\.pq_address_listed:/,
     );
     const cancel = await prepare('cancel', to);
-    await send({ action: 'cancel', to, deadline: cancel.deadline, by: 'main', signature: sign(cancel.digest, MAIN) });
+    await send({ action: 'cancel', to, deadline: cancel.deadline, by: 'main', signature: await pqSign(cancel.digest, MAIN) });
     await expect(send({ action: 'add', to, deadline: signed.deadline, by: 'main', signature: good })).rejects.toThrow(
       /^protocol\.pq_signature:/,
     );
     const late = await prepare('add', someAddress());
-    const lateSignature = sign(late.digest, MAIN);
+    const lateSignature = await pqSign(late.digest, MAIN);
     await clients.publicClient.request({ method: 'evm_increaseTime', params: [toHex(16 * 60)] } as never);
     await clients.publicClient.request({ method: 'evm_mine', params: [] } as never);
     const sentBefore = sent.length;

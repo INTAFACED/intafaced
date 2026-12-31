@@ -33,6 +33,9 @@ it('calls our own exchange the exchange in what a service says', () => {
   expect(said('malpractice check failed')).toBe('Malpractice check failed.');
   // Raw dotted service codes are turned into plain copy.
   expect(said('trade.unknown_service_code')).not.toContain('trade.unknown_service_code');
+  // Catches: "That is already your handle [identity.handle_unchanged]." (seen by the night's automatic traders).
+  expect(said('That is already your handle [identity.handle_unchanged]')).toBe('That is already your handle.');
+  expect(said('Between 3 and 20 [letters] (see below)')).toBe('Between 3 and 20 [letters] (see below).');
 });
 
 // Catches: "send removesStop to take it off" under a cancel, which no person can do.

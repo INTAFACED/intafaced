@@ -46,6 +46,8 @@ export function answer(request: any, a: Account | undefined, rules: Rules, all: 
           universe: [
             { name: 'BTC', szDecimals: BTC!.szDecimals },
             { name: 'ETH', szDecimals: ETH!.szDecimals },
+            // Only the example has these.
+            ...['SOL', 'HYPE'].flatMap((name) => (MARKETS[name] === undefined ? [] : [{ name, szDecimals: MARKETS[name].szDecimals }])),
           ],
           collateralToken: 0,
         },

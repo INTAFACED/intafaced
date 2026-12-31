@@ -3,6 +3,7 @@ import type {
   Approval,
   Delivery,
   DeliveryErrorCode,
+  Line,
   LineState,
   NoteCode,
   Outcome,
@@ -17,12 +18,13 @@ import { getAddress, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
 import type { Landing } from '../chain/chain.js';
 import { readCursor } from '../chain/cursor.js';
-import { CHAIN, EXPLORER, PUBLIC_NODE, TOKEN } from '../chain/network.js';
+import { CHAIN, TOKEN } from '../chain/network.js';
 import { approversOf, toSign, type ApprovalRow } from '../domain/approvals.js';
 import { firmById, type FirmRow } from '../domain/firms.js';
-import { alsoInNewer, linesOf, versionOf, type LineRow, type PayoutRow, type VersionRow } from '../domain/payouts.js';
+import { alsoInNewer, latelySince, linesOf, versionOf, type LineRow, type PayoutRow, type VersionRow } from '../domain/payouts.js';
 import { chainUnavailable, Refusal } from '../errors.js';
 import { fromTokenUnits, wire } from '../money.js';
+import { sealOf } from '../practice.js';
 import { atOneMoment, iso, one, type Db } from './db.js';
 import { sure } from '@intafaced/feature-kit';
 
@@ -50,9 +52,10 @@ type LandingLine = { idx: number; outcome: 'paid' | 'returned'; log_index: numbe
 
 /** ETH has as many decimals as our exact amounts, so wei is already the scaled number. */
 const eth = (wei: bigint): string => formatAmount(wei);
-const transaction = (hash: Hex, block: bigint | null) => ({
+/** Our own network shows a whole transaction only to whoever got this link from the desk, so its number alone opens nothing. */
+const transaction = ({ settings }: App, hash: Hex, block: bigint | null) => ({
   hash,
-  url: `${EXPLORER}/tx/${hash}`,
+  url: `${settings.place.explorerUrl}/tx/${hash}${settings.place.practice ? `?seen=${sealOf(settings.secret, hash)}` : ''}`,
   block: block === null ? null : block.toString(),
 });
 
@@ -107,6 +110,10 @@ export const NOTES: Record<NoteCode, string> = {
     "The firm's wallet had the contract pay another list under this payout's number. This list was not paid and cannot be any more.",
 };
 
+/** Our own network makes a block final within a minute. */
+const noteOf = ({ settings }: App, code: NoteCode): string =>
+  settings.place.practice ? NOTES[code].replace(/about 15 minutes/i, (said) => `${said.slice(0, 5)} a minute`) : NOTES[code];
+
 function noteCodeOf(app: App, p: PayoutRow, v: VersionRow): NoteCode | null {
   switch (p.state) {
     case 'draft':
@@ -155,6 +162,7 @@ function summary(app: App, { p, v, g, sent }: { p: PayoutRow; v: VersionRow; g: 
   return {
     id: p.id,
     title: p.title,
+    retryOf: p.retry_of,
     state: p.state,
     outcome: outcomeOf(p),
     final: p.final,
@@ -166,9 +174,9 @@ function summary(app: App, { p, v, g, sent }: { p: PayoutRow; v: VersionRow; g: 
     errors: v.errors,
     warnings: v.warnings,
     noteCode,
-    note: noteCode && NOTES[noteCode],
+    note: noteCode && noteOf(app, noteCode),
     approveUrl: v.requested_at === null ? null : `${app.settings.publicUrl}/approve/${p.approval_code}`,
-    transaction: g ? transaction(g.tx_hash, g.block_number) : sent ? transaction(sent, null) : null,
+    transaction: g ? transaction(app, g.tx_hash, g.block_number) : sent ? transaction(app, sent, null) : null,
     result: g && {
       version: g.version,
       paidPeople: v.people - g.returned_people,
@@ -190,8 +198,10 @@ export async function summaries(app: App, db: Db, payouts: readonly PayoutRow[])
  */
 export async function payoutData(app: App, tx: Db, id: string): Promise<{ payout: WebhookPayout }> {
   const rows = await tx<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
-  const { approveUrl: _, ...payout } = one(await summaries(app, tx, rows), `payout ${id}`);
-  return { payout };
+  const { approveUrl: _, retryOf: _r, ...payout } = one(await summaries(app, tx, rows), `payout ${id}`);
+  // On our own network the link opens a page of ours with everybody in it.
+  const sent = payout.transaction && { ...payout.transaction, url: payout.transaction.url.replace(/\?.*$/, '') };
+  return { payout: { ...payout, transaction: sent } };
 }
 
 function lineState(
@@ -225,17 +235,48 @@ async function outcomes(db: Db, payoutId: string): Promise<Map<number, LandingLi
 
 const lineView = (
   app: App,
-  { p, v, l, known, paidBefore }: { p: PayoutRow; v: VersionRow; l: LineRow; known: Map<number, LandingLine>; paidBefore: Set<string> },
-) => ({
+  {
+    p,
+    v,
+    l,
+    known,
+    paidBefore,
+    lately,
+  }: {
+    p: PayoutRow;
+    v: VersionRow;
+    l: LineRow;
+    known: Map<number, LandingLine>;
+    paidBefore: Set<string>;
+    lately: Map<string | null, NonNullable<Line['lately']>>;
+  },
+): Line => ({
   line: l.line,
   name: l.name,
   reference: l.reference,
   address: l.address === null ? l.address_text : getAddress(l.address),
   amount: l.amount === null ? l.amount_text : wire(l.amount),
   newAddress: l.address !== null && !paidBefore.has(l.address),
+  lately: lately.get(l.address) ?? null,
   state: lineState(p, known.get(l.idx)?.outcome),
   receiptUrl: v.requested_at === null ? null : `${app.settings.publicUrl}/r/${l.code}`,
 });
+
+/** What the firm paid each of these addresses in the last days, by the chain's own time. Nothing once this payout is paid itself: then it is history. */
+async function paidLately(tx: Db, p: PayoutRow, version: number): Promise<Map<string | null, NonNullable<Line['lately']>>> {
+  if (p.state === 'paid' || p.state === 'closed') return new Map();
+  const rows = await tx<{ address: string; amount: string; payouts: number; title: string; at: bigint }[]>`
+    SELECT l.address, sum(l.amount) AS amount, count(DISTINCT q.id)::int AS payouts, max(g.block_time) AS at,
+      (array_agg(q.title ORDER BY g.block_time DESC, q.created_at DESC))[1] AS title
+    FROM payouts q JOIN landings g ON g.payout_id = q.id JOIN landing_lines o ON o.payout_id = q.id AND o.outcome = 'paid'
+    JOIN payout_lines l ON l.payout_id = q.id AND l.version = g.version AND l.idx = o.idx
+    WHERE q.firm_id = ${p.firm_id} AND q.id <> ${p.id} AND g.block_time > ${await latelySince(tx)}
+      AND l.address IN (SELECT address FROM payout_lines WHERE payout_id = ${p.id} AND version = ${version})
+    GROUP BY l.address`;
+  return new Map(
+    rows.map(({ address, amount, payouts, title, at }) => [address, { amount: wire(amount), payouts, title, paidAt: iso(at) }]),
+  );
+}
 
 /** Everything about one payout: the list that was paid, or else the newest one. */
 export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promise<Payout> {
@@ -244,7 +285,7 @@ export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promi
     const all = await loaded(tx, [p]);
     const v = all.version(id);
     const g = all.landing(id);
-    const [firm, lines, known, given, retry, before] = await Promise.all([
+    const [firm, lines, known, given, retry, before, lately] = await Promise.all([
       firmById(tx, p.firm_id),
       linesOf(tx, id, v.version),
       outcomes(tx, id),
@@ -256,14 +297,15 @@ export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promi
         JOIN payout_lines l ON l.payout_id = q.id AND l.version = g.version AND l.idx = o.idx
         WHERE q.firm_id = ${p.firm_id} AND q.id <> ${id}
           AND l.address IN (SELECT address FROM payout_lines WHERE payout_id = ${id} AND version = ${v.version})`,
+      paidLately(tx, p, v.version),
     ]);
     const paidBefore = new Set(before.map((b) => b.address));
     const rest = {
       ...summary(app, { p, v, g, sent: all.sent(id) }),
       problems: v.problems,
-      retryOf: p.retry_of,
+      paysAgainFor: v.pays_again_for,
       retriedBy: retry[0]?.id ?? null,
-      lines: lines.map((l) => lineView(app, { p, v, l, known, paidBefore })),
+      lines: lines.map((l) => lineView(app, { p, v, l, known, paidBefore, lately })),
     };
     return { v, g, firm, given, rest };
   });
@@ -334,12 +376,24 @@ async function networkCost(app: App, v: VersionRow, g: LandingRow | null): Promi
   return guess && { eth: eth(guess.wei), gas: guess.gas.toString(), estimated: true };
 }
 
+/** Null when the network does not answer soon: nobody waits for it, and what we don't know is never shown as zero. */
+export async function walletHolds(app: App, { wallet }: Pick<FirmRow, 'wallet'>): Promise<string | null> {
+  const asked = app.chain.balance(wallet).then(
+    (units) => formatAmount(fromTokenUnits(units)),
+    () => null,
+  );
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), SOON_MS)));
+  return Promise.race([asked, late]).finally(() => clearTimeout(timer));
+}
+const SOON_MS = 3_000;
+
 export async function approvalView(app: App, code: string): Promise<Approval> {
   const [p] = await app.sql<PayoutRow[]>`SELECT * FROM payouts WHERE approval_code = ${code}`;
   const asked = p && (await app.sql`SELECT 1 FROM payout_versions WHERE payout_id = ${p.id} AND requested_at IS NOT NULL LIMIT 1`);
   if (!p || !asked?.length) throw new Refusal('payout_desk.approval_not_found', 'There is nothing to approve behind this link.');
   const firm = await firmById(app.sql, p.firm_id);
-  const [view, holds] = await Promise.all([payoutView(app, p), app.chain.balance(firm.wallet).catch(() => null)]);
+  const [view, holds] = await Promise.all([payoutView(app, p), walletHolds(app, firm)]);
   const { approveUrl: _a, retryOf: _r, retriedBy: _b, ...payout } = view;
   let sign: Approval['toSign'] = [];
   let newer: Approval['newer'] = [];
@@ -358,9 +412,7 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
     firm: { name: firm.name, wallet: getAddress(firm.wallet), walletKind: firm.wallet_kind },
     network: {
       chainId: CHAIN.id,
-      name: CHAIN.name,
-      rpcUrl: PUBLIC_NODE,
-      explorerUrl: EXPLORER,
+      ...app.settings.place,
       token: getAddress(TOKEN),
       contract: getAddress(app.chain.contract),
     },
@@ -372,10 +424,25 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
             secondApprover: v.second_approver === null ? null : getAddress(v.second_approver),
             validBefore: v.valid_before.toString(),
           },
-    walletHolds: holds === null ? null : formatAmount(fromTokenUnits(holds)),
+    walletHolds: holds,
     newer,
     toSign: sign,
   };
+}
+
+/**
+ * Where this one payment can be looked up without us, and nobody else's. On a public network that is what USDC did with this address; the page
+ * says that the whole transaction is public there. Our own network shows it itself.
+ */
+const proofUrl = ({ settings }: App, { code, address }: { code: string; address: Address | null }): string =>
+  settings.place.practice ? `${settings.publicUrl}/practice/payment/${code}` : `${settings.place.explorerUrl}/token/${TOKEN}?a=${address}`;
+
+/** Where the network has the payment behind a personal link. Null as long as there is none. */
+export async function paymentOf(app: App, code: string): Promise<{ hash: Hex; logIndex: number } | null> {
+  const [found] = await app.sql<{ hash: Hex; log_index: number }[]>`
+    SELECT g.tx_hash AS hash, o.log_index FROM payout_lines l JOIN landings g ON g.payout_id = l.payout_id AND g.version = l.version
+    JOIN landing_lines o ON o.payout_id = l.payout_id AND o.idx = l.idx AND o.outcome = 'paid' WHERE l.code = ${code}`;
+  return found ? { hash: found.hash, logIndex: found.log_index } : null;
 }
 
 /** One person's own line and nothing else: not the total, not the others. */
@@ -402,9 +469,10 @@ export async function receiptView(app: App, code: string): Promise<Receipt> {
       amount: wire(l.amount),
       state,
       final: p.final,
-      transaction: g && paid ? transaction(g.tx_hash, g.block_number) : null,
+      proofUrl: g && paid ? proofUrl(app, l) : null,
       paidAt: g && state === 'paid' ? iso(g.block_time) : null,
-      network: CHAIN.name,
+      network: app.settings.place.name,
+      practice: app.settings.place.practice,
     };
   });
 }
@@ -466,7 +534,7 @@ export async function statement(app: App, { id }: Pick<PayoutRow, 'id'>): Promis
     version: g.version,
     state: p.state === 'paid' ? 'paid' : 'seen',
     final: p.final,
-    transaction: transaction(g.tx_hash, g.block_number),
+    transaction: transaction(app, g.tx_hash, g.block_number),
     paidAt: iso(g.block_time),
     taken: wire(g.taken),
     paid: wire(g.paid),

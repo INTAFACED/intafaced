@@ -41,9 +41,12 @@ runs:
         fi
 
     # The stack runs its builds with a clean PATH that holds node's own folder, not the folder pnpm/action-setup uses.
+    # .github/actions/node-modules puts pnpm there itself.
     - name: Put pnpm next to node
       shell: bash
-      run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
+      run: |
+        beside="$(dirname "$(command -v node)")/pnpm"
+        [ "$(command -v pnpm)" -ef "$beside" ] || ln -sf "$(command -v pnpm)" "$beside"
 
     - name: Get a nats-server binary
       if: inputs.binaries != 'false'

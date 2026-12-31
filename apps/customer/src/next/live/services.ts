@@ -10,7 +10,7 @@ import { pageSession } from '../../features/session/page-session';
 import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { liveMarks } from '../../features/trade/venue/live-updates';
-import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
+import { asOfOf, clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
@@ -39,9 +39,14 @@ export interface Reading<T> {
   at: number;
   /** About an account: from before this page was seen again, or too long ago. It is being asked for again. */
   unsure?: boolean;
+  /** Its stream brings it at this moment. Absent: it is only asked for, or it has no stream. */
+  up?: true;
 }
 
+/** The reads that somebody watches, or left less than `HANDOVER_MS` ago, and the newest of those that nobody watched yet. */
 const readings = new Map<string, Store<Reading<unknown>>>();
+const unwatched = new Set<string>();
+const MOST_UNWATCHED = 40;
 /** Short handover window so Home <-> Desk and Room <-> Room switches never drop shared live subscriptions 1 -> 0 -> 1. */
 const HANDOVER_MS = 350;
 const handovers = new Set<() => void>();
@@ -117,15 +122,28 @@ export function read<T>(
   const one = venueRead(key, load, everyMs, live, retryMs, keepsLastAnswer);
   let made: Reading<T> = { data: null, failure: null, at: 0 };
   let of: string | null = null;
+  const { changes } = one;
+  /** The count of `changes` when `made` was last compared. Every figure on the page asks here at every price, and nearly always nothing has changed. */
+  let comparedAt = -1;
   const readingNow = (): Reading<T> => {
-    const { data, failure, unsure = false } = one.getSnapshot();
-    const stamp = clockOf(data as { asOf: string } | null).asOf();
-    if (made.data === data && made.failure === failure && (made.unsure ?? false) === unsure && (of === stamp || stamp === null))
+    if (changes) {
+      if (changes.count === comparedAt) return made;
+      comparedAt = changes.count;
+    }
+    const { data, failure, unsure = false, live: up = false } = one.getSnapshot();
+    const stamp = asOfOf(data as { asOf: string } | null);
+    if (
+      made.data === data &&
+      made.failure === failure &&
+      (made.unsure ?? false) === unsure &&
+      (made.up ?? false) === up &&
+      (of === stamp || stamp === null)
+    )
       return made;
     // A clock somewhere can be a little ahead of this one. Such an answer is of the moment it came, not of every moment it is looked at.
     const at = stamp === null ? 0 : stamp === of ? made.at : Math.min(Date.parse(stamp), Date.now()) || Date.now();
     of = stamp;
-    return (made = { data, failure, at, ...(unsure ? { unsure } : {}) });
+    return (made = { data, failure, at, ...(unsure ? { unsure } : {}), ...(up ? { up } : {}) });
   };
   let watchers = new Set<() => void>();
   let activeStop: (() => void) | null = null;
@@ -146,7 +164,7 @@ export function read<T>(
     if (watchers.size === 0) return;
     const now = readingNow();
     if (now === told) return;
-    if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure) tellLater(tell);
+    if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure && now.up === told.up) tellLater(tell);
     else tell();
   };
   const follow = () => {
@@ -172,12 +190,18 @@ export function read<T>(
     clock();
     clock = () => undefined;
     trackedData = undefined;
+    // whoever still holds this one doesn't hold its last answer with it
+    told = readingNow();
+    if (readings.get(key) === store) readings.delete(key);
   };
   const store: Store<Reading<T>> = {
     read: readingNow,
     watch(onChange) {
       const own = () => onChange();
       watchers.add(own);
+      // one that was let go and is watched again is shared again
+      if (!readings.has(key)) readings.set(key, store);
+      if (readings.get(key) === store) unwatched.delete(key);
       watchScope = scopeVersion;
       if (lingerTimer !== null) {
         clearTimeout(lingerTimer);
@@ -214,6 +238,12 @@ export function read<T>(
     },
   };
   readings.set(key, store);
+  unwatched.add(key);
+  for (const oldest of unwatched) {
+    if (unwatched.size <= MOST_UNWATCHED) break;
+    unwatched.delete(oldest);
+    readings.delete(oldest);
+  }
   return store;
 }
 
@@ -430,15 +460,19 @@ export const passkeyHere = {
     const now = keptPasskey.read();
     return 'value' in now && now.value === address.toLowerCase();
   },
-  set: (address: string): void => keptPasskey.set(address.toLowerCase()),
+  set: (address: string): void => void keptPasskey.set(address.toLowerCase()),
 };
 
+const keptAddress = keeper(userId, { visitor: false })<string | null>('made-wallet', null);
 export const madeWallet = (user: string) =>
   read(
     `next-made-wallet:${user}`,
     async (signal) => {
       const now = await createEmbeddedWalletApi(api.read()).status(signal);
-      return now.ok ? { ok: true, data: { value: now.data, asOf: new Date().toISOString() } } : now;
+      if (!now.ok) return now;
+      const address = now.data.wallet?.address.toLowerCase() ?? null;
+      if (userId.read() === user && lastAddress((one) => one.read()) !== address) keptAddress.set(address);
+      return { ok: true, data: { value: now.data, asOf: new Date().toISOString() } };
     },
     60_000,
     undefined,
@@ -449,6 +483,22 @@ export const madeWallet = (user: string) =>
 export const made = derive((get) => {
   const user = get(userId);
   return user === null ? null : (get(madeWallet(user)).data?.value ?? null);
+});
+
+const lastAddress = (get: Get): string | null => {
+  const was = get(keptAddress);
+  return 'value' in was ? was.value : null;
+};
+/**
+ * The address of the last visit, for as long as nobody has said yet which one it is: what their account needs is asked for meanwhile. Only to ask: no
+ * answer about it counts, is shown or goes into an order before `owner` names the same address.
+ */
+export const probably = derive((get): string | null => {
+  const user = get(userId);
+  const { status, wallets } = get(walletNow);
+  if (user === null || status !== 'disconnected' || chosenOf(wallets, get(choice))) return null;
+  const { data, failure } = get(madeWallet(user));
+  return data || failure ? null : lastAddress(get);
 });
 
 /**

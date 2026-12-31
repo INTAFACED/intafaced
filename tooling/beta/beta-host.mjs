@@ -10,12 +10,14 @@ import { OWN_EMAIL_HEADER, PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import { AGENTS_INVITE_PREFIX, TOKEN_RE, invitedPaths, readInvited, readRevoked, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
+import { ROOMS, partSettings } from './beta-rooms-list.mjs';
+import { roomsOnly } from './beta-rooms-parts.mjs';
 import { DEFAULT_PUSH_GATEWAY_PORT, ensurePushSecrets } from './beta-push-gateway.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
-import { RETENTION_MS, REWIND_SETTINGS, hostRecords, pruneExpired } from './beta-rewind-store.mjs';
+import { RETENTION_MS, REWIND_SETTINGS, hostRecords, keptBuilds, pruneExpired } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -27,8 +29,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
 const PHASE_FILE = path.join(HERE, '..', 'ci', 'phase.mjs');
 const APP_REPO = 'INTAFACED/intafaced';
-// The switch is read when this file starts, so a change of it brings the new copy up too.
-const selfHash = () => `${fileHash(SELF)} ${fileHash(PHASE_FILE)}`;
+// The switch and the list of parts are read when this file starts, so a change of either brings the new copy up too. Else a part that was just
+// switched on for the beta stays off until something else restarts this file (31 December: a tested idea that trades by itself).
+export const READ_AT_START = Object.freeze([SELF, PHASE_FILE, path.join(HERE, 'beta-rooms-list.mjs')]);
+const selfHash = () => READ_AT_START.map(fileHash).join(' ');
 
 export { BETA_SLOT };
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
@@ -68,6 +72,8 @@ export function betaPaths(home = os.homedir()) {
     hold: path.join(root, 'hold.json'),
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
+    leadersPart: path.join(root, 'leaders-part'),
+    cardArt: path.join(root, 'card-art'),
     voiceAssets: path.join(home, '.intafaced', 'voice-assets'),
     pushSecrets: path.join(root, 'state', 'push-gateway.json'),
     pushPid: path.join(root, 'state', 'run', 'push-gateway.json'),
@@ -89,6 +95,16 @@ export function betaUserVenue(paths) {
     return BETA_USER_VENUES[0];
   }
 }
+
+/** Whether an order on the desk carries the part of its owner's partner desk leader. Off until somebody says `leaders-part on` on the box. */
+const leadersPartOn = (paths) => {
+  try {
+    return fs.readFileSync(paths.leadersPart, 'utf8').trim() === 'on';
+  } catch {
+    return false;
+  }
+};
+const PARTNER_DESK = ROOMS.find((room) => room.service === 'svc-partner-desk');
 
 export const BETA_PAID_SIGNATURES_PER_MONTH = 400;
 
@@ -132,6 +148,7 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS: BETA_REFRESH_RECOVERY_SECONDS,
     LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS: 'test',
     BETA_PUSH_GATEWAY: 'on',
+    LOCAL_STACK_ROOMS: 'on',
   });
 export function ownerWalkEmail(paths) {
   let raw;
@@ -151,7 +168,12 @@ function walkerEmail(raw) {
 }
 
 export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
-  const settings = { ...betaStackSettings(ceiling), LOCAL_STACK_USER_VENUE: betaUserVenue(paths) };
+  const settings = {
+    ...betaStackSettings(ceiling),
+    ...partSettings('on'),
+    LOCAL_STACK_USER_VENUE: betaUserVenue(paths),
+    ...(PARTNER_DESK && leadersPartOn(paths) ? { LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${PARTNER_DESK.port}` } : {}),
+  };
   const email = ownerWalkEmail(paths);
   return email ? { ...settings, LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK: email } : settings;
 }
@@ -186,6 +208,7 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
   ...(paths.voiceAssets && !env.INTAFACED_VOICE_ASSETS_DIR ? { INTAFACED_VOICE_ASSETS_DIR: paths.voiceAssets } : {}),
   LOCAL_STACK_SLOT: String(BETA_SLOT),
   LOCAL_STACK_STATE: paths.state,
+  EDGE_CARD_ART_DIR: paths.cardArt ?? '',
   LOCAL_STACK_RESTART_ON_SETTINGS: 'on',
   LOCAL_STACK_PG_DURABLE: '1',
   LOCAL_STACK_MARKET_INTERVAL: String(BETA_CADENCE_SECONDS),
@@ -203,7 +226,7 @@ function settingsChanged(paths, ceiling) {
   }
 }
 
-const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
+export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
 const ANVIL_DIR_LABEL = 'intafaced.beta.anvil';
 const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
 
@@ -1193,13 +1216,22 @@ export function restartsNothing(gitWith, checkout, from, to) {
   return diff.status === 0 && files.every((file) => NOT_SERVED.test(file) || SITES.test(file));
 }
 
-export const SERVICES_REST_MS = 5 * 60_000;
+/** The hours (UTC) at which the services take what main gathered, so that whoever trades on the beta isn't interrupted by every merge. */
+export const UPDATE_HOURS = [4, 9, 14, 23];
+const HOUR_MS = 60 * 60_000;
+/** The first of those hours that comes an hour or more after a restart. */
+export function nextUpdate(restartedAt) {
+  const from = new Date(Date.parse(restartedAt) + HOUR_MS);
+  if (Number.isNaN(from.getTime())) return null;
+  const at = (day, hour) => Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate() + day, hour);
+  return [0, 1].flatMap((day) => UPDATE_HOURS.map((hour) => at(day, hour))).find((time) => time >= from.getTime());
+}
 /** When the services may restart again, after a move that shut the door on whoever was clicking; null when they may now. */
 const restsUntil = (paths, now) => {
-  const until = Date.parse(readJson(paths.served, {})?.restartedAt ?? '') + SERVICES_REST_MS;
+  const until = nextUpdate(readJson(paths.served, {})?.restartedAt);
   return readJson(paths.status, {})?.state === 'up' && until > now ? until : null;
 };
-/** Whether the beta may leave `from` for a version now. Services restart at most once in that time, unless somebody asked. */
+/** Whether the beta may leave `from` for a version now. Services restart at the next of those hours, unless somebody asked. */
 export function mayTake(paths, from, { gitWith = git, now = Date.now(), asked = fs.existsSync(paths.moveNow) } = {}) {
   if (asked || !restsUntil(paths, now)) return () => true;
   const wanted = readJson(paths.wanted, null)?.sha;
@@ -1240,10 +1272,12 @@ export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = wal
         fs.existsSync(path.join(root, dist)),
       );
     const tested = distsIn(from);
+    const rooms = roomsOnly(paths.checkout);
     // From here the folders no longer hold what the note says, so a way back takes or builds its own files again.
     fs.writeFileSync(noteFile, JSON.stringify({ ...note, head: null }, null, 2), { mode: 0o600 });
     // The old version may still serve from these folders: each is gone for a moment only, and the deleting comes last.
     for (const old of distsIn(paths.checkout)) {
+      if (!tested.includes(old) && rooms.has(path.dirname(old))) continue;
       fs.mkdirSync(path.join(from, 'old', path.dirname(old)), { recursive: true });
       fs.renameSync(path.join(paths.checkout, old), path.join(from, 'old', old));
       if (tested.includes(old)) fs.renameSync(path.join(from, old), path.join(paths.checkout, old));
@@ -1496,9 +1530,7 @@ export async function round(paths = betaPaths(), io = {}) {
     const wanted = readJson(paths.wanted, null)?.sha;
     if (wanted && good && git(paths.checkout, 'merge-base', '--is-ancestor', wanted, good).status === 0) fs.rmSync(paths.wanted);
     const until =
-      restartedAt && proven.waits && !held && proven.waits !== refused?.sha
-        ? new Date(Date.parse(restartedAt) + SERVICES_REST_MS).toISOString()
-        : null;
+      restartedAt && proven.waits && !held && proven.waits !== refused?.sha ? new Date(nextUpdate(restartedAt)).toISOString() : null;
     const started = underway ? Date.parse(underway.since) : NaN;
     const took = status.state === 'up' && Number.isFinite(started) ? Math.max(1, Math.round((now() - started) / 1000)) : prev.took;
     return finish(paths, {
@@ -2426,31 +2458,14 @@ export function archiveServedBuild(paths, sha, { now = Date.now(), retentionMs =
   }
 
   const prunedBuilds = [];
-  if (fs.existsSync(buildsDir)) {
-    for (const entry of fs.readdirSync(buildsDir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
-      if (cleanSha && entry.name === cleanSha) continue;
-      const full = path.join(buildsDir, entry.name);
-      let ts = NaN;
-      try {
-        const meta = JSON.parse(fs.readFileSync(path.join(full, 'meta.json'), 'utf8'));
-        ts = Date.parse(meta?.archivedAt ?? '');
-      } catch {}
-      if (!Number.isFinite(ts)) {
-        try {
-          ts = fs.statSync(full).mtimeMs;
-        } catch {
-          continue;
-        }
-      }
-      if (ts + retentionMs <= now) {
-        fs.rmSync(full, { recursive: true, force: true });
-        prunedBuilds.push(entry.name);
-      }
-    }
+  for (const { name, full, servedMs } of keptBuilds(rewindDir)) {
+    if (name === cleanSha || servedMs + retentionMs > now) continue;
+    fs.rmSync(full, { recursive: true, force: true });
+    prunedBuilds.push(name);
   }
 
   const prunedRewind = fs.existsSync(rewindDir) ? pruneExpired(rewindDir, { now, retentionMs }) : null;
+  prunedBuilds.push(...(prunedRewind?.deletedBuilds ?? []));
   return { archived, dir, prunedBuilds, prunedRewind };
 }
 
@@ -2649,6 +2664,7 @@ async function main(argv) {
     if (rest[0]) git(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
     const sha = rest[0] ? mainCommit(paths, rest[0]) : null;
     askMove(paths, { sha });
+    log(paths, `move: asked for ${sha ? sha.slice(0, 9) : 'the newest version'}`);
     const first = sha ? `, and takes the first version with ${sha.slice(0, 9)} as soon as it passed, whatever restarts` : '';
     console.log(`asked: the supervisor looks at main within 15 seconds${first}, and ends a hold; status: beta-host.mjs status`);
     return;
@@ -2699,6 +2715,15 @@ async function main(argv) {
     );
     return;
   }
+  if (cmd === 'leaders-part') {
+    const [want] = rest;
+    if (!want) return console.log(`leaders-part: ${leadersPartOn(paths) ? 'on' : 'off'}`);
+    if (want !== 'on' && want !== 'off') throw new Error(`leaders-part is on or off, not ${want}`);
+    fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(paths.leadersPart, `${want}\n`);
+    console.log(`leaders-part: ${want} from the next round, which restarts the stack`);
+    return;
+  }
   if (cmd === 'revoke') {
     const token = TOKEN_RE.test(rest[0] ?? '') ? rest[0] : viewerToken(rest[0]);
     if (!token) throw new Error("revoke needs the tester's Access email: beta-host.mjs revoke <email>");
@@ -2729,7 +2754,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
+    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | leaders-part [on|off] | revoke <email>',
   );
   process.exit(2);
 }

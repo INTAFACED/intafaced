@@ -1,0 +1,28 @@
+/**
+ * WHAT IS OPEN BESIDE THE TRADES OF THEIR OWN ACCOUNT, and doesn't end with the page: an idea that trades, or is stopped with a trade still
+ * open, an order in their own wallet, a payment that repeats.
+ * `plug.also`, one optional field. "What's open", "what can I lose today", "am I safe" and "What comes next" all ask here, so none of them can forget one
+ * that another names. What couldn't be read is named, and is never taken for nothing.
+ */
+import type { Dec } from '../plug.ts';
+import type { AloneRun } from './alone.ts';
+import type { WalletOrder } from './from-wallet.ts';
+import type { PayItem } from './pay.ts';
+
+export interface AlsoIdea {
+  readonly run: AloneRun;
+  /**
+   * What it can still lose today, in dollars. One that trades stops itself at its limit. One that is over, or whose permission ended, loses no more
+   * than its stop. A price that jumps can go past both. Null: something it holds has no stop, or nobody can say what it holds.
+   */
+  readonly most: Dec | null;
+}
+export interface Also {
+  readonly ideas: readonly AlsoIdea[];
+  readonly orders: readonly WalletOrder[];
+  readonly pays: readonly PayItem[];
+  /** What couldn't be read, as a sentence begins with it: "What your ideas trade". */
+  readonly unread: readonly string[];
+  /** One of them hasn't answered for the first time. */
+  readonly coming: boolean;
+}

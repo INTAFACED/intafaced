@@ -13,14 +13,14 @@ const MONEY = { words: 'Open Money', to: 'money' } as const;
 const TOPICS = [
   topic(
     'stop',
-    'How stops work',
+    'How auto-sell and auto-close work',
     [
-      'A stop sends an order that closes your position once the price gets there.',
+      'An auto-sell (stop loss on a long or coin, or auto-close on a short) sends an order that closes your position once the price gets there.',
       'It rests at the exchange, so it works with this page closed.',
       'In a fast market it can fill at a worse price than the one you set.',
     ],
     DESK,
-    'stop loss sl protect offline closed laptop',
+    'stop loss sl auto-sell auto-close protect offline closed laptop',
   ),
   topic(
     'liquidation',

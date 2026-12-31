@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Holding Close or Half on a position's row, at an exchange that takes its time. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -19,7 +20,8 @@ const live = <T,>(value: T, is: 'known' | 'old' = 'known'): Live<T> => {
 };
 const position = partial<Position>({ market: 'ETH-PERP', side: 'long', size: '0.5', entry: '3000', openedAt: 1, guards: [] });
 const sent: Draft[] = [];
-const tell = vi.fn();
+const tell = vi.fn(),
+  refused = vi.fn();
 let answers: (reviewed: Reviewed, underway?: Underway) => Promise<Outcome>;
 /** The exchange says nothing about an order until this is called. */
 let speaks = () => {};
@@ -75,7 +77,7 @@ function Desk() {
       <Shell.Provider value={shell as never}>
         <RowExit position={position} share="0.5" />
         <RowExit position={position} share="1" />
-        {open && <Review draft={open.draft} hold={open.hold} close={() => show(null)} accepted={() => {}} />}
+        {open && <Review draft={open.draft} hold={open.hold} close={() => show(null)} accepted={() => {}} refused={refused} />}
       </Shell.Provider>
     </Engine.Provider>
   );
@@ -101,6 +103,7 @@ beforeEach(async () => {
   quote = { is: 'loading' };
   missing = null;
   tell.mockClear();
+  refused.mockClear();
   now = live([{ ...position, openedAt: null }], 'old');
   answers = async () => ({ result: 'accepted', filled: '0.25', price: '3000', orders: ['a'], protected: false });
   Element.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 40, 20);
@@ -175,6 +178,8 @@ test('a send says where it is, and Escape is always answered', async () => {
   await pass(100);
   expect(document.querySelector('dialog')).toBeNull();
   expect(tell).toHaveBeenCalledWith('Stopped. Nothing was sent.', true);
+  // What was typed for it is still unsent, so the desk hears of it.
+  expect(refused.mock.calls).toEqual([[sent[0], 'one']]);
 
   answers = (_, underway) => {
     underway!.left();
@@ -185,6 +190,26 @@ test('a send says where it is, and Escape is always answered', async () => {
   await escape();
   expect(said()).toContain('Already on its way, so it can’t be stopped');
   expect(sent).toHaveLength(2);
+  expect(refused).toHaveBeenCalledTimes(1);
+});
+
+// Catches: an unsent order that stays out of reach after the exchange said no to it.
+test('a no of the exchange is told to the desk, and a yes isn’t told as a no', async () => {
+  const press = async () => {
+    await act(async () => button('Close').click());
+    await pass(1_000);
+    await act(async () => button('Confirm').click());
+    await pass(1_000);
+  };
+  await press();
+  expect(sent).toHaveLength(1);
+  expect(refused).not.toHaveBeenCalled();
+  await act(async () => root.unmount());
+  root = createRoot(document.getElementById('root')!);
+  await act(async () => root.render(<Desk />));
+  answers = async () => ({ result: 'refused', code: 'TEST.no', words: 'TEST no' });
+  await press();
+  expect(refused.mock.calls).toEqual([[sent[1], 'one']]);
 });
 
 // Catches: what became of an earlier order used up by a press that was let go early, before anybody could read it.
@@ -400,11 +425,11 @@ test('a part that was closed says what it made, what is still open and what each
     await act(async () => button('Confirm close half').click());
     await pass(1_000);
     expect(said()).toContain('Sold 0.25 ETH at 3,000');
-    expect(facts()).toEqual(['It made, this part, after its fee−$1.50', 'Still long0.25 ETH', 'StopChecking', 'TargetChecking']);
+    expect(facts()).toEqual(['It made, this part, after its fee−$1.50', 'Still long0.25 ETH', 'Auto-sellChecking', 'TargetChecking']);
     now = at('0.25');
     await act(async () => root.render(<Desk />));
     await pass(1_000);
-    expect(facts().slice(2)).toEqual(['Stop2,900.0, all of it', 'Target3,300.0, 0.1 of 0.25']);
+    expect(facts().slice(2)).toEqual(['Auto-sell2,900.0, all of it', 'Target3,300.0, 0.1 of 0.25']);
   } finally {
     Object.assign(plug, { orders: none, records: undefined });
   }

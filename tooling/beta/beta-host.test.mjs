@@ -11,13 +11,16 @@ import identityService from '../scripts/local-stack-services/identity.mjs';
 import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
 import tradeService from '../scripts/local-stack-services/trade.mjs';
 import { AGENTS_INVITE_PREFIX } from './beta-invited.mjs';
+import { ROOMS } from './beta-rooms-list.mjs';
 import { paidSignaturesLimit } from './beta-limits.mjs';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
+  READ_AT_START,
   ASK_POLL_MS,
   bringBack,
   DIED_POLL_MS,
@@ -72,6 +75,7 @@ const PAGE = '<body><div id="local-test-stack-banner" hidden aria-hidden="true" 
 
 test('the beta keeps its database through a box restart: durable writes and no throwaway flags (#10352)', () => {
   const env = stackEnv(betaPaths('/home/x'), {});
+  assert.equal(env.EDGE_CARD_ART_DIR, '/home/x/.intafaced/beta/card-art');
   assert.equal(pgDurable(env), true);
   assert.equal(pgServerFlags(env), '');
   assert.equal(pgDurable({}), false, 'a journeys stack keeps the throwaway server');
@@ -408,6 +412,7 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
         testChain,
         CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
         CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+        PUBLIC_ORIGIN: stack.LOCAL_STACK_PUBLIC_ORIGIN,
       }).env();
     } finally {
       for (const k of Object.keys(stack)) if (prev[k] === undefined) delete process.env[k];
@@ -419,6 +424,23 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_TEST_URL, 'http://127.0.0.1:14561', 'the TEST provider keeps serving its wallets');
   assert.equal(beta.PROTOCOL_PAID_SIGNATURES_PER_MONTH, '400');
   assert.equal(beta.PROTOCOL_WALLET_NODE_URLS, undefined, 'no node without the live test network');
+  assert.equal(
+    stackSettings(betaPaths('/home/x')).LOCAL_STACK_PROTECTED_ACCOUNT,
+    undefined,
+    'nobody switched the protected account on for the beta',
+  );
+  // Catches: the switch opening the contract and nobody having the coins for its fee, or the coins without the contract.
+  const beside = { LOCAL_STACK_PUBLIC_ORIGIN: 'https://beta.intafaced.com' };
+  const keeper = () => ({ rpcUrl: 'http://127.0.0.1:8545', accountKeeper: '0x00000000000000000000000000000000000A11cE' });
+  const kept = ({ PROTOCOL_ACCOUNT_KEEPERS, PROTOCOL_ACCOUNT_KEEPER_PRACTICE }) => [
+    PROTOCOL_ACCOUNT_KEEPERS,
+    PROTOCOL_ACCOUNT_KEEPER_PRACTICE,
+  ];
+  assert.deepEqual(kept(protocolEnv(beside, keeper)), [undefined, undefined]);
+  assert.deepEqual(kept(protocolEnv({ ...beside, LOCAL_STACK_PROTECTED_ACCOUNT: 'on' }, keeper)), [
+    '{"84532":"0x00000000000000000000000000000000000A11cE"}',
+    'on',
+  ]);
   const onChain = protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }, () => ({ rpcUrl: 'http://127.0.0.1:8545' }));
   assert.deepEqual(
     JSON.parse(onChain.PROTOCOL_WALLET_NODE_URLS),
@@ -434,6 +456,21 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
     JSON.parse(live.PROTOCOL_WALLET_NODE_URLS),
     { 421614: HL_TESTNET_WALLET_NODE.url },
     "#15498: a wallet made at the owner's provider reads the venue network's node the TEST provider reads",
+  );
+  // Catches: orders and protected money that only a tester's wallet can reach, because the owner's provider was told of the venue's network alone.
+  const everything = protocolEnv(
+    {
+      LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey',
+      LOCAL_STACK_USER_VENUE: 'hl-testnet',
+      LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+      LOCAL_STACK_ROOMS: 'on',
+    },
+    () => ({ rpcUrl: 'http://127.0.0.1:8545' }),
+  );
+  assert.deepEqual(
+    JSON.parse(everything.PROTOCOL_WALLET_NODE_URLS),
+    { 84532: 'http://127.0.0.1:8545', 421614: HL_TESTNET_WALLET_NODE.url, 11155111: 'http://127.0.0.1:6262' },
+    "the owner's wallet reaches every practice network the beta plays",
   );
   const journey = protocolEnv({});
   assert.equal(journey.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test', 'a journey stack stays on the TEST provider');
@@ -516,6 +553,25 @@ test('one setting puts the beta on practice and back, and only the exchange chan
   assert.equal(JSON.stringify(stackSettings(paths)), JSON.stringify(before), 'back is the very same line of settings');
   fs.writeFileSync(paths.userVenue, 'something else\n');
   assert.equal(stackSettings(paths).LOCAL_STACK_USER_VENUE, 'hl-testnet');
+});
+
+// Catches: orders on the desk that begin to carry a leader's part before somebody said so, or that can't be stopped again.
+test("one setting puts the leaders' parts on and off, and it is off until then", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-leaders-part-'));
+  const paths = betaPaths(home);
+  const host = path.join(import.meta.dirname, 'beta-host.mjs');
+  const say = (...args) =>
+    spawnSync(process.execPath, [host, 'leaders-part', ...args], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
+  const before = stackSettings(paths);
+  assert.equal(before.LOCAL_STACK_PARTNER_DESK_URL, undefined);
+  assert.match(say().stdout, /leaders-part: off/);
+  assert.equal(say('on').status, 0);
+  const { port } = ROOMS.find((room) => room.service === 'svc-partner-desk');
+  assert.deepEqual(stackSettings(paths), { ...before, LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${port}` });
+  assert.notEqual(say('perhaps').status, 0);
+  assert.match(say().stdout, /leaders-part: on/, 'a refused word changes nothing');
+  assert.equal(say('off').status, 0);
+  assert.deepEqual(stackSettings(paths), before);
 });
 
 test('status shows this month’s paid signatures against the ceiling, from svc-protocol’s log', async () => {
@@ -1231,4 +1287,11 @@ test('ensurePushGateway and stopPushGateway store argv so real processRecordMatc
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+// Catches: a part switched on for the beta in main, while the copy that runs since yesterday goes on with the list it read when it started.
+test('a change of the list of parts brings the new copy up, so what it switches on is really started', () => {
+  const list = fileURLToPath(new URL('./beta-rooms-list.mjs', import.meta.url));
+  assert.ok(READ_AT_START.includes(list));
+  for (const file of READ_AT_START) assert.ok(fs.existsSync(file), `${file} is there to be compared`);
 });

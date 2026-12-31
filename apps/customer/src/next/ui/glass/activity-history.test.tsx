@@ -55,6 +55,32 @@ test('the first-trade prompt needs a fresh empty account, the missing results be
     ended: 'by hand',
   } as const;
   const winner = { ...flat, result: '1', exit: '101' };
+  // Catches: one fee hiding every day, a partial day shown as a win or a fee shown with the opposite sign.
+  const mixed = {
+    ...zero(today),
+    closed: '10',
+    funding: '-1',
+    fees: '-0.25',
+    booked: '8.75',
+    cents: '8.75',
+    soFar: '8.75',
+    missingFees: 1,
+    won: 1,
+  };
+  draw({
+    ...empty,
+    trades: [{ ...winner, exit: '110', result: '9.75' }],
+    days: [{ ...zero(plusDays(today, -1)), fees: '-2', booked: '-2', cents: '-2' }, mixed],
+    weeks: [{ ...mixed, at: monday(today) }],
+  });
+  expect(text('.a-made')).toContain('Known subtotal');
+  expect(text('.a-made')).toContain('1 network fee missing');
+  expect(text('.a-facts')).toContain('Trades closed+$10.00');
+  expect(text('.a-facts')).toContain('Funding−$1.00');
+  expect(text('.a-facts')).toContain('Known fees−$2.25');
+  expect(text(`[data-day="${today}"]`)).toContain('Unknown');
+  expect(text('.a-week:not([disabled])')).toContain('Unknown');
+  expect(text(`[data-day="${plusDays(today, -1)}"]`)).toContain('−$2.00');
   draw({ ...empty, days: [], weeks: [], uncounted: 'A fee cannot be counted.', trades: [winner] });
   expect(text('.a-lead')).toContain('1 of 1');
   const won = { ...empty, days: [{ ...days[0]!, won: 1 }], weeks: [{ ...weeks[0]!, won: 1 }], trades: [winner] };

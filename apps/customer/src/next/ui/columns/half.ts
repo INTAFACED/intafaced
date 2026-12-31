@@ -5,11 +5,18 @@ import { known } from './trail.ts';
 
 /** Name the actual size on the review, including the market's size step. */
 export function halfOf(plug: Plug, market: string, symbol: string) {
+  const half = halfNow(plug, market, symbol);
+  return 'draft' in half ? half : null;
+}
+
+/** The same half, or why it can't be closed right now: its size isn't known yet, or there is no smaller part to close. */
+export function halfNow(plug: Plug, market: string, symbol: string): { draft: Draft; amount: string } | { not: 'yet' | 'small' } {
   const position = known(plug.positions.read())?.find((p) => p.market === market);
-  if (!position) return null;
+  if (!position) return { not: 'yet' };
   const draft: Draft = { do: 'close', market, share: '0.5', kind: 'market' };
   const { size } = plug.preview(draft);
-  if (!size || cmp(size, '0') <= 0 || cmp(size, position.size) >= 0) return null;
+  if (!size) return { not: 'yet' };
+  if (cmp(size, '0') <= 0 || cmp(size, position.size) >= 0) return { not: 'small' };
   return { draft, amount: many(size, 64) + ' ' + symbol };
 }
 

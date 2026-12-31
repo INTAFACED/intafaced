@@ -6,7 +6,8 @@ import {
   type EveryMarketsDays,
   type MarketDays,
 } from '@intafaced/contracts/trade-market-days-procedures';
-import type { DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
+import { dayLinesAnswer, type DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
+import { chartValue } from '../../../shared/chart-value';
 import { dec, ratio, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { Outcome } from '../../../data/poll';
 import type { DataEnv } from '../../../data/types';
@@ -34,20 +35,27 @@ export interface Days {
   weekAgo: Scaled | null;
 }
 const worked = new WeakMap<MarketDays, Days>();
+/** The days that are over stay the same list when a new answer comes, which happens to four hundred markets at once just while the app opens. */
+const lines = new WeakMap<MarketDays['close'], Pick<Days, 'from' | 'closes' | 'moves'>>();
+function lineOf({ close, firstDay }: MarketDays): Pick<Days, 'from' | 'closes' | 'moves'> {
+  const from = Date.parse(firstDay);
+  const known = lines.get(close);
+  if (known?.from === from) return known;
+  const closes = close.map(dec);
+  const moves = closes.map((now, i) => {
+    const before = i > 0 ? closes[i - 1] : null;
+    return now !== null && before ? ratio(sub(now, before), before) : null;
+  });
+  const line = { from, closes, moves };
+  lines.set(close, line);
+  return line;
+}
 export function daysOf(one: MarketDays): Days {
   const known = worked.get(one);
   if (known) return known;
-  const closes = one.close.map(dec);
-  const moves = closes.map((close, i) => {
-    const before = i > 0 ? closes[i - 1] : null;
-    const share = close !== null && before ? ratio(sub(close, before), before) : null;
-    return share;
-  });
   const top = dec(one.top.price);
   const days = {
-    from: Date.parse(one.firstDay),
-    closes,
-    moves,
+    ...lineOf(one),
     since: Date.parse(one.since),
     top: top === null ? null : { at: Date.parse(one.top.at), price: top },
     weekAgo: dec(one.weekAgo?.price),
@@ -111,3 +119,29 @@ export const everyHour: Store<Answer<Pasts['slices']>> = derive((get) => {
   return { ...now, value: now.value.kept ? hourlyDayLines(now.value.lines, now.value.asOf ?? now.at) : {} };
 });
 export const everySlice: Store<Answer<Pasts['slices']>> = derive((get) => map(get(slices), (now) => now.lines));
+
+/** As long as an hourly line may be shown (`data/venue-day-lines.ts`). */
+const SLICES_GOOD_MS = 2 * HOUR;
+/**
+ * Home shows what is traded most, and among what is traded enough what moved most: 69 of 340 markets on the day this was measured (29 Dec 2026). All of
+ * them would take too long to read before the first picture. One that isn't kept has its line when the newest are here, as before.
+ */
+const MOST_TRADED = 80;
+/** Only to choose which: nobody sees this number. */
+const tradedIn = ({ close, volume }: DayLine): number =>
+  close.reduce((sum, one, i) => sum + chartValue(one) * chartValue(volume[i] ?? '0'), 0);
+export const slicesPacked = (all: Pasts['slices']): Pasts['slices'] =>
+  Object.fromEntries(
+    Object.entries(all)
+      .sort(([, a], [, b]) => tradedIn(b) - tradedIn(a))
+      .slice(0, MOST_TRADED),
+  );
+/** Null when it isn't in the form of now. A line our service itself read more than two hours ago is left out. */
+export function slicesKept(was: unknown): Pasts['slices'] | null {
+  const now = dayLinesAnswer.shape.lines.safeParse(was);
+  return now.success
+    ? Object.fromEntries(Object.entries(now.data).filter(([, line]) => Date.parse(line.readAt) > Date.now() - SLICES_GOOD_MS))
+    : null;
+}
+/** For drawing the small charts, which stand at once after a reload. What somebody made is only worked out from `everySlice`. */
+export const usualSlices: Store<Answer<Pasts['slices']>> = keptList('slices', everySlice, slicesKept, SLICES_GOOD_MS, slicesPacked);

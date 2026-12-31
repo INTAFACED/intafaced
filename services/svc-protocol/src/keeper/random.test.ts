@@ -1,0 +1,1275 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createTestClient,
+  encodeEventTopics,
+  encodeFunctionData,
+  getAddress,
+  http,
+  parseEther,
+  toFunctionSelector,
+  toHex,
+  type Address,
+  type Hex,
+} from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { z } from 'zod';
+import { loadArtifact } from '../chain/artifacts.js';
+import {
+  devChain,
+  devChainReachable,
+  devChainRequired,
+  devRpcUrl,
+  devSuiteClients,
+  type DevChainClients,
+} from '../../scripts/dev-chain.js';
+import { storySeeds } from '../../../../tooling/vitest/seeds.mjs';
+import { keeperClient } from './look.js';
+import {
+  BROWSER,
+  forget,
+  forgetAll,
+  memoryVouches,
+  open,
+  Person,
+  valueOf,
+  type App,
+  type Asked,
+  type Order,
+  type Outcome,
+  type Press,
+  type Request,
+  type Settings,
+  type Shown,
+  type Tab,
+  type World,
+} from './story-people.testkit.js';
+import { nobody, numbers, StoryNet, type Fact, type Numbers, type State } from './story-net.testkit.js';
+import { protectedAccountUse } from './use.js';
+import { isIn, ProtectedAccountWarnings, warningOf, watchedChain, type Followed, type Warning } from './warnings.js';
+import { MemoryFollowStore } from './warnings.testkit.js';
+import { keeperPlaces, SAFE_CODE_HASHES } from './where.js';
+
+/**
+ * Random stories of protected money: the app's own engine, two pages of it for the owner, over our own service, on a real chain with the real
+ * contract. Friends claim, a thief claims, an heir asks, limits change, payments go out, blocks are taken back, answers get lost or come late, people
+ * sign out in the middle. After each step the chain is the judge of what left, and of every word that was said about it.
+ * RUNS sets how many, SEED where to begin.
+ */
+const SEEDS = storySeeds({
+  count: Number(process.env.RUNS ?? 4),
+  from: process.env.SEED,
+  // Each found something: a word to somebody who was out by then, a payment that went twice, and an heir who was back and heard no more.
+  // The third: the main key and the everyday wallet each sent the same payment, once an answer had got lost.
+  // The fourth: our service knew an account by an older main key only, and the page said nothing.
+  failed: [18, 23, 2_900_200, 3_300_148, 62_230_290_059],
+  about: [
+    'services/svc-protocol/src/keeper',
+    'services/svc-protocol/contracts/keeper',
+    'packages/contracts/src/protocol-protected-account-use-procedures.ts',
+    'apps/customer/src/next/live/protected',
+  ],
+});
+const STEPS = Number(process.env.STEPS ?? 45);
+
+const rpcUrl = devRpcUrl();
+const reachable = await devChainReachable(rpcUrl);
+if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but no EVM RPC answered at ${rpcUrl}.`);
+const chain = devChain(rpcUrl);
+const { abi, bytecode } = loadArtifact('AccountKeeper');
+const token = loadArtifact('TestToken');
+type Part = keyof typeof SAFE_CODE_HASHES;
+type Parts = Record<Part, { address: Address; code: Hex }>;
+const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Parts;
+const WAITS = { slow: 60n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
+const DAY = 86_400;
+
+/** The app's own code for this. It lives in the app, so it is loaded from there and not compiled in here. */
+const ENGINE = '../../../../apps/customer/src/next/live/protected';
+const REST = [
+  '../../../../apps/customer/src/next/live/kept.ts',
+  '../../../../apps/customer/src/next/live/moves/sending/alone.ts',
+  '../../../../apps/customer/src/next/base/protected-said.ts',
+  '../../../../apps/customer/src/shared/api.ts',
+];
+type Words = {
+  protectedWords(account: Shown, sum: (of: string) => string): string;
+  closedWords(account: Shown): string | null;
+};
+async function appCode(): Promise<App & Words> {
+  const part = (path: string): Promise<object> => import(new URL(path, import.meta.url).href) as Promise<object>;
+  const all = await Promise.all([`${ENGINE}/index.ts`, ...REST].map(part));
+  return Object.assign({}, ...all) as App & Words;
+}
+
+const USDT = 1_000_000n;
+const units = (text: string): bigint => {
+  const [whole = '0', rest = ''] = text.split('.');
+  return BigInt(whole) * USDT + BigInt(rest.padEnd(6, '0'));
+};
+const same = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+const some = (one: string): string | null => (one === nobody ? null : one);
+
+interface Told extends Warning {
+  readonly at: number;
+  /** What they had shown when this round last looked at their list. */
+  readonly shown: readonly string[] | null;
+}
+/** One round of our service: what each person had shown by its last look at their list. */
+const round = new AsyncLocalStorage<Map<string, readonly string[]>>();
+/** What somebody wants once, however often they have to press for it. */
+interface Wish {
+  readonly by: Person;
+  readonly order: Order;
+  readonly presses: Press[];
+  over: boolean;
+}
+interface Pressing {
+  readonly order: Order;
+  readonly wish?: Wish;
+  readonly together?: () => Promise<void>;
+}
+interface Link {
+  readonly by: Person;
+  readonly request: Request;
+}
+const walletOf = (r: Numbers) => privateKeyToAccount(toHex(Uint8Array.from({ length: 32 }, () => r.whole(1, 255))));
+const seenIn = { steps: 0, told: new Map<string, number>() };
+const count = (what: string): void => void seenIn.told.set(what, (seenIn.told.get(what) ?? 0) + 1);
+
+class Story {
+  readonly log: string[] = [];
+  private readonly net: StoryNet;
+  private readonly world: World;
+  private readonly ann: Person;
+  private readonly hal: Person;
+  private readonly mal: Person;
+  private readonly friends: Person[];
+  private readonly people: Person[];
+  private readonly shops: Address[];
+  private readonly store = new Followers();
+  private readonly vouches = memoryVouches();
+  private warnings: ProtectedAccountWarnings;
+  private readonly watcher: () => ProtectedAccountWarnings;
+  private readonly heard: Told[] = [];
+  private readonly wishes: Wish[] = [];
+  private readonly presses: Press[] = [];
+  /** Whatever was ever asked for, by its name in the contract. */
+  private readonly calls = new Map<string, Hex>();
+  private links: Link[] = [];
+  /** What this story is mostly about, so that it gets far enough into it. */
+  private readonly about: 'every day' | 'lost' | 'taken' | 'heir';
+  /** What goes on while others do something else. */
+  private open: Promise<unknown>[] = [];
+  private accounts: Address[] = [];
+  /** The second accounts of somebody who has two on one key. */
+  private readonly twins = new Set<Address>();
+  /** Those whose warnings she stopped once. */
+  private readonly stopped = new Set<string>();
+
+  constructor(
+    private readonly r: Numbers,
+    private readonly at: { keeper: Address; coin: Address; clients: DevChainClients; app: App & Words },
+    /** Where somebody's wallet now and then only signs, or isn't open. It has numbers of its own, so that the other stories stay as they are. */
+    private readonly swaps: Numbers | null = null,
+    /**
+     * Where Ann has two accounts on one main key, and the second names no wallet of hers. Now and then she stops the warnings of one and asks for them again
+     * without showing a key. It has numbers of its own too.
+     */
+    private readonly pairs: Numbers | null = null,
+  ) {
+    const { keeper, coin, app } = at;
+    this.about = r.one(['every day', 'lost', 'taken', 'heir']);
+    this.net = new StoryNet({ url: rpcUrl, chainId: chain.id, keeper, coin, r, trouble: r.one([0, 0.3, 1]) });
+    const names = ['ann', 'hal', 'mal', 'bob', 'cat', 'dan', 'eve'];
+    this.people = names.map((name, i) => new Person(name, i + 1, walletOf(r)));
+    const [ann, hal, mal, ...friends] = this.people;
+    if (!ann || !hal || !mal) throw new Error('nobody is here');
+    [this.ann, this.hal, this.mal, this.friends] = [ann, hal, mal, friends];
+    this.shops = [walletOf(r).address, walletOf(r).address];
+    const places = keeperPlaces({
+      keepers: new Map([[chain.id, keeper]]),
+      nodeOf: () => rpcUrl,
+      dollarsOn: () => new Set([coin]),
+    });
+    const watcher = () =>
+      new ProtectedAccountWarnings({
+        places,
+        store: this.store,
+        open: () => watchedChain(SERVICE_NODE),
+        walletsOf: async (user) => this.people.filter((one) => one.user === user).map((one) => one.address),
+        publish: async (warning) => {
+          if (!this.net.quiet && r.maybe(0.05)) throw new Error('the word wasn’t taken');
+          this.heard.push({ ...warning, at: this.heard.length, shown: round.getStore()?.get(warning.userId) ?? null });
+        },
+        onError: (err) => {
+          if (this.net.quiet) throw err;
+          this.say(`   this round of warnings broke off: ${String(err).split('\n')[0]}`);
+        },
+        behind: 3n,
+        // A story has some sixty blocks, and a node here lags five.
+        again: 8n,
+      });
+    this.watcher = watcher;
+    this.warnings = watcher();
+    const use = protectedAccountUse({
+      places,
+      open: () => keeperClient(SERVICE_NODE),
+      since: (chainId, account) => this.store.since(chainId, account),
+      vouches: this.vouches,
+    });
+    const now = () => this.warnings;
+    const accounts = {
+      places,
+      use,
+      get warnings() {
+        return now();
+      },
+    };
+    this.world = { app, net: this.net, r, accounts, signed: [] };
+    vi.stubGlobal('fetch', (to: string | URL, how?: RequestInit) =>
+      String(to) === SERVICE_NODE ? this.net.node(String(how?.body)) : realFetch(to, how),
+    );
+  }
+
+  private say(what: string): void {
+    this.log.push(what);
+  }
+
+  // ---- how it goes
+  async run(): Promise<void> {
+    this.say(`about ${this.about}, with trouble ${this.net.deps.trouble}`);
+    for (const one of this.people) {
+      await tester().setBalance({ address: one.address, value: parseEther('1') });
+      one.tabs = [open(one, this.world), ...(one === this.ann ? [open(one, this.world)] : [])];
+    }
+    await this.net.pass(1);
+    await this.net.walk();
+    // Sometimes the page's own word doesn't get through at first, and she asks to be warned by her wallet alone.
+    const byWallet = this.pairs?.maybe(0.5) === true;
+    this.ann.unheard = byWallet;
+    await this.begin(this.ann);
+    if (this.pairs) await this.beginAnother(this.ann, byWallet);
+    if (this.r.maybe(0.5)) await this.begin(this.r.one([this.hal, this.mal]));
+    this.net.quiet = false;
+    for (let step = 0; step < STEPS; step += 1) {
+      seenIn.steps += 1;
+      await this.net.remember();
+      const [what, work] = this.pick(await this.can());
+      const { block, now } = await this.net.head();
+      this.say(`${step}. ${what} [block ${block}, ${now}]`);
+      count(what);
+      if (this.swaps?.maybe(0.2)) {
+        const by = this.swaps.one([this.ann, this.hal]);
+        by.has.set(this.swaps.one(['sends', 'sends', 'only signs', 'closed']));
+        by.unheard = this.swaps.maybe(0.4);
+        count('the wallet changes');
+        this.say(`   the wallet of ${by.name}: ${by.has.read()}${by.unheard ? ', and nobody takes that they want to be warned' : ''}`);
+      }
+      if (this.pairs?.maybe(0.4)) await this.warnedOrNot(this.pairs);
+      await work();
+      await this.judge();
+    }
+    await Promise.all(this.open);
+    await this.net.go();
+    await this.net.arrive();
+    await this.judge();
+    await this.end();
+  }
+  private pick(all: readonly (readonly [number, string, () => Promise<unknown>])[]): readonly [string, () => Promise<unknown>] {
+    let at = this.r.next() * all.reduce((sum, [weight]) => sum + weight, 0);
+    for (const [weight, what, work] of all) if ((at -= weight) <= 0) return [what, work];
+    throw new Error('nothing to do');
+  }
+
+  private who = (address: string | null): string =>
+    this.people.find((one) => address !== null && one.holds(address))?.name ?? (address ? `${address.slice(0, 8)}` : 'nobody');
+  private settings(by: Person): Settings {
+    const { r } = this;
+    const friends = this.friends.filter((one) => one !== by).slice(0, r.one([3, 4]));
+    const none = r.maybe(0.1);
+    const need = 2;
+    const overrule = r.one([0, friends.length === 3 ? 3 : r.one([3, 4])]);
+    const heir = by === this.hal ? this.ann : this.hal;
+    return {
+      everyday: by.address,
+      limits: [{ asset: 'USDT', aDay: String(r.whole(50, 150)), perPayee: String(r.whole(20, 100)) }],
+      guardians: none ? [] : friends.map((one) => ({ address: one.address, name: one.name })),
+      need: none ? 0 : need,
+      overrule: none ? 0 : overrule,
+      heir: r.maybe(0.8) ? { address: heir.address, name: heir.name } : null,
+      silence: r.whole(120, 600),
+    };
+  }
+  private page = (by: Person): Tab => this.r.one(by.tabs);
+  /** They make an account, and money is in it. */
+  private async begin(by: Person): Promise<void> {
+    const page = by.tabs[0]!;
+    await by.as(() => page.look());
+    const made = await by.as(() => page.engine.makeKey());
+    if ('refused' in made) throw new Error(made.words);
+    by.keys.add(made.address.toLowerCase());
+    by.tabs = by.tabs.map(() => open(by, this.world));
+    await by.as(() => by.tabs[0]!.look());
+    const out = await this.press(by, by.tabs[0]!, { order: { do: 'protect', account: '', ...this.settings(by) } });
+    expect(out, 'setting it up').toMatchObject({ result: 'done' });
+    await this.net.walk();
+    await this.judge();
+    const mine = this.accounts.at(-1);
+    if (mine) await this.fill(mine, BigInt(this.r.whole(200, 5000)) * USDT);
+  }
+  /** A second one that the same main key comes to hold, the way it goes in the app: with a key of its own first, which then hands it over. */
+  private async beginAnother(by: Person, byWallet: boolean): Promise<void> {
+    const [first] = by.keys;
+    const old = [...by.passkeys];
+    if (!first) throw new Error('there is no first one');
+    await by.as(async () => {
+      const made = await by.tabs[0]!.engine.makeKey();
+      if ('refused' in made) throw new Error(made.words);
+      by.keys.add(made.address.toLowerCase());
+    });
+    this.reload(by);
+    const does = async (order: Order): Promise<void> => {
+      await by.as(() => by.tabs[0]!.look());
+      expect(await this.press(by, by.tabs[0]!, { order }), `the second account: ${order.do}`).toMatchObject({ result: 'done' });
+      await this.net.walk();
+      await this.judge();
+    };
+    if (byWallet) {
+      by.unheard = false;
+      expect(await by.as(() => by.tabs[0]!.asks('follow', { chainId: chain.id, account: this.accounts[0]! }))).toBe(true);
+    }
+    await does({ do: 'protect', account: '', ...this.settings(by) });
+    const account = this.accounts.at(-1)!;
+    this.twins.add(account);
+    await does({ do: 'everyday', account, wallet: null });
+    await does({ do: 'move key', account, to: getAddress(first) });
+    const [asked] = await this.net.waits(account, (await this.net.head()).now);
+    if (!asked) throw new Error('nothing waits');
+    await this.net.pass(Number(WAITS.slow) + 1);
+    await does({ do: 'finish', account, id: asked.id });
+    by.passkeys = old;
+    await by.as(() => by.tabs[0]!.engine.findKey());
+    by.unheard = byWallet;
+    await does({ do: 'accept', account });
+    by.unheard = false;
+    if (byWallet) {
+      // The first round that could leave her out of the second one, and she shows the key at the first one just then.
+      await this.net.blocksOn(12);
+      await this.warnedOrNot(this.pairs!, 'while our service looks');
+    }
+    await this.fill(account, 500n * USDT);
+  }
+  /** Past the page or on it: the warnings of one of the two go off, or are asked for again by whoever is signed in, with a key shown or without one. */
+  private async warnedOrNot(
+    r: Numbers,
+    what: 'over to the other' | 'unfollow' | 'follow' | 'shows' | 'looks' | 'while our service looks' = r.one([
+      'over to the other',
+      'over to the other',
+      'unfollow',
+      'follow',
+      'shows',
+      'looks',
+      'while our service looks',
+    ]),
+  ): Promise<void> {
+    const { ann } = this;
+    const both = [this.accounts[0]!, ...this.twins];
+    const account = what === 'while our service looks' ? both[0]! : r.one(both);
+    count(`two accounts: ${what}`);
+    this.say(`   ann, ${account.slice(0, 8)}: ${what}`);
+    const tab = await this.ready(ann);
+    if (what === 'looks') return void (await ann.as(() => tab.look()));
+    const asks = async (how: 'unfollow' | 'follow', of: string, shown?: object): Promise<void> => {
+      if (how === 'unfollow') this.stopped.add(of);
+      const went = await ann.as(() => tab.asks(how, { chainId: chain.id, account: of, ...(shown ? { shown } : {}) })).catch(() => false);
+      count(`two accounts: ${how}${shown ? ' with the key' : ''} ${went ? 'taken' : 'refused'}`);
+    };
+    if (what === 'unfollow' || what === 'follow') return asks(what, account);
+    if (what === 'over to the other') {
+      await asks('unfollow', account);
+      await asks('follow', account);
+      await asks(
+        'unfollow',
+        both.find((one) => one !== account)!,
+      );
+      if (r.maybe(0.5)) return;
+      // Nothing else comes in between: the next round decides who stays by what is left on that list.
+      await this.net.blocksOn(12);
+      return this.tick();
+    }
+    const kept = BROWSER.localStorage.getItem(`intafaced.next.${ann.user}.main-key-shown`);
+    const shown = z
+      .object({ key: z.string(), signature: z.string() })
+      .nullable()
+      .parse(JSON.parse(kept ?? 'null'));
+    if (!shown) return;
+    if (what === 'shows') return asks('follow', account, shown);
+    await Promise.all([this.tick(), this.net.later(r.whole(0, 25)).then(() => asks('follow', account, shown))]);
+  }
+  private async fill(to: Address, amount: bigint): Promise<void> {
+    const { clients, coin } = this.at;
+    const data = encodeFunctionData({ abi: token.abi, functionName: 'mint', args: [to, amount] });
+    const nonce = await clients.publicClient.getTransactionCount({ address: clients.deployer, blockTag: 'pending' });
+    const fees = { gas: 200_000n, maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: 1n };
+    const account = clients.walletClient.account;
+    if (!account?.signTransaction) throw new Error('nobody mints');
+    await this.net.give(await account.signTransaction({ type: 'eip1559', chainId: chain.id, to: coin, data, nonce, ...fees }));
+  }
+
+  /** From the review to what came of it. Everything that is signed meanwhile is noted under this press. `together`: with whom they press at once. */
+  private async press(by: Person, tab: Tab, { order, wish, together }: Pressing): Promise<Outcome | null> {
+    const call = order.do === 'finish' ? (this.calls.get(order.id) ?? null) : null;
+    const press: Press = { by, order, hashes: new Set(), call, out: null };
+    this.presses.push(press);
+    wish?.presses.push(press);
+    const has = by.has.read();
+    return by.as(async () => {
+      const reviewed = await tab.engine.review(order);
+      await together?.();
+      const turned = this.net.turned;
+      const out: Outcome =
+        'refused' in reviewed ? { result: 'refused', code: reviewed.refused, words: reviewed.words } : await tab.engine.send(reviewed);
+      press.out = out;
+      this.say(`   ${by.name} ${order.do}: ${out.result} ${'code' in out ? out.code : out.words.slice(0, 40)}`);
+      count(`${order.do} ${out.result}`);
+      // Nothing begins with a wallet that can't send, or of which nobody knows it.
+      const named = order.do === 'take' ? order.everyday : order.do === 'everyday' ? order.wallet : null;
+      if (has !== 'sends' && by.has.read() === has && (order.do === 'protect' || order.do === 'inherit' || named !== null))
+        expect(out.result, `${by.name} began ${order.do} with a wallet that ${has}`).toBe('refused');
+      if (out.result === 'done' && this.net.turned === turned) await this.wasDone(press, out.words, turned);
+      return out;
+    }, press);
+  }
+  /** "Done" has to be in the chain at that moment, and what it says about it too. */
+  private async wasDone(press: Press, words: string, turned: number): Promise<void> {
+    if (words === 'It went through already.') return;
+    const receipts = await Promise.all([...press.hashes].map((hash) => this.net.reader.getTransactionReceipt({ hash }).catch(() => null)));
+    if (this.net.turned !== turned) return;
+    const went = receipts.filter((one) => one?.status === 'success');
+    expect(went.length, `${press.by.name} was told "${words}" for ${press.order.do}`).toBe(1);
+    const asked = went[0]!.logs.some((log) => log.topics[0] === ASKED);
+    if (words.startsWith('It went through. What it did')) return;
+    const slow = words.startsWith('Asked for.') || words.includes('asked for it anew');
+    // A limit can be lowered and raised at once: the first counts, the second waits.
+    if (slow) expect(asked, `"${words}" for ${press.order.do}, and nothing waits`).toBe(true);
+    if (!slow) expect(asked, `"${words}" for ${press.order.do}, and it only waits`).toBe(false);
+  }
+
+  // ---- what can happen now
+  private async can(): Promise<(readonly [number, string, () => Promise<unknown>])[]> {
+    const { r, net, ann, hal, mal } = this;
+    const { now } = await net.head();
+    const all: (readonly [number, string, () => Promise<unknown>])[] = [
+      [2, 'a short while', () => net.pass(r.whole(5, 70))],
+      [3, 'a few minutes', () => net.pass(r.whole(70, 400))],
+      [0.6, 'a day', () => net.pass(r.whole(DAY / 2, 2 * DAY))],
+      [0.4, 'weeks', () => net.pass(r.whole(5 * DAY, 32 * DAY))],
+      [2, 'blocks are taken back', async () => this.say(`   ${await net.takeBack()} of them`)],
+      [1, 'nothing gets in for a while', () => net.stand()],
+      [net.stands ? 6 : 0, 'the network goes on', () => net.go()],
+      [net.limbo.length > 0 ? 3 : 0, 'something arrives late', async () => this.say(`   ${await net.arrive()} of them`)],
+      [2, 'our service looks for whom to warn', () => this.tick()],
+      [this.open.length > 0 ? 4 : 0, 'everybody waits for their answers', async () => void (await Promise.all(this.open.splice(0)))],
+    ];
+    const lean = (what: typeof this.about, much = 5): number => (this.about === what ? much : 1);
+    const again = this.wishes.filter((one) => !one.over && one.presses.every(({ out }) => out !== null));
+    if (again.length > 0) all.push([net.stands ? 25 : 5, 'again', () => this.again(r.one(again))]);
+    for (const account of this.accounts) {
+      const state = await net.state(account);
+      const owner = this.people.find((one) => this.commands(one, state));
+      const frozen = now < state.frozenUntil;
+      const waits = await net.waits(account, now);
+      const pages = (by: Person): Promise<Tab> => this.ready(by);
+      const as = (by: Person, order: Order) => async () => this.wish(by, await pages(by), order);
+      const first = this.accounts[0] === account ? 1 : 0.4;
+      const due = [
+        ...waits.map((one) => one.from),
+        ...(state.next !== nobody ? [state.nextFrom] : []),
+        ...(state.heirFrom > 0 ? [state.heirFrom] : state.heir !== nobody && this.about === 'heir' ? [state.lastSeen + state.silence] : []),
+      ].filter((one) => one > now);
+      if (due.length > 0) all.push([4 * first, 'until the next thing can be done', () => net.pass(Math.min(...due) - now + r.whole(0, 3))]);
+      if (some(state.owner) === null) continue;
+      if (owner) {
+        for (const [weight, order] of this.orders(owner, account, state))
+          all.push([weight * first * (frozen ? 0.1 : 1), `${order.do}`, as(owner, order)]);
+        for (const one of waits)
+          all.push([first * (one.from <= now ? 5 : 0.5), 'finish', as(owner, { do: 'finish', account, id: one.id })]);
+        const claimed = state.byGuardians && frozen;
+        all.push([first * (claimed && !owner.holds(state.next) ? 2 : 0.3), 'stop', as(owner, { do: 'stop', account })]);
+        all.push([first * (state.heirFrom > 0 ? 2 : 0.3), 'alive', as(owner, { do: 'alive', account })]);
+        if (claimed && state.overrules) all.push([3, 'asks friends to stand with them', () => this.ask(owner, account, 'lost')]);
+        all.push([first * 0.5, 'more money comes in', () => this.sendIn(owner, account)]);
+      }
+      const spends = this.people.find((one) => one.address === state.daily);
+      if (spends && spends !== owner) all.push([first, 'pay', as(spends, this.payment(account, state))]);
+      if (owner === ann && account === this.accounts[0]) {
+        all.push([0.6 * lean('lost'), 'loses the phone', () => this.lose(ann)]);
+        all.push([mal.holds(state.owner) ? 0 : 0.5 * lean('taken'), 'a thief copies the key', () => this.steal()]);
+      }
+      // Whose it was, and isn't any more by the keys they have, wants it back.
+      const was = this.accounts[0] === account || this.twins.has(account) ? ann : null;
+      if (was && state.guardians.length > 0 && !this.commands(was, state))
+        all.push([4, 'asks to be brought back', () => this.ask(was, account, 'lost')]);
+      if (was && state.overrule > 0 && mal.holds(state.owner)) all.push([2, 'asks against a thief', () => this.ask(was, account, 'taken')]);
+      if (state.guardians.length > 0) all.push([0.6 * lean('taken'), 'a thief asks friends', () => this.fool(account)]);
+      for (const { by, request } of this.links)
+        if (same(request.account, account) && !same(request.newKey, state.owner))
+          all.push([
+            this.signers(request).size >= (request.overrules ? state.overrule : state.threshold) ? 12 : 0.3,
+            'bring back',
+            as(by, { do: 'bring back', account }),
+          ]);
+      const comes = this.people.find((one) => state.next !== nobody && this.hasKey(one, state.next));
+      if (comes && state.byGuardians)
+        all.push([
+          now >= state.nextFrom ? 6 : 0.5,
+          'take',
+          async () =>
+            this.wish(comes, await pages(comes), {
+              do: 'take',
+              as: 'new key',
+              account,
+              ...this.settings(comes),
+              // As the page does: a wallet that can't send isn't named.
+              ...(comes.has.read() === 'sends' ? {} : { everyday: null }),
+            }),
+        ]);
+      if (comes && !state.byGuardians) all.push([4, 'accept', as(comes, { do: 'accept', account })]);
+      const heir = this.people.find((one) => one.address === state.heir);
+      if (heir) {
+        const silent = now >= state.lastSeen + state.silence;
+        all.push([
+          state.heirFrom > 0 ? 0.1 : silent ? 3 * lean('heir') : 0.3,
+          'inherit',
+          async () => {
+            await this.help(account, heir.address);
+            await this.wish(heir, await pages(heir), { do: 'inherit', account });
+          },
+        ]);
+        if (state.heirFrom > 0)
+          all.push([
+            now >= state.heirFrom ? 5 : 0.5,
+            'take',
+            async () => this.wish(heir, await pages(heir), { do: 'take', as: 'heir', account, ...this.settings(heir), everyday: null }),
+          ]);
+      }
+      const names = [...state.guardians, state.heir].filter((one) => one !== nobody);
+      if (names.length > 0) all.push([1, 'a friend keeps the account', () => this.help(account, r.one(names))]);
+      all.push([0.4, 'a stranger looks at it', () => this.stranger(account)]);
+    }
+    if (this.links.length > 0) all.push([12, 'a friend signs', () => this.vouch(r.one(this.links))]);
+    all.push([0.6, 'signs out', () => this.leaves(r.one(this.people))]);
+    all.push([0.5, 'loads the page anew', async () => this.reload(r.one([ann, ann, hal, mal]))]);
+    const away = this.people.filter((one) => one.session.read() === null);
+    if (away.length > 0) all.push([4, 'signs in', () => this.enters(r.one(away))]);
+    return all.filter(([weight]) => weight > 0);
+  }
+  /** The main key they have on this device, or the wallet, gives its orders. */
+  private hasKey = (one: Person, key: string): boolean =>
+    (one.passkeys.length > 0 && one.keys.has(key.toLowerCase())) || same(one.address, key);
+  private commands = (one: Person, state: State): boolean => this.hasKey(one, state.owner);
+  private payment(account: string, state: State): Order {
+    const { r } = this;
+    const to = r.one([...this.shops, ...(some(state.daily) ? [state.daily] : this.shops)]);
+    return { do: 'pay', account, asset: 'USDT', amount: r.one(['1', '10', '25.5', '60', '120']), to };
+  }
+  private orders(by: Person, account: Address, state: State): (readonly [number, Order])[] {
+    const { r } = this;
+    const [aDay, perPayee] = [String(r.whole(0, 300)), String(r.whole(0, 200))];
+    const settings = this.settings(by);
+    const { guardians, need, overrule, heir, silence } = settings;
+    const payment = this.payment(account, state);
+    return [
+      [3, payment],
+      [1.5, { ...payment, slowly: true } as Order],
+      [1.2, { do: 'limit', account, asset: 'USDT', aDay, perPayee }],
+      [0.8, { do: 'cap', account, asset: 'USDT', payee: { address: r.one(this.shops), name: null }, aDay }],
+      [0.6, { do: 'guardians', account, guardians, need, overrule }],
+      [0.5, { do: 'heir', account, heir, silence }],
+      [0.6, { do: 'everyday', account, wallet: r.one([by.address, by.address, null]) }],
+      [0.15, { do: 'leave', account, to: r.one(this.shops) }],
+      [0.2, { do: 'move key', account, to: r.one([...by.keys, this.hal.address]) }],
+    ];
+  }
+  /** They are signed in, and mostly look before they press. */
+  private async ready(by: Person): Promise<Tab> {
+    if (by.session.read() === null) await this.enters(by);
+    const page = this.page(by);
+    if (this.r.maybe(0.7) || valueOf(page.engine.accounts) === null) await by.as(() => page.look());
+    return page;
+  }
+  /** How somebody presses: once and waits, on two pages at once, or they are gone before the answer. */
+  private async wish(by: Person, tab: Tab, order: Order): Promise<void> {
+    const wish: Wish = { by, order, presses: [], over: false };
+    this.wishes.push(wish);
+    const how = this.r.next();
+    const other = how < 0.15 ? by.tabs.find((one) => one !== tab) : undefined;
+    // Both pages show it before either sends it: a second look after the first payment is a second payment.
+    let ready = 0;
+    let go: () => void = () => undefined;
+    const both = new Promise<void>((done) => (go = done));
+    const together = async () => ((ready += 1) === 2 && go(), both);
+    const works = [this.press(by, tab, { order, wish, ...(other && { together }) })];
+    if (other) {
+      this.say('   on two pages at once');
+      const looks = this.r.maybe(0.5) ? by.as(() => other.look()) : Promise.resolve();
+      works.push(looks.then(() => this.press(by, other, { order, wish, together })));
+    } else if (how < 0.25) {
+      const after = this.r.whole(1, 60);
+      this.say(`   and signs out after ${after} looks at the chain`);
+      works.push(
+        this.net
+          .later(after)
+          .then(() => this.leaves(by))
+          .then(() => null),
+      );
+    }
+    const all = Promise.all(works).then(() => this.settles(wish));
+    if (how > 0.85 && this.open.length < 2) {
+      // Whoever waits for it hears of a fault. Until then nobody does.
+      all.catch(() => undefined);
+      this.open.push(all);
+    } else await all;
+  }
+  private settles(wish: Wish): void {
+    // Two at once are two orders of the same thing, and each says what became of it.
+    wish.over ||= wish.presses.some(({ out }) => out?.result === 'done') || wish.presses.every(({ out }) => out?.result === 'refused');
+  }
+  /** Without an answer they look first, and only do it again while it isn't there. */
+  private async again(wish: Wish): Promise<void> {
+    // Whoever hears nothing tries another way in, and then the browser knows nothing of the first one any more.
+    if (this.r.maybe(0.4)) await this.leaves(wish.by);
+    const tab = await this.ready(wish.by);
+    if (!(await wish.by.as(() => tab.look()))) return;
+    await this.net.walk();
+    if (this.effects(wish).length > 0) {
+      wish.over = true;
+      return;
+    }
+    if (this.r.maybe(0.15)) {
+      wish.over = true;
+      return;
+    }
+    await this.press(wish.by, this.page(wish.by), { order: wish.order, wish });
+    this.settles(wish);
+  }
+  private effects = (wish: Wish): Fact[] =>
+    this.net.facts.filter((one) => one.ok && wish.presses.some(({ hashes }) => hashes.has(one.hash)));
+
+  // ---- the other people
+  private signers = (request: Request): Set<string> =>
+    new Set(
+      this.vouches.all
+        .filter(({ of }) => same(of.newOwner, request.newKey) && of.deadline === request.until && of.overrules === request.overrules)
+        .map(({ vouch }) => vouch.signer),
+    );
+  private async ask(by: Person, account: Address, old: 'lost' | 'taken'): Promise<void> {
+    const tab = await this.ready(by);
+    await by.as(async () => {
+      if (
+        by.passkeys.length === 0 ||
+        (old === 'taken' && this.r.maybe(0.7) && same((await this.net.state(account)).owner, [...by.keys].at(-1)))
+      ) {
+        const made = await tab.engine.makeKey();
+        if ('refused' in made) return;
+        by.keys.add(made.address.toLowerCase());
+      }
+      if (!(valueOf(tab.engine.accounts) ?? []).some((one) => same(one.address, account))) await tab.engine.follow(account);
+      await tab.look();
+      const asked = await tab.engine.ask(account, old);
+      if ('refused' in asked) return this.say(`   ${by.name} can’t ask: ${asked.refused}`);
+      const { now } = await this.net.head();
+      expect(asked.until, 'what is asked now ran out already').toBeGreaterThan(now);
+      expect(by.keys.has(asked.newKey.toLowerCase()) || same(asked.newKey, by.address), 'a key that isn’t theirs is asked for').toBe(true);
+      this.links = [{ by, request: asked }, ...this.links.filter((one) => one.by !== by)].slice(0, 4);
+      count(`asked ${old}`);
+    });
+  }
+  private fool = (account: Address) => this.ask(this.mal, account, this.r.one(['lost', 'taken']));
+  private async vouch({ by, request }: Link): Promise<void> {
+    const { r, net } = this;
+    const still = this.friends.filter((one) => !this.signers(request).has(one.address));
+    const friend = r.one(still.length > 0 && r.maybe(0.85) ? still : this.friends);
+    const tab = await this.ready(friend);
+    await friend.as(async () => {
+      const store = tab.engine.asked(request);
+      await tab.look(() => store.read());
+      const seen = valueOf(store);
+      if (!seen) return;
+      if (!net.quiet && this.open.length === 0 && !net.stands) await this.sameAsAsked(tab, request);
+      // They think about it, and meanwhile something can change.
+      if (r.maybe(0.2)) await this.quickly(await net.state(getAddress(request.account)), getAddress(request.account));
+      const before = this.world.signed.length;
+      const out = await tab.engine.vouch(seen);
+      this.say(
+        `   ${friend.name} for ${by.name} (${request.overrules ? 'overrules' : 'claims'}): ${out.result} ${'code' in out ? out.code : ''}`,
+      );
+      count(`vouch ${out.result}`);
+      for (const { by: signer, what, message } of this.world.signed.slice(before)) {
+        if (signer !== friend || what === 'Warn') continue;
+        const stands = seen.for === 'stand with';
+        expect(what, 'a friend signed something else than the page said').toBe(stands ? 'StandWithOwner' : 'Recover');
+        expect(message, 'a friend signed something else than the page said').toMatchObject({
+          account: getAddress(request.account),
+          claim: seen.claim,
+          deadline: String(request.until),
+          ...(stands ? {} : { newOwner: getAddress(request.newKey), overrules: request.overrules }),
+        });
+      }
+    });
+  }
+  /** Somebody else is quicker. */
+  private async quickly(state: State, account: Address): Promise<void> {
+    const owner = this.people.find((one) => this.commands(one, state));
+    if (!owner || owner.session.read() === null) return;
+    await this.press(owner, this.page(owner), { order: { do: this.r.one(['stop', 'alive'] as const), account } });
+  }
+  private async help(account: Address, name: string): Promise<void> {
+    const friend = this.people.find((one) => one.address === name);
+    if (!friend) return;
+    const tab = await this.ready(friend);
+    await friend.as(() => tab.engine.help(account, 'ann'));
+  }
+  private async stranger(account: Address): Promise<void> {
+    const one = this.r.one(this.people);
+    const tab = await this.ready(one);
+    await one.as(() => tab.engine.follow(account));
+    // They need no page of ours to ask.
+    const taken = await one.as(() => tab.asks('follow', { chainId: chain.id, account })).catch(() => false);
+    if (!taken) return;
+    const state = await this.net.state(account);
+    expect(
+      isIn(state, [...this.store.shownBy(one.user), ...this.walletsOf({ userId: one.user })]),
+      `${one.name} may follow what isn’t theirs`,
+    ).toBe(true);
+  }
+  private async steal(): Promise<void> {
+    this.mal.passkeys = [...this.ann.passkeys];
+    for (const key of this.ann.keys) this.mal.keys.add(key);
+    if (this.mal.session.read() === null) await this.enters(this.mal);
+    const tab = this.page(this.mal);
+    await this.mal.as(() => tab.engine.findKey());
+  }
+  private async lose(by: Person): Promise<void> {
+    await this.leaves(by);
+    by.passkeys = [];
+    forget(by);
+    await this.enters(by);
+  }
+  private async leaves(by: Person): Promise<void> {
+    by.session.set(null);
+    // What `live/pay/link.ts` takes out of the browser.
+    forget(by);
+  }
+  private async enters(by: Person): Promise<void> {
+    by.session.set(by.user);
+    this.reload(by);
+    if (by.passkeys.length > 0)
+      await by.as(() => this.page(by).engine.offer.read() && by.tabs[0]!.look().then(() => by.tabs[0]!.engine.findKey()));
+    this.reload(by);
+  }
+  private reload(by: Person): void {
+    by.tabs = by.tabs.map(() => open(by, this.world));
+  }
+  private async sendIn(by: Person, account: Address): Promise<void> {
+    const tab = await this.ready(by);
+    if ((await by.as(() => tab.engine.takesIn(account))) === true) await this.fill(account, BigInt(this.r.whole(1, 500)) * USDT);
+  }
+  private async tick(): Promise<void> {
+    // Whatever they showed by now for any of their accounts, and not only what our service noted at this one.
+    const before = this.store.rows.map((row) => ({ ...row, keys: this.store.shownBy(row.userId) }));
+    const looks = (one: ProtectedAccountWarnings): Promise<void> => round.run(new Map(), () => one.tick());
+    // Our service starts anew now and then, and for a moment two of it run.
+    const old = this.warnings;
+    if (this.r.maybe(0.2)) this.warnings = this.watcher();
+    await Promise.all([looks(this.warnings), ...(this.warnings !== old && this.r.maybe(0.5) ? [looks(old)] : [])]);
+    for (const one of before)
+      if (!this.store.rows.some((row) => row.userId === one.userId && row.account === one.account)) {
+        const state = await this.net.state(one.account, (await this.net.head()).block - 3n);
+        const said = this.heard.findLast((x) => x.userId === one.userId && x.account === one.account && x.warning === 'left_out');
+        expect(said, 'somebody isn’t warned any more, and nobody told them').toBeDefined();
+        const keys = [...one.keys, ...(said!.shown ?? []), ...this.walletsOf(one)];
+        expect(isIn(state, keys), 'somebody who is in the account isn’t warned any more').toBe(false);
+        count('left out');
+      }
+  }
+  private walletsOf = ({ userId }: Pick<Followed, 'userId'>): string[] =>
+    this.people.filter((one) => one.user === userId).map((one) => one.address);
+
+  // ---- the judge
+  private async judge(): Promise<void> {
+    const { net } = this;
+    const quiet = net.quiet;
+    net.quiet = true;
+    try {
+      await net.settled();
+      await net.walk();
+      for (const { told } of net.facts)
+        for (const { name, args } of told) {
+          const made = name === 'Made' ? getAddress(String(args.safe)) : null;
+          if (name === 'Asked') this.calls.set(text(args.id), z.custom<Hex>().parse(args.call));
+          if (made && !this.accounts.includes(made)) this.accounts.push(made);
+        }
+      this.whose();
+      if (this.open.length > 0 || net.stands) return;
+      const { block } = await net.head();
+      for (const one of new Set([this.ann, this.r.one(this.people)])) {
+        if (one.session.read() === null) continue;
+        for (const tab of one.tabs) if (await one.as(() => tab.look())) await this.isTrue(one, tab);
+      }
+      expect((await net.head()).block, 'the chain moved while it was judged').toBe(block);
+    } finally {
+      net.quiet = quiet;
+    }
+  }
+  /** Everything in the chain is what somebody confirmed, once. What was refused never gets there. */
+  private whose(): void {
+    for (const fact of this.net.facts) {
+      const presses = this.presses.filter(({ hashes }) => hashes.has(fact.hash));
+      expect(
+        presses.length,
+        `nobody confirmed ${fact.name} of ${this.who(fact.from)} in block ${fact.block}: ${fact.args.join()} ${fact.hash}`,
+      ).toBeGreaterThan(0);
+      for (const press of presses)
+        expect(fits(press, fact, this.at.coin), `${press.by.name} confirmed ${press.order.do}, and ${fact.name} went out`).toBe(true);
+      if (fact.ok && this.net.turned === 0)
+        expect(
+          presses.some(({ out }) => out?.result !== 'refused'),
+          `${fact.name} was refused as ${presses.map(({ out }) => JSON.stringify(out)).join()}, and is in`,
+        ).toBe(true);
+    }
+    for (const wish of this.wishes) {
+      // A stop and a sign of life move nothing, so a second one waits for nobody's answer.
+      if (wish.presses.length < 2 || this.net.turned > 0 || wish.order.do === 'stop' || wish.order.do === 'alive') continue;
+      const ins = this.effects(wish).flatMap((one) => one.told.map(({ name }) => name));
+      for (const name of new Set(ins))
+        expect(ins.filter((one) => one === name).length, `${wish.by.name} wanted one ${wish.order.do}, and ${name} came twice`).toBe(1);
+    }
+  }
+  private async isTrue(one: Person, tab: Tab): Promise<void> {
+    const seen = tab.seen();
+    for (const { shown, as } of seen) await this.sameAsChain(one, shown, as);
+    // Whoever reads nothing about warnings counts on them, for as long as that key owns the account.
+    for (const { shown } of seen)
+      if (shown.key === 'main' && !shown.unwarned)
+        expect(
+          this.store.rows.some(
+            (row) => row.userId === one.user && same(row.account, shown.address) && row.keys.some((key) => same(key, shown.owner)),
+          ),
+          `${one.name} reads nothing about warnings, and our service doesn’t know their main key`,
+        ).toBe(true);
+    for (const account of this.accounts) {
+      const state = await this.net.state(account);
+      const his = same(state.owner, one.address) || same(state.owner, this.keyHere(one));
+      if (his)
+        expect(
+          seen.some(({ shown, as }) => as === 'theirs' && same(shown.address, account)),
+          `${one.name} doesn’t see their own account`,
+        ).toBe(true);
+      const may = await one.as(() => tab.engine.takesIn(account));
+      const { now } = await this.net.head();
+      const closed = await this.closed(account, state, now);
+      const has = one.has.read();
+      if (has !== 'sends')
+        expect(may, `sending in with a wallet that ${has === 'closed' ? 'isn’t open' : 'only signs'}`).toMatchObject({
+          refused: has === 'closed' ? 'protected.not_open' : 'protected.not_yet',
+        });
+      else expect(may === true, `sending in: ${JSON.stringify(may)}, and the chain says ${closed ?? 'open'}`).toBe(closed === null);
+    }
+  }
+  /** The main key that their browser knows of. */
+  private keyHere = (one: Person): string | null => {
+    const has = BROWSER.localStorage.getItem(`intafaced.next.${one.user}.main-key`);
+    return has === null ? null : (z.object({ address: z.string() }).nullable().parse(JSON.parse(has))?.address ?? null);
+  };
+  private async closed(account: Address, state: State, now: number): Promise<string | null> {
+    if (some(state.owner) === null) return 'nobody has it';
+    if (some(state.next) && now < state.nextFrom + 14 * DAY) return 'somebody takes it over';
+    if (state.heirFrom > 0) return 'the heir asked';
+    if (now < state.frozenUntil) return 'it rests';
+    for (const { name, args } of await this.net.waits(account, now)) {
+      if (name === 'leave' || name === 'setOwner') return `${name} waits`;
+      if (name === 'paySlowly' && !same(String(args[2]), state.daily)) return 'a payment waits';
+    }
+    return null;
+  }
+  private async sameAsChain(one: Person, shown: Shown, as: 'theirs' | 'looked' | 'helps'): Promise<void> {
+    const { net, at } = this;
+    const account = getAddress(shown.address);
+    const state = await net.state(account);
+    const { now } = await net.head();
+    const what = `what ${one.name} reads`;
+    const waits = (await net.waits(account, now)).map(({ id, from }) => ({ id, from: from * 1000 }));
+    const { first: aDay, second } = await net.most('limitOf', [account, at.coin]);
+    const holds = await net.holds(account);
+    const live = some(state.next) !== null && now < state.nextFrom + 14 * DAY;
+    const coin = shown.coins.find((x) => x.asset === 'USDT');
+    expect(
+      {
+        now: shown.now,
+        owner: shown.owner,
+        everyday: shown.everyday,
+        guardians: shown.guardians.map((x) => x.address),
+        need: shown.need,
+        overrule: shown.overrule,
+        heir: shown.heir && { who: shown.heir.who.address, from: shown.heir.from, opens: shown.heir.opens },
+        restsUntil: shown.restsUntil,
+        next: shown.next && { ...shown.next },
+        coin: coin ? [coin.holds, coin.aDay, coin.perPayee, coin.left].map((x) => units(x ?? '-1')) : null,
+        waits: shown.waiting.map(({ id, from }) => ({ id, from })).toSorted((a, b) => (a.id < b.id ? -1 : 1)),
+        whole: shown.whole,
+      },
+      what,
+    ).toEqual({
+      now: now * 1000,
+      owner: state.owner,
+      everyday: some(state.daily),
+      guardians: state.guardians,
+      need: state.threshold,
+      overrule: state.overrule,
+      heir: some(state.heir)
+        ? { who: state.heir, from: (state.lastSeen + state.silence) * 1000, opens: state.heirFrom === 0 ? null : state.heirFrom * 1000 }
+        : null,
+      restsUntil: now < state.frozenUntil ? state.frozenUntil * 1000 : null,
+      next: live
+        ? {
+            key: state.next,
+            by: state.byGuardians ? 'guardians' : 'main key',
+            from: state.nextFrom * 1000,
+            until: (state.nextFrom + 14 * DAY) * 1000,
+            overrules: state.overrules,
+            yours: shown.next?.yours,
+          }
+        : null,
+      coin: coin ? [holds, aDay, second, await net.left(account, now)] : null,
+      waits: waits.toSorted((a, b) => (a.id < b.id ? -1 : 1)),
+      whole: true,
+    });
+    if (!coin) expect(holds + aDay, `${what}: the coin is missing`).toBe(0n);
+    // Somebody else's key is never called theirs, and the one on this device always.
+    if (live && shown.next?.yours) expect(one.holds(state.next), `${what}: a key of somebody else is called theirs`).toBe(true);
+    if (live && same(this.keyHere(one), state.next))
+      expect(shown.next?.yours, `${what}: their own key is called somebody else’s`).toBe(true);
+    const named = [state.owner, state.next, state.daily].some((key) => one.holds(key));
+    if (as === 'theirs') expect(named, `${what}: somebody else’s account is among theirs`).toBe(true);
+    if (as === 'helps')
+      expect(
+        [...state.guardians, state.heir].some((key) => same(key, one.address)),
+        `${what}: it names them`,
+      ).toBe(true);
+    const said = at.app.protectedWords(shown, (much) => `$${much}`);
+    if (said.endsWith('is protected')) expect(holds > 0n && state.guardians.length > 0, `"${said}"`).toBe(true);
+    expect(said === 'Nothing is protected yet', `"${said}" about ${holds}`).toBe(holds < 10_000n);
+    expect(at.app.closedWords(shown) === null, `"${at.app.closedWords(shown)}"`).toBe((await this.closed(account, state, now)) === null);
+    await this.sameHistory(shown, account);
+  }
+  /** What happened, when and in which transaction. */
+  private async sameHistory(shown: Shown, account: Address): Promise<void> {
+    const facts = this.net.of(account);
+    const known = new Map(facts.map((one) => [one.hash, one.time * 1000]));
+    for (const { tx, at } of shown.happened) expect(at, `when ${tx} happened`).toBe(known.get(tx as Hex));
+    expect(new Set(shown.happened.map(({ tx }) => tx)).size, 'something that happened is missing').toBe(facts.length);
+  }
+  private async sameAsAsked(tab: Tab, request: Request): Promise<void> {
+    const { net } = this;
+    net.quiet = true;
+    try {
+      const store = tab.engine.asked(request);
+      if (!(await tab.look(() => store.read()))) return;
+      const seen: Asked | null = valueOf(store);
+      if (!seen) return;
+      const { now } = await net.head();
+      const state = await net.state(getAddress(request.account));
+      const over = now >= request.until;
+      expect(seen.over === 'too late', 'whether a request is over').toBe(over);
+      if (!over && seen.over === null) {
+        expect([seen.owner, seen.claim]).toEqual([state.owner, String(state.claims)]);
+        expect(seen.for).toBe(same(state.owner, request.newKey) ? 'stand with' : 'bring back');
+        expect(seen.signed.every((one) => state.guardians.some((x) => same(x, one.address)))).toBe(true);
+      }
+    } finally {
+      net.quiet = false;
+    }
+  }
+  /** Whoever was warned was in it, of something that is in the chain. And whoever follows it missed nothing. */
+  private async end(): Promise<void> {
+    const { net } = this;
+    net.quiet = true;
+    await net.blocksOn(5);
+    await this.warnings.tick().catch(async (err: unknown) => {
+      // This chain can lose how a block was that it was turned back to. Then the service's next round asks for a newer one. Any other error is a fault.
+      if (!String(err).includes('BlockOutOfRangeError')) throw err;
+      await net.blocksOn(10);
+      await this.warnings.tick();
+    });
+    await this.judge();
+    const { block } = await net.head();
+    const all = net.facts.flatMap((fact) => fact.told.map((told) => ({ fact, told })));
+    for (const { warningKey, userId, account, warning } of this.heard) {
+      const person = this.people.find((one) => one.user === userId)!;
+      const found = all.find(({ told }) => warningKey.includes(told.key));
+      if (warning === 'left_out' || warning === 'silence') continue;
+      if (warning === 'unfollowed') {
+        expect(
+          person === this.ann && this.stopped.has(account),
+          `${person.name} hears no more of an account, and never asked for that`,
+        ).toBe(true);
+        continue;
+      }
+      expect(found, `${person.name} was warned of ${warning}, and it isn’t in the chain`).toBeDefined();
+      const states = await Promise.all([
+        net.state(getAddress(account), found!.fact.block),
+        net.state(getAddress(account), found!.fact.block - 1n),
+      ]);
+      expect(
+        states.some((state) => isIn(state, [person.address, ...person.keys])),
+        `${person.name} was told of somebody else’s account`,
+      ).toBe(true);
+    }
+    for (const row of this.store.rows) {
+      const since = this.store.began.get(`${row.userId}:${row.account}`) ?? block;
+      for (const { fact, told } of all) {
+        if (told.args.safe !== row.account || fact.block <= since || fact.block > block - 3n) continue;
+        if (!warningOf(told)) continue;
+        const before = await net.state(getAddress(row.account), fact.block - 1n);
+        if (isIn(before, [...this.store.shownBy(row.userId, fact.block), ...this.walletsOf(row)]))
+          expect(
+            this.heard.some((one) => one.userId === row.userId && one.warningKey.includes(told.key)),
+            `${this.who(this.walletsOf(row)[0] ?? null)} never heard of ${told.name} in block ${fact.block}, followed since ${since} and told up to ${row.seenBlock}. Heard: ${this.heard
+              .filter((one) => one.userId === row.userId)
+              .map((one) => `${one.warning} ${one.warningKey.split(':')[3]}`)
+              .join()}`,
+          ).toBe(true);
+      }
+    }
+  }
+}
+
+const ASKED = encodeEventTopics({ abi, eventName: 'Asked' })[0];
+const call = z.object({ perDay: z.bigint(), perPayee: z.bigint() });
+const text = (one: unknown): string => String(one).toLowerCase();
+const listed = (all: readonly { address: string }[]): string =>
+  all
+    .map((one) => text(one.address))
+    .toSorted()
+    .join();
+/** Whether this is what they confirmed: this account, this amount, this address and nothing else. */
+function fits({ order, call: waited }: Press, { name, args, data }: Fact, coin: Address): boolean {
+  if (order.do === 'protect' || order.do === 'take') {
+    const start = z
+      .object({ daily: z.string(), heir: z.string(), guardians: z.array(z.string()) })
+      .parse(args[order.do === 'take' ? 1 : 0]);
+    return (
+      name === (order.do === 'take' ? 'take' : 'make') &&
+      (order.do === 'protect' || same(text(args[0]), order.account)) &&
+      text(start.daily) === text(order.everyday ?? nobody) &&
+      text(start.heir) === text(order.heir?.address ?? nobody) &&
+      start.guardians.map(text).join() === listed(order.guardians)
+    );
+  }
+  if (!same(text(args[0]), order.account)) return false;
+  switch (order.do) {
+    case 'pay':
+      return (
+        name === (order.slowly ? 'paySlowly' : 'pay') &&
+        same(text(args[1]), coin) &&
+        same(text(args[2]), order.to) &&
+        args[3] === units(order.amount)
+      );
+    case 'limit': {
+      const { perDay, perPayee } = call.parse(args[2]);
+      return name === 'setLimit' && same(text(args[1]), coin) && perDay === units(order.aDay) && perPayee === units(order.perPayee);
+    }
+    case 'cap':
+      return name === 'setCap' && same(text(args[2]), order.payee.address) && args[3] === units(order.aDay);
+    case 'guardians':
+      return name === 'setGuardians' && text(args[1]) === listed(order.guardians) && args[2] === order.need;
+    case 'heir':
+      return name === 'setHeir' && text(args[1]) === text(order.heir?.address ?? nobody);
+    case 'everyday':
+      return name === 'setDaily' && text(args[1]) === text(order.wallet ?? nobody);
+    case 'finish':
+      return data === waited;
+    case 'move key':
+    case 'leave':
+      return name === (order.do === 'leave' ? 'leave' : 'setOwner') && same(text(args[1]), order.to);
+    default:
+      return name === { stop: 'stop', alive: 'alive', 'bring back': 'recover', accept: 'accept', inherit: 'inherit' }[order.do];
+  }
+}
+/** With when each of them began to follow, which only the test wants to know. */
+class Followers extends MemoryFollowStore {
+  readonly began = new Map<string, bigint>();
+  /** Every key that somebody showed while they followed anything, and up to which block nobody can have read with it. The judge's own list. */
+  private readonly shown: { readonly userId: string; readonly key: string; readonly block: bigint }[] = [];
+  shownBy = (userId: string, before?: bigint): string[] =>
+    this.shown.filter((one) => one.userId === userId && (before === undefined || one.block + 3n < before)).map(({ key }) => key);
+  override async of(userId: string): Promise<Followed[]> {
+    const all = await super.of(userId);
+    round.getStore()?.set(userId, this.shownBy(userId));
+    return all;
+  }
+  override async remove(row: Parameters<MemoryFollowStore['remove']>[0]): Promise<void> {
+    await super.remove(row);
+    // Whoever follows nothing any more has shown nothing.
+    if (!this.rows.some((one) => one.userId === row.userId))
+      for (let i = this.shown.length - 1; i >= 0; i -= 1) if (this.shown[i]!.userId === row.userId) this.shown.splice(i, 1);
+  }
+  override async add(row: Parameters<MemoryFollowStore['add']>[0], most: number): Promise<boolean> {
+    const before = this.rows.length;
+    const added = await super.add(row, most);
+    if (added && row.key && !this.shown.some((one) => one.userId === row.userId && one.key === row.key))
+      this.shown.push({ userId: row.userId, key: row.key, block: row.seenBlock });
+    if (this.rows.length > before) this.began.set(`${row.userId}:${row.account}`, row.seenBlock);
+    return added;
+  }
+}
+
+const SERVICE_NODE = `${rpcUrl.replace(/\/$/, '')}/?service`;
+const realFetch = globalThis.fetch;
+const tester = () => createTestClient({ mode: 'anvil', chain, transport: http(rpcUrl, { fetchFn: realFetch }) });
+
+describe.skipIf(!reachable)('random stories of protected money', () => {
+  let at: ConstructorParameters<typeof Story>[1];
+  // The other tests share this chain, and it goes back to where it was.
+  let before: Hex;
+  let each: Hex;
+  beforeAll(async () => {
+    before = await tester().snapshot();
+    for (const [name, value] of Object.entries(BROWSER)) vi.stubGlobal(name, value);
+    vi.stubGlobal('window', globalThis);
+    const app = await appCode();
+    const clients = await devSuiteClients(import.meta.url, rpcUrl);
+    for (const { address, code } of [parts.factory, parts.singleton, parts.fallbackHandler])
+      await tester().setCode({ address, bytecode: code });
+    const deploy = async (artifact: { abi: typeof abi; bytecode: Hex }, args: readonly unknown[]) => {
+      const account = clients.walletClient.account;
+      if (!account) throw new Error('nobody deploys');
+      const hash = await clients.walletClient.deployContract({ ...artifact, args, account, chain });
+      return getAddress(String((await clients.publicClient.waitForTransactionReceipt({ hash })).contractAddress));
+    };
+    const { factory, singleton, fallbackHandler } = parts;
+    const keeper = await deploy({ abi, bytecode }, [factory.address, singleton.address, fallbackHandler.address, WAITS]);
+    at = { keeper, coin: await deploy(token, ['Test dollars', 'USDT', 6]), clients, app };
+  }, 60_000);
+  afterAll(async () => {
+    vi.unstubAllGlobals();
+    await tester().setAutomine(true);
+    await tester().revert({ id: before });
+    const all = [...seenIn.told].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([what, n]) => `${n} ${what}`);
+    if (process.env.STORY) appendFileSync(process.env.STORY, `${all.join('\n')}\n`);
+  });
+  // The chain forgets its blocks and not what still waits, and that isn't the next story's: with the same seed even the keys are the same.
+  const nothingWaits = () => tester().request<{ Parameters?: undefined; ReturnType: null }>({ method: 'anvil_dropAllTransactions' });
+  beforeEach(async () => {
+    await nothingWaits();
+    each = await tester().snapshot();
+    forgetAll();
+  });
+  afterEach(async () => {
+    await tester().setAutomine(true);
+    await tester().revert({ id: each });
+    await nothingWaits();
+  });
+
+  // Catches: a judge that calls a payment wrong because its key only became the right one earlier in the same block, and one that lets any key pass there.
+  it.each([
+    ['takes a payment by the key that was named right before it', false],
+    ['refuses the same payment by any other key', true],
+  ])('the judge goes through a block one by one, and %s', async (_, planted) => {
+    const { keeper, coin } = at;
+    const [owner, daily, stranger] = [1, 2, 3].map((n) => privateKeyToAccount(toHex(0x5afe00 + n, { size: 32 })));
+    if (!owner || !daily || !stranger) throw new Error('nobody is there');
+    // The chain itself refuses such a payment. So the plant is in what the judge reads: somebody else sent it.
+    const pays = toFunctionSelector('pay(address,address,address,uint256)');
+    const lies = async (...asked: Parameters<typeof fetch>): Promise<Response> => {
+      const said = await (await realFetch(...asked)).text();
+      return new Response(
+        said.replace(/\{[^{}]*\}/g, (tx) =>
+          tx.includes(`"input":"${pays}`) ? tx.replace(/"from":"0x\w+"/, `"from":"${stranger.address}"`) : tx,
+        ),
+      );
+    };
+    globalThis.fetch = planted ? lies : realFetch;
+    const net = new StoryNet({ url: rpcUrl, chainId: chain.id, keeper, coin, r: numbers(1), trouble: 0 });
+    globalThis.fetch = realFetch;
+    const send = async (
+      by: typeof owner,
+      to: Address,
+      { code, nonce, tip, gas = 2_000_000n }: { code: Hex; nonce: number; tip: bigint; gas?: bigint },
+    ) => {
+      const fees = { gas, maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: tip };
+      expect(await net.give(await by.signTransaction({ type: 'eip1559', chainId: chain.id, to, data: code, nonce, ...fees }))).toBeNull();
+    };
+    const call = (functionName: string, args: readonly unknown[]) => encodeFunctionData({ abi, functionName, args });
+    for (const { address } of [owner, daily]) await tester().setBalance({ address, value: parseEther('1') });
+
+    const limit = { perDay: 500n * USDT, perPayee: 500n * USDT };
+    const rest = { heir: nobody, silence: 0, guardians: [], threshold: 0, overrule: 0, tokens: [coin], limits: [limit] };
+    await send(owner, keeper, { code: call('make', [{ daily: nobody, ...rest }, 1n]), nonce: 0, tip: 1n });
+    await net.settled();
+    await net.walk();
+    const safe = getAddress(String(net.facts.flatMap(({ told }) => told).find(({ name }) => name === 'Made')?.args.safe));
+    const mint = encodeFunctionData({ abi: token.abi, functionName: 'mint', args: [safe, 1000n * USDT] });
+    await send(owner, coin, { code: mint, nonce: 1, tip: 1n });
+    await net.settled();
+
+    await net.stand();
+    await send(owner, keeper, { code: call('setDaily', [safe, daily.address]), nonce: 2, tip: 2n });
+    await send(daily, keeper, { code: call('pay', [safe, coin, daily.address, 100n * USDT]), nonce: 0, tip: 1n });
+    await net.go();
+    await net.settled();
+    if (planted) return void (await expect(net.walk()).rejects.toThrow('this key couldn’t pay then'));
+    await net.walk();
+    const [named, paid] = net.facts.slice(-2);
+    expect([named?.name, named?.ok, paid?.name, paid?.ok]).toEqual(['setDaily', true, 'pay', true]);
+    expect(paid?.block, 'both are in one block').toBe(named?.block);
+
+    // What waited counts by the time of its block, money that comes in there counts too, and what ran out of gas changed nothing.
+    const slowly = call('paySlowly', [safe, coin, daily.address, 1500n * USDT]);
+    const raise = call('setLimit', [safe, coin, { perDay: 900n * USDT, perPayee: 900n * USDT }]);
+    await send(owner, keeper, { code: slowly, nonce: 3, tip: 1n });
+    await send(owner, keeper, { code: raise, nonce: 4, tip: 1n });
+    await net.settled();
+    await net.pass(Number(WAITS.slow) + 1);
+    await net.stand();
+    await send(owner, coin, { code: mint, nonce: 5, tip: 9n });
+    await send(owner, keeper, { code: call('setDaily', [safe, nobody]), nonce: 6, tip: 9n, gas: 32_000n });
+    await send(owner, keeper, { code: raise, nonce: 7, tip: 9n });
+    await send(owner, keeper, { code: slowly, nonce: 8, tip: 9n });
+    await send(daily, keeper, { code: call('pay', [safe, coin, daily.address, 200n * USDT]), nonce: 1, tip: 1n });
+    await net.go();
+    await net.settled();
+    await net.walk();
+    const last = net.facts.slice(-4);
+    expect(last.map(({ name, ok }) => [name, ok])).toEqual([
+      ['setDaily', false],
+      ['setLimit', true],
+      ['paySlowly', true],
+      ['pay', true],
+    ]);
+    expect(new Set(last.map(({ block }) => block)).size, 'all are in one block').toBe(1);
+  });
+
+  // Catches: the faults that sit between two right things, such as a lost answer, a second press and a claim that came in the meantime.
+  it.each(SEEDS)(
+    'seed %i: only what somebody confirmed goes out, once, and every word about it is true',
+    async (seed) => {
+      const story = new Story(
+        numbers(seed),
+        at,
+        seed % 4 === 0 || seed % 8 === 1 ? numbers(seed + 1) : null,
+        seed % 4 === 1 ? numbers(seed + 2) : null,
+      );
+      try {
+        await story.run();
+        if (process.env.STORY) appendFileSync(process.env.STORY, `${story.log.join('\n')}\n`);
+      } catch (err) {
+        throw new Error(`seed ${seed}: ${err instanceof Error ? err.message : String(err)}\n${story.log.join('\n')}`, { cause: err });
+      }
+    },
+    120_000,
+  );
+});

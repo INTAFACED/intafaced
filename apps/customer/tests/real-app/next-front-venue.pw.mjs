@@ -29,7 +29,16 @@ import {
 } from './next-front.mjs';
 import { answersOf, asksOf } from './gathered.mjs';
 
-const run = frontVenue('front');
+// A page opened in the first 15 seconds after money came sums nothing up until it reads the wallet's list again, up to 20 seconds later.
+// So this wallet gets its TEST money first of all, and its sums are opened once that time is over.
+let paidIn, paidAt;
+const run = frontVenue('front', {
+  ready: async () => {
+    paidIn = await wallet('ETH-PERP');
+    paidAt = Date.now();
+  },
+});
+const told = () => expect.poll(() => Date.now() - paidAt, { timeout: 20_000, intervals: [250] }).toBeGreaterThan(16_000);
 
 /** The one open position on the page has the size, the entry and the stop of the exchange's record. */
 async function honestPosition(page, owner, { market, size, stop }) {
@@ -153,7 +162,7 @@ test('an order at market goes once, with its stop, and every amount is the excha
 test('the stop of a position moves, half of it closes under that stop, and closing all leaves nothing behind', async ({ page }) => {
   test.setTimeout(240_000);
   const trade = { market: 'ETH-PERP', size: '0.2', stop: '2850' };
-  const { privateKey, owner } = await wallet(trade.market);
+  const { privateKey, owner } = paidIn;
   await openToTrade(page, run.read().listed, privateKey);
   await open(page, owner, trade);
   await honestPosition(page, owner, trade);
@@ -178,6 +187,7 @@ test('the stop of a position moves, half of it closes under that stop, and closi
   await honestAccount(page, owner);
   // Catches: a cent lost, or the fee counted twice, in the rooms people read. The exact breakdown below has its own rendering.
   await afterClosing(page, owner, START);
+  await told();
   await honestMoney(page, owner);
 });
 

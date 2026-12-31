@@ -229,3 +229,173 @@ describe('createLiveMarket wake handling', () => {
     stop1();
   });
 });
+
+// Mirrors the two independent limits of the practice stream. Unsubscribe and resync
+// cost one operation per channel too, even for a channel the server doesn't have.
+class PracticeSocket extends FakeSocket {
+  readonly active = new Set<string>();
+  private credit = 32;
+  private at = performance.now();
+  readonly violations: string[] = [];
+  override send(raw: string) {
+    super.send(raw);
+    const frame = JSON.parse(raw);
+    this.credit = Math.min(32, this.credit + ((performance.now() - this.at) * 32) / 1000) - frame.channels.length;
+    this.at = performance.now();
+    if (this.credit < 0) this.violations.push('rate');
+    for (const channel of frame.channels) {
+      const key = JSON.stringify(channel);
+      if (frame.op === 'subscribe') {
+        if (this.active.has(key)) this.violations.push('duplicate');
+        this.active.add(key);
+        if (this.active.size > 32) this.violations.push('seats');
+      } else if (frame.op === 'unsubscribe' && !this.active.delete(key)) this.violations.push('unwatched');
+      else if (frame.op === 'resync' && !this.active.has(key)) this.violations.push('no subscription');
+    }
+  }
+}
+
+const hourly = (i: number) => ({ ch: 'candles', market: 'ROW-' + i, interval: '1h' }) as const;
+const noop = { update: () => undefined, down: () => undefined };
+const practice = () => {
+  const sockets: PracticeSocket[] = [];
+  const market = createLiveMarket(() => 'wss://example.test/ws', {
+    open: () => {
+      const socket = new PracticeSocket();
+      sockets.push(socket);
+      return socket;
+    },
+    retryMs: 10,
+    lingerMs: 0,
+    link: () => () => undefined,
+  });
+  return { sockets, market };
+};
+
+// Catches: a wide desk opens gradually but resends the whole watchlist on one reconnect,
+// so the server closes every new socket while HTTP keeps parts of the desk moving.
+it('recovers the current market before the watchlist after a drop, including a second drop during refill', async () => {
+  vi.useFakeTimers();
+  const { sockets, market } = practice();
+  const stops: (() => void)[] = [];
+  try {
+    const marks = { ch: 'marks' } as const,
+      book = { ch: 'book', market: 'BTC-PERP' } as const,
+      tape = { ch: 'trades', market: 'BTC-PERP' } as const;
+    const chart = { ch: 'candles', market: 'ETH-PERP', interval: '4h' } as const;
+    const update = vi.fn();
+    for (let i = 0; i < 43; i++) stops.push(market.watch(hourly(i), noop));
+    for (const ch of [marks, book, tape, chart]) stops.push(market.watch(ch, { update, down: noop.down }));
+    const first = sockets[0]!;
+    first.onopen?.();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(first.violations).toEqual([]);
+    expect(first.active.size).toBe(32);
+    first.close();
+    stops[0]!();
+    await vi.advanceTimersByTimeAsync(10);
+    const next = sockets[1]!;
+    next.onopen?.();
+    for (const ch of [marks, book, tape, chart]) expect(next.active.has(JSON.stringify(ch))).toBe(true);
+    const sent = next.sent.length;
+    next.close();
+    await vi.advanceTimersByTimeAsync(10);
+    const back = sockets[2]!;
+    back.onopen?.();
+    const frame = { data: JSON.stringify({ ch: 'marks', data: { type: 'snapshot', at: 12500, marks: { 'BTC-PERP': '60600' } } }) };
+    next.onmessage?.(frame);
+    back.onmessage?.(frame);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0]?.[0].marks.get('BTC-PERP')).toBe('60600');
+    expect(next.sent).toHaveLength(sent);
+    expect(back.active.has(JSON.stringify(hourly(0)))).toBe(false);
+    expect(back.active.size).toBe(32);
+    expect(sockets.flatMap((s) => s.violations)).toEqual([]);
+  } finally {
+    for (const stop of stops) stop();
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+  }
+});
+
+// Catches: replacing a whole list spends the same budget twice, a queued request survives its last watcher,
+// or a displaced channel keeps reporting a live reading and never gets promoted when room returns.
+it('shares one seat, drops a displaced row to polling and promotes it again without sending abandoned work', async () => {
+  vi.useFakeTimers();
+  const { sockets, market } = practice();
+  const stops: (() => void)[] = [];
+  try {
+    const down = vi.fn(),
+      update = vi.fn();
+    for (let i = 0; i < 32; i++) stops.push(market.watch(hourly(i), i === 31 ? { down, update } : noop));
+    const socket = sockets[0]!;
+    socket.onopen?.();
+    await vi.advanceTimersByTimeAsync(1200);
+    const print = () =>
+      socket.onmessage?.({
+        data: JSON.stringify({ ...hourly(31), data: { type: 'candle', t: 123, o: '1', l: '1', h: '2', c: '2', v: '4' } }),
+      });
+    print();
+    expect(update).toHaveBeenCalledTimes(1);
+    const a = market.watch({ ch: 'marks' }, noop);
+    const b = market.watch({ ch: 'marks' }, { ...noop });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(down).toHaveBeenCalledTimes(1);
+    a();
+    await vi.advanceTimersByTimeAsync(1);
+    print();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(socket.active.has(JSON.stringify({ ch: 'marks' }))).toBe(true);
+    b();
+    await vi.advanceTimersByTimeAsync(1);
+    print();
+    expect(update).toHaveBeenCalledTimes(2);
+    for (const stop of stops) stop();
+    for (let i = 50; i < 92; i++) stops.push(market.watch(hourly(i), noop));
+    await vi.advanceTimersByTimeAsync(1);
+    stops[32]!();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(socket.active.size).toBe(32);
+    expect(socket.active.has(JSON.stringify(hourly(51)))).toBe(true);
+    expect(socket.sent.some((raw) => raw.includes('"ROW-50"'))).toBe(false);
+    expect(socket.violations).toEqual([]);
+    expect(sockets).toHaveLength(1);
+  } finally {
+    for (const stop of stops) stop();
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+  }
+});
+
+// Catches: a slow refusal for the previous watcher turns off a replacement with the same key.
+it('ignores an old acknowledgement after the last watcher leaves, but honors a refusal for the new request', async () => {
+  vi.useFakeTimers();
+  const { sockets, market } = practice();
+  const marks = { ch: 'marks' } as const;
+  const keep = market.watch(hourly(1), noop);
+  const leave = market.watch(marks, noop);
+  const socket = sockets[0]!;
+  socket.onopen?.();
+  leave();
+  await vi.advanceTimersByTimeAsync(1);
+  const down = vi.fn(),
+    update = vi.fn();
+  const stop = market.watch(marks, { down, update });
+  try {
+    await vi.advanceTimersByTimeAsync(1);
+    const [old, current] = socket.sent.map((raw) => JSON.parse(raw)).filter((f) => f.op === 'subscribe');
+    const refuse = (id: string) => socket.onmessage?.({ data: JSON.stringify({ op: 'ack', id, results: [{ i: 0, ok: false }] }) });
+    refuse(old.id);
+    expect(down).not.toHaveBeenCalled();
+    refuse(current.id);
+    expect(down).toHaveBeenCalledTimes(1);
+    socket.onmessage?.({ data: JSON.stringify({ ch: 'marks', data: { type: 'snapshot', at: 1234, marks: { 'BTC-PERP': '59800' } } }) });
+    expect(update).not.toHaveBeenCalled();
+  } finally {
+    stop();
+    keep();
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+  }
+});

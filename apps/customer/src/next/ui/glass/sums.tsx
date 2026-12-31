@@ -1,10 +1,13 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { draftExitSide } from '../../base/stop-words.ts';
+import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
@@ -24,19 +27,47 @@ function useProjection(plug: Plug, page: Page, inputs: readonly unknown[], previ
   useOnLayout([would, plug, JSON.stringify(page), ...inputs], () => would.say(wouldOf(plug, page, preview)));
 }
 
-const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
-/** What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. */
+const AT: Record<Where, string> = {
+  wallet: 'in your wallet',
+  trading: 'in trading',
+  spending: 'to spend',
+  protected: 'in protected money',
+  ideas: 'with your ideas',
+  orders: 'in your wallet for orders',
+};
+/**
+ * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is
+ * still being read, or where it couldn't be: a sum of what nobody read is no zero.
+ */
 export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: string; before: Dec; after: Dec } | null {
-  const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
-  if (!all.length && (by.startsWith('-') || isUnread(plug, where, asset))) return null;
+  const read = known(plug.holdings.read());
+  if (!read || isUnread(plug, where, asset)) return null;
+  const all = read.filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
+  if (!all.length && by.startsWith('-')) return null;
   const before = all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
     after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
   return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
 }
 
-export const Pair = ({ name, children, t }: { name: string; children: ReactNode; t?: string }): JSX.Element => (
+/** The label of a price, until that isn't of now: then it says of when it is, in the words of the room's top line (#20800). `id`: its market, or null for the whole list. */
+export function Dated({ id, children }: { id: MarketId | null; children: string }): JSX.Element {
+  const plug = usePlug();
+  return <>{useAge(id ? plug.quote(id) : plug.quotes)?.say ?? children}</>;
+}
+/** `dated`: the figure is the price of this market, so its label goes by `Dated`. */
+export const Pair = ({
+  name,
+  children,
+  t,
+  dated,
+}: {
+  name: string;
+  children: ReactNode;
+  t?: string;
+  dated?: MarketId | null | undefined;
+}): JSX.Element => (
   <div>
-    <dt>{name}</dt>
+    <dt>{dated === undefined ? name : <Dated id={dated}>{name}</Dated>}</dt>
     <dd className={t}>{children}</dd>
   </div>
 );
@@ -60,7 +91,11 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
-    near = aheadAt(v, 'target');
+    near = aheadAt(v, 'target'),
+    openPos = (known(positions) ?? []).find((p) => p.market === market),
+    leverage = draft.do === 'open' && m?.kind === 'perp' ? (draft.leverage ?? openPos?.leverage) : null,
+    mode = draft.do === 'open' ? (draft.marginMode ?? openPos?.marginMode) : null,
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
   useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions, holdings], v);
   return (
     <>
@@ -71,9 +106,19 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             {many(v.size, 5)} {b}
           </Pair>
         ) : null}
+        {leverage ? (
+          <Pair name="Leverage">
+            {leverage}× {mode}
+          </Pair>
+        ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
         {v.price && what !== 'protect' ? (
-          <Pair name={'kind' in draft && draft.kind === 'limit' ? 'Your price' : 'Price now'}>{priced(m, v.price)}</Pair>
+          <Pair
+            name={'kind' in draft && draft.kind === 'limit' ? 'Your price' : 'Price now'}
+            dated={'kind' in draft && draft.kind === 'limit' ? undefined : market}
+          >
+            {priced(m, v.price)}
+          </Pair>
         ) : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
@@ -82,7 +127,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ) : null}
         {stop.at ? (
           <Pair
-            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}
+            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide)}
             t={tone(stop.makes ?? v.bare?.stop)}
           >
             <Makes of={stop.makes} bare={v.bare?.stop} />
@@ -94,7 +139,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide)} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}
@@ -146,7 +191,9 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
           <Pair name="You sell">
             {many(x.amount ?? '0', 5)} {x.asset}
           </Pair>
-          <Pair name="Price now">{x.price ? many(x.price, 6) : '–'}</Pair>
+          <Pair name="Price now" dated={null}>
+            {x.price ? many(x.price, 6) : '–'}
+          </Pair>
           <Pair name="You get" t="up">
             {gets(x.gets)}
           </Pair>
@@ -190,7 +237,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     unread = x?.change == null || !owns || (bare.length > 0 && bare.length === owns.length),
     wait = counted === 'unread' || x?.change === null ? 'Can’t be read now' : 'Reading…',
     // What ends or fills on the way is said with the sum it belongs to, and not alone.
-    ends = x?.ends ?? [],
+    ends = [...(x?.ends ?? []), ...(x?.opened ?? [])],
     own = x?.own ?? [],
     of = (e: string): string =>
       ends
@@ -200,15 +247,30 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     stops = [of('stop'), ...ownAt(own, 'stop')].filter(Boolean).join(', '),
     targets = [of('target'), ...ownAt(own, 'target')].filter(Boolean).join(', '),
     gone = forced(of('liquidation') ? [of('liquidation')] : [], x?.unsure ?? false),
-    fills = onTheWay(plug, ends, own),
+    fills = x ? onTheWay(plug, x) : '',
+    unsaid = x ? notCounted(plug, x) : '',
     // The coin share is the difference between displayed dollars, including at negative half dollars.
     all = unread ? null : round(x.change, 0, 'half-up'),
     trades = x?.trades == null ? null : round(x.trades, 0, 'half-up'),
     coins = all === null || trades === null ? null : sub(all, trades),
     sum = (v: Dec | null): string => (v === null ? wait : cash(v, true, 0));
   useLive(plug.account);
-  useLive(plug.positions);
+  const openPosList = known(useLive(plug.positions)) ?? [];
   useLive((plug.seen ?? plug).holdings);
+  const stopSides = [
+    ...ends.filter((q) => q.ends === 'stop').map((q) => openPosList.find((p) => p.market === q.market)?.side),
+    ...ownAt(own, 'stop').map(() => 'coin' as const),
+  ].filter((s): s is 'long' | 'short' | 'coin' => Boolean(s));
+  const stopEndName =
+    stopSides.length > 0 && stopSides.every((s) => s === 'long' || s === 'coin')
+      ? stopSides.length === 1
+        ? 'Ends at its auto-sell'
+        : 'End at their auto-sells'
+      : stopSides.length > 0 && stopSides.every((s) => s === 'short')
+        ? stopSides.length === 1
+          ? 'Ends at its auto-close'
+          : 'End at their auto-closes'
+        : 'End at their auto-sell or auto-close';
   return (
     <dl className="a-sum">
       <Pair name="Everything, before fees" t={tone(all)}>
@@ -221,9 +283,10 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         {sum(coins)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
-      {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
+      {stops ? <Pair name={stopEndName}>{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
+      {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}
       {gone ? (
         <Pair name="Closed by force" t="down">
           {gone}
@@ -238,10 +301,10 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   );
 }
 /** What fills before the prices are there: "BTC buy at 46,860". A stop or a target that closes only a part stands here too, because the trade doesn’t end at it. */
-export const onTheWay = (plug: Plug, ends: If['ends'], own: If['own']): string => {
+export const onTheWay = (plug: Plug, { ends, own, opened }: Pick<If, 'ends' | 'own' | 'opened'>): string => {
   const at = (market: string | null, price: Dec): string => priced(market ? (marketsBy(plug).get(market) ?? null) : null, price);
   return [
-    ...ends.flatMap((e) =>
+    ...[...ends, ...opened].flatMap((e) =>
       (e.met ?? []).flatMap((x) => (x.what !== e.ends ? [`${baseOf(plug, e.market)} ${x.what} at ${at(e.market, x.price)}`] : [])),
     ),
     ...own.flatMap((c) =>
@@ -249,6 +312,9 @@ export const onTheWay = (plug: Plug, ends: If['ends'], own: If['own']): string =
     ),
   ].join(', ');
 };
+/** The markets where an order waits that would open a trade, and nobody can say what that makes. */
+export const notCounted = (plug: Plug, { opened }: Pick<If, 'opened'>): string =>
+  opened.flatMap((o) => (o.profit === null ? [baseOf(plug, o.market)] : [])).join(', ');
 /** The coins that are all sold on the way there: at a stop, or by a sale that waited. */
 export const ownAt = (own: If['own'], e: 'stop' | 'target'): string[] => own.flatMap((c) => (c.ends === e ? [`${c.asset} you own`] : []));
 /** The words for a way down and a way up, as they are typed. */
@@ -267,7 +333,7 @@ const EVERY = new RegExp(
 );
 /** "what if everything falls 10%": the big line goes there by itself. Null for any other sentence, and beyond what it can show. */
 export function whatIf(text: string): number | null {
-  const m = EVERY.exec(text.replace(/−/g, '-')),
+  const m = EVERY.exec(inOurWords(text).replace(/−/g, '-')),
     n = m && moveOf(!!m[1], !!m[2], m[3]!);
   return n && Math.abs(n) <= 0.2 ? n : null;
 }

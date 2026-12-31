@@ -3,6 +3,8 @@ import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import { toPixel } from '../../base/dec.ts';
 import { memo, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { afterNextPicture } from '../../base/free.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Position } from '../../plug.ts';
 import { Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
@@ -29,18 +31,30 @@ function watchFits(el: Element, cb: () => void): () => void {
  * Words with a short form for where the whole ones have no room: a name cut in the middle says neither. The place has a width of its own (`flex: 1`),
  * and the whole words stay in it unseen, so that they are measured, and read out, all the same.
  */
-export function Fits({ of, short }: { of: string; short: string }): JSX.Element {
+export function Fits({
+  of,
+  short,
+  least,
+}: {
+  of: string;
+  short: string;
+  /** Where even the short form has no room: an amount that is cut reads like another amount. */ least?: string;
+}): JSX.Element {
   const box = useRef<HTMLSpanElement>(null),
     same = of === short,
-    [tight, put] = useState(false);
+    /** 0: whole. 1: the short form. 2: the least. */ [tight, put] = useState<0 | 1 | 2>(0),
+    shorter = least !== undefined && least !== short;
   useLayoutEffect(() => {
     if (same) {
-      put(false);
+      put(0);
       return;
     }
     const el = box.current!;
     const child = el.firstElementChild as HTMLElement;
-    const read = (): void => put(child.offsetWidth > el.clientWidth);
+    const read = (): void => {
+      const second = el.children[1] as HTMLElement | undefined;
+      put(child.offsetWidth <= el.clientWidth ? 0 : shorter && second && second.offsetWidth > el.clientWidth ? 2 : 1);
+    };
     read();
     const stopBox = watchFits(el, read);
     const stopChild = watchFits(child, read);
@@ -48,11 +62,16 @@ export function Fits({ of, short }: { of: string; short: string }): JSX.Element 
       stopBox();
       stopChild();
     };
-  }, [same]);
+  }, [same, shorter, tight]);
   return (
     <span className={`fits${!same && tight ? ' tight' : ''}`} ref={box} title={!same && tight ? of : undefined}>
       <span>{of}</span>
-      {!same && tight ? <span aria-hidden>{short}</span> : null}
+      {!same && tight ? (
+        <span aria-hidden className={tight === 2 ? 'gone' : undefined}>
+          {short}
+        </span>
+      ) : null}
+      {!same && tight === 2 ? <span aria-hidden>{least}</span> : null}
     </span>
   );
 }
@@ -60,35 +79,59 @@ export function Fits({ of, short }: { of: string; short: string }): JSX.Element 
 /** One of a few. The plate under it slides to what is chosen, to a fraction of a pixel. The mouse chooses as it goes down; a thumb, which may be scrolling, as it lifts. */
 export function Lens<T extends string>({
   of,
-  on,
-  set,
+  on: stands,
+  set: choose,
   near,
   label,
   tall,
+  heavy,
+  rooms,
 }: {
   of: readonly (readonly [T, ReactNode])[];
   on: T | null;
   set(v: T): void;
+  /** What it chooses takes a moment to be drawn, like a whole room: the plate goes first, so that the press is answered at once. */ heavy?: boolean;
   near?(v: T): void;
   label: string;
   tall?: boolean;
+  /** Each of them is a room (`base/opens.ts`). */ rooms?: boolean;
 }): JSX.Element {
   const box = useRef<HTMLDivElement>(null),
     [at, put] = useState<{ x: number; y: number; w: number; h: number } | null>(null),
+    /** What was put last. */ lies = useRef(at),
     was = useRef<number | null>(null),
-    took = useRef<T | null>(null);
+    took = useRef<T | null>(null),
+    [soon, say] = useState<T | null>(null),
+    on = soon ?? stands,
+    last = useRef(choose),
+    turn = useRef(0);
+  last.current = choose;
+  const set = (k: T): void => {
+    if (!heavy) return choose(k);
+    const mine = ++turn.current;
+    say(k);
+    afterNextPicture(() => {
+      // somebody was quicker and is already on their way to the next one
+      if (turn.current !== mine) return;
+      say(null);
+      last.current(k);
+    });
+  };
+  // The observer is told once by itself, after the page was laid out and before it is painted: asked there, the place costs no layout of its own, and the plate lies right in that very picture.
   useLayoutEffect(() => {
-    const read = (): void => {
-      const b = box.current!,
-        el = b.querySelector<HTMLElement>('[aria-selected=true]'),
-        B = b.getBoundingClientRect(),
-        k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
-        r = el?.getBoundingClientRect();
-      put(r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null);
-    };
-    read();
-    const o = new ResizeObserver(read);
-    o.observe(box.current!);
+    const b = box.current!,
+      o = new (b.ownerDocument.defaultView ?? window).ResizeObserver(() => {
+        const el = b.querySelector<HTMLElement>('[aria-selected=true]'),
+          B = b.getBoundingClientRect(),
+          k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
+          r = el?.getBoundingClientRect(),
+          to = r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null,
+          is = lies.current;
+        if (is === to || (is && to && is.x === to.x && is.y === to.y && is.w === to.w && is.h === to.h)) return;
+        lies.current = to;
+        flushSync(() => put(to));
+      });
+    o.observe(b);
     return () => o.disconnect();
   }, [on, of.length]);
   const first = was.current === null;
@@ -104,6 +147,7 @@ export function Lens<T extends string>({
           type="button"
           role="tab"
           aria-selected={k === on}
+          data-goes={rooms && k !== on ? k : undefined}
           onPointerEnter={near ? () => near(k) : undefined}
           onFocus={near ? () => near(k) : undefined}
           onMouseDown={(e) => {
@@ -201,7 +245,10 @@ export const Track = memo(function Track({
     S = Number(stop) || null,
     T = Number(target) || null,
     [state = '', freshness, split] = read.split(':'),
-    unsure = k.is === 'old' || freshness === 'unknown' || freshness === 'old',
+    // an account that somebody only looks at was read once: its exits are that reading's, however old the prices are, and nothing asks for them again
+    readOnce = plug.mode === 'watching',
+    aged = k.is === 'old' && !readOnce,
+    unsure = aged || freshness === 'unknown' || freshness === 'old',
     reach = Math.max(S ? Math.abs(now - S) : 0, T ? Math.abs(T - now) : 0, Math.abs(now - e) * 1.25, now * 0.02);
   /** Its stop closes only this much of it, or comes after the liquidation. */
   const part = state.startsWith('part ') ? state.slice(5) : '';
@@ -221,14 +268,14 @@ export const Track = memo(function Track({
       <i className="in" style={{ left: `${xe}%` }} />
       <i className="bead" style={{ left: `${x}%` }} />
       {unsure && !S && !T ? (
-        // neither is known yet, and the engine goes on asking: one line for both
-        <small className="both">Checking exits</small>
+        // neither is known: one line for both, short enough for the narrowest row. Of their own account the engine goes on asking.
+        <small className="both">{readOnce ? 'Exits not read' : 'Checking exits'}</small>
       ) : (
         <>
           {/* A dash, not "not known": both ends have to fit into the narrow line of a phone. */}
           <small className={S && !part && !unsure ? '' : 'warn'}>
             {unsure && !would
-              ? S && (k.is === 'old' || freshness === 'old')
+              ? S && (aged || freshness === 'old')
                 ? `${priced(m, stop)}, not checked`
                 : `${stopCap(side)} –`
               : S
@@ -239,18 +286,28 @@ export const Track = memo(function Track({
                     ? `${stopCap(side)} fired`
                     : noStopStatus(side)}
           </small>
-          <small>{T ? priced(m, target) : unsure ? 'Target –' : 'No target'}</small>
+          <small className={T || unsure ? undefined : 'none'}>{T ? priced(m, target) : unsure ? 'Target –' : 'No target'}</small>
         </>
       )}
     </span>
   );
 });
 
-export const Title = ({ children, more, press }: { children: ReactNode; more?: ReactNode; press?: () => void }): JSX.Element => (
+export const Title = ({
+  children,
+  more,
+  press,
+  opens,
+}: {
+  children: ReactNode;
+  more?: ReactNode;
+  press?: (() => void) | undefined;
+  /** `base/opens.ts` */ opens?: string;
+}): JSX.Element => (
   <header className="title">
     {press ? (
       <h2>
-        <button type="button" onClick={press}>
+        <button type="button" data-goes={opens} onClick={press}>
           {children}
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M6 3.5 10.5 8 6 12.500" />

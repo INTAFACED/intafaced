@@ -7,7 +7,7 @@ import { memo, useLayoutEffect, useRef, type JSX } from 'react';
 import type { Market, MarketId } from '../../plug.ts';
 import { onBlank } from '../../base/blank.ts';
 import type { PathPoint } from '../../plug/markets.ts';
-import { hour, pct, priced, useMarket } from '../columns/kit.tsx';
+import { hour, pct, priced, useDay, useMarket } from '../columns/kit.tsx';
 import { forget, ink, lay, under, type Kind, type Slot } from './small-ink.ts';
 import { look } from './tone.ts';
 
@@ -31,15 +31,24 @@ const by = new WeakMap<Element, Chart>(),
   all = new Set<Chart>(),
   due = new Set<Chart>();
 let frame = 0;
-/** The one under the hand first, and never more in one frame than leaves the page free to answer: the rest follow in the next, a sixtieth of a second later. */
+/**
+ * The one under the hand comes first, then the empty places somebody looks at, then the big ones, which say "Waiting for history" until then, then the
+ * lines in the lists.
+ */
+const turnOf = (c: Chart): number => (c.held ? 0 : c.awaited ? 1 : c.shows?.kind === 'tile' ? 2 : 3);
+/**
+ * Never more in one frame than leaves the page free to answer: the rest follow in the next, a sixtieth of a second later. Empty places that somebody looks
+ * at may have half a frame, which each of them needs once.
+ */
 function draw(): void {
   frame = 0;
-  const now = [...due].sort((a, b) => Number(b.held) - Number(a.held)),
+  const now = [...due].sort((a, b) => turnOf(a) - turnOf(b)),
     t = performance.now();
   for (const c of now) {
+    const most = c.awaited ? 8 : 1.1;
     due.delete(c);
     c.draw();
-    if (due.size && performance.now() - t > 1.1) {
+    if (due.size && performance.now() - t > most) {
       frame = requestAnimationFrame(draw);
       return;
     }
@@ -73,6 +82,7 @@ function watch(el: HTMLCanvasElement): void {
         c.H = dots(b?.blockSize, r.height);
         c.w = e.contentRect.width;
         c.near = r.bottom > -AHEAD && r.top < high + AHEAD;
+        c.awaited ??= r.bottom > 0 && r.top < high;
         c.drawn = '';
         if (c.near) ready.push(c);
       }
@@ -164,6 +174,8 @@ class Chart {
   H = 0;
   w = 0;
   near = true;
+  /** It came into the window empty, and its line isn't drawn yet. Never again after that. */
+  awaited: boolean | undefined;
   drawn = '';
   shows: Shows | null = null;
   private on: Slot | null = null;
@@ -236,6 +248,7 @@ class Chart {
       // The path can arrive several frames before this canvas gets its turn to draw.
       if (s.kind === 'tile') el.toggleAttribute('data-drawn', !!l);
       this.drawn = key;
+      if (l) this.awaited = false;
     }
     if (!on) {
       if (moved || tagged === this) {
@@ -289,5 +302,12 @@ export const Small = memo(function Small({ path, m = null, kind = 'row', tone, w
   });
   return <canvas ref={el} className={`way small ${kind}`} style={w ? { width: w, height: h } : undefined} aria-hidden />;
 });
+/** A share's line wears the colour of the figure beside it, which counts from New York's close. Undefined: it counts 24 hours, as the line does. */
+export function useSinceTone(id: MarketId): 'up' | 'down' | undefined {
+  const { move, closed } = useDay(id);
+  return closed === null ? undefined : Number(move) < 0 ? 'down' : 'up';
+}
 /** The same, for a list that knows only which market it is. */
-export const SmallOf = ({ id, ...p }: Omit<Props, 'm'> & { id: MarketId }): JSX.Element => <Small {...p} m={useMarket(id)} />;
+export function SmallOf({ id, tone, ...p }: Omit<Props, 'm'> & { id: MarketId }): JSX.Element {
+  return <Small {...p} tone={useSinceTone(id) ?? tone} m={useMarket(id)} />;
+}

@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 /** The desk stands on what it knew at the last visit until the newest is read. TEST figures. */
-import { act, Activity } from 'react';
+import '../no-owner-stacks.testkit.ts';
+import { act, Activity, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
-import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Quote } from '../../../plug';
-import { DeskEntrance, Engine, Shell } from '../core';
+import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Preview, Quote } from '../../../plug';
+import type { Rules } from '../../../plug/rest';
+import { DeskEntrance, Engine, Shell, useDisplay } from '../core';
 import { FirstSteps } from '../FirstTrade';
 import { TicketLink } from '../Link';
 import { Ledger } from './Ledger';
@@ -19,7 +21,8 @@ const live = <T,>(now: Known<T>): Live<T> => ({ read: () => now, watch: () => ()
 const known = <T,>(value: T): Live<T> => live({ is: 'known', value, at: 0 });
 const account = (sum: string) =>
   partial<Account>({ equity: sum, free: sum, inTrading: sum, marginUsed: '0', openProfit: '0', withdrawable: sum });
-const AT = Date.now() - 5 * 60_000;
+// Always earlier today: five minutes ago was yesterday shortly after midnight, and a time of yesterday is told with its date.
+const AT = new Date().setHours(0, 0, 0, 0);
 const btc = partial<Position>({
   market: 'BTC-PERP',
   side: 'long',
@@ -187,6 +190,81 @@ test('a visit waits for a fresh balance once and labels a late one, even on a re
   }
 });
 
+// Catches: every way back into the desk drew each box a second time in the press, and once more two seconds later, though nothing in them had changed.
+test('a box with its answer is not drawn again because a visit begins or ends', async () => {
+  vi.useFakeTimers();
+  let drawn = 0;
+  const Box = () => {
+    drawn++;
+    return <>{useDisplay({ is: 'known', value: '9000', at: AT } as const).is}</>;
+  };
+  const box = <Box />,
+    show = (mode: 'visible' | 'hidden') =>
+      act(async () =>
+        root.render(
+          <Activity mode={mode}>
+            <DeskEntrance>{box}</DeskEntrance>
+          </Activity>,
+        ),
+      ),
+    late = () => act(async () => void vi.advanceTimersByTime(2000));
+  try {
+    await show('visible');
+    await late();
+    await show('hidden');
+    await show('visible');
+    await late();
+    expect(drawn).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// Catches: whoever has nothing open saw "Opening…" in the table each time the desk came, for up to a third of a second (27 Dec 2026).
+test('an empty table has its first steps in hand before anybody sees the desk', async () => {
+  const at = Date.now(),
+    none = { is: 'known', value: [], at } as const,
+    frames: string[] = [],
+    First = () => {
+      useLayoutEffect(() => void frames.push(document.querySelector('section')!.textContent!), []);
+      return null;
+    },
+    plug = partial<Plug>({
+      mode: 'test',
+      who: known({ as: 'person', name: 'TEST', blocked: null }),
+      watchlist: Object.assign(known(['ETH-PERP']), { set: vi.fn() }),
+      lately: known({}),
+      markets: known([partial<Market>({ id: 'ETH-PERP', base: 'ETH', kind: 'perp', open: true, group: 'crypto', priceStep: () => '1' })]),
+      quotes: known({}),
+      quote: () => known(partial<Quote>({ mark: '10', change24h: '0' })),
+      candles: () => ({ ...known([]), older: async () => false }),
+      account: known(account('0')),
+      positions: live<readonly Position[]>(none),
+      orders: live<readonly Order[]>(none),
+    }),
+    show = (mode: 'visible' | 'hidden') =>
+      act(async () =>
+        root.render(
+          <Engine.Provider value={plug}>
+            <Shell.Provider value={{ popup: () => {}, go: () => {}, market: 'ETH-PERP' } as never}>
+              <Activity mode={mode}>
+                <TicketLink>
+                  <Ledger type="Positions" />
+                </TicketLink>
+                <First />
+              </Activity>
+            </Shell.Provider>
+          </Engine.Provider>,
+        ),
+      );
+  await show('hidden');
+  expect(frames).toEqual([]);
+  await show('visible');
+  expect(frames).toHaveLength(1);
+  expect(frames[0]).toContain('Add money');
+  expect(frames[0]).not.toContain('Opening…');
+});
+
 // Catches: small market lists starving order reviews with one history request per row (#17238, #17280, #18398).
 // Reading cached points is free. It is the subscriptions made by the mounted list that start work.
 test.each(['Watchlist', 'First steps'])('%s opens markets through a stalled batch and asks only for missing histories in turns', (room) => {
@@ -262,5 +340,95 @@ test.each(['Watchlist', 'First steps'])('%s opens markets through a stalled batc
   } finally {
     vi.restoreAllMocks();
     vi.useRealTimers();
+  }
+});
+
+// Catches: the prices came a moment after the markets, and half the watchlist stood empty until the markets were read again (27 Dec 2026).
+test('the busiest markets fill the watchlist as soon as the prices are there', async () => {
+  const markets = ['BTC-PERP', 'HYPE-PERP', 'ZEC-PERP'].map((id) =>
+      partial<Market>({ id, base: id.split('-')[0]!, kind: 'perp', open: true, group: 'crypto', priceStep: () => '1' }),
+    ),
+    quotes = cell<Readonly<Record<string, Quote>>>(),
+    plug = partial<Plug>({
+      mode: 'watching',
+      watchlist: Object.assign(known(['BTC-PERP']), { set: vi.fn() }),
+      markets: known(markets),
+      quotes,
+      quote: () => known(partial<Quote>({ mark: '10', change24h: '0' })),
+      candles: () => ({ ...known([]), older: async () => false }),
+      lately: known({}),
+    }),
+    names = () => [...document.querySelectorAll('.watch button')].map((one) => one.textContent!.match(/BTC|HYPE|ZEC/)?.[0]).filter(Boolean);
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: 'BTC-PERP', go: () => {} } as never}>
+          <Watch />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect(names()).toEqual(['BTC']);
+  const traded = (volume24h: string) => partial<Quote>({ mark: '10', volume24h });
+  await act(async () =>
+    quotes.set({ is: 'known', at: 1, value: { 'BTC-PERP': traded('9'), 'HYPE-PERP': traded('2'), 'ZEC-PERP': traded('5') } }),
+  );
+  expect(names()).toEqual(['BTC', 'ZEC', 'HYPE']);
+});
+
+// Catches: a change to a personal limit leaving Try enabled until the ticket or the market moves.
+test('What fits reacts to a pause and recovery with a quiet ticket and quote', async () => {
+  const market = partial<Market>({
+      id: 'BTC-PERP',
+      base: 'BTC',
+      kind: 'perp',
+      open: true,
+      minValue: '1',
+      sizeStep: '0.01',
+      priceStep: () => '1',
+    }),
+    quote = known(partial<Quote>({ mark: '100' })),
+    previewChanges = cell<number>(),
+    rules = cell<Rules>();
+  let paused = false;
+  const plug = partial<Plug>({
+    mode: 'test',
+    account: known(account('1000')),
+    watchlist: Object.assign(known([market.id]), { set: vi.fn() }),
+    markets: known([market]),
+    quotes: known({}),
+    quote: () => quote,
+    previewChanges,
+    rest: partial<NonNullable<Plug['rest']>>({ rules }),
+    preview: () =>
+      partial<Preview>({
+        size: '1',
+        value: '100',
+        margin: '42',
+        liquidation: { before: null, after: '50' },
+        ifStop: '-2',
+        problems: paused ? [{ weight: 'stops', field: 'account', words: 'On pause' }] : [],
+      }),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: market.id } as never}>
+          <TicketLink>
+            <FirstSteps orders={false} />
+          </TicketLink>
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const disabled = () => document.querySelector<HTMLButtonElement>('.fits tbody button')!.disabled;
+  expect(disabled()).toBe(false);
+  for (const at of [1, 2]) {
+    paused = true;
+    await act(async () => previewChanges.set({ is: 'known', at, value: at }));
+    expect(disabled()).toBe(true);
+    paused = false;
+    await act(async () => rules.set({ is: 'known', at, value: partial<Rules>({}) }));
+    expect(disabled()).toBe(false);
   }
 });

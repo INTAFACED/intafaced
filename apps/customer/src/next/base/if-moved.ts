@@ -47,6 +47,7 @@ export interface IfMoved {
   readonly worst?: Dec | null;
   /** Each open trade there: at its stop, at its target, closed by force, or still open. */
   readonly ends: WhatIf['positions'];
+  /** Where a waiting order opens a trade on the way. What it makes is in `trades`. */ readonly opened: NonNullable<WhatIf['opened']>;
   /** The coins of which something is sold or bought on the way. */
   readonly own: readonly CoinThere[];
 }
@@ -60,6 +61,11 @@ export const resting = (orders: readonly Order[]): { market: MarketId; side: Ord
       ? [{ market: o.market, side: o.side, price: o.price, size: waitingSize(o) }]
       : [],
   );
+/** An order that would open a trade, or add to one: it closes nothing, and waits for no other order. */
+export const entry = (o: Order): boolean => (o.role ?? 'entry') === 'entry' && !o.closesOnly && !o.waitsFor;
+/** What the open trades alone make there: what a waiting order's trade makes is in `trades`, and stands in no row of them. */
+export const heldOnly = ({ opened }: Pick<IfMoved, 'opened'>, trades: Dec): Dec =>
+  sub(trades, add('0', ...opened.flatMap((one) => one.profit ?? [])));
 export const guarding = (owned: readonly Owned[] | null): { market: MarketId; price: Dec; size: Dec }[] =>
   (owned ?? []).flatMap((x) =>
     (x.guards ?? (x.stop ? [{ price: x.stop.trigger, size: mul(x.size, x.stop.covers ?? '1', 'floor') }] : [])).map((one) => ({
@@ -161,19 +167,42 @@ export function coinAtStops(x: Owned): { change: Dec; fees: boolean } | null {
  * `move`: "-0.1" is 10 % down. `trades` and `coins` are those that move with it, and `opening` the markets where an order waits that would open
  * a trade: that one needs margin too. `to`: the price that was named for one coin, so that an order at exactly that price is met.
  */
-export function ifMoved(
+export const ifMoved = (
   whatIf: Plug['whatIf'],
   trades: readonly Pick<Position, 'market' | 'mark'>[],
   coins: readonly Coin[],
   move: Dec,
-  opening: readonly Pick<Position, 'market' | 'mark'>[] = [],
+  opening: readonly Opening[] = [],
   to: Dec | null = null,
+): IfMoved => movesOf(whatIf, trades, coins, opening)(move, to);
+interface Opening {
+  readonly market: MarketId;
+  readonly mark: Dec | null;
+}
+/** The same for many moves of one account, such as a line: what is the same for all of them is made once. */
+export function movesOf(
+  whatIf: Plug['whatIf'],
+  trades: readonly Pick<Position, 'market' | 'mark'>[],
+  coins: readonly Coin[],
+  opening: readonly Opening[] = [],
+): (move: Dec, to?: Dec | null) => IfMoved {
+  const marks = [...opening, ...trades].flatMap(({ market, mark }) => (mark === null ? [] : [{ market, mark }]));
+  // Without a price nobody can ask what the order makes, so it is told as one that isn't counted.
+  const unpriced = opening.flatMap(({ market, mark }) => (mark === null ? [{ market, profit: null, met: [], ends: null }] : []));
+  const priced = coins.filter((one) => one.asset !== 'USDC' && one.value !== null);
+  return (move, to = null) => moved(whatIf, marks, unpriced, priced, move, to);
+}
+function moved(
+  whatIf: Plug['whatIf'],
+  marks: readonly { readonly market: MarketId; readonly mark: Dec }[],
+  unpriced: IfMoved['opened'],
+  coins: readonly Coin[],
+  move: Dec,
+  to: Dec | null,
 ): IfMoved {
   const at = add('1', move);
-  const there = trades.length
-    ? whatIf(Object.fromEntries([...opening, ...trades].map((one) => [one.market, mul(one.mark, at, 'half-up')])))
-    : null;
-  const own = coins.filter((one) => one.asset !== 'USDC' && one.value !== null).map((one) => coinThere(one, move, to));
+  const there = marks.length ? whatIf(Object.fromEntries(marks.map(({ market, mark }) => [market, mul(mark, at, 'half-up')]))) : null;
+  const own = coins.map((one) => coinThere(one, move, to));
   const made = there ? (there.change ?? null) : '0';
   const held = add('0', ...own.map((one) => one.change));
   return {
@@ -181,6 +210,7 @@ export function ifMoved(
     trades: made,
     coins: held,
     ends: there?.positions ?? [],
+    opened: [...(there?.opened ?? []), ...unpriced],
     own: own.filter((one) => one.met.length > 0),
     unsure: there?.unsure === true,
     ...(there?.worst === undefined ? {} : { worst: there.worst === null ? null : add(there.worst, held) }),

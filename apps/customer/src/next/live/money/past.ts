@@ -115,20 +115,26 @@ export function madeOf(records: readonly Line[], whole: Line = records[0] ?? [],
   if (end === null) return [];
   const laid = new Map<Time, Scaled>();
   const lay = (line: Line, by: Scaled) => {
+    const times: Time[] = [];
     for (const { at, value } of line) {
       const then = dec(value);
-      if (then !== null) laid.set(Date.parse(at), add(then, by));
+      if (then === null) continue;
+      const time = Date.parse(at);
+      laid.set(time, add(then, by));
+      times.push(time);
     }
+    return times;
   };
-  lay(whole, ZERO);
+  const reference = lay(whole, ZERO);
   const by = new Map<Time, Scaled>();
   records.forEach((line, i) => {
     const last = dec(line.at(-1)?.value);
     if (last === null) return;
     const both = line === whole ? undefined : line.findLast((one) => laid.has(Date.parse(one.at)) && dec(one.value) !== null);
-    if (both) lay(line, sub(laid.get(Date.parse(both.at))!, dec(both.value)!));
-    else if (line !== whole) lay(line, sub(sub(end, ahead(i)), last));
-    for (const { at, value } of line) if (dec(value) !== null) by.set(Date.parse(at), sub(end, laid.get(Date.parse(at))!));
+    // Read the final value at each recorded time after the whole line is laid, including any repeated time.
+    const times =
+      line === whole ? reference : lay(line, both ? sub(laid.get(Date.parse(both.at))!, dec(both.value)!) : sub(sub(end, ahead(i)), last));
+    for (const at of times) by.set(at, sub(end, laid.get(at)!));
   });
   return [...by].map(([at, until]) => ({ at, until })).sort((a, b) => a.at - b.at);
 }
@@ -140,18 +146,21 @@ const worthIn =
   (leg) =>
     worthAt(leg, one.at, (asset, at) => (asset === one.each?.asset ? one.each.price : price(asset, at)));
 /** What a move cost in dollars. */
-const feeOf = (one: Moved, price: PastIn['price'], only?: PastIn['only']): Scaled | null =>
-  one.fee && (!only || only.includes(one.fee.where)) ? worthIn(one, price)(one.fee) : ZERO;
+function feeOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Scaled | null {
+  if (one.networkFeeUnknown && (!only || only.includes('wallet'))) return null;
+  if (!one.fee || (only && !only.includes(one.fee.where))) return ZERO;
+  return isDollar(one.fee.asset) ? one.fee.amount : worthIn(one, price)(one.fee);
+}
 /** What one move was worth in dollars, by what it was. Null where a price of that moment isn't known. */
 export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Parts | null {
-  const worth = worthIn(one, price);
-  const here = only ? one.legs.filter((leg) => only.includes(leg.where)) : one.legs;
   const fee = feeOf(one, price, only);
   if (fee === null) return null;
-  const parts = { ...NOTHING, trading: one.closed, funding: one.funding, fees: -fee };
+  const parts: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: one.closed, funding: one.funding, fees: -fee };
   if (one.kind === 'spot' || one.kind === 'perp' || one.kind === 'funding' || one.kind === 'swap' || one.kind === 'gas') return parts;
+  const worth = worthIn(one, price);
   let put = fee;
-  for (const leg of here) {
+  for (const leg of one.legs) {
+    if (only && !only.includes(leg.where)) continue;
     const value = worth(leg);
     if (value === null) return null;
     put = add(put, value);
@@ -223,6 +232,8 @@ const newest = perObject((moved: readonly Moved[]): readonly Moved[] => [...move
 interface Step {
   /** What every coin was worth then, less the dollars that moved since. */
   readonly rest: Scaled;
+  /** What lay in the wallet in dollars, less what lies there now. */
+  readonly wallet: Scaled;
   readonly since: Parts;
   readonly futures: Scaled;
   readonly each: Pick<Moment, 'each'>;
@@ -256,10 +267,11 @@ const eachOf = (moves: ReadonlyMap<string, Omit<Coin, 'worth'>> | null, worths: 
 /** From now back through every move. */
 function wayBack({ moved, known, price, only, times: moments, coins, told, paid, unpriced = [] }: WayIn): Way {
   const amounts = new Map<string, Map<Leg['where'], Scaled>>();
-  let dollars: Scaled = ZERO;
+  let [dollars, wallet]: [Scaled, Scaled] = [ZERO, ZERO];
   const put = ({ asset, where, amount }: Leg, way: 1n | -1n) => {
     if (isDollar(asset)) {
       dollars += way * amount;
+      if (where === 'wallet') wallet += way * amount;
       return;
     }
     const places = amounts.get(asset) ?? new Map<Leg['where'], Scaled>();
@@ -279,7 +291,11 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
     for (; next < rows.length && rows[next]!.at > at; next++) {
       const one = rows[next]!;
       const parts = partsOf(one, paid, only);
-      if (parts === null) return { steps, stopped: `What ${one.asset} was worth when it moved isn’t known.` };
+      if (parts === null)
+        return {
+          steps,
+          stopped: one.networkFeeUnknown ? 'The network fee isn’t known.' : `What ${one.asset} was worth when it moved isn’t known.`,
+        };
       for (const leg of one.legs) if (!only || only.includes(leg.where)) put(leg, -1n);
       if (moves && one.kind !== 'perp' && one.kind !== 'funding') {
         const own = putInto(one, parts, paid, only);
@@ -298,7 +314,11 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
         }
         if (own === null) moves = null;
       }
-      if (one.kind === 'perp') futures = sub(futures, parts.fees);
+      if (one.kind === 'perp') {
+        futures = sub(futures, parts.fees);
+        // what an idea made is in no record of the exchange that this is counted with, so it stands in its own place
+        for (const leg of one.legs) if (!only || only.includes(leg.where)) futures = add(futures, leg.amount);
+      }
       since = {
         deposits: add(since.deposits, parts.deposits),
         withdrawals: add(since.withdrawals, parts.withdrawals),
@@ -326,7 +346,7 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
       worths.push(...lay.map((one) => ({ ...one, value: one.value! })));
       rest = add(rest, value);
     }
-    steps.push({ rest, since, futures, each: eachOf(moves, worths) });
+    steps.push({ rest, wallet, since, futures, each: eachOf(moves, worths) });
   }
   return { steps, stopped: null };
 }
@@ -348,6 +368,21 @@ export interface WayKept {
   last?: { readonly from: WayIn; readonly is: Way };
 }
 
+/**
+ * As far back as the lists explain the dollars in the wallet. Before that they say that less than nothing lay there: more came in than is there or is
+ * listed as gone, and whoever counts on takes it off that day: a month began with −$1,871.01 (the beta, 27 Dec 2026).
+ * On which day they left nobody knows, so what is told of the time since can be too low, and the words say so.
+ */
+function heldBy(inWallet: Scaled, way: Way): Way {
+  const unsaid = way.steps.findIndex(({ wallet }) => add(inWallet, wallet) <= -SMALL);
+  return unsaid < 0
+    ? way
+    : {
+        steps: way.steps.slice(0, unsaid),
+        stopped: 'Some dollars left your wallet in a way no list shows, so you may have had more then.',
+      };
+}
+
 /** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */
 export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: string } {
   if (all.drift === null) return { why: 'The exchange’s list of moves doesn’t explain your balance, so what changed it isn’t known.' };
@@ -359,7 +394,8 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   const times = made.map((one) => one.at);
   const from: WayIn = { moved, known, price, paid, told, coins, times, ...(only ? { only } : {}), ...(unpriced ? { unpriced } : {}) };
   if (!kept.last || !isSame(kept.last.from, from)) kept.last = { from, is: wayBack(from) };
-  const { steps, stopped, unpriced: blind } = kept.last.is;
+  const inWallet = sumOf(all.has.filter((one) => one.where === 'wallet' && isDollar(one.asset)).map((one) => one.amount));
+  const { steps, stopped, unpriced: blind } = heldBy(inWallet, kept.last.is);
   if (steps.length === 0 && stopped !== null) return { why: stopped };
 
   const dollars = sumOf(all.has.filter((one) => isDollar(one.asset)).map((one) => one.amount));
@@ -411,7 +447,7 @@ export function feesBefore(
   if (!first || all.drift === null || all.known.some((one) => one.from > first.at)) return null;
   let fees = ZERO;
   for (const one of all.moved) {
-    if (one.at <= first.at || !one.fee) continue;
+    if (one.at <= first.at || (!one.fee && !one.networkFeeUnknown)) continue;
     const cost = one.at <= from ? null : feeOf(one, all.paid, all.only);
     if (cost === null) return null;
     fees = sub(fees, cost);
@@ -527,11 +563,20 @@ export const touches = (one: Moved, only: readonly Leg['where'][]): boolean =>
 /** What every move since then put into the dollars of the trading account. */
 export const listedSince = perObject((moved: readonly Moved[]) =>
   perKey((from) => {
-    const own = moved.flatMap((one) => (one.at > Number(from) ? one.legs : []));
-    return sumOf(own.filter((leg) => leg.where === 'trading' && isDollar(leg.asset)).map((leg) => leg.amount));
+    const after = Number(from);
+    let sum = ZERO;
+    for (const one of moved) {
+      if (!(one.at > after)) continue;
+      for (const leg of one.legs) {
+        if (leg.where === 'trading' && isDollar(leg.asset)) sum = add(sum, leg.amount);
+      }
+    }
+    return sum;
   }),
 );
 
+/** What a price can do to the open trades between two reads: a dollar, and half a percent of what is open. */
+export const byPrice = (open: Scaled): Scaled => add(SMALL, times(open, dec('0.005')!));
 /**
  * What nothing explains of the dollars in the trading account, counted from a moment when they were known: what the open trades made
  * since the exchange's last record. Null when it is more than a price can do in that time: then a move is missing from the lists.
@@ -543,6 +588,5 @@ export function driftOf(
   open: Scaled,
 ): Scaled | null {
   const left = sub(dollars, sumOf([start.worth, start.made, listedSince(moved)(String(start.at))]));
-  const most = add(SMALL, times(open, dec('0.005')!));
-  return (left < ZERO ? -left : left) <= most ? left : null;
+  return (left < ZERO ? -left : left) <= byPrice(open) ? left : null;
 }

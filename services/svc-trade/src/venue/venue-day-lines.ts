@@ -112,7 +112,7 @@ export const NO_DAY_LINES: DayLinesReader = {
   sinceClose: () => null,
 };
 
-type Door = Pick<UserVenueDoor, 'markets' | 'publicTickers' | 'marketCandles' | 'lookedAt'>;
+type Door = Pick<UserVenueDoor, 'venue' | 'markets' | 'publicTickers' | 'marketCandles' | 'lookedAt'>;
 type Candle = Awaited<ReturnType<Door['marketCandles']>>['value'][number];
 /** The markets, the most traded first, and when the home exchange of each last closed. */
 type Listed = {
@@ -287,7 +287,12 @@ export class VenueDayLines implements DayLinesReader {
   private cachedDays: CachedAnswer<EveryMarketsDays> | null = null;
   private cachedCompactDays: CachedAnswer<EveryMarketsDays> | null = null;
 
-  constructor(private readonly deps: { door: Door; store: DayLineStore; now: () => Date; paceMs: number }) {}
+  private readonly startedMs: number;
+  private practice = false;
+
+  constructor(private readonly deps: { door: Door; store: DayLineStore; now: () => Date; paceMs: number }) {
+    this.startedMs = deps.now().getTime();
+  }
 
   private invalidate(): void {
     this.generation += 1;
@@ -440,12 +445,18 @@ export class VenueDayLines implements DayLinesReader {
     return past ? Date.parse(past.firstDay) + past.close.length * DAY_MS : 0;
   }
 
-  /** Those never read come first, the most traded of them before the others. */
+  /**
+   * Those never read come first, the most traded of them before the others. A market whose line hasn't come past midnight yet has no answer for the day
+   * that ended either: after a start at night asking for it held up the lines of all the others.
+   */
   private nextDaysOf(symbols: readonly string[], now: number): string | null {
     const today = Math.floor(now / DAY_MS) * DAY_MS;
-    const due = symbols.filter(
-      (symbol) => this.lines.has(symbol) && this.endOfDays(symbol) < today && now - (this.triedDays.get(symbol) ?? 0) >= RETRY_DAYS_MS,
-    );
+    const due = symbols.filter((symbol) => {
+      const line = this.lines.get(symbol);
+      // Even a line from today can predate a restart. Both slots can otherwise be waiting for history the reader is still repairing.
+      if (!line || readAtMsOf(line) < (this.practice ? Math.max(today, this.startedMs) : today)) return false;
+      return this.endOfDays(symbol) < today && now - (this.triedDays.get(symbol) ?? 0) >= RETRY_DAYS_MS;
+    });
     return due.find((symbol) => this.endOfDays(symbol) === 0) ?? due[0] ?? null;
   }
 
@@ -484,7 +495,10 @@ export class VenueDayLines implements DayLinesReader {
     const reached = toRead && toRead.getTime() <= knownTo ? toRead : null;
     const last = reached && read.value.findLast((c) => c.openAt.getTime() + SLICE_MS <= reached.getTime());
     const atClose = reached ? { at: reached.toISOString(), price: last ? formatAmount(last.closePrice) : null } : closed && known;
-    const value = read.value.map((c) => ({ ...c, openAt: c.openAt.getTime() })).filter((c) => c.openAt > knownTo - HOURS * HOUR_MS);
+    const value = read.value
+      .map((c) => ({ ...c, openAt: c.openAt.getTime() }))
+      .filter((c) => c.openAt > knownTo - HOURS * HOUR_MS && c.openAt <= knownTo);
+    if (!value.length) return;
     const here = before?.here;
     const line: KeptLine = {
       ...lineOf(new Date(knownTo).toISOString(), value),
@@ -500,6 +514,16 @@ export class VenueDayLines implements DayLinesReader {
   /** The one that waits longest for its turn, measured by its round, and what people look at counts twice. */
   private nextOf(symbols: readonly string[], closedAt: ReadonlyMap<string, Date>, now: number): string | null {
     const { door, paceMs } = this.deps;
+    // Every comparison uses Bitcoin. A read at the boundary may still lack the first trade of the new hour.
+    const hour = Math.floor(now / HOUR_MS) * HOUR_MS;
+    const benchmark = 'BTC-PERP';
+    if (this.practice && symbols.includes(benchmark)) {
+      const tried = this.tried.get(benchmark) ?? 0;
+      const line = this.lines.get(benchmark);
+      const open = line?.openAt.at(-1);
+      if (now - tried >= RETRY_MS && (!open || Date.parse(open) < hour || (tried === 0 && line && readAtMsOf(line) < this.startedMs)))
+        return benchmark;
+    }
     const near = new Set(
       symbols.filter((symbol, place) => place < MOST_TRADED || now - (door.lookedAt.get(symbol) ?? 0) < LOOKED_AT_FOR_MS),
     );
@@ -512,10 +536,21 @@ export class VenueDayLines implements DayLinesReader {
       const tried = this.tried.get(symbol) ?? 0;
       const closed = closedAt.get(symbol);
       const first = line === undefined || (closed !== undefined && line.atClose?.at !== closed.toISOString());
-      const readAt = first ? 0 : Date.parse(line.readAt);
-      const round = near.has(symbol) ? soon : later;
-      if (now - tried < RETRY_MS || Math.floor(now / round) === Math.floor(readAt / round)) continue;
-      const waits = ((now - Math.max(tried, readAt)) / round) * (near.has(symbol) ? 2 : 1);
+      const readAt = first ? 0 : readAtMsOf(line);
+      // A read after the hour can still predate its first trade. Look again on the short
+      // round until there is a real opening bar, then return to the market's usual pace.
+      const open = line?.openAt.at(-1);
+      const missingOpen = this.practice && readAt >= hour && (!open || Date.parse(open) < hour);
+      const round = near.has(symbol) || missingOpen ? soon : later;
+      // The practice reader needs a turn to queue each repair. Waiting until the next round before asking for the first
+      // time can waste nearly half an hour. A later visit still respects both the retry delay and the normal rounds.
+      const queueRepair = this.practice && tried === 0 && readAt < this.startedMs;
+      const last = missingOpen ? Math.max(tried, readAt) : readAt;
+      if (now - tried < RETRY_MS || (!queueRepair && Math.floor(now / round) === Math.floor(last / round))) continue;
+      // Give the first pass after restart and the missing closes the same round. Otherwise
+      // refreshing busy markets that already have a close can precede hundreds still waiting for it.
+      const age = now - Math.max(tried, readAt);
+      const waits = queueRepair || (this.practice && readAt < hour) ? age / soon : (age / round) * (near.has(symbol) ? 2 : 1);
       if (best === null || waits > best.waits) best = { symbol, waits };
     }
     return best?.symbol ?? null;
@@ -535,7 +570,21 @@ export class VenueDayLines implements DayLinesReader {
     const [markets, tickers] = await Promise.all([this.deps.door.markets(), this.deps.door.publicTickers()]);
     const venueChanged = this.venueId !== markets.venueId;
     if (venueChanged) {
+      this.practice = (await this.deps.door.venue()).venue.practice === true;
       this.lines = new Map(await this.deps.store.all(markets.venueId));
+      // Older entries can contain candles beyond the known end. Neither the compact nor the hourly reply may use one to prove a close.
+      for (const [symbol, line] of this.lines) {
+        const end = readAtMsOf(line);
+        if (Date.parse(line.openAt.at(-1) ?? '') > end) {
+          this.lines.set(symbol, {
+            ...line,
+            ...lineOf(
+              line.readAt,
+              slicesOf(line).filter((c) => c.openAt <= end),
+            ),
+          });
+        }
+      }
       this.venueId = markets.venueId;
     }
     const symbols = markets.value

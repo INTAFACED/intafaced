@@ -36,6 +36,8 @@ export interface WalletTransaction {
 export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true };
 
 export interface EmbeddedWalletClient {
+  /** It can only sign so far: every transaction is turned away. Left out: it sends. */
+  readonly signsOnly?: true;
   createPasskey(): Promise<ClientResult<EmbeddedWalletPasskey>>;
   signMessage(walletId: string, message: string): Promise<ClientResult<{ signature: string; address: string }>>;
   signTypedData(walletId: string, typedData: unknown): Promise<ClientResult<{ signature: string; address: string }>>;
@@ -371,6 +373,7 @@ export function ownerProviderClient(
   }
 
   return {
+    signsOnly: true,
     createPasskey: deps.create ?? createWalletPasskey,
     signMessage: (walletId, message) =>
       signHash(

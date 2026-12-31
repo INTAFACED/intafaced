@@ -11,8 +11,9 @@
   & .legend.lane{top:auto;flex-direction:row}
   & .legend>div:not([popover]),& .legend.lane{display:flex;align-items:center;height:18px;gap:2px;pointer-events:none}
   & .legend button{pointer-events:auto;height:18px;padding:0 5px;gap:7px;color:var(--soft)}
-  & .legend [aria-label^="Remove "]{opacity:0;width:18px;padding:0}
-  & .legend>div:hover [aria-label^="Remove "],& .legend.lane:hover [aria-label^="Remove "],& .legend [aria-label^="Remove "]:focus-visible{opacity:1}
+  & .legend [aria-label^="Remove "]{opacity:var(--show-remove,0);width:18px;padding:0}
+  & .legend>div:hover,& .legend.lane:hover{--show-remove:1}
+  & .legend [aria-label^="Remove "]:focus-visible{opacity:1}
   & .legend [popover]{pointer-events:auto;font-size:var(--body)}
   & .legend .off{color:var(--dim);text-decoration:line-through}
   & .tools .intervals{display:flex;align-items:center;gap:1px;padding:0 6px;position:relative}
@@ -60,9 +61,6 @@
   & .picked{position:absolute;top:3px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;padding:2px 4px;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow)}
   & .note{position:absolute;z-index:5;height:26px;width:200px;padding:0 9px;font-size:var(--body);color:var(--fg);background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);outline:none}
   & .plot .markKeys{position:absolute;left:0;top:0}
-  & .replay{position:absolute;left:50%;bottom:38px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:9px;padding:5px 6px 5px 12px;white-space:nowrap;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow);font-size:var(--sm)}
-  & .replay b{font-size:var(--body);min-width:58px;text-align:right}
-  & .replay input[type=range]{width:120px;height:14px;accent-color:var(--accent)}
 }
 .summit {
   & .atPointer:has(.pointActions){pointer-events:auto;cursor:default}

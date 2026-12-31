@@ -43,6 +43,9 @@ export const replayMarketInfoSchema = z.object({
   markPrice: amount,
   bid: amount,
   ask: amount,
+  makerFeeBps: amount.optional(),
+  takerFeeBps: amount.optional(),
+  platformFeeBps: amount.optional(),
 });
 
 export const replayPositionSchema = z.object({
@@ -55,7 +58,10 @@ export const replayPositionSchema = z.object({
   leverage: z.number().int(),
   marginMode: z.enum(['cross', 'isolated']),
   unrealisedPnl: amount,
+  /** Null alone means unknown. */
   liquidationPrice: amount.nullable(),
+  /** The engine ruled it out: no price takes this position. */
+  noLiquidation: z.literal(true).optional(),
 });
 
 export const replayOrderSchema = z.object({
@@ -67,6 +73,7 @@ export const replayOrderSchema = z.object({
   triggerPrice: amount.nullable(),
   size: amount,
   reduceOnly: z.boolean(),
+  platformFeeBps: amount.optional(),
 });
 
 export const replayScenarioSummarySchema = z.object({
@@ -110,6 +117,7 @@ export const replayScenarioPublicSchema = z.object({
   takerFeeBps: amount,
   positions: z.array(replayPositionSchema),
   orders: z.array(replayOrderSchema),
+  ordersWhole: z.boolean().optional(),
   gaps: z.array(z.string()),
 });
 

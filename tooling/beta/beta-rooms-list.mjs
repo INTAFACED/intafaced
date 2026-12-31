@@ -1,14 +1,74 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { slotPorts } from '../scripts/local-test-facts.mjs';
+import { BETA_SLOT } from '../scripts/stack-rule.mjs';
+
+/** A part of the beta's own stack, on this machine. */
+const { stack, chain } = slotPorts(BETA_SLOT);
+const here = (port) => `http://127.0.0.1:${port}`;
+
 /**
- * The pages that stand beside the app on the beta, each a service of its own under a name of its own. The front (beta-front.mjs) and what
- * starts them (beta-rooms.mjs) both read this list, so a room is added here and nowhere else.
+ * One of the beta's TEST values, which are written down in one place each. Should that be gone, it is blank and the room says so: the front of the
+ * whole beta reads this list as well, and it has to start.
+ */
+const testValue = (service, name) => {
+  try {
+    const file = new URL(`../profiles/test-owner-values/${service}.json`, import.meta.url);
+    return JSON.parse(fs.readFileSync(file, 'utf8')).values[name].value;
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * Our fee on a trade, in hundredths of a percent, as the exchange takes it (`local-stack-services/trade.mjs`). A room that says beforehand what a trade
+ * costs says this one, and no other.
+ */
+const appFeeBps = testValue('trade', 'TRADE_USER_VENUE_BUILDER_FEE_BPS');
+/** The same in tenths of one, for the room that counts so. Blank where it can't be said that way. */
+const appFeeTenths = /^\d+(\.\d)?$/.test(appFeeBps) ? String(Math.round(Number(appFeeBps) * 10)) : '';
+
+/** The practice exchange on this machine. What knows its port is asked in the same careful way: without it the room says what is blank. */
+const practiceExchange = await (async () => {
+  try {
+    const [{ slotPorts }, { BETA_SLOT }] = await Promise.all([
+      import('../scripts/local-test-facts.mjs'),
+      import('../scripts/stack-rule.mjs'),
+    ]);
+    return `http://127.0.0.1:${slotPorts(BETA_SLOT).stack['test-venue']}`;
+  } catch {
+    return '';
+  }
+})();
+
+/**
+ * The services that stand beside the app on the beta, each a process of its own. The front (beta-front.mjs), the app's front door and what
+ * starts them (beta-rooms.mjs) all read this list, so a room is added here and nowhere else. A walk's machine starts the same ones.
+ *
+ * There are two kinds. One is a page under a name of its own: it has a `host` and the port the front opens for it, `listen`. The other has no
+ * name and no page. Only the app's front door asks it, on this machine: `edge` is the setting of svc-edge that holds its address
+ * (`services/svc-edge/src/routes.ts`), and it is told the door's public key, so that it knows who is asking.
+ *
+ * One whose service isn't in the repository yet is left out until it is.
  *
  * `settings` are the owner's words for the beta's TEST money (project-state#5680). Blank is off: the room says so by name. A line of the same
  * name in `~/.intafaced/beta/rooms/<name>.env` on the box wins, without a restart of anything else.
+ * `shares` are secrets of the stack for one call between a service and that room. A room gets no other.
+ * `asks` names settings that are the address of another room of this list. Where that one doesn't run, the setting is blank.
  * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
  * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
+ * `waitsOnBeta`, if a room has it, says why the beta doesn't run it yet: it isn't built, gets no tables and isn't started there, and the front
+ * door has no address for it. A walk's machine runs it all the same. Only this line decides that, and nothing on the box.
  * `off`, if a room has it, names settings that have to stay blank for now, and why. Then nothing can fill them, the box's own file neither.
+ * `practice`, if a room has it, is a program of ours beside it that plays the network it would trade or pay on, with money that isn't real, so
+ * that a guest without a wallet can do all of it. While its `setting` says `on`, the room starts with it, on `settings`, and on a database of
+ * its own: what people really did on a test network stays where it is, and comes back when the box's own file leaves that setting blank.
+ * `tells` names the settings that only that program knows, `beside` its other ports, and `files` are secrets of practice alone.
+ * `walletNodes`, if a room has it, says for a network by its number where the app's own TEST wallet finds it, so that a person can send there.
  */
-export const ROOMS = Object.freeze([
+const EVERY_ROOM = [
   {
     name: 'record',
     is: "The trader's record",
@@ -50,6 +110,7 @@ export const ROOMS = Object.freeze([
     reaches: ['payouts.intafaced.com', 'sepolia.base.org'],
     settings: {
       // Base's free node for its test network, where the money has no value. The service refuses any other network.
+      PAYOUT_DESK_PRACTICE: 'on',
       PAYOUT_DESK_RPC_URL: 'https://sepolia.base.org',
       PAYOUT_DESK_CONTRACT: '0xF4D7ecC629EAe41247BE56e5EeD72c1f999DB00E',
       PAYOUT_DESK_PUBLIC_URL: 'https://payouts.intafaced.com',
@@ -65,5 +126,345 @@ export const ROOMS = Object.freeze([
       PAYOUT_DESK_ACCOUNTS_ONLY: 'off',
     },
     files: { PAYOUT_DESK_SECRET_FILE: 'serverSecret' },
+    // Anvil with Circle's own code and our real contract. Its contract has an address of its own, which it tells.
+    practice: {
+      setting: 'PAYOUT_DESK_PRACTICE',
+      port: 6242,
+      run: ['--import', 'tsx', 'test/practice-chain/server.ts'],
+      told: ({ port, keep, anvil }) => ({ PRACTICE_PORT: String(port), PRACTICE_KEEP: keep, PRACTICE_ANVIL_IMAGE: anvil }),
+      tells: ['PAYOUT_DESK_CONTRACT'],
+      settings: {
+        // packages/config lets only this one stand on a chain of this machine. It opens nothing here: a room is told what is in this list alone.
+        APP_ENV: 'dev',
+        PAYOUT_DESK_RPC_URL: 'http://127.0.0.1:6242',
+        PAYOUT_DESK_POLL_MS: '1000',
+        // A block there is final after 40 seconds, not after 15 minutes.
+        PAYOUT_DESK_TEST_FINAL_SECONDS: '30',
+        // Each browser makes a wallet of its own, so a person's laptop and phone are two firms behind one address.
+        PAYOUT_DESK_NEW_DESKS_PER_DAY: '20',
+        // The made-up wallet only signs, so we send, and pay with ETH that isn't real either.
+        PAYOUT_DESK_RELAY_MAX_GAS: '15000000',
+        PAYOUT_DESK_RELAY_MAX_ETH_PER_DAY: '10',
+        PAYOUT_DESK_RELAY_MAX_ETH_PER_FIRM_PER_DAY: '1',
+      },
+      files: { PAYOUT_DESK_RELAYER_KEY_FILE: 'practiceRelayer' },
+    },
+  },
+  {
+    name: 'desks',
+    is: 'Partner desks',
+    host: 'desks.intafaced.com',
+    listen: 6251,
+    port: 6250,
+    service: 'svc-partner-desk',
+    schema: 'partner_desk',
+    connections: 4,
+    heapMb: 512,
+    door: 'PARTNER_DESK_FRONT_DOOR',
+    // The desk of the beta asks it for a member's terms and tells it of their orders. Without this word it refuses both.
+    shares: { INTERNAL_SERVICE_SECRET: 'tradePartnerDesk' },
+    // Its exchange is the test network, and the service refuses any other.
+    reaches: ['desks.intafaced.com'],
+    settings: {
+      PARTNER_DESK_PRACTICE: 'on',
+      VENUE_WEIGHT_PER_MINUTE: '700',
+      PARTNER_DESK_BUILDER_ADDRESS: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
+      PARTNER_DESK_APP_FEE_TENTHS_BP: appFeeTenths,
+      PARTNER_DESK_LEADER_SHARE_MAX: '60000',
+      PARTNER_DESK_EARLY_SHARE: '70000',
+      PARTNER_DESK_EARLY_DAYS: '365',
+      PARTNER_DESK_EARLY_MOST: '8',
+      // Blank: nobody is named yet, so nobody is one.
+      PARTNER_DESK_EARLY_LEADERS: '',
+      PUBLIC_ORIGIN: 'https://desks.intafaced.com',
+    },
+    practice: {
+      setting: 'PARTNER_DESK_PRACTICE',
+      port: 6252,
+      run: ['--import', 'tsx', 'test/fake-venue/server.ts'],
+      told: ({ port, keep }) => ({ FAKE_VENUE_PORT: String(port), PRACTICE_KEEP: keep }),
+      settings: {
+        // Only with this word it knows that it is the beta, and practises nowhere else.
+        INTAFACED_BETA_POSTURE: 'test-networks',
+        HL_API_URL: 'http://127.0.0.1:6252',
+        // Nobody counts requests there.
+        VENUE_WEIGHT_PER_MINUTE: '100000',
+      },
+    },
+    off: ({ venue }) =>
+      venue === 'practice'
+        ? {}
+        : {
+            VENUE_WEIGHT_PER_MINUTE:
+              "the beta's own desk trades on the exchange's test network, or is on its way there or back, and may take 1,150 of the 1,200 points a minute that one address gets there. Partner desks need 700, so they ask nothing until it trades on practice",
+          },
+  },
+  // From here on: asked by the app's front door alone. Each `settings` belongs to whoever builds that service.
+  {
+    name: 'lab',
+    is: 'The strategy lab',
+    edge: 'LAB_URL',
+    port: 4037,
+    service: 'svc-strategy-lab',
+    schema: 'strategy_lab',
+    connections: 3,
+    heapMb: 512,
+    reaches: [],
+    settings: {
+      // The practice exchange beside it, the one program here that reads the real market (`/past/` in packages/venue-practice/src/past-door.ts).
+      LAB_HISTORY_URL: practiceExchange,
+      // Their first history takes some minutes, so it is there before anybody asks.
+      LAB_READY_COINS: 'BTC,ETH,SOL,HYPE',
+      LAB_APP_FEE_BPS: appFeeBps,
+      LAB_APP_FEE_LABEL: testValue('lab', 'LAB_APP_FEE_LABEL'),
+    },
+  },
+  {
+    name: 'people-pay',
+    is: 'Payments between people',
+    edge: 'PERSONAL_PAY_URL',
+    port: 4038,
+    service: 'svc-personal-pay',
+    schema: 'personal_pay',
+    connections: 3,
+    heapMb: 384,
+    reaches: [],
+    settings: {
+      // packages/config lets only this one stand on a chain of this machine. It opens nothing here: there is no made-up wallet in this service.
+      APP_ENV: 'dev',
+      // The dollars in everybody's test wallet, on the beta's own chain, which also gives the coins for the fees. So no key is kept.
+      PERSONAL_PAY_PRACTICE: 'on',
+      PERSONAL_PAY_RPC_URL: here(chain.gate),
+      PERSONAL_PAY_TOKEN: '0x000000000000000000000000000000000000d011',
+      PERSONAL_PAY_COIN: 'USDC',
+      PERSONAL_PAY_MONEY_URL: here(4062),
+      IDENTITY_URL: here(stack.identity),
+      PROTOCOL_URL: here(stack.protocol),
+    },
+    // Whether a dollar is promised already by another part of the app. Blank: it counts its own payments, as it did before.
+    asks: { PERSONAL_PAY_MONEY_URL: 'money' },
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
+  },
+  {
+    // The rooms named in MONEY_ROOMS ask it before they agree to a payment, and through the front door people ask what of theirs can still go.
+    name: 'money',
+    is: 'What is promised out of a wallet',
+    edge: 'MONEY_URL',
+    port: 4062,
+    service: 'svc-money',
+    schema: 'money',
+    connections: 4,
+    heapMb: 256,
+    reaches: [],
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
+    waitsOnBeta: 'it decides what can be sent, and has to pass on a test machine first',
+    settings: {
+      // As people-pay: the only one that may stand on a chain of this machine.
+      APP_ENV: 'dev',
+      MONEY_RPC_URL: here(chain.gate),
+      MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
+      // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
+      MONEY_ROOMS: 'people-pay',
+      // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
+      MONEY_DAY_MOST: '1000',
+      MONEY_BILLS_MOST: '5000',
+    },
+  },
+  {
+    name: 'get-paid',
+    is: 'Get paid',
+    edge: 'GET_PAID_URL',
+    port: 4064,
+    service: 'svc-get-paid',
+    schema: 'get_paid',
+    connections: 4,
+    heapMb: 384,
+    reaches: [],
+    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
+    settings: {
+      GET_PAID_PRACTICE: 'on',
+      GET_PAID_COIN: 'USDC',
+      IDENTITY_URL: here(stack.identity),
+      PROTOCOL_URL: here(stack.protocol),
+    },
+    // The chat with the doorman in it, and the made-up people who buy.
+    practice: {
+      setting: 'GET_PAID_PRACTICE',
+      port: 6264,
+      run: ['--import', 'tsx', 'test/practice-town/server.ts'],
+      told: ({ port, keep }) => ({ TOWN_PORT: String(port), TOWN_SERVICE: here(4064), TOWN_KEEP: keep }),
+      settings: {
+        // packages/config lets only this one stand on a chain of this machine. It opens nothing here: a room is told what is in this list alone.
+        APP_ENV: 'dev',
+        // The same dollars as between people, on the beta's own chain, which also gives the coins for the fees. So no key is kept.
+        GET_PAID_RPC_URL: here(chain.gate),
+        GET_PAID_TOKEN: '0x000000000000000000000000000000000000d011',
+        GET_PAID_TOWN_URL: here(6264),
+        GET_PAID_TELEGRAM_API: `${here(6264)}/telegram`,
+        GET_PAID_TELEGRAM_LINK: `${here(6264)}/telegram`,
+      },
+    },
+  },
+  {
+    name: 'onchain',
+    is: 'On-chain orders',
+    // On the beta with test money since its repairs were checked (project-state decision PR #5925).
+    edge: 'ONCHAIN_DESK_URL',
+    port: 4039,
+    service: 'svc-onchain-desk',
+    schema: 'onchain_desk',
+    connections: 3,
+    heapMb: 384,
+    reaches: [],
+    // Its practice network has the number of Ethereum's own test network, because the contracts there are the same.
+    walletNodes: { 11155111: here(6262) },
+    settings: {
+      ONCHAIN_DESK_PRACTICE: 'on',
+      // Our fee on every trade. The app's is 0.025%, and CoW takes whole hundredths of a percent, so 0.02% and never more.
+      ONCHAIN_DESK_FEE_BPS: '2',
+      ONCHAIN_DESK_FEE_RECIPIENT: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
+      // An order 5% below Chainlink's price is refused.
+      ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '500',
+      // Blank: on the public test network it isn't read from anywhere yet.
+      ONCHAIN_DESK_START_BLOCK: '',
+    },
+    // Anvil with the real code of CoW, WETH and Circle's USDC, and beside it an order book and a solver that pay what the live book of the
+    // practice exchange gives.
+    practice: {
+      setting: 'ONCHAIN_DESK_PRACTICE',
+      port: 6262,
+      beside: [6263],
+      run: ['--import', 'tsx', 'test/practice-chain/server.ts'],
+      told: ({ port, keep, anvil }) => ({
+        PRACTICE_PORT: String(port),
+        PRACTICE_BOOK_PORT: '6263',
+        PRACTICE_KEEP: keep,
+        PRACTICE_PRICES_URL: here(stack['test-venue']),
+        PRACTICE_ANVIL_IMAGE: anvil,
+      }),
+      settings: {
+        // packages/config lets only this one stand on a chain of this machine. It opens nothing here: a room is told what is in this list alone.
+        APP_ENV: 'dev',
+        ONCHAIN_DESK_RPC_URL: here(6262),
+        ONCHAIN_DESK_ORDER_BOOK_URL: here(6263),
+        ONCHAIN_DESK_START_BLOCK: '0',
+        ONCHAIN_DESK_POLL_MS: '1000',
+      },
+    },
+  },
+  {
+    name: 'follow',
+    is: 'Following a trader',
+    edge: 'FOLLOW_URL',
+    port: 4061,
+    service: 'svc-follow',
+    schema: 'follow',
+    connections: 3,
+    heapMb: 384,
+    reaches: [],
+    settings: {
+      // The practice exchange of the beta (`test-venue` of its stack), which holds the one line to the real one and reads for this room.
+      FOLLOW_SOURCE_URL: here(stack['test-venue']),
+      FOLLOW_APP_FEE_BPS: appFeeBps,
+      // The traders that were drawn by lot are read while nobody else waits.
+      FOLLOW_READS_DRAWN: 'on',
+      // Where svc-notify hears that somebody's answer is ready (`tooling/scripts/local-test-stack.mjs`).
+      NATS_URL: `nats://127.0.0.1:${stack.nats}`,
+      NATS_STREAM_PREFIX: 'LOCAL_TEST',
+    },
+  },
+];
+
+const REPO = fileURLToPath(new URL('../..', import.meta.url));
+/** Those whose service is in the repository. */
+export const roomsIn = (repo = REPO) => EVERY_ROOM.filter(({ service }) => fs.existsSync(`${repo}/services/${service}/package.json`));
+
+export const ROOMS = Object.freeze(roomsIn());
+
+/** Those the beta itself runs. What one of them would ask of a room that waits is blank. */
+export const onBeta = (rooms = ROOMS) => {
+  const running = rooms.filter((room) => !room.waitsOnBeta);
+  const runs = (name) => running.some((room) => room.name === name);
+  return running.map((room) => {
+    const blank = Object.entries(room.asks ?? {}).filter(([, other]) => !runs(other));
+    return blank.length === 0
+      ? room
+      : { ...room, settings: { ...room.settings, ...Object.fromEntries(blank.map(([name]) => [name, ''])) } };
+  });
+};
+
+/** By what the stack was started with (`LOCAL_STACK_ROOMS`): `on` is the beta, `all` a machine for a walk, and an ordinary stack runs none. */
+const beside = (rooms, which) => (which === 'all' ? rooms : which === 'on' ? onBeta(rooms) : []);
+
+/** Where svc-edge finds each of them. One whose service isn't here yet has an address too: the door says that it isn't available. */
+export const edgeRooms = (which = process.env.LOCAL_STACK_ROOMS, rooms = EVERY_ROOM) =>
+  Object.fromEntries(beside(rooms, which).flatMap(({ edge, port }) => (edge ? [[edge, `http://127.0.0.1:${port}`]] : [])));
+
+/** The box's own lines for a room (`~/.intafaced/beta/rooms/<name>.env`), which win over this list. Blank where there are none, as on a walk's machine. */
+const saidOnBox = ({ name }) => {
+  try {
+    return fs.readFileSync(path.join(os.homedir(), '.intafaced', 'beta', 'rooms', `${name}.env`), 'utf8');
+  } catch {
+    return '';
+  }
+};
+
+/** Whether a room plays its own network, read as `settingsOf` in beta-rooms.mjs reads it. A line that is wrong stops that room, never the app. */
+const plays = ({ practice, settings }, text) => {
+  if (practice === undefined) return false;
+  const lines = [...text.matchAll(/^\s*([A-Z][A-Z0-9_]*)=(.*)$/gm)].filter(([, name]) => name === practice.setting);
+  return (lines.at(-1)?.[2].trim() ?? settings[practice.setting]) === 'on';
+};
+
+/**
+ * The nodes that the app's TEST wallet knows, with those of the rooms that run on a practice network of their own. `known`: the ones it has
+ * without them, as its setting says them. Where no such room runs, or it left its practice network, that is the same text again. The wallet is
+ * told at its own start, so after another line on the box it has to start again as well.
+ */
+export const walletNodesWith = (known, which = process.env.LOCAL_STACK_ROOMS, rooms = ROOMS, said = saidOnBox) => {
+  const playing = beside(rooms, which).filter((room) => room.walletNodes && plays(room, said(room)));
+  const more = Object.assign({}, ...playing.map(({ walletNodes }) => walletNodes));
+  return Object.keys(more).length === 0 ? known : JSON.stringify({ ...more, ...JSON.parse(known || '{}') });
+};
+
+/**
+ * Rooms that are no process of their own: a service of the app's stack carries them, on the beta's own chain or practice exchange. `switch` is the setting that opens one,
+ * and `waitsOnBeta` keeps it back exactly as it does above. No key, no port and no tables belong to them.
+ */
+export const PARTS = Object.freeze([
+  {
+    name: 'protected-money',
+    is: 'Protected money',
+    service: 'svc-protocol',
+    // The contract is put on that chain by `ensureAccountKeeper` in services/svc-protocol/scripts/seed-test-chain.ts, with waits of one to three
+    // minutes, so that a whole bad day fits into ten. The page says that they are shorter than for real.
+    switch: 'LOCAL_STACK_PROTECTED_ACCOUNT',
+    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
+  },
+  {
+    name: 'ideas-alone',
+    is: 'A tested idea that trades by itself',
+    service: 'svc-trade',
+    // Read by tooling/scripts/local-stack-services/trade.mjs. It trades on the practice exchange, with practice money. On the beta since its
+    // repairs were checked (project-state decision PR #5925).
+    switch: 'LOCAL_STACK_STRATEGY_RUNS',
   },
 ]);
+
+/** What the stack is told about them: `on` is the beta, `all` a machine for a walk. */
+export const partSettings = (which, parts = PARTS) => Object.fromEntries(beside(parts, which).map((part) => [part.switch, 'on']));
+
+/**
+ * What svc-edge reads to say which pages people can open now (`services/svc-edge/src/rooms-door.ts`). Beside the beta each stands under its own
+ * name, and beside an app at another address, as on a walk's machine, under the same word there. An app without a public address offers none.
+ */
+export const pagesBeside = (publicOrigin, which = process.env.LOCAL_STACK_ROOMS, rooms = ROOMS) => {
+  // Only the loopback URLs are upstreams. The browser links are siblings of the app, named by the room.
+  const pages = beside(publicOrigin ? rooms : [], which)
+    .filter(({ host }) => host)
+    .map(({ name, host, port }) => {
+      if (host.split('.')[0] !== name) throw new Error(`The page for ${name} must use its own name`);
+      return `${name}=${here(port)}`;
+    });
+  return pages.length ? [publicOrigin, ...pages].join(',') : '';
+};

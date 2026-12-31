@@ -7,6 +7,7 @@ import type { VenueAccountSummary, VenueBalance, VenuePosition } from '../../../
 import type { Known } from '../../plug';
 import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary, worthNow } from '../account';
 import { quote } from '../market';
+import { ideaAccounts } from '../money/ideas';
 import { answered, api, read, venue, venueStatus } from '../services';
 import { has, perKey, type Answer, type Get } from '../store';
 import type { Around } from './dangers';
@@ -48,22 +49,24 @@ const ourPrograms = own<readonly string[]>(
   },
   MINUTE,
 );
-/** How many sub-accounts hold money or a position. One that can't be read makes the number unknown. */
-const subAccounts = own<number>(
-  (one) => `next-sub-accounts-in-use:${one}`,
+/** The sub-accounts that hold money or a position, in small letters. One that can't be read makes all of it unknown. */
+const subAccounts = own<readonly string[]>(
+  (one) => `next-sub-accounts-used:${one}`,
   async (from, one, signal) => {
     const listed = await from.subAccounts(one, signal);
     if (!listed.ok) return listed;
     const checks = await Promise.all(
-      listed.data.value.map(({ subAccount }) =>
-        Promise.all([from.balances(one, signal, subAccount), from.positions(one, signal, { subAccount })]),
-      ),
+      listed.data.value.map(async ({ subAccount }) => {
+        const [money, held] = await Promise.all([from.balances(one, signal, subAccount), from.positions(one, signal, { subAccount })]);
+        return { subAccount, money, held };
+      }),
     );
-    let used = 0;
-    for (const [money, held] of checks) {
+    const used: string[] = [];
+    for (const { subAccount, money, held } of checks) {
       if (!money.ok) return money;
       if (!held.ok) return held;
-      if (held.data.value.length > 0 || money.data.value.some(({ total }) => (dec(total) ?? ZERO) !== ZERO)) used += 1;
+      if (held.data.value.length > 0 || money.data.value.some(({ total }) => (dec(total) ?? ZERO) !== ZERO))
+        used.push(subAccount.toLowerCase());
     }
     return { ok: true, data: { value: used, asOf: listed.data.asOf } };
   },
@@ -74,16 +77,18 @@ const heldBook = perKey((market) =>
   read(`next-held-book:${market}`, (signal) => venue.read().book(market, BOOK_LINES, signal), 2 * MINUTE, undefined, VENUE_POLL_MS),
 );
 
-/** The same joined in steps of four leading figures, which reaches much further. Asked for only where the nearest lines don't hold the position. */
-const widerBook = perKey((symbol) =>
-  read(
-    `next-held-book-wide:${symbol}`,
-    (signal) => api.read().rest('/venue/book', venueBookReadSchema, { query: { symbol, figures: '4' }, signal }),
-    2 * MINUTE,
-    undefined,
-    VENUE_POLL_MS,
-  ),
-);
+/** The same joined in steps of four leading figures, and of three, each of which reaches much further. Asked for only where the lines before don't hold the position. */
+const joinedBook = (name: string, figures: '4' | '3') =>
+  perKey((symbol) =>
+    read(
+      `${name}:${symbol}`,
+      (signal) => api.read().rest('/venue/book', venueBookReadSchema, { query: { symbol, figures }, signal }),
+      2 * MINUTE,
+      undefined,
+      VENUE_POLL_MS,
+    ),
+  );
+const WIDER = [joinedBook('next-held-book-wide', '4'), joinedBook('next-held-book-widest', '3')];
 type Lines = readonly { readonly price: string; readonly amount: string }[];
 const inAll = (lines: Lines) => lines.reduce((sum, { amount }) => add(sum, dec(amount) ?? ZERO), ZERO);
 /** The nearest lines, and behind the last of them the joined ones. The first of those may hold a part of what is there already, so it is left out. */
@@ -95,11 +100,17 @@ export function reaching(near: Lines, far: Lines, side: 'bids' | 'asks'): Lines 
 }
 function bookFor(get: Get, { symbol, side, size }: Pick<VenuePosition, 'symbol' | 'side' | 'size'>) {
   const near = answered(get(heldBook(symbol)));
+  if (!has(near)) return near;
   const against = side === 'long' ? 'bids' : 'asks';
-  if (!has(near) || inAll(near.value[against]) >= (dec(size) ?? ZERO)) return near;
-  const far = answered(get(widerBook(symbol)));
-  if (loading(far)) return far;
-  return has(far) ? { ...near, value: { ...near.value, [against]: reaching(near.value[against], far.value[against], against) } } : near;
+  let lines: Lines = near.value[against];
+  for (const wider of WIDER) {
+    if (inAll(lines) >= (dec(size) ?? ZERO)) break;
+    const far = answered(get(wider(symbol)));
+    if (loading(far)) return far;
+    if (!has(far)) break;
+    lines = reaching(lines, far.value[against], against);
+  }
+  return lines === near.value[against] ? near : { ...near, value: { ...near.value, [against]: lines } };
 }
 
 const loading = (one: Answer<unknown>): boolean => !has(one) && one.missing === 'loading';
@@ -126,10 +137,11 @@ export function sharedDollars(
 export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
   const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
   const [keys, ours, subs, dated] = [programs(get), ourPrograms(get), subAccounts(get), placed(get)];
-  const [money, sums] = [balances(get), summary(get)];
+  const [money, sums, ideas] = [balances(get), summary(get), get(ideaAccounts)];
   // all asked before the first of them is looked at: one that only asks once the others have come makes the person wait twice
   const books = new Map((has(positions) ? positions.value : []).map((one) => [one.symbol, bookFor(get, one)]));
-  if ([positions, orders, how, keys, ours, subs, dated].some(loading) || !has(positions) || !has(orders) || !has(listed)) return null;
+  if ([positions, orders, how, keys, ours, subs, ideas, dated].some(loading) || !has(positions) || !has(orders) || !has(listed))
+    return null;
   const shares = has(how) && how.value.mode === 'unified';
   if (loading(sums) || (shares && loading(money)) || [...books.values()].some(loading)) return null;
   const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
@@ -157,7 +169,8 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     dollars: shares ? sharedDollars(sums, money) : null,
     programs: orNull(keys),
     ours: new Set(orNull(ours) ?? []),
-    subAccountsInUse: orNull(subs),
+    // What lies with their ideas is counted and judged by its name (`live/also.ts`), so it is no account that nobody knows.
+    subAccountsInUse: has(subs) && has(ideas) ? subs.value.filter((one) => !ideas.value.includes(one)).length : null,
     ...untold(get(venueStatus).up?.venue.practice === true, listed.value),
     silent,
     closed,

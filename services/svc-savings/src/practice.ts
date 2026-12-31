@@ -1,0 +1,132 @@
+import { messageOf } from '@intafaced/feature-kit';
+import { PRACTICE_POOL_ABI, practicePoolPlace } from '@intafaced/savings-pool';
+import { encodeFunctionData, maxUint256, parseAbi, type Address, type Hex, type PrivateKeyAccount } from 'viem';
+import type { App } from './app.js';
+import type { PersonRow } from './db.js';
+import type { Call } from './sender.js';
+
+const TOKEN = parseAbi(['function mint(address to, uint256 amount)', 'function approve(address spender, uint256 amount) returns (bool)']);
+/** What lies in each practice pool beside the person's own, so that their money is one saver's among others. TEST values, all of them. */
+const HOUSE = 100_000_000_000n;
+/** For a year, in hundredths of a percent. */
+const BORROW_RATE = 500n;
+/** So much of the pool is lent out on an ordinary day, in percent. */
+const LENT = 66n;
+const MONTHS = 12n;
+/** Interest smaller than a tenth of a cent waits for the rest of it. */
+const WORTH_PAYING = 1_000n;
+const LOOKED_AT_MS = 15 * 60_000;
+const GAS = 3_000_000n;
+
+const pool = (functionName: 'borrow' | 'repay' | 'payAhead' | 'loseLoan' | 'setBorrowRate', amount: bigint): Hex =>
+  encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName, args: [amount] });
+
+/**
+ * PRACTICE ONLY: the one who borrows from the practice pools, pays interest for it, and has a bad day when somebody wants to see one. Each person's pool is
+ * made here the first time they look. Its dollars are test dollars that anybody can make.
+ */
+export class Practice {
+  private readonly paidAt = new Map<Address, number>();
+  constructor(
+    private readonly app: App,
+    private readonly borrower: PrivateKeyAccount,
+  ) {}
+
+  async tend(): Promise<void> {
+    const people = await this.app.sql<(PersonRow & { seen_at: Date; uses: boolean })[]>`
+      SELECT p.*, EXISTS (SELECT 1 FROM plans WHERE user_id = p.user_id AND signature IS NOT NULL) AS uses FROM people p ORDER BY seen_at DESC`;
+    for (const person of people) {
+      const isLooking = Date.now() - person.seen_at.getTime() < LOOKED_AT_MS;
+      const every = isLooking ? 60_000 : person.uses ? 60 * 60_000 : Infinity;
+      const isDue = Date.now() - (this.paidAt.get(person.pool) ?? 0) >= every;
+      if (person.made && person.to_do === null && !isLooking && !isDue) continue;
+      try {
+        await this.look(person, isDue);
+      } catch (err) {
+        this.app.log.warn({ err: messageOf(err), pool: person.pool }, 'a practice pool could not be looked after');
+      }
+    }
+  }
+
+  private async look(person: PersonRow, isDue: boolean): Promise<void> {
+    const { network, sql } = this.app;
+    const at: Address = person.pool;
+    const token = network.at.token;
+    const make = (amount: bigint): Call => ({
+      to: token,
+      data: encodeFunctionData({ abi: TOKEN, functionName: 'mint', args: [this.borrower.address, amount] }),
+    });
+    if (!(await network.isThere(at))) {
+      const place = practicePoolPlace(token, this.borrower.address, person.user_id);
+      await this.send([
+        network.making(place),
+        make(HOUSE),
+        { to: token, data: encodeFunctionData({ abi: TOKEN, functionName: 'approve', args: [at, maxUint256] }) },
+        { to: at, data: encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName: 'deposit', args: [HOUSE, this.borrower.address] }) },
+        { to: at, data: pool('setBorrowRate', BORROW_RATE) },
+      ]);
+    } else if (!person.made) {
+      // Made before our books began, so what happened in it isn't in them. Then everything is counted from the start.
+      await sql`DELETE FROM counted`;
+    }
+    const ask = { address: at, abi: PRACTICE_POOL_ABI } as const;
+    const read = network.client;
+    const [cash, lent, owed] = await Promise.all([
+      read.readContract({ ...ask, functionName: 'cash' }),
+      read.readContract({ ...ask, functionName: 'lent' }),
+      read.readContract({ ...ask, functionName: 'interestOwed' }),
+    ]);
+    const calls: Call[] = [];
+    let now = lent;
+    if (isDue && owed >= WORTH_PAYING) {
+      // By the time it is in a block a little more is owed.
+      calls.push(make(owed * 2n), { to: at, data: encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName: 'payInterest' }) });
+    }
+    if (person.to_do !== null) {
+      // Forgotten first: a crash here means that nothing happens, and never twice.
+      await sql`UPDATE people SET to_do = NULL WHERE user_id = ${person.user_id}`;
+      if (person.to_do === 'month') {
+        const month = (lent * BORROW_RATE) / 10_000n / MONTHS;
+        calls.push(make(month), { to: at, data: pool('payAhead', month) });
+      } else {
+        calls.push({ to: at, data: pool('loseLoan', lent / 20n) });
+        now -= lent / 20n;
+      }
+    }
+    const target = person.day === 'dry' ? cash + now : ((cash + now) * LENT) / 100n;
+    const off = target > now ? target - now : now - target;
+    // On a dry day the borrower takes the last cent. On others a little more or less makes no difference.
+    if (person.day === 'dry' ? off > 0n : off * 50n > cash + now)
+      calls.push(...(target > now ? [{ to: at, data: pool('borrow', off) }] : [make(off), { to: at, data: pool('repay', off) }]));
+    if (calls.length > 0) await this.send(calls);
+    if (isDue) this.paidAt.set(at, Date.now());
+    if (!person.made) await sql`UPDATE people SET made = true WHERE user_id = ${person.user_id}`;
+    if (calls.length > 0) this.app.hurry();
+  }
+
+  /** One after the other, each building on the one before it, until the last is in a block. */
+  private async send(calls: readonly Call[]): Promise<void> {
+    const { client, at } = this.app.network;
+    const [fees, first] = await Promise.all([
+      client.estimateFeesPerGas(),
+      client.getTransactionCount({ address: this.borrower.address, blockTag: 'pending' }),
+    ]);
+    const hashes: Hex[] = [];
+    for (const [i, call] of calls.entries()) {
+      const raw = await this.borrower.signTransaction({
+        type: 'eip1559',
+        chainId: at.chainId,
+        ...call,
+        nonce: first + i,
+        gas: GAS,
+        maxFeePerGas: fees.maxFeePerGas * 2n,
+        maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+      });
+      hashes.push(await client.sendRawTransaction({ serializedTransaction: raw }));
+    }
+    for (const hash of hashes) {
+      const { status } = await client.waitForTransactionReceipt({ hash, timeout: 30_000, pollingInterval: 100 });
+      if (status !== 'success') throw new Error('the practice borrower was refused');
+    }
+  }
+}

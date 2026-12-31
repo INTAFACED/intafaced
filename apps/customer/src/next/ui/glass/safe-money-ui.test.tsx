@@ -4,6 +4,7 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
+import { safeShortWords } from '../../base/safe-short.ts';
 import { still } from '../../base/still.ts';
 import { createSafeMoneyRemote, type SafeMoneyRecord } from '../../live/lines/safe/remote.ts';
 import type { Answer, Store } from '../../live/store.ts';
@@ -336,24 +337,23 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(box.textContent).toContain('Move $2,501 out');
 
     // Cap MUST NOT say "$2,500 of it is still in trading." when trading is empty ($0) or money is already on its way out!
-    const emptyTrading = makePlug({
-      status: {
-        configured: true,
-        target: '2500',
-        explicitTarget: '2500',
-        suggestedFromBills: null,
-        billsTotal: '0',
-        extraCushion: '2500',
-        outsideSafe: '0',
-        inTransitToSafe: '0',
-        shortfall: '2500',
-        covered: false,
-        singleBalanceExchange: false,
-        maxSafeWithdraw: '0',
-        moveOffer: null,
-        unknownReason: null,
-      },
-    });
+    const emptyTradingStatus: SafeMoneyStatus = {
+      configured: true,
+      target: '2500',
+      explicitTarget: '2500',
+      suggestedFromBills: null,
+      billsTotal: '0',
+      extraCushion: '2500',
+      outsideSafe: '0',
+      inTransitToSafe: '0',
+      shortfall: '2500',
+      covered: false,
+      singleBalanceExchange: false,
+      maxSafeWithdraw: '0',
+      moveOffer: null,
+      unknownReason: null,
+    };
+    const emptyTrading = makePlug({ status: emptyTradingStatus });
     emptyTrading.plug.account = live(
       partial({ equity: '0', inTrading: '0', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0' }),
     );
@@ -361,6 +361,15 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(box.textContent).not.toContain('still in trading');
     expect(box.textContent).toContain('$0 is outside trading');
     expect(box.textContent).toContain('$2,500 short');
+
+    // Catches: "$2,500.50 short" here beside "$2,500.5 short" in the answer to "Am I safe?" (#19786).
+    for (const shortfall of ['2500.5', '0.1', '8000']) {
+      const some = makePlug({ status: { ...emptyTradingStatus, shortfall } });
+      some.plug.account = emptyTrading.plug.account;
+      await render(some.plug, some.open, <BillsPane />);
+      const drawn = /— (\S+) short/.exec(box.textContent!)?.[1];
+      expect(safeShortWords({ shortfall, inTransitToSafe: '0' }, false)).toBe(`Your safe money is ${drawn} short`);
+    }
 
     // Covered -> "All of it is outside trading." + win sentence without repeating the button
     const covered = makePlug({
@@ -395,6 +404,48 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(box.textContent).toContain('All of it is outside trading.');
     expect(box.textContent).toContain('You made $900. A third of it can stay safe.');
     expect(box.textContent).toContain('Move $300');
+
+    // Unconfigured (no safe-money target set yet) -> still surfaces the post-win offer right below the setup form.
+    const unconfiguredWin = makePlug({
+      status: {
+        configured: false,
+        target: null,
+        explicitTarget: null,
+        suggestedFromBills: null,
+        billsTotal: '0',
+        extraCushion: '0',
+        outsideSafe: '0',
+        inTransitToSafe: '0',
+        shortfall: null,
+        covered: false,
+        singleBalanceExchange: false,
+        maxSafeWithdraw: '5000',
+        moveOffer: null,
+        unknownReason: null,
+      },
+      line: {
+        id: 'win:2026-12-26',
+        moment: 'win',
+        urgency: 'win',
+        words: 'Move $300 of your $900 profit from trading to your wallet?',
+        button: 'Move $300',
+        press: { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' },
+        stake: '300',
+        until: null,
+      },
+    });
+    await render(unconfiguredWin.plug, unconfiguredWin.open, <BillsPane />);
+    expect(box.textContent).toContain('Move $300 of your $900 profit from trading to your wallet?');
+    const unconfiguredMoveBtn = [...box.querySelectorAll('button')].find((b) => b.textContent?.includes('Move $300'));
+    expect(unconfiguredMoveBtn).toBeDefined();
+    await act(async () => unconfiguredMoveBtn?.click());
+    expect(unconfiguredWin.open).toHaveBeenCalledWith(
+      'home',
+      0,
+      'go',
+      { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' } },
+      true,
+    );
   });
 
   it('shows the win offer in Done right after closing a winning trade (Phone & Glass receipt)', async () => {

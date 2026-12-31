@@ -229,6 +229,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const quantHalts = new StrategyHaltDesk({
     sql,
     approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
+    byItself: userVenue?.byItself ?? null,
     now: () => new Date('2026-06-01T00:00:00.000Z'),
   });
   const liveRuns = userVenue
@@ -689,7 +690,29 @@ async function send(
   };
 }
 
+type Ask = readonly [key: string, method: string, url: string, payload: string | undefined, headers: Record<string, string>];
+
+const ASKERS = new Map<string, ReadonlyArray<readonly [string, Record<string, string>]>>();
+
+/** Everyone who asks, with their signature over this payload: made once for each payload, because most requests share a few. */
+function askers(payload = '') {
+  const made = ASKERS.get(payload) ?? [
+    ...CALLERS.map(([name, caller]) => [name, headers(caller)] as const),
+    ...SERVICES.map((service) => [service, serviceAuthHeadersForBody(service, INTERNAL, payload)] as const),
+  ];
+  ASKERS.set(payload, made);
+  return made;
+}
+
+/** No request depends on another one, so those of one call go at once: one after another, each waited a turn of the event loop for itself. */
+async function askAll(app: Awaited<ReturnType<typeof serve>>['app'], asks: readonly Ask[]): Promise<Record<string, Answer>> {
+  const got = await Promise.all(asks.map(([, method, url, payload, h]) => send(app, method, url, payload, h)));
+  return Object.fromEntries(asks.map(([key], i) => [key, got[i]!]));
+}
+
 async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
+  const { stackTraceLimit } = Error;
+  Error.stackTraceLimit = 0; // Thousands of refusals, each with a stack that no recorded answer holds.
   const routes: Array<{ method: string; url: string; body: unknown }> = [];
   const { app, router } = await serve(routes);
   const anyRouter: AnyRouter = router;
@@ -702,20 +725,13 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
       if (proc._def.type === 'subscription') continue;
       samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
       const query = proc._def.type === 'query';
+      const asks: Ask[] = [];
       for (const [inputName, input] of inputs(samples[path])) {
         const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
         const payload = query ? undefined : input === undefined ? '' : JSON.stringify(input);
-        for (const [callerName, caller] of CALLERS)
-          (answers[path] ??= {})[`${inputName} ${callerName}`] = await send(app, query ? 'GET' : 'POST', url, payload, headers(caller));
-        for (const service of SERVICES)
-          (answers[path] ??= {})[`${inputName} ${service}`] = await send(
-            app,
-            query ? 'GET' : 'POST',
-            url,
-            payload,
-            serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''),
-          );
+        for (const [who, h] of askers(payload)) asks.push([`${inputName} ${who}`, query ? 'GET' : 'POST', url, payload, h]);
       }
+      answers[path] = await askAll(app, asks);
     }
     for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
       const name = `${route.method} ${route.url}`;
@@ -723,21 +739,15 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
       const takesBody = route.method !== 'GET' && route.method !== 'DELETE';
       if (takesBody) samples[name] = recorded?.[name] ?? samplesOf(route.body === undefined ? {} : sample(route.body));
       const bodies: Array<[string, unknown]> = takesBody ? inputs(samples[name]!) : [['absent', undefined]];
+      const asks: Ask[] = [];
       for (const [inputName, input] of bodies) {
         const payload = takesBody ? (input === undefined ? '' : JSON.stringify(input)) : undefined;
-        for (const [callerName, caller] of CALLERS)
-          (answers[name] ??= {})[`${inputName} ${callerName}`] = await send(app, route.method, url, payload, headers(caller));
-        for (const service of SERVICES)
-          (answers[name] ??= {})[`${inputName} ${service}`] = await send(
-            app,
-            route.method,
-            url,
-            payload,
-            serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''),
-          );
+        for (const [who, h] of askers(payload)) asks.push([`${inputName} ${who}`, route.method, url, payload, h]);
       }
+      answers[name] = await askAll(app, asks);
     }
   } finally {
+    Error.stackTraceLimit = stackTraceLimit;
     await app.close();
   }
   return { callers: procedureCallers(router as never), inputs: samples, answers };

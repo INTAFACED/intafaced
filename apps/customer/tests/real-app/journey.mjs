@@ -10,6 +10,7 @@ import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
 import { fromTop, pageText, takePicture } from './step-picture.mjs';
 import { workerApproverSessions } from './worker-approvers.mjs';
+import { opens } from './opens.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does). Everything else is Playwright's own.
@@ -95,7 +96,19 @@ function watchContext(context) {
   context.on('request', (req) => {
     recordSignIn(req.url(), req.postData() ?? undefined);
   });
+  if (context.browser()?.browserType().name() === 'webkit') provesNewTabs(context);
   return context;
+}
+
+/** Each new tab of this WebKit context has opened a page before a walk gets it (opens.mjs). What it took is kept with the test. */
+function provesNewTabs(context) {
+  const newPage = context.newPage.bind(context);
+  const say = (what) =>
+    noted(() => {
+      console.log(what);
+      base.info().annotations.push({ type: 'a new tab that did not open', description: what });
+    });
+  context.newPage = async () => opens(await newPage(), say);
 }
 const watchSignIns = watchContext;
 

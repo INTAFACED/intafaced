@@ -1,0 +1,241 @@
+/** Following somebody with practice money: the step after an answer, the yes, and the copy beside what the page would have said. */
+import { useState, type JSX } from 'react';
+import { useLive, useNow } from '../../base/use-live.ts';
+import type { FollowCopy } from '../../plug/follow-copy.ts';
+import { signWords, SIGNS } from '../lab/alone/words.ts';
+import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow } from './copy-words.ts';
+import type { Copying } from './copy-state.ts';
+import { dollars, spanWords, toneOf } from './words.ts';
+
+/** What stands between two stars is what somebody checks. */
+const Lit = ({ of }: { of: string }): JSX.Element => <>{of.split('*').map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}</>;
+
+/** Right under the answer. Where it can't be taken, the reason stands there with the press that takes it away. */
+export function Offer({ copying: c, phone = false }: { copying: Copying; phone?: boolean }): JSX.Element | null {
+  const { copy, answer, not } = c;
+  if (c.isOn && copy)
+    return (
+      <div className="fo-offer">
+        {/* On the phone both stand one under the other, so there is nothing to go back to. */}
+        {phone ? null : (
+          <button
+            type="button"
+            className="press quiet"
+            aria-expanded={c.view === 'copy'}
+            onClick={() => c.open(c.view === 'copy' ? null : 'copy')}
+          >
+            {c.view === 'copy' ? 'Back to the days before' : 'Your copy'}
+          </button>
+        )}
+        <span>
+          <b>You follow them.</b> It isn’t real money.
+        </span>
+      </div>
+    );
+  if (!answer || (!c.may && !c.begun && !copy)) return null;
+  const last = copy ? (
+    <button
+      type="button"
+      className="press quiet"
+      aria-expanded={c.view === 'copy'}
+      onClick={() => c.open(c.view === 'copy' ? null : 'copy')}
+    >
+      Your last copy
+    </button>
+  ) : null;
+  if (!c.may && !c.begun) return <div className="fo-offer">{last}</div>;
+  if (not)
+    return (
+      <div className="fo-offer">
+        <b>{COPY_TITLE}</b>
+        <span>{not.words}</span>
+        {not.tries.map((one) => (
+          <button key={one.says} type="button" className="press quiet" onClick={() => c.does(one)}>
+            {one.says}
+          </button>
+        ))}
+        {last}
+      </div>
+    );
+  return (
+    <div className="fo-offer">
+      {c.view === 'form' ? null : (
+        <button type="button" className={c.first && !c.begun ? 'press quiet' : 'press'} onClick={() => c.open('form')}>
+          {c.begun ? 'Go on where you stopped' : COPY_TITLE}
+        </button>
+      )}
+      <span>
+        {c.begun
+          ? 'You began this. It waits for your wallet and trades nothing.'
+          : 'In an account of your own, and it isn’t real money. They never hold it, and don’t learn that you follow them.'}
+      </span>
+      {last}
+    </div>
+  );
+}
+
+/** The yes: what the answer holds against them, what the copy does, and what the wallet is asked for. It counts for exactly this answer. */
+export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null {
+  const { look, answer, first, busy } = c;
+  if (!answer) return null;
+  const now = busy?.is === 'start' ? SIGNS.indexOf(busy.step ?? 'open_account') : -1;
+  return (
+    <form
+      className="fo-copy"
+      aria-label={COPY_TITLE}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void c.start();
+      }}
+    >
+      <section>
+        <h3>What you say yes to</h3>
+        {first ? (
+          <>
+            <p className="lead">{first.says}</p>
+            <span className="picks">
+              <button type="button" aria-pressed={c.knows} disabled={c.waits} onClick={c.know}>
+                {first.yes}
+              </button>
+            </span>
+          </>
+        ) : (
+          <p className="lead">It would have been a gain after every cost, from {spanWords(answer)}. The next days can be others.</p>
+        )}
+        <p>Your yes counts for these numbers alone: this trader, this money, these limits and this delay.</p>
+      </section>
+      <section>
+        <h3>What the copy does</h3>
+        <ul className="fo-lines">
+          {doesWords(look.terms, answer.mostLoss).map((one) => (
+            <li key={one}>
+              <Lit of={one} />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>What your wallet may be asked for</h3>
+        <ol className="fo-signs">
+          {SIGNS.map((step, i) => (
+            <li key={step} className={i < now ? 'done' : i === now ? 'on' : ''} aria-current={i === now ? 'step' : undefined}>
+              {signWords(step, dollars(look.terms.money))}
+            </li>
+          ))}
+        </ol>
+        <footer>
+          <button type="submit" className="press" disabled={!c.knows || c.waits} aria-busy={busy !== null}>
+            {busy ? (busy.step ? 'Waiting for your wallet' : 'Starting it') : c.begun ? 'Go on' : 'Yes, follow them'}
+          </button>
+          <button type="button" className="press quiet" disabled={busy !== null} onClick={() => c.open(null)}>
+            Not now
+          </button>
+          <p role={c.said ? 'alert' : undefined} className={c.said ? 'said' : ''}>
+            {c.said ??
+              (c.knows ? 'Nothing trades before the last signature.' : 'Say first that you know what the answer holds against them.')}
+          </p>
+        </footer>
+      </section>
+    </form>
+  );
+}
+
+/** The copy as it stands, what it holds, and the page beside it. */
+export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX.Element {
+  const head = copyHead(copy),
+    now = useNow(15_000),
+    [sure, ask] = useState(false);
+  return (
+    <div className="fo-copy">
+      <section>
+        <h3>Your copy</h3>
+        <h2>
+          {head.begins} <b className={`n ${head.tone}`}>{head.lit}</b>
+          {head.ends}
+        </h2>
+        <p>{copyNow(copy, now)}</p>
+        {copy.state === 'running' ? (
+          <footer>
+            {sure ? (
+              <>
+                <p className="said">Close what it holds and end it for good?</p>
+                <button type="button" className="press" disabled={c.waits} onClick={() => void c.stop()}>
+                  {c.busy?.is === 'stop' ? 'Stopping it' : 'Yes, stop it'}
+                </button>
+                <button type="button" className="press quiet" disabled={c.waits} onClick={() => ask(false)}>
+                  Keep it
+                </button>
+              </>
+            ) : (
+              <button type="button" className="press quiet" onClick={() => ask(true)}>
+                Stop following
+              </button>
+            )}
+            {c.said ? (
+              <p role="alert" className="said">
+                {c.said}
+              </p>
+            ) : null}
+          </footer>
+        ) : null}
+      </section>
+      <section>
+        <h3>What it holds</h3>
+        {copy.holds === null ? (
+          <p>That can’t be read right now. Something may be open.</p>
+        ) : copy.holds.length ? (
+          <dl className="fo-list">
+            {copy.holds.map((one) => {
+              const { name, more } = heldRow(one);
+              return (
+                <div key={`${one.coin}${one.side}`}>
+                  <dt>{name}</dt>
+                  <dd className={one.stop ? 'n' : 'n down'}>{more}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        ) : (
+          <p>{copy.state === 'over' ? 'Nothing.' : 'Nothing yet. It waits for their next trade.'}</p>
+        )}
+      </section>
+      <section>
+        <h3>Beside what the page would have said</h3>
+        <Beside key={copy.id} copying={c} id={copy.id} />
+      </section>
+    </div>
+  );
+}
+function Beside({ copying: c, id }: { copying: Copying; id: string }): JSX.Element {
+  const [live] = useState(() => c.copies.beside(id)),
+    seen = useLive(live);
+  if (seen.is === 'unknown') return <p>{seen.why}</p>;
+  if (seen.is === 'loading' || seen.value.is === 'reading') return <p>Working it out from their trades and yours.</p>;
+  const b = seen.value;
+  if (b.is === 'cannot') return <p>{b.why}</p>;
+  return (
+    <>
+      <dl className="fo-two">
+        <div>
+          <dt>The page</dt>
+          <dd className="n">{dollars(b.byPage)}</dd>
+        </div>
+        <div>
+          <dt>Your copy</dt>
+          <dd className="n">{dollars(b.byCopy)}</dd>
+        </div>
+      </dl>
+      <p>
+        {spanWords(b)}. {apartBy(b.byPage, b.byCopy)}
+      </p>
+      <dl className="fo-list">
+        {b.reasons.map((one) => (
+          <div key={one.words}>
+            <dt title={one.words}>{one.words}</dt>
+            <dd className={`n ${toneOf(one.amount)}`}>{dollars(one.amount, true)}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}

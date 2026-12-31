@@ -71,8 +71,11 @@ export function onGithub({ files, branch, walks, early = building }) {
 
 export const agentStart = (env) => env.CLAUDECODE === '1' || Boolean(env.T3CODE_THREAD_ID);
 
+/** A cloud session: a Linux machine of its own, which no other chat and no beta shares. */
+export const cloudSession = (env, platform) => env.CLAUDE_CODE_REMOTE === 'true' && platform === 'linux';
+
 export function startGate({ env, platform, files, holdsClaim, branch = null, walks = [] }) {
-  if (!agentStart(env) || env.CI === 'true' || holdsClaim) return null;
+  if (!agentStart(env) || env.CI === 'true' || holdsClaim || cloudSession(env, platform)) return null;
   const github = onGithub({ files, branch, walks });
   if (platform === 'darwin') return `refusing: an agent starts no local stack on a Mac. ${github}`;
   if (env.LOCAL_STACK_SLOT !== undefined && !SHARED_SLOTS.includes(Number(env.LOCAL_STACK_SLOT)))

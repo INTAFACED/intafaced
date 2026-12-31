@@ -114,3 +114,42 @@ it('only accounts of INTAFACED: off unless it is switched on, and then it needs 
     undo();
   }
 });
+
+it('practice starts only in dev, as the beta runs it, and in tests, and only with a network of our own', () => {
+  const { undo } = settings();
+  const at = (env: string, posture = '') => {
+    vi.stubEnv('APP_ENV', env);
+    vi.stubEnv('INTAFACED_BETA_POSTURE', posture);
+  };
+  try {
+    vi.stubEnv('PAYOUT_DESK_PRACTICE', 'on');
+    vi.stubEnv('PAYOUT_DESK_TEST_FINAL_SECONDS', '30');
+    vi.stubEnv('PAYOUT_DESK_RPC_URL', 'http://127.0.0.1:6242');
+    for (const there of ['dev', 'test']) {
+      at(there);
+      expect(readSettings()).toMatchObject({ practice: true, settings: { finalSeconds: 30, place: { practice: true } } });
+    }
+    // Where real money could be: refused by our own word, and a chain of this machine by the check of every service as well.
+    for (const [elsewhere, posture] of [['staging'], ['staging', 'test-networks'], ['prod']] as const) {
+      at(elsewhere, posture);
+      expect(() => readSettings(), elsewhere).toThrow('config.dev_material_in_production_posture');
+      vi.stubEnv('PAYOUT_DESK_RPC_URL', 'https://node.example');
+      expect(() => readSettings(), elsewhere).toThrow('practice.outside_the_beta');
+      vi.stubEnv('PAYOUT_DESK_RPC_URL', 'http://127.0.0.1:6242');
+    }
+    at('dev');
+    for (const real of ['https://sepolia.base.org', 'https://node.example', 'http://10.0.0.7:6242', 'http://127.0.0.1.example.com']) {
+      vi.stubEnv('PAYOUT_DESK_RPC_URL', real);
+      expect(() => readSettings(), real).toThrow('practice.with_a_real_network');
+    }
+    vi.stubEnv('PAYOUT_DESK_RPC_URL', 'http://127.0.0.1:6242');
+    vi.stubEnv('PAYOUT_DESK_PRACTICE', 'yes');
+    expect(() => readSettings()).toThrow('PAYOUT_DESK_PRACTICE');
+    // Without the word it is the test network again, with everything that belongs to it.
+    vi.stubEnv('PAYOUT_DESK_PRACTICE', '');
+    vi.stubEnv('PAYOUT_DESK_TEST_FINAL_SECONDS', '');
+    expect(readSettings()).toMatchObject({ practice: false, settings: { finalSeconds: 600, place: { practice: false } } });
+  } finally {
+    undo();
+  }
+});

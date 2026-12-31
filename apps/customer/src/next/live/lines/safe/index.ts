@@ -33,6 +33,7 @@ export {
   resolveSafeTarget,
   roundCentsCeil,
   roundCentsFloor,
+  roundCentsHalfUp,
   verifyWithdrawalPreservesLiquidation,
 } from './math.ts';
 export {

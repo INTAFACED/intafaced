@@ -10,6 +10,7 @@
  *    is confirming and which proofs are good. The proof belongs to that one order and works once.
  * 3. **`before` says what an order takes away, or why it can't be done.** Show it before the press, never after.
  */
+import type { AssistantInvite, AssistantDecision, AssistantJob, AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
 import type { Dec, Live, Time } from '../plug.ts';
 import type { Letters } from './letters.ts';
 
@@ -155,13 +156,14 @@ export interface Invite {
 
 export type DoorOrder =
   /** `help`: they came for a page that helps them back in, so nobody is signed in by it, and whoever is signed in already may use it too. */
-  | { do: 'open'; back?: string; invite?: string; help?: boolean }
+  /** `fresh`: they came to make an account. A code that they asked for on the other page, to sign in, is given up then, and the other way round. */
+  | { do: 'open'; back?: string; invite?: string; help?: boolean; fresh?: boolean }
   /** Gives up, or goes on into the product when they are in. Only closing the sheet needs no order. */
   | { do: 'leave' }
   /** One step. `out`: all of it is given up, also a code that went out, for whoever needs another way in. */
   | { do: 'step back'; out?: boolean }
   /** An e-mail address, a phone number or a handle. */
-  | { do: 'send a code'; to: string }
+  | { do: 'send a code'; to: string; fresh?: boolean }
   | { do: 'send it again' }
   | { do: 'enter the code'; code: string }
   | { do: 'use a password'; name: string; password: string }
@@ -375,7 +377,15 @@ export interface Key {
   used: Time | null;
   over: { at: Time; words: string } | null;
 }
+export type { AssistantJob, AssistantProposal } from '@intafaced/contracts/identity-assistant-procedures';
+
+export interface AssistantInbox {
+  owner: string;
+  now: Live<{ enabled: boolean; invite?: AssistantInvite | undefined; canStart?: boolean | undefined; jobs: AssistantJob[] }>;
+  decide(input: AssistantDecision): Promise<AssistantReply>;
+}
 export interface Keys {
+  assistant?: AssistantInbox;
   list: readonly Key[];
   /** Null: we haven't set one, and then none can be made. */
   most: number | null;
@@ -581,5 +591,6 @@ export type PersonHere = Pick<
 > &
   Partial<Omit<Person, 'settings'>> & {
     /** Only the settings that change something here. */ settings?: Live<Partial<Settings>>;
+    /** Whether the actions file has loaded (omitted when actions are always ready). */ ready?: Live<boolean>;
     can(what: PersonOrder['do']): boolean;
   };

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -115,10 +116,14 @@ const BASE_ENV: Record<string, string | undefined> = {
   WS_HEARTBEAT_MS: '30000',
 };
 
+/** Everything index.ts imports. Asked for all at once, it loads in two thirds of the time that index.ts takes to ask for one after another. */
+const IMPORTS = [...readFileSync(new URL('./index.ts', import.meta.url), 'utf8').matchAll(/ from '([^']+)';/g)].map((found) => found[1]!);
+
 async function boot(overrides: Record<string, string | undefined> = {}): Promise<void> {
   vi.resetModules();
   vi.unstubAllEnvs();
   for (const [key, value] of Object.entries({ ...BASE_ENV, ...overrides })) vi.stubEnv(key, value);
+  await Promise.all(IMPORTS.map((name) => import(/* @vite-ignore */ name)));
   await import('./index.js');
 }
 

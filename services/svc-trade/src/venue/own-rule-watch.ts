@@ -1,9 +1,9 @@
 import type { Principal } from '@intafaced/auth';
-import { compare } from '@intafaced/ledger-client/money';
+import { compare, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenue, UserVenueAccount, UserVenueOrder, UserVenuePosition, VenueSignature } from '@intafaced/venue-contracts';
 import { AccountPace } from './account-pace.js';
 import type { CoolDownStore } from './cool-down-store.js';
-import { DayCounter, startOfUtcDay } from './daily-loss.js';
+import { DayCounter, DayUnreadError, nextUtcDay, startOfUtcDay } from './daily-loss.js';
 import { inForce, reachedOn } from './daily-loss-limit.js';
 import type { DailyLossKey, DailyLossLimitStore, DailyLossRecord } from './daily-loss-limit-store.js';
 import { engineActor, restsStill, signForEngine } from './protections.js';
@@ -16,6 +16,8 @@ import { inOrderLane } from './venue-lane.js';
  * a minute are looked at, and one with nothing open is counted again now and then. An open desk counts for itself, and the door always does.
  */
 const LOOKED_AT_PER_MINUTE = 4;
+/** Practice has a local book. Share each existing worker turn across a bounded part of the queue. */
+const PRACTICE_PER_TURN = 4;
 const COUNT_EVERY_MS = 60_000;
 const FLAT_KEEPS_MS = 5 * 60_000;
 const CLEAR_EVERY_MS = 5 * 60_000;
@@ -27,11 +29,32 @@ const MOST_TRIES = 5;
 
 export interface OwnRuleWatchDeps {
   readonly door: Pick<UserVenueDoor, 'venue' | 'placedOrderKeys' | 'storedByPrefix' | 'prepare' | 'submit'>;
-  readonly limits: Pick<DailyLossLimitStore, 'blocking' | 'noteReached'>;
+  readonly limits: Pick<DailyLossLimitStore, 'blocking' | 'noteReached' | 'get'>;
   readonly coolDowns: Pick<CoolDownStore, 'holding'>;
   readonly keys: Pick<ServerAgentKeys, 'signingKeyFor'>;
   readonly now: () => Date;
-  readonly days?: DayCounter;
+  readonly days?: DayCounter | undefined;
+}
+
+type Positions = Awaited<ReturnType<UserVenue['positions']>>;
+
+function sameBooking(before: Positions, after: Positions): boolean {
+  return before.account === after.account && before.practiceRevision === after.practiceRevision && after.asOf >= before.asOf;
+}
+
+function currentFigures(venue: UserVenue, read: Positions, now: Date): boolean {
+  const oldest = now.getTime() - (venue.venue.figureStaleAfterMs ?? COUNT_EVERY_MS);
+  return (
+    read.asOf.getTime() >= oldest && read.reportedAt !== null && (read.reportedAt === undefined || read.reportedAt.getTime() >= oldest)
+  );
+}
+
+interface PracticeDay {
+  readonly account: string;
+  readonly revision: number;
+  readonly counted: number;
+  readonly asset: string;
+  readonly lossAt: (positions: readonly UserVenuePosition[]) => Amount;
 }
 
 interface Watched {
@@ -39,6 +62,7 @@ interface Watched {
   readonly limit: DailyLossRecord | null;
   /** Since when nothing new may open. Null: it still may. */
   readonly shut: string | null;
+  readonly until: Date;
 }
 
 /**
@@ -70,6 +94,8 @@ export class OwnRuleWatch {
   private readonly next = new Map<string, number>();
   /** Accounts that had nothing open when they were counted last, and when that was: without a fill their day stays as it is. */
   private readonly flat = new Map<string, number>();
+  private readonly practice = new Map<string, PracticeDay>();
+  private after = '';
 
   constructor(private readonly deps: OwnRuleWatchDeps) {
     this.days = deps.days ?? new DayCounter();
@@ -80,8 +106,23 @@ export class OwnRuleWatch {
     const venue = await this.deps.door.venue();
     const now = this.deps.now();
     const accounts = await this.accounts(venue.venue.id, now);
-    for (const kept of [this.next, this.flat]) for (const id of kept.keys()) if (!accounts.has(id)) kept.delete(id);
+    for (const kept of [this.next, this.flat, this.practice]) for (const id of kept.keys()) if (!accounts.has(id)) kept.delete(id);
     const due = [...accounts].filter(([id]) => now.getTime() >= (this.next.get(id) ?? 0));
+    if (venue.venue.practice) {
+      due.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      const start = Math.max(
+        0,
+        due.findIndex(([id]) => id > this.after),
+      );
+      const turn = [...due.slice(start), ...due.slice(0, start)].slice(0, PRACTICE_PER_TURN);
+      this.after = turn.at(-1)?.[0] ?? this.after;
+      await Promise.all(
+        turn.map(([id, one]) =>
+          this.look(id, () => (one.shut === null ? this.practiceCount(venue, id, one) : this.clear(venue, one.key, { until: one.until }))),
+        ),
+      );
+      return;
+    }
     for (const [id, one] of due) if (one.shut !== null) await this.look(id, () => this.clear(venue, one.key));
     const open = due.filter(([, one]) => one.shut === null);
     for (const [id, one] of this.pace.take(open, ([id]) => id).due) await this.look(id, () => this.count(venue, id, one));
@@ -91,18 +132,25 @@ export class OwnRuleWatch {
   private async accounts(venueId: string, now: Date): Promise<Map<string, Watched>> {
     const since = startOfUtcDay(now);
     const [limits, holds] = await Promise.all([this.deps.limits.blocking(venueId, now), this.deps.coolDowns.holding(venueId, now)]);
+    const tomorrow = nextUtcDay(since);
     const held = new Map(holds.map((one) => [`${one.userId}|${one.owner}`, one.until]));
     const all = new Map<string, Watched>();
     for (const row of limits) {
       const who = `${row.userId}|${row.owner}`;
       const limit = inForce(row, now);
-      const shut = (held.get(who) ?? reachedOn(limit, since))?.toISOString() ?? null;
+      const hold = held.get(who);
+      const shut = (hold ?? reachedOn(limit, since))?.toISOString() ?? null;
       held.delete(who);
-      all.set(`${who}|${shut ?? ''}`, { key: { userId: row.userId, venueId, owner: row.owner }, limit, shut });
+      all.set(`${who}|${shut ?? ''}`, { key: { userId: row.userId, venueId, owner: row.owner }, limit, shut, until: hold ?? tomorrow });
     }
     for (const { userId, owner, until } of holds)
       if (held.has(`${userId}|${owner}`))
-        all.set(`${userId}|${owner}|${until.toISOString()}`, { key: { userId, venueId, owner }, limit: null, shut: until.toISOString() });
+        all.set(`${userId}|${owner}|${until.toISOString()}`, {
+          key: { userId, venueId, owner },
+          limit: null,
+          shut: until.toISOString(),
+          until,
+        });
     return all;
   }
 
@@ -135,12 +183,80 @@ export class OwnRuleWatch {
     return this.clear(venue, key);
   }
 
+  /** A zero delay means the next turn of the worker. Even a flat account can have traded in between. */
+  private async practiceCount(venue: UserVenue, id: string, { key, limit }: Watched): Promise<number> {
+    if (limit?.active?.mode !== 'blocking') return COUNT_EVERY_MS;
+    const now = this.deps.now();
+    const since = startOfUtcDay(now);
+    const account = { venueId: key.venueId, owner: key.owner, subAccount: null };
+    const read = await venue.positions(account, { fresh: true });
+    if (read.asOf < since || !currentFigures(venue, read, this.deps.now())) return 0;
+    const kept = this.practice.get(id);
+    let loss: Amount;
+    if (
+      kept &&
+      kept.account === read.account &&
+      kept.revision === read.practiceRevision &&
+      kept.asset === limit.asset &&
+      kept.counted >= since.getTime() &&
+      now.getTime() - kept.counted < COUNT_EVERY_MS
+    ) {
+      loss = kept.lossAt(read.value);
+    } else {
+      const day = await this.days.count(venue, account, { asset: limit.asset, since, practicePositions: read }).catch((error: unknown) => {
+        if (error instanceof DayUnreadError && error.why === 'unread') return null;
+        throw error;
+      });
+      // Where a day counts for the whole person, a price on another account of theirs can be a little older than the ones here.
+      const oldest = this.deps.days ? now.getTime() - COUNT_EVERY_MS : read.asOf.getTime();
+      if (!day || day.asOf.getTime() < oldest) return 0;
+      loss = day.loss;
+      if (day.lossAt && read.account !== undefined && read.practiceRevision !== undefined)
+        this.practice.set(id, {
+          account: read.account,
+          revision: read.practiceRevision,
+          asset: limit.asset,
+          counted: now.getTime(),
+          lossAt: day.lossAt,
+        });
+    }
+    if (compare(loss, limit.active.limit) < 0) return 0;
+    // A copy or a booking during the read can mix two histories. Recheck before making a reached limit stick for the day.
+    const [latest, rule] = await Promise.all([venue.positions(account, { fresh: true }), this.deps.limits.get(key)]);
+    const at = this.deps.now();
+    const active = rule && inForce(rule, at).active;
+    if (
+      at >= nextUtcDay(since) ||
+      !sameBooking(read, latest) ||
+      !currentFigures(venue, read, at) ||
+      !currentFigures(venue, latest, at) ||
+      active?.mode !== 'blocking' ||
+      rule?.asset !== limit.asset ||
+      active.limit !== limit.active.limit
+    )
+      return 0;
+    await this.deps.limits.noteReached(key, at, since);
+    return this.clear(venue, key, { until: nextUtcDay(since), before: latest });
+  }
+
   /** When to look again: soon while something still waits, and now and then once nothing does. */
-  private async clear(venue: UserVenue, key: DailyLossKey): Promise<number> {
+  private async clear(
+    venue: UserVenue,
+    key: DailyLossKey,
+    practice?: { readonly until: Date; readonly before?: Positions },
+  ): Promise<number> {
     const account: UserVenueAccount = { venueId: key.venueId, owner: key.owner, subAccount: null };
-    const [orders, positions, markets] = await Promise.all([venue.openOrders(account), venue.positions(account), venue.markets(account)]);
+    // Bracket the waiting orders with the same booking so a reduction is judged against the position it belongs to.
+    const before = practice && (practice.before ?? (await venue.positions(account, { fresh: true })));
+    const waitingOrders = venue.openOrders(account);
+    const [orders, held, markets] = await Promise.all([
+      waitingOrders,
+      before ? waitingOrders.then(() => venue.positions(account, { fresh: true })) : venue.positions(account),
+      venue.markets(account),
+    ]);
+    if (before && (!sameBooking(before, held) || orders.account !== held.account || orders.asOf < before.asOf)) return 0;
     const spot = new Set(markets.value.filter((one) => one.kind === 'spot').map((one) => one.symbol));
-    const waiting = waitingEntries(orders.value, positions.value, (symbol) => spot.has(symbol));
+    const waiting = waitingEntries(orders.value, held.value, (symbol) => spot.has(symbol));
     if (waiting.length === 0) return CLEAR_EVERY_MS;
     const actor = engineActor(key.userId, 'none');
     const ours = new Map(
@@ -153,7 +269,10 @@ export class OwnRuleWatch {
     if (mine.length === 0) return CLEAR_EVERY_MS;
     const signing = await this.deps.keys.signingKeyFor({ ...key, kind: 'protections' }, { venue, allowStoppedForCancel: true });
     if (!signing) return UNALLOWED_EVERY_MS;
-    for (const one of mine) await this.cancel(actor, one, signing);
+    for (const one of mine) {
+      if (practice && this.deps.now() >= practice.until) return 0;
+      await this.cancel(actor, one, signing);
+    }
     return AGAIN_MS;
   }
 

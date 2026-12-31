@@ -56,6 +56,7 @@ export const journalTradeFiguresSchema = z.object({
   fills: z.array(journalFillSchema).min(2),
   feeAsset: z.string().min(1),
   realisedPnl: decimal.nullable(),
+  settlementAdjustment: decimal.optional(),
   venueFees: decimal,
   builderFees: decimal,
   funding: decimal.nullable(),

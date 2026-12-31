@@ -62,8 +62,8 @@
   }
 }
 /* What waits there comes out of the button: the two are one plate. */
-.glass .door:has(+ .door-say),
-.glass .door:has(+ .door-say) .d-face {
+.glass .door[data-saying],
+.glass .door[data-saying] .d-face {
   border-radius: 8px 0 0 8px;
 }
 .glass .door + .door-say {

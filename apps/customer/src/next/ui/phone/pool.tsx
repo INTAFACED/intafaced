@@ -24,6 +24,21 @@ export const BehindSheet = createContext(false);
 
 /** So long a new pane comes up, the last of them included. */
 const RISES = 1100;
+/** What can glide without anything beside or below it giving way: then only what lies in it goes along. */
+const ALONE =
+  /^(transform|translate|scale|rotate|opacity|visibility|filter|fill|stroke.*|color|(background|border.*|outline)-color|background-(image|position.*)|box-shadow|--on)$/;
+/** What moves in the page by the page's own rules, or waits for its turn. Null: it may push everything. Whatever else changes a pane's size is told by the ResizeObserver. */
+function movers(page: HTMLElement): Set<Element | null> {
+  const all = new Set<Element | null>();
+  for (const x of page.getAnimations?.({ subtree: true }) ?? []) {
+    if (x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity) continue;
+    const of = x.effect as KeyframeEffect | null;
+    if (!of?.target || ('transitionProperty' in x && !ALONE.test(String(x.transitionProperty)))) all.add(null);
+    // A part the style adds (::before) holds no pane.
+    else if (!of.pseudoElement) all.add(of.target);
+  }
+  return all;
+}
 /** `held`: something lies over it, so it rests. `over`: hears where the page stands, for what floats above it. */
 export function Pool({
   held,
@@ -41,6 +56,7 @@ export function Pool({
     ink = useRef<HTMLCanvasElement>(null),
     made = useRef<Liquid | null>(null),
     until = useRef(0),
+    /** Something was changed since the last look that can have moved any pane. */ changed = useRef(true),
     born = useRef(new WeakMap<HTMLElement, number>()),
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
     sizes = useRef<ResizeObserver | null>(null),
@@ -56,7 +72,8 @@ export function Pool({
   const pool = useMemo<Pool>(() => {
     const stir = (ms = 700): void => {
       until.current = Math.max(until.current, performance.now() + ms);
-      made.current?.touch();
+      changed.current = true;
+      made.current?.look();
     };
     return {
       stir,
@@ -108,18 +125,50 @@ export function Pool({
       },
       place = (): void => l?.place(view.scrollTop, high, wide, tall);
     // Where the panes stand is asked while something moves, and once a second for whatever nobody told.
-    let last = -Infinity;
-    if (l)
+    // Where the start took longer than the time a pane has to come up, or nothing flows that would ask again, it goes on until they stand: otherwise the glass would stay where the last look found it on the way.
+    // Asking lays the page out, so meanwhile only those are asked that can have moved: every one after the page was changed, otherwise those that are on their way, and once more after their last step.
+    let last = -Infinity,
+      more = false,
+      went = new Set<Element | null>();
+    const changes = new MutationObserver((all) => {
+      // Its own canvas is moved and sized by the liquid itself.
+      if (all.some((x) => x.target !== ink.current)) changed.current = true;
+    });
+    if (l) {
+      changed.current = true;
+      changes.observe(long, { subtree: true, childList: true, characterData: true, attributes: true });
+      for (let up = long.parentElement; up; up = up.parentElement) changes.observe(up, { attributes: true });
       l.measure = () => {
-        const now = performance.now();
-        if (now > until.current && now - last < 1000) return false;
-        last = now;
+        const now = performance.now(),
+          due = now - last >= 1000;
+        if (now > until.current && !more && !due) return false;
+        // Asking what moves makes the browser work out every style. Where all of them are asked anyway, that waits until their places were read, which needs the same work.
+        const whole = changed.current || due,
+          before = whole ? null : movers(long),
+          moved = before ? [...before, ...went] : [],
+          every = whole || moved.includes(null),
+          asks = every ? [...looks.current] : [...looks.current].filter(([el]) => moved.some((x) => x!.contains(el)));
+        more = false;
+        if (every) {
+          last = now;
+          changed.current = false;
+        }
+        if (!asks.length) {
+          went = before ?? movers(long);
+          return now < until.current;
+        }
+        // Every place is read before the first one is written down.
         const at = long.getBoundingClientRect(),
-          z = at.width ? long.offsetWidth / at.width : 1;
-        for (const [el, { since, ...k }] of looks.current) {
-          const b = el.getBoundingClientRect(),
-            on = now - since > RISES ? 1 : Number(getComputedStyle(el).getPropertyValue('--on') || 1),
-            was = l.panes.get(el),
+          z = at.width ? long.offsetWidth / at.width : 1,
+          seen = asks.map(([el, { since, ...k }]) => ({
+            el,
+            k,
+            b: el.getBoundingClientRect(),
+            on: now - since > RISES ? 1 : Number(getComputedStyle(el).getPropertyValue('--on') || 1),
+          }));
+        const go = (went = before ?? movers(long));
+        for (const { el, k, b, on } of seen) {
+          const was = l.panes.get(el),
             next: Glass = { x: (b.x - at.x) * z, y: (b.y - at.y) * z, w: b.width * z, h: b.height * z, on, ...k };
           if (
             !was ||
@@ -129,10 +178,13 @@ export function Pool({
           ) {
             l.panes.set(el, next);
             l.touch();
+            more = true;
           }
         }
-        return now < until.current;
+        if (now < until.current) return true;
+        return (more ||= [...looks.current.keys()].some((el) => [...go].some((x) => !x || x.contains(el))));
       };
+    }
     const scroll = (): void => {
       if (l) {
         l.flying = true;
@@ -176,6 +228,7 @@ export function Pool({
     return () => {
       clearTimeout(still);
       o.disconnect();
+      changes.disconnect();
       sizes.current = null;
       view.removeEventListener('scroll', scroll);
       view.removeEventListener('pointerdown', down);

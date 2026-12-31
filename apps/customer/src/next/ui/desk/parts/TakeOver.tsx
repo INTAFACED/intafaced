@@ -3,13 +3,15 @@
  * after it that nobody has shown them. Every size, price and time here is read from the loaded session.
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { firstLook } from '../../../base/first-look';
 import { recordedDone, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
 import { holds, whenOf } from '../../../base/recorded-words';
+import { WholeWords } from '../../../base/whole-words';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { clockTime, dayHeading } from '../../../base/shared';
 import type { Live } from '../../../plug';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay';
+import { spaced } from '../../glass/apart';
+import { toOwnTrades } from '../../replay/own-trades';
 import { cash, Icon, pct, price, tone, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import './take-over.css';
 
@@ -17,11 +19,15 @@ const NONE: Live<ReplayScenarioPublic> = { read: () => NOT_HERE, watch: () => ()
 const NOT_HERE = { is: 'unknown', why: '' } as const;
 const MINUTE = 60_000;
 
-/** Nobody is signed in here, and the desk has a better word for that than "Sign in to see it." */
-export function useGuest(): boolean {
+/** They look around without an account of their own, at the desk as it is now. */
+export function useVisits(): boolean {
   const p = usePlug(),
     who = val(useFeed(p.who));
-  return recordedOn() && p.mode !== 'watching' && p.replayAt === undefined && who?.as === 'visitor';
+  return p.mode !== 'watching' && p.replayAt === undefined && who?.as === 'visitor';
+}
+/** Nobody is signed in here, and the desk has a better word for that than "Sign in to see it." */
+export function useGuest(): boolean {
+  return useVisits() && recordedOn();
 }
 
 /** The hour before, minute by minute, and the room of the ten that are still hidden. */
@@ -59,7 +65,13 @@ const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPubl
     y = (v: number): number => air + ((top - v) / (top - low || 1)) * (h - foot - air * 2),
     x = (i: number): number => i * slot + slot / 2,
     now = rows.length * slot,
-    quarter = rows.flatMap((c, i) => (c.t % (15 * MINUTE) === 0 && i > 2 ? [{ i, t: c.t }] : [])),
+    // In a narrow box the hidden ten minutes are no wider than one hour's name: then their end isn't said, their beginning is.
+    ends = w - gutter - now >= 56,
+    quarter = spaced(
+      rows.flatMap((c, i) => (c.t % (15 * MINUTE) === 0 && i > 2 ? [{ x: x(i), t: c.t }] : [])),
+      [now],
+      42,
+    ),
     mark = toPixel(p.markPrice),
     said = [
       { at: y(levels[0]!), words: 'Entry', value: price(p.entryPrice, m), kind: '' },
@@ -92,16 +104,18 @@ const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPubl
             );
           })}
           {quarter.map((q) => (
-            <text key={q.t} x={x(q.i)} y={h - 4} textAnchor="middle">
+            <text key={q.t} x={q.x} y={h - 4} textAnchor="middle">
               {clockTime(q.t, 'device', { bare: true })}
             </text>
           ))}
           <text className="edgeTime" x={now} y={h - 4} textAnchor="middle">
             {clockTime(s.startMs, 'device', { bare: true })}
           </text>
-          <text x={w - gutter} y={h - 4} textAnchor="end">
-            {clockTime(s.endMs, 'device', { bare: true })}
-          </text>
+          {ends && (
+            <text x={w - gutter} y={h - 4} textAnchor="end">
+              {clockTime(s.endMs, 'device', { bare: true })}
+            </text>
+          )}
           {said.map((one) => (
             <text key={one.words} className={one.kind} x={w - 4} y={one.at + 3.5} textAnchor="end">
               {one.words && <tspan className="name">{one.words} </tspan>}
@@ -114,11 +128,11 @@ const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPubl
   );
 });
 
-/** Their own trades are one press away too: where Home reads a public address, or borrows an account. */
-function useOwnTrades(): () => void {
+/** Their own trades are one press away too: where Home reads a public address, or borrows an account. The cursor stands in the field already. */
+export function useOwnTrades(): () => void {
   const p = usePlug(),
     { go } = useShell();
-  return () => (p.copy ? firstLook(p.copy, () => go('home')) : go('home'));
+  return () => toOwnTrades(p, () => go('home'), false);
 }
 
 /** Stands in the empty Positions box of a desk nobody is signed in to. */
@@ -163,7 +177,9 @@ export function TakeOver() {
     <div className="takeOver">
       <div className="takeOverWords">
         <small>{whenOf(s)} · Recorded prices</small>
-        <h3>{holds(s)}</h3>
+        <h3>
+          <WholeWords>{holds(s)}</WholeWords>
+        </h3>
         <p>The next ten minutes are hidden.</p>
         <dl>
           <div>
@@ -198,6 +214,25 @@ export function TakeOver() {
       </div>
       <Hour of={s} position={first} />
     </div>
+  );
+}
+
+/** What a panel about their own account says to somebody who has none here: the door, never "Sign in to see it." with nothing to press. */
+export function GuestDoor({ says }: { says: string }) {
+  const { go } = useShell();
+  return (
+    <>
+      <p className="muted">{says}</p>
+      <button type="button" className="primary" onClick={() => go('door')}>
+        Sign in
+      </button>
+      <div className="moneyLines">
+        <button type="button" className="spread" onClick={() => go('door', undefined, 'new')}>
+          Create an account
+          <Icon name="arrow" size={13} />
+        </button>
+      </div>
+    </>
   );
 }
 

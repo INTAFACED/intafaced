@@ -46,8 +46,14 @@ export interface PlacedOrder {
   readonly seq: number;
   readonly placedAt: Date;
   readonly builderFee: OrderBuilderFee | null;
-  /** The entry this exit was signed with. While that entry is live the exit waits behind it and closes nothing. */
+  /** The entry this exit was signed with. A live entry may still receive more fills. */
   parent: { readonly cloid: string; live: boolean } | null;
+  /** On an entry signed with protection for each fill. Older entries keep their original handover. */
+  protectEachFill?: true;
+  /** The entry this order closes a filled part of. Unlike an exit with a parent it never waits. */
+  readonly closes?: string;
+  /** On an entry: what the orders that belong to it have closed so far. */
+  closed?: Amount;
   /** When this order left the live book (filled, canceled, or rejected). Absent on older rows saved before this field existed. */
   endedAt?: Date;
   /** Historical trigger prices before each move, oldest first, so replay can restore the trigger that stood at an earlier minute. */

@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { migrateOutreach } from '../db/migrate.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { OutreachCrm } from './crm.js';
 import type { OutreachNotificationPort } from './notification-client.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -25,12 +24,11 @@ const notify: OutreachNotificationPort = {
 };
 
 describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('approved outreach retention on isolated PostgreSQL', () => {
-  let db: TestDatabase;
+  let db: Awaited<ReturnType<typeof opsDatabase>>;
   let now: Date;
   let crm: OutreachCrm;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'ops' });
-    await migrateOutreach(db.sql);
+    db = await opsDatabase();
   });
   afterAll(async () => {
     await db?.drop();

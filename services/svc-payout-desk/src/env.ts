@@ -5,7 +5,7 @@ import { parseAmount } from '@intafaced/money-math';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { PrivateKeyAccount } from 'viem';
 import { z } from 'zod';
-import { MOST_PEOPLE } from './chain/network.js';
+import { MOST_PEOPLE, practicePlace, TEST_NETWORK } from './chain/network.js';
 import { accountReader } from './domain/accounts.js';
 
 /** Compose files pass an unset variable as an empty string. */
@@ -45,6 +45,11 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PAYOUT_DESK_PUBLIC_URL: blankable(z.string().url().optional()),
     /** The node that we ask. NO DEFAULT payout_desk.node_unset: blank asks nobody. */
     PAYOUT_DESK_RPC_URL: blankable(z.string().url().optional()),
+    /**
+     * `on`: people practise here. The network is a program of ours on this machine, every firm gets money that isn't real, and a wallet made in
+     * the page is enough. NO DEFAULT: blank is off. Only on the beta, and never together with a real network.
+     */
+    PAYOUT_DESK_PRACTICE: blankable(z.enum(['on']).optional()),
     /**
      * The address of the front door, or a range. Only from there `x-forwarded-for` says who asks. Blank: nobody is believed, and everybody who
      * comes from one address counts as one.
@@ -113,7 +118,7 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PAYOUT_DESK_TEST_WEBHOOK_HOSTS: blankable(z.string().default('')),
     /** Local try-out only: a local node whose unlocked test accounts the pages may use as a wallet. */
     PAYOUT_DESK_TEST_WALLET_RPC: blankable(z.string().url().optional()),
-    /** Tests and local try-out only: a local chain calls a block final after a number of blocks, however young it is. */
+    /** Tests, local try-out and practice only: a local chain calls a block final after a number of blocks, however young it is. */
     PAYOUT_DESK_TEST_FINAL_SECONDS: blankable(z.coerce.number().int().min(0).max(FINAL_SECONDS).optional()),
     PAYOUT_DESK_STOP_AT: blankable(z.string().optional()),
   }),
@@ -131,10 +136,27 @@ function secretFrom(variable: string, path: string, field: string): string {
   return value;
 }
 
+/** A node of our own on this machine. */
+const isOwnNode = (url: string): boolean => {
+  const { protocol, hostname } = new URL(url);
+  return protocol === 'http:' && hostname === '127.0.0.1';
+};
+
 export function readSettings() {
   const env = loadEnv(schema);
+  const practice = env.PAYOUT_DESK_PRACTICE === 'on';
+  const local = env.APP_ENV === 'dev' || env.APP_ENV === 'test';
+  // The beta's own room for it says `dev`. Anywhere else `loadEnv` refuses a chain of this machine as well.
+  if (practice && !local)
+    throw new Error(
+      'practice.outside_the_beta: PAYOUT_DESK_PRACTICE runs in the practice of the beta, in dev and in tests, and nowhere else',
+    );
   if (env.PAYOUT_DESK_RPC_URL === undefined)
     throw new Error('payout_desk.node_unset: set PAYOUT_DESK_RPC_URL to the node that this service asks. Without it nobody is asked');
+  if (practice && !isOwnNode(env.PAYOUT_DESK_RPC_URL))
+    throw new Error(
+      'practice.with_a_real_network: PAYOUT_DESK_PRACTICE runs only with a network of our own on this machine (PAYOUT_DESK_RPC_URL)',
+    );
   if (env.PAYOUT_DESK_PAID_AFTER_SECONDS === undefined)
     throw new Error(`payout_desk.paid_after_unset: set PAYOUT_DESK_PAID_AFTER_SECONDS (how many seconds before we say "paid")`);
   if (env.PAYOUT_DESK_PAID_AFTER_SECONDS > FINAL_SECONDS)
@@ -156,7 +178,6 @@ export function readSettings() {
     );
   if (env.PAYOUT_DESK_SECRET_FILE === undefined)
     throw new Error('payout_desk.secret_unset: set PAYOUT_DESK_SECRET_FILE to a JSON file with a "serverSecret"');
-  const local = env.APP_ENV === 'dev' || env.APP_ENV === 'test';
   if (!local && (env.PAYOUT_DESK_TEST_WEBHOOK_HOSTS !== '' || env.PAYOUT_DESK_TEST_WALLET_RPC !== undefined))
     throw new Error('payout_desk.test_setting_refused: the test wallet and test webhook hosts exist only with APP_ENV dev or test');
   if (!local && env.PAYOUT_DESK_TEST_FINAL_SECONDS !== undefined)
@@ -200,13 +221,16 @@ export function readSettings() {
       'payout_desk.relay_limits_unset: a relayer needs PAYOUT_DESK_RELAY_MAX_GAS, PAYOUT_DESK_RELAY_MAX_ETH_PER_DAY and ' +
         '..._PER_FIRM_PER_DAY, each more than zero',
     );
+  const publicUrl = (env.PAYOUT_DESK_PUBLIC_URL ?? `http://localhost:${env.HTTP_PORT}`).replace(/\/+$/, '');
   return {
     env,
+    practice,
     node: env.PAYOUT_DESK_RPC_URL,
     relayer,
     contract: lowerHex(env.PAYOUT_DESK_CONTRACT),
     settings: {
-      publicUrl: (env.PAYOUT_DESK_PUBLIC_URL ?? `http://localhost:${env.HTTP_PORT}`).replace(/\/+$/, ''),
+      publicUrl,
+      place: practice ? practicePlace(publicUrl) : TEST_NETWORK,
       paidAfterSeconds: env.PAYOUT_DESK_PAID_AFTER_SECONDS,
       finalSeconds: env.PAYOUT_DESK_TEST_FINAL_SECONDS ?? FINAL_SECONDS,
       approvalSeconds: env.PAYOUT_DESK_APPROVAL_SECONDS,

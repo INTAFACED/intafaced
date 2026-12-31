@@ -1,10 +1,11 @@
 /** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
 import { carried } from '../../base/carried.ts';
 import { cmp, isZero } from '../../base/dec.ts';
+import { A_LINK, YOUR_LINK } from '../../base/pay-link-names.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move, MoneyPreview, Way } from '../../plug/money.ts';
 import { costs, exact } from './cents.ts';
-import { day, hour, many, plain } from './kit.tsx';
+import { day, hour, many, plain, when } from './kit.tsx';
 
 export interface Outcome {
   /** What the figure is: "Mara received", "Should arrive in your wallet". */
@@ -19,10 +20,21 @@ export interface Outcome {
 
 export const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 export const sumIn = (asset: string, x: Dec): string => (asset === 'USDC' ? exact(x) : `${many(x, 8)} ${asset}`);
-const AT = { wallet: 'your wallet', trading: 'trading', spending: 'Spending' } as const;
+const AT = {
+  trading: 'trading',
+  wallet: 'your wallet',
+  spending: 'Spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+} as const;
 /** An end as it stands in the middle of a sentence. */
 export const endWords = (e: End): string =>
-  e.where === 'somebody' ? (e.name ?? short(e.address)) : e.where === 'outside' ? (e.address ? short(e.address) : 'outside') : AT[e.where];
+  e.where === 'somebody' || e.where === 'outside'
+    ? e.name === YOUR_LINK || e.name === A_LINK
+      ? e.name.toLowerCase()
+      : (e.name ?? (e.address ? short(e.address) : 'an outside address'))
+    : AT[e.where];
 const big = (w: string): string => (w.startsWith('0x') ? w : w.charAt(0).toUpperCase() + w.slice(1));
 
 /** "including the $1.00 fee". A wallet pays its network in that network's own coin, which no amount here holds. */
@@ -83,14 +95,18 @@ export function moveAmounts(m: Move): MoveAmount[] {
 
 export function outcomeOf(m: Move): Outcome {
   const out = m.to.where === 'somebody' || m.to.where === 'outside',
-    to = endWords(m.to),
+    to = m.elsewhere ? 'another account of yours' : endWords(m.to),
+    link = m.to.where === 'somebody' && m.to.name === YOUR_LINK,
+    there = `${out && !link ? 'at' : 'in'} ${to}`,
     from = endWords(m.from),
     left = sumIn(m.asset, m.amount),
     got = m.arrives === null ? null : sumIn(m.asset, m.arrives),
     sum = sumIn(m.asset, carried(m)),
     sentFrom = m.from.where === 'outside' ? 'Sent to you' : `Left ${from}`,
     /** Somebody else is paid. Between two places of their own it only leaves one of them. */
-    paid = m.to.where === 'somebody',
+    paid = m.to.where === 'somebody' && !link,
+    /** Somebody they know by name, or a link: whom it came from says more than where it lies. */
+    whose = m.kind === 'receive' && m.from.where === 'outside' && m.from.name !== undefined,
     gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${left}` : `${left} left ${from}`}${feeWords(m)}`,
     should =
       got === null
@@ -106,12 +122,12 @@ export function outcomeOf(m: Move): Outcome {
         return { lead: sentFrom, figure: left, under: `It arrived. How much of it isn’t known`, line: `${left} to ${to}, arrived` };
       return paid
         ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${got}` }
-        : { lead: `Arrived ${out ? 'at' : 'in'} ${to}`, figure: got, under: gone, line: `${got} arrived ${out ? 'at' : 'in'} ${to}` };
+        : { lead: `Arrived ${there}`, figure: got, under: gone, line: whose ? `${got} from ${from}` : `${got} arrived ${there}` };
     case 'moving':
       if (got === null)
         return { lead: hasLeft(m) ? sentFrom : `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${left} to ${to}` };
       return {
-        lead: paid ? `${big(to)} should receive` : `Should arrive in ${to}`,
+        lead: paid ? `${big(to)} should receive` : `Should arrive ${there}`,
         figure: got,
         under: hasLeft(m) ? gone : goes,
         line: `${got} to ${to}`,
@@ -126,12 +142,18 @@ export function outcomeOf(m: Move): Outcome {
         lead: m.now.where === 'not known' ? 'It didn’t go through' : `Still in ${liesIn(m) ?? from}`,
         // all of it lies there, also what the fee would have been
         figure: left,
-        under: paid ? `${big(to)} received nothing` : `Nothing arrived in ${to}`,
+        under: paid ? `${big(to)} received nothing` : `Nothing arrived ${there}`,
         line: `Not ${paid ? 'sent' : 'moved'}: ${sum} to ${to}`,
       };
     default:
       return { lead: 'Not credited', figure: left, under: 'Nothing arrived in trading', line: `Not credited: ${left}` };
   }
+}
+
+// A completed move stays off the open list even while its receipt has no time of credit.
+export function whenEnded(m: Move): string {
+  const at = m.state === 'arrived' && m.to.where === 'trading' ? m.steps.at(-1)?.at : m.endedAt;
+  return at === undefined || at === null ? '' : when(at);
 }
 
 /** The one time that counts for a move that is on its way: when it should be there, as a clock says it. */

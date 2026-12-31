@@ -1,6 +1,7 @@
 /** Charts that answer one question: where is the price between the things that will happen by themselves? Drawn in whole pixels of the screen. */
 import { numberWords } from './locale.ts';
 import { memo, useEffect, useRef, useState, type JSX } from 'react';
+import { askNow } from '../../base/ask-ahead.ts';
 import type { Candle, Dec, Market, MarketId, Plug, Point, Step } from '../../plug.ts';
 import { day, hour } from './kit.tsx';
 
@@ -301,4 +302,8 @@ export const Spark = memo(function Spark({
 });
 export function useSpan(first: Span): [Span, (s: Span) => void] {
   return useState<Span>(first);
+}
+/** At the press that opens a coin, before its page is drawn. `span`: the one the page opens with. */
+export function askChart(plug: Plug, market: MarketId | null | undefined, span: Span): void {
+  if (market) askNow(plug.candles(market, WAY[span][0]));
 }

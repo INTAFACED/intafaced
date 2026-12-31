@@ -6,8 +6,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { PhoneCandles } from './candles.tsx';
+import { Lens } from './lens.tsx';
 import { Liquid, shown } from './liquid.ts';
-import { BehindSheet, Pool } from './pool.tsx';
+import { BehindSheet, Pane, Pool } from './pool.tsx';
 import { Roll } from './roll.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -343,7 +344,10 @@ it('Liquid skips redrawing while held unless !fresh, and still samples late fram
   expect(gl.draws).toBe(0);
 
   canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  // Chrome paints it white until the graphics are back.
+  expect(canvas.style.visibility).toBe('hidden');
   canvas.dispatchEvent(new Event('webglcontextrestored'));
+  expect(canvas.style.visibility).toBe('');
   frames.runNext(16);
   expect(gl.draws).toBeGreaterThan(0);
   expect(frames.pending).toBe(0);
@@ -405,4 +409,189 @@ it('Pool defers WebGL2 Liquid until first uncovered, then keeps it mounted while
   expect(shown.liquid).toBe(instance);
   expect(instance?.held).toBe(true);
   expect(box.querySelector('.page')?.classList.contains('bare')).toBe(false);
+});
+
+// Catches: the glass lying beside its frame for good, where the graphics took longer to start than a pane has to come up and nothing flows that would look again; types, lint and the tests above miss where the last look was taken.
+it('Pool looks at a pane until it stands, however late the first picture came', () => {
+  const frames = makeFrames(),
+    gl = makeGl();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((id) => (id === 'webgl2' ? (gl.gl as never) : null));
+  vi.stubGlobal('matchMedia', () => partial<MediaQueryList>({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  const { root, box } = mount();
+  act(() =>
+    root.render(
+      <Pool held={false} name="home" over={() => {}}>
+        <Pane>Glass</Pane>
+      </Pool>,
+    ),
+  );
+  const pane = box.querySelector<HTMLElement>('.pane')!;
+  let y = 36,
+    running = true;
+  pane.getBoundingClientRect = () => partial<DOMRect>({ x: 10, y, width: 300, height: 200 });
+  // The browser says it of the whole page at once.
+  box.querySelector<HTMLElement>('.page')!.getAnimations = () =>
+    running
+      ? [
+          partial<Animation>({
+            playState: 'running',
+            effect: partial<KeyframeEffect>({ target: pane, pseudoElement: null, getComputedTiming: () => ({}) }),
+          }),
+        ]
+      : [];
+  const drawn = (): number | undefined => shown.liquid?.panes.get(pane)?.y;
+
+  // The first picture comes long after the pane was added, and it waits for its turn.
+  frames.runNext(3000);
+  frames.runNext(16);
+  frames.runNext(16);
+  expect(drawn()).toBe(36);
+  y = 44;
+  frames.runNext(16);
+  y = 50;
+  running = false;
+  for (let i = 0; i < 4; i++) frames.runNext(16);
+  expect(drawn()).toBe(50);
+  // And then it rests.
+  expect(frames.pending).toBe(0);
+});
+
+/** A pane whose place is asked is counted: a page of these, of which the first is on its way for 400 ms. */
+function room(still: number) {
+  const frames = makeFrames(),
+    gl = makeGl();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((id) => (id === 'webgl2' ? (gl.gl as never) : null));
+  const { root, box } = mount(),
+    asked = new Map<Element, number>(),
+    began = frames.now;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    asked.set(this, (asked.get(this) ?? 0) + 1);
+    const at = panes.indexOf(this),
+      way = at === 0 ? Math.max(0, 16 - (frames.now - began) / 25) : 0;
+    return partial<DOMRect>(at < 0 ? { x: 0, y: 0, width: 0, height: 0 } : { x: 10, y: at * 100 + way + down, width: 300, height: 90 });
+  });
+  let panes: HTMLElement[] = [],
+    down = 0;
+  act(() =>
+    root.render(
+      <Pool held={false} name="home" over={() => {}}>
+        <p>word</p>
+        {Array.from({ length: still + 1 }, (_, i) => (
+          <Pane key={i}>Glass</Pane>
+        ))}
+      </Pool>,
+    ),
+  );
+  panes = [...box.querySelectorAll<HTMLElement>('.pane')];
+  box.querySelector<HTMLElement>('.page')!.getAnimations = () =>
+    frames.now - began < 400
+      ? [
+          partial<Animation>({
+            playState: 'running',
+            effect: partial<KeyframeEffect>({ target: panes[0]!, pseudoElement: null, getComputedTiming: () => ({}) }),
+          }),
+        ]
+      : [];
+  return {
+    frames,
+    box,
+    panes,
+    asked: () => panes.reduce((all, x) => all + (asked.get(x) ?? 0), 0),
+    drawn: (i: number) => shown.liquid?.panes.get(panes[i]!)?.y,
+    push: (px: number) => (down = px),
+  };
+}
+
+// Catches: every pane asked for its place in every frame of the first second, though only one of them is on its way; types, lint and the tests above miss how often the page is laid out for it.
+it('Pool asks in the first second only the panes that can have moved, and finds each of them where it stands', async () => {
+  const { frames, box, asked, drawn, push } = room(9);
+  frames.runNext(16);
+  // At first it knows none of them.
+  expect(asked()).toBe(10);
+  for (let i = 0; i < 24; i++) frames.runNext(16);
+  // One is on its way: only that one is asked.
+  expect(asked()).toBe(10 + 24);
+  for (let i = 0; i < 20; i++) frames.runNext(16);
+  // It has arrived, and nobody else moved.
+  expect(asked()).toBe(10 + 24);
+  expect(drawn(0)).toBe(0);
+
+  // A word above them changes, and all of them give way: they are drawn there in the very next frame.
+  push(24);
+  box.querySelector('p')!.textContent = 'a longer word';
+  await Promise.resolve();
+  frames.runNext(16);
+  expect(asked()).toBe(10 + 24 + 10);
+  expect([drawn(0), drawn(9)]).toEqual([24, 924]);
+  for (let i = 0; i < 15; i++) frames.runNext(16);
+  expect(asked()).toBe(10 + 24 + 10);
+});
+
+// Catches: every style of the page worked out only to hear what moves, in a frame that asks all the panes anyway; types, lint and the tests above miss which of the two comes first.
+it('Pool hears what moves only after it has asked, where it asks every pane', async () => {
+  const { frames, box, panes, asked } = room(3),
+    page = box.querySelector<HTMLElement>('.page')!,
+    moving = page.getAnimations.bind(page),
+    before: number[] = [];
+  page.getAnimations = (how) => {
+    before.push(asked());
+    return moving(how);
+  };
+  frames.runNext(16);
+  expect(before).toEqual([panes.length]);
+  // Then only the one on its way is asked, so what moves has to be known first.
+  frames.runNext(16);
+  expect(before).toEqual([panes.length, panes.length]);
+  expect(asked()).toBe(panes.length + 1);
+  box.querySelector('p')!.textContent = 'a longer word';
+  await Promise.resolve();
+  frames.runNext(16);
+  expect(before.at(-1)).toBe(2 * panes.length + 1);
+});
+
+// Catches: the liquid and the dock's edge waking the whole page in every frame while only the liquid flows, which draws fifteen times a second; types, lint and the tests above miss what a phone in the hand is woken for.
+it('Liquid sleeps between two pictures, the floating glass goes along with it, and whatever happens wakes both at once', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const frames = makeFrames(),
+      { liquid, gl } = startLiquid(() => {});
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      partial<DOMRect>({ x: 10, y: 700, top: 700, bottom: 800, width: 300, height: 100 }),
+    );
+    shown.liquid = liquid;
+    const { root } = mount();
+    act(() => root.render(<Lens />));
+    liquid.place(0, 800, 390, 1600);
+    const go = (ms: number): number => {
+      let woken = 0;
+      for (let past = 0; past < ms; past += 16.7) {
+        vi.advanceTimersByTime(16.7);
+        if (frames.runNext(16.7)) woken++;
+      }
+      return woken;
+    };
+    // The dock looks where it stands until it has come up.
+    go(1000);
+    gl.resetDraws();
+    const woken = go(1000);
+    // Six calls are one picture of the flowing liquid.
+    const pictures = gl.draws / 6;
+    expect(pictures).toBeGreaterThanOrEqual(14);
+    expect(pictures).toBeLessThanOrEqual(16);
+    expect(woken).toBe(pictures);
+
+    // Asleep, it is touched: the next frame draws.
+    while (frames.pending) {
+      vi.advanceTimersByTime(16.7);
+      frames.runNext(16.7);
+    }
+    gl.resetDraws();
+    liquid.touch();
+    frames.runNext(16.7);
+    expect(gl.draws).toBeGreaterThan(0);
+  } finally {
+    shown.liquid = null;
+    vi.useRealTimers();
+  }
 });

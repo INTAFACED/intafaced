@@ -54,6 +54,12 @@ export function aired(kind: Kind, r: Range, air: number): Range {
   if (r.hi === r.lo) return { lo: r.lo - (Math.abs(r.lo) * 0.005 || 1), hi: r.hi + (Math.abs(r.hi) * 0.005 || 1) };
   return pulled(kind, r, 1 + air * 2);
 }
+/** The range with one more price in it, as long as the candles keep a fifth of the height. Farther away its label stands at the edge. */
+export function reaching(r: Range, price: number): Range {
+  const lo = Math.min(r.lo, price),
+    hi = Math.max(r.hi, price);
+  return hi - lo <= 5 * (r.hi - r.lo) ? { lo, hi } : r;
+}
 /** From one range to another in even steps for the eye, also on a logarithmic scale. */
 export function between(kind: Kind, a: Range, b: Range, k: number): Range {
   const mix = (x: number, y: number) => unbend(kind, bend(kind, x) + (bend(kind, y) - bend(kind, x)) * k);

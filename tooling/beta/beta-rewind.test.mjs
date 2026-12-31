@@ -1,15 +1,14 @@
-// tooling-tests: first. Runs headless Chromium replay fixtures (~20-30 s on CI).
+// tooling-tests: first. Runs headless Chromium replay fixtures (~20 s on CI).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
-import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { buildAnswers } from './beta-rewind-answers.mjs';
-import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
+import { makeBaseTape, makeTempDir, removeTempDirs, writeDistApp } from './beta-rewind-fixtures.mjs';
 import { loadFlightEngine, readTapeFile, sessionRecordToFlightTape } from './beta-rewind-flight.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, assertZeroLeaks, scrubTogetherResponse, syntheticUserId } from './beta-rewind-scrub.mjs';
@@ -26,45 +25,10 @@ import {
   replayTape,
   resolveReplay,
   resolveSession,
-  runCompare,
   runWhatIf,
 } from './beta-rewind.mjs';
 
-const tempDirs = [];
 let sharedBrowser = null;
-
-function makeTempDir(prefix) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function writeDistApp(html, extraFiles = {}) {
-  const dir = makeTempDir('rewind-app-');
-  fs.writeFileSync(path.join(dir, 'index.html'), html, 'utf8');
-  for (const [rel, content] of Object.entries(extraFiles)) {
-    const full = path.join(dir, rel);
-    fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, content, 'utf8');
-  }
-  return dir;
-}
-
-function makeBaseTape(events, overrides = {}) {
-  return {
-    version: 1,
-    sessionId: overrides.sessionId ?? `sess_${randomBytes(4).toString('hex')}`,
-    actor: overrides.actor ?? `a_${randomBytes(8).toString('hex')}`,
-    startedAtMs: overrides.startedAtMs ?? 1_760_000_000_000,
-    servedCommit: overrides.servedCommit ?? 'abc1234',
-    initialRoute: overrides.initialRoute ?? '/desk?symbol=BTC-PERP',
-    viewport: overrides.viewport ?? { width: 1280, height: 800, dpr: 1 },
-    reducedMotion: overrides.reducedMotion ?? false,
-    initialStorage: overrides.initialStorage ?? {},
-    events,
-    ...(overrides.blobs ? { blobs: overrides.blobs } : {}),
-  };
-}
 
 before(async () => {
   sharedBrowser = await launchReplayBrowser();
@@ -77,11 +41,7 @@ after(async () => {
     } catch {}
     sharedBrowser = null;
   }
-  for (const dir of tempDirs) {
-    try {
-      fs.rmSync(dir, { recursive: true, force: true });
-    } catch {}
-  }
+  removeTempDirs();
 });
 
 // ============================================================================
@@ -1042,177 +1002,6 @@ test('RewindStore bridge synthesizes server-only httpByRid, slices long sessions
 });
 
 // ============================================================================
-// 7. --emit-test End-to-End Proof (FAILS on buggy build, PASSES on repaired!)
-// ============================================================================
-test('emitRegressionTest produces zero-leak private test that FAILS on buggy build and PASSES on repaired build', async () => {
-  const buggyDist = writeDistApp(`<!doctype html>
-<html data-money-mode="test">
-<body>
-  <button data-testid="submit-btn">Place Order</button>
-  <script>
-    document.querySelector('[data-testid="submit-btn"]').addEventListener('click', () => {
-      throw new Error('OrderFormCrash: null quantity precision');
-    });
-  </script>
-</body>
-</html>`);
-
-  const repairedDist = writeDistApp(`<!doctype html>
-<html data-money-mode="test">
-<body>
-  <button data-testid="submit-btn">Place Order</button>
-  <div id="ok"></div>
-  <script>
-    document.querySelector('[data-testid="submit-btn"]').addEventListener('click', () => {
-      document.getElementById('ok').textContent = 'submitted safely';
-    });
-  </script>
-</body>
-</html>`);
-
-  const tape = makeBaseTape([
-    { kind: 'ui.press', seq: 1, tMs: 20, target: { tag: 'button', testId: 'submit-btn' } },
-    { kind: 'fault', seq: 2, tMs: 25, faultKind: 'error', name: 'Error', message: 'OrderFormCrash: null quantity precision' },
-  ]);
-
-  // Verify runCompare detects the fix cleanly!
-  const cmp = await runCompare({
-    tape,
-    recordedDistDir: buggyDist,
-    todayDistDir: repairedDist,
-    captureScreenshots: false,
-  });
-  assert.equal(cmp.recorded.verdict.reproduced, true);
-  assert.equal(cmp.today.verdict.reproduced, false);
-  assert.equal(cmp.today.faults.length, 0);
-  assert.equal(cmp.fixed, true);
-
-  const missingButton = writeDistApp('<!doctype html><html data-money-mode="test"><body></body></html>');
-  const incomplete = await runCompare({
-    tape,
-    recordedDistDir: buggyDist,
-    todayDistDir: missingButton,
-    browser: sharedBrowser,
-    captureScreenshots: false,
-  });
-  assert.equal(incomplete.today.divergences[0].kind, 'ui_target_missing');
-  assert.equal(incomplete.fixed, false);
-
-  // A press that something covers is told as a difference, and the picture of the moment is still made.
-  const coveredButton = writeDistApp(
-    '<!doctype html><html data-money-mode="test"><body><button data-testid="submit-btn">Place Order</button><div style="position:fixed;inset:0"></div></body></html>',
-  );
-  const covered = await replayTape({ tape, distDir: coveredButton, browser: sharedBrowser, outDir: makeTempDir('rewind-covered-') });
-  assert.deepEqual(
-    covered.divergences.map((d) => d.kind),
-    ['ui_action_failed'],
-  );
-  assert.ok(fs.existsSync(covered.screenshots.end));
-  assert.match(incomplete.summary, /incomplete/i);
-
-  // 1) Default private output under <rewindDir>/tests/ (mode 0o600)
-  const tempRewindDir = makeTempDir('rewind-private-');
-  const privEmit = emitRegressionTest({
-    tape,
-    verdict: cmp.recorded.verdict,
-    rewindDir: tempRewindDir,
-    recordedBuild: buggyDist,
-  });
-  assert.equal(privEmit.privateByDefault, true);
-  assert.ok(privEmit.outPath.startsWith(path.join(tempRewindDir, 'tests') + path.sep));
-  assert.equal(fs.statSync(privEmit.outPath).mode & 0o777, 0o600);
-  const emittedSource = fs.readFileSync(privEmit.outPath, 'utf8');
-  assert.match(emittedSource, /replayTape/);
-  assert.doesNotMatch(emittedSource, /example\.invalid/);
-
-  // 2) Refuse to emit if a canary leak is present
-  const canaryViewer = `canary_${randomBytes(4).toString('hex')}@example.invalid`;
-  assert.throws(
-    () =>
-      emitRegressionTest({
-        tape: makeBaseTape([{ kind: 'fault', seq: 1, tMs: 10, faultKind: 'error', name: 'Error', message: `leak ${canaryViewer}` }]),
-        outPath: path.join(makeTempDir('rewind-leak-'), 'should-not-exist.test.mjs'),
-        canaryContext: { viewerEmail: canaryViewer },
-      }),
-    /rewind secret leak detected/,
-  );
-
-  // 3) Actually EXECUTE the emitted test file against buggyDist -> MUST FAIL on the target assertion!
-  const childEnvBase = { ...process.env };
-  delete childEnvBase.NODE_TEST_CONTEXT;
-
-  let buggyExitStatus = 0;
-  let buggyOutput = '';
-  try {
-    execFileSync(process.execPath, ['--test', privEmit.outPath], {
-      env: { ...childEnvBase, REWIND_RECORDED_DIST: buggyDist, REWIND_TARGET_DIST: buggyDist },
-      encoding: 'utf8',
-      stdio: 'pipe',
-      timeout: 90_000,
-    });
-  } catch (err) {
-    buggyExitStatus = err.status;
-    buggyOutput = `${err.stdout ?? ''}\n${err.stderr ?? ''}`;
-  }
-  assert.equal(
-    buggyExitStatus,
-    1,
-    `emitted regression test MUST FAIL with exit 1 on buggy build (got ${String(buggyExitStatus)}):\n${buggyOutput}`,
-  );
-  assert.match(buggyOutput, /OrderFormCrash/, `emitted failure must cite the exact recorded fault:\n${buggyOutput}`);
-
-  // 4) Actually EXECUTE the EXACT SAME emitted test file against repairedDist -> MUST PASS!
-  const passOut = execFileSync(process.execPath, ['--test', privEmit.outPath], {
-    env: { ...childEnvBase, REWIND_RECORDED_DIST: buggyDist, REWIND_TARGET_DIST: repairedDist },
-    encoding: 'utf8',
-    timeout: 90_000,
-  });
-  assert.match(passOut, /pass 2/i, `emitted regression test must pass both subtests on repaired build:\n${passOut}`);
-});
-
-// Catches: a second swap in the generated test undoing the race that triggered the fault, or another build shown as the recorded moment.
-test('a repair test runs the changed order exactly once and rejects a missing press', async () => {
-  const dir = makeTempDir('rewind-swap-test-');
-  const cli = path.join(import.meta.dirname, 'beta-rewind.mjs');
-  const tape = makeBaseTape([
-    { kind: 'ui.press', seq: 1, tMs: 20, target: { testId: 'quote' } },
-    { kind: 'ui.press', seq: 2, tMs: 40, target: { testId: 'review' } },
-    { kind: 'fault', seq: 3, tMs: 50, faultKind: 'error', name: 'Error', message: 'Missing quote' },
-  ]);
-  const file = path.join(dir, 'fixture.json');
-  const emitted = path.join(dir, 'order.test.mjs');
-  const build = path.join(dir, 'builds', tape.servedCommit);
-  const today = path.join(dir, 'apps', 'customer', 'dist');
-  const buttons = `<!doctype html><html data-money-mode="test"><body>
-    <button data-testid="quote">Quote</button><button data-testid="review">Review</button>`;
-  fs.mkdirSync(today, { recursive: true });
-  fs.writeFileSync(path.join(today, 'index.html'), buttons);
-  fs.writeFileSync(file, JSON.stringify(tape));
-  const input = ['--tape', file, '--dir', dir];
-  await assert.rejects(rewindMain([...input, '--compare'], { repoRoot: dir }), /without the archived/);
-  await assert.rejects(rewindMain(input, { repoRoot: dir }), /without the archived/);
-  fs.mkdirSync(build, { recursive: true });
-  fs.writeFileSync(
-    path.join(build, 'index.html'),
-    buttons +
-      `<script>
-    let ready = false;
-    document.querySelector('[data-testid=quote]').onclick = () => { ready = true; };
-    document.querySelector('[data-testid=review]').onclick = () => { if (!ready) throw new Error('Missing quote'); };
-  </script>`,
-  );
-  const env = { ...process.env, REWIND_TARGET_DIST: today, REWIND_RECORDED_DIST: build };
-  delete env.NODE_TEST_CONTEXT;
-  const opts = { env, timeout: 60_000, encoding: 'utf8', stdio: 'pipe' };
-  const report = JSON.parse(execFileSync(process.execPath, [cli, ...input, '--swap', '1,2', '--emit-test', emitted, '--json'], opts));
-  assert.equal(report.verdict.reproduced, true);
-  const run = () => execFileSync(process.execPath, ['--test', emitted], opts);
-  assert.match(run(), /pass 2/i);
-  fs.writeFileSync(path.join(today, 'index.html'), '<html data-money-mode="test"><body></body></html>');
-  assert.throws(run, (error) => error.status === 1 && /incomplete target replay/.test(error.stdout));
-});
-
-// ============================================================================
 // 8. Artifacts (before.png / fault.png / end.png / verdict.json / timeline.json),
 //    Real-Money Refusal, CLI --list, and Wall-Clock Budget (< 15s)
 // ============================================================================
@@ -1518,6 +1307,79 @@ test('every question of a bundled read gets its own answer, however the replayed
   assert.ok(result.divergences.some((d) => d.kind === 'unmatched_request' && d.url.startsWith('/api/v1/venue/candles')));
 });
 
+// Catches: a report that lets "can't be read" pass for what the person saw, where the replay alone lacks the copied account (#19243).
+test("the report names the parts that are not the person's screen when the copied account is not on the tape", async () => {
+  const url = '/api/trade/trpc/accountCopy.get';
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><script type="module">
+      let mode = 'loading';
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode }));
+      // as shared/api.ts does: an answer that doesn't come is given up after fifteen seconds
+      const stop = new AbortController();
+      setTimeout(() => stop.abort(new Error('Request timed out')), 15000);
+      fetch('${url}', { signal: stop.signal }).then((r) => r.json()).then(() => { mode = 'figures'; }, () => { mode = 'unread'; });
+    </script></html>`);
+  const none = { reading: null, stands: '7', traded: false, copy: null, refused: null };
+  const replayed = async (name, data) => {
+    const store = new RewindStore({ dir: makeTempDir(`rewind-${name}-`) });
+    const sessionId = `sess_${name}`;
+    const events = [
+      { kind: 'http.start', rid: 'copy', tMs: 1, path: url },
+      { kind: 'http.headers', rid: 'copy', tMs: 40, status: 200 },
+      { kind: 'http.body', rid: 'copy', tMs: 40, status: 200 },
+      // A question with its parameters, as every tape of the app has.
+      { kind: 'http.start', rid: 'chart', tMs: 1, path: '/api/v1/venue/candles', query: { symbol: 'BTC-PERP' } },
+      { kind: 'ui.nav', tMs: 16_000, route: '/money' },
+    ];
+    const rawBodyBuffer = Buffer.from(JSON.stringify({ result: { data } }));
+    store.storeHttpBody({ actor: actorHash(store.getSalt(), 'fixture'), sessionId, rid: 'copy', rawUrl: url, status: 200, rawBodyBuffer });
+    const { httpByRid } = store.loadSessionTape(sessionId);
+    const result = await replayTape({ tape: { events, httpByRid }, distDir, browser: sharedBrowser });
+    return { mode: result.finalBelief.mode, report: formatReport(result) };
+  };
+  // Both wait real seconds for an answer that doesn't come, so they wait together.
+  const [copied, own] = await Promise.all([replayed('copied', { ...none, copy: { address: null } }), replayed('own', none)]);
+  assert.equal(copied.mode, 'unread');
+  assert.match(copied.report, /NOT THE PERSON'S SCREEN: the total, the account boxes, the chart of everything, What you own/);
+  assert.equal(own.mode, 'figures');
+  assert.doesNotMatch(own.report, /NOT THE PERSON'S SCREEN/);
+});
+
+// Catches: the Reconnecting screen instead of the moment, for a person with a second tab open: that tab asked who is signed in,
+// so this one's tape lacks the question. And another market's candles on a page that asks its reads one by one (#19192).
+test('a tape without the sign-in question replays as the person was, and a chart never gets another market', async () => {
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><script type="module">
+      const said = {};
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ signedIn: said.who === 200, mode: JSON.stringify(said) }));
+      const ask = () => fetch('/api/identity/trpc/auth.refresh', { method: 'POST', body: '{}' });
+      const chart = async (symbol) => (await (await fetch('/api/v1/venue/chart-candles?symbol=' + symbol + '&interval=1h')).json()).value;
+      said.who = (await ask()).status;
+      said.eth = (await chart('ETH-PERP')) ?? 'none';
+      said.btc = await chart('BTC-PERP');
+      said.again = (await ask()).status;
+    </script></html>`);
+  const replay = async (signedIn) => {
+    const events = [
+      { kind: 'http.start', rid: 'btc', tMs: 5, path: '/api/v1/venue/chart-candles', query: { symbol: 'BTC-PERP', interval: '1h' } },
+      { kind: 'http.headers', rid: 'btc', tMs: 40, status: 200 },
+      { kind: 'http.body', rid: 'btc', tMs: 40, status: 200, body: { value: 'btc candles' } },
+      { kind: 'belief', tMs: 60, snapshot: { route: '/desk', signedIn: false } },
+      { kind: 'belief', tMs: 2000, snapshot: { route: '/desk', signedIn } },
+    ];
+    return replayTape({ tape: { events }, distDir, browser: sharedBrowser });
+  };
+  for (const [signedIn, status] of [
+    [true, 200],
+    [false, 401],
+  ]) {
+    const result = await replay(signedIn);
+    assert.deepEqual(JSON.parse(result.finalBelief.mode), { who: status, eth: 'none', btc: 'btc candles', again: status });
+    assert.equal(result.finalBelief.signedIn, signedIn);
+    assert.ok(!result.divergences.some((d) => d.url === '/api/identity/trpc/auth.refresh'));
+    assert.doesNotMatch(formatReport(result), /NOT THE MOMENT/);
+    assert.match(formatReport({ ...result, beliefs: [] }), /NOT THE MOMENT/);
+  }
+});
+
 // Catches: a replay whose press hits another market than the person's did, handed over as the moment (project-state#5648).
 test('the starred markets come back, and a press that lands elsewhere is called out', async () => {
   const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><body><script type="module">
@@ -1704,6 +1566,49 @@ test('a hold moves out before the timer fires, receives a price and returns to i
 });
 
 // Catches: a working replay of hand-written events hiding a broken browser-to-CLI handoff.
+test('a picture the browser refuses once is taken again; a lasting refusal or another error still fails (#19742)', async () => {
+  const distDir = writeDistApp('<!doctype html><html data-money-mode="test"><body>ok</body></html>');
+  const refusal = 'page.screenshot: Protocol error (Page.captureScreenshot): Unable to capture screenshot';
+  // The real browser, except that its first pictures fail.
+  const replayWith = async (message, failures) => {
+    let takes = 0;
+    const browser = {
+      newContext: async (options) => {
+        const context = await sharedBrowser.newContext(options);
+        const newPage = context.newPage.bind(context);
+        context.newPage = async () => {
+          const page = await newPage();
+          const screenshot = page.screenshot.bind(page);
+          page.screenshot = async (shot) => {
+            takes += 1;
+            if (takes <= failures) throw new Error(message);
+            return screenshot(shot);
+          };
+          return page;
+        };
+        return context;
+      },
+    };
+    const run = replayTape({ tape: makeBaseTape([]), distDir, outDir: makeTempDir('rewind-refused-'), browser });
+    const [outcome] = await Promise.allSettled([run]);
+    return { ...outcome, takes };
+  };
+
+  const once = await replayWith(refusal, 1);
+  assert.equal(once.status, 'fulfilled', String(once.reason));
+  assert.ok(fs.statSync(once.value.screenshots.before).size > 100);
+  assert.ok(fs.statSync(once.value.screenshots.end).size > 100);
+  assert.equal(once.takes, 3, 'one refused take, then before.png and end.png');
+
+  const lasting = await replayWith(refusal, Infinity);
+  assert.match(String(lasting.reason), /Unable to capture screenshot/);
+  assert.equal(lasting.takes, 3);
+
+  const other = await replayWith('page.screenshot: Target crashed', Infinity);
+  assert.match(String(other.reason), /Target crashed/);
+  assert.equal(other.takes, 1);
+});
+
 test('a browser press and a price fault are found from the time alone in a cold offline CLI', async (t) => {
   const dir = makeTempDir('rewind-moment-cli-');
   const commit = 'abcd1234';

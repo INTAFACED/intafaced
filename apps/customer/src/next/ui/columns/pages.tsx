@@ -5,6 +5,7 @@ import { Activity, AwayIs, LineIs, Next, OrderIs, Told } from './lists.tsx';
 import { Everything, MoveIs, NAME, People, PlaceIs } from './money.tsx';
 import { Trades } from './mine.tsx';
 import { Sold } from './sell.tsx';
+import { Taxes } from './taxes.tsx';
 import { Done, Lost } from './sure.tsx';
 import { baseOf, known, type Page } from './trail.ts';
 
@@ -22,6 +23,8 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
       return <AwayIs />;
     case 'activity':
       return <Activity />;
+    case 'taxes':
+      return <Taxes />;
     case 'order':
       return <OrderIs id={p.id} />;
     case 'move':
@@ -60,6 +63,12 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'sure':
     case 'suremoney':
     case 'suresell':
+    case 'pay':
+    case 'surepay':
+    case 'paid':
+    case 'collect':
+    case 'surewallet':
+    case 'fromwallet':
       return <></>;
   }
 }
@@ -76,6 +85,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Last 30 days';
     case 'money':
       return 'Money';
+    case 'taxes':
+      return 'For your taxes';
     case 'place':
       return NAME[p.where];
     case 'next':
@@ -124,12 +135,22 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Send';
     case 'send':
       return p.name ?? 'Address';
+    case 'pay':
+      return p.way === 'split' ? 'Split a bill' : p.way === 'ask' ? 'Ask for money' : 'Pay';
+    case 'paid':
+      return 'Between you';
+    case 'collect':
+      return known(plug.pay?.came.read())?.item?.way === 'out' ? 'Your link' : 'For you';
     case 'shift':
       return p.to === 'wallet' ? 'Withdraw' : 'Move';
     case 'sure':
     case 'suremoney':
     case 'suresell':
+    case 'surepay':
+    case 'surewallet':
       return 'Review';
+    case 'fromwallet':
+      return p.id ? 'Order' : 'From your wallet';
     case 'sold':
     case 'done':
       return 'Done';

@@ -23,10 +23,6 @@
       "text": "Sign in",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1314,
-        "y": 32
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -47,10 +43,6 @@
       "text": "Send me a code",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 683,
-        "y": 270
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -79,10 +71,6 @@
       "text": "BTC",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 539,
-        "y": 94
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -93,10 +81,6 @@
       "text": "See it",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 728,
-        "y": 334
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -105,6 +89,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Review",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -113,6 +98,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Allow trading, agree to the fee of 0.005%",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -122,10 +108,6 @@
       "action": "hold_text",
       "text": "Hold to long BTC",
       "durationMs": 1600,
-      "fallbackXY": {
-        "x": 1082,
-        "y": 454
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -136,10 +118,6 @@
       "text": "Look at Bitcoin",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1082,
-        "y": 482
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -150,60 +128,43 @@
       "text": "Close",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1256,
-        "y": 100
-      },
-      "screenChanged": true,
-      "alertsAfter": []
-    },
-    {
-      "step": 13,
-      "stage": "signIn",
-      "action": "click_xy",
-      "x": 125,
-      "y": 690,
-      "doubleClick": false,
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 14,
       "stage": "signIn",
-      "action": "click_xy",
-      "x": 125,
-      "y": 485,
-      "doubleClick": false,
+      "action": "click_text",
+      "text": "Open trades",
+      "index": 0,
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 15,
       "stage": "signIn",
-      "action": "click_xy",
-      "x": 125,
-      "y": 442,
-      "doubleClick": false,
+      "action": "click_text",
+      "text": "BTC",
+      "index": 0,
+      "within": "Open trades",
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 16,
       "stage": "signIn",
-      "action": "click_xy",
-      "x": 858,
-      "y": 268,
-      "doubleClick": false,
+      "action": "click_text",
+      "text": "BTC perpetual",
+      "index": 0,
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 17,
       "stage": "signIn",
-      "action": "click_xy",
-      "x": 1175,
-      "y": 176,
-      "doubleClick": false,
+      "action": "click_text",
+      "text": "Close",
+      "index": 1,
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -213,10 +174,6 @@
       "action": "hold_text",
       "text": "Hold to close BTC",
       "durationMs": 1600,
-      "fallbackXY": {
-        "x": 1082,
-        "y": 307
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -225,6 +182,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Escape",
+      "once": "BTC is closed",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -235,10 +193,6 @@
       "text": "Close",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1256,
-        "y": 100
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -249,10 +203,6 @@
       "text": "Withdraw",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 819,
-        "y": 91
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -271,6 +221,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Review",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -280,10 +231,6 @@
       "action": "hold_text",
       "text": "Hold to withdraw $20.00",
       "durationMs": 1600,
-      "fallbackXY": {
-        "x": 683,
-        "y": 437
-      },
       "screenChanged": true,
       "alertsAfter": []
     },

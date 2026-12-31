@@ -7,15 +7,17 @@ import type { PublicAccount, PublicBook, PublicOrder, PublicPlace, PublicPositio
 import { dec, SCALE, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import { guardsNow } from '../../../features/trade/screen/futures/exit-figures';
 import type { VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
-import { factsOf } from '../../night/facts';
-import { judge, NONE, type Judged } from '../../night/judge';
+import { factsOf, type Sight } from '../../night/facts';
+import { judge, type Judged } from '../../night/judge';
 import type { WorstDay } from '../../night/rows';
 import { div as divScaled, feeOn, text, type Look, type Price, type Rules } from '../../night/sums';
 import type { Dec, Draft, MarketId, Time } from '../../plug';
 import type { Walk } from '../../plug/waits';
+import { bareTradesLine } from '../../base/bare-trades';
 import { round } from '../../base/dec';
 import { firedWay } from '../../base/fired';
 import { money } from '../../base/format';
+import { stopNoun } from '../../base/stop-words';
 import { firedOf } from '../orders/guards';
 import { coinOf } from '../orders/words';
 import { num } from './words';
@@ -221,8 +223,8 @@ function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccoun
   };
 }
 
-/** The night's judge on this account, from now until this time tomorrow. Nobody agreed to be rung, so nothing stands in for a stop. */
-function judged(own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged {
+/** One look at this account, from now until this time tomorrow. */
+function sightOf(own: Own, account: PublicAccount): Sight {
   const byCoin = new Map(own.markets.map((one) => [nameOf(one), one]));
   const known = new Map<string, Rules | null>();
   const look: Look = {
@@ -250,9 +252,26 @@ function judged(own: Own, account: PublicAccount, worstDay?: Readonly<Record<Mar
     return { coin: id, atMs: read.at, bids, asks };
   };
   const ours = account.terms.tradingKeys?.filter(({ id }) => own.ours.has(id)).map(({ id }) => id) ?? [];
-  const facts = factsOf({ until: own.now + DAY_MS, account, look, pricedAt: () => own.pricedAt, book, known: new Set(ours) });
-  return judge(facts, NONE, { ears: false, rings: false, ...(worstDay ? { worstDay } : {}) });
+  return { until: own.now + DAY_MS, account, look, pricedAt: () => own.pricedAt, book, known: new Set(ours) };
 }
+/** The night's judge on it. Nothing stands in for a stop. */
+const judged = (own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged =>
+  judge(factsOf(sightOf(own, account)), { worstDay: worstDay ?? null });
+
+/** The same look for whoever asks what may leave trading, and the market of each coin the exchange names. */
+export function lookAt(own: Own): { readonly sight: Sight; readonly marketOf: (coin: string) => MarketId } {
+  const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
+  const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
+  return { sight: sightOf(own, accountOf(own, coins)), marketOf: (coin) => markets.get(coin) ?? coin };
+}
+
+const bareOf = ({ symbol, side, size, markPrice }: VenuePosition) => ({
+  coin: coinOf(symbol),
+  side,
+  bareSize: size,
+  mark: markPrice,
+  pool: null,
+});
 
 const TITLES = { go: 'You can go', 'not yet': 'Not yet', 'cant tell': 'I can’t tell' } as const;
 const say = (is: Walk['is'], line: string, fix: Draft | null = null): Walk => ({ is, words: TITLES[is], line, fix });
@@ -469,25 +488,47 @@ function atWorst(one: VenuePosition | undefined): string | null {
   return left > ZERO ? ` At worst you lose the $${money(round(text(left), 2, 'ceil'))} set aside for it.` : null;
 }
 
-export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Walk {
+/**
+ * A stop is worked out in steps of a fifth, and a cent of the price can be enough for the next one. So the one that was offered last stays
+ * the offer for as long as the same trade needs one, no step lies between the two, and it still repairs what is missing.
+ */
+function offeredBefore(one: VenuePosition | undefined, was: Extract<Draft, { do: 'protect' }> | null, now: Dec): Dec | null {
+  if (!one || !was || was.market !== one.symbol || was.stop === now) return null;
+  const mark = of(one.markPrice);
+  const away = (stop: Dec): Scaled => (one.side === 'long' ? mark - of(stop) : of(stop) - mark);
+  const [before, then] = [away(was.stop), away(now)];
+  return before > ZERO && before * 4n >= then * 3n && before * 3n <= then * 4n ? was.stop : null;
+}
+
+/** `was`: what the last look at this account offered. */
+export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>> | null, was: Draft | null = null): Walk {
   const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
   const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
-  const bare = unbacked(own, coins);
-  if (bare) return say('cant tell', `I couldn’t read the money behind your ${coinOf(bare.symbol)} position.`);
   // The judge knows stops that wait. One that fired and still has a part to go is no reason to set another one, and none to leave.
   for (const one of own.positions) {
     const fired = firedOf(one, own.orders);
     if (fired)
       return say(
         'not yet',
-        `The stop on ${coinOf(one.symbol)} fired, and ${num(of(fired.left))} is still ${firedWay(one.side)[1]}. Nothing guarantees its price.`,
+        `The ${stopNoun(one.side)} on ${coinOf(one.symbol)} fired, and ${num(of(fired.left))} is still ${firedWay(one.side)[1]}. Nothing guarantees its price.`,
       );
   }
   const account = accountOf(own, coins);
   const { answer, opens, repairs: repairsBy } = judged(own, account, worstDay);
   const ready = (market: MarketId): boolean => own.closed(market) === null && !own.silent(market);
-  const [first] = answer.why;
-  if (answer.is === 'not yet' && first) {
+  const unread = unbacked(own, coins);
+  if (unread) {
+    // A trade without a stop is one whatever stands behind it. What it can cost hangs on that money, so no sum is said.
+    const noStop = answer.why
+      .filter(({ what }) => what === 'no stop')
+      .map(({ market }) => own.positions.find((one) => coins.get(one.symbol) === market));
+    const line = bareTradesLine(noStop.flatMap((one) => (one ? [{ ...bareOf(one), maxLoss: '0' }] : [])));
+    if (line) return { ...say('not yet', line.words), bare: noStop.flatMap((one) => (one ? [one.symbol] : [])) };
+    return say('cant tell', `I couldn’t read the money behind your ${coinOf(unread.symbol)} position.`);
+  }
+  /** What the reasons `why` say, the first of them with its one press. */
+  const told = (why: Judged['answer']['why']): Walk => {
+    const first = why[0]!;
     let fixLoss: Dec | undefined;
     let fixLossCount: number | undefined;
     let tighten: Walk['tighten'];
@@ -532,10 +573,21 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       const market = first.market === null ? undefined : markets.get(first.market);
       // More than one order of it would be needed, or it has to be made smaller first: then a price alone repairs nothing.
       if (market && first.price && !first.each && ready(market)) {
-        const stop = { do: 'protect', market, stop: first.price, target: 'keep' } as const;
-        if (repairs(own, account, stop, { id: first.id, coin: first.market! }, worstDay)) {
+        const fresh = { do: 'protect', market, stop: first.price, target: 'keep' } as const;
+        const before =
+          first.what === 'late stop' && !first.wide && was?.do === 'protect'
+            ? offeredBefore(
+                own.positions.find((one) => one.symbol === market),
+                was,
+                first.price,
+              )
+            : null;
+        const works = (one: typeof fresh): boolean => repairs(own, account, one, { id: first.id, coin: first.market! }, worstDay);
+        const kept = before === null ? null : { ...fresh, stop: before };
+        const stop = kept !== null && works(kept) ? kept : fresh;
+        if (stop === kept || works(fresh)) {
           if (first.what === 'late stop') {
-            const after = lossAfterStop(own, account, first.market!, first.price);
+            const after = lossAfterStop(own, account, first.market!, stop.stop);
             if (after) {
               fixLoss = after.loss;
               fixLossCount = after.count;
@@ -547,22 +599,26 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       if (first.what === 'late stop' && first.shrink) {
         const shrunk = shrinkFix(first.shrink);
         if (shrunk) {
-          extraLine = atWorst(own.positions.find((one) => one.symbol === market)) ?? ' Moving the stops closer isn’t enough.';
+          const g = own.positions.some((p) => p.side === 'short') ? 'auto-closes' : 'auto-sells';
+          extraLine = atWorst(own.positions.find((one) => one.symbol === market)) ?? ` Moving the ${g} closer isn’t enough.`;
           return shrunk;
         }
       }
+      // Nothing we could offer makes it safe, but what it can cost is known.
+      if (first.what === 'late stop') extraLine = atWorst(own.positions.find((one) => one.symbol === market)) ?? '';
       return null;
     })();
     const large = first.what === 'no stop' && first.each && first.market ? markets.get(first.market) : undefined;
     const size = large && own.positions.find((one) => one.symbol === large)?.size;
     const each = of(first.each ?? '0');
     const split = large && size && each > ZERO ? { market: large, parts: Number((of(size) + each - 1n) / each), each: text(each) } : null;
-    const stops = worstDay ? collectStops(own, account, answer.why, markets, ready, worstDay) : {};
-    const more = answer.why.length - 1;
+    const stops = worstDay ? collectStops(own, account, why, markets, ready, worstDay) : {};
+    const more = why.length - 1;
     const rest = more === 0 ? '' : more === 1 ? ' One more thing is missing.' : ` ${more} more things are missing.`;
-    const out = say('not yet', `${first.words}${extraLine}${rest}`, fix);
+    // Trades without a stop are all named in one sentence, the judge's own.
+    const out = say('not yet', first.what === 'no stop' ? answer.line : `${first.words}${extraLine}${rest}`, fix);
     const named = Object.fromEntries(
-      answer.why.flatMap(({ what, market }) => {
+      why.flatMap(({ what, market }) => {
         const id = market === null ? undefined : markets.get(market);
         const price = market === null ? undefined : repairsBy.get(market)?.price;
         return what === 'no stop' && id && price && ready(id) ? [[id, text(price)] as const] : [];
@@ -577,6 +633,12 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       ...(Object.keys(stops).length > 0 ? { stops } : {}),
       ...(Object.keys(named).length > 0 ? { named } : {}),
     };
+  };
+  if (answer.is === 'not yet' && answer.why.length > 0) {
+    const bare = answer.why.flatMap(({ what, market }) => (what === 'no stop' && market !== null ? [markets.get(market) ?? market] : []));
+    if (bare.length === 0) return told(answer.why);
+    const others = answer.why.filter(({ what }) => what !== 'no stop');
+    return { ...told(answer.why), bare, ...(others.length > 0 ? { other: told(others) } : {}) };
   }
   if (answer.is !== 'go' && answer.is !== 'empty') return say('cant tell', answer.doubts[0]?.words ?? 'I can’t see the account now.');
   const waiting = [...coins.keys(), ...own.positions.map((one) => one.symbol)].find((market) => own.silent(market));

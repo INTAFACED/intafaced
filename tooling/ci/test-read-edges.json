@@ -1,5 +1,6 @@
 {
-  "_comment": "Tests in <reader> read files of each listed package. Checked by tooling/ci/cross-package-reads.mjs; the affected-test selection runs the reader whenever a listed package changes.",
+  "_comment": "Tests in <reader> read files of each listed package. Checked by tooling/ci/cross-package-reads.mjs; the affected-test selection runs the reader whenever a listed package changes. builtFromSources: packages whose own code imports another package's sources; whatever they import, near or far, counts as theirs.",
+  "builtFromSources": ["apps/raycast"],
   "edges": {
     "apps/admin": ["services/svc-edge", "services/svc-protocol"],
     "apps/customer": ["services/svc-trade"],
@@ -14,7 +15,9 @@
       "services/svc-support",
       "services/svc-ws"
     ],
+    "packages/savings-pool": ["packages/personal-pay-vault"],
     "services/svc-identity": ["services/svc-edge", "services/svc-trade"],
+    "services/svc-protocol": ["apps/customer"],
     "services/svc-support": ["services/svc-edge"]
   }
 }

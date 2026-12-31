@@ -1,6 +1,7 @@
-import type { ComponentType, ReactNode } from 'react';
+import { guestTitle } from './guest-title';
+import type { ComponentType } from 'react';
 import type { Market } from '../../../plug';
-import { Shell, useShell, useMarket, State, useFeed, usePlug, val } from '../core';
+import { useMarket, State, useFeed, usePlug, val } from '../core';
 import type { BoxProps } from '../parts';
 import { later } from '../../columns/later.tsx';
 import { BookBox, Trades } from './Book';
@@ -9,8 +10,20 @@ import { Wallet, Watch } from './Markets';
 import { Ticket } from './Ticket';
 import { Ledger } from './Ledger';
 import { AfterLine } from '../after';
+import { Linked } from './linked';
+import { useGuest } from './TakeOver';
 
-const Activity = later<{ funding?: boolean }>(() => import('./History').then((m) => m.Activity));
+// Opening a single chart shouldn't load comparison and stress calculations.
+export const exposure = later<BoxProps>(() => import('./PortfolioRisk').then((m) => m.PortfolioRisk));
+export const scanner = later<BoxProps<import('./Scanner').ScannerChosen>>(() => import('./Scanner').then((m) => m.Scanner));
+export const depth = later<BoxProps>(() => import('./FlowTools').then((m) => m.DepthCurve));
+export const flow = later<BoxProps>(() => import('./FlowTools').then((m) => m.TradeFlow));
+export const blocks = later<BoxProps>(() => import('./FlowTools').then((m) => m.LargeTrades));
+export const profile = later<BoxProps>(() => import('./FlowTools').then((m) => m.VolumeProfile));
+export const pulse = later<BoxProps>(() => import('./ContextPanels').then((m) => m.Technicals));
+export const turnover = later<BoxProps>(() => import('./ContextPanels').then((m) => m.HourlyVolume));
+export const relative = later<BoxProps>(() => import('./ContextPanels').then((m) => m.Performance));
+const Activity = later<{ funding?: boolean; rows?: number }>(() => import('./History').then((m) => m.Activity));
 const FeesSummary = later(() => import('./History').then((m) => m.FeesSummary));
 const FundingSummary = later(() => import('./History').then((m) => m.FundingSummary));
 
@@ -28,22 +41,13 @@ function Missing() {
     </div>
   );
 }
-/** Use the box's market and link even when two boxes disagree about the active market. */
-function Linked({ market, show, children }: Pick<BoxProps, 'market' | 'show'> & { children: ReactNode }) {
-  const shell = useShell();
-  return (
-    <Shell.Provider value={{ ...shell, market, go: (page, id) => (page === 'desk' && id ? show(id) : shell.go(page, id)) }}>
-      {children}
-    </Shell.Provider>
-  );
-}
-function linked<S = unknown>(Panel: ComponentType<{ m: Market; w: number; h: number; chosen: S; choose(next: S): void }>) {
-  return function OfMarket({ market, show, w, h, chosen, choose }: BoxProps<S>) {
+function linked<S = unknown>(Panel: ComponentType<{ m: Market; seat: string; w: number; h: number; chosen: S; choose(next: S): void }>) {
+  return function OfMarket({ id, seat = id, market, show, w, h, chosen, choose }: BoxProps<S>) {
     const m = useMarket(market);
     if (!m) return <Missing />;
     return (
       <Linked market={market} show={show}>
-        <Panel key={market} m={m} w={w} h={h} chosen={chosen} choose={choose} />
+        <Panel key={market} m={m} seat={seat} w={w} h={h} chosen={chosen} choose={choose} />
       </Linked>
     );
   };
@@ -67,23 +71,19 @@ export const watchlist = ofAll(Watch);
 export const account = Wallet;
 export const positions = ofAll(() => <Ledger type="Positions" />);
 export const orders = ofAll(() => <Ledger type="Open orders" />);
-export const history = () => (
-  <section className="panel ledger">
-    <Head name="History">
-      <i className="grow" />
-      <FeesSummary />
-    </Head>
-    <AfterLine kind="history" />
-    <Activity />
-  </section>
-);
-export const funding = () => (
-  <section className="panel ledger">
-    <Head name="Funding">
-      <i className="grow" />
-      <FundingSummary />
-    </Head>
-    <AfterLine kind="funding" />
-    <Activity funding />
-  </section>
-);
+function ActivityPanel({ funding, h }: { funding: boolean; h: number }) {
+  const guest = useGuest(),
+    kind = funding ? 'funding' : 'history';
+  return (
+    <section className="panel ledger">
+      <Head name={guest ? guestTitle(kind) : funding ? 'Funding' : 'History'}>
+        <i className="grow" />
+        {!guest && (funding ? <FundingSummary /> : <FeesSummary />)}
+      </Head>
+      <AfterLine kind={kind} />
+      <Activity funding={funding} rows={guest ? Math.min(48, Math.max(12, Math.ceil(h / 20))) : 12} />
+    </section>
+  );
+}
+export const history = ({ h }: BoxProps) => <ActivityPanel funding={false} h={h} />;
+export const funding = ({ h }: BoxProps) => <ActivityPanel funding h={h} />;

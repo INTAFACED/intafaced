@@ -6,7 +6,7 @@
  * Strict invariants:
  * - ONLY these two urgency tiers may ever fire an off-screen notice.
  * - NEVER a push to trade (any `Draft` with `do === 'open' | 'ladder'` is refused even if mis-tagged).
- * - At most ONCE for the same danger business key (`line.id`).
+ * - At most ONCE for the same danger business key (`line.id`, and for a trade that is known also when it was opened).
  * - ONLY for people who allow notices (`alerts.ways` push enabled AND browser Notification permission granted).
  * - Honest scope: this delivers browser/OS notices when the app tab is hidden/backgrounded. Detecting an
  *   unprotected position or cross-margin liquidation proximity when NO page is open at all requires
@@ -22,7 +22,6 @@ export const OFF_SCREEN_SERVER_GAPS = [
   'svc-trade has no background watcher that checks all linked accounts for perpetual positions without a valid exchange stop (entry-exits.ts only notifies when an entry-attached stop fails to place).',
   'svc-trade has no automatic cross-margin per-position near-liquidation watcher (risk-alerts.ts watches isolated positions only after manual per-symbol opt-in; margin-use-watch.ts tracks whole-account margin-use %, not per-position room).',
   'svc-notify AlertService refuses kind "liquidation_proximity" on venue markets (service.ts:537) and has no NATS consumers for unprotected-position or per-position near-liquidation events.',
-  'night/ ("Ring me instead") runs strictly in-page on a 1s interval + Web Audio and stops when the tab closes.',
 ] as const;
 
 export interface NoticeMemory {
@@ -39,6 +38,8 @@ export interface NoticeEligibility {
   readonly allowed: boolean;
   /** True only when the user is not currently looking at the app (hidden/backgrounded). */
   readonly hidden: boolean;
+  /** The one trade this line is about (`tradeKey`), or the line's own `id` where it is about none or nobody knows when it was opened. */
+  readonly key?: string;
 }
 
 export interface UrgentNoticePayload {
@@ -71,7 +72,7 @@ const isTradePush = (line: Line): boolean => isDraft(line.press) && (line.press.
  * Passing `line = null` (or a non-urgent line) clears memory of dangers that are no longer active,
  * while keeping any still-active notified danger deduplicated at most once.
  */
-export function planUrgentNotice(line: Line | null, memory: NoticeMemory, { now, allowed, hidden }: NoticeEligibility): NoticePlan {
+export function planUrgentNotice(line: Line | null, memory: NoticeMemory, { now, allowed, hidden, key }: NoticeEligibility): NoticePlan {
   if (!line) {
     return {
       send: false,
@@ -95,8 +96,13 @@ export function planUrgentNotice(line: Line | null, memory: NoticeMemory, { now,
   if (isTradePush(line)) {
     return { send: false, reason: 'trade-push-forbidden', memory };
   }
-  if (memory.sent.includes(line.id)) {
+  const danger = key ?? line.id;
+  if (memory.sent.includes(danger)) {
     return { send: false, reason: 'already-sent', memory };
+  }
+  if (memory.sent.includes(line.id) && !memory.sent.some((sent) => sent.startsWith(`${line.id}@`))) {
+    // It was told before anybody knew when the trade was opened: this is that trade, and it isn't told twice.
+    return { send: false, reason: 'already-sent', memory: { sent: [...memory.sent, danger] } };
   }
   if (!allowed) {
     return { send: false, reason: 'not-allowed', memory };
@@ -107,14 +113,14 @@ export function planUrgentNotice(line: Line | null, memory: NoticeMemory, { now,
 
   const tier = urgencyOf(line);
   const title = tier === 'forced' ? 'Forced close is near' : 'Open trade has no protection';
-  const nextMemory: NoticeMemory = { sent: [...memory.sent, line.id] };
+  const nextMemory: NoticeMemory = { sent: [...new Set([...memory.sent, line.id, danger])] };
   return {
     send: true,
     notice: {
       id: line.id,
       title,
       body: line.words,
-      tag: `one-line:${line.id}`,
+      tag: `one-line:${danger}`,
       market: line.market ?? null,
     },
     memory: nextMemory,

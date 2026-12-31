@@ -29,6 +29,11 @@ export interface ReplayMarketInfo {
   readonly markPrice: Amount;
   readonly bid: Amount;
   readonly ask: Amount;
+  /** What this market charges the account at that minute. Without them it is the account's own rate. */
+  readonly makerFeeBps?: Amount;
+  readonly takerFeeBps?: Amount;
+  /** What INTAFACED charges here on top of that, rounded by itself. Absent: nothing, as in a replay of an account of the real exchange. */
+  readonly platformFeeBps?: Amount;
 }
 
 /** An open position at T0, during playback, or at T0 + 10 minutes. */
@@ -43,7 +48,10 @@ export interface ReplayPosition {
   readonly leverage: number;
   readonly marginMode: VenueMarginMode;
   readonly unrealisedPnl: Amount;
+  /** Null alone means unknown. */
   readonly liquidationPrice: Amount | null;
+  /** The engine ruled it out: no price takes this position, all else staying as it is. */
+  readonly noLiquidation?: true;
 }
 
 /** A resting limit, stop, or target order inside an isolated replay. */
@@ -56,6 +64,8 @@ export interface ReplayOrder {
   readonly triggerPrice: Amount | null;
   readonly size: Amount;
   readonly reduceOnly: boolean;
+  /** INTAFACED's own part that this order was placed with, where it may differ from its market's. */
+  readonly platformFeeBps?: Amount;
 }
 
 export type ReplaySourceKind = 'recorded' | 'address' | 'borrowed' | 'practice';
@@ -100,6 +110,8 @@ export interface ReplayScenarioPublic {
   readonly openProfit: Amount;
   readonly positions: readonly ReplayPosition[];
   readonly orders: readonly ReplayOrder[];
+  /** Whether `orders` holds every stop, target and limit order that stood in these markets then. Absent: the source doesn't say. */
+  readonly ordersWhole?: boolean;
   readonly makerFeeBps: Amount;
   readonly takerFeeBps: Amount;
   /** Plain-language statements of what Hyperliquid's public data does not show for this replay. */
@@ -260,8 +272,17 @@ export interface ReplayTradeScope {
   readonly closedAt: number;
 }
 
+/** INTAFACED's own part of the fee on a perpetual order of one account: in every market, and in those that have a rate of their own. */
+export interface ReplayPlatformFees {
+  readonly feeBps: Amount;
+  readonly markets: readonly { readonly symbol: string; readonly feeBps: Amount }[];
+}
+
 export type ReplayOwnLookupRequest =
-  { readonly kind: 'start'; readonly trade?: ReplayTradeScope } | { readonly kind: 'poll' } | { readonly kind: 'cancel' };
+  /** Without `fees` no order of this account carries a part of ours. */
+  | { readonly kind: 'start'; readonly trade?: ReplayTradeScope; readonly fees?: ReplayPlatformFees }
+  | { readonly kind: 'poll' }
+  | { readonly kind: 'cancel' };
 
 export interface ReplayRunRequest {
   readonly scenarioId: string;

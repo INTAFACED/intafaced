@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
-import { bytesToHex, encodeAbiParameters, getAddress, hexToBytes, keccak256, toHex, type Address, type Hex } from 'viem';
+import { bytesToHex, encodeAbiParameters, getAddress, keccak256, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
+import { PQ_SEND_GAS, pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
 import {
   readPqAccount,
   removePasskeyToSign,
@@ -24,12 +24,9 @@ if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but n
 
 const CORE_WRITER: Address = '0x3333333333333333333333333333333333333333';
 const ZERO_KEY = `0x${'0'.repeat(64)}`;
-const pqKey = (seedByte: number) => slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(seedByte));
-const MAIN = pqKey(21);
-const BACKUP = pqKey(22);
-const STRANGER = pqKey(23);
-const sign = (digest: string, key: { secretKey: Uint8Array }) =>
-  bytesToHex(slh_dsa_sha2_128s.sign(hexToBytes(digest as Hex), key.secretKey));
+const MAIN = pqTestKey(21);
+const BACKUP = pqTestKey(22);
+const STRANGER = pqTestKey(23);
 const someAddress = () => privateKeyToAccount(generatePrivateKey()).address;
 
 describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)', () => {
@@ -46,6 +43,7 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
       chain: clients.walletClient.chain,
       to,
       data,
+      gas: PQ_SEND_GAS,
     });
     return { status: 200, body: { hash } };
   };
@@ -122,15 +120,22 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
       remove: 'main',
       deadline: signed.deadline,
       by: 'backup',
-      signature: sign(signed.digest, BACKUP),
+      signature: await pqSign(signed.digest, BACKUP),
     });
     expect(after).toEqual({ address: account, mainKey: ZERO_KEY, backupKey: bytesToHex(BACKUP.publicKey) });
 
     const to = someAddress();
     const add = await withdrawalAddressToSign({ chain, chainId, account, action: 'add', to });
     const count = sent.length;
+    const [byMain, byBackup] = await Promise.all([pqSign(add.digest, MAIN), pqSign(add.digest, BACKUP)]);
     await expect(
-      sendWithdrawalAddress(relay(), account, { action: 'add', to, deadline: add.deadline, by: 'main', signature: sign(add.digest, MAIN) }),
+      sendWithdrawalAddress(relay(), account, {
+        action: 'add',
+        to,
+        deadline: add.deadline,
+        by: 'main',
+        signature: byMain,
+      }),
     ).rejects.toThrow(/^protocol\.pq_passkey_removed:/);
     expect(sent).toHaveLength(count);
     const listed = await sendWithdrawalAddress(relay(), account, {
@@ -138,7 +143,7 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
       to,
       deadline: add.deadline,
       by: 'backup',
-      signature: sign(add.digest, BACKUP),
+      signature: byBackup,
     });
     expect(listed.addresses.map((a) => a.address)).toEqual([to]);
 
@@ -151,15 +156,21 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     const both = { address: account, mainKey: bytesToHex(MAIN.publicKey), backupKey: bytesToHex(BACKUP.publicKey) };
     const signed = await prepare(account, 'main');
     const count = sent.length;
+    const [mains, strangers, good] = await Promise.all([MAIN, STRANGER, BACKUP].map((key) => pqSign(signed.digest, key)));
     await expect(
-      sendRemovePasskey(relay(), account, { remove: 'main', deadline: signed.deadline, by: 'main', signature: sign(signed.digest, MAIN) }),
+      sendRemovePasskey(relay(), account, {
+        remove: 'main',
+        deadline: signed.deadline,
+        by: 'main',
+        signature: mains!,
+      }),
     ).rejects.toThrow(/^protocol\.pq_passkey_self:/);
     await expect(
       sendRemovePasskey(relay(), account, {
         remove: 'main',
         deadline: signed.deadline,
         by: 'backup',
-        signature: sign(signed.digest, STRANGER),
+        signature: strangers!,
       }),
     ).rejects.toThrow(/^protocol\.pq_signature:/);
     await expect(
@@ -167,12 +178,11 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
         remove: 'main',
         deadline: signed.deadline,
         by: 'backup',
-        signature: sign(signed.digest, MAIN),
+        signature: mains!,
       }),
     ).rejects.toThrow(/^protocol\.pq_signature:/);
-    const good = sign(signed.digest, BACKUP);
     await expect(
-      sendRemovePasskey(relay(), account, { remove: 'backup', deadline: signed.deadline, by: 'main', signature: good }),
+      sendRemovePasskey(relay(), account, { remove: 'backup', deadline: signed.deadline, by: 'main', signature: good! }),
     ).rejects.toThrow(/^protocol\.pq_signature:/);
     expect(sent).toHaveLength(count);
     expect(await readPqAccount(chain, setting.factory, (await ownerOf(account)) as Address)).toEqual(both);
@@ -180,12 +190,12 @@ describe.skipIf(!reachable)('PqAccount passkey removal on chain (J-wallet-27 #8)
     await clients.publicClient.request({ method: 'evm_increaseTime', params: [toHex(16 * 60)] } as never);
     await clients.publicClient.request({ method: 'evm_mine', params: [] } as never);
     await expect(
-      sendRemovePasskey(relay(), account, { remove: 'main', deadline: signed.deadline, by: 'backup', signature: good }),
+      sendRemovePasskey(relay(), account, { remove: 'main', deadline: signed.deadline, by: 'backup', signature: good! }),
     ).rejects.toThrow(/^protocol\.pq_account_expired:/);
     expect(sent).toHaveLength(count);
 
     const backup = await prepare(account, 'backup');
-    const byMain = sign(backup.digest, MAIN);
+    const byMain = await pqSign(backup.digest, MAIN);
     const after = await sendRemovePasskey(relay(), account, { remove: 'backup', deadline: backup.deadline, by: 'main', signature: byMain });
     expect(after).toEqual({ ...both, backupKey: ZERO_KEY });
     await expect(

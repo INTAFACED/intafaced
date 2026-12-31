@@ -22,7 +22,36 @@ import {
   soldOut,
 } from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
-import { changeOf, driftOf, feesBefore, madeOf, pastOf, readable, within } from './past';
+import { changeOf, driftOf, feesBefore, listedSince, madeOf, pastOf, readable, within } from './past';
+
+describe('the same reading at different cutoffs', () => {
+  // Catches: counting the movement at the opening instant twice, or counting the wallet in trading.
+  it('adds only trading dollars strictly after the requested time', () => {
+    const leg = (where: Leg['where'], asset: string, amount: string): Leg => ({ where, asset, amount: d(amount) });
+    const first = { ...moved[0]!, at: ago(2), legs: [leg('trading', 'USDC', '19')] };
+    const last = {
+      ...moved[1]!,
+      at: ago(1),
+      legs: [leg('trading', 'USDC', '-0.000000000000000001'), leg('trading', 'ETH', '2'), leg('wallet', 'USDC', '3')],
+    };
+    const since = listedSince([last, first]);
+    expect(since(String(ago(1)))).toBe(ZERO);
+    expect(since(String(ago(2)))).toBe(-1n);
+    expect(since(String(-Infinity))).toBe(d('18.999999999999999999'));
+    expect(since('unknown')).toBe(ZERO);
+  });
+
+  // Catches: an unrequested reference period leaking into the chart or an invalid value replacing an earlier price.
+  it('uses the final valid value for repeated times and keeps only the requested periods', () => {
+    const point = (days: number, value: string) => ({ at: iso(ago(days)), value });
+    const reference = [point(3, '5'), point(1, '10'), point(0, '13')];
+    const detail = [point(2, '1'), point(2, '2'), point(2, '?'), point(1, '4')];
+    expect(madeOf([detail], reference)).toEqual([
+      { at: ago(2), until: d('5') },
+      { at: ago(1), until: d('3') },
+    ]);
+  });
+});
 
 const partsOf = (one: Change) =>
   str(sumOf([one.deposits, one.withdrawals, one.trading, one.coins, one.funding, one.fees].map((part) => d(part))));
@@ -248,6 +277,13 @@ describe('what the network took', () => {
       { trading: '29.84', wallet: '15.025' },
       { trading: '29.84', wallet: '14.99495' },
     ]);
+  });
+
+  // Catches: an unreadable fee becoming a zero in either history or the quick sum.
+  it('stops when an unconfirmed network fee enters the wallet history', () => {
+    const all = movedOf({ ...lists, costs: [cost(hash('b'), '0', 18, { amount: null })] });
+    expect(feesBefore({ ...input, paid: input.price, moved: all }, '1M')).toBeNull();
+    expect(past({ moved: all }).stopped).toBe('The network fee isn’t known.');
   });
 
   it('stands once, with what its transaction moved, or on a line of its own', () => {

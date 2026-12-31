@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react';
-import { isApple } from '../../../base/keys';
-import { away } from './window';
+import { composing, isApple } from '../../../base/keys';
+import { withWindows } from './store';
 import type { useBench } from './Boxes';
 import { partOf } from './Boxes';
 import type { Side } from './layout';
@@ -16,6 +16,37 @@ export function saveAs(document: Document) {
     else if (++tries < 8) win.requestAnimationFrame(focus);
   };
   win.requestAnimationFrame(focus);
+}
+const controls = 'canvas[tabindex],[role=tab][aria-selected=true],input,button';
+/** Search can open a panel before its controls arrive. Give the keyboard to the same box as the ring. */
+function focusBox(box: HTMLElement) {
+  const first = box.querySelector<HTMLElement>(controls);
+  if (first || !box.querySelector('.later')) {
+    (first ?? box).focus({ preventScroll: true });
+    return;
+  }
+  box.tabIndex = -1;
+  box.focus({ preventScroll: true });
+  const doc = box.ownerDocument;
+  if (doc.activeElement !== box) {
+    box.removeAttribute('tabindex');
+    return;
+  }
+  // A click or another command while it loads ends this handoff.
+  const ready = new MutationObserver(() => {
+    if (doc.activeElement !== box || !box.hasAttribute('data-here')) return;
+    const to = box.querySelector<HTMLElement>('.scanFace') ?? box.querySelector<HTMLElement>(controls);
+    to?.focus({ preventScroll: true });
+  });
+  box.addEventListener(
+    'blur',
+    () => {
+      ready.disconnect();
+      box.removeAttribute('tabindex');
+    },
+    { once: true },
+  );
+  ready.observe(box, { childList: true, subtree: true });
 }
 const SIDES: Record<string, Side> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'above', ArrowDown: 'below' };
 /** The box the keys mean: the one with the cursor in it, else the one touched last. */
@@ -41,51 +72,51 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       return n.full ?? id;
     };
     const down = (e: PointerEvent) => touch((e.target as Element).closest<HTMLElement>('[data-box]')?.dataset.box ?? null);
+    // Tab can leave the panel Search selected without a pointer press. Move its ring and layout keys together.
+    const focused = (e: FocusEvent) => {
+      const id = (e.target as Element).closest<HTMLElement>('[data-box]')?.dataset.box;
+      if (id && id !== here && here && hand.slots.get(here)?.hasAttribute('data-here')) touch(id, true);
+    };
     const go = (id: string | null, ring = true) => {
       if (id) {
         touch(id, ring);
         if (!ring) return;
         const el = hand.slots.get(id);
-        (el?.querySelector<HTMLElement>('canvas[tabindex],[role=tab][aria-selected=true],input,button') ?? el)?.focus({
-          preventScroll: true,
-        });
+        if (el) focusBox(el);
       }
     };
     hand.go = (id, ring) => window.requestAnimationFrame(() => go(id, ring));
+    // Let a drawing use Undo first. Only an unclaimed key reaches the layout on the way back up.
+    const historyKey = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyZ';
     const key = (e: KeyboardEvent) => {
       if (
         e.defaultPrevented ||
-        e.isComposing ||
+        composing(e) ||
         globalThis.document.querySelector('.summit dialog[open], .summit .workArea[inert]') ||
         document.querySelector('.summit dialog[open]')
       )
         return;
-      // In a field a Mac's ⌥ and an arrow go from word to word. On every other keyboard Alt ← would leave the desk for the page before it.
-      const writes = e.target instanceof Element && !!e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true]');
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyZ' && !writes) {
+      const alt = e.altKey && !e.metaKey && !e.ctrlKey && !e.getModifierState('AltGraph');
+      if (
+        e.target instanceof window.Element &&
+        e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable]:not([contenteditable=false])')
+      ) {
+        // Back and Forward would discard the edit. On a Mac these arrows move by word instead.
+        if (alt && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !isApple()) e.preventDefault();
+        return;
+      }
+      if (historyKey(e)) {
         e.preventDefault();
         if (e.shiftKey) store.redo();
         else store.undo();
         return;
       }
-      if (
-        e.key === 'Escape' &&
-        store.read().full &&
-        !document.querySelector('.summit :popover-open, .summit [data-unit-menu]') &&
-        !writes
-      ) {
+      if (e.key === 'Escape' && store.read().full && !document.querySelector('.summit :popover-open, .summit [data-unit-menu]')) {
         e.preventDefault();
         store.fill(null);
         return;
       }
-      if (
-        !e.altKey ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.getModifierState('AltGraph') ||
-        (writes && (e.key === 'Backspace' || (e.key.startsWith('Arrow') && (isApple() || e.target.closest('select')))))
-      )
-        return;
+      if (!alt) return;
       const id = now(),
         name = partOf(store.read().desk.boxes[id]?.kind ?? '')?.name ?? 'Box',
         side = SIDES[e.key];
@@ -110,7 +141,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
           case 'KeyW':
             return store.close([id], name);
           case 'KeyO':
-            return away(bench, id, name);
+            return withWindows(store, (it) => it.away(bench, id, name));
           case 'KeyB':
             return document.querySelector<HTMLElement>('[data-back]')?.click();
           case 'KeyM':
@@ -128,10 +159,20 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       }
     };
     root.addEventListener('pointerdown', down, true);
-    window.addEventListener('keydown', key, true);
+    root.addEventListener('focusin', focused, true);
+    const before = (e: KeyboardEvent) => {
+      if (!historyKey(e)) key(e);
+    };
+    const after = (e: KeyboardEvent) => {
+      if (historyKey(e)) key(e);
+    };
+    window.addEventListener('keydown', before, true);
+    window.addEventListener('keydown', after);
     return () => {
       root.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('keydown', key, true);
+      root.removeEventListener('focusin', focused, true);
+      window.removeEventListener('keydown', before, true);
+      window.removeEventListener('keydown', after);
     };
   }, [bench, ref]);
 }

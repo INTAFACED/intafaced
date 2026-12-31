@@ -131,7 +131,16 @@ export const FIRM_READ = defineProcedure({
   access,
   refusals: KEY,
   /** `key` is the one that asks, so that whoever was given only a key knows what it may do and when it ends. Nothing about the others. */
-  output: firmSchema.extend({ key: z.object({ scope: z.enum(['session', 'full', 'prepare']), expiresAt: fields.instant }) }),
+  output: firmSchema.extend({
+    /** The USDC in the firm's wallet now. Null when the network did not answer. */
+    holds: fields.amountOut.nullable(),
+    /**
+     * What one approver was enough for and still counts: all that can still be paid, and what was paid in the last hour. With the next payout it
+     * may come to less than `twoApproversFrom` of the settings, or a second person has to approve. Null when two approve anyway.
+     */
+    aloneUsed: fields.amountOut.nullable(),
+    key: z.object({ scope: z.enum(['session', 'full', 'prepare']), expiresAt: fields.instant }),
+  }),
 });
 
 export const FIRM_SETTINGS = defineProcedure({
@@ -311,13 +320,25 @@ export const PAYOUT_REQUEST = defineProcedure({
     'payout_desk.list_changed': 'CONFLICT',
     'payout_desk.list_has_errors': 'CONFLICT',
     'payout_desk.warnings_not_accepted': 'CONFLICT',
+    'payout_desk.pays_again': 'CONFLICT',
     'payout_desk.not_possible_now': 'CONFLICT',
   },
-  /** `acceptWarnings` is the number of warnings that were read. Another number means there are new ones: read them first. */
-  input: z.object({ version: z.number().int().positive(), acceptWarnings: z.number().int().nonnegative() }),
+  /**
+   * `acceptWarnings` is the number of warnings that were read. Another number means there are new ones: read them first.
+   *
+   * `payAgainFor`: needed when a problem has an `earlier`, so somebody was paid for the same thing or got the same amount before. It says in the firm's words what the new
+   * payment is for, like "January 2027". One that these people were already paid for is refused, so the same list sent twice never pays twice.
+   * Lines without a reference get one that is made of it.
+   */
+  input: z.object({
+    version: z.number().int().positive(),
+    acceptWarnings: z.number().int().nonnegative(),
+    payAgainFor: z.string().max(60, 'Say it in at most 60 characters.').optional(),
+  }),
   output: payoutSchema,
   samples: [
     { verdict: 'accept', input: { version: 1, acceptWarnings: 0 } },
+    { verdict: 'accept', input: { version: 1, acceptWarnings: 3, payAgainFor: 'January 2027' } },
     { verdict: 'refuse', input: { version: 1 } },
   ],
 });
@@ -331,6 +352,22 @@ export const PAYOUT_WITHDRAW = defineProcedure({
   params: id,
   access,
   refusals: { ...INPUT, ...PAYOUT, 'payout_desk.not_possible_now': 'CONFLICT' },
+  output: payoutSchema,
+});
+
+export const PAYOUT_TAKE_UP = defineProcedure({
+  name: 'payout_desk.payouts.take_up',
+  service,
+  transport: 'http',
+  method: 'POST',
+  path: '/v1/payouts/:id/take-up',
+  params: id,
+  access,
+  /**
+   * Goes on with a withdrawn payout: a draft again, with the same list as a new version that nobody has approved. Whatever was signed for it
+   * before, only one of its lists can ever be paid. Refused once it is `closed`.
+   */
+  refusals: { ...INPUT, ...PAYOUT, ...CHAIN, 'payout_desk.not_possible_now': 'CONFLICT' },
   output: payoutSchema,
 });
 

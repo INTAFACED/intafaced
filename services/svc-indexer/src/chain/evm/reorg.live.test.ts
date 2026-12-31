@@ -11,6 +11,7 @@ import { Indexer, ReorgTooDeepError } from '../../indexer.js';
 import { MemoryProjectionStore } from '../../projection/memory-store.js';
 import { PostgresProjectionStore } from '../../projection/postgres-store.js';
 import type { BookLevel, ProjectionStore } from '../../projection/store.js';
+import { emptyProjection } from '../../testing/empty-projection.js';
 import {
   DEV_CHAIN_ID,
   deployDevVenue,
@@ -84,12 +85,44 @@ if (!reachable) {
   let abi: Abi;
   let source: EvmChainSource;
 
+  let adminStop: () => Promise<void> = async () => undefined;
+  let db!: TestDb;
+  let opening: Promise<void> | undefined;
+
+  async function openDb(): Promise<void> {
+    const migrationFiles = readdirSync(drizzleDir)
+      .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
+      .sort();
+    if (migrationFiles.length === 0) throw new Error(`No migrations found in ${drizzleDir}`);
+
+    const admin = await openH8aAdmin();
+    adminStop = admin.stop;
+    db = await createTestDb({
+      service: 'indexer',
+      url: admin.url,
+      migrations: migrationFiles.map((f) => {
+        const body = readFileSync(join(drizzleDir, f), 'utf8');
+        return (schema: string) => rewriteSchemaSql(body, 'indexer', schema);
+      }),
+    });
+  }
+
   beforeAll(async () => {
+    // The database is made while the venue is deployed and the memory store's tests run, which need none. The Postgres
+    // half waits for it and fails with its error, so a failure here is only kept from counting as unhandled.
+    opening = openDb();
+    opening.catch(() => undefined);
     const deployed = await deployDevVenue(clients);
     venue = deployed.address;
     abi = deployed.abi;
     source = new EvmChainSource({ chainId: DEV_CHAIN_ID, rpcUrl, venue });
   }, 60_000);
+
+  afterAll(async () => {
+    await opening?.catch(() => undefined);
+    await db?.drop();
+    await adminStop();
+  });
 
   interface Branch {
     readonly price: string;
@@ -256,38 +289,14 @@ if (!reachable) {
   let memoryStore = new MemoryProjectionStore(DEV_CHAIN_ID);
 
   describe('svc-indexer · live reorg · PostgresProjectionStore PG-hard', () => {
-    let adminStop: () => Promise<void> = async () => undefined;
-    let db!: TestDb;
-
     beforeAll(async () => {
-      const migrationFiles = readdirSync(drizzleDir)
-        .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-        .sort();
-      if (migrationFiles.length === 0) throw new Error(`No migrations found in ${drizzleDir}`);
-
-      const admin = await openH8aAdmin();
-      adminStop = admin.stop;
-      db = await createTestDb({
-        service: 'indexer',
-        url: admin.url,
-        migrations: migrationFiles.map((f) => {
-          const body = readFileSync(join(drizzleDir, f), 'utf8');
-          return (schema: string) => rewriteSchemaSql(body, 'indexer', schema);
-        }),
-      });
+      await opening;
     }, 120_000);
-
-    afterAll(async () => {
-      await db?.drop();
-      await adminStop();
-    });
 
     runLiveReorgSuite({
       label: 'PostgresProjectionStore',
       store: () => new PostgresProjectionStore(db.sql, DEV_CHAIN_ID),
-      reset: async () => {
-        await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
-      },
+      reset: () => emptyProjection(db.sql),
     });
   });
 }

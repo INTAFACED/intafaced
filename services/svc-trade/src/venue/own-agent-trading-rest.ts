@@ -102,7 +102,7 @@ export function attachOwnAgentTradingRoutes(
           404,
         );
       }
-      const view = await trading.place(principal, req.params.agentId, body(req));
+      const view = await trading.place(principal, req.params.agentId, body(req), 'hand');
       return reply.code(view.state === 'accepted' ? 200 : 202).send(encodeVenueWire(view));
     } catch (error) {
       return agentAccountReply(reply, error);
@@ -149,7 +149,7 @@ export function attachOwnAgentTradingRoutes(
   app.post<Allowance>(`${OWN_AGENTS_PATH}/:agentId/rebalances/:id/approve`, privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
-    return planned(reply, async (r) => r.approve(principal, req.params.agentId, req.params.id));
+    return planned(reply, async (r) => r.approve(principal, req.params.agentId, { proposalId: req.params.id }));
   });
 
   app.post<Allowance>(`${OWN_AGENTS_PATH}/:agentId/rebalances/:id/reject`, privateWrite, async (req, reply) => {

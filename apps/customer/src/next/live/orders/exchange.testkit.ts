@@ -89,6 +89,8 @@ export function exchange() {
     /** Whether a stop can get another price without becoming another order. The real exchange can't. */
     movesInPlace: false,
     cancelsPerAction: 20,
+    /** The exchange turns down the cancel of this one order, and takes the others that were asked for with it. */
+    keeps: null as string | null,
     /** What the exchange takes from an order that trades at once, in hundredths of a percent. */
     taker: '4.5',
     /** How many reads still show a position after it closed. */
@@ -112,6 +114,10 @@ export function exchange() {
     free: dec('80000')!,
     /** Whether the account's own figures follow what is open and what waits. Otherwise they stand still. */
     counts: false,
+    /** Whether what the account is worth follows its trades too: what they stand at, what they made, and their fees. Only with `counts`. */
+    follows: false,
+    /** It is the practice exchange. */
+    practice: false,
     /** How much of that margin it doesn't show yet: the price moved between two reads. */
     late: '0',
     /** What happens at the exchange while an action is on its way to it. */
@@ -227,7 +233,7 @@ export function exchange() {
       remaining: intent.amount,
       averagePrice: null,
       status: 'open',
-      locked: ofCoin(symbol) ? str(lockOf(intent, amount)) : intent.reduceOnly ? '0' : str(times(amount, dec(intent.price)!) / 5n),
+      locked: ofCoin(symbol) ? str(lockOf(intent, amount)) : intent.reduceOnly ? '0' : keeps(symbol, amount, intent.price),
       lockedAsset: ofCoin(symbol) && side === 'sell' ? 'SOL' : 'USDC',
       reduceOnly: intent.reduceOnly,
       ...(waits ? { waitsForEntry: true } : {}),
@@ -278,6 +284,12 @@ export function exchange() {
     const meets = side === 'buy' ? best(symbol).ask : best(symbol).bid;
     const limit = dec(intent.price)!;
     const crosses = side === 'buy' ? limit >= meets : limit <= meets;
+    if (state.counts && !crosses && held === ZERO) {
+      orders.set(id, o);
+      const left = free();
+      orders.delete(id);
+      if (left < ZERO) return refusal('insufficient_balance', `this order needs ${str(-left)} more than the money you have free`);
+    }
     if (intent.timeInForce === 'ALO' && crosses) return refusal('venue_rejected', 'Post only order would have immediately matched');
     const part = fault === 'nothing' || !crosses ? ZERO : fault === 'half' ? roundLot(amount / 2n, symbol) : amount;
     let done = trade(o, meets, part, false);
@@ -291,7 +303,7 @@ export function exchange() {
   };
 
   function cancel(id: string, symbol: string): Leg {
-    if (faults.get(symbol) === 'cancels') return refusal('bad', 'cancels are down');
+    if (faults.get(symbol) === 'cancels' || state.keeps === id) return refusal('bad', 'cancels are down');
     const [key = id, o] = [...orders].find(([name, one]) => name === id || one.venueOrderId === id) ?? [];
     if (!o) return refusal('unknown_order', `no order ${id}`);
     if (o.status === 'canceled') return accepted(o);
@@ -356,10 +368,24 @@ export function exchange() {
       orders.set(intent.venueClientOrderId!, next);
       return accepted(next);
     }
-    if (intent.kind === 'update_leverage')
+    if (intent.kind === 'update_leverage') {
+      const [was, waited] = [settingOf(intent.symbol), [...orders]];
       settings.set(intent.symbol, { leverageBps: intent.leverageBps!, marginMode: intent.marginMode! });
+      // What waits there keeps its margin at the leverage of now, whatever it was when it was placed.
+      for (const [id, o] of waited) if (o.symbol === intent.symbol) orders.set(id, asItWaits(o));
+      if (state.counts && free() < ZERO) {
+        settings.set(intent.symbol, was);
+        for (const [id, o] of waited) orders.set(id, o);
+        return refusal('insufficient_balance', 'that needs more margin than the money you have free');
+      }
+    }
     return accepted(null);
   }
+  /** What a waiting order for a future keeps aside: its value at the leverage its market is set to now, also of what has filled of it. */
+  const keeps = (symbol: string, amount: bigint, at: string): string =>
+    str((times(amount, dec(at)!) * 10_000n) / BigInt(settingOf(symbol).leverageBps));
+  const asItWaits = (o: VenueOrder): VenueOrder =>
+    ofCoin(o.symbol) || o.reduceOnly || o.trigger || !live(o) ? o : { ...o, locked: keeps(o.symbol, dec(o.amount)!, o.price) };
 
   /** The exchange wants 1 % of a trade's worth kept in it, and doesn't let more out than leaves 10 %. */
   const marginOf = (symbol: string) => {
@@ -442,8 +468,35 @@ export function exchange() {
     });
   };
   const behind = () => positions().reduce((sum, one) => add(sum, dec(one.margin)!), ZERO);
-  const inOrders = () =>
-    [...orders.values()].reduce((sum, o) => (live(o) && o.lockedAsset === 'USDC' ? add(sum, dec(o.locked)!) : sum), ZERO);
+  /** Where buys and sells of a future both wait, the larger side is held for both, although each order says all of its own. */
+  const inOrders = () => {
+    const [holds, held] = [new Map<string, bigint>(), new Set(positions().map(({ symbol }) => symbol))];
+    for (const o of orders.values()) {
+      if (!live(o) || o.lockedAsset !== 'USDC') continue;
+      const key = ofCoin(o.symbol) || held.has(o.symbol) ? `${o.symbol}:both` : `${o.symbol}:${o.side}`;
+      holds.set(key, add(holds.get(key) ?? ZERO, dec(o.locked)!));
+    }
+    const of = (key: string) => holds.get(key) ?? ZERO;
+    const markets = new Set([...holds.keys()].map((key) => key.slice(0, key.lastIndexOf(':'))));
+    return [...markets].reduce((sum, at) => {
+      const [buys, sells] = [of(`${at}:buy`), of(`${at}:sell`)];
+      return add(sum, add(of(`${at}:both`), buys > sells ? buys : sells));
+    }, ZERO);
+  };
+  const resultOf = (some: ReturnType<typeof positions>) => some.reduce((sum, one) => add(sum, dec(one.unrealisedPnl)!), ZERO);
+  const worth = () => {
+    if (!state.follows) return dec('100000')!;
+    const paid = fills.reduce(
+      (sum, one) => sum + (dec(one.realisedPnl as string) ?? ZERO) - dec(one.venueFee as string)! - dec(one.builderFee as string)!,
+      ZERO,
+    );
+    return dec('100000')! + paid + resultOf(positions());
+  };
+  /** What neither a trade nor an order holds, where the account's figures follow both. Below zero: more is held than there is. */
+  const free = () =>
+    worth() - behind() - inOrders() - (state.follows ? resultOf(positions().filter((one) => one.marginMode === 'isolated')) : ZERO);
+  /** As every exchange says it: never below zero. */
+  const freeSaid = () => str(state.counts ? (free() > ZERO ? free() : ZERO) : state.free);
   const venue = {
     markets: read(() =>
       MARKETS.map((one) => ({
@@ -459,6 +512,7 @@ export function exchange() {
         triggerSources: ['mark'],
         marginAssets: ['USDC'],
         mark: { known: true, value: str(price.get(one.symbol)!) },
+        feed: { known: false },
         takerFeeBps: ofCoin(one.symbol) ? { known: false } : { known: true, value: state.taker },
         makerFeeBps: ofCoin(one.symbol) ? { known: false } : { known: true, value: '1.5' },
         feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
@@ -492,8 +546,8 @@ export function exchange() {
     entryExits: async () => ok({ exits: state.owed }),
     accountSummary: read(() => ({
       asset: 'USDC',
-      equity: '100000',
-      free: str(state.counts ? dec('100000')! - behind() - inOrders() : state.free),
+      equity: str(worth()),
+      free: freeSaid(),
       usedMargin: state.counts ? str(add(behind(), dec(state.late)!)) : '20000',
       crossAvailable: { known: true, value: '80000' },
     })),
@@ -523,7 +577,7 @@ export function exchange() {
         margin: str(now.margin),
         minimumMargin: str(now.minimum),
         removable: str(now.removable),
-        free: str(state.free),
+        free: freeSaid(),
         asset: 'USDC',
         liquidationPrice: endOf(symbol),
         rule: 'TEST',
@@ -694,7 +748,7 @@ export function exchange() {
       api: () => api,
       venue: () => venue,
       status: () => ({
-        venue: { id: 'sim' },
+        venue: { id: 'sim', ...(state.practice ? { practice: true } : {}) },
         chainId: 1,
         tradesSignedBy: 'owner_wallet',
         builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
@@ -761,6 +815,8 @@ export function exchange() {
     }),
     /** Every dollar it has set aside: behind what is open, and for the orders that wait. */
     aside: () => str(add(behind(), inOrders())),
+    /** What a new order may use. */
+    free: () => str(free()),
     resting: (symbol?: string) => [...orders.values()].filter((o) => live(o) && (!symbol || o.symbol === symbol)),
     /** This much of an order that rests trades at its price. What came with it waits until all of it has. */
     fill(id: string, amount: string) {

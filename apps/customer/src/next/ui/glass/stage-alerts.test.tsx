@@ -2,9 +2,9 @@
 /** AlertForm lists every AlertState honestly instead of collapsing non-watching states to "rang". TEST figures. */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { still } from '../../base/known.ts';
-import type { Market, Order, Owned, Plug, Position, Quote } from '../../plug.ts';
+import type { Market, Order, Owned, Plug, Position, Quote, Who } from '../../plug.ts';
 import type { Alert, Alerts, Asset, MarketsPart, Way } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { AlertForm } from './stage-forms.tsx';
@@ -89,4 +89,49 @@ it('renders every AlertState honestly, flags blind alerts with warn, and shows r
   expect(rows[5]?.warn).toBe(false);
   expect(rows[5]?.more).toBe('rang');
   expect(rows[5]?.b).not.toBe('');
+});
+
+// Catches: a visitor presses "Set it", reads "Sign in first", and from then on the button stays lit and does nothing.
+it('leads a visitor to the sign-in instead of a press that can set nothing', async () => {
+  const quoteLive = still({ is: 'known' as const, value: partial<Quote>({ mark: '90000' }), at: 0 }),
+    assetLive = still({ is: 'known' as const, value: asset, at: 0 }),
+    make = vi.fn(async () => ({ refused: 'sign_in', words: 'Sign in first.' })),
+    leave = vi.fn(),
+    plug = partial<Plug>({
+      who: still<Who>({ is: 'known', value: partial<Who>({ as: 'visitor', name: null }), at: 0 }),
+      orders: still<readonly Order[]>({ is: 'known', value: [], at: 0 }),
+      positions: still<readonly Position[]>({ is: 'known', value: [], at: 0 }),
+      owned: still<readonly Owned[]>({ is: 'known', value: [], at: 0 }),
+      markets: still<readonly Market[]>({ is: 'known', value: [market], at: 0 }),
+      quote: () => quoteLive,
+      quotes: still<Readonly<Record<string, Quote>>>({ is: 'known', value: {}, at: 0 }),
+      daily: partial<MarketsPart>({
+        asset: () => assetLive,
+        alerts: partial<MarketsPart['alerts']>({
+          ...still({ is: 'known' as const, value: partial<Alerts>({ list: [], watched: 'always', room: 10 }), at: 0 }),
+          look: () => ({ way: 'up' as const, away: '0.05', problem: null }),
+          make,
+        }),
+      }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, leave })}>
+          <AlertForm id="BTC" market="BTC-PERP" />
+        </HouseIs.Provider>,
+      ),
+    );
+    const button = box.querySelector<HTMLButtonElement>('button.press')!;
+    expect(button.textContent).toContain('Sign in');
+    expect(box.textContent).toContain('An alert is kept with your account.');
+    await act(async () => button.click());
+    expect(leave).toHaveBeenCalledWith({ room: 'door' });
+    expect(make).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
 });

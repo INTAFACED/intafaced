@@ -9,7 +9,7 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import type { Bill, Dec, Holding } from '../../../plug.ts';
-import type { Gap, Place } from '../../../plug/money.ts';
+import type { Gap, Place, Where } from '../../../plug/money.ts';
 import { parseBillAmount, toImpactBills } from '../../risk/bills.ts';
 import { formatDec, mmOf, parseDec, SCALE, singleMarketLiqPrice, type MarginTier } from '../../risk/draft-impact.ts';
 import type {
@@ -43,6 +43,17 @@ export function divFloor(a: bigint, b: bigint): bigint {
   return -((-a + b - 1n) / b);
 }
 
+export function divHalfUp(a: bigint, b: bigint): bigint {
+  if (b === 0n) throw new Error('Division by zero');
+  const negative = a < 0n !== b < 0n;
+  const n = a < 0n ? -a : a;
+  const d = b < 0n ? -b : b;
+  const q = n / d;
+  const r = n % d;
+  const rounded = r * 2n >= d ? q + 1n : q;
+  return negative ? -rounded : rounded;
+}
+
 export function mulCeil(a: bigint, b: bigint): bigint {
   return divCeil(a * b, SCALE);
 }
@@ -59,8 +70,13 @@ export function roundStepCeil(v: bigint, step: bigint): bigint {
   return divCeil(v, step) * step;
 }
 
+export function roundStepHalfUp(v: bigint, step: bigint): bigint {
+  return divHalfUp(v, step) * step;
+}
+
 export const roundCentsFloor = (v: bigint): bigint => roundStepFloor(v, CENT);
 export const roundCentsCeil = (v: bigint): bigint => roundStepCeil(v, CENT);
+export const roundCentsHalfUp = (v: bigint): bigint => roundStepHalfUp(v, CENT);
 
 export function roundDecimalsFloor(v: bigint, decimals: number): bigint {
   const step = 10n ** BigInt(18 - Math.max(0, Math.min(18, decimals)));
@@ -90,10 +106,10 @@ export function parseExactDec(raw: Dec | null | undefined, nonNeg = false): bigi
   return val;
 }
 
-/** Format a non-negative scaled bigint as a dollar string with explicit rounding direction (`floor` or `ceil`). */
-export function formatUsd(v: bigint, rounding: 'floor' | 'ceil'): string {
+/** Format a non-negative scaled bigint as a dollar string with explicit rounding direction (`floor`, `ceil`, or `half-up`). */
+export function formatUsd(v: bigint, rounding: 'floor' | 'ceil' | 'half-up'): string {
   const safe = v < 0n ? 0n : v;
-  const rounded = rounding === 'ceil' ? roundCentsCeil(safe) : roundCentsFloor(safe);
+  const rounded = rounding === 'ceil' ? roundCentsCeil(safe) : rounding === 'half-up' ? roundCentsHalfUp(safe) : roundCentsFloor(safe);
   const whole = rounded / SCALE;
   const cents = (rounded % SCALE) / CENT;
   const grouped = whole.toString().replace(/\B(?=(\d{3})+$)/g, ',');
@@ -101,9 +117,12 @@ export function formatUsd(v: bigint, rounding: 'floor' | 'ceil'): string {
   return `$${grouped}.${cents.toString().padStart(2, '0')}`;
 }
 
+/** Where dollars lie that can go to trading at any moment. Everything else goes back by a page of its own, with a limit or a wait of its own. */
+export const isFree = (where: Where): where is 'wallet' | 'spending' => where === 'wallet' || where === 'spending';
+
 /** Whether a gap makes settled cash outside trading (`wallet` or `spending`) unreadable. */
 function blocksOutsideSafeCash(g: Gap): boolean {
-  if (g.aside || g.where === 'trading') return false;
+  if (g.aside || (g.where !== null && !isFree(g.where))) return false;
   if (g.id === 'spending' || g.id.startsWith('wallet') || g.id.startsWith('leaves-')) return true;
   if (g.asset !== null && PAR_ASSETS.has(coinName(g.asset))) return true;
   return false;
@@ -151,7 +170,7 @@ export function computeSafeOutsideCash(
   const mayLeaveByWhere = new Map<'wallet' | 'spending', bigint>();
   let sawOutsidePlace = false;
   for (const p of places) {
-    if (p.aside || p.where === 'trading') continue;
+    if (p.aside || !isFree(p.where)) continue;
     sawOutsidePlace = true;
     if (p.read !== 'known') {
       return {
@@ -186,7 +205,7 @@ export function computeSafeOutsideCash(
   const parByWhere = new Map<'wallet' | 'spending', bigint>();
   let inTransitToSafe = 0n;
   for (const h of holdings) {
-    if (h.aside || h.where === 'trading') continue;
+    if (h.aside || !isFree(h.where)) continue;
     if (!PAR_ASSETS.has(coinName(h.asset))) continue;
     const val = parseExactDec(h.value, true);
     if (val === null) {
