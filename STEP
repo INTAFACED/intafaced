@@ -1,7 +1,0 @@
-let auth; const on = q => { if (q.url().includes('/api/bank/')) auth = q.headers().authorization ?? auth; };
-page.on('request', on);
-await t.go('/home'); await t.go('/money');
-await page.waitForTimeout(12000);
-page.off('request', on);
-if (!auth) return 'no bank request seen';
-return await page.evaluate(async (auth) => { const out=[]; for (const p of ['bankPay.home','bankPay.quote?input='+encodeURIComponent(JSON.stringify({payee:'00000000-0000-4000-8000-000000000000',minor:'100'}))]) { const r = await fetch('/api/bank/trpc/'+p, {headers:{authorization:auth}}); const x = await r.text(); out.push(p.slice(0,14)+' '+r.status+' '+x.replace(/"stack":"[^"]*",?/,'').slice(0,400)); } return out.join('\n'); }, auth);
