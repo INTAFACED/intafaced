@@ -1,11 +1,7 @@
 page.setDefaultTimeout(8000);
 const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button', { name: 'New idea' }).click(); await page.waitForTimeout(2500);
+let y = await read(); print('LIST:', y.slice(y.indexOf('Your ideas')).slice(0,400));
 await page.locator('textarea').first().fill("Buy ZEC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%");
 await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.getByRole('button', { name: 'Yes, test this' }).click();
 for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); if (await page.locator('.lab-next button').count()) break; }
-await page.getByRole('button', { name: 'New idea' }).click(); await page.waitForTimeout(2500);
-await page.getByRole('button', { name: /^Buy BTC when.*On BTC/s }).click(); await page.waitForTimeout(5000);
-await page.locator('.lab-next button', { hasText: 'ZEC' }).click(); await page.waitForTimeout(12000);
-await t.snap('l-loses'); const y = await read(); const i = y.indexOf('If you test this one'); print('LOSES:', i < 0 ? 'no question' : y.slice(i - 500, i + 250));
-print('offer shown:', await page.getByRole('button', { name: 'Let it trade by itself' }).count());
+y = await read(); print('ZEC:', y.slice(y.indexOf('New idea')).slice(0,200));
