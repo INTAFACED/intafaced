@@ -1,6 +1,7 @@
-await page.waitForTimeout(30000);
-const row = page.getByText('Moved to tradingFrom your wallet').or(page.getByText('Moved to trading', {exact:true})).first();
-await row.scrollIntoViewIfNeeded(); await t.snap('l-lists');
-await row.click(); await page.waitForTimeout(3000); await t.snap('l-receipt');
-print('MONEY dialog:', (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,1500));
-print('TIME', await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone + ' ' + new Date().toISOString()));
+print(await t.out(300));
+await t.go('/money'); await page.waitForTimeout(4000);
+const amt = page.getByRole('textbox', {name:/amount/i}).first();
+print('amt count', await amt.count());
+await amt.fill('111'); await page.waitForTimeout(3000);
+await t.snap('l-form');
+print((await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
