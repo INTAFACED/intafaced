@@ -1,13 +1,4 @@
-const lab = page.locator('main.lab');
 const sq = (s) => s.replace(/\s+/g, ' ').trim();
-await lab.getByRole('button', { name: 'Stop it', exact: true }).click();
-await page.waitForTimeout(12000);
-t = await home('phone');
-const p = t.page ?? page;
-await t.go('/lab').catch((e) => print('go', String(e).slice(0, 160)));
-if (!p.url().includes('/lab')) await p.goto(new URL('/lab', p.url()).href);
-await p.waitForTimeout(6000);
-const room = p.locator('main.lab, .ph .lab, .ph').last();
-print(p.url(), sq(await room.innerText()).slice(0, 900));
-print((await p.getByRole('button').allInnerTexts()).map(sq).filter(Boolean).join(' | ').slice(0, 900));
-await t.snap('09-phone-lab');
+print('phone page open:', String(t.page !== undefined && t.page !== page), page.url());
+print(sq(await page.locator('main.lab').last().innerText({ timeout: 5000 }).catch((e) => 'none: ' + String(e).slice(0, 80))).slice(0, 700));
+await t.snap('10-state');
