@@ -216,6 +216,7 @@ function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean
     ...(s.apart ? [['Not counted here', s.apart] as const] : []),
     ...(s.rounding ? [['Rounding', s.rounding] as const] : []),
     ...(s.corrected ? [['Correction', s.corrected] as const] : []),
+    ...(s.unlisted ? [['Not listed yet', s.unlisted] as const] : []),
   ];
   // Only for drawing: where each step begins and ends.
   let at = Number(s.start);

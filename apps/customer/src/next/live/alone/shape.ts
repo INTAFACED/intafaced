@@ -137,7 +137,8 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
   const acts: AloneActs[] = [],
     pays: AlonePays[] = [],
     unread = new Set<string>(),
-    stays = new Set<string>();
+    stays = new Set<string>(),
+    priced: string[] = [];
   /** What the wallets do as our own service heard it. It counts while nobody told the app itself. */
   const heard: ActingView['wallets'] = [];
   if (!ours) unread.add(UNREAD.ours);
@@ -192,6 +193,7 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
     if (!w.known) unread.add(`Your wallet ${short(w.wallet)}`);
     for (const r of w.runs) acts.push({ id: r.id, kind: 'wallet', name: null, state: 'on', wallet: w.wallet });
     for (const id of w.elsewhere) acts.push({ id, kind: 'elsewhere', name: null, state: 'on', wallet: w.wallet });
+    priced.push(...w.stays.flatMap((s) => (s.why === 'waits' ? [s.id] : [])));
     for (const s of w.stays)
       stays.add(s.why === 'protects' ? 'Auto-sells that protect a coin in your wallet' : 'Orders you signed for one price in your wallet');
   }
@@ -214,5 +216,6 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
         : [];
     }),
     stays: [...stays],
+    ...(priced.length && { priced }),
   };
 }

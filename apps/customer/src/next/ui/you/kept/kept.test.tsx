@@ -133,6 +133,35 @@ it('says at the account that nobody watches it yet, and only while that is so', 
   expect(warn).toHaveBeenCalledWith('0xacc');
   expect(document.body.textContent).toContain('Our service is away.');
 });
+// Catches: an account that somebody else put onto their list, and no way to be rid of it, or one press that ends the warnings about their own.
+it('takes an account off their list that nothing here shows to be theirs, and only when they say it twice', async () => {
+  const drop = vi.fn(async () => true as const),
+    press = (says: string) => act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === says)!.click());
+  expect(await show({ accounts: some(account({ key: 'main' })), drop }, 'kept money')).not.toContain('off my list');
+  expect(await show({ accounts: some(account({ key: null })), drop }, 'kept money')).toContain('Isn’t this account yours?');
+  await press('Take it off my list');
+  expect(drop).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain('what you send there counts toward your limit');
+  await press('Yes, take it off my list');
+  expect(drop).toHaveBeenCalledExactlyOnceWith('0xacc');
+});
+// Catches: somebody else's account that names this person's key as its next one. It passed for theirs, and with that the way off their list was gone (1 Jan 2027).
+it('believes nobody who names their key as the next one, and still offers the way off their list', async () => {
+  const by = async (who: 'guardians' | 'main key', now: number): Promise<string> => {
+    await act(async () => root.render(<i />));
+    const next = { key: '0xNEW', by: who, from: 5, until: 99, overrules: false, yours: true },
+      own = await show(
+        { accounts: some(account({ key: 'next', next, now })), key: is({ address: '0xNEW', copied: false, made: 0 }) },
+        'kept money',
+      );
+    expect(own).toContain('Take it off my list');
+    expect(own).not.toMatch(/Your (friends|account|new main key)/);
+    return own;
+  };
+  expect(await by('main key', 6)).toContain('Take it over only if you asked for that');
+  expect(await by('guardians', 1)).toContain('Did you ask them to?');
+  expect(await by('guardians', 6)).toContain('The main key on this device can take the account over now');
+});
 // Catches: somebody who froze everything and believes that nobody can reach this money any more, or that they can't stop a thief themselves.
 it('says what a freeze does here and what it can’t, and only while everything is frozen', async () => {
   const page = async (standing: string): Promise<string> => {
@@ -775,17 +804,17 @@ it('goes on from the overview with the new key that their friends named', async 
   const early = await say({ now: 0 });
   expect(early).toContain('Keep the device.');
   expect(early).toContain('the new one, on this device');
-  expect(button('Take my account back')).toBeUndefined();
+  expect(button('Take the account back')).toBeUndefined();
   expect(await say({ now: foreign.from })).toContain('can take the account over now');
-  await act(async () => button('Take my account back')!.click());
+  await act(async () => button('Take the account back')!.click());
   expect(go).toHaveBeenLastCalledWith({ do: 'key lost', id: '0xacc' });
   await say({ now: foreign.from }, true);
-  await act(async () => button('Take my account back')!.click());
+  await act(async () => button('Take the account back')!.click());
   expect(go).toHaveBeenLastCalledWith({ do: 'key taken', id: '0xacc' });
   // The device that doesn't hold it, or holds the old one, is offered nothing of it.
   for (const key of [null, 'main'] as const) {
     await say({ now: foreign.from, key });
-    expect(button('Take my account back')).toBeUndefined();
+    expect(button('Take the account back')).toBeUndefined();
   }
 });
 // Catches: "$500 a day" by a stolen everyday wallet over an account that has none.

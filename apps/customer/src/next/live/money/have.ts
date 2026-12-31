@@ -81,6 +81,7 @@ export interface Aside {
 /** Money between two of the person's own places: it left one and hasn't reached the other. */
 export interface Between {
   readonly id: string;
+  readonly from?: Where;
   readonly to: Where;
   readonly asset: string;
   readonly amount: Dec;
@@ -116,6 +117,8 @@ export interface Have {
   readonly gaps: readonly Gap[];
   /** The moves between two places that the new one doesn't show yet, by the id of each. */
   readonly flying: readonly string[];
+  /** Out of the savings and in the wallet, which was last read before that: it is among what is on its way, and can be paid with. Left out: nothing is. */
+  readonly refill?: Dec;
   readonly copied: boolean;
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
@@ -548,5 +551,16 @@ export function haveOf(seen: Seen, now: number): Have {
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
   const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
+  const refill = has(seen.between)
+    ? sumOf(seen.between.value.flatMap(({ from, to, amount }) => (from === 'savings' && to === 'wallet' ? (dec(amount) ?? []) : [])))
+    : ZERO;
+  return {
+    holdings,
+    places,
+    gaps,
+    flying: seen.between.flying ?? [],
+    ...(refill > ZERO ? { refill: str(refill) } : {}),
+    copied,
+    everything: incomplete || nobody ? null : str(sum),
+  };
 }

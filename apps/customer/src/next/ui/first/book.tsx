@@ -809,7 +809,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
         ) : (
           <p>
             {!typed.result ? (
-              'Reading your prices and trades…'
+              typed.missing.words
             ) : typed.only ? (
               <>
                 No open trade in {typed.only.symbol}. {snapshot ? 'What is owned of it' : 'What you own of it'}{' '}

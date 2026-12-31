@@ -919,6 +919,9 @@ describe('the smaller order an impact warning offers', () => {
   it('tells how much of what is missing is safe money and not the bill', () => {
     const impact = at(220, 40_000);
     expect(impact).toMatchObject({ reserve: '1000', billsInDanger: [{ name: 'Rent', amount: '1500', cumulativeNeeded: '2500' }] });
+    // Every bill is told of, also where nothing is wrong: "Can I afford this?" calls none covered without it.
+    expect(impact.bills).toMatchObject([{ name: 'Rent', after: 'breached', shortfallAfter: impact.billsInDanger[0]!.shortfallAfter }]);
+    expect(at(220, 100).bills).toMatchObject([{ name: 'Rent', after: 'covered' }]);
     expect(billDangersOf(impact)[0]!.title).toMatch(/^Rent and safe money: /);
     expect(billDangersOf(impact)[0]!.words).toMatch(/^With this trade: Rent and safe money are \S+ short together \(due in 3d\)/);
   });

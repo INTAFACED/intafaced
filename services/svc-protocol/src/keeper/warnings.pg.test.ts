@@ -5,6 +5,7 @@ import { getAddress, type Address } from 'viem';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { createDb } from '@intafaced/db/drizzle';
 import { postgresFollowStore } from './warnings.pg.js';
+import { postgresOwnAccounts } from './own-account.js';
 import { postgresVouchStore } from './vouch.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
@@ -18,7 +19,9 @@ const at = (n: number): Address => getAddress(`0x${n.toString(16).padStart(40, '
 
 describe('who follows which protected account (Postgres)', () => {
   const store = postgresFollowStore(db.sql);
-  const cleanup = () => db.sql`DELETE FROM protocol.followed_accounts WHERE user_id IN (${ALICE}, ${BOB})`;
+  const cleanup = async () => {
+    await db.sql`DELETE FROM protocol.followed_accounts WHERE user_id IN (${ALICE}, ${BOB})`;
+  };
   beforeAll(async () => {
     await assertTestDatabase(db.sql, 'svc-protocol warnings.pg.test');
     await applyMigrations(db.sql, { schema: 'protocol', dir: drizzle, log: () => undefined });
@@ -28,6 +31,43 @@ describe('who follows which protected account (Postgres)', () => {
     await cleanup();
     await db.sql`DELETE FROM protocol.recovery_signatures WHERE account = ${at(77)}`;
     await db.close();
+  });
+
+  // Catches: an account that counts as somebody's own at once, or still does after they took it off their list, or without ever having been on it.
+  it('knows by which key an account is their own a day after it was noted, for as long as it is on their list', async () => {
+    const own = postgresOwnAccounts(db.sql);
+    const [key, place] = [at(11).toLowerCase(), { userId: ALICE, chainId: CHAIN, account: at(1) }];
+    const add = (n: number) => store.add({ userId: ALICE, chainId: CHAIN, account: at(n), seenBlock: 1n, sinceBlock: 1n, key: at(11) }, 1);
+    const age = (hours: number) => db.sql`
+      UPDATE protocol.followed_accounts SET own_since = now() - make_interval(hours => ${hours}) WHERE user_id = ${ALICE} AND own_key IS NOT NULL`;
+    const noted = async () => (await store.of(ALICE)).find((one) => one.account === at(1))?.own?.key;
+    await own.note(place, at(11));
+    expect([await add(1), await add(2)]).toEqual([true, false]);
+    // Followed for a month and noted today is noted today.
+    await db.sql`UPDATE protocol.followed_accounts SET created_at = now() - interval '30 days' WHERE user_id = ${ALICE}`;
+    expect([await noted(), await own.keyOf(place)]).toEqual([undefined, null]);
+    await own.note(place, at(11));
+    // The list was full, so the other one is nowhere.
+    await own.note({ ...place, account: at(2) }, at(11));
+    expect([await noted(), await own.keyOf(place)]).toEqual([at(11), null]);
+    expect(Math.abs(Date.now() - (await store.on(CHAIN)).find((one) => one.userId === ALICE)!.own!.since.getTime())).toBeLessThan(60_000);
+    await age(23);
+    expect(await own.keyOf(place)).toBeNull();
+    await age(24);
+    // Noted again it stays as old as it was. The address is asked for in small letters.
+    await own.note(place, at(11));
+    expect(await own.keyOf({ ...place, account: at(1).toLowerCase() })).toBe(key);
+    for (const other of [{ account: at(2) }, { userId: BOB }, { chainId: CHAIN + 1 }])
+      expect(await own.keyOf({ ...place, ...other })).toBeNull();
+    // Another key begins anew, and so does whatever comes back onto the list.
+    await own.note(place, at(12));
+    expect([await noted(), await own.keyOf(place)]).toEqual([at(12), null]);
+    await age(24);
+    await store.remove(place);
+    expect(await own.keyOf(place)).toBeNull();
+    await add(1);
+    expect([await noted(), await own.keyOf(place)]).toEqual([undefined, null]);
+    await cleanup();
   });
 
   it('keeps one signature of each guardian for one recovery, and stops one guardian at the most', async () => {
@@ -116,8 +156,9 @@ describe('who follows which protected account (Postgres)', () => {
     expect(await keys()).toEqual([at(31), at(33), at(34), at(35), at(36)]);
   });
 
-  // Catches: somebody's other account that is known by a key they showed for the first one alone, and that nobody hears of once the first one goes.
-  it('leaves what somebody showed for an account that goes with their others there, and with nobody else', async () => {
+  // Catches: a key of somebody else's that comes to stand with the person's real account, with no way to be rid of it. Which of them names it is for the
+  // chain to say, so nothing is handed on here.
+  it('hands nothing on that was shown for an account that goes, and adds a key to one that is on the list without a room for more', async () => {
     const add = (userId: string, n: number, key: Address | null, chainId = CHAIN) =>
       store.add({ userId, chainId, account: at(n), seenBlock: 10n, sinceBlock: 1n, key }, 20);
     for (const n of [41, 42]) await add(ALICE, 6, at(n));
@@ -130,12 +171,12 @@ describe('who follows which protected account (Postgres)', () => {
     const keys = async (who: string, n: number, chainId = CHAIN) =>
       (await store.of(who)).find((one) => one.account === at(n) && one.chainId === chainId)?.keys;
     expect(await keys(ALICE, 6)).toBeUndefined();
-    expect(await keys(ALICE, 7)).toEqual([at(41), at(51), at(42), at(52), at(53)]);
-    expect(await keys(ALICE, 8)).toEqual([at(41), at(42)]);
+    expect(await keys(ALICE, 7)).toEqual([at(51), at(42), at(52), at(53)]);
+    expect(await keys(ALICE, 8)).toEqual([]);
     expect([await keys(ALICE, 7, 1), await keys(BOB, 6)]).toEqual([[], []]);
-    // Their own come first: five of its own leave no room.
-    await add(ALICE, 7, at(54));
-    await store.remove((await store.of(ALICE)).find((one) => one.account === at(8))!);
-    expect(await keys(ALICE, 7)).toEqual([at(51), at(42), at(52), at(53), at(54)]);
+    const only = (n: number) =>
+      store.add({ userId: ALICE, chainId: CHAIN, account: at(n), seenBlock: 10n, sinceBlock: 1n, key: at(41) }, 0);
+    expect([await only(8), await only(6)]).toEqual([true, false]);
+    expect([await keys(ALICE, 8), await keys(ALICE, 6)]).toEqual([[at(41)], undefined]);
   });
 });

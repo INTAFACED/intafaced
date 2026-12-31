@@ -62,7 +62,9 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     watch,
     close: async () => {
       await watch.stop();
-      await server.close();
+      // Whoever is still being answered gets it. Their line stays open afterwards, and would be waited for until it has rested for more than a minute.
+      const rests = setInterval(() => server.server.closeIdleConnections(), 50);
+      await server.close().finally(() => clearInterval(rests));
       await app.sql.end({ timeout: 5 });
     },
   };

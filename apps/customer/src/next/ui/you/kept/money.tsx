@@ -12,7 +12,7 @@ import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
 import { FindKey, MainKey, TakeBack, TakeOver } from './main-key.tsx';
-import { Unwarned } from './unwarned.tsx';
+import { NotMine, Unwarned } from './unwarned.tsx';
 import { CantSend, Friends, NotCovered, NotYet, Square } from './protect.tsx';
 import { at, claimAgainst, Letters, sum } from './rescue.tsx';
 import { calledOf, deedWords, named, short } from './said.ts';
@@ -211,7 +211,7 @@ export function State({ go }: { go: Go }): JSX.Element | null {
                 : comesHere(account)
                   ? 'It can come to this device now'
                   : friendsBring(account) && account.now >= account.next!.from
-                    ? 'Your new main key can take it over now'
+                    ? 'The main key on this device can take it over now'
                     : protectedWords(account, sum)}
               <small>
                 {account.restsUntil !== null
@@ -357,6 +357,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
           <span>Somebody else has it</span>
         </button>
       </div>
+      <NotMine account={account} />
       {account.key === null || account.key === 'other' ? null : (
         <>
           <p className="y-say">Is another account of yours missing here? Its main key brings it back.</p>

@@ -179,6 +179,9 @@ export function protectedAccountUse({
         return twin ? { is: 'refused', why: 'still out' } : withFee({ ...at, chainId }, call, now);
       }),
 
+    /** Whether a call takes nothing out of protected money and loosens nothing. */
+    tightens: ({ chainId, data }: On & { data: string }) => on(chainId, async (at) => whileFrozen.protects(at, hexOf(data))),
+
     /** For a wallet of ours that signs and sends by itself: asked right before it does. */
     keptBack: (userId: string, { chainId, from, data }: On & { from: string; data: string }) =>
       on(chainId, async (at): Promise<Held | NotWith | null> => {

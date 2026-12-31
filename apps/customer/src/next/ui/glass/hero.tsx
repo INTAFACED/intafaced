@@ -433,8 +433,13 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
           <span className="line-word line-if" style={{ left: x0 }}>
             {only ? `If only ${only.symbol} moves` : 'If every price moves'}
           </span>
-          <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
-          <i className="line-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
+          {/* A typed question without an answer has no point on the line: at "no change" it would say that it costs nothing. */}
+          {scenario && !scenario.result ? null : (
+            <>
+              <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
+              <i className="line-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
+            </>
+          )}
           {m.is === 'now' || scenario ? null : (
             <Told
               span={span}

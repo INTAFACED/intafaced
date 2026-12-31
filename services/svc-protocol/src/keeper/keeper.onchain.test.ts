@@ -18,6 +18,7 @@ import { loadArtifact } from '../chain/artifacts.js';
 import { keeperPlaces, SAFE_CODE_HASHES } from './where.js';
 import { ProtectedAccountWarnings, watchedChain, type Warning } from './warnings.js';
 import { keeperClient } from './look.js';
+import { ownAccount } from './own-account.js';
 import { protectedAccountUse } from './use.js';
 import type { Recovery, Vouch } from './vouch.js';
 import { memorySendNotes } from './sends.testkit.js';
@@ -226,6 +227,13 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     await tester().revert({ id: here });
   });
 
+  /** Whether money sent there stays with whoever showed this key. */
+  const staysWith = (key: PrivateKeyAccount, to: Address) =>
+    ownAccount({ keyOf: async () => key.address.toLowerCase(), at: () => ({ client: keeperClient(rpcUrl), keeper }) })(ALICE, {
+      chainId: chain.id,
+      to: to.toLowerCase(),
+    });
+
   /** One key and a network that puts nothing into a block until it is told to, and forgets what somebody drops. */
   describe('while nothing gets into a block', () => {
     let here: Hex;
@@ -380,12 +388,17 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       onError: (err) => {
         throw err;
       },
+      own: null,
     });
     await warnings.follow(ALICE, { chainId: chain.id, account: safe });
     // What ends somebody's part in it is read too, though nothing is said of it.
     const { block } = await watchedChain(rpcUrl).head();
     const names = (await watchedChain(rpcUrl).logs(keeper, 0n, block)).map((one) => one.name);
     expect(names).toEqual(expect.arrayContaining(['GuardiansSet', 'HeirSet', 'DailySet']));
+
+    // Neither what the everyday wallet holds nor the contract itself is an account of theirs.
+    expect(await Promise.all([safe, daily.address, keeper, shop].map((to) => staysWith(owner, to)))).toEqual([true, false, false, false]);
+    expect(await Promise.all([daily, friends[0]!].map((key) => staysWith(key, safe)))).toEqual([false, false]);
 
     // The thief has the daily key.
     expect(await send(daily, pay(thief, 61n))).toBe(false);
@@ -437,6 +450,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     for (const old of [theft, pay(thief, 1n), call('alive', [safe])]) expect(await send(owner, old)).toBe(false);
     expect(await send(daily, pay(thief, 1n))).toBe(false);
     expect((await read<{ owner: Address }>('accountOf', [safe])).owner).toBe(fresh.address);
+    expect([await staysWith(owner, safe), await staysWith(fresh, safe)]).toEqual([false, true]);
     const home = call('paySlowly', [safe, coin, fresh.address, 9_900n]);
     expect(await send(fresh, home)).toBe(true);
     await later(WAITS.slow);
@@ -652,6 +666,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       onError: (err) => {
         throw err;
       },
+      own: null,
     });
     await warnings.tick();
     expect(said.slice(-4)).toEqual(['claim_stopped', 'owner_overruled', 'claim_stopped', 'daily_changed']);

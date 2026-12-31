@@ -215,7 +215,7 @@
   padding: 20px 22px 22px;
   color: var(--w2);
 }
-.gr.one > :not(.gr-main) {
+.gr.one > :not(.gr-main, .gr-chat) {
   display: grid;
   gap: 14px;
   justify-items: start;
@@ -490,6 +490,26 @@
     color: var(--w4);
   }
 }
+/* The question about one member stands under them, as wide as the row. */
+.gr-row:has(> .gr-sure) {
+  flex-wrap: wrap;
+  background: rgba(var(--t3), 0.05);
+}
+.gr-row > .gr-sure {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px 8px;
+  padding: 2px 0 6px;
+  & > small {
+    grid-column: 1 / -1;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+}
+.glass .gr-sure > .press {
+  --bh: 32px;
+}
 .ph .gr-list > .rk-note {
   padding: 0 16px 14px;
 }
@@ -516,6 +536,13 @@
     font-size: var(--rk-small);
     color: var(--w3);
   }
+}
+/* What the first payment of a kept place costs, and when. */
+.gr-first {
+  padding: 11px 13px;
+  border-radius: 9px;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.05);
 }
 .gr-facts {
   display: grid;
