@@ -1,12 +1,7 @@
 const out=[];
-await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{}); 
-if (!/trade/.test(page.url())) { await page.getByText('Desk',{exact:true}).first().click(); await page.waitForTimeout(6000); }
-out.push(page.url().replace(/^https?:\/\/[^/]+/,''));
-for (const q of ['show me btc on the 15 minute chart','show me markets with rising open interest','highest funding','buy $5000 of btc over 30 minutes','debit card','referral link','show my spread orders','daily chart of eth']) {
-  try { out.push(q+' => '+JSON.stringify(await t.ask(q)).slice(0,420)); if (/open interest|over 30/.test(q)) await t.snap('desk-'+q.slice(0,8).replace(/\W/g,'')); } catch(e){ out.push(q+' !! '+String(e).slice(0,200)); }
-}
-const ph = await home('phone');
-for (const q of ['buy $5000 of btc over 30 minutes','show me btc on the 15 minute chart','debit card','average r','show me markets with rising open interest']) {
-  try { out.push('PHONE '+q+' => '+JSON.stringify(await ph.ask(q)).slice(0,420)); if (/over 30/.test(q)) await ph.snap('phone-spread'); } catch(e){ out.push('PHONE '+q+' !! '+String(e).slice(0,200)); }
+await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{});
+const box = async (q) => { await t.ask(q); await page.waitForTimeout(2500); return page.evaluate(() => { const i=[...document.querySelectorAll('input,textarea')].find(x=>x===document.activeElement); let e=i; while(e&&e.innerText.length<60) e=e.parentElement; return (i?.value??'?')+' :: '+(e?.innerText??'').replace(/\s+/g,' ').slice(0,300); }); };
+for (const q of ['show me markets with rising open interest','buy $5000 of btc over 30 minutes','referral link','show my spread orders','invoice','average r']) {
+  try { out.push(q+' => '+await box(q)); await t.snap('d-'+q.slice(0,9).replace(/\W/g,'')); } catch(e){ out.push(q+' !! '+String(e).slice(0,200)); }
 }
 return out.join('\n');
