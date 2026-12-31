@@ -1,5 +1,0 @@
-const {readFileSync,readlinkSync}=await import('node:fs'), {execFileSync}=await import('node:child_process');
-const W=globalThis.W??=await import(`${process.cwd()}/tooling/life/world.mjs`);
-const pid=Number(execFileSync('pgrep',['-f','crates/svc-bank/dist/svc-bank'],{encoding:'utf8'}).trim().split('\n').at(-1));
-const env=Object.fromEntries(readFileSync(`/proc/${pid}/environ`,'utf8').split('\0').filter(Boolean).map(l=>[l.slice(0,l.indexOf('=')),l.slice(l.indexOf('=')+1)]));
-print('writes setting',env.BANK_TEST_PARTNER_WRITES); print(Object.keys(env).filter(k=>/BANK|RAIL/.test(k)).join(' '));
