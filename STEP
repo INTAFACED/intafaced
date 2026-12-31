@@ -1,4 +1,7 @@
 const ph = await home('phone');
+await ph.go('/money'); await ph.page.waitForTimeout(3000);
+await ph.page.getByRole('button',{name:/^Savings/}).first().click();
+await ph.page.waitForTimeout(3000);
 await ph.page.getByRole('button',{name:'Switch off, and bring all of it back'}).click();
 await ph.page.waitForTimeout(3000);
 const confirm = (await kit.pressable(ph.page)).slice(0,300);
