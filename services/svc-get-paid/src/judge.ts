@@ -23,7 +23,7 @@ export interface Paying {
 }
 export type SeatIs = 'none' | 'asked' | 'in' | 'out' | 'left' | 'refused';
 export interface Case {
-  readonly kind: 'once' | 'invoice' | 'member';
+  readonly kind: 'once' | 'invoice' | 'member' | 'sale';
   /** What it costs now. */
   readonly units: bigint;
   readonly offer: 'open' | 'closed' | 'ended';

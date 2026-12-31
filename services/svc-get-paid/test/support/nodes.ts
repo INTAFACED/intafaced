@@ -16,6 +16,8 @@ export interface Nodes {
   stuck: boolean;
   /** From now on the second one says what the newest and the final block are, and it is so many blocks behind. */
   behind: number;
+  /** So often somebody has asked for the newest or the final block. */
+  readonly heads: number;
   /** The next call that has this in it waits until it is let go. */
   hold: (what: string) => { readonly asked: Promise<void>; readonly go: () => void };
   stop: () => void;
@@ -23,7 +25,7 @@ export interface Nodes {
 export async function nodesBefore(node: string): Promise<Nodes> {
   const known = new Map<string, unknown>();
   let held: { what: string; asked: () => void; gone: Promise<void> } | null = null;
-  const at = { stuck: false, behind: 0 };
+  const at = { stuck: false, behind: 0, heads: 0 };
   /** The same question again, whichever block it is asked at. */
   const keyOf = ({ method, params }: Call): string | null => {
     if (ABOUT_PAYMENTS.has(method))
@@ -38,6 +40,7 @@ export async function nodesBefore(node: string): Promise<Nodes> {
   const ask = async (call: Call): Promise<object> => {
     const answer = await fetch(node, {
       method: 'POST',
+      signal: AbortSignal.timeout(20_000),
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', ...call }),
     });
@@ -55,7 +58,9 @@ export async function nodesBefore(node: string): Promise<Nodes> {
     const answer = await ask(call);
     const { result } = z.object({ result: z.unknown() }).parse(answer);
     if (key !== null && !at.stuck && result !== undefined) known.set(key, result);
-    if (at.behind > 0 && call.method === 'eth_getBlockByNumber' && ['latest', 'finalized'].includes(String(call.params[0]))) {
+    const head = call.method === 'eth_getBlockByNumber' && ['latest', 'finalized'].includes(String(call.params[0]));
+    if (head) at.heads++;
+    if (at.behind > 0 && head) {
       const number = BigInt(blockSchema.parse(result).number) - BigInt(at.behind);
       return ask({ ...call, params: [`0x${number.toString(16)}`, false] });
     }

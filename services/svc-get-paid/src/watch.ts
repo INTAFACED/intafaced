@@ -79,7 +79,7 @@ export class Watch {
   async look(): Promise<void> {
     const { app } = this;
     if (app.practice !== null) await this.keepTime();
-    const head = onlyOn(app.head, await app.network.head());
+    const head = notBehind(app.head, await app.network.head());
     const asked = Date.now();
     await this.lookAtPayments(head);
     // Only once everything was read: until then nobody is told anything newer.
@@ -308,14 +308,13 @@ export class Watch {
 }
 
 /**
- * Another node can answer this time, and be behind. What we knew to be final stays so, and the time never goes back: whoever's next payment is due stays
- * due. One that doesn't even have the final block says nothing about now.
+ * Another node can answer this time, and be behind. Then it says nothing about now: whoever's next payment is due stays due, and what is there stays there.
+ * The network itself is never behind for long. A branch that takes another one's place is as long, and brings its own time.
  */
-export function onlyOn(was: Head | null, now: Head): Head {
+export function notBehind(was: Head | null, now: Head): Head {
   if (was === null) return now;
-  const final = now.final.number > was.final.number ? now.final : was.final;
-  if (now.block < final.number) throw new Error('the node that answered is far behind');
-  return { block: now.block, time: now.time > was.time ? now.time : was.time, final };
+  if (now.block < was.block) throw new Error('the node that answered is behind');
+  return now.final.number < was.final.number ? { ...now, final: was.final } : now;
 }
 
 async function sideBySide<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {
