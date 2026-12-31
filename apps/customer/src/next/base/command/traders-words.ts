@@ -13,6 +13,10 @@ const SAME: readonly (readonly [RegExp, string])[] = [
   [/^(?:go flat|flat|flatten|flatten all|panic|get me out(?: of everything)?|kill switch)$/, 'close everything'],
   [/^(?:same (?:trade|order) again|(?:do it|once) again|repeat(?: that)?|repeat (?:the )?last (?:trade|order))$/, 'again'],
   [/^(?:how much can i (?:buy|trade|use)|available (?:margin|balance)|free margin|purchasing power)$/, 'buying power'],
+  // "Limit" said first belongs to the price that is said last, and not to the size between them.
+  [/^limit(?: order)?(?: to)? (buy|sell|long|short) ((?!.*\b(?:limit|market)\b).+?) (?:at|@) ?(\$?\d.*)$/, '$1 $2 limit $3'],
+  [/^(?:which|what|do any|any)(?: of)?(?: my)? (?:open )?(?:trades?|positions?)(?: (?:has|have|are|is))? (?:no|without(?: an?)?|missing(?: an?)?|un)(?: ?stops?(?: ?loss(?:es)?)?|protected)$/, 'am i safe'],
+  [/^(?:unprotected|naked) (?:trades?|positions?)$/, 'am i safe'],
 ];
 export function tradersWords(typed: string): string {
   const text = typed

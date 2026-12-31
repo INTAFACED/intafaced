@@ -10,6 +10,7 @@ import { charts } from './boxes/desks';
 import { KINDS, type Kind } from './boxes/kinds';
 import { groups, ids, type Id } from './boxes/layout';
 import type { Store } from './boxes/store';
+import { SORTS, type Sort } from './parts/scanner-rules';
 import { conditionWords, settled, type Condition, type Metric, type ScannerChosen } from './parts/scans';
 
 export interface Wishes {
@@ -309,11 +310,12 @@ function rules(text: string): readonly Condition[] | null {
   }
   return out.length ? out : null;
 }
+const sortable = (of: string): Sort => SORTS.find((x) => x === of) ?? 'turnover';
 function scans(w: Wishes, text: string): Place | null {
   const hit = SCANS.find(([re]) => re.test(text)),
     when = hit ? null : rules(text);
   if (!hit && !when) return null;
-  const set: ScannerChosen = hit ? { floor: BUSY, ...hit[2] } : { floor: BUSY, sort: when![0]!.of, up: /below|most/.test(when![0]!.way), when: when! },
+  const set: ScannerChosen = hit ? { floor: BUSY, ...hit[2] } : { floor: BUSY, sort: sortable(when![0]!.of), up: /below|most/.test(when![0]!.way), when: when! },
     all = settled(set),
     title = hit ? hit[1] : when!.map((x) => conditionWords(x, all.span)).join(', ');
   return place('wish-scan', title, ['Scanner', ...(hit ? all.when.map((x) => conditionWords(x, all.span)) : []), 'Volume $1M+'].slice(0, all.floor === BUSY ? undefined : -1).join(' · '), () => {

@@ -697,6 +697,37 @@ function mine(s: Seen, t: string): Said | null {
       };
 }
 
+/** "Slippage 50000 btc": what an order of that size pays over the best price, from the same preview the order itself gets. */
+function slip(s: Seen, names: Shelf, t: string): Said | null {
+  const a = /^(?:what(?:'s| is) the |how much )?(?:slippage|(?:price )?impact)(?: (?:on|for|of|in|if i buy))? (.+)$/.exec(t),
+    b = a && (new RegExp(String.raw`^(${NUM})(?: ?${DOLLAR})?(?: (?:of|in|on))? ([\w:-]+)$`, 'i').exec(a[1]!) ?? null),
+    c = a && !b ? new RegExp(String.raw`^([a-z][\w:-]*)(?: (?:of|for|with))? (${NUM})(?: ?${DOLLAR})?$`, 'i').exec(a[1]!) : null,
+    typed = b?.[1] ?? c?.[2],
+    m = typed && marketBy(s, names, b?.[2] ?? c![1]!),
+    amount = typed ? num(typed) : null;
+  if (!m || !amount || isZero(amount)) return null;
+  const which = whichDollars(typed!);
+  if (which) return { title: 'Check the number', note: '', off: which };
+  const cost = (side: 'long' | 'short'): Dec | null => {
+    const v = s.plug.preview({ do: 'open', market: m.id, side, size: { in: 'quote', amount }, kind: 'market', stop: 'none', target: 'none' });
+    if (!v.price || !v.value || v.slippage == null || isZero(v.value)) return null;
+    // Only a part of it could be filled from the prices in sight, and that part's figure would look far too good.
+    return cmp(add(v.value, mul(v.price, m.sizeStep, 'ceil')), amount) < 0 ? null : v.slippage;
+  };
+  const buy = cost('long'),
+    sell = m.kind === 'spot' ? null : cost('short'),
+    of = [m.id],
+    more = [go(s, m)];
+  if (buy === null)
+    return { title: `${m.base}’s order book can’t answer that right now`, note: `${usd(amount)} is more than the prices in sight fill, or they aren’t here yet`, of, more };
+  return {
+    title: usd(buy),
+    note: `${share(div(buy, amount, 'half-up'))} over the best price to buy ${usd(amount)} of ${m.base} at once${sell === null ? '' : ` · ${usd(sell)} to sell`}`,
+    of,
+    copy: buy,
+    more,
+  };
+}
 /** "1% of my account": what somebody risks is counted from the trading account, as the order form counts it. */
 function shareOf(s: Seen, t: string): Said | null {
   const a = /^(\d+(?:\.\d+)?)\s?%\s+of\s+(?:my\s+|the\s+)?(?:trading\s+)?(account|balance|equity|portfolio|money|bankroll)$/.exec(t);
@@ -793,6 +824,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
       : (mine(s, t) ??
         shareOf(s, t) ??
+        slip(s, names, t) ??
         whatIf(s, names, t) ??
         distance(s, names, t) ??
         funding(s, names, t) ??

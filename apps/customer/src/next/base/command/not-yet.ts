@@ -25,7 +25,7 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
   [/^(?:(?:buy|sell|trade|open|\w{2,6}) )?(?:(?:call|put) )?options?$|\b(?:straddle|strangle|covered calls?)\b/, 'No options here', ['long {coin} '], 'markets technicals'],
   [/\b(?:light|dark|night) (?:mode|theme)\b|\btheme\b/, 'One look here, with no light or dark to choose', [], 'bigger smaller desk settings'],
   [/\b(?:news|headlines|calendar|cpi|fomc|earnings)\b/, 'No news here yet', [], 'markets pulse technicals alert'],
-  [/\bnew(?:est|ly)? (?:listings?|listed|coins?|tokens?|markets?)\b|\bjust listed\b/, 'No list of new coins yet', [], 'scanner markets watchlist'],
+  [/\bnew(?:est|ly)? (?:listings?|listed|coins?|tokens?|markets?)\b|\bjust listed\b/, 'No list of new coins yet', [], 'scanner scan movers'],
   [/\bheat ?map\b|\bliquidation map\b/, 'No heat map here', [], 'volume by price depth'],
 ];
 export function notYet(text: string): NotYet | null {

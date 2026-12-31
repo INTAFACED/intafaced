@@ -5,7 +5,8 @@ import { act, useState, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { keeper } from '../../live/kept';
-import { createSay, type SayDeps } from '../../live/say/index.ts';
+import { createSay, seenNow, type SayDeps } from '../../live/say/index.ts';
+import { readWait } from '../../live/waits/read';
 import type { Account, Exit, Known, Live, Market, Order, Plug, Position, Preview, Quote, Trade, Who } from '../../plug';
 import type { MarketsPart } from '../../plug/markets';
 import type { Money } from '../../plug/money';
@@ -94,6 +95,18 @@ const trades = live(
   ),
 );
 const person = live<Who>({ as: 'person', name: 'ann', blocked: null });
+const deps = {
+  markets,
+  quotes,
+  account: live({ equity: '10000', free: '8000' }),
+  positions: positions as never,
+  orders: orders as never,
+  holdings: live([]),
+  watchlist: live([]),
+  setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+  lastRisk: () => null,
+} as unknown as SayDeps;
+const preview = (): Preview => partial<Preview>({ price: '100', value: '50000', slippage: '25', problems: [] });
 const plug = partial<Plug>({
   mode: 'test',
   who: person,
@@ -109,10 +122,12 @@ const plug = partial<Plug>({
   holdings: live([]),
   trades,
   holds: live([]),
+  fills: live([]),
+  past: live([]),
   events: live([]),
   change: () => live(partial({})) as never,
   candles: () => ({ ...live([]), older: async () => false }),
-  preview: () => partial<Preview>({ price: '100', problems: [] }),
+  preview,
   rest: partial<Rest>({ told: () => null, paid: live([]), uncounted: () => null, find: () => [], asks: live([]) }),
   money: partial<Money>({
     trades,
@@ -134,17 +149,11 @@ const plug = partial<Plug>({
     inbox: live([]) as never,
   }),
   whatIf: () => ({ equity: '9900', change: '-100', positions: [] }) as never,
-  say: createSay({
-    markets,
-    quotes,
-    account: live({ equity: '10000', free: '8000' }),
-    positions: positions as never,
-    orders: orders as never,
-    holdings: live([]),
-    watchlist: live([]),
-    setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
-    lastRisk: () => null,
-  } as unknown as SayDeps),
+  say: createSay(deps),
+  waits: {
+    ...live([]),
+    look: (line: string, here: string | null) => readWait({ ...seenNow(deps)!, now: 1_000, at: preview }, line, here),
+  } as never,
   kept: keeper({ read: () => 'ann', watch: () => () => {} }) as never,
 });
 
@@ -208,7 +217,7 @@ async function first(text: string): Promise<string> {
   const row = document.querySelector('.inkbody [role=option]'),
     group = document.querySelector('.inkbody [role=group]')?.getAttribute('aria-label');
   const words = (el: Element | null): string => [...(el?.children ?? [])].map((x) => x.textContent).join(' · ') || (el?.textContent ?? '');
-  return row ? `${group ?? 'Answer'}: ${words(row)}` : words(document.querySelector('.inkbody'));
+  return (row ? `${group ?? 'Answer'}: ${words(row).replace(/^ · /, '')}` : words(document.querySelector('.inkbody'))).replace(/\s+/g, ' ').trim();
 }
 
 it('holds a hundred of them', () => expect(Object.values(HUNDRED).flat()).toHaveLength(100));
@@ -216,7 +225,7 @@ it.each(Object.entries(HUNDRED))('answers what is asked to %s, and names every m
   const missed: string[] = [];
   for (const [typed, want] of asked) {
     const said = await first(typed);
-    if (!want.test(said)) missed.push(`“${typed}” → ${said.replace(/\s+/g, ' ').slice(0, 170)}`);
+    if (!want.test(said)) missed.push(`“${typed}” → ${said.slice(0, 170)}`);
   }
   expect(missed).toEqual([]);
 });
