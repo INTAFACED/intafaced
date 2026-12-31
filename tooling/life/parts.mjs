@@ -222,9 +222,11 @@ export const LIFE = [
     seconds: 60,
     async run({ me }) {
       const { withdrawable, free } = await exchange(me.address, '/account-summary');
+      await toMoney(me);
       await me.t.out(Math.floor(Number(withdrawable ?? free)));
     },
-    after: (s) => s.parts.trading < 1_000_000n && s.parts['on its way'] === 0n,
+    // Less than a withdrawal costs stays behind.
+    after: (s) => s.parts.trading < 2_000_000n && s.parts['on its way'] === 0n,
   },
 ];
 
@@ -260,12 +262,18 @@ export async function assistant(p, wish) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const pairing = publicKey.export({ format: 'jwk' }).x;
   const says = p.module('identity', 'write');
+  const ask = (words) => {
+    const at = Date.now();
+    const body = JSON.stringify(words);
+    const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${body}`), privateKey).toString('base64url');
+    return says('assistant.ask', { pairing, at, body, signature });
+  };
   const { invite } = await says('assistant.decide', { action: 'invite' });
-  await says('assistant.decide', { action: 'pair', pairing, until: new Date(Date.now() + 36e5).toISOString(), invite: invite.id });
-  const at = Date.now();
-  const body = JSON.stringify(wish);
-  const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${body}`), privateKey).toString('base64url');
-  const said = await says('assistant.ask', { pairing, at, body, signature });
+  // It knocks with its key, and only the owner's yes to that key opens.
+  await ask({ tool: 'hello', invite: invite.id });
+  const opened = await says('assistant.decide', { action: 'pair', pairing, until: new Date(Date.now() + 36e5).toISOString(), invite: invite.id });
+  if (!opened.ok) throw new Error(`the owner's yes was refused: ${opened.reason}`);
+  const said = await ask(wish);
   if (!said.ok) throw new Error(`the assistant was refused: ${said.reason}`);
 }
 
