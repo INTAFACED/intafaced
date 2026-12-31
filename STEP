@@ -1,5 +1,10 @@
-const h=page.getByRole('button',{name:'Hold to let it trade anyway'});
-await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await page.waitForTimeout(6000); await page.mouse.up();
-await page.waitForTimeout(20000); await t.snap('run-started');
-const s=await page.evaluate(()=>document.body.innerText);
-return (await page.evaluate(()=>new Date().toISOString().slice(11,19)))+'\n'+s.slice(s.indexOf('Activity'),s.indexOf('It asks you to pay')).slice(0,1200)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400);
+const out=[]; let last=''; const t0=Date.now();
+while(Date.now()-t0<120000){
+  const s=await page.evaluate(()=>document.body.innerText);
+  const i=s.indexOf('This is from'); const j=s.indexOf('It trades by itself');
+  const k=(s.match(/It trades by itself[^.]*\.|It holds [^.]*\.|This is from[^\n]*\n?[^\n]*|can’t be read[^\n]*/g)||[]).join(' / ');
+  if(k!==last){out.push(Math.round((Date.now()-t0)/1000)+'s '+k); last=k;}
+  await page.waitForTimeout(3000);
+}
+await t.snap('run-after-2min');
+return out.join('\n');
