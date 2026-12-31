@@ -138,7 +138,12 @@ function heard(
     if (error instanceof Unclear) {
       const [first = ''] = error.words.split('|');
       const words = error.goesOn ? unreadIn(wordsIn(first, names), 0, { text, names }) : asTheyWrote(error.words, text);
-      return { why: error.message, words, doubts: error instanceof Doubt, asks: error instanceof Asked || error.guess !== null };
+      return {
+        why: error.message,
+        words: words.replaceAll('coin_', ''),
+        doubts: error instanceof Doubt,
+        asks: error instanceof Asked || error.guess !== null,
+      };
     }
     throw error;
   }
