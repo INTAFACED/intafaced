@@ -326,6 +326,14 @@ impl Held<'_> {
         self.partner.lock().balances(user_id, now)
     }
 
+    /// What open purchases hold of this person's money, by its asset.
+    pub fn on_cards(
+        &self,
+        user_id: &str,
+    ) -> Result<std::collections::BTreeMap<String, Amount>, Refusal> {
+        self.partner.lock().on_cards(user_id)
+    }
+
     pub fn limits(
         &self,
         user_id: &str,

@@ -279,6 +279,33 @@ impl State {
         self.book.transfer(key, from, to, amount, now).map(|_| ())
     }
 
+    /// What open purchases hold of this person's money, by its asset. It left free Spending and is still theirs until a shop collects it.
+    pub(crate) fn on_cards(
+        &self,
+        user_id: &str,
+    ) -> Result<std::collections::BTreeMap<String, Amount>, Refusal> {
+        let mut held = std::collections::BTreeMap::<String, Amount>::new();
+        for m in self.book.person(user_id) {
+            let so_far = held.get(&m.from.asset_id).copied().unwrap_or(Amount::ZERO);
+            let now = if m.from.user_id == CARD_HOLDS_OWNER {
+                sub(so_far, m.amount)?
+            } else if m.to.user_id == CARD_HOLDS_OWNER {
+                // A purchase that was collected in one piece doesn't stand in its owner's own list.
+                let collected = m
+                    .key
+                    .strip_prefix("card.partner.hold:")
+                    .and_then(|id| self.book.by_key(&format!("card.partner.capture:{id}")))
+                    .map_or(Amount::ZERO, |c| c.amount);
+                sub(add(so_far, m.amount)?, collected)?
+            } else {
+                continue;
+            };
+            held.insert(m.from.asset_id.clone(), now);
+        }
+        held.retain(|_, amount| *amount > Amount::ZERO);
+        Ok(held)
+    }
+
     /// What was set aside before the bank forgot goes back where it lay, right after the money itself came back.
     pub(crate) fn put_back(
         &mut self,
@@ -531,6 +558,44 @@ mod tests {
         );
         assert_eq!(free(&p), Some(amt("80")));
         assert_eq!(p.lock().book.amount(&card_holds_account("USDC")), amt("20"));
+    }
+
+    #[test]
+    fn what_a_card_holds_is_still_its_owners_until_a_shop_collects_it() {
+        let p = with("100");
+        let open = MemoryIdentity::default();
+        let step = |key: &str, step, amount: &str| {
+            p.card_step(&open, key, step, "ada", "USDC", amt(amount), T)
+                .unwrap();
+        };
+        let held = || {
+            let all = p.lock().on_cards("ada").unwrap();
+            assert!(all.keys().all(|asset| asset == "USDC"));
+            all.get("USDC").map(|a| format_amount(*a))
+        };
+        let is = |amount: &str| Some(amount.to_owned());
+        assert_eq!(held(), None);
+        step(
+            "card.partner.notice:one:one:card_hold",
+            CardStep::Hold,
+            "69",
+        );
+        step("card.partner.hold:two", CardStep::Hold, "10");
+        assert_eq!(held(), is("79"));
+        step(
+            "card.partner.notice:one:first:card_capture",
+            CardStep::Capture,
+            "20",
+        );
+        assert_eq!(held(), is("59"));
+        step(
+            "card.partner.notice:one:last:card_release",
+            CardStep::Release,
+            "49",
+        );
+        step("card.partner.capture:two", CardStep::Capture, "10");
+        assert_eq!(held(), None);
+        assert!(p.lock().on_cards("bob").unwrap().is_empty());
     }
 
     #[test]

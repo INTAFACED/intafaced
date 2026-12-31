@@ -152,10 +152,38 @@ fn spaces_list(
         Some(fetched)
     };
     let mut spaces = space::list(store, money, user_id, asset, page)?;
-    let reports = partner
+    let mut reports = partner
         .as_ref()
         .map(|p| p.balances(user_id, money.now))
         .unwrap_or_default();
+    // What an open purchase holds is still the owner's money, as much as a reserve below. Until a shop collects it, it is in their total.
+    if let Some(p) = &partner {
+        for (asset_id, amount) in p.on_cards(user_id)? {
+            let main = reports
+                .iter()
+                .find(|b| b.account.space_id.is_none() && b.account.asset_id == asset_id);
+            let Some(main) = main.filter(|_| asset.is_none_or(|a| a == asset_id)) else {
+                continue;
+            };
+            let mut held = main.clone();
+            let id = format!("card-holds:{asset_id}");
+            held.account.space_id = Some(id.clone());
+            held.amount = main.amount.map(|_| amount);
+            reports.push(held);
+            spaces.push(Space {
+                id,
+                user_id: user_id.to_owned(),
+                asset_id,
+                kind: "named".to_owned(),
+                name: "Held for card purchases".to_owned(),
+                goal_target: None,
+                locked_until: None,
+                unlock_requested_at: None,
+                unlocks_at: None,
+                archived_at: None,
+            });
+        }
+    }
     // A reserve is still the owner's money. Like funded archived spaces,
     // include it even when the ordinary page is full. Use the same partner
     // snapshot as the primary. No editable space or second balance is created.
