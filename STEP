@@ -1,1 +1,3 @@
-for(let i=0;i<3;i++){ await page.goto('/my/pay'); await kit.wait(4500); print('PAY PAGE',i,JSON.stringify(await page.evaluate(()=>globalThis.__seen))); } await t.snap('2-laptop-frozen-pay');
+const run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,430),((Date.now()-s)/1000).toFixed(0)+" s");};
+globalThis.PH=await home('phone').catch(e=>(print('home',no(e).slice(0,60)),PH)); globalThis.q=PH.page; q.setDefaultTimeout(9000);
+await run('PHONE WEEKLY',()=>qpay(0.4,'frozen',{often:'Every week'})); await PH.snap('4-phone-frozen-weekly');
