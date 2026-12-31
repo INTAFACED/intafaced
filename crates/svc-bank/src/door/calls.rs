@@ -39,7 +39,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 118] = [
+pub static CALLS: [Call; 124] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
@@ -190,6 +190,114 @@ pub static CALLS: [Call; 118] = [
         access: Access::Public,
         slice: Slice::Automations,
         has_input: false,
+    },
+    Call {
+        path: "bankPay.cancel",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.home",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Automations,
+        has_input: false,
+    },
+    Call {
+        path: "bankPay.orders",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Automations,
+        has_input: false,
+    },
+    Call {
+        path: "bankPay.quote",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.save",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.schedule",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Automations,
+        has_input: true,
     },
     Call {
         path: "cards.cashback",

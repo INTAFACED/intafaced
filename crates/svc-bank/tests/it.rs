@@ -8,6 +8,8 @@ mod automations_auto_invest_db;
 mod automations_own_moves_db;
 #[path = "automations_pay_yourself_db.rs"]
 mod automations_pay_yourself_db;
+#[path = "bank_orders_db.rs"]
+mod bank_orders_db;
 #[path = "card_moves_db.rs"]
 mod card_moves_db;
 #[path = "card_ops_desk_programme_db.rs"]
@@ -42,6 +44,8 @@ mod ops_desk_partner_balances_db;
 mod partner_account_closure;
 #[path = "partner_account_recovery.rs"]
 mod partner_account_recovery;
+#[path = "partner_book_lasts_db.rs"]
+mod partner_book_lasts_db;
 #[path = "partner_db.rs"]
 mod partner_db;
 #[path = "partner_probe.rs"]

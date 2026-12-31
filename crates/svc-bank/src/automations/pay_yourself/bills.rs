@@ -164,7 +164,7 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
     let now = d.now();
     let bank = d.t.custody.bank_for(user).ok_or_else(super::unset)?;
     in_tx(d.store(), |tx| {
-        let row=tx.query_opt(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2 FOR UPDATE"),&[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(||validation("Check the bill and try again."))?;
+        let row=tx.query_opt(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed FOR UPDATE"),&[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(||validation("Check the bill and try again."))?;
         let mut bill = Bill::row(&row)?;
         if matches!(bill.stage.as_str(), "paid" | "cancelled") {
             return Ok(bill);
@@ -253,7 +253,7 @@ pub fn run(d: &Deps<'_>) -> Result<(), Refusal> {
         return Ok(());
     }
     let rows = with(d.store(), |c| {
-        c.query(&format!("SELECT id::text,user_id FROM bank.dated_bills WHERE stage IN ('waiting','reserved','cancelling') AND retry_at <= {} ORDER BY retry_at,id LIMIT 50",at("$1")),&[&d.now().0]).map_err(|e|pg(&e))
+        c.query(&format!("SELECT id::text,user_id FROM bank.dated_bills WHERE NOT bank_routed AND stage IN ('waiting','reserved','cancelling') AND retry_at <= {} ORDER BY retry_at,id LIMIT 50",at("$1")),&[&d.now().0]).map_err(|e|pg(&e))
     })?;
     let mut ok = true;
     for r in rows {

@@ -7,7 +7,7 @@
  * and neither may what the passkey answered, because the key can be worked out of that.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseTransaction, recoverTransactionAddress } from 'viem';
+import { parseTransaction, recoverTransactionAddress, toFunctionSelector } from 'viem';
 import type { ProtectedAccountCheck, ProtectedAccountView } from '@intafaced/contracts/protocol-protected-account-use-procedures';
 import { passkeyDevice } from '../../../features/protocol/protected-account/passkeys.testkit';
 import { keyFrom } from '../../../features/protocol/protected-account/main-key';
@@ -19,7 +19,7 @@ import type { Protected, ProtectedOrder, Request, Settings } from '../../plug/pr
 import { cell } from '../cell';
 import type { Reading } from '../services';
 import type { Store } from '../store';
-import { createProtected, type ProtectedDeps } from '.';
+import { createProtected, SLOW_WAIT, type ProtectedDeps } from '.';
 
 const [CHAIN, KEEPER, SAFE, WALLET, SHOP] = [84_532, '4', '5', '6', '7'].map((one) =>
   typeof one === 'number' ? one : `0x${one.repeat(40)}`,
@@ -71,7 +71,8 @@ let nextCheck: ProtectedAccountCheck | null;
 let landed: 'unseen' | 'waiting' | 'done' | 'failed';
 let gas: bigint;
 /** The wallets of the person: the one that is open, and the one this device remembers. */
-let wallets: { open: string | null; known: string | null; sends?: false };
+/** `elsewhere`: it asks another network of that name and number, where nothing stands at our address, or something else. Null: its node doesn't say. */
+let wallets: { open: string | null; known: string | null; sends?: false; elsewhere?: boolean | 'something else' | null };
 let plug: Protected;
 let engine: ReturnType<typeof createProtected>;
 let user: string;
@@ -92,6 +93,8 @@ let named: { chainId: number; keeper: string };
 /** Whose wallets our service was asked to fill, and whether it still does today. */
 const asksFill: Record<string, unknown>[] = [];
 let fillsToday = 5;
+/** Up to how much one press fills a wallet. Undefined: the network isn't ours, and whoever is outside can send there. */
+let fillsTo: string | undefined;
 const filled = vi.fn();
 const written: Record<number, string> = {};
 /** Our service knows no wallet of theirs that this very signature doesn't show. */
@@ -120,7 +123,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
             ...named,
             waits: { slow: 259_200, recovery: 172_800, appeal: 604_800, overrule: 864_000, silence: 7_776_000, notice: 1_209_600 },
             dollars: [],
-            fills: '3000',
+            ...(fillsTo ? { fills: fillsTo } : {}),
           },
         ],
       };
@@ -251,7 +254,7 @@ beforeEach(() => {
   device = passkeyDevice();
   device.use();
   wallets = { open: WALLET, known: WALLET };
-  [asksFill.length, fillsToday, askedInVain] = [0, 5, null];
+  [asksFill.length, fillsToday, askedInVain, fillsTo] = [0, 5, null, '3000'];
   filled.mockClear();
   [more, changes, waits, named] = [{}, [], [], { chainId: CHAIN, keeper: KEEPER }];
   for (const one of Object.keys(written)) delete written[Number(one)];
@@ -307,6 +310,12 @@ beforeEach(() => {
       return Response.json(batch ? answers : answers[0], { status: answers.some((one) => 'error' in one) ? 403 : 200 });
     },
   });
+  const node = async (method: string): Promise<unknown> => {
+    if (method === 'eth_call' && wallets.elsewhere === null) throw new Error('its node is away');
+    if (method === 'eth_call')
+      return wallets.elsewhere === true ? '0x' : `0x${(wallets.elsewhere ? 1 : 259_200).toString(16).padStart(64, '0')}`;
+    return method === 'eth_getTransactionCount' ? '0x0' : `0x${gas.toString(16)}`;
+  };
   const deps: ProtectedDeps = {
     api: () => client,
     userId: { read: () => user, watch: () => () => undefined },
@@ -314,6 +323,9 @@ beforeEach(() => {
     everyday: { read: () => wallets.known, watch: () => () => undefined },
     wallet: { read: () => wallets.open, watch: () => () => undefined },
     sends: { read: () => wallets.sends !== false, watch: () => () => undefined },
+    made: () => false,
+    on: { read: () => CHAIN, watch: () => () => undefined },
+    node: () => node,
     sign: async (request) => {
       if (request.kind !== 'typedData') throw new Error('only a friend signs here');
       const { primaryType, message } = request.typedData;
@@ -324,7 +336,7 @@ beforeEach(() => {
       left.push(`paid ${textOf([request, from, nonce])}`);
       return { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
     },
-    reach: async () => async (method) => (method === 'eth_getTransactionCount' ? '0x0' : `0x${gas.toString(16)}`),
+    reach: async () => node,
     alone: async (_, work) => ({ done: await work() }),
     read,
     again,
@@ -671,6 +683,7 @@ describe('one press is one transaction', () => {
 
   // Catches: "confirm it with your face" and then "the wallet can't send this", for whoever has a wallet that only signs (31 Dec 2026).
   it('says before anybody signs that the wallet only signs, and asks nothing of it', async () => {
+    fillsTo = undefined;
     wallets = { ...wallets, sends: false };
     await alone();
     expect(await known(plug.offer)).toMatchObject({ onlySigns: true });
@@ -729,6 +742,12 @@ describe('what begins, only begins with a wallet that can send', () => {
       ['only signs', { open: WALLET, known: WALLET, sends: false as const }, 'protected.not_yet'],
       ['isn’t open', { open: null, known: WALLET }, 'protected.not_open'],
       ['isn’t the one that is open', { open: SHOP, known: WALLET }, 'protected.not_open'],
+      ['asks another network of the same name', { open: WALLET, known: WALLET, elsewhere: true }, 'protected.elsewhere'],
+      [
+        'finds something else at our address there',
+        { open: WALLET, known: WALLET, elsewhere: 'something else' as const },
+        'protected.elsewhere',
+      ],
     ] as const;
   const mine = async () => {
     await known(plug.offer);
@@ -747,7 +766,7 @@ describe('what begins, only begins with a wallet that can send', () => {
     // Another wallet took its place after the look.
     expect(await plug.send(reviewed)).toMatchObject({ result: 'refused', code: refused });
     engine.again();
-    expect((await known(plug.offer)).notYet).toMatchObject({ refused });
+    await vi.waitFor(async () => expect((await known(plug.offer)).notYet).toMatchObject({ refused }));
     // What stands keeps its way out: the main key goes on with what it has, and a wallet that is taken off needs none.
     nextCheck = { ...good, has: good.costs };
     for (const order of [
@@ -770,6 +789,7 @@ describe('what begins, only begins with a wallet that can send', () => {
   });
   // Catches: an owner whose main key is stolen and whose wallet can't send, shut out of the way back while the thief empties the account (31 Dec 2026).
   it.each(cases)('while the way back into an account that stands goes on, though the everyday wallet %s', async (_, now, refused) => {
+    fillsTo = undefined;
     await known(plug.offer);
     const key = await plug.makeKey();
     if ('refused' in key) throw new Error(key.words);
@@ -800,6 +820,40 @@ describe('what begins, only begins with a wallet that can send', () => {
     expect(await press(as({ do: 'accept' }))).toMatchObject({ result: 'done' });
     expect(sent).toHaveLength(2);
     if (now.open !== SHOP) expect(left.filter((one) => one.startsWith('paid '))).toEqual([]);
+  });
+  // Catches: a wallet that asks the public network of that name, gives the main key its fee there, and leaves the person waiting for ever (31 Dec 2026).
+  it('gives the main key nothing from another network of the same name, also when it went there after the look', async () => {
+    await known(plug.offer);
+    const key = await plug.makeKey();
+    if ('refused' in key) throw new Error(key.words);
+    const reviewed = await plug.review(as({ do: 'protect', ...settings }));
+    if ('refused' in reviewed) throw new Error(reviewed.words);
+    expect(reviewed.gift).toMatchObject({ first: true });
+    // Nobody who only didn't hear from its node is told so, and nothing begins on a guess.
+    wallets = { ...wallets, elsewhere: null };
+    expect(await plug.review(as({ do: 'protect', ...settings }))).toMatchObject({ refused: 'next.unread' });
+    wallets = { ...wallets, elsewhere: true };
+    expect(await plug.send(reviewed)).toMatchObject({ result: 'refused', code: 'protected.elsewhere' });
+    await vi.waitFor(async () => expect(await known(plug.offer)).toMatchObject({ onlySigns: true }));
+    expect([sent.length, left.filter((one) => one.startsWith('paid ')).length]).toEqual([0, 0]);
+  });
+  // Catches: a stop that waits for the node of a wallet that isn't even needed, and an address on our own network that nobody outside can send to.
+  it('keeps nobody from a stop, and names no address where nothing from outside arrives', async () => {
+    await mine();
+    wallets = { ...wallets, elsewhere: null };
+    expect(await press(as({ do: 'stop' }))).toMatchObject({ result: 'done' });
+    wallets = { ...wallets, elsewhere: true };
+    nextCheck = { ...good, has: good.costs };
+    expect(await press(as({ do: 'stop' }))).toMatchObject({ result: 'done' });
+    nextCheck = good;
+    expect(SLOW_WAIT).toBe(toFunctionSelector('slowWait()'));
+    for (const now of [{ elsewhere: true }, { open: null }]) {
+      wallets = { ...wallets, ...now };
+      const poor = await plug.review(as({ do: 'stop' }));
+      expect(poor).toMatchObject({ refused: 'protected.no_fee' });
+      expect('words' in poor && poor.words).not.toMatch(/0x/);
+    }
+    expect(sent).toHaveLength(2);
   });
   it('and says nothing of it where it can', async () => {
     await mine();

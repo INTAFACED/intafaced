@@ -233,6 +233,10 @@ struct Bank {
 }
 
 fn bank(db: &TestDb, rail: bool) -> Bank {
+    bank_with(db, rail, TestPartner::new().unwrap())
+}
+
+fn bank_with(db: &TestDb, rail: bool, partner: TestPartner) -> Bank {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -270,7 +274,7 @@ fn bank(db: &TestDb, rail: bool) -> Bank {
     })
     .unwrap()
     .with_partner(PartnerWiring {
-        partner: Some(TestPartner::new().unwrap()),
+        partner: Some(partner),
         freeze: Box::new(Open),
         cash_legs: None,
         pay_in,
@@ -928,7 +932,10 @@ impl KycGates for BillGate {
     }
 }
 fn bill_bank(db: &TestDb) -> Bank {
-    let b = bank(db, true);
+    bill_bank_with(db, TestPartner::new().unwrap())
+}
+fn bill_bank_with(db: &TestDb, partner: TestPartner) -> Bank {
+    let b = bank_with(db, true, partner);
     let partner = b.door.partner().partner.as_ref().unwrap();
     for user in [ADA, BOB] {
         let mut sw = partner.switches(user);
@@ -1048,6 +1055,70 @@ fn rent_survives_a_losing_week_a_new_phone_a_bank_outage_a_restart_and_a_lost_re
     tick_bills(&b);
     assert_eq!(rent(&b), paid);
     assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+}
+
+/// The beta gives an account back what it remembers of it after every start. Where the bank's own book lasts, that would be a second time.
+#[test]
+fn an_account_that_began_with_nothing_is_given_nothing_back_when_the_book_lasts() {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let lasting = || {
+        let journal = svc_bank::partner::journal::Postgres(service_kit::pg::Pool::new(&db.url, 1));
+        bill_bank_with(
+            &db,
+            TestPartner::new().unwrap().with_journal(Box::new(journal)),
+        )
+    };
+    let give_back = |b: &Bank, amount: &str| {
+        b.door
+            .partner()
+            .partner
+            .as_ref()
+            .unwrap()
+            .lock()
+            .fund(
+                ADA,
+                &svc_bank::partner::Funding {
+                    fund_id: "active-account:v1".to_owned(),
+                    asset_id: "USDC".to_owned(),
+                    amount: amt(amount),
+                },
+                clock(),
+            )
+            .map(|_| ())
+            .map_err(|e| format!("{e:?}"))
+    };
+    let b = lasting();
+    poll(&b);
+    restore_bill_bank(&b, r#"{"open":true}"#);
+    assert_eq!(partner_usdc(&b, ADA), Some(Amount::ZERO));
+    b.chain
+        .transfer(&pay_in::address(ADA), 100_000_000, "0xaaa", OWNER);
+    poll(&b);
+    b.chain.mine(CONFIRMATIONS);
+    poll(&b);
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("100")));
+    assert_eq!(
+        field(&call(&b, ADA, "payYourself.bill", RENT).ok(), "stage"),
+        Json::str("reserved")
+    );
+    drop(b);
+
+    for _ in 0..2 {
+        let b = lasting();
+        assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+        assert!(
+            give_back(&b, "100")
+                .unwrap_err()
+                .contains("bank.partner_move_conflict")
+        );
+        restore_bill_bank(
+            &b,
+            r#"{"restore":{"amount":"100","sent":"0","spaces":[["bill:11000000-0000-4000-8000-000000000000","50"]],"cards":[],"outgoing":[]}}"#,
+        );
+        assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+        assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
+    }
 }
 
 #[test]

@@ -22,7 +22,8 @@ export function matching(code: string): string {
 const descriptions = {
   test: 'Prepare one test. For 1h use 90 days and ema_cross or sma_cross. For 1m use 2 days and sma_above_hold, which exits only at the stop or end. The owner confirms in Lab.',
   prepare_run: 'Prepare a run of this test with exact limits and end. The owner confirms in the app.',
-  prepare_payment: 'Prepare a one-time USDC payment by handle. Never pays.',
+  prepare_payment:
+    'Prepare one USDC draft by handle. For group access include membership with the public offer code, chat, period and free days. Never substitute a direct transfer. No signature or payment.',
   access: 'Show matching words before approval and access to this job afterwards.',
   status:
     'Read owner-shared Lab figures. Say when results lost money after costs and advise against running a losing idea. Unshared results are unknown.',
@@ -95,3 +96,5 @@ export const read: Connector['read'] = async (lab, idea) => {
 
   return { ok: true, draft: d };
 };
+
+export { membership } from '../../../base/assistant-membership.ts';

@@ -22,6 +22,12 @@ fn pay_in_wired(env: &BankEnv) -> bool {
         && set("BANK_TEST_PAY_IN_TOKEN")
 }
 
+pub fn bank_enabled(env: &BankEnv) -> bool {
+    let raw = |k: &str| env.raw.get(k).map(String::as_str);
+    matches!(raw("APP_ENV"), Some("dev" | "test"))
+        && raw("BANK_TEST_PARTNER") == Some("test")
+        && raw("RAIL_BANK") == Some("stand-in")
+}
 pub fn weekly_enabled(env: &BankEnv) -> bool {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     matches!(raw("APP_ENV"), Some("dev" | "test"))
@@ -34,6 +40,13 @@ pub fn timers(env: &BankEnv) -> Vec<Timer> {
         slice: Slice::Partner,
         every: pay_in_wired(env).then_some(Duration::from_secs(1)),
     }];
+    if bank_enabled(env) {
+        timers.push(Timer {
+            name: "Test bank transfers",
+            slice: Slice::Automations,
+            every: Some(Duration::from_secs(15)),
+        });
+    }
     if weekly_enabled(env) {
         timers.push(Timer {
             name: "Dated bills",

@@ -3,7 +3,7 @@ import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protec
 import type { MainKeyFailure } from '../../../features/protocol/protected-account/main-key';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
-import { CANT_SEND, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
+import { CANT_SEND, elsewhereWords, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
 import type { Refused } from '../../plug';
 import type { Account, ProtectedOrder } from '../../plug/protected';
 import { said } from '../orders/words';
@@ -63,6 +63,7 @@ export const UNREAD = no('next.unread', 'The network can’t be read right now. 
 export const NOT_HERE = no('next.not_here', 'The main key isn’t on this device. Open INTAFACED on the one that holds it.');
 export const ONLY_SIGNS = no('protected.only_signs', CANT_SEND);
 export const BEGINS_LATER = no('protected.not_yet', NOT_YET);
+export const elsewhereOf = (network: string): Refused => no('protected.elsewhere', elsewhereWords(network));
 export const NOT_KNOWN = no('protected.not_open', NOT_OPEN);
 export const NOT_EVERYDAY = no(
   'protected.not_everyday_here',
