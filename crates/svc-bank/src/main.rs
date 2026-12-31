@@ -467,6 +467,11 @@ fn pay_and_own_moves_wiring(
                 env.str("TRADE_URL").unwrap_or_default(),
                 call_signer(env, "svc-trade")?,
                 Box::new(UreqFetch::new()),
+            )
+            .with_weekly(
+                matches!(raw("APP_ENV"), Some("dev" | "test"))
+                    && raw("BANK_TEST_PARTNER") == Some("test")
+                    && raw("BANK_WEEKLY_PAYDAY") == Some("on"),
             ),
         )),
     };
