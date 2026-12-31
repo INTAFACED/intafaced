@@ -1,3 +1,39 @@
-await page.getByRole('button',{name:'Order Buy, sell'}).click(); await page.waitForTimeout(1500);
-print('forms', await page.locator('form.orderForm:visible').count());
-await t.snap('two');
+const forms = page.locator('form.orderForm:visible');
+const vals = async () => JSON.stringify(await forms.evaluateAll(fs => fs.map(f => [f.querySelector('[aria-label="Limit price"],input[name*=price i]')?.value ?? [...f.querySelectorAll('label')].find(l=>/Limit price/.test(l.innerText))?.querySelector('input')?.value, [...f.querySelectorAll('[aria-pressed=true]')].map(b=>b.innerText.trim()).join('/')])));
+const said = async () => (await page.getByText(/(Choose|Open) the BTC-PERP ticket/).allInnerTexts()).join(' / ') || '(no question)';
+const focus = () => page.evaluate(() => { const a = document.activeElement; const fs=[...document.querySelectorAll('form.orderForm')]; return `${a.tagName} ${a.getAttribute('aria-label') || a.closest('label')?.innerText?.split('\n')[0] || a.innerText?.slice(0,30) || ''} in ticket ${fs.findIndex(f=>f.contains(a))+1}`; });
+const rows = page.locator('.depth.asks button.level');
+const book = async (i = 3) => { const r = rows.nth(i); const p = await r.getAttribute('data-price'); await r.click(); await page.waitForTimeout(300); return p; };
+const reviews = () => page.getByRole('dialog').filter({ visible: true }).count();
+for (const [i, v] of [[0, '40000'], [1, '41000']]) { const f = forms.nth(i); await f.getByRole('button', { name: 'Limit', exact: false }).filter({ hasText: /^limit$/i }).click(); await f.getByRole('textbox', { name: 'Limit price' }).fill(v); }
+print('start', await vals());
+let p;
+// 1 click on the plain part of the lower ticket
+p = await book(2); print('A pressed', p, '|', await said()); await t.snap('question');
+await forms.nth(1).click({ position: { x: 3, y: 3 } }); await page.waitForTimeout(300);
+print('A after click in lower', await vals(), '|', await said(), '| keyboard', await focus()); await t.snap('chosen');
+// 2 click into upper ticket's limit field
+p = await book(4); print('B pressed', p, '|', await said());
+await forms.nth(0).getByRole('textbox', { name: 'Limit price' }).click(); await page.waitForTimeout(300);
+print('B after click into upper price field', await vals(), '|', await said(), '| keyboard', await focus());
+// 3 keyboard: focus and Tab do not choose, Enter does
+p = await book(6); print('C pressed', p);
+await forms.nth(1).getByRole('textbox', { name: 'Limit price' }).focus(); await page.waitForTimeout(200);
+print('C focus alone', await vals(), '|', await said());
+await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(200);
+print('C Tab and back', await vals(), '|', await said(), '|', await focus());
+await page.keyboard.press('Enter'); await page.waitForTimeout(500);
+print('C after Enter', await vals(), '|', await said(), '| reviews', await reviews(), '|', await focus());
+// 4 press elsewhere ends it
+p = await book(8); print('D pressed', p);
+await page.getByRole('button', { name: 'Indicators' }).first().click(); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+print('D pressed elsewhere', await said());
+await forms.nth(1).click({ position: { x: 3, y: 3 } }); await page.waitForTimeout(300);
+print('D then into lower', await vals(), '|', await said());
+// 5 newer price replaces the older
+const p1 = await book(9), q1 = await said(); const p2 = await book(11); print('E pressed', p1, q1, 'then', p2, await said());
+await forms.nth(0).click({ position: { x: 3, y: 3 } }); await page.waitForTimeout(300);
+print('E after click upper', await vals(), '|', await said());
+// 6 a side button in a ticket
+p = await book(12); await forms.nth(1).getByRole('button', { name: 'Sell / Short' }).click(); await page.waitForTimeout(300);
+print('F pressed', p, 'then Sell in lower', await vals(), '|', await said());
