@@ -69,7 +69,7 @@ export const Shell = createContext<
     DeskEventState & {
       connected: boolean;
       /** `good`: it goes away by itself. */
-      tell(words: string, good?: boolean, hint?: 'ticket'): void;
+      tell(words: string, good?: boolean, hint?: 'ticket' | 'scan'): void;
       go(page: Page, market?: MarketId, part?: string): void;
       /** Signs out. Absent for a visitor, and where the page can't. */
       out?: (() => void) | undefined;

@@ -28,7 +28,9 @@ function exchange(began: number, quiet: readonly number[] = [], filled = began, 
     }),
   );
   const lookedAt = new Map<string, number>();
+  const venue = partial<Awaited<ReturnType<Door['venue']>>['venue']>({ practice: true });
   const door: Door = {
+    venue: async () => partial<Awaited<ReturnType<Door['venue']>>>({ venue }),
     lookedAt,
     markets: async () => partial<Markets>({ venueId: 'v', value: listed }),
     publicTickers: async () => partial<Awaited<ReturnType<Door['publicTickers']>>>({ value: {} }),
@@ -316,4 +318,128 @@ describe('the last three months of every market', () => {
     expect(expiredCompactDays).not.toBe(compactDays1);
     expect(expiredCompactDays.compact?.['BTC-PERP']?.weekAgo).toBeNull();
   });
+});
+
+// Catches: a trade from the new hour passed to scans as proof of the last close while an earlier gap is still under repair, even after a restart.
+it('shows no candle beyond the confirmed time in saved, compact or hourly lines, then publishes the repair', async () => {
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
+  const store = memory();
+  const hour = Math.floor(market.now / HOUR) * HOUR;
+  const held = new Date(hour - 1_000).toISOString();
+  const candles = market.door.marketCandles;
+  let busy = true;
+  const keeper = () =>
+    new VenueDayLines({
+      store,
+      now: () => new Date(market.now),
+      paceMs: 1_000,
+      door: {
+        ...market.door,
+        marketCandles: async (read) => {
+          const answer = await candles(read);
+          return busy ? { ...answer, reportedAt: new Date(held) } : answer;
+        },
+      },
+    });
+  const first = keeper();
+  await first.tick();
+  const latest = async (lines: VenueDayLines) => {
+    const compact = (await lines.answer('30m', { compact: true })).compact!['BTC-PERP']!;
+    return [
+      (await lines.answer()).lines['BTC-PERP']!,
+      (await lines.answer('30m')).lines['BTC-PERP']!,
+      decodeCompactDayLine(compact, HALF)!,
+    ].map((line) => Date.parse(line.openAt.at(-1)!));
+  };
+  expect(await latest(first)).toEqual([hour - HOUR, hour - HALF, hour - HALF]);
+  const existing = (await store.all('v')).get('BTC-PERP')!;
+  const later = new Date(hour).toISOString();
+  await store.save('v', 'BTC-PERP', {
+    ...existing,
+    openAt: [...existing.openAt, later],
+    open: [...existing.open, '1'],
+    high: [...existing.high, '1'],
+    low: [...existing.low, '1'],
+    close: [...existing.close, '1'],
+    volume: [...existing.volume, '1'],
+  });
+  const restarted = keeper();
+  expect(await latest(restarted)).toEqual([hour - HOUR, hour - HALF, hour - HALF]);
+  busy = false;
+  await restarted.tick();
+  expect(await latest(restarted)).toEqual([hour, hour, hour]);
+});
+
+// Catches: after a second restart on the same day, yesterday's unfinished reads pinned both slots for four seconds apiece while scans waited.
+it('recovers across the hour beside busy history without asking for days behind a queued repair', async () => {
+  const symbols = Array.from({ length: 346 }, (_, i) => 'M' + i + '-PERP');
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [], undefined, symbols);
+  const store = memory();
+  const hour = Date.parse('2026-12-25T02:00:00Z');
+  const begun = hour - 12 * 60_000;
+  const before = begun - 60_000;
+  market.now = before;
+  const deps = { store, now: () => new Date(market.now), paceMs: 1_000 };
+  const seed = new VenueDayLines({ ...deps, door: market.door });
+  const initial = await market.door.marketCandles({ symbol: symbols[0]!, interval: '30m', limit: 50 });
+  await seed.tick();
+  const kept = (await store.all('v')).get(symbols[0]!)!;
+  for (const symbol of symbols) await store.save('v', symbol, kept);
+  const queue = new Map<string, number>();
+  const early: string[] = [];
+  const last = new Map<string, number>();
+  const slots = [0, 0];
+  let slot = 0;
+  market.now = begun;
+  const restarted = new VenueDayLines({
+    ...deps,
+    door: {
+      ...market.door,
+      marketCandles: async (read) => {
+        if (!queue.has(read.symbol)) queue.set(read.symbol, begun + 60_000 + queue.size * 4_000);
+        const ready = queue.get(read.symbol)!;
+        const key = read.symbol + read.interval;
+        if (market.now - (last.get(key) ?? 0) < (read.interval === '30m' ? 30_000 : 300_000)) throw new Error('retry too soon');
+        last.set(key, market.now);
+        if (market.now < ready) {
+          if (read.interval === '1d') {
+            early.push(read.symbol);
+            slots[slot] = market.now + 4_000;
+            throw new Error('busy');
+          }
+          return initial;
+        }
+        return market.door.marketCandles(read);
+      },
+    },
+  });
+  for (market.now = begun; market.now < begun + 30 * 60_000; market.now += 1_000) {
+    if (market.now === hour) expect(queue.size).toBe(346);
+    slot = slots.findIndex((free) => free <= market.now);
+    if (slot >= 0)
+      await restarted.tick().catch((error: unknown) => {
+        if (!(error instanceof Error && error.message === 'busy')) throw error;
+      });
+  }
+  const lines = Object.values((await restarted.answer()).lines);
+  expect(lines.filter((line) => Date.parse(line.readAt) >= hour && Date.parse(line.openAt.at(-1)!) === hour)).toHaveLength(346);
+  expect(early).toHaveLength(0);
+  expect(Object.keys((await restarted.days()).markets).length).toBeGreaterThan(300);
+});
+
+// Catches: starting a new round early on a venue where a visit costs a new upstream read.
+it('keeps the scheduled round on a restart outside practice', async () => {
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
+  const venue = partial<Awaited<ReturnType<Door['venue']>>['venue']>({});
+  const door = { ...market.door, venue: async () => partial<Awaited<ReturnType<Door['venue']>>>({ venue }) };
+  const deps = { door, store: memory(), now: () => new Date(market.now), paceMs: 12_000 };
+  await ticks(new VenueDayLines(deps), 2);
+  market.asked.length = 0;
+  market.now += 60_000;
+  const after = new VenueDayLines(deps);
+  await after.tick();
+  expect(market.asked).toEqual([]);
+  market.now += 5 * 60_000;
+  await after.tick();
+  expect(market.asked.map((one) => one.interval)).toEqual(['30m']);
 });

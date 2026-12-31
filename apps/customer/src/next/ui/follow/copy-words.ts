@@ -1,5 +1,5 @@
 /** What the room says about following somebody with practice money: what a yes is about, what the copy does, and how it went. */
-import { abs, cmp, mul, sign, sub } from '../../base/dec.ts';
+import { abs, cmp, mul, round, sign, sub } from '../../base/dec.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type { AloneHeld } from '../../plug/alone.ts';
 import type { FollowAnswer, FollowLook, FollowTerms } from '../../plug/follow.ts';
@@ -81,9 +81,9 @@ export function copyHead(c: FollowCopy): {
   if (c.state === 'waiting') return { begins: 'It waits for', lit: 'your wallet', tone: '', ends: '.' };
   if (c.began === null) return { begins: '', lit: 'It never traded', tone: '', ends: '.' };
   if (!c.made) return { begins: 'What it made', lit: 'can’t be read right now', tone: '', ends: '.' };
-  const { total } = c.made,
-    // By what is written, so that nothing reads as a gain of $0.
-    is = cmp(abs(total), '0.01') < 0 ? 0 : sign(total);
+  // Cut toward less, as the money it brings back is: a loss never reads smaller than it is, and the two add up to what it got.
+  const total = round(c.made.total, 2, 'floor'),
+    is = sign(total);
   if (is === 0)
     return { begins: 'It made', lit: c.state === 'over' ? 'nothing' : 'nothing yet', tone: '', ends: ` on ${dollars(c.terms.money)}.` };
   return {

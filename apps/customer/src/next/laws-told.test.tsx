@@ -193,12 +193,14 @@ vi.mock('react/jsx-dev-runtime', async () => {
 });
 // A timed-out setup can still be awaiting imports or a draw when the suite closes.
 const roots: Root[] = [];
+const stopFeeds: (() => void)[] = [];
 let ended = false;
 const unmount = () => {
   const failures: unknown[] = [];
-  for (const root of roots.splice(0)) {
+  const closeScreens = roots.splice(0).map((root) => () => root.unmount());
+  for (const close of [...closeScreens, ...stopFeeds.splice(0).reverse()]) {
     try {
-      root.unmount();
+      close();
     } catch (error) {
       failures.push(error);
     }
@@ -1243,7 +1245,9 @@ async function screens(plug: Plug) {
     { k: 'people' },
     { k: 'shift', from: 'trading', to: 'wallet', amount: '100' },
   ] as Parameters<typeof PageOf>[0]['page'][];
+  if (ended) throw new Error('The screen check has already ended.');
   const times = new Times(plug);
+  stopFeeds.push(() => times.close());
   const house = {
     plug,
     times,
@@ -7649,7 +7653,8 @@ beforeAll(async () => {
   const { openPlug } = await import('./live');
   if (ended) return;
   window.history.replaceState(null, '', `#take=${THEIRS[0]![0]}`);
-  const { plug } = openPlug();
+  const { plug, stop } = openPlug();
+  stopFeeds.push(stop);
   const { views, more, times, asked, toldOf } = await screens(plug);
   if (ended) return;
   // A window of the desk looks for the order box through the whole page: here it finds one at once.
@@ -7890,11 +7895,13 @@ beforeAll(async () => {
   if (process.env.TOLD === 'write') await writeAgain();
   await act(unmount);
 }, 60_000);
-afterAll(() => {
+afterAll(async () => {
   ended = true;
   try {
     unmount();
   } finally {
+    // A final history read can have queued a microtask that still calls requestAnimationFrame.
+    await new Promise<void>((done) => setImmediate(done));
     vi.useRealTimers();
   }
 });

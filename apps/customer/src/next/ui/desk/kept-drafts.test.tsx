@@ -10,11 +10,13 @@ import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, 
 import type { RunsNow } from '../../plug/runs.ts';
 import { useShell } from './core.tsx';
 import { useHands } from './parts.ts';
+import { useScanWatch } from './parts/scan-watch';
+import { useScans } from './parts/scans';
 
 /** Which markets have a ticket of their own beside the one of the desk, and how often the desk was arranged anew. */
 const desk = vi.hoisted(() => {
   const watchers = new Set<() => void>();
-  let now = { beside: [] as string[], twin: false, arranged: 0, hidden: false };
+  let now = { beside: [] as string[], twin: false, arranged: 0, hidden: false, watching: false };
   return {
     read: () => now,
     watch: (f: () => void) => (watchers.add(f), () => void watchers.delete(f)),
@@ -32,7 +34,9 @@ vi.mock('./parts/Exposure', () => ({ Exposure: ({ draft }: { draft: Draft | null
 vi.mock('./boxes/Boxes', async () => {
   const { ticket: Ticket } = await import('./parts/Views');
   const box = { show: () => {}, w: 300, h: 700, chosen: {}, choose: () => {} };
+  const store = { read: () => ({ setUp: { id: 'main' } }), watch: desk.watch };
   return {
+    useBench: () => ({ store }),
     Bench: ({ children }: { children: ReactNode }) => <>{children}</>,
     Bolder: () => null,
     Desk: () => {
@@ -45,6 +49,7 @@ vi.mock('./boxes/Boxes', async () => {
       );
       return (
         <div>
+          {now.watching && <Watch />}
           <div data-main={shell.market} key={now.arranged}>
             <Activity mode={now.hidden ? 'hidden' : 'visible'}>
               <Ticket id="ticket" market={shell.market} {...box} />
@@ -189,6 +194,11 @@ function makePlug(): Plug {
     send: sent,
   });
 }
+function Watch() {
+  const watch = useScanWatch(plug, useShell().tell);
+  const { scans } = useScans();
+  return <button data-watch onClick={() => watch.toggle(scans[0]!)} />;
+}
 let root: Root;
 const at = (sel: string) => document.querySelector<HTMLElement>(sel);
 const main = () => at('[data-main]')!;
@@ -243,7 +253,7 @@ function expectHalfWritten() {
 beforeAll(async () => void (await Promise.all([import('./PriceFrom'), import('./Review')])));
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  desk.set({ beside: [], twin: false, hidden: false });
+  desk.set({ beside: [], twin: false, hidden: false, watching: false });
   holds = cell<readonly Hold[]>(known([]));
   positions = cell<readonly Position[]>(known([]));
   runs = cell<RunsNow | null>(known(partial<RunsNow>({ now: partial<RunsNow['now']>({ id: 'run 1' }) })));
@@ -701,6 +711,48 @@ describe('two tickets that go to another market together', () => {
   };
   const limits = () => [field('Limit price')!.value, field('Limit price', twin())!.value];
   const question = () => at('.notice')?.textContent ?? null;
+
+  // A background scan crossing used to replace the question and discard the waiting price.
+  it('still takes the price in the chosen ticket after a new match arrives and is dismissed', async () => {
+    vi.useFakeTimers();
+    const prices = (change24h: string) => known({ 'ETH-PERP': partial<Quote>({ mark: '3000', volume24h: '1000000', change24h }) });
+    const feed = cell(prices('0'));
+    Object.assign(plug, { quotes: feed });
+    localStorage.setItem(
+      'desk:practice:TEST:scans',
+      JSON.stringify([{ id: 'one', name: 'Rising', set: { floor: 0, when: [{ of: 'day', way: 'above', than: 2 }] } }]),
+    );
+    await act(async () => desk.set({ watching: true }));
+    await click(at('[data-watch]'));
+    await click(button('limit', main()));
+    await type('Limit price', '46000');
+    await click(button('limit', twin()));
+    await type('Limit price', '51500', twin());
+    await press('BTC');
+    expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
+    const tick = (change: string) =>
+      act(() => {
+        feed.set(prices(change));
+        vi.advanceTimersByTime(3000);
+      });
+    tick('0.03');
+    expect(at('.notices [role=alert]')?.textContent).toContain('Choose the BTC-PERP ticket for 59,000');
+    expect(at('.notices [role=status]')?.textContent).toContain('New matches · Rising · ETH');
+    await point(at('[aria-label="Dismiss scan notification"]')!);
+    expect(at('.notices [role=status]')).toBeNull();
+    expect(limits()).toEqual(['46000', '51500']);
+    await point(field('Size', twin())!);
+    expect(limits()).toEqual(['46000', '59000']);
+    expectOwn();
+    expect(question()).toBeNull();
+    await click(at('[data-warn]'));
+    tick('0');
+    tick('0.04');
+    expect(at('.notices [role=alert]')?.textContent).toContain('TEST order warning');
+    expect(at('.notices [role=status]')?.textContent).toContain('Rising');
+    await act(async () => who.set(known(partial<Who>({ as: 'person', name: 'OTHER TEST', blocked: null }))));
+    expect(at('.notices [role=status]')).toBeNull();
+  });
 
   describe('and one is chosen for a shortcut', () => {
     beforeEach(() => {
