@@ -1,7 +1,11 @@
-const b = page.getByRole('button',{name:'BTC, change market or group',exact:true});
-const id = await b.getAttribute('popovertarget');
-const q = () => page.evaluate(id=>{const e=document.getElementById(id); return e? {open:e.matches(':popover-open'), rect:e.getBoundingClientRect().toJSON(), text:e.textContent.slice(0,300)} : null}, id);
-print('before', JSON.stringify(await q()));
-await b.focus(); await page.keyboard.press('Enter'); await t.draws(30);
-print('after enter', JSON.stringify(await q()));
-await t.snap('picker4');
+const set = async (coin) => {
+  const b = page.getByRole('button',{name:`${coin}, change market or group`,exact:true});
+  const id = await b.getAttribute('popovertarget');
+  if (!(await page.evaluate(id=>document.getElementById(id)?.matches(':popover-open'), id))) await b.click();
+  await t.draws(20);
+  await page.locator(`[id="${id}"]`).getByRole('button',{name:/^ETH/}).or(page.locator(`[id="${id}"]`).getByRole('option',{name:/^ETH/})).first().click();
+  await t.draws(20);
+};
+await set('BTC'); await set('ZEC');
+print(JSON.stringify(await page.getByRole('application',{name:/chart/}).evaluateAll(e=>e.map(a=>a.getAttribute('aria-label').slice(0,10)))));
+await t.snap('three-eth2');
