@@ -209,11 +209,15 @@ export class MemorySendStore implements SendStore {
     return [...newest.values()]
       .filter(({ nonce, agoMs }) => agoMs < AGAIN_MS && !isPressed(nonce))
       .sort((a, b) => a.nonce - b.nonce)
-      .map((one) => ({ ...one, raw: this.of(of).find((row) => row.one?.hash === one.hash)!.one!.raw }));
+      .flatMap((one) => {
+        const raw = this.of(of).find((row) => row.one?.hash === one.hash)?.one?.raw;
+        return raw === undefined ? [] : [{ ...one, raw }];
+      });
   }
   async again(of: Of, hash: Hex) {
-    if (!(await this.kept(of, 0)).some((one) => one.hash === hash)) return false;
-    this.of(of).find((row) => row.one?.hash === hash)!.tries += 1;
+    const row = this.of(of).find((one) => one.one?.hash === hash);
+    if (!row || !(await this.kept(of, 0)).some((one) => one.hash === hash)) return false;
+    row.tries += 1;
     return true;
   }
 }

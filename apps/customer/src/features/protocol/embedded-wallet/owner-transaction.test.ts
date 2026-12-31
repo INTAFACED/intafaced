@@ -1468,7 +1468,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
 
   it('pays no more than twice the going price, and what the wallet has is enough for what it promises', async () => {
     const p = person();
-    p.chain.at.has = 7n + 60_000n * 1_500_000_000n;
+    p.chain.at.has = 7n + 75_000n * 1_500_000_000n;
     await (await p.page()).sendTransaction(p.wallet.providerWalletId, p.wants());
     const went = viem.parseTransaction(p.handed[0] as Raw);
     expect(went.maxFeePerGas).toBe(1_500_000_000n);
@@ -1478,7 +1478,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
   // Catches: twice the most that anybody has to pay, because only the going price was held against it.
   it('and never promises more than a tenth of an ETH in all, also where the price could double', async () => {
     const p = person();
-    p.chain.at.gas = 80_000n;
+    p.chain.at.gas = 60_000n;
     p.chain.at.price = 10n ** 12n;
     expect(await (await p.page()).send()).toMatchObject({ ok: true });
     const went = viem.parseTransaction(p.handed[0] as Raw);

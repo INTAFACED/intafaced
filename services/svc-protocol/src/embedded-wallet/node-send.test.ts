@@ -22,7 +22,8 @@ import { ProtocolChain } from '../chain/client.js';
 import { SessionRelay } from '../session/relay.js';
 import { MemoryEmbeddedWalletStore, type EmbeddedWalletRow } from './embedded.js';
 import { MemoryPaidSignatureStore, monthOf } from './paid-signatures.js';
-import { whilePaused } from './while-paused.js';
+import type { Stopped } from './what-leaves.js';
+import { whilePaused, type Act } from './while-paused.js';
 
 const CHAIN = 11155111;
 const NODE = 'http://127.0.0.1:6262';
@@ -101,6 +102,8 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
     isDown: false,
   };
   const frozen = { is: false as boolean | 'unanswered', asked: 0, changedAt: null as Date | null, isSignedIn: true };
+  /** What svc-money says of a payment, and what it was asked. */
+  const limit = { says: null as Stopped | null, asked: [] as Act[] };
   const nodePost = async (url: string, body: string) => {
     const { method, params } = JSON.parse(body) as { method: string; params: string[] };
     expect(url).toBe(NODE);
@@ -150,6 +153,10 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
         signIns: { signInOf: async () => ({ userId: ALICE, since: new Date(0).toISOString(), isOpen: frozen.isSignedIn }) },
         keeperOn: () => KEEPER,
         keptBack: async () => null,
+        pays: async (_, act) => {
+          limit.asked.push(act);
+          return limit.says;
+        },
       }),
     },
   });
@@ -168,7 +175,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
     };
     return Object.assign(Object.create(it) as typeof it, { send, handIn: it.send });
   };
-  return { node, paid, as, router, frozen };
+  return { node, paid, as, router, frozen, limit };
 }
 const said = (work: Promise<unknown>) =>
   work.then(
@@ -552,6 +559,42 @@ describe('our service hands on what a made wallet signed', () => {
         expect(await s.paid.count(monthOf(new Date()))).toBe(0);
       }
     });
+  });
+
+  // Catches: "stop payments" and the limit for a day that hold for one kind of wallet, and not for one that opens with a passkey.
+  it('nothing is signed, handed in or handed in again against what its owner said about payments', async () => {
+    const message = { spender: OWN_KEY };
+    const types = { Permit: [{ name: 'spender', type: 'address' }] };
+    const json = JSON.stringify({ domain: { chainId: CHAIN }, types, primaryType: 'Permit', message });
+    for (const [says, code] of [
+      ['off', 'wallet.send_off'],
+      ['over day', 'wallet.send_over_day'],
+      ['limit unanswered', 'wallet.send_limit_unread'],
+    ] as const) {
+      const s = await stand();
+      s.limit.says = says;
+      const own = s.as(ALICE);
+      expect(await said(own.maySign({ what: 'transaction', chainId: CHAIN, unsigned: serializeTransaction(FIELDS) }))).toBe(code);
+      expect(await said(own.maySign({ what: 'typed data', json }))).toBe(code);
+      expect(await s.paid.count(monthOf(new Date()))).toBe(0);
+      const signed = await alice.signTransaction(FIELDS);
+      expect(await said(own.send({ chainId: CHAIN, signed }))).toBe(code);
+      expect(s.node.asked).not.toContain('eth_sendRawTransaction');
+      // Its number goes along each time, so one payment counts once, however often it is asked about.
+      const { to, value, data, nonce } = FIELDS;
+      const payment = { is: 'transaction', chainId: CHAIN, from: alice.address, value: `0x${value.toString(16)}`, data, nonce };
+      const [first, typed, second] = s.limit.asked;
+      for (const one of [first, second]) expect(one).toEqual({ ...payment, to: expect.stringMatching(new RegExp(to, 'i')) });
+      expect(typed).toEqual({ is: 'typed', from: alice.address, primaryType: 'Permit', types, message });
+
+      s.limit.says = null;
+      await own.send({ chainId: CHAIN, signed });
+      s.node.has.clear();
+      s.node.asked.length = 0;
+      s.limit.says = says;
+      expect(await own.again({ chainId: CHAIN, wallet: alice.address })).toEqual({ wentIn: 0 });
+      expect(s.node.asked).not.toContain('eth_sendRawTransaction');
+    }
   });
 
   describe('what the network lost goes in again', () => {

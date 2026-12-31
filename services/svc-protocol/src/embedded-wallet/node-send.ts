@@ -69,7 +69,10 @@ export async function leaves(staysHere: MayLeave, userId: string, act: Act): Pro
   if (why === 'frozen') throw new EmbeddedWalletRefusedError(WALLET_SEND_FROZEN, 'This person’s account is frozen. Nothing was sent.');
   if (why === 'off') throw new EmbeddedWalletRefusedError(WALLET_SEND_OFF, 'This person stopped payments. Nothing was sent.');
   if (why === 'over day')
-    throw new EmbeddedWalletRefusedError(WALLET_SEND_OVER_DAY, 'That is more than this person’s limit for a day lets go. Nothing was sent.');
+    throw new EmbeddedWalletRefusedError(
+      WALLET_SEND_OVER_DAY,
+      'That is more than this person’s limit for a day lets go. Nothing was sent.',
+    );
   if (why === 'limit unanswered')
     throw new EmbeddedWalletRefusedError(WALLET_SEND_LIMIT_UNREAD, 'Nobody could say what the limit for a day leaves. Nothing was sent.');
   throw no('This wallet can’t do that yet.');
@@ -249,11 +252,11 @@ export function walletSendsAgain({
     const used = quantityOf((await ask('eth_getTransactionCount', [of.wallet, 'latest'])).result);
     if (used === null) return { wentIn: 0 };
     let wentIn = 0;
-    for (const { hash, raw, urgent, agoMs } of await sends.kept(of, Number(used))) {
+    for (const { hash, raw, to, urgent, agoMs } of await sends.kept(of, Number(used))) {
       // Null is the network's own word that it has nothing. No answer is none.
       if ((await ask('eth_getTransactionByHash', [hash])).result !== null) continue;
-      const { to, value = 0n, data = '0x', nonce = 0 } = parseTransaction(raw as TransactionSerialized & Hex);
-      const act: Act = { is: 'transaction', chainId, from: of.wallet, to: to!, value: toHex(value), data, nonce };
+      const { value = 0n, data = '0x', nonce = 0 } = parseTransaction(raw as TransactionSerialized & Hex);
+      const act: Act = { is: 'transaction', chainId, from: of.wallet, to, value: toHex(value), data, nonce };
       const held = await staysHere(userId, act, urgent ? null : { at: new Date(now().getTime() - agoMs), sessionId: sid }).catch(
         () => 'unanswered',
       );

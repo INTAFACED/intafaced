@@ -218,9 +218,20 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
   const send = () => byTicket('signtx', { unsigned });
   const types = { TakeBack: [{ name: 'link', type: 'bytes32' }] };
   const typedData = { domain: { name: 'x' }, types, primaryType: 'TakeBack', message: { link: `0x${'1'.repeat(64)}` } };
-  /** Every way to have something signed, and what is asked about it. */
+  /** Every way to have something signed, and what is asked about it. Its number goes along, so the same transaction asked for twice counts once. */
   const roads = [
-    [send, { is: 'transaction', chainId: 84532, from: address, to: FIELDS.to.toLowerCase(), value: '0x7', data: FIELDS.data }],
+    [
+      send,
+      {
+        is: 'transaction',
+        chainId: 84532,
+        from: address,
+        to: FIELDS.to.toLowerCase(),
+        value: '0x7',
+        data: FIELDS.data,
+        nonce: FIELDS.nonce,
+      },
+    ],
     [() => byTicket('sign', { message: 'hello' }), { is: 'message' }],
     [
       () => byTicket('signtyped', { typedData }),
@@ -257,8 +268,7 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       const [by, person] = [{ at: '/internal/embedded-wallet/stays-here', by: 'local-test-stack' }, act.is === 'key' ? 'q' : null];
       assert.equal(asked.length, 1, 'once, right before');
       const { userId, ticket, ...rest } = asked[0];
-      // Its number goes along, so that the same transaction asked for twice counts once.
-      assert.deepEqual(rest, { ...by, act: act.is === 'transaction' ? { ...act, nonce } : act });
+      assert.deepEqual(rest, { ...by, act });
       assert.deepEqual(ticket, userId === 'p' || act.is === 'key' ? { at: time, sessionId: SESSION } : null);
       if (person) assert.equal(userId, person);
     }
