@@ -29,8 +29,8 @@ export interface Deal {
   readonly who: Human;
   /** Whoever it may go to. For a name that changed hands there can be two, until its words are there. */
   payees: Human[];
-  /** The most that can leave the wallet by it. */
-  readonly units: bigint;
+  /** The most that can leave the wallet by it. It is another sum only once they were told no and sign anew. */
+  units: bigint;
   /** Every amount that was signed under its number: only one of them can ever move. */
   readonly amounts: bigint[];
   readonly note: string;

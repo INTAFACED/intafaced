@@ -146,85 +146,92 @@ export class WalletPromises implements Part {
       return from.length === 0 ? undefined : work(dice.one(from));
     };
     const open = (o: Order) => !o.dropped;
-    this.acts = [
-      { weight: 26, does: () => this.pays() },
-      { weight: 5, does: () => this.atOnce() },
-      { weight: 4, does: () => this.ahead() },
-      {
-        weight: 22,
-        does: some(
-          (o) => this.send(o),
-          (o) => open(o) && o.deal.yes,
-        ),
-      },
-      { weight: 10, does: some((o) => this.asks(this.with(o)), open) },
-      {
-        weight: 5,
-        does: some(
-          (o) => this.less(o),
-          (o) => open(o) && o.deal.yes,
-        ),
-      },
-      {
-        weight: 4,
-        does: some(
-          (o) => this.turnsRound(o),
-          (o) => open(o) && !o.sent,
-        ),
-      },
-      {
-        weight: 4,
-        does: some(
-          (o) => this.cancel(o),
-          (o) => open(o) && o.deal.yes,
-        ),
-      },
-      {
-        weight: 2,
-        does: some(
-          (o) => this.elsewhere(o),
-          (o) => open(o) && o.deal.yes,
-        ),
-      },
-      {
-        weight: 9,
-        does: some(
-          (o) => this.givesBack(o),
-          (o) => o.gives === null && this.book.everPaid(o.deal),
-        ),
-      },
-      {
-        weight: 6,
-        does: some(
-          (o) => this.otherTerms(o),
-          (o) => o.deal.yes,
-        ),
-      },
-      {
-        weight: 3,
-        does: some(
-          (o) => this.wrongBack(o),
-          (o) => o.gives === null && this.book.everPaid(o.deal),
-        ),
-      },
-      {
-        weight: 8,
-        does: some(
-          (o) => this.read(o),
-          () => true,
-        ),
-      },
-      {
-        weight: 5,
-        does: some(
-          (o) => this.strangers(o),
-          () => true,
-        ),
-      },
+    const everybody: Act[] = [
       { weight: 4, does: () => this.shuts(dice.one(people.all)) },
       { weight: 2, does: () => this.limits(dice.one(people.all)) },
       { weight: 4, does: () => this.statement(dice.one(people.all)) },
     ];
+    // Where every part of the app is the real one, people only say what may leave.
+    this.acts =
+      this.rooms.length === 0
+        ? everybody
+        : [
+            ...everybody,
+            { weight: 26, does: () => this.pays() },
+            { weight: 5, does: () => this.atOnce() },
+            { weight: 4, does: () => this.ahead() },
+            {
+              weight: 22,
+              does: some(
+                (o) => this.send(o),
+                (o) => open(o) && o.deal.yes,
+              ),
+            },
+            { weight: 10, does: some((o) => this.asks(this.with(o)), open) },
+            {
+              weight: 5,
+              does: some(
+                (o) => this.less(o),
+                (o) => open(o) && o.deal.yes,
+              ),
+            },
+            {
+              weight: 4,
+              does: some(
+                (o) => this.turnsRound(o),
+                (o) => open(o) && !o.sent,
+              ),
+            },
+            {
+              weight: 4,
+              does: some(
+                (o) => this.cancel(o),
+                (o) => open(o) && o.deal.yes,
+              ),
+            },
+            {
+              weight: 2,
+              does: some(
+                (o) => this.elsewhere(o),
+                (o) => open(o) && o.deal.yes,
+              ),
+            },
+            {
+              weight: 9,
+              does: some(
+                (o) => this.givesBack(o),
+                (o) => o.gives === null && this.book.everPaid(o.deal),
+              ),
+            },
+            {
+              weight: 6,
+              does: some(
+                (o) => this.otherTerms(o),
+                (o) => o.deal.yes,
+              ),
+            },
+            {
+              weight: 3,
+              does: some(
+                (o) => this.wrongBack(o),
+                (o) => o.gives === null && this.book.everPaid(o.deal),
+              ),
+            },
+            {
+              weight: 8,
+              does: some(
+                (o) => this.read(o),
+                () => true,
+              ),
+            },
+            {
+              weight: 5,
+              does: some(
+                (o) => this.strangers(o),
+                () => true,
+              ),
+            },
+          ];
   }
   private wardOf(who: Human): Ward {
     const ward = this.wards.get(who) ?? { off: new Setting(false), isMoving: false, days: [], maybe: [] };
@@ -849,7 +856,9 @@ export class WalletPromises implements Part {
     const { book, town } = this;
     const before = book.deals.filter((d) => d.yes);
     const input = { userId: who.id, wallet: who.address };
-    const heard = await this.front.ask(ROOMS[town.dice.one(this.rooms)], call.MONEY_PURSE, { body: input });
+    const heard = await this.front.ask(ROOMS[town.dice.one(this.rooms.length === 0 ? PLAYED : this.rooms)], call.MONEY_PURSE, {
+      body: input,
+    });
     if (heard.is !== 'yes') return null;
     const seen = call.MONEY_PURSE.output.parse(heard.json);
     const { asOf, has, promised, free, later } = seen;
@@ -915,6 +924,7 @@ export class WalletPromises implements Part {
   async begins(): Promise<void> {
     const { dice, people } = this.town;
     const { book } = this;
+    if (this.rooms.length === 0) return;
     for (let i = dice.whole(0, 5); i > 0; i--) await this.pays(true);
     const early = this.order(dice.one(this.rooms), dice.one(people.all), { to: sure(people.all[0]), units: 1n, dies: this.now + 900n });
     const { who } = early.deal;

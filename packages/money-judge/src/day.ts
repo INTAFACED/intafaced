@@ -229,7 +229,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     book.look();
     // They had the money by then, and nobody stopped it. `late`: its time was over before that.
     for (const deal of book.deals)
-      if (deal.yes && !deal.stopping && !late.has(deal))
+      if (deal.yes && !deal.stopping && !late.has(deal) && !parts.some((part) => part.mayStay?.(deal)))
         book.must('8 settles', book.moved(deal).length > 0, () => `${deal.name} was taken and never left`);
     await everyPart((part) => part.last());
   } catch (err) {
@@ -263,6 +263,8 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
   let left: string[] = [];
   for (let end = Date.now() + 15_000; Date.now() < end;) {
     await world.blocks(16);
+    await rounds();
+    // One that goes by the earlier of two looks, so that a node can't run ahead, needs another two to see the new time.
     await rounds();
     left = (await Promise.all(parts.map((part) => part.unsettled()))).flat();
     if (left.some((what) => !what.includes(' is planned'))) {
