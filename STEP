@@ -1,20 +1,9 @@
-const pg = p.page;
-const fill = async (q) => { for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await q.getByRole('textbox',{name:l,exact:true}).fill(v); };
-const open = async (q) => { await q.getByRole('button',{name:/Let it trade by itself|Let it trade anyway/}).first().click(); await q.waitForTimeout(1500); const k = q.getByRole('button',{name:'I know this may be luck'}); if (await k.count()) await k.click(); await q.waitForTimeout(500); await fill(q); };
-await open(pg); await open(page);
-// the laptop's list is held still while the phone starts, as it is for a press made a moment after
-await page.route(/strategyRuns\.|together/, r => r.abort());
-globalThis.n=0; await pg.route('**/signtyped', r => { globalThis.n++; return r.fallback(); });
-await pg.getByRole('button',{name:'Let it trade',exact:true}).click();
-await pg.getByText(/It trades by itself since/).first().waitFor({timeout:120000});
-await p.snap('started');
-const ph = await pg.locator('body').innerText();
-await page.unroute(/strategyRuns\.|together/);
-const dis = await page.getByRole('button',{name:'Let it trade',exact:true}).isDisabled().catch(()=>'gone');
-await page.getByRole('button',{name:'Let it trade',exact:true}).click();
-const t0=Date.now(); const reads=[];
-for (const at of [3,15,40,75]) { await page.waitForTimeout(Math.max(0,at*1000-(Date.now()-t0))); const x = await page.locator('main, body').first().innerText(); const i = x.indexOf('another tab or on another device'); reads.push(at+'s:'+(i>=0)); }
-const x = await page.locator('main, body').first().innerText(); const i = x.indexOf('another tab or on another device');
-await page.getByText(/another tab or on another device/).first().scrollIntoViewIfNeeded().catch(()=>{});
-await t.snap('other-device-75s');
-return 'phone signs='+globalThis.n+' | '+(ph.match(/It trades by itself since[^\n]*/)||[''])[0]+' | '+(ph.match(/\$500\.00 went into its account\./)||[''])[0]+'\nlaptop button disabled before press: '+dis+'\n'+reads.join(' ')+'\n'+x.slice(Math.max(0,i-900), i+200);
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.go('/lab'); await page.waitForTimeout(2000);
+await page.locator('main button', { hasText: /1 try/ }).first().click(); await page.waitForTimeout(3000);
+const b = page.getByRole('button',{name:/Let it trade|Start another/}).first(); if (await b.count()) await b.click(); await page.waitForTimeout(2000);
+const gone = !(await page.locator('main, body').first().innerText()).includes('another tab or on another device');
+const pg = p.page; await pg.goto(new URL('/uc/account', pg.url()).href); await pg.waitForTimeout(6000);
+await p.snap('account');
+const x = await pg.locator('body').innerText();
+return 'sentence gone after leaving: '+gone+'\n'+x.slice(0,700)+'\n---\n'+(await pg.locator('button:visible').allInnerTexts()).filter(s=>/passkey|freeze|wrong/i.test(s)).join(' | ').slice(0,300);
