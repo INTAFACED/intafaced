@@ -1,14 +1,10 @@
 globalThis.P = print;
 {
-/* The main key is lost: a new phone, two friends, and the account is theirs again. */
-const st = (await O.keep()).state; st.cookies = st.cookies.filter(c=>c.name!=='ifc_rt'); st.origins = [];
-globalThis.N = await kit.openTester({ size:'phone', state: st, credentials: [], shotName:(x)=>`newphone-${x}.webp` }); N.address = O.address; await N.page.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; }); P('in', await kit.comeIn(N, O.who));
-const r = N.page; await mine(r); await k(r).locator('button',{hasText:'I lost my main key'}).last().click(); await r.waitForTimeout(5000); P('LOST', await say(r, 600)); await N.snap('l1-lost');
-await k(r).getByRole('button',{name:'Make a new main key'}).click(); await r.waitForTimeout(8000); P('NEW KEY', await say(r, 500)); 
-await k(r).getByRole('button',{name:/Send my link/}).click(); await r.waitForTimeout(1500); globalThis.link = await r.evaluate(()=>window.__links[0]);
-const give = async (t) => { const f = t.page; await f.goto(link); await f.waitForTimeout(8000); await f.getByRole('button',{name:/I heard them read/}).last().click(); await f.waitForTimeout(3500); const h = f.getByRole('button',{name:/^Hold/}).last(); if (await h.count()) { await hold(f, f, /^Hold/); await f.waitForTimeout(9000); } P('FRIEND', await fs(t, 500)); };
-await give(F1); await give(F2); await r.waitForTimeout(4000);
-await k(r).getByRole('button',{name:'Hand it in'}).last().click(); await r.waitForTimeout(8000); await hold(r, k(r), /Hold to hand it in/); await r.waitForTimeout(16000); P('HANDED IN', await say(r, 500)); await N.snap('l2-waits'); globalThis.tR = Date.now();
-await mine(O.page); P('OLD PHONE', await say(O.page,300));
+const r = N.page; while (Date.now()-tR < 100000) await r.waitForTimeout(2000); await mine(r).catch(()=>{}); P('READY', await say(r, 700), await k(r).locator('button').allInnerTexts()); await N.snap('l3-ready');
+const go = k(r).getByRole('button',{name:/Set it up|Go on|Take it/}); if (await go.count()) { await go.last().click(); await r.waitForTimeout(3000); }
+const f = k(r).locator('input[aria-label^="A friend"]'); if (await f.count()) for (const a of [F1.address, F2.address, '0x'+'3a'.repeat(20)]) if (!(await k(r).innerText()).includes(a.slice(0,6))) { await f.fill(a); await k(r).getByRole('button',{name:'Add'}).first().click(); await r.waitForTimeout(1200); }
+const i = k(r).locator('input[aria-label^="Your heir"]'); if (await i.count()) { await i.fill(HEIR.address); await k(r).getByRole('button',{name:'Add'}).last().click(); await r.waitForTimeout(1500); }
+const l = k(r).getByRole('button',{name:/Look at it once more|Take it/}); if (await l.count()) { await l.last().click(); await r.waitForTimeout(8000); } P('LOOK', (await say(r, 3000)).slice(-900)); await tick(k(r)); await hold(r, k(r), /^Hold/); await r.waitForTimeout(16000); await mine(r); P('YOURS AGAIN', await say(r, 500)); await N.snap('l4-yours-again');
+await mine(O.page); P('OLD PHONE', await say(O.page,400)); await O.snap('l5-old-phone'); P('inside', await usd(safe));
 
 }
