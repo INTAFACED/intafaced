@@ -1,5 +1,4 @@
-await t.go('/').catch(async()=>{ await page.goto(new URL('/', page.url()).href) });
-await page.waitForTimeout(8000);
-await t.snap('home2');
-print((await page.locator('body').innerText()).slice(0, 700));
-print((await page.locator('a[href]').evaluateAll(es=>[...new Set(es.map(e=>e.getAttribute('href')+' '+e.innerText.replace(/\n/g,' ').slice(0,30)))].filter(x=>!x.startsWith('/trade')&&!x.startsWith('/coin')).slice(0,50))).join('\n'));
+await page.getByRole('button',{name:'Pay',exact:true}).first().click().catch(async()=>page.getByRole('link',{name:'Pay',exact:true}).first().click());
+await page.waitForTimeout(12000);
+await t.snap('pay-before');
+print(page.url()); print((await page.locator('body').innerText()).slice(0, 1500));
