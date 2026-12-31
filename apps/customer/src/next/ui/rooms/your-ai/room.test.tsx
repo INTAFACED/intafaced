@@ -156,7 +156,15 @@ function trading(more: Partial<Plug> = {}) {
     lab = partial<LabPart>({ test: () => test }),
     stop = vi.fn<AlonePart['stop']>(async () => ({ ok: true })),
     bringBack = vi.fn<AlonePart['bringBack']>(async () => ({ ok: true, amount: '200' })),
-    alone = partial<AlonePart>({ runs, start, stop, bringBack, begun: () => null, result: () => still({ is: 'loading' }) }),
+    alone = partial<AlonePart>({
+      runs,
+      start,
+      stop,
+      bringBack,
+      begun: () => null,
+      result: () => still({ is: 'loading' }),
+      free: still({ is: 'known', at: NOW, value: [] }),
+    }),
     plug = partial<Plug>({
       alone,
       lab,
@@ -178,7 +186,14 @@ function trading(more: Partial<Plug> = {}) {
         <Stops entry={room.entry} alone={room.alone} />
         <output>{room.run}</output>
         {what.asks ? (
-          <AsksToRun {...{ inbox, lab, alone, idea, limits, hold }} job={one} testId="first" again={what.again} refused={what.refused} />
+          <AsksToRun
+            {...{ inbox, lab, alone, idea, limits, hold }}
+            job={one}
+            testId="first"
+            again={what.again}
+            refused={what.refused}
+            stands={!!room.entry}
+          />
         ) : null}
       </>
     );

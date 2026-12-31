@@ -54,7 +54,8 @@ function useShort(alone: AlonePart, money: Dec | null): string | null {
     open = useKnown(plug.positions),
     told = useLive(plug.spend?.trading ?? NOT_YET),
     lies = useKnown(alone.free);
-  return money === null ? null : shortOf(money, { ...leavesOf(plug, account, open, told), lies });
+  // What an earlier idea left counts too, so nothing is said before that is read.
+  return money === null || !lies || lies.includes(null) ? null : shortOf(money, { ...leavesOf(plug, account, open, told), lies });
 }
 type Checks = NonNullable<AssistantJob['checked']>;
 const isBad = (one: Checks[number]): boolean => one.verdict !== 'nothing_against_it' || one.net.startsWith('-');
