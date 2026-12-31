@@ -1,6 +1,1 @@
-await t.go('/lab').catch(e=>console.log('go lab', e.message.slice(0,200)));
-await page.waitForTimeout(4000);
-console.log(page.url());
-console.log((await page.locator('main').first().innerText().catch(()=>page.locator('body').innerText())).slice(0,2500));
-console.log(await kit.pressable(page));
-await t.snap('lab-laptop');
+return { u: page.url(), text: (await page.locator('body').innerText()).slice(0,1500), press: await kit.pressable(page) };
