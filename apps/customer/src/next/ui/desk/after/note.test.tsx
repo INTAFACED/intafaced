@@ -22,7 +22,7 @@ function service(first: TradeNote | null) {
   const say = (next: TradeNote | null) => {
     stands = next;
     known = { is: 'known', at: 0, value: { whose: 'ann a', of: new Map(next ? [[KEY, next]] : []), planned: new Map(), setups: [] } };
-    for (const tell of [...watchers]) tell();
+    for (const tell of watchers) tell();
   };
   say(first);
   const notes: Notes = {
@@ -64,7 +64,7 @@ test('a note that another device changed meanwhile is shown, and only a second s
   let closed = 0;
   await act(async () =>
     root.render(
-      <Engine.Provider value={{ notes } as unknown as Plug}>
+      <Engine.Provider value={{ notes } as Plug}>
         <NotePanel about={TRADE} title="Note" close={() => (closed += 1)} />
       </Engine.Provider>,
     ),
@@ -91,7 +91,7 @@ test('closing the window keeps what was typed', async () => {
   let closed = 0;
   await act(async () =>
     root.render(
-      <Engine.Provider value={{ notes } as unknown as Plug}>
+      <Engine.Provider value={{ notes } as Plug}>
         <NotePanel about={TRADE} title="Note" close={() => (closed += 1)} />
       </Engine.Provider>,
     ),

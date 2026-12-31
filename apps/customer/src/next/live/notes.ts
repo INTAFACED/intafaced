@@ -9,7 +9,7 @@ import { asKnown } from './market';
 import { accountOf } from './money/months-kept';
 import { everyTrade, everyUntold } from './money/rooms';
 import { answered, api, owner, read, userId } from './services';
-import { all, derive, has, kept, live, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from './store';
+import { all, derive, has, kept, live, LOADING, map, perKey, perObject, type Answer, type Store } from './store';
 
 /** What another device wrote is here after this long. */
 const EVERY_MS = 60_000;
@@ -52,7 +52,7 @@ const wrote: Store<Wrote> = {
 };
 function say(whose: string, trade: string, note: TradeNote | null): void {
   last = { whose, of: new Map([...(last.whose === whose ? last.of : []), [trade, { note, at: Date.now() }]]) };
-  for (const tell of [...watchers]) tell();
+  for (const tell of watchers) tell();
 }
 
 /** The person and the account. */
