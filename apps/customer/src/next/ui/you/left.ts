@@ -303,7 +303,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       { id, name, amount, dueAt, pause } = b;
     dated({
       id: `bill ${b.id}`,
-      name: `${short(b.amount)} for ${b.name}${to ? ` · to ${to}` : ''}`,
+      name: `${short(b.amount)} for ${b.name}${order?.monthly && !order.monthly.stopped ? ', every month' : ''}${to ? ` · to ${to}` : ''}`,
       due: Date.parse(b.dueAt),
       pause: b.pause,
       state:

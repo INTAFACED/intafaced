@@ -33,6 +33,9 @@ export interface BankPlan extends BankPrice,Repeat {
  previousPayment?:string;
  previousInvoice?:string;
  billLabel?:string;
+ /** Only for a named bill that comes every month: the zone its day belongs to, and the month after the first, which the bank checks. */
+ timeZone?:string;
+ nextMs?:string;
 }
 export interface BankOrder extends BankPrice,Repeat {
  id:string;
@@ -49,6 +52,8 @@ export interface BankOrder extends BankPrice,Repeat {
  missing?:string|undefined;
  why?:'day'|undefined;
  number:string;
+ /** A named bill that comes every month until somebody stops it. `day`: of the month. `nextMs`: the month after this one, null once it is stopped. */
+ monthly?:{day:string;timeZone:string;stopped:boolean;nextMs:string|null}|undefined;
  stage:'waiting'|'reserved'|'cancelling'|'cancelled'|'submitting'|'accepted'|'on_way'|'arrived'|'stopped'|'returned'|'review';
 }
 export interface Receiving {
@@ -62,6 +67,8 @@ export interface BankHome {
  payees:BankPayee[];
  invoices?:{payee:string;plan:string}[]|undefined;
  orders:BankOrder[];
+ /** Whether a named bill can be set aside for every month. */
+ monthlyBills?:boolean|undefined;
 }
 export interface BankPart {
 receive():Promise<Receiving>;
@@ -70,6 +77,9 @@ receive():Promise<Receiving>;
  save(details:Destination&{id:string;name:string}):Promise<{match:'exact'|'different'|'unknown';id:string|null}>;
  quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
+ /** All of a plan that hasn't left. */
  cancel(planId:string):Promise<BankOrder[]>;
+ /** One month of a monthly bill. The months after it stay. */
+ skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;
  orders():Promise<BankOrder[]>;
 }

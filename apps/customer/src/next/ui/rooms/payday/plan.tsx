@@ -354,6 +354,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
                     desk={desk.is}
                     order={order}
                     refresh={desk.again}
+                    frozen={halted}
                     again={
                       halted || open.some((x) => x.stage !== 'cancelled' && sameName(x, b) && Date.parse(x.dueAt) > Date.parse(b.dueAt))
                         ? undefined
@@ -440,7 +441,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
           </p>
         ) : null}
         <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="It leaves Spending on its day. You can cancel until then.">
-          {desk.is ? (
+          {desk.is?.open ? (
             <BillAccount
               key={generation}
               form={form}
@@ -451,7 +452,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
               blocked={!!ask || busy || !!desk.lost}
             />
           ) : (desk.is === undefined && plug.more) || open.some((b) => b.bankRouted) ? (
-            <p>Checking your bank…</p>
+            <p>{desk.is ? 'The bank takes no new bills right now. Those on the list stay as they are.' : 'Checking your bank…'}</p>
           ) : (
             <>
               <div className="pd-grid bill">
