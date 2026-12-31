@@ -1,0 +1,4 @@
+await t.go('/money'); await page.waitForTimeout(4000);
+await t.snap('money-laptop');
+console.log((await page.locator('main').innerText()).slice(0,2500));
+console.log('LINKS', JSON.stringify(await page.locator('a[href]').evaluateAll(a=>[...new Set(a.map(x=>x.getAttribute('href')))])));
