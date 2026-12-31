@@ -9,6 +9,4 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='c95eb421'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-life.begun=10000000000n; const s=await add('before'); lap(s?.book??'', await W.exchange(me.address,'/arrivals'), await W.exchange(me.address,'/departures'));
-await S.toMoney(me); const page=me.t.page; const go=page.getByRole('button',{name:'Pay yourself'}).first(); lap(await go.count()); if(await go.count()) await go.click(); await kit.wait(1500);
-const plan=page.getByRole('region',{name:'Weekly payday'}); lap((await S.text(plan)).slice(0,900)); await t.snap('payday');
+const page=me.t.page; const plan=page.getByRole('region',{name:'Weekly payday'}); lap((await S.text(plan)).slice(0,1200));
