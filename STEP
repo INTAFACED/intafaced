@@ -1,0 +1,5 @@
+globalThis.PG=page; PG.setDefaultTimeout(30000); globalThis.B=async(p=PG)=>(await p.locator('body').innerText()).replace(/\s+/g,' '); globalThis.press=async(re)=>PG.getByRole('button',{name:re}).filter({visible:true}).first().click();
+await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3500);
+await PG.locator('textarea').filter({visible:true}).first().fill('Buy ZEC when the 14 RSI is above 20. On the 1 minute chart. Stop at 0.4%. Take profit at 0.4%.'); await press(/Read it back/); await PG.getByRole('button',{name:/^Yes, test this/}).waitFor(); await press(/^Half$/); await kit.wait(400); await press(/^Yes, test this/);
+const s0=Date.now(); while(Date.now()-s0<45000 && !(await PG.getByRole('button',{name:/^Let it trade/}).filter({visible:true}).count())) await kit.wait(1000);
+print(new Date().toISOString(), (await B()).slice(0,500));
