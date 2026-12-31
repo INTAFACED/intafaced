@@ -1,7 +1,7 @@
 globalThis.hold = async (pg, re) => { const b = pg.locator('button:visible', { hasText: re }).last(); await b.scrollIntoViewIfNeeded(); const bb = await b.boundingBox(); await pg.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await pg.mouse.down(); await pg.waitForTimeout(2600); await pg.mouse.up(); };
-const p = await home('phone'), pg = p.page; await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href); await pg.waitForTimeout(10000);
-const txt = async () => (await pg.locator('body').innerText()).split('Protect your money').pop();
-if (!/Ana/.test(await txt())) { let d = 1; for (const who of ['Ana','Ben','Cleo']) { await pg.getByRole('textbox', { name: /^A friend/ }).fill('0x' + String(d++).repeat(40)); await pg.getByRole('textbox', { name: 'What you call them' }).first().fill(who); await pg.waitForTimeout(800); const adds = pg.locator('button:visible', {hasText:/^Add$/}); for (let i=0;i<await adds.count();i++) if (await adds.nth(i).evaluate(e => !e.closest('[inert]'))) { await adds.nth(i).click(); break; } await pg.waitForTimeout(2500); } }
-await pg.locator('button:visible', {hasText:'Look at it once more'}).click(); await pg.waitForTimeout(8000);
-await hold(pg, /Hold to protect/); await pg.waitForTimeout(30000); await p.snap('p-protected');
-return (await txt()).slice(0,2000) + '\n' + (await pg.locator('button:visible').allInnerTexts()).slice(-10).join(' | ')
+const p = await home('phone'), pg = p.page; await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href); await pg.waitForTimeout(12000);
+const txt = async () => (await pg.locator('body').innerText()).split('US Oil').pop();
+await pg.locator('button:visible', {hasText:/^Send in$/}).first().click(); await pg.waitForTimeout(5000);
+const fill = pg.locator('button:visible', {hasText:/Fill my wallet/}); if (await fill.count()) { await fill.first().click(); await pg.waitForTimeout(15000); }
+await p.snap('p-sendin'); const ins = pg.locator('input:visible'); const lab=[]; for (let i=0;i<await ins.count();i++) lab.push(i+':'+await ins.nth(i).getAttribute('aria-label')+'/'+await ins.nth(i).getAttribute('placeholder'));
+return (await txt()).slice(-1200) + '\nINPUTS ' + lab.join(', ')
