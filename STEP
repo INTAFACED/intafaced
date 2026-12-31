@@ -1,12 +1,7 @@
-await kit.price('BTC', 60000);
-const out={};
-for (const q of ['alert me when BTC RSI is below 30', 'buy 10000 of BTC spread over 1 hour', 'one click orders']) {
-  try { await t.ask(q); await page.waitForTimeout(2500);
-    const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-    const d=page.locator('dialog[open], [role=dialog], [role=listbox]').last();
-    out[q]=(await d.innerText().catch(()=>all.slice(0,600))).replace(/\n+/g,' | ').slice(0,450);
-    await t.snap('29-ask-'+q.split(' ')[0]);
-    await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-  } catch(e) { out[q]=e.message.slice(0,200); }
-}
-return out;
+await t.ask('alert me when BTC reaches 60500'); await page.waitForTimeout(2500);
+const d=()=>page.locator('dialog[open], [role=dialog], [role=listbox]').last();
+const ans=(await d().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,400);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await t.snap('30-alert-set');
+return {ans, after: all.match(/.{0,120}60,500.{0,160}/g)?.slice(0,3), press:(await kit.pressable(page)).slice(0,300)};
