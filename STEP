@@ -1,3 +1,0 @@
-await page.getByRole('button',{name:'Yes, test this'}).click();
-await page.waitForTimeout(25000); await t.snap('lab-result');
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.indexOf('Test an idea |'); print(b.slice(i,i+1500));
