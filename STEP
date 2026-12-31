@@ -1,6 +1,5 @@
-const lab = page.locator('main.lab');
-let said = '';
-for (let i = 0; i < 48; i++) { said = await lab.innerText(); if (/It is over/.test(said)) break; await page.waitForTimeout(2000); }
-print(/It is over/.test(said) ? 'OVER' : 'still on');
-print(said.slice(80, 420));
-print(said.slice(said.indexOf('What it did\n0'), said.indexOf('What it did\n0') + 900));
+const seen = [];
+page.on('request', (r) => { if (/api|trpc/.test(r.url())) seen.push(r.method() + ' ' + new URL(r.url()).pathname + ' ' + Object.keys(r.headers()).filter((h) => /auth|csrf|x-/.test(h)).join(',')); });
+await page.goto(new URL('/notifications', page.url()).href);
+await page.waitForTimeout(6000);
+print([...new Set(seen)].slice(0, 40).join('\n'));
