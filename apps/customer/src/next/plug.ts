@@ -1457,6 +1457,8 @@ export interface Plug {
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
   /** Why each trade was taken, in the person's own words, and its setup: `plug/notes.ts`. Absent on an account that isn't theirs. */
   notes?: import('./plug/notes.ts').Notes;
+  /** What each closed trade risked and how far it went while open: `plug/measured.ts`. Only watch it where that is shown. */
+  measured?: Live<import('./plug/measured.ts').Measured>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
   /** Orders that leave the money in the person's own wallet until it trades: `plug/from-wallet.ts`. */
