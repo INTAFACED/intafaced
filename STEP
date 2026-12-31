@@ -3,6 +3,22 @@ await l.page.getByRole('button', { name: /Desk|Open the desk/ }).first().click()
 await l.page.waitForTimeout(5000);
 await l.page.keyboard.press('Escape');
 await l.page.mouse.click(455, 410);
-await l.page.waitForTimeout(1500);
-await l.snap('l-line-sel');
-return { labels: (await l.page.locator('button[aria-label], button[title]').evaluateAll(n=>n.map(x=>x.getAttribute('aria-label')||x.title))).filter(x=>/line|alert|draw|level|order|ring|tell/i.test(x)).slice(0,20) };
+await l.page.waitForTimeout(1000);
+await l.page.getByRole('button', { name: 'Alert me when the price meets it' }).click();
+await l.page.waitForTimeout(2500);
+await l.snap('l-line-ask');
+const got = await l.page.getByRole('button', { name: 'Get an order ready' }).count();
+const out = { got, press: (await kit.pressable(l.page)).split(', button ').slice(-12).join('; ').slice(-500) };
+if (got) {
+  await l.page.getByRole('button', { name: 'Get an order ready' }).click();
+  await l.page.getByRole('textbox', { name: 'The order' }).fill('buy $500 stop 2%');
+  await l.page.waitForTimeout(3000);
+  await l.snap('l-line-order');
+  await l.page.getByRole('button', { name: 'Let it wait' }).click();
+  await l.page.waitForTimeout(4000);
+  await l.page.getByText(/^Open orders/).first().click();
+  await l.page.waitForTimeout(2000);
+  await l.snap('l-line-kept');
+  out.rows = (await l.page.locator('body').innerText()).split('\n').filter(x=>/line|Long BTC, 500/i.test(x)).slice(0,6);
+}
+return out;
