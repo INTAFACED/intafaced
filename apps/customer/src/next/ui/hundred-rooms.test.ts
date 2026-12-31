@@ -5,7 +5,7 @@ import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import type { Row } from '../base/command/index.ts';
 import type { Plug, Trade } from '../plug.ts';
-import type { Noted, Notes } from '../plug/notes.ts';
+import type { Noted, Notes, TradeNote } from '../plug/notes.ts';
 import { partial, plug } from './desk/hundred-person.testkit.ts';
 import { HUNDRED } from './desk/hundred.testkit.ts';
 import { asked, endsHere, titleOf, understood } from './glass/asked.tsx';
@@ -81,12 +81,49 @@ it('finds their notes, and tells which setup earned most and least', () => {
     );
   for (const phone of [false, true]) {
     for (const typed of ['note', 'my notes', 'setups', 'best setup', 'which setup earns money', 'which of my setups makes the most'])
-      expect(first(phone, typed, both), typed).toMatch(/^Answer: Breakout: \+\$?24\.13 USDC · Your best setup of 2 · 2 of 2 won · too few/);
+      expect(first(phone, typed, both), typed).toMatch(
+        /^Answer: Breakout: \+\$?24\.13 USDC · Your best setup of 2 · so far · 2 of 2 won · too few/,
+      );
     for (const typed of ['worst setup', 'which setup loses money'])
-      expect(first(phone, typed, both), typed).toMatch(/^Answer: Fade: −\$?4\.50 USDC · Your worst setup of 2 · 0 of 1 won/);
-    expect(first(phone, 'note', told(note('BTC-PERP:1', 'BTC-PERP', null)))).toMatch(/^Answer: 1 note, no result for a setup yet/);
+      expect(first(phone, typed, both), typed).toMatch(/^Answer: Fade: −\$?4\.50 USDC · Your worst setup of 2 · so far · 0 of 1 won/);
+    expect(first(phone, 'note', told(note('BTC-PERP:1', 'BTC-PERP', null)))).toMatch(/^Answer: 1 note, no result for a setup so far/);
     expect(first(phone, 'note', told())).toMatch(/^Answer: No note yet/);
   }
+});
+// Catches: the figure of all time and every coin told to whoever asked which setup made money today, or on one coin.
+it('counts only the time, the coin and the side a question about setups names, and says them', () => {
+  const live = <T>(value: T) => ({ read: () => ({ is: 'known', value, at: 0 }) as const, watch: () => () => {} }),
+    now = Date.now(),
+    trades = live([
+      partial<Trade>({ id: 'a', market: 'BTC-PERP', side: 'long', openedAt: 1, closedAt: 5, result: '90' }),
+      partial<Trade>({ id: 'b', market: 'ETH-PERP', side: 'short', openedAt: 2, closedAt: now, result: '7' }),
+    ]),
+    note = (trade: string, setup: string) => [trade, partial<TradeNote>({ trade, setup, words: '' })] as const,
+    who = {
+      ...plug,
+      trades,
+      money: { ...plug.money!, trades },
+      notes: partial<Notes>({
+        read: live(
+          partial<Noted>({
+            of: new Map([note('BTC-PERP:1', 'Breakout'), note('ETH-PERP:2', 'Fade')]),
+            planned: new Map(),
+            setups: ['Breakout', 'Fade'],
+          }),
+        ),
+      }),
+    };
+  for (const [typed, want] of [
+    ['which setup made money', /^Answer: Breakout: \+\$?90\.00 USDC · Your best setup of 2 · so far · 1 of 1/],
+    ['which setup made money today', /^Answer: Fade: \+\$?7\.00 USDC · Your only setup · today · 1 of 1/i],
+    ['which setup makes the most on eth', /^Answer: Fade: \+\$?7\.00 USDC · Your only setup · so far in ETH/],
+    ['best setup for longs', /^Answer: Breakout: \+\$?90\.00 USDC · Your only setup · so far longs only/],
+    ['best setup on btc today', /^Answer: 2 notes, no result for a setup today in BTC/i],
+  ] as const)
+    expect(first(false, typed, who), typed).toMatch(want);
+  // A word it doesn't know gets no figure at all.
+  for (const typed of ['which setup makes money on mondays', 'which setup loses money at night'])
+    expect(first(false, typed, who), typed).not.toMatch(/Breakout|Fade/);
 });
 // Catches: "Not known right now" for as long as the box stood open, because nobody had asked for the notes (seen on a tester, 31 Dec 2026).
 it('reads the notes for whoever asks about a setup, and answers when they are there', () => {
