@@ -1,7 +1,1 @@
-const p=page,u=user; let auth=null; p.on('request', r=>{const h=r.headers()['authorization']; if(h&&/\/api\//.test(r.url())) auth=h;});
-await p.goto(kit.PUBLIC+'/money'); for(let i=0;i<30&&!auth;i++) await p.waitForTimeout(500);
-const rest=(path,body)=>p.evaluate(async([path,body,auth])=>{const r=await fetch('/api/v1/venue'+path,{method:body?'POST':'GET',headers:{authorization:auth,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return r.status+' '+(await r.text())},[path,body,auth]);
-const pairs=await rest('/convert/pairs'); print('pairs', pairs.slice(0,900));
-const bal=async()=>(await rest('/balances?owner='+u)).slice(0,700);
-globalThis.bal=bal; globalThis.rest=rest; print('balances', await bal());
-for (const [from,to] of [['USD','BTC'],['USDC','BTC'],['USD','ETH']]) { print(from+' to '+to, (await rest('/convert/route?from='+from+'&to='+to)).slice(0,300)); print('quote', (await rest('/convert/quote',{owner:u,from,to,amount:'100',quoteKey:'pause-try-'+from+to})).slice(0,500)); }
+print('accept in the pause', (await rest('/convert/quote',{owner:user,from:'USDC',to:'BTC',amount:'100',quoteKey:'pause-try-2'})).slice(0,60)); print((await rest('/convert/accept',{owner:user,quoteId:'pause-try-2'})).slice(0,500)); print(await bal());
