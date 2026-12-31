@@ -1,1 +1,5 @@
-return {keys:Object.keys(t), hasPage: !!t.page, pages: page.context().pages().length, ctxs: page.context().browser()?.contexts().length};
+const pg=t.page;
+await pg.getByRole('button',{name:'Close this page'}).click().catch(e=>e.message); await pg.waitForTimeout(1500);
+await pg.getByText('Set auto-sell').locator('visible=true').first().click(); await pg.waitForTimeout(2500);
+await t.snap('02-phone-home-set');
+return {text:(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), press:(await kit.pressable(pg)).slice(-900)};
