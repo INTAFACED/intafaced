@@ -5,7 +5,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy: { matrix: { include: [{ name: fix, ref: 07a1b4011b3f990ff4b82249736fe43e495af045 }] } }
+    strategy: { matrix: { include: [{ name: now, ref: ba3657703d8 }, { name: fix, ref: 6163cb8c602f6f3bf51f6360d7442ba5bac6d69a }, { name: plain, ref: 6163cb8c602f6f3bf51f6360d7442ba5bac6d69a }] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -24,16 +24,16 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: ./.github/actions/node-modules
       - run: |
-          git checkout -q 07a1b4011b3f990ff4b82249736fe43e495af045; T=$(git diff --name-only $(git merge-base origin/main 07a1b4011b3f990ff4b82249736fe43e495af045) 07a1b4011b3f990ff4b82249736fe43e495af045 | grep -E 'src/.*\.test\.tsx?$')
+          git checkout -q 6163cb8c602f6f3bf51f6360d7442ba5bac6d69a; T=$(git diff --name-only $(git merge-base origin/main 6163cb8c602f6f3bf51f6360d7442ba5bac6d69a) 6163cb8c602f6f3bf51f6360d7442ba5bac6d69a | grep -E 'src/.*\.test\.tsx?$')
           node_modules/.bin/tsc --noEmit -p apps/customer & P=$!
           (cd apps/customer && node_modules/.bin/vitest run ${T//apps\/customer\//} src/next/ui/glass src/next/base src/next/enter src/next/desk-way.test.ts src/next/front.test.tsx 2>&1 | tail -40); echo "TSC"; wait $P; echo "tsc exit $?"
-          echo "THE NEW TESTS ON MAIN'S CODE"; for f in $(git diff --name-only $(git merge-base origin/main 07a1b4011b3f990ff4b82249736fe43e495af045) 07a1b4011b3f990ff4b82249736fe43e495af045 | grep -E 'src/' | grep -v test); do git show $(git merge-base origin/main 07a1b4011b3f990ff4b82249736fe43e495af045):$f > $f; done
+          echo "THE NEW TESTS ON MAIN'S CODE"; for f in $(git diff --name-only $(git merge-base origin/main 6163cb8c602f6f3bf51f6360d7442ba5bac6d69a) 6163cb8c602f6f3bf51f6360d7442ba5bac6d69a | grep -E 'src/' | grep -v test); do git show $(git merge-base origin/main 6163cb8c602f6f3bf51f6360d7442ba5bac6d69a):$f > $f; done
           cd apps/customer && node_modules/.bin/vitest run ${T//apps\/customer\//} 2>&1 | grep -E 'FAIL|Tests|AssertionError' | head -20
   time:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { kind: [all-fix] } }
+    strategy: { fail-fast: false, matrix: { kind: [official-a, official-b, official-c, all-fix, 'own 4500 0', 'own 4500 160', 'own 4500 220', 'own 14000 160', 'keys 4500 160', 'keys 14000 220', 'wide 4500 220', 'wide 14000 220', prof] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -42,14 +42,15 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: /tmp/d }
       - run: |
-          lscpu | grep 'Model name'; mv /tmp/d/* /tmp/; cd /tmp; for d in fix; do mv dist-$d $d; done; cd - >/dev/null; K=${{ matrix.kind }}
-          case $K in
+          lscpu | grep 'Model name'; mv /tmp/d/* /tmp/; cd /tmp; for d in now fix plain; do mv dist-$d $d; done; cd - >/dev/null; K='${{ matrix.kind }}'
+          case "$K" in
             official-*) for i in 1 2 3; do o="now fix"; [ $i = 2 ] && o="fix now"; for d in $o; do echo "== round $i $d"; node apps/customer/speed/time.mjs --dist /tmp/$d --only 'laptop desk' --presses --unlit --runs 3 | grep -E 'Home|FAIL|settled'; done; done ;;
             line-*) node apps/customer/speed/zz-line.mjs /tmp/${K#line-} line 3 ;;
-            all-*) [ $K = all-now ] && git fetch -q origin main && git checkout -q origin/main -- apps/customer/speed && git log -1 --format=%h origin/main; node apps/customer/speed/time.mjs --dist /tmp/${K#all-} --presses --unlit --runs 1 ;;
+            own*|keys*|wide*) set -- $K; node apps/customer/speed/zz-ways.mjs --dists /tmp/now,/tmp/fix --kind $1 --settle $2 --after $3 --short 1 --runs 8 ;;
+            all-*) [ "$K" = all-now ] && git fetch -q origin main && git checkout -q origin/main -- apps/customer/speed && git log -1 --format=%h origin/main; node apps/customer/speed/time.mjs --dist /tmp/${K#all-} --presses --unlit --runs 1 ;;
             line-*) node apps/customer/speed/zz-line.mjs /tmp/${K#line-} line 3 ;;
             prof) node apps/customer/speed/zz-line.mjs /tmp/plain prof 8 /tmp/p; node apps/customer/speed/prof.mjs /tmp/plain 0.5 /tmp/p-*.cpuprofile ;;
           esac
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'pics-${{ matrix.kind }}', path: /tmp/pics, if-no-files-found: ignore, retention-days: 2 }
+        with: { name: 'pics-${{ strategy.job-index }}', path: /tmp/pics, if-no-files-found: ignore, retention-days: 2 }
