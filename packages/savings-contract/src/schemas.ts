@@ -46,7 +46,8 @@ export const moveSchema = z.object({
   final: z.boolean(),
   /** What moved. While it is on its way, what is meant to. */
   amount: sumSchema,
-  why: z.enum(['pool_short', 'ran_out']).nullable(),
+  /** `wallet_off`: they have turned off everything that leaves their wallet, so nothing went into savings either. */
+  why: z.enum(['pool_short', 'ran_out', 'wallet_off']).nullable(),
   /** What the network took for it. We paid it, never the person. Null: not known yet. */
   fee: z.object({ amount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/), coin: z.string() }).nullable(),
   transaction: z.object({ hash: z.string().regex(/^0x[0-9a-f]{64}$/), url: z.string().nullable() }).nullable(),
@@ -126,6 +127,8 @@ export const overviewSchema = z.object({
   rate: rateSchema.nullable(),
   /** What goes in next, and from when on. Null: nothing. */
   next: z.object({ amount: sumSchema, from: instantSchema }).nullable(),
+  /** The last time something should have gone in, everything that leaves their wallet was turned off. What is inside comes out all the same. */
+  walletOff: z.boolean(),
   /** For whoever switches it on. */
   offers: z.object({
     /** What left the wallet in the last fourteen days, and at least a floor of ours. Null: nobody can say right now. */

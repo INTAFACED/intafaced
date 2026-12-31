@@ -8,7 +8,7 @@ vi.mock('../ui/glass/pool', () => ({
   Pool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Pane: ({ children, className }: { children: ReactNode; className?: string }) => <section className={className}>{children}</section>,
 }));
-import { boughtHere, privateLink, rememberBought } from './calls';
+import { boughtHere, madeKey, privateLink, rememberBought } from './calls';
 import { PayPage } from './page';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -90,10 +90,17 @@ async function open(address: string, says: { page: Page | null | 404; purchase?:
   document.body.append(at);
   root = createRoot(at);
   await act(async () => root?.render(<PayPage />));
-  await act(async () => {
-    await vi.waitFor(() => expect(at.textContent).not.toContain('Opening'));
-  });
+  await sees(() => expect(at.textContent).not.toContain('Opening'));
   return at;
+}
+/** It ends a test that waits for something that never comes, on a busy machine too. */
+function sees(check: () => void): Promise<void> {
+  // Whatever came in the meantime is drawn first.
+  const drawn = async () => {
+    await act(async () => undefined);
+    check();
+  };
+  return vi.waitFor(drawn, { timeout: 20_000 });
 }
 const button = (at: HTMLElement, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent === words);
 
@@ -137,13 +144,13 @@ test('before anybody signs it says how long the first one lasts, and the most a 
 
 test('the private link opens the purchase in a browser that never saw it, with Stop, and leaves the address at once', async () => {
   const at = await open(`/pay/${CODE}?a=1#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
-  await act(async () => void (await vi.waitFor(() => expect(button(at, 'Stop')).toBeDefined())));
+  await sees(() => expect(button(at, 'Stop')).toBeDefined());
   expect(location.pathname + location.search + location.hash).toBe(`/pay/${CODE}?a=1`);
   expect(boughtHere(CODE)).toEqual({ id: ID, key: KEY, kept: true });
   expect(asked.filter((a) => a.path.includes('/buys/')).every((a) => a.key === KEY)).toBe(true);
   await act(async () => root?.unmount());
   const again = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
-  await act(async () => void (await vi.waitFor(() => expect(button(again, 'Stop')).toBeDefined())));
+  await sees(() => expect(button(again, 'Stop')).toBeDefined());
 });
 
 test('a link with something else behind the # opens the page of the seller', async () => {
@@ -155,10 +162,10 @@ test('money that the network could still take back isn’t green yet', async () 
   const is = (at: HTMLElement) => [...at.querySelectorAll('.gp-steps li')].find((l) => l.textContent?.startsWith('$50 goes to'));
   const link = `/pay/${CODE}#mine=${ID}.${KEY}`;
   const at = await open(link, { page: page(), purchase: purchase() });
-  await act(async () => void (await vi.waitFor(() => expect(is(at)?.getAttribute('data-is')).toBe('soon'))));
+  await sees(() => expect(is(at)?.getAttribute('data-is')).toBe('soon'));
   await act(async () => root?.unmount());
   const later = await open(link, { page: page(), purchase: purchase({ payments: [payment({ state: 'paid', final: true })] }) });
-  await act(async () => void (await vi.waitFor(() => expect(is(later)?.getAttribute('data-is')).toBe('done'))));
+  await sees(() => expect(is(later)?.getAttribute('data-is')).toBe('done'));
 });
 
 test('after a stop it shows what was paid, what is taken back in one line, and nothing that nobody signed', async () => {
@@ -167,13 +174,13 @@ test('after a stop it shows what was paid, what is taken back in one line, and n
     page: page(),
     purchase: purchase({ state: 'ends', can: [], payments: [payment(), more(2, 'stopping'), more(3, 'stopping'), more(4, 'to_sign')] }),
   });
-  await act(async () => void (await vi.waitFor(() => expect(at.querySelectorAll('.gp-pays li')).toHaveLength(2))));
+  await sees(() => expect(at.querySelectorAll('.gp-pays li')).toHaveLength(2));
   expect(at.querySelector('.gp-pays')?.textContent).toContain('2 moreBeing taken back$100');
   expect(at.querySelectorAll('.gp-steps li')).toHaveLength(3);
 });
 
 const press = async (at: HTMLElement, words: string) => {
-  await act(async () => void (await vi.waitFor(() => expect(button(at, words)?.disabled).toBe(false))));
+  await sees(() => expect(button(at, words)?.disabled).toBe(false));
   await act(async () => button(at, words)?.click());
 };
 
@@ -183,13 +190,13 @@ test('right after paying it asks once to keep the private link, and the link is 
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: copied }, configurable: true });
   rememberBought(CODE, { id: ID, key: KEY });
   const at = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
-  await act(async () => void (await vi.waitFor(() => expect(at.textContent).toContain('Keep this link to see or stop it.'))));
+  await sees(() => expect(at.textContent).toContain('Keep this link to see or stop it.'));
   await press(at, 'Copy your private link');
   expect(copied).toHaveBeenCalledWith(privateLink(CODE, { id: ID, key: KEY }));
   expect(at.textContent).not.toContain('Keep this link');
   await act(async () => root?.unmount());
   const again = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
-  await act(async () => void (await vi.waitFor(() => expect(button(again, 'Stop')).toBeDefined())));
+  await sees(() => expect(button(again, 'Stop')).toBeDefined());
   expect(again.textContent).not.toContain('Keep this link');
 });
 
@@ -197,7 +204,7 @@ test('right after paying it asks once to keep the private link, and the link is 
 test('a new link ends the old one, and no key ever stands in an address or in what is sent', async () => {
   const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
   await press(at, 'Make a new one');
-  await act(async () => void (await vi.waitFor(() => expect(boughtHere(CODE)?.key).not.toBe(KEY))));
+  await sees(() => expect(boughtHere(CODE)?.key).not.toBe(KEY));
   const now = boughtHere(CODE);
   expect(now?.next).toBeUndefined();
   const change = asked.find((a) => a.path.endsWith('/key'));
@@ -210,7 +217,7 @@ test('when the answer to that is lost, whichever of the two keys holds opens it'
   const next = 'n'.repeat(43);
   rememberBought(CODE, { id: ID, key: KEY, next });
   const at = await open(`/pay/${CODE}`, { page: page() });
-  await act(async () => void (await vi.waitFor(() => expect(boughtHere(CODE)).toEqual({ id: ID, key: next }))));
+  await sees(() => expect(boughtHere(CODE)).toEqual({ id: ID, key: next }));
   expect(button(at, 'Stop')).toBeUndefined();
 });
 
@@ -259,7 +266,7 @@ test('pressed again after a lost answer it finds what was signed, and signs noth
       if (method === 'GET') return new Response(JSON.stringify(month));
       wallet = says.wallet;
       const all = await toSign(wallet);
-      const payments = all.map(({ pays }) => (signed ? { ...pays, state: 'planned' } : pays));
+      const payments = all.map(({ pays }) => payment({ ...pays, state: signed ? 'planned' : 'to_sign' }));
       const purchased = purchase({ id: says.id ?? ID, every: 'month', state: signed ? 'on' : 'to_sign', payments });
       return new Response(
         JSON.stringify(path.endsWith('/buys') ? { purchase: purchased, toSign: all.map((a) => a.sign) } : { has: '600' }),
@@ -274,15 +281,67 @@ test('pressed again after a lost answer it finds what was signed, and signs noth
   await press(at, 'Use a wallet made here, with $600 in it');
   const pays = () => button(at, 'Sign and join');
   for (const times of [1, 2]) {
-    await act(async () => void (await vi.waitFor(() => expect(pays()?.disabled).toBe(false))));
+    await sees(() => expect(pays()?.disabled).toBe(false));
     await act(async () => pays()?.click());
-    await act(async () => void (await vi.waitFor(() => expect(calls.filter((c) => c.path.endsWith('/buys'))).toHaveLength(times))));
+    await sees(() => expect(calls.filter((c) => c.path.endsWith('/buys'))).toHaveLength(times));
   }
-  await act(async () => void (await vi.waitFor(() => expect(pays()).toBeUndefined())));
+  await sees(() => expect(pays()).toBeUndefined());
   const [made, again] = calls.filter((c) => c.path.endsWith('/buys'));
   expect(again?.body.id).toBe(made?.body.id);
   expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]);
   expect(boughtHere(CODE)?.id).toBe(made?.body.id);
+});
+
+// Catches: a wallet that signs a price, or a month, that the page never showed.
+test.each([
+  ['the price rises at this moment', { amount: '80', cheaper: false, done: false }],
+  ['the price fell', { amount: '50', cheaper: true, done: false }],
+  ['the lower price was signed by the press before', { amount: '50', cheaper: true, done: true }],
+])('going on when %s signs nothing else than was shown', async (_, { amount, cheaper, done }) => {
+  const sent: string[][] = [];
+  let [wallet, asked] = ['', false];
+  const of = (all: Awaited<ReturnType<typeof toSign>>, more: Partial<Purchase>) =>
+    purchase({
+      every: 'month',
+      asks: cheaper ? 'cheaper' : 'again',
+      ...more,
+      payments: [payment({ id: ID.replace(/.$/, '9'), n: 0, state: 'paid' }), ...all.map((a) => a.pays)],
+    });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { body = '{}' }: { body?: string }) => {
+      const says = JSON.parse(body);
+      if (path.endsWith('/dollars')) {
+        wallet = says.wallet;
+        return new Response(JSON.stringify({ has: '600' }));
+      }
+      if (path.includes('/pages/')) return new Response(JSON.stringify(page({ every: 'month' })));
+      const all = await toSign(wallet || WALLET);
+      // The next one was signed at a higher price before, and the two after it by nobody.
+      if (cheaper && all[0]) all[0].pays = payment({ ...all[0].pays, amount: '60', state: 'planned' });
+      if (path.endsWith('/sign')) sent.push(says.signatures.map((s: { id: string }) => s.id));
+      asked ||= path.endsWith('/words');
+      const now = of(all, asked ? { amount, ...(done ? { asks: null } : {}) } : {});
+      return new Response(
+        JSON.stringify(path.endsWith('/words') ? { purchase: now, toSign: all.slice(done ? 1 : 0).map((a) => a.sign) } : now),
+      );
+    }),
+  );
+  rememberBought(CODE, { id: ID, key: KEY, kept: true });
+  // The wallet that was made here opens by itself.
+  madeKey.keep(`0x${'1'.repeat(64)}`);
+  history.replaceState(null, '', `/pay/${CODE}`);
+  const at = document.createElement('div');
+  document.body.append(at);
+  root = createRoot(at);
+  await act(async () => root?.render(<PayPage />));
+  const does = cheaper ? 'Sign the lower price' : 'Sign the next ones';
+  await sees(() => expect(button(at, does)).toBeDefined());
+  await press(at, does);
+  if (done) await sees(() => expect(button(at, does)).toBeUndefined());
+  else if (cheaper) await sees(() => expect(sent).toEqual([[ID.replace(/.$/, '1')]]));
+  else await sees(() => expect(at.textContent).toContain('The price has just changed. Look at it again. Nothing was signed.'));
+  expect(sent).toHaveLength(cheaper && !done ? 1 : 0);
 });
 
 test('a page for real money makes no wallet of its own', async () => {

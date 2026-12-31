@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardNotice, PocketCard } from '../../../plug/rooms/card.ts';
-import { boughtOf, counts, daysOf, knownSince, moneyOf, placesOf, saidOf, spentIn, stateWords, sumOf } from './state.ts';
+import { backOf, boughtOf, counts, daysOf, knownSince, lostOf, moneyOf, placesOf, saidOf, spentIn, stateWords, sumOf } from './state.ts';
 import { canUse, fromMinor, toMinor } from '../family.tsx';
 
 const NOW = new Date(2026, 11, 31, 12).getTime(),
@@ -78,7 +78,15 @@ describe('what a card bought', () => {
       ['$3.00', '', true],
       ['+$44.00', 'Money back', false],
     ]);
+    const [held] = boughtOf([note({ state: 'released', charged: '1500', minor: '480' })]);
+    expect([moneyOf(held!), counts(held!), held!.says]).toEqual([
+      '$15.00',
+      true,
+      'The shop took less than was set aside. The rest is free again.',
+    ]);
     expect(less!.says).toBe('The shop reduced its charge.');
+    expect(backOf([part!, less!, all!])).toBe('49.00');
+    expect(sumOf([part!, less!, all!])).toBe('17.80');
   });
   it('says nothing about days that may be missing purchases', () => {
     const many = Array.from({ length: 50 }, (_, i) => note({ purchase: `q${i}`, charged: '100', minor: '100', at: String(NOW - i * H) })),
@@ -93,6 +101,16 @@ describe('what a card bought', () => {
     expect(daysOf(all, 14, since, NOW)).toHaveLength(2);
   });
 });
+describe('a closed card', () => {
+  it('is replaced by itself where no other is open, and never where a new one for something else is chosen', () => {
+    const closed: PocketCard = { ...card, status: 'closed' },
+      now = { all: [closed], open: [] };
+    expect(lostOf('c1', now)).toBe(closed);
+    expect(lostOf('again/c1', { all: [closed, card], open: [card] })).toBe(closed);
+    expect(lostOf('new/trip', now)).toBeNull();
+    expect(lostOf('', { all: [closed, card], open: [card] })).toBeNull();
+  });
+});
 describe('what a card can spend', () => {
   it('is never a cent more than there is', () => {
     expect(saidOf(card, report, false)).toEqual({ figure: '$1,486.40', under: 'Up to $100 in one purchase.' });
@@ -100,6 +118,13 @@ describe('what a card can spend', () => {
   it('is unknown where nobody could read it, and never zero', () => {
     expect(saidOf(card, undefined, true).figure).toBe('–');
     expect(saidOf(card, { ...report, spending: null }, false).figure).toBe('–');
+  });
+  it('is nothing while nothing can go, however much is there, and says why', () => {
+    expect(saidOf(card, { ...report, available: '0', why: 'Payments are paused right now.' }, false)).toEqual({
+      figure: '$0.00',
+      under: 'Payments are paused right now. Spending has $1,486.40.',
+    });
+    expect(saidOf(card, { ...report, available: '0', spending: '0' }, false).under).toBe('Spending is empty, so this card can’t pay yet.');
   });
   it('is nothing while it is frozen, and says where the money is', () => {
     expect(saidOf({ ...card, status: 'frozen' }, report, false)).toEqual({

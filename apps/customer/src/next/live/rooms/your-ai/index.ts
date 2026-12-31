@@ -75,7 +75,7 @@ export const share: Connector['share'] = async (inbox, id, testId) => {
 };
 export const read: Connector['read'] = async (lab, idea) => {
   const days = idea.days * 86_400_000;
-  const r = await lab.read({ text: sentence(idea), by: 'words', settings: {} });
+  const r = await lab.read({ current: true, text: sentence(idea), by: 'words', settings: {} });
   if (!r.ok) return { ok: false, words: r.words };
   const d = r.value;
   if (

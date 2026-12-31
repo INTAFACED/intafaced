@@ -2,11 +2,15 @@
 // tests pretend, and a sum over everything after each step. Only for a walk's machine (tooling/walk), with TEST money.
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
-import { existsSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { cents, said } from './adds.mjs';
+import { onlyHere, onlyOurs } from './only.mjs';
+
+onlyHere(process.env);
 
 const REPO = process.cwd();
 const load = (file) => import(pathToFileURL(path.join(REPO, file)).href);
@@ -19,19 +23,6 @@ const at = (port) => `http://127.0.0.1:${port}`;
 export const DOLLAR = '0x000000000000000000000000000000000000d011';
 const NODE = at(facts.CHAIN_PORTS.anvil);
 
-/** Dollars in millionths, whole numbers only. Anything finer is a finding by itself. */
-export const cents = (text) => {
-  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(text).trim());
-  if (!m) throw new Error(`"${text}" is no amount`);
-  const [, minus, whole, part = ''] = m;
-  if (/[1-9]/.test(part.slice(6))) throw new Error(`${text} is finer than a millionth of a dollar`);
-  const n = BigInt(whole) * 1_000_000n + BigInt(part.slice(0, 6).padEnd(6, '0'));
-  return minus ? -n : n;
-};
-export const said = (n) => {
-  const [minus, a] = n < 0n ? ['-', -n] : ['', n];
-  return `${minus}${a / 1_000_000n}.${String(a % 1_000_000n).padStart(6, '0')}`.replace(/0{1,4}$/, '');
-};
 export const until = async (what, ask, { seconds = 60, every = 300 } = {}) => {
   let last;
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(every)) {
@@ -106,6 +97,8 @@ export const tell = (name, words) =>
     rails[name].send(words);
   });
 
+/** Does the bank take transfers to and from other banks here? */
+export const transfersRun = () => runs.transfers === true;
 /** The bank stops where it stands and starts again with what it wrote down. */
 let dying = Promise.resolve();
 export const restartBank = (o) => (dying = dying.catch(() => {}).then(() => again(o)));
@@ -113,33 +106,44 @@ async function again({ how = 'SIGKILL' } = {}) {
   if (!runs.bank) {
     // Whoever started it: the stack, or this world a step ago.
     const pid = Number(execFileSync('pgrep', ['-f', 'crates/svc-bank/dist/svc-bank'], { encoding: 'utf8' }).trim().split('\n').at(-1));
+    onlyOurs(process.env, { cwd: readlinkSync(`/proc/${pid}/cwd`), repo: REPO });
     const env = Object.fromEntries(
       readFileSync(`/proc/${pid}/environ`, 'utf8')
         .split('\0')
         .filter(Boolean)
         .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
     );
-    // With its rails the bank takes a transfer only where nobody but its own tools could write into the partner's book.
+    // Beside the beta's settings, which a walk's machine copies, the bank takes no bank transfers yet. Its settings stay as they are, so there the
+    // steps with another bank are named as not there yet.
+    // Only on this throwaway branch: a builder's settings, so the bank also takes bank transfers.
     delete env.BANK_TEST_PARTNER_WRITES;
-    runs.bank = { pid, env: { ...env, ...railEnv() }, command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] };
+    const more = railEnv();
+    runs.transfers = !env.BANK_TEST_PARTNER_WRITES;
+    if (!runs.transfers) for (const k of Object.keys(more)) if (k.startsWith('RAIL_BANK')) delete more[k];
+    runs.bank = { pid, env: { ...env, ...more }, command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] };
   }
   const { bank } = runs;
   const began = Date.now();
   try {
     process.kill(bank.pid, how);
   } catch {}
-  await until('the bank stopped', async () => !existsSync(`/proc/${bank.pid}`) || / Z /.test(readFileSync(`/proc/${bank.pid}/stat`, 'utf8')), {
-    seconds: 15,
-    every: 50,
-  });
+  await until(
+    'the bank stopped',
+    async () => !existsSync(`/proc/${bank.pid}`) || / Z /.test(readFileSync(`/proc/${bank.pid}/stat`, 'utf8')),
+    {
+      seconds: 15,
+      every: 50,
+    },
+  );
   const log = openSync(path.join(STATE, 'logs', 'life-svc-bank.log'), 'a');
   const child = spawn(bank.command, { cwd: path.join(REPO, 'crates/svc-bank'), env: bank.env, stdio: ['ignore', log, log] });
   bank.pid = child.pid;
-  await until('the bank answered again', async () => (await answered(`${at(PORTS.bank)}/health`)).status === 200, { seconds: 30, every: 100 }).catch(
-    (e) => {
-      throw new Error(`${e.message}: ${readFileSync(path.join(STATE, 'logs', 'life-svc-bank.log'), 'utf8').slice(-600)}`);
-    },
-  );
+  await until('the bank answered again', async () => (await answered(`${at(PORTS.bank)}/health`)).status === 200, {
+    seconds: 30,
+    every: 100,
+  }).catch((e) => {
+    throw new Error(`${e.message}: ${readFileSync(path.join(STATE, 'logs', 'life-svc-bank.log'), 'utf8').slice(-600)}`);
+  });
   return Date.now() - began;
 }
 
@@ -155,7 +159,8 @@ export const tool = async (route, body) => {
   });
 };
 const partner = async (owner, route) =>
-  (await asked(`${at(PORTS.bank)}/test-partner${route}`, json({ account: { venueId: 'test-partner-bank', owner, subAccount: null } }))).value;
+  (await asked(`${at(PORTS.bank)}/test-partner${route}`, json({ account: { venueId: 'test-partner-bank', owner, subAccount: null } })))
+    .value;
 let venue = null;
 export const exchange = async (owner, route, more = {}) => {
   venue ??= (await asked(`${at(PORTS['test-venue'])}/venue`)).venue.id;
@@ -184,6 +189,7 @@ export const transfers = async (address) => {
     to: `0x${l.topics[2].slice(26)}`,
     amount: BigInt(l.data),
     tx: l.transactionHash,
+    log: Number(l.logIndex),
   }));
 };
 /** What the card firm says of itself: each purchase, what it took and what came back. */
@@ -191,7 +197,9 @@ export async function cardFirm() {
   const day = new Date().toISOString().slice(0, 10);
   const url = `/statement?day=${day}`;
   const stamp = Math.floor(Date.now() / 1000);
-  const v1 = createHmac('sha256', readFileSync(keyFile('issuer'))).update(`${stamp}.${url}`).digest('hex');
+  const v1 = createHmac('sha256', readFileSync(keyFile('issuer')))
+    .update(`${stamp}.${url}`)
+    .digest('hex');
   const { events } = await asked(at(RAILS.issuer) + url, { headers: { 'issuer-signature': `t=${stamp},v1=${v1}` } });
   return events.map((e) => ({ ...JSON.parse(e.payload), result: e.result && JSON.parse(e.result), delivered: e.delivered }));
 }
@@ -233,7 +241,9 @@ export const terminal = (event) => pressed(() => toFirm(event));
 async function toFirm(event) {
   const raw = JSON.stringify(event);
   const stamp = Math.floor(Date.now() / 1000);
-  const v1 = createHmac('sha256', readFileSync(keyFile('issuer'))).update(`${stamp}.${raw}`).digest('hex');
+  const v1 = createHmac('sha256', readFileSync(keyFile('issuer')))
+    .update(`${stamp}.${raw}`)
+    .digest('hex');
   return answered(`${at(RAILS.issuer)}/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'issuer-signature': `t=${stamp},v1=${v1}` },
@@ -244,8 +254,12 @@ async function toFirm(event) {
 export async function transferBank(query = { op: 'statement' }) {
   const raw = JSON.stringify(query);
   const stamp = Math.floor(Date.now() / 1000);
-  const tag = createHmac('sha256', readFileSync(keyFile('bank'))).update(`${stamp}.${raw}`).digest('hex');
-  return JSON.parse((await asked(`${at(RAILS.bank)}/bank`, { method: 'POST', headers: { 'bank-signature': `${stamp}.${tag}` }, body: raw })).body);
+  const tag = createHmac('sha256', readFileSync(keyFile('bank')))
+    .update(`${stamp}.${raw}`)
+    .digest('hex');
+  return JSON.parse(
+    (await asked(`${at(RAILS.bank)}/bank`, { method: 'POST', headers: { 'bank-signature': `${stamp}.${tag}` }, body: raw })).body,
+  );
 }
 
 /** The bank's own tables, for the partner's book and for a clock that nobody wants to wait for. */
@@ -278,10 +292,17 @@ export function person(t, name, kept = {}) {
       ...(kind === 'read' ? {} : { body: JSON.stringify(input ?? {}) }),
     });
     if (r.status === 200) return r.body.result.data;
-    throw Object.assign(new Error(`${route} ${r.status}: ${r.body?.error?.message ?? r.text.slice(0, 200)}`), { status: r.status, answer: r.body });
+    throw Object.assign(new Error(`${route} ${r.status}: ${r.body?.error?.message ?? r.text.slice(0, 200)}`), {
+      status: r.status,
+      answer: r.body,
+    });
   };
   const rest = (room) => async (route, body) => {
-    const r = await answered(`${door}/api/${room}/v1${route}`, { method: body ? 'POST' : 'GET', headers: headers(), ...(body && { body: JSON.stringify(body) }) });
+    const r = await answered(`${door}/api/${room}/v1${route}`, {
+      method: body ? 'POST' : 'GET',
+      headers: headers(),
+      ...(body && { body: JSON.stringify(body) }),
+    });
     if (r.status === 200) return r.body;
     throw Object.assign(new Error(`${room}${route} ${r.status}: ${r.text.slice(0, 300)}`), { status: r.status, answer: r.body });
   };
@@ -310,4 +331,4 @@ export function person(t, name, kept = {}) {
   };
 }
 
-export { PORTS, RAILS, STATE, wait, partner, answered, asked };
+export { cents, said, PORTS, RAILS, STATE, wait, partner, answered, asked };

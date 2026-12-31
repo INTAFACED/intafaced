@@ -24,6 +24,10 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
   const [warning, setWarning] = useState<Extract<AloneStarted, { is: 'asks' }> | null>(null);
   const [message, setMessage] = useState('');
   const [started, setStarted] = useState(false);
+  const [shown, show] = useState<AssistantJob['checked']>();
+  const checks = shown ?? job.checked;
+  const alerts = checks?.filter((c) => c.verdict !== 'nothing_against_it' || c.net.startsWith('-')) ?? [];
+  const changed = !!shown && !!job.checked && JSON.stringify(shown) !== JSON.stringify(job.checked);
   if (!alone) return <p className="y-say">Running an idea is unavailable here.</p>;
   if (test.is !== 'known' || test.value.state.is !== 'done') return <p className="y-say">Finish the first test to review this run.</p>;
   const t = test.value;
@@ -41,9 +45,25 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
     setBusy(true);
     setMessage('Checking the job…');
     try {
-      const r = await inbox.decide({ action: 'review_run', id: job.id, review: { idea, limits, testId } });
-      if (!r.ok || r.job?.reviewedTest !== testId || r.job.id !== job.id)
+      if (!shown || changed) {
+        const preview = await inbox.decide({ action: 'check_run', id: job.id, testId });
+        if (!preview.ok || preview.job?.id !== job.id || preview.job.checked?.[0]?.testId !== testId)
+          return setMessage('Lab couldn’t confirm the current test, costs and trades. Check the results in Lab.');
+        show(preview.job.checked);
+        setWarning(null);
+        return setMessage('');
+      }
+      const r = await inbox.decide({
+        action: 'review_run',
+        id: job.id,
+        review: { idea, limits, testId, checks: shown },
+        acknowledged: alerts.map((c) => c.testId),
+      });
+      if (!r.ok || r.job?.reviewedTest !== testId || r.job.id !== job.id) {
+        show(undefined);
+        setWarning(null);
         return setMessage('This job changed or ended. Check the proposal again.');
+      }
       const answer = await alone.start(
         {
           id: job.id,
@@ -55,7 +75,7 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
           each: idea.order,
           stop: idea.stopPercent,
           named: [],
-          accepts: warning?.verdict ?? null,
+          accepts: warning?.verdict ?? alerts.at(-1)?.verdict ?? null,
           bigger: warning?.big ?? false,
           limits: { open: limits.maxOpen, times: limits.maxLeverage, day: limits.dailyLoss, total: limits.totalLoss },
           assistant: { until: limits.until, ordersPerMinute: limits.ordersPerMinute },
@@ -93,6 +113,18 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
         Stop opening trades and start closing positions at <time dateTime={limits.until}>{limits.until}</time>. Disconnecting ends drafts.
         Use Stop everything to stop trading.
       </p>
+      {checks?.map((c) => (
+        <p key={c.testId} role={alerts.includes(c) ? 'alert' : 'status'} className={alerts.includes(c) ? 'y-wrong' : 'y-say'}>
+          {c.kind === 'try' ? 'First test' : 'Final check'} · {c.net} dollars after costs · {c.trades} trades · largest fall {c.fallPercent}
+          %.
+          {c.net.startsWith('-')
+            ? ' This test lost money. We recommend leaving it off.'
+            : alerts.includes(c)
+              ? ' This result may not hold up.'
+              : ''}
+        </p>
+      ))}
+      {checks?.length === 1 ? <p className="y-say">Only the first period has been tested. The final days are still unchecked.</p> : null}
       {warning ? (
         <p role="alert" className="y-wrong">
           {warning.says}
@@ -102,7 +134,11 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
         <p className="y-wrong">The end time has passed. Make a new proposal.</p>
       ) : (
         <Press off={busy} press={() => void start()}>
-          {warning ? 'I accept this warning. Start this version' : 'Approve this version and start'}
+          {!shown || changed
+            ? 'Review the test and limits'
+            : warning || alerts.length
+              ? 'I accept the warnings. Start this version'
+              : 'Approve this version and start'}
         </Press>
       )}
       {message ? (

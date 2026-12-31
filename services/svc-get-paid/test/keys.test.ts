@@ -4,7 +4,7 @@ import * as call from '@intafaced/get-paid-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { browserOf } from '../src/ids.js';
 import { newKey } from './practice-town/people.js';
-import { World, type Stranger } from './support/world.js';
+import { until, World, type Stranger } from './support/world.js';
 
 /** The key of a purchase opens it for whoever has it. So it is nowhere where somebody else reads: no log, no list of the leader, no group. */
 let w: World;
@@ -45,7 +45,8 @@ it('a new key ends the old one, and neither is in a log, in what the leader sees
     'the list of members': JSON.stringify(await w.ok(maya, call.MEMBERS_READ, { params: { id: offer.id } })),
     'the group': JSON.stringify(await w.ok(maya, call.GROUP_READ, { params: { id: group.id } })),
     'the page': JSON.stringify(await w.ok(null, call.PAGE_READ, { params: { code: offer.code } })),
-    'the chat': readFileSync(w.townFile, 'utf8'),
+    // It is written down a moment after it happened.
+    'the chat': await until('the chat to be kept', () => readFileSync(w.townFile, 'utf8'), { good: (all) => all.includes(account) }),
   };
   expect(seen['the log']).toContain('/v1/open/buys/:id');
   expect(seen['the chat']).toContain('My trading group');

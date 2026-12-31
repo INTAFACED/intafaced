@@ -46,6 +46,7 @@ const on: Overview = {
   savings: holding(),
   rate: { percent: '3.3', paidBy: 'practice', poolHas: '100802.18', poolLent: '66529.43' },
   next: null,
+  walletOff: false,
   offers: { keep: '200', most: '10000', leastMove: '10' },
   moves: [move(60, 'done')],
   practiceDay: 'calm',

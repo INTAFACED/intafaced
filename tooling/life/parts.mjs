@@ -3,9 +3,12 @@
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { answered, cents, exchange, person, PORTS, restartBank, startRails, terminal, tool, until } from './world.mjs';
+import { answered, cents, exchange, person, PORTS, restartBank, startRails, tell, terminal, tool, transfersRun, until } from './world.mjs';
 import { move, payFriend, paydayNow, toMoney } from './steps.mjs';
 
+const otherBanks = () => {
+  if (!transfersRun()) throw new Gap('beside the beta’s settings the bank takes no transfers yet');
+};
 const dollars = (n) => BigInt(Math.round(n * 1e6));
 const minor = (n) => String(Math.round(n * 100));
 /** Not a fault of the run: a part that isn't in this version yet. */
@@ -26,7 +29,7 @@ export async function begin(t, kit) {
   await until('the second person', async () => friend.id, { seconds: 30 });
   await spendingOpen(friend);
   const { handle } = await friend.module('identity', 'read')('handle.get');
-  return { me, friend, handle, kit, life: null, ids: {} };
+  return { me, friend, handle, kit, life: null, ids: {}, events: [] };
 }
 /** Who opens an account at the partner is the beta's own tool, until the app does. One dollar from outside, since a Spending with nothing in it isn't shown. */
 async function spendingOpen(p) {
@@ -64,7 +67,10 @@ export const LIFE = [
       await w.kit.price('BTC', 62_000);
       await me.t.close('BTC');
       await paydayNow(me);
-      const { moves, rule } = await until('payday', async () => ((s) => s.moves.length && s)(await me.read('payYourself.summary')), { seconds: 90, every: 1000 });
+      const { moves, rule } = await until('payday', async () => ((s) => s.moves.length && s)(await me.read('payYourself.summary')), {
+        seconds: 90,
+        every: 1000,
+      });
       const [offer] = moves;
       const right = (cents(rule.rewardedHigh) * 25n) / 100n + 1_000_000n;
       if (cents(offer.amount) !== right) throw new Error(`a quarter of ${rule.rewardedHigh} and the fee isn't ${offer.amount}`);
@@ -93,6 +99,7 @@ export const LIFE = [
   },
   {
     name: 'they take some to their wallet',
+    tells: { what: 'trading to the wallet', dollars: '800.00' },
     async run({ me }) {
       await me.t.out(801);
     },
@@ -100,6 +107,7 @@ export const LIFE = [
   },
   {
     name: 'and move half of it to Spending',
+    tells: { what: 'the wallet to Spending', dollars: '500.00' },
     seconds: 120,
     async run({ me }) {
       await move(me, 'Your wallet', 'Spending', '500');
@@ -109,7 +117,12 @@ export const LIFE = [
   {
     name: 'rent is set aside',
     async run({ me, ids }) {
-      ids.rent ??= { id: randomUUID(), name: 'Rent', amount: '120', dueAt: `${new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)}T00:00:00.000Z` };
+      ids.rent ??= {
+        id: randomUUID(),
+        name: 'Rent',
+        amount: '120',
+        dueAt: `${new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)}T00:00:00.000Z`,
+      };
       await me.write('payYourself.bill', { action: 'reserve', ...ids.rent });
     },
     after: (s) => s.parts['Spending, set aside'] === dollars(120),
@@ -117,7 +130,13 @@ export const LIFE = [
   {
     name: 'they take a card',
     async run({ me, ids, life }) {
-      const one = await me.write('cards.issue', { cardId: (ids.cardId ??= randomUUID()), assetId: 'USDC', cardType: 'virtual', perAuthorizationLimit: '200', designId: 'tiger' });
+      const one = await me.write('cards.issue', {
+        cardId: (ids.cardId ??= randomUUID()),
+        assetId: 'USDC',
+        cardType: 'virtual',
+        perAuthorizationLimit: '200',
+        designId: 'tiger',
+      });
       ids.card = one.id;
       life.cards.push(one.id);
     },
@@ -125,52 +144,130 @@ export const LIFE = [
   {
     name: 'a shop asks their card',
     async run(w) {
+      // A purchase that was refused stays refused, and the person taps again: that is a new one.
       w.ids.buy ??= `shop-${randomUUID()}`;
       const { approved } = await cardAsk(w, 'ask', w.ids.buy, 23.5, { shop: cafe });
-      if (!approved) throw new Error('a shop within free Spending was refused');
+      if (approved) return;
+      w.ids.buy = null;
+      throw new Error('a shop within free Spending was refused');
     },
     after: (s) => s.parts['Spending, set aside'] === dollars(143.5),
   },
   {
     name: 'the shop takes it',
+    tells: { what: 'the shop', dollars: '23.50' },
     run: (w) => cardAsk(w, 'cleared', `took-${w.ids.buy}`, 23.5, { ask: w.ids.buy, last: true }),
     after: (s) => s.parts['paid by card'] === dollars(23.5),
   },
   {
     name: 'a stall shows a QR code, and they pay it',
+    tells: { what: 'the stall', dollars: '12.75' },
     async run(w) {
       const bill = { id: (w.ids.bill ??= randomUUID()), shop: 'Warung', category: '5814', minor: '1275' };
       await w.friend.write('cards.openBill', bill);
       await w.me.write('cards.payBill', { ...bill, cardId: w.ids.card });
-      const paid = (p) => until('the bill is paid', async () => (await p.read('cards.bill', { id: bill.id })).state === 'paid', { seconds: 40 });
+      const paid = (p) =>
+        until('the bill is paid', async () => (await p.read('cards.bill', { id: bill.id })).state === 'paid', { seconds: 40 });
       await Promise.all([paid(w.me), paid(w.friend)]);
     },
     after: (s) => s.parts['paid by card'] === dollars(36.25),
   },
   {
     name: 'the landlord gets a bank transfer',
+    tells: { what: 'the landlord', dollars: '100.00' },
     seconds: 90,
     async run({ me, ids }) {
-      const saved = await me.write('bankPay.save', { id: (ids.payee ??= randomUUID()), name: 'Test Cottage', country: 'GB', bank: '000000', account: '00000001' });
+      otherBanks();
+      const saved = await me.write('bankPay.save', {
+        id: (ids.payee ??= randomUUID()),
+        name: 'Test Cottage',
+        country: 'GB',
+        bank: '000000',
+        account: '00000001',
+      });
       const quote = await me.read('bankPay.quote', { payee: saved.id, minor: '8000' });
       ids.order ??= randomUUID();
-      await me.write('bankPay.schedule', { ...quote, id: ids.order, source: 'new', firstMs: String(Date.now() + 1500), cadence: 'once', times: '1' });
-      await until('it is at the landlord', async () => (await me.read('bankPay.orders')).find((o) => o.id === ids.order)?.stage === 'arrived', { seconds: 80, every: 1000 });
+      await me.write('bankPay.schedule', {
+        ...quote,
+        id: ids.order,
+        source: 'new',
+        firstMs: String(Date.now() + 1500),
+        cadence: 'once',
+        times: '1',
+      });
+      await until(
+        'it is at the landlord',
+        async () => (await me.read('bankPay.orders')).find((o) => o.id === ids.order)?.stage === 'arrived',
+        { seconds: 80, every: 1000 },
+      );
     },
     after: (s) => s.parts['paid by the bank'] === dollars(100),
   },
   {
+    name: 'another bank sends their transfer back',
+    tells: { what: 'what the other bank sent back', dollars: '50.00' },
+    seconds: 60,
+    async run({ me, ids }) {
+      otherBanks();
+      const at = () => me.read('bankPay.orders').then((all) => all.find((o) => o.id === ids.back)?.stage);
+      if (!ids.back) {
+        const saved = await me.write('bankPay.save', {
+          id: randomUUID(),
+          name: 'Test Return',
+          country: 'GB',
+          bank: '000000',
+          account: '00000002',
+        });
+        const quote = await me.read('bankPay.quote', { payee: saved.id, minor: '4000' });
+        ids.back = randomUUID();
+        await me.write('bankPay.schedule', {
+          ...quote,
+          id: ids.back,
+          source: 'new',
+          firstMs: String(Date.now() + 1500),
+          cadence: 'once',
+          times: '1',
+        });
+      }
+      await until('the other bank has it', async () => ['accepted', 'on_way', 'arrived', 'returned'].includes(await at()), {
+        seconds: 60,
+        every: 1000,
+      });
+      if (!ids.later) await tell('bank', { advance: 4 * 864e5 });
+      ids.later = true;
+      await until('it is back', async () => (await at()) === 'returned', { seconds: 90, every: 1000 });
+    },
+    after: (s) => s.parts['paid by the bank'] === dollars(100),
+  },
+  {
+    name: 'a client pays by bank',
+    tells: { what: 'the client', dollars: '75.00' },
+    seconds: 60,
+    async run(w) {
+      otherBanks();
+      const { account, reference } = await w.me.write('bankPay.receive', {});
+      w.ids.client ??= `client-${randomUUID()}`;
+      const { ok } = await tell('bank', { incoming: { kind: 'deposit', ref: w.ids.client, account, cents: '7500', reference } });
+      if (!ok) throw new Error('the sending bank refused');
+      w.life.banked = dollars(75);
+    },
+    after: (s, w) => s.book.some((m) => m.key === `incoming:${w.ids.client}:credit`),
+  },
+  {
     name: 'a friend gets dinner money',
+    tells: { what: 'the friend', dollars: '25.00' },
     run: ({ me, handle }) => payFriend(me, handle, 25, 'Dinner'),
     after: (s) => s.parts['paid from the wallet'] === dollars(25),
   },
   {
     name: 'the shop gives part of it back',
+    tells: { what: 'what the shop gave back', dollars: '8.50' },
     run: (w) => cardAsk(w, 'refund', `back-${w.ids.buy}`, 8.5, { ask: w.ids.buy }),
     after: (s) => s.parts['paid by card'] === dollars(27.75),
   },
   {
     name: 'a stranger buys from their link',
+    tells: { what: 'the buyer', dollars: '40.00' },
     async run(w) {
       await w.kit.room('get-paid');
       const offer = await w.me.sell('/offers', { id: (w.ids.offer ??= randomUUID()), title: 'One hour', amount: '40', kind: 'once' });
@@ -180,16 +277,32 @@ export const LIFE = [
     after: (s) => s.came_in['paid to them'] === dollars(40),
   },
   {
+    name: 'and gets a part of it back',
+    tells: { what: 'what the buyer got back', dollars: '10.00' },
+    async run(w) {
+      const { me } = w;
+      const paid = (await me.sell('/morning')).came[0];
+      if (paid?.amount !== '40') throw new Error('the payment by link isn’t in their morning');
+      const { toSign } = await me.sell(`/payments/${paid.id}/back`, { id: (w.ids.gives ??= randomUUID()), amount: '10' });
+      const signatures = [];
+      for (const one of [toSign].flat()) signatures.push({ id: one.id, signature: await signs(me, one.typedData) });
+      await me.sell(`/backs/${w.ids.gives}/sign`, { signatures });
+    },
+    after: (s) => s.parts['paid from the wallet'] === dollars(35),
+  },
+  {
     name: 'their assistant prepares a payment, and they say yes',
+    tells: { what: 'what the assistant prepared', dollars: '15.00' },
     async run(w) {
       const { me, handle } = w;
       await assistant(me, { tool: 'prepare_payment', handle, amount: '15', asset: 'USDC' });
       const { jobs } = await me.module('identity', 'read')('assistant.list');
       const [ready] = jobs.flatMap((j) => j.proposals);
-      if (ready?.handle !== handle || ready.amount !== '15') throw new Error(`the assistant prepared something else: ${JSON.stringify(ready)}`);
+      if (ready?.handle !== handle || ready.amount !== '15')
+        throw new Error(`the assistant prepared something else: ${JSON.stringify(ready)}`);
       await payFriend(me, ready.handle, ready.amount, 'From my assistant');
     },
-    after: (s) => s.parts['paid from the wallet'] === dollars(40),
+    after: (s) => s.parts['paid from the wallet'] === dollars(50),
   },
   {
     name: 'they stop everything',
@@ -207,6 +320,12 @@ export const LIFE = [
       const { approved } = await cardAsk(w, 'ask', `late-${randomUUID()}`, 1, { shop: cafe });
       if (approved) throw new Error('a stopped card paid');
     },
+  },
+  {
+    name: 'what a shop gives back still arrives',
+    tells: { what: 'what came back to the stopped card', dollars: '2.00' },
+    run: (w) => cardAsk(w, 'refund', `late-back-${w.ids.buy}`, 2, { ask: w.ids.buy }),
+    after: (s) => s.parts['paid by card'] === dollars(25.75),
   },
   {
     name: 'Spending comes home',
@@ -230,6 +349,12 @@ export const LIFE = [
   },
 ];
 
+/** Their own wallet signs, as it does when the page asks it. */
+const signs = (p, typedData) =>
+  p.t.page.evaluate(
+    ([me, words]) => window.ethereum.request({ method: 'eth_signTypedData_v4', params: [me, words] }),
+    [p.address, JSON.stringify(typedData)],
+  );
 
 /** Somebody who knows a link and nothing else, with a key of their own. */
 export async function buy(code, amount) {
@@ -271,9 +396,13 @@ export async function assistant(p, wish) {
   const { invite } = await says('assistant.decide', { action: 'invite' });
   // It knocks with its key, and only the owner's yes to that key opens.
   await ask({ tool: 'hello', invite: invite.id });
-  const opened = await says('assistant.decide', { action: 'pair', pairing, until: new Date(Date.now() + 36e5).toISOString(), invite: invite.id });
+  const opened = await says('assistant.decide', {
+    action: 'pair',
+    pairing,
+    until: new Date(Date.now() + 36e5).toISOString(),
+    invite: invite.id,
+  });
   if (!opened.ok) throw new Error(`the owner's yes was refused: ${opened.reason}`);
   const said = await ask(wish);
   if (!said.ok) throw new Error(`the assistant was refused: ${said.reason}`);
 }
-

@@ -81,7 +81,7 @@ export interface MoveRow {
   readonly sent_at: Date | null;
   readonly sent_tx: Hex | null;
   readonly problem: string | null;
-  readonly over: 'pool_short' | 'ran_out' | null;
+  readonly over: 'pool_short' | 'ran_out' | 'wallet_off' | null;
   readonly fee_wei: string | null;
   /** From `runs`: what became of it. Null: nothing yet. */
   readonly run_units: string | null;

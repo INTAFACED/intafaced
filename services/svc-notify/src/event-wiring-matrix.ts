@@ -103,6 +103,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox rows pay.transfer_received for the recipient and pay.transfer_sent for the sender of one posted personal send',
   },
   {
+    event: 'billToNewPayee',
+    durable: 'notify-bill-new-payee',
+    subject: 'intafaced.bank.new_payee_bill.created',
+    effect: 'Inbox row bank.bill.new_payee for the owner of a larger bill to somebody they never paid before, at once when it is set up',
+  },
+  {
     event: 'payDepositCreditPosted',
     durable: 'notify-pay-deposit-credit-posted',
     subject: 'intafaced.pay.deposit_credit.posted',

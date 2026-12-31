@@ -54,7 +54,8 @@ function holdingOf(app: App, picture: Picture): Holding {
 function stateOf(app: App, picture: Picture): SavingsState {
   const { plan, position, going, mayTake, lowest, head } = picture;
   if (plan === undefined) return 'off';
-  if (plan.off_at !== null) return position.shares > 0n || going.length > 0 ? 'stopping' : 'off';
+  // A crumb of a share that is worth less than the smallest part of a dollar can't come back, and nobody waits for it.
+  if (plan.off_at !== null) return position.worth > 0n || going.length > 0 ? 'stopping' : 'off';
   if (canPut(app, picture)) return 'on';
   // The permits are on their way.
   const isYoung = plan.for_dollars !== null && plan.permit_until > head.newest.time && !(mayTake && position.allowed);
@@ -89,20 +90,26 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       savings: null,
       rate: null,
       next: null,
+      walletOff: false,
       moves: [],
     };
   const [picture, free, plan, rows, counted] = await Promise.all([
     pictureOf(app, person),
     freeOf(app, person),
     planNow(sql, person.user_id),
-    movesWhere(sql, sql`WHERE m.user_id = ${person.user_id} ORDER BY m.created_at DESC LIMIT 50`),
+    movesWhere(sql, sql`WHERE m.user_id = ${person.user_id} ORDER BY m.created_at DESC LIMIT 100`),
     countedTo(sql),
   ]);
   const shown = {
     ...base,
     plan: plan === undefined || plan.off_at !== null ? null : planView(plan),
     free: free === null ? null : toAmount(free),
-    moves: rows.map((row) => moveView(app, row, counted?.final.number ?? -1n)),
+    walletOff: plan !== undefined && plan.off_at === null && rows.find((row) => row.way === 'in')?.over === 'wallet_off',
+    // What was turned down before anything was sent is tried again, and is nothing that happened.
+    moves: rows
+      .filter((row) => row.way === 'out' || row.over === null || row.promised_at !== null || row.run_block !== null)
+      .slice(0, 50)
+      .map((row) => moveView(app, row, counted?.final.number ?? -1n)),
   };
   if (picture === null)
     return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, savings: null, rate: null, next: null };

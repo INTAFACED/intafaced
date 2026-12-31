@@ -4,7 +4,7 @@ mod incoming;
 mod orders;
 mod wire;
 use crate::{
-    automations::Deps,
+    automations::{Deps, new_payee},
     cards::core::text,
     door::Ctx,
     errors::Refusal,
@@ -228,14 +228,15 @@ impl Bank {
                         // Claim the existing row before changing the driver. An in-progress
                         // bill finishes its row lock first. A paid bill cannot be redirected.
                         let changed=if source=="bill"{
-                          tx.execute("UPDATE bank.dated_bills SET bank_routed=true WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed
+                          tx.execute("UPDATE bank.dated_bills SET bank_routed=true,told=false,sent_at=NULL,early=false,set_up_at=timestamptz 'epoch'+$5::bigint * interval '1 millisecond',
+                              payee=(SELECT token FROM bank.test_payees WHERE user_id=$2 AND id=$6::text::uuid) WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed
                               AND amount=($3::bigint::numeric/100) AND due_at=timestamptz 'epoch'+$4::bigint * interval '1 millisecond' AND stage IN ('waiting','reserved')",
-                              &[&order_id,&user,&debit,&due])
+                              &[&order_id,&user,&debit,&due,&now,&payee])
                         }else{
-                          tx.execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,bank_routed)
-                             SELECT $1::text::uuid,$2,name,$3::bigint::numeric/100,timestamptz 'epoch'+$4::bigint * interval '1 millisecond','waiting',now(),true
+                          tx.execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,bank_routed,payee,set_up_at)
+                             SELECT $1::text::uuid,$2,name,$3::bigint::numeric/100,timestamptz 'epoch'+$4::bigint * interval '1 millisecond','waiting',now(),true,token,timestamptz 'epoch'+$6::bigint * interval '1 millisecond'
                              FROM bank.test_payees WHERE user_id=$2 AND id=$5::text::uuid ON CONFLICT DO NOTHING",
-                             &[&order_id,&user,&debit,&due,&payee])
+                             &[&order_id,&user,&debit,&due,&payee,&now])
                         }.map_err(|e|pg(&e))?;
                         if changed != 1 {
                             return Err(invalid());
@@ -248,10 +249,11 @@ impl Bank {
             if tx.query_opt("SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2 AND payee=$3::text::uuid AND minor=$4 AND debit=$5 AND cadence=$6 AND times=$7::bigint AND first_ms=$8 AND source=$9",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
             Ok(())
         })?;
+        let _told = new_payee::tell(d, Some(id));
         orders::first(self, d, user, id)
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
-        let outgoing = orders::run(self, d);
+        let outgoing = orders::run(self, d).and(new_payee::tell(d, None));
         outgoing.and(incoming::run(self, d))
     }
 }

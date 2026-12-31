@@ -197,7 +197,9 @@ export class Watch {
     const [plan] = await sql<PlanRow[]>`SELECT * FROM plans WHERE id = ${move.plan_id}`;
     if (!plan || plan.signature === null) throw new Error('a move without a signed plan');
     const words = { plan: planOf(plan), signature: plan.signature, run: move.run, amount: BigInt(move.units), before: move.before };
-    const data = move.way === 'in' ? putInCall(words) : move.everything ? bringAllCall({ ...words, amount: 0n }) : bringBackCall(words);
+    // Switched off, whatever the pool has is welcome. For a payment it is all that was asked for, or nothing.
+    const all = { ...words, amount: move.because === 'off' ? 0n : words.amount };
+    const data = move.way === 'in' ? putInCall(words) : move.everything ? bringAllCall(all) : bringBackCall(words);
     await this.runner.submit(
       { to: network.savings, data },
       {

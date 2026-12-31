@@ -8,6 +8,7 @@ import { lowerHex } from '@intafaced/feature-kit';
 import {
   freePort,
   pretendFrontDoor,
+  type PretendFrontDoor,
   startPostgres,
   until as untilThen,
   type LocalPostgres,
@@ -20,7 +21,11 @@ import postgres from 'postgres';
 import { encodeFunctionData, parseAbi, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
+import type { PersonRow } from '../../src/db.js';
 import { readSettings } from '../../src/env.js';
+import { fill } from '../../src/fills.js';
+import { pictureOf } from '../../src/holding.js';
+import { level, write } from '../../src/moves.js';
 import type { StopPoint } from '../../src/sender.js';
 import { build, type Running } from '../../src/server.js';
 import { startChain, USD, type Chain } from './chain.js';
@@ -55,7 +60,6 @@ async function itsOwn(url: string): Promise<string> {
 
 /** A real Postgres, a real chain, the real service and the real svc-money, and a stand-in for the one who knows whose wallet is whose. */
 export class World {
-  readonly door = pretendFrontDoor();
   readonly humans = new Map<string, Human & { hasWallet: boolean }>();
   running: Running | null = null;
   private count = 0;
@@ -65,6 +69,7 @@ export class World {
     private readonly postgres: LocalPostgres,
     private readonly wallets: Server,
     readonly money: Money,
+    readonly door: PretendFrontDoor,
     readonly env: Record<string, string>,
   ) {}
 
@@ -77,9 +82,10 @@ export class World {
       env: { ...process.env, DATABASE_URL: database },
     });
     if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
-    const money = await Money.on(moneyDatabase, { url: chain.url, token: USD });
+    const door = pretendFrontDoor();
+    const money = await Money.on(moneyDatabase, { url: chain.url, token: USD }, door);
     const wallets = createServer();
-    const world = new World(chain, server, wallets, money, {
+    const world = new World(chain, server, wallets, money, door, {
       APP_ENV: 'test',
       NODE_ENV: 'test',
       LOG_LEVEL: process.env.SAVINGS_TEST_LOG ?? 'fatal',
@@ -93,9 +99,9 @@ export class World {
       SAVINGS_SETTLE_SECONDS: '1',
       PROTOCOL_URL: `http://127.0.0.1:${walletsPort}`,
       ...money.settings,
+      ...door.settings,
       ...more,
     });
-    Object.assign(world.env, world.door.settings);
     world.answerForWallets();
     await new Promise<void>((ready) => wallets.listen(walletsPort, '127.0.0.1', ready));
     return world;
@@ -281,6 +287,29 @@ export class World {
     const { network } = this.running.app;
     const logs = await network.happened([], { fromBlock: 0n, toBlock: (await network.head()).newest.number });
     return logs.filter((one) => one.kind === 'run' && one.way === way && one.wallet === lowerHex(who.wallet.address)).length;
+  }
+  /** Asks for money to pay with in the moment between the decision that some goes into savings and the promise that it does. */
+  async fillAsItGoesIn(who: Human, { into, need }: { into: bigint; need: string }): Promise<Fill> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+    const picture = row && (await pictureOf(app, row));
+    if (!picture) throw new Error('nobody is there');
+    const id = randomUUID();
+    await write(app, app.sql, { picture, move: { way: 'in', because: 'level', units: into } });
+    await fill(app, { id: who.id, said: {} }, { id, need });
+    return this.fill(who, need, { id });
+  }
+  /** Looks after this person's level as often as it takes to begin a wait and to end it. Whatever could move by itself has moved after that. */
+  async rounds(who: Human): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    for (let i = 0; i < 4; i++) {
+      const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+      if (row === undefined) throw new Error('nobody is there');
+      await level(app, row);
+    }
+    await this.look(who, 'nothing to be on its way', (seen) => !seen.moves.some((move) => move.state === 'sending'));
   }
   practice = (who: Human, what: 'month' | 'dry' | 'calm' | 'loss'): Promise<Overview> => this.ok(who, call.SAVINGS_TRY, { body: { what } });
 

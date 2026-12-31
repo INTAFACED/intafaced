@@ -38,9 +38,12 @@ describe('the line of the Pay room', () => {
   it('knows an account at a bank when it sees one, and pays nobody with it', () => {
     for (const account of ['UK 00-00-00 00000001', 'US 021000021 12345', 'ID 014 1234567890'])
       expect(meant(account)).toEqual({ is: 'bank' });
-    for (const half of ['GB00 0000', 'US 021000021', 'US 121000358', 'ID 014', 'DE89 3704 0044'])
-      expect(meant(half)).toEqual({ is: 'unknown' });
+    for (const half of ['GB00 0000', 'US 021000021', 'US 121000358', 'ID 014', 'DE89 3704 0044']) expect(meant(half).is).toBe('unknown');
     expect(meant('id 40')).toMatchObject({ is: 'people', asked: { names: ['id'], amount: '40' } });
+  });
+  it('names no shop from its code alone, and pays nobody whose name only looks right', () => {
+    expect(meant('upi://pay?pa=test@bank&am=4.20')).toEqual({ is: 'shop' });
+    expect(meant('m\u0430ya 40').is).toBe('unknown');
   });
   it('opens nothing for the bill of another site, and takes no amount it can’t read whole', () => {
     expect(meant('https://elsewhere.example/my/pay/bill/6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11').is).toBe('unknown');

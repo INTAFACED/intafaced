@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { cmp } from '../../../base/dec.ts';
 import { readPay, type PayWay } from '../../../base/pay-said.ts';
 import type { CardReport, PocketCard } from '../../../plug/rooms/card.ts';
-import type { PayPart, ShopCode, TillBill } from '../../../plug/rooms/pay.ts';
+import type { PayPart, TillBill } from '../../../plug/rooms/pay.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { cash } from '../../columns/kit.tsx';
 import { brief, fromMinor, useAsked } from '../family.tsx';
@@ -16,14 +16,15 @@ export type Meant =
   | { readonly is: 'name'; readonly name: string }
   | { readonly is: 'address'; readonly to: string }
   | { readonly is: 'bill'; readonly id: string }
-  | { readonly is: 'shop'; readonly shop: ShopCode }
+  /** A shop's code. Who it pays isn't said here: its name is only what the code calls itself. */
+  | { readonly is: 'shop' }
   /** An account at a bank, read whole. */
   | { readonly is: 'bank' }
   /** A sum that isn't in dollars. */
   | { readonly is: 'other money' }
-  | { readonly is: 'unknown' };
+  | { readonly is: 'unknown'; readonly why: string };
 const SUM = String.raw`\$?\d[\d,]*(?:\.\d{1,2})?\$?`,
-  NAME = String.raw`@?[\p{L}_][\p{L}\p{N}_]{0,31}`,
+  NAME = String.raw`@?[A-Za-z_][A-Za-z0-9_]{0,31}`,
   /** "maya 40 dinner" and "40 maya": what somebody types who is in a hurry. */
   QUICK = new RegExp(`^(?<who>${NAME})\\s+(?<sum>${SUM})(?:\\s+(?:for\\s+)?(?<note>.{1,60}))?$`, 'iu'),
   TURNED = new RegExp(`^(?<sum>${SUM})\\s+(?:to\\s+)?(?<who>${NAME})(?:\\s+(?:for\\s+)?(?<note>.{1,60}))?$`, 'iu');
@@ -47,6 +48,7 @@ const UNITS = new Set(
     return !!first && (UNITS.has(first) || CODES.has(first) || /^[%€£¥]/.test(first));
   };
 
+const NOT_READ = 'That is no name, no address, and no link we can pay.';
 export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant {
   const line = text.trim();
   if (!line) return { is: 'nothing' };
@@ -54,7 +56,7 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
   const it = engine.identify(line);
   if (it.kind === 'bank') return { is: 'bank' };
   const g = (QUICK.exec(line) ?? TURNED.exec(line))?.groups;
-  if (HALF.test(line) || /^\$?0\d/.test(g?.['sum'] ?? '')) return { is: 'unknown' };
+  if (HALF.test(line) || /^\$?0\d/.test(g?.['sum'] ?? '')) return { is: 'unknown', why: NOT_READ };
   if (g && isMoney(g['note'])) return { is: 'other money' };
   const said =
     readPay(line) ?? (g ? readPay(`pay ${g['who']} ${g['sum']!.replace(/\$$/, '')}${g['note'] ? ` for ${g['note']}` : ''}`) : null);
@@ -78,11 +80,11 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
     case 'address':
       return { is: 'address', to: it.value };
     case 'shop':
-      return it.shop ? { is: 'shop', shop: it.shop } : { is: 'unknown' };
+      return { is: 'shop' };
     case 'person':
       return { is: 'name', name: it.value.replace(/^@/, '').trim() };
     default:
-      return { is: 'unknown' };
+      return { is: 'unknown', why: it.why ?? NOT_READ };
   }
 }
 /** The line's own words for what a press on it opens. */

@@ -3,7 +3,7 @@ import * as get from '@intafaced/get-paid-contract';
 import type { Page, PracticeChat, Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscoveredWallet } from '../../shared/eip1193';
-import { wrongToBuy, wrongToStop } from '../get-paid/may-sign';
+import { toGoOn, wrongToBuy, wrongToStop } from '../get-paid/may-sign';
 import { isAhead, isBought } from '../get-paid/words';
 import { ask, boughtHere, browserOf, chatAccount, mark, privateLink, rememberBought, takePrivate, type Own } from './calls';
 import { openMade, openWallet, watchWallets, type Payer } from './wallets';
@@ -288,13 +288,16 @@ export function usePayPage(code: string | null) {
           put({ bought: said.value.purchase });
           return null;
         }
-        // Months at the old price are signed anew before any that nobody has signed yet.
-        const lower = said.value.toSign.filter(({ id }) =>
-          said.value.purchase.payments.some((p) => p.id === id && p.state !== 'to_sign'),
-        ).length;
-        const toSign = said.value.toSign.slice(0, Math.max(lower, months));
-        if (toSign.length === 0) return null;
-        const wrong = await wrongToBuy(toSign, said.value.purchase, { ...readOf(page, payer), amount: said.value.purchase.amount });
+        if (said.value.purchase.amount !== bought.amount) {
+          put({ bought: said.value.purchase });
+          return 'The price has just changed. Look at it again. Nothing was signed.';
+        }
+        const toSign = toGoOn(said.value.toSign, { now: said.value.purchase, shown: bought, months });
+        if (toSign.length === 0) {
+          put({ bought: said.value.purchase });
+          return null;
+        }
+        const wrong = await wrongToBuy(toSign, said.value.purchase, { ...readOf(page, payer), amount: bought.amount });
         if (wrong !== null) return wrong;
         return finish({ id: bought.id, key: key() }, page, await signAll(payer, toSign));
       }),

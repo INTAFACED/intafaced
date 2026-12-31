@@ -48,3 +48,17 @@ it('switched off while nobody can say what is promised, everything still comes h
     await w.money.start();
   }
 });
+
+// Catches: savings that go on taking from a wallet its owner has closed, and a list that fills with moves that never began.
+it('with the wallet turned off nothing goes in, and a payment can still have what is inside', async () => {
+  const eve = await w.saver(600);
+  await w.money.lets(eve.key, false);
+  await w.chain.mint(eve.wallet.address, usd(300));
+  const seen = await w.look(eve, 'it to say that the wallet is off', (now) => now.walletOff);
+  expect(seen.moves.filter((one) => one.state === 'not_done')).toEqual([]);
+  expect(await w.has(eve)).toBe(usd(500));
+  await w.fill(eve, '700');
+  expect(await w.has(eve)).toBeGreaterThanOrEqual(usd(700));
+  await w.money.lets(eve.key, true);
+  await w.look(eve, 'it to go on', (now) => !now.walletOff && units(now.savings?.worth ?? '0') > usd(600), 60);
+});

@@ -40,7 +40,7 @@ export async function afterClosing(page, owner, deposit, phone = false) {
     await visible(trading.getByText(/^\$/), dollars(equity));
     await trading.click();
     await visible(
-      page.getByText('Can leave now', { exact: true }).locator('..').locator('b'),
+      page.getByText('Can leave now', { exact: true }).locator('..').locator('.n.b'),
       dollars(wholeCents(toUnits(account.withdrawable))),
     );
   } else {

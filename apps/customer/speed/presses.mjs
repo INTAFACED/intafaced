@@ -72,7 +72,7 @@ export function observePress() {
         if (path !== '/money') return [true, false];
         const room = phone ? document.body : first('.money');
         const words = text(room);
-        if (phone) return [true, /You can spend \$[\d,]+/.test(words) && /Trading can add/.test(words)];
+        if (phone) return [true, /You can spend \$[\d,]+/.test(words) && !/Reading what trading can add/.test(words)];
         if (!room || !/Can leave now \$[\d,]+/.test(words) || !/behind your trades/i.test(words)) return [true, false];
         // The totals can stand behind a transition while the form is still opening.
         const tabs = [...room.querySelectorAll('.m-hand button[role=tab]')].filter(visible);

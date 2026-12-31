@@ -48,7 +48,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         {pay ? <Can /> : null}
         <Line engine={engine} begins={begins}>
           {!pay ? (
-            <p className="rk-note">People can’t be paid by name right now. An address, a link or a code still works.</p>
+            <p className="rk-note">People can’t be paid by name right now. An address or a link still works.</p>
           ) : people?.length ? (
             <People begins={begins} most={8} />
           ) : people ? (

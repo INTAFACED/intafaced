@@ -18,7 +18,7 @@ export const accessEnds = {
     const id = r.kind === 'assistant' ? (r.id ?? null) : null;
     return (
       await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),test_progress=NULL,owner_saw_start=false,
-      proposals='[]'::jsonb,reviewed_test=NULL,run_stopped=NULL,lab_results=NULL
+      proposals='[]'::jsonb,reviewed_test=NULL,owner_checks=NULL,run_stopped=NULL,lab_results=NULL
       WHERE user_id=${user} AND (${id}::uuid IS NULL OR id=${id}) AND ended_at IS NULL RETURNING id`
     ).length;
   },

@@ -682,3 +682,28 @@ it('tests with the money somebody named, every time', async () => {
   expect(await large.lab.read(SAID)).toMatchObject({ value: { cannot: expect.stringContaining('“start with $10,000”') } });
   expect(await large.lab.read({ ...SAID, by: 'pine' })).toMatchObject({ value: { cannot: expect.stringContaining('initial_capital') } });
 });
+
+it('uses the latest complete UTC days for a current request and asks before giving up a protected period', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-31T09:00:00Z'));
+  const idea = {
+    ideaId: TEST.ideaId,
+    coin: STRATEGY.coin,
+    interval: STRATEGY.interval,
+    name: STRATEGY.name,
+    test: { from: '2026-09-29T00:00:00Z' },
+    heldBack: { to: '2026-12-28T00:00:00Z', state: 'closed' },
+  };
+  const { lab, sent } = labOf(({ method, path }) =>
+    path === '/v1/ideas' ? (method === 'GET' ? { ok: true, data: { ideas: [idea] } } : refused('lab.held_back_protected')) : undefined,
+  );
+  expect(await lab.read(SAID)).toMatchObject({ value: { until: Date.parse(idea.heldBack.to) } });
+  const read = await lab.read({ ...SAID, current: true });
+  if (!read.ok) throw new Error(read.words);
+  const until = Date.parse('2026-12-31T00:00:00Z');
+  expect(read.value.until).toBe(until);
+  const asked = await lab.confirm(read.value.id, { days: { from: until - 90 * 86400000, until } });
+  expect(asked.ok).toBe(false);
+  expect(sent('/v1/ideas')[0]?.body).toMatchObject({ from: '2026-10-02', to: '2026-12-31' });
+  expect(sent('/tests')).toEqual([]);
+});

@@ -1,13 +1,26 @@
 /** The pieces of the Card room, once for the laptop and the phone. */
-import { useContext, useEffect, useState, type JSX } from 'react';
+import { useContext, useState, type JSX } from 'react';
 import { cmp, isDec, isZero, toPixel } from '../../../base/dec.ts';
 import { clockTime, dayHeading, dayIn, weekdayShort } from '../../../../shared/time.ts';
-import type { CardPart, Metal, PocketCard } from '../../../plug/rooms/card.ts';
+import type { CardPart, PocketCard } from '../../../plug/rooms/card.ts';
 import { HouseIs, Sign, cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
-import { Chips, Letter, Sum, brief } from '../family.tsx';
-import { METALS, Plate, Small, metalOf } from './metal.tsx';
-import { counts, daysOf, isOpen, moneyOf, nameOf, placesOf, saidOf, spentIn, stateWords, whereWords, type CardsNow } from './state.ts';
+import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
+import { METAL, Plate, Small } from './metal.tsx';
+import {
+  backOf,
+  counts,
+  daysOf,
+  isOpen,
+  moneyOf,
+  nameOf,
+  placesOf,
+  saidOf,
+  spentIn,
+  stateWords,
+  whereWords,
+  type CardsNow,
+} from './state.ts';
 
 export const useMoneyRoom = (): (() => void) => {
   const { leave } = useContext(HouseIs);
@@ -22,7 +35,7 @@ export function Can({ now }: { now: CardsNow }): JSX.Element {
     add = useMoneyRoom();
   return (
     <div className="cd-can" aria-live="polite">
-      <h2>You can spend</h2>
+      <h2>This card can spend</h2>
       <Sum>{said.figure}</Sum>
       <p className="rk-note">
         {said.under}
@@ -36,10 +49,17 @@ export function Can({ now }: { now: CardsNow }): JSX.Element {
     </div>
   );
 }
+/** Where the press to get a card would be while none can be made: why, and nothing to press. */
+export const Shut = (): JSX.Element => (
+  <div className="cd-shut" role="status">
+    <b>Cards aren’t open yet</b>
+    <p className="rk-note">Nobody can get one right now. As soon as you can, the button stands here by itself.</p>
+  </div>
+);
 /** Under the card as long as there is no answer: no amount, and why. */
 export const Unread = ({ lost }: { lost: boolean }): JSX.Element => (
   <div className="cd-can" aria-live="polite">
-    <h2>{lost ? 'Your cards can’t be read right now' : 'You can spend'}</h2>
+    <h2>{lost ? 'Your cards can’t be read right now' : 'This card can spend'}</h2>
     {lost ? null : <Sum>–</Sum>}
     <p className="rk-note">{lost ? 'We keep asking, and they stand here as soon as there is an answer.' : 'Reading your cards'}</p>
   </div>
@@ -78,7 +98,7 @@ export function Pile({ now, engine, to, making }: { now: CardsNow; engine: CardP
     <div className="cd-pile" role="group" aria-label="Your cards">
       {now.open.map((one) => (
         <button key={one.id} type="button" aria-pressed={!making && one.id === now.card?.id} onClick={() => to(one.id)}>
-          <Small engine={engine} metal={metalOf(one.designId)} cold={one.status !== 'active'} />
+          <Small engine={engine} cold={one.status !== 'active'} />
           <span>
             <b>{nameOf(one)}</b>
             <small>
@@ -122,9 +142,10 @@ export function Lately({ now }: { now: CardsNow }): JSX.Element | null {
     </dl>
   ) : null;
 }
-/** The shops their money went to, longest first. */
+/** The shops their money went to, longest first. What came back is in none of these sums, and that is said. */
 export function Places({ now }: { now: CardsNow }): JSX.Element {
   const all = placesOf(now.bought ?? []).slice(0, 9),
+    cameBack = backOf(now.bought ?? []),
     most = toPixel(all[0]?.amount ?? '1');
   return (
     <div className="cd-places">
@@ -136,6 +157,7 @@ export function Places({ now }: { now: CardsNow }): JSX.Element {
           <strong>{cash(one.amount)}</strong>
         </div>
       ))}
+      {isZero(cameBack) ? null : <p className="rk-note cd-back">{cash(cameBack)} came back and is already taken off.</p>}
     </div>
   );
 }
@@ -251,9 +273,11 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
                   {/[.!?]$/.test(one.says) ? '' : '.'}
                   {one.until ? ` You can ask for it back until ${dayHeading(one.until)}.` : ''}
                 </p>
-                <button type="button" className="m-copy" onClick={() => to(`new/shop/${encodeURIComponent(one.shop)}`)}>
-                  A card only for {one.shop}
-                </button>
+                {now.makes ? (
+                  <button type="button" className="m-copy" onClick={() => to(`new/shop/${encodeURIComponent(one.shop)}`)}>
+                    A card only for {one.shop}
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -262,20 +286,8 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
     </div>
   );
 }
-/** Before the first purchase: where it will stand, and a way to see one arrive. */
+/** Before the first purchase: where it will stand, and a way to see one arrive. The till sells to each person once, so only a first card offers it. */
 export function NoneYet({ now, engine }: { now: CardsNow; engine: CardPart }): JSX.Element {
-  const [till, has] = useState(false),
-    active = now.card?.status === 'active';
-  useEffect(() => {
-    let gone = false;
-    void engine.tillReady().then(
-      (is) => void (gone || has(is)),
-      () => undefined,
-    );
-    return () => {
-      gone = true;
-    };
-  }, [engine]);
   if (!now.bought)
     return (
       <p className="rk-note cd-pad">
@@ -285,9 +297,9 @@ export function NoneYet({ now, engine }: { now: CardsNow; engine: CardPart }): J
   return (
     <div className="cd-none cd-pad">
       <p>Nothing bought yet. A purchase stands here the second it happens.</p>
-      {till && active ? (
+      {now.makes && now.card?.status === 'active' && now.all?.length === 1 ? (
         <button type="button" className="press" disabled={!!now.busy} onClick={() => void now.tryOut()}>
-          {now.busy === 'try' ? 'Paying' : 'Buy a $4.50 coffee at our own till'}
+          {now.busy === 'try' ? 'Paying' : `Try it at our own till, ${cash(fromMinor(engine.trial().minor))}`}
         </button>
       ) : null}
       <Tells />
@@ -424,7 +436,12 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
     ),
     row = (which: NonNullable<typeof open>, label: string, value: string, body: JSX.Element): JSX.Element => (
       <div className={`cd-row${open === which ? ' open' : ''}`}>
-        <button type="button" aria-expanded={open === which} disabled={!isOpen(card)} onClick={() => toggle(which)}>
+        <button
+          type="button"
+          aria-expanded={open === which}
+          disabled={!isOpen(card) || (which !== 'lost' && now.makes === false)}
+          onClick={() => toggle(which)}
+        >
           <span>{label}</span>
           <b>{value}</b>
           <Sign of="go" />
@@ -497,7 +514,6 @@ export interface Draft {
   readonly name: string;
   readonly most: string;
   readonly where: Where;
-  readonly metal: Metal;
 }
 const ANY: Where = { is: 'any', kind: null, shop: '' };
 type For = 'shop' | 'trip' | 'ai' | 'own';
@@ -507,21 +523,21 @@ export const FOR: readonly { readonly is: For; readonly title: string; readonly 
     is: 'shop',
     title: 'One shop',
     why: 'Its number is worth nothing anywhere else.',
-    draft: { name: 'One shop', most: '50', where: { ...ANY, is: 'shop' }, metal: 'tiger' },
+    draft: { name: 'One shop', most: '50', where: { ...ANY, is: 'shop' } },
   },
   {
     is: 'trip',
     title: 'One trip',
     why: 'See what it cost, and close it when you’re home.',
-    draft: { name: 'Trip', most: '250', where: ANY, metal: 'tiger' },
+    draft: { name: 'Trip', most: '250', where: ANY },
   },
   {
     is: 'ai',
     title: 'One AI',
     why: 'For what it bills you, and not a dollar more at once.',
-    draft: { name: 'My AI', most: '20', where: { ...ANY, is: 'shop' }, metal: 'wolf' },
+    draft: { name: 'My AI', most: '20', where: { ...ANY, is: 'shop' } },
   },
-  { is: 'own', title: 'Something else', why: 'You decide what it may do.', draft: { name: '', most: '100', where: ANY, metal: 'dragon' } },
+  { is: 'own', title: 'Something else', why: 'You decide what it may do.', draft: { name: '', most: '100', where: ANY } },
 ];
 /** Still called what the purpose called it, so the shop may give it its name. */
 const unnamed = (name: string): boolean => !name.trim() || FOR.some((one) => one.draft.name === name);
@@ -540,19 +556,23 @@ export function Purposes({ to, at }: { to(at: string): void; at: string }): JSX.
     </div>
   );
 }
-export function useDraft(at: string, old: PocketCard | null) {
+/** What the form begins with: the card that is replaced, or what the new one is for. */
+export function beginsAs(at: string, old: PocketCard | null): Draft {
+  if (old) return { name: nameOf(old), most: old.perAuthorizationLimit, where: whereOf(old) };
   const [, which, there] = at.split('/'),
     plain = FOR.find((one) => one.is === which)?.draft ?? FOR[3]!.draft,
-    shop = there ? decodeURIComponent(there) : '',
-    preset: Draft = shop ? { ...plain, name: shop.slice(0, 48), where: { ...plain.where, shop } } : plain,
-    [draft, set] = useState<Draft>(() =>
-      old ? { name: nameOf(old), most: old.perAuthorizationLimit, where: whereOf(old), metal: metalOf(old.designId) } : preset,
-    ),
+    shop = there ? decodeURIComponent(there) : '';
+  return shop ? { ...plain, name: shop.slice(0, 48), where: { ...plain.where, shop } } : plain;
+}
+export function useDraft(at: string, old: PocketCard | null) {
+  /** Another card to replace, or another purpose, is another form, and another card comes of it. */
+  const form = old ? `again/${old.id}` : at,
+    [draft, set] = useState<Draft>(() => beginsAs(at, old)),
     [id, renew] = useState(() => crypto.randomUUID()),
-    [from, came] = useState(at);
-  if (from !== at) {
-    came(at);
-    if (!old) set(preset);
+    [from, came] = useState(form);
+  if (from !== form) {
+    came(form);
+    set(beginsAs(at, old));
     renew(crypto.randomUUID());
   }
   return { draft, set: (part: Partial<Draft>) => set((was) => ({ ...was, ...part })), id };
@@ -578,7 +598,7 @@ export function Make({
             cardId: id,
             purpose: draft.name.trim(),
             perAuthorizationLimit: draft.most,
-            designId: draft.metal,
+            designId: METAL,
             ...(only.onlyMerchant ? { onlyMerchant: only.onlyMerchant } : {}),
             ...(only.onlyCategory ? { onlyCategory: only.onlyCategory } : {}),
             ...(old ? { replacesCardId: old.id } : {}),
@@ -618,21 +638,7 @@ export function Make({
           shops={shops}
         />
       </section>
-      <section>
-        <h3>Its metal</h3>
-        <div className="cd-metals" role="group" aria-label="Its metal">
-          {METALS.map(([metal, animal, steel]) => (
-            <button key={metal} type="button" aria-pressed={metal === draft.metal} onClick={() => set({ metal })}>
-              <Small engine={engine} metal={metal} />
-              <span>
-                <b>{animal}</b>
-                <small>{steel}</small>
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
-      <button type="submit" className="press" disabled={!ok || !!now.busy}>
+      <button type="submit" className="press" disabled={!ok || !!now.busy || !now.makes}>
         {now.busy === 'make' ? 'Making it' : old ? 'Make the new one' : 'Make this card'}
       </button>
     </form>
@@ -644,7 +650,6 @@ export function Face({ now, engine, draft }: { now: CardsNow; engine: CardPart; 
   return (
     <Plate
       engine={engine}
-      metal={draft ? draft.metal : metalOf(card?.designId ?? null)}
       card={card ?? undefined}
       name={draft ? draft.name.trim() || 'Its name' : card ? nameOf(card) : undefined}
       glints={now.came.n}

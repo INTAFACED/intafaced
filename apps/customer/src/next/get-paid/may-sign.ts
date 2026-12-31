@@ -47,9 +47,21 @@ function wrongDays(
   // Nothing begins before the free days are over, and the first one is never later than the time one payment lasts.
   const begins =
     first.n === 1
-      ? first.from >= now + freeDays * DAY - HOUR - OFF && first.from <= now + freeDays * DAY + (invited ? 366 * DAY : most) + OFF
+      ? first.from >= now + (invited ? 0 : freeDays * DAY) - HOUR - OFF &&
+        first.from <= now + freeDays * DAY + (invited ? 366 * DAY : most) + OFF
       : first.from >= now - open - OFF;
   return inRow && begins ? null : OTHER_DAYS;
+}
+/**
+ * What of it is signed by somebody who goes on with a purchase, and no month that they weren't told of. They were asked for a lower price: the ones that
+ * they signed already, and nothing where that has been done meanwhile. Otherwise as many new ones as they chose.
+ */
+export function toGoOn(
+  toSign: readonly ToSign[],
+  { now, shown, months }: { now: Pick<Purchase, 'payments'>; shown: Pick<Purchase, 'asks'>; months: number },
+): readonly ToSign[] {
+  const again = toSign.filter(({ id }) => now.payments.some((p) => p.id === id && p.state !== 'to_sign'));
+  return shown.asks === 'cheaper' ? again : again.length > 0 ? [] : toSign.slice(0, months);
 }
 /** The number a payment has at the token follows from the payment, so signing the same one again never pays twice. */
 async function numberOf(payment: string): Promise<string> {

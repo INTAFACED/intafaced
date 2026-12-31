@@ -2,12 +2,12 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { isZero } from '../../../base/dec.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
-import type { PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
+import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { at as nameOf, dayOf, keyOf, lastOf } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { Letter, Sum, brief, canUse, useAsked } from '../family.tsx';
-import { Plate, Small, metalOf } from '../card/metal.tsx';
+import { Plate, Small } from '../card/metal.tsx';
 import { Camera } from './camera.tsx';
 import { billSays, canBePaid, cantPay, meantBy, opensAs, useBill, type Meant } from './state.ts';
 
@@ -23,7 +23,7 @@ export function Can({ after }: { after?: ReactNode }): JSX.Element {
     { leave } = useContext(HouseIs);
   return (
     <div className="py-can" aria-live="polite">
-      <h2>You can spend</h2>
+      <h2>In your wallet</h2>
       <Sum>{now ? canUse(now.most) : '…'}</Sum>
       <p className="rk-note">{after ?? canSay(now)}</p>
       {now && !now.off && now.most !== null && isZero(now.most) ? (
@@ -37,8 +37,7 @@ export function Can({ after }: { after?: ReactNode }): JSX.Element {
 const canSay = (now: PayNow | null): string =>
   now === null
     ? 'Reading your wallet'
-    : (now.off ??
-      (now.most === null ? 'Your wallet can’t be read right now. We keep asking.' : 'In your wallet, for a person or an address.'));
+    : (now.off ?? (now.most === null ? 'Your wallet can’t be read right now. We keep asking.' : 'For a person or an address.'));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
   <button type="button" className="py-hit" onClick={press}>
@@ -116,7 +115,7 @@ export function Line({
           spellCheck={false}
           enterKeyHint="go"
           aria-label="Who or what you pay"
-          placeholder="Name, address, link or code"
+          placeholder="Name, address or link"
           onChange={(e) => type(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) take(meant);
@@ -179,33 +178,20 @@ export function Line({
               A wallet address. What arrives there can’t be called back.
             </Go>
           ) : null}
-          {meant.is === 'shop' ? <Foreign shop={meant.shop} /> : null}
+          {meant.is === 'shop' ? (
+            <p className="rk-note">That is a shop’s code. Those can’t be paid here yet. Nothing was opened, and nothing was sent.</p>
+          ) : null}
           {meant.is === 'other money' ? <p className="rk-note">People are paid in dollars here. Write the sum in dollars.</p> : null}
           {meant.is === 'bank' ? (
             <p className="rk-note">That is an account at a bank. This line pays people, addresses and bills, not banks.</p>
           ) : null}
-          {meant.is === 'unknown' ? (
-            <p className="rk-note">
-              That is no name, no address, and no link or code we can pay. Nothing was opened, and nothing was sent.
-            </p>
-          ) : null}
+          {meant.is === 'unknown' ? <p className="rk-note">{meant.why}</p> : null}
         </div>
       )}
     </>
   );
 }
 const knownAs = (p: Payee): string => (p.other ? 'Somebody else than last time' : p.was ? `Was @${p.was}` : (lastOf(p) ?? 'Not paid yet'));
-/** A shop's code of another country's own network: said as it is. */
-const Foreign = ({ shop }: { shop: ShopCode }): JSX.Element => (
-  <div className="py-foreign">
-    <b>{shop.name ?? 'A shop without a name'}</b>
-    <p className="rk-note">
-      {shop.amount ? `The code asks for ${shop.amount} ${shop.currency}. ` : ''}It is a {shop.scheme} code, and we can’t pay those yet.
-      Nothing was sent.
-    </p>
-  </div>
-);
-
 /** When money last went between the two, either way. */
 const last = (p: Payee): string => ((p.lastPaid ?? p.lastGot) ? dayOf(Math.max(p.lastPaid ?? 0, p.lastGot ?? 0)) : 'not yet');
 /** Whom they paid last, a press each. */
@@ -273,15 +259,14 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
       useCallback(() => engine.card.list(), [engine]),
       30_000,
     ),
+    makes = useAsked(
+      useCallback(() => engine.card.tillReady(), [engine]),
+      30_000,
+    ),
     card = cards.is?.find((x) => x.status !== 'closed') ?? null;
   return (
     <button type="button" className="py-shop" onClick={() => leave?.({ room: 'more', part: 'card' })}>
-      <Plate
-        engine={engine.card}
-        metal={metalOf(card?.designId ?? null)}
-        card={card ?? undefined}
-        name={card ? card.purpose?.trim() || 'Everyday' : undefined}
-      />
+      <Plate engine={engine.card} card={card ?? undefined} name={card ? card.purpose?.trim() || 'Everyday' : undefined} />
       <span>
         <b>At a shop</b>
         <small>
@@ -290,7 +275,11 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
               ? `Your card pays up to ${brief(card.perAuthorizationLimit)} at once.`
               : 'Your card is frozen.'
             : cards.is
-              ? 'Your card lies ready. One press makes it yours.'
+              ? makes.is === true
+                ? 'Your card lies ready. One press makes it yours.'
+                : makes.is === false
+                  ? 'Cards aren’t open yet.'
+                  : 'Reading your card'
               : cards.lost !== null
                 ? 'Your card can’t be read right now.'
                 : 'Reading your card'}
@@ -325,7 +314,7 @@ export function Bill({
         <Letter of={bill?.shop ?? '·'} />
         <h2>{bill?.shop ?? 'A bill'}</h2>
         <button type="button" className="m-copy" onClick={back}>
-          {!bill || canBePaid(bill) ? 'Leave it' : 'Done'}
+          {!bill || canBePaid(bill) ? 'Cancel' : 'Done'}
         </button>
       </header>
       {amount ? <Sum>{cash(amount)}</Sum> : null}
@@ -353,7 +342,7 @@ export function Bill({
                     disabled={!!no || now.busy || now.pressed}
                     onClick={() => now.choose(card.id)}
                   >
-                    <Small engine={engine.card} metal={metalOf(card.designId)} cold={!!no} />
+                    <Small engine={engine.card} cold={!!no} />
                     <span>
                       <b>{card.purpose?.trim() || 'Everyday'}</b>
                       <small>{no ?? `•• ${card.panTail}`}</small>
@@ -377,7 +366,7 @@ export function Bill({
                 ? 'What Spending has can’t be read yet.'
                 : now.lacks
                   ? `Spending has ${canUse(now.has)}, and this needs ${cash(amount!)}.`
-                  : `You can spend ${canUse(now.has)}. It is paid from Spending, with no fee.`}
+                  : `Spending has ${canUse(now.has)}. It is paid from there, with no fee.`}
             </p>
           ) : null}
           {now.bad ? (
