@@ -426,7 +426,7 @@ it('shows what they will see while the line is typed', () => {
     };
   expect(x.host.querySelector('.gr-page.idea')!.textContent).toContain('Trading group');
   expect(say('One hour with me 120')).toMatch(/One hour with me.*\$120.*Hold to pay \$120/);
-  expect(say('Chess club 15 a week')).toMatch(/Chess club.*every week.*\$15.*Hold to join/);
+  expect(say('Chess club 15 a week')).toMatch(/Chess club.*\$15.*a week.*Hold to join/);
   expect(say('Chess club')).toMatch(/Chess club.*\$–.*Hold to pay$/);
   x.close();
 });
