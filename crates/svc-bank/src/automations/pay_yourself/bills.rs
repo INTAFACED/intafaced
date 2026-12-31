@@ -236,7 +236,7 @@ impl Bill {
             return Ok(());
         }
         let main = AccountRef::main(&self.user, ASSET);
-        let payment = self.request("pay", self.pot(), payouts_account(ASSET));
+        let payment = self.request(&format!("pay{}", now.0), self.pot(), payouts_account(ASSET));
         if let Some(prior) = bank.move_by_key(&payment.key) {
             if prior.from != payment.from
                 || prior.to != payment.to

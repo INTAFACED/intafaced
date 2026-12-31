@@ -524,7 +524,7 @@ impl Order {
         }
         if cancelled || matches!(next, "returned" | "stopped") {
             let back = self.leg(
-                &format!("return{}", d.now().0),
+                "return",
                 payouts_account("USDC"),
                 AccountRef::main(&self.user, "USDC"),
             );
