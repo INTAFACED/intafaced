@@ -542,6 +542,14 @@ describe('an order that waits for a condition', () => {
   it.each([
     ['if eth rsi', 'When it does what?'],
     ['if eth rsi goes below 30 on 1h', 'What then?'],
+    [
+      'if eth rsi below 30 on 1h, buy $500 limit 1% below stop 2%',
+      'Name the price of the order, or leave it out: then it goes at the market.',
+    ],
+    [
+      'if eth rsi below 30 on 1h, buy $500 limit 50 below stop 2%',
+      'Name the price of the order, or leave it out: then it goes at the market.',
+    ],
     ['if btc rsi goes below 30, btc stop 2%', 'Name the price of the stop. Nobody knows where the price will be then.'],
     ['if eth rsi goes below 30 on the 2h, buy $500', 'It can follow candles of 1m, 5m, 15m, 1h, 4h or 1d, and not of 2h.'],
   ])('says what is missing in %s', (line, problem) => {
