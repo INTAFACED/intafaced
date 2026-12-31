@@ -1,6 +1,5 @@
-const c=page.getByRole('button',{name:'Confirm with my passkey',exact:true}); if(!(await c.isVisible().catch(()=>false))){ await page.goto('/uc/account'); await t.settle(); await kit.wait(2000); await page.getByRole('button',{name:'Open it again',exact:true}).first().click(); await kit.wait(800); await page.getByRole('button',{name:'Open it',exact:true}).click(); await c.waitFor({timeout:10000}); }
-print('BEFORE',await brief()); await c.click(); await kit.wait(4000); print('AFTER',(await body()).slice(0,1300)); await t.snap('i2-opened');
-for(let i=0;i<4;i++){await kit.wait(11000); print(await brief());}
-print('ACCOUNT',((await look('/uc/account','i3-account',3000))).slice(60,1300));
-print('PAY',(await look('/my/pay','i4-pay',3000)).slice(60,1300));
-await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500); print('SHEET',(await kit.squash(page.getByRole('dialog').last())).slice(0,1300)); await t.snap('i5-bills');
+await page.goto('/uc/account'); await t.settle(); await kit.wait(2500); print('BEFORE',await brief());
+await page.getByRole('button',{name:'Take it back',exact:true}).first().click(); await kit.wait(1500); print('ASKED',((await body()).match(/You decide.{0,420}/)??[])[0]); await t.snap('i6-take-back'); print((await kit.pressable(page)).match(/button "(Pay|Confirm|Back|Take|Hold)[^"]*"/g));
+const go=page.getByRole('button',{name:/^(Pay \$|Pay it|Confirm|Yes|Pay now|Hold to pay)/}).last(); print('press',await go.innerText()); await go.click({delay:1300}); await kit.wait(2500); print('SAID',((await body()).match(/You decide.{0,300}/)??[(await body()).slice(60,360)])[0]); 
+for(let i=0;i<3;i++){await kit.wait(7000); print(await brief());}
+print('MONEY',((await look('/money','i7-money',3000)).match(/What moved lately.{0,700}/)??[])[0]);
