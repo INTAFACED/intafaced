@@ -1,4 +1,6 @@
-const no=e=>'NO: '+String(e.message).slice(0,600);
-await page.goto('/my/pay'); await t.settle(); await kit.wait(3000); const l=page.getByText('Lunch').first(); await l.click().catch(e=>print(no(e))); await kit.wait(2000); print('LUNCH',(await body()).slice(60,1300)); await t.snap('e6-lunch');
-print('ALLOW', JSON.stringify(await kit.allowTrading(t).then(()=>'ok',no))); 
-print('CLOSE ETH', JSON.stringify(await t.close('ETH').catch(no)).slice(0,500)); print(kit.bookLine(await kit.venueBook(user))); await t.snap('e7-close');
+const seen=[]; const h=async r=>{ if(r.request().method()==='POST'&&/api/.test(r.url())&&r.status()>=400) seen.push(r.status()+' '+new URL(r.url()).pathname+' '+(await r.text().catch(()=>'')).slice(0,300)); }; page.on('response',h);
+const b=page.getByRole('button',{name:'Allow trading',exact:true}); 
+if(!(await b.isVisible().catch(()=>false))){ await t.close('ETH').catch(()=>{}); }
+await b.click({timeout:8000}).catch(e=>print(String(e.message).slice(0,200))); await kit.wait(5000); await t.snap('e8-allow'); 
+print('AFTER',(await body()).match(/Review.{0,500}/)?.[0]); print(seen.join('\n'));
+print('CLOSE', JSON.stringify(await t.close('ETH').catch(e=>'NO '+e.message.slice(0,500))).slice(0,500)); print(kit.bookLine(await kit.venueBook(user))); page.off('response',h);
