@@ -65,6 +65,7 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
     rmSync(dir, { recursive: true, force: true });
   });
   let url = await start();
+  assert.deepEqual(await (await fetch(url + '/health')).json(), { ok: true });
   const control = async (message) => {
     issuer.send(message);
     await once(issuer, 'message');
