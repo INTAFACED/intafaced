@@ -3159,7 +3159,9 @@ export class UserVenueDoor {
       intent.kind === 'spot_perps_transfer' ||
       intent.kind === 'vault_transfer' ||
       intent.kind === 'staking_transfer' ||
-      intent.kind === 'staking_delegate'
+      intent.kind === 'staking_delegate' ||
+      intent.kind === 'borrow' ||
+      intent.kind === 'repay'
     )
       key = intent.moveKey;
     else key = actionKey;

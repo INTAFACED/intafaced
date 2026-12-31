@@ -171,6 +171,7 @@ export function testRealMarket({ now = Date.now } = {}) {
     return bars.slice(-MOST_BARS);
   };
   const answerTo = (body) => {
+    if (body.type === 'borrowLendReserveState') return { borrowYearlyRate: '0.05' };
     if (body.type === 'perpDexs') return [null, { name: 'xyz', fullName: 'TEST stocks', deployer: '0x1' }];
     if (body.type === 'metaAndAssetCtxs') return DEXS[body.dex] ? list(body.dex) : undefined;
     if (body.type === 'l2Book') return book(body.coin, 10 * stepOf(coins.get(body.coin).price));

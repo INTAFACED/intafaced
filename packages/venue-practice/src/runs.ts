@@ -120,6 +120,8 @@ export class PracticeRuns {
   /** Nothing stands still by surprise: what is open is ended by the person, and what is on its way arrives first. */
   private holds({ state, moving, landing, openBeside }: RunSeen, coming = false): UserVenuePracticeRuns['holds'] {
     if (state.positions.size > 0 || state.orders.size > 0 || openBeside) return 'still_open';
+    // The coins behind it would stand where nobody sells them in time, and the interest where nobody counts it.
+    if (state.loan && state.loan.owed > ZERO) return 'still_owed';
     return coming || moving || lands(landing, this.deps.now()) || state.owed.length > 0 || state.liquidating.size > 0
       ? 'money_on_its_way'
       : null;
