@@ -1,0 +1,4 @@
+await t.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+await t.page.waitForTimeout(6000);
+print((await t.page.locator('body').innerText()).slice(0, 2500));
+await t.snap('p1');
