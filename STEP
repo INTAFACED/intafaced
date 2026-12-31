@@ -1,5 +1,4 @@
-const o = globalThis.other; const p = o.page;
-await p.getByRole('button', { name: 'Close' }).last().click().catch(()=>p.keyboard.press('Escape')); await p.waitForTimeout(1500);
-await p.getByRole('button', { name: 'Pay', exact: true }).first().click();
-await p.waitForTimeout(5000); await o.snap('g-other-pay');
-return { url: p.url().replace(/^https?:\/\/[^/]+/,''), text: (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,1200))).replace(/0x[0-9a-fA-F]{6,}/g,'0x…') };
+const o = globalThis.other; await o.page.getByRole('button', { name: 'Close' }).last().click().catch(()=>{});
+let r; try { r = await kit.nameHere(o, 'payee' + Date.now().toString(36).slice(-6)); } catch (e) { r = 'ERR ' + String(e.message).slice(0,600).replace(/0x[0-9a-fA-F]{6,}/g,'0x…'); }
+await o.snap('g-other-name');
+return { r: typeof r === 'string' ? r : JSON.stringify(r)?.replace(/0x[0-9a-fA-F]{6,}/g,'0x…').slice(0,300), who: String(o.who).slice(0,40), text: (await o.page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,400))) };
