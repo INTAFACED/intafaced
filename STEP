@@ -1,3 +1,0 @@
-await t.go('/card').catch(e=>console.log('go',e.message));
-await t.snap('card0');
-console.log((await page.locator('body').innerText()).slice(0,3000));
