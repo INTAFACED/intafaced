@@ -1,1 +1,8 @@
-t = await home('phone'); page = t.page; await t.snap('friends'); return [!!globalThis.f1, !!globalThis.f2];
+t = await home('phone'); page = t.page;
+await page.getByText('Protect your money',{exact:true}).first().click(); await page.waitForTimeout(7000);
+const box = page.getByRole('textbox',{name:/^A friend/});
+await box.fill(globalThis.f1.user); await page.getByRole('textbox',{name:'What you call them'}).fill('Friend 1');
+await page.getByRole('button',{name:'Add',exact:true}).filter({visible:true}).evaluateAll(()=>0);
+await box.press('Enter'); await page.waitForTimeout(4000);
+await t.snap('friend1'); 
+return (await kit.pressable(page)).slice(0,900) + ' || ' + (await page.locator('h3:visible,p:visible,li:visible,[role=alert]:visible').allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F.…]{4,}/g,'[addr]').slice(-1700);
