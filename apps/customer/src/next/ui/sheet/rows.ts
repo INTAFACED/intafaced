@@ -1,5 +1,6 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
+import { alsoNow, ideasMoved, type IdeaStopped } from '../../base/also.ts';
 import { add, toPixel } from '../../base/dec.ts';
 import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
 import { countedIn, inCents, totalOf } from '../../base/total.ts';
@@ -121,15 +122,26 @@ export interface If {
   ends: WhatIf['positions'];
   /** Where a waiting order opens a trade on the way. */ opened: NonNullable<WhatIf['opened']>;
   /** The coins of which something is sold or bought on the way. */ own: readonly CoinThere[];
+  /** Of what their ideas hold: closed at its stop on the way. */ stopped: readonly IdeaStopped[];
   /** It can't be ruled out that some of them are closed by force. */ unsure: boolean;
   /** Where some are: all of it when the exchange keeps what was left behind them too. Null: not known. */ worst?: number | null;
 }
 /**
  * Whether the trades and every coin are there to be counted. What "if every price moves" makes is a sum over all of them: with the trading account
  * still being read it would be a nought, or the coins alone (#17643, #17612). What stood at the last visit isn't enough, because it has no trades.
+ * What their ideas hold is in the total too, so without it the sum would be calmer than the truth.
  */
 export type Counted = 'all' | 'reading' | 'unread';
 export function countedOf(plug: Plug): Counted {
+  const own = accountCounted(plug);
+  if (own !== 'all') return own;
+  const also = alsoNow(plug.also?.read());
+  if (also.ideasRead !== 'all') return also.ideasRead;
+  const quotes = plug.quotes.read();
+  if (ideasMoved(also, '0', (id) => held(quotes)?.[id]?.mark).change !== null) return 'all';
+  return quotes.is === 'loading' ? 'reading' : 'unread';
+}
+function accountCounted(plug: Plug): Counted {
   const is = [plug.account, plug.positions, plug.holdings].map((one) => one.read().is);
   const gaps = plug.money?.gaps.read();
   if (is.includes('loading') || gaps?.is === 'loading') return 'reading';
@@ -140,9 +152,11 @@ export function countedOf(plug: Plug): Counted {
 export const uncountedWords = (plug: Plug): string =>
   countedOf(plug) === 'reading'
     ? 'Reading your trades…'
-    : 'value' in plug.positions.read()
-      ? 'Waiting for the newest figures. It comes back by itself.'
-      : 'Your trades can’t be read right now, so this isn’t known.';
+    : accountCounted(plug) === 'all'
+      ? 'What your ideas hold can’t be read right now, so this isn’t known.'
+      : 'value' in plug.positions.read()
+        ? 'Waiting for the newest figures. It comes back by itself.'
+        : 'Your trades can’t be read right now, so this isn’t known.';
 /** Use the exchange's exact figures for the account, before converting to pixels for the line. `only`: the price of nothing else moves. */
 export const projectAll = (plug: Plug, n: Now, move: Dec | number, only?: One) => projector(plug, n, only)(move);
 /** The same for many moves: the trades, the coins and the waiting orders are looked through once. */
@@ -158,14 +172,31 @@ function projector(plug: Plug, n: Now, only?: One) {
     n.lying.filter((c) => !only || c.asset === only.symbol),
     opening,
   );
-  return (move: Dec | number) => at(typeof move === 'string' ? move : move.toFixed(12));
+  const also = alsoNow(plug.also?.read());
+  return (move: Dec | number) => {
+    const by = typeof move === 'string' ? move : move.toFixed(12);
+    const x = at(by);
+    const ideas = ideasMoved(
+      also,
+      by,
+      (id) => n.quotes[id]?.mark,
+      (id) => !only || only.markets.includes(id),
+    );
+    return {
+      ...x,
+      ideas: ideas.change,
+      stopped: ideas.stopped,
+      change: sumKnown(x.change, ideas.change),
+      ...(x.worst === undefined ? {} : { worst: sumKnown(x.worst, ideas.change) }),
+    };
+  };
 }
 /** Whether a move of this one thing alone would change what they have: a trade in it, what they own of it, or a buy that fills on the way. */
 export const touches = (plug: Plug, n: Now, only: One, move: number): boolean => {
   if ([...n.positions.keys()].some((id) => only.markets.includes(id))) return true;
   if (n.lying.some((c) => c.asset === only.symbol && c.amount !== undefined && toPixel(c.amount) > 0)) return true;
   const x = projectAll(plug, n, move, only);
-  return x.own.length + x.opened.length > 0;
+  return x.own.length + x.opened.length > 0 || x.ideas === null || toPixel(x.ideas) !== 0;
 };
 export const ifAll = (plug: Plug, n: Now, move: number, only?: One): If => ifAt(move, projectAll(plug, n, move, only));
 /** The same at each of these moves. */
@@ -182,6 +213,7 @@ function ifAt(move: number, x: ReturnType<typeof projectAll>): If {
     ends: x.ends,
     opened: x.opened,
     own: x.own,
+    stopped: x.stopped,
     unsure: x.unsure,
     ...(x.worst === undefined ? {} : { worst: x.worst === null ? null : toPixel(x.worst) }),
   };
@@ -189,10 +221,12 @@ function ifAt(move: number, x: ReturnType<typeof projectAll>): If {
 
 /** What a move of every price is made of, as it was said last. A new read that says the same is no other one. */
 const madeOf = (plug: Plug): readonly unknown[] =>
-  [plug.account, plug.positions, (plug.seen ?? plug).holdings, plug.orders, plug.owned, plug.quotes, plug.markets].flatMap((one) => {
-    const now = one?.read();
-    return [now?.is, now && 'value' in now ? now.value : null];
-  });
+  [plug.account, plug.positions, (plug.seen ?? plug).holdings, plug.orders, plug.owned, plug.quotes, plug.markets, plug.also].flatMap(
+    (one) => {
+      const now = one?.read();
+      return [now?.is, now && 'value' in now ? now.value : null];
+    },
+  );
 const coming = (plug: Plug): boolean => [plug.orders, plug.owned, plug.quotes, plug.markets].some((one) => one?.read().is === 'loading');
 /** So long the line waits for orders, stops and prices that are still being read. Then it stands with what is there. */
 const COMING_MS = 400,

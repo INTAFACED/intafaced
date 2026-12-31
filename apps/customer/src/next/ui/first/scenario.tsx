@@ -81,7 +81,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const at: Time | null = late.length ? Math.min(...late) : null;
   const answer = projectAll(plug, n, move, only);
   if (answer.trades == null || answer.change == null) return null;
-  const cents = splitCents(answer.trades, answer.coins);
+  const cents = splitCents(answer.trades, answer.coins, answer.ideas ?? '0');
   // What moves is one price, so everybody can check it: what stood here, and the change beside it, make the new figure to the cent.
   const total = only ? add(shown(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
   // A trade that a waiting order opens on the way has a line in this sum like every other one.
@@ -152,14 +152,20 @@ function forecast(plug: Plug, { move, only }: Ask) {
           ? { change: cents.coins, value: sub(add(held, cents.coins), got) }
           : { change: '0', value: n.coins.get(asset)?.cents ?? coin.value },
       );
-    for (const h of places) dollars.set(h.where, h.where === 'trading' ? add(inCents(h)!, cents.trades, got) : inCents(h)!);
+    for (const h of places)
+      dollars.set(
+        h.where,
+        h.where === 'trading' ? add(inCents(h)!, cents.trades, got) : add(inCents(h)!, h.where === 'ideas' ? cents.ideas : '0'),
+      );
     return { at, parts: cents, answer, total, ends, profit, coins, dollars };
   }
   // Apply the same rule to what remains in the account. A sale moves value from a coin to trading dollars.
   const proceeds = add(answer.trades, ...answer.own.map((c) => c.cash));
   const values = centsOf([
     ...coinRows.map((c) => c.value),
-    ...places.map((h) => (h.where === 'trading' ? add(h.value!, proceeds) : h.value!)),
+    ...places.map((h) =>
+      h.where === 'trading' ? add(h.value!, proceeds) : h.where === 'ideas' ? add(h.value!, answer.ideas ?? '0') : h.value!,
+    ),
   ]);
   coinRows.forEach((coin, i) => {
     coin.change = roundedCoins[i]!;
@@ -182,6 +188,7 @@ export function Scenario({ plug, ask, back, children }: { plug: Plug; ask: Ask |
   useKnown(source?.orders);
   useKnown(source?.owned);
   useKnown(source?.money?.gaps);
+  useKnown(source?.also);
   const value = ask === null ? null : { move: ask.move, ...(ask.only ? { only: ask.only } : {}), back, result: forecast(plug, ask) };
   return <Projection.Provider value={value}>{children}</Projection.Provider>;
 }
@@ -245,6 +252,11 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
             <span>
               Coins <b className={tone(result.parts.coins)}>{cash(result.parts.coins, true)}</b>
             </span>
+            {isZero(result.parts.ideas) ? null : (
+              <span>
+                Ideas <b className={tone(result.parts.ideas)}>{cash(result.parts.ideas, true)}</b>
+              </span>
+            )}
             <Opened result={result} />
             {/* With a trade open it stands in the note under "Change by trade". */}
             {result.answer.worst != null && !result.answer.ends.length ? (

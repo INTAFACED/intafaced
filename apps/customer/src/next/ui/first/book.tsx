@@ -13,13 +13,14 @@ import {
 import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { stopCap, stopNoun } from '../../base/stop-words.ts';
+import { alsoNow, ideasMoved } from '../../base/also.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { still } from '../../base/known.ts';
 import { askSource } from '../../base/replay-of.ts';
-import type { Known, Live, Plug, Time } from '../../plug.ts';
+import type { Dec, Known, Live, Plug, Time } from '../../plug.ts';
 import type { Asked } from '../../plug/copy.ts';
 import { Before } from './before.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
@@ -92,6 +93,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   useKnown(source.daily?.assets);
   const orders = useKnown(source.orders);
   const owned = useKnown(source.owned);
+  const beside = useKnown(source.also);
   const markets = useKnown(source.markets);
   const trades = positions ?? [],
     coins = holdings ?? [];
@@ -183,8 +185,22 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
           return mark ? [{ market, mark }] : [];
         })
       : [];
-    return (n: number) => ifMoved(source.whatIf, affected, own, mul(String(n), '0.01', 'half-up'), opening);
-  }, [there, empty, every, positions, holdings, orders, owned, markets, focus, one, symbol, source]);
+    const also = alsoNow(source.also?.read());
+    const ideas = (by: Dec) =>
+      ideasMoved(
+        also,
+        by,
+        (id) => quotes?.[id]?.mark,
+        (id) => every || !!(one ? one.markets.includes(id) : focus?.market === id),
+      ).change;
+    // The total counts what their ideas hold. Without knowing that, this line would be calmer than the truth.
+    if (ideas('0') === null) return null;
+    return (n: number) => {
+      const by = mul(String(n), '0.01', 'half-up'),
+        x = ifMoved(source.whatIf, affected, own, by, opening);
+      return { ...x, change: x.change === null ? null : add(x.change, ideas(by)!) };
+    };
+  }, [there, empty, every, positions, holdings, orders, owned, beside, markets, focus, one, symbol, source]);
   const answer = typed ? typed.result?.answer : calc?.(distance);
   const end = focus ? answer?.ends.find((p) => p.market === focus.market) : null;
   // Keep owned coins in the balance chart and separate from the per-trade comparison.
