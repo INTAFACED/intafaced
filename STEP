@@ -1,4 +1,5 @@
 let p = await home('phone');
-await p.ask('let an idea trade by itself');
-await page.waitForTimeout(1000);
-return (await kit.pressable(page));
+await p.ask('test an idea');
+await page.waitForTimeout(2000);
+await p.snap('ask-phone');
+return (await page.locator('body').innerText()).slice(0,500) + '\n---\n' + (await kit.pressable(page)).slice(0,600);
