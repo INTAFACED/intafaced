@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { PROTECTED_ACCOUNTS_FOLLOWED, type ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { Payload } from '@intafaced/events';
@@ -66,8 +67,6 @@ const accountState = z.object({
   lastSeen: z.coerce.number().int(),
   silence: z.coerce.number().int(),
   heirFrom: z.coerce.number().int(),
-  /** Goes up with every new owner, and never down. */
-  claims: z.coerce.string(),
 });
 export type AccountState = Readonly<z.infer<typeof accountState>>;
 const args = z.record(z.string(), z.unknown());
@@ -474,12 +473,12 @@ export class ProtectedAccountWarnings {
    * owner's to choose. Said first and noted after, so nothing counts as theirs that they never heard of. Once another key owns it that ends (`look`), and
    * whoever gets it back shows their key again: a new word and a new day.
    */
-  private async nowOwn(at: Pick<Followed, 'userId' | 'chainId' | 'account'>, { owner, claims }: AccountState): Promise<void> {
+  private async nowOwn(at: Pick<Followed, 'userId' | 'chainId' | 'account'>, { owner }: AccountState): Promise<void> {
     const followed = (await this.deps.store.of(at.userId)).find((one) => one.chainId === at.chainId && one.account === at.account);
     if (!followed || this.deps.own === null || followed.own === owner) return;
     const from = new Date(Date.now() + OWN_AFTER_HOURS * HOUR * 1000).toISOString();
-    // A key that comes back after another one is a new word: under the old name nobody would hear it.
-    await this.say(at, `own:${owner.toLowerCase()}:${followed.createdAt.getTime()}:${claims}`, { warning: 'own_account', from });
+    // Each time a new word, since each time a new day begins. Under the name of an old one nobody would hear it.
+    await this.say(at, `own:${owner.toLowerCase()}:${randomUUID()}`, { warning: 'own_account', from });
     await this.deps.own.note(at, owner);
   }
 

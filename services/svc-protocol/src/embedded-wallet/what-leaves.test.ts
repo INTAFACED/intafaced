@@ -422,8 +422,6 @@ it('holds what protected money pays somebody else while payments are stopped, an
     keeper('stop', [account, 0n, [], []]),
     keeper('alive', [account]),
     keeper('setDaily', [account, ZERO]),
-    keeper('recover', [account, SHOP, false, 0n, [], []]),
-    keeper('inherit', [account]),
   ])
     expect(await pays(act)).toBeNull();
   expect(ask).not.toHaveBeenCalled();
@@ -439,7 +437,14 @@ it('holds whatever loosens protected money while payments are stopped, and never
   const cap = (perDay: bigint) => keeper('setCap', [account, DOLLARS, SHOP, perDay]);
   const reads = async ({ functionName }: { functionName: string }) => (functionName === 'limitOf' ? [100n, 50n] : [30n, true]);
   readContract.mockReset().mockImplementation(reads);
+  const theirs = { perDay: 9n, perPayee: 9n };
+  const names = { daily: SHOP, heir: SHOP, silence: 60, guardians: [SHOP], threshold: 1, overrule: 1, tokens: [DOLLARS], limits: [theirs] };
   const looser = [
+    // An account of somebody else that this wallet takes over, with whoever stands in it as friends and heir at once.
+    keeper('take', [account, names]),
+    keeper('make', [names, 1n]),
+    keeper('inherit', [account]),
+    keeper('recover', [account, SHOP, false, 0n, [], []]),
     keeper('setOwner', [account, SHOP]),
     keeper('setOwner', [account, MINE]),
     keeper('leave', [account, SHOP]),
