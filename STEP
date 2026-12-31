@@ -1,0 +1,11 @@
+const p=page, u=user; let auth=null; p.on('request', r=>{const h=r.headers()['authorization']; if(h&&/\/api\//.test(r.url())) auth=h;});
+await t.long('ETH', 500, { stop: false }); print(await t.long('BTC', 300, { limit: 59000, stop: 57000 }));
+for(let i=0;i<20&&!auth;i++) await p.waitForTimeout(500);
+globalThis.call=async(path,input,q)=>p.evaluate(async([path,input,auth,q])=>{const url='/api/trade/trpc/'+path+(q?'?input='+encodeURIComponent(JSON.stringify(input)):'');const r=await fetch(url,{method:q?'GET':'POST',headers:{authorization:auth,'content-type':'application/json'},...(q?{}:{body:JSON.stringify(input)})});return r.status+' '+(await r.text()).slice(0,900)},[path,input,auth,q]);
+print('pause rule', await call('coolDown.set',{owner:u,minutes:30,mode:'blocking'}));
+print('BEFORE THE LOSS', kit.bookLine(await kit.venueBook(u)));
+await kit.price('ETH', 2950); await p.waitForTimeout(1500);
+print(await t.close('ETH')); const at=Date.now();
+for(let i=0;i<25;i++){ const k=await kit.venueBook(u); if(!k.orders.length||i===24){print('AFTER THE LOSS, '+(Date.now()-at)+' ms', kit.bookLine(k)); break;} await p.waitForTimeout(700); }
+print('rule now', await call('coolDown.get',{owner:u},true));
+await t.snap('after-the-loss');
