@@ -216,6 +216,17 @@ it('says where the money lies, and names what couldn’t be read', () => {
   expect(say('30', '1486.40')).toBe('$1,486.40 is in Spending and $30.00 in your wallet.');
   expect(say(null, '12.50')).toBe('All of it is in Spending. It is without your wallet, which can’t be read right now.');
   expect(say(null, '0')).toBe('It is without your wallet, which can’t be read right now.');
+  const earning = (wallet: string, savings: string | null) =>
+    splitSays({
+      bills: null,
+      parts: [
+        { pocket: 'wallet', amount: wallet },
+        { pocket: 'savings', amount: savings },
+      ],
+    });
+  expect(earning('100', '901.45')).toBe('$100.00 in your wallet · $901.45 earning, comes back by itself when you pay.');
+  expect(earning('0', '901.45')).toBe('All of it is earning, and comes back by itself when you pay.');
+  expect(earning('100', null)).toBe('All of it is in your wallet. It is without Savings, which can’t be read right now.');
   // What the bank laid aside is in none of the figures, so nobody counts the rent as theirs to spend.
   expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe(
     'All of it is in Spending. $800.00 more is set aside for Rent.',

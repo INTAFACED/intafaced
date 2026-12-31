@@ -236,6 +236,22 @@ const heldOn = (s: string): string =>
       '$1 after 1 day',
     );
 
+const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+/** Hours that are small at night: from midnight up to 5. "At 6 at night" is the evening. */
+const SMALL = "(12|0?[1-5])(:[0-5]\\d)?(?: ?am)?(?![:.\\w%]?\\w| ?(?:%|percent|pm|p\\.m|usd|dollars?|oclock|o'clock))";
+/** "Every night at 2" and "at 12 at night" are small hours. Friday night at 2 already lies on Saturday. */
+const smallHours = (s: string): string =>
+  s
+    .replace(new RegExp(`\\b(${WEEK.join('|')})s? nights? at ${SMALL}`, 'gi'), (_, ...[day = '', n = '', minutes = '']: string[]) => {
+      const next = WEEK[(WEEK.indexOf(day.toLowerCase()) + 1) % 7];
+      return `${next} at ${n}${minutes}am`;
+    })
+    .replace(
+      new RegExp(`\\b(?:(?:each|every) night|at night|nightly) at ${SMALL}`, 'gi'),
+      (_, n: string, minutes = '') => `at ${n}${minutes}am`,
+    )
+    .replace(/\bat (12|0?[1-5])(:[0-5]\d)? at night\b/gi, (_, n: string, minutes = '') => `at ${n}${minutes}am`);
+
 /** "Between 9 and 11 in the morning" are hours, and no two prices: "from 09:00 to 11:00". */
 const hoursBetween = (s: string): string =>
   s
@@ -243,7 +259,12 @@ const hoursBetween = (s: string): string =>
       /\bbetween (\d{1,2})(?::(\d\d))?(?: ?am| ?pm)? and (\d{1,2})(?::(\d\d))?(?: ?(am|pm)\b| (?:in the|at) (morning|afternoon|evening|night)\b| (utc)\b|(?<=:\d\d)\b)(?: utc\b)?/gi,
       (...[all = '', from = '', fromMinute = '00', to = '', toMinute = '00', half = '', part = '']: string[]) => {
         const isLate = /pm/i.test(half) || /^(?:afternoon|evening|night)$/i.test(part);
-        const hour = (n: string): number => Number(n) + (isLate && Number(n) < 12 ? 12 : 0);
+        const isNight = /^night$/i.test(part);
+        const hour = (n: string): number => {
+          // "Between 1 and 4 at night" are the small hours, "between 8 and 11 at night" the late ones.
+          if (isNight && Number(n) === 12) return 0;
+          return Number(n) + (isLate && Number(n) < 12 && !(isNight && Number(n) < 6) ? 12 : 0);
+        };
         // "Between 9am and 5pm" says the half of the day at each end.
         if (hour(from) > 23 || hour(to) > 23 || hour(from) >= hour(to) || /\d ?[ap]m and/i.test(all)) return all;
         const clock = (n: number, minute: string): string => `${String(n).padStart(2, '0')}:${minute}`;
@@ -452,7 +473,9 @@ export const sameThing = (text: string): string =>
               volumeGrows(
                 volumeOverTime(
                   datesInFigures(
-                    putsDollars(wantsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))),
+                    putsDollars(
+                      wantsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(smallHours(heldOn(unitAgain(text))))))))),
+                    ),
                   ),
                 ),
               ),

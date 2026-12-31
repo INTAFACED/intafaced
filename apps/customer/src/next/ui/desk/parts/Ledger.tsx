@@ -1,3 +1,4 @@
+import { trailShown } from '../../../base/trail.ts';
 import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf } from '../../../base/cover.ts';
@@ -161,8 +162,12 @@ const PositionRow = memo(function PositionRow({
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
           >
-            {stop.full ? price(stop.trigger, m) : stop.status === 'After liquidation' ? 'Late ' + price(stop.trigger, m) : stop.status} /{' '}
-            {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            {stop.full
+              ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
+              : stop.status === 'After liquidation'
+                ? 'Late ' + price(stop.trigger, m)
+                : stop.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>
