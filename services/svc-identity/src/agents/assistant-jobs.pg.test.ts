@@ -3,6 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import { postgresAvailable } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
+import { applySelfFreeze, mintFreezeLink, redeemFreezeLink } from '../auth/freeze-link.js';
+import { panicRevoke } from '../auth/panic-revoke.js';
+import { revokeAllApiKeys } from '../auth/revoke-all-api-keys.js';
 import { AssistantJobs, readProposal } from './assistant-jobs.js';
 
 function connector() {
@@ -89,6 +92,43 @@ if (await postgresAvailable(url)) {
   >`INSERT INTO users(handle,email,password_hash) VALUES('first_ai','one@example.test','none'),('other_ai','two@example.test','none') RETURNING id`;
   if (!a || !b) throw new Error('Expected two owners');
   const pair = (pairing: string) => ({ action: 'pair' as const, pairing, until: new Date(Date.now() + 3600000).toISOString() });
+  it.each(['stop', 'keys', 'panic', 'freeze', 'mail'] as const)(
+    'completes the owner’s %s request for current and pending connections',
+    async (action) => {
+      const handle = 'test_ai_' + action;
+      const email = handle + '@example.test';
+      const [person] = await db.sql<
+        { id: string }[]
+      >`INSERT INTO users(handle,email,password_hash) VALUES(${handle},${email},'none') RETURNING id`;
+      if (!person) throw new Error('missing owner');
+      const user = person.id;
+      const c = connector();
+      const other = connector();
+      expect((await jobs.decide(user, pair(c.pairing))).ok).toBe(true);
+      expect((await jobs.decide(b.id, pair(other.pairing))).ok).toBe(true);
+      expect((await jobs.decide(user, { action: 'invite' })).ok).toBe(true);
+      expect((await jobs.list(user)).invite).toBeDefined();
+      expect((await jobs.ask(c.proof(test))).ok).toBe(true);
+      if (action === 'stop') await jobs.decide(user, { action: 'stop' });
+      if (action === 'keys') await revokeAllApiKeys(db.sql, user, user);
+      if (action === 'panic') await panicRevoke(db.sql, user, user);
+      if (action === 'freeze') await db.sql.begin((tx) => applySelfFreeze(tx, user, 'temporary'));
+      if (action === 'mail') {
+        const token = await mintFreezeLink(db.sql, { userId: user, email, purpose: 'password-changed' });
+        if (!token) throw new Error('missing notice');
+        await redeemFreezeLink(db.sql, { token });
+      }
+      expect((await jobs.ask(other.proof({ tool: 'status' }))).ok).toBe(true);
+      expect((await jobs.ask(c.proof({ tool: 'status' }))).ok).toBe(false);
+      expect((await jobs.list(user)).jobs[0]).toMatchObject({ state: 'ended', proposals: [] });
+      expect(await db.sql`SELECT id FROM assistant_invites WHERE user_id=${user}`).toHaveLength(0);
+      if (action === 'freeze' || action === 'mail') {
+        expect((await jobs.decide(user, { action: 'invite' })).ok).toBe(false);
+        expect((await jobs.decide(user, pair(connector().pairing))).ok).toBe(false);
+      }
+      await jobs.decide(b.id, { action: 'stop' });
+    },
+  );
   it('permits only a matching, signed invitation that the owner has confirmed, once and before Stop', async () => {
     const c = connector(),
       other = connector();
