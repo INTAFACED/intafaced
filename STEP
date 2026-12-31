@@ -1,7 +1,7 @@
-const t2 = await home('phone'); const p = t2.page;
+const t2 = await open('phone'); const p = t2.page;
+await p.goto('https://app.local-test.invalid/uc/account?kept=protect'); await p.waitForTimeout(5000);
 await p.getByRole('button',{name:'Make my main key'}).click();
 await p.waitForTimeout(8000);
-const d = p.locator('[role=dialog]').last();
-print((await d.innerText().catch(async()=>p.locator('main').innerText())).slice(0, 1800));
-print(await p.locator('button:visible').allInnerTexts());
+print((await p.locator('body').innerText()).slice(0, 1500));
+print(await p.locator('button:visible').allInnerTexts().then(a=>a.filter(Boolean).slice(-12)));
 print(await p.locator('input:visible, textarea:visible').evaluateAll(es => es.map(e => [e.type, e.getAttribute('aria-label'), e.placeholder, e.labels?.[0]?.innerText])));
