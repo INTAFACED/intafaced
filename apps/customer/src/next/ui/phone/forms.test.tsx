@@ -977,7 +977,7 @@ test('Most follows the limit through Review until a typed amount or a percentage
   }
 });
 
-// Catches: Review off under a valid amount while the line over it only says how much can come out, and why stands out of sight under the chart (#21095).
+// Catches: Review off under a valid amount while the line over it only says how much can come out, and why stands somewhere else in the sheet (#21095).
 test('Review of a margin is on while the trade is read again, and where it is off the line over it says why, once', () => {
   const { field, button, problems, close, box } = marginSheet(),
     over = () => box.querySelector('.f-go .f-note')!.textContent!,
