@@ -16,7 +16,16 @@ export interface CopyMoney {
   /** The dollars each position was opened for. */
   readonly opened: ReadonlyMap<string, Amount>;
 }
-export const openedFor = ({ size, entryPrice }: Pick<UserVenuePosition, 'size' | 'entryPrice'>): Amount => mul(size, entryPrice, 'ceil');
+export const openedFor = ({
+  side,
+  size,
+  markPrice,
+  unrealisedPnl,
+}: Pick<UserVenuePosition, 'side' | 'size' | 'markPrice' | 'unrealisedPnl'>): Amount => {
+  // Out of what it made, not of its entry price: the exchange cuts that price to a whole step, which is cents for many small coins.
+  const now = mul(size, markPrice, 'ceil');
+  return side === 'long' ? sub(now, unrealisedPnl) : add(now, unrealisedPnl);
+};
 
 export function copyMoney(worth: Amount, open: readonly UserVenuePosition[]): CopyMoney {
   const sum = (of: (one: UserVenuePosition) => Amount): Amount => open.reduce((all, one) => add(all, of(one)), ZERO);
