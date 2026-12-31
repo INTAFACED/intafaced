@@ -1,12 +1,11 @@
-t = await home('phone');
-const p = globalThis.mine = await t.page.context().newPage(); p.setDefaultTimeout(15000);
-const c = await p.context().newCDPSession(p);
-await c.send('WebAuthn.enable');
-await c.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
-globalThis.c = c;
-await p.goto('https://app.local-test.invalid/uc/account?kept=protect'); await p.waitForTimeout(5000);
-await p.getByRole('button', { name: 'Make my main key' }).click();
-await p.waitForTimeout(5000);
-print((await p.locator('.k-set').first().innerText()).slice(0,700));
-print(await p.locator('.k-set input').evaluateAll((all)=>all.map((x)=>x.placeholder+'|'+x.getAttribute('aria-label'))));
-print(await p.locator('.k-set button').evaluateAll((all)=>all.map((x)=>x.textContent)));
+const p = globalThis.mine; const S = '/tmp';
+const mid = p.locator('.k-set');
+const people = mid.locator('input[aria-label^="A friend"]');
+for (const x of ['1','2','3']) { await people.fill('0x' + (x + 'a').repeat(20)); await mid.getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1500); }
+await mid.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(6000);
+print((await p.locator('.k-order').last().innerText()).slice(0,900));
+const hold = mid.getByRole('button',{name:/Hold to protect/});
+await hold.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter');
+await p.waitForTimeout(15000);
+print((await p.locator('.k-set, .y-act, body').first().innerText()).slice(0,900));
+print(p.url());
