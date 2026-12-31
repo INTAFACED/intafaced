@@ -1,8 +1,5 @@
 const q = F1.page;
-await q.goto(kit.PUBLIC+'/home'); await q.waitForTimeout(7000);
-await F1.snap('f1-home');
-const g = q.getByText('Everything you can do').first(); await g.click(); await q.waitForTimeout(3000);
-await q.getByText('Get paid',{exact:true}).first().click(); await q.waitForTimeout(6000);
+await q.getByRole('button',{name:/^Get paid One link/}).click(); await q.waitForTimeout(6000);
 await F1.snap('getpaid');
-const s=(await q.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…'); print(s.slice(-1500));
-print(await q.locator('button:visible, input:visible, select:visible').evaluateAll(es=>es.filter(e=>!e.closest('[inert]')).slice(-30).map(e=>e.tagName+':'+(e.innerText||e.placeholder||e.getAttribute('aria-label')||'').slice(0,50))));
+globalThis.look = async (pg,n=1500) => { const s=(await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…'); const b=await pg.locator('button:visible, input:visible, select:visible, textarea:visible').evaluateAll(es=>es.filter(e=>!e.closest('[inert]')).slice(-28).map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.name||'').slice(0,45).replace(/\n/g,' '))); return s.slice(-n)+'\n'+JSON.stringify(b); };
+print(await look(q));
