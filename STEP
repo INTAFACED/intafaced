@@ -1,14 +1,3 @@
-globalThis.p2=await kit.another('laptop','second');
-page.setDefaultTimeout(8000); const q=p2.page; q.setDefaultTimeout(8000);
-await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(2000);
-print('findable',await page.getByRole('button',{name:/Others can find me by it/}).locator('.y-switch.on').count());
-globalThis.nm=(await page.locator('body').innerText()).match(/trader_\w+/)[0]; print(nm);
-await t.go('/home'); await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1500);
-await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(1500);
-await q.getByRole('button',{name:/^Add an authenticator/}).click(); await kit.wait(1200);
-const qr=q.getByRole('img',{name:'A square code to scan with your authenticator'}); await qr.waitFor();
-p2.sec=(await qr.locator('..').locator('code').innerText()).replace(/\s/g,'');
-const cr=await import('node:crypto');
-globalThis.totp=(s)=>{const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let b='';for(const c of s.replace(/=+$/,''))b+=A.indexOf(c).toString(2).padStart(5,'0');const k=Buffer.from(b.match(/.{8}/g).map(x=>parseInt(x,2)));const m=Buffer.alloc(8);m.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=cr.createHmac('sha1',k).update(m).digest();const o=h[19]&15;return String((h.readUInt32BE(o)&0x7fffffff)%1e6).padStart(6,'0')};
-await q.getByLabel('The 6 digits it shows now',{exact:true}).fill(totp(p2.sec)); await q.getByRole('button',{name:'Turn it on',exact:true}).click(); await kit.wait(2000);
-print('authenticator on', await q.getByText('Your authenticator is on.').count());
+const q=p2.page;
+print(await p2.out(300).catch(e=>'out: '+String(e).slice(0,400)));
+print((await kit.pressable(q)).slice(-300)); await p2.snap('c0');
