@@ -15,7 +15,6 @@ interface View {
   by: GroupBy;
 }
 const FIRST: View = { period: '30d', by: 'Market' };
-const SIDES: Record<Side, string> = { long: 'Long', short: 'Short' };
 /** What is said of trades that ended and stand in no sum. */
 type Untold = Live<readonly { market: MarketId; at: number }[]>;
 
@@ -89,9 +88,7 @@ export function Results({ of, since, note }: { of: Live<readonly Closed[]>; sinc
               {sums.count ? <Sums of={sums} /> : null}
               <Notes
                 count={sums.count}
-                nothing={
-                  all.length ? `No trade closed ${side ? `${SIDES[side].toLowerCase()} ` : ''}in this selection` : 'No closed trades yet'
-                }
+                nothing={all.length ? `No ${side ? `${side} ` : ''}trade closed in this selection` : 'No closed trades yet'}
                 from={from}
                 market={market}
                 untold={own ? p.money?.untold : undefined}
