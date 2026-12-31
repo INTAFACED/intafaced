@@ -446,7 +446,7 @@ test('a room gets the one word it shares with whom it speaks to, and no other wo
     JSON.stringify({ internalService: 'TEST-the-whole-beta', tradePartnerDesk: 'TEST-these-two', moneyRooms: 'TEST-who-pays' }),
   );
   for (const [name, own] of all()) {
-    const word = { desks: 'TEST-these-two', 'people-pay': 'TEST-who-pays', money: 'TEST-who-pays' }[name];
+    const word = { desks: 'TEST-these-two', 'people-pay': 'TEST-who-pays', money: 'TEST-who-pays', 'get-paid': 'TEST-who-pays' }[name];
     assert.equal(own.INTERNAL_SERVICE_SECRET, word, name);
     assert.equal(own.INTERNAL_SERVICE_BODY_BIND, word && 'require', 'without it the service refuses to start');
     assert.ok(!Object.values(own).includes('TEST-the-whole-beta'));
@@ -467,6 +467,17 @@ test('what a room asks of another one is blank where that one waits, and its add
   const money = real.find((one) => one.name === 'money');
   for (const rooms of [real, onBeta(real.map((one) => ({ ...one, waitsOnBeta: undefined })))])
     assert.equal(asked(rooms), `http://127.0.0.1:${money.port}`);
+});
+
+// Catches: nobody can pay anybody, because the one who counts what is promised waits for a room that never says what it had promised.
+test('what is promised is counted with everybody who runs beside it, and with nobody who waits', () => {
+  const at = onBeta(roomsIn(everyService()));
+  const money = at.find((one) => one.name === 'money');
+  for (const name of money?.settings.MONEY_ROOMS.split(',') ?? [])
+    assert.ok(
+      at.some((one) => one.name === name),
+      `${name} waits on the beta`,
+    );
 });
 
 // Catches: practice that reaches a real network, a room that practises without the word that makes it the beta, a pretend network that lives on

@@ -263,7 +263,7 @@ const EVERY_ROOM = [
       MONEY_RPC_URL: here(chain.gate),
       MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
       // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
-      MONEY_ROOMS: 'people-pay',
+      MONEY_ROOMS: 'people-pay,get-paid',
     },
   },
   {
@@ -280,9 +280,13 @@ const EVERY_ROOM = [
     settings: {
       GET_PAID_PRACTICE: 'on',
       GET_PAID_COIN: 'USDC',
+      GET_PAID_MONEY_URL: here(4062),
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
+    // As people-pay: whether a dollar is promised already by another part of the app.
+    asks: { GET_PAID_MONEY_URL: 'money' },
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // The chat with the doorman in it, and the made-up people who buy.
     practice: {
       setting: 'GET_PAID_PRACTICE',

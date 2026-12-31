@@ -18,6 +18,7 @@
     "@intafaced/db": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/get-paid-contract": "workspace:*",
+    "@intafaced/money-contract": "workspace:*",
     "@intafaced/personal-pay-contract": "workspace:*",
     "fastify": "^5.12.10",
     "postgres": "^4.4.0",

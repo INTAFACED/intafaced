@@ -24,6 +24,7 @@ import { TOKEN_ABI } from '../../src/network.js';
 import { build, type Running } from '../../src/server.js';
 import { newKey, signWith } from '../practice-town/people.js';
 import { startChain, USD, type Chain } from './chain.js';
+import { Money } from './money.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
@@ -71,6 +72,7 @@ export class World {
   running: Running | null = null;
   url = '';
   private count = 0;
+  private money: Money | null = null;
   private town: ChildProcess | null = null;
   private apart: ChildProcess | null = null;
   /** Everything that the service as a program of its own has written. */
@@ -137,6 +139,13 @@ export class World {
     await new Promise<void>((ready) => who.listen(whoPort, '127.0.0.1', ready));
     if (town) await world.startTown();
     return world;
+  }
+
+  /** From the next start on it promises what our own people sign at svc-money. */
+  async withMoney(): Promise<Money> {
+    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD });
+    Object.assign(this.env, this.money.settings);
+    return this.money;
   }
 
   async startTown(): Promise<void> {
@@ -254,6 +263,7 @@ export class World {
     await this.killApart();
     await this.running?.close();
     await this.stopTown();
+    await this.money?.kill();
     this.who.close();
     this.who.closeAllConnections();
     this.chain.stop();

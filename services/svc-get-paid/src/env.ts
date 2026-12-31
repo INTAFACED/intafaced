@@ -45,6 +45,11 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
     PROTOCOL_URL: url,
+    /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset: blank asks nobody. */
+    GET_PAID_MONEY_URL: url,
+    /** What it and this service say to each other. */
+    INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
+    INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
     EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
     EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
@@ -91,9 +96,13 @@ export function readSettings() {
   // Made-up people never write to a real chat, and practice dollars never open a real door.
   if (practice && !chats.every(isHere)) throw new Error('get_paid.practice_refused: in practice the chats are ours too');
   if (!practice && env.GET_PAID_TOWN_URL !== undefined) throw new Error('get_paid.practice_refused: made-up people live in practice only');
+  const { GET_PAID_MONEY_URL: money, INTERNAL_SERVICE_SECRET: secret } = env;
+  if (money !== undefined && secret === undefined)
+    throw new Error('get_paid.money_unset: GET_PAID_MONEY_URL needs INTERNAL_SERVICE_SECRET, the word that svc-money knows us by');
   return {
     env,
     practice,
+    money: money === undefined || secret === undefined ? null : { url: money, secret },
     trust: edgeTrustFromEnv(env),
     network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.GET_PAID_EXPLORER ?? null },
     keys: keysFrom(env.GET_PAID_KEY_FILE),

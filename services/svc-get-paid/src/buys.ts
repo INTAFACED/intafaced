@@ -11,7 +11,7 @@ import { HOUR, monthsFrom } from './months.js';
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { walletOf, type Buyer, type Who } from './people.js';
-import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
+import { keepUp, leftFor, oneAtATime, seenNow, withMoney } from './purse.js';
 import {
   caseOf,
   isNearEnd,
@@ -142,6 +142,8 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
   if (!(await known(app.sql))) {
     await keepUp(app);
     const { time } = seenNow(app);
+    const [wanted] = await app.sql<{ units: string }[]>`SELECT units FROM offers WHERE code = ${asked.code}`;
+    if (wanted) await leftFor(app, { userId: buyer.userId, wallet }, BigInt(wanted.units));
     await withMoney(app, wallet, async (tx, enough) => {
       if (await known(tx)) return;
       const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE code = ${asked.code}`;
@@ -281,8 +283,9 @@ function fromTheFirst(rows: readonly PaymentRow[], signatures: readonly Signed[]
 export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
   const before = await whole(app, buyer, id);
   const rows = toSignOf(before);
-  // Signed already: the same press again.
-  if (rows.length === 0) return purchaseOf(app, before);
+  // Signed already: the same press again. The later months that nobody has signed yet have nothing to do with it.
+  const has = (s: Signed) => before.payments.some((p) => p.id === s.id && p.signature !== null) && !rows.some((p) => p.id === s.id);
+  if (rows.length === 0 || (signatures.length > 0 && signatures.every(has))) return purchaseOf(app, before);
   await keepUp(app);
   const { time } = seenNow(app);
   if (!member(before)) throw over('This one is over. Nothing was signed away.');
@@ -290,7 +293,20 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
   const wallet = before.member.wallet;
   if (!first || wallet === null) throw notFound();
   if (before.payments[0]?.signature === null && first.valid_before <= time) throw over('This took too long. Open the link again.');
-  const good = await fitting(fromTheFirst(rows, signatures), signatures, (p) => app.network.payData(termsOf(p)));
+  const wanted = fromTheFirst(rows, signatures);
+  const good = await fitting(wanted, signatures, (p) => app.network.payData(termsOf(p)));
+  /** Whether it can still be bought at all. */
+  const mayBuy = async (db: Db, { offer, member: { id: but } }: Whole) => {
+    const shut = await shutNow(app, db, offer);
+    if (shut !== null) throw new Refusal('get_paid.over', SHUT[shut]);
+    await notTwice(app, db, { offer, wallet, but });
+  };
+  const { user_id: userId } = before.member;
+  if (userId !== null && app.promises !== null) {
+    // Looked at first here, so that nothing stays promised for one that is refused below.
+    if (isUnsigned(before)) await mayBuy(app.sql, before);
+    await app.promises.take({ userId, wallet }, wanted);
+  }
   await withMoney(app, wallet, async (tx, enough) => {
     await oneAtATime(tx, `offer:${before.offer.id}`);
     const [now] = await wholes(tx, tx`m.id = ${before.member.id}`, 1);
@@ -300,12 +316,8 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     if (now.offer.units !== before.offer.units) throw over('The price has just changed. Look at it again.');
     const left = toSignOf(now).filter((p) => good.has(p.id));
     if (left.length === 0) return;
-    const isNew = !now.payments.some((p) => p.signature !== null || p.seen !== null);
-    if (isNew) {
-      const shut = await shutNow(app, tx, now.offer);
-      if (shut !== null) throw new Refusal('get_paid.over', SHUT[shut]);
-      await notTwice(app, tx, { offer: now.offer, wallet, but: now.member.id });
-    }
+    const isFirst = !now.payments.some((p) => p.signature !== null || p.seen !== null);
+    if (isFirst) await mayBuy(tx, now);
     await enough(
       sumOf(
         left
@@ -321,7 +333,7 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
       if (!done) throw over('It changed at this very moment. Look at it again.');
     }
     // The free days begin when it is signed, and not when somebody looked at it. Whoever was brought and comes after the day they had paid for has them too.
-    if (isNew && first.covers_from !== null && first.covers_from > time && first.covers_from > now.member.free_until)
+    if (isFirst && first.covers_from !== null && first.covers_from > time && first.covers_from > now.member.free_until)
       await tx`UPDATE members SET free_until = ${first.covers_from} WHERE id = ${now.member.id}`;
   });
   return answer(app, buyer, id);

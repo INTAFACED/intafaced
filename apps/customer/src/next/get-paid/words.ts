@@ -92,3 +92,11 @@ export const seatSays: Record<Seat['state'], string> = {
   left: 'You left',
   refused: 'Its leader has put you out',
 };
+
+/** Whoever pressed and never heard an answer presses again. What was signed by then is theirs already, and nobody signs more than they were shown. */
+const signedIn = ({ payments }: Pick<Purchase, 'payments'>): readonly string[] =>
+  payments.flatMap((p) => (p.state === 'to_sign' || p.state === 'missed' ? [] : [p.id]));
+export const isBought = (purchase: Pick<Purchase, 'payments'>): boolean => signedIn(purchase).length > 0;
+/** Something was signed that they haven't been shown yet. */
+export const isAhead = (now: Pick<Purchase, 'payments'>, shown: Pick<Purchase, 'payments'>): boolean =>
+  signedIn(now).some((id) => !signedIn(shown).includes(id));

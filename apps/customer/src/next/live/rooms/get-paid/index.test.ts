@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import type { Morning, Page, Purchase, ToSign } from '@intafaced/get-paid-contract';
 import type { SignRequest, SignResult } from '../../../../features/protocol/plain';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
@@ -165,6 +165,17 @@ it('asks again under the same number when an answer is lost, and says so when no
   const later = second.asked.map((a) => (a.body as { id: string }).id);
   expect(new Set([...ids, ...later.slice(0, 3)]).size).toBe(1);
   expect(later[3]).not.toBe(ids[0]);
+});
+
+// Catches: somebody who pressed twice, and gave away more months than they chose.
+it('signs nothing more when what comes back was signed by the press before', async () => {
+  const { page, purchase, toSign } = await sale();
+  const [first, second] = purchase.payments;
+  const now = { ...purchase, state: 'on', payments: [{ ...first, state: 'arrived' }, second] };
+  const { part, signed } = room(() => ok({ purchase: now, toSign: toSign.slice(1) }));
+  expect(await part.buy(page, { months: 1, opened: 7 })).toMatchObject({ done: { state: 'on' } });
+  expect(await part.renew(purchase, 1)).toMatchObject({ done: { state: 'on' } });
+  expect(signed).toHaveLength(0);
 });
 
 it('stops at the service first, so a wallet that says no changes nothing about it', async () => {

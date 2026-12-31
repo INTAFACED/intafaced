@@ -48,6 +48,9 @@ const saidNo = (code: TakeNo): Error => {
     case 'money.over':
     case 'money.number_used':
       return new Refusal('get_paid.over', 'It is too late for this one.');
+    case 'money.refund_unknown':
+      // It has arrived here, and the other one's look at the network is a moment behind ours.
+      return unseen();
     case 'money.refund_too_much':
       return new Refusal('get_paid.more_than_came', 'That is more than can still go back.');
     default:
@@ -166,8 +169,15 @@ export class Promises {
         CASE WHEN p.kind = 'back' THEN p.owner ELSE m.user_id END AS by_user, coalesce(p.signed_at, p.created_at) AS signed_at
       FROM payments p JOIN offers o ON o.id = p.offer_id JOIN members m ON m.id = p.member_id LEFT JOIN people u ON u.user_id = o.owner
       WHERE p.signature IS NOT NULL AND p.outcome IS NULL AND (p.kind = 'back' OR m.user_id IS NOT NULL) ORDER BY p.created_at, p.n`;
+    const gives = new Map<string, string | null>();
+    for (const p of open) gives.set(p.id, p.back_of !== null && (await door.read(keyOf(p.back_of))) !== null ? keyOf(p.back_of) : null);
     const rows = (all: readonly Told[], units: (p: Told) => bigint): Carry['rows'] =>
-      all.map((p) => ({ userId: p.by_user, wallet: p.from_wallet, signedAt: p.signed_at.toISOString(), ...termsOf(p, units(p)) }));
+      all.map((p) => ({
+        userId: p.by_user,
+        wallet: p.from_wallet,
+        signedAt: p.signed_at.toISOString(),
+        ...termsOf(p, units(p), gives.get(p.id) ?? null),
+      }));
     // First the most that was signed under a number, and then what it costs since the price fell.
     const lower = open.filter((p) => mostOf(p) !== BigInt(p.units));
     for (const all of [rows(open, mostOf), rows(lower, (p) => BigInt(p.units))])
