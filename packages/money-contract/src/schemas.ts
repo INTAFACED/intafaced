@@ -164,10 +164,14 @@ export const wardSchema = z.object({
   /** Nothing new is agreed to. */
   off: z.boolean(),
   offSince: z.string().datetime().nullable(),
-  /** The most that may leave in 24 hours. What gives money back isn't counted. Null: nobody has set one. */
+  /** The most that may leave in 24 hours: theirs or the app's, whichever is lower. What gives money back isn't counted. Null: there is none. */
   day: sumSchema.nullable(),
+  /** The app's own, which nobody gets above. */
+  most: sumSchema.nullable(),
   /** What was agreed to in the last 24 hours, and what of earlier has begun in them. */
   used: sumSchema,
+  /** When each part of it stops counting, the first one first. */
+  frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
   /** A higher one, or none at all, that was asked for and doesn't hold yet. */
   next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable(),
 });

@@ -1,6 +1,9 @@
 import { MoneyUnanswered, type DayDoor, type MoneyDoor, type TakeAnswer } from './door.js';
 import {
   again,
+  ANY,
+  billsOf,
+  countedOf,
   dayNow,
   decide,
   NOTHING_SAID,
@@ -14,6 +17,7 @@ import {
   withDay,
   type Elsewhere,
   type Kept,
+  type Most,
   type Said,
   type Seen,
 } from './rules.js';
@@ -61,7 +65,10 @@ export class MemoryMoney {
   /** The next answers that get lost after the work was done. */
   losesAnswers = 0;
 
-  constructor(private time: bigint = toSeconds('2026-12-31T12:00:00Z')) {}
+  constructor(
+    private time: bigint = toSeconds('2026-12-31T12:00:00Z'),
+    private readonly most: Most = ANY,
+  ) {}
 
   // ---------------------------------------------------------------- the network
 
@@ -169,23 +176,26 @@ export class MemoryMoney {
     return Number(this.time) * 1000;
   }
   private readonly of = (userId: string): Kept[] => this.all().filter((one) => one.userId === userId);
-  private usedBy(userId: string): bigint {
-    return usedOf(
-      this.of(userId),
-      [...this.elsewhere.values()].filter((one) => one.userId === userId),
-      this.ms,
-    );
+  private beside(userId: string): Elsewhere[] {
+    return [...this.elsewhere.values()].filter((one) => one.userId === userId);
+  }
+  private day(userId: string) {
+    const said = this.said.get(userId) ?? NOTHING_SAID;
+    return { said, counted: countedOf(this.of(userId), this.beside(userId), this.ms), limit: dayNow(said, this.ms, this.most) };
   }
   private allows(userId: string) {
-    const said = this.said.get(userId) ?? NOTHING_SAID;
-    return { off: said.offSince !== null, day: dayNow(said, this.ms), used: this.usedBy(userId) };
+    const { said, counted, limit } = this.day(userId);
+    return { off: said.offSince !== null, day: limit, used: usedOf(counted) };
   }
   private say(userId: string, change: (said: Said) => Said): void {
     this.said.set(userId, change(this.said.get(userId) ?? NOTHING_SAID));
   }
+  someone(): string {
+    return `6f1c2b1e-5a0d-4b52-8f0b-${(0x0f3f_6b20_0000 + ++this.made).toString(16).padStart(12, '0')}`;
+  }
   /** What somebody asks about their own wallet. */
   payer(userId: string) {
-    const ward = (): Ward => wardOf(this.said.get(userId) ?? NOTHING_SAID, this.usedBy(userId), this.ms);
+    const ward = (): Ward => wardOf(this.day(userId).said, this.day(userId).counted, this.ms, this.most);
     const receipt = (one: Kept): Receipt =>
       receiptOf(
         one,
@@ -214,7 +224,7 @@ export class MemoryMoney {
         return ward();
       },
       day: async (day: string | null) => {
-        this.say(userId, (said) => withDay(said, day === null ? null : toUnits(day), this.ms));
+        this.say(userId, (said) => withDay(said, day === null ? null : toUnits(day), this.ms, this.most));
         return ward();
       },
     };
@@ -223,18 +233,19 @@ export class MemoryMoney {
   /** What whoever keeps Spending asks. */
   spending(): DayDoor {
     return {
-      take: async ({ userId, key, amount, happened }) => {
-        const [before, units] = [this.elsewhere.get(key), toUnits(amount)];
+      take: async ({ userId, key, amount, counts, happened }) => {
+        const [before, units, { counted, limit: day }] = [this.elsewhere.get(key), toUnits(amount), this.day(userId)];
         if (before && (before.userId !== userId || before.units !== units)) throw new Error('money.key_used');
-        const { day, used } = this.allows(userId);
-        if (before) return this.answered(takeElsewhere(day, used, 0n, true));
-        const said = takeElsewhere(day, used, units, happened);
-        if (said.ok) this.elsewhere.set(key, { userId, units, back: 0n, at: this.now });
+        if (before && before.back === before.units) throw new Error('money.over');
+        const [all, limit] = counts === 'day' ? [counted, day] : [billsOf(this.beside(userId), this.ms), this.most.bills];
+        if (before) return this.answered(takeElsewhere(limit, all, 0n, true, this.ms));
+        const said = takeElsewhere(limit, all, units, happened, this.ms);
+        if (said.ok) this.elsewhere.set(key, { userId, counts, units, back: 0n, at: this.now });
         return this.answered(said);
       },
       back: async ({ userId, key, amount }) => {
-        const [before, back] = [this.elsewhere.get(key), toUnits(amount)];
-        if (!before) throw new Error('money.not_found');
+        const back = toUnits(amount);
+        const before = this.elsewhere.get(key) ?? { userId, counts: 'day', units: back, back: 0n, at: this.now };
         if (before.userId !== userId || back > before.units) throw new Error('money.key_used');
         if (back > before.back) this.elsewhere.set(key, { ...before, back });
         return this.answered(undefined);

@@ -156,35 +156,43 @@ export const MONEY_PURSE = defineProcedure({
 
 const bank = { ...base, access: { caller: 'service', callers: ['svc-bank'] } } as const;
 const left = { key: 'card:hold:7d2c1f50', asset: 'USDC', amount: '4.5', userId: NINA } as const;
+const asked = { counts: 'day', happened: false } as const;
 const DAY_SAMPLES = [
   { verdict: 'refuse', input: { ...left, asset: 'EUR' } },
   { verdict: 'refuse', input: { ...left, amount: '0' } },
 ] as const;
 /**
  * One limit for everything that leaves somebody, so one place counts it. Asked before money leaves Spending, by the key of the move there: the same key
- * again counts once and has the same answer. `limited`: they have set a limit. Whoever gets no answer and knows of a limit lets nothing leave.
- * `happened`: it left while nobody answered here, so it is counted and not judged.
+ * again counts once and has the same answer. Whoever gets no answer and knows of a limit lets nothing leave. `bill`: money that is set aside for one
+ * counts for itself. `happened`: it left while nobody answered here, so it is counted and not judged.
  */
 export const MONEY_DAY_TAKE = defineProcedure({
   ...bank,
   name: 'money.day.take',
   path: '/s2s/v1/day/take',
-  refusals: { ...CALL, 'money.key_used': 'CONFLICT' },
-  input: elsewhereSchema.extend({ happened: z.boolean() }).strict(),
-  /** Not `ok`: nothing was counted, and nothing may leave. `left`: how much of the day there is after this. Null: they have set no limit. */
-  output: z.object({ ok: z.boolean(), limited: z.boolean(), left: sumSchema.nullable() }),
+  refusals: {
+    ...CALL,
+    /** It couldn't be counted in time. The same key asks again. */
+    ...UNSEEN,
+    'money.key_used': 'CONFLICT',
+    /** All of it came back under this key. Another try takes another one. */
+    'money.over': 'CONFLICT',
+  },
+  input: elsewhereSchema.extend({ counts: z.enum(['day', 'bill']), happened: z.boolean() }).strict(),
+  /** Not `ok`: nothing was counted, and nothing may leave. `left`: how much of the day there is after this. `again`: from when on it fits. */
+  output: z.object({ ok: z.boolean(), limited: z.boolean(), left: sumSchema.nullable(), again: z.string().datetime().nullable() }),
   samples: [
-    { verdict: 'accept', input: { ...left, happened: false } },
+    { verdict: 'accept', input: { ...left, ...asked } },
     { verdict: 'refuse', input: left },
-    ...DAY_SAMPLES.map(({ verdict, input }) => ({ verdict, input: { ...input, happened: false } })),
+    ...DAY_SAMPLES.map(({ verdict, input }) => ({ verdict, input: { ...input, ...asked } })),
   ],
 });
-/** `amount`: all that has come back of it so far. Said again, or late, it changes nothing. */
+/** `amount`: all that has come back of it so far. Said again, late, or before the question itself, it counts once. A key that is given back whole is over. */
 export const MONEY_DAY_BACK = defineProcedure({
   ...bank,
   name: 'money.day.back',
   path: '/s2s/v1/day/back',
-  refusals: { ...CALL, 'money.not_found': 'NOT_FOUND', 'money.key_used': 'CONFLICT' },
+  refusals: { ...CALL, 'money.key_used': 'CONFLICT' },
   input: elsewhereSchema,
   output: z.object({ ok: z.literal(true) }),
   samples: [{ verdict: 'accept', input: left }, ...DAY_SAMPLES],
@@ -200,7 +208,7 @@ export const MONEY_RECEIPTS = defineProcedure({
   name: 'money.receipts.list',
   method: 'GET',
   path: '/v1/receipts',
-  refusals: WHO,
+  refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
   output: receiptsSchema,
 });
 /** What can still leave their wallet, and what they have said about that. */

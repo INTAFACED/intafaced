@@ -1,4 +1,4 @@
-import type { TakeNo } from './door.js';
+import type { DayAnswer, TakeNo } from './door.js';
 import type { MoneyPromise, Purse, Receipt, Room, Terms, Ward } from './schemas.js';
 import { toAmount, toInstant, toSeconds, toUnits } from './units.js';
 
@@ -71,47 +71,85 @@ export interface Said {
 }
 export const NOTHING_SAID: Said = { offSince: null, day: null, next: null };
 export const DAY_MS = 86_400_000;
-/** The limit that holds now. */
-export const dayNow = ({ day, next }: Said, now: number): bigint | null => (next !== null && Date.parse(next.from) <= now ? next.day : day);
-/** Another limit: less holds at once, and more, or none, a day later. */
-export function withDay(said: Said, day: bigint | null, now: number): Said {
-  const holds = dayNow(said, now);
-  const isLess = day !== null && (holds === null || day <= holds);
-  if (isLess) return { ...said, day, next: null };
-  if (day === holds) return { ...said, day: holds, next: null };
+/** What the app lets go for anybody. Null: it says nothing about it. */
+export interface Most {
+  readonly day: bigint | null;
+  /** Money that is set aside for a bill counts for itself. */
+  readonly bills: bigint | null;
+}
+export const ANY: Most = { day: null, bills: null };
+const lowest = (a: bigint | null, b: bigint | null): bigint | null => (a === null ? b : b === null || a < b ? a : b);
+const own = ({ day, next }: Said, now: number): bigint | null => (next !== null && Date.parse(next.from) <= now ? next.day : day);
+/** The limit that holds now: theirs or the app's, whichever is lower. */
+export const dayNow = (said: Said, now: number, most: Most): bigint | null => lowest(own(said, now), most.day);
+/** Another limit: less holds at once, and more, or none, a day later. Nobody gets above the app's own. */
+export function withDay(said: Said, asked: bigint | null, now: number, most: Most): Said {
+  const day = asked !== null && most.day !== null && asked >= most.day ? null : asked;
+  const holds = own(said, now);
+  if (day === holds || (day !== null && (holds === null || day < holds))) return { ...said, day, next: null };
   // Asked for again it doesn't begin to wait anew.
   if (said.next !== null && said.next.day === day && Date.parse(said.next.from) > now) return said;
   return { ...said, day: holds, next: { day, from: new Date(now + DAY_MS).toISOString() } };
 }
+
 /** Money that left somebody's Spending, by the key of the move there. `back`: all of it that has come back so far. */
 export interface Elsewhere {
+  readonly counts: 'day' | 'bill';
   readonly units: bigint;
   readonly back: bigint;
   readonly at: string;
 }
-/** What left, or can, and began in the last 24 hours, from the wallet and from Spending. A payment for a later day counts from that day on. */
-export function usedOf(kept: readonly Kept[], elsewhere: readonly Elsewhere[], now: number): bigint {
-  const began = (one: Kept): number =>
-    Math.max(Date.parse(one.takenAt), one.terms.validFrom === null ? 0 : Date.parse(one.terms.validFrom));
-  const counting = kept.filter((one) => !released(one) && one.terms.refunds === null && began(one) <= now && began(one) > now - DAY_MS);
-  const beside = elsewhere.filter(({ at }) => Date.parse(at) > now - DAY_MS).map(({ units, back }) => units - back);
-  return sum([...counting.map((one) => one.fact?.units ?? most(one)), ...beside]);
+/** Something of the last 24 hours. It stops counting a day after `at`. There is no midnight: around one, twice the limit could leave in a minute. */
+export interface Counted {
+  readonly at: number;
+  readonly units: bigint;
 }
-/** Whether so much more may leave from Spending, and what of the day there is after it. Null: there is no limit. */
-export function takeElsewhere(day: bigint | null, used: bigint, units: bigint, happened: boolean) {
-  if (day === null) return { ok: true, limited: false, left: null };
-  const ok = happened || used + units <= day;
-  const after = day - used - (ok ? units : 0n);
-  return { ok, limited: true, left: toAmount(after > 0n ? after : 0n) };
+const lastDay = (all: readonly Counted[], now: number): Counted[] =>
+  all.filter(({ at, units }) => at <= now && at > now - DAY_MS && units > 0n).sort((a, b) => a.at - b.at);
+const beside = (elsewhere: readonly Elsewhere[], which: Elsewhere['counts']): Counted[] =>
+  elsewhere.filter(({ counts }) => counts === which).map(({ at, units, back }) => ({ at: Date.parse(at), units: units - back }));
+/** What left, or can, from the wallet and from Spending. A payment for a later day counts from that day on. What gives money back doesn't count. */
+export function countedOf(kept: readonly Kept[], elsewhere: readonly Elsewhere[], now: number): Counted[] {
+  const wallet = kept
+    .filter((one) => !released(one) && one.terms.refunds === null)
+    .map((one) => ({
+      at: Math.max(Date.parse(one.takenAt), one.terms.validFrom === null ? 0 : Date.parse(one.terms.validFrom)),
+      units: one.fact?.units ?? most(one),
+    }));
+  return lastDay([...wallet, ...beside(elsewhere, 'day')], now);
 }
-export const wardOf = (said: Said, used: bigint, now: number): Ward => {
-  const [day, waits] = [dayNow(said, now), said.next !== null && Date.parse(said.next.from) > now ? said.next : null];
+export const billsOf = (elsewhere: readonly Elsewhere[], now: number): Counted[] => lastDay(beside(elsewhere, 'bill'), now);
+export const usedOf = (counted: readonly Counted[]): bigint => sum(counted.map(({ units }) => units));
+/** From when on so much more fits, if nothing else leaves until then. Null: never, it is more than a whole day. */
+function fitsFrom(limit: bigint, counted: readonly Counted[], units: bigint, now: number): string | null {
+  if (units > limit) return null;
+  let [used, at] = [usedOf(counted), now];
+  for (const one of counted) {
+    if (used + units <= limit) break;
+    [used, at] = [used - one.units, one.at + DAY_MS];
+  }
+  return new Date(at).toISOString();
+}
+
+/** Whether so much more may leave Spending. `limit` null: there is none. `happened`: it has left already. */
+export function takeElsewhere(limit: bigint | null, counted: readonly Counted[], units: bigint, happened: boolean, now: number): DayAnswer {
+  if (limit === null) return { ok: true, limited: false, left: null, again: null };
+  const used = usedOf(counted);
+  const ok = happened || used + units <= limit;
+  const after = limit - used - (ok ? units : 0n);
+  return { ok, limited: true, left: toAmount(after > 0n ? after : 0n), again: ok ? null : fitsFrom(limit, counted, units, now) };
+}
+export const wardOf = (said: Said, counted: readonly Counted[], now: number, most: Most): Ward => {
+  const [day, waits] = [dayNow(said, now, most), said.next !== null && Date.parse(said.next.from) > now ? said.next : null];
+  const next = waits && lowest(waits.day, most.day);
   return {
     off: said.offSince !== null,
     offSince: said.offSince,
     day: day === null ? null : toAmount(day),
-    used: toAmount(used),
-    next: waits && { day: waits.day === null ? null : toAmount(waits.day), from: waits.from },
+    most: most.day === null ? null : toAmount(most.day),
+    used: toAmount(usedOf(counted)),
+    frees: counted.map(({ at, units }) => ({ from: new Date(at + DAY_MS).toISOString(), amount: toAmount(units) })),
+    next: waits && { day: next === null ? null : toAmount(next), from: waits.from },
   };
 };
 
