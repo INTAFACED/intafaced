@@ -3,7 +3,8 @@ import { defineProcedure, type Refusals } from './procedure.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
-const WRITE = { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' } as const;
+/** Where the share goes is the person's word, and so is letting a week pass. */
+const WRITE = { caller: 'scope', scope: 'trade:write', keys: 'never', check: 'venueTradeClear' } as const;
 
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
 const typed = z.string().max(64);

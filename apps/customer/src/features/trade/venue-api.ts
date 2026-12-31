@@ -32,6 +32,7 @@ import {
   venueFillSchema,
   venueArrivalSchema,
   venuePositionSchema,
+  venueLoanReadSchema,
   venueLeverageChangeSchema,
   venueIsolatedMarginSchema,
   venueAccountSummarySchema,
@@ -173,6 +174,8 @@ export type VenueIntent =
   | { kind: 'move_position'; subAccount: string; direction: 'into_sub_account' | 'out_of_sub_account'; symbol: string; moveKey: string }
   | { kind: 'vault_transfer'; vault: string; direction: 'deposit' | 'withdraw'; asset: string; amount: string; moveKey: string }
   | { kind: 'staking_transfer'; direction: 'to_staking' | 'to_spot'; asset: string; amount: string; moveKey: string }
+  | { kind: 'borrow'; asset: string; amount: string; behind: { asset: string; most: string }; moveKey: string }
+  | { kind: 'repay'; asset: string; amount: string; moveKey: string }
   | { kind: 'staking_delegate'; validator: string; direction: 'delegate' | 'undelegate'; asset: string; amount: string; moveKey: string };
 
 const part = (value: string) => value.toLowerCase().replace(/[^a-z0-9.-]/g, '-');
@@ -540,6 +543,7 @@ export function venueApi(api: ApiClient) {
     agents: (owner: string, signal?: AbortSignal) => ownRead('agents', '/agents', venueAgentsSchema, { owner }, signal),
     departures: (owner: string, signal?: AbortSignal) => ownRead('departures', '/departures', venueDeparturesSchema, { owner }, signal),
     ownMoves: (owner: string, signal?: AbortSignal) => ownRead('ownMoves', '/own-moves', venueOwnMovesSchema, { owner }, signal),
+    loan: (owner: string, signal?: AbortSignal) => ownRead('loan', '/loan', venueLoanReadSchema, { owner }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
     orderHistory: (owner: string, query: VenueHistoryQuery, signal?: AbortSignal) =>

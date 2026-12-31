@@ -15,7 +15,7 @@ import {
   assistantProposal,
   type AssistantDecision,
 } from '@intafaced/contracts/identity-assistant-procedures';
-import { begin, connector, matching } from './index.ts';
+import { begin, connector, matching, way } from './index.ts';
 import { tools } from './tools.ts';
 import { words } from './words.ts';
 
@@ -30,9 +30,10 @@ afterEach(async () => {
 });
 
 /** The saved file itself, run by Node beside a service that only listens. */
-async function run() {
+async function run(wall?: string) {
   const heard: { pairing: string; call: unknown }[] = [];
   const service = createServer((req, res) => {
+    if (wall) return void res.writeHead(302, { location: wall }).end();
     let text = '';
     req.on('data', (part) => (text += part));
     req.on('end', () => {
@@ -80,6 +81,38 @@ it('shows the same six words as the app and answers with the secret from its own
   expect(says.match.split(' ')).toHaveLength(6);
   expect(shown()).toContain(says.match);
   expect(JSON.stringify(says)).not.toContain(secret);
+});
+// Catches: "No answer. Check this job in the app." behind a sign-in that only a browser passes, where the app never hears of it (#21597).
+it('says that a sign-in stands in front of the address, and never follows it there', { timeout: 60_000 }, async () => {
+  const login = vi.fn(),
+    wall = createServer((_, res) => {
+      login();
+      res.end();
+    }).listen(0, '127.0.0.1');
+  await once(wall, 'listening');
+  ends.push(async () => wall.close());
+  const { call } = await run(`http://127.0.0.1:${(wall.address() as AddressInfo).port}/login`);
+  for (const tool of ['access', 'status']) {
+    const { isError, says } = await call(tool);
+    expect(isError).toBe(true);
+    expect(says.error).toContain('only a browser that has signed in');
+  }
+  expect(login).not.toHaveBeenCalled();
+});
+it('asks at the assistant’s own door, without this browser’s sign-in, whether one gets through', async () => {
+  const door = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', door);
+  const says = async (answer: Partial<Response>) => (door.mockResolvedValueOnce(answer as Response), way());
+  expect(await says({ type: 'opaqueredirect', ok: false, status: 0 })).toBe('shut');
+  expect(await says({ type: 'basic', ok: true, status: 200 })).toBe('open');
+  expect(await says({ type: 'basic', ok: false, status: 503 })).toBe('unread');
+  door.mockRejectedValueOnce(new TypeError('offline'));
+  expect(await way()).toBe('unread');
+  const [at, how] = door.mock.calls[0]!;
+  expect(at).toBe('/api/identity/trpc/assistant.ask');
+  expect(how).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'manual' });
+  // The service takes its shape, and nobody signed it.
+  expect(assistantProof.safeParse(JSON.parse(how?.body as string)).success).toBe(true);
 });
 it('takes only the tools it lists', { timeout: 60_000 }, async () => {
   const { heard, ask, call } = await run();

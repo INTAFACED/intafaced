@@ -465,10 +465,32 @@ test.each([
     'Paused',
     'on its way',
   ],
+  [
+    'signed for later, while nobody has agreed to it yet',
+    purchase({ ...once, state: 'paused', payments: [payment({ state: 'planned', why: 'paused', transaction: null })] }),
+    'Still being checked',
+    'frozen',
+  ],
 ])('one payment that is %s says so', async (_, bought, title, never) => {
   const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page({ kind: 'once', every: null, group: null }), purchase: bought });
   await sees(() => expect(at.querySelector('.gp-act h2')?.textContent).toBe(title));
   expect(at.querySelector('.gp-act')?.textContent).not.toContain(never);
+});
+// Catches: "Goes by itself" under a sentence that says it is still being checked.
+test('the next payment is only said to go by itself once somebody has agreed to it', async () => {
+  const next = { at: AT, amount: '50', soon: false },
+    later = purchase({
+      state: 'paused',
+      paidUntil: null,
+      next,
+      payments: [payment({ state: 'planned', why: 'paused', transaction: null })],
+    }),
+    says = { page: page(), purchase: later },
+    at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, says);
+  await sees(() => expect(at.querySelector('.gp-pays')?.textContent).toContain('Still being checked. Nothing leaves before that'));
+  expect(at.textContent).not.toContain('Goes by itself');
+  says.purchase = purchase({ next, payments: [payment({ state: 'planned', why: null, transaction: null })] });
+  await sees(() => expect(at.querySelector('.gp-pays')?.textContent).toContain('Goes by itself'));
 });
 // Catches: somebody who signed, waited, and finds the form again without a word of what became of it.
 test('a purchase that waited and got a no later says why, and can be made again', async () => {

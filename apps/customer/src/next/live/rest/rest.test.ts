@@ -214,6 +214,18 @@ describe('questions about the own account', () => {
         { words: 'Waiting for the network’s fee', amount: '60' },
       ],
     });
+    // Catches: "$9,014.90 can leave now" beside "Your limit lets nothing more go now", on the day a person has used up their limit.
+    const keeps = { left: '100', words: 'Your limit lets $100.00 go now.' };
+    payable.set(known({ most: '300', off: null, links: true, chainId: 5, keeps }));
+    expect(told('Why can’t I withdraw?')).toMatchObject({
+      title: '$100.00 can be paid by name now',
+      before: expect.stringMatching(/^Your limit lets \$100\.00 go now\. /),
+    });
+    reads.mayLeave.set(known('7000'));
+    expect(told('Why can’t I withdraw?')).toMatchObject({ title: '$7,000.00 can move between your own places' });
+    payable.set(known({ most: '300', off: null, links: true, chainId: 5, keeps: { left: '7300', words: 'x' } }));
+    expect(told('Why can’t I withdraw?')).toMatchObject({ title: '$7,000.00 can leave now' });
+    reads.mayLeave.set(known('0'));
     payable.set({ is: 'loading' });
     expect(told('Why can’t I withdraw?')).toMatchObject({ title: '$0.00 can leave now', lines: [{ amount: '360' }] });
   });

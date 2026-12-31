@@ -30,6 +30,8 @@ const memory = createPlaceMemory('savings-at');
 /** Who trades from a wallet of another app, by the service's last answer: they can't have any. */
 let without: string | null = null;
 const AWAY = { missing: 'unread', why: 'Your savings can’t be read right now.' } as const;
+/** Money can have gone in since their last answer, so what that said stands nowhere any more. */
+const PASSED = { ...AWAY, over: true } as const;
 const OLD_MS = 45_000;
 /** So long after it moved, the other place can still be read as it was before. */
 const LATELY_MS = 2 * 60_000;
@@ -128,18 +130,20 @@ export function inSavings(get: Get): Answer<InSavings> | null {
   // "None" is from the last time, and since then they may have been switched on, here or on another device. So the total waits for the answer.
   if (now?.is === 'loading') return LOADING;
   if (runs === null) return hadNone ? null : LOADING;
-  const unread = without === user ? null : AWAY;
+  const sent = get(yes).get(user);
+  const passed = sent !== undefined && !(now && 'value' in now && shows(now.value, sent));
+  const unread = without === user ? null : passed ? PASSED : AWAY;
   if (!now) {
     const away = joined.away ? get(joined.away) : false;
     // Where nobody can say whether they are down or were never here, whoever ever heard of them here is told.
     return !hadNone || away || (away === null && last !== null) ? unread : null;
   }
   if (!('value' in now)) return unread;
-  const sent = get(yes).get(user);
-  if (sent && !shows(now.value, sent)) return now.is === 'known' ? LOADING : unread;
+  if (passed) return now.is === 'known' ? LOADING : unread;
   if (now.is === 'old') {
     const due = dueFrom(now.value);
-    if (Date.now() - now.at > OLD_MS || (due !== null && get(reached(due)))) return unread;
+    if (due !== null && get(reached(due))) return PASSED;
+    if (Date.now() - now.at > OLD_MS) return unread;
   }
   const { savings } = now.value;
   if (savings === null) return unread;

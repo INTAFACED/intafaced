@@ -31,7 +31,7 @@ const WORDS: Readonly<Record<string, string>> = {
   shares_do_not_add_up: 'The shares don’t come to the bill.',
   person_twice: 'Somebody is in it twice.',
 };
-export function refusalOf(no: No): Refusal {
+export function refusalOf(no: Pick<No, 'code' | 'message'> & Partial<Pick<No, 'reason'>>): Refusal {
   const code = no.code ?? `next.${no.reason}`;
   const own = /^personal_pay\.(.+)$/.exec(code)?.[1];
   return { refused: code, words: (own && WORDS[own]) || said(no.message, 'This can’t be reached right now. Try again in a moment.') };

@@ -56,6 +56,8 @@ describe('money that somebody sends without saying yes here', () => {
     const seen = await until('the seller to see it', read, { good: (s) => s.came.length === 1 });
     expect([seen.offer.paid, seen.offer.got, seen.came[0]?.stray]).toEqual([false, '0', true]);
     expect((await morning(maya)).needs.map((n) => [n.what, n.payment])).toEqual([['stray', seen.came[0]?.id]]);
+    // It is no sale, so what moved doesn’t call it one either.
+    expect((await w.ok(maya, call.MOVED_READ)).moved).toEqual([]);
     expect((await w.ok(null, call.PAGE_READ, { params: { code: sale.code } })).shut).toBeNull();
 
     await w.until('the sale to be paid', tom, await w.buy(tom, sale.code), (p) => p.state === 'on');

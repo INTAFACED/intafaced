@@ -1,5 +1,5 @@
 /** What may leave this person, what still can, and what a transfer was for. svc-money knows all three, and nothing of it is worked out here. */
-import { forSchema, openSchema, wardSchema, type OpenPayments, type Receipt } from '@intafaced/money-contract/schemas';
+import { forSchema, openSchema, wardSchema, type OpenPayments, type Receipt, type SignedAlone } from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug.ts';
@@ -30,6 +30,23 @@ export const paidOf = (one: Receipt): Paid => ({
   at: one.fact ? time(one.fact.at) : time(one.takenAt),
   refunded: one.refunded,
 });
+
+/** Nobody can say more of it than to which address it goes, how much, and until when. */
+export const signedOf = (one: SignedAlone, now = Date.now()): Paid => {
+  const from = one.validFrom === null ? null : time(one.validFrom);
+  return {
+    id: one.id,
+    title: '',
+    payee: `${one.to.slice(0, 6)}…${one.to.slice(-4)}`,
+    kind: 'signed',
+    amount: one.amount,
+    state: from !== null && from > now ? 'later' : 'on its way',
+    from,
+    until: time(one.diesAt),
+    at: time(one.signedAt),
+    refunded: '0',
+  };
+};
 
 export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' | 'userId' | 'read' | 'again'>): LimitsPart {
   const ask = <T>(
@@ -71,6 +88,8 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
     const one = await ask(path, schema, { method: 'POST', body });
     // Whatever came of it, the page shows what the service has now, and not what was pressed.
     again(openKey(user));
+    // The form that pays says too whether payments go: `keyOf` in live/pay.
+    again(`next-people-pay:${user}`);
     if (one.ok) return true;
     return {
       refused: one.code ?? `next.${one.reason}`,
@@ -117,7 +136,12 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
       })),
     ),
     // What stands in a block has left, also while the network could still take that block back.
-    open: live(whose, (get) => map(opened(get), ({ open }) => open.filter((one) => one.fact === null).map(paidOf))),
+    open: live(whose, (get) =>
+      map(opened(get), ({ open, signed }) => [
+        ...signed.map((one) => signedOf(one)),
+        ...open.filter((one) => one.fact === null).map(paidOf),
+      ]),
+    ),
     whatFor: (transaction, moved) => whatWas(`${transaction.toLowerCase()} ${moved}`),
     off: () => say('/v1/off', openSchema, {}),
     on: () => say('/v1/on', wardSchema, {}),

@@ -4,6 +4,8 @@ import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'notify:read', module: 'notify' } as const;
 const WRITE = { caller: 'scope', scope: 'notify:write', module: 'notify' } as const;
+/** Warnings about money go there: only the person says where to, and when no longer. */
+const OWN_HAND = { ...WRITE, keys: 'never' } as const;
 
 const refuse = (codes: Readonly<Record<string, RefusalStatus>> = {}): Refusals => Object.freeze({ ...codes });
 
@@ -128,7 +130,7 @@ export const NOTIFY_REGISTER_TARGET = defineProcedure({
   name: 'notify.registerTarget',
   kind: 'mutation',
   path: 'notify.registerTarget',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: refuse({ 'notify.verify_ttl_unset': 'PRECONDITION_FAILED', 'notify.verify_code_pepper_unset': 'PRECONDITION_FAILED' }),
   input: z.discriminatedUnion('channel', [
     z.object({ channel: z.literal('email'), address: z.string().email().max(320), locale: z.string().max(16).optional() }),
@@ -194,7 +196,7 @@ export const NOTIFY_REMOVE_TARGET = defineProcedure({
   name: 'notify.removeTarget',
   kind: 'mutation',
   path: 'notify.removeTarget',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: refuse(),
   input: z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL }),
   output: z.object({ removed: z.boolean() }),

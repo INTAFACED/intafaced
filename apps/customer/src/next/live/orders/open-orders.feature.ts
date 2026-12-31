@@ -9,6 +9,7 @@ export default {
     'A stop never leaves with its order without a word.',
     'A cancel after a partial fill leaves the filled part protected.',
   ],
+  note: 'In a frozen account the wallet itself signs a cancel. The stop and target of an open trade stay, and no new one can be set.',
   reads: ['order', 'price', 'selection'],
   changes: ['order', 'protection'],
   panels: ['orders'],
@@ -22,6 +23,7 @@ export default {
   proof: [
     'apps/customer/src/next/live/orders/move-orders.test.ts',
     'apps/customer/src/next/live/orders/keeps-then.test.ts',
+    'services/svc-trade/src/venue/close-while-frozen.test.ts',
     'apps/customer/src/next/ui/desk/parts/many-orders.test.tsx',
     'apps/customer/tests/real-app/next-split-venue.pw.mjs',
   ],

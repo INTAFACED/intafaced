@@ -4,6 +4,8 @@ import { defineProcedure, type Refusals } from './procedure.js';
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' } as const;
+/** Another account begins its own day, also when today's loss limit was reached on this one: only the person changes accounts. */
+const OWN_HAND = { ...WRITE, keys: 'never' } as const;
 
 const owner = z.string().max(64);
 const amount = z.string();
@@ -238,7 +240,7 @@ export const ACCOUNT_COPY_TAKE = defineProcedure({
   name: 'trade.accountCopy.take',
   kind: 'mutation',
   path: 'accountCopy.take',
-  access: WRITE,
+  access: OWN_HAND,
   refusals,
   input: z.object({ owner, reading: z.string().max(40), over: z.string().max(20).nullable() }),
   output: accountCopyViewSchema,
@@ -259,7 +261,7 @@ export const ACCOUNT_COPY_CLEAR = defineProcedure({
   name: 'trade.accountCopy.clear',
   kind: 'mutation',
   path: 'accountCopy.clear',
-  access: WRITE,
+  access: OWN_HAND,
   refusals,
   input: z.object({ owner, stands: z.string().max(20), evenTraded: z.boolean() }),
   output: accountCopyViewSchema,

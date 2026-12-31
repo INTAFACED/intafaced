@@ -1,5 +1,6 @@
 pub mod auto_invest;
 pub mod bank;
+mod bill_wait;
 mod dated;
 pub(crate) mod new_payee;
 pub mod own_moves;
@@ -24,6 +25,7 @@ impl Wiring {
 }
 
 pub struct Deps<'a> {
+    pub monthly_bills: bool,
     pub t: &'a crate::transfers::Deps<'a>,
     pub w: &'a Wiring,
 }
