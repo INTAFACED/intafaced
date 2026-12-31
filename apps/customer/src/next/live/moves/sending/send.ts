@@ -43,6 +43,7 @@ import {
 import { PREPARE_UNREAD } from '../../../../features/trade/venue/send-action';
 import { accountStanding } from '../../../../shared/account-stands';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../../../shared/api';
+import { clockTime } from '../../../../shared/time';
 import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
 import { noAnswer, passes, refusedAs, said as cleanWords, shown, type Refusal } from '../../orders/words';
@@ -77,6 +78,7 @@ import {
   toSpending,
   wayIn,
   wayOut,
+  whyLess,
   wayTo,
   type InFacts,
   type OutFacts,
@@ -97,7 +99,11 @@ const AGAIN_MS = 15 * 60_000;
 
 export type Node = (method: string, params: unknown[]) => Promise<unknown>;
 /** `lost`: the wallet had it and never said whether it went out. */
-export type Paid = { is: 'sent'; hash: string } | { is: 'lost' } | { is: 'no'; refused: string; words: string };
+export type Paid =
+  | { is: 'sent'; hash: string }
+  | { is: 'lost' }
+  /** `at`: when exactly the same one went out before. */
+  | { is: 'no'; refused: string; words: string; at?: number };
 /** What the wallet is asked to send, and on which network. */
 export type Call = ReturnType<typeof callOf> & { readonly chainId: number };
 /** `urgent`: it takes the place of whatever hangs under that number, and waits for nothing. */
@@ -330,6 +336,7 @@ export function outFacts(
     coin: coinName(summary.asset),
     exchange,
     may: sub(may, waits),
+    ...whyLess(summary.heldBack),
     way,
     ways,
     first: way.id === ways[0]!.id,
@@ -515,9 +522,13 @@ export function createSending(deps: SendingDeps) {
         (one.is === 'left' || one.is === 'asking' || one.doubt) &&
         (one.is === 'asking' || at - (one.sentAt ?? one.at) < AGAIN_MS + (one.doubt ? WALLET_MS : 0)),
     );
-    if (own) return { words: own.is === 'left' ? 'already went this way' : 'got no answer', at: own.sentAt ?? own.at };
+    if (own) {
+      // Their wallet had sent exactly this before, maybe from another device, and turned a second one away.
+      const isTold = own.is === 'over' && own.count === null && own.sentAt !== null;
+      return { words: own.is === 'left' ? 'already went this way' : 'got no answer', at: own.sentAt ?? own.at, isTold };
+    }
     const other = list.find((one) => same(one.amount, entry.signed) && at - one.at < AGAIN_MS);
-    return other ? { words: 'already went this way', at: other.at } : null;
+    return other ? { words: 'already went this way', at: other.at, isTold: false } : null;
   }
 
   async function review(draft: MoneyDraft): Promise<MoneyReviewed | Refused> {
@@ -575,7 +586,9 @@ export function createSending(deps: SendingDeps) {
             {
               must: 'accept' as const,
               id: AGAIN,
-              words: `Once more: ${many(entry.amount, entry.coin)} ${twin.words} ${ago(now() - twin.at)}.`,
+              words: twin.isTold
+                ? `You sent ${many(entry.amount, entry.coin)} this way at ${clockTime(twin.at)}. Send another?`
+                : `Once more: ${many(entry.amount, entry.coin)} ${twin.words} ${ago(now() - twin.at)}.`,
             },
           ]
         : []),
@@ -1449,6 +1462,11 @@ export function createSending(deps: SendingDeps) {
       const rejected = sent.refused === 'next.wallet_rejected' || sent.refused === 'wallet.passkey' || sent.refused === 'wallet.refused';
       if (rejected && one.passed === null) {
         end(kept, one.id, sent.words, { sentAt: null, count: null });
+        return turned;
+      }
+      if (sent.refused === 'wallet.twice' && one.passed === null) {
+        // Confirming this one again would pay twice as soon as the first is in. So it is over, and whoever wants another one is asked with a review of its own.
+        end(kept, one.id, sent.words, { sentAt: sent.at ?? now(), count: null, doubt: true });
         return turned;
       }
       kept.change(one.id, { is: 'sign', sentAt: null, count: null, why: sent.words });

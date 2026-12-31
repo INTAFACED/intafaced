@@ -287,6 +287,11 @@ export function createTestWalletProvider({
   async function sendInTurn(w, tx, { key, rpc }) {
     const says = b64url(sha256([tx.to, tx.data, BigInt(tx.value === '0x' ? '0x0' : tx.value)].join('|').toLowerCase()));
     const refused = (error, detail = error) => ({ status: 422, body: { error, detail } });
+    /** How long ago that one was signed goes along, so that whoever wants it once more knows of which one they are asked. */
+    const wentBefore = (one, detail) => ({
+      status: 422,
+      body: { error: 'already_waiting', detail, ...(one.signedAt === undefined ? {} : { agoMs: now() - one.signedAt }) },
+    });
     const wordsOf = (err) => String(err instanceof Error ? err.message : err).slice(0, 300);
     const list = () => sent.get(key) ?? [];
     const write = (next) => {
@@ -345,7 +350,7 @@ export function createTestWalletProvider({
         if (await isKnown(one)) {
           // Also when it is in a block by now: they hear of it before they pay it once more.
           change(one, { isOpen: false, isOver: false, isUntold: false });
-          return refused('already_waiting', 'the same payment went out before');
+          return wentBefore(one, 'the same payment went out before');
         }
         if (isPast) ends(one);
         if (isPast || !one.isOpen) continue;
@@ -354,7 +359,7 @@ export function createTestWalletProvider({
         const isTaken = (await Promise.all(others.map(isKnown))).includes(true);
         const said = isTaken ? (isLate(one) ? 'no' : 'open') : (await mayGoOut()) === true ? await handIn(one) : 'open';
         if (said === 'out') change(one, { isOpen: false, isUntold: false });
-        if (said !== 'no') return refused('already_waiting', 'the same payment may be on its way');
+        if (said !== 'no') return wentBefore(one, 'the same payment may be on its way');
         ends(one);
       }
       // Under one number only one can ever go in. So the very same one goes in again, and once that can't, another one may be signed for it.
@@ -382,7 +387,7 @@ export function createTestWalletProvider({
         maxFeePerGas: gasPrice + tip,
         maxPriorityFeePerGas: tip,
       });
-      const one = { nonce: tx.nonce, says, hash: accounts.keccak256(raw), raw, isOpen: true, at: now(), isUntold: true };
+      const one = { nonce: tx.nonce, says, hash: accounts.keccak256(raw), raw, isOpen: true, at: now(), signedAt: now(), isUntold: true };
       write([...list(), one]);
       const said = await handIn(one, true);
       if (said === 'out') return wentOut(one, false);

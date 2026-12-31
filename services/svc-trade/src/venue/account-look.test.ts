@@ -177,6 +177,7 @@ it('the trades of a public address are told exact, and counted among what one pl
               apartResult: a('-0.000000000000000001'),
               fundingApart: null,
               coinFills: 3,
+              olderUnread: false,
             } satisfies AccountTrades,
             asOf: new Date(),
             reportedAt: new Date(),

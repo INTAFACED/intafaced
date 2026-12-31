@@ -1,4 +1,4 @@
-import { SpreadField } from '../../columns/spread';
+import { SpreadField, spreadBudget } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';
@@ -813,21 +813,29 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             />
           )}
         </Field>
-        {t.canSpread && (
-          <SpreadField
-            market={m}
-            mark={t.quote?.mark ?? null}
-            size={v?.size ?? null}
-            value={t.spread}
-            change={t.scheduleTo}
-            protectedFills={t.protect}
-          />
-        )}
         {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
         {byLoss && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
           </button>
+        )}
+        {t.canSpread && (!byLoss || details) && (
+          <SpreadField
+            market={m}
+            mark={t.quote?.mark ?? null}
+            size={v?.size ?? null}
+            value={t.spread}
+            change={(terms) => {
+              if (terms && byRisk) {
+                t.protectTo(true);
+                t.stopTo(t.stopValue || null);
+                t.unitTo('quote');
+                t.sizeTo(spreadBudget(side, v));
+              }
+              t.scheduleTo(terms);
+            }}
+            protectedFills={t.protect}
+          />
         )}
         {futuresSize && (
           <small>{byRisk ? 'Risk · % of equity' : '% of available ' + m.quote + ' as order value · Max with leverage'}</small>
