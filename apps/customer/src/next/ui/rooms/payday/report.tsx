@@ -41,7 +41,7 @@ function Price({ market, price }: { market: string; price: Dec }): JSX.Element {
   return m ? <span data-own="">{waitsAt(m, price)}</span> : <Money n={price} />;
 }
 
-function Dollars({ n }: { n: Dec }): JSX.Element {
+export function Dollars({ n }: { n: Dec }): JSX.Element {
   const whole = cmp(round(n, 0, 'half-up'), n) === 0;
   const text = useCovered(cash(n, false, whole ? 0 : 2));
   return !whole && cmp(abs(n), '0.01') < 0 ? <Money n={n} /> : <strong>{text}</strong>;

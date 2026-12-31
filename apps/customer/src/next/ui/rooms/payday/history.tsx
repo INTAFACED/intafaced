@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
+import { dayHeading } from '../../../../shared/time.ts';
 import { cmp, isDec } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { replayPay, type Budget } from '../../../base/payday.ts';
@@ -133,11 +134,41 @@ function Mine({ setup }: { setup: Setup }): JSX.Element {
   const positions = useLive(plug.positions);
   const fills = useLive(plug.payFills ?? plug.fills);
   const moves = useLive(plug.money?.moves ?? NOT_YET);
-  if (activity.is !== 'known' || positions.is !== 'known' || fills.is !== 'known')
-    return <Replay refreshing words="Waiting for your trades and fills. You can also try a public address." />;
+  if (activity.is !== 'known' || positions.is !== 'known' || fills.is !== 'known') {
+    const sources = [
+      ['your trades', activity.is],
+      ['open positions', positions.is],
+      ['fills', fills.is],
+    ] as const;
+    const failed = sources.find(([, state]) => state === 'unknown');
+    const pending = sources.filter(([, state]) => state !== 'known');
+    const words = failed
+      ? 'Couldn’t read ' + failed[0] + '. Check Activity or try again.'
+      : (pending.some(([, state]) => state === 'loading') ? 'Waiting for ' : 'Refreshing ') +
+        pending.map(([label]) => label).join(' and ') +
+        '.';
+    return <Replay refreshing words={words} />;
+  }
   const book = activity.value;
-  if (book.uncounted || book.untold.length)
-    return <Replay words={book.uncounted || 'Some closed trades are missing. Try again when Activity is up to date.'} />;
+  if (book.uncounted) return <Replay words={book.uncounted} />;
+  const now = Date.now();
+  const today = Math.floor(now / DAY) * DAY;
+  let from: number | null = null;
+  const unknown = new Set<string>();
+  for (const gap of book.untold) {
+    if (!Number.isFinite(gap.at) || gap.at > now) return <Replay words="A close has no reliable date. Check Activity before replaying." />;
+    if (gap.at >= today) unknown.add(gap.market);
+    else if (gap.at >= today - 90 * DAY) from = Math.max(from ?? 0, (Math.floor(gap.at / DAY) + 1) * DAY);
+  }
+  if (from !== null && from >= today)
+    return <Replay words="No complete day since the last unverified trade. Check Activity or try a public address." />;
+  const gaps = [...book.gaps];
+  if (from !== null)
+    gaps.push('Replay starts on ' + dayHeading(from, 'UTC') + ' after an unverified close. Earlier gains and losses are excluded.');
+  // A close today is outside the totals. Its unknown opening time can still block earlier Fridays.
+  const open: Array<PastPay['open'][number]> = [...positions.value];
+  for (const market of unknown) open.push({ market, openedAt: null });
+  if (unknown.size) gaps.push('A trade closed today with an unknown opening time. All Friday payments are held in this estimate.');
   const withdrawals =
     moves.is === 'known'
       ? moves.value
@@ -146,10 +177,10 @@ function Mine({ setup }: { setup: Setup }): JSX.Element {
       : [];
   return (
     <Replay
-      past={{ from: null, trades: book.trades, open: positions.value, fills: fills.value, withdrawals }}
+      past={{ from, trades: book.trades, open, fills: fills.value, withdrawals }}
       outside={false}
       setup={setup}
-      gaps={book.gaps}
+      gaps={gaps}
       missingMoves={moves.is !== 'known'}
     />
   );

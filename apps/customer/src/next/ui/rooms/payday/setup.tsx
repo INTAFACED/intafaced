@@ -5,7 +5,7 @@ import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Budget } from '../../../base/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
-import { ReviewMoney as Money } from './report.tsx';
+import { Dollars, ReviewMoney as Money } from './report.tsx';
 
 type Choice = Pick<Budget, 'rent' | 'rule' | 'amount'> & { name: string };
 export type BillDraft = Choice & { date: string };
@@ -21,18 +21,25 @@ function nextDate(now: number, day: number) {
   return utcDay(at > now ? at : Date.UTC(year, month + 1, day));
 }
 
-/** The bank uses a separate daily allowance for dated bills. The bank alone decides the release time. */
+// Fixed bill policy in crates/svc-bank/src/partner/mod.rs. Only the bank can say when a specific hold ends.
+const DAILY_BILLS = '5000';
+const NEW_PAYEE_FREE = '1000';
 export function aboveBillLimit(amount: string) {
-  return /^\d+(?:\.\d{1,6})?$/.test(amount) && cmp(amount, '5000') > 0;
+  return /^\d+(?:\.\d{1,6})?$/.test(amount) && cmp(amount, DAILY_BILLS) > 0;
 }
 export function Delay({ amount, date }: { amount: string; date: string }) {
   if (!/^\d+(?:\.\d{1,6})?$/.test(amount) || !date) return null;
-  if (aboveBillLimit(amount)) return <p>Up to $5,000 a day can be set aside for bills. Enter a smaller amount.</p>;
+  if (aboveBillLimit(amount))
+    return (
+      <p>
+        Up to <Dollars n={DAILY_BILLS} /> a day can be set aside for bills. Enter a smaller amount.
+      </p>
+    );
   const soon = Date.parse(date + 'T00:00:00Z') < Date.now() + 86400000;
-  if (!soon && cmp(amount, '1000') <= 0) return null;
+  if (!soon && cmp(amount, NEW_PAYEE_FREE) <= 0) return null;
   return (
     <p>
-      If bills to new recipients exceed $1,000 in 24 hours, the bank can hold this bill for 24 hours from setup.
+      If bills to new recipients exceed <Dollars n={NEW_PAYEE_FREE} /> in 24 hours, the bank can hold this bill for 24 hours from setup.
       {soon ? ' That could be after midnight on the due date.' : ''}
     </p>
   );
