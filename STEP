@@ -1,8 +1,7 @@
-globalThis.body=async()=>(await kit.squash(page.locator('body')));
-await page.goto('/my/savings'); await t.settle(); const L=page.getByLabel('Stays ready in your wallet'); await L.waitFor({timeout:40000}); 
-const B=page.getByRole('button',{name:'Switch on',exact:true});
-for(let i=0;i<20;i++){await L.fill('100'); await kit.wait(500); if(await B.isEnabled())break;}
-print((await body()).slice(0,1500)); await t.snap('l1-before'); await B.click();
-for(let i=0;i<40;i++){await kit.wait(250); const s=await body(); if(!/Stays ready in your wallet/.test(s)||/Switch off/.test(s)) break;}
-await page.goto('/money'); for(let i=0;i<14;i++){await kit.wait(700); const s=await body(); print(i,s.match(/Everything you have.{0,120}/)?.[0]??s.slice(0,120));}
-print(await sav()); await t.snap('l2-money');
+const room=async()=>{await page.goto('/my/savings'); await t.settle(); await kit.wait(2500);}; globalThis.room=room;
+await room(); await W.until('in',async()=>!/sending/.test(await sav()),{seconds:60,every:1000}); print(await sav());
+await page.getByRole('button',{name:/^A month goes by/}).first().click(); await kit.wait(6000); print((await body()).slice(60,1500)); await t.snap('l3-month');
+print('PAY', (await S.payFriend(me,w.handle,300,'Dinner')).slice(0,700)); await kit.wait(1500); await t.snap('l4-paid');
+await W.until('settled',async()=>!/sending/.test(await sav()),{seconds:60,every:1000}).catch(e=>print(e.message)); print(await sav());
+await room(); print((await body()).slice(60,1200));
+await page.getByRole('button',{name:/^Switch off, and bring/}).first().click(); await W.until('off',async()=>/"state":"off"/.test(await sav()),{seconds:90,every:1000}).catch(e=>print(e.message)); print('OFF',await sav()); await kit.wait(2500); print((await body()).slice(60,1300)); await t.snap('l5-off');
