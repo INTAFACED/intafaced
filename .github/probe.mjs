@@ -1,5 +1,6 @@
 // Takes blocks back while payments come in, and looks whether every block still has the one before it.
 import { spawn } from 'node:child_process';
+import { takeBack } from './take-back.ts';
 
 const port = 18000 + Math.floor(Math.random() * 2000);
 const url = `http://127.0.0.1:${port}`;
@@ -29,17 +30,14 @@ while (Date.now() < end && holes.length < 20) {
   await rpc('anvil_mine', '0xc', '0x1');
   const depth = 1 + Math.floor(Math.random() * 4);
   const early = HOW.startsWith('early') ? people.map((from) => post([pay(from), pay(from)]).catch(() => null)) : [];
-  const back = post([
-    { jsonrpc: '2.0', id: 1, method: 'anvil_reorg', params: [depth, []] },
-    { jsonrpc: '2.0', id: 2, method: 'anvil_dropAllTransactions', params: [] },
-  ]);
+  const back = takeBack(url, depth);
   if (isQuiet) await back;
   const sent = [];
   for (let i = 0; i < 8; i++) sent.push(post([pay(people[i]), pay(people[i])]).catch(() => null));
   await Promise.all([back, ...early, ...sent]);
-  await nap(20);
+  if (HOW.startsWith('early')) await nap(0);
   let at = await rpc('eth_getBlockByNumber', 'latest', false);
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 40 && Number(at.number) > 0; i++) {
     const before = await rpc('eth_getBlockByHash', at.parentHash, false);
     const same = before === null ? null : await rpc('eth_getBlockByNumber', before.number, false);
     if (before === null || same?.hash !== before.hash) {
