@@ -300,7 +300,8 @@ export function previewOf(
 
   const problems: MoneyProblem[] = [];
   const say = (words: string, weight: MoneyProblem['weight']) => problems.push({ field: 'amount', words, weight });
-  if (compare(amount, most) > 0) say(`${many(str(most), way.asset)} may leave ${PLACE[draft.from]} now.`, 'stops');
+  if (compare(amount, most) > 0)
+    say(`${many(str(most), way.asset)} may leave ${PLACE[draft.from]} now.${way.because ? ` ${way.because}` : ''}`, 'stops');
   else if (amount <= fee) say(`It has to be more than the fee of ${many(str(fee), way.asset)}.`, 'stops');
   else if ((draft.from === 'wallet' || (way.legs === 2 && way.to === 'trading')) && least !== null && amount < least)
     say(`The least is ${many(str(least), way.asset)}. Less than that is never credited and doesn’t come back.`, 'stops');

@@ -3,7 +3,7 @@ import { withdrawWays, type WithdrawWay } from '../../../features/money/move/mov
 import { depositCoin, type VenueDepositRoute, type VenueWithdrawalTerms } from '../../../features/protocol/plain';
 import { add, dec, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
-import type { Way, Where } from '../../plug/money';
+import type { Because, Way, Where } from '../../plug/money';
 import type { Soon } from '../moves/sending/pace';
 import { nameOf, plus, unreal } from '../moves/sending/ways';
 import { has, type Answer } from '../store';
@@ -17,6 +17,8 @@ export interface WaysIn {
   readonly networks: readonly Network[];
   /** What may leave trading. Null: that couldn't be read. */
   readonly leaves: Dec | null;
+  /** Why less may leave than lies free there, where the exchange says it. */
+  readonly because?: readonly Because[];
   /** Play money that can’t leave (`stays`). */
   readonly stays: boolean;
   readonly dollar: string;
@@ -186,8 +188,15 @@ export function waysOf(all: WaysIn): Way[] {
   // ---- out of trading, the best way first
   const [terms, may] = [has(all.terms) ? all.terms.value : null, dec(all.leaves)];
   const ways = withdrawWays(terms);
+  /** The two largest. The others stand on the page of the trading account. */
+  const because = (all.because ?? [])
+    .slice(0, 2)
+    .map((one) => one.words)
+    .join(' ');
+  const whyLess = because ? { because } : {};
   const whyNot = (least: Scaled | null): string | null => {
-    return may === null ? 'What may leave your trading account can’t be read right now.' : short('trading', dollar, may, least);
+    const words = may === null ? 'What may leave your trading account can’t be read right now.' : short('trading', dollar, may, least);
+    return words && [words, because].filter(Boolean).join(' ');
   };
   for (const way of ways) {
     const cost = costOf(way);
@@ -210,6 +219,7 @@ export function waysOf(all: WaysIn): Way[] {
       off: all.stays ? PLAY : off(whyNot(least)),
       ...(network ? { network } : {}),
       ...(dry === undefined ? {} : { dry }),
+      ...whyLess,
       dangers: [],
     });
   }
@@ -242,6 +252,7 @@ export function waysOf(all: WaysIn): Way[] {
       legs: 1,
       off: all.stays ? PLAY : off(whyNot(least)),
       ...(onto ? { network: onto } : {}),
+      ...whyLess,
       dangers: [],
     });
   }
