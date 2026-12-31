@@ -4,7 +4,7 @@ import { again, decide, promiseOf, purseOf, UNSEEN_PURSE, type Kept, type Seen }
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { keptOf, lower, write, type Db, type PromiseRow } from './db.js';
-import type { Block } from './network.js';
+import { nameOf, type Block } from './network.js';
 
 const WHY: Record<TakeNo, string> = {
   'money.not_enough': 'There isn’t enough in the wallet for this.',
@@ -33,17 +33,16 @@ const openOf = (db: Db, wallet: string, after: bigint) => db<PromiseRow[]>`
   SELECT * FROM promises WHERE wallet = ${wallet} AND (ended IS NULL OR (ended = 'final' AND (seen_block > ${after} OR id IN (
     SELECT id FROM promises WHERE wallet = ${wallet} AND ended = 'final' ORDER BY seen_block DESC LIMIT ${LAST_FINAL}))))`;
 
-/** A wallet at one block: what it has, and which of its open numbers the token had taken by then. */
+/** A wallet at one block: what it has, and which of its open numbers had been taken by then, each by its `nameOf`. */
 interface Look extends Seen {
-  readonly looked: ReadonlySet<Hex>;
-  readonly gone: ReadonlySet<Hex>;
+  readonly looked: ReadonlySet<string>;
+  readonly gone: ReadonlySet<string>;
 }
 async function look(app: App, wallet: Address, numbers: readonly { readonly room: Room; readonly nonce: Hex }[]): Promise<Look> {
   try {
     const block: Block = await app.network.newest();
     const open = await openOf(app.sql, wallet, block.number);
-    // A number is one part of the app's alone, so each is asked about once.
-    const looked = new Map([...open, ...numbers].map(({ room, nonce }) => [nonce, { room, wallet, nonce }]));
+    const looked = new Map([...open, ...numbers].map(({ room, nonce }) => [nameOf({ room, wallet, nonce }), { room, wallet, nonce }]));
     const [has, gone] = await Promise.all([app.network.has(wallet, block), app.network.taken([...looked.values()], block)]);
     return { has, block: block.number, time: block.time, looked: new Set(looked.keys()), gone };
   } catch (err) {
@@ -56,7 +55,7 @@ async function look(app: App, wallet: Address, numbers: readonly { readonly room
  * ahead our own watch is. One that nobody has looked at was promised a moment ago, and counts.
  */
 const waiting = (app: App, rows: readonly PromiseRow[], { gone }: Look): Kept[] =>
-  rows.filter((row) => !gone.has(row.nonce)).map((row) => ({ ...keptOf(row, app.network.chainId), end: null, fact: null }));
+  rows.filter((row) => !gone.has(nameOf(row))).map((row) => ({ ...keptOf(row, app.network.chainId), end: null, fact: null }));
 
 async function everybodyHasCarried(app: App): Promise<void> {
   const said = new Set((await app.sql<{ room: string }[]>`SELECT room FROM carried`).map((row) => row.room));
@@ -111,9 +110,10 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         refunded,
         seen,
       });
-      if ('no' in said) return { ...said, sure: open.every((row) => seen.looked.has(row.nonce)) };
+      if ('no' in said) return { ...said, sure: open.every((row) => seen.looked.has(nameOf(row))) };
       // The token has taken the number of something that was never promised here. It will take it for nothing else.
-      if (said.fresh.some((terms) => seen.gone.has(lowerHex(terms.nonce)))) return { no: 'money.number_used', sure: true } as const;
+      if (said.fresh.some((terms) => seen.gone.has(nameOf({ room, wallet, nonce: lowerHex(terms.nonce) }))))
+        return { no: 'money.number_used', sure: true } as const;
       for (const terms of said.lower) await lower(tx, { room, terms });
       for (const terms of said.fresh)
         if (!(await write(tx, { room, userId, wallet, terms })))

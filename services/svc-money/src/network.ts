@@ -30,6 +30,8 @@ export interface Numbered {
   readonly wallet: Address;
   readonly nonce: Hex;
 }
+/** The savings contract and the token each keep numbers of their own, so a number alone doesn't say which one is meant. */
+export const nameOf = ({ room, wallet, nonce }: Numbered): string => `${room}:${wallet}:${nonce}`;
 export interface Payment extends Numbered {
   readonly to: Address;
   /** Every amount that was signed for it. */
@@ -44,13 +46,15 @@ const PAGE = 5_000n;
 const MOST_PAGES = 400;
 
 export class Network {
+  /** The only contract that puts money into savings: its address follows from its code and these dollars. */
+  readonly savings: Address;
   private constructor(
     private readonly client: PublicClient,
     readonly chainId: number,
     private readonly token: Address,
-    /** The only contract that puts money into savings: its address follows from its code and these dollars. */
-    readonly savings: Address,
-  ) {}
+  ) {
+    this.savings = lowerHex(savingsPlace(token).address);
+  }
 
   /** Who takes the numbers of this part of the app. The transfer is the token's in any case. */
   private readonly keeper = (room: Room): Address => (room === 'save' ? this.savings : this.token);
@@ -74,7 +78,7 @@ export class Network {
     });
     if (chainId !== at.chainId) throw new Error(`money.other_network: the node is of network ${chainId}, not of ${at.chainId}`);
     if (decimals !== 6) throw new Error('money.token_refused: these dollars don’t have six decimals');
-    return new Network(client, chainId, at.token, lowerHex(savingsPlace(at.token).address));
+    return new Network(client, chainId, at.token);
   }
 
   private async block(which: { blockTag: 'latest' | 'finalized' } | { blockNumber: bigint }): Promise<Block> {
@@ -98,8 +102,8 @@ export class Network {
       blockHash: at.hash,
       requireCanonical: true,
     });
-  /** Which of these numbers have been taken, as of this block. */
-  async taken(numbers: readonly Numbered[], at: Block): Promise<ReadonlySet<Hex>> {
+  /** Which of these numbers have been taken, as of this block, each by its `nameOf`. */
+  async taken(numbers: readonly Numbered[], at: Block): Promise<ReadonlySet<string>> {
     const said = await Promise.all(
       numbers.map(({ room, wallet, nonce }) =>
         this.client.readContract({
@@ -112,7 +116,7 @@ export class Network {
         }),
       ),
     );
-    return new Set(numbers.flatMap(({ nonce }, i) => (said[i] ? nonce : [])));
+    return new Set(numbers.flatMap((one, i) => (said[i] ? nameOf(one) : [])));
   }
 
   /** What became of a number that is taken as of this block: looked for from there backwards, because it is nearly always in the first page. */

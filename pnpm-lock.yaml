@@ -1956,6 +1956,9 @@ importers:
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
