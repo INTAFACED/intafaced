@@ -24,7 +24,9 @@ export const accessEnds = {
   },
   sessions: async (tx, user, r) => {
     if (r.kind !== 'freeze' && r.kind !== 'panic') return 0;
-    return (await tx`UPDATE sessions SET revoked=true WHERE user_id=${user} AND revoked=false RETURNING id`).length;
+    return (
+      await tx`UPDATE sessions SET revoked=true,ended_by_freeze=${r.kind === 'freeze'} WHERE user_id=${user} AND revoked=false RETURNING id`
+    ).length;
   },
   api_keys: async (tx, user, r) => {
     if (r.kind === 'assistant') return 0;
