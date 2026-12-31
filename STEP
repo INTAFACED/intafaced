@@ -1,12 +1,5 @@
 const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
-const css = "@media (min-height:1100px){.glass .gr.fresh{align-content:start}}/* Here somebody types, and the panes grow and shrink by it: a distance from the top that is always the same leaves the field where it is. */
-@media (min-height: 720px) and (min-width: 1181px) {
-  .glass .gr.fresh {
-    box-sizing: border-box;
-    padding-top: max(0px, 38vh - 265px);
-  }
-}
-";
+const css = "@media (min-height:1100px){.glass .gr.fresh{align-content:start}}/* Here somebody types, and the panes grow and shrink by it: a distance from the top that is always the same leaves the field where it is. */ @media (min-height: 720px) and (min-width: 1181px) {   .glass .gr.fresh {     box-sizing: border-box;     padding-top: max(0px, 38vh - 265px);   } } ";
 const put = () => page.evaluate((css) => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }, css);
 const where = async (w) => print(w, JSON.stringify(await page.evaluate(() => { const r = (s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b && [Math.round(b.top), Math.round(b.bottom)]; }; return { gr: r('.gr'), field: r('.gr textarea, .gr input'), cols: [...document.querySelectorAll('.gr > *')].map((e) => [Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().bottom), e.scrollHeight - e.clientHeight]) }; })));
 await page.setViewportSize({ width: 1710, height: 980 });
