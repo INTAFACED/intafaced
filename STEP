@@ -1,4 +1,6 @@
 globalThis.P = print;
 {
-const p=O.page; await ask('evm_setIntervalMining',[4]); await p.waitForTimeout(12000); print('PAGE', await say(p,300)); await mine(p); print('STOPPED', await say(p,420), 'pool', await pool()); await O.snap('z15-stopped'); await row(p,'Friends').click(); await p.waitForTimeout(1500); print('friends', (await bx(p,900)));
+const p=O.page; await freeze(O); await keyHere(p); 
+await row(p,'Everyday wallet').click(); await p.waitForTimeout(2000); await box(p).getByRole('button',{name:'Switch it off'}).click(); await p.waitForTimeout(7000); print('OFF LOOK', await say(p,900).then(x=>x.slice(-500))); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); print('OFF', (await say(p,1500)).slice(600)); await O.snap('z16-off'); print(await k(p).locator('button').allInnerTexts());
+await row(p,'Everyday wallet').click(); await p.waitForTimeout(2500); print('EVERYDAY', await bx(p), await box(p).locator('button').allInnerTexts());
 }
