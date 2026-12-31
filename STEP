@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await page.waitForTimeout(3000);
-await t.snap('p-withdraw')
-const sheet = page.locator('.sh-body').last()
-return (await sheet.innerText().catch(()=>'no sheet'))+'\n----\n'+JSON.stringify(await kit.pressable(page)).slice(-700)
+t = await home('phone');
+return JSON.stringify(Object.keys(t))+' '+typeof t.page+' '+page.viewportSize()?.width+' '+t.page?.viewportSize?.().width
