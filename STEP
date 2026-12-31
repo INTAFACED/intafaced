@@ -1,1 +1,2 @@
-console.log('hi'); return 1
+await t.go('/money'); await page.waitForTimeout(3000);
+return { text: (await page.locator('body').innerText()).slice(0,3500), press: await kit.pressable(page) };
