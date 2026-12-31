@@ -1,0 +1,11 @@
+await t.go('/my/get-paid'); await kit.wait(2500);
+await page.getByRole('button',{name:/See it with an example/}).click(); await page.waitForURL(/link-/,{timeout:20000}); await kit.wait(1500);
+await page.getByRole('button',{name:/Let them in/}).click(); await kit.wait(12000);
+await t.go('/my/get-paid'); await kit.wait(2000); print('HEAD1',await page.locator('.gr-sum').first().innerText());
+globalThis.give=async(name,amount)=>{ await page.getByRole('button',{name}).first().click(); await kit.wait(1500);
+ await page.getByRole('button',{name:'Give back',exact:true}).click(); await kit.wait(500); if(amount) await page.getByRole('textbox',{name:'How much goes back'}).fill(amount); await kit.wait(300);
+ print('ASK',(await page.locator('.gr-col').last().innerText())); const h=page.getByRole('button',{name:/^Hold to give back/}); await h.scrollIntoViewIfNeeded(); const x=await h.boundingBox(); await page.mouse.move(x.x+x.width/2,x.y+x.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(5000);
+ print('DONE',(await page.locator('.gr-main').first().innerText()));
+ await page.getByRole('button',{name:'← Get paid'}).click(); await kit.wait(1500); };
+await give(/@sol_46/,null); await give(/@juno_10/,'12.34');
+print('HEAD2',await page.locator('.gr-sum').first().innerText()); print(await page.locator('.gr-list').first().innerText());
