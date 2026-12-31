@@ -746,15 +746,15 @@ it('says what stops a claim, as it is, where the main key isn’t', async () => 
 // Catches: a freeze that signs out, so this browser forgets the key; then a warning that sends them to another device, and the button far below it (walk of
 // 31 Dec 2026). A stop is never held up by that.
 it('offers the key of this device in the warning itself, once', async () => {
-  const waits_ = [{ id: '1', deed: { what: 'nobody' }, from: 0, until: 99 }] as unknown as Account['waiting'],
+  const waiting: Account['waiting'] = [{ id: '1', deed: { what: 'main key', to: '0xthief' }, from: 0, until: 99 }],
     finds = (where: string) =>
       [...document.querySelectorAll(`${where} button`)].filter((one) => one.textContent === 'My main key is on this device').length;
   for (const key of [null, 'other'] as const) {
-    const said = await show({ accounts: some(account({ key, waiting: waits_ })) }, 'kept money');
+    const said = await show({ accounts: some(account({ key, waiting })) }, 'kept money');
     expect([key, finds('.k-warn'), finds('.k-set')]).toEqual([key, 1, 1]);
     expect(said).not.toContain('on another device');
   }
-  await show({ accounts: some(account({ key: 'main', waiting: waits_ })) }, 'kept money');
+  await show({ accounts: some(account({ key: 'main', waiting })) }, 'kept money');
   expect(finds('.k-warn')).toBe(0);
   // Nothing waits: it stands on the page itself.
   await show({ accounts: some(account()) }, 'kept money');
