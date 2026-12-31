@@ -32,15 +32,18 @@ export const keySchema = z
   .regex(/^[a-z][a-z0-9_-]*(:[a-z0-9._-]+)+$/)
   .max(200);
 
-/** The parts of the app that take promises. Each speaks only for its own. */
-export const ROOMS = ['people-pay', 'get-paid'] as const;
+/**
+ * The parts of the app that take promises. Each speaks only for its own. What `save` promises goes into the person's own savings: it isn't the token that
+ * takes its number but our savings contract, which is where the money goes (`to`). It shows a number in the same words and right before the transfer.
+ */
+export const ROOMS = ['people-pay', 'get-paid', 'save'] as const;
 export const roomSchema = z.enum(ROOMS);
 export type Room = (typeof ROOMS)[number];
 
 const ONE_LINE = new RegExp(String.raw`^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]*$`);
 /** What the payer reads about it later. It holds nothing about anybody that the payer didn't see. */
 export const whatSchema = z.object({
-  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund']),
+  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund', 'saving']),
   title: z.string().max(200).regex(ONE_LINE, 'one line of plain text'),
   /** What the one who is paid was called then. Null: whoever opens a link. */
   payee: z.string().min(1).max(80).regex(ONE_LINE, 'one line of plain text').nullable(),
@@ -122,8 +125,11 @@ export const promiseSchema = z.object({
   amount: sumSchema,
   state: promiseStateSchema,
   why: releasedWhySchema.nullable(),
-  /** The transfer that the network shows for it: `<chain>:<transaction>:<number of its log>`. The same transfer in another list is the same payment. */
-  fact: z.object({ id: z.string().regex(/^\d+:0x[0-9a-f]{64}:\d+$/), at: secondSchema }).nullable(),
+  /**
+   * The transfer that the network shows for it: `<chain>:<transaction>:<number of its log>`. The same transfer in another list is the same payment.
+   * `amount`: what really moved, which is one of the amounts that were signed under this number.
+   */
+  fact: z.object({ id: z.string().regex(/^\d+:0x[0-9a-f]{64}:\d+$/), at: secondSchema, amount: sumSchema }).nullable(),
   takenAt: z.string().datetime(),
 });
 export type MoneyPromise = z.infer<typeof promiseSchema>;
@@ -140,3 +146,53 @@ export const purseSchema = z.object({
   later: z.array(z.object({ from: secondSchema, amount: sumSchema, what: whatSchema })),
 });
 export type Purse = z.infer<typeof purseSchema>;
+
+/** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
+const transferSchema = promiseSchema.shape.fact.unwrap();
+/** What somebody paid out of their wallet, for themselves to read. */
+export const receiptSchema = z.object({
+  /** The same payment always has the same one. */
+  id: z.string().max(240),
+  ...promiseSchema.omit({ userId: true, key: true, toUser: true, refunds: true }).shape,
+  /** What came back of it so far, and the transfers that brought it. */
+  refunded: sumSchema,
+  refundedBy: z.array(transferSchema),
+  /** It gives something back itself. */
+  isRefund: z.boolean(),
+});
+export type Receipt = z.infer<typeof receiptSchema>;
+
+/** What somebody has said about everything that leaves their wallet by the app. */
+export const wardSchema = z.object({
+  /** Nothing new is agreed to. */
+  off: z.boolean(),
+  offSince: z.string().datetime().nullable(),
+  /** The most that may leave in 24 hours: theirs or the app's, whichever is lower. What gives money back isn't counted. Null: there is none. */
+  day: sumSchema.nullable(),
+  /** The app's own, which nobody gets above. */
+  most: sumSchema.nullable(),
+  /** What was agreed to in the last 24 hours, and what of earlier has begun in them. */
+  used: sumSchema,
+  /** When each part of it stops counting, the first one first. */
+  frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
+  /** A higher one, or none at all, that was asked for and doesn't hold yet. */
+  next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable(),
+});
+export type Ward = z.infer<typeof wardSchema>;
+/** Something that leaves somebody's Spending. The limit is in dollars, so another currency has to be refused, and never counted as if it were one. */
+export const elsewhereSchema = z
+  .object({ userId: userSchema, key: z.string().min(1).max(200).regex(ONE_LINE), asset: z.literal('USDC'), amount: payAmountSchema })
+  .strict();
+export type Left = z.infer<typeof elsewhereSchema>;
+export const openSchema = z.object({
+  ward: wardSchema,
+  /** Everything that can still leave the wallet, today or on a later day, or that the network could still take back. */
+  open: z.array(receiptSchema),
+});
+export type OpenPayments = z.infer<typeof openSchema>;
+export const receiptsSchema = z.object({
+  receipts: z.array(receiptSchema),
+  /** Asks for the ones before these. Null: there are none. */
+  next: z.string().nullable(),
+});
+export type Receipts = z.infer<typeof receiptsSchema>;

@@ -2072,7 +2072,8 @@
       "shape": [
         ["weekday", 247],
         ["cap", 27],
-        ["earnings", 470]
+        ["earnings", 470],
+        ["owner", 504]
       ],
       "catchall": "strict"
     },
@@ -4110,6 +4111,115 @@
         ["cardId", 3],
         ["action", 492]
       ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 2
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 0
+        },
+        {
+          "k": "max_length",
+          "n": 16
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 3
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 1
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 13
+        }
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["once", "weekly", "monthly"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["payee", 3],
+        ["minor", 481]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["name", 245],
+        ["country", 494],
+        ["account", 489],
+        ["bank", 495]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["payee", 3],
+        ["minor", 481],
+        ["currency", 496],
+        ["debit", 481],
+        ["fee", 497],
+        ["firstMs", 498],
+        ["times", 494],
+        ["cadence", 499],
+        ["source", 503]
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["new", "bill"]
+    },
+    {
+      "t": "optional",
+      "in": 244
     }
   ],
   "inputs": {
@@ -4217,6 +4327,10 @@
     "cards.openBill": 483,
     "cards.payBill": 484,
     "cards.changeLimits": 491,
-    "cards.sample": 493
+    "cards.sample": 493,
+    "bankPay.cancel": 482,
+    "bankPay.quote": 500,
+    "bankPay.save": 501,
+    "bankPay.schedule": 502
   }
 }

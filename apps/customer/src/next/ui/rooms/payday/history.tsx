@@ -5,7 +5,7 @@ import { replayPay, type Budget } from '../../../base/payday.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { PastPay } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
-import { Report } from './report.tsx';
+import { Answer, Report } from './report.tsx';
 import { PracticePlan } from './plan.tsx';
 import './history.css';
 
@@ -21,7 +21,6 @@ export default function History({ close, inline = false }: { close(): void; inli
   }, [inline]);
   const body = (
     <>
-      <p>Replay up to 90 days of trading against one monthly bill. Nothing moves.</p>
       {plug.readPayHistory ? (
         <nav aria-label="Whose trades">
           <button type="button" aria-pressed={!other} onClick={() => choose(false)}>
@@ -85,34 +84,43 @@ function Public(): JSX.Element {
   }
   return (
     <>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void look();
-        }}
-      >
-        <label>
-          Public Hyperliquid address
-          <input
-            value={address}
-            placeholder="0x…"
-            required
-            pattern="0x[a-fA-F0-9]{40}"
-            maxLength={42}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => {
-              current.current?.abort();
-              say('');
-              show(null);
-              type(e.target.value);
-            }}
-          />
-        </label>
-        <button type="submit">Read trades</button>
-      </form>
-      <p role="status">{status}</p>
-      {history ? <Plan past={history} outside /> : null}
+      {!history ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void look();
+          }}
+        >
+          <label>
+            Public Hyperliquid address
+            <input
+              value={address}
+              placeholder="0x…"
+              required
+              pattern="0x[a-fA-F0-9]{40}"
+              maxLength={42}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => {
+                current.current?.abort();
+                say('');
+                show(null);
+                type(e.target.value);
+              }}
+            />
+          </label>
+          <button type="submit">Read trades</button>
+        </form>
+      ) : null}
+      {status ? <p role="status">{status}</p> : null}
+      {history ? (
+        <>
+          <Replay past={history} outside />
+          <button type="button" onClick={() => show(null)}>
+            Change public address
+          </button>
+        </>
+      ) : null}
     </>
   );
 }
@@ -124,10 +132,10 @@ function Mine(): JSX.Element {
   const fills = useLive(plug.payFills ?? plug.fills);
   const moves = useLive(plug.money?.moves ?? NOT_YET);
   if (activity.is !== 'known' || positions.is !== 'known' || fills.is !== 'known')
-    return <p role="status">Waiting for current trades and fills. You can also try a public address.</p>;
+    return <Replay refreshing words="Waiting for your trades and fills. You can also try a public address." />;
   const book = activity.value;
   if (book.uncounted || book.untold.length)
-    return <p>{book.uncounted || 'Some closed trades are missing. Try again when Activity is up to date.'}</p>;
+    return <Replay words={book.uncounted || 'Some closed trades are missing. Try again when Activity is up to date.'} />;
   const withdrawals =
     moves.is === 'known'
       ? moves.value
@@ -135,28 +143,106 @@ function Mine(): JSX.Element {
           .map((m) => ({ at: m.startedAt, amount: m.amount, asset: m.asset }))
       : [];
   return (
-    <>
-      {book.gaps.length ? <p>Partial history · {book.gaps.join(' · ')}</p> : null}
-      {moves.is !== 'known' ? <p>Past withdrawals are unavailable.</p> : null}
-      <Plan past={{ from: null, trades: book.trades, open: positions.value, fills: fills.value, withdrawals }} outside={false} />
-    </>
+    <Replay
+      past={{ from: null, trades: book.trades, open: positions.value, fills: fills.value, withdrawals }}
+      outside={false}
+      gaps={book.gaps}
+      missingMoves={moves.is !== 'known'}
+    />
   );
 }
 
 const valid = (n: string) => /^\d{1,14}(?:\.\d{1,6})?$/.test(n) && isDec(n);
-function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Element {
+const DAY = 86400000;
+type HistoryRead = {
+  past: PastPay;
+  outside: boolean;
+  gaps?: readonly string[];
+  missingMoves?: boolean;
+};
+
+function noCloses({ past, outside }: HistoryRead): string | null {
+  const now = Date.now();
+  const today = Math.floor(now / DAY) * DAY;
+  const start = Math.max(today - 90 * DAY, Math.ceil((past.from ?? 0) / DAY) * DAY);
+  if (!past.trades.some((t) => t.closedAt >= start && t.closedAt < today)) {
+    const recent = past.trades.some((t) => t.closedAt >= today && t.closedAt <= now);
+    const empty = !outside && !past.trades.length && past.from === null;
+    if (recent) return 'Today’s trades join the replay after midnight UTC.';
+    return empty ? 'You haven’t closed a trade yet, so there’s nothing to look back on.' : 'No trades closed in the days we could read.';
+  }
+  return null;
+}
+
+// Keep the example and its inputs mounted while the person’s own history refreshes.
+function Replay(read: HistoryRead | { words: string; refreshing?: boolean }): JSX.Element {
+  const [example, show] = useState(false);
+  const [started, start] = useState(false);
+  const words = 'words' in read ? read.words : noCloses(read);
+  const ready = words === null;
+  useEffect(() => {
+    if (ready) start(true);
+  }, [ready]);
+  if (example) return <Example close={() => show(false)} />;
+  if (ready && 'past' in read) return <Plan {...read} />;
+  // Keep the mounted inputs during a refresh. Never keep the previous trades or estimate.
+  if (started && 'words' in read && read.refreshing) return <Plan past={null} outside={false} waiting={read.words} />;
+  return (
+    <>
+      <p role="status">{words}</p>
+      <button type="button" onClick={() => show(true)}>
+        Try an example
+      </button>
+    </>
+  );
+}
+
+function Example({ close }: { close(): void }): JSX.Element {
+  const today = Math.floor(Date.now() / DAY) * DAY;
+  const trades = ['2400', '-1600', '650', '900', '1550'].map((result, i) => {
+    const closedAt = today - (41 - i * 8) * DAY;
+    return { market: 'BTC-PERP', openedAt: closedAt - 3600000, closedAt, result };
+  });
+  return (
+    <>
+      <p className="pd-example">
+        Example · made-up trades and cash
+        <button type="button" onClick={close}>
+          Close example
+        </button>
+      </p>
+      <Plan past={{ from: today - 42 * DAY, trades, open: [], fills: [], withdrawals: [] }} outside={false} />
+    </>
+  );
+}
+
+function Plan({
+  past,
+  outside,
+  gaps = [],
+  missingMoves = false,
+  waiting,
+}: Omit<HistoryRead, 'past'> & ({ past: PastPay; waiting?: never } | { past: null; waiting: string })): JSX.Element {
+  const costField = useRef<HTMLLabelElement>(null);
+  useEffect(() => {
+    // The phone opens inline near the foot of Money. Bring the answer above the fixed navigation once.
+    costField.current?.closest('.pd-inline')?.scrollIntoView({ block: 'start' });
+  }, []);
   const ways = useLive(usePlug().money?.ways ?? NOT_YET);
   const observed =
     ways.is === 'known' ? ways.value.find((w) => w.from === 'trading' && w.to === 'spending' && w.asset === 'USDC')?.fee : null;
+  const [expanded, expand] = useState(false);
   const [assumed, setFee] = useState<string | null>(null);
   const fee = assumed ?? observed ?? '1';
   const [name, rename] = useState('Rent');
-  const [rent, cost] = useState('');
-  const [startingCash, set] = useState('');
+  const [rent, cost] = useState('800');
+  const [startingCash, set] = useState('0');
   const [day, due] = useState('1');
   const [rule, choose] = useState<Budget['rule']>('percent');
   const [amount, pay] = useState('25');
   const ok =
+    /^[1-9]\d?$/.test(day) &&
+    Number(day) <= 31 &&
     name.trim() &&
     valid(fee) &&
     valid(startingCash) &&
@@ -165,60 +251,69 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
     valid(amount) &&
     cmp(amount, '0') > 0 &&
     (rule === 'dollars' || cmp(amount, '100') <= 0);
+  const now = Date.now();
+  const result = past && ok ? replayPay(past, now, { fee, startingCash, rent, rule, amount, day: Number(day) }) : null;
   return (
     <>
-      <p>Enter your monthly bill and how much you had set aside at the start.</p>
-      <div className="pd-grid">
-        <label>
-          Monthly bill
-          <input maxLength={40} value={name} onChange={(e) => rename(e.target.value)} />
-        </label>
-        <label>
-          Amount ($)
-          <input inputMode="decimal" value={rent} onChange={(e) => cost(e.target.value)} />
-        </label>
-        <label>
-          Due each month
-          <select value={day} onChange={(e) => due(e.target.value)}>
-            {Array.from({ length: 31 }, (_, i) => (
-              <option key={i} value={i + 1}>
-                Day {i + 1}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Starting cash ($)
-          <input inputMode="decimal" value={startingCash} onChange={(e) => set(e.target.value)} />
-        </label>
-        <label>
-          Every Friday
-          <select value={rule} onChange={(e) => choose(e.target.value === 'dollars' ? 'dollars' : 'percent')}>
-            <option value="percent">Share of gains</option>
-            <option value="dollars">Fixed cap</option>
-          </select>
-        </label>
-        <label>
-          {rule === 'percent' ? 'Share (%)' : 'Up to ($)'}
-          <input inputMode="decimal" value={amount} onChange={(e) => pay(e.target.value)} />
-        </label>
-        <label>
-          Assumed fee ($)
-          <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
-        </label>
-      </div>
-      {!rent || !startingCash ? (
-        <p>Enter the bill and your starting cash, even if it was zero.</p>
-      ) : ok ? (
-        <Report
-          name={name.trim()}
-          past={past}
-          result={replayPay(past, Date.now(), { fee, startingCash, rent, rule, amount, day: Number(day) })}
-          outside={outside}
-        />
+      {gaps.length ? <p>Partial history · {gaps.join(' · ')}</p> : null}
+      {!past ? (
+        <p role="status">{waiting}</p>
+      ) : result ? (
+        <Answer name={name.trim()} result={result} outside={outside} />
       ) : (
-        <p role="alert">Name a bill and enter positive amounts. Cash and fees can be zero. A share can’t exceed 100%.</p>
+        <p role="alert">Check the bill, day (1–31), starting cash, fee and payday. A share can’t exceed 100%.</p>
       )}
+      <label className="pd-cost" ref={costField}>
+        What does your month cost?
+        <span>
+          <span aria-hidden="true">$</span>
+          <input aria-label="Monthly cost in dollars" inputMode="decimal" value={rent} onChange={(e) => cost(e.target.value)} />
+        </span>
+      </label>
+      <p className="pd-note">
+        {outside ? 'Public trades before funding. ' : ''}
+        {result?.ifDueNow ? 'Bill tested as due now. ' : ''}Estimate only. Nothing moves.
+      </p>
+      <details className="pd-options">
+        <summary>Change assumptions</summary>
+        <div className="pd-grid">
+          <label>
+            Monthly bill
+            <input maxLength={40} value={name} onChange={(e) => rename(e.target.value)} />
+          </label>
+          <label>
+            Day of month
+            <input inputMode="numeric" maxLength={2} value={day} onChange={(e) => due(e.target.value)} />
+          </label>
+          <label>
+            Starting cash ($)
+            <input inputMode="decimal" value={startingCash} onChange={(e) => set(e.target.value)} />
+          </label>
+          <label>
+            Assumed fee ($)
+            <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
+          </label>
+          <div className="pd-basis" role="group" aria-label="Friday payday">
+            <button type="button" aria-pressed={rule === 'percent'} onClick={() => choose('percent')}>
+              Share of gains
+            </button>
+            <button type="button" aria-pressed={rule === 'dollars'} onClick={() => choose('dollars')}>
+              Fixed cap
+            </button>
+          </div>
+          <label>
+            {rule === 'percent' ? 'Share (%)' : 'Up to ($)'}
+            <input inputMode="decimal" value={amount} onChange={(e) => pay(e.target.value)} />
+          </label>
+        </div>
+      </details>
+      {!past || result ? (
+        <details className="pd-evidence" onToggle={(event) => expand(event.currentTarget.open)}>
+          <summary>Compare paydays and see weekly trades</summary>
+          {missingMoves ? <p>Past withdrawals are unavailable.</p> : null}
+          {expanded && past && result ? <Report name={name.trim()} past={past} result={result} outside={outside} /> : null}
+        </details>
+      ) : null}
     </>
   );
 }

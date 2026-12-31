@@ -123,6 +123,8 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   def('lab.drafts', 'lab', null, 'Strategy lab: an idea in words, tested on past prices', NOT_ENFORCED),
   def('follow.results', 'follow', null, 'What following a trader would have left after costs', NOT_ENFORCED),
   def('personalPay.requests', 'personal-pay', null, 'Asking, splitting, repeating and links between people', NOT_ENFORCED),
+  def('getPaid.offers', 'get-paid', null, 'Links, memberships and invoices that people are paid by', NOT_ENFORCED),
+  def('money.wallet', 'money', null, 'What is promised out of a wallet, and the limit and the off switch of its owner', NOT_ENFORCED),
   def('onchainDesk.orders', 'onchain-desk', null, 'On-chain orders that a person signs with their own wallet', NOT_ENFORCED),
 ];
 

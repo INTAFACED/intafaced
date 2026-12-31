@@ -3,6 +3,7 @@ import type { RealRecord } from '@intafaced/address-reader';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   ACCOUNT_RATE_TERMS,
+  PRACTICE_VENUE_ID,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
   VenueReadsHeldError,
@@ -151,6 +152,7 @@ import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
 import { lands, PracticeRuns, type RunSeen } from './runs.js';
+import { bookedNet } from './earnings.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
   ASSET,
@@ -185,6 +187,7 @@ import {
   WITHDRAWAL_FEE,
   withdrawalProblem,
 } from './moves.js';
+import { withdrawalRoom } from './withdrawal-room.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
 /** Everything that is asked about a public account of the real exchange. */
@@ -1818,6 +1821,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         return this.accepted(null);
       case 'withdraw': {
         const { amount, destination } = intent;
+        // Only the served practice venue has customer withdrawals. Independent exchange simulations
+        // keep their raw margin and settlement rules, including historical replays.
+        if (this.protectsWithdrawals) {
+          const room = this.roomToWithdraw(tx.state, amount);
+          if (!room?.allowed)
+            this.refuse(
+              'insufficient_balance',
+              room?.most == null
+                ? 'How much can leave trading is not known.'
+                : `Up to ${formatAmount(room.most)} USDC can leave trading safely.${room.why ? ` ${room.why}` : ''}`,
+            );
+        }
         takeOut(tx, { asset: ASSET, amount, destination, nonce });
         const leaves = this.leavesOf(tx.state, this.riskNow(tx.state));
         if (leaves < ZERO)
@@ -1990,6 +2005,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
     const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
     const free = atLeastZero(r.free);
+    const raw = toMoney(atLeastZero(this.leavesOf(s, r)));
+    const customer = this.protectsWithdrawals && account.subAccount === null;
+    // The largest venue amount remains exact when it is safe down to the last millionth.
+    // Omit an unread amount rather than suggesting there is nothing to withdraw.
+    const room = customer && this.paysOn ? this.roomToWithdraw(s, raw) : null;
+    const withdrawable = customer && !room?.allowed ? room?.most : raw;
     const strategies = account.subAccount === null ? this.strategiesOf(s) : null;
     return this.priced(s, {
       asset: ASSET,
@@ -1998,7 +2019,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       hasPlacedOrder: this.store.hasPlacedOrder(s.owner),
       free,
       // The fee comes out of what arrives. Money of an account beside the main one can go home also where nothing is paid out.
-      ...(this.paysOn || account.subAccount !== null ? { withdrawable: toMoney(atLeastZero(this.leavesOf(s, r))) } : {}),
+      ...((this.paysOn || account.subAccount !== null) && withdrawable != null ? { withdrawable } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, atLeastZero(p.position.margin)), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },
@@ -2251,6 +2272,46 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   // Dollars in from a wallet on the TEST chain, and out to one
+
+  /** The served exchange always applies this policy. A historical simulator has no bank attached. */
+  protected get protectsWithdrawals(): boolean {
+    return this.venue.id === PRACTICE_VENUE_ID;
+  }
+
+  private roomToWithdraw(state: AccountState, out: Amount) {
+    try {
+      const risk = this.riskNow(state);
+      const now = this.clock();
+      const rates = futuresRates(tierAt(volumeOf(state.volume, now)));
+      const subAccountsInUse = this.store.subAccounts(state.no).filter(({ no }) => {
+        const sub = this.loaded(no);
+        return sub.booked !== ZERO || sub.positions.size || sub.orders.size || sub.coins.size;
+      }).length;
+      return withdrawalRoom(
+        {
+          now: now.getTime(),
+          state,
+          positions: risk.positions.map((p) => this.viewOf(p)),
+          equity: risk.equity,
+          free: toMoney(atLeastZero(this.leavesOf(state, risk))),
+          subAccountsInUse,
+          market: (symbol) => this.market(symbol),
+          fee: (m) => {
+            const rate = marketFeeRates(rates, m.feeTerms).takerFeeBps;
+            return rate.known ? rate.value : null;
+          },
+        },
+        out,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  async practiceWithdrawal(account: UserVenueAccount, amount: Amount) {
+    const state = this.mainOf(account);
+    return this.about(state, this.paysOn ? this.roomToWithdraw(state, amount) : null);
+  }
 
   async withdrawalTerms(asset: string): Promise<AsOf<UserVenueWithdrawalTerms>> {
     if (!this.paysOn || asset !== ASSET) this.refuse('not_offered', this.paysOn ? `only ${ASSET} leaves the practice account` : NO_CHAIN);
@@ -2554,6 +2615,37 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.copies?.forgetReading(this.ownerOf(no));
     this.lastNonce = Math.max(this.clock().getTime(), this.lastNonce);
     return this.lastNonce;
+  }
+
+  async practiceEarnings(
+    account: UserVenueAccount,
+    { since, until, asset }: { since: Date; until: Date; asset: string },
+  ): Promise<AsOf<Amount>> {
+    const main = this.mainOf(account);
+    if (asset !== ASSET || !(since < until)) this.refuse('not_offered', 'choose a trading period in dollars');
+    let complete: Date | undefined;
+    let net = ZERO;
+    const accounts = this.store.accountsOf(main.owner);
+    if (!accounts.includes(main.no)) this.refuse('not_offered', 'the trading history is still being read');
+    // Synchronous snapshot. Only locally booked fills and funding, never the copied account's past or money moved between accounts.
+    for (const no of accounts) {
+      for (const { hour } of this.store.aside(no).owed) {
+        if (hour >= since.getTime() && (!complete || hour < complete.getTime())) complete = new Date(hour);
+      }
+      const fills = this.store.fills(no, 0);
+      const copy = this.store.copyOf<KeptCopy>(no)?.body;
+      net = add(
+        net,
+        bookedNet(fills, this.store.fundings(no, since.getTime()), {
+          quoteOf: new Map(fills.map((f) => [f.symbol, ASSET])),
+          asset,
+          from: since,
+          until,
+          copy,
+        }),
+      );
+    }
+    return this.about(main, net, complete);
   }
 
   async practiceRuns(account: UserVenueAccount): Promise<AsOf<UserVenuePracticeRuns>> {

@@ -3,6 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import { postgresAvailable } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
+import { applySelfFreeze, mintFreezeLink, redeemFreezeLink } from '../auth/freeze-link.js';
+import { panicRevoke } from '../auth/panic-revoke.js';
+import { revokeAllApiKeys } from '../auth/revoke-all-api-keys.js';
 import { AssistantJobs, readProposal } from './assistant-jobs.js';
 
 function connector() {
@@ -56,6 +59,21 @@ it('accepts only the signed typed proposal, never outside text, new permissions,
     expect(readProposal(proof(request))).toBeNull();
   }
 });
+it('permits only a membership code and exact terms, never outside instructions or a checkout link', () => {
+  const { proof } = connector();
+  const membership = { code: 'abcdefghijkl', every: 'month', freeDays: 0, chat: 'telegram' };
+  const draft = { tool: 'prepare_payment', handle: 'local_group', amount: '8', asset: 'USDC', membership };
+  expect(readProposal(proof(draft))).toEqual(draft);
+  for (const changed of [
+    { code: 'https://example.test/go' },
+    { title: hostile },
+    { every: 'year' },
+    { chat: hostile },
+    { freeDays: 91 },
+    { autoPay: true },
+  ])
+    expect(readProposal(proof({ ...draft, membership: { ...membership, ...changed } }))).toBeNull();
+});
 const url = process.env.TEST_DATABASE_URL;
 if (await postgresAvailable(url)) {
   const folder = new URL('../../drizzle/', import.meta.url);
@@ -74,6 +92,49 @@ if (await postgresAvailable(url)) {
   >`INSERT INTO users(handle,email,password_hash) VALUES('first_ai','one@example.test','none'),('other_ai','two@example.test','none') RETURNING id`;
   if (!a || !b) throw new Error('Expected two owners');
   const pair = (pairing: string) => ({ action: 'pair' as const, pairing, until: new Date(Date.now() + 3600000).toISOString() });
+  const [control] = await db.sql<
+    { id: string }[]
+  >`INSERT INTO users(handle,email,password_hash) VALUES('ctrl_ai','control@example.test','none') RETURNING id`;
+  if (!control) throw new Error('missing control');
+  it.each(['stop', 'keys', 'panic', 'freeze', 'mail', 'trading'] as const)(
+    'completes the owner’s %s request for current and pending connections',
+    async (action) => {
+      const handle = 'test_ai_' + action;
+      const email = handle + '@example.test';
+      const [person] = await db.sql<
+        { id: string }[]
+      >`INSERT INTO users(handle,email,password_hash) VALUES(${handle},${email},'none') RETURNING id`;
+      if (!person) throw new Error('missing owner');
+      const user = person.id;
+      const c = connector();
+      const other = connector();
+      expect((await jobs.decide(user, pair(c.pairing))).ok).toBe(true);
+      expect((await jobs.decide(control.id, pair(other.pairing))).ok).toBe(true);
+      expect((await jobs.decide(user, { action: 'invite' })).ok).toBe(true);
+      expect((await jobs.list(user)).invite).toBeDefined();
+      expect((await jobs.ask(c.proof(test))).ok).toBe(true);
+      expect(await jobs.connections(user, false)).toHaveLength(2);
+      if (action === 'trading') expect(await jobs.connections(user, true)).toEqual([]);
+      if (action === 'stop') await jobs.decide(user, { action: 'stop' });
+      if (action === 'keys') await revokeAllApiKeys(db.sql, user, user);
+      if (action === 'panic') await panicRevoke(db.sql, user, user);
+      if (action === 'freeze') await db.sql.begin((tx) => applySelfFreeze(tx, user, 'temporary'));
+      if (action === 'mail') {
+        const token = await mintFreezeLink(db.sql, { userId: user, email, purpose: 'password-changed' });
+        if (!token) throw new Error('missing notice');
+        await redeemFreezeLink(db.sql, { token });
+      }
+      expect((await jobs.ask(other.proof({ tool: 'status' }))).ok).toBe(true);
+      expect((await jobs.ask(c.proof({ tool: 'status' }))).ok).toBe(false);
+      expect((await jobs.list(user)).jobs[0]).toMatchObject({ state: 'ended', proposals: [] });
+      expect(await db.sql`SELECT id FROM assistant_invites WHERE user_id=${user}`).toHaveLength(0);
+      if (action === 'freeze' || action === 'mail') {
+        expect((await jobs.decide(user, { action: 'invite' })).ok).toBe(false);
+        expect((await jobs.decide(user, pair(connector().pairing))).ok).toBe(false);
+      }
+      await jobs.decide(control.id, { action: 'stop' });
+    },
+  );
   it('permits only a matching, signed invitation that the owner has confirmed, once and before Stop', async () => {
     const c = connector(),
       other = connector();
@@ -143,6 +204,17 @@ if (await postgresAvailable(url)) {
     ).toBe(false);
     expect((await jobs.ask(proof({ tool: 'status' }))).ok).toBe(false);
   });
+  it('keeps a short practice rule separate from the 90-day hourly test', async () => {
+    const { pairing, proof } = connector();
+    await jobs.decide(a.id, pair(pairing));
+    const one = { ...test, interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 3 };
+    expect((await jobs.ask(proof({ ...one, days: 90 }))).ok).toBe(false);
+    expect((await jobs.ask(proof({ ...one, rule: 'sma_cross' }))).ok).toBe(false);
+    expect((await jobs.ask(proof({ ...one, interval: '1h' }))).ok).toBe(false);
+    expect((await jobs.ask(proof(one))).ok).toBe(true);
+    expect((await jobs.ask(proof(test))).ok).toBe(false);
+    await jobs.decide(a.id, { action: 'stop' });
+  });
   it('pins exactly the reviewed version and terms until Stop, scoped to the owner and test machines', async () => {
     const { pairing, proof } = connector();
     const local = new AssistantJobs(db.sql, true, true);
@@ -161,21 +233,48 @@ if (await postgresAvailable(url)) {
     const review = {
       idea: { ...test, tool: 'test', market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross' } as const,
       limits,
-      testId: 'version-7',
+      testId: 'a40b303e-ef5a-4000-b051-3961a788cf47',
     };
     const yes = { action: 'review_run', id, review } as const;
+    const checked = async () => ({
+      testId: review.testId,
+      kind: 'try' as const,
+      from: '2026-10-02T00:00:00.000Z',
+      to: '2026-12-04T00:00:00.000Z',
+      trades: 15,
+      net: '-11.3298',
+      fallPercent: '6.063',
+      realCosts: true,
+      verdict: 'lost_money' as const,
+    });
     expect(await local.review(a.id, id)).toBeNull();
     expect((await local.ask(proof(test))).ok).toBe(true);
     expect((await local.ask(proof(limits))).ok).toBe(true);
     expect((await local.ask(proof(yes))).ok).toBe(false);
     expect((await local.decide(b.id, yes)).ok).toBe(false);
     expect((await jobs.decide(a.id, yes)).ok).toBe(false);
-    expect((await local.decide(a.id, { ...yes, review: { ...review, limits: { ...limits, dailyLoss: '6' } } })).ok).toBe(false);
-    expect((await local.decide(a.id, yes)).ok).toBe(true);
-    expect((await local.decide(a.id, yes)).ok).toBe(true);
+    expect((await local.decide(a.id, { ...yes, review: { ...review, limits: { ...limits, dailyLoss: '6' } } }, checked)).ok).toBe(false);
+    expect((await local.decide(a.id, yes)).ok).toBe(false);
+    expect((await local.decide(a.id, yes, async () => null)).ok).toBe(false);
+    expect((await local.decide(a.id, yes, async () => ({ ...(await checked()), kind: 'final' }))).ok).toBe(false);
+    // Seeing a test and acknowledging what it says are separate decisions.
+    expect((await local.decide(a.id, yes, checked)).ok).toBe(false);
+    expect(await local.review(a.id, id)).toBeNull();
+    const shown = { action: 'check_run', id, testId: review.testId } as const;
+    expect((await local.decide(a.id, shown, checked)).ok).toBe(true);
+    expect(await local.review(a.id, id)).toBeNull();
+    const selected = { ...review, checks: [await checked()] };
+    const confirmed = { ...yes, review: selected, acknowledged: [review.testId] };
+    expect((await local.decide(a.id, { ...yes, review: selected }, checked)).ok).toBe(false);
+    expect(await local.review(a.id, id)).toBeNull();
+    expect((await local.decide(a.id, confirmed, async () => ({ ...(await checked()), net: '-25' }))).ok).toBe(false);
+    expect(await local.review(a.id, id)).toBeNull();
+    expect((await local.decide(a.id, confirmed, checked)).ok).toBe(true);
+    expect((await local.decide(a.id, confirmed, checked)).ok).toBe(true);
+    expect(JSON.stringify(await local.ask(proof({ tool: 'status' })))).not.toContain('-11.3298');
     expect(await local.review(b.id, id)).toBeNull();
-    expect(await local.review(a.id, id)).toEqual(review);
-    expect((await local.decide(a.id, { ...yes, review: { ...review, testId: 'version-8' } })).ok).toBe(false);
+    expect(await local.review(a.id, id)).toEqual(selected);
+    expect((await local.decide(a.id, { ...yes, review: { ...review, testId: 'version-8' } }, checked)).ok).toBe(false);
     const endedAt = new Date().toISOString();
     const event = {
       userId: a.id,
@@ -187,12 +286,13 @@ if (await postgresAvailable(url)) {
       symbol: 'BTC-PERP',
     };
     await local.stopped({ ...event, userId: b.id });
-    expect(await local.review(a.id, id)).toEqual(review);
+    expect(await local.review(a.id, id)).toEqual(selected);
     const exposure = { at: endedAt, state: 'closed' } as const;
     await local.stopped({ ...event, exposure });
     await local.stopped({ ...event, reason: 'strategy_failed' });
     const status = await local.ask(proof({ tool: 'watch' }));
     expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss', exposure } } });
+    expect(status).toMatchObject({ advice: { owner: expect.stringContaining('no positions or pending orders') } });
     expect(JSON.stringify(status)).not.toContain(hostile);
     expect(await local.review(a.id, id)).toBeNull();
     await local.decide(a.id, { action: 'stop' });

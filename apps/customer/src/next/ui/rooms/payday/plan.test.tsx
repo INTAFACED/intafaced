@@ -16,10 +16,25 @@ it('never says a bill was paid without the bank receipt', () => {
   expect(billWords({ ...rent, stage: 'paid', receipt: 'r17' })).toContain('r17');
   expect(billWords({ ...rent, stage: 'checking' })).not.toMatch(/Reserved/);
 });
+it('distinguishes a bill still waiting for money from an unconfirmed payment at midnight UTC', () => {
+  const at = Date.parse(rent.dueAt);
+  const waiting = { ...rent, stage: 'waiting' as const };
+  expect(billWords(waiting, at - 1)).toContain('Keep it free');
+  expect(billWords({ ...waiting, why: 'day' }, at - 1)).toContain('We set it aside tomorrow');
+  expect(billWords(waiting, at)).toContain('Past due');
+  expect(billWords(waiting, at)).toContain('retry automatically');
+  expect(billWords(waiting, at + 86_400_000)).not.toContain('retry automatically');
+  expect(billWords(waiting, at + 86_400_000)).toContain('before paying another way');
+  expect(billWords(rent, at + 86_400_000)).toContain('confirm payment or release');
+  expect(billWords(rent, at - 1)).toContain('already excluded');
+  expect(billWords(rent, at)).toContain('Waiting for the bank receipt');
+  expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('Payment unconfirmed');
+  expect(billWords({ ...rent, stage: 'cancelling' }, at)).toContain('release');
+});
 it('requires a separate yes and keeps the same request after an unknown reply', async () => {
   const el = document.body.appendChild(document.createElement('div'));
   const root = createRoot(el);
-  const editPayday = vi.fn(async () => false);
+  const editPayday = vi.fn<NonNullable<Plug['editPayday']>>(async () => false);
   const draw = async (weekly: boolean, mode: 'practice' | 'test') => {
     const plan: PaydayPlan = { weekly, rule: null, bills: [rent], moves: [] };
     const plug: Partial<Plug> = { mode, payPlan: still({ is: 'known', value: plan, at: Date.now() }), editPayday };
@@ -47,6 +62,22 @@ it('requires a separate yes and keeps the same request after an unknown reply', 
     expect(editPayday).toHaveBeenCalledTimes(2);
     expect(editPayday.mock.calls[0]).toEqual(editPayday.mock.calls[1]);
     expect(editPayday).toHaveBeenCalledWith({ kind: 'bill', action: 'cancel', id: 'r', name: 'Rent', amount: '50', dueAt: rent.dueAt });
+    for (const [result, words] of [
+      ['locked', 'security lock is on'],
+      ['unread', 'couldn’t read the security lock'],
+      ['frozen', 'until you unfreeze'],
+    ] as const) {
+      editPayday.mockResolvedValueOnce(result);
+      await click('Confirm');
+      expect(el.textContent).toContain(words);
+      if (result !== 'frozen') expect(el.textContent).toContain('hasn’t been cancelled');
+      await click('Cancel bill');
+    }
+    editPayday.mockResolvedValueOnce({ paid: 'payment-17' });
+    await click('Confirm');
+    expect(el.textContent).toContain('Already paid');
+    expect(el.textContent).toContain('payment-17');
+    expect(el.textContent).not.toContain('Saved.');
   } finally {
     act(() => root.unmount());
     el.remove();
@@ -61,7 +92,7 @@ it('reviews only what can leave now and never grows a signed amount as the limit
     moves: [{ moveKey: 'week1', owner: 'a', source: 'rule', amount: '51', status: 'prepared', venueNonce: null }],
   };
   const signed = partial<MoneyReviewed>({
-    preview: partial<MoneyPreview>({ amount: '23.05', fee: '1' }),
+    preview: partial<MoneyPreview>({ amount: '23.05', fee: '1', arrives: '22.05' }),
     words: 'Move the reviewed amount',
     must: [],
   });
@@ -93,16 +124,58 @@ it('reviews only what can leave now and never grows a signed amount as the limit
   const press = async (words: string) => act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
   try {
     await draw('23.05');
+    expect(el.textContent).toContain('Pay from a');
     await press('Review payday');
     expect(review).toHaveBeenCalledWith({ do: 'move', from: 'trading', to: 'spending', amount: '23.05', asset: 'USDC', payday: 'week1' });
     expect(send).not.toHaveBeenCalled();
     expect(el.textContent).toContain('Fee included');
+    expect(el.textContent).toContain('To Spending');
+    expect(el.textContent).toContain('22.05');
     await draw('18');
     expect(el.textContent).not.toContain('Move to Spending');
     await draw('51');
     await press('Move to Spending');
     expect(send).toHaveBeenCalledWith(signed);
     expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+  }
+});
+it('only calls the reserve released when the cancellation finished', () => {
+  const queued = { ...rent, stage: 'cancelling' as const, releaseFrozen: true };
+  expect(billWords(queued)).toContain('won’t be paid');
+  expect(billWords(queued)).toContain('until you unfreeze');
+  expect(billWords({ ...rent, stage: 'cancelled' })).toContain('released');
+});
+
+it('shows a missing source and asks for confirmation before changing the signing wallet', async () => {
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const editPayday = vi.fn(async () => true);
+  const plan: PaydayPlan = {
+    weekly: true,
+    paydayUnread: true,
+    paydayWallets: ['second'],
+    rule: { weekday: 'friday', cap: '25', earnings: 'share', earningOwner: 'first', nextRunAt: rent.dueAt },
+    moves: [],
+  };
+  const plug = partial<Plug>({ mode: 'practice', editPayday, payPlan: still({ is: 'known', value: plan, at: Date.now() }) });
+  const press = async (words: string) => act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <PracticePlan />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(el.textContent).toContain('Pay from first');
+    expect(el.textContent).toContain('no longer available');
+    await press('Pay from second');
+    expect(editPayday).not.toHaveBeenCalled();
+    await press('Confirm');
+    expect(editPayday).toHaveBeenCalledWith({ kind: 'wallet', owner: 'second', cap: '25', weekday: 'friday', earnings: 'share' });
   } finally {
     act(() => root.unmount());
     el.remove();

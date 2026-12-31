@@ -202,6 +202,7 @@ impl Rule {
             ("assetId", Json::str(self.asset_id.clone())),
             ("cap", Json::str(format_amount(self.cap))),
             ("earnings", Json::str(self.earnings.clone())),
+            ("earningOwner", opt_str(self.earning_owner.as_ref())),
             ("rewardedHigh", Json::str(format_amount(self.rewarded_high))),
             ("lastRunAt", iso_or_null(self.last_run_at)),
             ("nextRunAt", Json::str(self.next_run_at.iso())),
@@ -341,7 +342,24 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     };
     let credits = rail.map_or_else(Vec::new, |r| credits(d, r, user_id));
     let rule = with(d.store(), |c| rule(c, user_id))?;
+    let wallets = rule
+        .as_ref()
+        .map(|r| weekly::wallets(d, r))
+        .unwrap_or_default();
+    let unread = rule.as_ref().is_some_and(|r| {
+        r.earnings != "paused"
+            && d.now().0 > r.created_at.0
+            && (wallets.is_empty()
+                || r.earning_owner
+                    .as_ref()
+                    .is_some_and(|w| !wallets.contains(w)))
+    });
     Ok(Json::obj([
+        ("paydayUnread", Json::Bool(unread)),
+        (
+            "paydayWallets",
+            Json::Array(wallets.into_iter().map(Json::str).collect()),
+        ),
         ("payIn", pay_in),
         ("partnerFee", partner_fee),
         ("realised", realised),
@@ -451,6 +469,10 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
             ),
         )
     };
+    // The browser asks us to look. It is never evidence of a completed transfer.
+    // Finish the network read before taking a lock on a proposal.
+    let confirmed = weekly::completed(d, user_id, input.move_key)
+        .is_some_and(|r| r.owner == owner && r.nonce == input.nonce && r.amount == input.amount);
     let now = d.now();
     in_tx(d.store(), |tx| {
         let prior = tx
@@ -465,28 +487,33 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
         if let Some(prior) = prior.first() {
             let m = move_of(prior)?;
             if m.user_id != user_id
-                || m.amount != input.amount
+                || !confirmed
+                || input.amount > m.amount
                 || m.owner.as_ref().is_some_and(|expected| expected != &owner)
             {
                 return Err(conflict());
             }
             if m.status == "sent" {
-                if m.owner.as_deref() != Some(owner.as_str())
+                if m.amount != input.amount
+                    || m.owner.as_deref() != Some(owner.as_str())
                     || m.venue_nonce.as_deref() != Some(input.nonce)
                 {
                     return Err(conflict());
                 }
                 return Ok(m);
             }
+            if m.status != "prepared" || m.asset_id != PAY_IN_ASSET || m.source != "rule" {
+                return Err(conflict());
+            }
             let rows = tx
                 .query(
                     &format!(
-                        "UPDATE bank.pay_yourself_moves SET status = 'sent', owner = $2, venue_nonce = $3, sent_at = {} \
+                        "UPDATE bank.pay_yourself_moves SET status = 'sent', owner = $2, venue_nonce = $3, amount=$5::text::numeric, sent_at = {} \
                          WHERE id = $1::text::uuid RETURNING {}",
                         at("$4"),
                         move_cols()
                     ),
-                    &[&m.id, &owner, &input.nonce, &now.0],
+                    &[&m.id, &owner, &input.nonce, &now.0,&format_amount(input.amount)],
                 )
                 .map_err(|e| pg(&e))?;
             return rows
@@ -499,6 +526,9 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
                 "bank.pay_yourself_move_not_found",
                 "No prepared move is held under that key.",
             ));
+        }
+        if !confirmed {
+            return Err(conflict());
         }
         let id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
         let rows = tx
@@ -533,15 +563,15 @@ pub fn set_rule(
     weekday: &str,
     cap: Amount,
     basis: &str,
+    owner: &str,
 ) -> Result<Rule, Refusal> {
     let basis = if basis.is_empty() { "legacy" } else { basis };
-    if basis != "legacy"
-        && !d
-            .w
-            .pay_yourself
-            .realised
-            .as_ref()
-            .is_some_and(|s| s.weekly_enabled())
+    if !d
+        .w
+        .pay_yourself
+        .realised
+        .as_ref()
+        .is_some_and(|s| s.weekly_enabled())
     {
         return Err(unset());
     }
@@ -561,6 +591,29 @@ pub fn set_rule(
         .position(|w| *w == weekday)
         .and_then(|i| i64::try_from(i + 1).ok())
         .ok_or_else(|| Refusal::Other(format!("{weekday} is no weekday")))?;
+    if !owner.is_empty() {
+        let current = with(d.store(), |c| rule(c, user_id))?.ok_or_else(unset)?;
+        let owner = owner.to_lowercase();
+        if current.weekday != iso
+            || current.earnings != basis
+            || current.cap != cap
+            || !weekly::wallets(d, &current).contains(&owner)
+        {
+            return Err(validation("Choose a wallet listed for this payday."));
+        }
+        return in_tx(d.store(), |tx| {
+            tx.query(
+                "SELECT id FROM bank.pay_yourself_rules WHERE user_id=$1 FOR UPDATE",
+                &[&user_id],
+            )
+            .map_err(|e| pg(&e))?;
+            if rule(tx,user_id)?.as_ref()!=Some(&current) || !tx.query("SELECT id FROM bank.pay_yourself_moves WHERE user_id=$1 AND source='rule' AND status='prepared' LIMIT 1",&[&user_id]).map_err(|e|pg(&e))?.is_empty() {
+                return Err(validation("Check the current payday before changing wallets."));
+            }
+            let rows=tx.query(&format!("UPDATE bank.pay_yourself_rules SET earning_owner=$2 WHERE user_id=$1 RETURNING {}",rule_cols()),&[&user_id,&owner]).map_err(|e|pg(&e))?;
+            rows.first().map(rule_of).unwrap_or_else(|| Err(unset()))
+        });
+    }
     let now = d.now();
     let id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
     with(d.store(), |c| {
@@ -569,7 +622,8 @@ pub fn set_rule(
                 &format!(
                     "INSERT INTO bank.pay_yourself_rules (id, user_id, weekday, asset_id, cap, created_at, next_run_at, earnings, counted_from) \
                      VALUES ($1::text::uuid, $2, $3::int8::smallint, $4, $5::text::numeric, {}, {}, $8, CASE WHEN $8='legacy' THEN NULL ELSE {start} END) \
-                     ON CONFLICT (user_id) DO UPDATE SET weekday = EXCLUDED.weekday, cap = EXCLUDED.cap, next_run_at = EXCLUDED.next_run_at, earnings=EXCLUDED.earnings, counted_from=COALESCE(bank.pay_yourself_rules.counted_from,EXCLUDED.counted_from) \
+                     ON CONFLICT (user_id) DO UPDATE SET weekday = EXCLUDED.weekday, cap = EXCLUDED.cap, next_run_at = CASE WHEN bank.pay_yourself_rules.earnings!='paused' AND bank.pay_yourself_rules.next_run_at <= {start} THEN bank.pay_yourself_rules.next_run_at ELSE EXCLUDED.next_run_at END, earnings=EXCLUDED.earnings, counted_from=COALESCE(bank.pay_yourself_rules.counted_from,bank.pay_yourself_rules.last_run_at,bank.pay_yourself_rules.created_at), \
+                     manual_from=CASE WHEN bank.pay_yourself_rules.earnings='legacy' AND EXCLUDED.earnings!='legacy' THEN {start} ELSE bank.pay_yourself_rules.manual_from END \
                      WHERE bank.pay_yourself_rules.earnings='legacy' OR EXCLUDED.earnings!='legacy' \
                      RETURNING {}",
                     at("$6"),
@@ -612,23 +666,19 @@ impl RunDue {
 
 pub fn run_weekly(d: &Deps<'_>) -> Result<(), Refusal> {
     weekly::reconcile(d)?;
-    run(d, 25, true).map(|_| ())
+    run_due(d, 25).map(|_| ())
 }
 
 pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
-    run(d, limit, false)
-}
-
-fn run(d: &Deps<'_>, limit: i64, weekly_only: bool) -> Result<RunDue, Refusal> {
     let now = d.now();
     let due: Vec<Rule> = with(d.store(), |c| {
         c.query(
             &format!(
-                "SELECT {} FROM bank.pay_yourself_rules WHERE earnings!='paused' AND (NOT $3::boolean OR earnings!='legacy') AND next_run_at <= {} AND NOT EXISTS (SELECT 1 FROM bank.pay_yourself_moves m WHERE m.user_id=bank.pay_yourself_rules.user_id AND m.status='prepared' AND bank.pay_yourself_rules.earnings!='legacy') ORDER BY next_run_at, id LIMIT $2",
+                "SELECT {} FROM bank.pay_yourself_rules WHERE earnings!='paused' AND next_run_at <= {} AND NOT EXISTS (SELECT 1 FROM bank.pay_yourself_moves m WHERE m.user_id=bank.pay_yourself_rules.user_id AND m.status='prepared') ORDER BY next_run_at, id LIMIT $2",
                 rule_cols(),
                 at("$1")
             ),
-            &[&now.0, &limit, &weekly_only],
+            &[&now.0, &limit],
         )
         .map_err(|e| pg(&e))?
         .iter()
@@ -637,66 +687,7 @@ fn run(d: &Deps<'_>, limit: i64, weekly_only: bool) -> Result<RunDue, Refusal> {
     })?;
     let mut out = RunDue::default();
     for rule in due {
-        if rule.earnings != "legacy" {
-            weekly::prepare(d, &rule, &mut out)?;
-            continue;
-        }
-        let from = rule.last_run_at.unwrap_or(rule.created_at);
-        let (realised, owner) = match realised_since(d, &rule.user_id, from, Some(now))? {
-            Since::Unread(_) => {
-                out.unread += 1;
-                continue;
-            }
-            Since::Read { amount, owner, .. } => (amount, owner),
-        };
-        let paid: Amount = with(d.store(), |c| moves(c, &rule.user_id))?
-            .iter()
-            .filter(|m| m.status == "sent" && m.source == "manual")
-            .filter(|m| m.sent_at.is_some_and(|s| s.0 >= from.0 && s.0 < now.0))
-            .map(|m| m.amount)
-            .sum();
-        let amount = rule.cap.min(realised - paid);
-        in_tx(d.store(), |tx| {
-            if amount > Amount::ZERO {
-                let id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
-                tx.execute(
-                    &format!(
-                        "INSERT INTO bank.pay_yourself_moves (id, user_id, move_key, source, rule_id, asset_id, amount, status, owner, window_from, window_to, prepared_at) \
-                         VALUES ($1::text::uuid, $2, $3, 'rule', $4::text::uuid, $5, $6::text::numeric, 'prepared', $7, {}, {to}, {to}) \
-                         ON CONFLICT (move_key) DO NOTHING",
-                        at("$8"),
-                        to = at("$9")
-                    ),
-                    &[
-                        &id,
-                        &rule.user_id,
-                        &format!("pay-yourself:rule:{}:{}", rule.id, now.0),
-                        &rule.id,
-                        &rule.asset_id,
-                        &format_amount(amount),
-                        &owner,
-                        &from.0,
-                        &now.0,
-                    ],
-                )
-                .map_err(|e| pg(&e))?;
-            }
-            tx.execute(
-                &format!(
-                    "UPDATE bank.pay_yourself_rules SET last_run_at = {}, next_run_at = {} WHERE id = $1::text::uuid",
-                    at("$2"),
-                    at("$3")
-                ),
-                &[&rule.id, &now.0, &next_weekday(rule.weekday, now).0],
-            )
-            .map_err(|e| pg(&e))?;
-            Ok(())
-        })?;
-        if amount > Amount::ZERO {
-            out.prepared += 1;
-        } else {
-            out.nothing += 1;
-        }
+        weekly::prepare(d, &rule, &mut out)?;
     }
     Ok(out)
 }
@@ -714,6 +705,13 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     Some(match ctx.call.path {
         "payYourself.bill" => bills::save(d, ctx),
         "payYourself.summary" => summary(d, user),
+        "payYourself.record" | "payYourself.setRule"
+            if !ctx.principal.is_some_and(|p| {
+                p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty()
+            }) =>
+        {
+            Err(unset())
+        }
         "payYourself.record" => amount_of(text(input, "amount")).and_then(|amount| {
             record(
                 d,
@@ -735,6 +733,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                     text(input, "weekday"),
                     cap,
                     text(input, "earnings"),
+                    text(input, "owner"),
                 )
             })
             .map(|r| r.json()),

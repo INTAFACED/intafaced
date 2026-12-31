@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { parseAmount as amount, ZERO } from '@intafaced/ledger-client/money';
-import { bookedNet } from './profit-lock-net.js';
+import { bookedNet } from '@intafaced/venue-practice';
 const start = new Date(1000),
   end = new Date(2000);
 const quote = new Map([['BTC', 'USDC']]);
@@ -37,6 +37,7 @@ it('allows the served practice venue only when the same account has settled thro
     markets: async () => ({ value: [] }),
     fills: async () => ({ ...held, reportedAt: end }),
     fundingPayments: async () => held,
+    practiceEarnings: async () => ({ ...held, value: ZERO }),
   };
   const deps = {
     now: () => end,
@@ -71,6 +72,7 @@ it('only reports a signed, completed withdrawal for the matching practice accoun
     );
   expect(await check()).toMatchObject({ owner: 'alice', nonce: '12', amount: '22.5', txHash: 'settled' });
   expect(await check({}, 'bob')).toBeNull();
+  expect(await check({}, 'alice', { ...action, businessKey: key + ':retry:2' })).toMatchObject({ txHash: 'settled' });
   for (const wrong of [
     { nonce: '13' },
     { destination: 'elsewhere' },
@@ -81,4 +83,53 @@ it('only reports a signed, completed withdrawal for the matching practice accoun
   ])
     expect(await check(wrong)).toBeNull();
   expect(await check({}, 'alice', { ...action, businessKey: 'another week' })).toBeNull();
+});
+
+it('books a coin fee at purchase and the remaining cost over partial sales across weeks', () => {
+  const symbol = 'BTC-USDC';
+  const quoteOf = new Map([[symbol, 'USDC']]);
+  const buy = { ...open, symbol, side: 'buy' as const, price: amount('100'), amount: amount('1'), feeAsset: 'BTC', builderFee: ZERO };
+  const sell = {
+    ...buy,
+    side: 'sell' as const,
+    fillId: 'sell',
+    price: amount('80'),
+    amount: amount('0.5'),
+    feeAsset: 'USDC',
+    filledAt: end,
+  };
+  const rest = { ...sell, fillId: 'rest', amount: amount('0.49'), price: amount('110') };
+  const read = (from: Date, until: Date) => bookedNet([buy, sell, rest], [], { quoteOf, asset: 'USDC', from, until });
+  expect(read(start, end)).toBe(amount('-1'));
+  expect(read(end, new Date(3000))).toBe(amount('-5.12'));
+  expect(read(start, new Date(3000))).toBe(amount('-6.12'));
+  expect(() => bookedNet([sell], [], { quoteOf, asset: 'USDC', from: end, until: new Date(3000) })).toThrow('Unknown opening cost');
+});
+
+it('reads each signed wallet once even when an account beside it was signed too', async () => {
+  const { readRealised } = await import('./internal-realised.js');
+  const { PRACTICE_VENUE_ID: venueId } = await import('@intafaced/venue-contracts');
+  const calls: string[] = [];
+  const venue = {
+    venue: { id: venueId },
+    markets: async () => ({ value: [] }),
+    fills: async () => ({ asOf: end, value: [] }),
+    practiceEarnings: async ({ owner }: { owner: string }) => {
+      calls.push(owner);
+      return { venueId, account: owner, asOf: end, reportedAt: end, value: owner === 'alice' ? amount('-711.6759') : amount('10') };
+    },
+  };
+  const store = {
+    ownerSignedAccounts: async () => [
+      { owner: 'Alice', subAccount: null },
+      { owner: 'alice', subAccount: 'one' },
+      { owner: 'second', subAccount: 'two' },
+    ],
+  };
+  const read = await readRealised(
+    { venue: async () => venue, store, now: () => end },
+    { userId: 'one', asset: 'USDC', since: start, until: end, net: true },
+  );
+  expect(calls).toEqual(['alice', 'second']);
+  expect(read.realised).toBe('-701.6759');
 });

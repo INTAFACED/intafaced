@@ -1,7 +1,8 @@
+import { sentence } from '../../base/assistant-sentence.ts';
 import { useState, type JSX } from 'react';
 import { utcDay as utc } from '../../../shared/time.ts';
 import type { AssistantInbox, AssistantJob, AssistantProposal } from '../../plug/person.ts';
-import type { LabPart, LabDraft } from '../../plug/lab.ts';
+import type { LabPart, LabDraft, LabLoser } from '../../plug/lab.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { abs, neg } from '../../base/dec.ts';
 import { pct } from '../lab/words.ts';
@@ -19,10 +20,7 @@ const refusal = {
   wrong_order: 'Prepare the test first.',
 };
 type Test = Extract<AssistantProposal, { tool: 'test' }>;
-export function sentence(p: Test): string {
-  const average = p.rule === 'ema_cross' ? 'EMA' : 'SMA';
-  return `Buy ${p.market} on the 1 hour chart when the ${p.fast} ${average} crosses above the ${p.slow} ${average}, sell when it crosses back below, stop at ${p.stopPercent}%. Start with $${p.money} and use $${p.order} per trade.`;
-}
+export { sentence };
 function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id: string) => void }) {
   const data = useLive(lab.test(id));
   if (data.is !== 'known')
@@ -48,7 +46,7 @@ function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id:
       <p className="y-say">{r.trust?.says ?? t.notAPromise}</p>
       {final ? (
         <Press quiet press={() => final(id)}>
-          Open the last 27 days once
+          {t.step === '1m' ? 'Open the last day once' : 'Open the last 27 days once'}
         </Press>
       ) : null}
     </div>
@@ -60,10 +58,13 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
   const [draft, setDraft] = useState<LabDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loses, setLoses] = useState<readonly LabLoser[]>([]);
   const [confirmFinal, setConfirmFinal] = useState(false);
-  const [first, setFirst] = useState(view.job.reviewedTest ?? '');
-  const [last, setLast] = useState('');
-  const days = 90 * 86_400_000;
+  const [localFirst, setFirst] = useState('');
+  const [localLast, setLast] = useState('');
+  const first = view.job.checked?.[0]?.testId ?? view.job.results?.[0]?.testId ?? view.job.reviewedTest ?? localFirst;
+  const last = view.job.checked?.[1]?.testId ?? view.job.results?.[1]?.testId ?? localLast;
+  const days = idea.days * 86_400_000;
   async function step(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -77,7 +78,7 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
     }
   }
   async function read() {
-    const r = await lab.read({ text: sentence(idea), by: 'words', settings: {} });
+    const r = await lab.read({ current: true, text: sentence(idea), by: 'words', settings: {} });
     if (!r.ok) return setError(r.words);
     const d = r.value;
     if (
@@ -94,13 +95,19 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
       d.from === null ||
       d.from > d.until - days
     )
-      return setError(d.cannot ?? 'Lab couldn’t match the exact idea and all 90 days. Open Lab to review it.');
+      return setError(d.cannot ?? 'Lab couldn’t match the exact idea and the requested dates. Open Lab to review it.');
     setDraft(d);
   }
   async function begin(d: LabDraft) {
-    const r = await lab.confirm(d.id, { days: { from: d.until - days, until: d.until } });
+    const r = await lab.confirm(d.id, {
+      days: { from: d.until - days, until: d.until },
+      ...(loses.length ? { givesUp: loses.map((one) => one.id) } : {}),
+    });
     if (r.ok) setFirst(r.value.test);
-    else setError(r.words);
+    else {
+      setLoses(r.loses ?? []);
+      setError(r.words);
+    }
   }
   async function finish(id: string) {
     const r = await lab.final(id);
@@ -122,13 +129,14 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
             </>
           ) : null}
           {last ? <TestResult lab={lab} id={last} /> : null}
-          {limits && view.canStart ? <ReviewRun {...view} lab={lab} idea={idea} limits={limits} testId={first} /> : null}
+          {limits && view.canStart ? <ReviewRun key={first + last} {...view} lab={lab} idea={idea} limits={limits} testId={first} /> : null}
         </>
       ) : draft ? (
         <>
           <p className="y-lead">{draft.says.join(' ')}</p>
           <p className="y-say">
-            {utc(draft.until - days)} through {utc(draft.until - 1)} UTC · 27 days stay closed until you ask.
+            {utc(draft.until - days)} through {utc(draft.until - 1)} UTC ·{' '}
+            {idea.days === 2 ? 'The last day stays closed until you ask.' : '27 days stay closed until you ask.'}
           </p>
           {draft.rates ? (
             <p className="y-say">
@@ -141,8 +149,13 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
               {n.why}
             </p>
           ))}
+          {loses.length ? (
+            <p role="alert" className="y-wrong">
+              These dates will permanently use the final check for {loses.map((one) => one.name).join(', ')}.
+            </p>
+          ) : null}
           <Press off={busy} press={() => void step(() => begin(draft))}>
-            Test the first 63 days
+            {loses.length ? 'Give up those checks and test these dates' : idea.days === 2 ? 'Test the first day' : 'Test the first 63 days'}
           </Press>
         </>
       ) : (

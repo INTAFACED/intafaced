@@ -1,5 +1,5 @@
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
-import { readResult } from './assistant-results.js';
+import { readChecks, readResult } from './assistant-results.js';
 import { router } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
@@ -20,8 +20,14 @@ export function createAssistantRouter(jobs: AssistantJobs, lab?: string) {
           jobs.decide(
             ctx.principal.userId,
             input,
-            input.action === 'share_test'
-              ? (idea) => readResult({ base: lab, headers: forwardedPrincipalHeaders(ctx), testId: input.testId, idea })
+            input.action === 'share_test' || input.action === 'check_run' || input.action === 'review_run'
+              ? (idea) =>
+                  (input.action === 'share_test' ? readResult : readChecks)({
+                    base: lab,
+                    headers: forwardedPrincipalHeaders(ctx),
+                    testId: input.action === 'review_run' ? input.review.testId : input.testId,
+                    idea,
+                  })
               : undefined,
           ),
         codedRefusal,

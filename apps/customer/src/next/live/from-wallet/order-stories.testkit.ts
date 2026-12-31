@@ -62,7 +62,7 @@ type Address = `0x${string}`;
 type Result<T> = ApiResult<T>;
 const { desk, quote } = EXAMPLES;
 const { poller, vaultRelayer } = desk.contracts as { poller: Address; vaultRelayer: Address };
-const [USDC, WETH] = [desk.tokens[0]!.address as Address, desk.tokens[1]!.address as Address];
+const USDC = desk.tokens[0]!.address as Address;
 /** The same keys on every machine. They hold nothing. */
 const OWNER = privateKeyToAccount(viem.keccak256(viem.stringToHex('order stories: sam')));
 export const ME = OWNER.address.toLowerCase() as Address;
@@ -302,7 +302,6 @@ export const ASKS: readonly WalletAsk[] = [
   { do: 'repeat', side: 'buy', coin: 'ETH', give: '100', every: 'week', times: 4, opened: 1 },
   { do: 'stop', side: 'sell', coin: 'ETH', give: '1', price: '1800', days: 30, opened: 1 },
 ];
-const bySending = (ask: WalletAsk): boolean => ask.do === 'repeat' || ask.do === 'stop';
 
 interface Dice {
   readonly is: Wallet;
@@ -367,6 +366,19 @@ const SCENES: readonly ((dice: Dice) => readonly Move[])[] = [
     ...['30', '45', '30', '45'].map((amount, n): Move => ({ does: 'pay', tab: 2, amount, after: n === 0 ? 420_000 : 22_000 })),
     ...[0, 1, 2, 3, 4].map((n): Move => ({ does: 'a block', after: n === 0 ? 40_000 : 2_000 })),
   ],
+];
+/** They go on twice, on one device and then on another, while the first of the three orders is still out. It comes in the middle of the last one. */
+const TWICE: (typeof SCENES)[number] = ({ is, of }) => [
+  { ...losesIt(is, 60_000), after: 100 },
+  { does: 'order', tab: 0, what: of([2, 3]), anyway: true, after: 100 },
+  { does: 'load anew', tab: 0, after: of([22_000, 34_000]) },
+  { does: 'a block', after: of([3_000, 40_000]) },
+  { does: 'no blocks', for: 900_000, after: 100 },
+  { does: 'take back a block', after: of([1_000, 9_000]) },
+  { does: 'go on', tab: 0, which: 0, after: of([8_000, 30_000]) },
+  { does: 'load anew', tab: 0, after: of([20_000, 60_000]) },
+  { does: 'go on', tab: of([0, 1, 2, 2]), which: 0, after: 15_000 },
+  { does: 'a block', after: of([2_000, 9_000, 20_000, 30_000]) },
 ];
 
 type Makes = readonly (readonly [number, (of: Dice['of'], span: () => number) => Does])[];
@@ -451,7 +463,9 @@ export function storyOf(seed: number, wallet?: Wallet): Story {
         (0.5 + roll()),
     );
   const moves: Move[] = [];
-  const [had, scene] = [of([0, 0, 500, 900] as const), roll() < 0.5 ? of(SCENES)({ is, of, tab: tab() }) : []];
+  const [had, some] = [of([0, 0, 500, 900] as const), roll() < 0.5 ? of(SCENES)({ is, of, tab: tab() }) : []];
+  // By dice of its own, so that a seed which found something before still plays what it did then.
+  const scene = diceOf(~seed)() < 0.06 ? TWICE({ is, of, tab: 0 }) : some;
   if (scene.length === 0) moves.push({ does: 'order', tab: 0, what: of([1, 2, 2, 3]), anyway: false, after: 100 });
   // What often goes wrong begins as somebody would meet it, and anything else can happen in between.
   for (const { after, ...it } of scene) {
@@ -514,9 +528,9 @@ const takesAway = (data: string): boolean => /^0x095ea7b3[0-9a-f]{64}0{64}$/i.te
 /** It sends them to where the order stands, or to press the same once more. */
 const TO_LOOK = /look at it again in a moment|nothing was sent\. try again/i;
 const DENIES = /nothing (?:more )?(?:was (?:ordered|sent)|left|of this one left)|never took effect|it never got there/i;
-const ORDERS_ONLY = /nothing was ordered/i;
+const ORDERS_ONLY = /nothing was ordered|nothing of this one left/i;
 /** They may still know that something else went before. */
-const NO_MORE = /nothing more was sent/i;
+const NO_MORE = /nothing more was (?:ordered|sent)/i;
 /** These send nobody to order again: they say where to look first. */
 const LOOKS_FIRST: readonly string[] = [
   'next.busy',
@@ -589,7 +603,16 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const run = page.run;
       const press = owns.get(id);
       if (!run || !press) return;
-      const other = sent.find((one) => run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.press !== press);
+      // One that comes after a number which nobody has any more waits for good, and no network counts it.
+      const numbers = new Set([...chain.waiting.values()].map(nonceOf));
+      const isCounted = (n: number): boolean =>
+        n < chain.usedBelow(0) || (numbers.has(n) && (n === chain.usedBelow(0) || isCounted(n - 1)));
+      // Their wallet can have sent the very same thing dearer, and one of the two is in: the other one can only take its place.
+      const isInAlready = ({ nonce, data }: Sent): boolean => sent.some((x) => x.nonce === nonce && x.data === data && works(x.hash));
+      const other = sent.find(
+        (one) =>
+          run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.press !== press && isCounted(one.nonce) && !isInAlready(one),
+      );
       if (other) wrong('beside', `the order of ${short(press)} leaves while that of ${short(other.press)} still waits in the network`);
     },
     /** `data`: what the transaction does. */
@@ -661,7 +684,9 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
           );
         else if (its.length > 0) told.push({ kind, press, at: clock.now(), words: said.words.slice(0, 70), hashes: its });
       }
-      if (posted.some((one) => one.press === press && one.page.device === page.device))
+      // "Nothing more was ordered" speaks of what came since they went on with it.
+      const since = NO_MORE.test(said.words) ? run.began : 0;
+      if (posted.some((one) => one.press === press && one.page.device === page.device && one.at >= since))
         wrong('told nothing', `${short(press)} hears “${said.words}”, and our service has the order`);
     },
     /** A payment that stands on the screen as money that is still in the wallet. */
@@ -690,6 +715,11 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
             `${short(press)} stands there as “${words}. ${now.words}”, and the payment of ${short(other.press)} went out with its number`,
           );
       }
+    },
+    /** Everything that stands on this page now. */
+    sees(page: Page): void {
+      this.cards(page);
+      this.rows(page);
     },
     /** The card of an order that this page has kept itself says that nothing was ordered. */
     cards(page: Page): void {
@@ -864,6 +894,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   // ---- our service for orders
   let drafted = 0;
   const begun = new Map<string, BegunView>();
+  const lines = new Map<string, string[]>();
   const away = new Set<string>();
   const plans = new Map<string, PlanView>();
   const orders = new Map<string, OrderView>();
@@ -1091,12 +1122,17 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       judge.names(page, id);
       if (away.has(id)) return says('onchain_desk.put_away');
       const old = typeof body['instead'] === 'string' ? body['instead'].toLowerCase() : null;
+      // All that it came from, the oldest first: any of them can be the one that is there.
+      const isAnyThere = (line: readonly string[]): boolean => line.some((one) => orders.has(one) || isPlaced(one, chain.usedBelow(0)));
+      const its = lines.get(id) ?? (old === null ? [] : [...(lines.get(old) ?? []), old]);
+      if (isAnyThere(its)) return says('onchain_desk.order_is_there');
       if (old !== null && !begun.has(id)) {
-        if (orders.has(old) || isPlaced(old, chain.usedBelow(0))) return says('onchain_desk.order_is_there');
         if (!begun.delete(old)) return says('onchain_desk.put_away');
         away.add(old);
       }
-      if (!begun.has(id)) begun.set(id, { ...(body as unknown as BegunView), id, beganAt: seconds(), placed: false });
+      if (!lines.has(id)) lines.set(id, its);
+      const sent = body as Omit<BegunView, 'before' | 'beganAt' | 'placed'>;
+      if (!begun.has(id)) begun.set(id, { ...sent, before: its, id, beganAt: seconds(), placed: false });
       return { ok: true, data: { kept: true } };
     }
     if (path.endsWith('/away')) {
@@ -1177,7 +1213,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       fee: chain.at.price * 3n,
     });
     const no = chain.take(raw);
-    if (no) return { status: 'failed', reason: 'refused', message: 'Your wallet didn’t send it. Nothing left.' } as unknown as SignResult;
+    if (no) return { status: 'failed', reason: 'refused', message: 'Your wallet didn’t send it. Nothing left.' } as never;
     highest = Math.max(highest, nonce);
     const hash = viem.keccak256(raw);
     log(`the wallet sends ${hash.slice(0, 8)} under number ${nonce}`);
@@ -1250,7 +1286,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       locks: page.device.locks,
       page: `${page.name} ${loads}`,
       pause: page.sleep,
-    } as unknown as SendingDeps;
+    } as never;
   };
   /** What a browser keeps, as a list of keys. */
   const boxOf = (kept: Map<string, string>) => ({
@@ -1274,7 +1310,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       const at = queue.findIndex((one) => one.name === lock);
       if (at >= 0) queue.splice(at, 1)[0]!.go();
     };
-    const request = (async (lock: string, opts: LockOptions, work: (lock: object | null) => Promise<unknown>) => {
+    const request: Locks['request'] = (async (lock: string, opts: LockOptions, work: (lock: object | null) => Promise<unknown>) => {
       const page = pageNow();
       if (page.isOver) return never();
       const runs = async () => {
@@ -1299,7 +1335,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         });
       });
       return runs();
-    }) as unknown as Locks['request'];
+    }) as never;
     const device: Device = { name, kept: new Map(), locks: { request }, held, pages: new Set() };
     return device;
   };
@@ -1361,11 +1397,10 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         open();
       }
     });
-  const opens = async (name: string, device: Device): Promise<Page> => {
+  const opens = (name: string, device: Device, sender: Sender): Page => {
     const user = store<string | null>('sam');
-    const sender = await load.sender();
     const made = store<ReturnType<Page['made']['read']>>(null);
-    const self = {
+    const self: { -readonly [K in keyof Page]: Page[K] } = {
       name,
       device,
       isOver: false,
@@ -1374,7 +1409,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       sender,
       run: null,
       walletNow: store<Open>(NOT_OPEN),
-    } as unknown as { -readonly [K in keyof Page]: Page[K] };
+    } as never;
     const page = self as Page;
     const node = nodeOf(() => page);
     self.read = node;
@@ -1413,7 +1448,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         api: () => apiOf(page) as never,
         userId: user,
         address: derive((get) => get(page.walletNow).address),
-        sign: ((request: never) => page.sign(request)) as unknown as FromWalletDeps['sign'],
+        sign: ((request: never) => page.sign(request)) as never,
         sends: store(true),
         ...hookup.deps(load.pay),
         read: read as FromWalletDeps['read'],
@@ -1455,7 +1490,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   const closes = (page: Page): void => {
     page.isOver = true;
     page.device.pages.delete(page);
-    for (const one of [...page.device.held.values()]) if (one.page === page) one.free();
+    const held = Array.from(page.device.held.values(), (one) => one).filter((one) => one.page === page);
+    for (const one of held) one.free();
   };
   const tabs: Page[] = [];
 
@@ -1571,14 +1607,15 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       if (move.does === 'load anew') {
         log(`${page.name} is loaded anew`);
         closes(page);
-        const again = async (): Promise<void> => void (tabs[move.tab] = await opens(page.name, page.device));
-        if (move.for === undefined) return again();
-        return void clock.later(move.for, () => void again());
+        // Its code comes from this machine's disk, in time that no story knows. The clock stands still until it is there.
+        const sender = await load.sender();
+        const again = () => void (tabs[move.tab] = opens(page.name, page.device, sender));
+        return void (move.for === undefined ? again() : clock.later(move.for, again));
       }
       if (move.does === 'sign out') {
         const all = [...page.device.pages];
         log(`they sign out on the ${page.device.name}`);
-        for (const key of [...page.device.kept.keys()]) if (key.startsWith('intafaced.next.sam.')) page.device.kept.delete(key);
+        for (const key of page.device.kept.keys()) if (key.startsWith('intafaced.next.sam.')) page.device.kept.delete(key);
         const [here, ...others] = [page, ...all.filter((one) => one !== page)];
         const leaves = (one: Page) =>
           turn.run(one, () => (one.sender.walletOf(null), one.user.set(null), one.made.set(null), one.walletNow.set(NOT_OPEN)));
@@ -1693,7 +1730,12 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     plays,
     orders: orders_,
     async begins(): Promise<void> {
-      tabs.push(await opens('tab one', laptop), await opens('tab two', laptop), await opens('the phone', phone));
+      for (const [name, device] of [
+        ['tab one', laptop],
+        ['tab two', laptop],
+        ['the phone', phone],
+      ] as const)
+        tabs.push(opens(name, device, await load.sender()));
       beats();
       await clock.runs(4_000);
     },

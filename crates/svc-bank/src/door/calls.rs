@@ -3,6 +3,10 @@
 
 use super::{Access, Call, Kind, Kyc, Region, Scoped};
 
+/// A card and a bill are the owner's own. Neither a sub-account nor a key gets to them, not even to look.
+pub const OWN_ACCOUNT_ONLY: &str =
+    "Open this from your main account. A sub-account or a key can’t use your cards and bills.";
+
 /// Which slice of the port owns a call's handler (`PORT.md`, `## Slices`). `Door` is answered by the door (`health`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Slice {
@@ -39,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 118] = [
+pub static CALLS: [Call; 125] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
@@ -192,6 +196,132 @@ pub static CALLS: [Call; 118] = [
         has_input: false,
     },
     Call {
+        path: "bankPay.cancel",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: Some(OWN_ACCOUNT_ONLY),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.home",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: Some(OWN_ACCOUNT_ONLY),
+        }),
+        slice: Slice::Automations,
+        has_input: false,
+    },
+    Call {
+        path: "bankPay.orders",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: Some(OWN_ACCOUNT_ONLY),
+        }),
+        slice: Slice::Automations,
+        has_input: false,
+    },
+    Call {
+        path: "bankPay.quote",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: Some(OWN_ACCOUNT_ONLY),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.receive",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: Some(OWN_ACCOUNT_ONLY),
+        }),
+        slice: Slice::Automations,
+        has_input: false,
+    },
+    Call {
+        path: "bankPay.save",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: Some(OWN_ACCOUNT_ONLY),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.schedule",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: Some(OWN_ACCOUNT_ONLY),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
         path: "cards.cashback",
         kind: Kind::Query,
         access: Access::Scope(Scoped {
@@ -204,7 +334,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: false,
@@ -222,7 +352,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -240,7 +370,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -258,7 +388,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -276,7 +406,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -294,7 +424,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -312,7 +442,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -330,7 +460,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -348,7 +478,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -366,7 +496,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: false,
@@ -384,7 +514,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: false,
@@ -420,7 +550,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -438,7 +568,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Cards,
         has_input: true,
@@ -1037,7 +1167,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Automations,
         has_input: true,
@@ -1055,7 +1185,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Automations,
         has_input: true,
@@ -1073,7 +1203,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Automations,
         has_input: true,
@@ -1091,7 +1221,7 @@ pub static CALLS: [Call; 118] = [
                     min_tier: "full",
                 }),
             }),
-            own_session: None,
+            own_session: Some(OWN_ACCOUNT_ONLY),
         }),
         slice: Slice::Automations,
         has_input: false,

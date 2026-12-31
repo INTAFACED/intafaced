@@ -83,14 +83,14 @@ describe('an order that was begun and whose owner left before its last step', ()
     expect(chain.send(WALLET, permission!.to as Address, permission!.data as Address).ok).toBe(true);
     await desk.settle();
     const view = await desk.view(WALLET);
-    expect(view.begun).toEqual([{ ...is, beganAt: expect.any(Number), placed: false }]);
+    expect(view.begun).toEqual([{ ...is, before: [], beganAt: expect.any(Number), placed: false }]);
     expect(view.balances[0]).toMatchObject({ allowedForPlans: '200', neededForPlans: '0', planApproval: 'high' });
     expect((await desk.view(OTHER)).begun).toEqual([]);
 
     // While its block isn't counted yet it is said to be there, so nobody orders it a second time. It is never in both lists.
     expect(chain.send(WALLET, place!.to as Address, place!.data as Address).ok).toBe(true);
     const now = await desk.view(WALLET);
-    expect([now.plans.map((p) => p.id), now.begun]).toEqual([[], [{ ...is, beganAt: expect.any(Number), placed: true }]]);
+    expect([now.plans.map((p) => p.id), now.begun]).toEqual([[], [{ ...is, before: [], beganAt: expect.any(Number), placed: true }]]);
     await desk.settle();
     expect(await listed()).toEqual([]);
     await expect(away(desk.app, WALLET, made.planId)).rejects.toMatchObject({ code: 'onchain_desk.order_is_there' });
@@ -147,6 +147,34 @@ describe('an order that was begun and whose owner left before its last step', ()
       code: 'onchain_desk.order_is_there',
     });
     expect(await listed()).toEqual([has.id]);
+  });
+
+  // Catches: two orders for one, because its owner went on twice and only the last one before was looked for. What stood in front of a wallet can still arrive.
+  it('is over as soon as any that came before it is there', async () => {
+    const { made, is } = await weekly();
+    const id = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+    await begin(desk.app, WALLET, is);
+    const [second, third] = [
+      { ...is, id: id(2), instead: is.id },
+      { ...is, id: id(3), instead: id(2) },
+    ] as [Begin, Begin];
+    await begin(desk.app, WALLET, second);
+    await begin(desk.app, WALLET, third);
+    expect((await desk.view(WALLET)).begun).toMatchObject([{ id: id(3), before: [is.id, id(2)] }]);
+    // Asked again, it keeps those that it had.
+    await begin(desk.app, WALLET, third);
+    for (const step of made.steps) expect(chain.send(WALLET, step.to as Address, step.data as Address).ok).toBe(true);
+    await desk.settle();
+    const isThere = { code: 'onchain_desk.order_is_there' };
+    await expect(begin(desk.app, WALLET, third)).rejects.toMatchObject(isThere);
+    await expect(begin(desk.app, WALLET, { ...is, id: id(4), instead: id(3) })).rejects.toMatchObject(isThere);
+    // It is still there to be put away, and the one that arrived isn't, also after its own row is gone.
+    expect(await listed()).toEqual([id(3)]);
+    await away(desk.app, WALLET, id(3));
+    const { is: other } = await limit();
+    await begin(desk.app, WALLET, other);
+    await expect(away(desk.app, WALLET, is.id)).rejects.toMatchObject(isThere);
+    expect(await listed()).toEqual([other.id]);
   });
 
   // Catches: a permission that is called another app's and grows with every order that its owner left half way.

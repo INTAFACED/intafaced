@@ -1,13 +1,15 @@
 /**
- * Stories of orders from a wallet that nobody wrote down: an answer that gets lost, a block that is taken back, a transaction that is turned down, two tabs and a
- * phone, a page that is loaded anew, a sign-out, a fee that rises, and a wallet that does something by itself, all at any moment. The orders go through
- * the app's own code down to what a made wallet signs. Whatever happens: what was pressed once is there once at the most, nobody hears that nothing was
- * ordered or sent while it is or still can be, no order leaves beside one that waits, and afterwards everybody can order again.
- *   SEED=7 ROUNDS=500 vitest run order-stories
- *   WALLET=made (or brought) plays them all with that wallet, TELL=1 writes down what happened.
- * A story that fails is told again with everything left out that it doesn't need.
+ * Stories of orders and payments from a wallet that nobody wrote down: an answer that gets lost, a block that is taken back, a transaction that is turned down,
+ * two tabs and a phone, a page that is loaded anew, a sign-out, a fee that rises, and a wallet that does something by itself, all at any moment. Everything
+ * goes through the app's own code down to what a made wallet signs. Whatever happens: what was pressed once is there once at the most, nobody hears that
+ * nothing was ordered or sent while it is or still can be, a payment that went out never stands there as money in the wallet, no order that is only signed
+ * leaves beside something that waits, and afterwards everybody can order again. `order-stories.testkit.ts` judges that from the outside.
+ *   SEED=7 STORIES=5000 vitest run order-stories
+ *   WALLET=made (or brought) plays them all with that wallet, TELL=<file> writes down what happened, OUT=<file> each verdict in a line.
+ * A story that fails is told again with everything left out that it doesn't need. SHORT=0 leaves that away.
  */
 import { appendFileSync } from 'node:fs';
+import { setImmediate as breathes } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storySeeds } from '../../../../../../tooling/vitest/seeds.mjs';
 import {
@@ -34,10 +36,11 @@ vi.mock('../../../features/protocol/plain', async (original) => ({
 }));
 
 const START = Date.parse('2027-01-02T09:30:00.000Z');
-const ROUNDS = Number(process.env['ROUNDS'] ?? 60);
+const STORIES = Number(process.env['STORIES'] ?? 300);
 const SEEDS = storySeeds({
-  count: ROUNDS,
-  failed: [],
+  count: STORIES,
+  // These once found something, on the first versions of what they play.
+  failed: [205_092, 210_658, 221_667, 225_096, 554_084, 566_933, 627_691, 1_403_098, 1_407_610],
   about: [
     'apps/customer/src/next/live/from-wallet',
     'apps/customer/src/next/live/moves/sending',
@@ -104,14 +107,14 @@ async function plays(story: Story): Promise<Told> {
       await clock.runs(after);
       await world.plays(move);
       await clock.runs(0);
-      for (const page of tabs) (judge.cards(page), judge.rows(page));
+      for (const page of tabs) judge.sees(page);
     }
     // Nothing goes wrong any more, and whatever can still arrive does.
     await clock.runs(20_000);
     world.calms();
     for (let n = 0; n < 5; n += 1) {
       await clock.runs(60_000);
-      for (const page of tabs) (judge.cards(page), judge.rows(page));
+      for (const page of tabs) judge.sees(page);
     }
     await clock.runs(11 * 60_000);
     judge.ends();
@@ -122,7 +125,11 @@ async function plays(story: Story): Promise<Told> {
       for (let n = 0; n < 6 && !(last?.ok && !last.words); n += 1) {
         const said: Said[] = [];
         void world.orders(page, ASKS[2]!, true).then((one) => void said.push(one ?? { ok: false, words: 'no answer' }));
-        for (let k = 0; k < 40 && said.length === 0; k += 1) await clock.runs(15_000);
+        for (let k = 0; k < 40 && said.length === 0; k += 1) {
+          await clock.runs(15_000);
+          // What this machine itself is still at isn't the page's doing.
+          for (let turns = 0; k > 20 && turns < 200; turns += 1) await breathes();
+        }
         last = said[0] ?? null;
         // They are sent to what is still open there. If that doesn't get them further, anything else that they send takes its place.
         const tab = page === tabs[0] ? 0 : 2;
@@ -132,7 +139,7 @@ async function plays(story: Story): Promise<Told> {
           for (let k = 0; k < 40 && page.run; k += 1) await clock.runs(15_000);
         };
         if (!last?.ok) for (const which of [0, 1]) await goes({ does: 'go on', tab, which });
-        if (!last?.ok && n > 0) await goes({ does: 'pay', tab, amount: '20' });
+        if (!last?.ok && n > 0) await goes({ does: 'pay', tab, amount: n % 2 === 1 ? '20' : String(20 + n) });
         await clock.runs(20_000);
       }
       if (!(last?.ok && !last.words))
@@ -166,16 +173,21 @@ async function shortest(story: Story, kind: string): Promise<Story> {
   return now;
 }
 
-describe(`${SEEDS.length} random stories of orders from a wallet, the last from seed ${SEEDS.at(-ROUNDS)}`, () => {
+describe(`${SEEDS.length} random stories of orders from a wallet, the last from seed ${SEEDS.at(-STORIES)}`, () => {
   // Catches: one press that is there twice, "nothing was ordered" about something that is or can still arrive, an order beside one that waits, a person who is locked out.
-  it('order once what was pressed once, and tell the truth about it', async () => {
+  it('order once what was pressed once, and tell the truth about it', { timeout: 120_000 + SEEDS.length * 1_000 }, async () => {
     const found = new Map<string, { seed: number; words: string }[]>();
     const began = performance.now();
     let ordered = 0;
+    const met = new Map(
+      ['(turned down)', 'no answer yet', 'next.on_its_way', 'our service takes', 'hears of press', 'the wallet sends'].map((x) => [x, 0]),
+    );
     for (const seed of SEEDS) {
       const story = storyOf(seed, ONLY);
       const { faults, log, ordered: n } = await plays(story);
       ordered += n;
+      const text = log.join('\n').toLowerCase();
+      for (const [what, was] of met) if (text.includes(what)) met.set(what, was + 1);
       if (process.env['TELL'])
         appendFileSync(
           process.env['TELL'],
@@ -187,7 +199,11 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
     }
     const about = `${SEEDS.length} stories, ${ordered} orders, ${Math.round((performance.now() - began) / SEEDS.length)} ms each`;
     if (process.env['TELL']) appendFileSync(process.env['TELL'], `${about}\n`);
-    if (found.size === 0) return;
+    if (found.size === 0) {
+      // Stories in which nothing goes wrong would prove nothing.
+      if (SEEDS.length >= 200) for (const [what, n] of met) expect(n, what).toBeGreaterThan(0);
+      return;
+    }
     const all: string[] = [];
     for (const [kind, those] of found) {
       all.push(

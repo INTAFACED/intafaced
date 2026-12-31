@@ -15,9 +15,9 @@ const market = z.enum(['BTC', 'ETH', 'SOL', 'HYPE']);
 const test = z.strictObject({
   tool: z.literal('test'),
   market,
-  interval: z.literal('1h'),
-  days: z.literal(90),
-  rule: z.enum(['ema_cross', 'sma_cross']),
+  interval: z.enum(['1h', '1m']),
+  days: z.union([z.literal(90), z.literal(2)]),
+  rule: z.enum(['ema_cross', 'sma_cross', 'sma_above_hold']),
   fast: z.int().min(2).max(100),
   slow: z.int().min(3).max(200),
   money: amount,
@@ -38,6 +38,14 @@ const pay = z.strictObject({
   handle: z.string().regex(/^[a-zA-Z0-9_]{3,30}$/),
   amount,
   asset: z.literal('USDC'),
+  membership: z
+    .strictObject({
+      code: z.string().regex(/^[A-Za-z0-9_-]{12,40}$/),
+      every: z.enum(['month', 'week', 'minute']),
+      freeDays: z.int().min(0).max(90),
+      chat: z.enum(['telegram', 'discord']),
+    })
+    .optional(),
 });
 export const assistantProposal = z.discriminatedUnion('tool', [test, run, pay]);
 export const assistantCall = z.union([
@@ -54,12 +62,6 @@ export const assistantProof = z.strictObject({
   signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
 });
 export type AssistantProof = z.infer<typeof assistantProof>;
-export const assistantReview = z.strictObject({
-  testId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
-  idea: test,
-  limits: run,
-});
-export type AssistantReview = z.infer<typeof assistantReview>;
 const figure = z
   .string()
   .max(80)
@@ -76,6 +78,14 @@ export const assistantResult = z.strictObject({
   verdict: z.enum(['broken', 'lost_money', 'too_little', 'maybe_luck', 'fragile', 'failed_held_back', 'not_known', 'nothing_against_it']),
 });
 export type AssistantResult = z.infer<typeof assistantResult>;
+const checks = z.array(assistantResult).min(1).max(2);
+export const assistantReview = z.strictObject({
+  testId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+  idea: test,
+  limits: run,
+  checks: checks.optional(),
+});
+export type AssistantReview = z.infer<typeof assistantReview>;
 export const assistantJob = z.strictObject({
   id: z.uuid(),
   pairing,
@@ -85,6 +95,8 @@ export const assistantJob = z.strictObject({
   testProgress: z.enum(['waiting_for_lab', 'awaiting_share', 'needs_owner']).optional(),
   ownerSawStart: z.boolean().optional(),
   results: z.array(assistantResult).max(2).optional(),
+  /** Read by the owner in the app. Never included in a connector reply. */
+  checked: checks.optional(),
   reviewedTest: assistantReview.shape.testId.optional(),
   stopped: z
     .strictObject({
@@ -118,7 +130,13 @@ const decision = z.discriminatedUnion('action', [
     stage: z.enum(['waiting_for_lab', 'awaiting_share', 'needs_owner', 'owner_saw_start']),
   }),
   z.strictObject({ action: z.literal('share_test'), id: z.uuid(), testId: z.uuid() }),
-  z.strictObject({ action: z.literal('review_run'), id: z.uuid(), review: assistantReview }),
+  z.strictObject({ action: z.literal('check_run'), id: z.uuid(), testId: z.uuid() }),
+  z.strictObject({
+    action: z.literal('review_run'),
+    id: z.uuid(),
+    review: assistantReview,
+    acknowledged: z.array(z.uuid()).max(2).optional(),
+  }),
 ]);
 export type AssistantDecision = z.infer<typeof decision>;
 const refusal = z.strictObject({

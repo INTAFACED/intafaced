@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { LabResult, LabRow, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { AloneNow, AloneRun } from '../../../plug/alone.ts';
 import type { Rules } from '../../../plug/rest.ts';
+import { add, cmp, round } from '../../../base/dec.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import {
   againWith,
@@ -11,6 +12,10 @@ import {
   besideWords,
   bigWords,
   dayOver,
+  didOf,
+  goesNext,
+  goesOf,
+  goesOn,
   headOf,
   isFar,
   keptOf,
@@ -21,6 +26,7 @@ import {
   missingIn,
   picksFor,
   roomWords,
+  signWords,
   whyNot,
   wrongIn,
   type Form,
@@ -287,4 +293,67 @@ it('says off only when nothing acts and everything was read', () => {
   const stays = ['Orders you signed for one price in your wallet'];
   expect(headOf({ ...now, off: true, tradesNothing: true, unread: [], stays })).toBe('Everything is off, except what stays below.');
   expect(headOf({ ...now, unread: [], tradesNothing: true, stays })).toBe('Nothing trades for you any more, except what stays below.');
+});
+
+describe('the money of an idea that takes over the account of one before it', () => {
+  const NOTED = [
+      { at: 3, words: 'Agent permission signed by your wallet; the run is live.' },
+      { at: 2, words: 'Your wallet moved 1.6 USDC into the sub-account; the venue lists the move.' },
+      { at: 1, words: 'Deployed version 1: restart attempts 0, strategy state kept on a restart, manual control not granted.' },
+    ],
+    did = (log: AloneRun['log'], money: string | null, began: number | null = 3): string[] =>
+      didOf({ signals: [], log, began }, money).map((one) => one.words);
+
+  // Catches: "$1,000.00 goes into that account" for an idea that takes over $998.40 of the one before it (test machine, 31 Dec 2026).
+  it('says before the start what lies there and what goes in, and claims nothing that nobody could read', () => {
+    const says = (free: readonly (string | null)[] | null): string => signWords('move_money', '$1,000.00', goesNext('1000', free));
+    // A first start reads as it always did, and so does one beside accounts that are empty or hold more than was asked for.
+    for (const free of [[], ['0'], ['1000.01'], ['0.004', '2500']]) expect(says(free)).toBe('$1,000.00 goes into that account');
+    expect(says(['20', '998.4', '1000.000001'])).toBe('$998.40 is in that account from an earlier idea, and $1.60 more goes in');
+    expect(says(['1000'])).toBe('$1,000.00 is in that account already, so nothing more goes in');
+    // One that can't be read could be the one it gets.
+    for (const free of [null, [null], ['998.4', null]]) expect(says(free)).toBe('Whatever that account lacks of $1,000.00 goes in');
+  });
+
+  it('writes two amounts that come to what it starts with, whatever lies there', () => {
+    for (const money of ['1000', '500.55', '10.005', '0.02'])
+      for (const there of ['0', '0.000001', '0.009', '0.01', '9.999999', '10.0049', '412.345678', '500.549999', '999.9999995', '1000']) {
+        const goes = goesOf(money, there);
+        if (cmp(there, money) > 0) expect(goes).toBeNull();
+        else {
+          expect(add(goes!.there, goes!.more), `${there} of ${money}`).toBe(round(money, 2, 'half-up'));
+          for (const one of [goes!.there, goes!.more]) expect([cmp(one, '0') >= 0, round(one, 2, 'floor')]).toEqual([true, one]);
+        }
+      }
+    // The exchange can't move so little, so nothing is asked for.
+    expect(goesOf('1000', '999.9999995')).toEqual({ there: '1000', more: '0' });
+    expect(goesOf('1000', '-1')).toBeNull();
+  });
+
+  it('goes on saying the same once some of it moved', () => {
+    const both = { there: '998.4', more: '1.6' };
+    expect(goesOn('1000', { log: [], worth: '998.4' })).toEqual(both);
+    // Its worth has the money by then, and the note says what of it was moved.
+    expect(goesOn('1000', { log: NOTED, worth: '1000' })).toEqual(both);
+    expect(goesOn('1000', { log: [], worth: null })).toBeNull();
+  });
+
+  // Catches: "$1.60 went into its account" on the page of an idea that started with $1,000, and nobody says where the rest came from.
+  it('says on its page what was there and what went in', () => {
+    expect(did(NOTED, '1000')).toContain('$998.40 was in its account from an earlier idea, and $1.60 more went in.');
+    expect(did(NOTED, '1.6')).toContain('$1.60 went into its account.');
+    // What it started with can't be read: what moved is still true, and nothing else is claimed.
+    expect(did(NOTED, null)).toContain('$1.60 went into its account.');
+    const without = NOTED.filter((one) => !one.words.startsWith('Your wallet')),
+      all = '$1,000.00 was in its account from an earlier idea, so nothing more went in.';
+    expect(did(without, '1000')).toContain(all);
+    for (const [log, money, began] of [
+      [NOTED, '1000', 3],
+      [without, null, 3],
+      [without, '1000', null],
+      // Its first notes are gone, and a move could have stood among them.
+      [without.slice(0, 1), '1000', 3],
+    ] as const)
+      expect(did(log, money, began)).not.toContain(all);
+  });
 });

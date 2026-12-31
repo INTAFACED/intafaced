@@ -17,15 +17,23 @@ const SPEAKS_OF_IT =
 const BEGINS = /(?:^|[.;:!?,](?=\s)|\n)\s*/g;
 const ENDS = [/\s*(?:[.;:!?](?=\s|$)|\n|$)/g, /\s*,(?=\s)/g, /\s+and\b/gi];
 
-/** A whole idea to read a part beside. What it means has to stay the same with the part in it. */
-const IDEA = 'Buy when the 14 RSI is below 30, stop at 5%.';
+/**
+ * Whole ideas to read a part beside. What each of them means has to stay the same with the part in it. They share no rule and no number: a part that
+ * repeats one of them, as "stop at 5%, start with $500" does, changes the other, so nothing somebody said is ever cut out as only an amount.
+ */
+const IDEAS = ['Buy when the 14 RSI is below 30, stop at 5%.', 'Buy when the 20 EMA is above the 50 EMA, stop at 7%.'] as const;
 const BESIDE = { coin: 'BTC', interval: '1h' } as const;
 const meaning = ({ rules, settings, notes }: Said): string => JSON.stringify([rules, settings, notes]);
 
 function moneyIn(part: string, names: CoinNames): string | null {
   try {
-    const said = readTalk(`${part}. ${IDEA}`, BESIDE, names);
-    return said.startMoney !== undefined && meaning(said) === meaning(readTalk(IDEA, BESIDE, names)) ? said.startMoney : null;
+    let money: string | null = null;
+    for (const idea of IDEAS) {
+      const said = readTalk(`${part}. ${idea}`, BESIDE, names);
+      if (said.startMoney === undefined || meaning(said) !== meaning(readTalk(idea, BESIDE, names))) return null;
+      money = said.startMoney;
+    }
+    return money;
   } catch (error) {
     if (error instanceof Unclear) return null;
     throw error;

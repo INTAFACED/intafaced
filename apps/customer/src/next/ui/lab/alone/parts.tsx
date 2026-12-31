@@ -152,6 +152,7 @@ export function Start({
       waits,
       wrong,
       means,
+      goes,
       far,
       wants,
       ready,
@@ -360,7 +361,7 @@ export function Start({
               className={busy && i < now ? 'done' : busy && i === now ? 'on' : ''}
               aria-current={busy && i === now ? 'step' : undefined}
             >
-              {signWords(step, means ? exact(means.money, false) : null)}
+              {signWords(step, means ? exact(means.money, false) : null, goes)}
             </li>
           ))}
         </ol>
@@ -444,7 +445,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
               An order left before it ended and has no answer yet, so it may still open something.
               {run.closing ? ' Whatever that opens is closed at once.' : ''}
             </b>
-          ) : run.closing ? (
+          ) : run.closing && run.holds?.length ? (
             'What it held is still being closed.'
           ) : (
             <>
@@ -653,8 +654,9 @@ export function Limits({ run }: { run: AloneRun }): JSX.Element {
   );
 }
 const SHOWN = 40;
-export function Did({ run }: { run: AloneRun }): JSX.Element {
-  const all = didOf(run);
+/** `money`: what it started with. Null: not known. */
+export function Did({ run, money }: { run: AloneRun; money: Dec | null }): JSX.Element {
+  const all = didOf(run, money);
   if (!all.length) return <p className="words">Nothing yet. It looks for the first time when a candle ends.</p>;
   return (
     <ul className="alone-did">
@@ -1010,7 +1012,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
               : now.tradesNothing
                 ? now.pays.length
                   ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`
-                  : 'Whether a payment of yours repeats can’t be checked right now.'
+                  : now.hasAssistantAccess && !now.unread.length
+                    ? 'No orders are running on their own.'
+                    : 'Whether a payment of yours repeats can’t be checked right now.'
                 : pressed && !busy && !may && now.wallets.length
                   ? 'What we can stop is stopped. The rest is in your own wallet, and only that wallet can end it.'
                   : now.unread.length
@@ -1023,6 +1027,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
                           ? 'It is in your own wallet, so only that wallet can end it.'
                           : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
         </p>
+        {now.hasAssistantAccess ? (
+          <p>Stop everything also disconnects Your AI and cancels open invitations. A connection alone can’t trade.</p>
+        ) : null}
         {may ? (
           stops(holds || leaving?.closes === true, holds && !leaving)
         ) : kept.some(({ id }) => !alone.list?.find((one) => one.id === id)?.needsThem) ? (
