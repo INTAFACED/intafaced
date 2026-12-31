@@ -1,12 +1,69 @@
-globalThis.P = print;
-{
-globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
+const { generateKeyPairSync, sign } = await import('node:crypto');
+const { readFileSync } = await import('node:fs');
+const assistant = async (idea) => {
+  const waits = page.waitForEvent('download');
+  await page.getByRole('button', { name: /^(Connect your assistant|Make a new file)$/ }).first().click();
+  const text = readFileSync(await (await waits).path(), 'utf8');
+  const invite = /"invite":"([^"]+)"/.exec(text)[1], secret = /"secret":"([^"]+)"/.exec(text)[1];
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const pairing = publicKey.export({ format: 'jwk' }).x;
+  let last = 0;
+  const ask = async (call) => {
+    const body = JSON.stringify(call), at = (last = Math.max(Date.now(), last + 1));
+    const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${body}`), privateKey).toString('base64url');
+    return page.evaluate((b) => fetch('/api/identity/trpc/assistant.ask', { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: b }).then((r) => r.json()), JSON.stringify({ pairing, at, body, signature }));
+  };
+  await ask({ tool: 'hello', invite, secret });
+  await page.getByRole('button', { name: /^They match/ }).click({ timeout: 40000 });
+  await page.getByText('What to tell it').first().waitFor({ timeout: 20000 }).catch(() => {});
+  const r = await ask({ tool: 'test', ...idea });
+  print('proposed', JSON.stringify(r.result?.data?.ok ?? r));
+  return ask;
+};
+const main = () => page.locator('.ai-main').first().innerText().then((x) => x.replace(/\s+/g, ' ').slice(0, 1100));
+const press = (name, timeout = 60000) => page.getByRole('button', { name, exact: true }).click({ timeout });
+const base = { market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross', fast: 20, slow: 50, money: '200', order: '50', stopPercent: '3' };
+await page.goto(kit.PUBLIC + '/my/ai');
+await t.settle();
+await assistant(base);
+await press('Test the first 63 days', 150000);
+await press('Open the last 27 days', 150000);
+await t.snap('1-kept-days-offered');
+await press('Open them now');
+await page.getByText('On the last 27 days').waitFor({ timeout: 60000 });
+print('FIRST:', await main());
+const off = page.getByRole('button', { name: /Disconnect/ }).first();
+await off.click();
+await page.waitForTimeout(1500);
+print('after disconnect:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+const sure = page.getByRole('button', { name: /^(Disconnect|Yes, disconnect|End it)/ }).first();
+if (await sure.isVisible().catch(() => false)) await sure.click();
+await page.waitForTimeout(3000);
+const ask = await assistant({ ...base, fast: 10, slow: 30 });
+await press('Test the first 63 days', 60000);
+await page.getByRole('button', { name: 'Test without a final check', exact: true }).waitFor({ timeout: 60000 });
+print('SEEN:', await main());
+await t.snap('2-seen-said-laptop');
+await press('Test without a final check');
+await page.getByText('On the first 63 days').waitFor({ timeout: 90000 });
+print('TESTED:', await main());
+await t.snap('3-tested-laptop');
+await press('Show it these figures');
+await page.getByText('Your assistant can read these figures.').waitFor({ timeout: 30000 });
+const status = await ask({ tool: 'status' });
+print('ASSISTANT READS:', JSON.stringify(status.result?.data?.job?.results));
+await page.reload(); await t.settle();
+await page.getByText('On the first 63 days').waitFor({ timeout: 60000 });
+print('AFTER RELOAD, open button there:', await page.getByRole('button', { name: /^Open the last/ }).count());
+await t.snap('4-after-reload');
 
-}
-{
-/* The door to it stands on the account page, says what it is, and it goes. */
-const f = F1.page; await f.goto(U+'/uc/account'); await f.waitForTimeout(5000); if (await f.locator('button.k-door').count() === 0) { await acc(f); await f.waitForTimeout(3000); }
-const door = f.locator('button.k-door',{hasText:/Accounts on your list|People you help/}).last(); P('door', await door.count(), (await door.innerText().catch(()=>'none')).replace(/\n/g,' / ')); await F1.snap('t9-door'); await door.click(); await f.waitForTimeout(3000); const sheet = () => f.locator('.k-helped').last(); P('LIST', (await sheet().innerText()).replace(/\n+/g,' / ')); await F1.snap('t9-list');
-const off = sheet().getByRole('button',{name:'Take it off my list'}); P('ways off', await off.count()); await off.last().click(); await f.waitForTimeout(800); await sheet().getByRole('button',{name:'Yes, take it off my list'}).click(); await f.waitForTimeout(5000); P('AFTER', (await f.locator('[role=dialog], dialog[open]').last().innerText().catch(()=>'none')).slice(0,400).replace(/\n+/g,' / ')); await F1.snap('t10-gone');
-
-}
+const again = page.getByRole('button', { name: 'Connect another one', exact: true });
+await again.click();
+await assistant({ market: 'BTC', interval: '1m', days: 2, rule: 'sma_above_hold', fast: 5, slow: 20, money: '200', order: '50', stopPercent: '1' });
+await press('Test the first day', 90000);
+await page.getByRole('button', { name: 'Test without a final check', exact: true }).waitFor({ timeout: 60000 });
+print('SHORT SEEN:', await main());
+await press('Test without a final check');
+await page.getByText('On the first day').waitFor({ timeout: 90000 });
+print('SHORT TESTED:', await main());
+await t.both('/my/ai');
