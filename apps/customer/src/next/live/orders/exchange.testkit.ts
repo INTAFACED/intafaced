@@ -8,12 +8,12 @@ import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { VenueOrder } from '../../../features/trade/plain';
 import { createOrders, type OrdersDeps } from './engine';
 import type { OwedExit } from './guards';
-import { bringLadder } from './ladder-later';
+import { bringRarer } from './rarer-later';
 import { soFar } from './so-far';
 import { trailBegins } from './trail';
 
-// A test about a ladder reads its figures at once.
-await bringLadder();
+// A test about a ladder or a changed order reads its figures at once.
+await bringRarer();
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
 const ok = <T>(data: T) => ({ ok: true as const, data });

@@ -68,11 +68,10 @@ import {
 import { asExchange, endsFirst } from './ends';
 import { isCoin, judgeCoin, ofCoin, sameCoinTerms, sellsAtAgreed } from './coin';
 import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
-import { bringLadder, ladderNow } from './ladder-later';
+import { bringRarer, isRarer, rarerNow } from './rarer-later';
 import { judgeMargin, marginTo } from './margin';
 import { asTheyStand, wordsNow, type Lists } from './as-it-stands';
 import { isVenueOrderFinal, isVenueOrderWorking } from './order-status';
-import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
 import { soonFrom } from './soon';
 import {
@@ -537,6 +536,8 @@ export function createOrders(deps: OrdersDeps) {
     const asked = Date.now();
     const show = (facts: Facts) => {
       known.set(market, facts);
+      // Somebody with an order that waits may pull it at any moment.
+      if (facts.orders.length > 0) void bringRarer().catch(() => undefined);
       began.set(market, asked);
       const n = looks.read();
       looks.set({ is: 'known', value: n.is === 'known' ? n.value + 1 : 1, at: Date.now() });
@@ -791,22 +792,21 @@ export function createOrders(deps: OrdersDeps) {
           allow && offer ? { ...problem, words: whyNot?.(allow) ?? problem.words, next: offer(allow) } : problem,
         ),
     });
+    if (isRarer(draft) && !rarerNow()) {
+      // Its figures stand as soon as the arithmetic is here. A line that dropped is asked again at the next look.
+      void bringRarer().then(
+        () => looks.set({ is: 'known', value: Date.now(), at: Date.now() }),
+        () => undefined,
+      );
+      return unread(facts.market.symbol);
+    }
     const coin = ofCoin(draft, facts);
     if (coin) return offered(judgeCoin(coin, facts));
     if (draft.do === 'close') return judgeClose(draft, facts).preview;
     if (draft.do === 'protect') return judgeProtect(draft, facts).preview;
     if (draft.do === 'margin') return judgeMargin(draft, facts).preview;
     if (draft.do === 'open') return offered(judgeOpen(draft, facts, seen));
-    if (draft.do === 'ladder') {
-      const ladder = ladderNow();
-      if (ladder) return offered(ladder.judgeLadder(draft, facts));
-      // Its figures stand as soon as the arithmetic is here. A line that dropped is asked again at the next look.
-      void bringLadder().then(
-        () => looks.set({ is: 'known', value: Date.now(), at: Date.now() }),
-        () => undefined,
-      );
-      return unread(facts.market.symbol);
-    }
+    if (draft.do === 'ladder') return offered(rarerNow()!.judgeLadder(draft, facts));
     const planned = planOf(draft, facts, seen);
     return planned.ok ? planned.plan.preview : stopped(blank(facts), planned.refusal);
   }
@@ -892,7 +892,7 @@ export function createOrders(deps: OrdersDeps) {
     // What it would leave free and set aside is said before a trade is opened, and never as a blank that the next moment fills.
     const needed = unreadOpening(draft, facts);
     if (needed) return no(needed, facts);
-    if (draft.do === 'ladder') await bringLadder().catch(() => undefined);
+    if (isRarer(draft)) await bringRarer().catch(() => undefined);
     const planned = planOf(draft, facts, depthFor(draft, market));
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
@@ -997,7 +997,8 @@ export function createOrders(deps: OrdersDeps) {
       if (judgedAt === null || Date.parse(answer.data.asOf) < Date.parse(judgedAt)) judgedAt = answer.data.asOf;
     }
     if (turned.size === 0) return { plan, judgedAt };
-    const planned = planMoves(draft, facts, turned);
+    // Its plan was made with the same file a moment ago.
+    const planned = rarerNow()!.planMoves(draft, facts, turned);
     return planned.ok ? { plan: planned.plan, judgedAt } : planned.refusal;
   }
 
