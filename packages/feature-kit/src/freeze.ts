@@ -74,18 +74,23 @@ const QUIET_MS = 5_000;
  * When svc-identity hangs, everybody would wait for it one after the other, and a stop that has to sell now behind them. So after one question that
  * hung it isn't asked for a few seconds, and nothing goes out in that time. A quick "no answer" is about one person alone and holds up nobody.
  */
-export function patiently(reader: FreezeReader): FreezeReader {
+export function patiently(reader: FreezeReader & PauseReader): FreezeReader & PauseReader;
+export function patiently(reader: FreezeReader): FreezeReader;
+export function patiently(reader: FreezeReader & Partial<PauseReader>): FreezeReader & Partial<PauseReader> {
   let quietUntil = 0;
+  async function ask<T>(question: () => Promise<T>): Promise<T> {
+    const began = Date.now();
+    if (began < quietUntil) throw new FreezeUnanswered('svc-identity hung a moment ago');
+    try {
+      return await question();
+    } catch (err) {
+      if (Date.now() - began >= SLOW_MS) quietUntil = Date.now() + QUIET_MS;
+      throw err;
+    }
+  }
+  const { paused } = reader;
   return {
-    async frozen(userId) {
-      const began = Date.now();
-      if (began < quietUntil) throw new FreezeUnanswered('svc-identity hung a moment ago');
-      try {
-        return await reader.frozen(userId);
-      } catch (err) {
-        if (Date.now() - began >= SLOW_MS) quietUntil = Date.now() + QUIET_MS;
-        throw err;
-      }
-    },
+    frozen: (userId) => ask(() => reader.frozen(userId)),
+    ...(paused === undefined ? {} : { paused: (userId) => ask(() => paused(userId)) }),
   };
 }
