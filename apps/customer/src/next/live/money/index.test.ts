@@ -3204,6 +3204,21 @@ describe('dollars in savings', () => {
     expect(money.drawnAccount.read()).not.toMatchObject({ is: 'known', value: { everything: '1200' } });
     expect((await load('./savings')).inSavings((one) => one.read())).toMatchObject({ missing: 'loading' });
   });
+  // Catches: a total without what they put in, on a page that opens right after they switched savings on, or on a device that heard of none before that.
+  it.each(['here', 'on another device'])('waits for them after "there are none", when they were switched on since %s', async (where) => {
+    const { said, all } = await opens({ ...says('0'), value: overviews.off }, '200');
+    expect(all()).toBe('1200');
+    const savings = await load('./savings');
+    if (where === 'here') savings.maybeSavings('ann');
+    said.set({ is: 'loading' });
+    expect(savings.inSavings((one) => one.read())).toMatchObject({ missing: 'loading' });
+    if (where === 'here') {
+      said.set({ is: 'unknown', why: 'away' });
+      expect(savings.inSavings((one) => one.read())).toMatchObject({ missing: 'unread' });
+    }
+    said.set(says('800'));
+    expect(all()).toBe('2000');
+  });
   // Catches: "Your savings couldn't be read" at every visit of somebody who trades from a wallet of another app, and so can't have any.
   it.each([
     ['had none', overviews.off],
