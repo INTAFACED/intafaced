@@ -173,8 +173,9 @@ it('time never runs backwards, whichever node answers and whichever copy is aske
   expect(await s.door('get-paid').take({ userId: USER, wallet, takes: [terms(s, '8')] })).toEqual({ ok: false, code: 'money.not_enough' });
   aim('late');
   const { url } = sure(s.others[0]);
-  const said = await s.door('get-paid', url).take({ userId: USER, wallet, takes: [terms(s, '8')] });
-  expect(said).toEqual({ ok: false, code: 'money.not_enough' });
+  // It counts what the late node says hasn't begun yet, and doesn't take that node's word for what is there.
+  const said = s.door('get-paid', url).take({ userId: USER, wallet, takes: [terms(s, '8')] });
+  await expect(said).rejects.toThrow(MoneyUnanswered);
   expect(await s.door('get-paid', url).purse({ userId: USER, wallet })).toMatchObject({ promised: '8', free: '2', later: [] });
 });
 
@@ -284,6 +285,29 @@ it('a savings run that nobody had yet is given up at once, and if it went after 
   await expect(letGo(last)).rejects.toThrow(MoneyUnanswered);
   s.see(true);
   expect(await door.read({ userId, wallet, key: last.key })).toMatchObject({ state: 'taken' });
+});
+
+// Catches: "there isn't enough" for somebody who was just paid, from a node that hasn't seen it yet.
+it('a node that is behind can’t say that there isn’t enough', async () => {
+  const s = await world();
+  const wallet = s.wallet();
+  const { network } = s.running.app;
+  const [real, before] = [{ newest: network.newest, has: network.has }, await network.newest()];
+  s.give(wallet, '10');
+  await s.network.blocks(5);
+  await s.look();
+  let behind = 1;
+  network.newest = async () => (behind-- > 0 ? before : real.newest());
+  network.has = async (of, block) => (block.number <= before.number ? 0n : real.has(of, block));
+  const door = s.door('people-pay');
+  expect((await door.take({ userId: USER, wallet, takes: [terms(s, '6')] })).ok).toBe(true);
+  // If every node is behind, nobody knows, and the same payment can still get its yes.
+  behind = 100;
+  const next = terms(s, '3');
+  await expect(door.take({ userId: USER, wallet, takes: [next] })).rejects.toThrow(MoneyUnanswered);
+  behind = 0;
+  expect((await door.take({ userId: USER, wallet, takes: [next] })).ok).toBe(true);
+  expect(await door.take({ userId: USER, wallet, takes: [terms(s, '3')] })).toEqual({ ok: false, code: 'money.not_enough' });
 });
 
 // Catches: a no that somebody acted on, and a yes to the same question that was on its way for longer.

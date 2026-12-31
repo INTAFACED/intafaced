@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { lowerHex, Refusal } from '@intafaced/feature-kit';
 import {
   toSeconds,
@@ -101,6 +102,7 @@ const waiting = (app: App, rows: readonly PromiseRow[], { gone }: Look): Kept[] 
 /** So often a wallet is looked at again before somebody hears a no that more money would change. */
 const LOOKS = 2;
 const ANSWER_LASTS_MS = 3_000;
+const CATCHES_UP_MS = 400;
 /** Whether they have frozen everything, by whoever alone knows it, and since when we know. Without an answer nothing new leaves. */
 async function frozenNow(app: App, userId: string): Promise<{ frozen: boolean; asked: number }> {
   const asked = performance.now();
@@ -184,12 +186,16 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         return { no: code, ward };
       };
       if ('no' in said) {
-        // Something that was promised a moment ago may have moved by that block already, and then it has counted twice. It also has when a node answers in
-        // the middle of a new block, the balance from after a payment and its number from before it. So this no is said after another look, if anything
-        // is still on its way.
-        const sameTwice = open.every((row) => seen.gone.has(nameOf(row)) || (left < LOOKS && seen.looked.has(nameOf(row))));
-        const sure = said.no !== 'money.not_enough' || left === 0 || sameTwice;
-        return sure ? refuse(said.no) : null;
+        if (said.no === 'money.not_enough') {
+          // A node that is behind may not have seen yet what just came in. If all of them are, nobody knows.
+          if (latest !== null && seen.time < latest.newestTime) return { behind: true } as const;
+          // Something that was promised a moment ago may have moved by that block already, and then it has counted twice. It also has when a node answers
+          // in the middle of a new block, the balance from after a payment and its number from before it. So this no is said after another look, if
+          // anything is still on its way.
+          const sameTwice = open.every((row) => seen.gone.has(nameOf(row)) || (left < LOOKS && seen.looked.has(nameOf(row))));
+          if (left > 0 && !sameTwice) return null;
+        }
+        return refuse(said.no);
       }
       // Whoever waited here for long may have frozen everything in the meantime.
       if (performance.now() - asked > ANSWER_LASTS_MS) return null;
@@ -206,6 +212,11 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
     });
     if (said === null) {
       if (left === 0) throw unseen('too many ask for this wallet at once');
+      continue;
+    }
+    if ('behind' in said) {
+      if (left === 0) throw unseen('every node that answered is behind');
+      await sleep(CATCHES_UP_MS);
       continue;
     }
     if ('no' in said) throw no(said.no, said.no === 'money.over_day' ? ` ${leftOf(said.ward)} dollars are left of it.` : '');
