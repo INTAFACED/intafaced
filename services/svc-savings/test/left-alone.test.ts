@@ -11,16 +11,13 @@ beforeAll(async () => {
 });
 afterAll(() => w?.stop());
 
-/** Many rounds of the service, each of which could move something. */
-const rounds = () => new Promise((done) => setTimeout(done, 4_000));
-
 // Catches: "it's there, pay now", and then it goes back into savings before they could.
 it('money brought out for a payment stays there, also right after they changed their level', async () => {
   const ada = await w.saver(1_000);
   // The same level again: under this new plan nothing has gone in yet.
   await w.switchOn(ada, { keep: '200' });
   expect(await w.fill(ada, '700')).toMatchObject({ state: 'there' });
-  await rounds();
+  await w.rounds(ada);
   expect(await w.runs(ada, 'in')).toBe(1);
   expect(await w.pay(ada, '700')).toBe(true);
 });
@@ -34,7 +31,7 @@ it('money that was enough without savings stays there too, and the page says fro
   expect(await w.fill(ben, '600')).toMatchObject({ state: 'enough', move: null });
   const { next } = await w.look(ben, 'the wait to begin anew', (seen) => Date.parse(seen.next?.from ?? '') >= asked + SETTLE * 1_000);
   expect(units(next?.amount ?? '0')).toBe(usd(400));
-  await rounds();
+  await w.rounds(ben);
   expect(await w.runs(ben, 'in')).toBe(1);
   expect(await w.pay(ben, '600')).toBe(true);
   expect((await w.ok(ben, call.SAVINGS_OFF)).overview.state).toBe('stopping');

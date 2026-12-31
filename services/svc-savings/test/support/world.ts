@@ -20,7 +20,9 @@ import postgres from 'postgres';
 import { encodeFunctionData, parseAbi, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
+import type { PersonRow } from '../../src/db.js';
 import { readSettings } from '../../src/env.js';
+import { level } from '../../src/moves.js';
 import type { StopPoint } from '../../src/sender.js';
 import { build, type Running } from '../../src/server.js';
 import { startChain, USD, type Chain } from './chain.js';
@@ -281,6 +283,17 @@ export class World {
     const { network } = this.running.app;
     const logs = await network.happened([], { fromBlock: 0n, toBlock: (await network.head()).newest.number });
     return logs.filter((one) => one.kind === 'run' && one.way === way && one.wallet === lowerHex(who.wallet.address)).length;
+  }
+  /** Looks after this person's level as often as it takes to begin a wait and to end it. Whatever could move by itself has moved after that. */
+  async rounds(who: Human): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    for (let i = 0; i < 4; i++) {
+      const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+      if (row === undefined) throw new Error('nobody is there');
+      await level(app, row);
+    }
+    await this.look(who, 'nothing to be on its way', (seen) => !seen.moves.some((move) => move.state === 'sending'));
   }
   practice = (who: Human, what: 'month' | 'dry' | 'calm' | 'loss'): Promise<Overview> => this.ok(who, call.SAVINGS_TRY, { body: { what } });
 
