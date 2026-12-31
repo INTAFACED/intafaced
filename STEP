@@ -1,5 +1,5 @@
 const p = P.page;
-await p.getByRole('button',{name:/@paytwo_34 You never/}).click(); await p.waitForTimeout(3000);
-await P.snap('pay-short');
+await p.getByRole('button',{name:'Bring $51 from trading first'}).click(); await p.waitForTimeout(3000);
+await P.snap('move-review');
 print(await p.locator('.sh').last().innerText());
 print(await kit.pressable(p));
