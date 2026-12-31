@@ -99,7 +99,9 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
   });
   const ideas = (): Trading => {
     const now = deps.ideas.read();
-    return 'value' in now ? now.value : now.is === 'loading' ? 'loading' : null;
+    if (now.is === 'loading') return 'loading';
+    // "None" of before is no answer about now.
+    return now.is === 'known' || (now.is === 'old' && now.value.length > 0) ? now.value : null;
   };
   const reachedAt = (): Time | null => {
     const now = deps.loss.read(),

@@ -2,20 +2,7 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'Stop and target',
-  called: [
-    'oco',
-    'protection',
-    'one cancels the other',
-    'stop loss',
-    'take profit',
-    'stop',
-    'target',
-    'exits',
-    'bracket',
-    'tp',
-    'sl',
-    'several targets',
-  ],
+  called: ['oco', 'protection', 'one cancels the other', 'stop loss', 'take profit', 'stop', 'target', 'exits', 'bracket', 'tp', 'sl'],
   for: 'Closes a trade by itself at a loss or a gain the person chose.',
   never: [
     'One that waits for its entry, was only asked for or failed never counts as protection.',

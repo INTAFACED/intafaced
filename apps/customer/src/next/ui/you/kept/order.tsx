@@ -114,6 +114,7 @@ export function Order({
                 : order.do === 'inherit'
                   ? `You can take it after ${long(review.waits)}. One press of theirs until then ends that. `
                   : `It counts after ${long(review.waits)}. Until then you can stop it. `}
+            {review.instead ? 'What you confirmed before it hasn’t gone through yet. This takes its place, so that one won’t go. ' : ''}
             {review.signs === 'main key' ? 'Your main key signs it. ' : 'The wallet that is open here signs it. '}
             The network takes at most {atMost(review.fee.amount)} {review.fee.asset}
             {review.gift

@@ -27,6 +27,7 @@ import {
   type Signed,
   type ToSign,
 } from '@intafaced/personal-pay-contract';
+import { payWithSavings } from '@intafaced/savings-contract';
 import type { infer as ZodInfer, ZodType } from 'zod';
 import { compare, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { keccak256Text } from '../../../features/protocol/wallet/address';
@@ -471,6 +472,17 @@ export function createPay(deps: PayDeps): Pay {
     if (mine === null || all === null || n === null || compare(n, dec(all)!) > 0 || compare(n, dec(mine)!) <= 0) return null;
     return str(sub(n, dec(mine)!));
   };
+  /** What it takes out of savings and leaves in each, by the calculation the service moves it by. */
+  const fromSavings = (amount: Dec): Pick<PayReviewed, 'saved'> => {
+    const [mine, user] = [inWallet.read(), userId.read()],
+      of = comesFirst(amount) === null || user === null ? null : savings.reading(user).read().data;
+    if (mine === null || !of?.savings) return {};
+    const [need, wallet, keep, can, worth] = [amount, mine, of.plan?.keep ?? '0', of.savings.canLeaveNow, of.savings.worth].map((x) =>
+        dec(x)!,
+      ),
+      after = payWithSavings({ need: need!, wallet: wallet!, keep: keep!, can: can!, worth: worth! });
+    return after === null ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } };
+  };
   const inSavings = (saved: Dec | null): { saved?: Dec } => (saved === null || dec(saved) === ZERO ? {} : { saved });
   const withSavings = (get: Get): Dec | null => {
     const [has, more] = [free(get), joins(get)];
@@ -747,7 +759,7 @@ export function createPay(deps: PayDeps): Pay {
       note: m.note,
       fee: '0',
       have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
-      ...inSavings(comesFirst(m.amount)),
+      ...fromSavings(m.amount),
       must: mustOf(who),
       ...openTo(who, m, list?.ok ? list.data : null),
       ...(m.times && total ? { times: m.times, total } : {}),

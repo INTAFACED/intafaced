@@ -15,7 +15,11 @@ import { actingOf, endActing } from '../domain/acting.js';
 import { setApprovals, draftRepeat, draftStop, readWallet, stopPlan, withdraw } from '../domain/plans.js';
 import { Refusal } from '../errors.js';
 import { must } from '../must.js';
+import { within } from '../within.js';
 import type { Limits } from './limits.js';
+
+/** What orders can be made hangs on no block, so a slow network doesn't hold that up. */
+const DESK_WITHIN_MS = 3_000;
 
 interface Request<I> {
   input: I;
@@ -90,7 +94,7 @@ export function registerApi(
   const { settings } = app;
 
   serve(calls.DESK_READ, async () => {
-    const [head, cursor] = await Promise.all([app.chain.latest().catch(() => null), readCursor(app.sql)]);
+    const [head, cursor] = await Promise.all([within(DESK_WITHIN_MS, app.chain.latest()).catch(() => null), readCursor(app.sql)]);
     return {
       chainId: CHAIN.id,
       testnet: true as const,

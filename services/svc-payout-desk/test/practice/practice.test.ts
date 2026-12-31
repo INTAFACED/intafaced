@@ -196,6 +196,26 @@ it('a file that cannot be read is set aside, and another network begins under an
   expect(Number(epoch)).toBeGreaterThanOrEqual(before);
 }, 300_000);
 
+// Catches: a network that ends itself for good once all it holds is more than 10 MB, because nobody reads such an answer to its end.
+it('a network with more than 10 MB to keep goes on, and comes back after a crash', async () => {
+  await crash();
+  const { url } = await startNetwork();
+  const ask = async (method: string, ...params: unknown[]): Promise<unknown> => {
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params });
+    const answer = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+    return ((await answer.json()) as { result: unknown }).result;
+  };
+  // Noise, because what it holds is packed.
+  const account = (n: number) => `0x${String(n).padStart(40, '7')}`;
+  for (let n = 1; n <= 13; n++) await ask('anvil_setCode', account(n), `0x${randomBytes(500_000).toString('hex')}`);
+  await until('a block after that, kept', async () => statSync(join(folder, 'chain')).size, { good: (n) => n > 10_485_760, seconds: 90 });
+  await crash();
+
+  const again = await startNetwork();
+  expect(again.url).toBeDefined();
+  expect(String(await ask('eth_getCode', account(1), 'latest'))).toHaveLength(1_000_002);
+}, 300_000);
+
 it('a network that was away tells the right time again, so the service is ready all through a quiet minute', async () => {
   await crash();
   // What was kept ten minutes ago, as after a night with some restarts.

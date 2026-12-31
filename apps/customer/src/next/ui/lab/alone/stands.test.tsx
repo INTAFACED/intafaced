@@ -4,9 +4,10 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Account, Known, Plug, Who } from '../../../plug.ts';
+import type { Account, Known, Plug, Position, Who } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
+import type { FromTrading, SpendPart } from '../../../plug/spend.ts';
 import type { Lab } from '../state.ts';
 import { AloneList, Did, Everything, Limits, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
 import { useAlone } from './state.ts';
@@ -475,6 +476,35 @@ it('starts with what an earlier idea left and only the rest from the free money,
   expect(box.textContent).toContain('$1,000.00 is in that account from an earlier idea, and $100.00 more goes in');
   await act(async () => submit().click());
   expect(asked.map((one) => one.money)).toEqual(['1100']);
+});
+
+// Catches: a form that says "$0.00 free" while an open trade without an auto-sell holds everything, on the desktop or on the phone (#21113).
+it.each([false, true])('names the open trade that holds the money, and lets it start once that is settled (phone: %s)', async (phone) => {
+  let at!: ReturnType<typeof useAlone>;
+  function Form({ plug }: { plug: Plug }): JSX.Element {
+    at = useAlone(plug);
+    return <Start alone={at} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} phone={phone} />;
+  }
+  const plugOf = (withdrawable: string, stop: Position['stop'], trading: Partial<FromTrading>): Plug => ({
+      ...plugWith({ runs: still(known([])), free: still(known([])) }),
+      account: still(known(partial<Account>({ free: '4104.32', withdrawable }))),
+      positions: still(known([partial<Position>({ market: 'BTC-PERP', side: 'long', size: '0.01', stop, guardsRead: 'known' })])),
+      spend: partial<SpendPart>({ trading: still(known(partial<FromTrading>(trading))) }),
+    }),
+    why = 'None of your $4,104.32 can go to it while your BTC trade has no auto-sell. Set one on that trade first.',
+    about = () => box.querySelector('#alone-about-money')!.textContent,
+    footer = () => box.querySelector('footer p')!.textContent,
+    submit = () => box.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  await show(<Form plug={plugOf('0', null, { held: 'missing', words: 'Your BTC trade has no auto-sell.' })} />);
+  await act(async () => at.open('t'));
+  expect([about(), footer()]).toEqual([why, why]);
+  for (const [what, value] of Object.entries({ money: '100', each: '50', day: '10', total: '50' }))
+    await act(async () => at.form(TEST, null, '1000').set(what as 'money', value));
+  expect([about(), footer(), submit().disabled]).toEqual([why, why, true]);
+  expect(box.textContent).not.toContain('$0.00 free');
+  await show(<Form plug={plugOf('4100', partial<NonNullable<Position['stop']>>({ trigger: '1' }), { held: 'free', words: null })} />);
+  expect(about()).toBe('$4,100.00 can go to it now. Your open trades need the rest of your $4,104.32.');
+  expect(submit().disabled).toBe(false);
 });
 
 // Catches: a yes to one size that lets a larger one through, or that comes back by itself after the number was changed.

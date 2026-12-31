@@ -65,3 +65,10 @@ export const watchSchema = z
   .refine(({ frame, on }) => frame !== null || on === 'touch', 'without a candle nothing closes')
   .refine(({ than }) => than.is !== 'line' || than.from.t !== than.to.t, 'a line needs two moments');
 export type Watch = z.infer<typeof watchSchema>;
+
+/** Whether two conditions ask the same, in whichever order their parts are written. */
+export function sameWatch(a: Watch | null, b: Watch | null): boolean {
+  if (!a || !b) return a === b;
+  const [one, other] = [watchSchema.safeParse(a), watchSchema.safeParse(b)];
+  return one.success && other.success && JSON.stringify(one.data) === JSON.stringify(other.data);
+}

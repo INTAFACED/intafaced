@@ -30,13 +30,22 @@ pub fn till_enabled(env: &BankEnv) -> bool {
 }
 // When the stand-in has been removed, only the bank can finish its saved
 // entries and return the remainder. No receiver or outbound call is enabled.
-pub fn retire_till(env: &BankEnv) -> bool {
+fn no_issuer(env: &BankEnv) -> bool {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     matches!(raw("APP_ENV"), Some("dev" | "test"))
         && raw("BANK_TEST_PARTNER") == Some("test")
         && raw("RAIL_ISSUER").is_none_or(str::is_empty)
-        && raw("RAIL_ISSUER_STATUS") != Some("unavailable")
         && !service_kit::posture::is_production_posture(&env.raw)
+}
+pub fn retire_till(env: &BankEnv) -> bool {
+    no_issuer(env) && !receipts_only(env)
+}
+pub fn receipts_only(env: &BankEnv) -> bool {
+    no_issuer(env)
+        && env
+            .raw
+            .get("RAIL_ISSUER_STATUS")
+            .is_some_and(|v| v == "unavailable")
 }
 pub fn bank_enabled(env: &BankEnv) -> bool {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
@@ -59,6 +68,13 @@ pub fn timers(env: &BankEnv) -> Vec<Timer> {
     if till_enabled(env) || retire_till(env) {
         timers.push(Timer {
             name: "Test till",
+            slice: Slice::Cards,
+            every: Some(Duration::from_secs(1)),
+        });
+    }
+    if receipts_only(env) {
+        timers.push(Timer {
+            name: "Card receipts",
             slice: Slice::Cards,
             every: Some(Duration::from_secs(1)),
         });
@@ -142,6 +158,7 @@ mod tests {
             .insert("RAIL_ISSUER_STATUS".into(), "unavailable".into());
         assert!(!retire_till(&env));
         assert!(!starts(&env));
+        assert!(timers(&env).iter().any(|t| t.name == "Card receipts"));
         env.raw.remove("RAIL_ISSUER_STATUS");
         env.raw.insert("RAIL_ISSUER".into(), "stand-in".into());
         env.raw.insert("APP_ENV".into(), "production".into());

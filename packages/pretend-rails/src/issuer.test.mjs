@@ -1,10 +1,12 @@
+import { DatabaseSync } from 'node:sqlite';
+import { printOrder } from './maker.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { fork } from 'node:child_process';
 import { randomBytes, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -63,6 +65,10 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
       },
     });
     const [msg] = await once(issuer, 'message', { signal: AbortSignal.timeout(10000) });
+    for (const suffix of ['', '-wal', '-shm']) {
+      const info = statSync(join(dir, 'events.db' + suffix), { throwIfNoEntry: false });
+      if (!suffix || info) assert.equal(info.mode & 0o077, 0);
+    }
     return 'http://127.0.0.1:' + msg.port;
   };
   t.after(() => {
@@ -120,11 +126,16 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   await Promise.all([post(clear), post(clear)]);
   assert.equal(seen.filter((x) => x.id === 'D').length, 2);
   await control({ advance: 86400000 });
-  await post({ id: 'E', is: 'refund', ask: 'A', minor: '200' });
+  const receipt = (id) => get('/history?id=' + id);
+  unavailable.add('E');
+  assert.equal((await post({ id: 'E', is: 'refund', ask: 'A', minor: '200' })).status, 503);
+  assert.equal((await receipt('E')).delivered, 0);
+  unavailable.delete('E');
+  await control({ recover: true });
+  assert.equal(JSON.parse((await receipt('E')).result).received, true);
   assert.equal((await get('/statement?day=' + day)).events.length, 4);
   assert.notEqual((await get('/history?id=E')).day, day);
 
-  const receipt = (id) => get('/history?id=' + id);
   assert.equal((await get('/history?id=D')).delivered, 1);
   assert.equal((await get('/history?id=E')).delivered, 1);
   unavailable.add('advice:F');
@@ -162,4 +173,62 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   assert.equal((await receipt('K')).delivered, 1);
   assert.equal((await post(release)).status, 200);
   assert.equal(seen.filter((x) => x.id === 'K').length, 1);
+
+  const card = '11111111-1111-4111-8111-111111111111';
+  const metal = async (action, proof) => {
+    const body = JSON.stringify({ is: 'metal', card, action, proof });
+    return fetch(url + '/events', { method: 'POST', body, headers: { 'issuer-signature': sign(body) } });
+  };
+  const tap = { id: 'steel', card, medium: 'metal' };
+  assert.equal((await post(tap)).status, 409);
+  await control({ fault: 'fail', id: card });
+  assert.equal((await metal('metalOrder')).status, 503);
+  await control({ fault: 'drop', id: card });
+  await assert.rejects(metal('metalOrder'));
+  assert.equal((await (await metal('metalRead')).json()).state, 'making');
+  await control({ advance: 11000 });
+  assert.equal((await (await metal('metalOrder')).json()).state, 'delivered');
+  assert.equal((await post(tap)).status, 409);
+  await control({ fault: 'duplicate', id: card });
+  const printer = new DatabaseSync(join(dir, 'events.db'), { readOnly: true });
+  const proof = printOrder(printer, key, card);
+  assert.ok(proof);
+  assert.equal(printOrder(printer, key, '22222222-2222-4222-8222-222222222222'), null);
+  const response = await (await metal('metalActivate', proof)).json();
+  assert.equal(response.state, 'active');
+  assert.equal(printOrder(printer, key, card), null);
+  printer.close();
+  assert.equal(JSON.stringify(response).includes(proof), false);
+  assert.equal((await post(tap)).status, 200);
+  assert.equal((await post(tap)).status, 200);
+  assert.equal(seen.filter((x) => x.id === 'steel').length, 1);
+  assert.equal(JSON.stringify(await receipt('steel')).includes(proof), false);
+
+  const buy = async (id) => {
+    const pass = { id, medium: 'pass', shop: { ...ask.shop, name: 'Station Books', category: '5942' }, minor: '1265' };
+    assert.equal((await post(pass)).status, 200);
+    return { is: 'cleared', id: 'paid-' + id, ask: id, last: true, minor: pass.minor };
+  };
+  const first = await buy('book');
+  await control({ fault: 'late', id: first.id });
+  assert.equal((await post(first)).status, 503);
+  assert.equal((await post({ ...first, minor: '1264' })).status, 503);
+  await control({ fault: 'drop', id: first.id });
+  await assert.rejects(post(first));
+  assert.equal((await post(first)).status, 200);
+  assert.equal(seen.filter((x) => x.id === first.id && x.is === 'cleared').length, 1);
+  const back = { id: 'return-book', ask: 'book', minor: '1265', is: 'refund' };
+  assert.equal((await post(back)).status, 200);
+  assert.equal((await post(back)).status, 200);
+  assert.equal(seen.filter((x) => x.id === back.id).length, 1);
+  for (const fault of ['reject', 'empty']) {
+    const no = await buy('shop-' + fault);
+    await control({ fault, id: no.id });
+    assert.equal((await post(no)).status, 200);
+    assert.equal((await post(no)).status, 200);
+    assert.deepEqual(
+      seen.filter((x) => x.id === no.id).map((x) => x.is),
+      ['released'],
+    );
+  }
 });

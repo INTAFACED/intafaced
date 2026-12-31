@@ -73,6 +73,8 @@ const schema = serviceEnvSchema
       IDENTITY_FOUNDER_INVITE_EXPIRES_AT: founderInviteVar(parseInviteExpiry),
       IDENTITY_TRADE_ADMISSION_SECRET: z.string().min(32).optional(),
       IDENTITY_PAY_ADMISSION_SECRET: z.string().min(32).optional(),
+      /** Opens one door and no other: whether an account is frozen. For services of ours that don't hold INTERNAL_SERVICE_SECRET. */
+      IDENTITY_FREEZE_READ_SECRET: z.string().min(32).optional(),
       IDENTITY_WS_AUTHORITY_SECRET: z.string().min(32).optional(),
       IDENTITY_EDGE_AUTHORITY_SECRET: z.string().min(32).optional(),
       /** Registration open? §11 gates this behind the drop sequence.

@@ -31,6 +31,8 @@ test('the local test bank and the designated public test site use only their own
   assert.equal(local.RAIL_ISSUER, 'stand-in');
   assert.equal(local.RAIL_ISSUER_URL, 'http://127.0.0.1:' + PORTS[issuer]);
   assert.equal(localTestServiceEnvs().find((x) => x.name === 'bank').env.RAIL_ISSUER_URL, local.RAIL_ISSUER_URL);
+  const composeBank = localTestServiceEnvs(undefined, { compose: true }).find((x) => x.name === 'bank').env;
+  for (const key of Object.keys(local)) assert.equal(composeBank[key], undefined);
   assert.deepEqual(testCardBank(bank, PUBLIC_ORIGIN), local);
   assert.deepEqual(testCardBank(bank, 'https://example.com'), {});
   assert.deepEqual(testCardBank(bank, PUBLIC_ORIGIN + '.example.com'), {});
@@ -163,3 +165,49 @@ for (const warm of [false, true])
       assert.ok(procs[issuer]);
     });
   }
+
+test('a till with rejected files and a running issuer closes both sides together, then reopens them together', async (t) => {
+  const state = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'counter-')));
+  t.after(() => fs.rmSync(state, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(state, 'data'), { mode: 0o700 });
+  prepareCardFiles(state);
+  const db = path.join(state, 'data', issuer + '.sqlite');
+  fs.writeFileSync(db, '', { mode: 0o600 });
+  fs.chmodSync(db, 0o640);
+  const procs = { [issuer]: { pid: 12 }, bank: { pid: 23 } };
+  const row = await adapterHealthRow(issuer, { procs, wanted: { [issuer]: true }, state, alive: Boolean });
+  assert.equal(row[2], 12);
+  assert.match(row[3], /still running/);
+  assert.equal(healthAllOk([row]), false);
+  const steps = [];
+  const bringBack = () =>
+    cmdRevive([issuer], {
+      take: async () => {},
+      refuse: async () => {},
+      procs: () => procs,
+      alive: Boolean,
+      defs: () => [{ name: 'bank', rust: true, env: () => cardBankEnv(bank, PUBLIC_ORIGIN, state) }],
+      issuer: (env) =>
+        syncIssuer(env, {
+          rec: procs[issuer],
+          stop: () => {
+            delete procs[issuer];
+            steps.push('closed');
+          },
+          start: () => {
+            procs[issuer] = { pid: 14 };
+            steps.push('ready');
+          },
+        }),
+      service: (def) => {
+        const closed = def.env().RAIL_ISSUER_STATUS === 'unavailable';
+        procs.bank = { pid: 24, cardClosed: closed };
+        steps.push(closed ? 'bank without cards' : 'bank with cards');
+      },
+    });
+  await bringBack();
+  assert.deepEqual(steps, ['closed', 'bank without cards']);
+  fs.chmodSync(db, 0o600);
+  await bringBack();
+  assert.deepEqual(steps, ['closed', 'bank without cards', 'ready', 'bank with cards']);
+});

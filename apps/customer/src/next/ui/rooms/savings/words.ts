@@ -54,7 +54,8 @@ export function moveNow(one: Move): string {
       return when(Date.parse(one.at));
     case 'not_done':
       if (one.why === 'wallet_off') return 'Didn’t happen: your wallet was turned off';
-      return one.why === 'pool_short' ? 'Didn’t happen: the pool ran short' : 'Didn’t happen: the wallet had less by then';
+      if (one.why === 'frozen') return 'Didn’t happen: your account was frozen';
+      return one.why === 'pool_short' ? 'Didn’t happen: the pool ran short' : 'Didn’t happen: the network didn’t take it in time';
   }
 }
 /** What goes in at the yes, by what the wallet has now. */
@@ -63,7 +64,29 @@ export function firstMove(now: SavingsNow, keep: Dec): string | null {
   const over = sub(now.free, keep);
   if (cmp(over, now.offers.leastMove) < 0)
     return `Your wallet has ${canUse(now.free)}, so nothing goes in yet. What comes in above ${brief(keep)} does.`;
-  return `${canUse(cmp(over, now.offers.most) > 0 ? now.offers.most : over)} goes in now, and ${brief(keep)} stays in your wallet.`;
+  const { most, from } = now.offers,
+    begins = from === null ? 'right after your yes' : `at about ${when(Date.parse(from))}, because you have just paid from it`;
+  return `${canUse(cmp(over, most) > 0 ? most : over)} goes in ${begins}, and ${brief(keep)} stays in your wallet.`;
+}
+/** Why nothing moves by itself, for whoever has it on. */
+export function heldSays({ held, plan }: SavingsNow): string | null {
+  if (held === null || plan === null) return null;
+  return held === 'frozen'
+    ? 'Your account is frozen, so nothing moves by itself: nothing goes in, and nothing comes back when your wallet runs low. What is inside stays yours and goes on earning. Switch savings off, and it all comes back to your wallet.'
+    : 'We can’t check right now whether your account is frozen, so nothing moves by itself until we can.';
+}
+const LATE_MS = 60_000;
+/** What goes in by itself, and when. A time that has passed isn't promised again: it says that nothing happened. */
+export function nextSays({ next, walletOff, held }: SavingsNow, now: number = Date.now()): string | null {
+  if (!next || walletOff || held !== null) return null;
+  const [sum, from] = [cash(next.amount), Date.parse(next.from)],
+    late = now - from > LATE_MS;
+  if (late) return `${sum} should have gone in at ${when(from)} and hasn’t yet. It’s in your wallet, and we keep trying.`;
+  if (next.again)
+    return `${sum} should have gone in already, and the network didn’t take it. It’s in your wallet, and we try again at about ${when(from)}.`;
+  return from <= now
+    ? `${sum} more goes in within the next minute.`
+    : `${sum} more goes in at about ${when(from)}, unless you need it before.`;
 }
 export const lossSays = ({ savings }: SavingsNow): string | null =>
   savings?.lostAt

@@ -7,6 +7,7 @@
 import type { Dec } from '../../plug.ts';
 import { cmp, isDec, mul, places } from '../dec.ts';
 import { dottedThousands, plainly } from './numbers.ts';
+import { tradersWords } from './traders-words.ts';
 
 const PERCENT = /%|percent|per cent|prozent(?:ige[rnms]?)?/,
   N = String.raw`(\d+(?:[.,]\d{1,2})?)\s*-?(?:${PERCENT.source})`,
@@ -110,7 +111,8 @@ export const asksTradeCost = (typed: string): boolean => {
 export const tradeCostSize = (typed: string): Dec | null => (asksTradeCost(typed) ? sizeIn(lowered(typed)) : null);
 
 /** The question as the answers know it, or the line as it was typed. */
-export function inOurWords(typed: string): string {
+export function inOurWords(words: string): string {
+  const typed = tradersWords(words);
   const text = lowered(typed);
   // Home's own answer to what became of everything in 24 hours, whichever way it went. It says itself which time that is.
   if (SINCE.test(text)) return 'why am i up today';

@@ -13,6 +13,10 @@ import { hadWords, useUnread } from './state.tsx';
 /** A read that comes a little late is still of now. */
 const LATE_MS = 60_000;
 export const NOT_SAID = 'Not known';
+export const EARNS_HERE = 'Dollars that wait can earn here';
+/** Savings with nothing in them are the way in to them. */
+export const isWayIn = (p: Pick<Place, 'where' | 'read' | 'value'>): boolean =>
+  p.where === 'savings' && p.read !== 'unknown' && cmp(p.value, '0') === 0;
 /** `amount` null: nobody says it. `now`: it can leave this moment. */
 export function leavesOf(
   p: Pick<Place, 'where' | 'read' | 'at' | 'stuck' | 'mayLeave'>,
@@ -42,9 +46,9 @@ const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
   orders: 'Behind your orders',
   check: 'Not known if it can',
 };
-/** Null: a place of which nothing can leave is one part, under its own name. */
-export const heldName = (p: Pick<Place, 'mayLeave'>, why: Place['stuck'][number]['why']): string | null =>
-  HELD[why] ?? (Number(p.mayLeave) ? 'Kept back' : null);
+/** Null: a place of which nothing can leave is one part, under its own name. What the person set aside or paid says itself what it is for. */
+export const heldName = (p: Pick<Place, 'mayLeave'>, { why, words }: Pick<Place['stuck'][number], 'why' | 'words'>): string | null =>
+  why === 'bills' || why === 'card' ? words : (HELD[why] ?? (Number(p.mayLeave) ? 'Kept back' : null));
 /** What of the wallet can be paid by name although nothing there pays the network. Null: nothing waits for that alone, or people can't be paid here now. */
 export function useByName(p: Place | undefined): ByName | null {
   const pay = usePlug().pay,

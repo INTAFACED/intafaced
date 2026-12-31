@@ -1,4 +1,5 @@
 import { WAIT_FRAME_MS, type AlertWait } from '@intafaced/contracts/alert-wait';
+import { WATCH_FRAME_MS } from '@intafaced/contracts/alert-watch';
 import { type PriceAlert } from '../../../notifications/plain';
 
 /** What state a waiting order is in, for whichever screen lists it. Nothing here draws. */
@@ -27,11 +28,11 @@ export function decidesAt({ wait, expiresAt }: WaitRow, now: number): number | n
 
 /** Since when nobody looked, once that is longer than a look ever takes. A candle needs its look only after it has closed. */
 export function behindSince(
-  { wait, checkedAt, updatedAt, createdAt }: Pick<PriceAlert, 'wait' | 'checkedAt' | 'updatedAt' | 'createdAt'>,
+  { wait, watch, checkedAt, updatedAt, createdAt }: Pick<PriceAlert, 'wait' | 'watch' | 'checkedAt' | 'updatedAt' | 'createdAt'>,
   now: number,
 ): string | null {
   const looked = checkedAt ?? updatedAt ?? createdAt;
-  const candle = wait?.frame ? WAIT_FRAME_MS[wait.frame] : null;
+  const candle = wait?.frame ? WAIT_FRAME_MS[wait.frame] : watch?.on === 'close' && watch.frame ? WATCH_FRAME_MS[watch.frame] : null;
   const due = candle === null ? now : Math.floor(now / candle) * candle;
   return Date.parse(looked) < due && now - Math.max(Date.parse(looked), candle === null ? 0 : due) > LATE_MS ? looked : null;
 }

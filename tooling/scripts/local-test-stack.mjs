@@ -2097,13 +2097,7 @@ function prepareAdapterFiles(state, name, create) {
       }
       continue;
     }
-    if (
-      !st.isFile() ||
-      st.nlink !== 1 ||
-      st.uid !== process.getuid() ||
-      st.mode & 0o022 ||
-      (suffix === '.signing' && (st.mode & 0o077 || st.size !== 32))
-    )
+    if (!st.isFile() || st.nlink !== 1 || st.uid !== process.getuid() || st.mode & 0o077 || (suffix === '.signing' && st.size !== 32))
       throw new Error('The TEST adapter files must belong to this stack.');
   }
 }
@@ -2175,7 +2169,7 @@ function issuerPart() {
     ISSUER,
     { ...issuerSettings(), TEST_CARD_BANK_URL: urlOf('bank'), TEST_ISSUER_FILE: path.join(P.data, ISSUER + '.sqlite') },
     issuerUrl,
-    ['issuer', 'maker', 'issuer-recovery'],
+    ['issuer', 'maker', 'supplier', 'issuer-recovery'],
   );
 }
 
@@ -2190,7 +2184,7 @@ function paymentPart(name, settings, url, sources) {
   return part;
 }
 
-function serviceDefs(secrets) {
+function serviceDefs(secrets, { compose = false } = {}) {
   const ctx = {
     c: (name, port) => commonEnv(secrets, name, port),
     secrets,
@@ -2218,7 +2212,7 @@ function serviceDefs(secrets) {
       ...def,
       env: () => {
         const env = { ...def.env(), ...testMoneyLimits(def.name, ctx.PUBLIC_ORIGIN) };
-        if (def.name !== 'bank') return env;
+        if (compose || def.name !== 'bank') return env;
         const state = secrets === PLAN_SECRETS ? null : STATE;
         return transferBankEnv(cardBankEnv(env, ctx.PUBLIC_ORIGIN, state), ctx.PUBLIC_ORIGIN, state);
       },
@@ -2983,6 +2977,9 @@ const invitationPart = () => scriptPart('invitation', baseEnv(), `${INVITATION_O
 const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${urlOf('rail-statements')}/health`);
 const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);
 
+/** Whom the wallet asks before it sends something to a protected account. The word stays on this machine: it is no part of what the process is started with. */
+const walletAsks = () => ({ chainRecord: chainRecordPath(STATE), url: urlOf('protocol'), secret: readJson(P.secrets).internal });
+
 function helperArgsFor(name, env) {
   if (name === 'invitation') return { port: PORTS.invitation };
   if (name === 'apex') return { port: PORTS.apex };
@@ -2997,6 +2994,7 @@ function helperArgsFor(name, env) {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     };
   }
   if (name === 'test-venue') {
@@ -3501,21 +3499,27 @@ const PROFILE_OFF = 'off (not in this profile)';
 const siteRow = (name, port, pid, state) => [name, port, pid ?? '-', profileOff(name.split(' ')[0]) ? PROFILE_OFF : state];
 
 export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet, state = STATE }) {
-  if (name === TRANSFERS && wanted[name]) {
+  if ((name === ISSUER || name === TRANSFERS) && wanted[name]) {
+    const card = name === ISSUER;
+    const closed = (why) => {
+      const running = alive(procs[name]);
+      const adapter = card ? 'card company' : 'transfer bank';
+      const feature = card ? 'cards' : 'transfers';
+      return [
+        name + ' (TEST)',
+        PORTS[name],
+        running ? procs[name].pid : '-',
+        running
+          ? 'DOWN (TEST ' + adapter + ' still running with rejected ' + why + ')'
+          : 'off (' + feature + ' closed: check TEST ' + why + ')',
+      ];
+    };
     try {
       prepareAdapterFiles(state, name, false);
-      if (procs.bank?.transfersClosed) return [name + ' (TEST)', PORTS[name], '-', 'off (transfers closed: check TEST settings)'];
     } catch {
-      return [name + ' (TEST)', PORTS[name], '-', 'off (transfers closed: check TEST files)'];
+      return closed('files');
     }
-  }
-  if (name === ISSUER && wanted[name]) {
-    try {
-      prepareCardFiles(state, false);
-      if (procs.bank?.cardClosed) return [name + ' (TEST)', PORTS[name], '-', 'off (cards closed: check TEST settings)'];
-    } catch {
-      return [name + ' (TEST)', PORTS[name], '-', 'off (cards closed: check TEST files)'];
-    }
+    if (card ? procs.bank?.cardClosed : procs.bank?.transfersClosed) return closed('settings');
   }
   if (!procs[name] && wanted[name]) return [name + ' (TEST)', PORTS[name], '-', 'DOWN'];
   if (!procs[name] || (!wanted[name] && !alive(procs[name]))) return [`${name} (TEST)`, PORTS[name], '-', 'off (not started)'];
@@ -4414,18 +4418,8 @@ export async function cmdRevive(
     defs = () => serviceDefs(readJson(P.secrets)),
     service = startNodeService,
     venue = startTestVenue,
-    transfers = () =>
-      syncTransfers(
-        defs()
-          .find((d) => d.name === 'bank')
-          ?.env(),
-      ),
-    issuer = () =>
-      syncIssuer(
-        defs()
-          .find((d) => d.name === 'bank')
-          ?.env(),
-      ),
+    issuer = syncIssuer,
+    transfers = syncTransfers,
     customer = startCustomer,
     hosted = runsInHost,
     refused = fail,
@@ -4436,23 +4430,28 @@ export async function cmdRevive(
   await take();
   await refuse();
   const known = defs();
+  const pair = (names.includes('bank') || names.includes(ISSUER) || names.includes(TRANSFERS)) && issuerHere(publicOrigin());
+  const bank = pair ? known.find((d) => d.name === 'bank')?.env?.() : undefined;
+  const closed = bank?.RAIL_ISSUER_STATUS === 'unavailable';
+  const transfersClosed = bank?.RAIL_BANK_STATUS === 'unavailable';
+  const restartBank = pair && (Boolean(procs().bank?.cardClosed) !== closed || Boolean(procs().bank?.transfersClosed) !== transfersClosed);
   const start = (name) => {
     const def = known.find((d) => d.name === name);
-    if (name === ISSUER && issuerHere(publicOrigin())) return issuer;
-    if (name === TRANSFERS && issuerHere(publicOrigin())) return transfers;
+    if (name === ISSUER && pair) return () => issuer(bank);
+    if (name === TRANSFERS && pair) return () => transfers(bank);
+    if (name === 'bank' && def && bank) return () => service({ ...def, env: () => bank });
     if (/^test-venue(-b)?$/.test(name)) return () => venue(name);
     if (name === 'customer') return () => customer();
     return def && (def.rust || !hosted(name)) ? () => service(def) : null;
   };
-  const bank = known.find((d) => d.name === 'bank')?.env?.();
+  // Start both adapters and the bank with the same snapshot. A change
+  // on either side must also update a bank that is still running.
   const first = [ISSUER];
-  if (bank?.RAIL_BANK || bank?.RAIL_BANK_STATUS) first.push(TRANSFERS);
-  const ordered = names.includes('bank') && issuerHere(publicOrigin()) ? [...new Set([...first, ...names])] : names;
+  if (bank?.RAIL_BANK || transfersClosed) first.push(TRANSFERS);
+  const ordered = pair ? [...new Set([...first, ...(restartBank ? ['bank'] : []), ...names])] : names;
   const ended = ordered.filter(
     (name) =>
-      !alive(procs()[name]) ||
-      (name === ISSUER && bank?.RAIL_ISSUER_STATUS === 'unavailable') ||
-      (name === TRANSFERS && bank?.RAIL_BANK_STATUS === 'unavailable'),
+      !alive(procs()[name]) || (closed && name === ISSUER) || (transfersClosed && name === TRANSFERS) || (restartBank && name === 'bank'),
   );
   const whole = ended.filter((name) => !start(name));
   if (whole.length) return refused(`${whole.join(', ')}: can't be started alone; run a whole start`, 2);
@@ -4680,8 +4679,8 @@ async function cmdSeedOwnRecord(rawArgs) {
   say(`  ledger tx ${posted.txId ?? JSON.stringify(posted)}`);
 }
 
-export function localTestServiceEnvs(secrets = PLAN_SECRETS) {
-  return serviceDefs(secrets).map((service) => ({ name: service.name, env: service.env() }));
+export function localTestServiceEnvs(secrets = PLAN_SECRETS, options) {
+  return serviceDefs(secrets, options).map((service) => ({ name: service.name, env: service.env() }));
 }
 
 function runningAsCli() {
@@ -4769,6 +4768,7 @@ async function runCli() {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: process.env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     });
   else if (cmd === '__serve-test-venue') await serveTestVenue(helperArgsFor('test-venue', process.env));
   else if (cmd === '__serve-test-venue-b')

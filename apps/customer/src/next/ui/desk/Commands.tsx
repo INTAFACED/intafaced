@@ -8,7 +8,7 @@ import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { veil } from '../../base/veil.ts';
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
@@ -35,10 +35,12 @@ import {
   usePlug,
   useQuote,
   useShell,
+  useStored,
   val,
 } from './core';
 import { asMeant } from './parts/plan';
-import { Answer, type Takes } from './Answer';
+import { Answer, Near, type Takes } from './Answer';
+import { chartOf, deskWish, type DeskWays, type Wishes } from './wishes';
 import { asksNext } from '../glass/stage-ask.ts';
 import { Picture, type Ink } from '../safe/picture.tsx';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
@@ -56,7 +58,7 @@ import { scanPlaces, showScan, useScans, type Scan } from './parts/scans';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
 import { useBeside, useDeskWords } from './boxes/words';
-import { WaitCard } from './waits';
+import { WaitCard } from './waits/cards';
 import mark from './mark.svg';
 import { cap } from '../../base/keys.ts';
 
@@ -97,6 +99,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
   );
 }
 
+import { Affords } from '../columns/afford.tsx';
 import { AGAIN, useDeskReader, useLook } from './look-up';
 import './commands.css';
 export { AGAIN, useDeskReader, useLook };
@@ -169,7 +172,11 @@ function Effect({ draft }: { draft: Draft }) {
       )}
       {v.fee != null && <Pair name="Fee">{costs(v.fee)}</Pair>}
       <Pair name="Available after">{cash(shownOpenSums(v).freeAfter)}</Pair>
-      {problem && <span className="warn">{dollars(problem.words)}</span>}
+      {problem ? (
+        <span className="warn">{dollars(problem.words)}</span>
+      ) : (
+        <Affords plug={p} draft={asMeant(draft)} v={v} className="afford" />
+      )}
     </div>
   );
 }
@@ -259,6 +266,8 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
     takes = useRef<Takes>(null),
     [walk, setWalk] = useState<{ text: string; at: number } | null>(null),
     walked = walks && walk?.text === s.text && walk.at < walks ? walk.at : null;
+  const { text } = s,
+    near = useCallback(() => c.near(text), [c, text]);
   let i = -1;
   return (
     <>
@@ -437,7 +446,9 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
           (s.loading && !asksNext(s.text) ? (
             <div className="pending">Searching…</div>
           ) : (
-            <Answer text={s.text} clear={() => c.type('')} takes={takes} />
+            <Near.Provider value={near}>
+              <Answer text={s.text} clear={() => c.type('')} takes={takes} />
+            </Near.Provider>
           ))}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}
@@ -534,6 +545,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
     </>
   );
 }
+const NO_SETS: readonly unknown[] = [];
 /** The rooms beside the desk, with the words that lead to them. */
 const ROOMS = [
   ['home', 'Home', ['portfolio', 'start', 'overview', 'dashboard'], 'everything total worth'],
@@ -573,6 +585,7 @@ export function Commands({
     saved = useScans(),
     { newest, refresh } = saved;
   const says = useDeskWords(),
+    [sets, keepSets] = useStored<readonly unknown[]>('chart-sets', NO_SETS),
     beside = useBeside();
   const places: Place[] = useMemo(() => {
     const list: Place[] = [
@@ -759,6 +772,21 @@ export function Commands({
     // On the scan's own name, so that a screen reader says which one stands there now.
     if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
   };
+  const wishes: Wishes = {
+      store,
+      chart: () => {
+        const latest = store.read();
+        return chartOf(store, chartPart.first, chart, (id) => marketOf(latest.desk.boxes[id]!, latest, market), market);
+      },
+      to: (id) => hand.go(id, true),
+      done: () => popup(null),
+      says,
+      sets: { read: () => sets, keep: keepSets },
+    },
+    ways: DeskWays = {
+      saveAs: (name) => setTimeout(() => saveAs(document, name)),
+      desks: () => setTimeout(() => document.querySelector<HTMLElement>('[data-desks]')?.click()),
+    };
   const box = useCommand(reader, {
     here: () => chart?.market ?? market,
     open: (id) => go('desk', id),
@@ -775,7 +803,7 @@ export function Commands({
       ),
       ...(watch ? researchPlaces(p, store, saved, watch, openScan) : []),
     ],
-    says,
+    says: (text) => deskWish(text, wishes, ways) ?? says(text),
     beside,
     review,
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),

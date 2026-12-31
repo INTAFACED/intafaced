@@ -6,6 +6,7 @@ import { getAddress, type Hex } from 'viem';
 import type { App } from './app.js';
 import { onePersonAtATime, planNow, planOf, transact, type PlanRow } from './db.js';
 import { unseen } from './fills.js';
+import { heldFor } from './held.js';
 import { pictureOf } from './holding.js';
 import { signedBy } from './network.js';
 import type { Who } from './people.js';
@@ -77,6 +78,8 @@ export async function words(
 }
 
 const wrong = () => new Refusal('savings.signature_wrong', 'That isn’t the signature of your wallet for these words.');
+const frozen = () =>
+  new Refusal('savings.frozen', 'Your account is frozen, so nothing goes into savings. Unfreeze it first, then switch them on.');
 const over = () => new Refusal('savings.plan_over', 'This one is over. Look at your savings and switch them on again.');
 
 /** From here on it is on, or on another level. */
@@ -99,7 +102,8 @@ export async function sign(
   const signature: Hex | undefined = given.get('plan');
   if (signature === undefined) throw wrong();
   // The same signature again is the same yes, also after they have switched it off since: that stays as it is.
-  if (row.signature === null)
+  if (row.signature === null) {
+    if ((await heldFor(app, person.user_id)) === 'frozen') throw frozen();
     await transact(sql, async (tx) => {
       await onePersonAtATime(tx, person.user_id);
       const now = await planNow(tx, person.user_id);
@@ -108,6 +112,7 @@ export async function sign(
         WHERE id = ${row.id} AND signature IS NULL`;
       await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
     });
+  }
   app.hurry();
   return overviewOf(app, person);
 }
