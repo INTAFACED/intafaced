@@ -1032,6 +1032,127 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
   });
 });
 
+describe('an entry that waits for its price and brings its stop', { timeout: 60_000 }, () => {
+  beforeEach(() => sim.declareEntersOnTrigger(true));
+  afterEach(() => sim.declareEntersOnTrigger(false));
+
+  const breakout = (t: Awaited<ReturnType<typeof trader>>, over: Partial<PlaceUserOrderIntent> = {}) =>
+    plain({
+      clientOrderKey: `${t.base}:entry`,
+      price: a('3115.5'),
+      trigger: { role: 'stop_loss', source: 'mark', price: a('3100') },
+      exitsOnFill: [
+        { role: 'stop_loss', source: 'mark', price: a('3000') },
+        { role: 'take_profit', source: 'mark', price: a('3300') },
+      ],
+      ...over,
+    });
+  const guards = async (t: Awaited<ReturnType<typeof trader>>) =>
+    (await t.resting())
+      .filter((o) => o.reduceOnly)
+      .map((o) => `${o.trigger?.role} ${formatAmount(o.amount)} at ${formatAmount(o.trigger?.price ?? ZERO)}`)
+      .sort();
+
+  // Catches: an entry that stands at the exchange although nobody would set its stop, which looks right until it fires.
+  it('leaves only once its stop is kept, and only while we may set it', async () => {
+    const t = await trader();
+    const made = await t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: breakout(t) });
+    const signature = await t.sign(made.prepared, t.session);
+    const before = t.sent.length;
+    await expect(t.door.submit(t.person, made.actionKey, signature)).rejects.toMatchObject({ code: 'trade.entry_exits_not_kept' });
+    await expect(t.enter(breakout(t, { clientOrderKey: `${t.base}:two` }))).rejects.toMatchObject({
+      code: 'trade.entry_exits_not_allowed',
+    });
+    expect(t.sent.length).toBe(before);
+    expect(await t.resting()).toEqual([]);
+    expect([...t.exitStore.rows.values()]).toEqual([]);
+  });
+
+  it('fires by itself, and its stop and target stand for what filled, whether or not the answer came back', async () => {
+    for (const lost of [false, true]) {
+      const t = await trader();
+      await t.approveEngine();
+      if (lost) t.plan.push('land_then_lose');
+      const sent = await t.enter(breakout(t));
+      expect(sent.outcome).toMatchObject(lost ? { definite: false } : { accepted: true, order: { trigger: { state: 'waiting' } } });
+      expect((await t.exits.list(t.person, t.owner)).exits.map((one) => [one.kind, one.status, one.entryId])).toEqual(
+        ['stop_loss', 'take_profit'].map((kind) => [kind, 'waiting', venueClientOrderId(sim.venue.id, `${t.base}:entry`)]),
+      );
+      await t.pass();
+      expect(await guards(t)).toEqual([]);
+      sim.setMark(ETH, a('3100'));
+      expect(await t.position()).toMatchObject({ side: 'long', size: a('1') });
+      await t.pass();
+      expect(await guards(t)).toEqual(['stop_loss 1 at 3000', 'take_profit 1 at 3300']);
+      await t.pass();
+      expect(await guards(t)).toEqual(['stop_loss 1 at 3000', 'take_profit 1 at 3300']);
+      expect([...t.exitStore.rows.values()].map((row) => row.status)).toEqual(['set', 'set']);
+      sim.setMark(ETH, a('2999'));
+      expect(await t.position()).toBeNull();
+      sim.setMark(ETH, a('3000'));
+    }
+  });
+
+  it('closes at the market what a jump carried through both prices', async () => {
+    const t = await trader();
+    await t.approveEngine();
+    await t.enter(breakout(t));
+    sim.setMark(ETH, a('3105'));
+    sim.setMark(ETH, a('2950'));
+    expect(await t.position()).toMatchObject({ side: 'long', size: a('1') });
+    await t.pass();
+    expect(await t.position()).toBeNull();
+    await t.pass();
+    expect(await t.resting()).toEqual([]);
+  });
+
+  it('forgets the stop with an entry that was cancelled, refused or never arrived', async () => {
+    const t = await trader();
+    await t.approveEngine();
+    await t.enter(breakout(t));
+    const cancel = { kind: 'cancel_order', symbol: ETH, clientOrderKey: `${t.base}:entry` } as const;
+    expect((await t.wallets(cancel, `cancel:${t.base}`)).outcome).toMatchObject({ accepted: true });
+    await t.pass();
+    t.plan.push('refuse');
+    expect((await t.enter(breakout(t, { clientOrderKey: `${t.base}:b` }))).outcome).toMatchObject({ accepted: false });
+    t.plan.push('lose');
+    await t.enter(breakout(t, { clientOrderKey: `${t.base}:c` }));
+    await t.pass();
+    expect([...t.exitStore.rows.values()].map((row) => row.status)).toEqual([...Array(4).fill('cancelled'), 'waiting', 'waiting']);
+    clock += 2 * 24 * 3_600_000;
+    await t.pass();
+    expect(await t.exits.waitingFor(t.person.userId, t.owner)).toBe(0);
+    sim.setMark(ETH, a('3100'));
+    expect(await t.position()).toBeNull();
+  });
+
+  it('takes the entry back before a freeze ends our key', async () => {
+    const t = await trader();
+    await t.approveEngine();
+    await t.enter(breakout(t));
+    await t.exits.settleForFreeze(t.person.userId, performance.now() + 5_000);
+    expect(await t.resting()).toEqual([]);
+    expect(await t.exits.waitingFor(t.person.userId, t.owner)).toBe(0);
+  });
+
+  it('refuses a stop on the wrong side of the price it gets in at, and exits on an order that waits for nothing', async () => {
+    const t = await trader();
+    const refused = async (over: Partial<PlaceUserOrderIntent>, words: string) =>
+      expect(t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: breakout(t, over) })).rejects.toMatchObject({
+        code: 'trade.venue_request_invalid',
+        message: expect.stringContaining(words),
+      });
+    const exit = (role: 'stop_loss' | 'take_profit', price: string) => ({
+      exitsOnFill: [{ role, source: 'mark' as const, price: a(price) }],
+    });
+    await refused(exit('stop_loss', '3100'), 'below the price it gets in at');
+    await refused(exit('take_profit', '3100'), 'above the price it gets in at');
+    await refused({ ...exit('stop_loss', '3060'), type: 'limit', timeInForce: 'GTC', price: a('3050') }, 'below the price it gets in at');
+    await refused({ trigger: null }, 'waits for its price');
+    await refused({ exitsOnFill: [] }, 'one stop loss');
+  });
+});
+
 describe('entry-exits takeBackParts against the real practice exchange (project-state#5683)', { timeout: 60_000 }, () => {
   const ETH_COINS: readonly ListedCoin[] = [
     { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 20, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 20 }] },
@@ -1873,6 +1994,57 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
         venueClientOrderId('practice', `${t.baseKey}:stop_loss`),
       ]);
       t.setMarket('2840', '2841', '2840');
+      expect((await t.practice.positions(t.acct)).value).toHaveLength(0);
+      expect((await t.practice.openOrders(t.acct)).value).toHaveLength(0);
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
+  // Catches: an entry that fired and filled in parts left without a stop until the next tick, or one stop for more than filled.
+  it.each(['market', 'limit'] as const)('covers what a breakout (%s) fills with each new book, without a tick', async (type) => {
+    const t = await practiceEntry('rapid');
+    try {
+      await t.submit(
+        plain({
+          kind: 'place_order',
+          clientOrderKey: `${t.baseKey}:out`,
+          side: 'sell',
+          price: a('2900'),
+          amount: a('0.5'),
+          reduceOnly: true,
+        }),
+      );
+      // The rest of the entry the helper opened ended with that sale.
+      await vi.waitFor(async () => {
+        await t.exits.tick();
+        expect(await t.exitStore.waiting()).toHaveLength(0);
+      });
+      expect((await t.practice.positions(t.acct)).value).toHaveLength(0);
+      const key = `${t.baseKey}:breakout`;
+      await t.submit(
+        plain({
+          clientOrderKey: key,
+          type,
+          timeInForce: type === 'limit' ? 'GTC' : 'IOC',
+          price: a('3110'),
+          trigger: { role: 'stop_loss', source: 'mark', price: a('3100') },
+          exitsOnFill: [{ role: 'stop_loss', source: 'mark', price: a('3000') }],
+        }),
+      );
+      expect((await t.practice.openOrders(t.acct)).value).toMatchObject([{ locked: ZERO, trigger: { state: 'waiting' } }]);
+      t.advance(25);
+      t.setMarket('3100', '3101', '3100', '0.4');
+      await vi.waitFor(() => t.check('0.4'));
+      t.advance(25);
+      t.setMarket('3101', '3102', '3101', '0.35');
+      await vi.waitFor(() => t.check('0.75'));
+      t.advance(25);
+      t.setMarket('3101', '3103', '3102', '5');
+      await vi.waitFor(() => t.check('1'));
+      await t.exits.tick();
+      expect(await t.exitStore.waiting()).toHaveLength(0);
+      t.setMarket('2990', '2991', '2990');
       expect((await t.practice.positions(t.acct)).value).toHaveLength(0);
       expect((await t.practice.openOrders(t.acct)).value).toHaveLength(0);
     } finally {

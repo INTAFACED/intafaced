@@ -82,6 +82,8 @@ export const venueStatusSchema = z.union([
     exitsWithEntry: z.boolean().optional(),
     severalTargets: z.boolean().optional(),
     entersOnTrigger: z.boolean().optional(),
+    /** Our service keeps the stop and the target of such an entry, and sets them as it fills. */
+    exitsOnTriggerEntry: z.boolean().optional(),
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
     ownerSignsCloses: z.boolean().optional(),
     withdrawalChainId: z.number().int().positive().nullable().optional(),
