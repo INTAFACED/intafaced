@@ -851,6 +851,77 @@ describe('a second way out, and what waits', () => {
   });
 });
 
+describe('when nothing is bought, and what is no rule', () => {
+  const RSI = 'the RSI of the closing price over 14 candles is below 30';
+  it.each([
+    ['but if it is a sunday wait', 'it is not Sunday'],
+    ['but if it is a sunday skip it', 'it is not Sunday'],
+    ['if it is under the 50 ema stay out', 'not (the closing price is below the exponential average of the closing price over 50 candles)'],
+    ['if it is under the 50 ema leave it', 'not (the closing price is below the exponential average of the closing price over 50 candles)'],
+    ['hold off if it is under the 50 ema', 'not (the closing price is below the exponential average of the closing price over 50 candles)'],
+  ])('%s', (unless, what) => {
+    const text = said(`buy btc when rsi is below 30, ${unless}, tp 5%, stop 4%`);
+    expect(text).toContain(`Buy (go long) when (${RSI}) and ${what}.`);
+    expect(text).not.toContain('Leave the long position');
+  });
+  it('reads the lowest price of the day as the low of the day so far', () => {
+    const text = said('buy btc at the lowest price of the day, sell at the highest price of the day, stop 4%');
+    expect(text).toContain('Buy (go long) when the closing price is below the low of the day so far (UTC) 1 candle earlier.');
+    expect(text).toContain('Leave the long position when the closing price is above the high of the day so far (UTC) 1 candle earlier.');
+  });
+  it.each([
+    ['buy btc when rsi is below 30, tp 5% if it is above the 50 ema, stop 4%', 'what that rule is for'],
+    ['buy btc when rsi is below 30, sell at 5% if it is above the 50 ema, stop 4%', 'what that rule is for'],
+    ['i think eth bounces at 2000, so buy at 2000 and sell at 2200, stop 5%', 'is no rule'],
+    ['eth is at 2100 now, buy at 2000 and sell at 2200, stop 5%', 'is no rule'],
+    ['buy btc 5% lower than now, tp 5%, stop 4%', 'every moment there was'],
+    ['buy btc 5% below the current price, tp 5%, stop 4%', 'every moment there was'],
+  ])('asks: %s', (text, why) => {
+    expect(refusal(text).message).toContain(why);
+  });
+});
+
+describe('lines on the move, and from one price to another', () => {
+  const ema = (n: number): string => `the exponential average of the closing price over ${n} candles`;
+  const up = (n: number): string => `(${ema(n)} is above ${ema(n)} 1 candle earlier)`;
+  it.each([
+    'both the 9 and 21 ema are rising',
+    'the 9 and 21 ema are rising',
+    'the 9 ema and the 21 ema are rising',
+    'the 9 and 21 ema point up',
+  ])('%s: each of them', (rule) => {
+    expect(said(`buy btc when ${rule}, tp 5%, stop 4%`)).toContain(`Buy (go long) when ${up(9)} and ${up(21)}.`);
+  });
+  it('still knows them crossing', () => {
+    expect(said('buy btc when the 9 and 21 ema cross, tp 5%, stop 4%')).toContain(`${ema(9)} crosses above ${ema(21)}`);
+  });
+  it.each(['falls', 'drops', 'goes down', 'turns down', 'is falling'])('the 9 ema %s: its own way', (way) => {
+    expect(said(`buy btc when rsi is below 30, sell when the 9 ema ${way}, stop 4%`)).toContain(
+      `Leave the long position when ${ema(9)} is below ${ema(9)} 1 candle earlier.`,
+    );
+  });
+  it.each([
+    [
+      'buy aave when it crosses 100, sell when it crosses 120, stop 7%',
+      /Leave the long position when the closing price (?:crosses|is) above 120\./,
+    ],
+    [
+      'buy aave when it falls to 100, sell when it breaks 120, stop 7%',
+      /Leave the long position when the closing price (?:crosses|is) above 120\./,
+    ],
+    [
+      'buy aave when it crosses 100, sell when it crosses 90, stop 17%',
+      /Leave the long position when the closing price (?:crosses|is) below 90\./,
+    ],
+    [
+      'short aave when it crosses 100, cover when it crosses 80, stop 7%',
+      /Leave the short position when the closing price (?:crosses|is) below 80\./,
+    ],
+  ])('%s', (text, out) => {
+    expect(said(text)).toMatch(out);
+  });
+});
+
 describe('how many, which day and at which hour', () => {
   it.each([
     'at least 3 of the last 5 candles were red',
