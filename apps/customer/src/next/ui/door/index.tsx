@@ -6,11 +6,10 @@
 import { useEffect, useState, type JSX } from 'react';
 import { kept, KEPT } from '../../base/felt-here.ts';
 import { isApple } from '../../base/keys';
-import { useLive } from '../../base/use-live.ts';
+import { known, useLive } from '../../base/use-live.ts';
 import type { Door, Person } from '../../plug/person.ts';
-import { Sign } from '../columns/kit.tsx';
+import { Sign } from '../columns/sign.tsx';
 import { Mark } from '../columns/mark.tsx';
-import { known } from '../columns/trail.ts';
 import { Over } from '../over/index.tsx';
 import type { Turn } from './back-in.tsx';
 import { SAFE } from './parts.tsx';
