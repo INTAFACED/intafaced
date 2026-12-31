@@ -188,7 +188,7 @@ import { parseWaveSize, WaitlistService } from './waitlist/waitlist-service.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
-import { bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
+import { accountPause, bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
 import { registerSelfFreezeRead } from './self-freeze-read.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
@@ -1251,6 +1251,7 @@ registerSelfFreezeRead(app, {
   readSecret: env.IDENTITY_FREEZE_READ_SECRET,
   s2s: doorS2s,
   stateOf: (userId) => auth.selfFreezeState(userId),
+  pauseOf: (userId) => accountPause(sql, userId),
 });
 
 app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: string } }>(

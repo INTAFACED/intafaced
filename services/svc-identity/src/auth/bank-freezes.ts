@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
+import type { AccountPause } from '@intafaced/contracts/identity';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 
 const ms = z.string().regex(/^[1-9]\d{0,14}$/);
@@ -48,6 +49,15 @@ export async function bankFreezes(sql: Sql, userId: string) {
     } else intervals.push({ sinceMs: r.start, untilMs: r.finish });
   }
   return { userId, observedMs: first.observed, intervals };
+}
+
+/** Whether anything pauses this account now, and when that last changed. Null: there is no such account. */
+export async function accountPause(sql: Sql, userId: string): Promise<AccountPause | null> {
+  const all = await bankFreezes(sql, userId);
+  if (!all) return null;
+  const last = all.intervals.at(-1);
+  const at = last && (last.untilMs ?? last.sinceMs);
+  return { userId, now: last?.untilMs === null, changedAt: at ? new Date(Number(at)).toISOString() : null };
 }
 
 export function registerBankFreezes(
