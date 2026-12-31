@@ -1,7 +1,5 @@
-const r = await one('test',{market:'BTC',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'500',order:'100',stopPercent:'0.2'});
-await page.bringToFront(); await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,8000));
-await page.getByRole('button',{name:/^Test the first/}).click(); await new Promise(r=>setTimeout(r,60000));
-await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,8000));
+await page.bringToFront();
+await page.getByRole('button',{name:/^Test the first/}).click(); await new Promise(r=>setTimeout(r,60000)); await t.draws(30);
+await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,10000)); await t.draws(30); await t.snap('g-test-1m-done');
 const b = page.getByRole('button',{name:/^Test the first/}); if (await b.count()) { await b.click(); await new Promise(r=>setTimeout(r,45000)); }
-await t.draws(30); await t.snap('g-test-1m');
-return r.slice(0,200)+'\n'+(await page.locator('body').innerText()).slice(80,1500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(150,900)
+return (await page.locator('body').innerText()).slice(250,1700)+'\n'+JSON.stringify(await kit.pressable(page)).slice(150,900)
