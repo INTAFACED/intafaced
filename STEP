@@ -1,5 +1,5 @@
 const p = t3.page;
-await p.getByRole('button',{name:'Close'}).first().click(); await p.waitForTimeout(1500);
+await p.locator('dialog').getByRole('button',{name:'Close'}).click(); await p.waitForTimeout(1500);
 await t3.go('/money'); await p.waitForTimeout(6000);
 await p.getByRole('textbox',{name:/Amount/}).fill('10').catch(e=>null); await p.waitForTimeout(5000);
 await t3.snap('frozen-move');
