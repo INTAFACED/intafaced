@@ -1,3 +1,62 @@
-const p = await home('phone'); await p.page.goto(page.url().replace(/layout=\w+&?/,'')); await p.settle(); await p.page.waitForTimeout(5000);
-print(p.page.url()); print('chart sections', await p.page.locator('section.chart').count(), 'Draw', await p.page.getByRole('button',{name:'Draw'}).count(), 'Indicators', await p.page.getByRole('button',{name:/^Indicators/}).count());
-print(await p.snap('phone-coin'));
+const p=t.page, wait=ms=>new Promise(f=>setTimeout(f,ms))
+await p.setViewportSize({width:5120,height:1440})
+await p.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions')
+await p.locator('[data-box=chart12] .ohlc b').first().waitFor({timeout:20000})
+await wait(1500)
+const session=await p.context().newCDPSession(p)
+await session.send('Performance.enable')
+await p.evaluate(()=>{
+ const c=CanvasRenderingContext2D.prototype
+ const font=Object.getOwnPropertyDescriptor(c,'font')
+ const metrics=window.metrics={}
+ const sample=(name,fn)=>function(...args){
+   if(!metrics.active)return fn.apply(this,args)
+   const start=performance.now(),v=fn.apply(this,args)
+   const d=performance.now()-start
+   const el=this.canvas||this, box=el.closest?.('[data-box]')?.dataset.box||'-'
+   const key=name+' '+(el.closest?.('.chartPreview')?'preview':box)
+   const item=metrics.totals[key]??=[0,0,0]
+   item[0]++;item[1]+=d;item[2]=Math.max(item[2],d)
+   if(d>1)metrics.events.push([+(start-metrics.start).toFixed(1),key,+d.toFixed(1)])
+   return v
+ }
+ Object.defineProperty(c,'font',{...font,set:sample('font',font.set)})
+ for(const k of ['measureText','fillText','clearRect'])c[k]=sample(k,c[k])
+ for(const k of ['scrollIntoView','getBoundingClientRect'])Element.prototype[k]=sample(k,Element.prototype[k])
+ const observe=new MutationObserver(list=>{
+   if(!metrics.active)return
+   for(const m of list){
+    const el=m.target.nodeType===1?m.target:m.target.parentElement
+    const key=el?.closest('[data-box]')?.dataset.box||'-'
+    metrics.muts[key]=(metrics.muts[key]||0)+1
+   }
+ })
+ observe.observe(document.querySelector('.workArea'),{attributes:true,childList:true,characterData:true,subtree:true})
+ for(const k of ['keydown','keyup','input'])window.addEventListener(k,e=>{
+   if(metrics.active)metrics.events.push([+(performance.now()-metrics.start).toFixed(1),k,e.key||e.target.value.length])
+ },true)
+})
+const perf=async()=>Object.fromEntries((await session.send('Performance.getMetrics')).metrics.map(x=>[x.name,x.value]))
+for(const mode of ['warm','tick','quiet','open','type']){
+ for(let i=0;i<(mode==='warm'?1:5);i++){
+ const start=await perf()
+ await p.evaluate(()=>Object.assign(window.metrics,{active:true,start:performance.now(),totals:{},muts:{},events:[]}))
+ let move
+ if(mode==='tick'||mode==='open')move=kit.price('BTC',60100+i*20)
+ if(mode!=='tick'){
+ await p.keyboard.press('Control+k')
+ await p.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({timeout:3000})
+ if(mode==='type')move=kit.price('BTC',60500+i*20)
+ await p.keyboard.type(i%2?'eth':'sol')
+ }
+ await move;await wait(220)
+ const end=await perf()
+ const r=await p.evaluate(()=>{
+   const m=window.metrics;m.active=false
+   return {events:m.events,muts:m.muts,draw:Object.entries(m.totals).filter(([k])=>k.startsWith('clearRect')).map(([k,v])=>[k.slice(10),v[0]]),hot:Object.entries(m.totals).sort((a,b)=>b[1][1]-a[1][1]).slice(0,5).map(([k,v])=>[k,v[0],+v[1].toFixed(1)])}
+ })
+ const elapsed=Object.fromEntries(['LayoutDuration','RecalcStyleDuration','ScriptDuration','TaskDuration'].map(k=>[k,Math.round((end[k]-start[k])*1000)]))
+ print({mode,i,...elapsed,...r})
+ if(mode!=='tick')await p.keyboard.press('Escape')
+ await wait(440)
+ }}
