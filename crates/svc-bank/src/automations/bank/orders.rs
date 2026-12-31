@@ -24,12 +24,16 @@ pub(crate) fn goes_now() -> String {
         crate::partner::DAILY_SEND
     )
 }
+// A later occurrence is not short of money while the previous one's date
+// still lies ahead. A worker retry on its own is not a calendar date.
+pub(crate) const TURN: &str = "(SELECT prior.due_ms FROM bank.bank_orders prior
+    WHERE prior.plan=o.plan AND prior.occurrence=o.occurrence-1)";
 fn select() -> String {
     let immediate = goes_now();
     format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{immediate},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text,
         (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan),
         p.monthly_zone,extract(day from p.monthly_start)::int8,p.monthly_stopped,
-        bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1)
+        bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN}
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -69,6 +73,7 @@ struct Order {
     day: Option<i64>,
     stopped: bool,
     next: Option<i64>,
+    turn: Option<i64>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -104,6 +109,7 @@ impl Order {
             day: r.get(25),
             stopped: r.get(26),
             next: r.get(27),
+            turn: r.get(28),
         }
     }
     fn amount(&self) -> Amount {
@@ -183,6 +189,7 @@ impl Order {
             fields.push(("reference".to_owned(), Json::str(reference)));
         }
         if self.stage == "waiting"
+            && self.turn.is_none_or(|at| at <= d.now().0)
             && let Some(bank) = d.t.custody.bank_for(&self.user)
             && let Ok(free) = bank.free_now(&main, d.now())
             && free < self.amount()
@@ -204,6 +211,7 @@ impl Order {
             reviewed: self.reviewed,
             sent: self.sent,
             transfer: self.goes_now,
+            turn: self.turn,
         }
         .explain(d, history, room, &mut view)?;
         Ok(view)

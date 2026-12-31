@@ -224,7 +224,7 @@ export function BillAccount({
         ) : (
           <>
             <strong>
-              {current.billLabel} · ${pending?.debit}
+              {current.billLabel} · {cash(pending?.debit)} · {billTime(Number(current.dueMs))}
             </strong>
             <BankLine order={current} desk={desk} refresh={refresh} />
           </>

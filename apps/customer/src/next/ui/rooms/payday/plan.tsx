@@ -189,7 +189,13 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const awaitingDay = checkingDay && (estimate?.id !== ask.id || !!estimate.refused);
   const open = plan.bills ?? [],
     // What they called off is out of the way. The one they call off now keeps its place, with its answer.
-    off = open.filter((b) => b.stage === 'cancelled' && b.id !== stopping && b.id !== spot);
+    // So does the newest month of a bill that still comes every month: its ways to skip and to stop stand there.
+    orders = desk.is?.home.orders ?? [],
+    runsOn = (id: string): boolean => {
+      const one = orders.find((o) => o.id === id);
+      return !!one?.monthly && !one.monthly.stopped && !orders.some((o) => o.plan === one.plan && Number(o.dueMs) > Number(one.dueMs));
+    },
+    off = open.filter((b) => b.stage === 'cancelled' && b.id !== stopping && b.id !== spot && !runsOn(b.id));
   const said = updated ? '' : status;
   /** The question and its answer, beside what was pressed. */
   const asked = (here: string): JSX.Element | null => {

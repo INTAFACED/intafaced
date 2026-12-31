@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PayItem, Pay } from '../../plug/pay.ts';
 import type { Plug } from '../../plug.ts';
+import type { DueBill } from '../../plug/payday.ts';
 import { HouseIs } from '../columns/kit.tsx';
 import { WhatIsLeft } from './left.tsx';
 
@@ -59,4 +60,50 @@ it.each([false, true])('still asks about a payment that fell due once the accoun
   // Paid since, or past its time: nothing is left to decide, and an open account says nothing else here.
   expect(await page({ ...weekly, state: 'arrived', final: true }, false, phone)).toBe('');
   expect(await page({ ...weekly, state: 'on its way', heldBack: false }, false, phone)).toBe('');
+});
+
+// Catches: "Pay now", yes, and the line is gone without a word about what came of it.
+it('keeps what came of the answer once the bill is gone from the list', async () => {
+  const bill: DueBill = {
+      id: 'b',
+      name: 'Water',
+      amount: '60',
+      dueAt: '2027-01-02T00:00:00Z',
+      stage: 'reserved',
+      receipt: null,
+    },
+    listeners = new Set<() => void>(),
+    of = (bills: readonly DueBill[]) => ({
+      is: 'known' as const,
+      at: 0,
+      value: { weekly: true, rule: null, moves: [], bills: [...bills] },
+    });
+  let now = of([{ ...bill, pause: '5' }]);
+  const plug = partial<Plug>({
+    payPlan: {
+      read: () => now,
+      watch: (tell) => {
+        listeners.add(tell);
+        return () => listeners.delete(tell);
+      },
+    },
+    editPayday: vi.fn(async () => {
+      now = of([{ ...bill, stage: 'paid', receipt: 'r' }]);
+      listeners.forEach((tell) => tell());
+      return true as const;
+    }),
+  });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug })}>
+        <WhatIsLeft frozen={false} />
+      </HouseIs.Provider>,
+    ),
+  );
+  const press = (words: string) => act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
+  await press('Pay now');
+  await press('Yes');
+  expect(document.body.textContent).toContain('Decided');
+  expect(document.body.textContent).toContain('Being paid');
+  expect(document.body.textContent).not.toContain('You decide');
 });

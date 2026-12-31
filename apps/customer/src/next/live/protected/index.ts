@@ -844,8 +844,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       fly(flight);
       const sent = await handIn();
       if (!sent.ok && NOT_TAKEN.has(sent.code ?? '')) {
-        // The same thing may be on its way from a press before this one, and its number says what became of it. Of a stop nobody has to know.
-        if (had) flyBack(flight, had);
+        // This one never left. The same thing may be on its way from a press before it, and then that one counts again.
+        flyBack(flight, had);
         return refuse(refusalOf(sent));
       }
       goesOut(s, hash);
