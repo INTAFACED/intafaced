@@ -1,1 +1,1 @@
-return Object.keys(t.user||{}).join(',')+' | keep:'+typeof t.keep
+return typeof t.user + ' ' + typeof t.madeWallet + ' ' + Object.getOwnPropertyNames(kit).join(',')
