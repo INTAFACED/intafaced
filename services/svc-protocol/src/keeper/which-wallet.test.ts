@@ -24,12 +24,12 @@ const [main, made, brought, bens] = [key('1'), key('2'), key('3'), key('4')];
 let log: string[];
 let open: readonly Lets[];
 let away: 'nothing' | 'our wallets' | 'the network';
-/** The network's time. A claim of the friends stands until 1000. */
+/** The network's time. A claim of the friends stands until 10000. */
 let now: bigint;
 let account: { owner: Address; next: Address; byGuardians: boolean; frozenUntil: number; heir: Address };
 beforeEach(() => {
-  [log, open, away, now] = [[], OPEN_NOW, 'nothing', 999n];
-  account = { owner: key('9').address, next: zeroAddress, byGuardians: false, frozenUntil: 1000, heir: zeroAddress };
+  [log, open, away, now] = [[], OPEN_NOW, 'nothing', 6_399n];
+  account = { owner: key('9').address, next: zeroAddress, byGuardians: false, frozenUntil: 10_000, heir: zeroAddress };
 });
 const client = Object.assign(keeperClient('http://127.0.0.1:1'), {
   readContract: async () => {
@@ -215,7 +215,8 @@ describe('which wallet a protected account can go with', () => {
     const stranger = key('5');
     account = { ...account, heir: stranger.address, next: stranger.address, byGuardians: true };
     expect(await doors(takes, stranger)).toBe('goes');
-    now = 1000n;
+    // Right before that it could land after it.
+    now = 6_400n;
     expect(await doors(takes, stranger)).toBe('brought wallet');
     open = [];
     expect(await doors(takes, stranger)).toBe('heir');
@@ -230,7 +231,10 @@ describe('which wallet a protected account can go with', () => {
       [main, 'goes'],
     ] as const) {
       account = { ...account, next: wallet.address, byGuardians: true };
-      expect(await doors(takes, wallet)).toBe(says);
+      // Up to the last second of that claim, and after it none of them is anything there: the contract itself turns them away.
+      for (now of [6_399n, 6_400n, 9_999n]) expect(await doors(takes, wallet)).toBe(says);
+      now = 10_000n;
+      expect(await doors(takes, wallet)).toBe('goes');
     }
   });
 

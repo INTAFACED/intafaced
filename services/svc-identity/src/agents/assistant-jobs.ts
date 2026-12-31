@@ -50,6 +50,7 @@ type Row = {
   lab_results: unknown;
   test_progress: string | null;
   owner_saw_start: boolean;
+  start_refused: unknown;
 };
 function view(row: Row, version: string | null, now: number): AssistantJob {
   const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
@@ -78,7 +79,12 @@ function ownerView(row: Row, version: string | null, now: number): AssistantJob 
   // An access change can end the connection, but the owner still needs the
   // stop receipt. view() has already removed everything the job could use.
   if (job.state !== 'open' && row.run_stopped) return withCurrentExposure(assistantJob.parse({ ...job, stopped: row.run_stopped }), now);
-  return job.state === 'open' && row.owner_checks ? assistantJob.parse({ ...job, checked: row.owner_checks }) : job;
+  if (job.state !== 'open') return job;
+  return assistantJob.parse({
+    ...job,
+    ...(row.owner_checks ? { checked: row.owner_checks } : {}),
+    ...(row.start_refused ? { refused: row.start_refused } : {}),
+  });
 }
 /** The account's version while it may act, or null. */
 async function current(tx: TransactionSql, userId: string, user: { status: string; version: string } | undefined) {
@@ -358,8 +364,21 @@ export class AssistantJobs {
           ![idea, limits].every((slot) => job.proposals.some((old) => JSON.stringify(old) === JSON.stringify(slot)))
         )
           return { ok: false, reason: 'changed' };
-        await tx`UPDATE assistant_jobs SET reviewed_test=${testId} WHERE id=${input.id}`;
-        return { ok: true, job: { ...job, reviewedTest: testId } };
+        await tx`UPDATE assistant_jobs SET reviewed_test=${testId},start_refused=NULL WHERE id=${input.id}`;
+        return { ok: true, job: { ...job, reviewedTest: testId, refused: undefined } };
+      }
+      if (input.action === 'start_refused') {
+        // The yes stands as it was: another device of theirs may be starting that very run. The next yes clears the reason.
+        if (!this.canStart) return unavailable;
+        const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
+        if (!row) return unavailable;
+        const now = await clock(tx);
+        const job = ownerView(row, version, now);
+        if (job.state !== 'open' || job.stopped || job.ownerSawStart || job.reviewedTest !== input.testId)
+          return { ok: false, reason: 'changed' };
+        const refused = { at: new Date(now).toISOString(), words: input.words };
+        await tx`UPDATE assistant_jobs SET start_refused=${tx.json(refused)} WHERE id=${job.id}`;
+        return { ok: true, job: { ...job, refused } };
       }
       if (input.action !== 'pair') {
         await endAccess(tx, userId, input.action === 'end' ? { kind: 'assistant', id: input.id } : { kind: 'assistant' });

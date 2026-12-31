@@ -1,0 +1,167 @@
+import { randomUUID } from 'node:crypto';
+import * as call from '@intafaced/savings-contract';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { beginOf, Line } from './support/line.js';
+import { units, until, usd, World, type Human, type Order } from './support/world.js';
+
+/**
+ * Money that comes out of savings for a payment is that payment's by its number, from the question on until it is paid, refused or given up. A move can be on
+ * its way for longer here than money is kept for whoever was told that it is there, as in real life.
+ */
+const PAYING_S = 10;
+let w: World, line: Line;
+beforeAll(async () => {
+  w = await World.create({ SAVINGS_PAYING_SECONDS: String(PAYING_S), SAVINGS_SETTLE_SECONDS: '600' });
+  line = await Line.to(w.chain.url);
+  w.env.SAVINGS_RPC_URL = line.url;
+  await w.start();
+});
+afterAll(async () => {
+  await w?.stop();
+  line?.end();
+});
+afterEach(async () => {
+  line.clear();
+  await w.chain.automine(true);
+});
+const asks = async (who: Human, need: string, pays: Order): Promise<string> => {
+  const id = randomUUID();
+  await w.ok(who, call.SAVINGS_FILL, { body: { id, need, pays: pays.nonce } });
+  return id;
+};
+const became = (who: Human, id: string) =>
+  until('it to be known what became of it', () => w.ok(who, call.SAVINGS_FILL_READ, { at: { id } }), {
+    good: (one) => one.state !== 'coming',
+  });
+const isSent = (who: Human) => w.lastMove(who, 'it to be sent', (move) => move.sent_tx !== null);
+const outs = async (who: Human) =>
+  (await w.see(who)).moves.filter((move) => move.way === 'out' && move.state !== 'not_done').map(({ amount }) => units(amount));
+/** It is with the network, and a wrong time in the newest block makes us give it up. */
+const givesUp = async (who: Human, id: string): Promise<void> => {
+  await isSent(who);
+  line.ahead = 3_600n;
+  expect(await became(who, id)).toMatchObject({ state: 'not_there' });
+  line.ahead = 0n;
+};
+
+// Catches: money kept for a payment from the moment it was asked for, so that it is nobody's any more by the time it comes.
+it('it takes longer to come than it is kept: the next payment brings its own all the same', async () => {
+  const ada = await w.saver(1_000, '0');
+  const [a, b] = [await w.order(), await w.order()];
+  await w.chain.automine(false);
+  const first = await asks(ada, '400', a);
+  const asked = Date.now();
+  await isSent(ada);
+  await until('longer than it is kept', () => Date.now() - asked, { good: (ms) => ms > PAYING_S * 1_000 });
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  expect(await became(ada, first)).toMatchObject({ state: 'there' });
+  expect(await w.see(ada)).toMatchObject({ free: '400', spokenFor: '400' });
+  expect(await w.fill(ada, '400', { pays: b })).toMatchObject({ state: 'there' });
+  expect(await w.runs(ada, 'out')).toBe(2);
+  expect([await w.pay(ada, '400', a), await w.pay(ada, '400', b)]).toEqual([true, true]);
+  // Whoever never pays doesn't keep it for ever.
+  expect(await w.fill(ada, '100', { pays: await w.order() })).toMatchObject({ state: 'there' });
+  await w.look(ada, 'it to be free for anything', (seen) => seen.spokenFor === '0' && seen.free === '100');
+});
+
+// Catches: one payment told from another by what it costs.
+it('something else of the same amount doesn’t pay for the one that waits', async () => {
+  const ben = await w.saver(1_000, '0');
+  const [a, b] = [await w.order(), await w.order()];
+  expect(await w.fill(ben, '200', { pays: await w.order() })).toMatchObject({ state: 'there' });
+  await w.chain.mint(ben.wallet.address, usd(100));
+  await w.look(ben, 'the new money to be seen', (seen) => seen.free === '300');
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const first = await asks(ben, '300', a);
+  await stop.here;
+  // Just as much, and for nobody who asked.
+  expect(await w.pay(ben, '300')).toBe(true);
+  // Our books stand still while the network doesn't answer, so this one waits for them.
+  const second = asks(ben, '200', b);
+  stop.goOn();
+  for (const id of [first, await second]) expect(await became(ben, id)).toMatchObject({ state: 'there' });
+  expect(await outs(ben)).toHaveLength(3);
+  expect([await w.pay(ben, '300', a), await w.pay(ben, '200', b)]).toEqual([true, true]);
+});
+it('nor does something else pay for a part of the one whose money is there', async () => {
+  const gil = await w.saver(1_000, '0');
+  const [a, b] = [await w.order(), await w.order()];
+  expect(await w.fill(gil, '500', { pays: a })).toMatchObject({ state: 'there' });
+  expect(await w.pay(gil, '200')).toBe(true);
+  await w.look(gil, 'all of it to be kept', (seen) => seen.free === '300' && seen.spokenFor === '500', PAYING_S);
+  expect(await w.fill(gil, '300', { pays: b })).toMatchObject({ state: 'there' });
+  expect([await w.pay(gil, '500', a), await w.pay(gil, '300', b)]).toEqual([true, true]);
+  await w.look(gil, 'both to be paid', (seen) => seen.spokenFor === '0', PAYING_S);
+});
+
+// Catches: money kept for a payment that is done, because its block was taken back and came again.
+it('paid, taken back and paid again in the same block: nothing is kept for it', async () => {
+  const cid = await w.saver(1_000, '0');
+  const a = await w.order();
+  expect(await w.fill(cid, '300', { pays: a })).toMatchObject({ state: 'there' });
+  await w.chain.finish();
+  await w.look(cid, 'it to be final', (seen) => seen.moves.every((move) => move.final));
+  expect(await w.pay(cid, '300', a)).toBe(true);
+  await w.chain.replace(1);
+  // It is promised, so nothing has to be kept for it twice, in a block or not.
+  await w.look(cid, 'the block to be gone', (seen) => seen.free === '0' && seen.spokenFor === '0');
+  await w.chain.again();
+  expect(await w.has(cid)).toBe(0n);
+  await w.look(cid, 'it to be paid', (seen) => seen.free === '0' && seen.spokenFor === '0');
+});
+
+// Catches: a page that was loaded anew and asks once more, and gets the money for one payment twice.
+it('asked for twice, by two windows with the same payment: it comes once', async () => {
+  const dan = await w.saver(1_000, '0');
+  const a = await w.order();
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const ids = [await asks(dan, '400', a)];
+  await stop.here;
+  ids.push(await asks(dan, '400', a));
+  expect(await w.see(dan)).toMatchObject({ spokenFor: '400' });
+  stop.goOn();
+  for (const id of ids) expect(await became(dan, id)).toMatchObject({ state: 'there' });
+  expect(await outs(dan)).toEqual([usd(400)]);
+  expect(await w.pay(dan, '400', a)).toBe(true);
+});
+
+// Catches: another amount that comes out under the number of one that was given up: too little for the payment, or five times as much.
+it.each([
+  ['less', '100', '500'],
+  ['more', '500', '100'],
+] as const)('the one before was for %s and was given up: each amount is exactly what was asked for', async (_what, before, need) => {
+  const eva = await w.saver(1_000, '0');
+  await w.chain.automine(false);
+  const first = await asks(eva, before, await w.order());
+  await givesUp(eva, first);
+  const b = await w.order();
+  const second = await asks(eva, need, b);
+  await until('both to be with the network', () => w.chain.waiting(), { good: (count) => count >= 2 });
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  expect(await became(eva, second)).toMatchObject({ state: 'there', move: { amount: need } });
+  // The other one came as well. It is for no payment, and theirs to use.
+  expect(await w.ok(eva, call.SAVINGS_FILL_READ, { at: { id: first } })).toMatchObject({ state: 'not_there' });
+  expect(await w.see(eva)).toMatchObject({ free: '600', spokenFor: need });
+  expect(await w.pay(eva, need, b)).toBe(true);
+});
+// Catches: the same dollars of the pool asked for twice, and "the pool ran short" about a pool that has them.
+it('what one that was given up could still take isn’t promised to another', async () => {
+  const fay = await w.saver(1_000, '0');
+  await w.chain.automine(false);
+  const first = await asks(fay, '700', await w.order());
+  await givesUp(fay, first);
+  expect(await w.no(fay, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '400', pays: (await w.order()).nonce } })).toBe(
+    '503 savings.unseen',
+  );
+  // It gets lost, so it holds nothing any more.
+  await w.chain.forget();
+  await w.chain.automine(true);
+  const b = await w.order();
+  const ask = () => w.ask(fay, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '400', pays: b.nonce } });
+  await until('the way to be free', ask, { good: ({ status }) => status === 200 });
+  await until('it to come', () => w.has(fay), { good: (has) => has === usd(400) });
+  expect(await w.runs(fay, 'out')).toBe(1);
+  expect(await w.pay(fay, '400', b)).toBe(true);
+});

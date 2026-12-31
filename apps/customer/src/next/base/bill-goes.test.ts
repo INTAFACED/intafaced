@@ -76,6 +76,16 @@ it('says why one still waits, and from when only where the bank named it', () =>
   for (const stage of ['reserved', 'checking'] as const)
     for (const dueAt of [iso(now - HOUR), iso(now + HOUR)]) expect(billSays(bill({ stage, dueAt }), now)).not.toMatch(/receipt/);
 });
+it('warns against paying twice when the bank has yet to confirm a cancellation', () => {
+  const pending = { stage: 'cancelling', wait: { reason: 'bank' } } as const;
+  for (const frozen of [false, true]) {
+    for (const one of [bill({ ...pending, releaseFrozen: true }), order(pending)]) {
+      expect(billGoes(one, now, frozen)).toEqual({ is: 'going' });
+      expect(billSays(one, now, frozen)).toBe('It may have been paid already. The bank is checking. Don’t pay it a second time.');
+    }
+    expect(billGoes(bill({ stage: 'cancelling' }), now, frozen)).toEqual({ is: 'ending', held: frozen });
+  }
+});
 it('takes a payment that has left for nothing that could still wait', () => {
   for (const stage of ['accepted', 'on_way'] as const) expect(billGoes(order({ stage, pause: '5' }), now, true)).toEqual({ is: 'sent' });
   for (const stage of ['arrived', 'stopped', 'returned', 'cancelled'] as const)

@@ -10,7 +10,7 @@ import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useCallback, useRef, useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size, Trail } from '../../../plug';
-import { FROZEN_HERE, FROZEN_NEW, useFrozen } from '../../../base/frozen';
+import { FROZEN_LIMIT, FROZEN_NEW, useFrozen } from '../../../base/frozen';
 import { freeAt, freeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { whenLaidOut } from '../../../base/rest';
@@ -710,10 +710,12 @@ export function usePlan(m: Market, seat: Seat = '') {
         : !selected && m.kind === 'perp' && standing.is !== 'known'
           ? 'Waiting for open trades'
           : null;
-  // Our service places nothing new for a frozen account, and allows no browser to trade. A close it still takes, where this browser may trade already.
-  const step = val(who)?.next,
-    stopped = !frozen ? null : !selected ? FROZEN_NEW : step?.allows ? FROZEN_HERE : null;
-  const barred = stopped ?? val(who)?.blocked;
+  // Our service places nothing new for a frozen account, and allows no browser to trade. A close at the market goes on: the wallet signs it itself.
+  const stopped = !frozen ? null : !selected || m.kind !== 'perp' ? FROZEN_NEW : kind === 'limit' ? FROZEN_LIMIT : null,
+    asked = val(who),
+    bare = frozen && asked?.next?.allows,
+    step = bare ? undefined : asked?.next;
+  const barred = stopped ?? (bare ? undefined : asked?.blocked);
   const blocked =
     !online && !selected
       ? 'Offline · Reconnect to trade'

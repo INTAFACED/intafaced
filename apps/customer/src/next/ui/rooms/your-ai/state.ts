@@ -4,7 +4,8 @@ import type { AssistantRunState, TestIdea } from '../../../plug/rooms/ai.ts';
 import type { AloneRun } from '../../../plug/alone.ts';
 import type { Dec } from '../../../plug.ts';
 import type { LabResult } from '../../../plug/lab.ts';
-import { answerOf } from '../../lab/words.ts';
+import { answerOf, exact } from '../../lab/words.ts';
+import { liesIn } from '../../../base/also-said.ts';
 import { abs, round, sign } from '../../../base/dec.ts';
 import { short, sum } from '../../pay/words.ts';
 
@@ -87,28 +88,40 @@ export const STOPPED: Record<Stop['reason'], string> = {
   end_time: 'its time was over',
 };
 
+/** Whether a whole cent or more lies there. Less than that can't come back, and nothing offers to bring it. */
+export const hasCents = (worth: Dec): boolean => sign(liesIn({ worth })!) > 0;
+/** What lies in its account, in the whole cents that come back: the figure of the button that brings it, "$499.62" for 499.628866. */
+export const liesWords = (worth: Dec): string => exact(liesIn({ worth })!, false);
 /** A start that ended before it could trade, and what lies in its account. An amount that can't be read is left out. */
-const neverOf = (worth: Dec | null): string =>
-  worth === null
-    ? 'Over. It never traded'
-    : sign(worth) > 0
-      ? `Over. It never traded, and ${short(worth)} is still in its account`
-      : 'Over. It never traded and holds no money';
+function neverOf(worth: Dec | null, permission: boolean | null): string {
+  const lies = worth !== null && hasCents(worth) ? `${liesWords(worth)} is still in its account` : '',
+    lists = permission ? 'the exchange still lists its permission' : '';
+  if (lies || lists) return ['Over. It never traded', lies, lists].filter(Boolean).join(', and ');
+  if (worth === null || permission === null) return 'Over. It never traded';
+  return `Over. It never traded and holds ${sign(worth) > 0 ? 'less than a cent' : 'no money'}`;
+}
 /**
  * One line for a job in the list, from what is known now. A review alone never says that something trades. `worth`: what lies in its account, null while
- * nobody can say. `arrives`: something they had signed for its start still can.
+ * nobody can say. `left`: of a start that never traded, what they had signed for it and still can arrive, or stands there.
  */
-export function lineOf(job: AssistantJob, run: AssistantRunState, now: number, worth: Dec | null = null, arrives = false): string {
+export function lineOf(
+  job: AssistantJob,
+  run: AssistantRunState,
+  now: number,
+  worth: Dec | null = null,
+  left: AloneRun['left'] = undefined,
+): string {
   if (run === 'running') return 'Trades by itself';
   if (run === 'waiting') return 'Waits for your wallet';
   if (run === 'stopping') return 'Stopped, and still closing its trade';
   if (run === 'open') return 'Stopped, and a trade is still open';
-  if (run === 'never') return arrives ? 'Taken back, and what you signed has no answer yet' : neverOf(worth);
+  if (run === 'never')
+    return left?.arrives ? 'Taken back, and what you signed has no answer yet' : neverOf(worth, left ? left.permission : false);
   if (run === 'closed') return 'Stopped, nothing is open';
   if (run === 'unknown') return 'Whether it trades can’t be read';
   if (job.state === 'locked') return 'Locked';
   if (!isOn(job, now)) return job.state === 'ended' ? 'Disconnected' : 'Its time is over';
-  if (limitsOf(job)) return 'Asks to trade by itself';
+  if (limitsOf(job)) return job.refused ? 'Didn’t start, nothing trades' : 'Asks to trade by itself';
   if (paymentOf(job)) return 'Asks you to pay';
   if (ideaOf(job)) return 'Has an idea for you';
   return 'Connected, no idea yet';

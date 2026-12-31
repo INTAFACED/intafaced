@@ -49,6 +49,7 @@ import { addsTo, changesOrder } from './what-is-there.ts';
 import { ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
 import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
+import { ownSale, ownThing, plainSale } from './own-sale.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
@@ -712,7 +713,9 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 const wants = (names: Shelf, text: string): string => wished(text, (w) => names.calls.has(w) || names.said.has(w));
 
 function lineRow(s: Seen, typed: string, names: Shelf): Row | null {
-  const text = addsTo(s, names, typed) ?? typed;
+  const theirs = ownSale(typed, (w) => !!(names.calls.get(w) ?? names.said.get(w))?.length) !== null || ownThing(typed) !== null,
+    // "Dump my btc" is a sale like any other.
+    text = addsTo(s, names, typed) ?? (theirs && !overTime(typed) ? plainSale(typed) : typed);
   if (changesOrder(text)) return null;
   // A stop that follows, several targets and an alert on an indicator have a row of their own.
   if ((trails(text) && !newWithTrail(text)) || (severalTargets(text) && !newWithTargets(text)) || asksWatch(text)) return null;
@@ -1278,7 +1281,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   );
   const typedNow = typedConflict || lineWins ? null : typedDirect,
     rawLine = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names),
-    matchedOrderRef = rawLine?.off ? list(s.plug.orders).some((o) => orderRefFit(typed, o) !== null) : false,
+    /** What is asked of a sale of theirs stays: no order and no button that shares its words stands in its place. */ sale =
+      ownSale(text, (w) => !!(names.calls.get(w) ?? names.said.get(w))?.length) !== null || ownThing(text) !== null,
+    matchedOrderRef = rawLine?.off && !sale ? list(s.plug.orders).some((o) => orderRefFit(typed, o) !== null) : false,
     line = matchedOrderRef ? null : rawLine;
   if (line?.id === 'step:none') return [{ title: 'Trade', rows: [line] }];
   // No word beside the number says dollars, so only who read the whole sentence can tell: "risk 1.000", "withdraw 1.000 for the rent".
@@ -1359,7 +1364,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
           weight: 0,
         });
   }
-  const said = line?.thing.is === 'line' && line.thing.said.draft ? null : saidRow(s, text);
+  const said = line?.thing.is === 'line' && (line.thing.said.draft || sale) ? null : saidRow(s, text);
   if (said) {
     // The desk understood every word, so a line that found no trade in them has nothing to add.
     for (let i = hits.length - 1; i >= 0; i--) if (hits[i]!.part === 'line' || hits[i]!.part === 'more') hits.splice(i, 1);

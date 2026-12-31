@@ -1,7 +1,5 @@
 /** The room of their assistant, once for the laptop and the phone: which job stands in it, how its run does, what it may do and what came before. */
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
-import { sign } from '../../../base/dec.ts';
-import { short } from '../../pay/words.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import type { Plug } from '../../../plug.ts';
@@ -17,7 +15,7 @@ import { Copy } from '../../you/kept/copy.tsx';
 import { Letter, useOne } from '../family.tsx';
 import { whenOf } from './ask.tsx';
 import { Bad } from './idea.tsx';
-import { EXPOSED, STOPPED, firstOf, ideaOf, isOn, limitsOf, lineOf, mayTrade, paymentOf, seenOf } from './state.ts';
+import { EXPOSED, STOPPED, firstOf, hasCents, ideaOf, isOn, liesWords, limitsOf, lineOf, mayTrade, paymentOf, seenOf } from './state.ts';
 
 /** A run can't begin before its owner agreed to it, so a job without that has none, also while the list of runs can't be read. */
 export const runNow = (job: AssistantJob, runs: Alone['runs'], now: number): AssistantRunState =>
@@ -125,7 +123,7 @@ export function Accounts({ room }: { room: Room }): JSX.Element | null {
               !run.holds ||
               run.holds.length ||
               run.unread ||
-              (run.worth && sign(run.worth) > 0)),
+              (run.worth && hasCents(run.worth))),
         )
         .map((run) => (
           <div className="ai-answer" key={run.id}>
@@ -135,7 +133,7 @@ export function Accounts({ room }: { room: Room }): JSX.Element | null {
               {run.state !== 'waiting'
                 ? run.worth === null
                   ? ' Its balance can’t be read.'
-                  : ' ' + short(run.worth) + ' in its account.'
+                  : ' ' + liesWords(run.worth) + ' in its account.'
                 : null}
             </p>
             {isOld(room.alone.runs, room.now) ? (
@@ -149,10 +147,10 @@ export function Accounts({ room }: { room: Room }): JSX.Element | null {
   );
 }
 export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }): JSX.Element | null {
-  if (entry?.state === 'waiting' && entry.holds?.length === 0 && entry.worth !== null && sign(entry.worth) > 0) {
+  if (entry?.state === 'waiting' && entry.holds?.length === 0 && entry.worth !== null && hasCents(entry.worth)) {
     return (
       <div className="ai-presses">
-        <strong>{short(entry.worth)} in its account</strong>
+        <strong>{liesWords(entry.worth)} in its account</strong>
         <button type="button" className="press" disabled={alone.busy !== null} onClick={() => alone.returnWaiting(entry.id)}>
           {alone.busy === `back:${entry.id}` ? 'Waiting for your wallet' : 'Take it back'}
         </button>
@@ -162,7 +160,7 @@ export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }):
   return entry ? (
     <div className="ai-presses">
       {entry.state === 'waiting' ? (
-        <p>{entry.worth === null ? 'Its balance can’t be read.' : short(entry.worth) + ' in its account'}</p>
+        <p>{entry.worth === null ? 'Its balance can’t be read.' : liesWords(entry.worth) + ' in its account'}</p>
       ) : null}
       <StopIt alone={alone} run={entry} />
     </div>
@@ -248,7 +246,7 @@ export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.
             <Letter of={idea?.market ?? 'A'} dim={!isOn(job, room.now)} />
             <span>
               <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (entry?.name ?? 'Without an idea')}</b>
-              <small>{lineOf(job, room.runOf(job), room.now, entry?.worth ?? null, !!entry?.left?.arrives)}</small>
+              <small>{lineOf(job, room.runOf(job), room.now, entry?.worth ?? null, entry?.left)}</small>
             </span>
             <Sign of="go" />
           </button>
@@ -349,6 +347,7 @@ export function whatOf(
     limits,
     payment: open ? payment : undefined,
     again,
+    refused: room.run === 'not_started' ? job.refused : undefined,
     /** It wrote a run down, and nothing can start here. It is shown all the same, without a press. */
     shut: open && (!room.canStart || room.alone.runs.is === 'unknown') && !!idea && !!limits && room.run === 'not_started',
     asks:

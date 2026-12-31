@@ -60,6 +60,7 @@ export function AsksToRun({
   limits,
   testId,
   again,
+  refused,
   hold,
 }: {
   job: AssistantJob;
@@ -70,6 +71,7 @@ export function AsksToRun({
   limits: Limits;
   testId: string;
   /** It was agreed to before, and nothing of it is in the list. */ again: boolean;
+  /** Its start was turned down, and no run of it stands. */ refused?: AssistantJob['refused'];
   hold: HoldTo;
 }): JSX.Element {
   const now = useNow(1000),
@@ -143,6 +145,11 @@ export function AsksToRun({
             (next) => at(next),
           );
           at(null);
+          // Only this page heard the reason, so it passes it on. Whether a run stands, the other devices read in the list of runs.
+          if ((a.is === 'no' || a.is === 'asks') && !a.begun)
+            await inbox
+              .decide({ action: 'start_refused', id: job.id, testId, words: (a.is === 'no' ? a.words : a.says).slice(0, 400) })
+              .catch(() => undefined);
           if (a.is === 'trades') begin(Date.now());
           else if (a.is === 'asks') warn(a);
           else throw new Error(a.words);
@@ -166,6 +173,11 @@ export function AsksToRun({
       </p>
       {again ? (
         <p className="rk-note">You agreed to this before, and it isn’t in your list. Starting it again never makes a second one.</p>
+      ) : null}
+      {refused && !shown && !warning && !one.bad ? (
+        <p className="rk-warn" role="status">
+          It didn’t start, {whenOf(refused.at)}. {refused.words}
+        </p>
       ) : null}
       {shown && !changed ? (
         <ul className="ai-checks">

@@ -71,16 +71,26 @@ export function Rule({ idea }: { idea: TestIdea }): JSX.Element {
 }
 /** What the coin cost on the days that are open. The closed ones show nothing, so that nobody looks at them by accident. */
 function Price({ coin, step, from, until }: { coin: string; step: Step; from: number; until: number }): JSX.Element | null {
-  const live = usePlug().candles(coin, step),
+  // An idea names the coin, and prices go by the market that a run trades.
+  const live = usePlug().candles(`${coin}-PERP`, step),
     all = useKnown(live),
-    asked = useRef(0),
+    asked = useRef({ of: '', times: 0 }),
+    [turn, again] = useState(0),
     start = all?.[0]?.t ?? null;
-  // The first answer may not reach back that far.
+  // The first answer may not reach back that far. An older page that comes before the first fresh one is dropped, so it is looked at again after each.
   useEffect(() => {
-    if (start === null || start <= from + DAY || asked.current >= 4) return;
-    asked.current += 1;
-    void live.older();
-  }, [live, start, from]);
+    if (asked.current.of !== coin) asked.current = { of: coin, times: 0 };
+    if (start === null || start <= from + DAY || asked.current.times >= 4) return;
+    asked.current.times += 1;
+    let on = true;
+    const look = (): void => {
+      if (on) again((n) => n + 1);
+    };
+    live.older().then(look, look);
+    return () => {
+      on = false;
+    };
+  }, [live, coin, start, from, turn]);
   const line = useMemo(() => {
     const some = (all ?? []).filter((one) => one.t >= from && one.t < until);
     // A part of the days would look like all of them.
