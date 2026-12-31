@@ -3,6 +3,7 @@ import type { RealRecord } from '@intafaced/address-reader';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   ACCOUNT_RATE_TERMS,
+  PRACTICE_VENUE_ID,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
   VenueReadsHeldError,
@@ -1820,14 +1821,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         return this.accepted(null);
       case 'withdraw': {
         const { amount, destination } = intent;
-        const room = this.roomToWithdraw(tx.state, amount);
-        if (!room?.allowed)
-          this.refuse(
-            'insufficient_balance',
-            room?.most == null
-              ? 'How much can leave trading is not known.'
-              : `Up to ${formatAmount(room.most)} USDC can leave trading safely.`,
-          );
+        // Only the served practice venue has customer withdrawals. Independent exchange simulations
+        // keep their raw margin and settlement rules, including historical replays.
+        if (this.venue.id === PRACTICE_VENUE_ID) {
+          const room = this.roomToWithdraw(tx.state, amount);
+          if (!room?.allowed)
+            this.refuse(
+              'insufficient_balance',
+              room?.most == null
+                ? 'How much can leave trading is not known.'
+                : `Up to ${formatAmount(room.most)} USDC can leave trading safely.${room.why ? ` ${room.why}` : ''}`,
+            );
+        }
         takeOut(tx, { asset: ASSET, amount, destination, nonce });
         const leaves = this.leavesOf(tx.state, this.riskNow(tx.state));
         if (leaves < ZERO)
@@ -2000,6 +2005,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
     const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
     const free = atLeastZero(r.free);
+    const raw = toMoney(atLeastZero(this.leavesOf(s, r)));
+    const customer = this.venue.id === PRACTICE_VENUE_ID && account.subAccount === null;
+    // The largest venue amount remains exact when it is safe down to the last millionth.
+    // Omit an unread amount rather than suggesting there is nothing to withdraw.
+    const room = customer && this.paysOn ? this.roomToWithdraw(s, raw) : null;
+    const withdrawable = customer && !room?.allowed ? room?.most : raw;
     const strategies = account.subAccount === null ? this.strategiesOf(s) : null;
     return this.priced(s, {
       asset: ASSET,
@@ -2008,7 +2019,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       hasPlacedOrder: this.store.hasPlacedOrder(s.owner),
       free,
       // The fee comes out of what arrives. Money of an account beside the main one can go home also where nothing is paid out.
-      ...(this.paysOn || account.subAccount !== null ? { withdrawable: toMoney(atLeastZero(this.leavesOf(s, r))) } : {}),
+      ...((this.paysOn || account.subAccount !== null) && withdrawable != null ? { withdrawable } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, atLeastZero(p.position.margin)), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },

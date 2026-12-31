@@ -1,5 +1,5 @@
 import { abs, add, mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { leaves, mayLeave, type Sight } from '@intafaced/spendable';
+import { leaves, mayLeave, SUB_ACCOUNTS, type Sight } from '@intafaced/spendable';
 import type { UserVenuePosition } from '@intafaced/venue-contracts';
 import type { AccountState, PlacedOrder } from './account.js';
 import type { Market } from './engine.js';
@@ -73,11 +73,15 @@ function accountOf({ state, positions, now, equity, subAccountsInUse }: Reading)
 /** Read the very state being debited. No network calls or intervening writes between this judgment and the debit. */
 export function withdrawalRoom(read: Reading, out: Amount) {
   const { state, now, market, fee, free } = read;
-  if (state.owed.length || state.liquidating.size) return null;
+  if (state.liquidating.size) return null;
+  // The exchange knows its own owner-approved keys and separately funded strategies.
+  // The debit can never touch a strategy balance. The venue has reserved unpaid hours in free.
+  const known = new Set([...state.agents.values()].map((a) => a.address));
+  known.add(SUB_ACCOUNTS);
   const sight: Sight = {
     account: accountOf(read),
     until: now + 86_400_000,
-    known: new Set(),
+    known,
     look: {
       now,
       market(coin) {
@@ -114,6 +118,6 @@ export function withdrawalRoom(read: Reading, out: Amount) {
   };
   const way = { free, fee: WITHDRAWAL_FEE, least: null, most: null };
   if (mayLeave(sight, way, out)) return { allowed: true, most: null };
-  const { amount } = leaves(sight, way);
-  return amount === null ? null : { allowed: false, most: amount };
+  const { amount, reason } = leaves(sight, way);
+  return amount === null ? null : { allowed: false, most: amount, why: reason?.words ?? null };
 }
