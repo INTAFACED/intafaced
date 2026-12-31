@@ -1,0 +1,7 @@
+await t.go('/trade');
+await page.waitForTimeout(6000);
+print(page.url());
+const keysOf = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => /desk:|\.setup$|command$/.test(k)).map((k) => [k.replace(/[0-9a-f-]{36}/, 'ME'), localStorage.getItem(k).length])));
+print(await keysOf());
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0, 90).join(' | '));
+await t.snap('desk1');
