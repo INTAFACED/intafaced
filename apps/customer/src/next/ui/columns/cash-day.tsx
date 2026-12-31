@@ -72,8 +72,8 @@ function Entries({ money, read, spend, pay, person, payPlan }: Sources): JSX.Ele
   const entry = record.value,
     free = now.value,
     frozen = standing.value.is === 'frozen',
-    stopped = !frozen && (send.value.stopped || send.value.off),
-    checked = checkCash(entry, free, send.value, frozen);
+    stopped = !frozen && (free.stopped || send.value.stopped || send.value.off),
+    checked = checkCash(entry, free, send.value, frozen, !bank || bank.day?.everything === true);
   if ('why' in checked) return <p>{checked.why}</p>;
   const { payable, held, more, promised, wallet } = checked,
     total = all.value.sums,
@@ -104,7 +104,7 @@ function Entries({ money, read, spend, pay, person, payPlan }: Sources): JSX.Ele
         <Pair words="Spending" amount={entry.spending} />
         <Pair words="Wallet" amount={wallet} />
         <Pair words="Savings" amount={entry.savings} />
-        <Pair words={stopped ? 'Card only now' : 'You can pay now'} amount={payable} strong />
+        <Pair words={stopped ? 'Spending only now' : 'You can pay now'} amount={payable} strong />
         {!isZero(held) ? (
           <Pair
             words={frozen ? 'Frozen until you unfreeze' : stopped ? 'Wallet payments stopped' : 'Above the 24-hour limit'}

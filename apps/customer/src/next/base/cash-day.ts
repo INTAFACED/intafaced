@@ -16,7 +16,7 @@ export type CashReading =
 
 /** Recheck the independently read closing against Pay before showing any statement total. A
  * signature can reserve wallet money without moving it. It belongs below the bookings. */
-export function checkCash(day: CashDay, spend: SpendNow, pay: PayNow, frozen: boolean): CashReading {
+export function checkCash(day: CashDay, spend: SpendNow, pay: PayNow, frozen: boolean, sharedLimit = false): CashReading {
   const pocket = (name: 'spending' | 'wallet' | 'savings') => {
     const rows = spend.parts.filter((p) => p.pocket === name);
     return !rows.length ? '0' : rows.length === 1 ? rows[0]!.amount : null;
@@ -29,9 +29,12 @@ export function checkCash(day: CashDay, spend: SpendNow, pay: PayNow, frozen: bo
   const promised = round(spend.promised ?? '0', 2, 'half-up');
   if (wallet === null || cmp(add(wallet, promised), day.wallet) !== 0) return { why: 'Waiting for the wallet and its statement to agree.' };
   if (pay.most === null || pay.saved === null) return { why: 'The amount available to pay from the wallet is unknown.' };
-  const stopped = pay.stopped || pay.off;
+  const stopped = spend.stopped || pay.stopped || pay.off;
   const available = spend.today ?? spend.now;
-  const payable = frozen ? '0' : stopped ? min(available, spend.atShop ?? '0') : available;
+  // Spend owns the split, including a stopped wallet. A newer stop can arrive before its split.
+  const payable = frozen ? '0' : stopped && !spend.stopped ? min(available, spend.atShop ?? '0') : available;
+  if (sharedLimit && !stopped && pay.today && cmp(payable, pay.today.left) > 0)
+    return { why: 'Waiting for Pay and the daily limit to agree.' };
   if (
     cmp(payable, '0') < 0 ||
     cmp(payable, spend.now) > 0 ||
