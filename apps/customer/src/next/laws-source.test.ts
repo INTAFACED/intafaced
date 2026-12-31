@@ -5975,7 +5975,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → hold ×10 | anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | money· | was | left ×3 | fall | picked ×5 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -6018,7 +6018,6 @@ ui/desk/chart/stage.ts
   =first → max·0
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
-  =h → hold ×2
   =hi → max#0:hi ×4 | max#1:p ×2 | max·0 | quote.high24h
   =hot → drag.mark
   =i → round#0:place
