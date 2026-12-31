@@ -108,8 +108,9 @@ interface Step {
   room: PhoneRoom;
   over: Over | null;
   /** How far they are in the recorded trade. */ part?: TenPart;
-  /** The way through `more`: where they came in, and each part they went on to. */ way?: Way;
+  /** The way through `more`, also when it lies under a room opened from there. */ way?: Way;
 }
+/** Where they came into `more`, and each part they went on to. Empty: none of it lies under where they are. */
 type Way = readonly string[];
 /** What is laid over a room and has an address of its own. */
 type Over = Extract<Page, { k: 'coin' | 'account' | 'deal' }>;
@@ -165,7 +166,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
     [room, walk] = useState<PhoneRoom>(begun.room),
     [part, turn] = useState<TenPart>(begun.part ?? ''),
-    [walked, lead] = useState<Way>(begun.way ?? ['']),
+    [walked, lead] = useState<Way>(begun.way ?? []),
     /** Which recorded trade. */ hour = useRef(recordedOnPhone() ? recordedAt() : null),
     box = useRef<HTMLDivElement>(null),
     scene = useRef<HTMLDivElement>(null);
@@ -233,7 +234,11 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     laid: Over | null = !top ? null : top.k === 'coin' || top.k === 'account' ? top : dealOfPage(top),
     which = JSON.stringify(laid),
     first = begun.first,
-    deep = live.length + (room === first ? 0 : 1) + (room === 'ten' && part ? 1 : room === 'more' ? walked.length - 1 : 0),
+    deep =
+      live.length +
+      (room === first ? 0 : 1) +
+      (room === 'ten' && part ? 1 : 0) +
+      Math.max(0, walked.length - (room === 'more' || first === 'more' ? 1 : 0)),
     steps = useRef({ have: begun.have, want: deep, busy: false, begun: false, under }),
     stands = useRef({ room, over: laid, part, walked });
   stands.current = { room, over: laid, part, walked };
@@ -248,8 +253,9 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     const { room, over, part, walked } = stands.current;
     const put = (phone: number, room: PhoneRoom, over: Over | null, on: boolean, part: TenPart = ''): void => {
       // The step they came in by has only the beginning of the way, and each one after it a part more.
-      const been = room === 'more' ? walked.slice(0, Math.max(1, phone + (first === 'more' ? 1 : 0))) : null,
-        step: Step = { phone, first, room, over, ...(room === 'ten' && part ? { part } : {}), ...(been ? { way: been } : {}) },
+      const all = walked.length || room !== 'more' ? walked : (begun.way ?? ['']),
+        been = room === 'more' ? all.slice(0, Math.max(1, phone + (first === 'more' ? 1 : 0))) : phone ? all : [],
+        step: Step = { phone, first, room, over, ...(room === 'ten' && part ? { part } : {}), ...(been.length ? { way: been } : {}) },
         url = href?.(
           over?.k === 'coin'
             ? { room: 'coin', part: over.id }
@@ -259,7 +265,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                 ? { room: 'account' }
                 : room === 'ten'
                   ? { room: 'desk', ...(hour.current ? { part: hour.current } : {}) }
-                  : { room, ...(been?.at(-1) ? { part: been.at(-1)! } : {}) },
+                  : { room, ...(room === 'more' && been.at(-1) ? { part: been.at(-1)! } : {}) },
         );
       if (on) history.pushState(step, '', url);
       else history.replaceState(step, '', url);
@@ -270,7 +276,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       put(h.have, room, h.have === h.want ? over : null, true, h.have === h.want ? part : '');
     }
     put(h.have, room, over, false, part);
-  }, [first, href]);
+  }, [first, begun, href]);
   useEffect(() => {
     const h = steps.current,
       through = h.under && !under;
@@ -301,6 +307,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         h.want = at;
         walk('ten');
         turn(to.part ?? '');
+        lead(to.way ?? []);
         return;
       }
       if (ours || at >= h.want) {
@@ -325,7 +332,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       if (h.have === 0 || !s.length) {
         walk(to.room);
         turn(to.part ?? '');
-        if (to.way) lead(to.way);
+        lead(to.way ?? []);
       }
     };
     addEventListener('popstate', pop);
@@ -349,15 +356,16 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       leaves();
       shut(0);
       turn('');
-      // Where they have been already on this way, they go back to.
-      if (r === 'more') lead((was) => (now.current !== r ? [to] : was.includes(to) ? was.slice(0, was.indexOf(to) + 1) : [...was, to]));
+      // Where they have been already on this way, they go back to. A room opened from there without a dock lies on it, so the phone's own back leads there again.
+      if (r === 'more') lead((was) => (was.includes(to) ? was.slice(0, was.indexOf(to) + 1) : now.current === r ? [...was, to] : [to]));
+      else if (!bare(r) || r === first) lead([]);
       if (now.current === r) toTop();
       else {
         nearRoom(r);
         walk(r);
       }
     },
-    [shut, leaves, elsewhere, leave],
+    [shut, leaves, elsewhere, leave, first],
   );
   const near = useCallback(
     (r: PhoneRoom): void => {
@@ -583,7 +591,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                         <MoreRooms
                           key={scope}
                           plug={plug}
-                          at={r === room ? walked.at(-1)! : null}
+                          at={r === room ? (walked.at(-1) ?? '') : null}
                           to={(p) => visit('more', p)}
                           back={() => (walked.length > 1 ? visit('more', walked.at(-2)) : visit('home'))}
                           door={() => leave?.({ room: 'door' })}
