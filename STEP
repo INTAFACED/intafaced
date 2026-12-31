@@ -1,1 +1,4 @@
-await page.waitForTimeout(3000); await t.snap('stopped'); return (await page.locator('body').innerText()).split('From its top').pop().slice(-700)
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(3000);
+await page.locator('text=Protect your money >> visible=true').first().click(); await page.waitForTimeout(8000);
+await t.snap('protect'); return (await page.locator('body').innerText()).slice(-1500)
