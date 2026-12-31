@@ -1,7 +1,6 @@
-await page.mouse.click(880,396);
-await page.waitForTimeout(800);
-await page.getByRole('option',{name:'Above'}).or(page.getByRole('menuitemradio',{name:'Above'})).or(page.getByRole('menuitem',{name:'Above'})).first().click({timeout:4000}).catch(async e=>{ await page.keyboard.type('Above'); await page.keyboard.press('Enter'); });
-await page.waitForTimeout(800);
-const inputs = await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder,e.value,e.type]));
-await t.snap('scan-above');
-return inputs;
+await page.getByRole('textbox',{name:'24h, percent'}).fill('15');
+await page.getByRole('textbox',{name:'Name of this scan'}).fill('Movers');
+await page.getByRole('button',{name:'Save',exact:true}).click();
+await page.waitForTimeout(2000);
+await t.snap('scan-saved');
+return await page.locator('body').innerText().then(s=>s.slice(s.indexOf('Scanner'), s.indexOf('Scanner')+400));
