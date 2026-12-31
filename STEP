@@ -1,5 +1,9 @@
-await page.getByText('See it with an example').first().click();
-await page.waitForTimeout(8000);
-print(page.url());
+await page.getByRole('button',{name:'Let them in'}).click();
+await page.waitForTimeout(60000);
 print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('l03-example');
+await t.snap('l04-people');
+await page.getByText('← Get paid').first().click();
+await page.waitForTimeout(4000);
+print('---HOME---');
+print((await page.locator('body').innerText()).slice(0,4500));
+await t.snap('l05-home');
