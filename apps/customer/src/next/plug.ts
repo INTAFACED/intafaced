@@ -117,6 +117,14 @@ export interface Print {
   unsided?: true;
 }
 /** For drawing only, so these are plain numbers. Never work out money from them. */
+export interface InterestSince {
+  /** What it really counts from: later than asked for where nothing older was noted. */
+  from: Time;
+  /** "0.0125": 1.25% more contracts than then. */
+  change: Dec;
+  /** The mark price then. */
+  mark: Dec;
+}
 export interface Candle {
   t: Time;
   o: number;
@@ -1251,6 +1259,11 @@ export interface Plug {
    * exchange for nothing. A market it has no day of is missing here; its own `candles` have it.
    */
   lately?: Live<Readonly<Record<MarketId, readonly Candle[]>>>;
+  /**
+   * How the contracts open in every market changed over the last 1, 4 and 24 hours, by those hours. Our service notes it for everybody, also while no
+   * desk is open. A market that can't be told is missing. Empty: this exchange notes none.
+   */
+  interestSince?: Live<Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>>;
 
   /** The market that stands large on the glass now: its candles are asked for before all others. Null: none does. */
   glass?(market: MarketId | null): void;

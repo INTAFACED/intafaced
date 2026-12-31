@@ -60,6 +60,9 @@ test('bank keeps its own reference, name match, clock, statement and return afte
     assert.equal(quoted.currency, profile.currency);
     terms.push({ ...quoted, op: 'submit', ref: 'rent-' + result.token });
   }
+  terms[1].reference = 'GB-105';
+  assert.equal((await ask(terms[1])).reference, 'GB-105');
+  assert.equal((await ask({ ...terms[1], reference: 'GB-106' })).state, 'conflict');
   assert.equal(terms[1].debit, '1252');
   assert.equal(await ask({ ...terms[1], debit: '10' }), null);
   const returned = terms.find((q) => q.token === 'returned');

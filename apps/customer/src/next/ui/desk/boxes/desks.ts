@@ -497,6 +497,8 @@ export interface Shows {
   main: MarketId | null;
   /** Somebody else's account: what was chosen for the own one says nothing here, only what was picked since. */
   lent?: ReadonlyMap<Id, MarketId>;
+  /** What its charts in windows of their own show. It counts as shown here. */
+  out?: readonly MarketId[];
   /** The same desk a moment ago. A chart that may go on showing its market keeps it, so that only one changes under somebody's eyes. */
   was?: Boxes;
 }
@@ -504,9 +506,9 @@ export interface Shows {
  * Every small chart nobody chose a market for shows one of the first of `top`: never the one in front, and never one that stands there
  * already. One that was kept before a person's choice was marked gives way too, but only while its market stands there a second time.
  */
-export function filled(d: Desk, { top, main, lent, was }: Shows): Desk {
+export function filled(d: Desk, { top, main, out = [], lent, was }: Shows): Desk {
   const all = Object.entries(d.boxes).filter(([, b]) => small(b)),
-    taken = new Set<MarketId | null>([main]),
+    taken = new Set<MarketId | null>([main, ...out]),
     fixed = new Map<Id, MarketId>();
   for (const sure of [true, false])
     for (const [id, b] of all) {
