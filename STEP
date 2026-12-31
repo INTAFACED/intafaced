@@ -1,5 +1,2 @@
 t = await home('phone');
-await t.page.goto(new URL('/uc/account?kept=protect', t.page.url()).href);
-await t.page.waitForTimeout(8000);
-console.log((await t.page.locator('body').innerText()).slice(0,2500));
-await t.snap('protect-phone');
+return (await t.page.locator('body').innerText()).slice(0,2000);
