@@ -1,4 +1,4 @@
-await page.getByText('Your wallet', { exact: true }).first().click(); await page.waitForTimeout(3000); await t.snap('wallet-card');
+await page.getByRole('button', { name: /^Your wallet/ }).first().click(); await page.waitForTimeout(3000); await t.snap('wallet-card');
 const card = await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(d => d.className + ' | ' + d.innerText.slice(0,120)));
 await page.keyboard.press('Escape');
 const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
