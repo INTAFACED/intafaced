@@ -1,6 +1,7 @@
-page.on('response', async (r) => { if (/people-pay/.test(r.url()) && r.request().method() === 'POST') print(r.status() + ' ' + new URL(r.url()).pathname.replace(/[0-9a-f-]{36}|[A-Za-z0-9_-]{20,}/g, ':id') + ' ' + (r.status() === 200 ? '' : (await r.text()).slice(0, 300))); });
-const tail = async (n) => { print(n + ': ' + (await page.locator('body').innerText()).replace(/\s+/g, ' ').replace(/^.*free by name/, '').slice(0, 1200)); await t.snap(n); };
-await page.getByRole('button', { name: /^Review/ }).last().click();
-await page.waitForTimeout(3000);
-await tail('link2');
-print(await page.locator('button:visible').evaluateAll((a) => a.map((x) => x.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-10)));
+const holds = async (name) => { const b = await page.getByRole('button', { name }).last().boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up(); };
+await holds(/Hold to make the link/);
+await page.waitForTimeout(9000);
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').replace(/^.*free by name/, '').slice(0, 900));
+await t.snap('link3');
+const read = async (path) => page.evaluate(async (p) => { const r = await fetch(p); return r.status; }, path);
+print(await read('/api/people-pay/v1/overview'));
