@@ -1,6 +1,4 @@
 globalThis.P = print;
 {
-const give = async (t) => { const f = t.page; await f.goto(link); await f.waitForTimeout(8000); const b = f.getByRole('button',{name:/I heard them read/}).last(); await b.click(); await f.waitForTimeout(3500); const h = f.getByRole('button',{name:/^Hold/}).last(); if (await h.count()) { await hold(f, f, /^Hold/); await f.waitForTimeout(9000); } P(await fs(t, 700)); };
-await give(F1); await give(F2); await N.page.waitForTimeout(4000); print('NEW', await say(N.page, 500)); const r = N.page;
-await k(r).getByRole('button',{name:'Hand it in'}).last().click(); await r.waitForTimeout(8000); print('LOOK', (await say(r, 1500)).slice(-600)); await hold(r, k(r), /Hold to hand it in/); await r.waitForTimeout(16000); print('AFTER', await say(r, 700)); await N.snap('z18-rescue-waits');
+const r = N.page; await r.waitForTimeout(60000); await r.reload(); await r.waitForTimeout(8000); if (!(await r.locator('.k-set').count())) await mine(r); print('READY', await say(r, 700)); print(await k(r).locator('button').allInnerTexts()); await N.snap('z19-ready');
 }
