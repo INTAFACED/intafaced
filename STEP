@@ -1,4 +1,5 @@
-await page.locator('button').filter({hasText:/Cross\s*·\s*10×/}).filter({visible:true}).first().click(); await page.waitForTimeout(2000);
-await t.snap('mode-popup');
+const d = page.getByRole('dialog').last();
+await d.getByText('Isolated',{exact:true}).click();
+await d.getByRole('button',{name:'Apply now'}).click(); await page.waitForTimeout(4000);
+await t.snap('mode-applied');
 print(await page.getByRole('dialog').allInnerTexts());
-print(await page.locator('select').evaluateAll(n=>n.map(x=>x.getAttribute('aria-label')+':'+[...x.options].map(o=>o.value).join(','))));
