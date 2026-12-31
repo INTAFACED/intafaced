@@ -89,7 +89,7 @@ export class AssistantJobs {
     private readonly canStart = false,
   ) {}
   async list(userId: string) {
-    if (!this.enabled) return { enabled: false, jobs: [] };
+    if (!this.enabled) return { enabled: false, jobs: [], invite: undefined };
     return this.sql.begin(async (tx) => {
       const version = await owner(tx, userId);
       const jobs = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} ORDER BY created_at DESC LIMIT 20`;
