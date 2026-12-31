@@ -20,9 +20,9 @@ describe('a run that follows a trader', () => {
   });
   afterAll(async () => db?.drop(), 30_000);
 
-  const follows = async (over: Parameters<SignalWorld['follows']>[1] = {}) => {
+  const follows = async (over: Parameters<SignalWorld['follows']>[1] = {}, market: Parameters<typeof signalWorld>[1] = {}) => {
     const trader = madeUpTrader();
-    const w = signalWorld(db.sql, { coins: COINS, trader });
+    const w = signalWorld(db.sql, { coins: COINS, trader, ...market });
     worlds.push(w);
     for (const coin of COINS) w.price(10_000, coin);
     const run = await w.follows(trader.followId, over);
@@ -227,7 +227,8 @@ describe('a run that follows a trader', () => {
     trader.state.isSilent = true;
     expect((await looks(50)).held).toEqual({ BTC: '0.03' });
     const next = w.process();
-    expect((await looks(90, next)).held).toEqual({ BTC: '0.03' });
+    // Two and a half minutes are over already.
+    expect((await looks(45, next)).held).toEqual({ BTC: '0.03' });
     expect((await looks(12, next)).held).toEqual({});
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'trader_unread' });
   });
@@ -284,6 +285,64 @@ describe('a run that follows a trader', () => {
     w.wait(3_000);
     await w.first.runs.tick();
     expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.02' });
+  });
+
+  // Catches: five minutes that begin anew with every restart, so that a copy holds for hours what nobody can see the end of. A service that is put up
+  // new several times an hour never counts to five.
+  it('counts the five minutes on through one restart after the other, and ends in time', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.03');
+    await looks();
+    trader.state.isSilent = true;
+    for (const minute of [1, 2, 3, 4]) {
+      const { held } = await looks(20, w.process());
+      expect({ minute, held }).toEqual({ minute, held: { BTC: '0.03' } });
+    }
+    expect((await looks(25, w.process())).held).toEqual({});
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'trader_unread' });
+  });
+
+  // Catches: a restart that ends a copy although its trader was seen just before it.
+  it('goes on through restarts while they can be seen', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.03');
+    for (let minute = 0; minute < 8; minute += 1) expect((await looks(20, w.process())).held).toEqual({ BTC: '0.03' });
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+  });
+
+  // Catches: "at most $1,000 in one market and $3,000 in all, at any time" that grows with every dollar the copy has made.
+  it('holds no more than was said after it has made something, and less after it has lost', async () => {
+    const { w, trader, looks } = await follows({ mostPerMarket: '1', mostLeverage: '3', mostLoss: '0.5' });
+    const worth = async (coin: string, price: number) => Number((await looks(2)).held[coin] ?? 0) * price;
+    trader.holds('BTC', '0.2');
+    expect(await worth('BTC', 10_000)).toBeGreaterThan(950);
+    w.price(15_000, 'BTC');
+    trader.holds('BTC', '0');
+    expect(Number(formatAmount((await looks(2)).equity))).toBeGreaterThan(1_450);
+    w.price(10_000, 'BTC');
+    for (const coin of COINS) trader.holds(coin, '0.2');
+    const { held } = await looks(4);
+    const each = COINS.map((coin) => Number(held[coin] ?? 0) * 10_000);
+    for (const one of each) expect(one).toBeLessThanOrEqual(1_000);
+    expect(Math.max(...each)).toBeGreaterThan(950);
+    expect(each.reduce((sum, one) => sum + one, 0)).toBeLessThanOrEqual(3_000);
+  });
+
+  // Catches: a trade in a market that keeps each one on its own money, closed there by force before its stop, while the rest of the money lies beside it.
+  it.each([
+    { stop: '0.1', held: {}, why: /not copied/ },
+    { stop: '0.02', held: { BTC: '0.03' }, why: null },
+  ])('copies where every trade has only its own money just when its stop of $stop comes first', async ({ stop, held, why }) => {
+    const { w, trader, run, looks, words } = await follows({ stop }, { market: { maxLeverage: 10, onlyIsolated: true } });
+    trader.holds('BTC', '0.03');
+    expect((await looks(2)).held).toEqual(held);
+    if (why) expect((await words()).join()).toMatch(why);
+    for (const price of [9_900, 9_700, 9_400, 9_000]) {
+      w.price(price, 'BTC');
+      await looks();
+    }
+    expect((await w.venue.liquidations({ ...w.main, subAccount: run.subAccount }, new Date(0))).value).toEqual([]);
+    expect((await looks()).held).toEqual({});
   });
 
   // Catches: a silence with nothing open that ends a copy.

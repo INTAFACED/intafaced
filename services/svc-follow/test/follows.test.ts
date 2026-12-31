@@ -164,12 +164,19 @@ async function begun(terms: Partial<Terms> = {}): Promise<string> {
     VALUES (${id}, ${randomUUID()}, ${ADDRESS}, ${randomUUID()}, ${sql.json({ ...termsSchema.parse({}), ...terms })}, 'less', false, 'x')`;
   return id;
 }
+const person = async (id: string): Promise<string> => {
+  const [row] = await sql<{ person: string }[]>`SELECT person FROM follows WHERE id = ${id}`;
+  return row!.person;
+};
 /** The run in svc-trade: it does what it is told, inside the rules written at `wantsSchema`. */
 class Copy {
   readonly held = new Map<string, Amount>();
   readonly opened = new Map<string, number>();
   says: Wants | null = null;
   left: string | undefined;
+  /** The newest trade of theirs for which an order left, by market, as svc-trade tells it. Undefined: it doesn't tell. */
+  tells = false;
+  private readonly sent = new Map<string, number>();
   constructor(
     readonly id: string,
     public service: Follows,
@@ -177,7 +184,8 @@ class Copy {
   ) {}
   async look(): Promise<Wants> {
     const held = [...this.held].map(([market, size]) => ({ market, size: formatAmount(size) }));
-    this.says = wantsSchema.parse(await this.service.wants({ followId: this.id, worth: this.worth, left: this.left, held }));
+    const opened = this.tells ? { opened: [...this.sent].map(([market, n]) => ({ market, n })) } : {};
+    this.says = wantsSchema.parse(await this.service.wants({ followId: this.id, worth: this.worth, left: this.left, held, ...opened }));
     return this.says;
   }
   async step(): Promise<Wants> {
@@ -190,6 +198,7 @@ class Copy {
       if (isBigger) {
         expect(world.nowMs, `${id} opens too late`).toBeLessThan(Date.parse(opensUntil));
         this.opened.set(id, (this.opened.get(id) ?? 0) + 1);
+        this.sent.set(market, Number(id.split(':').at(-1)));
       }
       if (over) expect(want).toBe(ZERO);
       if (want === ZERO) this.held.delete(market);
@@ -289,6 +298,74 @@ it('says the same about the same trade, however often it is asked and whatever b
     expect((await copy.step()).wants).toEqual(first.wants);
   }
   expect([...copy.opened.values()]).toEqual([1]);
+});
+
+// Catches: a market given up for good as "yours was closed already" although no order ever left, because whoever sends them was started again just then.
+it('still gets in when it was away between hearing of their trade and sending the order', async () => {
+  const copy = new Copy(await begun(), follows());
+  copy.tells = true;
+  await copy.step();
+  later(5);
+  world.trade('BTC', '20');
+  later(5);
+  // Heard, and then it is gone before anything is sent.
+  expect((await copy.look()).wants).toMatchObject([{ market: 'BTC', size: '2' }]);
+  world.trade('BTC', '10');
+  later(5);
+  await copy.step();
+  await copy.step();
+  expect(copy.has('BTC')).toBe('3');
+  expect(copy.says?.wants[0]?.why).toBeNull();
+  // Whatever was really there and is gone isn't opened again behind its person's back.
+  copy.held.clear();
+  later(5);
+  world.trade('BTC', '10');
+  later(5);
+  await copy.step();
+  expect(copy.has('BTC')).toBe('0');
+  expect((await copy.service.show(await person(copy.id), copy.id))?.trades[0]?.why).toBe('closed_here');
+});
+
+// Catches: the same, but it comes back only after a copy would be late: then it isn't opened, and the reason is that and not a stop.
+it('says too late, and not closed, when nothing ever left for a trade', async () => {
+  const copy = new Copy(await begun(), follows());
+  copy.tells = true;
+  await copy.step();
+  later(5);
+  world.trade('BTC', '20');
+  later(5);
+  await copy.look();
+  later(300);
+  world.trade('BTC', '10');
+  later(5);
+  await copy.step();
+  expect(copy.has('BTC')).toBe('0');
+  expect((await copy.service.show(await person(copy.id), copy.id))?.trades[0]?.why).toBe('too_late');
+});
+
+// Catches: a turn from long to short that closes the long and never opens the short, because the stop of what is just being closed still takes the room.
+it.each(['one trade', 'two trades'])('goes along when they turn in %s, with next to no room left for stops', async (how) => {
+  const copy = new Copy(await begun({ stop: '0.1' }), follows());
+  copy.left = '100';
+  await copy.step();
+  later(5);
+  world.trade('BTC', '90');
+  later(5);
+  await copy.step();
+  const long = Number(copy.has('BTC'));
+  expect(long).toBeGreaterThan(8);
+  // Nearly all of what it may lose stands behind the long.
+  copy.left = '1';
+  later(20);
+  for (const change of how === 'one trade' ? ['-180'] : ['-90', '-90']) world.trade('BTC', change);
+  later(5);
+  await copy.look();
+  expect(copy.says?.wants).toMatchObject([{ market: 'BTC', size: '0' }]);
+  copy.held.clear();
+  // The long is gone, and with it its stop.
+  copy.left = '100';
+  await copy.step();
+  expect(Number(copy.has('BTC'))).toBeCloseTo(-long, 0);
 });
 
 // Catches: a trade that the engine refuses because its stop could take more than the person allowed, so the copy misses it and the page doesn't.

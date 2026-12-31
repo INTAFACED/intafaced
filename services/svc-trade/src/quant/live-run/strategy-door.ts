@@ -459,11 +459,11 @@ export class StrategyDoor {
     if (!this.deps.follows || most === null)
       return refuse('quant.signal_runs_off', 'nobody can be followed here yet; nothing was stored', 409);
     const asOf = (shown: Shown, maxOrder: Amount): Asked => {
-      const { money, ...terms } = runOfTerms(shown, { maxOrder });
+      const terms = runOfTerms(shown, { maxOrder });
       return {
         runId: runId.toLowerCase(),
         owner: owner.toLowerCase(),
-        money,
+        money: terms.money,
         symbol: null,
         signal: { name, source, followId, ...terms },
       };

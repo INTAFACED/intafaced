@@ -11,6 +11,7 @@ import { BUILDER, madeUpTrader, shownTerms, signalWorld, type SignalWorld } from
 import { StrategyDoor } from './strategy-door.js';
 import { strategyRunsRouter } from './strategy-runs-router.js';
 import type { AskStands, FollowStands } from './trader-stands.js';
+import type { AskTrader } from './trader-wants.js';
 
 const FORWARDED = { raw: 'TEST who asks', signature: 'TEST signed by the front door', region: 'DE' };
 
@@ -27,7 +28,9 @@ describe('the door to following a trader', () => {
 
   const world = () => {
     const trader = madeUpTrader();
-    const w = signalWorld(db.sql, { coins: ['BTC', 'ETH'], trader });
+    // Whichever follow of them asks, it is the same trader.
+    const asksTrader: AskTrader = async (question) => ({ ...(await trader.asks(question)), followId: question.followId });
+    const w = signalWorld(db.sql, { coins: ['BTC', 'ETH'], trader, asksTrader });
     worlds.push(w);
     for (const coin of ['BTC', 'ETH']) w.price(10_000, coin);
     const says: { now: FollowStands; asked: number } = { now: { is: 'may_run', shown: shownTerms() }, asked: 0 };
@@ -105,6 +108,7 @@ describe('the door to following a trader', () => {
         state: 'running',
         source: 'trader',
         followId: trader.followId,
+        traderAddress: shownTerms().trader,
         symbol: null,
         intervalMs: null,
         orderValue: null,
@@ -138,7 +142,7 @@ describe('the door to following a trader', () => {
         run: null,
         sign: null,
         test: null,
-        follow: { followId, verdict, few, says: words, terms, needsYes: true },
+        follow: { followId, trader: shownTerms().trader, verdict, few, says: words, terms, needsYes: true },
       });
     // The page can change between the yes and the start.
     says.now = { is: 'may_run', shown: shownTerms({ money: '900' }) };
@@ -172,6 +176,60 @@ describe('the door to following a trader', () => {
     expect(await callerOf(w, null).now({})).toMatchObject({ canStart: true, canFollow: false });
     expect(await callerOf(w, follows).list({})).toEqual({ runs: [] });
     expect(w.sent).toEqual([]);
+  });
+
+  // Catches: two copies of one trader, each with the whole of the money and each with every order, because every device made a follow of its own.
+  it('gives back the copy that runs when the same trader is followed once more, from wherever that is', async () => {
+    const { w, follows } = world();
+    const caller = callerOf(w, follows);
+    const { run } = await begin(w, caller, asked(w, randomUUID()));
+    const [money, sent] = [(await w.look(null)).equity, w.sent.length];
+    const again = await caller.start(asked(w, randomUUID()));
+    expect(again).toMatchObject({ run: { runId: run.runId, state: 'running' }, sign: null, alreadyFollowed: true });
+    expect([(await w.look(null)).equity, w.sent.length]).toEqual([money, sent]);
+    expect((await caller.list({})).runs).toHaveLength(1);
+    // Once it is over, they can follow them again.
+    await caller.stop({ runId: run.runId, positions: 'close' });
+    await looks(w, 2);
+    expect((await begin(w, caller, asked(w, randomUUID()))).run.state).toBe('running');
+  });
+
+  // Catches: the same when both devices press before either copy stands, whichever of them comes first with each signature.
+  it.each([0, 1, 2, 3, 4])('starts one of two that are begun at the same time (%i signatures apart)', async (ahead) => {
+    const { w, trader, follows } = world();
+    const devices = [randomUUID(), randomUUID()].map((followId) => ({ caller: callerOf(w, follows), start: asked(w, followId) }));
+    const step = async ({ caller, start }: (typeof devices)[number], before?: Awaited<ReturnType<Caller['start']>>) => {
+      if (before && !before.sign) return before;
+      if (!before?.sign) return caller.start(start);
+      const { actionKey, digest, typedData } = before.sign;
+      const signature = await w.sign({ digest, typedData } as PreparedVenueAction);
+      return caller.start({ ...start, signed: { actionKey, signature } }).catch(() => before);
+    };
+    const answers: (Awaited<ReturnType<Caller['start']>> | undefined)[] = [undefined, undefined];
+    for (let n = 0; n < ahead; n += 1) answers[0] = await step(devices[0]!, answers[0]);
+    for (let n = 0; n < 8; n += 1) await Promise.all(devices.map(async (one, at) => void (answers[at] = await step(one, answers[at]))));
+    const runs = (await devices[0]!.caller.list({})).runs.filter(({ state }) => state === 'running');
+    expect(runs).toHaveLength(1);
+    // The other one can still have a signature open that leads nowhere, and no money lies there for it.
+    for (const answer of answers) if (!answer?.sign) expect(answer?.run?.runId).toBe(runs[0]!.runId);
+    expect(formatAmount((await w.look(null)).equity)).toBe('9000');
+    trader.holds('BTC', '0.03');
+    await looks(w);
+    expect(w.orders('place_orders').left).toBe(1);
+  });
+
+  // Catches: two traders taken for one because their addresses look alike when they are shortened, and one in other letters taken for another.
+  it('knows a trader by the whole address', async () => {
+    const { w, says, follows } = world();
+    const caller = callerOf(w, follows);
+    const of = (trader: string) => void (says.now = { is: 'may_run', shown: shownTerms({}, trader) });
+    const [one, other] = ['1', '2'].map((middle) => `0xabab${middle.repeat(32)}cdcd`);
+    of(one!);
+    const first = await begin(w, caller, asked(w, randomUUID()));
+    of(other!);
+    const second = await begin(w, caller, asked(w, randomUUID()));
+    expect([first.run.traderAddress, second.run.traderAddress]).toEqual([one, other]);
+    expect((await caller.list({})).runs).toHaveLength(2);
   });
 
   // Catches: one number for two things, so that a yes to one trader starts another.
