@@ -1,0 +1,5 @@
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,700)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
+await tried('home', async () => { await page.setViewportSize({ width: 1710, height: 980 }); await page.goto(kit.PUBLIC + '/my/get-paid'); const b = page.locator('.gr input').first(); await b.waitFor({ timeout: 25000 }); await b.fill('One hour 50'); await page.waitForTimeout(600); return (await page.locator('.gr button').allInnerTexts()); });
+await tried('make', async () => { await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('a-made'); const hrefs = await page.locator('a[href*="/pay/"]').evaluateAll((a) => a.map((x) => x.href)); globalThis.hourLink = hrefs[0]; return [page.url(), hrefs, await page.locator('.gr code').allInnerTexts()]; });
+return out.join('\n');
