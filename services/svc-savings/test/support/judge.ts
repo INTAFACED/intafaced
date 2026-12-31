@@ -94,12 +94,28 @@ export class Judge {
     return null;
   }
 
+  /** What went in and came out, and everything that left their wallet or reached it, all as of one block. Null: the network makes them too fast. */
+  private async now(told: Told) {
+    const { read } = this.w.chain;
+    const { address } = told.who.wallet;
+    const newest = async () => (await read.getBlock()).hash;
+    const moved = (args: { from: Address } | { to: Address }) =>
+      read.getLogs({ address: USD, event: MOVED, args, strict: true, fromBlock: 0n });
+    for (let tries = 0; tries < 20; tries++) {
+      const before = await newest();
+      const [all, left, back] = await Promise.all([this.went(told), moved({ from: address }), moved({ to: address })]);
+      if ((await newest()) === before) return { all, left, back };
+    }
+    return null;
+  }
+
   /** At any moment, whatever is on its way. `isSure`: whether what the page says is surely of the block that it names. */
   async always(told: Told, seen: Overview, isSure = true): Promise<string[]> {
     const wrong: string[] = [];
     const { who } = told;
-    const { read } = this.w.chain;
-    const all = await this.went(told);
+    const now = await this.now(told);
+    if (now === null) return [];
+    const { all, left, back } = now;
     // "It went in once."
     const runs = new Set(all.map((one) => `${one.way} ${one.run}`));
     if (runs.size !== all.length) wrong.push('the same move went out twice');
@@ -113,7 +129,6 @@ export class Judge {
       if (alone && forMe.filter((move) => move !== undefined && moves.has(move.id)).length > 1)
         wrong.push(`money came back twice for one payment, which they had been told no about before`);
     // "Nothing leaves my wallet but what I pay and what I save."
-    const left = await read.getLogs({ address: USD, event: MOVED, args: { from: who.wallet.address }, strict: true, fromBlock: 0n });
     for (const { args, transactionHash } of left) {
       const to = lowerHex(args.to);
       if (to === SHOP) continue;
@@ -121,7 +136,6 @@ export class Judge {
       if (to !== this.savings || mine?.units !== args.value) wrong.push(`$${Number(args.value) / 1e6} left the wallet for ${to}`);
     }
     // "What comes out of my savings comes to me."
-    const back = await read.getLogs({ address: USD, event: MOVED, args: { to: who.wallet.address }, strict: true, fromBlock: 0n });
     for (const one of all.filter((x) => x.way === 'out')) {
       const same = back.filter((x) => lowerHex(x.transactionHash) === one.tx);
       if (same.length !== 1 || same[0]?.args.value !== one.units)

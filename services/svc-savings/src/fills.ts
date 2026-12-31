@@ -130,6 +130,17 @@ async function unpaid(app: App, picture: Picture, { purse, all }: { purse: Purse
   return [...told.map((_, i) => ofThose(told.slice(i))), 0n];
 }
 
+/** Whether any of these has come out by now, though our books don't show it yet. When nobody can say, it may have. */
+async function hasCome({ network }: App, moves: readonly MoveRow[]): Promise<boolean> {
+  if (moves.length === 0) return false;
+  try {
+    const newest = await network.newest();
+    return (await Promise.all(moves.map((move) => network.taken(move, newest)))).includes(true);
+  } catch {
+    return true;
+  }
+}
+
 async function decide(app: App, person: PersonRow, { given, need }: { given: string; need: bigint }): Promise<Decided> {
   // One after the other: the wallet is never read of an earlier moment than what is on its way.
   const picture = await pictureOf(app, person);
@@ -141,6 +152,8 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
   const [before, had] = await Promise.all([waiting(app.sql, outs), told(app, app.sql, person.user_id)]);
   // What is coming out may have landed since, and then it is in the wallet already. The same with what somebody pays. Two blocks can have the same time.
   if (purse.has !== picture.has || ((out > 0n || had.length > 0) && purse.at > picture.head.newest.time)) return 'again';
+  // As much can have come as was paid in the same block, and a node's clock can be wrong. So the network itself is asked whether any of it has come.
+  if (await hasCome(app, [...outs, ...picture.left.filter((move) => move.way === 'out')])) return 'again';
   const inTurn = (work: (tx: Db) => Promise<Decided>) =>
     transact(app.sql, async (tx) => {
       await onePersonAtATime(tx, person.user_id);
