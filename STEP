@@ -1,0 +1,5 @@
+const ph = await home('phone');
+await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(7000);
+print('LAPTOP', page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2600)); print(await t.snap('laptop'));
+const p = ph.page; await p.goto(new URL('/follow', p.url()).href); await p.waitForTimeout(7000);
+print('PHONE', p.url(), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2600)); print(await ph.snap('phone'));
