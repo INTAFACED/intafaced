@@ -1,3 +1,4 @@
-const ph = await home('phone'); globalThis.ph = ph; const q = ph.page ?? page;
-await q.goto(globalThis.o + '/my/get-paid'); await kit.wait(4000); await (ph.snap ? ph.snap('oq-phone-seller') : t.snap('oq-phone-seller')); print(await q.evaluate(() => [innerWidth, document.documentElement.scrollWidth]), (await q.locator('body').innerText()).slice(0, 700));
-await q.goto(globalThis.o + '/my/limits'); await kit.wait(4000); await (ph.snap ? ph.snap('oq-phone-limits') : t.snap('oq-phone-limits')); print((await q.locator('body').innerText()).slice(0, 700));
+const { p, b } = globalThis; const q = globalThis.ph?.page ?? page;
+await b.go('/my/limits'); await kit.wait(4000); await b.snap('oq-limits'); print((await p.locator('body').innerText()).slice(60, 1300));
+await b.go('/my/pay'); await kit.wait(3000); print('PAY', p.url(), (await p.locator('body').innerText()).slice(60, 700));
+const code = globalThis.extra; await q.goto(globalThis.o + '/my/get-paid/buy-' + code); await kit.wait(4000); await (globalThis.ph.snap ? globalThis.ph.snap('oq-phone-buy') : t.snap('oq-phone-buy')); print('PHONE', (await q.locator('body').innerText()).slice(0, 500));
