@@ -1,0 +1,14 @@
+const see = async (n=900) => (await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,n);
+globalThis.see = see;
+await t.out(1000);
+await page.goto('https://app.local-test.invalid/my/savings'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: 'Switch on' }).click();
+for (let i = 0; i < 40; i++) { await page.waitForTimeout(1500); if (/In savings\n\$8/.test(await see())) { print('on after', i * 1.5, 's'); break; } }
+print((await see(260)));
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /Money in a link/ }).click(); await page.waitForTimeout(2000);
+await page.getByRole('textbox', { name: /In the link/ }).fill('500');
+await page.getByRole('textbox', { name: 'For' }).fill('rent'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(5000);
+print('--', await see(1500)); await t.snap('w1-review');
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,300));
