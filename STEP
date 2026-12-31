@@ -1,2 +1,16 @@
-const v = await kit.another('phone'); globalThis.ph = v; const p = v.page;
-return JSON.stringify(p.viewportSize()) + ' ' + v.size
+const v = globalThis.ph, p = v.page;
+const hold = async (loc, ms=2800) => { await loc.scrollIntoViewIfNeeded(); const c = await loc.boundingBox(); await p.mouse.move(c.x+c.width/2, c.y+c.height/2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
+await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:'$100',exact:true}).click(); await p.waitForTimeout(800);
+await p.getByRole('button',{name:'$100 a day'}).click(); await p.waitForTimeout(3000);
+await v.snap('ph-limit');
+await p.goto('https://app.local-test.invalid/my/get-paid/buy-8qzGjYRwmnzryl4t'); await p.waitForTimeout(8000);
+await hold(p.getByRole('button',{name:'Hold to pay $120'})); await p.waitForTimeout(6000);
+await v.snap('ph-short');
+await p.getByRole('button',{name:'$500',exact:true}).click(); await p.waitForTimeout(1000);
+await p.getByRole('button',{name:/^Bring \$500/}).click(); await p.waitForTimeout(5000);
+await hold(p.getByRole('button',{name:/Hold to withdraw/}), 3000); await p.waitForTimeout(25000);
+await p.goto('https://app.local-test.invalid/my/get-paid/buy-8qzGjYRwmnzryl4t'); await p.waitForTimeout(8000);
+await hold(p.getByRole('button',{name:'Hold to pay $120'})); await p.waitForTimeout(7000);
+await v.snap('ph-over-limit');
+return (await p.locator('body').innerText()).slice(0,700)
