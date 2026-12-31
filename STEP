@@ -1,2 +1,1 @@
-globalThis.log=[]; const hear=(n,p)=>p.on('response',async r=>{ if(/auth|refresh|session/i.test(r.url())&&r.status()!==200) log.push([n,new Date().toISOString().slice(14,23),r.request().method(),new URL(r.url()).pathname,r.status(),(await r.text().catch(()=>'')).slice(0,160)].join(' ')); }); hear('phone',q); hear('laptop',page);
-globalThis.t=t; await home().catch(e=>print('home',no(e))); print('LAPTOP',page.url(),(await body()).slice(0,200));
+print(log.join('\n'));
