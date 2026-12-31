@@ -28,7 +28,13 @@ export function useSpreads(plug: Plug) {
 export function SpreadRows({ plug, market, history = false }: { plug: Plug; market?: string; history?: boolean }) {
   const now = useSpreads(plug);
   if (!('value' in now)) return now.is === 'unknown' && history ? <p>Spread orders unavailable.</p> : null;
-  const list = now.value.filter((row) => (history || workingSpread(row)) && (!market || market === row.symbol));
+  const list = now.value.filter(
+    (row) =>
+      (history ||
+        workingSpread(row) ||
+        ((row.stopEnded || row.status === 'failed') && row.endedAt && now.at - Date.parse(row.endedAt) < 180000)) &&
+      (!market || market === row.symbol),
+  );
   if (!list.length) return null;
   return (
     <div className="spreadRows">

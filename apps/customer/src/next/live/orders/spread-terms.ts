@@ -2,7 +2,7 @@ import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures
 import { spreadSize } from '../../base/spread';
 import { mul, min, round } from '../../base/dec';
 import type { Draft } from '../../plug';
-import type { Facts } from './facts';
+import { positionIn, type Facts } from './facts';
 import type { OpenOrder } from './rules';
 import { coinOf, shown } from './words';
 
@@ -12,6 +12,8 @@ export function checkSpread(asked: Open, f: Facts, total: string | null) {
   const { market, status } = f;
   const terms = asked.spread;
   if (!terms) return 'Choose how long the order should take.';
+  if (asked.stop !== 'none' && (positionIn(f) || f.orders.some((o) => o.symbol === market.symbol)))
+    return 'A protected spread needs a market with no open position or orders. Your existing orders stay as they are.';
   const sizes = spreadSize(terms, {
     lot: market.lotSize,
     minimum: market.minOrderNotional,
@@ -27,13 +29,8 @@ export function checkSpread(asked: Open, f: Facts, total: string | null) {
     asked.wait ||
     asked.lasts
     ? 'Spread is available for immediate market entries on perpetuals only.'
-    : asked.stop !== 'none' ||
-        asked.target !== 'none' ||
-        asked.targets?.length ||
-        asked.trail ||
-        asked.size.in === 'risk' ||
-        asked.cover === 'yes'
-      ? 'A spread has no attached stop or target. Use a size in coins or dollars.'
+    : asked.target !== 'none' || asked.targets?.length || asked.trail || asked.size.in === 'risk' || asked.cover === 'yes'
+      ? 'Use a fixed stop price without targets and a size in coins or dollars.'
       : !sizes
         ? 'Choose 5 to 180 whole minutes and wait for the minimum size.'
         : sizes.short
@@ -51,6 +48,7 @@ export function describeSpread(draft: Open, order: OpenOrder, f: Facts, key: str
         symbol: market.symbol,
         side: order.side,
         totalQty: order.size,
+        ...(draft.stop !== 'none' ? { stop: draft.stop } : {}),
         minutes: draft.spread.minutes,
         vary: draft.spread.vary,
         clientAlgoId: 'spread-' + key,
@@ -67,6 +65,11 @@ export function describeSpread(draft: Open, order: OpenOrder, f: Facts, key: str
       total: order.size,
     });
   if (!spread || !pieces?.each) return { error: 'Check the size of each piece.' };
-  const description = `${buys} ${shown(order.size)} ${coin} over ${spread.minutes} minutes. ${pieces.pieces} market orders of about ${shown(pieces.each)} ${coin}${spread.vary ? ', varying in size' : ''}, about 30 seconds apart. Minimum total ${shown(pieces.smallest)} ${coin}. Each piece allows up to ${mul(String(spread.slipBps), '0.01', 'floor')}% from its own quote. Prices and total cost can change. INTAFACED keeps going with this page closed. No stop covers new fills automatically. Stopping leaves fills open.`;
+  if (spread.stop && (!order.atStop?.money || !order.exits.some(([kind, price]) => kind === 'stop_loss' && price === spread.stop)))
+    return { error: 'Check the stop price and loss for the full size.' };
+  const protection = spread.stop
+    ? 'The stop covers every fill from the first. If it fires or changes, the remaining pieces stop. Stopping the spread keeps the filled position and its stop.'
+    : 'No stop covers new fills automatically. Stopping leaves fills open.';
+  const description = `${buys} ${shown(order.size)} ${coin} over ${spread.minutes} minutes. ${pieces.pieces} market orders of about ${shown(pieces.each)} ${coin}${spread.vary ? ', varying in size' : ''}, about 30 seconds apart. Minimum total ${shown(pieces.smallest)} ${coin}. Each piece allows up to ${mul(String(spread.slipBps), '0.01', 'floor')}% from its own quote. Prices and total cost can change. INTAFACED keeps going with this page closed. ${protection}`;
   return { spread, description };
 }

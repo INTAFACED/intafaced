@@ -347,8 +347,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     clientOrderKey: order.exits.length > 0 ? entryKeyOf(base) : base,
     builderFee: null,
   };
-  const together = order.exits.length > 0 ? sentTogether(intent, order.exits, { status, market }) : null;
-  if (order.exits.length > 0 && !together)
+  const together = !draft.spread && order.exits.length > 0 ? sentTogether(intent, order.exits, { status, market }) : null;
+  if (!draft.spread && order.exits.length > 0 && !together)
     return no(
       'next.stop_not_together',
       "The exchange can't take this order together with its stop right now, so it isn't sent without one.",
@@ -423,7 +423,11 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     words: [
       ...before,
       entry,
-      spread ? '' : stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
+      stop
+        ? (spread ? 'At full size, ' : '') + brings(made)
+        : spread
+          ? ''
+          : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...targets,
       ...sharesSaid(made, order.side, market.quoteAsset),

@@ -12,8 +12,10 @@ export function SpreadField({
   size,
   value,
   change,
+  protectedFills,
 }: {
   market: Market;
+  protectedFills: boolean;
   mark: string | null;
   size: string | null;
   value: SpreadTerms | null;
@@ -51,14 +53,19 @@ export function SpreadField({
             '5 to 180 whole minutes · waiting for valid terms'
           )}
         </div>
-        <div className="warn">No automatic stop on new fills. Stopping leaves the filled trade open.</div>
+        <div className={protectedFills ? '' : 'warn'}>
+          {protectedFills
+            ? 'The stop covers each fill. Stopping the spread keeps the trade and its stop.'
+            : 'No automatic stop on new fills. Stopping leaves the filled trade open.'}
+        </div>
       </>
     )
   );
 }
 function status(row: Spread, at: number) {
   if (row.status === 'cancelling') return 'Stopping · a piece may still fill';
-  if (row.status === 'failed') return 'Ended early';
+  if (row.stopEnded) return 'Spread ended · stop fired, changed or removed';
+  if (row.status === 'failed') return row.stop ? 'Spread ended early · check fills and stop' : 'Ended early';
   if (row.status === 'cancelled') return 'Stopped';
   if (row.status === 'completed') return cmp(row.totalQty, row.filled) === 0 ? 'Filled' : 'Ended short';
   if (row.paused) return 'Paused';
@@ -85,7 +92,7 @@ export function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug;
   return (
     <div className="spreadLine" data-own>
       <strong>
-        {row.symbol.replace(/-PERP$/, '')} · {row.side === 'buy' ? 'Buy' : 'Sell'} TWAP
+        {row.symbol.replace(/-PERP$/, '')} · {row.side === 'buy' ? 'Buy' : 'Sell'} spread
       </strong>
       <span>
         {row.filled} / {row.totalQty} filled
@@ -102,7 +109,7 @@ export function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug;
           {row.fillIds.length} {row.fillIds.length === 1 ? 'fill' : 'fills'} · {dayDate(row.createdAt)}, {clockTime(row.createdAt)}
         </span>
       ) : (
-        row.status !== 'cancelling' && (
+        (row.status === 'active' || row.status === 'sending') && (
           <>
             {row.status === 'active' && (
               <button type="button" disabled={busy || (old && row.paused)} onClick={() => void change(row.paused ? 'resume' : 'pause')}>

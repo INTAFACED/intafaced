@@ -1107,7 +1107,7 @@ function Receipt({
     return (
       <div className="receipt">
         <p className="statement">Spread order received · {d.spread.minutes} min</p>
-        <p>See Open orders for progress. Stopping the spread leaves fills open.</p>
+        <p>See Open orders for progress. Stopping the spread leaves fills open{d.stop === 'none' ? '.' : ' with their stop.'}</p>
         <button className="primary" onClick={close}>
           Back to desk
         </button>
