@@ -1,3 +1,4 @@
-await page.waitForTimeout(1500); await t.draws(60); await page.waitForTimeout(1000); await t.draws(30);
-await t.snap('z-home-after');
-return {open: await page.getByText('It goes to us as a letter').count(), toast: await page.getByText('Sent. Keep trading.').count(), field: await page.getByRole('combobox').first().inputValue().catch(()=>null)};
+t = await home('phone');
+await t.draws(60); await page.waitForTimeout(1500); await t.draws(30);
+await t.snap('a-phone');
+return {v: page.viewportSize(), url: page.url(), p: (await kit.pressable(page)).slice(0,900)};
