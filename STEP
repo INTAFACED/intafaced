@@ -1,8 +1,0 @@
-for (let i=0;i<50;i++){ if (await page.getByRole('button',{name:'Stop everything and close'}).count()) break; await page.waitForTimeout(8000); }
-const head = async () => (await page.locator('body').innerText()).match(/Everything is off[^\n]*|Stopped, and [^\n]*|Stopping everything…|[^\n]* still trades? by [^\n]*|Nothing trades[^\n]*/)?.[0];
-print(await head(), await page.locator('body').innerText().then(s=>s.match(/holds [\d.]+ BTC[^\n]*/)?.[0]));
-const t0=Date.now(); await page.getByRole('button',{name:'Stop everything and close'}).click(); let a='';
-for (let i=0;i<60;i++){ const h=await head(); if (h!==a){ print(((Date.now()-t0)/1000).toFixed(1)+'s', h); a=h; } await page.waitForTimeout(300); if (i>20 && /Everything is off/.test(h)) break; }
-await t.snap('off-laptop');
-await page.getByRole('button',{name:/^Buy BTC on the 5 minute/}).first().click(); await page.waitForTimeout(5000);
-const x = await page.locator('body').innerText(); print(x.slice(x.search(/It is over/), x.search(/It is over/)+200).replace(/\n+/g,' / '), (await page.getByRole('button',{name:/back$/}).allInnerTexts()));
