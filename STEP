@@ -1,11 +1,6 @@
-await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(12000);
-const body = (await page.locator('body').innerText()).replace(/\n+/g,' / ');
-print('HOME', body.slice(body.indexOf('Everything you have'), body.indexOf('Everything you have')+80), '||', body.slice(body.indexOf('In the last 24 hours'), body.indexOf('Comes next')));
-await t.snap('after-home');
-await page.getByText('In the last 24 hours').first().click(); await page.waitForTimeout(3000);
-print('BOX', (await page.getByRole('dialog').last().innerText().catch(async()=>await page.locator('body').innerText())).replace(/\n+/g,' / ').slice(0,900));
-await t.snap('after-day');
-await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(8000);
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(20000);
 const m = (await page.locator('body').innerText()).replace(/\n+/g,' / ');
-print('MONEY', m.slice(m.indexOf('Everything you have'), m.indexOf('Month by month')+300));
-await t.snap('after-money');
+print(m.slice(m.indexOf('Your wallet / Only'), m.indexOf('Your wallet / Only')+120), '||', m.slice(m.indexOf('Month by month'), m.indexOf('For your taxes')));
+await t.snap('money-reload');
+const s = page.getByRole('combobox').first(); await s.click(); await s.fill('send 0.005 eth to 0x000000000000000000000000000000000000dEaD'); await page.waitForTimeout(4000);
+const b = (await page.locator('body').innerText()).replace(/\n+/g,' / '); print('SEARCH', b.slice(0,300)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
