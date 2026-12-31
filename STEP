@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'Make my passkey'}).click(); await t.draws(120); await page.waitForTimeout(4000); await t.snap('passkey-made');
-const s=await page.locator('body').innerText(); const i=s.indexOf('Add a passkey'); 
-await page.getByRole('button',{name:/^Freeze everything/}).click(); await t.draws(120); await page.waitForTimeout(3000); await t.snap('freeze-form2');
-const x=await page.locator('body').innerText();
-return x.slice(x.indexOf('What happened'))+'\n'+JSON.stringify(await kit.pressable(page)).slice(-500);
+const b=page.getByRole('button',{name:/Hold to freeze with my passkey/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); await t.draws(120); await page.waitForTimeout(8000); await t.snap('after-press');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,900)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,600);
