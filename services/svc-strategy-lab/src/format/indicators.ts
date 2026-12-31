@@ -53,7 +53,7 @@ export const rateOfChange = (n: number): Expr => times(by(minus(CLOSE, ago(CLOSE
 export const hull = (n: number): Expr =>
   over(
     'wma',
-    minus(times(over('wma', CLOSE, String(Math.round(n / 2))), 2), over('wma', CLOSE, String(n))),
+    minus(times(over('wma', CLOSE, String(Math.max(1, Math.floor(n / 2)))), 2), over('wma', CLOSE, String(n))),
     String(Math.max(1, Math.round(Math.sqrt(n)))),
   );
 

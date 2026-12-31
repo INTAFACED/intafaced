@@ -33,12 +33,29 @@ test('buy a coin and sell part of it from Markets, matching each review and both
       await page.getByRole('tab', { name: 'Home', exact: true }).click();
       return (owned, shown) =>
         owned
-          .getByText(/^(Bitcoin|BTC)$/)
-          .locator('..')
+          .getByRole('button')
+          .filter({ has: page.getByText(/^(Bitcoin|BTC)$/) })
           .getByText(shown, { exact: true });
     },
     5,
   );
+
+  // Catches: "E…" for Ethereum on Home in a wide window, where a coin's page beside it leaves the card as narrow as on a laptop (#21275).
+  const name = page.getByRole('region', { name: 'What you own', exact: true }).getByText('Bitcoin', { exact: true });
+  for (const [width, height] of [
+    [1024, 768],
+    [1440, 900],
+    [1561, 900],
+    [1710, 980],
+    [2720, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(() => name.evaluate((el) => [el, el.parentElement].every((x) => x.scrollWidth <= x.clientWidth)), {
+        message: `Bitcoin is whole at ${width} px`,
+      })
+      .toBe(true);
+  }
 });
 
 // Catches: money that was paid in and can't buy a coin, a wallet that is asked twice for the one balance, and a purchase that has to be
