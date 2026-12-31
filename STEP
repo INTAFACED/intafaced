@@ -1,6 +1,1 @@
-const p = globalThis.u.page; await p.bringToFront();
-const i = p.getByRole('textbox', { name: 'Who or what you pay' });
-await i.fill('maya 200'); await p.waitForTimeout(5000);
-await p.getByRole('button', { name: /Pay @maya \$200/ }).click({ force: true }); await p.waitForTimeout(8000);
-const c = (await p.locator('body').innerText());
-return { after: c.slice(0,900), btns: JSON.stringify(await p.getByRole('button').allInnerTexts()).slice(0,500) };
+return 1
