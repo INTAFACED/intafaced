@@ -87,7 +87,7 @@ function unitsOf(amount) {
   return BigInt(whole) * 1_000_000n + BigInt(part.padEnd(6, '0'));
 }
 
-/** What the bank says this person has in Spending, with their Spaces and what a card holds: all of it comes back as free. Null: it can't say it now. `old`: this bank is too old to be asked. */
+/** What the bank says this person has in Spending, including what must stay reserved. Null: it can't say it now. `old`: this bank is too old to be asked. */
 async function standing({ call, pause }, owner, more = {}) {
   for (let i = 0; i < 4; i++) {
     const said = await call('/standing', { owner, ...more }).catch(() => ({ status: 0 }));
@@ -95,7 +95,20 @@ async function standing({ call, pause }, owner, more = {}) {
       const [free, beside, waiting, leaving, seen, sent] = ['free', 'beside', 'waiting', 'leaving', 'seen', 'sent'].map((k) =>
         unitsOf(said.json[k]),
       );
-      return { has: free + beside + waiting + leaving, head: said.json.head, seen, sent };
+      const { head, since, commitments } = said.json;
+      if (commitments) {
+        const reserved = [...commitments.spaces, ...commitments.cards].reduce((sum, row) => sum + unitsOf(row[1]), 0n);
+        if (reserved !== beside || (leaving > 0n && !commitments.outgoing.length)) throw new Error('Incomplete TEST commitments');
+      } else if (beside || leaving || waiting) throw new Error('The TEST bank cannot yet save commitments');
+      return {
+        reservedBills: said.json.reservedBills === true,
+        has: free + beside + waiting + leaving,
+        head,
+        since,
+        commitments,
+        seen,
+        sent,
+      };
     }
     if (said.status === 404) return 'old';
     // the first question makes it look at the chain for this person, and that takes a moment
@@ -109,7 +122,8 @@ async function standing({ call, pause }, owner, more = {}) {
  * and without what has left since.
  */
 async function giveBack(chain, door, kept, bank) {
-  const now = await standing(door, kept.user);
+  // Re-read unconfirmed deposits from the chain. "seen" below deducts them from the grant.
+  const now = await standing(door, kept.user, kept.since ? { since: kept.since } : {});
   if (now === null) return false;
   let owed = BigInt(kept.spending);
   if (now !== 'old') {
@@ -126,7 +140,12 @@ async function giveBack(chain, door, kept, bank) {
   };
   await must('/set', { custody: 'off' });
   // another amount under this name: it got its money before, and moved some of it before that could be written down
-  if (owed > 0n) await must('/fund', { fundId: FUND_ID, assetId: 'USDC', amount: dollars(owed) }, 'bank.partner_move_conflict');
+  const reserved = now !== 'old' && now.reservedBills;
+  const saved = kept.commitments ?? (reserved ? { spaces: [], cards: [], outgoing: [] } : null);
+  if (saved && (reserved || saved.spaces.length || saved.cards.length || saved.outgoing.length)) {
+    if (now === 'old' || !now.commitments) throw new Error('The TEST bank cannot restore commitments');
+    await must('/standing', { restore: { ...saved, amount: dollars(owed), sent: dollars(now.sent) } });
+  } else if (owed > 0n) await must('/fund', { fundId: FUND_ID, assetId: 'USDC', amount: dollars(owed) }, 'bank.partner_move_conflict');
   else if (now !== 'old' && !(await standing(door, kept.user, { open: true }))) return false;
   kept.bank = bank;
   return true;
@@ -144,7 +163,13 @@ async function lookAt(chain, wallet, kept, door) {
       if (after[0] !== usd || after[1] !== paid) continue;
       // the chain may be a block ahead of what the bank has read
       const read = await chain.holds(payIn, Math.min(bank.head, await chain.head()));
-      Object.assign(kept, { spending: String(bank.has + paid - read), sent: String(bank.sent), whole: true });
+      Object.assign(kept, {
+        spending: String(bank.has + paid - read),
+        sent: String(bank.sent),
+        whole: true,
+        commitments: bank.commitments,
+        since: bank.since,
+      });
     } else if (kept.paid !== undefined) kept.spending = String(BigInt(kept.spending) + paid - BigInt(kept.paid));
     kept.usd = String(usd);
     if (kept.paid !== undefined || (bank && bank !== 'old')) kept.paid = String(paid);
@@ -166,22 +191,29 @@ export async function keepFilled({ state, bank, partner, log = (l) => console.lo
     if (!chain) return;
     // while the bank is away the wallets are still looked after
     const call = bank ? await partner().catch((err) => void log(`filled accounts: ${err.message}`)) : null;
+    let first = null;
     for (const [i, [wallet, kept]] of wallets.entries()) {
-      if (!kept.lies || (await chain.gas(markOf(wallet))) === 0n) {
-        await chain.setHolds(wallet, BigInt(kept.usd));
-        await chain.setGas(wallet, BigInt(kept.gas) < LITTLE_GAS ? GAS : BigInt(kept.gas));
-        await chain.setGas(markOf(wallet), 1n);
-        // nothing was paid in on this chain yet, and what left after the last look came back with it
-        Object.assign(kept, { lies: true, paid: '0', sent: undefined });
-        log(`filled account ${i + 1}: its wallet holds on the new TEST chain what it held before`);
+      try {
+        if (!kept.lies || (await chain.gas(markOf(wallet))) === 0n) {
+          await chain.setHolds(wallet, BigInt(kept.usd));
+          await chain.setGas(wallet, BigInt(kept.gas) < LITTLE_GAS ? GAS : BigInt(kept.gas));
+          await chain.setGas(markOf(wallet), 1n);
+          // nothing was paid in on this chain yet, and what left after the last look came back with it
+          Object.assign(kept, { lies: true, paid: '0', sent: undefined, since: undefined });
+          log(`filled account ${i + 1}: its wallet holds on the new TEST chain what it held before`);
+        }
+        const door = kept.user && call ? { call, pause } : null;
+        if (door && kept.bank !== bank && (await giveBack(chain, door, kept, bank))) {
+          write(keptFile(state), all);
+          log(`filled account ${i + 1}: its Spending holds again what lay there`);
+        }
+        await lookAt(chain, wallet, kept, kept.bank === bank ? door : null);
+      } catch (err) {
+        // What can't be given back to one person waits for the next pass. Everybody after them still gets theirs.
+        first ??= new Error(`filled account ${i + 1}: ${err.message}`, { cause: err });
       }
-      const door = kept.user && call ? { call, pause } : null;
-      if (door && kept.bank !== bank && (await giveBack(chain, door, kept, bank))) {
-        write(keptFile(state), all);
-        log(`filled account ${i + 1}: its Spending holds again what lay there`);
-      }
-      await lookAt(chain, wallet, kept, kept.bank === bank ? door : null);
     }
+    if (first) throw first;
   } finally {
     if (JSON.stringify(all) !== before) write(keptFile(state), all);
   }

@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNod
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
+import { holdingOf } from '../../../base/also.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
@@ -21,10 +22,10 @@ import {
   closedOf,
   dayOver,
   didOf,
+  endedBecause,
   everyOf,
   FIELDS,
   headOf,
-  holdingOf,
   firstLook,
   forcedWords,
   isDone,
@@ -100,6 +101,7 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
         </span>
       </div>
     );
+  if (alone.inAssistant?.(test.id)) return <p className="alone-offer">Continue in Your AI to keep the end time and limits you chose.</p>;
   if (no) return <p className="alone-offer no">{no}</p>;
   if (alone.may.is === 'loading') return null;
   if (!may) return <p className="alone-offer no">Whether it can trade by itself can’t be read right now.</p>;
@@ -151,6 +153,7 @@ export function Start({
       waits,
       wrong,
       means,
+      goes,
       far,
       wants,
       ready,
@@ -359,7 +362,7 @@ export function Start({
               className={busy && i < now ? 'done' : busy && i === now ? 'on' : ''}
               aria-current={busy && i === now ? 'step' : undefined}
             >
-              {signWords(step, means ? exact(means.money, false) : null)}
+              {signWords(step, means ? exact(means.money, false) : null, goes)}
             </li>
           ))}
         </ol>
@@ -403,6 +406,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     done = isDone(run),
     head = madeOf(made ?? '0', result && closedOf(result).length, done),
     last = run.signals[0],
+    recorded = run.signals.find((s) => s.quote)?.quote,
     first = run.began && !last ? firstLook(run.began, run.candleMs) : null,
     began = run.began ? ` since ${when(run.began)}` : '',
     // Their own limit holds for every idea of theirs, so the one it ended also says when another may trade.
@@ -435,14 +439,14 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
       {isOver ? (
         <p>
           <b>It is over</b>
-          {run.ended ? ` since ${when(run.ended)}` : ''}. {run.why}{' '}
+          {run.ended ? ` since ${when(run.ended)}` : ''}. {endedBecause(run)}{' '}
           {until ? `No idea of yours opens anything before ${opensAt(until, Date.now())}. ` : ''}
           {run.leaving ? (
             <b className="warn">
               An order left before it ended and has no answer yet, so it may still open something.
               {run.closing ? ' Whatever that opens is closed at once.' : ''}
             </b>
-          ) : run.closing ? (
+          ) : run.closing && run.holds?.length ? (
             'What it held is still being closed.'
           ) : (
             <>
@@ -467,6 +471,20 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           {may?.renews ? <b>The exchange lets it trade only until {when(may.until)}.</b> : null}
         </p>
       )}
+      {recorded ? (
+        <details>
+          <summary>Last opening price check</summary>
+          <p>
+            Signal received {when(recorded.signal)}. Price read {recorded.seen - recorded.signal} ms later.
+            {recorded.stale ? ' The quote was too old.' : ''} Source time {when(recorded.source)}.
+          </p>
+          <p>
+            Best bid {recorded.bid ? recorded.bid.size + ' at $' + recorded.bid.price : 'unavailable'}. Best offer{' '}
+            {recorded.ask ? recorded.ask.size + ' at $' + recorded.ask.price : 'unavailable'}. This is what the server saw. It doesn’t prove
+            a fill.
+          </p>
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -637,8 +655,9 @@ export function Limits({ run }: { run: AloneRun }): JSX.Element {
   );
 }
 const SHOWN = 40;
-export function Did({ run }: { run: AloneRun }): JSX.Element {
-  const all = didOf(run);
+/** `money`: what it started with. Null: not known. */
+export function Did({ run, money }: { run: AloneRun; money: Dec | null }): JSX.Element {
+  const all = didOf(run, money);
   if (!all.length) return <p className="words">Nothing yet. It looks for the first time when a candle ends.</p>;
   return (
     <ul className="alone-did">
@@ -779,7 +798,9 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
           {alone.busy === on ? 'Waiting for your wallet' : 'Let it go on'}
         </button>
       ) : null}
-      {goesOn ? (
+      {goesOn && alone.inAssistant?.(test) ? (
+        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+      ) : goesOn ? (
         <button
           type="button"
           className="press"
@@ -831,6 +852,7 @@ export const RunSaid = ({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
 // ---------------------------------------------------------------- all of it
 
 export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.Element {
+  const why = endedBecause(run);
   return (
     <button type="button" className="item lab-idea" onClick={() => alone.look({ is: 'run', id: run.id })}>
       <Face of={run.coin} />
@@ -857,6 +879,7 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
                     ? `Over, and ${run.needsThem ? 'only you can close' : 'still holds'} ${holdingOf(run.holds)}`
                     : `Over${run.ended ? ` since ${when(run.ended)}` : ''}`}
         </small>
+        {why ? <small>{why}</small> : null}
       </span>
       <span className="n">
         {run.state === 'waiting' ? null : run.inAll !== null ? (
@@ -885,7 +908,10 @@ export const listName = (alone: Alone): string =>
 export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; most?: number; stops?: boolean }): JSX.Element {
   const all = alone.list ?? [],
     on = all.filter((one) => one.state !== 'over' || one.closing),
-    shown = [...on, ...all.filter((one) => !on.includes(one))].slice(0, Math.max(on.length, most)),
+    // Where money still lies is never cut off the end of the list.
+    lies = all.filter((one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && !madeZero(one.worth)))),
+    first = [...on, ...lies],
+    shown = [...first, ...all.filter((one) => !first.includes(one))].slice(0, Math.max(first.length, most)),
     now = known(alone.now),
     others = now ? kindsOf(now) : [];
   return (
@@ -992,7 +1018,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
               : now.tradesNothing
                 ? now.pays.length
                   ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`
-                  : 'Whether a payment of yours repeats can’t be checked right now.'
+                  : now.hasAssistantAccess && !now.unread.length
+                    ? 'No orders are running on their own.'
+                    : 'Whether a payment of yours repeats can’t be checked right now.'
                 : pressed && !busy && !may && now.wallets.length
                   ? 'What we can stop is stopped. The rest is in your own wallet, and only that wallet can end it.'
                   : now.unread.length
@@ -1005,6 +1033,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
                           ? 'It is in your own wallet, so only that wallet can end it.'
                           : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
         </p>
+        {now.hasAssistantAccess ? (
+          <p>Stop everything also disconnects Your AI and cancels open invitations. A connection alone can’t trade.</p>
+        ) : null}
         {may ? (
           stops(holds || leaving?.closes === true, holds && !leaving)
         ) : kept.some(({ id }) => !alone.list?.find((one) => one.id === id)?.needsThem) ? (

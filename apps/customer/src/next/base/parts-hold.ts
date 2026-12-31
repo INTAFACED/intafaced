@@ -48,6 +48,10 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   positions: null,
   orders: null,
   fills: null,
+  payPlan: null,
+  editPayday: null,
+  payFills: null,
+  readPayHistory: null,
   trades: null,
   records: null,
   deal: null,
@@ -104,9 +108,13 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   shared: null,
   replay: null,
   lab: null,
+  // each room says itself what it couldn't read
+  more: null,
   replayAt: null,
   replayUntil: null,
   lines: null,
   stopSold: null,
   safeMoney: null,
+  // it says what of the places above can be paid with, and moves nothing
+  spend: null,
 };

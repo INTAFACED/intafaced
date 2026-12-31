@@ -6,6 +6,23 @@ import { z } from 'zod';
 import { createApiClient } from './api';
 
 describe('customer transport boundary', () => {
+  it('reads only the three exact card finishes on the bank route', async () => {
+    const seen: string[] = [];
+    const api = createApiClient({
+      fetch: async (url) => {
+        seen.push(String(url));
+        return new Response(JSON.stringify({ image: null }));
+      },
+    });
+    for (const name of ['dragon', 'tiger', 'wolf', 'other']) await api.rest('/bank/card-art/' + name, z.unknown());
+    expect(seen).toEqual([
+      '/api/bank/card-art/dragon',
+      '/api/bank/card-art/tiger',
+      '/api/bank/card-art/wolf',
+      '/api/v1/bank/card-art/other',
+    ]);
+  });
+
   it('sends no JSON content type on a body-less DELETE, so the trade service accepts a cancel', async () => {
     const seen: Array<{ method?: string; headers: Record<string, string>; body?: unknown }> = [];
     const api = createApiClient({

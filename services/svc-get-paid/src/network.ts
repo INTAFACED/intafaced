@@ -1,0 +1,275 @@
+import {
+  createPublicClient,
+  createTestClient,
+  createWalletClient,
+  defineChain,
+  domainSeparator,
+  encodeFunctionData,
+  getAddress,
+  http,
+  parseAbi,
+  parseEther,
+  verifyTypedData,
+  type Address,
+  type Hex,
+  type PrivateKeyAccount,
+  type PublicClient,
+} from 'viem';
+import { hexOf } from '@intafaced/feature-kit';
+import type { ToSign } from '@intafaced/get-paid-contract';
+import type { Settings } from './env.js';
+import { DECIMALS } from './money.js';
+
+export const TOKEN_ABI = parseAbi([
+  'event Transfer(address indexed from, address indexed to, uint256 value)',
+  'event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)',
+  'event AuthorizationCanceled(address indexed authorizer, bytes32 indexed nonce)',
+  'function name() view returns (string)',
+  'function version() view returns (string)',
+  'function decimals() view returns (uint8)',
+  'function DOMAIN_SEPARATOR() view returns (bytes32)',
+  'function balanceOf(address account) view returns (uint256)',
+  'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
+  'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
+  'function cancelAuthorization(address authorizer, bytes32 nonce, bytes signature)',
+]);
+const DOMAIN_TYPES = [
+  { name: 'name', type: 'string' },
+  { name: 'version', type: 'string' },
+  { name: 'chainId', type: 'uint256' },
+  { name: 'verifyingContract', type: 'address' },
+];
+
+type TypedData = ToSign['typedData'];
+export interface TokenDomain {
+  readonly name: string;
+  readonly version: string;
+  readonly chainId: number;
+  readonly verifyingContract: Address;
+}
+export interface Terms {
+  readonly from: Address;
+  readonly to: Address;
+  readonly units: bigint;
+  /** What the same number was signed for before. */
+  readonly was?: readonly bigint[];
+  readonly validAfter: bigint;
+  readonly validBefore: bigint;
+  readonly nonce: Hex;
+}
+/** The newest block, and the newest one that nothing can take back. Times are the network's own, in seconds. */
+export interface Head {
+  readonly block: bigint;
+  readonly time: bigint;
+  readonly finalBlock: bigint;
+  readonly finalTime: bigint;
+}
+export interface Trace {
+  readonly tx: Hex;
+  readonly block: bigint;
+  readonly blockHash: Hex;
+}
+const traceOf = (log: { transactionHash: Hex; blockNumber: bigint; blockHash: Hex }): Trace => ({
+  tx: log.transactionHash,
+  block: log.blockNumber,
+  blockHash: log.blockHash,
+});
+
+const MINT = parseAbi(['function mint(address to, uint256 amount)']);
+const PAGE = 5_000n;
+const MOST_PAGES = 400;
+/** Looks for something that the newest block says is there, from the newest blocks backwards: it is nearly always in the first page. */
+async function back<T>(head: Head, look: (range: { fromBlock: bigint; toBlock: bigint }) => Promise<T | undefined>): Promise<T> {
+  let toBlock = head.block;
+  for (let page = 0; page < MOST_PAGES; page++) {
+    const fromBlock = toBlock >= PAGE ? toBlock - PAGE + 1n : 0n;
+    const found = await look({ fromBlock, toBlock });
+    if (found !== undefined) return found;
+    if (fromBlock === 0n) break;
+    toBlock = fromBlock - 1n;
+  }
+  throw new Error('the network says it happened, and the block that shows it can’t be found');
+}
+
+/** Everything we ask the network, and everything people sign for it. */
+export class Network {
+  private constructor(
+    readonly client: PublicClient,
+    readonly at: Settings['network'],
+    readonly domain: TokenDomain,
+  ) {}
+
+  /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
+  static async open(at: Settings['network']): Promise<Network> {
+    const chain = defineChain({
+      id: at.chainId,
+      name: at.name,
+      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+      rpcUrls: { default: { http: [at.node] } },
+    });
+    const client: PublicClient = createPublicClient({
+      chain,
+      transport: http(at.node, { timeout: 10_000, retryCount: 1, batch: { batchSize: 100 } }),
+      cacheTime: 0,
+    });
+    const token = { address: at.token, abi: TOKEN_ABI } as const;
+    const [chainId, name, version, decimals, separator] = await Promise.all([
+      client.getChainId(),
+      client.readContract({ ...token, functionName: 'name' }),
+      client.readContract({ ...token, functionName: 'version' }),
+      client.readContract({ ...token, functionName: 'decimals' }),
+      client.readContract({ ...token, functionName: 'DOMAIN_SEPARATOR' }),
+      client.readContract({ ...token, functionName: 'authorizationState', args: [at.token, `0x${'0'.repeat(64)}`] }),
+    ]).catch((cause: unknown) => {
+      throw new Error('get_paid.token_refused: these dollars don’t take signed payments, or the node doesn’t answer', { cause });
+    });
+    if (chainId !== at.chainId) throw new Error(`get_paid.other_network: the node is of network ${chainId}, not of ${at.chainId}`);
+    if (decimals !== DECIMALS) throw new Error('get_paid.token_refused: these dollars don’t have six decimals');
+    const domain = { name, version, chainId, verifyingContract: getAddress(at.token) };
+    if (domainSeparator({ domain }) !== separator)
+      throw new Error('get_paid.token_refused: the token doesn’t check signatures the way it says');
+    return new Network(client, at, domain);
+  }
+
+  /** Only on a practice network: dollars that are worth nothing, from an account that this start made for it. */
+  async mint(giver: PrivateKeyAccount, to: Address, units: bigint): Promise<void> {
+    const wallet = createWalletClient({ account: giver, chain: this.client.chain, transport: http(this.at.node) });
+    const hash = await wallet.writeContract({ address: this.at.token, abi: MINT, functionName: 'mint', args: [to, units], chain: null });
+    await this.client.waitForTransactionReceipt({ hash, pollingInterval: 100, timeout: 15_000 });
+  }
+  /** Nobody makes a block there while nothing happens, and time stands still with them. */
+  async makeBlock(): Promise<void> {
+    await createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) }).mine({ blocks: 1 });
+  }
+  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
+  async practise(relayer: Address): Promise<void> {
+    const version = await this.client.request({ method: 'web3_clientVersion' });
+    if (!/^anvil\//i.test(version)) throw new Error('get_paid.practice_refused: that node is no practice network');
+    const anvil = createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) });
+    if ((await this.client.getBalance({ address: relayer })) < parseEther('10'))
+      await anvil.setBalance({ address: relayer, value: parseEther('100') });
+  }
+
+  async head(): Promise<Head> {
+    const [newest, final] = await Promise.all([
+      this.client.getBlock({ blockTag: 'latest' }),
+      this.client.getBlock({ blockTag: 'finalized' }),
+    ]);
+    return { block: newest.number, time: newest.timestamp, finalBlock: final.number, finalTime: final.timestamp };
+  }
+  /** What a wallet has, and at which block. */
+  async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
+    const block = await this.client.getBlockNumber({ cacheTime: 0 });
+    return { has: await this.balance(of, block), block };
+  }
+  balance(of: Address, block?: bigint): Promise<bigint> {
+    const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
+    return this.client.readContract(block === undefined ? asked : { ...asked, blockNumber: block });
+  }
+
+  /** Who used the number of a signed payment up, and how. `null`: nobody. */
+  private async usedAt({ from, nonce }: Pick<Terms, 'from' | 'nonce'>, head: Head) {
+    const { client, at } = this;
+    const args: readonly [Address, Hex] = [from, nonce];
+    const asked = { address: at.token, abi: TOKEN_ABI, functionName: 'authorizationState', args, blockNumber: head.block } as const;
+    if (!(await client.readContract(asked))) return null;
+    const ofIt = { address: at.token, abi: TOKEN_ABI, args: { authorizer: from, nonce }, strict: true } as const;
+    return back(head, async (range) => {
+      const [used, cancelled] = await Promise.all([
+        client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationUsed' }),
+        client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationCanceled' }),
+      ]);
+      return used[0] ?? cancelled[0];
+    });
+  }
+  /**
+   * What the token says about one signed payment, at this block. `stopped`: its number is used up and this money didn't move by it, because it was
+   * cancelled or spent on something else. `null`: nobody has used it, so it can still be taken in its time.
+   */
+  async paymentAt(
+    terms: Terms,
+    head: Head,
+  ): Promise<{ readonly is: 'paid' | 'stopped'; readonly units: bigint | null; readonly time: bigint; readonly trace: Trace } | null> {
+    const { client, at } = this;
+    const log = await this.usedAt(terms, head);
+    if (log === null) return null;
+    const trace = traceOf(log);
+    const { timestamp: time } = await client.getBlock({ blockHash: log.blockHash });
+    if (log.eventName === 'AuthorizationCanceled') return { is: 'stopped', units: null, time, trace };
+    // A wallet can sign the same number for another amount or somebody else. Only a payment that we asked for counts as paid.
+    const moved = await client.getContractEvents({
+      address: at.token,
+      abi: TOKEN_ABI,
+      eventName: 'Transfer',
+      args: { from: terms.from, to: terms.to },
+      blockHash: log.blockHash,
+      strict: true,
+    });
+    const good = [terms.units, ...(terms.was ?? [])];
+    const paid = moved.find(
+      (m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1 && good.includes(m.args.value),
+    );
+    return { is: paid ? 'paid' : 'stopped', units: paid?.args.value ?? null, time, trace };
+  }
+
+  readonly payData = (t: Terms): TypedData => ({
+    domain: { ...this.domain },
+    types: {
+      EIP712Domain: DOMAIN_TYPES,
+      TransferWithAuthorization: [
+        { name: 'from', type: 'address' },
+        { name: 'to', type: 'address' },
+        { name: 'value', type: 'uint256' },
+        { name: 'validAfter', type: 'uint256' },
+        { name: 'validBefore', type: 'uint256' },
+        { name: 'nonce', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'TransferWithAuthorization',
+    message: {
+      from: getAddress(t.from),
+      to: getAddress(t.to),
+      value: t.units.toString(),
+      validAfter: t.validAfter.toString(),
+      validBefore: t.validBefore.toString(),
+      nonce: t.nonce,
+    },
+  });
+  readonly stopData = (t: Pick<Terms, 'from' | 'nonce'>): TypedData => ({
+    domain: { ...this.domain },
+    types: {
+      EIP712Domain: DOMAIN_TYPES,
+      CancelAuthorization: [
+        { name: 'authorizer', type: 'address' },
+        { name: 'nonce', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'CancelAuthorization',
+    message: { authorizer: getAddress(t.from), nonce: t.nonce },
+  });
+  readonly payCall = (t: Terms, signature: Hex): Hex =>
+    encodeFunctionData({
+      abi: TOKEN_ABI,
+      functionName: 'transferWithAuthorization',
+      args: [t.from, t.to, t.units, t.validAfter, t.validBefore, t.nonce, signature],
+    });
+  readonly stopCall = (t: Pick<Terms, 'from' | 'nonce'>, signature: Hex): Hex =>
+    encodeFunctionData({ abi: TOKEN_ABI, functionName: 'cancelAuthorization', args: [t.from, t.nonce, signature] });
+}
+
+/** Whether this wallet signed exactly this. Only a plain key counts: what a contract says can change, and what we have to be sure of can't. */
+export async function signedBy(who: Address, data: TypedData, signature: Hex): Promise<boolean> {
+  const { EIP712Domain: _, ...types } = data.types;
+  try {
+    return await verifyTypedData({
+      address: who,
+      domain: { ...data.domain, verifyingContract: hexOf(data.domain.verifyingContract) },
+      types,
+      primaryType: data.primaryType,
+      message: data.message,
+      signature,
+    });
+  } catch {
+    return false;
+  }
+}

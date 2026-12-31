@@ -7,8 +7,9 @@ import { swapsANumber } from './numbers.js';
 import { inPlainWords } from './plain.js';
 import type { Unclear } from './talk/phrases.js';
 import { spelled } from './spelling.js';
+import { asTheyWrote } from './quote.js';
 import { oursFor, toStart, type OurRule, type Side } from './rules-of-ours.js';
-import { EMPTY, partsOf, wordsIn, type Stopped, type Word } from './words.js';
+import { EMPTY, partsOf, readsWith, wordsIn, type Stopped, type Word } from './words.js';
 
 /**
  * What stands beside a text the lab could not read: up to three whole ideas near it. Each is found by changing as little as possible until the
@@ -73,14 +74,6 @@ const isActing = (word: string): boolean => /^(buy|long|short|sell|cover|close|e
 
 const asWords = (text: string, line = 1): Word[] => text.split(' ').map((word) => ({ text: word, line }));
 const textOf = (words: readonly Word[]): string => unmarked(words.map((w) => w.text).join(' '));
-/** Words of the reader as somebody would write them. */
-const quoted = (words: string): string =>
-  `“${words
-    .replace(/ percent\b/g, '%')
-    .replace(/ ([.,;:!?)])/g, '$1')
-    .replace(/\( /g, '(')
-    .replace(/\b(\d+(?:\.\d+)?) usd\b/g, '$$$1')
-    .trim()}”`;
 const sayPercent = (text: string): string =>
   text
     .replace(/ percent\b/g, '%')
@@ -638,6 +631,13 @@ class Search {
     ];
   }
 
+  /** Words of a state as they typed them, also where only the text with its spelling put right was understood. */
+  private asTyped(words: string): string {
+    const { text, names, listed } = this.asked;
+    const reads = readsWith(names);
+    return asTheyWrote(words, text, reads, (typed) => reads(spelled(typed, listed).text));
+  }
+
   /** What became of their words. */
   private said(state: State, draft: Draft, kind: OfferKind): string[] {
     const { ours } = state;
@@ -645,7 +645,8 @@ class Search {
     const { signal, takeProfitPercent } = draft.strategy;
     const isShort = signal.kind === 'rules' && signal.enterLong === undefined;
     const does = isShort ? ['sells short', 'covers'] : ['buys', 'sells'];
-    const left = dropped.map(quoted).join(' and ');
+    // With their own letters, as the refusal above it quotes them.
+    const left = dropped.map((words) => `“${this.asTyped(words)}”`).join(' and ');
     if (ours === null) {
       const isOpen =
         signal.kind === 'rules' && signal.exitLong === undefined && signal.exitShort === undefined && takeProfitPercent === undefined;

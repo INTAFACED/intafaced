@@ -1,3 +1,4 @@
+export { bookedNet } from './earnings.js';
 export type { ListedCoin } from './market.js';
 export type { PracticeOptions, RealBook, RealHistory, RealPrices, RealTrade } from './engine.js';
 export { PRACTICE_DOMAIN_NAME } from './signing.js';

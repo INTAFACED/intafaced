@@ -22,6 +22,7 @@ use svc_bank::env::{self, BankEnv, DEFAULT_PORT};
 use svc_bank::kyc_gates;
 use svc_bank::migrate;
 use svc_bank::partner::custody::LedgerFreeze;
+use svc_bank::partner::journal::Postgres;
 use svc_bank::partner::router::Wiring;
 use svc_bank::partner::{TestPartner, cash_leg, pay_in};
 use svc_bank::ramps;
@@ -59,8 +60,46 @@ fn main() -> ExitCode {
 
 type Job<'a> = Box<dyn Fn() -> Result<(), String> + Sync + 'a>;
 
-fn jobs<'a>(door: &'a BankDoor, _env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)> {
+fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)> {
     let mut out: Vec<(&'static str, Job<'a>)> = Vec::new();
+    if timers::till_enabled(env) {
+        out.push((
+            "Test till",
+            Box::new(move || {
+                door.run_till_jobs()
+                    .map_err(|_| "The till will check the receipt again.".to_owned())
+            }),
+        ));
+    }
+    if timers::bank_enabled(env) {
+        out.push((
+            "Test bank transfers",
+            Box::new(move || {
+                door.run_bank_orders()
+                    .map_err(|_| "A test bank transfer needs another check.".to_owned())
+            }),
+        ));
+    }
+    if timers::weekly_enabled(env) {
+        out.push((
+            "Dated bills",
+            Box::new(move || {
+                door.automations_deps(door.now(), |d| {
+                    automations::pay_yourself::bills::run(d)
+                        .map_err(|_| "Some bills need another look.".to_owned())
+                })
+            }),
+        ));
+        out.push((
+            "Weekly earnings",
+            Box::new(move || {
+                door.automations_deps(door.now(), |d| {
+                    automations::pay_yourself::run_weekly(d)
+                        .map_err(|_| "The weekly proposals could not be prepared.".to_owned())
+                })
+            }),
+        ));
+    }
     let wiring = door.partner();
     if let (Some(partner), Some(rail)) = (wiring.partner.as_ref(), wiring.pay_in.as_ref()) {
         out.push((
@@ -79,6 +118,19 @@ fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
         raw("APP_ENV"),
         raw("NODE_ENV"),
     )?;
+    // One connection of its own: a move waits for its row, and nobody else's work.
+    let partner = match partner {
+        Some(p) => match db::open(
+            env.str("DATABASE_URL").unwrap_or_default(),
+            env.str("SERVICE_NAME").unwrap_or_default(),
+            1,
+            env.flag("DATABASE_SSL").unwrap_or(false),
+        )? {
+            Store::Pool(pool) => Some(p.with_journal(Box::new(Postgres(pool)))),
+            Store::Down(why) => return Err(why),
+        },
+        None => None,
+    };
     let pay_in = pay_in::for_stack(
         partner.is_some(),
         env.str("BANK_TEST_PAY_IN_RPC_URL"),
@@ -467,7 +519,8 @@ fn pay_and_own_moves_wiring(
                 env.str("TRADE_URL").unwrap_or_default(),
                 call_signer(env, "svc-trade")?,
                 Box::new(UreqFetch::new()),
-            ),
+            )
+            .with_weekly(timers::weekly_enabled(env)),
         )),
     };
     wiring.own_moves = automations::own_moves::Wiring {

@@ -7,7 +7,7 @@ import type { PublicAccount, PublicBook, PublicOrder, PublicPlace, PublicPositio
 import { dec, SCALE, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import { guardsNow } from '../../../features/trade/screen/futures/exit-figures';
 import type { VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
-import { factsOf } from '../../night/facts';
+import { factsOf, type Sight } from '../../night/facts';
 import { judge, type Judged } from '../../night/judge';
 import type { WorstDay } from '../../night/rows';
 import { div as divScaled, feeOn, text, type Look, type Price, type Rules } from '../../night/sums';
@@ -223,8 +223,8 @@ function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccoun
   };
 }
 
-/** The night's judge on this account, from now until this time tomorrow. Nothing stands in for a stop. */
-function judged(own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged {
+/** One look at this account, from now until this time tomorrow. */
+function sightOf(own: Own, account: PublicAccount): Sight {
   const byCoin = new Map(own.markets.map((one) => [nameOf(one), one]));
   const known = new Map<string, Rules | null>();
   const look: Look = {
@@ -252,8 +252,17 @@ function judged(own: Own, account: PublicAccount, worstDay?: Readonly<Record<Mar
     return { coin: id, atMs: read.at, bids, asks };
   };
   const ours = account.terms.tradingKeys?.filter(({ id }) => own.ours.has(id)).map(({ id }) => id) ?? [];
-  const facts = factsOf({ until: own.now + DAY_MS, account, look, pricedAt: () => own.pricedAt, book, known: new Set(ours) });
-  return judge(facts, { worstDay: worstDay ?? null });
+  return { until: own.now + DAY_MS, account, look, pricedAt: () => own.pricedAt, book, known: new Set(ours) };
+}
+/** The night's judge on it. Nothing stands in for a stop. */
+const judged = (own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged =>
+  judge(factsOf(sightOf(own, account)), { worstDay: worstDay ?? null });
+
+/** The same look for whoever asks what may leave trading, and the market of each coin the exchange names. */
+export function lookAt(own: Own): { readonly sight: Sight; readonly marketOf: (coin: string) => MarketId } {
+  const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
+  const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
+  return { sight: sightOf(own, accountOf(own, coins)), marketOf: (coin) => markets.get(coin) ?? coin };
 }
 
 const bareOf = ({ symbol, side, size, markPrice }: VenuePosition) => ({

@@ -1,0 +1,54 @@
+import type { Dec, Fill, Time, Trade } from '../plug.ts';
+
+export interface PastPay {
+  from: Time | null;
+  trades: readonly Pick<Trade, 'market' | 'openedAt' | 'closedAt' | 'result'>[];
+  open: readonly { market: string; openedAt: Time | null }[];
+  fills: readonly Pick<Fill, 'id' | 'at' | 'size' | 'market' | 'price' | 'side' | 'fee'>[];
+  withdrawals: readonly { at: Time; amount: Dec; asset: string }[];
+}
+
+export interface DueBill {
+  releaseFrozen?: boolean | undefined;
+  id: string;
+  name: string;
+  amount: Dec;
+  dueAt: string;
+  stage: 'waiting' | 'reserved' | 'checking' | 'cancelling' | 'cancelled' | 'paid';
+  receipt: string | null;
+  /** The money is there, and only today's allowance keeps it waiting. */
+  why?: 'day' | undefined;
+  /** Later than its day: the first larger bill to somebody waits a day after it was set up. */
+  leavesAt?: string | undefined;
+}
+export type PaydayReply = boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string };
+export type PaydayEdit =
+  | { kind: 'wallet'; owner: string; weekday: string; cap: Dec; earnings: string }
+  | { kind: 'rule'; weekday: 'friday'; earnings: 'fixed' | 'share' | 'paused'; cap: Dec }
+  | { kind: 'bill'; action: 'reserve' | 'cancel'; id: string; name: string; amount: Dec; dueAt: string };
+export interface PaydayPlan {
+  readonly weekly?: boolean | undefined;
+  readonly paydayWallets?: readonly string[] | undefined;
+  readonly paydayUnread?: boolean | undefined;
+  readonly rule: null | {
+    earningOwner?: string | null | undefined;
+    weekday: string;
+    cap: Dec;
+    earnings?: string | undefined;
+    nextRunAt: string;
+    rewardedHigh?: Dec | undefined;
+  };
+  readonly moves: readonly {
+    moveKey: string;
+    owner: string | null;
+    amount: Dec;
+    source: string;
+    status: string;
+    venueNonce: string | null;
+  }[];
+  readonly bills?: readonly DueBill[] | undefined;
+}
+export interface PaydayGuard {
+  allowed(key: string, owner: string, amount: Dec): boolean;
+  recorded(key: string, owner: string, amount: Dec, nonce: string): Promise<void>;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { liquidationPriceOf, maintenanceMarginOf } from '@intafaced/venue-contracts';
+import { assessInCrash as assessDraftImpact } from './crash-walk';
 import {
-  assessDraftImpact,
   formatDec,
   mmOf,
   parseDec,

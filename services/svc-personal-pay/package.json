@@ -17,6 +17,7 @@
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
+    "@intafaced/money-contract": "workspace:*",
     "@intafaced/personal-pay-contract": "workspace:*",
     "@intafaced/personal-pay-vault": "workspace:*",
     "fastify": "^5.12.10",
@@ -26,6 +27,7 @@
   },
   "devDependencies": {
     "@intafaced/feature-test-kit": "workspace:*",
+    "@intafaced/savings-pool": "workspace:*",
     "@types/node": "^22.20.8",
     "rimraf": "^6.1.5",
     "tsx": "^4.23.15",

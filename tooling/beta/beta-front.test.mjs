@@ -1433,6 +1433,7 @@ test('a preview shows only to whoever opened its link, never at the beta’s own
     fs.mkdirSync(join(dir, 'tries', name, 'site', 'coins'), { recursive: true });
     fs.writeFileSync(join(dir, 'tries', name, 'try.json'), JSON.stringify({ at }));
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'index.html'), `<html lang="en"><head></head><body>${name}</body></html>`);
+    fs.writeFileSync(join(dir, 'tries', name, 'site', 'pay.html'), `<html><head></head><body>${name}, pay</body></html>`);
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'assets', 'a.js'), name);
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'brand', 'favicon.svg'), '<svg/>');
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'coins', 'btc.svg'), '<svg/>');
@@ -1508,6 +1509,7 @@ test('a preview shows only to whoever opened its link, never at the beta’s own
 
     for (const other of ['', 'intafaced_try=old-1', 'intafaced_try=../one-1', 'intafaced_try=nobody'])
       assert.match((await ask('/trade', other)).text, /<body>the beta/, other);
+    assert.match((await ask('/pay/abcdefghijkl', cookie)).text, /<body>one-1, pay<\/body>/, 'the page behind a link is its own');
     assert.match((await ask('/walk-away', cookie)).text, /<body>the beta/, 'the page that reads the real exchange stays the beta’s own');
     assert.equal((await ask('/?try=old-1')).status, 404);
     assert.match((await ask('/trade?try=off', cookie)).headers['set-cookie'][0], /^intafaced_try=; .*Max-Age=0/);

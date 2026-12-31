@@ -97,7 +97,8 @@ const worker = async (): Promise<void> => {
     if (scene !== undefined) process.stdout.write(`${scene}: ${day.wrongs.length === 0 ? 'right' : `${day.wrongs.length} wrong`}\n`);
     for (const one of day.wrongs) process.stdout.write(`day ${seed}, step ${one.step}, ${one.rule}: ${one.text}\n`);
     if (v.out === undefined) continue;
-    if (day.wrongs.length > 0) writeFileSync(join(v.out, `day-${seed}.txt`), `${day.log.join('\n')}\n\n${day.told}\n`);
+    if (day.wrongs.length > 0 || scene !== undefined)
+      writeFileSync(join(v.out, `day-${seed}.txt`), `${day.log.join('\n')}\n\n${day.told}\n`);
     appendFileSync(join(v.out, 'days.jsonl'), `${JSON.stringify({ ...day, log: undefined, told: undefined })}\n`);
   }
 };

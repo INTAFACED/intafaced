@@ -1,0 +1,47 @@
+/**
+ * "You can spend": what somebody can pay with now, without an open trade paying for it. Both figures come from `@intafaced/spendable`, which the
+ * services ask too. A screen shows them and adds nothing up itself: what may leave trading is no part of `now`, it takes minutes and a yes of its own.
+ */
+import type { Dec, Live, MarketId } from '../plug.ts';
+
+export type Pocket = 'spending' | 'savings' | 'wallet';
+export interface SpendNow {
+  /** All that can be paid with now, in whole cents. */
+  readonly now: Dec;
+  /** What of it a card can take. Null: nobody can tell. */
+  readonly atShop: Dec | null;
+  /** Dollars on their way into one of them. They are no part of `now` until they have arrived. */
+  readonly stillComing: Dec;
+  /** What lies in Spending for bills: it is no part of `now`. `name` and `due`: the first of them. Null: nothing does, or nobody can tell. */
+  readonly bills: { readonly amount: Dec; readonly many: number; readonly name: string; readonly due: number } | null;
+  /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
+  readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
+}
+export interface FromTrading {
+  /** The most that may leave, the exchange's fee included, in whole cents. Null: nobody can tell. */
+  readonly most: Dec | null;
+  /** What of it arrives. */
+  readonly arrives: Dec | null;
+  /** What the exchange keeps of it. */
+  readonly fee: Dec | null;
+  /** Where it arrives. */
+  readonly to: 'spending' | 'wallet' | null;
+  /** What holds back the rest. `free`: the exchange itself. `trades`: their way to their stops. `small`: less than one withdrawal takes. `shut`: money can't leave there at all. */
+  readonly held: 'free' | 'shut' | 'trades' | 'missing' | 'small' | 'unread';
+  /** Where a trade isn't ready, nothing can leave, or something can't be read. */
+  readonly words: string | null;
+  /** The one stop that would let more leave. `first`: that trade has no stop for all of it yet. `more`: so much more would arrive. */
+  readonly next: { readonly market: MarketId; readonly stop: Dec; readonly first: boolean; readonly more: Dec } | null;
+}
+export interface SpendPart {
+  /** Unknown: nothing could be read. Null, here and below: whoever looks has no account of their own here. */
+  readonly now: Live<SpendNow | null>;
+  readonly trading: Live<FromTrading | null>;
+  /** Asked with the newest reading, right before that much leaves trading: the fee is inside it. */
+  mayLeave(out: Dec): boolean;
+}
+/** What the open trades feel when an amount leaves trading, in one sentence. `holds`: each still reaches its stop. */
+export interface Behind {
+  readonly holds: boolean;
+  readonly words: string;
+}

@@ -5,7 +5,7 @@ import { INTERVAL_MS, MAX_LENGTH, intervalSchema } from '@intafaced/strategy-lab
 import { INTERVAL_WORDS } from '../format/read-back.js';
 import { HUNDRED, need } from '../fx.js';
 import { CoinNames, unmarked } from './coins.js';
-import { asTheyWrote } from './quote.js';
+import { asTheyWrote, type Reads } from './quote.js';
 import { spelled } from './spelling.js';
 
 /**
@@ -2037,7 +2037,7 @@ export function readWords(text: string, given: Settings = {}, listed: readonly s
     const words = wordsIn(their, names);
     const { stopped, ...got } = readOnce(words, given, names);
     const problems = got.problems.map((p) => {
-      const quote = stopped.from === null ? asTheyWrote(p.text, text) : unreadIn(words, stopped.from, { text, names });
+      const quote = stopped.from === null ? asTheyWrote(p.text, text, readsWith(names)) : unreadIn(words, stopped.from, { text, names });
       return { ...p, text: quote, why: p.why.replace(`"${p.text}"`, () => `"${quote}"`) };
     });
     return { ...got, problems };
@@ -2062,6 +2062,16 @@ export interface Stopped {
 }
 /** The text as the reader sees it: small letters, "5 percent" for "5%", a full stop at the end of each line. */
 export const wordsIn = (text: string, names: CoinNames): readonly Word[] => split(names.mark(text));
+/** A few words of it in one line, as the reader sees them. */
+export const readsWith =
+  (names: CoinNames): Reads =>
+  (text) =>
+    unmarked(
+      wordsIn(text, names)
+        .slice(0, -1)
+        .map((w) => w.text)
+        .join(' '),
+    );
 export const partsOf = (words: readonly Word[], names: CoinNames): ReturnType<Parser['parts']> => new Parser(words, {}, names).parts();
 
 /** The words that cannot be read, beginning with this one, as they were written. */
@@ -2071,7 +2081,7 @@ export function unreadIn(
   { text, names }: { readonly text: string; readonly names: CoinNames },
 ): string {
   const unread = new Parser(words, {}, names).unread(at, partsOf(words, names).said);
-  return asTheyWrote(unread.map((w) => unmarked(w.text)).join(' '), text);
+  return asTheyWrote(unread.map((w) => unmarked(w.text)).join(' '), text, readsWith(names));
 }
 
 export function readOnce(words: readonly Word[], given: Settings, names: CoinNames): FromWords & { readonly stopped: Stopped } {

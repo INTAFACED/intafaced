@@ -326,8 +326,13 @@ export class InfoLine {
 
   /** The first charts after a start find the room they always had, and an account all it needs. */
   private mostLines(now: number): number {
-    const isLate = [...this.waiting].some((one) => one.turn === 'lines' && now - one.askedMs >= BACKGROUND_WAIT_MS);
-    return isLate && now - this.accountMs >= ACCOUNT_LEFT_MS ? MOST_WEIGHT.lines : this.mostLater(now);
+    return this.linesAreDue(now) ? MOST_WEIGHT.lines : this.mostLater(now);
+  }
+
+  private linesAreDue(now: number): boolean {
+    if (now - this.accountMs < ACCOUNT_LEFT_MS) return false;
+    for (const one of this.waiting) if (one.turn === 'lines' && now - one.askedMs >= BACKGROUND_WAIT_MS) return true;
+    return false;
   }
 
   /** Somebody who pastes an account needs most of a minute at once, so a trader's months wait until they have it. */
@@ -336,6 +341,8 @@ export class InfoLine {
   }
 
   private shareOfFollow(now: number): number {
+    // The extra share can otherwise refill the entire minute before any scan fits.
+    if (this.linesAreDue(now)) return FOLLOW_WEIGHT;
     if (now - Math.max(this.personMs, this.accountMs) >= PEOPLE_LEFT_MS) return FOLLOW_ALONE_WEIGHT;
     return [...this.waiting].some((one) => one.turn === 'ahead') ? FOLLOW_BEFORE_AHEAD_WEIGHT : FOLLOW_WEIGHT;
   }
@@ -347,8 +354,11 @@ export class InfoLine {
 
   /** The best of each turn, the first turn first. */
   private next(): Waiting[] {
-    const before = (a: Waiting, b: Waiting): boolean =>
-      a.turn === 'first' || a.turn === 'person' ? a.wantedMs > b.wantedMs : a.wantedMs < b.wantedMs;
+    const benchmark = (one: Waiting) => one.request?.type === 'candleSnapshot' && one.request.coin === 'BTC';
+    const before = (a: Waiting, b: Waiting): boolean => {
+      if (a.turn === 'lines' && benchmark(a) !== benchmark(b)) return benchmark(a);
+      return a.turn === 'first' || a.turn === 'person' ? a.wantedMs > b.wantedMs : a.wantedMs < b.wantedMs;
+    };
     const best = new Map<ReadTurn, Waiting>();
     for (const one of this.waiting) {
       const other = best.get(one.turn);
@@ -367,6 +377,12 @@ export class InfoLine {
     const turns = this.next();
     const unseen = turns.filter((one) => isUnseen(one.turn));
     for (const one of turns) {
+      // Repairs have the lower shared ceiling. Let them go first after a minute of waiting,
+      // leaving the account reader its ordinary share above that ceiling.
+      if (one.turn === 'follow' && this.linesAreDue(this.clock())) {
+        const line = turns.find((other) => other.turn === 'lines');
+        if (line && this.waitFor('lines', line.weight) <= 0) return { one: line };
+      }
       // All background turns use the same minute. Continually refilling the speculative one can leave the
       // others shut for hours. Once a chart has waited a minute, let the speculative lookups drain
       // only if that would let it through. The chart still has to fit under its usual limit below.

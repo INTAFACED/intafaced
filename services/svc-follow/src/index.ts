@@ -3,6 +3,8 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { buildApp } from './app.js';
 import { readSettings } from './env.js';
 import { Besides } from './beside.js';
+import { DRAWN } from './drawn.js';
+import { DrawnReader } from './drawn-reader.js';
 import { Follows } from './follows.js';
 import { Looks } from './looks.js';
 import { Source } from './source.js';
@@ -62,6 +64,7 @@ const app = buildApp({
   unset: fee === undefined ? 'follow.app_fee_unset' : source === undefined ? 'follow.source_unset' : null,
   signedIn,
   perHour: env.FOLLOW_LOOKS_PER_HOUR,
+  drawn: env.FOLLOW_READS_DRAWN === 'on' ? DRAWN : [],
   logLevel: env.LOG_LEVEL,
   isUp: () =>
     sql`SELECT 1`.then(
@@ -77,6 +80,9 @@ await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 forgetOld();
 // Whatever waited when the service stopped goes on.
 looks?.wake();
+const drawnReader =
+  looks && env.FOLLOW_READS_DRAWN === 'on' ? new DrawnReader({ store, looks, drawn: DRAWN, warn: (what) => app.log.warn(what) }) : null;
+drawnReader?.start();
 teller.wake();
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const)
@@ -84,6 +90,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const)
     void (async () => {
       clearInterval(cleaner);
       await app.close();
+      await drawnReader?.stop();
       await looks?.stop();
       await follows?.stop();
       await besides?.stop();

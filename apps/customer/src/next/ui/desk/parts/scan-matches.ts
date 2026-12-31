@@ -5,6 +5,7 @@ import type { Plug } from '../../../plug';
 import { charts as chartIds } from '../boxes/desks';
 import type { Store } from '../boxes/store';
 import { nameOf } from '../chart/studies';
+import { settingsHere } from './scan-charts';
 import { scannerFeed } from './scanner-feed';
 import { BTC, rowsOf } from './scanner-rules';
 import { HOW, matchOf, matching, scanPool, type Scan } from './scans';
@@ -60,11 +61,14 @@ export function scanSample(p: Plug, { set }: Scan, limit = Infinity) {
 
 /** Only read and rank the feed for a chart result actually listed. Search resolves the same row again before acting. */
 export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOpened?: () => void): Place {
-  const charts = scan.charts!;
   const plan = () => {
     const { desk, setUp, width } = store.read(),
       ids = store.beside();
-    if (!ids.length) return 'Add an independent chart first. Linked charts stay with their group.';
+    if (scan.set.unsupported) return scan.set.unsupported;
+    if (!ids.length) return 'Add an independent chart or set a visible chart’s group to Alone.';
+    // A scan saved without charts follows the desk. Re-read the settings at the press, just like the ranking.
+    const charts = scan.charts ?? settingsHere(store);
+    if (!charts) return 'Check the intervals and studies on your independent charts.';
     const slots = Math.min(charts.length, ids.length, scan.set.chartLimit ?? Infinity);
     const sample = scanSample(p, scan, slots);
     if (typeof sample === 'string') return sample;
@@ -81,7 +85,15 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOp
       targets,
       unfilled,
       unknown,
-      key: JSON.stringify([setUp.id, width, targets, unfilled, targets.map(({ panel }) => desk.boxes[panel]?.market), scan.set]),
+      key: JSON.stringify([
+        setUp.id,
+        width,
+        !!scan.charts,
+        targets,
+        unfilled,
+        targets.map(({ panel }) => desk.boxes[panel]?.market),
+        scan.set,
+      ]),
     };
   };
   let seen: ReturnType<typeof plan> | undefined;

@@ -504,6 +504,13 @@ export class PracticeStore {
     });
   }
 
+  /** Include set-aside and replaced accounts, even when they can no longer be brought back. */
+  accountsOf(owner: string): number[] {
+    const sql = `WITH mine(no) AS (SELECT no FROM accounts WHERE owner = ? OR owner = ? || no)
+      SELECT no FROM mine UNION SELECT account AS no FROM sub_accounts WHERE main IN (SELECT no FROM mine) ORDER BY no`;
+    return this.rows(sql, owner, `${owner}${SET_ASIDE}`).map((r) => whole(r, 'no'));
+  }
+
   /** Whether this account is this person's, standing or set aside. */
   isOf(no: number, owner: string): boolean {
     return this.row('SELECT 1 FROM accounts WHERE no = ? AND owner IN (?, ?)', no, owner, `${owner}${SET_ASIDE}${no}`) !== undefined;

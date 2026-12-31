@@ -377,6 +377,7 @@ const ASKS: Readonly<Record<string, string>> = {
   length: 'Enough days',
   against_the_coin: 'Against the coin',
   against_holding: 'Against simply holding',
+  weekend_paper: 'Weekend reversal · paper comparison',
   size_against_the_market: 'Small enough for the market',
   funding: 'What holding cost',
   money_ran_out: 'Money left behind each trade',

@@ -20,7 +20,7 @@ const w = vi.hoisted(() => {
     waits,
     most,
     owner: store({ address: '0x00000000000000000000000000000000000000aa' as string | null, unknown: false }),
-    venueStatus: store({ up: { builder: { address: '0xb', feeBps: '2.5' } }, closed: null }),
+    venueStatus: store({ up: { venue: { practice: true }, builder: { address: '0xb', feeBps: '2.5' } }, closed: null }),
     listing: store({
       data: {
         value: [
@@ -67,7 +67,7 @@ vi.mock('./services', async (importOriginal) => {
 
 import { waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import { untilBeat } from '../../shared/together';
-import { eventsOf, fillsOf, mode, MOVES_MS, openOrders, orderSent, ordersOf, positionOf, risked } from './account';
+import { withdrawable, eventsOf, fillsOf, mode, MOVES_MS, openOrders, orderSent, ordersOf, positionOf, risked } from './account';
 import { totalOf } from './moves/owned';
 import { derive, has } from './store';
 
@@ -437,4 +437,10 @@ it('exposes distinct venue order references on open orders and translates cancel
   const [past] = endedOrder(waitingOrder({ symbol: 'SOL-PERP', side: 'buy', status: 'canceled', cancelReason: 'entry_ended' }), 2000);
   expect(past).toMatchObject({ ended: 'cancelled', words: 'entry_ended', why: 'its entry ended before it filled' });
   expect(endOf(past!).why).toBe('its entry ended before it filled');
+});
+
+it('leaves a practice withdrawal unread when the exchange has no safe amount, even with known equity', () => {
+  const now = { equity: '10000', asset: 'USDC', free: '8000' } as Parameters<typeof withdrawable>[1];
+  expect(withdrawable((one) => one.read(), now)).toBeNull();
+  expect(withdrawable((one) => one.read(), { ...now, withdrawable: '0' })).toBe('0');
 });

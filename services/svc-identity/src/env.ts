@@ -114,6 +114,7 @@ const schema = serviceEnvSchema
       /** The owner's stream-token lifetime, whole seconds from 1 to 3600 (J-developer-09 #2): how long a token from `POST /api/v1/stream/token` opens the private stream. Blank = unset: every mint refuses `identity.stream_token_ttl_unset`. */
       IDENTITY_STREAM_TOKEN_TTL_SECONDS: z.string().optional().default(''),
       PAY_URL: z.string().url().optional(),
+      IDENTITY_LAB_URL: z.string().url().optional(),
       PASSKEY_MAX_PER_ACCOUNT: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;

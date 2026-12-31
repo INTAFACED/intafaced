@@ -381,6 +381,47 @@ it('keeps what two pages start with in one file for both, whichever parts of the
   expect(file('next/ui/glass/tuner.tsx')).toBeNull();
 });
 
+// Catches: each new room of `/my` cut what everybody downloads first into one more file, so the first page grew with every one of them.
+it('cuts nothing out of the first files for a later room that needs what Home and the phone start with', () => {
+  const later = (names: readonly string[]) =>
+    filesOf({
+      'next/boot.tsx': { ...APP['next/boot.tsx'], now: ['next/live/index.ts'] },
+      'next/live/index.ts': { later: ['next/live/rooms/index.ts'] },
+      'next/live/rooms/index.ts': { later: names.map((name) => `next/live/rooms/${name}.ts`) },
+      'next/ui/desk/index.tsx': { now: ['next/chart.ts', 'next/dec.ts'] },
+      'next/ui/glass/index.tsx': { now: ['next/kit.ts', 'next/dec.ts', 'next/glass.ts'], later: ['next/ui/rooms/laptop.tsx'] },
+      'next/ui/phone/index.tsx': { now: ['next/kit.ts', 'next/dec.ts', 'next/finger.ts'], later: ['next/ui/rooms/phone.tsx'] },
+      'next/ui/rooms/laptop.tsx': { later: names.map((name) => `next/ui/rooms/${name}/laptop.tsx`) },
+      'next/ui/rooms/phone.tsx': { later: names.map((name) => `next/ui/rooms/${name}/phone.tsx`) },
+      ...Object.fromEntries(
+        names.flatMap((name) => [
+          [`next/live/rooms/${name}.ts`, { now: ['next/dec.ts', 'next/kit.ts'] }],
+          [`next/ui/rooms/${name}/laptop.tsx`, { now: ['next/kit.ts', 'next/dec.ts', 'next/glass.ts'] }],
+          [`next/ui/rooms/${name}/phone.tsx`, { now: ['next/kit.ts', 'next/dec.ts', 'next/finger.ts'] }],
+        ]),
+      ),
+    });
+  const first = ['next/kit.ts', 'next/dec.ts', 'next/glass.ts', 'next/finger.ts', 'next/chart.ts'],
+    [none, eight] = [later([]), later(Array.from({ length: 8 }, (_, i) => `room${i}`))];
+  expect(first.map(eight)).toEqual(first.map(none));
+  expect(first.map(eight)).toEqual(['page-home-phone', 'page-desk-home-phone', 'page-home', 'page-phone', 'page-desk']);
+  expect(
+    ['next/live/rooms/index.ts', 'next/live/rooms/room0.ts', 'next/ui/rooms/laptop.tsx', 'next/ui/rooms/room0/phone.tsx'].map(eight),
+  ).toEqual([null, null, null, null]);
+});
+// Catches: a later room that needs a part of the desk, and so brings all of the desk along.
+it('gives what a later room needs of the desk alone one file for all of them', () => {
+  const file = filesOf({
+    'next/boot.tsx': { ...APP['next/boot.tsx'], now: ['next/live/index.ts'] },
+    'next/live/index.ts': { later: ['next/live/rooms/index.ts'] },
+    'next/live/rooms/index.ts': { later: ['next/live/rooms/card.ts', 'next/live/rooms/shop.ts'] },
+    'next/live/rooms/card.ts': { now: ['next/chart.ts'] },
+    'next/live/rooms/shop.ts': { now: ['next/chart.ts', 'next/ticket.ts'] },
+    'next/ui/desk/index.tsx': { now: ['next/chart.ts', 'next/ticket.ts', 'next/order.ts'] },
+  });
+  expect(['next/chart.ts', 'next/ticket.ts', 'next/order.ts'].map(file)).toEqual(['page-desk-rooms', 'page-desk-rooms', 'page-desk']);
+});
+
 // Catches: words of the desk's frame that wait for the whole app, because what they share with the desk lies in one file with it.
 it('gives a file of its own to what the frame shares with the desk', () => {
   const file = filesOf({

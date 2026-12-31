@@ -104,7 +104,7 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
     c = useContext(ColIs);
   return (id, page, walk) => h.open(c.lane, c.at, id, page, walk);
 }
-const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+export const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /**
  * What a new trade in this market may use, at the leverage it is about to set. Only where one of the two decides that is the setting there asked for.
  * Undefined: still being read.

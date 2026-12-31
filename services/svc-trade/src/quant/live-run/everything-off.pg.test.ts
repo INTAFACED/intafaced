@@ -34,12 +34,28 @@ describe('everything that trades for a person by itself, stopped at once', () =>
   afterAll(async () => db?.drop(), 30_000);
 
   const off = (w: SignalWorld, others: readonly Other[] = [], still: readonly AsksStill[] = []) => {
-    const everything = new EverythingOff({ byItself: w.first.door.byItself, runs: w.first.runs, others, still });
+    const everything = new EverythingOff({ paired: async () => [], byItself: w.first.door.byItself, runs: w.first.runs, others, still });
     return {
       now: (who: Principal) => everything.now(who, AS_PERSON),
       stop: (who: Principal, how: { readonly closes: boolean }) => everything.stop(who, how, AS_PERSON),
     };
   };
+  it('includes paired connections in the confirmed stop and reads them back', async () => {
+    const w = world();
+    const paired = vi.fn(async (_user: string, _stop: boolean): Promise<readonly string[]> => ['paired']);
+    const deps = { byItself: w.first.door.byItself, runs: w.first.runs, others: [], still: [], paired };
+    const all = new EverythingOff(deps);
+    const stop = () => all.stop(w.person, { closes: true }, AS_PERSON);
+    expect((await off(w).now(w.person)).isOff).toBe(true);
+    const connected = { isOff: false, hasAssistantAccess: true, tradesNothing: true, others: [] };
+    expect(await all.now(w.person, AS_PERSON)).toMatchObject(connected);
+    expect(await stop()).toMatchObject(connected);
+    expect(paired).toHaveBeenCalledWith(w.person.userId, true);
+    paired.mockRejectedValue(new Error('no reply'));
+    expect(await stop()).toMatchObject({ isOff: false, tradesNothing: false, unread: ['assistant'] });
+    paired.mockResolvedValue([]);
+    expect(await stop()).toMatchObject({ isOff: true, hasAssistantAccess: false, tradesNothing: true });
+  });
   const tick = async (w: SignalWorld, times = 3) => {
     for (let look = 0; look < times; look += 1) await w.first.runs.tick();
   };

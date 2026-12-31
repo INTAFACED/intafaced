@@ -26,6 +26,8 @@ export class Unclear extends Error {
 export class Doubt extends Unclear {}
 /** A doubt that the words alone show, wherever the reading stops. It says best what is missing, so a person sees this reason. */
 export class Asked extends Doubt {}
+/** The words are known, and only candles of one day can show what they say. */
+export class NeedsDays extends Unclear {}
 
 /** For whom a condition is worked out: "crosses the 50 EMA" is upwards for whoever buys, and downwards for whoever then sells. */
 export interface Asking {
@@ -288,6 +290,11 @@ export class Phrases {
   }
   fail(why: string): never {
     throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, { goesOn: true });
+  }
+  /** For what speaks of whole days, on shorter candles. It quotes nothing: the words are right, and the length of the candles is not. */
+  failDays(why: string): never {
+    this.speaksOfDays = true;
+    throw new NeedsDays('', why);
   }
   note(why: string): void {
     if (!this.notes.includes(why)) this.notes.push(why);
@@ -1114,7 +1121,7 @@ export class Phrases {
       const right = this.value();
       if (right === null || (right.is !== 'price' && right.is !== 'number') || this.sees('%')) return null;
       this.speaksOfDays = true;
-      if (this.interval !== '1d') return this.fail('a week is counted in candles of one day');
+      if (this.interval !== '1d') return this.failDays('a week is counted in candles of one day');
       this.note('A week ends on Monday at 00:00 UTC, with the close of Sunday.');
       const end: Expr = { op: '==', a: { clock: 'weekday' }, b: line.num(1) };
       return {
@@ -1755,7 +1762,10 @@ export class Phrases {
       const its = TF[unit];
       if (its === undefined) return this.fail(`to look at each ${unit} by itself it needs candles of one ${unit}, and the lab has none`);
       if (unit === 'day') this.speaksOfDays = true;
-      if (its !== this.interval) return this.fail(`to look at each ${unit} by itself it needs candles of one ${unit}`);
+      if (its !== this.interval) {
+        const why = `to look at each ${unit} by itself it needs candles of one ${unit}`;
+        return unit === 'day' ? this.failDays(why) : this.fail(why);
+      }
     }
     const many = Number(n);
     if (!Number.isInteger(many) || many < 1 || many > 10) return this.fail('say how many in a row, from 1 to 10');
@@ -1917,7 +1927,7 @@ export class Phrases {
         }
         if (/\bday\b/.test(need(green[0]))) {
           this.speaksOfDays = true;
-          if (this.interval !== '1d') this.fail('to look at each day by itself it needs candles of one day');
+          if (this.interval !== '1d') this.failDays('to look at each day by itself it needs candles of one day');
         }
         // "Closes lower" is lower than the close before, and "a red candle" lower than its open.
         const than = /higher|lower/.test(need(green[1])) && !/opened/.test(need(green[0])) ? line.ago(c, 1) : o;
@@ -2836,8 +2846,7 @@ export class Phrases {
       if (c.crosses) return this.fail('a line is crossed once, and not several times in a row. Say "closes above it 2 days in a row"');
       const unit = /^(?:clos|time)/.test(need(got[2])) ? 'candle' : need(got[2]);
       if (unit === 'day' && this.interval !== '1d') {
-        this.speaksOfDays = true;
-        return this.fail('to look at each day by itself it needs candles of one day');
+        return this.failDays('to look at each day by itself it needs candles of one day');
       }
       // Four hours above a line are as many closes as fit into them.
       const many = Number(this.candles(need(got[1]), unit));
@@ -3019,8 +3028,7 @@ export class Phrases {
       if (part !== null) {
         // The range of a day is that of a candle only where the candles are days.
         if (/\b(?:day|days|daily) (?:own |total |whole |entire )*range$/.test(need(part[0]).trim()) && this.interval !== '1d') {
-          this.speaksOfDays = true;
-          return this.fail('to look at the range of a day it needs candles of one day');
+          return this.failDays('to look at the range of a day it needs candles of one day');
         }
         const share100 = part[3] || (part[4] === 'half' ? '50' : part[4] === 'quarter' ? '25' : null);
         if (share100 === null) return this.fail('say the part in percent, as "in the top 30% of its range"');
@@ -3066,8 +3074,7 @@ export class Phrases {
       const isUp = got[2] ? true : got[3] ? false : (right.side ?? null);
       if (isUp === null) return this.fail('say above or below what');
       if (/ (?:day|daily) /.test(need(got[0])) && this.interval !== '1d') {
-        this.speaksOfDays = true;
-        return this.fail('to look at each day by itself it needs candles of one day');
+        return this.failDays('to look at each day by itself it needs candles of one day');
       }
       const left = right.is === 'price' ? PRICE : this.meant(right);
       const all = (up: boolean, of: Expr): Expr => {

@@ -39,6 +39,8 @@ const schema = baseEnvSchema
 
       EDGE_KILL_STATE_PATH: z.string().default('.data/edge-kill-state.json'),
 
+      EDGE_CARD_ART_DIR: z.string().trim().default(''),
+
       EDGE_COMPLIANCE_QUEUE_PATH: z.string().default('.data/edge-compliance-queue.json'),
 
       EDGE_RECONCILE_LAST_PATH: z.string().default('.data/edge-reconcile-last.json'),

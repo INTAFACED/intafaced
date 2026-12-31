@@ -21,7 +21,7 @@ pub struct Ask {
     pub recurring: bool,
 }
 
-fn channel_open(card: &Card, channel: &str) -> bool {
+pub(crate) fn channel_open(card: &Card, channel: &str) -> bool {
     match channel {
         "online" => card.online,
         "contactless" => card.contactless,
@@ -31,7 +31,7 @@ fn channel_open(card: &Card, channel: &str) -> bool {
     }
 }
 
-fn approved_spend(
+pub(crate) fn approved_spend(
     m: &Moves<'_>,
     card_id: &str,
     unit: &str,
@@ -40,7 +40,9 @@ fn approved_spend(
     let now_ms = m.now().0;
     let total: String = with(m.store(), |c| {
         Ok(c.query_one(
-            "SELECT COALESCE(SUM(a.amount), 0)::text \
+            "SELECT (COALESCE(SUM(a.amount), 0) + COALESCE((SELECT sum(n.held::numeric+n.charged+n.excess+n.standby) * 0.01 FROM bank.purchase_status n \
+                WHERE n.card_id = $1::text::uuid AND $4::text IS NULL \
+                AND n.started_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')),0))::text \
                FROM bank.card_authorizations a \
               WHERE card_id = $1::text::uuid AND decision = 'approved' AND status <> 'rejected' \
                 AND decided_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') \
@@ -55,7 +57,7 @@ fn approved_spend(
 
 /// A block the cardholder set, a live programme rule, a challenge policy, or an order that pays from another asset
 /// first: the code that applied them is gone, so the card declines and never passes one by in silence.
-fn has_a_rule_nobody_applies(m: &Moves<'_>, card: &Card) -> Result<bool, Refusal> {
+pub(crate) fn has_a_rule_nobody_applies(m: &Moves<'_>, card: &Card) -> Result<bool, Refusal> {
     with(m.store(), |c| {
         Ok(c.query_one(
             "SELECT EXISTS (SELECT 1 FROM bank.card_controls WHERE card_id = $1::text::uuid AND lifted_at IS NULL) \
@@ -69,43 +71,14 @@ fn has_a_rule_nobody_applies(m: &Moves<'_>, card: &Card) -> Result<bool, Refusal
     })
 }
 
-fn decline_reason(
+pub(crate) fn decline_reason(
     m: &Moves<'_>,
     card: &Card,
     amount: Amount,
     channel: &str,
     partner_available: Amount,
 ) -> Result<Option<&'static str>, Refusal> {
-    // A card that settles in another asset, or that is good for a number of payments, needs code that is not here.
-    let unserved = card.settlement_asset_id != card.asset_id
-        || card.uses_allowed.is_some()
-        || has_a_rule_nobody_applies(m, card)?;
-    if card.status != "active" || card.inactive() || unserved {
-        return Ok(Some("bank.card_not_active"));
-    }
-    if amount > card.per_authorization_limit {
-        return Ok(Some("bank.card_limit_exceeded"));
-    }
-    if !channel_open(card, channel) {
-        return Ok(Some("bank.card_channel_off"));
-    }
-    if let Some(limit) = card.daily_limit
-        && approved_spend(m, &card.id, "day", None)? + amount > limit
-    {
-        return Ok(Some("bank.card_daily_limit_exceeded"));
-    }
-    if let Some(limit) = card.monthly_limit
-        && approved_spend(m, &card.id, "month", None)? + amount > limit
-    {
-        return Ok(Some("bank.card_monthly_limit_exceeded"));
-    }
-    if channel == "atm"
-        && let Some(limit) = card.cash_limit
-        && approved_spend(m, &card.id, "day", Some("atm"))? + amount > limit
-    {
-        return Ok(Some("bank.card_cash_limit_exceeded"));
-    }
-    Ok((partner_available < amount).then_some("bank.card_partner_insufficient_funds"))
+    Ok(crate::cards::room::of_card(m, card, channel, partner_available)?.refuses(amount))
 }
 
 fn record_decision(
@@ -179,6 +152,11 @@ pub(super) fn decline_claimed(
 pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     m.d.assert_module_enabled()?;
     m.d.assert_issuer_may_mutate()?;
+    let id = crate::cards::read_card(m.d, &ask.card_id)?.id;
+    crate::locks::with_lock(m.store(), "card-notice", &id, || decide_locked(m, ask))
+}
+
+fn decide_locked(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     let card = crate::cards::read_card(m.d, &ask.card_id)?;
     if let Some(already) = read_by_ref(m, &card.id, &ask.authorization_ref)? {
         let stranded = already.decision == "approved"
@@ -200,7 +178,8 @@ pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     }
     let available = partner_available(m, &card)?;
     let channel = ask.channel.as_deref().unwrap_or("card-present");
-    let decline = decline_reason(m, &card, ask.amount, channel, available)?;
+    let decline = decline_reason(m, &card, ask.amount, channel, available)?
+        .or_else(|| card.shop_refusal(ask.merchant.as_deref(), ask.merchant_category.as_deref()));
     let claimed = record_decision(m, &card, ask, channel, decline)?;
     if claimed.decision == "declined" {
         tell_issuer(m);
@@ -209,7 +188,15 @@ pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     commit_partner_hold(m, &card, &claimed)
 }
 
-pub(super) const PARTNER_NOT_ASKED: [&str; 3] = [
+pub(super) const PARTNER_NOT_ASKED: [&str; 10] = [
+    // The door out of Spending said no before anything moved.
+    "bank.account_frozen_self",
+    "bank.security_locked",
+    "bank.security_lock_unavailable",
+    "bank.security_lock_unset",
+    "bank.partner_insufficient_funds",
+    "bank.partner_balance_not_known",
+    "bank.partner_unavailable",
     "bank.posting_frozen",
     "bank.partner_stopped",
     "bank.partner_stop_unreadable",

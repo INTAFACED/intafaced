@@ -136,7 +136,8 @@ it('what can be paid with is right while the payment is in the network and not y
   // Nobody can say, and it isn't told as nothing.
   const read = network.balance;
   Object.assign(network, { balance: () => Promise.reject(new Error('the node is away')) });
-  expect(await free()).toBeNull();
+  // Beside svc-money it is that one's to say, and it has a line to the network of its own.
+  expect(await free()).toBe(w.money === null ? null : '297');
   Object.assign(network, { balance: read });
 });
 

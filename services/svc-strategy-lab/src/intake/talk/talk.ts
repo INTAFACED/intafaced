@@ -12,9 +12,10 @@ import { need } from '../../fx.js';
 import type { CoinNames } from '../coins.js';
 import { spelled } from '../spelling.js';
 import { asWritten, plainText } from './plain-text.js';
-import { Asked, Doubt, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
+import { Asked, Doubt, NeedsDays, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
 import { FILLER, SIGNIFICANT, claims, speaksOfOthers } from './harmless.js';
 import { momentumWithoutLength } from './momentum.js';
+import { noLine } from './subject.js';
 
 /**
  * Reads an idea the way people talk about one: the coin, the candles, the stop and the size wherever they stand, and around them who buys and
@@ -2595,6 +2596,12 @@ function askedAtOnce(heard: string, typed: string): void {
       howLong === 'roc' && !/\broc\b/i.test(typed) ? 'rate of change' : howLong,
       `this is how far the price has moved over so many candles. Say over how many, as "10 candle ${howLong === 'roc' ? 'ROC' : 'momentum'}"`,
     );
+  const unknown = noLine(heard);
+  if (unknown !== null)
+    throw new Asked(
+      unknown,
+      'the lab knows no line by this name. Say what has to be there, as "the price is above 150" or "the RSI is above 50"',
+    );
 }
 /** "Buy each time it drops another 5%". */
 const ANOTHER = /\b(?:falls|drops|dips|rises|gains|climbs|loses|pumps|dumps|goes up|goes down) (?:by )?(?:another|a further) \d[\d.]* %/;
@@ -2763,7 +2770,7 @@ export function heldAgainst(
 ): void {
   const all = JSON.stringify(rules);
   if (VOLUME_OF_THE_DAY_BEFORE.test(s) && (settings.interval ?? assumed) !== '1d' && all.includes('{"of":{"price":"volume"},"ago":1}'))
-    throw new Unclear('', 'to hold the volume against that of the day before it needs candles of one day');
+    throw new NeedsDays('', 'to hold the volume against that of the day before it needs candles of one day');
   // "RSI below 30, wait for a green candle": it can come later, when the first is over.
   if (
     /\bwait(?:ing)? (?:for|until) (?:(?:a|an|the|first|next|one|it|there|is|closes|to|close|print|prints) )*(?:green|red|bullish|bearish|hammer|engulfing|inside|outside|doji|bounce|retest|pullback)\b/.test(

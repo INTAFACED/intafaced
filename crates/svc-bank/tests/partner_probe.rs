@@ -107,6 +107,7 @@ fn mk_door(db: &TestDb, world: &Arc<Mutex<World>>) -> BankDoor {
         store: db.store(),
     })
     .unwrap()
+    .with_transfers(support::open_accounts())
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(StoryFreeze(Arc::clone(world))),

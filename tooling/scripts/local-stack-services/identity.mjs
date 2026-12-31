@@ -1,3 +1,4 @@
+import { edgeRooms } from '../../beta/beta-rooms-list.mjs';
 import { createHmac } from 'node:crypto';
 import { loadProfile } from '../owner-settings.mjs';
 import path from 'node:path';
@@ -59,6 +60,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
   name: 'identity',
   env: () => ({
     ...c('svc-identity', PORTS.identity),
+    ...(edgeRooms().LAB_URL ? { IDENTITY_LAB_URL: edgeRooms().LAB_URL } : {}),
     DATABASE_URL: dbUrl('svc_identity', secrets),
     ...(process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS
       ? { REFRESH_RECOVERY_SECONDS: process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS }

@@ -2,7 +2,7 @@ import http from 'node:http';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { AddressReader, type AddressReaderOptions } from '@intafaced/address-reader';
 import { MarketReader, type MarketReaderOptions, type RealMarket } from '@intafaced/market-reader';
-import type { UserVenueDepositRoute } from '@intafaced/venue-contracts';
+import { PRACTICE_VENUE_ID, type UserVenueDepositRoute } from '@intafaced/venue-contracts';
 import { deployedMarketTerms, userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
@@ -15,7 +15,7 @@ import { traderPast } from './trader-past.js';
 import { PracticeVenue } from './venue.js';
 
 /** Its own id: a person's account, orders and sessions on another exchange are never mixed with these. */
-export const PRACTICE_VENUE_ID = 'intafaced-practice';
+export { PRACTICE_VENUE_ID };
 const TICK_MS = 1_000;
 const LISTING_AGAIN_MS = 5_000;
 const LISTING_EVERY_MS = 600_000;

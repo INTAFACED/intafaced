@@ -132,7 +132,8 @@ export function moveOf(one: Moved, now: Time): Move {
         'now',
       ),
     );
-  if (state === 'arrived') steps.push(step(`Reached ${name}`, time(left?.arrivedAt) ?? one.at));
+  const reached = one.creditedAt === undefined ? (time(left?.arrivedAt) ?? one.at) : one.creditedAt;
+  if (state === 'arrived') steps.push(step(`Reached ${name}`, reached, 'done'));
   else if (state === 'not credited') steps.push(step('Not credited', one.at, 'failed'));
   else if (state === 'came back')
     steps.splice(0, steps.length, step(`Didn’t leave ${start ? PLACE[start] : 'where it was'}`, one.at, 'failed'));
@@ -182,7 +183,7 @@ export function moveOf(one: Moved, now: Time): Move {
     from,
     to,
     startedAt: one.at,
-    endedAt: state === 'moving' || state === 'asking' ? null : (time(left?.arrivedAt) ?? one.at),
+    endedAt: state === 'moving' || state === 'asking' ? null : (reached ?? one.at),
     state,
     late,
     ...(unread ? { unread } : {}),

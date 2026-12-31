@@ -1,0 +1,46 @@
+/** The rooms that came later, on a laptop. Each is one line in `SCREENS`; without a name in the address stands everything they can do. */
+import { useContext, type JSX } from 'react';
+import { EVERYTHING_TITLE } from '../../base/more-of.ts';
+import { HouseIs } from '../columns/kit.tsx';
+import { Title } from '../glass/parts.tsx';
+import { Pane } from '../glass/pool.tsx';
+import { screen, useStands, type Screens } from './frame.tsx';
+import { Rows } from './row.tsx';
+import type { RoomsProps } from './screen.ts';
+import { useThings } from './things.ts';
+import './rooms.css';
+
+/** `card: screen(() => import('./card/laptop.tsx').then((m) => m.Card)),` */
+const SCREENS: Screens = {
+  pay: screen(() => import('./pay/laptop.tsx').then((m) => m.Pay)),
+  card: screen(() => import('./card/laptop.tsx').then((m) => m.Card)),
+};
+
+export function Rooms(props: RoomsProps): JSX.Element {
+  const { room, inside } = useStands(SCREENS, props, (say, press) => (
+    <Pane className="rm-words">
+      <p className="words">{say}</p>
+      {press}
+    </Pane>
+  ));
+  return (
+    <main className={`rm${room ? '' : ' rm-all'}`} data-room={room?.name}>
+      {room ? inside : <Everything {...props} />}
+    </main>
+  );
+}
+function Everything({ plug }: RoomsProps): JSX.Element {
+  const { open } = useContext(HouseIs),
+    all = useThings(plug, (page) => open('home', 0, '', page), false);
+  return (
+    <>
+      <h1>{EVERYTHING_TITLE}</h1>
+      {all.map((one) => (
+        <Pane key={one.under} label={one.title}>
+          <Title>{one.title}</Title>
+          <Rows of={one} />
+        </Pane>
+      ))}
+    </>
+  );
+}

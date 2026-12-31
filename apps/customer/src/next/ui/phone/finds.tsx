@@ -125,7 +125,7 @@ export function Finds({
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
         else if (v.room === 'desk' && v.part !== RECORDED)
           to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
-        else if (v.room === 'door' || v.room === 'replay' || v.room === 'follow' || v.room === 'desk') {
+        else if (v.room === 'door' || v.room === 'replay' || v.room === 'follow' || v.room === 'more' || v.room === 'desk') {
           field.current?.blur();
           clear();
           house.current.leave?.(v);

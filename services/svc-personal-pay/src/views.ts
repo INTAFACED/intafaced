@@ -228,9 +228,11 @@ const LOOKS_MS = 2_000;
  * What this wallet can pay with. What it has and what is signed away are both of the newest block that we have read, so a payment is in one of the two and
  * never in both. `null`: nobody can say right now.
  */
-async function freeOf({ sql, network, head }: App, me: string, wallet: Address | null): Promise<bigint | null> {
+async function freeOf({ sql, network, head, promises }: App, me: string, wallet: Address | null): Promise<bigint | null> {
   if (head === null || wallet === null) return null;
   const tooLong = new Promise<null>((give) => void setTimeout(give, LOOKS_MS, null).unref());
+  // Another part of the app may have promised something of it as well, and only svc-money knows that.
+  if (promises !== null) return Promise.race([promises.free({ id: me, wallet }).catch(() => null), tooLong]);
   const [has, held] = await Promise.all([
     Promise.race([network.balance(wallet, head.block).catch(() => null), tooLong]),
     heldBy(sql, me, { before: head.time, wallet, after: head.block }),

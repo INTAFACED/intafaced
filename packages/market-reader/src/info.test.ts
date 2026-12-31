@@ -596,3 +596,40 @@ it('reads the lines of every market within half an hour of a start, beside peopl
   clearInterval(look);
   line.close();
 });
+
+// Catches: copied accounts taking the room for almost every scan repair, including the benchmark needed by all markets.
+it('gets Bitcoin first and repairs all lines beside continuous account history, within the same minute budgets', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const ignore = () => undefined;
+  const read: string[] = [];
+  // Keep the account reader going a piece at a time while the scan queues behind it.
+  const history = async () => {
+    for (;;) await line.room(104, 'follow');
+  };
+  void history().catch(ignore);
+  await vi.advanceTimersByTimeAsync(1_000);
+  for (let n = 0; n < 346; n += 1) {
+    const coin = n === 345 ? 'BTC' : 'M' + n;
+    const ask = {
+      type: 'candleSnapshot' as const,
+      coin,
+      interval: '1m',
+      startMs: Date.now() - 1_800_000,
+      endMs: Date.now(),
+      toNow: true as const,
+    };
+    void line.ask(ask, 'lines').answer.then(() => read.push(coin), ignore);
+  }
+  const first = line.report();
+  expect(first.follow.weight).toBeGreaterThan(300);
+  for (let minute = 1; minute <= 29; minute += 1) {
+    await vi.advanceTimersByTimeAsync(60_000);
+    const { follow, lines } = line.report();
+    expect(follow.weight).toBeGreaterThanOrEqual(208);
+    expect(lines.weight).toBeLessThanOrEqual(360);
+    expect(follow.weight + lines.weight).toBeLessThanOrEqual(880);
+    if (minute === 2) expect(read[0]).toBe('BTC');
+  }
+  expect(read).toHaveLength(346);
+  line.close();
+});

@@ -10,7 +10,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { unitsOf, usd, type Book, type Deal } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
-import { pretendKey, type Human } from '../people.js';
+import { betweenServices, pretendKey, type Human } from '../people.js';
 import type { Station } from '../power.js';
 
 type Words = call.ToSign;
@@ -47,7 +47,9 @@ const RUNNING = new Set<call.PaymentState>(['to_sign', 'asked', 'planned', 'send
 
 export const PEOPLE_PAY: PartKind = {
   service: 'svc-personal-pay',
-  settings: ({ seed, people, usdc, folder }, node) => {
+  asks: ['svc-money'],
+  settings: ({ seed, people, usdc, folder, services }, node) => {
+    const money = services.get('svc-money');
     const keyFile = join(folder, 'relayer.json');
     writeFileSync(keyFile, JSON.stringify({ relayer: pretendKey(`${seed} relayer`) }), { mode: 0o600 });
     return {
@@ -59,6 +61,9 @@ export const PEOPLE_PAY: PartKind = {
       PERSONAL_PAY_RETRY_SECONDS: '1',
       IDENTITY_URL: people.url,
       PROTOCOL_URL: people.url,
+      ...(money === undefined
+        ? {}
+        : { PERSONAL_PAY_MONEY_URL: money, INTERNAL_SERVICE_SECRET: betweenServices(seed), INTERNAL_SERVICE_BODY_BIND: 'require' }),
     };
   },
   open: (town, stations) => new PeoplePay(town, stations),

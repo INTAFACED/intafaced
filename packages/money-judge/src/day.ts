@@ -1,3 +1,4 @@
+import { freePort } from '@intafaced/feature-test-kit';
 import { join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -61,17 +62,21 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const all = ['ada', 'ben', 'cleo', 'dan'].map((name) => people.add(name));
   await people.listen();
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
-  const town: Town = { seed, dice, world, usdc, book, people, folder, rounds: () => rounds() };
+  const services = new Map<string, string>();
+  const town: Town = { seed, dice, world, usdc, book, people, services, folder, rounds: () => rounds() };
 
   const kind = options.network === undefined || options.network === 'any' ? dice.one(['calm', 'ordinary'] as const) : options.network;
   const providers: Provider[] = [];
   const stations: Station[] = [];
   const heads: number[] = [];
   const parts: Part[] = [];
-  for (const { kind: part, folder: home, database } of options.parts) {
+  const asksOf = ({ kind: { asks = [] } }: (typeof options.parts)[number]): number => asks.length;
+  for (const { kind: part, folder: home, database } of [...options.parts].sort((a, b) => asksOf(a) - asksOf(b))) {
     const own: Station[] = [];
     for (let left = dice.chance(0.3) ? 2 : 1; left > 0; left--) {
       const i = stations.length;
+      const url = `http://127.0.0.1:${await freePort()}`;
+      if (own.length === 0) services.set(part.service, url);
       const provider = new Provider(world, { ...MIXES[kind], seed: `${seed} ${i}` });
       const station = new Station({
         name: `${part.service} ${own.length + 1}`,
@@ -79,6 +84,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
         command: [process.execPath, 'dist/index.js'],
         database,
         ready: '/ready',
+        url,
         env: { APP_ENV: 'test', NODE_ENV: 'test', LOG_LEVEL: 'error', ...part.settings(town, await provider.listen()) },
       });
       heads.push(0);
@@ -100,6 +106,14 @@ export async function playDay(options: DayOptions): Promise<Day> {
     for (const end = Date.now() + most; Date.now() < end; await sleep(4))
       if (stations.every((s, i) => !s.on || (heads[i] ?? 0) >= (from[i] ?? 0) + 2)) return true;
     return false;
+  };
+  /** Whoever asks another service is ready only once that one answers. */
+  const starts = async (station: Station): Promise<void> => {
+    for (const other of stations.slice(0, stations.indexOf(station))) {
+      other.plan(null);
+      await other.start();
+    }
+    await station.start();
   };
   const cut = (): Cut => {
     const at = dice.one(['database', 'database', 'commit', 'commit', 'network', 'sending'] as const);
@@ -168,7 +182,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
       if (dice.chance(0.6)) await rounds(400);
       for (const s of stations) {
         if (dice.chance(0.5)) s.plan(null);
-        if (!s.on && dice.chance(0.7)) await s.start();
+        if (!s.on && dice.chance(0.7)) await starts(s);
       }
       await everyPart((part) => part.looks());
       book.look();
@@ -179,10 +193,8 @@ export async function playDay(options: DayOptions): Promise<Day> {
     for (const part of parts) part.front.faults = false;
     world.full = false;
     for (const provider of providers) provider.calm = true;
-    for (const s of stations) {
-      s.plan(null);
-      await s.start();
-    }
+    for (const s of stations) s.plan(null);
+    for (const s of stations) await starts(s);
     await everyPart((part) => part.front.arrive());
     const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
     for (const h of all) usdc.give(h.address, 1_000_000_000_000n);

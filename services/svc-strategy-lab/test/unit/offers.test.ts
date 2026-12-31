@@ -24,6 +24,36 @@ function meant(text: string) {
 const told = (offers: readonly Offer[]): string => offers.flatMap((o) => o.changed).join(' ');
 
 describe('a sentence that is not understood gets ideas near it', () => {
+  // #20998: beside the "no" stood another rule on candles of an hour, and nobody learned that their own works on days.
+  it.each([
+    ['SOL 1h buy when volume is higher than yesterday, stop 3%', '1h', 'SOL 1d buy when volume is higher than yesterday, stop 3%'],
+    [
+      "BTC 1h buy when it closes in the bottom 10% of the day's range, sell after 3 days, stop 3%",
+      '1h',
+      "BTC 1d buy when it closes in the bottom 10% of the day's range, sell after 3 days, stop 3%",
+    ],
+    ['Buy ETH on the 4 hour chart after a red day, stop 3%', '4 hour', 'Buy ETH on the 1d chart after a red day, stop 3%'],
+  ])('their own idea on candles of one day, where only those can show it: %s', (typed, length, text) => {
+    expect(offersFor(typed)).toEqual([
+      { kind: 'almost', text, changed: [`You wrote “${length}”. Here it looks at the price once a day.`] },
+    ]);
+    expect(read(text).strategy.interval).toBe('1d');
+  });
+  it('offers no days where they would not help, or where the length was chosen beside the words', () => {
+    const helpless = 'SOL 1h buy when volume is higher than yesterday and mars is in retrograde, stop 3%';
+    const chosen = { from: 'words', text: 'SOL buy when volume is higher than yesterday, stop 3%', settings: { interval: '1h' } } as const;
+    for (const no of [helpless, chosen]) expect(told(offersFor(no))).not.toContain('once a day');
+  });
+  // There "1h" is part of the rule and no length of candles: "in 1d" would be another idea, and the offer would not say so.
+  it.each([
+    'SOL buy when volume is higher than yesterday and it falls 2% in 1h, stop 3%',
+    'SOL buy after a red day and when it is up 2% in 1 hour, stop 3%',
+    'SOL buy when it falls 2% in 1h and closes in the bottom 10% of its daily range, stop 3%',
+    'SOL buy after a red day, sell after 1h, stop 3%',
+  ])('never makes a day of an hour that is part of the rule: %s', (typed) => {
+    expect(offersFor(typed).filter(({ text }) => /1d/.test(text))).toEqual([]);
+  });
+
   // #20713: ME, PEOPLE and NEAR are markets too, and small talk with such a word in it was never left out.
   it.each([
     ['Buy SOL when the RSI is below 30 and it feels right to me, stop 4%', 'SOL', 'Left out “it feels right to me”'],
@@ -40,6 +70,36 @@ describe('a sentence that is not understood gets ideas near it', () => {
       return;
     }
     throw new Error('understood');
+  });
+
+  // Catches: 'Left out “smart money is buy the dip”' under a refusal that quotes "smart money is buying the dip" (#20932).
+  it.each([
+    'smart money is buying the dip',
+    'whales buy SOL like mad',
+    'CNBC was selling fear',
+    'Elon’s dog says “go”',
+    'whales sold above 60k',
+    'whales hold forty four coins',
+    'Whales bought 5 percent of it',
+  ])('the refusal and the offer below it both quote the words as they were typed: %s', (typed) => {
+    try {
+      draftOrOffers({ from: 'words', text: `Buy SOL when the RSI is below 30 and ${typed}, stop 4%` }, LISTED);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      expect(error.more.problems?.[0]?.text).toBe(typed);
+      expect(error.more.offers?.[0]?.changed.join(' ')).toMatch(/^(Left out|This is only a part of your idea\. Left out is) “/);
+      expect(error.more.offers?.[0]?.changed.join(' ')).toContain(` “${typed}”, which the lab cannot read.`);
+      return;
+    }
+    throw new Error('understood');
+  });
+  it('also where the lab had to put the spelling right, or had one of its rules stand in', () => {
+    expect(told(offersFor('Buy SOL when the RSI is belwo 30 and Smart Mony is Bullishh, stop 4%'))).toContain(
+      'Left out “Smart Mony is Bullishh”',
+    );
+    expect(told(offersFor('buy tao each time it drops another 5 percent, stop 30 percent'))).toContain(
+      'The lab cannot read “each time it drops another 5 percent”.',
+    );
   });
 
   // As somebody wrote it, the nearest idea in plain words, and what has to be named beside it.
@@ -333,6 +393,13 @@ describe('an offer that takes a guess names it', () => {
     // #20891: only two averages of ours were offered.
     ['Buy SOL when momentum is above 5, stop 3%', /up 5% in 10 /, /over how many candles .* over 10 candles/],
     ['Buy SOL when RSI is below 30 and momentum is below -5%, stop 3%', /RSI is below 30 and .*down 5% in 10 /, /over how many candles/],
+    // #20911: the price was taken for the trend without a word.
+    ['Buy SOL when the trend is above the 200 EMA, stop 3%', /price is above the 200 EMA\. Stop/, /“trend” is no line of the lab/],
+    [
+      'Buy SOL when RSI is below 30 and the trend is above the 50 EMA, stop 3%',
+      /RSI is below 30 and .*above the 50 EMA/,
+      /the price that is meant/,
+    ],
   ])('%s', (text, offered, named) => {
     const found = offersFor(text).filter((o) => offered.test(o.text));
     expect(found.length).toBeGreaterThan(0);

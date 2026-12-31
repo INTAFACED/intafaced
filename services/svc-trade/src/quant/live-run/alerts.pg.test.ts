@@ -210,7 +210,7 @@ describe('alerts from outside', () => {
       trades: false,
       says: ['not opened: something newer came in after it', 'opened'],
     },
-    { how: 'the run was stopped before it was looked at', next: null, trades: false, says: ['not opened: the run was over'] },
+    { how: 'the run was stopped before it was looked at', next: null, trades: false, says: ['not opened: it was over'] },
     { how: 'the run was stopped while its order had no answer', next: null, trades: true, says: ['opened'] },
   ])('says what became of every alert: $how', async ({ next, trades, says }) => {
     const w = world();

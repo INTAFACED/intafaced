@@ -1,0 +1,57 @@
+/** The rooms that came later, on the phone. Each is one line in `SCREENS`; without a name in the address stands everything they can do. */
+import { useLayoutEffect, useRef, type JSX } from 'react';
+import { EVERYTHING_TITLE } from '../../base/more-of.ts';
+import { useOpens } from '../phone/opens.ts';
+import { Pane } from '../phone/pool.tsx';
+import { screen, useStands, type Screens } from './frame.tsx';
+import { Rows } from './row.tsx';
+import type { RoomsProps } from './screen.ts';
+import { useThings } from './things.ts';
+import './rooms.css';
+
+/** `card: screen(() => import('./card/phone.tsx').then((m) => m.CardPhone)),` */
+const SCREENS: Screens = {
+  pay: screen(() => import('./pay/phone.tsx').then((m) => m.PayPhone)),
+  card: screen(() => import('./card/phone.tsx').then((m) => m.CardPhone)),
+};
+
+export function Rooms(props: RoomsProps): JSX.Element {
+  const { at, back } = props,
+    { room, inside } = useStands(SCREENS, props, (say, press) => (
+      <Pane>
+        <p className="words">{say}</p>
+        {press}
+      </Pane>
+    )),
+    page = useRef<HTMLElement>(null);
+  // Another part begins at its first line.
+  useLayoutEffect(() => {
+    if (at !== null) page.current?.closest('.room')?.scrollTo({ top: 0 });
+  }, [at]);
+  return (
+    <main className={`rm${room ? '' : ' rm-all'}`} ref={page} data-room={room?.name}>
+      <header className="rm-back">
+        <button type="button" className="back-to" onClick={back}>
+          ← Back
+        </button>
+        <h1>{room ? room.title : EVERYTHING_TITLE}</h1>
+      </header>
+      {room ? inside : <Everything {...props} />}
+    </main>
+  );
+}
+function Everything({ plug }: RoomsProps): JSX.Element {
+  const open = useOpens();
+  return (
+    <>
+      {useThings(plug, (page) => open(page, -1), true).map((one) => (
+        <Pane key={one.under} label={one.title}>
+          <div className="ttl">
+            <h2>{one.title}</h2>
+          </div>
+          <Rows of={one} />
+        </Pane>
+      ))}
+    </>
+  );
+}

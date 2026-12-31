@@ -1,0 +1,279 @@
+import { z } from 'zod';
+import { defineProcedure } from '@intafaced/contracts/procedure';
+import type { ServiceName } from '@intafaced/contracts/service-keys';
+import {
+  carrySchema,
+  elsewhereSchema,
+  keySchema,
+  openSchema,
+  payAmountSchema,
+  promiseSchema,
+  purseSchema,
+  receiptsSchema,
+  sumSchema,
+  takeSchema,
+  userSchema,
+  walletSchema,
+  wardSchema,
+  type Room,
+} from './schemas.js';
+
+/** Who may ask, and for which part of the app it speaks. Nobody says it in the call: the signature of the calling service decides it. */
+export const ROOM_OF = { 'svc-personal-pay': 'people-pay', 'svc-get-paid': 'get-paid', 'svc-savings': 'save' } as const satisfies Partial<
+  Record<ServiceName, Room>
+>;
+const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid', 'svc-savings'];
+
+const base = { service: 'svc-money', transport: 'http', method: 'POST', access: { caller: 'service', callers } } as const;
+const CALL = { 'money.input_invalid': 'BAD_REQUEST', 'money.service_only': 'UNAUTHORIZED' } as const;
+/** Nobody can say right now. Nothing was taken by this call, and the same call asks again. */
+const UNSEEN = { 'money.unseen': 'SERVICE_UNAVAILABLE' } as const;
+const NOT_FOUND = { 'money.not_found': 'NOT_FOUND' } as const;
+const OTHER = {
+  /** The same key with other terms. */
+  'money.key_used': 'CONFLICT',
+  /** This wallet's payment number stands for something else. */
+  'money.number_used': 'CONFLICT',
+} as const;
+
+const NINA = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
+const WALLET = `0x${'1a'.repeat(20)}`;
+const sample = {
+  key: 'payment:7d2c1f50-0a3e-4c0a-9a55-1f5b0e8f7a02',
+  amount: '4.5',
+  to: `0x${'2b'.repeat(20)}`,
+  toUser: null,
+  nonce: `0x${'3c'.repeat(32)}`,
+  validFrom: null,
+  diesAt: '2027-01-01T00:00:00Z',
+  what: { kind: 'person', title: 'Pizza', payee: 'sam' },
+  refunds: null,
+};
+const signed = { ...sample, userId: NINA, wallet: WALLET, signedAt: '2026-12-30T10:00:00.123Z' };
+
+/**
+ * Asked before a signature is stored or sent. All of these or none. The same call again gives the same promises. Whoever gets no answer knows nothing
+ * and asks again with the same keys. Without a yes from here nothing may be sent.
+ */
+export const MONEY_TAKE = defineProcedure({
+  ...base,
+  name: 'money.takes.create',
+  path: '/s2s/v1/takes',
+  refusals: {
+    ...CALL,
+    ...UNSEEN,
+    ...OTHER,
+    'money.not_enough': 'CONFLICT',
+    /** Its time is over, or it was let go. It is never taken again. */
+    'money.over': 'CONFLICT',
+    /** What it gives back isn't known here, hasn't arrived, or was paid to somebody else. */
+    'money.refund_unknown': 'CONFLICT',
+    'money.refund_too_much': 'CONFLICT',
+    /** The payer turned payments off, or wants no more than so much to leave in a day. */
+    'money.off': 'CONFLICT',
+    'money.over_day': 'CONFLICT',
+    /** Savings go only into the one contract that brings them back. */
+    'money.not_there': 'CONFLICT',
+  },
+  input: takeSchema,
+  checks: {
+    ends_after_it_begins: { at: 'input.takes[]', says: 'it ends before it begins' },
+    no_payment_twice: { at: 'input', says: 'the same payment twice' },
+  },
+  output: z.object({ promises: z.array(promiseSchema) }),
+  samples: [
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, takes: [sample] } },
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, validFrom: '2026-12-31T00:00:00Z' }] } },
+    { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, amount: 4.5 }] } },
+    { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, amount: '0.00' }] } },
+    {
+      verdict: 'refuse',
+      by: 'ends_after_it_begins',
+      input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, validFrom: sample.diesAt }] },
+    },
+    { verdict: 'refuse', by: 'no_payment_twice', input: { userId: NINA, wallet: WALLET, takes: [sample, sample] } },
+    { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, takes: [] } },
+  ],
+});
+export const MONEY_CARRY = defineProcedure({
+  ...base,
+  name: 'money.takes.carry',
+  path: '/s2s/v1/takes/carry',
+  refusals: { ...CALL, ...OTHER },
+  input: carrySchema,
+  checks: {
+    ends_after_it_begins: { at: 'input.rows[]', says: 'it ends before it begins' },
+    no_payment_twice: { at: 'input', says: 'the same payment twice' },
+  },
+  output: z.object({ kept: z.number().int() }),
+  samples: [
+    { verdict: 'accept', input: { rows: [], last: true } },
+    { verdict: 'accept', input: { rows: [signed], last: false } },
+    { verdict: 'refuse', input: { rows: [sample], last: false } },
+    { verdict: 'refuse', by: 'ends_after_it_begins', input: { rows: [{ ...signed, validFrom: sample.diesAt }], last: false } },
+    { verdict: 'refuse', by: 'no_payment_twice', input: { rows: [signed, signed], last: false } },
+  ],
+});
+/** What has become of a promise. This is the truth: an event only says that it is time to look. */
+export const MONEY_PROMISE_READ = defineProcedure({
+  ...base,
+  name: 'money.promises.read',
+  path: '/s2s/v1/promises/read',
+  refusals: { ...CALL, ...NOT_FOUND },
+  input: z.object({ key: keySchema }).strict(),
+  output: promiseSchema,
+  samples: [
+    { verdict: 'accept', input: { key: sample.key } },
+    { verdict: 'refuse', input: { key: 'Pizza for sam' } },
+  ],
+});
+/**
+ * The payer turned round before they signed, so nothing can move. Only for a payment whose signature the part of the app never had: anything that was
+ * signed ends when the network says so. One that has moved all the same is answered as it is.
+ */
+export const MONEY_LET_GO = defineProcedure({
+  ...base,
+  name: 'money.promises.let_go',
+  path: '/s2s/v1/promises/let-go',
+  refusals: { ...CALL, ...NOT_FOUND },
+  input: z.object({ key: keySchema, because: z.literal('never_signed') }).strict(),
+  output: promiseSchema,
+  samples: [
+    { verdict: 'accept', input: { key: sample.key, because: 'never_signed' } },
+    { verdict: 'refuse', input: { key: sample.key, because: 'paid' } },
+  ],
+});
+export const MONEY_PURSE = defineProcedure({
+  ...base,
+  name: 'money.purse.read',
+  path: '/s2s/v1/purse',
+  refusals: CALL,
+  input: z.object({ userId: userSchema, wallet: walletSchema }).strict(),
+  output: purseSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET } },
+    { verdict: 'refuse', input: { userId: NINA, wallet: WALLET.toUpperCase() } },
+  ],
+});
+
+const bank = { ...base, access: { caller: 'service', callers: ['svc-bank'] } } as const;
+const left = { key: 'card:hold:7d2c1f50', asset: 'USDC', amount: '4.5', userId: NINA } as const;
+const asked = { counts: 'day', happened: false } as const;
+const DAY_SAMPLES = [
+  { verdict: 'refuse', input: { ...left, asset: 'EUR' } },
+  { verdict: 'refuse', input: { ...left, amount: '0' } },
+] as const;
+/**
+ * One limit for everything that leaves somebody, so one place counts it. Asked before money leaves Spending, by the key of the move there: the same key
+ * again counts once and has the same answer. Whoever gets no answer and knows of a limit lets nothing leave. `bill`: money that is set aside for one
+ * counts for itself. `happened`: it left while nobody answered here, so it is counted and not judged.
+ */
+export const MONEY_DAY_TAKE = defineProcedure({
+  ...bank,
+  name: 'money.day.take',
+  path: '/s2s/v1/day/take',
+  refusals: {
+    ...CALL,
+    /** It couldn't be counted in time. The same key asks again. */
+    ...UNSEEN,
+    'money.key_used': 'CONFLICT',
+    /** All of it came back under this key. Another try takes another one. */
+    'money.over': 'CONFLICT',
+  },
+  input: elsewhereSchema.extend({ counts: z.enum(['day', 'bill']), happened: z.boolean() }).strict(),
+  /** Not `ok`: nothing was counted, and nothing may leave. `left`: how much of the day there is after this. `again`: from when on it fits. */
+  output: z.object({ ok: z.boolean(), limited: z.boolean(), left: sumSchema.nullable(), again: z.string().datetime().nullable() }),
+  samples: [
+    { verdict: 'accept', input: { ...left, ...asked } },
+    { verdict: 'refuse', input: left },
+    ...DAY_SAMPLES.map(({ verdict, input }) => ({ verdict, input: { ...input, ...asked } })),
+  ],
+});
+/** `amount`: all that has come back of it so far. Said again, late, or before the question itself, it counts once. A key that is given back whole is over. */
+export const MONEY_DAY_BACK = defineProcedure({
+  ...bank,
+  name: 'money.day.back',
+  path: '/s2s/v1/day/back',
+  refusals: { ...CALL, 'money.key_used': 'CONFLICT' },
+  input: elsewhereSchema,
+  output: z.object({ ok: z.literal(true) }),
+  samples: [{ verdict: 'accept', input: left }, ...DAY_SAMPLES],
+});
+
+const dayLeft = z.object({
+  limited: z.boolean(),
+  /** So much goes through, and not a cent more. */
+  left: sumSchema.nullable(),
+  /** When more fits again, and how much more than before. */
+  frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
+});
+/** What is left before anybody asks to move money: for words on a page. It counts and holds nothing, so only the question itself decides. */
+export const MONEY_DAY_READ = defineProcedure({
+  ...bank,
+  name: 'money.day.read',
+  path: '/s2s/v1/day/read',
+  refusals: CALL,
+  input: elsewhereSchema.pick({ userId: true, asset: true }).strict(),
+  output: z.object({ day: dayLeft, bill: dayLeft }),
+  samples: [
+    { verdict: 'accept', input: { userId: NINA, asset: 'USDC' } },
+    { verdict: 'refuse', input: { userId: NINA, asset: 'EUR' } },
+    { verdict: 'refuse', input: { userId: NINA } },
+  ],
+});
+
+/** Behind the front door's `/api/money`: each is one signed-in person's own. */
+const mine = { service: 'svc-money', transport: 'http', access: { caller: 'signedIn' } } as const;
+const WHO = { 'money.sign_in': 'UNAUTHORIZED' } as const;
+
+/** What they paid out of their wallet, the newest first. `?before=` takes `next` of the page before. */
+export const MONEY_RECEIPTS = defineProcedure({
+  ...mine,
+  name: 'money.receipts.list',
+  method: 'GET',
+  path: '/v1/receipts',
+  refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
+  output: receiptsSchema,
+});
+/** What can still leave their wallet, and what they have said about that. */
+export const MONEY_OPEN = defineProcedure({
+  ...mine,
+  name: 'money.open.read',
+  method: 'GET',
+  path: '/v1/open',
+  refusals: WHO,
+  output: openSchema,
+});
+/** From the answer on nothing new is agreed to. What was signed before can still go, and the answer names every one of it. */
+export const MONEY_OFF = defineProcedure({
+  ...mine,
+  name: 'money.ward.off',
+  method: 'POST',
+  path: '/v1/off',
+  refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
+  output: openSchema,
+});
+export const MONEY_ON = defineProcedure({
+  ...mine,
+  name: 'money.ward.on',
+  method: 'POST',
+  path: '/v1/on',
+  refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
+  output: wardSchema,
+});
+/** A lower limit holds at once. A higher one, or none, a day later: whoever has the phone for an hour can't lift it. */
+export const MONEY_DAY = defineProcedure({
+  ...mine,
+  name: 'money.ward.day',
+  method: 'POST',
+  path: '/v1/day',
+  refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
+  input: z.object({ day: payAmountSchema.nullable() }).strict(),
+  output: wardSchema,
+  samples: [
+    { verdict: 'accept', input: { day: '250' } },
+    { verdict: 'accept', input: { day: null } },
+    { verdict: 'refuse', input: { day: '0' } },
+    { verdict: 'refuse', input: {} },
+  ],
+});

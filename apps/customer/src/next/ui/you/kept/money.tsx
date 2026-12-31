@@ -287,7 +287,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
         <p className="y-wrong">
           Your main key has {atLeast(fuel.has)} {fuel.asset} for the network’s fee. That is too little to stop something in a hurry.{' '}
           {offer.onlySigns
-            ? `Your wallet can’t fill that up yet. Send some ${fuel.asset} to ${account.owner} from another one.`
+            ? `Your wallet can’t fill that up${offer.walletFill ? ' from here' : ` yet. Send some ${fuel.asset} to ${account.owner} from another one`}.`
             : 'The next thing it signs fills that up, while your everyday wallet is open here.'}
         </p>
       ) : null}
@@ -364,7 +364,8 @@ function Change({
     return (
       <>
         <SendIn account={account} offer={offer} phone={phone} />
-        {closedWords(account) === null && !offer.notYet ? (
+        {/* Where one press fills a wallet the network is ours, and nothing that somebody sends from outside ever arrives there. */}
+        {closedWords(account) === null && !offer.notYet && !offer.walletFill ? (
           <>
             <p className="y-lead">Or send it here from any wallet, on {account.network} only.</p>
             {phone ? null : <Square of={account.address} label="The address as a code" />}

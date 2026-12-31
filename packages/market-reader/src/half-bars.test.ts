@@ -306,3 +306,83 @@ it('does not confirm the closed hour to scans until the gap in a live chart has 
   expect(numbers(repaired.rows.slice(0, 2))).toEqual(numbers(barsOf(made, '30m').slice(0, 2)));
   stop();
 });
+
+// Catches: an exchange listing the newest minutes late forever leaving an already filled gap in doubt after an uninterrupted stream.
+it('checks the old gap once the live trades cover the entire unsettled tail, even when the list stays late', async () => {
+  const { state, start, stop, minutes, look, made, asked } = market();
+  await minutes(30);
+  start();
+  await look('30m');
+  await look('1d');
+  await minutes(28);
+  stop();
+  await minutes(3);
+  state.lateMs = 5 * MINUTE;
+  start();
+  await minutes(1);
+  asked.length = 0;
+  const read = () => state.candles!.soFar({ coin: 'BTC', interval: '30m', startMs: TODAY, endMs: Date.now(), turn: 'lines' }, 700);
+  expect((await read()).wholeToMs).toBeLessThan(TODAY + HOUR);
+  await minutes(16);
+  await read();
+  await vi.advanceTimersByTimeAsync(0);
+  const repaired = await read();
+  expect(repaired.wholeToMs).toBe(Date.now());
+  expect(numbers(repaired.rows)).toEqual(numbers(barsOf(made, '30m')));
+  await minutes(16);
+  await read();
+  expect(asked).toEqual(['1m', '1m']);
+  stop();
+});
+
+// Catches: using what we heard after reconnecting as evidence of a missing minute, or waiting again after the list itself proves the gap.
+it.each([2, 8])('only the listed minutes can prove the gap when the stream has been back for %i minutes', async (back) => {
+  const { state, start, stop, minutes, look, made } = market();
+  await minutes(30);
+  start();
+  await look('30m');
+  await look('1d');
+  await minutes(28);
+  stop();
+  await minutes(3);
+  state.lateMs = 5 * MINUTE;
+  start();
+  await minutes(back);
+  const read = await state.candles!.soFar({ coin: 'BTC', interval: '30m', startMs: TODAY, endMs: Date.now(), turn: 'lines' }, 700);
+  if (back === 2) expect(read.wholeToMs).toBeLessThan(TODAY + HOUR);
+  else {
+    expect(read.wholeToMs).toBe(Date.now());
+    expect(numbers(read.rows)).toEqual(numbers(barsOf(made, '30m')));
+  }
+  stop();
+});
+
+// Catches: a benchmark read just before the hour holding every comparison for another fifteen minutes after the source catches up.
+it('rechecks an unproven Bitcoin close on the shorter cadence and keeps the old cutoff until the check returns', async () => {
+  const { state, start, stop, minutes, look, made, asked } = market();
+  await minutes(30);
+  start();
+  await look('30m');
+  await look('1d');
+  await minutes(25);
+  stop();
+  await minutes(2);
+  state.lateMs = 5 * MINUTE;
+  start();
+  await minutes(2);
+  asked.length = 0;
+  const read = () => state.candles!.soFar({ coin: 'BTC', interval: '30m', startMs: TODAY, endMs: Date.now(), turn: 'lines' }, 700);
+  expect((await read()).wholeToMs).toBeLessThan(TODAY + HOUR);
+  state.lateMs = 0;
+  await minutes(1);
+  expect((await read()).wholeToMs).toBeLessThan(TODAY + HOUR);
+  expect(asked).toEqual(['1m']);
+  await minutes(1);
+  expect((await read()).wholeToMs).toBeLessThan(TODAY + HOUR);
+  await vi.advanceTimersByTimeAsync(0);
+  const repaired = await read();
+  expect(repaired.wholeToMs).toBe(Date.now());
+  expect(numbers(repaired.rows)).toEqual(numbers(barsOf(made, '30m')));
+  expect(asked).toEqual(['1m', '1m']);
+  stop();
+});

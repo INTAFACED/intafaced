@@ -5,7 +5,7 @@ import { Fact, Go, Head, Left, Part, Row, Sign, Words, useKnown, usePlug, when }
 import type { Event, Plug } from '../../plug.ts';
 import { NO_WAY_IN } from '../columns/money.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
-import { outcomeOf } from '../columns/outcome.ts';
+import { outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 import { BEGIN, useBegin } from '../you/begin-way.ts';
 
@@ -86,7 +86,7 @@ export function AddMoney(): JSX.Element {
             warn={!!m.needs && !m.endedAt}
             face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
             name={outcomeOf(m).line}
-            c={m.endedAt ? when(m.endedAt) : m.expected ? <Left to={m.expected} /> : ''}
+            c={m.endedAt ? whenEnded(m) : m.expected ? <Left to={m.expected} /> : ''}
           />
         ))}
         {moves.length

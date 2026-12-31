@@ -1,4 +1,5 @@
 /** What our services know about the person themselves, each asked once and shared by every room that shows it. */
+import { IDENTITY_ASSISTANT_LIST } from '@intafaced/contracts/identity-assistant-procedures';
 import { IDENTITY_ACCOUNT_CLOSURE_STATUS } from '@intafaced/contracts/identity-account-closure-procedures';
 import { IDENTITY_ACCOUNT_COMPROMISED_MINE } from '@intafaced/contracts/identity-account-procedures';
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-auth-procedures';
@@ -68,6 +69,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
     ),
     handle: own('handle', (signal) => api().call(IDENTITY_HANDLE_GET, undefined, { signal }), SLOW_MS, why('Your name')),
     told: createTold(own, api),
+    assistant: own('assistant', (signal) => api().call(IDENTITY_ASSISTANT_LIST, undefined, { signal }), 5_000, why('Your assistant')),
     keys: own('dev-keys', (signal) => readDeveloperKeys(api(), signal), SLOW_MS, why('Your keys')),
   };
 }

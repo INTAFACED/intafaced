@@ -12,6 +12,8 @@ export interface Town {
   readonly usdc: Usdc;
   readonly book: Book;
   readonly people: People;
+  /** Where the services of this day answer, by their folder. One part of the app that asks another finds it here. */
+  readonly services: ReadonlyMap<string, string>;
   /** A folder for this day only, for files that a service reads at its start. */
   readonly folder: string;
   /** Every service that runs has looked at the whole network twice since now. False: it took too long. */
@@ -39,6 +41,8 @@ export interface Part {
 export interface PartKind {
   /** The folder in `services`. */
   readonly service: string;
+  /** Services that it asks, if they are part of the day. They begin before it. */
+  readonly asks?: readonly string[];
   /** What this service is started with. `node`: where it finds the network. */
   settings(town: Town, node: string): Readonly<Record<string, string>>;
   open(town: Town, stations: readonly Station[]): Part;

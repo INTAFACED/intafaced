@@ -8,9 +8,9 @@ import { describe, expect, it } from 'vitest';
 const HERE = fileURLToPath(new URL('..', import.meta.url));
 const { commands, widgets } = JSON.parse(readFileSync(`${HERE}package.json`, 'utf8')) as Record<'commands' | 'widgets', { name: string }[]>;
 
-/** Only sums and the way a date is written. Of the ledger's package that is its arithmetic, and nothing that posts. */
+/** Only sums and the way a date is written. Of the ledger's package that is its arithmetic, and nothing that posts; of `spendable` the judge of the night. */
 const PACKAGES =
-  /node_modules\/|packages\/(?!money-math\/|venue-contracts\/|i18n\/|ledger-client\/dist\/money\.js$|account-reader\/dist\/|venue-hyperliquid\/dist\/wire-json\.js$)/;
+  /node_modules\/|packages\/(?!money-math\/|spendable\/dist\/night\/|venue-contracts\/|i18n\/|ledger-client\/dist\/money\.js$|account-reader\/dist\/|venue-hyperliquid\/dist\/wire-json\.js$)/;
 /** The one file that connects. What it says and to whom is held by `tooling/ci/boundary-scan.mjs`, so the rest is looked at without it. */
 const DOOR = /packages\/account-reader\/dist\/door\.js$/;
 const NEVER: readonly [string, RegExp][] = [
@@ -70,6 +70,12 @@ describe('the extension', () => {
     expect(await built({ contents })).toContain(words);
   });
   it('finds a package that was planted', () => {
-    expect(wrongWith('', ['../../node_modules/viem/index.js', '../../packages/ledger-client/dist/client.js'])).toHaveLength(2);
+    const planted = ['node_modules/viem/index.js', 'packages/ledger-client/dist/client.js', 'packages/spendable/dist/leave.js'];
+    expect(
+      wrongWith(
+        '',
+        planted.map((file) => `../../${file}`),
+      ),
+    ).toHaveLength(3);
   });
 });

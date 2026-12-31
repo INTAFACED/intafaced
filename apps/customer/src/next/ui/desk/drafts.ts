@@ -63,16 +63,24 @@ export function makeDrafts() {
     away = new Map<MarketId, Map<string, Map<Seat, KeptDraft>>>(),
     tickets = new Map<MarketId, Map<Seat, number>>(),
     hiddenTickets = new Map<MarketId, Map<Seat, number>>(),
+    /** Which ticket the order of a press was typed in. A press that isn't here came from somewhere else on the desk, or nobody can tell. */
+    from = new Map<string, Seat>(),
+    /** The last order that went through and emptied a ticket: one ticket's own, or all of them where nobody can tell whose it was. */
+    emptied = new Map<MarketId, { all: Draft | null; own: Map<Seat, Draft> }>(),
     watchers = new Set<() => void>();
   const put = (market: MarketId, seat: Seat, draft: KeptDraft) => {
       const seats = all.get(market) ?? new Map<Seat, KeptDraft>();
       all.set(market, seats.set(seat, draft));
     },
-    remove = (market: MarketId, seat: Seat) => void all.get(market)?.delete(seat);
+    remove = (market: MarketId, seat: Seat) => void all.get(market)?.delete(seat),
+    drop = (market: MarketId) => {
+      all.delete(market);
+      away.delete(market);
+    };
   let whose: Whose = {},
     epoch = 0,
-    /** The last order a ticket asked a review for, and what was typed for it. */
-    asked: { of: Draft; market: MarketId; seat: Seat; draft: KeptDraft } | null = null;
+    /** The orders that tickets asked a review for, each with its ticket and what was typed for it: null where the ticket's own proposal was. */
+    asked = new WeakMap<Draft, { seat: Seat; draft: KeptDraft | null }>();
   return {
     read: (market: MarketId, seat: Seat): KeptDraft | null => all.get(market)?.get(seat) ?? null,
     /** What was typed for `market` in the tickets that show `on` now, or in any where none can be seen. */
@@ -93,24 +101,45 @@ export function makeDrafts() {
         remove(market, seat);
       else put(market, seat, { ...was, beside });
     },
-    /** In every ticket: nobody says which one an order that went out was typed in. */
-    drop: (market: MarketId) => {
-      all.delete(market);
-      away.delete(market);
-      if (asked?.market === market) asked = null;
+    /** In every ticket: a whole new order takes their place. */
+    drop,
+    /** A ticket asks for the review of `of`. It isn't kept as unsent by that: it says whose order it is, and is there for when this very order is refused. */
+    asks: (of: Draft, seat: Seat, draft: Omit<KeptDraft, 'at'> | null) =>
+      void asked.set(of, { seat, draft: draft && { ...draft, at: Date.now() } }),
+    /** That press is about to send the order that was asked for as `of`. */
+    sends: (press: string, of: Draft) => {
+      const one = asked.get(of);
+      if (one) from.set(press, one.seat);
     },
-    /** A ticket asks for the review of `of`. It isn't kept as unsent by that, and is only there for when this very order is refused. */
-    asks: (of: Draft, market: MarketId, seat: Seat, draft: Omit<KeptDraft, 'at'>) => {
-      asked = { of, market, seat, draft: { ...draft, at: Date.now() } };
-    },
-    /** The order of that press is on its way, and what stands here may be it: it is out of reach until the exchange has said no to it. */
+    /** The order of that press was typed in another ticket than this one. False where nobody can tell. */
+    elsewhere: (press: string, seat: Seat) => from.has(press) && from.get(press) !== seat,
+    /**
+     * The order of that press is on its way, and what stands in its ticket may be it: it is out of reach until the exchange has said no to it.
+     * So is every ticket where nobody can tell which one it was typed in.
+     */
     leaves: (market: MarketId, press: string) => {
-      const here = all.get(market);
-      if (!here?.size) return;
+      const here = [...(all.get(market) ?? [])].filter(([seat]) => !from.has(press) || from.get(press) === seat);
+      if (!here.length) return;
       const presses = away.get(market) ?? new Map<string, Map<Seat, KeptDraft>>();
       away.set(market, presses.set(press, new Map([...(presses.get(press) ?? []), ...here])));
-      all.delete(market);
+      for (const [seat] of here) remove(market, seat);
     },
+    /** The order of that press went through. It empties the ticket it was typed in, and every one where nobody can tell which that was. */
+    went: (market: MarketId, press: string, of: Draft) => {
+      const seat = from.get(press);
+      if (seat === undefined) {
+        drop(market);
+        emptied.set(market, { all: of, own: new Map() });
+      } else {
+        remove(market, seat);
+        for (const left of away.get(market)?.values() ?? []) left.delete(seat);
+        const was = emptied.get(market);
+        emptied.set(market, { all: was?.all ?? null, own: new Map(was?.own).set(seat, of) });
+      }
+      for (const run of watchers) run();
+    },
+    /** The last order that emptied this ticket. A ticket that was hidden meanwhile still finds it when it is back. */
+    emptied: (market: MarketId, seat: Seat): Draft | null => emptied.get(market)?.own.get(seat) ?? emptied.get(market)?.all ?? null,
     /**
      * The exchange said no to the order of that press, which was asked for as `of`: nothing of it went out, so what was typed for it is still unsent.
      * What left with another order stays away: that one may have arrived.
@@ -119,7 +148,8 @@ export function makeDrafts() {
       const back = new Map(away.get(market)?.get(press));
       away.get(market)?.delete(press);
       // A second order from a ticket that stood as it was: nothing was typed anew, so nothing was kept for it.
-      if (asked?.of === of && asked.market === market && !back.has(asked.seat)) back.set(asked.seat, asked.draft);
+      const one = asked.get(of);
+      if (one?.draft && !back.has(one.seat)) back.set(one.seat, one.draft);
       for (const [seat, draft] of back) if (!all.get(market)?.has(seat)) put(market, seat, draft);
     },
     /** The order book and its ticket can be tabs of the same panel. */
@@ -147,7 +177,9 @@ export function makeDrafts() {
       if (!other) return;
       all.clear();
       away.clear();
-      asked = null;
+      from.clear();
+      emptied.clear();
+      asked = new WeakMap();
       epoch++;
       for (const run of watchers) run();
     },
@@ -166,6 +198,12 @@ const still = () => () => {},
 export function useDraftEpoch(): number {
   const drafts = useDrafts();
   return useSyncExternalStore(drafts?.watch ?? still, drafts?.epoch ?? first);
+}
+/** The last order that went through and empties this ticket. A ticket that stands alone hears of every order. */
+export function useEmptied(market: MarketId, seat: Seat): Draft | null {
+  const { drafts, accepted } = useDeskEvents(),
+    own = useSyncExternalStore(drafts?.watch ?? still, () => drafts?.emptied(market, seat) ?? null);
+  return drafts ? own : accepted;
 }
 /** Says whose desk this is, and takes away what was typed for an order that may already be on its way. */
 export function DraftKeeper() {

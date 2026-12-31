@@ -81,6 +81,7 @@ fn bank(db: &TestDb, age_open: bool) -> Bank {
         store: db.store(),
     })
     .unwrap()
+    .with_transfers(support::open_accounts())
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(freeze.clone()),

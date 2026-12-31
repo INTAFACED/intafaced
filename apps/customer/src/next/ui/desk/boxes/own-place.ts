@@ -199,6 +199,19 @@ function back(s: Store, id: Id, h: Out, d: Desk): Node | null {
   if (tree) pair(s, h.setUp, h.width, tree, full.tree);
   return tree;
 }
+// The desk before Own window has the chart (or was never saved). Later layouts have a gap.
+// In both cases use the same chart that survives a crash, never a borrowed account's market.
+export function returnChart(s: Store, desks: Desks, id: Id, h: Out, original?: Desk): Desks {
+  const target = desks.all.find((one) => one.id === h.setUp),
+    kept = target?.at[h.width],
+    d = kept ?? original;
+  if (!target || !d || (!kept && original?.boxes[id] === h.box)) return desks;
+  if (original ? d.boxes[id]?.kind !== 'chart' : d.boxes[id]) return desks;
+  const tree = original ? d.tree : back(s, id, h, d);
+  if (!tree) return desks;
+  const boxes = { ...d.boxes, [id]: h.box };
+  return { ...save({ ...desks, on: h.setUp }, h.width, { tree, boxes }), on: desks.on };
+}
 /** Its window closed. Home is the desk it left, also when another one stands here now. Null when it has no place there, or stands there already. */
 export function home(s: Store, id: Id, b: Box): Desks | null {
   const { desks, desk, setUp, width } = s.read(),

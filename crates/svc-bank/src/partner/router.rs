@@ -13,6 +13,7 @@ use super::{
 use crate::db::Store;
 use crate::door::Ctx;
 use crate::errors::{Refusal, to_trpc};
+use crate::transfers::ports::SecurityLock;
 
 pub struct Wiring {
     pub partner: Option<TestPartner>,
@@ -31,10 +32,11 @@ impl Wiring {
         }
     }
 
-    pub fn custody<'a>(&'a self, store: &'a Store) -> Custody<'a> {
+    pub fn custody<'a>(&'a self, store: &'a Store, lock: &'a dyn SecurityLock) -> Custody<'a> {
         Custody {
             partner: self.partner.as_ref(),
             freeze: self.freeze.as_ref(),
+            lock,
             store,
         }
     }
@@ -112,7 +114,12 @@ pub(crate) fn fund_own(
     balance_out(funded.label, &asset, &funded)
 }
 
-pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
+pub fn answer(
+    w: &Wiring,
+    store: &Store,
+    lock: &dyn SecurityLock,
+    ctx: &Ctx<'_>,
+) -> Option<Result<Option<Json>, TrpcError>> {
     if !ctx.call.path.starts_with("testPartner.") && !ctx.call.path.starts_with("convertCash.") {
         return None;
     }
@@ -122,7 +129,7 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
         .unwrap_or_default();
     let input = &ctx.input;
     let now = ctx.now;
-    let custody = w.custody(store);
+    let custody = w.custody(store, lock);
     let out: Result<Json, Refusal> = (|| match ctx.call.path {
         "testPartner.set" => Ok(set_switches(on(w)?, user, input)),
         "testPartner.fund" => fund_own(on(w)?, user, input, now),

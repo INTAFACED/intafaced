@@ -344,6 +344,23 @@ it('never puts an amount into the line that nobody said', () => {
   });
 });
 
+// Catches: "1.000 in btc" answered with Bitcoin itself, because its question stood there as an answer and Home dropped it (#20912).
+it('asks which amount was meant before dollars are turned into a coin, and only the question stands there', () => {
+  const rows = (text: string, owns: boolean) => {
+    const box = new Command(plug, { here: () => null, open: () => undefined, ...(owns ? { owns: true as const } : {}) });
+    box.open();
+    box.type(text);
+    return box.read().rows;
+  };
+  for (const owns of [false, true]) {
+    for (const line of ['1.000 in btc', '1.000 to btc', 'how much is 1.000 in btc?', '$1.000 in btc'])
+      expect([line, rows(line, owns).map((r) => [r.title, r.off])]).toEqual([line, [['Check the number', 'Type 1 or 1000.']]]);
+    // One amount, or a coin's own number: nothing to ask.
+    for (const line of ['1000 in btc', '1,000 in btc', '1.0000 in btc', '1.000 btc in usd'])
+      expect([line, rows(line, owns)[0]?.id, rows(line, owns)[0]?.off]).toEqual([line, 'answer', null]);
+  }
+});
+
 // Catches: "give me 500 dollars of btc" shown as a sum, and "actually no" leaving a coin, a form or an amount standing there.
 it('offers what somebody wants to have, answers a question about it, and says when it is taken back', () => {
   const rows = (text: string) => {

@@ -1,0 +1,295 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { messageOf } from '@intafaced/feature-kit';
+import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
+import { staleSeconds, type App } from './app.js';
+import type { Db } from './db.js';
+import type { Head, Trace } from './network.js';
+import { termsOf, wholes, type PaymentRow } from './rows.js';
+import { settle } from './settle.js';
+
+/** The kill test stops the process here. Only a test sets it. */
+export type StopPoint = 'written' | 'sent';
+interface Call {
+  readonly to: Address;
+  readonly data: Hex;
+}
+/** Fails once this service doesn't have the turn to send any more. */
+type Still = () => Promise<void>;
+/** What is written down about it, before it goes out and afterwards. */
+interface Steps {
+  readonly still: Still;
+  /** False: it must not go out any more. */
+  readonly write: (tx: Hex) => Promise<boolean>;
+  readonly sent: () => PromiseLike<unknown>;
+  readonly fail: (why: string) => Promise<void>;
+}
+class TurnLost extends Error {
+  constructor() {
+    super('another service of ours may be sending by now');
+  }
+}
+/** Read side by side, so that one round stays short. */
+const AT_ONCE = 100;
+/** So many in one round, whoever waited longest first. Nobody can crowd out anybody by having a lot of them open. */
+const A_ROUND = 1_000;
+
+/**
+ * Looks at the network again and again, writes down what it says, asks the judge, and sends what the judge lets go. Everything is read anew each time,
+ * so a block that the network takes back takes with it what we said about it. Only what lies in a block that nothing can take back is for good.
+ */
+export class Watch {
+  private going = true;
+  private round: Promise<void> = Promise.resolve();
+  private readonly stopAt: (point: StopPoint) => void;
+  /** Whoever sends and isn't heard of for this long loses its turn, in milliseconds. */
+  private readonly silence: number;
+  constructor(
+    private readonly app: App,
+    private readonly relayer: PrivateKeyAccount | null,
+    how: { stopAt?: ((point: StopPoint) => void) | undefined; silence?: number } = {},
+  ) {
+    this.stopAt = how.stopAt ?? (() => undefined);
+    this.silence = how.silence ?? 120_000;
+  }
+
+  start(): void {
+    this.round = this.run();
+  }
+  async stop(): Promise<void> {
+    this.going = false;
+    await this.round;
+  }
+  private async run(): Promise<void> {
+    const { app } = this;
+    while (this.going) {
+      try {
+        await this.look();
+      } catch (err) {
+        app.log.warn({ err: messageOf(err) }, 'the network could not be read');
+      }
+      await sleep(app.settings.GET_PAID_POLL_MS);
+    }
+  }
+
+  /** One round. */
+  async look(): Promise<void> {
+    const { app } = this;
+    if (app.practice !== null) await this.keepTime();
+    const head = await app.network.head();
+    const asked = Date.now();
+    await this.lookAtPayments(head);
+    // Only once everything was read: until then nobody is told anything newer.
+    app.head = head;
+    app.sawAt = asked;
+    await this.send(head);
+  }
+
+  /** On the practice network time stands still while nothing happens. So whoever waits for a time or for a block that is final makes one. */
+  private async keepTime(): Promise<void> {
+    const { app } = this;
+    const now = Math.floor(Date.now() / 1000);
+    if (app.head !== null && app.head.time >= BigInt(now)) return;
+    const [row] = await app.sql<{ due: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM payments WHERE outcome IS NULL AND (seen IS NOT NULL OR stop_signature IS NOT NULL
+          OR (signature IS NOT NULL AND dead_at IS NULL AND stop_asked_at IS NULL AND valid_after < ${now})))
+        OR EXISTS (SELECT 1 FROM members m JOIN offers o ON o.id = m.offer_id WHERE o.every = 'minute' AND m.seat IN ('asked', 'in')) AS due`;
+    if (row?.due || app.head === null) await app.network.makeBlock();
+  }
+
+  private async lookAtPayments(head: Head): Promise<void> {
+    const { sql, network, log } = this.app;
+    // Also what nobody has signed here: whoever pays has the words, and can send the payment without us.
+    const open = await sql<PaymentRow[]>`
+      UPDATE payments SET looked_at = now() WHERE id IN (
+        SELECT id FROM payments WHERE outcome IS NULL AND (valid_after < ${head.time} OR stop_signature IS NOT NULL OR seen IS NOT NULL)
+        ORDER BY looked_at NULLS FIRST, id LIMIT ${A_ROUND}) AND outcome IS NULL RETURNING *`;
+    await sideBySide(open, async (p) => {
+      try {
+        const now = await network.paymentAt(termsOf(p), head);
+        if (now === null) {
+          // Unused in the newest block, and too late for any block that could still come.
+          const outcome = p.valid_before <= head.finalTime ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
+          if (p.seen !== null || outcome !== null)
+            await sql`
+              UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
+                outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
+          return;
+        }
+        const { is, trace, units, time } = now;
+        const outcome = this.forGood(p, trace, { head, same: p.seen === is }) ? is : null;
+        if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
+          await sql`
+            UPDATE payments SET seen = ${is}, seen_units = ${units === null ? null : units.toString()}, seen_at = ${time}, seen_tx = ${trace.tx},
+              seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL, short_since = NULL, outcome = ${outcome}
+            WHERE id = ${p.id} AND outcome IS NULL`;
+      } catch (err) {
+        // The others go on. This one stays as it was, and nothing about it is said to be over.
+        log.warn({ err: messageOf(err), payment: p.id }, 'a payment could not be read');
+      }
+    });
+  }
+  /** Seen the same way in an earlier round too, in a block that nothing can take back. */
+  private forGood(was: { readonly seen_block_hash: Hex | null }, trace: Trace, { head, same }: { head: Head; same: boolean }): boolean {
+    return same && was.seen_block_hash === trace.blockHash && trace.block <= head.finalBlock;
+  }
+
+  /**
+   * One service at a time, whoever is first in this round. The lock goes with its connection, so one that dies lets go of it. Whoever has it says so on
+   * that connection for as long as it sends, however slow the network is, and one that can't say it any more sends nothing: another one may have begun.
+   */
+  private async send(head: Head): Promise<void> {
+    const { app, relayer } = this;
+    if (relayer === null) return;
+    let work: Promise<void> | undefined;
+    try {
+      await app.sql.begin(async (tx) => {
+        // The number is ours, from the settings.
+        await tx.unsafe(`SET LOCAL idle_in_transaction_session_timeout = '${this.silence}ms'`);
+        const [lock] = await tx<{ mine: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('get-paid:sending', 0)) AS mine`;
+        if (lock?.mine) await (work = this.inTurn(tx, (still) => this.sendAll(head, relayer, still)));
+      });
+    } finally {
+      // The lock can be gone before the work has noticed. The next round waits for it, so that one service never sends side by side with itself.
+      await work?.catch(() => undefined);
+    }
+    app.sends = await this.howItGoes();
+  }
+  private async inTurn(tx: Db, work: (still: () => Promise<void>) => Promise<void>): Promise<void> {
+    let lost = false;
+    const still = async () => {
+      if (!lost) await tx`SELECT 1`.catch(() => (lost = true));
+      if (lost) throw new TurnLost();
+    };
+    const beat = setInterval(() => void still().catch(() => undefined), this.silence / 6);
+    try {
+      await work(still);
+    } finally {
+      clearInterval(beat);
+    }
+  }
+  /** Whether what is signed goes out, as the last try of any of our services found it. A try that is long over says nothing about now. */
+  private async howItGoes(): Promise<'on' | 'waiting'> {
+    const { sql, settings } = this.app;
+    const [last] = await sql<{ problem: string | null }[]>`
+      SELECT problem FROM payments WHERE outcome IS NULL AND sent_at > now() - ${settings.GET_PAID_RETRY_SECONDS * 3 + 30} * interval '1 second'
+      ORDER BY sent_at DESC LIMIT 1`;
+    return last?.problem === 'network' ? 'waiting' : 'on';
+  }
+
+  /** What the judge lets go now, and what somebody stopped. */
+  private async dueNow(head: Head): Promise<PaymentRow[]> {
+    const { app } = this;
+    const { sql } = app;
+    const due = sql`(p.sent_at IS NULL OR p.sent_at < now() - ${app.settings.GET_PAID_RETRY_SECONDS} * interval '1 second')`;
+    const open = sql`p.outcome IS NULL AND p.seen IS NULL AND p.signature IS NOT NULL AND p.valid_before > ${head.time} AND ${due}`;
+    const [stops, backs, waiting] = await Promise.all([
+      sql<PaymentRow[]>`SELECT p.* FROM payments p WHERE ${open} AND p.stop_signature IS NOT NULL ORDER BY p.signed_at LIMIT 50`,
+      // Money goes back once the payment it came with can't be undone any more.
+      sql<PaymentRow[]>`
+        SELECT p.* FROM payments p JOIN payments pay ON pay.id = p.back_of
+        WHERE ${open} AND p.kind = 'back' AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND pay.outcome = 'paid' ORDER BY p.signed_at LIMIT 50`,
+      sql<{ member_id: string }[]>`
+        SELECT p.member_id FROM payments p WHERE ${open} AND p.kind = 'pay' AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND p.valid_after < ${head.time}
+        GROUP BY p.member_id ORDER BY min(p.looked_at) NULLS FIRST, p.member_id LIMIT 200`,
+    ]);
+    const pays: PaymentRow[] = [];
+    if (waiting.length > 0) {
+      const ids = new Set(
+        (
+          await sql<{ id: string }[]>`SELECT p.id FROM payments p WHERE ${open} AND p.member_id IN ${sql(waiting.map((w) => w.member_id))}`
+        ).map((r) => r.id),
+      );
+      for (const whole of await wholes(sql, sql`m.id IN ${sql(waiting.map((w) => w.member_id))}`)) {
+        const { send } = await settle(app, whole);
+        pays.push(...whole.payments.filter((p) => send.has(p.id) && ids.has(p.id)));
+      }
+    }
+    return [...stops, ...backs, ...pays];
+  }
+
+  /**
+   * Sends what is due, one after the other. Sending twice is harmless: the token takes each number once, so the worst that a crash at any point costs is
+   * a fee.
+   */
+  private async sendAll(head: Head, relayer: PrivateKeyAccount, still: Still): Promise<void> {
+    const { sql, network } = this.app;
+    for (const p of await this.dueNow(head)) {
+      const stops = p.stop_signature;
+      const data =
+        stops !== null ? network.stopCall(termsOf(p), stops) : p.signature === null ? null : network.payCall(termsOf(p), p.signature);
+      if (data === null) continue;
+      const known = p.short_since;
+      await this.submit(
+        relayer,
+        { to: network.at.token, data },
+        {
+          still,
+          /**
+           * This row has the last word before anything goes out: never one that was stopped a moment ago, never at a price that has just been signed
+           * anew, and never for somebody who went out of the group since the judge looked, or of whom the chat hasn't said for a while that they are in it.
+           */
+          write: async (tx) =>
+            (
+              await sql`
+                UPDATE payments SET sent_tx = ${tx}, sent_at = now() WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}
+                  AND (${stops !== null} OR (dead_at IS NULL AND units = ${p.units} AND (kind = 'back' OR EXISTS (
+                    SELECT 1 FROM members m JOIN offers o ON o.id = m.offer_id
+                    WHERE m.id = member_id AND m.stop_asked_at IS NULL AND o.state <> 'ended' AND (o.group_id IS NULL
+                        OR (m.seat = 'in' AND m.chat_asked_at > now() - ${2 * staleSeconds(this.app)} * interval '1 second'))))))
+                RETURNING id`
+            ).length === 1,
+          sent: () => sql`UPDATE payments SET problem = NULL, short_since = NULL WHERE id = ${p.id} AND outcome IS NULL`,
+          fail: async (why) => {
+            // Written down first: the network that didn't take it may not say either what there is.
+            await sql`UPDATE payments SET sent_at = now(), problem = ${why} WHERE id = ${p.id} AND outcome IS NULL`;
+            if (stops !== null || why !== 'refused') return;
+            const short = (await network.balance(p.from_wallet)) < BigInt(p.units);
+            await sql`
+              UPDATE payments SET problem = ${short ? 'money' : why}, short_since = ${short ? (known ?? head.time) : null} WHERE id = ${p.id} AND outcome IS NULL`;
+          },
+        },
+      );
+    }
+  }
+
+  /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */
+  private async submit(relayer: PrivateKeyAccount, call: Call, { still, write, sent, fail }: Steps): Promise<void> {
+    const { app } = this;
+    const { client, at } = app.network;
+    await still();
+    try {
+      const [gas, fees, nonce] = await Promise.all([
+        client.estimateGas({ account: relayer.address, ...call }),
+        client.estimateFeesPerGas(),
+        client.getTransactionCount({ address: relayer.address, blockTag: 'pending' }),
+      ]);
+      const raw = await relayer.signTransaction({
+        type: 'eip1559',
+        chainId: at.chainId,
+        to: call.to,
+        data: call.data,
+        nonce,
+        gas: (gas * 3n) / 2n,
+        maxFeePerGas: fees.maxFeePerGas * 2n,
+        maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+      });
+      // The network may have been slow to answer, and whoever has the turn by now takes the same number.
+      await still();
+      if (!(await write(keccak256(raw)))) return;
+      this.stopAt('written');
+      await client.sendRawTransaction({ serializedTransaction: raw });
+      this.stopAt('sent');
+      // Only now is a trouble of before over.
+      await sent();
+    } catch (err) {
+      if (err instanceof TurnLost) throw err;
+      const refused = /revert/i.test(messageOf(err));
+      app.log.warn({ err: messageOf(err).slice(0, 300) }, 'something could not be sent yet');
+      await fail(refused ? 'refused' : 'network').catch(() => undefined);
+    }
+  }
+}
+
+async function sideBySide<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {
+  for (let i = 0; i < all.length; i += AT_ONCE) await Promise.all(all.slice(i, i + AT_ONCE).map(work));
+}

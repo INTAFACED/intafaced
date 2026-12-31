@@ -119,6 +119,7 @@ export interface Credit {
 }
 
 export interface SendingDeps {
+  readonly payday?: import('../../../plug/payday.ts').PaydayGuard;
   readonly api: () => ApiClient;
   readonly acting: () => Acting;
   readonly status: () => VenueUp | null;
@@ -673,8 +674,12 @@ export function createSending(deps: SendingDeps) {
     if (stops) return stops;
     const { networkFee, beside } = costOf(way)!;
     const signed = str(sub(dec(view.amount)!, beside));
+    const payday = draft.do === 'move' ? draft.payday : undefined;
+    if (payday && (!till || !payday.startsWith('pay-yourself:rule:') || !deps.payday?.allowed(payday, owner, view.amount!)))
+      return no('next.payday', 'Check this payday and what can leave trading now.');
     const entry: Entry = {
       ...blank('withdraw', owner, view, to),
+      ...(payday ? { key: payday } : {}),
       into: till?.door.address ?? null,
       asset,
       signed,
@@ -1109,6 +1114,8 @@ export function createSending(deps: SendingDeps) {
   }
 
   async function withdraw(kept: Book, one: Entry): Promise<Refusal | null> {
+    const safe = () => !one.key.startsWith('pay-yourself:rule:') || deps.payday?.allowed(one.key, one.owner, one.amount) === true;
+    if (!safe()) return ends(kept, one.id, no('next.payday', 'Check this payday and what can leave trading now.'));
     const told = await outNow(one.owner);
     if (isRefusal(told)) return waits(kept, one.id, told);
     const changed = moreNow(one, told);
@@ -1117,6 +1124,7 @@ export function createSending(deps: SendingDeps) {
     if (elsewhere) return elsewhere;
     /** What can't be written down doesn't leave. */
     let unkept = false;
+    let paydayStopped = false;
     const note = (next: Partial<Entry>) => {
       try {
         kept.change(one.id, next);
@@ -1157,7 +1165,11 @@ export function createSending(deps: SendingDeps) {
           note({ is: 'going', sentAt: now(), why: null });
           if (!unkept) handed.add(one.id);
         },
-        leaves: () => !unkept,
+        leaves: () => {
+          if (unkept) return false;
+          paydayStopped = !safe();
+          return !paydayStopped;
+        },
       });
     let result: ActionResult;
     try {
@@ -1169,7 +1181,21 @@ export function createSending(deps: SendingDeps) {
       result = { kind: 'unknown', clientOrderId: null, nonce: null };
     }
     if (unkept) throw new BookUnread('what leaves could not be written down');
-    return after(kept, one.id, result);
+    // A stop or the payday may have changed while the wallet was open. The owner signed.
+    // Let the venue confirm the signed request never went out before offering another review.
+    if (paydayStopped && result.kind === 'rejected')
+      result = {
+        kind: 'refused',
+        code: 'next.payday',
+        message: 'Your payday or trading limit changed. Review payday again.',
+        beforeWallet: false,
+      };
+    const refusal = await after(kept, one.id, result);
+    if (result.kind === 'outcome' && result.outcome.accepted && result.nonce) rememberPayday(one, result.nonce);
+    return refusal;
+  }
+  function rememberPayday(one: Entry, nonce: string) {
+    if (one.key.startsWith('pay-yourself:rule:')) void deps.payday?.recorded(one.key, one.owner, one.amount, nonce).catch(() => undefined);
   }
   async function after(kept: Book, id: string, result: ActionResult): Promise<Refusal | null> {
     if (result.kind === 'outcome') {
@@ -1531,8 +1557,10 @@ export function createSending(deps: SendingDeps) {
   function wroteArrival(kept: Book, one: Entry, list: readonly Listed[]): void {
     const row = ofAccount(one, accountStanding(one.owner)) ? list.find((each) => each.nonce === one.nonce) : undefined;
     const at = row?.arrivedAt ? Date.parse(row.arrivedAt) : now();
-    if (row?.status === 'done') kept.change(one.id, { endedAt: at }, 'left');
-    else if (row?.status === 'failed' || now() - (one.sentAt ?? one.at) > OLD_MS) askedAbout.add(one.id);
+    if (row?.status === 'done') {
+      if (one.nonce) rememberPayday(one, one.nonce);
+      kept.change(one.id, { endedAt: at }, 'left');
+    } else if (row?.status === 'failed' || now() - (one.sentAt ?? one.at) > OLD_MS) askedAbout.add(one.id);
   }
   /** Our service lists every withdrawal it sent, with what the exchange shows of it. What isn't on that list, it says for good. */
   async function findWithdrawal(kept: Book, one: Entry, list: readonly Listed[]): Promise<void> {

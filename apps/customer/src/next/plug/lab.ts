@@ -333,6 +333,8 @@ export interface LabPart {
   read(ask: {
     readonly text: string;
     readonly by: 'words' | 'pine';
+    /** Latest complete days, even when an earlier idea protects its final period. Confirm still asks before giving up those days. */
+    readonly current?: boolean;
     readonly settings: LabSettings;
     readonly stop?: AbortSignal;
   }): Promise<LabAnswer<LabDraft>>;

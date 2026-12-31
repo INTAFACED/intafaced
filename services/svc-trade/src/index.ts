@@ -13,7 +13,8 @@ import { loadBotVerificationPolicy } from './algo/bots-verification.js';
 import { TradingControls } from './controls/trading-controls.js';
 import { createLiveTradingOperator } from './controls/identity-port.js';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
-import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv } from '@intafaced/config';
+import { createConnectionControl, createReviewRead } from './quant/live-run/assistant-review.js';
+import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { env } from './env.js';
 import { TradeService } from './spot/trade-service.js';
 import { readOcoIntents } from './spot/oco-intent.js';
@@ -71,6 +72,7 @@ import { labWants } from './quant/live-run/lab-wants.js';
 import { registerAlertDoor } from './quant/live-run/alerts.js';
 import { otherSenders } from './quant/live-run/other-senders.js';
 import { asksStill } from './quant/live-run/still-acts.js';
+import { observePositions } from './quant/live-run/assistant-positions.js';
 import { busRunEnded, keepTelling, tellEnded } from './quant/live-run/run-ended-notice.js';
 import { busPermissionEnds, tellPermissionEnds } from './quant/live-run/run-permission-notice.js';
 import { StrategyDoor } from './quant/live-run/strategy-door.js';
@@ -623,7 +625,16 @@ const liveRuns = userVenue
       now: () => new Date(),
     })
   : null;
-if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus), () => new Date()));
+if (strategyRuns && isExplicitDevOrTest(process.env.APP_ENV))
+  keepTelling(() =>
+    observePositions(sql, strategyRuns, {
+      now: () => new Date(),
+      tell: async (seen) => {
+        await bus.publish('assistantRunObserved', seen, { idempotencyKey: 'assistant-position:' + seen.runId + ':' + seen.exposure.at });
+      },
+    }),
+  );
+if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus, strategyRuns), () => new Date()));
 if (strategyRuns) keepTelling(() => tellPermissionEnds(sql, busPermissionEnds(bus), () => new Date()));
 await userVenueWiring.startAtBoot();
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
@@ -678,6 +689,7 @@ const strategyDoor =
         runs: new SqlLiveRunStore(sql),
         signals: strategyRuns,
         everything: new EverythingOff({
+          paired: createConnectionControl(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
           byItself: userVenue.byItself,
           runs: liveRuns,
           others: otherSenders({
@@ -690,6 +702,7 @@ const strategyDoor =
           still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL }),
         }),
         lab: labTests(env.TRADE_LAB_URL),
+        review: isExplicitDevOrTest(process.env.APP_ENV) ? createReviewRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s) : null,
         builder: env.TRADE_USER_VENUE_BUILDER_ADDRESS.trim().toLowerCase() || null,
         asset: agentAccountValues.asset,
         now: () => new Date(),

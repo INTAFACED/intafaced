@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::Instant;
 
-use super::{AccountRef, Move, State, label, move_conflict, partner_down, pay_ins_account, refuse};
+use super::journal::Kind;
+use super::{AccountRef, Move, State, move_conflict, partner_down, pay_ins_account, refuse};
 use crate::errors::Refusal;
 
 const DAY_MS: i64 = 86_400_000;
@@ -63,6 +64,56 @@ pub struct PurchaseDesk {
 }
 
 impl PurchaseDesk {
+    /// A purchase whose money is in the book, and the hold that comes with it.
+    pub(super) fn credited(&mut self, m: &Move, key: &str, paid_by: &str) -> Credit {
+        let user_id = &m.to.user_id;
+        let hold = PurchaseHold {
+            id: m.id.replacen("test-partner-move-", "test-partner-hold-", 1),
+            purchase_key: key.to_owned(),
+            asset_id: m.to.asset_id.clone(),
+            amount: m.amount,
+            paid_by: paid_by.to_owned(),
+            release_at: Instant(
+                m.moved_at
+                    .0
+                    .saturating_add(hold_days(paid_by).saturating_mul(DAY_MS)),
+            ),
+            released_at: None,
+        };
+        self.open
+            .entry(user_id.clone())
+            .or_default()
+            .push(hold.clone());
+        let credit = Credit {
+            id: m.id.clone(),
+            key: key.to_owned(),
+            amount: m.amount,
+            hold: Some(hold),
+        };
+        self.purchased.insert(
+            format!("{user_id}|{key}"),
+            (credit.clone(), m.to.asset_id.clone(), paid_by.to_owned()),
+        );
+        credit
+    }
+
+    /// The same purchase once its money went back.
+    pub(super) fn returned(&mut self, m: &Move, key: &str) {
+        let user_id = &m.from.user_id;
+        if let Some(open) = self.open.get_mut(user_id) {
+            open.retain(|h| h.purchase_key != key);
+        }
+        self.returns.insert(
+            format!("{user_id}|{key}"),
+            Return {
+                id: m.id.clone(),
+                key: key.to_owned(),
+                amount: m.amount,
+                returned_at: m.moved_at,
+            },
+        );
+    }
+
     fn release_due(&mut self, user_id: &str, expired: bool, now: Instant) {
         let Some(open) = self.open.get_mut(user_id) else {
             return;
@@ -110,7 +161,7 @@ impl State {
             }
             return Ok(prior.clone());
         }
-        if self.board.read(user_id, |s| s.down) {
+        if self.down(user_id) {
             return Err(partner_down());
         }
         if p.amount <= Amount::ZERO {
@@ -120,40 +171,15 @@ impl State {
             ));
         }
         let account = AccountRef::main(user_id, &p.asset_id);
-        let id = self.book.pay_in(
+        let m = self.book.pay_in(
+            Kind::Purchase,
             &account,
             &format!("pay-in:purchase:{credit_key}"),
             p.amount,
+            vec![p.key.clone(), p.paid_by.clone()],
             now,
         )?;
-        let hold = PurchaseHold {
-            id: id.replacen("test-partner-move-", "test-partner-hold-", 1),
-            purchase_key: p.key.clone(),
-            asset_id: p.asset_id.clone(),
-            amount: p.amount,
-            paid_by: p.paid_by.clone(),
-            release_at: Instant(
-                now.0
-                    .saturating_add(hold_days(&p.paid_by).saturating_mul(DAY_MS)),
-            ),
-            released_at: None,
-        };
-        self.purchases
-            .open
-            .entry(user_id.to_owned())
-            .or_default()
-            .push(hold.clone());
-        let credit = Credit {
-            id,
-            key: p.key.clone(),
-            amount: p.amount,
-            hold: Some(hold),
-        };
-        self.purchases.purchased.insert(
-            credit_key,
-            (credit.clone(), p.asset_id.clone(), p.paid_by.clone()),
-        );
-        Ok(credit)
+        Ok(self.purchases.credited(&m, &p.key, &p.paid_by))
     }
 
     pub fn purchase_returned(
@@ -170,7 +196,7 @@ impl State {
         if let Some(prior) = self.purchases.returns.get(&credit_key) {
             return Ok(prior.clone());
         }
-        if self.board.read(user_id, |s| s.down) {
+        if self.down(user_id) {
             return Err(partner_down());
         }
         let account = AccountRef::main(user_id, &p.asset_id);
@@ -186,33 +212,20 @@ impl State {
                 ),
             ));
         }
-        self.book.add(&account, -p.amount)?;
-        if let Some(open) = self.purchases.open.get_mut(user_id) {
-            open.retain(|h| h.purchase_key != p.key);
-        }
-        let id = self.book.next_id("move");
-        self.book.note(
-            user_id,
-            Move {
-                id: id.clone(),
-                key: format!("pay-in:return:{credit_key}"),
-                from: account,
-                to: pay_ins_account(&p.asset_id),
-                amount: p.amount,
-                moved_at: now,
-                label: label(),
-                payees: None,
-                sent_to: None,
-            },
+        let m = self.book.made(
+            &format!("pay-in:return:{credit_key}"),
+            &account,
+            &pay_ins_account(&p.asset_id),
+            p.amount,
+            now,
         );
-        let back = Return {
-            id,
-            key: p.key.clone(),
-            amount: p.amount,
-            returned_at: now,
-        };
-        self.purchases.returns.insert(credit_key, back.clone());
-        Ok(back)
+        let m = self.book.keep(Kind::Return, m, vec![p.key.clone()])?;
+        self.purchases.returned(&m, &p.key);
+        self.purchases
+            .returns
+            .get(&credit_key)
+            .cloned()
+            .ok_or_else(partner_down)
     }
 
     pub fn purchase_holds(
@@ -221,7 +234,7 @@ impl State {
         now: Instant,
     ) -> Result<Option<Holds>, Refusal> {
         let sw = self.board.get(user_id);
-        if sw.down {
+        if self.down(user_id) {
             return Err(partner_down());
         }
         if sw.purchase_holds == "not_reported" {

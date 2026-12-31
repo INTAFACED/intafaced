@@ -23,6 +23,7 @@ export const PLACES = [
   'replay',
   'follow',
   'lab',
+  'more',
 ] as const;
 /** `deal` is one trade: an address, and no room somebody walks to. */
 export type Room = (typeof PLACES)[number] | 'deal';
@@ -30,7 +31,7 @@ export type Room = (typeof PLACES)[number] | 'deal';
 export interface Visit {
   room: Room;
   market?: MarketId;
-  /** A part of that room: "withdraw" in Money, "security" in the account. */
+  /** A part of that room: "withdraw" in Money, "security" in the account. In `more` the later room and its part, as they stand in the address: "card/limits". */
   part?: string;
   /** Open a list on arrival. Only this query crosses rooms, never a saved name or an action. */
   deskSearch?: 'my scans';

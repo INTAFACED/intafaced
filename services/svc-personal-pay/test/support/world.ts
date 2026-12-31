@@ -25,6 +25,7 @@ import { readSettings } from '../../src/env.js';
 import { build, type Running } from '../../src/server.js';
 import { TOKEN_ABI } from '../../src/network.js';
 import { startChain, USD, type Chain } from './chain.js';
+import { Money } from './money.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
@@ -61,6 +62,8 @@ export class World {
   /** Whoever has a name now, by the name in small letters. */
   readonly names = new Map<string, Card>();
   running: Running | null = null;
+  /** Null: people-pay is alone, and asks nobody. */
+  money: Money | null = null;
   private count = 0;
   private readonly lines: Server[] = [];
   url = '';
@@ -111,7 +114,15 @@ export class World {
     Object.assign(world.env, world.door.settings);
     world.answerForPeople();
     await new Promise<void>((ready) => people.listen(peoplePort, '127.0.0.1', ready));
+    // Every test here holds with the other parts of the app beside it as well: `BESIDE_MONEY=1`.
+    if (process.env.BESIDE_MONEY === '1') await world.withMoney();
     return world;
+  }
+  /** From the next start on it promises its payments at svc-money. */
+  async withMoney(): Promise<Money> {
+    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, this.door.settings);
+    Object.assign(this.env, this.money.settings);
+    return this.money;
   }
 
   /** svc-identity and svc-protocol, as far as this service asks them. */
@@ -168,6 +179,7 @@ export class World {
   another = async () => this.serve(String(await freePort()));
   async stop(): Promise<void> {
     await this.running?.close();
+    await this.money?.kill();
     for (const server of [this.people, ...this.lines]) {
       server.close();
       server.closeAllConnections();

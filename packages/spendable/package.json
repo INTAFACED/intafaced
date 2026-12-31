@@ -1,0 +1,35 @@
+{
+  "name": "@intafaced/spendable",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What somebody can spend now without an open trade paying for it. Pure: it reads nothing and sends nothing.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./night/*": {
+      "types": "./dist/night/*.d.ts",
+      "default": "./dist/night/*.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
+    "test": "vitest run",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@intafaced/account-reader": "workspace:*",
+    "@intafaced/money-math": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "rimraf": "^6.1.5",
+    "vitest": "^4.1.12"
+  }
+}

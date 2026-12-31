@@ -14,7 +14,7 @@ pub fn answer(
     store: &Store,
     ctx: &Ctx<'_>,
 ) -> Option<Result<Option<Json>, TrpcError>> {
-    let custody = partner.custody(store);
+    let custody = partner.custody(store, w.lock.as_ref());
     let d = Deps {
         store,
         ledger: spaces.ledger.as_ref(),

@@ -1,8 +1,11 @@
 /** The same contract while its file is still on the way. Only somebody who is signed in and opens their account fetches it. */
+import { still } from '../../base/known';
 import type { Known, Live, Refused } from '../../plug';
 import type { Protected, ProtectedOutcome } from '../../plug/protected';
 import { asks, UNSENT, type Later } from '../later';
 import { derive, type Store } from '../store';
+
+const NO_REASON = still<string | null>({ is: 'known', value: null, at: 0 });
 
 export function protectedLater(part: Later<Protected>, may: Store<boolean>): Protected {
   const work = asks<Protected, Refused>(part, UNSENT);
@@ -12,6 +15,7 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
   };
   const runs = part.live((now) => now.here),
     here = derive((get): Known<boolean> => (get(may) ? get(runs) : { is: 'known', value: false, at: 0 }));
+  const reason = part.live((now) => now.shut ?? NO_REASON);
   /** Where it is switched off nothing more than that is asked. */
   const once = <T>(pick: (now: Protected) => Live<T>): Live<T> => {
     const all = part.live(pick);
@@ -22,6 +26,7 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
   };
   return {
     here,
+    shut: derive((get): Known<string | null> => (get(may) ? get(reason) : { is: 'known', value: null, at: 0 })),
     offer: once((now) => now.offer),
     accounts: once((now) => now.accounts),
     looked: once((now) => now.looked),

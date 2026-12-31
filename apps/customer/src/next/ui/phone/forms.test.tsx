@@ -1028,3 +1028,32 @@ test.each([
     box.remove();
   }
 });
+
+// A controlled amount can be restored by a redraw between native input and React's delegated change.
+test('Worth keeps the first input even when the previous controlled value is restored during the event', () => {
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  function Entry() {
+    const [text, set] = useState('');
+    return <Amount label="Worth" text={text} set={set} unit="$" share={null} pick={() => {}} />;
+  }
+  try {
+    act(() => root.render(<Entry />));
+    const field = box.querySelector('input')!;
+    act(() => field.focus());
+    field.addEventListener(
+      'input',
+      () => {
+        field.value = '';
+      },
+      { once: true },
+    );
+    type(field, '600');
+    expect(field.value).toBe('600');
+    type(field, '60');
+    expect(field.value).toBe('60');
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});

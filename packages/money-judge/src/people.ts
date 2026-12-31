@@ -17,6 +17,8 @@ export interface Human {
 }
 
 const lower = (address: string): Address => `0x${address.slice(2).toLowerCase()}`;
+/** What our services know each other by on this day. */
+export const betweenServices = (seed: number): string => pretendKey(`${seed} between services`).slice(2);
 export const pretendKey = (what: string): Hex => keccak256(toHex(`money-judge ${what}`));
 
 /** The front door and the two services that say who people are, as far as the others ask them. */

@@ -1,7 +1,8 @@
 /** The protected money's own pages in the account: on the Mac a picture beside what to do, on the phone one sheet. */
-import { useState, type JSX } from 'react';
+import { useState, type JSX, type ReactNode } from 'react';
 import { protectedWords } from '../../../base/protected-said.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { useWhy } from '../../columns/state.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Pane } from '../../glass/pool.tsx';
 import { Mark } from '../bits.tsx';
@@ -20,9 +21,26 @@ import './kept.css';
 const OLD: Readonly<Partial<Record<Act['do'], Old>>> = { 'key lost': 'lost', 'key taken': 'taken' };
 export const isKept = (act: Act | undefined): boolean => act?.do === 'protect' || act?.do === 'kept money' || (!!act && act.do in OLD);
 
+/** All of it stands only where it can be used. Elsewhere the true reason does, on the phone and on the Mac. */
+export function IfOpen({ children }: { children: ReactNode }): JSX.Element {
+  const part = usePlug().protected,
+    here = useKnown(part?.here),
+    shut = useKnown(part?.shut),
+    why = useWhy(WHAT, part?.here);
+  return here === true ? (
+    <>{children}</>
+  ) : (
+    <p className="y-say" role="status">
+      {why ?? shut ?? 'Protected money isn’t offered here.'}
+    </p>
+  );
+}
+const WHAT = 'Protected money';
+
 export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
+    why = useWhy(WHAT, part?.offer),
     old = OLD[act.do],
     picked = usePicked(act, !!old),
     { account, all } = picked,
@@ -35,7 +53,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
     <>
       <Pane className="k-room" edge={20} label={old ? DAYS[old].title : has ? 'If something happens' : 'Protect your money'}>
         {!offer ? (
-          <p className="y-say">The network can’t be read right now.</p>
+          <p className="y-say">{why}</p>
         ) : has && !account ? (
           <div className="k-say">
             <h1>Choose the account you mean</h1>
@@ -97,16 +115,22 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
     </>
   );
 }
-export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.Element {
+export const KeptSheet = (props: { act: Act; go(act: Act): void }): JSX.Element => (
+  <IfOpen>
+    <Sheet {...props} />
+  </IfOpen>
+);
+function Sheet({ act, go }: { act: Act; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
+    why = useWhy(WHAT, part?.offer),
     old = OLD[act.do],
     picked = usePicked(act, !!old);
   if (act.do === 'help friend') return <Friend id={act.id} phone />;
   if (act.do === 'hand over') return <HandOver id={act.id} phone go={go} />;
   if (act.do === 'helped') return <Helping id={act.id} phone go={go} />;
   if (old) return <Rescue key={picked.account?.address} old={old} of={act.id} picked={picked} phone go={go} />;
-  if (!offer) return <p className="y-say">The network can’t be read right now.</p>;
+  if (!offer) return <p className="y-say">{why}</p>;
   if (picked.all.length) return <Kept picked={picked} phone go={go} />;
   const { dollarsADay, friends } = choiceOf(act.id, first(), DAILY, MANY);
   return (

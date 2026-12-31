@@ -22,7 +22,31 @@ pub enum Read {
     Unread(String),
 }
 
+#[derive(Debug, Clone)]
+pub struct Withdrawal {
+    pub owner: String,
+    pub nonce: String,
+    pub amount: Amount,
+    pub destination: String,
+    pub tx_hash: String,
+}
 pub trait RealisedSource: Send + Sync {
+    fn completed(&self, _user_id: &str, _key: &str) -> Option<Withdrawal> {
+        None
+    }
+
+    fn weekly_enabled(&self) -> bool {
+        false
+    }
+    fn net(
+        &self,
+        _user_id: &str,
+        _asset: &str,
+        _since: Instant,
+        _until: Instant,
+    ) -> Result<Read, Refusal> {
+        Ok(Read::Unread(REALISED_UNREAD.to_owned()))
+    }
     fn realised(
         &self,
         user_id: &str,
@@ -33,6 +57,7 @@ pub trait RealisedSource: Send + Sync {
 }
 
 pub struct TradeRealised {
+    weekly: bool,
     base: String,
     signer: CallSigner,
     fetch: Box<dyn Fetch>,
@@ -41,6 +66,7 @@ pub struct TradeRealised {
 impl TradeRealised {
     pub fn new(trade_url: &str, signer: CallSigner, fetch: Box<dyn Fetch>) -> TradeRealised {
         TradeRealised {
+            weekly: false,
             base: trade_url.strip_suffix('/').unwrap_or(trade_url).to_owned(),
             signer,
             fetch,
@@ -126,12 +152,91 @@ fn code_shape(c: &str) -> bool {
 }
 
 impl RealisedSource for TradeRealised {
+    fn completed(&self, user_id: &str, key: &str) -> Option<Withdrawal> {
+        if !self.weekly {
+            return None;
+        }
+        let target = format!(
+            "/internal/venue/realised?userId={}&payday={}",
+            form_encode(user_id),
+            form_encode(key)
+        );
+        let mut headers = self
+            .signer
+            .sign("", "GET", &target, "application/json")
+            .ok()?;
+        headers.insert(
+            0,
+            ("content-type".to_owned(), "application/json".to_owned()),
+        );
+        let res = self
+            .fetch
+            .fetch(&HttpRequest {
+                method: "GET".into(),
+                url: format!("{}{target}", self.base),
+                headers,
+                body: None,
+                timeout_ms: Some(2_000),
+                refuse_redirect: true,
+            })
+            .ok()?;
+        if !res.ok() {
+            return None;
+        }
+        let parsed = json::parse(&res.body).ok()?;
+        let body = parsed.get("proof")?;
+        let text = |k: &str| match body.get(k) {
+            Some(Json::String(s)) => Some(s.as_str()),
+            _ => None,
+        };
+        if text("userId")? != user_id || text("moveKey")? != key {
+            return None;
+        }
+        Some(Withdrawal {
+            owner: text("owner")?.into(),
+            nonce: text("nonce")?.into(),
+            amount: parse_amount(text("amount")?).ok()?,
+            destination: text("destination")?.into(),
+            tx_hash: text("txHash")?.into(),
+        })
+    }
+    fn weekly_enabled(&self) -> bool {
+        self.weekly
+    }
+    fn net(
+        &self,
+        user_id: &str,
+        asset: &str,
+        since: Instant,
+        until: Instant,
+    ) -> Result<Read, Refusal> {
+        if !self.weekly {
+            return Ok(Read::Unread(REALISED_UNREAD.to_owned()));
+        }
+        self.read(user_id, asset, since, Some(until), true)
+    }
     fn realised(
         &self,
         user_id: &str,
         asset: &str,
         since: Instant,
         until: Option<Instant>,
+    ) -> Result<Read, Refusal> {
+        self.read(user_id, asset, since, until, false)
+    }
+}
+impl TradeRealised {
+    pub fn with_weekly(mut self, on: bool) -> Self {
+        self.weekly = on;
+        self
+    }
+    fn read(
+        &self,
+        user_id: &str,
+        asset: &str,
+        since: Instant,
+        until: Option<Instant>,
+        net: bool,
     ) -> Result<Read, Refusal> {
         let unread = || Ok(Read::Unread(REALISED_UNREAD.to_owned()));
         let mut query = vec![
@@ -141,6 +246,9 @@ impl RealisedSource for TradeRealised {
         ];
         if let Some(u) = until {
             query.push(("until", u.iso()));
+        }
+        if net {
+            query.push(("basis", "net".into()));
         }
         let query: Vec<String> = query
             .iter()
@@ -180,6 +288,13 @@ impl RealisedSource for TradeRealised {
         else {
             return unread();
         };
+        if net
+            && (venue_id != "intafaced-practice"
+                || !matches!(body.get("basis"),Some(Json::String(b)) if b=="net")
+                || until.is_none_or(|end| as_of.0 < end.0))
+        {
+            return unread();
+        }
         let amount = |s: &str| parse_amount(s).map_err(Refusal::Other);
         let mut accounts = Vec::new();
         let realised = amount(&realised)?;

@@ -1,6 +1,8 @@
 pub mod cash_leg;
 pub mod custody;
 pub mod desks;
+pub mod door;
+pub mod journal;
 pub mod pay_in;
 pub mod record;
 pub mod router;
@@ -15,6 +17,7 @@ use service_kit::time::Instant;
 
 use crate::errors::{BankError, Refusal};
 use desks::PurchaseDesk;
+use journal::{Entry, Journal, Kind, Unwritten};
 use switches::{Board, Switches};
 
 /// The TEST partner bank's name for itself on the journeys' own stack.
@@ -43,7 +46,13 @@ fn named(setting: Option<&str>) -> Option<String> {
 /// The most moves the book keeps (`MAX_MOVES`); past it a move refuses `bank.partner_unavailable`.
 pub const MAX_MOVES: usize = 200_000;
 pub const STALE_AFTER_MS: i64 = 60_000;
+/// TEST values, all of them here. What may leave Spending in a day to people, shops and banks.
 pub const DAILY_SEND: &str = "1000";
+/// What may be set aside for bills in a day, counted by itself.
+pub const DAILY_BILLS: &str = "5000";
+/// What of it may go at once to somebody never paid before, all of them together in a day. The rest waits `NEW_PAYEE_WAIT_MS`.
+pub const NEW_PAYEE_FREE: &str = "1000";
+pub const NEW_PAYEE_WAIT_MS: i64 = 86_400_000;
 pub const SEND_FEE: &str = "0";
 pub const SEND_OUT_FEE: &str = "1";
 pub const MERCHANT: &str = "partner:test-merchant";
@@ -112,6 +121,7 @@ pub enum CardStep {
     Hold,
     Release,
     Capture,
+    Refund,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -241,6 +251,13 @@ pub fn move_conflict(key: &str) -> Refusal {
     )
 }
 
+fn reply_lost() -> Refusal {
+    refuse(
+        "bank.partner_reply_lost",
+        "The partner bank did not answer, so whether this move was made is not known. Try again with the same request: it is made at most once.",
+    )
+}
+
 fn amount_invalid(message: &str) -> Refusal {
     refuse("bank.partner_amount_invalid", message)
 }
@@ -274,6 +291,12 @@ pub struct Book {
     by_person: HashMap<String, Vec<Move>>,
     seq: u64,
     boot: String,
+    /// Where the moves last. Without one the book lives as long as its process.
+    journal: Option<Box<dyn Journal>>,
+    /// How many rows of the journal this book has counted.
+    read: i64,
+    /// There may be rows that this book hasn't counted yet. Until it has read them it says nothing and moves nothing.
+    behind: bool,
 }
 
 impl Book {
@@ -327,6 +350,22 @@ impl Book {
     }
 
     pub fn remember(&mut self, m: Move) {
+        // A split capture moves from the holding account to the network. Link it
+        // to the original owner's history as well, including on partner replay.
+        if m.from.user_id == CARD_HOLDS_OWNER
+            && m.to.user_id == CARD_NETWORK_OWNER
+            && let Some((purchase, _)) = m
+                .key
+                .strip_prefix("card.partner.notice:")
+                .and_then(|tail| tail.split_once(':'))
+            && let Some(owner) = self
+                .by_key(&format!(
+                    "card.partner.notice:{purchase}:{purchase}:card_hold"
+                ))
+                .map(|h| h.from.user_id.clone())
+        {
+            self.note(&owner, m.clone());
+        }
         self.by_key.insert(m.key.clone(), m.clone());
         if m.from.user_id == m.to.user_id {
             self.note(&m.from.user_id.clone(), m);
@@ -353,6 +392,17 @@ impl Book {
             .collect()
     }
 
+    /// Whether it outlives this process.
+    pub fn lasts(&self) -> bool {
+        self.journal.is_some()
+    }
+
+    pub fn with_prefix<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a Move> {
+        self.by_key
+            .values()
+            .filter(move |m| m.key.starts_with(prefix))
+    }
+
     pub fn moves_held(&self) -> usize {
         self.by_key.len()
     }
@@ -365,15 +415,65 @@ impl Book {
         &self.held
     }
 
-    pub fn transfer(
+    /// Writes these moves down, all or none, and only then counts them. The one way in which money moves in this book.
+    fn commit(&mut self, entries: Vec<Entry>) -> Result<(), Refusal> {
+        if self.behind {
+            return Err(partner_down());
+        }
+        // What can't be counted isn't written either.
+        for e in &entries {
+            add(self.amount(&e.made.to), e.made.amount)?;
+            sub(self.amount(&e.made.from), e.made.amount)?;
+        }
+        if let Some(journal) = &mut self.journal {
+            match journal.write(self.read.saturating_add(1), &entries) {
+                Ok(()) => {}
+                Err(Unwritten::No) => return Err(partner_down()),
+                Err(Unwritten::Behind) => {
+                    self.behind = true;
+                    return Err(partner_down());
+                }
+                Err(Unwritten::Unsure) => {
+                    self.behind = true;
+                    return Err(reply_lost());
+                }
+            }
+        }
+        for e in entries {
+            self.count(e)?;
+        }
+        Ok(())
+    }
+
+    /// Counts one move that is written down.
+    fn count(&mut self, e: Entry) -> Result<(), Refusal> {
+        self.read = self.read.saturating_add(1);
+        let m = e.made;
+        // What comes in from outside, or goes back there, has only one side in this book.
+        if matches!(e.kind, Kind::Move | Kind::Payment | Kind::Return) {
+            self.add(&m.from, sub(Amount::ZERO, m.amount)?)?;
+        }
+        if e.kind != Kind::Return {
+            self.add(&m.to, m.amount)?;
+        }
+        match e.kind {
+            Kind::Move | Kind::Payment | Kind::PayIn => self.remember(m),
+            Kind::Fund | Kind::Purchase => self.note(&m.to.user_id.clone(), m),
+            Kind::Return => self.note(&m.from.user_id.clone(), m),
+            Kind::Open => {}
+        }
+        Ok(())
+    }
+
+    fn made(
         &mut self,
         key: &str,
         from: &AccountRef,
         to: &AccountRef,
         amount: Amount,
         now: Instant,
-    ) -> Result<Move, Refusal> {
-        let m = Move {
+    ) -> Move {
+        Move {
             id: self.next_id("move"),
             key: key.to_owned(),
             from: from.clone(),
@@ -383,40 +483,44 @@ impl Book {
             label: label(),
             payees: None,
             sent_to: None,
-        };
-        self.add(
-            from,
-            Amount::ZERO.checked_sub(amount).unwrap_or(Amount::ZERO),
-        )?;
-        self.add(to, amount)?;
-        self.remember(m.clone());
+        }
+    }
+
+    pub fn transfer(
+        &mut self,
+        key: &str,
+        from: &AccountRef,
+        to: &AccountRef,
+        amount: Amount,
+        now: Instant,
+    ) -> Result<Move, Refusal> {
+        let m = self.made(key, from, to, amount, now);
+        self.keep(Kind::Move, m, Vec::new())
+    }
+
+    fn keep(&mut self, kind: Kind, made: Move, detail: Vec<String>) -> Result<Move, Refusal> {
+        let m = made.clone();
+        self.commit(vec![Entry { kind, made, detail }])?;
         Ok(m)
     }
 
-    pub fn pay_in(
+    fn pay_in(
         &mut self,
+        kind: Kind,
         account: &AccountRef,
         key: &str,
         amount: Amount,
+        detail: Vec<String>,
         now: Instant,
-    ) -> Result<String, Refusal> {
-        let id = self.next_id("move");
-        self.add(account, amount)?;
-        self.note(
-            &account.user_id,
-            Move {
-                id: id.clone(),
-                key: key.to_owned(),
-                from: pay_ins_account(&account.asset_id),
-                to: account.clone(),
-                amount,
-                moved_at: now,
-                label: label(),
-                payees: None,
-                sent_to: None,
-            },
+    ) -> Result<Move, Refusal> {
+        let m = self.made(
+            key,
+            &pay_ins_account(&account.asset_id),
+            account,
+            amount,
+            now,
         );
-        Ok(id)
+        self.keep(kind, m, detail)
     }
 }
 
@@ -432,7 +536,14 @@ pub struct State {
     payments: Vec<(PaymentRequest, Payment)>,
     pub purchases: PurchaseDesk,
     send_fee: Amount,
+    /// What came in from the chain before this process began: who sent it, and its block.
+    pub(crate) arrived: Vec<(Move, String, u64)>,
+    /// The last time the journal was asked and had no answer.
+    asked_at: Option<std::time::Instant>,
 }
+
+/// So long a journal that didn't answer isn't asked again: everybody waits for that answer.
+const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[derive(Debug)]
 pub struct TestPartner {
@@ -501,17 +612,112 @@ impl State {
             payments: Vec::new(),
             purchases: PurchaseDesk::default(),
             send_fee: fixed(SEND_FEE),
+            arrived: Vec::new(),
+            asked_at: None,
+        }
+    }
+
+    /// Reads what others have written since, or everything at the start. Until that worked the partner is down.
+    fn catch_up(&mut self) {
+        if !self.book.behind || self.asked_at.is_some_and(|at| at.elapsed() < ASK_AGAIN) {
+            return;
+        }
+        let next = self.book.read.saturating_add(1);
+        let rows = match &mut self.book.journal {
+            Some(journal) => journal.from(next),
+            None => Ok(Vec::new()),
+        };
+        // A row that can't be read or counted leaves the partner down: a balance without it would be wrong.
+        self.asked_at = Some(std::time::Instant::now());
+        let Ok(rows) = rows else { return };
+        for e in rows {
+            if self.again(e).is_err() {
+                return;
+            }
+        }
+        self.asked_at = None;
+        self.book.behind = false;
+    }
+
+    /// One written row, and what this process has to know of it besides the money.
+    fn again(&mut self, e: Entry) -> Result<(), Refusal> {
+        let m = e.made.clone();
+        let words: Vec<&str> = e.detail.iter().map(String::as_str).collect();
+        let user = m.to.user_id.clone();
+        match (e.kind, words.as_slice()) {
+            (Kind::Fund | Kind::Open, [fund_id]) => {
+                self.funds.insert(
+                    format!("{user}|{fund_id}"),
+                    (m.to.asset_id.clone(), m.amount),
+                );
+            }
+            (Kind::Purchase, [key, paid_by]) => {
+                self.purchases.credited(&m, key, paid_by);
+            }
+            (Kind::Return, [key]) => self.purchases.returned(&m, key),
+            (Kind::Payment, [id, method, name, account, bank]) => {
+                let owned = |s: &str| s.to_owned();
+                self.payments.push((
+                    PaymentRequest {
+                        key: m.key.clone(),
+                        from: m.from.clone(),
+                        method: owned(method),
+                        recipient: (owned(name), owned(account), owned(bank)),
+                        amount: m.amount,
+                    },
+                    Payment {
+                        id: owned(id),
+                        key: m.key.clone(),
+                        from: m.from.clone(),
+                        method: owned(method),
+                        amount: m.amount,
+                        state: "pending",
+                        version: 1,
+                        previous: None,
+                        changed_at: m.moved_at,
+                        label: label(),
+                    },
+                ));
+            }
+            (Kind::PayIn, [from, block]) => {
+                let block = block.parse().map_err(|_| partner_down())?;
+                self.arrived.push((m.clone(), (*from).to_owned(), block));
+            }
+            (Kind::Fund | Kind::Purchase | Kind::Return | Kind::Payment, _) => {
+                return Err(partner_down());
+            }
+            (Kind::Move | Kind::PayIn | Kind::Open, _) => {}
+        }
+        // Whoever got money here has it here: that switch isn't written down, and without it nobody would find it again.
+        if matches!(
+            e.kind,
+            Kind::Fund | Kind::PayIn | Kind::Open | Kind::Purchase
+        ) && !self.board.knows(&user)
+        {
+            let mut sw = self.board.get(&user);
+            "off".clone_into(&mut sw.custody);
+            self.board.set(&user, sw);
+        }
+        self.book.count(e)
+    }
+
+    /// Refuses while a move may be written that this book hasn't counted. "There is no such move" is no answer until then.
+    pub fn sure(&self) -> Result<(), Refusal> {
+        if self.book.behind {
+            Err(partner_down())
+        } else {
+            Ok(())
         }
     }
 
     pub(crate) fn down(&self, user_id: &str) -> bool {
-        self.board.read(user_id, |s| s.down)
+        self.book.behind || self.board.read(user_id, |s| s.down)
     }
 
     pub fn report(&mut self, account: &AccountRef, now: Instant) -> Balance {
         let key = account.key();
         let sw = self.board.get(&account.user_id);
-        if sw.down {
+        if self.down(&account.user_id) {
             return match self.last_given.get(&key) {
                 Some((_, last)) => Balance {
                     unavailable: true,
@@ -562,6 +768,16 @@ impl State {
     }
 
     pub fn move_raw(&mut self, req: &MoveRequest, now: Instant) -> Result<Move, Refusal> {
+        self.move_as(Kind::Move, Vec::new(), req, now)
+    }
+
+    fn move_as(
+        &mut self,
+        kind: Kind,
+        detail: Vec<String>,
+        req: &MoveRequest,
+        now: Instant,
+    ) -> Result<Move, Refusal> {
         if let Some(prior) = self.book.by_key(&req.key) {
             if prior.from != req.from
                 || prior.to != req.to
@@ -647,29 +863,16 @@ impl State {
                 ),
             ));
         }
-        add(self.book.amount(&req.to), req.amount)?;
-        let m = Move {
-            id: self.book.next_id("move"),
-            key: req.key.clone(),
-            from: req.from.clone(),
-            to: req.to.clone(),
-            amount: req.amount,
-            moved_at: now,
-            label: label(),
-            payees: req.payees.clone(),
-            sent_to: None,
-        };
-        self.book.add(&req.from, -req.amount)?;
-        self.book.add(&req.to, req.amount)?;
-        self.book.remember(m.clone());
+        let mut m = self
+            .book
+            .made(&req.key, &req.from, &req.to, req.amount, now);
+        m.payees.clone_from(&req.payees);
+        let m = self.book.keep(kind, m, detail)?;
         if self.board.read(&person, |s| s.next_reply == "lost") {
             let mut sw = self.board.get(&person);
             "answered".clone_into(&mut sw.next_reply);
             self.board.set(&person, sw);
-            return Err(refuse(
-                "bank.partner_reply_lost",
-                "The partner bank did not answer, so whether this move was made is not known. Try again with the same request: it is made at most once.",
-            ));
+            return Err(reply_lost());
         }
         Ok(m)
     }
@@ -735,47 +938,29 @@ impl State {
                 ),
             ));
         }
+        self.known(&person)?;
+        self.within_today(&req.from, door::Way::Away, total, now)?;
         let fees = fees_account(&req.from.asset_id);
-        add(self.book.amount(&to), req.amount)?;
-        add(self.book.amount(&fees), req.fee)?;
-        let m = Move {
-            id: self.book.next_id("move"),
-            key: req.key.clone(),
-            from: req.from.clone(),
-            to: to.clone(),
-            amount: req.amount,
-            moved_at: now,
-            label: label(),
-            payees: None,
-            sent_to: Some(req.sent_to.clone()),
-        };
-        self.book.add(&req.from, -req.amount)?;
-        self.book.add(&to, req.amount)?;
-        self.book.remember(m.clone());
+        let mut m = self.book.made(&req.key, &req.from, &to, req.amount, now);
+        m.sent_to = Some(req.sent_to.clone());
+        let mut both = vec![Entry {
+            kind: Kind::Move,
+            made: m.clone(),
+            detail: Vec::new(),
+        }];
         if req.fee > Amount::ZERO {
-            let f = Move {
-                id: self.book.next_id("move"),
-                key: fee_key,
-                from: req.from.clone(),
-                to: fees.clone(),
-                amount: req.fee,
-                moved_at: now,
-                label: label(),
-                payees: None,
-                sent_to: None,
-            };
-            self.book.add(&req.from, -req.fee)?;
-            self.book.add(&fees, req.fee)?;
-            self.book.remember(f);
+            both.push(Entry {
+                kind: Kind::Move,
+                made: self.book.made(&fee_key, &req.from, &fees, req.fee, now),
+                detail: Vec::new(),
+            });
         }
+        self.book.commit(both)?;
         if self.board.read(&person, |s| s.next_reply == "lost") {
             let mut sw = self.board.get(&person);
             "answered".clone_into(&mut sw.next_reply);
             self.board.set(&person, sw);
-            return Err(refuse(
-                "bank.partner_reply_lost",
-                "The partner bank did not answer, so whether this move was made is not known. Try again with the same request: it is made at most once.",
-            ));
+            return Err(reply_lost());
         }
         Ok(m)
     }
@@ -824,7 +1009,11 @@ impl State {
             return Err(partner_down());
         }
         let account = AccountRef::main(user_id, asset_id);
-        self.book.add(&account, Amount::ZERO)?;
+        if self.book.holding(&account).is_none() {
+            let key = format!("open:{}", account.key());
+            self.book
+                .pay_in(Kind::Open, &account, &key, Amount::ZERO, Vec::new(), now)?;
+        }
         Ok(self.report(&account, now))
     }
 
@@ -834,22 +1023,10 @@ impl State {
         asset_id: &str,
         now: Instant,
     ) -> Result<SendLimits, Refusal> {
-        let day_start = now.0.div_euclid(86_400_000).saturating_mul(86_400_000);
-        let mut used: Amount = Amount::ZERO;
-        for m in self.book.person(user_id) {
-            if m.from.user_id == user_id
-                && m.to.user_id != user_id
-                && !is_card_move(&m.from, &m.to)
-                && m.from.asset_id == asset_id
-                && m.moved_at.0 >= day_start
-            {
-                used = add(used, m.amount)?;
-            }
-        }
         Ok(SendLimits {
             asset_id: asset_id.to_owned(),
             daily_send: fixed(DAILY_SEND),
-            used_today: used,
+            used_today: self.left_today(user_id, asset_id, door::Way::Away, now)?,
             send_fee: self
                 .board
                 .read(user_id, |s| s.fee == "known")
@@ -886,19 +1063,13 @@ impl State {
                 format!("An {rail} payment needs rail.bank. It is switched off in this build."),
             ));
         }
+        if !booked && !self.down(&req.from.user_id) {
+            self.known(&req.from.user_id)?;
+            self.within_today(&req.from, door::Way::Away, req.amount, now)?;
+        }
         if self.payments.len() >= MAX_MOVES {
             return Err(partner_down());
         }
-        self.move_raw(
-            &MoveRequest {
-                key: req.key.clone(),
-                from: req.from.clone(),
-                to: payouts_account(&req.from.asset_id),
-                amount: req.amount,
-                payees: None,
-            },
-            now,
-        )?;
         let made = Payment {
             id: self.book.next_id("payment"),
             key: req.key.clone(),
@@ -911,6 +1082,19 @@ impl State {
             changed_at: now,
             label: label(),
         };
+        let (name, account, bank) = req.recipient.clone();
+        self.move_as(
+            Kind::Payment,
+            vec![made.id.clone(), req.method.clone(), name, account, bank],
+            &MoveRequest {
+                key: req.key.clone(),
+                from: req.from.clone(),
+                to: payouts_account(&req.from.asset_id),
+                amount: req.amount,
+                payees: None,
+            },
+            now,
+        )?;
         self.payments.push((req.clone(), made.clone()));
         Ok(made)
     }
@@ -920,6 +1104,18 @@ impl State {
         account: &AccountRef,
         key: &str,
         amount: Amount,
+        now: Instant,
+    ) -> Result<Move, Refusal> {
+        self.receive_from(account, key, amount, None, now)
+    }
+
+    /// `sent`: who sent it on the chain, and in which block it arrived.
+    pub(crate) fn receive_from(
+        &mut self,
+        account: &AccountRef,
+        key: &str,
+        amount: Amount,
+        sent: Option<(&str, u64)>,
         now: Instant,
     ) -> Result<Move, Refusal> {
         if let Some(prior) = self.book.by_key(key) {
@@ -944,20 +1140,20 @@ impl State {
         if amount <= Amount::ZERO {
             return Err(amount_invalid("A payment in needs an amount above zero."));
         }
-        let m = Move {
-            id: self.book.next_id("move"),
-            key: key.to_owned(),
-            from: pay_ins_account(&account.asset_id),
-            to: account.clone(),
+        self.book.pay_in(
+            Kind::PayIn,
+            account,
+            key,
             amount,
-            moved_at: now,
-            label: label(),
-            payees: None,
-            sent_to: None,
-        };
-        self.book.add(account, amount)?;
-        self.book.remember(m.clone());
-        Ok(m)
+            sent.map_or_else(Vec::new, |(from, block)| {
+                vec![from.to_owned(), block.to_string()]
+            }),
+            now,
+        )
+    }
+
+    pub(crate) fn was_funded(&self, user: &str, id: &str) -> bool {
+        self.funds.contains_key(&format!("{user}|{id}"))
     }
 
     pub fn fund(&mut self, user_id: &str, f: &Funding, now: Instant) -> Result<Balance, Refusal> {
@@ -981,10 +1177,45 @@ impl State {
         if f.amount <= Amount::ZERO {
             return Err(amount_invalid("TEST funding needs an amount above zero."));
         }
-        self.book
-            .pay_in(&account, &format!("pay-in:{fund_key}"), f.amount, now)?;
+        self.book.pay_in(
+            Kind::Fund,
+            &account,
+            &format!("pay-in:{fund_key}"),
+            f.amount,
+            vec![f.fund_id.clone()],
+            now,
+        )?;
         self.funds.insert(fund_key, (f.asset_id.clone(), f.amount));
         Ok(self.funded(&account, now))
+    }
+
+    /// Under this name nothing was owed, and that is written down like a grant: whoever asks for money under it later, after a start for
+    /// example, is told that it was settled. Otherwise what came in since would be granted on top of itself.
+    pub(crate) fn fund_nothing(
+        &mut self,
+        user_id: &str,
+        fund_id: &str,
+        asset_id: &str,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        if self.was_funded(user_id, fund_id) {
+            return Ok(());
+        }
+        if self.down(user_id) {
+            return Err(partner_down());
+        }
+        let fund_key = format!("{user_id}|{fund_id}");
+        self.book.pay_in(
+            Kind::Open,
+            &AccountRef::main(user_id, asset_id),
+            &format!("pay-in:{fund_key}"),
+            Amount::ZERO,
+            vec![fund_id.to_owned()],
+            now,
+        )?;
+        self.funds
+            .insert(fund_key, (asset_id.to_owned(), Amount::ZERO));
+        Ok(())
     }
 
     fn funded(&self, account: &AccountRef, now: Instant) -> Balance {
@@ -1008,33 +1239,6 @@ impl State {
                 .collect(),
             moves: self.book.person(user_id).to_vec(),
         }
-    }
-
-    pub fn card_available(&self, user_id: &str, asset_id: &str) -> Option<Amount> {
-        self.book.holding(&AccountRef::main(user_id, asset_id))
-    }
-
-    pub fn card_move(
-        &mut self,
-        key: &str,
-        step: CardStep,
-        user_id: &str,
-        asset_id: &str,
-        amount: Amount,
-        now: Instant,
-    ) -> Result<(), Refusal> {
-        if amount <= Amount::ZERO || self.book.by_key(key).is_some() {
-            return Ok(());
-        }
-        let main = AccountRef::main(user_id, asset_id);
-        let holds = card_holds_account(asset_id);
-        let network = card_network_account(asset_id);
-        let (from, to) = match step {
-            CardStep::Hold => (&main, &holds),
-            CardStep::Release => (&holds, &main),
-            CardStep::Capture => (&holds, &network),
-        };
-        self.book.transfer(key, from, to, amount, now).map(|_| ())
     }
 
     pub fn balances(&mut self, user_id: &str, now: Instant) -> Vec<Balance> {
@@ -1062,6 +1266,15 @@ impl TestPartner {
         })
     }
 
+    /// Keeps the book there and begins with what it holds. Until it could be read the partner is down.
+    pub fn with_journal(self, journal: Box<dyn Journal>) -> TestPartner {
+        let mut state = self.lock();
+        state.book.journal = Some(journal);
+        state.book.behind = true;
+        drop(state);
+        self
+    }
+
     pub fn with_send_fee(self, fee: Amount) -> TestPartner {
         self.lock().send_fee = fee;
         self
@@ -1082,9 +1295,12 @@ impl TestPartner {
     }
 
     pub fn lock(&self) -> MutexGuard<'_, State> {
-        self.state
+        let mut state = self
+            .state
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.catch_up();
+        state
     }
 
     pub fn switches(&self, user_id: &str) -> Switches {
@@ -1285,7 +1501,7 @@ mod tests {
         let t = Instant(1_700_000_000_000);
         let p = TestPartner::new().unwrap();
         let mut s = p.lock();
-        assert_eq!(s.card_available("ada", "USDC"), None);
+        assert_eq!(s.card_available("ada", "USDC", t), None);
         s.fund(
             "ada",
             &Funding {
@@ -1296,7 +1512,7 @@ mod tests {
             t,
         )
         .unwrap();
-        assert_eq!(s.card_available("ada", "USDC"), Some(amt("400")));
+        assert_eq!(s.card_available("ada", "USDC", t), Some(amt("400")));
         let steps = [
             ("card.partner.hold:a", CardStep::Hold, "20", "380"),
             ("card.partner.hold:a", CardStep::Hold, "20", "380"),
@@ -1310,7 +1526,7 @@ mod tests {
         for (key, step, amount, main) in steps {
             s.card_move(key, step, "ada", "USDC", amt(amount), t)
                 .unwrap();
-            assert_eq!(s.card_available("ada", "USDC"), Some(amt(main)), "{key}");
+            assert_eq!(s.card_available("ada", "USDC", t), Some(amt(main)), "{key}");
         }
         assert_eq!(s.book.amount(&card_holds_account("USDC")), Amount::ZERO);
         assert_eq!(s.book.amount(&card_network_account("USDC")), amt("20"));

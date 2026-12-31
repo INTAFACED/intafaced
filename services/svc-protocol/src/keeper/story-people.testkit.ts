@@ -12,6 +12,8 @@ import type { Recovery, Vouch, VouchStore } from './vouch.js';
 
 /** The people of a random story, for `random.test.ts`: each in a browser of their own with the app's own engine, over our own service. */
 
+const hexOf = z.custom<Hex>((one) => typeof one === 'string' && one.startsWith('0x'));
+const asksOf = z.object({ to: hexOf, data: hexOf });
 // ---- what the app is, as far as the story needs it. The app's own types stay with the app: its code is loaded where the test runs.
 export interface Store<T> {
   read(): T;
@@ -333,6 +335,10 @@ export class Tab {
         },
       },
       sends: { read: () => person.has.read() === 'sends', watch: person.has.watch },
+      // One they brought. It asks a node of its own, so the engine has to find out that both are on one network.
+      made: () => false,
+      on: box(world.net.deps.chainId),
+      node: () => (method: string, params: unknown[]) => this.node(method, params),
       sign: this.sign,
       pay: this.pay,
       reach: async () => (method: string, params: unknown[]) => this.node(method, params),
@@ -389,7 +395,10 @@ export class Tab {
       return net.reader
         .getTransactionCount({ address: getAddress(String(params[0])), blockTag: params[1] === 'latest' ? 'latest' : 'pending' })
         .then((n) => toHex(n));
-    return net.reader.getBalance({ address: getAddress(String(params[0])) }).then((n) => toHex(n));
+    if (method === 'eth_getBalance') return net.reader.getBalance({ address: getAddress(String(params[0])) }).then((n) => toHex(n));
+    if (method !== 'eth_call') return Promise.reject(new Error(`the wallet's node doesn't know ${method}`));
+    const { to, data } = asksOf.parse(params[0]);
+    return net.reader.call({ to, data }).then((said) => said.data ?? '0x');
   }
 
   // ---- the wallet that is open here

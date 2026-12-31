@@ -1,0 +1,25 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { maker } from './maker.mjs';
+test('the test maker never skips delivery and cannot resend a sample', () => {
+  const db = new DatabaseSync(':memory:');
+  const a = { card: '11111111-1111-4111-8111-111111111111', is: 'sample', action: 'order' };
+  let time = 1000;
+  const now = () => ++time;
+  assert.equal(maker(db, 'disabled', now)(a), null);
+  const first = maker(db, 'stand-in', now);
+  assert.equal(first({ ...a, action: 'activate' }), null);
+  assert.equal(first({ ...a, street: 'sample' }), null);
+  assert.equal(first(a).state, 'ordered');
+  assert.equal(first(a).at, '1001');
+  assert.equal(first({ ...a, action: 'send' }).state, 'sent');
+  const again = maker(db, 'stand-in', now);
+  assert.equal(again(a).state, 'sent');
+  assert.equal(again({ ...a, action: 'activate' }), null);
+  assert.equal(again({ ...a, action: 'receive' }).state, 'delivered');
+  assert.equal(again({ ...a, action: 'activate' }).state, 'activated');
+  assert.equal(again({ ...a, action: 'send' }).at, '1004');
+  assert.equal(again({ ...a, card: '22222222-2222-4222-8222-222222222222', action: 'read' }).state, 'none');
+  db.close();
+});

@@ -601,6 +601,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     kept,
     /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
     tab: () => createSending(deps()),
+    paydayTab: (payday: NonNullable<SendingDeps['payday']>) => createSending({ ...deps(), payday }),
     /** The newest move as a screen shows it. */
     row() {
       const one = kept()[0]!;

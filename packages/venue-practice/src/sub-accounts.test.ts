@@ -1,3 +1,4 @@
+import { mul } from '@intafaced/ledger-client/money';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { subAccountTransferAssetOf, type UserVenueAccount, type VenueIntent, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
@@ -185,4 +186,76 @@ it('stays with the account it was opened from', async () => {
   await expect(w.venue.balances(sub.account)).rejects.toMatchObject({ refusal: { code: 'unknown_sub_account' } });
   await w.venue.bringRunBack(who.account, { turn: fresh.turn, run: fresh.kept[0]!.run });
   expect([await money(w, who), await money(w, sub)]).toEqual(['9000', left]);
+});
+
+it('keeps one trading result through strategy losses, a fresh run, a restart and a switch back', async () => {
+  const w = world();
+  const who = person('earned');
+  const other = person('other-winner');
+  const sub = await open(w, who);
+  const net = async () =>
+    (await w.venue.practiceEarnings(who.account, { since: new Date(0), until: new Date(++w.now), asset: 'USDC' })).value;
+  refOf(await send(w, who, move(sub, '4000')));
+  expect(await net()).toBe(a('0'));
+  refOf(await send(w, sub, market('buy', { amount: '0.1', price: '61000' })));
+  w.live('BTC', { bid: '51000', ask: '51010' });
+  refOf(await send(w, sub, market('sell', { amount: '0.1', price: '50000', reduceOnly: true })));
+  const lost = a(await money(w, sub)) - a('4000');
+  expect(lost).toBeLessThan(a('-900'));
+  expect(await net()).toBe(lost);
+  const { turn } = (await w.venue.practiceRuns(who.account)).value;
+  const fresh = (await w.venue.startRun(who.account, { turn, start: a('10000') })).value;
+  expect(fresh.refused).toBeNull();
+  for (const p of [who, other]) refOf(await send(w, p, market('buy', { amount: '0.1', price: '52000' })));
+  w.live('BTC', { bid: '53000', ask: '53010' });
+  for (const p of [who, other]) refOf(await send(w, p, market('sell', { amount: '0.1', price: '52000', reduceOnly: true })));
+  const won = a(await money(w, who)) - a('10000');
+  expect(won).toBeGreaterThan(a('190'));
+  expect(await net()).toBe(lost + won);
+  w.restart();
+  await w.venue.bringRunBack(who.account, { turn: fresh.turn, run: fresh.kept[0]!.run });
+  expect(await net()).toBe(lost + won);
+});
+
+async function earned(w: World, who: Person) {
+  return (await w.venue.practiceEarnings(who.account, { since: new Date(0), until: new Date(++w.now), asset: 'USDC' })).value;
+}
+
+it('subtracts a loss beside the main account even when only the main account has a winning trade', async () => {
+  const w = world();
+  const who = person('beside-loss');
+  const sub = await open(w, who);
+  refOf(await send(w, who, move(sub, '4000')));
+  refOf(await send(w, sub, market('buy', { amount: '0.1', price: '61000' })));
+  w.live('BTC', { bid: '51000', ask: '51010' });
+  refOf(await send(w, sub, market('sell', { amount: '0.1', price: '50000', reduceOnly: true })));
+  refOf(await send(w, who, market('buy', { amount: '0.1', price: '52000' })));
+  w.live('BTC', { bid: '53000', ask: '53010' });
+  refOf(await send(w, who, market('sell', { amount: '0.1', price: '52000', reduceOnly: true })));
+  const total = a(await money(w, who)) + a(await money(w, sub)) - a('10000');
+  expect(total).toBeLessThan(a('-700'));
+  expect(await earned(w, who)).toBe(total);
+});
+
+it('remembers a closed loss on a previous main account after starting anew', async () => {
+  const w = world();
+  const who = person('earlier-loss');
+  refOf(await send(w, who, market('buy', { amount: '0.1', price: '61000' })));
+  w.live('BTC', { bid: '55000', ask: '55010' });
+  refOf(await send(w, who, market('sell', { amount: '0.1', price: '54000', reduceOnly: true })));
+  const lost = a(await money(w, who)) - a('10000');
+  expect(lost).toBeLessThan(a('-500'));
+  const { turn } = (await w.venue.practiceRuns(who.account)).value;
+  expect((await w.venue.startRun(who.account, { turn, start: a('10000') })).value.refused).toBeNull();
+  expect(await earned(w, who)).toBe(lost);
+});
+
+it('counts the charge on a coin bought outright in dollars', async () => {
+  const w = world();
+  const who = person('coin-payment');
+  refOf(await send(w, who, market('buy', { amount: '0.1', price: '61000', symbol: 'BTC-USDC' })));
+  const [fill] = (await w.venue.fills(who.account, new Date(0))).value;
+  expect(fill?.feeAsset).toBe('BTC');
+  expect(fill!.venueFee).toBeGreaterThan(a('0'));
+  expect(await earned(w, who)).toBe(-mul(fill!.venueFee, fill!.price));
 });

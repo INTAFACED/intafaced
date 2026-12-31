@@ -25,6 +25,8 @@ export interface Speaks<Who> {
   /** How the codes of its refusals begin. */
   readonly prefix: string;
   readonly stations: readonly Station[];
+  /** Refusals that say nothing about what was done: whoever hears one asks again. */
+  readonly unsure?: readonly string[];
   proof(who: Who, call: Call): Readonly<Record<string, string>>;
   nameOf(who: Who): string;
   /** Everything it answers, before anybody makes sense of it. */
@@ -65,7 +67,7 @@ export class Front<Who> {
   private async really(who: Who, record: ProcedureRecord, { at = {}, body }: Asked): Promise<Heard> {
     if (record.transport !== 'http') throw new Error('not an http call');
     const { dice, book } = this.town;
-    const { prefix, stations } = this.speaks;
+    const { prefix, stations, unsure = [] } = this.speaks;
     const station = dice.one(stations);
     if (!station.on) return NOTHING;
     this.calls++;
@@ -94,7 +96,9 @@ export class Front<Who> {
     if (status === 200) return { is: 'yes', json };
     const code = codeIn(json);
     // Only a refusal that names its reason says something. What broke in the middle says nothing about what was done.
-    return code === null || !code.startsWith(prefix) || code === `${prefix}.internal` ? NOTHING : { is: 'no', code };
+    return code === null || !code.startsWith(prefix) || code === `${prefix}.internal` || unsure.includes(code)
+      ? NOTHING
+      : { is: 'no', code };
   }
 }
 

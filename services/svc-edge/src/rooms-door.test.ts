@@ -26,6 +26,26 @@ function door(deps: Parameters<typeof registerRoomsDoor>[1]) {
 }
 
 describe('which rooms run', () => {
+  it('offers bank screens only while the configured bank is ready and enabled', async () => {
+    const bank = await room(200);
+    const quiet = await room(503);
+    let active = bank.url;
+    let killed = false;
+    const rooms = door({
+      pages: [],
+      envLookup: (name) => (name === 'BANK_URL' ? active : undefined),
+      appEnv: 'prod',
+      isKilled: (name) => killed && name === 'bank',
+    });
+    expect(await rooms()).toEqual([{ name: 'bank' }]);
+    killed = true;
+    expect(await rooms()).toEqual([]);
+    killed = false;
+    active = quiet.url;
+    expect(await rooms()).toEqual([]);
+    expect(bank.asked).toEqual(['/ready']);
+  });
+
   // Catches: a room the operator switched off that is still offered, and one that says itself that it isn't ready.
   it('leaves out what the operator switched off and what is not ready', async () => {
     const [ready, not] = [await room(200), await room(503)];

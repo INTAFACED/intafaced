@@ -7,7 +7,7 @@ import { lookSchema, wantsSchema } from './schemas.js';
 
 // Catches: an amount as a number that one side of a call takes and the other refuses; the types don't see samples.
 it('both sides of every call say the same about its samples', () => {
-  expect(FOLLOW_PROCEDURES).toHaveLength(7);
+  expect(FOLLOW_PROCEDURES).toHaveLength(8);
   expect(sampleDisagreements(FOLLOW_PROCEDURES, procedureSchemaFiles(FOLLOW_PROCEDURES))).toEqual([]);
 });
 

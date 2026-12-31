@@ -29,7 +29,10 @@ export interface Deal {
   readonly who: Human;
   /** Whoever it may go to. For a name that changed hands there can be two, until its words are there. */
   payees: Human[];
+  /** The most that can leave the wallet by it. */
   readonly units: bigint;
+  /** Every amount that was signed under its number: only one of them can ever move. */
+  readonly amounts: bigint[];
   readonly note: string;
   /** The numbers that were signed for it. A second one could pay a second time. */
   readonly numbers: Hex[];
@@ -43,6 +46,8 @@ export interface Deal {
   /** The service refused it, and nothing was on its way any more. Then nothing may move. */
   no: string | null;
   stopping: boolean;
+  /** It was asked to be let go before anybody signed it. From then on it may be counted or not. */
+  letting: boolean;
   /** Somebody was told that it never moves any more. */
   over: string | null;
 }
@@ -98,6 +103,7 @@ export class Book {
   add(deal: Pick<Deal, 'name' | 'kind' | 'who' | 'payees' | 'units' | 'note'>): Deal {
     const all: Deal = {
       ...deal,
+      amounts: [deal.units],
       numbers: [],
       validAfter: 0n,
       validBefore: 0n,
@@ -106,6 +112,7 @@ export class Book {
       yes: false,
       no: null,
       stopping: false,
+      letting: false,
       over: null,
     };
     this.deals.push(all);
@@ -130,17 +137,18 @@ export class Book {
   moved = (deal: Deal, all = this.usdc.movements()): Movement[] =>
     all.filter((m) => m.from === deal.who.address && m.nonce !== null && deal.numbers.includes(lower(m.nonce)));
   /** Whether a block ever held it, on the branch that wins or on one that was left. */
-  everPaid(deal: Deal): boolean {
+  everPaid = (deal: Deal): boolean => this.fates(deal).includes('used');
+  /** Whether the token ever took its number, for this or for something else. */
+  everUsed = (deal: Deal): boolean => this.fates(deal).some((fate) => fate !== null);
+  private fates(deal: Deal) {
     const { chain, left } = this.world;
-    return [chain, ...left].some((branch) =>
-      deal.numbers.some((nonce) => this.usdc.fate(deal.who.address, nonce, branch.newest) === 'used'),
-    );
+    return [chain, ...left].flatMap((branch) => deal.numbers.map((nonce) => this.usdc.fate(deal.who.address, nonce, branch.newest)));
   }
   /** The next time something signed becomes due or is over, in the network's seconds. */
   nextTime(): number | null {
     const now = BigInt(this.world.seconds);
     const times = this.deals
-      .filter((d) => d.signed && d.over === null && !this.everPaid(d))
+      .filter((d) => d.signed && d.no === null && d.over === null && !this.everUsed(d))
       .flatMap((d) => [d.validAfter + 1n, d.validBefore]);
     const next = times.filter((t) => t > now).sort((a, b) => (a < b ? -1 : 1))[0];
     return next === undefined ? null : Number(next);
@@ -148,16 +156,26 @@ export class Book {
   link = (number: Hex | undefined, block?: Block): VaultLink | undefined =>
     number === undefined ? undefined : this.world.stateOf(this.vault, block).get(number);
   /** What a transaction moved, in whichever block that ever was, also in one that the network has replaced since. */
-  everMoved(hash: Hex): { from: Address; to: Address; units: bigint; nonce: Hex | null }[] {
+  everMoved(hash: Hex): { from: Address; to: Address; units: bigint; nonce: Hex | null; log: number; second: number }[] {
     const token = this.usdc.address;
     return this.world.blocksWith(hash).flatMap((block) => {
-      const logs = block.mined.find((m) => m.tx.hash === hash)?.logs ?? [];
+      const mined = block.mined.find((m) => m.tx.hash === hash);
+      const logs = mined?.logs ?? [];
       return logs.flatMap((log, i) => {
         const [, from, to] = log.topics;
         if (log.address !== token || log.topics.length !== 3 || log.data === '0x' || from === undefined || to === undefined) return [];
         const before = logs[i - 1];
         const nonce = before?.address === token && before.data === '0x' && before.topics[1] === from ? (before.topics[2] ?? null) : null;
-        return [{ from: hexOf(`0x${from.slice(-40)}`), to: hexOf(`0x${to.slice(-40)}`), units: BigInt(log.data), nonce }];
+        return [
+          {
+            from: hexOf(`0x${from.slice(-40)}`),
+            to: hexOf(`0x${to.slice(-40)}`),
+            units: BigInt(log.data),
+            nonce,
+            log: (mined?.firstLog ?? 0) + i,
+            second: secondOf(block),
+          },
+        ];
       });
     });
   }
@@ -168,12 +186,13 @@ export class Book {
     const count = new Map<Deal, number>();
     for (const m of all) {
       const what = `${usd(m.units)} from ${m.from} to ${m.to} in ${m.tx}`;
+      if (this.elsewhere.has(m.tx)) continue;
       if (m.from === this.vault.address) {
         this.leaves(m, what);
         continue;
       }
       if (m.nonce === null) {
-        this.must('2 as signed', this.elsewhere.has(m.tx), () => `nobody signed ${what}`);
+        this.complain('2 as signed', `nobody signed ${what}`);
         continue;
       }
       const deal = this.byNumber.get(`${m.from}:${lower(m.nonce)}`);
@@ -182,7 +201,7 @@ export class Book {
         continue;
       }
       count.set(deal, (count.get(deal) ?? 0) + 1);
-      this.must('2 as signed', deal.units === m.units, () => `${deal.name} is ${usd(deal.units)}, and ${what}`);
+      this.must('2 as signed', deal.amounts.includes(m.units), () => `${deal.name} is ${deal.amounts.map(usd).join(' or ')}, and ${what}`);
       const to = deal.kind === 'link' ? [this.vault.address] : deal.payees.map((p) => p.address);
       this.must('2 as signed', to.includes(m.to), () => `${deal.name} went to somebody else: ${what}`);
       this.must('9 a no is a no', deal.no === null, () => `${deal.name} was refused with ${deal.no}, and moved all the same`);
@@ -223,29 +242,44 @@ export class Book {
   owes(who: Human, block: Block, among: readonly Deal[] = this.deals): bigint {
     const now = BigInt(secondOf(block));
     return among
-      .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter < now && d.validBefore > now)
+      .filter((d) => d.who === who && d.yes && !d.letting && d.over === null && d.validAfter < now && d.validBefore > now)
       .filter((d) =>
         d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null && this.usdc.fate(who.address, n) !== 'cancelled'),
       )
       .reduce((sum, d) => sum + d.units, 0n);
   }
 
-  /** Everything that somebody could still count as promised at this block, also what is over and not for good yet. */
-  mayOwe(who: Human, block: Block): bigint {
+  /**
+   * Everything that somebody could still count as promised at this block, also what is over and not for good yet. `by`: only what the token takes by this
+   * second.
+   */
+  mayOwe(who: Human, block: Block, { by = null, but = [] }: { by?: bigint | null; but?: readonly Deal[] } = {}): bigint {
     return this.deals
-      .filter((d) => d.who === who && d.signed && d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null))
+      .filter((d) => d.who === who && d.signed && d.no === null && !but.includes(d) && (by === null || d.validAfter <= by))
+      .filter((d) => d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null))
       .reduce((sum, d) => sum + d.units, 0n);
   }
-  /** A service has just taken one more promise of this person. `asked`: the newest block when it was asked. With all the others it has to be there. */
-  taken(who: Human, asked: Block, what: string): void {
+  /** The blocks that a service can have looked at since this one was the newest: a node can be some blocks late, and blocks can have been replaced. */
+  since(first: Block): Block[] {
     const { chain, left } = this.world;
-    // A node can be some blocks late, and a block with money in it can have been replaced a moment ago.
-    const blocks = [chain, ...left.slice(0, 2)].flatMap((branch) =>
-      Array.from({ length: 10 }, (_, i) => branch.get(branch.top - i) ?? []).flat(),
+    return [chain, ...left.slice(0, 2)].flatMap((branch) =>
+      Array.from({ length: Math.max(0, branch.top - first.number) + 10 }, (_, i) => branch.get(branch.top - i) ?? []).flat(),
     );
-    const most = blocks.map((block) => this.usdc.units(who.address, block)).reduce((a, b) => (a > b ? a : b), 0n);
-    const owes = this.owes(who, asked);
-    this.must('3 free', owes <= most, () => `with ${what} ${who.key} has promised ${usd(owes)}, and never had more than ${usd(most)}`);
+  }
+  /**
+   * A service has taken one more promise of this person, at some block since `first` was the newest. With all the others it has to have been there at one
+   * of them.
+   */
+  taken(who: Human, first: Block, what: string): void {
+    // One whose time began meanwhile was agreed to whatever the wallet had.
+    const among = this.deals.filter((d) => d.validAfter < BigInt(secondOf(first)));
+    const all = this.since(first).map((block) => ({ owes: this.owes(who, block, among), has: this.usdc.units(who.address, block) }));
+    const last = all[0];
+    this.must(
+      '3 free',
+      all.some(({ owes, has }) => owes <= has),
+      () => `with ${what} ${who.key} has promised ${usd(last?.owes ?? 0n)}, and has ${usd(last?.has ?? 0n)}`,
+    );
   }
 
   // ------------------------------------------------------------------ who may read what

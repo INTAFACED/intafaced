@@ -15,6 +15,7 @@ import type { AsksStill, StillActs } from './still-acts.js';
 import { labTests, type LabTests } from './lab-tests.js';
 import { LiveRunError } from './live-runs.js';
 import { BUILDER, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import type { ReviewRead } from './assistant-review.js';
 import { StrategyDoor } from './strategy-door.js';
 import { strategyRunsRouter } from './strategy-runs-router.js';
 
@@ -41,20 +42,29 @@ describe('the door to strategies that trade by themselves', () => {
     w: SignalWorld,
     {
       lab = null,
+      review = null,
       who = w.person,
       isOn = true,
       still = [],
       on = isOn ? w.first : w.process({ signals: false }),
-    }: { lab?: LabTests | null; who?: Principal; isOn?: boolean; still?: AsksStill[]; on?: SignalWorld['first'] } = {},
+    }: {
+      review?: ReviewRead | null;
+      lab?: LabTests | null;
+      who?: Principal;
+      isOn?: boolean;
+      still?: AsksStill[];
+      on?: SignalWorld['first'];
+    } = {},
   ) => {
     const { door, runs, signals, live } = on;
-    const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still });
+    const everything = new EverythingOff({ paired: async () => [], byItself: door.byItself, runs, others: [], still });
     const service = new StrategyDoor({
       door,
       live: runs,
       runs: live,
       signals,
       everything,
+      review,
       lab,
       builder: BUILDER,
       asset: 'USDC',
@@ -190,7 +200,12 @@ describe('the door to strategies that trade by themselves', () => {
   const yesTo = (verdict: string | null, testId = TEST_ID): NonNullable<Asked['yes']> => ({ testId, verdict, size: null });
   const lab = async (answer: unknown, { status = 200, strategy = STRATEGY }: { status?: number; strategy?: object } = {}) => {
     const seen: (string | undefined)[] = [];
+    const tests = [{ testId: TEST_ID, kind: 'try', strategyId: 's-1', state: 'done', verdict: 'nothing_against_it' }];
     const server = http.createServer((req, res) => {
+      if (req.url === '/v1/ideas/current/tests') {
+        res.end(JSON.stringify({ tests }));
+        return;
+      }
       seen.push(req.url, req.headers['x-intafaced-principal']?.toString(), req.headers['x-intafaced-principal-sig']?.toString());
       const isTest = req.url?.startsWith('/v1/tests/') === true;
       res
@@ -199,8 +214,132 @@ describe('the door to strategies that trade by themselves', () => {
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     servers.push(server);
-    return { seen, ask: labTests(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`) };
+    return { tests, seen, ask: labTests(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`) };
   };
+
+  it('accepts only the reviewed job, test, end, size and limits, and rechecks on each wallet step', async () => {
+    const w = world();
+    const { ask, tests } = await lab(
+      { ...DONE, ideaId: 'current' },
+      { strategy: { ...STRATEGY, strategy: { ...TESTED, interval: '1h' } } },
+    );
+    const id = randomUUID().replace(/^(........-....-)4/, (_, first: string) => first + '8');
+    const until = new Date(w.now().getTime() + 3600000).toISOString();
+    const start = asked(w, {
+      runId: id,
+      assistantJob: id,
+      testId: TEST_ID,
+      source: 'strategy',
+      intervalMs: 3600000,
+      endsAt: until,
+      money: '2000',
+      limits: { ...asked(w).limits, maxOrder: '1000' },
+    });
+    let active = true;
+    const read: ReviewRead = async (userId, job) =>
+      active && userId === w.userId && job === id
+        ? {
+            testId: TEST_ID,
+            checks: [
+              {
+                testId: TEST_ID,
+                kind: 'try',
+                from: '2026-10-02T00:00:00.000Z',
+                to: '2026-12-04T00:00:00.000Z',
+                net: '40',
+                trades: 12,
+                realCosts: true,
+                fallPercent: '3',
+                verdict: 'nothing_against_it',
+              },
+            ],
+            idea: {
+              tool: 'test',
+              market: 'BTC',
+              interval: '1h',
+              days: 90,
+              rule: 'ema_cross',
+              fast: 20,
+              slow: 50,
+              money: '2000',
+              order: '1000',
+              stopPercent: '1',
+            },
+            limits: {
+              tool: 'prepare_run',
+              maxOpen: '2000',
+              maxLeverage: '5',
+              dailyLoss: '100',
+              totalLoss: '300',
+              ordersPerMinute: 60,
+              until,
+            },
+          }
+        : null;
+    const final = {
+      kind: 'final' as const,
+      testId: randomUUID(),
+      verdict: 'failed_held_back' as const,
+      net: '-85',
+      fallPercent: '4.25',
+      trades: 10,
+      realCosts: true,
+      from: '2026-12-04T00:00:00.000Z',
+      to: '2026-12-31T00:00:00.000Z',
+    };
+    const losing: ReviewRead = async (user, job) => {
+      const activeReview = await read(user, job);
+      return (
+        activeReview && {
+          ...activeReview,
+          checks: [
+            {
+              ...final,
+              kind: 'try' as const,
+              testId: TEST_ID,
+              verdict: 'nothing_against_it' as const,
+              net: '40',
+              from: '2026-10-02T00:00:00.000Z',
+              to: final.from,
+            },
+            final,
+          ],
+        }
+      );
+    };
+    const last = { ...final, strategyId: 's-1', state: 'done' };
+    tests.push(last);
+    const caution = await callerOf(w, { lab: ask, review: losing }).start(start);
+    expect(caution.sign).toBeNull();
+    expect(caution.test).toMatchObject({ needsYes: true, verdict: 'failed_held_back' });
+    expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
+    const caller = callerOf(w, { lab: ask, review: read });
+    await expect(caller.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    tests.pop();
+    const { assistantJob: _job, endsAt: _end, ...missing } = start;
+    await expect(caller.start(missing)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(callerOf(w, { lab: ask }).start(start)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    for (const change of [
+      { money: '2001' },
+      { testId: 'test-2' },
+      { runId: randomUUID() },
+      { endsAt: new Date(w.now().getTime() + 3600001).toISOString() },
+      { limits: { ...start.limits, totalLoss: '301' } },
+    ])
+      await expect(caller.start({ ...start, ...change })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
+    const answer = await caller.start(start);
+    if (!answer.sign) throw new Error('expected a signature request');
+    tests.push(last);
+    await expect(caller.start({ ...start, signed: await signed(w, answer.sign) })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    tests.pop();
+    active = false;
+    await expect(caller.start({ ...start, signed: await signed(w, answer.sign) })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
+    const next = callerOf(w, { lab: ask, review: read });
+    active = true;
+    expect((await begin(w, next, start, true)).run).toMatchObject({ state: 'running', endsAt: until });
+  });
 
   // Catches: a run from a test that left out the costs, and one from a test that nobody could look at.
   it.each([
@@ -2299,7 +2438,7 @@ describe('the door to strategies that trade by themselves', () => {
     await w.signal({ userId: w.userId, runId }, 'short');
     await service.runs.tick();
     expect((await w.look(run.account)).positions).toEqual([]);
-    expect((await w.first.store.latestSignal({ userId: w.userId, runId }))?.outcome).toBe('not opened: this run is held back right now');
+    expect((await w.first.store.latestSignal({ userId: w.userId, runId }))?.outcome).toBe('not opened: it is held back right now');
     await off.stop({ runId, positions: 'close' });
     await service.runs.tick();
     const { sign } = await off.bringBack({ runId });

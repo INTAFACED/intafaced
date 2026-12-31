@@ -14,7 +14,7 @@ pub fn answer(
     store: &Store,
     ctx: &Ctx<'_>,
 ) -> Option<Result<Option<service_kit::json::Json>, TrpcError>> {
-    let custody = partner.custody(store);
+    let custody = partner.custody(store, transfers.lock.as_ref());
     let t = crate::transfers::Deps {
         store,
         ledger: spaces.ledger.as_ref(),

@@ -363,6 +363,13 @@ export const FIXES: readonly Fix[] = [
           ],
   },
   {
+    // "The trend is above the 200 EMA": most people mean the price.
+    is: /\b(?:the )?(?:trend|crypto) (is|stays|goes|crosses|closes|moves|falls|drops|rises) (above|below|over|under)(?= (?:the )?(?:\d+ (?:day |hour |bar )?(?:ema|sma|ma|moving average|average)|vwap)\b)/,
+    to: ([all, does = '', side = '']) => [
+      [`the price ${does} ${side}`, `“${/trend|crypto/.exec(all)?.[0] ?? ''}” is no line of the lab. Here it is the price that is meant.`],
+    ],
+  },
+  {
     is: /\bthe (\d{1,3}) line\b/,
     to: ([, n = '']) => [[`the ${n} ema`, `“The ${n} line” is taken as the average of the last ${n} candles, the ${n} EMA.`]],
   },

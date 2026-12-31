@@ -2,7 +2,7 @@
  * Follow a trader, as our own service answers it (`/api/follow`). Asking begins a reading of public data and nothing else: no call here sends an
  * order. Whom somebody looks at is their private matter, so every answer belongs to one person and leaves with them.
  */
-import { LOOK_CREATE, LOOK_FORGET, LOOK_READ, LOOKS_LIST, type Look } from '@intafaced/follow-contract';
+import { DRAWN_LIST, LOOK_CREATE, LOOK_FORGET, LOOK_READ, LOOKS_LIST, type Look } from '@intafaced/follow-contract';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import type { ZodType } from 'zod';
 import type { ApiClient, ApiResult } from '../../../shared/api';
@@ -12,7 +12,7 @@ import type { FollowExample, FollowLook, FollowNo, FollowPart } from '../../plug
 import type { Reading } from '../services';
 import { live, map, perKey, type Answer, type Get, type Store } from '../store';
 import { DOOR, noOf, OTHER, readable } from './said';
-import { askedOf, lookOf, rowOf } from './shape';
+import { askedOf, drawnOf, lookOf, rowOf } from './shape';
 
 export interface FollowDeps {
   readonly api: () => Pick<ApiClient, 'scopedRest'>;
@@ -36,6 +36,8 @@ const LIST_MS = 12_000;
 /** It takes minutes, and somebody watches how far it is. */
 const READING_MS = 1_500;
 const RETRY_MS = 3_000;
+/** They are read once a week. */
+const DRAWN_MS = 10 * 60_000;
 const MOST_OVER = 40;
 const SIGN_IN = { missing: 'unread', why: DOOR } as const;
 const NOT_SIGNED_IN: FollowNo = { ok: false, words: DOOR, door: true };
@@ -61,6 +63,9 @@ export function createFollow({ api, userId, read, answered, again }: FollowDeps)
   };
   const list = perKey((user) =>
     read(keyOf(user, 'list'), async (signal) => readable(await once(LOOKS_LIST, { signal })), LIST_MS, RETRY_MS),
+  );
+  const drawn = perKey((user) =>
+    read(keyOf(user, 'drawn'), async (signal) => readable(await once(DRAWN_LIST, { signal })), DRAWN_MS, RETRY_MS),
   );
   const running = perKey((key) => {
     const [user = '', id = ''] = key.split(' ');
@@ -116,6 +121,10 @@ export function createFollow({ api, userId, read, answered, again }: FollowDeps)
       return user === null ? SIGN_IN : map(answered(get(list(user))), ({ looks }) => looks.map(rowOf));
     }),
     look: (id) => look(id),
+    drawn: live(whose, (get) => {
+      const user = get(userId);
+      return user === null ? SIGN_IN : map(answered(get(drawn(user))), drawnOf);
+    }),
     example: (one) => examples[one],
     async ask(address, terms, anew) {
       const user = userId.read();

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { connect, createServer, type Server, type Socket } from 'node:net';
-import { freePort, until } from '@intafaced/feature-test-kit';
+import { until } from '@intafaced/feature-test-kit';
 
 /**
  * Where the power goes off. `any`: at the so-manieth thing that the service says to its database or to the network from now on. `commit`: only what
@@ -22,6 +22,7 @@ export interface StationOptions {
   readonly database: string;
   /** Asked until it says 200. */
   readonly ready: string;
+  readonly url: string;
 }
 
 /**
@@ -29,8 +30,6 @@ export interface StationOptions {
  * goes through here, and whoever plays the network says when it was asked something.
  */
 export class Station {
-  /** The same after each start, so whoever asks it goes on finding it there. */
-  url = '';
   starts = 0;
   readonly said: string[] = [];
   private child: ChildProcess | null = null;
@@ -39,6 +38,10 @@ export class Station {
   private cut: (Cut & { left: number }) | null = null;
 
   constructor(private readonly options: StationOptions) {}
+  /** The same after each start, so whoever asks it goes on finding it there. */
+  get url(): string {
+    return this.options.url;
+  }
   get name(): string {
     return this.options.name;
   }
@@ -59,7 +62,6 @@ export class Station {
     this.line ??= await this.openLine();
     const at = this.line.address();
     if (at === null || typeof at === 'string') throw new Error('the line to the database has no port');
-    if (this.url === '') this.url = `http://127.0.0.1:${await freePort()}`;
     const { command, folder, env, name } = this.options;
     const database = Object.assign(new URL(this.options.database), { hostname: '127.0.0.1', port: String(at.port) }).href;
     const [program, ...words] = command;

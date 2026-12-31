@@ -4,6 +4,8 @@ A trader should be able to follow one idea from discovery to the last cent it ea
 
 These are **behaviour targets**. To describe a particular version, check its code and the result of the relevant journey on that version. A target may still lack a control or a test. The [app rules](../../AGENTS.md) govern what may be built and the [journey guide](build-slice.md) explains what a passing walk proves.
 
+**Before you plan a change, ask for the feature:** `pnpm feature "<name>"` prints its record, where it stands in the code now, and everything that shares a state with it ([how](features.md)).
+
 ## Follow the selection
 
 1. **Enter.** Identify the person, account, mode and permissions. Keep a public view, a practice copy and a replay distinct. A copy can have working orders. Clearing a watched address does not settle those orders. After an account change, an old review must never be actionable. Start at [routes](../../apps/customer/src/next/places.ts) and [account views](../../apps/customer/src/next/ui/account-scope.ts).
@@ -82,6 +84,8 @@ For a repeatable research session, put three charts on **Alone**. Type `btc lead
 | [Short word for a result](../../apps/customer/src/next/base/command/rows.ts) | Resolve the saved row ID again. A new scan with the same name has a different ID. A word for the combined preset should preview today’s matches before starting a new watch.                                       |
 | [Watch](../../apps/customer/src/next/ui/desk/parts/scan-watch.ts)            | No watch returns. Switching to another named desk ends it too. The temporary research copy belongs to the original desk. A rename, rule change or deletion ends the old watch.                                     |
 
+If the scan has no saved chart settings, type `name charts` or choose **Actions → Check matches for charts**. Expect the intervals and studies on the visible independent charts now. With none, expect help setting a chart to **Alone**. Unreadable saved settings still block the scan.
+
 For a notice, require a current quote and a miss with every condition readable. One failed condition can exclude a listing even when another reading is missing. That exclusion alone cannot arm a notice. Compare match → gap → match (quiet) with complete miss → gap → match (one notice).
 
 A right result on the target is half the proof. Read these before and after, and compare them field by field:
@@ -140,7 +144,7 @@ node tooling/walk/walk.mjs stop g<n>
 Three things that make a check lie:
 
 - **A press inside a chart's plot is a price press.** Select a chart by its interval button or from the keyboard.
-- **The size field has another name when an order is sized by its loss:** **How much can you lose?**
+- **The size field has another name when an order is sized by its loss:** **How much loss is okay?**
 - **A second window is not a second tab.** **Own window** in a panel's menu and **In its own window** under Desks belong to the desk that opened them. A tab shares only what the browser stores. For case 6 open a second page, save a different desk in each, and reload both. A component test proves neither, so say in the pull request which of them you ran.
 
 ## One action, several ways in

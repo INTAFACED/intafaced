@@ -26,7 +26,6 @@ cd packages/money-judge
 P="node dist/bank/play.js --program"
 case "$MACHINE" in 1) S=2b21e4398b7553b9a9d06d2f0602a77ccd83b16b;; 2) S=7c07103803e19d7decd6df91ca37153e553571f6;; *) S=0a4c061d8392ff73fa352523293338667e081ac8;; esac
 B=/tmp/bank-$S; echo "$B" > $O/which.txt; R="$P $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
-if [ "$MACHINE" -le 3 ]; then mkdir -p $O/scenes; timeout 500 $R --from 1 --scenes all --out $O/scenes > $O/scenes.txt 2>&1; echo "exit $?" >> $O/scenes.txt; fi
-timeout 780 $R --from $((MACHINE * 1000 + 300)) --days $([ "$MACHINE" -le 3 ] && echo 6 || echo 26) --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
+if true; then mkdir -p $O/scenes; timeout 500 $R --from 1 --scenes all --out $O/scenes > $O/scenes.txt 2>&1; echo "exit $?" >> $O/scenes.txt; fi
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

@@ -98,6 +98,7 @@ const SECRET_NAMES = [
   'tradeVipProofKey',
   'tradeAgentKeySeed',
   'tradePartnerDesk',
+  'moneyRooms',
 ];
 
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
