@@ -1,20 +1,7 @@
-await page.getByRole('button', { name: /^Freeze everything/ }).click();
-const hold = page.getByRole('button', { name: /^Hold to freeze/ }).first();
-await hold.waitFor({timeout:15000}); await page.waitForTimeout(1000);
-const box = page.locator('input[type=password]').filter({visible:true});
-if (await box.count()) print('asks for the password first');
-await hold.click({ delay: 1500 });
-await page.waitForURL(/login/, {timeout:20000}).catch(()=>{});
-print(page.url(), (await kit.squash(page.locator('body'))).slice(0,300));
-t = await home('laptop');
-print(t.page.url());
-for (const size of ['laptop','phone']) {
-  const o = size==='laptop' ? t : await home('phone');
-  await o.page.goto(kit.PUBLIC + '/my/pay');
-  const due = o.page.locator('.py-next');
-  await due.waitFor({timeout:20000}).catch(()=>{});
-  await o.settle(); await o.page.waitForTimeout(4000);
-  print(size+':', await kit.squash(due), '||', (await kit.squash(o.page.locator('.py-main'))).slice(0,120));
-  await due.scrollIntoViewIfNeeded().catch(()=>{});
-  await o.snap('frozen');
-}
+t = await home('laptop'); const p = t.page;
+await p.goto(kit.PUBLIC + '/uc/account'); await t.settle();
+await p.getByRole('button', { name: /^Freeze everything/ }).click();
+await p.waitForTimeout(1500);
+print(typeof who, typeof globalThis.who, Object.keys(t).join(','));
+for (const i of await p.locator('input').filter({visible:true}).all()) print(await i.getAttribute('type'), await i.getAttribute('aria-label'), await i.isEnabled());
+print((await kit.squash(p.locator('body'))).slice(-900));
