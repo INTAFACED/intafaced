@@ -19,7 +19,7 @@ const log = (message: string, detail?: unknown): void => app.log.warn({ detail }
 const venue = new Venue(settings.historyUrl);
 const history = new History(sql, venue);
 const coins = new Coins(venue, async () => (await sql<{ coin: string }[]>`SELECT DISTINCT coin FROM coins_began`).map((r) => r.coin), log);
-const tests = new Tests({ sql, appFee: settings.appFee, perHour: env.LAB_TESTS_PER_HOUR, log });
+const tests = new Tests({ sql, appFee: settings.appFee, perHour: env.LAB_TESTS_PER_HOUR, log, coins });
 const app = buildApp({ sql, settings, history, coins, tests, wants: new Wants(venue) });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });

@@ -68,6 +68,7 @@ import {
   type Place,
   type Popup,
 } from './core';
+import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
@@ -82,7 +83,7 @@ import { AGAIN, useLook, useDeskReader } from './look-up';
 import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
-import { LeftToday } from './Moved';
+import { LeftToday } from './LeftToday';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
@@ -142,12 +143,23 @@ const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace'
 const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
+function DeskSearch({ opened, ...props }: Omit<ComponentProps<typeof SearchModal>, 'alerts'> & { opened: boolean }) {
+  const { observer, alerts } = useWatchSession();
+  return (
+    <>
+      {observer}
+      {opened && <SearchModal {...props} alerts={alerts} />}
+    </>
+  );
+}
 function SearchModal({
+  alerts,
   shut,
   first,
   reader,
   chart,
 }: {
+  alerts: WatchSession;
   chart: ReturnType<typeof searchChart>;
   shut: () => void;
   first: string;
@@ -190,7 +202,7 @@ function SearchModal({
     type(text);
   }, [entry, first, reader]);
   if (way.is) {
-    const props = { initial: words, opening, chart, ...reader };
+    const props = { initial: words, opening, chart, alerts, ...reader };
     if (!startedWaiting) return createElement(way.is, { shut, props });
     // Keep the native dialog (and the lock on the desk) across the handoff. Only its contents change.
     return (
@@ -943,8 +955,11 @@ function WorkspaceApp({
     },
     [forgetQuestion],
   );
+  // The work area becomes inert before the native Search dialog can remember its opener.
+  const beforeSearch = useRef<HTMLElement | null>(null);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
+      beforeSearch.current = null;
       show(null);
       if (page !== 'desk') {
         if (!leave) {
@@ -965,9 +980,24 @@ function WorkspaceApp({
     [leave, enter],
   );
   const popup = useCallback((next: Popup | null, text = '') => {
-    if (next === 'search') seed({ text, chart: searchChart() });
+    if (next === 'search') {
+      const chart = searchChart(),
+        on = document.activeElement;
+      beforeSearch.current = chart && on instanceof HTMLElement ? on : null;
+      seed({ text, chart });
+    }
     show(next);
   }, []);
+  useLayoutEffect(() => {
+    if (modal === 'search') return;
+    const to = beforeSearch.current;
+    beforeSearch.current = null;
+    // A new dialog, a chosen destination or a replaced chart owns its own keys.
+    const chart = command.chart;
+    if (modal || under || !chart || !to || document.activeElement !== document.body || !document.contains(to)) return;
+    if (to.closest('[hidden],[inert]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
+    if (to.closest<HTMLElement>('.chart')?.dataset.market === chart.market) to.focus({ preventScroll: true });
+  }, [modal, command.chart, under]);
   const choose = useCallback(
     (from: { words: string; names: string }, market: string) => {
       // From one comparison to the next, the way back still leads to where they began.
@@ -1235,7 +1265,7 @@ function WorkspaceApp({
                 </button>
               </Card>
             )}
-            {modal === 'search' && <SearchModal shut={shutModal} first={command.text} chart={command.chart} reader={reader} />}
+            <DeskSearch opened={modal === 'search'} shut={shutModal} first={command.text} chart={command.chart} reader={reader} />
             {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
