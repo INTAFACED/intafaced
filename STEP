@@ -1,9 +1,4 @@
-await page.getByRole('button',{name:'Close'}).last().click(); await page.waitForTimeout(1500);
-await t.go('/home').catch(()=>{}); await t.ask('what can leave'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:'Let payments go again'}).click(); await page.waitForTimeout(6000);
-const a = (await page.locator('main').last().innerText()).slice(0,200)
-const main = await page.locator('body').innerText()
-await t.snap('resumed')
-await t.go('/money'); await page.waitForTimeout(2000);
-let r; try { r = await t.long('BTC', 3000, { stop:false, leverage: 5 }) } catch(e) { r = 'ERR '+e.message.slice(0,900) }
-return a+'\n----\n'+JSON.stringify(r).slice(0,900)
+t = await home('phone'); page = t.page ?? page; await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('p-money')
+return (await page.locator('body').innerText()).slice(0,900)+'\n----\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500)
