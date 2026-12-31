@@ -78,6 +78,7 @@ impl Bill {
             ("name", Json::str(self.label.clone())),
             ("amount", Json::str(format_amount(self.amount))),
             ("dueAt", Json::str(self.due.iso())),
+            ("bankRouted", Json::Bool(self.routed)),
             ("stage", Json::str(stage)),
             (
                 "releaseFrozen",
@@ -103,8 +104,7 @@ impl Bill {
         {
             fields.push(("why".to_owned(), Json::str("day")));
         }
-        if !self.routed
-            && !self.sent
+        if !self.sent
             && matches!(self.stage.as_str(), "waiting" | "reserved")
             && let Some(at) = new_payee::later(d.store(), &self.id, self.set_up, self.due, d.now())?
             && let Json::Object(fields) = &mut view
@@ -200,7 +200,7 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     ))
 }
 
-fn may_send(d: &Deps<'_>, user: &str, amount: Amount) -> Result<(), Refusal> {
+pub(crate) fn may_send(d: &Deps<'_>, user: &str, amount: Amount) -> Result<(), Refusal> {
     assert_security_lock_open(d.t.w.lock.as_ref(), user, "a bill payment")?;
     crate::transfers::moves::assert_can_send(d.t, user)?;
     crate::kyc_gates::assert_capability_active(

@@ -20,6 +20,9 @@ const order = price.extend({
   id,
   plan: id,
   dueMs: z.string(),
+  billLabel: z.string().optional(),
+  leftMs: z.string().optional(),
+  arrivedMs: z.string().optional(),
   reference: z.string().optional(),
   number: z.string(),
   stage: z.enum([
@@ -97,6 +100,7 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
       .regex(/^[A-Z0-9][A-Z0-9_./-]{0,47}$/)
       .optional(),
     previousInvoice: z.union([id, z.literal('first')]).optional(),
+    billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),
     id,
     firstMs: z.string().regex(/^[1-9]\d{0,12}$/),

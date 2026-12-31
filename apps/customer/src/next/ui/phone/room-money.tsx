@@ -1,4 +1,4 @@
-import { Payday } from '../rooms/payday/index.tsx';
+import { Payday, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { useContext, useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
@@ -88,6 +88,7 @@ function PhoneBills(): JSX.Element | null {
   const plug = usePlug();
   const open = useOpens();
   const who = useKnown(plug.who);
+  const managed = useBillsInPayday();
   const billsState = useLive(plug.bills ?? NO_BILLS);
   const bills = billsState.is === 'known' || billsState.is === 'old' ? billsState.value : undefined;
   const safeEnabled = oneLineOn() && Boolean(plug.safeMoney);
@@ -104,7 +105,7 @@ function PhoneBills(): JSX.Element | null {
   const [editingSafe, setEditingSafe] = useState(false);
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
-  if (!plug.bills || plug.mode === 'watching') return null;
+  if (!plug.bills || plug.mode === 'watching' || (managed && !safeEnabled)) return null;
   const list = bills ?? [];
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
@@ -448,27 +449,31 @@ function PhoneBills(): JSX.Element | null {
           ) : null}
         </div>
       ) : null}
-      <div className="ph-s-sub">
-        <div className="ph-s-sub-head">
-          <span>Upcoming bills</span>
-          <button
-            type="button"
-            className="ph-b-add"
-            onClick={() => {
-              setAdding((v) => !v);
-              setError(null);
-            }}
-          >
-            {adding ? 'Cancel' : '+ Add bill'}
-          </button>
+      {managed ? (
+        <p className="words">Review bills and reminders in Pay yourself.</p>
+      ) : (
+        <div className="ph-s-sub">
+          <div className="ph-s-sub-head">
+            <span>Upcoming bills</span>
+            <button
+              type="button"
+              className="ph-b-add"
+              onClick={() => {
+                setAdding((v) => !v);
+                setError(null);
+              }}
+            >
+              {adding ? 'Cancel' : '+ Add bill'}
+            </button>
+          </div>
+          {saveError && !adding ? (
+            <p className="words ph-b-err" role="status">
+              {saveError}
+            </p>
+          ) : null}
+          {billsBlock}
         </div>
-        {saveError && !adding ? (
-          <p className="words ph-b-err" role="status">
-            {saveError}
-          </p>
-        ) : null}
-        {billsBlock}
-      </div>
+      )}
     </Pane>
   );
 }
