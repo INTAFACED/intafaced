@@ -1,7 +1,0 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-print((await page.locator('.money .hand').innerText()).replace(/\n+/g,' | ').slice(-350));
-await t.go('/'); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /Follow a trader/ }).click(); await page.waitForTimeout(8000);
-await t.snap('g-follow');
-print((await page.locator('main.fo').innerText()).replace(/\n+/g,' | ').slice(0,1500));
-print(await page.locator('main.fo button:visible').allInnerTexts().then(a=>a.map(x=>x.replace(/\n/g,' ')).slice(0,30)));
