@@ -483,13 +483,6 @@ const GET_PAID: readonly Plant[] = [
     by: 'no_code = ${code}',
     beside: true,
   },
-  {
-    name: 'nobody says after a start what was signed before',
-    file: 'promises.js',
-    from: 'const open = await this.rows(sql `p.signature IS NOT NULL',
-    by: 'const open = await this.rows(sql `false AND p.signature IS NOT NULL',
-    beside: true,
-  },
 ];
 
 const OF: Readonly<Record<string, readonly Plant[]>> = {

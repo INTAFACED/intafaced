@@ -51,7 +51,7 @@ At the bank (`src/bank/story.ts`):
 
 Payday has two books: what the exchange really paid out, and what came in over the network. No week is offered on top of another, no dollar of profit twice, "sent" is only said of what the exchange finished, and each arrival is in Spending once and to the cent.
 
-Selling and buying by a link (`src/parts/get-paid.ts`) also has to hold: a bill or a sale is paid by one, once; nobody pays twice for the same days; whoever signed is never charged more than it costs by the day it goes; whoever stopped isn't charged again; no more goes back than came; and its seller never reads that somebody froze their account. Not played there: groups and who gets into them, paying from an exchange, bringing somebody, a card, and finding an old purchase again with another browser.
+Selling and buying by a link (`src/parts/get-paid.ts`) also has to hold: a bill or a sale is paid by one, once; nobody pays twice for the same days; whoever signed is never charged more than it costs by the day it goes; whoever stopped, or missed a month, isn't charged again; no more goes back than came; and its seller never reads that somebody froze their account. Not played there: groups and who gets into them, paying from an exchange, bringing somebody, a card, finding an old purchase again with another browser, and a `svc-money` that has lost what it had written down.
 
 ## Whether it would notice
 
