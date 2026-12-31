@@ -79,13 +79,16 @@ export async function listKnows(p, ask) {
   let wrong = 'the list was never read';
   const right = async () => {
     const { rows, more } = await p.read('spending.list');
-    const off = unexplained(rows, await ask(), p.id);
-    wrong = more ? 'it has more than one page' : `${said(off)} of Spending stands in no line of the list, or in two`;
-    return !more && off === 0n;
+    const { free, aside } = unexplained(rows, await ask(), p.id);
+    const lines = rows.map((r) => `${r.kind} ${r.name ?? ''} ${r.stage} ${r.cents}, gone ${r.gone}, waits ${r.waits}`).join(', ');
+    wrong = more
+      ? 'it has more than one page'
+      : `${said(free)} of what isn’t free and ${said(aside)} of what is set aside stand in no line of the list, or in two. The list: ${lines || 'empty'}`;
+    return !more && free === 0n && aside === 0n;
   };
   return until('the list explains what is in Spending', right, { seconds: 12, every: 1500 }).then(
     () => ({ there, wrong: null }),
-    (e) => ({ there, wrong: `${wrong} (${e.message})` }),
+    () => ({ there, wrong }),
   );
 }
 

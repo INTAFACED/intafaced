@@ -49,17 +49,26 @@ test('a whole life adds up', () => {
   assert.equal(s.parts['on its way'], 0n);
 });
 
-/** What Activity lists of that life: 15.00 of the shop's 23.50 stay paid, 100 went to the landlord, 120 is set aside, and 75 came in by bank. */
-const listed = () => ['1500', '10000', '12000', '0', '-7500'].map((gone) => ({ gone }));
-test('the list explains every cent that is not in Spending any more', () => {
-  const s = adds(good(), life);
-  assert.equal(unexplained(listed(), s, 'u1'), 0n);
+/** What Activity lists of that life: 15.00 of the shop's 23.50 stay paid, 100 went to the landlord, 120 waits, and 75 came in by bank. */
+const listed = () =>
+  [
+    ['1500', '0'],
+    ['10000', '0'],
+    ['0', '12000'],
+    ['0', '0'],
+    ['-7500', '0'],
+  ].map(([gone, waits]) => ({ gone, waits }));
+const off = (rows) => unexplained(rows, adds(good(), life), 'u1');
+test('the list explains every cent that is not free in Spending, and what is set aside', () => {
+  assert.deepEqual(off(listed()), { free: 0n, aside: 0n });
 });
-test('a payment that is missing, twice or a cent off shows', () => {
-  const s = adds(good(), life);
-  assert.equal(unexplained(listed().slice(1), s, 'u1'), 15_000_000n);
-  assert.equal(unexplained([...listed(), { gone: '1500' }], s, 'u1'), -15_000_000n);
-  assert.equal(unexplained([...listed(), { gone: '1' }], s, 'u1'), -10_000n);
+test('a payment that is missing, twice, a cent off or in the wrong place shows', () => {
+  assert.equal(off(listed().slice(1)).free, 15_000_000n);
+  assert.equal(off([...listed(), { gone: '1500', waits: '0' }]).free, -15_000_000n);
+  assert.equal(off([...listed(), { gone: '1', waits: '0' }]).free, -10_000n);
+  // What waits and is called gone changes no dollar that is free, and is wrong all the same.
+  const moved = listed().map((r) => (r.waits === '12000' ? { gone: '12000', waits: '0' } : r));
+  assert.deepEqual(off(moved), { free: 0n, aside: 120_000_000n });
 });
 
 /** The same life, and 100 of the wallet lay in savings, earned a tenth of a cent, and 30 of it came back. */
