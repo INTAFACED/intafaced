@@ -7,26 +7,17 @@ const book = async (i = 3) => { const r = rows.nth(i); const p = await r.getAttr
 const reviews = () => page.getByRole('dialog').filter({ visible: true }).count();
 for (const [i, v] of [[0, '40000'], [1, '41000']]) { const f = forms.nth(i); await f.getByRole('button', { name: 'Limit', exact: false }).filter({ hasText: /^limit$/i }).click(); await f.getByRole('textbox', { name: 'Limit price' }).fill(v); }
 print('start', await vals());
-const sizeBox = (i) => forms.nth(i).getByRole('textbox').nth(1);
-for (let i = 0; i < 2; i++) await sizeBox(i).fill('20').catch(e => print('size', e.message.slice(0, 200)));
-print('start', await vals(), 'sizes', await sizeBox(0).inputValue(), await sizeBox(1).inputValue());
-let p = await book(3);
-await forms.nth(1).click({ position: { x: 3, y: 3 } }); await page.waitForTimeout(300);
-print('plain click: keyboard', await page.evaluate(() => { const a = document.activeElement; return `${a.getAttribute('aria-label')} id=${a.id} name=${a.name} ${a.labels?.[0]?.innerText ?? ''}`; }), await vals());
-// Review drops the price
-p = await book(5); print('R pressed', p, await said());
-const review = forms.nth(0).locator('button[type=submit]');
-print('R button', await review.innerText(), await review.isEnabled());
-if (await review.isEnabled()) { await review.click(); await page.waitForTimeout(1500);
-  print('R dialog', (await page.getByRole('dialog').filter({ visible: true }).allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 500)); await t.snap('review');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('R after', await vals(), await said()); }
-// the x
-p = await book(7); await t.snap('asked');
-const x = page.getByRole('button', { name: /Dismiss|Close message|Close notice|^×$/ }).filter({ visible: true });
-print('X buttons', await x.count());
-if (await x.count()) { await x.last().click(); await page.waitForTimeout(300); await forms.nth(1).click({ position: { x: 3, y: 3 } }); print('X after', await said(), await vals()); }
-// a drag inside a ticket chooses nothing
+let p = await book(5);
+const allow = forms.nth(0).getByRole('button', { name: 'Allow stops' });
+if (await allow.count()) { print('S pressed', p); await allow.click(); await page.waitForTimeout(6000); print('S after Allow stops', await vals(), await said()); }
+const rv = forms.nth(0).getByRole('button', { name: /^Review/ });
+print('R button', await rv.innerText(), await rv.isEnabled());
+p = await book(5); print('R pressed', p, await said()); await rv.click(); await page.waitForTimeout(2000);
+print('R dialog', (await page.getByRole('dialog').filter({ visible: true }).allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 500)); await t.snap('review');
+await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('R after', await vals(), await said());
+p = await book(7); const x = page.getByText(/Choose the BTC-PERP ticket/).locator('xpath=..').getByRole('button');
+print('X pressed', p, 'buttons', await x.count()); await x.first().click(); await page.waitForTimeout(300); await forms.nth(1).click({ position: { x: 3, y: 3 } }); print('X after', await said(), await vals());
 p = await book(9); const b = await forms.nth(1).boundingBox();
 await page.mouse.move(b.x + 4, b.y + 4); await page.mouse.down(); await page.mouse.move(b.x + 80, b.y + 30, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(300);
 print('drag pressed', p, await vals(), await said());
-print('open orders', JSON.stringify(await kit.venueBook?.(user).catch(e => e.message) ?? 'n/a'));
+print(await kit.venueBook(user));
