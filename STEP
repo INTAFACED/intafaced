@@ -1,0 +1,3 @@
+await t.snap('home0');
+console.log((await page.locator('body').innerText()).slice(0,1500));
+console.log('---BUTTONS', (await page.locator('button:visible, a:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean).slice(0,60).join(' | '));
