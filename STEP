@@ -1,4 +1,4 @@
-t = await home('phone'); page = t.page ?? page; await page.waitForTimeout(3000);
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('p-money')
-return (await page.locator('body').innerText()).slice(0,900)+'\n----\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500)
+await page.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await page.waitForTimeout(3000);
+await t.snap('p-withdraw')
+const sheet = page.locator('.sh-body').last()
+return (await sheet.innerText().catch(()=>'no sheet'))+'\n----\n'+JSON.stringify(await kit.pressable(page)).slice(-700)
