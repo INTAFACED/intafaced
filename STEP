@@ -1,16 +1,10 @@
 const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
 const out = {};
-await page.goto('https://app.local-test.invalid/money');
-await page.waitForTimeout(15000);
-let x = clean(await page.locator('body').innerText());
-out.laptop = x.slice(x.lastIndexOf('From your wallet\n'), x.lastIndexOf('From your wallet\n') + 500);
-await t.snap('gh-z2-laptop');
-t = await home('phone');
-await t.page.goto('https://app.local-test.invalid/money');
-await t.page.waitForTimeout(10000);
-await t.page.getByRole('button', { name: 'From your wallet' }).click();
-await t.page.waitForTimeout(6000);
-x = clean(await t.page.locator('body').innerText());
-out.phone = x.slice(Math.max(0, x.search(/Buy ETH|On our own network/) - 100), x.search(/Buy ETH|On our own network/) + 600);
-await t.snap('gh-z2-phone');
+for (const path of ['/money/activity', '/money/orders', '/home']) {
+  await page.goto('https://app.local-test.invalid' + path);
+  await page.waitForTimeout(8000);
+  const x = clean(await page.locator('body').innerText());
+  out[path] = x.split('\n').map((l, i, a) => /\$1,400|\$1,300|Stopped|from your wallet|nothing waits/i.test(l) ? a.slice(Math.max(0, i - 2), i + 3).join(' | ') : null).filter(Boolean).slice(0, 10);
+  await t.snap('gh-z3' + path.replace(/\//g, '-'));
+}
 return out;
