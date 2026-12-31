@@ -1,11 +1,5 @@
-await t.go('/my/get-paid').catch(()=>null); await page.waitForTimeout(3000);
-await page.locator('.gr-way', { hasText: 'See it with an example' }).click(); await page.waitForTimeout(9000);
-const ex = { url: page.url(), text: (await page.locator('.gr').first().innerText()).slice(0,500) };
-await page.getByRole('button', { name: '← Get paid' }).click(); await page.waitForTimeout(8000);
-const home = (await page.locator('.gr').first().innerText());
+t = await home('phone'); const p = t.page;
+await t.go('/my/get-paid'); await p.waitForTimeout(4000);
 await t.snap('gp-example');
-await page.locator('.gr-way', { hasText: 'Take a payment' }).click(); await page.waitForTimeout(4000);
-const till = { url: page.url(), text: (await page.locator('body').innerText()).slice(0,500) };
-const ph = await home2();
-return { ex, home: home.slice(0,900), till };
-async function home2(){ return null; }
+await p.locator('.gr-way:visible', { hasText: 'Take a payment' }).click(); await p.waitForTimeout(4000);
+return { url: p.url(), text: (await p.locator('body').innerText()).slice(0,300), ex: null };
