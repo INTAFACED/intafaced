@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(4000); await t.snap('phone-savings-check');
-return (await page.evaluate(()=>document.body.innerText)).slice(0,900);
+const now=await page.evaluate(()=>new Date().toISOString().slice(11,19));
+const until=await page.evaluate(()=>{const d=new Date(); const x=new Date(d); x.setUTCHours(21,32,0,0); return Math.max(0,x-d);});
+return 'now '+now+' wait '+until;
