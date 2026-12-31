@@ -1,7 +1,5 @@
-const p = t.page ?? page;
-t = await home(); 
-await t.go('/markets'); await t.draws(20);
-await t.page.getByRole('button',{name:/^ETH auto-sell|ETH auto-sell/}).first().click(); await t.draws(30); await t.page.waitForTimeout(2000); await t.snap('eth-stop');
-const inputs = await t.page.locator('input:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.name||e.placeholder)+'='+e.value));
-const names = await t.page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.textContent.trim()).slice(0,60)));
+t = await home(); const p = t.page; await t.draws(20); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:/ETH auto-sell/}).first().click(); await t.draws(30); await p.waitForTimeout(2500); await t.snap('eth-stop');
+const inputs = await p.locator('input:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.name||e.placeholder)+'='+e.value));
+const names = await p.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.textContent.trim()).slice(0,60)));
 return {inputs, names: names.slice(-30)};
