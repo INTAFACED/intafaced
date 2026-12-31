@@ -1,1 +1,4 @@
-return { text: (await page.locator('body').innerText()).slice(0,1200), press: await kit.pressable(page) };
+await page.getByRole('button', { name: /^Test an idea/ }).click();
+await t.draws(30);
+await t.snap('lab');
+return { url: page.url(), text: (await page.locator('body').innerText()).slice(0,2000), press: (await kit.pressable(page)).slice(0,1500) };
