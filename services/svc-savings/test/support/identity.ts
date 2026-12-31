@@ -9,6 +9,8 @@ export class PretendIdentity {
   silent = false;
   /** Called as each question comes in, before it is answered. The answer waits for it. */
   asked: (userId: string) => void | Promise<void> = () => undefined;
+  /** Each time somebody heard that an account isn't frozen. */
+  readonly saidOpen: { readonly userId: string; readonly at: number }[] = [];
   private url = '';
   constructor(private readonly secret: string) {}
   private readonly server = createServer((req, res) => {
@@ -23,6 +25,7 @@ export class PretendIdentity {
     await this.asked(userId);
     if (this.silent) return void res.writeHead(503).end();
     const frozen = this.frozen.has(userId);
+    if (!frozen) this.saidOpen.push({ userId, at: Date.now() });
     res.writeHead(200).end(JSON.stringify({ userId, frozen, since: frozen ? new Date().toISOString() : null }));
   }
   get settings(): Record<string, string> {
