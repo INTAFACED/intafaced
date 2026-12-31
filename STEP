@@ -1,12 +1,24 @@
 page.setDefaultTimeout(10000);
-await page.getByRole('dialog').last().getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(2500);
 const fs=page.getByRole('form',{name:'Order for BTC-PERP'});
-const read=async(i)=>{const f=fs.nth(i); const v=async(n)=>await f.getByRole('textbox',{name:n}).count()?await f.getByRole('textbox',{name:n}).inputValue():'-'; const b=async(n)=>await f.getByRole('button',{name:n,exact:true}).getAttribute('aria-pressed'); const po=f.getByRole('checkbox',{name:'Post only'}); return {buy:await b('Buy / Long'),sell:await b('Sell / Short'),limit:await b('limit'),price:await v('Limit price'),size:await v('Size'),post:await po.count()?await po.isChecked():'-'};};
-print('after first send: t1',await read(0),'t2',await read(1));
-const f=fs.nth(0);
-await f.getByRole('button',{name:'Sell / Short'}).click(); await f.getByRole('button',{name:'limit'}).click(); await page.waitForTimeout(800);
-const a=f.getByRole('checkbox',{name:/^Auto-/}); if(await a.count() && await a.first().isChecked()) await a.first().uncheck();
-await f.getByRole('checkbox',{name:'Post only'}).check();
-await f.getByRole('textbox',{name:'Limit price'}).fill('60009'); await f.getByRole('textbox',{name:'Size'}).fill('63.5'); await page.waitForTimeout(2000);
-print('typed: t1',await read(0),'t2',await read(1));
-print(await t.snap('typed-again'));
+const read=async(i)=>{const f=fs.nth(i); const v=async(n)=>await f.getByRole('textbox',{name:n}).count()?await f.getByRole('textbox',{name:n}).inputValue():'-'; const b=async(n)=>await f.getByRole('button',{name:n,exact:true}).getAttribute('aria-pressed'); const po=f.getByRole('checkbox',{name:'Post only'}); return (await b('Sell / Short')==='true'?'sell':'buy')+' '+(await b('limit')==='true'?'limit':'market')+' price '+await v('Limit price')+' size "'+await v('Size')+'" post '+(await po.count()?await po.isChecked():'-');};
+const g=fs.nth(1);
+await g.getByRole('button',{name:'limit'}).click(); await page.waitForTimeout(800);
+const a=g.getByRole('checkbox',{name:/^Auto-/}); if(await a.count() && await a.first().isChecked()) await a.first().uncheck();
+await g.getByRole('checkbox',{name:'Post only'}).check();
+await g.getByRole('textbox',{name:'Limit price'}).fill('59111'); await g.getByRole('textbox',{name:'Size'}).fill('41.5'); await page.waitForTimeout(2000);
+print('before review: t1',await read(0),'| t2',await read(1));
+await fs.nth(0).getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(1200);
+print('review open: t2',await read(1));
+let held=false; const log=[];
+const onRes=async(res)=>{ if(res.url().includes('/api/v1/venue/submit')) log.push(res.status()+' '+(await res.text().catch(()=>'?')).replace(/"actionKey":"[^"]*",/,'').slice(0,500)); };
+page.on('response',onRes);
+await page.route('**/api/v1/venue/submit', async (route)=>{
+  if(!held){ held=true; log.push('held; price to 60100'); await kit.price('BTC',60100); await page.waitForTimeout(1500); log.push('released'); }
+  await route.continue(); });
+await page.getByRole('dialog').last().getByRole('button',{name:/Confirm/}).click();
+await page.waitForTimeout(12000);
+await page.unroute('**/api/v1/venue/submit'); page.off('response',onRes);
+print(log);
+for (const x of await page.getByRole('dialog').all()) if(await x.isVisible()) print('DIALOG: '+(await x.innerText()).slice(0,900));
+print('after answer: t1',await read(0),'| t2',await read(1));
+print(await t.snap('refused2'));
