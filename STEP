@@ -18,18 +18,17 @@ const review = async (kind, snap) => {
   await t.snap(snap);
   return (await p.locator('[role=dialog]').last().innerText({ timeout: 3000 }).catch(body)).slice(0, 160);
 };
-const after = async (snap) => {
+const list = async (snap) => {
   await p.reload(); await p.waitForTimeout(4000);
-  await openPay();
-  await p.waitForTimeout(5000);
+  await t.go('/money'); await p.waitForTimeout(8000);
   await t.snap(snap);
   const b = await body();
-  const between = b.indexOf('Between you and others');
-  return between >= 0 ? b.slice(between, between + 250) : b.slice(-400);
+  return b.slice(b.indexOf('To an address'), b.indexOf('Where it lies'));
 };
-await openPay();
-await review('once', 'phone-confirm-once');
-await p.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 3000 });
-await p.waitForTimeout(10000);
-await t.snap('phone-paid');
-return { b: (await body()).slice(-900), press: (await kit.pressable(p)).slice(0, 900) };
+const out = {};
+for (const kind of ['once', 'weekly', 'link']) {
+  await openPay();
+  out[kind] = (await review(kind, `phone-again-${kind}`)).replace(/\n+/g, ' ');
+  out[kind + 'List'] = await list(`phone-list-after-${kind}`);
+}
+return out;
