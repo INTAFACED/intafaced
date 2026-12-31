@@ -39,16 +39,16 @@ it('requires the same public price, time, service, group and recipient', () => {
   ])
     expect(sameMembership(draft, { ...page, ...change })).toBe(false);
 });
-it('can only open a fresh matching practice checkout and never starts a purchase', async () => {
+it('opens one period of a fresh matching practice checkout and never starts a purchase', async () => {
   const buy = vi.fn();
   const freshPage = vi.fn(async () => ({ done: page }));
   const cached = vi.fn(() => ({ is: 'known', value: page, at: 0 }));
   const room = { page: cached, freshPage, buy };
   const more = { part: vi.fn(async () => room) };
-  expect(await membership(more, draft)).toBe('get-paid/buy-abcdefghijkl');
+  expect(await membership(more, draft)).toBe('get-paid/buy-abcdefghijkl..1');
   freshPage.mockResolvedValueOnce({ done: { ...page, amount: '9' } });
   expect(await membershipCheck(more, draft)).toEqual({ is: 'changed' });
-  expect(await membershipCheck(more, draft)).toEqual({ is: 'ready', page: 'get-paid/buy-abcdefghijkl' });
+  expect(await membershipCheck(more, draft)).toEqual({ is: 'ready', page: 'get-paid/buy-abcdefghijkl..1' });
   expect(freshPage).toHaveBeenCalledTimes(3);
   expect(freshPage).toHaveBeenCalledWith(draft.membership.code);
   expect(cached).not.toHaveBeenCalled();

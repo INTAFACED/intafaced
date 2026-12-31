@@ -9,8 +9,19 @@ import { Sum } from '../family.tsx';
 import { No, useGo, useHere } from './kit.tsx';
 import { timeOf } from './says.ts';
 
-/** Only money that nothing can take back, and of which nothing went back, is offered for trading. */
-export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing'>): boolean => c.final && c.back === '0' && c.backComing === '0';
+/** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
+export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet'>): boolean =>
+  c.wallet !== null && c.final && c.back === '0' && c.backComing === '0';
+const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came): string =>
+  stray
+    ? `${from} sent this by themselves and never said yes to it here, so it bought nothing. If you don’t know what it is for, give it back.`
+    : back !== '0' || backComing !== '0'
+      ? `${sum(left)} of it stays in ${wallet === null ? 'Spending' : 'your wallet'}.`
+      : wallet === null
+        ? 'Paid by card, and in Spending.'
+        : final
+          ? 'In your wallet, for good.'
+          : 'In your wallet. It is certain in a few minutes.';
 
 export function Receipt({ code, id }: { code: string; id: string }): JSX.Element {
   const { engine, Box, to, trade } = useHere(),
@@ -46,9 +57,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
           <div className="gr-sum">
             <h2>From {came.from}</h2>
             <Sum>{sum(came.amount)}</Sum>
-            <p className="rk-note">
-              {gone ? 'All of it went back.' : came.final ? 'In your wallet, for good.' : 'In your wallet. It is certain in a few minutes.'}
-            </p>
+            <p className="rk-note">{gone ? 'All of it went back.' : whereIs(came)}</p>
           </div>
           <dl className="gr-facts">
             <Fact name="For">{came.for}</Fact>
@@ -60,7 +69,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
               </Fact>
             ) : null}
             {came.backComing !== '0' ? <Fact name="On its way back">{sum(came.backComing)}</Fact> : null}
-            <Fact name="From the wallet">{`${came.wallet.slice(0, 6)}…${came.wallet.slice(-4)}`}</Fact>
+            {came.wallet === null ? null : <Fact name="From the wallet">{`${came.wallet.slice(0, 6)}…${came.wallet.slice(-4)}`}</Fact>}
             <Fact name="Receipt">
               <code>{came.id}</code>
             </Fact>
@@ -83,7 +92,13 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
             </div>
           </Box>
         ) : null}
-        {gone ? null : <GiveBack came={came} />}
+        {gone ? null : came.wallet === null ? (
+          <Box title="Give it back">
+            <p className="rk-note">This was paid by card, so it goes back to the card. That is done in your till.</p>
+          </Box>
+        ) : (
+          <GiveBack came={came} />
+        )}
       </div>
     </div>
   );
@@ -98,7 +113,6 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
   const { engine, Box, Hold } = useHere(),
     left = came.left,
     [on, open] = useState(false),
-    [opened, again] = useState(() => Date.now()),
     [text, type] = useState(left),
     { busy, no, run } = useGo(),
     valid = /^\d{1,12}(\.\d{1,6})?$/.test(text) && !/^0+(\.0+)?$/.test(text) && cmp(text, left) <= 0;
@@ -108,7 +122,7 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
       <Box title="Give it back">
         <div className="gr-in">
           <p className="rk-note">All of it or a part. It goes to the wallet it came from, and never to another one.</p>
-          <button type="button" className="press quiet" onClick={() => (type(left), again(Date.now()), open(true))}>
+          <button type="button" className="press quiet" onClick={() => (type(left), open(true))}>
             Give back
           </button>
         </div>
@@ -119,12 +133,7 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
       <div className="gr-in">
         <label className="rk-field">
           <span>$</span>
-          <input
-            value={text}
-            inputMode="decimal"
-            aria-label="How much goes back"
-            onChange={(e) => (type(e.target.value.trim()), again(Date.now()))}
-          />
+          <input value={text} inputMode="decimal" aria-label="How much goes back" onChange={(e) => type(e.target.value.trim())} />
         </label>
         <p className={valid || text === '' ? 'rk-note' : 'rk-warn'}>
           {!valid && text !== ''
@@ -135,7 +144,7 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
                 ? 'It leaves your wallet at once.'
                 : 'It leaves your wallet as soon as the payment is certain.'}
         </p>
-        <Hold off={!valid || busy} go={() => void run(() => engine.giveBack(came, text, opened)).then((done) => done && open(false))}>
+        <Hold off={!valid || busy} go={() => void run(() => engine.giveBack(came, text)).then((done) => done && open(false))}>
           {busy ? 'One moment' : valid ? `Hold to give back ${sum(text)}` : 'How much?'}
         </Hold>
         <button type="button" className="press quiet" onClick={() => open(false)}>

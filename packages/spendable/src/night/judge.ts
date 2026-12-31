@@ -91,7 +91,7 @@ export interface Judged {
 }
 
 /** A coin that is bought is paid for with its fee, and with the most an app may add to it: 0.07 % and 1 %. */
-const WITH_FEE = parse('1.011');
+export const WITH_FEE = parse('1.011');
 const RANK: readonly Missing[] = ['no stop', 'late stop', 'together', 'limit stop', 'small stop', 'unsure stop', 'opens', 'works'];
 
 interface Found extends Reason {
@@ -191,7 +191,8 @@ function weighed(f: Facts): { places: Place[]; rows: Row[]; pots: Pot[]; buys: P
   // Dollars beyond what the exchange's own forced closes confirm, and that no waiting order takes.
   return { places, rows, pots, buys, unused: max(0n, f.spare - paid) };
 }
-const opening = (f: Facts): PublicOrder[] => f.orders.filter((o) => !o.closesOnly && !outright(o.coin));
+/** Orders that wait and can open or grow a trade. */
+export const opening = (f: Facts): PublicOrder[] => f.orders.filter((o) => !o.closesOnly && !outright(o.coin));
 
 /** Whether `judge` would find nothing missing. The same sums without the words and the repairs, for whoever asks it many times over. */
 export function nothingMissing(f: Facts): boolean {

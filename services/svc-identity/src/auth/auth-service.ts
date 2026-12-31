@@ -1,3 +1,4 @@
+import { endAccess } from './end-access.js';
 import type { KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import type { ApiVersion } from '@intafaced/contracts/api-versions';
 import { ApiVersionDefaults } from '../api-version-default.js';
@@ -1928,6 +1929,9 @@ export class AuthService {
           if (!session.rotated_at && !session.successor_id) {
             throw new AuthError('Session not found', 'auth.session_invalid');
           }
+          await endAccess(tx, session.user_id, { kind: 'assistant' });
+          await tx`UPDATE sessions SET revoked = true, reuse_detected_at = now() WHERE user_id = ${session.user_id} AND revoked = false`;
+          await tx`UPDATE sessions SET reuse_detected_at = now() WHERE id = ${session.id}`;
           return { kind: 'reuse', userId: session.user_id, sessionId: session.id };
         }
         if (session.expires_at.getTime() < Date.now()) {
@@ -2001,8 +2005,6 @@ export class AuthService {
       return result.tokens;
     }
     if (result.kind === 'reuse') {
-      await this.sql`UPDATE sessions SET revoked = true, reuse_detected_at = now() WHERE user_id = ${result.userId} AND revoked = false`;
-      await this.sql`UPDATE sessions SET reuse_detected_at = now() WHERE id = ${result.sessionId}`;
       await syncNavigatorSessionsClosedForUser(this.sql, result.userId);
       throw new AuthError('Refresh token reuse detected — all sessions revoked', 'auth.session_reused');
     }
@@ -3663,6 +3665,7 @@ export class AuthService {
       if (!users[0]) throw new AuthError('User not found', 'auth.not_found');
       if (users[0].status === 'closed') throw new AuthError('Closed accounts cannot be frozen', 'auth.account_frozen');
       await tx`UPDATE users SET status = 'frozen', updated_at = now() WHERE id = ${userId}`;
+      await endAccess(tx, userId, { kind: 'assistant' });
       await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false`;
       const revokedRows = IdRow.array().parse(
         await tx`UPDATE sub_accounts SET revoked = true WHERE parent_user_id = ${userId} AND revoked = false RETURNING id`,

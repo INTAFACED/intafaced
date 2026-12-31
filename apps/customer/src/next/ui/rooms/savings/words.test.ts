@@ -33,6 +33,9 @@ it('promises no move while the account is frozen, and says which of the two it i
   const plan = overviews.on.plan;
   expect(nextSays({ ...next('08:14:00'), held: 'frozen' }, NOW)).toBeNull();
   expect(nextSays({ ...next('08:14:00'), held: 'unanswered' }, NOW)).toBeNull();
+  // With savings off there is no plan, and the form is all that they read.
+  expect(firstMove({ ...overviews.off, free: '500', held: 'frozen' }, '100')).toMatch(/^Your account is frozen, so nothing can go in\./);
+  expect(firstMove({ ...overviews.off, free: '500', held: 'unanswered' }, '100')).toMatch(/Until we can, nothing goes in\.$/);
   expect(heldSays({ ...overviews.on, plan, held: 'frozen' })).toMatch(
     /^Your account is frozen, .*Switch savings off, and it all comes back/,
   );

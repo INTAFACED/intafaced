@@ -8,7 +8,8 @@ import type { ScreenProps } from '../screen.ts';
 import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx';
 import { Connect } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
-import { May, NEW, Others, Outside, Runs, Stops, Tell, Why, said, useRoom, useSignedIn, whatOf, type Room } from './room.tsx';
+import { May, NEW, Others, Outside, Runs, Stops, Tell, Why, othersOf, said, useRoom, useSignedIn, whatOf, type Room } from './room.tsx';
+import { isOn } from './state.ts';
 import '../../lab/lab.css';
 import '../../lab/alone/alone.css';
 import './your-ai.css';
@@ -54,7 +55,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
           )}
           {at === NEW ? null : <Why />}
         </Pane>
-        {!words && room.jobs.length ? (
+        {!words && othersOf(room).length ? (
           <Part name="Before">
             <Others room={room} to={to} />
           </Part>
@@ -88,7 +89,7 @@ function Job({
         ) : idea ? (
           <p className="rk-note">The Lab can’t be reached right now, so its idea can’t be tested.</p>
         ) : (
-          <Tell paying={!!payment} />
+          <Tell paying={!!payment} on={isOn(job, room.now)} runs={!!room.entry} />
         )}
       </Pane>
       {room.entry ? (
@@ -114,7 +115,7 @@ function Job({
       <Part name="What it may do">
         <May inbox={inbox} job={job} room={room} />
       </Part>
-      <Part name={room.jobs.length > 1 ? 'Your others' : 'Another one'}>
+      <Part name={othersOf(room).length ? 'Your others' : 'Another one'}>
         <Others room={room} to={to} />
         <button type="button" className="press quiet" onClick={() => to(NEW)}>
           Connect another one

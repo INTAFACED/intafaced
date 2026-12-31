@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { Refused } from '../../../plug';
 import type { SavingsPart } from '../../../plug/rooms/savings';
+import { maybeSavings } from '../../money/savings';
 import type { RoomDeps } from '../index';
 import { wrongPlan, wrongStop } from './may-sign';
 import { asksSavings, AWAY, no, refusalOf } from './reading';
@@ -56,6 +57,8 @@ export function createSavings(deps: RoomDeps): SavingsPart {
         if (wrong) return no('next.savings_differ', wrong);
         const signatures = await signAll(toSign, mine);
         if ('refused' in signatures) return signatures;
+        const user = userId.read();
+        if (user !== null) maybeSavings(user);
         const answer = await sure(() => call(overviewSchema, `/v1/plans/${id}/sign`, { signatures }));
         return answer.ok ? null : refusalOf(answer);
       }),

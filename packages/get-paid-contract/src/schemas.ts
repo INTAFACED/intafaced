@@ -110,8 +110,8 @@ export const pageSchema = z.object({
   invoice: z.object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema }).nullable(),
   shop: z.string().nullable(),
   dueAt: instantSchema.nullable(),
-  /** Why nothing can be bought now. Null: it can. */
-  shut: z.enum(['closed', 'ended', 'paid', 'overdue', 'door', 'service']).nullable(),
+  /** Why nothing can be bought now. Null: it can. `busy`: somebody has signed to pay it, and it hasn't come yet. */
+  shut: z.enum(['closed', 'ended', 'paid', 'busy', 'overdue', 'door', 'service']).nullable(),
   network: networkSchema,
   /** Whoever has no wallet can try it with one that this page makes. Only where the money isn't real. */
   practice: z.boolean(),
@@ -142,11 +142,15 @@ export const paymentStateSchema = z.enum([
   'unclear',
 ]);
 export type PaymentState = z.infer<typeof paymentStateSchema>;
-/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. `paused`: whoever pays has frozen everything of theirs, or nobody can say right now whether they have. */
-export const whySchema = z.enum(['seat', 'door', 'left', 'price', 'money', 'final', 'service', 'paused']);
+/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. `paused`: whoever pays has frozen everything of theirs, or nobody can say right now whether they have. `sent`: it was on its way when they said stop, so it can still arrive. `ours`: we couldn't take it in time, so that time costs nothing. `stray`: it came without a yes here, so it bought nothing and the seller can give it back. */
+export const whySchema = z.enum(['seat', 'door', 'left', 'price', 'money', 'final', 'service', 'paused', 'sent', 'ours', 'stray']);
 export type Why = z.infer<typeof whySchema>;
+/** What it was paid with. A card has no wallet and no transaction: whoever keeps the cards says what became of it. */
+export const howSchema = z.enum(['wallet', 'card']);
+export type How = z.infer<typeof howSchema>;
 export const paymentSchema = z.object({
   id: idSchema,
+  how: howSchema,
   /** The first is 1. */
   n: z.number().int(),
   amount: sumSchema,
@@ -193,10 +197,11 @@ export const purchaseSchema = z.object({
    * - `going`: the money is on its way.
    * - `on`: paid, or free for now.
    * - `short`: this month isn't paid yet, and they are still in until `outAt`.
+   * - `paused`: signed, and kept back though the money is there: their account is frozen, or something can't be asked right now. They are still in.
    * - `ends`: they said stop. They stay until `paidUntil`.
    * - `over`: nothing goes any more.
    */
-  state: z.enum(['to_sign', 'door', 'going', 'on', 'short', 'ends', 'over', 'unclear']),
+  state: z.enum(['to_sign', 'door', 'going', 'on', 'short', 'paused', 'ends', 'over', 'unclear']),
   paidUntil: instantSchema.nullable(),
   outAt: instantSchema.nullable(),
   /** The next payment that will go by itself, and whether it is soon enough to say so. */
@@ -207,7 +212,8 @@ export const purchaseSchema = z.object({
   off: sumSchema,
   seat: seatSchema.nullable(),
   payments: z.array(paymentSchema),
-  can: z.array(z.enum(['sign', 'stop', 'renew', 'stay'])),
+  /** `door`: another account of theirs in the chat gets a new door. */
+  can: z.array(z.enum(['sign', 'stop', 'renew', 'stay', 'door'])),
   createdAt: instantSchema,
 });
 export type Purchase = z.infer<typeof purchaseSchema>;
@@ -267,7 +273,7 @@ export const memberSchema = z.object({
   seat: seatSchema.shape.state.nullable(),
   paidUntil: instantSchema.nullable(),
   outAt: instantSchema.nullable(),
-  /** For somebody who was brought: what the leader sends them. */
+  /** For somebody who was brought and hasn't signed yet: what the leader sends them. */
   invite: codeSchema.nullable(),
   payments: z.array(paymentSchema),
   joinedAt: instantSchema,
@@ -294,8 +300,11 @@ export const cameSchema = z.object({
   id: idSchema,
   member: idSchema,
   from: z.string(),
-  /** The wallet it came from, as the network shows it to everybody. What is given back goes there. */
-  wallet: addressSchema,
+  how: howSchema,
+  /** The wallet it came from, as the network shows it to everybody. What is given back goes there. Null: it was paid by card. */
+  wallet: addressSchema.nullable(),
+  /** Of a card: the number under which it can be given back at the till. Null: it came from a wallet. */
+  ref: z.string().nullable(),
   for: z.string(),
   kind: offerSchema.shape.kind,
   code: codeSchema,
@@ -307,6 +316,8 @@ export const cameSchema = z.object({
   at: instantSchema,
   final: z.boolean(),
   transaction: transactionSchema.nullable(),
+  /** Nobody said yes to it here: somebody sent it by themselves. It bought nothing, and it can go back. */
+  stray: z.boolean(),
   /** What can still be given back. */
   left: sumSchema,
 });
@@ -314,26 +325,83 @@ export type Came = z.infer<typeof cameSchema>;
 /** One sale, or anything else that is sold by a link, with every payment of it, however long ago. */
 export const saleSchema = z.object({ offer: offerSchema, came: z.array(cameSchema) });
 export type Sale = z.infer<typeof saleSchema>;
-/** One thing that only the leader can settle. `twice`: the same person paid the same thing twice within a day. */
+
+/** What a card counts in: whole cents. */
+const centsSchema = z.string().regex(/^(0|[1-9]\d{0,11})(\.\d{1,2})?$/, 'not whole cents');
+/** Whoever keeps the cards names each payment, and each time money goes back, with a number of their own. */
+export const refSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/, 'not a ref');
+export { centsSchema };
+/** A sale as whoever keeps the cards sees it. `held`: nobody else can pay it until they have said how it ended. That time has no end of its own. */
+export const cardSaleSchema = z.object({
+  ref: refSchema,
+  /** `Came.id` and `Payment.id` of the same payment. */
+  payment: idSchema,
+  state: z.enum(['held', 'paid', 'declined']),
+  code: codeSchema,
+  amount: sumSchema,
+  /** How much of it has gone back. */
+  back: sumSchema,
+  title: z.string(),
+  shop: z.string().nullable(),
+  until: instantSchema,
+  /** Whose sale it is. Nobody else is told. */
+  seller: z.string(),
+});
+export type CardSale = z.infer<typeof cardSaleSchema>;
+/** One thing that only the leader can settle. `twice`: the same person paid the same thing twice within a day. `stray`: somebody sent money without buying anything. */
 export const needsSchema = z.object({
-  what: z.enum(['twice', 'door', 'waiting', 'final']),
+  what: z.enum(['twice', 'stray', 'door', 'waiting', 'final']),
   words: z.string(),
   payment: idSchema.nullable(),
   group: idSchema.nullable(),
 });
 export type Needs = z.infer<typeof needsSchema>;
 
+/** So many days ahead a leader sees: as long as the longest month, so that everybody who pays by the month stands in it. */
+export const AHEAD_DAYS = 31;
+/**
+ * What members have signed for the days ahead, and who goes. It is a promise and no money yet: a wallet can be empty by then, and anybody can stop before
+ * their day. Null: the network can't be seen, or there are too many to add up.
+ */
+export const aheadSchema = z.object({
+  until: instantSchema,
+  amount: sumSchema,
+  count: z.number().int(),
+  /** The same sum in quarters of an hour, so that a screen can put them together by the days of wherever somebody is. */
+  days: z.array(z.object({ at: instantSchema, amount: sumSchema, count: z.number().int() })),
+  /**
+   * The soonest first. `stopped`: they said so. `unsigned`: they have signed for nothing after that day, and are asked. `price`: what they signed is more
+   * than it costs now, and it isn't taken before they sign the lower one. `out`: they aren't in the group, and nobody is charged who isn't.
+   */
+  goes: z.array(
+    z.object({
+      member: idSchema,
+      offer: idSchema,
+      name: z.string(),
+      at: instantSchema,
+      why: z.enum(['stopped', 'unsigned', 'price', 'out']),
+    }),
+  ),
+  /** So many go besides those. */
+  more: z.number().int(),
+});
+export type Ahead = z.infer<typeof aheadSchema>;
+
 /** The leader's morning. Only what arrived is added up; what we can't see is null, never zero. */
 export const morningSchema = z.object({
   since: instantSchema,
   asOf: instantSchema.nullable(),
+  /** What came since then, without what went back of it. */
   arrived: sumSchema.nullable(),
+  /** The same sum taken apart: `got` less `back` is `arrived`, and so is `wallet` with `spending`, where money that was paid by card lies. */
+  parts: z.object({ got: sumSchema, back: sumSchema, wallet: sumSchema, spending: sumSchema }).nullable(),
   coming: z.object({ amount: sumSchema, count: z.number().int(), certainIn: z.number().int().nullable() }).nullable(),
   /** The newest of them. `more`: so many others came too, and `arrived` counts them. */
   came: z.array(cameSchema),
   more: z.number().int(),
   needs: z.array(needsSchema),
   short: z.array(z.object({ member: idSchema, name: z.string(), amount: sumSchema, until: instantSchema })),
+  ahead: aheadSchema.nullable(),
   members: z.object({ now: z.number().int(), fresh: z.number().int(), left: z.number().int(), endsSoon: z.number().int() }),
   offers: z.array(offerSchema),
   groups: z.array(groupSchema),

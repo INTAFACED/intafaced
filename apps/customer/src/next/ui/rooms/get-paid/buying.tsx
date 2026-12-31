@@ -1,27 +1,57 @@
 /** What somebody buys with their account: the page of a link, and what became of it. */
-import { useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { ChatWindow } from '../../../get-paid/chat.tsx';
-import { CHAT, counted, most, NEXT, paymentSays, PER, seatSays, SHUT, standing, sum, when, who } from '../../../get-paid/words.ts';
+import { keepInvite } from '../../../get-paid/invite.ts';
+import {
+  askStop,
+  CHAT,
+  counted,
+  firstOf,
+  INVITE_USED,
+  isBought,
+  most,
+  NEXT,
+  paymentSays,
+  PER,
+  seatSays,
+  SHUT,
+  standing,
+  sum,
+  when,
+  who,
+} from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { Page, Purchase } from '../../../plug/rooms/get-paid.ts';
+import type { Page, Payment, Purchase } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { Letter, Sum } from '../family.tsx';
+import { Bring } from '../pay/bring.tsx';
+import '../pay/pay.css';
 import { No, useGo, useHere } from './kit.tsx';
 
 /** So many months are signed at once unless somebody picks more. */
 const AT_FIRST = 3,
   SOME = [1, 3, 6, 12] as const;
 
-/** `invite`: whose place is kept for them, from the link their leader gave them. */
-export function Buying({ code, invite }: { code: string; invite?: string }): JSX.Element {
+/** `invite`: whose place is kept for them, from the link their leader gave them. `months`: so many are picked at first. */
+export function Buying({ code, invite, months }: { code: string; invite?: string; months?: number }): JSX.Element {
   const { engine, Box } = useHere(),
+    [alone, come] = useState(false),
     now = useLive(engine.page(code)),
     page = known(now),
     mine = known(useLive(engine.morning))?.buys.find(
       (p) => p.code === code && !['over', 'to_sign'].includes(p.state) && p.kind === 'member',
     );
   if (mine) return <Mine purchase={mine} />;
-  if (page) return <Buy page={page} invite={invite} />;
+  if (page)
+    return (
+      <Buy
+        key={alone ? 'new' : 'kept'}
+        page={page}
+        invite={page.kind === 'member' && !alone ? invite : undefined}
+        first={months ?? AT_FIRST}
+        alone={() => (keepInvite(code, null), come(true))}
+      />
+    );
   return (
     <div className="gr one">
       <Box>
@@ -30,16 +60,34 @@ export function Buying({ code, invite }: { code: string; invite?: string }): JSX
     </div>
   );
 }
-function Buy({ page, invite }: { page: Page; invite: string | undefined }): JSX.Element {
-  const { engine, Box, Hold, to } = useHere(),
-    [picked, pick] = useState(AT_FIRST),
-    [opened] = useState(() => Date.now()),
-    { busy, no, run } = useGo(),
+const GONE = ['get_paid.over', 'get_paid.not_found', 'next.differs'];
+function Buy({ page, invite, first, alone }: { page: Page; invite: string | undefined; first: number; alone(): void }): JSX.Element {
+  const { engine, Box, Hold, to, money } = useHere(),
+    [picked, pick] = useState(first),
+    [opened, open] = useState(() => Date.now()),
+    { busy, no, why, run } = useGo(),
     doing = known(useLive(engine.doing)),
     member = page.kind === 'member',
     months = member ? Math.min(picked, page.months) : 1,
     { leader, group, invoice } = page,
-    shut = page.shut === null ? null : SHUT[page.shut];
+    // Whoever was brought along is no new member, so a link that takes nobody new takes them.
+    shut = page.shut === null || (page.shut === 'closed' && invite !== undefined) ? null : SHUT[page.shut],
+    [place, keep] = useState<Purchase | null>(null),
+    looked = useRef(false),
+    look = (): void => {
+      if (invite !== undefined)
+        void run(() => engine.place(page, { opened, invite })).then((p) => {
+          if (p === null) return;
+          if (isBought(p)) to(`mine-${p.id}`);
+          else keep(p);
+        });
+    };
+  // They see the day of their first payment before they are asked for anything. Making the place ready signs nothing and lets nobody in.
+  useEffect(() => {
+    if (invite === undefined || shut !== null || looked.current) return;
+    looked.current = true;
+    look();
+  });
   return (
     <div className="gr one">
       <Box className="gr-main">
@@ -57,7 +105,7 @@ function Buy({ page, invite }: { page: Page; invite: string | undefined }): JSX.
           <Sum>{sum(page.amount)}</Sum>
           <p className="rk-note">
             {page.every ? PER[page.every] : 'once'}
-            {page.freeDays > 0 ? `, the first ${page.freeDays} days free` : ''}
+            {page.freeDays > 0 && invite === undefined ? `, the first ${page.freeDays} days free` : ''}
             {group ? `. You get into ${group.title ?? 'the group'} on ${CHAT[group.chat]}.` : ''}
           </p>
         </div>
@@ -75,8 +123,23 @@ function Buy({ page, invite }: { page: Page; invite: string | undefined }): JSX.
           <p className="rk-note">
             <b>{shut[0]}.</b> {shut[1]}
           </p>
+        ) : invite !== undefined && place === null ? (
+          <>
+            <p className="rk-note">{no === null ? `${who(leader.handle)} keeps a place for you. Looking for its day.` : null}</p>
+            {no === null || no === INVITE_USED ? null : (
+              <button type="button" className="press" disabled={busy} onClick={look}>
+                Look again
+              </button>
+            )}
+            {no === null ? null : (
+              <button type="button" className="press quiet" disabled={busy} onClick={alone}>
+                Join as somebody new
+              </button>
+            )}
+          </>
         ) : (
           <>
+            {place ? <p>{firstOf(place)}</p> : null}
             {member && page.every ? (
               <div className="chips rk-chips" role="group" aria-label="For how long you sign">
                 {SOME.filter((n) => n <= page.months).map((n) => (
@@ -97,7 +160,20 @@ function Buy({ page, invite }: { page: Page; invite: string | undefined }): JSX.
             <Hold
               off={busy}
               go={() =>
-                void run(() => engine.buy(page, { months, opened, ...(invite ? { invite } : {}) })).then((p) => p && to(`mine-${p.id}`))
+                void run(async () => {
+                  const begins = Date.parse(place?.payments[0]?.startsAt ?? ''),
+                    is = await engine.buy(page, invite === undefined ? { months, opened } : { months, opened, invite, begins });
+                  // What stood here can't be signed any more, so it is made ready anew before they press again.
+                  if ('refused' in is && GONE.includes(is.refused)) {
+                    keep(null);
+                    open(Date.now());
+                  }
+                  return is;
+                }).then((p) => {
+                  if (p === null) return;
+                  keepInvite(page.code, null);
+                  to(`mine-${p.id}`);
+                })
               }
             >
               {busy ? (doing ?? 'One moment') : member ? 'Hold to join' : `Hold to pay ${sum(page.amount)}`}
@@ -105,6 +181,7 @@ function Buy({ page, invite }: { page: Page; invite: string | undefined }): JSX.
           </>
         )}
         <No words={no} />
+        {why === 'get_paid.not_enough' ? <Bring goes={money} /> : null}
       </Box>
     </div>
   );
@@ -112,6 +189,8 @@ function Buy({ page, invite }: { page: Page; invite: string | undefined }): JSX.
 
 /** Signed once, and stopped before it left. */
 const NEVER_LEFT = ['to_sign', 'planned', 'stopping', 'stopped', 'missed'];
+/** Except for what they have to know about: it can still arrive after their stop, or it was free. */
+const isShown = ({ state, why }: Payment): boolean => !NEVER_LEFT.includes(state) || why === 'sent' || why === 'ours';
 export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
   const { engine, Box, to } = useHere(),
     { busy, no, run } = useGo(),
@@ -163,6 +242,9 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
             <>
               <p className="rk-note">{seatSays[seat.state]}</p>
               {button(`Open ${CHAT[seat.chat]}`, () => (practice ? enter(door) : window.open(door, '_blank', 'noopener')))}
+              {p.can.includes('door')
+                ? button(`Use another ${CHAT[seat.chat]} account`, () => void run(() => engine.newDoor(p)), false)
+                : null}
             </>
           ) : null}
           {asks === 'cheaper' ? (
@@ -179,17 +261,13 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
             </>
           ) : asks === 'stop' ? (
             <>
-              <p className="rk-note">You left the group, so nothing more is charged.</p>
+              <p className="rk-note">You left the group, so nothing new is charged.</p>
               {button('Stay a member', () => void run(() => engine.stay(p)))}
             </>
           ) : null}
           {!stops ? null : sure ? (
             <>
-              <p className="rk-note">
-                {p.paidUntil === null
-                  ? 'Nothing is charged, and your place is gone.'
-                  : `Nothing more is charged. You stay in until ${when(p.paidUntil, p.every)}.`}
-              </p>
+              <p className="rk-note">{askStop(p)}</p>
               <div className="gr-does">
                 {button('Stay', () => ask(false), false)}
                 {button('Stop it', () => void run(() => engine.stop(p)).then(() => ask(false)))}
@@ -204,7 +282,7 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
       <div className="gr-col">
         <Box title="Payments" className="gr-list">
           {p.payments
-            .filter((x) => !NEVER_LEFT.includes(x.state))
+            .filter(isShown)
             .toReversed()
             .map((x) => (
               <div key={x.id} className="gr-row">
@@ -213,7 +291,7 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
                   <small>{x.back === '0' ? paymentSays(x) : `${sum(x.back)} came back`}</small>
                 </span>
                 <span className="much">
-                  <b className={x.back === x.amount ? 'none' : ''}>{sum(x.amount)}</b>
+                  <b className={x.back === x.amount || x.why === 'ours' ? 'none' : ''}>{sum(x.amount)}</b>
                 </span>
               </div>
             ))}

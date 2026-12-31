@@ -16,6 +16,8 @@ export interface Nodes {
   stuck: boolean;
   /** From now on the second one says what the newest and the final block are, and it is so many blocks behind. */
   behind: number;
+  /** For this many latest readings the clock on the tag differs from the block. */
+  early: number;
   /** So often somebody has asked for the newest or the final block. */
   readonly heads: number;
   /** The next call that has this in it waits until it is let go. */
@@ -25,7 +27,7 @@ export interface Nodes {
 export async function nodesBefore(node: string): Promise<Nodes> {
   const known = new Map<string, unknown>();
   let held: { what: string; asked: () => void; gone: Promise<void> } | null = null;
-  const at = { stuck: false, behind: 0, heads: 0 };
+  const at = { stuck: false, behind: 0, early: 0, heads: 0 };
   /** The same question again, whichever block it is asked at. */
   const keyOf = ({ method, params }: Call): string | null => {
     if (ABOUT_PAYMENTS.has(method))
@@ -61,6 +63,12 @@ export async function nodesBefore(node: string): Promise<Nodes> {
     if (key !== null && !at.stuck && result !== undefined) known.set(key, result);
     const head = call.method === 'eth_getBlockByNumber' && ['latest', 'finalized'].includes(String(call.params[0]));
     if (head) at.heads++;
+    if (at.early > 0 && head && call.params[0] === 'latest') {
+      at.early--;
+      const block = z.object({ timestamp: z.string() }).passthrough().parse(result);
+      const later = BigInt(block.timestamp) + 14n * 86_400n;
+      return { ...answer, result: { ...block, timestamp: `0x${later.toString(16)}` } };
+    }
     if (at.behind > 0 && head) {
       const number = BigInt(blockSchema.parse(result).number) - BigInt(at.behind);
       return ask({ ...call, params: [`0x${number.toString(16)}`, false] });

@@ -1,3 +1,6 @@
+import { retainRawBody } from '@intafaced/contracts/raw-body';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
+import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { lowerHex, Refusal, writtenCalls, type Serve } from '@intafaced/feature-kit';
 import * as call from '@intafaced/get-paid-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -5,6 +8,7 @@ import type { App } from './app.js';
 import type { Example } from './example.js';
 import * as backs from './backs.js';
 import * as buys from './buys.js';
+import * as cards from './cards.js';
 import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import type { Practice } from './practice.js';
@@ -20,7 +24,8 @@ const LONGEST_MS = 366 * DAY_MS;
  * broke in the middle is `get_paid.internal`, and then the purchase itself says what became of it.
  */
 export function registerRoutes(server: FastifyInstance, app: App, example: Pick<Example, 'looked'>): void {
-  const { who } = app;
+  const { who, settings } = app;
+  retainRawBody(server);
   const written = writtenCalls(server, 'get_paid');
   const turn = inTurn();
   /** Whoever asks, for one thing at a time. Somebody without an account is their key, and one without a key waits for nobody. */
@@ -61,6 +66,7 @@ export function registerRoutes(server: FastifyInstance, app: App, example: Pick<
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));
   serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
+  serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
   serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.GROUPS_CREATE, ({ req, input }) => offers.createGroup(app, who(req.headers), input));
@@ -105,6 +111,24 @@ export function registerRoutes(server: FastifyInstance, app: App, example: Pick<
   serve(call.OPEN_BUY_STOP_SIGN, ({ req, params, input }) => buys.stopSigned(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.BUY_STAY, ({ req, params }) => buys.stay(app, mine(req), idOf(params)));
   serve(call.OPEN_BUY_STAY, ({ req, params }) => buys.stay(app, theirs(req), idOf(params)));
+  serve(call.BUY_DOOR, ({ req, params }) => buys.newDoor(app, mine(req), idOf(params)));
+  serve(call.OPEN_BUY_DOOR, ({ req, params }) => buys.newDoor(app, theirs(req), idOf(params)));
+
+  const { serviceVerifier: verifier, s2sMode: mode } = s2sFromEnv(settings, 'svc-get-paid');
+  /** Whose signature it is, and never what the call says. */
+  const bank = (req: FastifyRequest): void => {
+    const { service } = verifyServiceRequest(req, {
+      verifier,
+      mode,
+      legacySecret: settings.INTERNAL_SERVICE_SECRET,
+      bodyBindMode: 'require',
+    });
+    if (service !== 'svc-bank') throw new Refusal('get_paid.service_only', 'Only whoever keeps the cards can ask this.');
+  };
+  // These wait for nobody by name: each takes the turn of its sale in the database.
+  written(call.CARD_HOLD, async ({ req, input }) => (bank(req), cards.hold(app, input)));
+  written(call.CARD_SETTLE, async ({ req, input }) => (bank(req), cards.settle(app, input)));
+  written(call.CARD_BACK, async ({ req, input }) => (bank(req), cards.back(app, input)));
 
   serve(call.PRACTICE_DOLLARS, ({ input }) => practice().dollars(lowerHex(input.wallet), input.amount));
   serve(call.PRACTICE_PEOPLE, async ({ req, params }) => {

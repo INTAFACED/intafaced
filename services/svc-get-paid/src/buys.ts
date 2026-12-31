@@ -10,14 +10,16 @@ import { sumOf } from './money.js';
 import { HOUR, monthsFrom } from './months.js';
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
-import { notFrozen, walletOf, type Buyer, type Who } from './people.js';
+import { notFrozen, ownersOf, walletOf, type Buyer, type Who } from './people.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import {
   caseOf,
+  isByCard,
   isNearEnd,
   isOnlyOnce,
   isTooLate,
   isUnsigned,
+  priceOf,
   termsOf,
   toSignOf,
   wholes,
@@ -32,10 +34,11 @@ const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.
 const over = (why: string) => new Refusal('get_paid.over', why);
 const tooLate = () => over('This took too long. Open the link again.');
 const wrongSignature = () => new Refusal('get_paid.signature_wrong', 'The signature doesn’t fit. Nothing was sent.');
-const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
+export const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
   closed: 'Nobody new is taken here right now.',
   ended: 'This has ended.',
   paid: 'This is paid already.',
+  busy: 'Somebody is paying this at this moment.',
   overdue: 'The time to pay this has passed. Ask for a new one.',
   door: 'The group can’t let anybody in right now. Nothing was charged.',
   service: 'Payments can’t go out right now. Nothing was charged.',
@@ -67,7 +70,14 @@ export async function find(
       WHERE o.code = ${code} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL AND m.user_id IS NULL
         AND EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.signature IS NOT NULL)
       ORDER BY m.created_at DESC LIMIT 1) RETURNING given`;
-  if (!theirs) throw notFound();
+  if (!theirs) {
+    // Their wallet has just proven itself, so this tells nobody else anything.
+    const [signedIn] = await app.sql`
+      SELECT 1 FROM members m JOIN offers o ON o.id = m.offer_id WHERE o.code = ${code} AND m.wallet = ${wallet} AND m.user_id IS NOT NULL
+        AND EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.signature IS NOT NULL) LIMIT 1`;
+    if (signedIn) throw over('You bought this with your INTAFACED account. Open it there.');
+    throw notFound();
+  }
   return answer(app, buyer, theirs.given);
 }
 
@@ -132,7 +142,7 @@ interface Asked {
 }
 export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: Buyer }, asked: Pick<Asked, 'id' | 'code' | 'invite'>) {
   const me = await walletOf(app, who);
-  return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle ?? 'Somebody' });
+  return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle === null ? 'Somebody' : `@${me.handle}` });
 }
 /** Makes the purchase and says what to sign. Nobody has paid anything yet, and nobody is told of it. */
 export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purchase: Purchase; toSign: ToSign[] }> {
@@ -149,18 +159,23 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
       if (await known(tx)) return;
       const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE code = ${asked.code}`;
       if (!offer) throw notFound();
+      const brought = asked.invite !== undefined && offer.kind === 'member';
       const shut = await shutNow(app, tx, offer);
-      if (shut !== null) throw new Refusal('get_paid.shut', SHUT[shut]);
+      // Whoever was brought along is no new member, so a link that takes nobody new takes them.
+      if (shut !== null && !(shut === 'closed' && brought)) throw new Refusal('get_paid.shut', SHUT[shut]);
       if (offer.to_wallet === wallet || offer.owner === buyer.userId) throw new Refusal('get_paid.yourself', 'This is your own link.');
       const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM members m WHERE m.wallet = ${wallet} AND m.created_at > now() - interval '1 hour'
           AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.signature IS NOT NULL)`;
       if (n >= MOST_UNSIGNED) throw new Refusal('get_paid.too_many', 'You opened this very often. Try again in an hour.');
       await notTwice(app, tx, { offer, wallet });
-      await enough(BigInt(offer.units));
       const member = await seated(tx, { offer, buyer, asked: { ...asked, wallet }, hash });
+      // Their free days were with their leader before, so they begin on the day they have paid until, or now if that is over.
+      const free = brought ? 0n : BigInt(offer.free_days) * 86_400n;
+      const starts = member.free_until > time ? member.free_until : time + free;
+      // Whoever is charged on a later day needs the money on that day.
+      if (offer.kind !== 'member' || starts === time) await enough(BigInt(offer.units));
       if (offer.kind === 'member') {
-        const starts = member.free_until > time ? member.free_until : time + BigInt(offer.free_days) * 86_400n;
         await insert(tx, months(offer, { id: member.id, wallet }, { start: starts, from: 1, first: starts === time }));
       } else {
         const due = offer.due_at === null ? null : BigInt(Math.floor(offer.due_at.getTime() / 1000));
@@ -195,7 +210,10 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
       );
   }
 }
-/** Whoever a leader has brought along takes the place that waits for them. Everybody else gets a new one. */
+/**
+ * Whoever a leader has brought along takes the place that waits for them. Everybody else gets a new one. While nobody has signed for such a place, it is
+ * whoever's opened it last, with a door of its own: nothing that somebody before them did there counts for them.
+ */
 async function seated(
   tx: Db,
   { offer, buyer, asked, hash }: { offer: OfferRow; buyer: Buyer; asked: Asked; hash: string },
@@ -204,9 +222,10 @@ async function seated(
     // Whoever is signing for it at this moment has it. The next line looks only once they are done.
     await tx`SELECT 1 FROM members WHERE offer_id = ${offer.id} AND invite = ${asked.invite} FOR UPDATE`;
     const [theirs] = await tx<MemberRow[]>`
-      UPDATE members SET given = ${asked.id}, buyer = ${buyer.of}, user_id = ${buyer.userId}, wallet = ${asked.wallet}, request_hash = ${hash}
-      WHERE offer_id = ${offer.id} AND invite = ${asked.invite} AND (buyer IS NULL
-        OR NOT EXISTS (SELECT 1 FROM payments p WHERE p.member_id = members.id AND (p.signature IS NOT NULL OR p.seen IS NOT NULL OR p.outcome = 'paid')))
+      UPDATE members SET given = ${asked.id}, buyer = ${buyer.of}, user_id = ${buyer.userId}, wallet = ${asked.wallet}, request_hash = ${hash},
+        door = ${newCode()}, account = NULL, seat = 'none', seat_at = NULL, chat_asked_at = NULL, stop_asked_at = NULL
+      WHERE offer_id = ${offer.id} AND invite = ${asked.invite} AND NOT EXISTS (
+        SELECT 1 FROM payments p WHERE p.member_id = members.id AND (p.signature IS NOT NULL OR p.seen IS NOT NULL OR p.outcome = 'paid'))
       RETURNING *`;
     if (!theirs) throw notFound();
     // Opened before and never signed, perhaps by somebody else who had the link. Those numbers were made out to that wallet.
@@ -224,10 +243,14 @@ export async function shutNow(app: App, db: Db, offer: OfferRow) {
     offer.group_id === null
       ? []
       : await db<{ chat_id: string | null; trouble: string | null }[]>`SELECT chat_id, trouble FROM groups WHERE id = ${offer.group_id}`;
+  // What came without anybody's yes here is no sale: it is the seller's to give back, and whoever stands at the till can still pay.
   const [taken] = !isOnlyOnce(offer)
     ? []
-    : await db`SELECT 1 FROM payments WHERE offer_id = ${offer.id} AND kind = 'pay' AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR (signature IS NOT NULL AND dead_at IS NULL)))) LIMIT 1`;
-  return shutOf(app, offer, { group: group ?? null, paid: taken !== undefined });
+    : await db<{ came: boolean }[]>`
+        SELECT outcome IS NOT DISTINCT FROM 'paid' OR seen IS NOT DISTINCT FROM 'paid' AS came FROM payments
+        WHERE offer_id = ${offer.id} AND kind = 'pay' AND (signature IS NOT NULL OR how = 'card')
+          AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR dead_at IS NULL))) ORDER BY came DESC LIMIT 1`;
+  return shutOf(app, offer, { group: group ?? null, paid: taken === undefined ? null : taken.came ? 'paid' : 'busy' });
 }
 
 export async function words(app: App, buyer: Buyer, id: string): Promise<{ purchase: Purchase; toSign: ToSign[] }> {
@@ -263,7 +286,7 @@ export async function fitting(
       const given = signatures.find((s) => s.id === row.id);
       if (!given) throw new Refusal('get_paid.signatures_missing', 'Something isn’t signed yet. Nothing was sent.');
       const signature = hexOf(given.signature);
-      if (!(await signedBy(row.from_wallet, data(row), signature))) throw wrongSignature();
+      if (!(await signedBy(termsOf(row).from, data(row), signature))) throw wrongSignature();
       good.set(row.id, signature);
     }),
   );
@@ -288,7 +311,6 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
   // Signed already: the same press again. The later months that nobody has signed yet have nothing to do with it.
   const has = (s: Signed) => before.payments.some((p) => p.id === s.id && p.signature !== null) && !rows.some((p) => p.id === s.id);
   if (rows.length === 0 || (signatures.length > 0 && signatures.every(has))) return purchaseOf(app, before);
-  await notFrozen(app, buyer.userId);
   await keepUp(app);
   const { time } = seenNow(app);
   if (!member(before)) throw over('This one is over. Nothing was signed away.');
@@ -297,6 +319,8 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
   if (!first || wallet === null) throw notFound();
   if (isTooLate(before, time)) throw tooLate();
   const good = await fitting(fromTheFirst(rows, signatures), signatures, (p) => app.network.payData(termsOf(p)));
+  // Asked only once the signature has shown whose wallet it is: whether an account is frozen is nobody else's to learn.
+  await notFrozen(app, buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId]);
   const said = (p: PaymentRow | undefined) => p && JSON.stringify(app.network.payData(termsOf(p)));
   await withMoney(app, wallet, async (tx, enough) => {
     await oneAtATime(tx, `offer:${before.offer.id}`);
@@ -305,7 +329,7 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     if (!now || now.member.wallet !== wallet || now.member.buyer !== buyer.of || now.member.given !== before.member.given) throw notFound();
     if (!member(now)) throw over('This one is over. Nothing was signed away.');
     // The price changed while they were signing: what they read isn't what it costs now, so they read it again.
-    if (now.offer.units !== before.offer.units) throw over('The price has just changed. Look at it again.');
+    if (priceOf(now) !== priceOf(before)) throw over('The price has just changed. Look at it again.');
     const left = toSignOf(now).filter((p) => good.has(p.id));
     // The same number can stand for other days by now. Only what they read is ever written down as signed.
     if (left.some((p) => said(p) !== said(rows.find((r) => r.id === p.id))))
@@ -316,7 +340,7 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     if (isTooLate(now, seenNow(app).time)) throw tooLate();
     if (isNew) {
       const shut = await shutNow(app, tx, now.offer);
-      if (shut !== null) throw new Refusal('get_paid.over', SHUT[shut]);
+      if (shut !== null && !(shut === 'closed' && now.member.brought)) throw new Refusal('get_paid.over', SHUT[shut]);
       await notTwice(app, tx, { offer: now.offer, wallet, but: now.member.id });
     }
     await enough(
@@ -344,7 +368,8 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
 const stoppable = (payments: readonly PaymentRow[]): PaymentRow[] =>
   payments.filter((p) => p.outcome === null && p.signature !== null && p.seen === null);
 export async function stop(app: App, buyer: Buyer, id: string): Promise<{ toSign: ToSign[] }> {
-  const { member: m } = await whole(app, buyer, id);
+  const { member: m, payments: all } = await whole(app, buyer, id);
+  if (isByCard({ payments: all })) throw over('You paid this by card. Ask at the till for your money back.');
   await transact(app.sql, async (tx) => {
     if (m.wallet !== null) await oneAtATime(tx, `wallet:${m.wallet}`);
     await tx`UPDATE members SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE id = ${m.id}`;
@@ -369,6 +394,21 @@ export async function stopSigned(
   const good = await fitting(rows, signatures, (p) => app.network.stopData(termsOf(p)));
   for (const { id: one } of rows)
     await app.sql`UPDATE payments SET stop_signature = coalesce(stop_signature, ${good.get(one) ?? null}), sent_at = NULL WHERE id = ${one} AND outcome IS NULL AND stop_asked_at IS NOT NULL`;
+  return answer(app, buyer, id);
+}
+/** They come with another account than the one that opened their door before. Only whoever has the purchase can say so, and only while nobody is in with it. */
+export async function newDoor(app: App, buyer: Buyer, id: string): Promise<Purchase> {
+  const { member: m } = await whole(app, buyer, id);
+  if (m.stop_asked_at !== null) throw over('You have stopped this one. Open the link again to come back.');
+  const [done] = await app.sql`
+    UPDATE members SET account = NULL, door = ${newCode()}, seat = 'none', seat_at = NULL, chat_asked_at = NULL
+    WHERE id = ${m.id} AND seat IN ('none', 'asked', 'out', 'left') RETURNING id`;
+  if (!done)
+    throw over(
+      m.seat === 'refused'
+        ? 'Its leader has put you out.'
+        : 'Somebody is in with this place. Leave the group first, then come with the other account.',
+    );
   return answer(app, buyer, id);
 }
 export async function stay(app: App, buyer: Buyer, id: string): Promise<Purchase> {

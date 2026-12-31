@@ -8,7 +8,7 @@ import { fromMinor, useAsked, useOne } from '../family.tsx';
 export function PassRow({ now, engine }: { now: CardsNow; engine: CardPart }): JSX.Element | null {
   if (!now.makes || !engine.shopPass || !engine.passPrice || now.card?.status !== 'active') return null;
   return (
-    <div className={`cd-row${now.passOpen ? ' open' : ''}`}>
+    <div className={`cd-row cd-pass${now.passOpen ? ' open' : ''}`}>
       <button type="button" aria-expanded={now.passOpen} onClick={now.passToggle}>
         <span>A shop that takes only passes</span>
         <b>{cash(fromMinor(engine.passPrice()))}</b>

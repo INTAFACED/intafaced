@@ -41,19 +41,65 @@ struct State {
     /// How many each thread has in its hand. Whoever has one is given another at once, above `max` if need be: if they waited, everybody
     /// could be waiting for somebody who waits too, and nobody would ever go on.
     held: HashMap<ThreadId, usize>,
+    sessions: HashMap<ThreadId, Arc<Mutex<Client>>>,
 }
 
 pub struct Conn<'a> {
     pool: &'a Pool,
     holder: ThreadId,
     client: Option<Client>,
+    discard: bool,
 }
 
 impl Conn<'_> {
+    /// Run a synchronous sequence on this session. Only calls to
+    /// Pool::with_session_client on this pool and thread see the loan.
+    pub fn lend<T>(&mut self, f: impl FnOnce() -> T) -> Result<T, DbError> {
+        let mut state = self.pool.lock();
+        if self.holder != std::thread::current().id() || state.sessions.contains_key(&self.holder) {
+            return Err(DbError("session already in use".to_owned()));
+        }
+        let client = self
+            .client
+            .take()
+            .ok_or_else(|| DbError("connection ended".to_owned()))?;
+        state
+            .sessions
+            .insert(self.holder, Arc::new(Mutex::new(client)));
+        drop(state);
+        let guard = Session(self);
+        let out = f();
+        drop(guard);
+        Ok(out)
+    }
+
+    /// A session-level lock could still belong to this connection.
+    pub fn discard(&mut self) {
+        self.discard = true;
+    }
+
     pub fn client(&mut self) -> Result<&mut Client, DbError> {
         self.client
             .as_mut()
             .ok_or_else(|| DbError("connection ended".to_owned()))
+    }
+}
+
+struct Session<'a, 'p>(&'a mut Conn<'p>);
+impl Drop for Session<'_, '_> {
+    fn drop(&mut self) {
+        let conn = &mut self.0;
+        // The only extra reference is local to a synchronous callback on
+        // this thread. It has dropped even when that callback unwound.
+        let loan = conn.pool.lock().sessions.remove(&conn.holder);
+        conn.client = loan.and_then(Arc::into_inner).map(|client| {
+            client
+                .into_inner()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        });
+        if std::thread::panicking() {
+            conn.discard();
+        }
     }
 }
 
@@ -70,7 +116,8 @@ impl Drop for Conn<'_> {
                         state.held.remove(&self.holder);
                     }
                 }
-                if client.is_closed() || state.closed || state.open > self.pool.max {
+                if self.discard || client.is_closed() || state.closed || state.open > self.pool.max
+                {
                     state.open = state.open.saturating_sub(1);
                     to_close = Some(client);
                 } else {
@@ -160,6 +207,7 @@ impl Pool {
                     closed: false,
                     reaper_started: false,
                     held: HashMap::new(),
+                    sessions: HashMap::new(),
                 }),
                 freed: Condvar::new(),
                 idle_timeout: IDLE_TIMEOUT,
@@ -187,8 +235,35 @@ impl Pool {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Ordinary callers get an ordinary checkout. A lock holder can lend
+    /// its checked-out connection to successive queries. A query already
+    /// borrowing the session cannot start a second one inside itself.
+    pub fn with_session_client<T>(&self, f: impl FnOnce(&mut Client) -> T) -> Result<T, DbError> {
+        let local = self
+            .lock()
+            .sessions
+            .get(&std::thread::current().id())
+            .cloned();
+        if let Some(local) = local {
+            let mut c = local
+                .try_lock()
+                .map_err(|_| DbError("session busy".to_owned()))?;
+            if c.is_closed() {
+                return Err(DbError("connection ended".to_owned()));
+            }
+            return Ok(f(&mut c));
+        }
+        Ok(f(self.get()?.client()?))
+    }
+
     /// A connection for this thread. The first one waits until fewer than `max` are out. A second one beside it never waits.
     pub fn get(&self) -> Result<Conn<'_>, DbError> {
+        self.get_noting_wait(&mut false)
+    }
+
+    /// Set the caller's flag if checkout had to queue. A pre-checkout
+    /// observation may need to be repeated after returning the connection.
+    pub fn get_noting_wait(&self, waited: &mut bool) -> Result<Conn<'_>, DbError> {
         let me = std::thread::current().id();
         let out = |client: Client, mut state: MutexGuard<'_, State>| {
             *state.held.entry(me).or_insert(0) += 1;
@@ -196,9 +271,13 @@ impl Pool {
                 pool: self,
                 holder: me,
                 client: Some(client),
+                discard: false,
             }
         };
         let mut state = self.lock();
+        if state.sessions.contains_key(&me) {
+            return Err(DbError("use the current session".to_owned()));
+        }
         loop {
             if state.closed {
                 return Err(DbError("pool closed".to_owned()));
@@ -229,6 +308,7 @@ impl Pool {
                     }
                 };
             }
+            *waited = true;
             state = self
                 .inner
                 .freed

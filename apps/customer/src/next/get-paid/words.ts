@@ -40,6 +40,9 @@ const WHY: Record<NonNullable<Payment['why']>, string> = {
   final: 'Goes as soon as the payment is certain',
   service: 'Waits until payments can go out again',
   paused: 'Paused, because the account is frozen or can’t be checked',
+  sent: 'It went out just before the stop, and can still arrive',
+  ours: 'Not charged. We couldn’t in time, so this one is free',
+  stray: 'Sent without buying here, so it bought nothing',
 };
 export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why' | 'final'>): string {
   if (why !== null) return WHY[why];
@@ -59,12 +62,28 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
 }
 /** The wallet had enough when they signed, and hasn't any more: the same money was spent on something else first. */
 export const isShort = ({ why }: Pick<Payment, 'why'>): boolean => why === 'money';
+/** It was on its way when they stopped, and nobody can call it back: only the network knows whether it still arrives. */
+const outBefore = ({ payments }: Pick<Purchase, 'payments'>): string | null => {
+  const out = payments.filter(({ why }) => why === 'sent');
+  return out.length === 0 ? null : `${sum(total(out.map((p) => p.amount)))} went out just before you stopped, and can still arrive.`;
+};
+/** What the first payment of a kept place costs them, and when. They read it before they sign anything. */
+export function firstOf({ payments: [first], amount, seat }: Pick<Purchase, 'payments' | 'amount' | 'seat'>, now = Date.now()): string {
+  if (first === undefined) return '';
+  return Date.parse(first.startsAt) > now + 60_000
+    ? `You have paid until ${when(first.startsAt)}. The first ${sum(amount)} leaves your wallet on that day, and nothing before it.`
+    : `The time that you had paid for is over, so the first ${sum(amount)} leaves your wallet ${seat === null ? 'now' : 'once you are in'}.`;
+}
+export const INVITE_USED =
+  'Somebody has signed with this link already, or your leader has made you a new one. Ask them for it. Nothing was charged.';
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase): string {
   const { every, seat } = p,
+    sent = outBefore(p),
     group = seat === null ? null : (seat.title ?? 'the group'),
     until = p.paidUntil === null ? '' : when(p.paidUntil, every);
-  switch (p.state) {
+  // What a freeze keeps back isn't on its way.
+  switch (p.state === 'going' && p.payments.some(({ why }) => why === 'paused') ? 'paused' : p.state) {
     case 'to_sign':
       return 'Nothing is signed yet.';
     case 'door':
@@ -75,19 +94,45 @@ export function standing(p: Purchase): string {
         : `${sum(p.amount)} is on its way to ${who(p.leader.handle)}.`;
     case 'on':
       return p.kind === 'member'
-        ? `You’re a member. Paid until ${until}.`
-        : `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} has it.`;
+        ? `You’re a member. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? ', and certain in a moment' : ''}.`
+        : p.payments[0]?.final === false
+          ? `It has reached ${who(p.leader.handle)}, and is certain in a moment.`
+          : `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} has it.`;
     case 'short': {
       const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
       return `This ${every ?? 'month'} isn’t paid yet.${out}`;
     }
+    case 'paused': {
+      const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
+      return p.payments.some(({ why }) => why === 'door')
+        ? 'The group’s chat doesn’t answer us right now, so nothing is charged. You stay in.'
+        : `Nothing leaves your wallet while your account is frozen or can’t be checked.${out} After that it goes by itself.`;
+    }
     case 'ends':
-      return `Stopped. You stay in until ${until}, and nothing more is charged.`;
-    case 'over':
+      return sent === null
+        ? `Stopped. You stay in until ${until}, and nothing more is charged.`
+        : `Stopped. You stay in until ${until}. ${sent} Nothing after it is charged.`;
+    case 'over': {
+      if (p.payments.some(({ why }) => why === 'stray'))
+        return `This money came without your yes here, so it bought nothing. Ask ${who(p.leader.handle)} to give it back.`;
+      if (sent !== null) return `Stopped. ${sent} Nothing after it is charged.`;
       return p.kind === 'member' ? 'Your membership is over. Nothing more is charged.' : 'It wasn’t paid. Nothing left your wallet.';
+    }
     case 'unclear':
       return 'We can’t see the network right now, so we can’t say. Nothing is lost.';
   }
+}
+/** Asked before somebody stops, so it must never read as if it had happened. */
+export function askStop({ paidUntil, every, payments }: Pick<Purchase, 'paidUntil' | 'every' | 'payments'>): string {
+  const going = payments.find((p) => p.state === 'sending'),
+    first = going === undefined ? '' : ` ${sum(going.amount)} is on its way at this moment and can still arrive.`;
+  if (paidUntil === null)
+    return going === undefined
+      ? 'Stop it? Then nothing is charged, and your place is gone.'
+      : `Stop it?${first} Nothing after it is charged.`;
+  return going === undefined
+    ? `Stop it? Then nothing more is charged, and you stay in until ${when(paidUntil, every)}.`
+    : `Stop it?${first} Nothing after it is charged, and you stay in until ${when(paidUntil, every)}.`;
 }
 export const seatSays: Record<Seat['state'], string> = {
   link: 'The group’s bot waits for you',
@@ -111,6 +156,7 @@ export const SHUT: Record<NonNullable<Page['shut']>, readonly [string, string]> 
   ended: ['This has ended', 'Nobody pays for it any more. Ask whoever sent it whether there is a new one.'],
   closed: ['Nobody new is taken right now', 'Whoever is a member stays one. Ask the leader when it opens again.'],
   paid: ['This is paid', 'Nothing more is owed here.'],
+  busy: ['Somebody is paying this right now', 'It is paid once. If theirs doesn’t arrive, it can be paid here again.'],
   overdue: ['The time to pay this has passed', 'Ask whoever sent it for a new one.'],
   door: ['The group can’t let anybody in right now', 'So nobody is charged. The leader knows. This page opens by itself once it works.'],
   service: ['Payments can’t go out right now', 'Nothing is charged. This page goes on by itself once they can.'],

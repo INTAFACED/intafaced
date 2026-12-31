@@ -89,6 +89,23 @@ export function createComing(load: () => Promise<Whole>) {
     return is === 'failed' ? FAILED : COMES;
   }
 
+  /** An order that waits, while nobody here can read it yet. */
+  const unread = (words: string, market: string | null, now: number): WaitLook => ({
+    ask: null,
+    does: null,
+    effect: '',
+    leaves: false,
+    warns: null,
+    when: null,
+    closes: null,
+    market,
+    words,
+    act: words,
+    problem: tooEarly(),
+    next: [],
+    until: now + WAIT_LONGEST_MS,
+  });
+
   return {
     /**
      * The same list, for a page that shows a sentence nobody typed: reading it while `shows` says so is the first ask. Never one after a failure, because
@@ -128,22 +145,13 @@ export function createComing(load: () => Promise<Whole>) {
       if (whole) return whole.readWait(reads, line, here);
       // One that waits for a price stays one, so that nothing else reads it as an order for now.
       if (!WAITS.test(line) || ASKS.test(line) || (TELLS.test(line) && !CANDLE.test(line))) return null;
-      return {
-        ask: null,
-        does: null,
-        effect: '',
-        leaves: false,
-        warns: null,
-        when: null,
-        closes: null,
-        market: null,
-        words: line.trim(),
-        act: line.trim(),
-        problem: tooEarly(),
-        next: [],
-        until: reads.now + WAIT_LONGEST_MS,
-      } satisfies WaitLook;
+      return unread(line.trim(), null, reads.now);
     }) as Whole['readWait'],
+    /** The same for a condition that was chosen by mouse. */
+    lookAt: ((reads, watch, market, act) =>
+      whole ? whole.readThen(reads, watch, market, act) : unread(act, market.id, reads.now)) as Whole['readThen'],
+    /** What our service would keep of an order that waits. No line is read without this file, so there is none to keep before. */
+    keep: ((ask, around, rows) => whole?.toAsk(ask, around, rows) ?? { refused: 'next.not_loaded', words: tooEarly() }) as Whole['toAsk'],
     /** What came, or null until then. */
     came: {
       read: (): Whole | null => whole,

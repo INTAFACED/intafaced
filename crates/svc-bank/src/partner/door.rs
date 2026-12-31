@@ -4,6 +4,7 @@
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::Instant;
 
+use super::day::Went;
 use super::{
     AccountRef, CARD_HOLDS_OWNER, CARD_NETWORK_OWNER, CLOSURE_PAYOUT_KEY, CardStep, DAILY_BILLS,
     DAILY_SEND, Move, MoveRequest, PAY_INS_OWNER, State, TestPartner, add, fixed, move_conflict,
@@ -48,8 +49,12 @@ fn came_back(m: &Move) -> Option<&str> {
 
 /// Which bill or transfer a pot is for. `None`: the account is no pot.
 pub(crate) fn set_aside_for(a: &AccountRef) -> Option<&str> {
-    let space = a.space_id.as_deref()?;
-    POTS.iter().find_map(|p| space.strip_prefix(p))
+    pot_for(a.space_id.as_deref()?)
+}
+
+/// The same, by the pot's own id.
+pub(crate) fn pot_for(space_id: &str) -> Option<&str> {
+    POTS.iter().find_map(|p| space_id.strip_prefix(p))
 }
 
 fn person(a: &AccountRef) -> bool {
@@ -138,10 +143,23 @@ pub(crate) const OVER_THE_DAY: &str = "bank.personal_transfer_daily_limit_exceed
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Allowance {
     DatedToday,
+    TransferToday,
     ReviewedBill,
     Daily,
     /// To the owner's own place outside the bank. It is counted, never refused.
     Own,
+}
+
+/// One move that left lately. `into`: the asset, and the pot or purchase.
+struct Lately<'a> {
+    key: &'a str,
+    into: Option<(&'a str, &'a str)>,
+    amount: Amount,
+    back: Amount,
+}
+
+fn dollar(asset: &str) -> bool {
+    matches!(asset, "USDC" | "USDT" | "USD")
 }
 
 impl State {
@@ -154,12 +172,27 @@ impl State {
         counts: Way,
         now: Instant,
     ) -> Result<Amount, Refusal> {
-        let since = now.0.saturating_sub(DAY_MS);
         let mut left = Amount::ZERO;
-        // What can still come back, by the pot or the purchase it went into.
-        let mut out = std::collections::HashMap::<&str, Amount>::new();
+        for went in self.each_lately(user_id, asset_id, counts, now)? {
+            left = add(left, sub(went.amount, went.back)?)?;
+        }
+        Ok(left)
+    }
+
+    /// The same, each move by itself, with what of it has come back.
+    fn each_lately(
+        &self,
+        user_id: &str,
+        asset_id: &str,
+        counts: Way,
+        now: Instant,
+    ) -> Result<Vec<Lately<'_>>, Refusal> {
+        let since = now.0.saturating_sub(DAY_MS);
+        let mut all = Vec::<Lately<'_>>::new();
         for m in self.book.person(user_id) {
-            if m.from.asset_id != asset_id || m.moved_at.0 <= since {
+            let asset = m.from.asset_id.as_str();
+            if m.moved_at.0 <= since || (asset != asset_id && !(dollar(asset) && dollar(asset_id)))
+            {
                 continue;
             }
             let (went, came) = if m.from.user_id != user_id {
@@ -183,19 +216,60 @@ impl State {
                 }
             };
             if let Some((_, into)) = went.filter(|(way, _)| *way == counts) {
-                left = add(left, m.amount)?;
-                if let Some(into) = into {
-                    let in_it = out.entry(into).or_insert(Amount::ZERO);
-                    *in_it = add(*in_it, m.amount)?;
-                }
+                all.push(Lately {
+                    key: &m.key,
+                    // What can still come back does so from the pot or the purchase it went into.
+                    into: into.map(|into| (asset, into)),
+                    amount: m.amount,
+                    back: Amount::ZERO,
+                });
             }
-            if let Some(in_it) = came.and_then(|name| out.get_mut(name)) {
-                let back = m.amount.min(*in_it);
-                *in_it = sub(*in_it, back)?;
-                left = sub(left, back)?;
+            let Some(name) = came else { continue };
+            let mut coming = m.amount;
+            for one in all.iter_mut().filter(|w| w.into == Some((asset, name))) {
+                let back = coming.min(sub(one.amount, one.back)?);
+                one.back = add(one.back, back)?;
+                coming = sub(coming, back)?;
             }
         }
-        Ok(left)
+        Ok(all)
+    }
+
+    /// Every dollar move of the last 24 hours, as the shared count has to know it.
+    pub(super) fn went(&self, user_id: &str, now: Instant) -> Result<Vec<Went>, Refusal> {
+        let mut all = Vec::new();
+        for way in [Way::Away, Way::SetAside] {
+            for one in self.each_lately(user_id, "USDC", way, now)? {
+                all.push(Went::new(one.key, way, one.amount, one.back)?);
+            }
+        }
+        Ok(all)
+    }
+
+    /// What this would take from the shared day. Nothing where the bank itself says no, has made it already, or doesn't count it.
+    pub(super) fn takes(
+        &self,
+        from: &AccountRef,
+        way: Way,
+        parts: &[(&str, Amount)],
+        now: Instant,
+    ) -> Result<Vec<Went>, Refusal> {
+        let made = parts.iter().any(|(key, _)| self.book.by_key(key).is_some());
+        if made || !dollar(&from.asset_id) || way.daily().is_none() {
+            return Ok(Vec::new());
+        }
+        let mut total = Amount::ZERO;
+        for (_, amount) in parts {
+            total = add(total, *amount)?;
+        }
+        if self.known(&from.user_id).is_err() || self.within_today(from, way, total, now).is_err() {
+            return Ok(Vec::new());
+        }
+        parts
+            .iter()
+            .filter(|(_, amount)| *amount > Amount::ZERO)
+            .map(|(key, amount)| Went::new(key, way, *amount, Amount::ZERO))
+            .collect()
     }
 
     /// How much more may leave to others now. `None`: this person has no account here.
@@ -228,11 +302,30 @@ impl State {
         allowance: Allowance,
         now: Instant,
     ) -> Result<Move, Refusal> {
+        let (way, tag) = self.counts_as(req, allowance, now)?;
+        if let Some(way) = way {
+            self.within_today(&req.from, way, req.amount, now)?;
+        }
+        if let Some(tag) = tag {
+            return self.move_as(super::Kind::Move, vec![tag.to_owned()], req, now);
+        }
+        self.move_raw(req, now)
+    }
+
+    /// Which limit a move that begins now has to fit into, and the mark in the book of one that was set aside before.
+    fn counts_as(
+        &mut self,
+        req: &MoveRequest,
+        allowance: Allowance,
+        now: Instant,
+    ) -> Result<(Option<Way>, Option<&'static str>), Refusal> {
         let way = way(&req.from, &req.to);
         if !matches!(way, Way::Stays | Way::Back) && self.book.by_key(&req.key).is_none() {
             self.known(&req.from.user_id)?;
-            // Whoever hasn't got the money is told that first, by the move itself.
-            if matches!(allowance, Allowance::DatedToday | Allowance::ReviewedBill) {
+            if matches!(
+                allowance,
+                Allowance::DatedToday | Allowance::TransferToday | Allowance::ReviewedBill
+            ) {
                 let (count, tag) = if allowance == Allowance::ReviewedBill
                     && req
                         .from
@@ -242,7 +335,14 @@ impl State {
                 {
                     (Way::SetAside, "dated-resumed")
                 } else {
-                    (Way::Away, "dated-today")
+                    (
+                        Way::Away,
+                        if allowance == Allowance::DatedToday {
+                            "dated-early"
+                        } else {
+                            "dated-today"
+                        },
+                    )
                 };
                 if way != Way::Settled {
                     return Err(super::partner_down());
@@ -258,15 +358,33 @@ impl State {
                             && self::way(&m.from, &m.to) == count
                     });
                 if !reserved {
-                    self.within_today(&req.from, count, req.amount, now)?;
-                    return self.move_as(super::Kind::Move, vec![tag.to_owned()], req, now);
+                    return Ok((Some(count), Some(tag)));
+                }
+                if allowance == Allowance::DatedToday {
+                    // This move used the new-payee allowance even though its
+                    // reservation already counted against today's spend.
+                    return Ok((None, Some("dated-early-reserved")));
                 }
             }
+            // Whoever hasn't got the money is told that first, by the move itself.
             if allowance == Allowance::Daily && self.free_now(&req.from, now)? >= req.amount {
-                self.within_today(&req.from, way, req.amount, now)?;
+                return Ok((Some(way), None));
             }
         }
-        self.move_raw(req, now)
+        Ok((None, None))
+    }
+
+    /// What `move_out` would take from the shared day.
+    pub(super) fn move_takes(
+        &mut self,
+        req: &MoveRequest,
+        allowance: Allowance,
+        now: Instant,
+    ) -> Result<Vec<Went>, Refusal> {
+        match self.counts_as(req, allowance, now)? {
+            (Some(way), _) => self.takes(&req.from, way, &[(&req.key, req.amount)], now),
+            (None, _) => Ok(Vec::new()),
+        }
     }
 
     pub(super) fn within_today(
@@ -283,12 +401,34 @@ impl State {
         if add(left, amount)? <= daily {
             return Ok(());
         }
+        // With no further spending, used room only falls as charges age
+        // out. Search the rolling window, including partial returns.
+        let retry = if amount <= daily {
+            let mut lo = now.0;
+            let mut hi = now.0.saturating_add(DAY_MS);
+            while hi - lo > 1 {
+                let mid = lo + (hi - lo) / 2;
+                let used = self.left_lately(&from.user_id, &from.asset_id, way, Instant(mid))?;
+                if add(used, amount)? <= daily {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            format!(" Try again at {}.", Instant(hi).iso())
+        } else {
+            String::new()
+        };
         Err(refuse(
             OVER_THE_DAY,
             format!(
-                "Up to {} {} a day can {}, and {} did in the last 24 hours. Nothing was sent.",
+                "Up to {} {} a day can {}, and {} did in the last 24 hours. Nothing was sent.{retry}",
                 format_amount(daily),
-                from.asset_id,
+                if dollar(&from.asset_id) {
+                    "USD across dollar balances"
+                } else {
+                    &from.asset_id
+                },
                 if way == Way::SetAside {
                     "be set aside for bills"
                 } else {
@@ -452,11 +592,28 @@ impl TestPartner {
         amount: Amount,
         now: Instant,
     ) -> Result<(), Refusal> {
-        if step == CardStep::Hold {
-            self.ask_the_owner(lock, key, Way::Away, user_id)?;
+        if step != CardStep::Hold {
+            return self
+                .lock()
+                .card_move(key, step, user_id, asset_id, amount, now);
         }
-        self.lock()
-            .card_move(key, step, user_id, asset_id, amount, now)
+        self.ask_the_owner(lock, key, Way::Away, user_id)?;
+        self.within_the_shared_day(
+            user_id,
+            now,
+            |bank| {
+                let main = AccountRef::main(user_id, asset_id);
+                if amount <= Amount::ZERO
+                    || bank
+                        .card_available(user_id, asset_id, now)
+                        .is_none_or(|free| free < amount)
+                {
+                    return Ok(Vec::new());
+                }
+                bank.takes(&main, Way::Away, &[(key, amount)], now)
+            },
+            |bank| bank.card_move(key, step, user_id, asset_id, amount, now),
+        )
     }
 }
 
@@ -697,6 +854,77 @@ mod tests {
         step("card.partner.capture:two", CardStep::Capture, "10");
         assert_eq!(held(), None);
         assert!(p.lock().on_cards("bob").unwrap().is_empty());
+    }
+
+    #[test]
+    fn both_dollar_balances_share_the_day_and_a_release_restores_its_own_amount() {
+        let p = with("2000");
+        let open = MemoryIdentity::default();
+        p.lock()
+            .fund(
+                "ada",
+                &Funding {
+                    fund_id: "t".to_owned(),
+                    asset_id: "USDT".to_owned(),
+                    amount: amt("1500"),
+                },
+                T,
+            )
+            .unwrap();
+        let send = |key, value| {
+            p.lock().move_out(
+                &ask(
+                    key,
+                    AccountRef::main("ada", "USDT"),
+                    payouts_account("USDT"),
+                    value,
+                ),
+                Allowance::Daily,
+                T,
+            )
+        };
+        p.card_step(
+            &open,
+            "card.partner.hold:shop",
+            CardStep::Hold,
+            "ada",
+            "USDC",
+            amt("400.01"),
+            T,
+        )
+        .unwrap();
+        assert_eq!(code(send("too much", "600")), OVER_THE_DAY);
+        send("rent", "599.99").unwrap();
+        for asset in ["USDT", "USDC"] {
+            assert_eq!(
+                p.lock().day_left("ada", asset, T).unwrap(),
+                Some(Amount::ZERO)
+            );
+        }
+        p.card_step(
+            &open,
+            "card.partner.release:shop",
+            CardStep::Release,
+            "ada",
+            "USDC",
+            amt("400.01"),
+            T,
+        )
+        .unwrap();
+        assert_eq!(
+            p.lock().day_left("ada", "USDT", T).unwrap(),
+            Some(amt("400.01"))
+        );
+        assert_eq!(
+            p.lock().left_lately("ada", "BTC", Way::Away, T).unwrap(),
+            Amount::ZERO
+        );
+        assert_eq!(
+            p.lock()
+                .day_left("ada", "USDC", Instant(T.0 + DAY))
+                .unwrap(),
+            Some(amt("1000"))
+        );
     }
 
     #[test]

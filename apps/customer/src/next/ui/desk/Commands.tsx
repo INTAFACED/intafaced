@@ -13,6 +13,7 @@ import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
 import { labPlaces } from '../../base/lab-of.ts';
+import { placesNextDoor } from '../../base/next-door.ts';
 import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../../base/replay-of.ts';
 import { toOwnTrades } from '../replay/own-trades';
@@ -101,6 +102,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
 
 import { Affords } from '../columns/afford.tsx';
 import { AGAIN, useDeskReader, useLook } from './look-up';
+import { useOneClick } from './one-click-on';
 import './commands.css';
 export { AGAIN, useDeskReader, useLook };
 function Shortcut({ keys }: { keys: string }) {
@@ -586,12 +588,35 @@ export function Commands({
     { newest, refresh } = saved;
   const says = useDeskWords(),
     [sets, keepSets] = useStored<readonly unknown[]>('chart-sets', NO_SETS),
+    { offered: clickOffered, on: clickOn } = useOneClick(),
     beside = useBeside();
   const places: Place[] = useMemo(() => {
     const list: Place[] = [
       { id: 'watchlist', title: 'Watchlist', kind: 'room', go: () => popup('watch') },
       { id: 'keys', title: 'Shortcuts', kind: 'help', also: 'shortcuts keyboard', go: () => popup('keys') },
       { id: 'settings', title: 'Desk settings', kind: 'setting', go: () => popup('settings') },
+      ...(clickOffered
+        ? [
+            {
+              id: 'one-click',
+              title: 'One-click trading',
+              kind: 'setting' as const,
+              called: [
+                'one click',
+                'one-click',
+                'one click trading',
+                '1-click',
+                '1 click',
+                'one click orders',
+                'instant orders',
+                'fast orders',
+              ],
+              also: 'one press instant limit order without review confirm perpetuals',
+              now: () => (clickOn ? 'On' : 'Off'),
+              go: () => popup('oneClick'),
+            },
+          ]
+        : []),
       { id: 'book', title: 'Order book and trades', kind: 'room', go: () => popup('flow') },
       {
         id: 'add-panel',
@@ -648,6 +673,27 @@ export function Commands({
           setTimeout(() => saveAs(document));
         },
       },
+      ...(p.real
+        ? [
+            {
+              id: 'real',
+              title: 'My real trades',
+              called: [
+                'real trades',
+                'show me my real trades',
+                'my past trades',
+                'past trades',
+                'what did i really make',
+                'import my trades',
+                'connect my address',
+              ],
+              also: 'real trades past import history address what did i make',
+              now: () => 'What a public address made and lost',
+              kind: 'room' as const,
+              go: () => popup('real'),
+            },
+          ]
+        : []),
       { id: 'equity', title: 'Trading account', also: 'equity balance', kind: 'room', go: () => popup('account') },
       {
         id: 'walk',
@@ -756,7 +802,7 @@ export function Commands({
       });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market]);
+  }, [shell, popup, go, out, p.person, p.real, p.replay, p.borrowed, store, hand, now, countCharts, chart, market, clickOn, clickOffered]);
   useLayoutEffect(() => {
     if (alerts && !alerts.handle.current) alerts.mount(<ScanObserver alerts={alerts} />);
   }, [alerts]);
@@ -794,6 +840,7 @@ export function Commands({
     places: () => [
       ...places,
       ...(shell.connected ? labPlaces(p, { here: () => chart?.market ?? market, visit: (to) => go(to.room, to.market, to.part) }) : []),
+      ...(shell.connected ? placesNextDoor(p.nextDoor) : []),
       ...scanPlaces(
         newest,
         openScan,
@@ -803,11 +850,27 @@ export function Commands({
       ),
       ...(watch ? researchPlaces(p, store, saved, watch, openScan) : []),
     ],
-    says: (text) => deskWish(text, wishes, ways) ?? says(text),
+    says: (text) => {
+      const address = /^0x[0-9a-f]{40}$/i.exec(text.trim())?.[0],
+        { real } = p;
+      if (address && real)
+        return {
+          id: 'real-of',
+          title: 'What this address made and lost',
+          kind: 'room',
+          now: () => 'Every finished trade of it',
+          go: () => {
+            real.read(address);
+            popup('real');
+          },
+        };
+      return deskWish(text, wishes, ways) ?? says(text);
+    },
     beside,
     review,
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),
     told: shell.tell,
+    ...(p.mode !== 'watching' && !p.borrowed && { morning: (said, seen) => popup({ morning: { said, seen } }) }),
     visit: (to) => go(to.room, to.market, to.part),
     // Beside an account they borrowed, that one goes first: then the field for their own stands on Home again.
     own: p.copy

@@ -495,6 +495,24 @@ it('names no everyday wallet at the end of the way back while that can’t send'
   expect(await take({ notYet: { refused: 'x', words: 'TEST' } })).toBeNull();
   expect(document.body.textContent).toContain('No everyday wallet is named now');
 });
+// Catches: a stolen everyday wallet that somebody switched off, named again without a word by the way back (31 Dec 2026).
+it('names no everyday wallet at the end of the way back where none was left', async () => {
+  const review = vi.fn<(order: ProtectedOrder) => Promise<{ refused: string; words: string }>>(async () => ({
+      refused: 'x',
+      words: 'TEST',
+    })),
+    offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true })),
+    next = { key: '0xNEW', by: 'guardians' as const, from: 1, until: 99, overrules: false, yours: true },
+    accounts = some(account({ next, key: 'next', now: 5, everyday: null, everydayHere: false }));
+  await show({ accounts, offer, key: is({ address: '0xNEW', copied: false, made: 0 }), review }, 'key lost');
+  expect(document.body.textContent).toContain('No everyday wallet was left, so none is named now.');
+  await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Look at it once more')!.click());
+  expect(review.mock.lastCall![0]).toMatchObject({ do: 'take', everyday: null });
+  // Before the friends signed nobody reads that such a wallet still pays.
+  await act(async () => root.render(<i />));
+  const lost = await show({ accounts: some(account({ key: null, everyday: null })), offer }, 'key lost');
+  expect(lost).not.toContain('Your everyday wallet goes on');
+});
 // Catches: a wallet that is asked for what it can't do at an account that stands (31 Dec 2026).
 it('says at the account that the wallet which only signs can’t send', async () => {
   const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, onlySigns: true }));
@@ -714,15 +732,58 @@ it('goes by the numbers of a stolen key once their own claim overruled another',
 it('says what stops a claim, as it is, where the main key isn’t', async () => {
   const say = (more: Partial<NonNullable<Account['next']>>, stand = 1) =>
     show({ accounts: some(account({ stand, next: { ...foreign, ...more }, everyday: null, heir: null })) }, 'kept money');
-  expect(await say({})).toContain('Your main key stops it. Open this on the device');
+  expect(await say({})).toContain('Your main key stops it. If it is on this device, press below. If not, open this on the one');
   const over = await say({ overrules: true });
   expect(over).not.toContain('Your main key stops it');
-  expect(over).toContain('alone can’t stop it. Together with one friend who stands by you it can. Open this on the device');
+  expect(over).toContain('alone can’t stop it. Together with one friend who stands by you it can. If it is on this device, press below.');
   expect(await say({ overrules: true }, 2)).toContain('2 friends who stand by you');
   for (const overrules of [true, false]) {
     const own = await say({ overrules, yours: true });
     expect(own).toContain('there is nothing to stop');
     expect(own).not.toContain('stops it');
+  }
+});
+// Catches: a freeze that signs out, so this browser forgets the key; then a warning that sends them to another device, and the button far below it (walk of
+// 31 Dec 2026). A stop is never held up by that.
+it('offers the key of this device in the warning itself, once', async () => {
+  const waiting: Account['waiting'] = [{ id: '1', deed: { what: 'main key', to: '0xthief' }, from: 0, until: 99 }],
+    finds = (where: string) =>
+      [...document.querySelectorAll(`${where} button`)].filter((one) => one.textContent === 'My main key is on this device').length;
+  for (const key of [null, 'other'] as const) {
+    const said = await show({ accounts: some(account({ key, waiting })) }, 'kept money');
+    expect([key, finds('.k-warn'), finds('.k-set')]).toEqual([key, 1, 1]);
+    expect(said).not.toContain('on another device');
+  }
+  await show({ accounts: some(account({ key: 'main', waiting })) }, 'kept money');
+  expect(finds('.k-warn')).toBe(0);
+  // Nothing waits: it stands on the page itself.
+  await show({ accounts: some(account()) }, 'kept money');
+  expect([finds('.k-warn'), finds('.k-set')]).toEqual([0, 1]);
+});
+// Catches: "the new key can take the account over, it can now" on the very phone that holds it, which said the key is on another device and led nowhere.
+it('goes on from the overview with the new key that their friends named', async () => {
+  const go = vi.fn(),
+    button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent === words),
+    say = (more: Partial<Account>, overrules = false) =>
+      show(
+        { accounts: some(account({ key: 'next', next: { ...foreign, yours: true, overrules }, restsUntil: foreign.until, ...more })) },
+        'kept money',
+        go,
+      );
+  const early = await say({ now: 0 });
+  expect(early).toContain('Keep the device.');
+  expect(early).toContain('the new one, on this device');
+  expect(button('Take my account back')).toBeUndefined();
+  expect(await say({ now: foreign.from })).toContain('can take the account over now');
+  await act(async () => button('Take my account back')!.click());
+  expect(go).toHaveBeenLastCalledWith({ do: 'key lost', id: '0xacc' });
+  await say({ now: foreign.from }, true);
+  await act(async () => button('Take my account back')!.click());
+  expect(go).toHaveBeenLastCalledWith({ do: 'key taken', id: '0xacc' });
+  // The device that doesn't hold it, or holds the old one, is offered nothing of it.
+  for (const key of [null, 'main'] as const) {
+    await say({ now: foreign.from, key });
+    expect(button('Take my account back')).toBeUndefined();
   }
 });
 // Catches: "$500 a day" by a stolen everyday wallet over an account that has none.
@@ -816,6 +877,28 @@ describe('whom one helps', () => {
   it('says to a friend that the page of the bad day isn’t for them', async () => {
     const said = await show({ accounts: is([]), helps: friend({}, { guardian: true, heir: false }) }, 'key lost', vi.fn(), address);
     expect(said).toContain('This is the account of Nora, whom you help');
+  });
+  // Catches: an heir who presses through to a wait that leads nowhere, and an owner who believes that theirs can ask today (31 Dec 2026).
+  it('says to the heir and to whoever names one that asking comes later, and offers no button for it', async () => {
+    const LATER = { refused: 'x', words: 'It comes later, TEST.' },
+      offer = is(partial<Offer>({ waits, heirLater: LATER, dollar: 'USDC', everyday: '0xday', everydayHere: true })),
+      as = { guardian: true, heir: true };
+    for (const [now, opens] of [
+      [50, null],
+      [100, null],
+      [150, 200],
+      [200, 200],
+    ] as const) {
+      const said = await show({ helps: friend({ now, heir: { ...heir, opens } }, as), offer }, 'helped');
+      expect(said).toContain(LATER.words);
+      expect(said).not.toMatch(/Ask for the account|You can ask for|You can take it from|owns it from now on/);
+    }
+    const draft = is({ aDay: '200', guardians: friends, heir: friends[0]! }),
+      key = is({ address: '0xkey', copied: false, made: 0 }),
+      names = await show({ accounts: is([]), key, draft, offer }, 'protect');
+    expect(names).toContain('They can’t ask for it yet: that part comes later');
+    expect(names).not.toContain('can ask for it once');
+    expect(await show({ accounts: is([]), key, draft }, 'protect')).toContain('can ask for it once');
   });
   it('goes on to the money once the heir has it', async () => {
     const go = vi.fn();
@@ -924,6 +1007,34 @@ describe('several accounts', () => {
     await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes('do it now'))!.click());
     const said = document.querySelector('.k-order .k-what')?.textContent;
     for (const word of words) expect(said).toContain(word);
+    expect(said).not.toContain('comes later');
+    // As long as no heir can ask, the same with that beside it, and nothing left out.
+    const offer = is(partial<Offer>({ waits, heirLater: { refused: 'x', words: 'TEST' } }));
+    await show(
+      { accounts: all({ key: 'main', now: 50, waiting: [{ id: '0x1', deed, from: 9, until: 99 }] }), review, offer },
+      'kept money',
+      vi.fn(),
+      hers,
+    );
+    const later = document.querySelector('.k-order .k-what')?.textContent;
+    for (const word of words) expect(later).toContain(word);
+    expect(later?.includes('They can’t ask for it yet')).toBe(deed.what === 'heir');
+  });
+  // Catches: "your main key asked for it", told to somebody who inherited the account with a wallet and has no main key.
+  it.each([
+    ['wallet', 'Your wallet asked for it'],
+    ['main', 'Your main key asked for it'],
+  ] as const)('says who asked for what waits, with a %s that owns it', async (key, words) => {
+    const deed = { what: 'cap' as const, asset: 'USDC', aDay: '9', payee: friends[0]! };
+    for (const now of [5, 50]) {
+      const said = await show(
+        { accounts: all({ key, now, waiting: [{ id: '0x1', deed, from: 9, until: 99 }] }) },
+        'kept money',
+        vi.fn(),
+        hers,
+      );
+      expect(said).toContain(words);
+    }
   });
   // Catches: somebody whose payment gives way to their stop, and who never hears of it.
   it.each([true, undefined])('says before a stop whether it takes the place of something they confirmed: %s', async (instead) => {

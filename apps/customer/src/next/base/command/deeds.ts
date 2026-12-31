@@ -32,7 +32,7 @@ export interface Deed {
    */
   about?: readonly string[];
 }
-type More = Partial<Row> & Pick<Deed, 'first' | 'about'>;
+type More = Partial<Row> & Pick<Deed, 'first' | 'about'> & { /** What else it is called, as its button. */ called?: readonly string[] };
 type Told = Extract<Do, { to: 'told' }>;
 const told = (words: string, good = true): Told => ({ to: 'told', words, good });
 const work = (run: () => Promise<Do>, words?: string): Do => ({ to: 'work', run, ...(words ? { words } : {}) });
@@ -283,10 +283,10 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     visitor = val(plug.who.read())?.as === 'visitor';
   /** A row of its own, with what Enter does first. */
   const row = (id: string, title: string, also: string, note: string, acts: readonly Act[], more: More = {}): void => {
-    const { first, about, ...x } = more;
+    const { first, about, called, ...x } = more;
     out.push({
       row: { id, title, note, word: s.mine.wordFor(id), thing: { is: 'step' }, off: null, means: `${id}|${note}`, acts, ...x },
-      names: namedOnce(title, also),
+      names: namedOnce(title, also, called),
       ...(first ? { first } : {}),
       ...(about ? { about } : {}),
     });
@@ -430,19 +430,23 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         );
       else
         row(`hold:${w.id}`, `When ${w.words}, ${w.act}`, also, w.mode === 'send' ? 'sends itself' : 'asks you', [
-          act(
-            'change',
-            'Change its price…',
-            ask(`Move what ${base} waits for`, [field('price', 'Price', w.when.price)], (v) => {
-              const n = number(v['price']!, 'price');
-              return 'n' in n
-                ? work(async () => {
-                    const r = await waits.change(w.id, { price: n.n });
-                    return 'refused' in r ? { ...told(r.words, false), field: 'price' } : told('Changed.');
-                  })
-                : n;
-            }),
-          ),
+          ...(w.when.is === 'watch'
+            ? []
+            : [
+                act(
+                  'change',
+                  'Change its price…',
+                  ask(`Move what ${base} waits for`, [field('price', 'Price', w.when.price)], (v) => {
+                    const n = number(v['price']!, 'price');
+                    return 'n' in n
+                      ? work(async () => {
+                          const r = await waits.change(w.id, { price: n.n });
+                          return 'refused' in r ? { ...told(r.words, false), field: 'price' } : told('Changed.');
+                        })
+                      : n;
+                  }),
+                ),
+              ]),
           act('drop', 'Take it away', gone(w.id, 'It doesn’t wait any more.')),
           open,
           ...(w.mode === 'send'
@@ -733,7 +737,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       order: PersonOrder,
       note = '',
       grave = false,
-      more: Pick<Deed, 'first' | 'about'> = {},
+      more: Pick<More, 'first' | 'about' | 'called'> = {},
     ): void => {
       if (can(order.do)) one(id, title, also, person(s, order, title, grave), note, more);
     };
@@ -920,8 +924,9 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       o('ask unfreeze', 'Ask to open my account again', 'unfreeze', { do: 'ask to unfreeze' }, '', false, { first: true });
       o('unfreeze', 'Open my account again', 'unfreeze', { do: 'unfreeze' });
     } else {
-      o('freeze', 'Freeze my account', 'lock stop emergency', { do: 'freeze', why: 'my own reasons' }, '', true, {
+      o('freeze', 'Freeze my account', 'lock stop emergency all now', { do: 'freeze', why: 'my own reasons' }, '', true, {
         about: ['freeze', 'lock', 'emergency', 'stop account'],
+        called: ['Freeze everything'],
       });
       o('break', 'Take a break from trading', 'pause freeze stop gambling', { do: 'freeze', why: 'a break' }, '', true, {
         about: ['break', 'pause', 'freeze', 'gambling', 'stop trading'],

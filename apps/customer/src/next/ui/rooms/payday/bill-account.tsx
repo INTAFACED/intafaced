@@ -6,7 +6,7 @@ import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { useAsked, useOne } from '../family.tsx';
-import { readInvoice, receiptLine } from '../pay/received-invoice.ts';
+import { readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
 import { billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillSeed } from './named-bill.ts';
 
 export const billTime = (n: number) => dayDate(n) + ', ' + clockTime(n);
@@ -47,28 +47,31 @@ export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Des
         ask ? (
           <div className="pd-check">
             <p>Cancel this bill to {recipient?.name}?</p>
-            <button type="button" disabled={!!act.busy} onClick={() => review(false)}>
-              Keep bill
-            </button>
-            <button
-              type="button"
-              disabled={!!act.busy}
-              onClick={() =>
-                void act.run('cancel', async () => {
-                  try {
-                    await desk.bank.cancel(order.plan);
-                    review(false);
-                  } finally {
-                    await refresh();
-                  }
-                })
-              }
-            >
-              Confirm cancellation
-            </button>
+            <div className="pd-do">
+              <button type="button" className="press quiet" disabled={!!act.busy} onClick={() => review(false)}>
+                Keep bill
+              </button>
+              <button
+                type="button"
+                className="press"
+                disabled={!!act.busy}
+                onClick={() =>
+                  void act.run('cancel', async () => {
+                    try {
+                      await desk.bank.cancel(order.plan);
+                      review(false);
+                    } finally {
+                      await refresh();
+                    }
+                  })
+                }
+              >
+                Confirm cancellation
+              </button>
+            </div>
           </div>
         ) : (
-          <button type="button" onClick={() => review(true)}>
+          <button type="button" className="press quiet" onClick={() => review(true)}>
             Cancel bill
           </button>
         )
@@ -108,11 +111,16 @@ export function BillAccount({
     act = useOne();
   const disabled = blocked || !!act.busy;
   const reading = namedReview(home, label, fields, time, !!source.trim(), Date.now(), shownZone());
+  const [repeat, allowRepeat] = useState('');
+  const similar = checked ? recentPayment(home.orders, checked.plan, checked.due) : undefined;
+  const repeatKey = checked && similar ? checked.plan.id + '/' + similar.id : '';
+  const needsRepeat = !!similar && repeat !== repeatKey;
   const past = pastAccounts(home);
   const current = pending ? (home.orders.find((o) => o.id === pending.plan.id) ?? receipt) : null;
   const send = (job: Review) =>
     void act.run('schedule', async () => {
-      if (disabled || (job.changed && !confirmed)) return;
+      if (disabled || (!pending && needsRepeat) || (job.changed && !confirmed)) return;
+      if (!pending && similar) job = { ...job, plan: { ...job.plan, previousPayment: similar.id } };
       if (!pending && !(await billStillFits(bank, job))) {
         review(null);
         consent(false);
@@ -147,12 +155,13 @@ export function BillAccount({
           {current.billLabel} · ${pending?.debit}
         </strong>
         {listed.some((b) => b.id === current.id) ? (
-          <p role="status">See Bills in Spending for the latest receipt.</p>
+          <p role="status">The latest receipt stands with your bills above.</p>
         ) : (
           <BankLine order={current} desk={desk} refresh={refresh} />
         )}
         <button
           type="button"
+          className="press quiet"
           onClick={() => {
             keep(null);
             show(null);
@@ -175,7 +184,7 @@ export function BillAccount({
       <div className="pd-check">
         <p role="status">Checking the original bill. No second payment will be made.</p>
         {act.bad ? <p role="alert">{act.bad}</p> : null}
-        <button type="button" disabled={disabled} onClick={() => send(pending)}>
+        <button type="button" className="press quiet" disabled={disabled} onClick={() => send(pending)}>
           Check the same bill again
         </button>
       </div>
@@ -212,6 +221,7 @@ export function BillAccount({
         ) : null}
         <button
           type="button"
+          className="press quiet"
           disabled={disabled}
           onClick={() => {
             review(null);
@@ -221,7 +231,13 @@ export function BillAccount({
         >
           Change bill
         </button>
-        <Hold thumb off={disabled || (checked.changed && !confirmed)} go={() => send(checked)}>
+        {similar ? (
+          <label role="alert">
+            <input type="checkbox" checked={!needsRepeat} onChange={(e) => allowRepeat(e.target.checked ? repeatKey : '')} />
+            You already arranged ${checked.debit} for {checked.destination.name} at {billTime(Number(similar.dueMs))}. Set aside another?
+          </label>
+        ) : null}
+        <Hold thumb off={disabled || needsRepeat || (checked.changed && !confirmed)} go={() => send(checked)}>
           Hold to set aside
         </Hold>
         {act.bad ? <p role="alert">{act.bad}</p> : null}
@@ -233,7 +249,7 @@ export function BillAccount({
         Bill name
         <input value={label} maxLength={60} disabled={disabled} onChange={(e) => name(e.target.value)} />
       </label>
-      <label>
+      <label className="wide">
         Invoice text, if you have one
         <textarea
           value={source}
@@ -301,10 +317,15 @@ export function BillAccount({
         Due time ({shownZone() === 'device' ? 'local' : shownZone()})
         <input type="time" disabled={disabled} value={time} onChange={(e) => clock(e.target.value)} />
       </label>
-      {reading.problem ? <p>{reading.problem}</p> : null}
-      {act.bad ? <p role="alert">{act.bad}</p> : null}
+      {reading.problem ? <p className="wide">{reading.problem}</p> : null}
+      {act.bad ? (
+        <p className="wide" role="alert">
+          {act.bad}
+        </p>
+      ) : null}
       <button
         type="button"
+        className="press"
         disabled={disabled || !!reading.problem}
         onClick={() =>
           void act.run('check', async () => {

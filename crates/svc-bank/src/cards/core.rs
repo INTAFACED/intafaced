@@ -166,12 +166,6 @@ pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
 fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, Refusal> {
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
-    // A new card is a new way out of Spending.
-    crate::transfers::ports::assert_security_lock_open(
-        d.t.w.lock.as_ref(),
-        &ask.user_id,
-        "a new card",
-    )?;
     if ask.per_authorization_limit <= Amount::ZERO {
         return Err(refuse(
             "bank.card_limit_exceeded",
@@ -195,14 +189,44 @@ fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, 
         }
         Ok(())
     })?;
+    // The simulated issuer is local. Only the owner check goes outside.
+    crate::locks::with_fresh_lock(
+        d.store(),
+        "card-count",
+        &ask.user_id,
+        || d.t.custody.observe(&ask.user_id),
+        |observed| {
+            crate::transfers::ports::assert_security_lock_open(
+                &observed,
+                &ask.user_id,
+                "a new card",
+            )?;
+            issue_checked(d, ask, p, starter, limit)
+        },
+    )
+}
+
+fn issue_checked(
+    d: &Deps<'_>,
+    ask: &IssueAsk,
+    p: &Purpose<'_>,
+    starter: bool,
+    limit: Option<i64>,
+) -> Result<Card, Refusal> {
     let handle = d.issuer().issue(&ask.card_id)?;
     let programme = d.issuer().programme();
     let per = format_amount(ask.per_authorization_limit);
     let now = d.now().0;
     let inserted = in_tx(d.store(), |tx| {
         let lock = format!("card-count:{}", ask.user_id);
-        tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&lock])
-            .map_err(|e| pg(&e))?;
+        // An older process can still own the old transaction lock.
+        if !tx
+            .query_one("SELECT pg_try_advisory_xact_lock(hashtext($1))", &[&lock])
+            .map_err(|e| pg(&e))?
+            .get::<_, bool>(0)
+        {
+            return Err(crate::partner::partner_down());
+        }
         if starter && let Some(existing)=tx.query_opt(&format!(
             "SELECT {CARD_COLS} FROM bank.cards WHERE user_id=$1 AND issuer='card-sim' AND simulated
             AND card_type='virtual' AND asset_id='USDC' ORDER BY (status='closed'),created_at,id LIMIT 1"
@@ -215,7 +239,7 @@ fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, 
             if let Some(old) = p.replaces {
                 // A replacement always follows a deliberate closure by the owner.
                 // Lock the predecessor before linking it, including simultaneous requests.
-                let ok=tx.query_opt("SELECT 1 FROM bank.cards WHERE id=$1::text::uuid AND user_id=$2 AND status='closed' AND simulated AND card_type='virtual' AND replaced_by_card_id IS NULL AND asset_id=$3 FOR UPDATE",&[&old,&ask.user_id,&ask.asset_id]).map_err(|e|pg(&e))?;
+                let ok=tx.query_opt("SELECT 1 FROM bank.cards WHERE id=$1::text::uuid AND user_id=$2 AND status='closed' AND simulated AND card_type='virtual' AND replaced_by_card_id IS NULL AND asset_id=$3 FOR UPDATE NOWAIT",&[&old,&ask.user_id,&ask.asset_id]).map_err(|e|pg(&e))?;
                 if ok.is_none() || !programme.simulated {
                     return Err(super::card_not_found(old));
                 }
@@ -276,10 +300,26 @@ pub fn set_status(
     status: &str,
     actor: Option<&str>,
 ) -> Result<Card, Refusal> {
-    let id = with(d.store(), |c| card(c, card_id))?.id;
-    crate::locks::with_lock(d.store(), "card-notice", &id, || {
-        set_locked(d, &id, status, actor)
-    })
+    let before = with(d.store(), |c| card(c, card_id))?;
+    if status != "active" {
+        return crate::locks::with_lock(d.store(), "card-notice", &before.id, || {
+            set_locked(d, &before.id, status, actor)
+        });
+    }
+    crate::locks::with_fresh_lock(
+        d.store(),
+        "card-notice",
+        &before.id,
+        || d.t.custody.observe(&before.user_id),
+        |observed| {
+            crate::transfers::ports::assert_security_lock_open(
+                &observed,
+                &before.user_id,
+                "unfreezing a card",
+            )?;
+            set_locked(d, &before.id, status, actor)
+        },
+    )
 }
 
 fn set_locked(

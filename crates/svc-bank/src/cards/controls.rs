@@ -12,7 +12,7 @@ use super::{
 use crate::{
     door::Ctx,
     errors::Refusal,
-    locks::with_lock,
+    locks::with_fresh_lock,
     partner::refuse,
     spaces::space::{pg, with},
 };
@@ -54,7 +54,12 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     {
         return Err(changed());
     }
-    with_lock(d.store(), "card-notice", &card.id, || {
+    // A narrowing edit never needs an outside answer. A stale edit cannot
+    // widen the current limits, even if the old screen suggested otherwise.
+    let needs_permission = cap > before
+        || (old.merchant.is_some() && old.merchant != new.merchant)
+        || (old.category.is_some() && old.category != new.category);
+    let apply = |permission: Option<crate::partner::custody::Observed>| {
         let current = own(d, &who.user_id, id)?;
         let merchant = current.only_merchant.as_deref();
         let category = current.only_category.as_deref();
@@ -87,7 +92,7 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                 ));
             }
             crate::transfers::ports::assert_security_lock_open(
-                d.t.w.lock.as_ref(),
+                permission.as_ref().ok_or_else(changed)?,
                 &who.user_id,
                 "a higher card limit",
             )?;
@@ -100,7 +105,66 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
             &[&card.id,&who.user_id,&new.name,&new.merchant,&new.category,&format_amount(cap),&name,&merchant,&category,&format_amount(current_cap)]).map_err(|e|pg(&e))?.ok_or_else(changed)?;
             Ok(Card::from_row(&row)?.view())
         })
-    })
+    };
+    if needs_permission {
+        with_fresh_lock(
+            d.store(),
+            "card-notice",
+            &card.id,
+            || d.t.custody.observe(&who.user_id),
+            |observed| apply(Some(observed)),
+        )
+    } else {
+        crate::locks::with_lock(d.store(), "card-notice", &card.id, || apply(None))
+    }
+}
+
+// "Checking" is a reserved bill whose money cannot be seen in its pot.
+// Read Spending and the pots together, including moves whose SQL receipt
+// hasn't caught up. An order already sent is never waiting for Spending.
+fn spending_and_bills(
+    d: &Deps<'_>,
+    card: &Card,
+    partner: &crate::partner::TestPartner,
+) -> Result<Option<(Amount, Amount)>, Refusal> {
+    use crate::partner::{
+        AccountRef,
+        door::{BILL, TRANSFER},
+    };
+    let now = d.now();
+    let through = now.0.saturating_add(31 * 86_400_000);
+    let rows = with(d.store(), |c| {
+        c.query(
+            "SELECT id::text,amount::text FROM bank.dated_bills
+         WHERE user_id=$1 AND stage IN ('waiting','reserved') AND sent_at IS NULL
+         AND due_at <= timestamptz 'epoch' + $2::bigint * interval '1 millisecond'",
+            &[&card.user_id, &through],
+        )
+        .map_err(|e| pg(&e))
+    })?;
+    let mut state = partner.lock();
+    let Some(spending) = state.card_available(&card.user_id, &card.asset_id, now) else {
+        return Ok(None);
+    };
+    let mut waiting = Amount::ZERO;
+    for row in rows {
+        let id: &str = row.get(0);
+        if [BILL, TRANSFER].iter().any(|prefix| {
+            let pot = AccountRef {
+                space_id: Some(format!("{prefix}{id}")),
+                ..AccountRef::main(&card.user_id, &card.asset_id)
+            };
+            state.book.amount(&pot) > Amount::ZERO
+        }) || state.book.by_key(&format!("dated-bill:{id}:pay")).is_some()
+        {
+            continue;
+        }
+        let amount = parse_amount(row.get(1)).map_err(Refusal::Other)?;
+        waiting = waiting
+            .checked_add(amount)
+            .ok_or_else(crate::partner::partner_down)?;
+    }
+    Ok(Some((spending, waiting)))
 }
 
 /// How much the next purchase in the card's own country could take, by the same rules that will decide it, and what a cent more would meet.
@@ -115,8 +179,7 @@ pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Resu
     else {
         return Ok(Json::Null);
     };
-    let (Some(spending), Some(held)) =
-        (bank.card_free(&card.user_id, &card.asset_id, d.now()), held)
+    let (Some((spending, waiting)), Some(held)) = (spending_and_bills(d, card, partner)?, held)
     else {
         return Ok(Json::Null);
     };
@@ -141,15 +204,6 @@ pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Resu
         }
     }
     let (available, code) = best.unwrap_or((Amount::ZERO, "bank.card_not_active"));
-    let waiting: String = with(d.store(), |c| {
-        Ok(c.query_one(
-            "SELECT coalesce(sum(amount),0)::text FROM bank.dated_bills WHERE user_id=$1 AND stage='waiting'",
-            &[&card.user_id],
-        )
-        .map_err(|e| pg(&e))?
-        .get(0))
-    })?;
-    let waiting = parse_amount(&waiting).map_err(Refusal::Other)?;
     Ok(Json::obj([
         ("available", Json::str(format_amount(available))),
         (

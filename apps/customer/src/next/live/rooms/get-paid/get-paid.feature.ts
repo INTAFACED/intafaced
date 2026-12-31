@@ -22,8 +22,11 @@ export default {
   ],
   proof: [
     'apps/customer/src/next/get-paid/sell-said.test.ts',
+    'apps/customer/src/next/get-paid/sell-lines.test.ts',
+    'apps/customer/src/next/ui/rooms/get-paid/sell.test.tsx',
     'apps/customer/src/next/live/rooms/get-paid/index.test.ts',
     'services/svc-get-paid/test/selling.test.ts',
     'services/svc-get-paid/test/members.test.ts',
+    'services/svc-get-paid/test/promises.test.ts',
   ],
 } satisfies Feature;

@@ -134,7 +134,7 @@ impl Crowd {
     }
 
     /// One person's turn at one way out. What it answers when it went through.
-    fn go(&self, way: &str, user: &'static str) -> String {
+    fn go(&self, way: &str, user: &'static str, previous: &mut Option<String>) -> String {
         let s = |v: &str| Json::str(v);
         let ask = |path: &str, fields: Vec<(&str, Json)>| {
             call(&self.k, user, CUSTOMER, path, &object(fields)).ok()
@@ -180,24 +180,25 @@ impl Crowd {
                     "debit",
                 );
                 assert_eq!(debit, "1252");
-                text(
-                    &ask(
-                        "bankPay.schedule",
-                        vec![
-                            ("id", s(&id)),
-                            ("payee", s(&self.payee[user])),
-                            ("minor", s("1001")),
-                            ("currency", s("GBP")),
-                            ("fee", s("0")),
-                            ("debit", s(&debit)),
-                            ("cadence", s("once")),
-                            ("times", s("1")),
-                            ("source", s("new")),
-                            ("firstMs", Json::str(system_now().0.to_string())),
-                        ],
-                    ),
-                    "stage",
-                )
+                let mut payment = vec![
+                    ("id", s(&id)),
+                    ("payee", s(&self.payee[user])),
+                    ("minor", s("1001")),
+                    ("currency", s("GBP")),
+                    ("fee", s("0")),
+                    ("debit", s(&debit)),
+                    ("cadence", s("once")),
+                    ("times", s("1")),
+                    ("source", s("new")),
+                    ("firstMs", Json::str(system_now().0.to_string())),
+                ];
+                // Each round deliberately sends the same amount again.
+                if let Some(prior) = previous.as_ref() {
+                    payment.push(("previousPayment", s(prior)));
+                }
+                let receipt = ask("bankPay.schedule", payment);
+                *previous = Some(text(&receipt, "id"));
+                text(&receipt, "stage")
             }
             "spend" => {
                 ask(
@@ -399,9 +400,10 @@ fn many_people_on_every_way_out_are_all_answered_in_time() {
             let (c, start, say) = (c.clone(), start.clone(), say.clone());
             threads.push(std::thread::spawn(move || {
                 start.wait();
+                let mut previous = None;
                 for _ in 0..ROUNDS {
                     let asked = Instant::now();
-                    let answer = c.go(way, user);
+                    let answer = c.go(way, user, &mut previous);
                     say.send((way, user, answer, asked.elapsed())).unwrap();
                 }
             }));
@@ -524,4 +526,63 @@ fn every_way_out_of_spending_stands_in_the_crowd() {
     );
     found.sort();
     assert_eq!(found, WAYS.map(|(file, _)| file.to_owned()));
+}
+
+#[test]
+fn a_freeze_during_the_last_purchase_check_answers_now_and_returns_the_hold() {
+    use std::sync::{Mutex, atomic::AtomicUsize};
+    use svc_bank::transfers::ports::{LockState, SecurityLock};
+    struct Pause {
+        reads: AtomicUsize,
+        entered: mpsc::Sender<()>,
+        resume: Mutex<mpsc::Receiver<()>>,
+    }
+    impl SecurityLock for Pause {
+        fn read(&self, user: &str) -> Result<LockState, Refusal> {
+            if user == HOLDER && self.reads.fetch_add(1, Ordering::SeqCst) == 1 {
+                self.entered.send(()).unwrap();
+                self.resume
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+            }
+            Ok(LockState::default())
+        }
+    }
+    let Some(mut c) = crowd() else { return };
+    let (entered, waiting) = mpsc::channel();
+    let (continue_now, resume) = mpsc::channel();
+    c.k.door = c.k.door.with_transfers(Transfers {
+        lock: Box::new(Pause {
+            reads: AtomicUsize::new(0),
+            entered,
+            resume: Mutex::new(resume),
+        }),
+        ..Transfers::none()
+    });
+    let amount = || c.k.money().holds(HOLDER, None, "USDC");
+    let before = amount();
+    std::thread::scope(|scope| {
+        let purchase = scope.spawn(|| c.ask_the_card(HOLDER, "before-freeze", "300"));
+        waiting.recv_timeout(Duration::from_secs(4)).unwrap();
+        assert_ne!(amount(), before);
+        let start = Instant::now();
+        for person in [OTHER, HOLDER] {
+            c.k.door
+                .cards_deps(system_now(), |d| {
+                    svc_bank::cards::core::set_status(d, &c.cards[person], "frozen", Some(person))
+                })
+                .unwrap();
+        }
+        let elapsed = start.elapsed();
+        continue_now.send(()).unwrap();
+        assert!(
+            elapsed < Duration::from_millis(300),
+            "freeze took {elapsed:?}"
+        );
+        assert_eq!(purchase.join().unwrap(), r#"{"approved":false}"#);
+    });
+    assert_eq!(amount(), before);
+    assert_eq!(c.k.db.count("SELECT count(*) FROM bank.card_notices WHERE event_id='before-freeze' AND done AND hold=0 AND release=300"),1);
 }

@@ -39,17 +39,21 @@ export function TargetList({ targets, parts, here }: { targets: Targets; parts: 
   return (
     <div className="targetList">
       {targets.fields.map(({ at, percent }, i) => {
-        const made = parts?.find((one) => same(one.at, at))?.makes;
+        const part = parts?.find((one) => same(one.at, at)),
+          made = part?.makes;
         return (
           <div className="targetLine" key={i}>
             <label>
               <span>
                 Target {i + 1}
-                <small className={made ? tone(made) : ''}>{made ? makes(made) : '–'}</small>
+                <small className={made ? tone(made) : ''}>
+                  {made ? makes(made) : '–'}
+                  {made && part?.ahead ? ' from now' : ''}
+                </small>
               </span>
               <Typed name={`Target ${i + 1}, a price`} value={at} set={(to) => targets.set(i, { at: to })} {...(here ? { here } : {})} />
             </label>
-            <label className="part">
+            <label className="much">
               <Typed name={`Target ${i + 1}, how much it closes`} value={percent} set={(to) => targets.set(i, { percent: to })} />
               <span>%</span>
             </label>
@@ -59,7 +63,7 @@ export function TargetList({ targets, parts, here }: { targets: Targets; parts: 
           </div>
         );
       })}
-      {cmp(left, '0') > 0 ? <small className="targetRest">{round(left, 2, 'half-up').replace(/\.?0+$/, '')}% has no target.</small> : null}
+      {cmp(left, '0') > 0 ? <small className="targetRest">{round(left, 2, 'half-up')}% has no target.</small> : null}
     </div>
   );
 }

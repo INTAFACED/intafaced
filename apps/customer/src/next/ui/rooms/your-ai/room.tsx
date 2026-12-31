@@ -155,11 +155,16 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
     </div>
   );
 }
+/** Once disconnected, nothing of an idea is kept. One that traded stays all the same, because it says how that ended. */
+export const othersOf = (room: Pick<Room, 'jobs' | 'job' | 'now' | 'runOf'>): readonly AssistantJob[] =>
+  room.jobs.filter(
+    (one) =>
+      one.id !== room.job?.id &&
+      (one.proposals.length || one.stopped || one.ownerSawStart || isOn(one, room.now) || mayTrade(room.runOf(one))),
+  );
 /** The jobs before this one, each a press. */
 export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.Element | null {
-  const others = room.jobs.filter(
-    (one) => one.id !== room.job?.id && (one.proposals.length || isOn(one, room.now) || mayTrade(room.runOf(one))),
-  );
+  const others = othersOf(room);
   if (!others.length) return null;
   return (
     <div className="ai-others">
@@ -185,23 +190,26 @@ const ASKS = [
   'Would buying BTC when its 10-hour average crosses above the 50-hour one have paid after costs? Test it with $1,000 and $100 a trade.',
   'Prepare $12 to @maya for lunch. I send it myself.',
 ] as const;
-/** Connected, and nothing came yet: what to say to it. */
-export const Tell = ({ paying }: { paying: boolean }): JSX.Element => (
-  <div className="ai-tell">
-    <h2>{paying ? 'It wrote a payment down. What else could it do?' : 'It’s connected. Now tell it what you want'}</h2>
-    <ul>
-      {ASKS.map((words) => (
-        <li key={words}>
-          <q>{words}</q>
-          <Copy of={words}>Copy</Copy>
-        </li>
-      ))}
-    </ul>
-    <p className="rk-note" role="status">
-      What it writes down appears here by itself. Nothing trades and nothing is paid before your yes.
-    </p>
-  </div>
-);
+/** Connected, and nothing came yet: what to say to it. `on`: it is connected. Once it isn't, nobody listens, and nothing is said of telling it something. */
+export const Tell = ({ paying, on, runs }: { paying: boolean; on: boolean; runs: boolean }): JSX.Element | null =>
+  on ? (
+    <div className="ai-tell">
+      <h2>{paying ? 'It wrote a payment down. What else could it do?' : 'It’s connected. Now tell it what you want'}</h2>
+      <ul>
+        {ASKS.map((words) => (
+          <li key={words}>
+            <q>{words}</q>
+            <Copy of={words}>Copy</Copy>
+          </li>
+        ))}
+      </ul>
+      <p className="rk-note" role="status">
+        What it writes down appears here by itself. Nothing trades and nothing is paid before your yes.
+      </p>
+    </div>
+  ) : runs ? null : (
+    <p className="rk-note">This connection is over, and nothing it wrote down is kept.</p>
+  );
 /** What it is, for whoever hasn't used it. */
 export function Why(): JSX.Element {
   return (

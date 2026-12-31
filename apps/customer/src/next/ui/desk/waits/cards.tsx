@@ -29,44 +29,55 @@ import {
 } from '../core';
 import { useBars } from '../chart';
 import { ticketDraft, typedWait } from './typed';
-import { Closes, waitsOn } from './index';
+import { Closes, waitsOn } from './row';
 
 /** The last candles, the line it waits at, and the candle it waits for. */
 function Candles({ market, when }: { market: string; when: When }) {
-  const step: Step = when.is === 'close' ? when.step : '1h',
+  const step: Step = when.is === 'close' ? when.step : (when.is === 'watch' && when.watch.frame) || '1h',
     bars = val(useBars(market, step)[0])?.slice(-34),
     q = val(useQuote(market)),
     m = useMarket(market);
   const W = 372,
     H = 132,
     right = 62,
-    line = toPixel(when.price),
+    // An indicator has no line on the scale of prices, so the candles stand alone.
+    goal = when.is === 'watch' ? null : when,
+    line = goal && toPixel(goal.price),
     room = 9.1;
   if (!bars?.length) return <div className="waitChart" />;
-  const lo0 = Math.min(line, ...bars.map((b) => b.l)),
-    hi0 = Math.max(line, ...bars.map((b) => b.h)),
+  const lo0 = Math.min(line ?? Infinity, ...bars.map((b) => b.l)),
+    hi0 = Math.max(line ?? -Infinity, ...bars.map((b) => b.h)),
     pad = (hi0 - lo0) * 0.09 || 1,
     lo = lo0 - pad,
     hi = hi0 + pad;
   const y = (p: number) => Math.round(((hi - p) / (hi - lo)) * (H - 4)) + 2.5,
     x = (i: number) => W - right - 6 - (bars.length - i) * room;
   const last = bars.at(-1)!,
-    ly = y(line),
+    ly = line === null ? -100 : y(line),
     now = q ? toPixel(q.mark) : last.c,
     ny = y(now),
-    beyond = when.way === 'up' ? now > line : now < line;
+    beyond = goal !== null && line !== null && (goal.way === 'up' ? now > line : now < line);
   // The two figures at the right never lie on each other.
   const apart = Math.abs(ly - ny) < 15 ? ((ly <= ny ? -1 : 1) * (15 - Math.abs(ly - ny))) / 2 : 0;
   return (
-    <svg className="waitChart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${base(market)} with a line at ${price(when.price, m)}`}>
-      <rect
-        className={'zone ' + (when.way === 'up' ? 'over' : 'under')}
-        x="0"
-        width={W - right}
-        y={when.way === 'up' ? 0 : ly}
-        height={when.way === 'up' ? ly : H - ly}
-      />
-      {when.is === 'close' && <rect className="awaited" x={x(bars.length - 1) - 1.5} width={room + 1} y="0" height={H} rx="2" />}
+    <svg
+      className="waitChart"
+      viewBox={`0 0 ${W} ${H}`}
+      role="img"
+      aria-label={goal ? `${base(market)} with a line at ${price(goal.price, m)}` : `${base(market)} now`}
+    >
+      {goal && (
+        <rect
+          className={'zone ' + (goal.way === 'up' ? 'over' : 'under')}
+          x="0"
+          width={W - right}
+          y={goal.way === 'up' ? 0 : ly}
+          height={goal.way === 'up' ? ly : H - ly}
+        />
+      )}
+      {(when.is === 'close' || (when.is === 'watch' && when.watch.on === 'close')) && (
+        <rect className="awaited" x={x(bars.length - 1) - 1.5} width={room + 1} y="0" height={H} rx="2" />
+      )}
       {bars.map((b, i) => {
         const up = b.c >= b.o,
           top = y(Math.max(b.o, b.c)),
@@ -79,13 +90,15 @@ function Candles({ market, when }: { market: string; when: When }) {
           </g>
         );
       })}
-      <path className="at" d={`M0 ${ly}H${W - right}`} />
+      {goal && <path className="at" d={`M0 ${ly}H${W - right}`} />}
       <text className={'now' + (beyond ? ' beyond' : '')} x={W - 2} y={ny - apart + 4}>
         {price(q?.mark ?? String(last.c), m)}
       </text>
-      <text className="goal" x={W - 2} y={ly + apart + 4}>
-        {price(when.price, m)}
-      </text>
+      {goal && (
+        <text className="goal" x={W - 2} y={ly + apart + 4}>
+          {price(goal.price, m)}
+        </text>
+      )}
     </svg>
   );
 }
@@ -150,13 +163,11 @@ export function WaitCard({ look }: { look: WaitLook }) {
       <div className="waitDoes">
         <div className="waitHead">
           <b>{base(market)}</b>
-          <span>
-            {waitsOn(when)} {price(when.price, undefined)}
-          </span>
+          <span>{when.is === 'watch' ? when.says : `${waitsOn(when)} ${price(when.price, undefined)}`}</span>
         </div>
         {look.does ? <Does does={look.does} market={market} side={waitSide} /> : look.act && look.effect ? <p>{look.effect}</p> : null}
         <small>
-          {look.closes ? <Closes at={look.closes} wide /> : 'At the trigger'}
+          {look.closes ? <Closes at={look.closes} wide /> : when.is === 'watch' ? 'As soon as it happens' : 'At the trigger'}
           <br />
           {whileAway(look)}
         </small>

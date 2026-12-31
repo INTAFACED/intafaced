@@ -43,6 +43,7 @@ export interface PromiseRow {
   readonly seen_block_hash: Hex | null;
   readonly seen_at: bigint | null;
   readonly ended: Kept['end'];
+  readonly let_go_at: Date | null;
 }
 
 export const paymentOf = (row: PromiseRow): Payment => ({
@@ -73,6 +74,7 @@ export function keptOf(row: PromiseRow, chainId: number): Kept {
     },
     signed: row.signed.map(BigInt),
     end: row.ended,
+    letGo: row.let_go_at !== null,
     fact:
       seen === 'moved' && tx !== null && log !== null && block !== null && at !== null && units !== null
         ? { id: `${chainId}:${tx}:${log}`, at, block, units: BigInt(units) }
@@ -93,8 +95,6 @@ interface Fresh {
 export async function write(db: Db, { room, userId, wallet, terms, signedAt }: Fresh): Promise<boolean> {
   const { key, amount, to, toUser, nonce, validFrom, diesAt, what, refunds } = terms;
   const units = toUnits(amount).toString();
-  // What was let go because nobody had signed it was never anything.
-  await db`DELETE FROM promises WHERE room = ${room} AND key = ${key} AND ended = 'never_signed'`;
   const made = await db`
     INSERT INTO promises (room, key, user_id, wallet, units, signed, pay_to, to_user, nonce, valid_from, dies_at, kind, title, payee, refunds, carried, taken_at)
     VALUES (${room}, ${key}, ${userId}, ${wallet}, ${units}, ARRAY[${units}::numeric], ${to}, ${toUser}, ${hexOf(nonce)},
@@ -103,10 +103,10 @@ export async function write(db: Db, { room, userId, wallet, terms, signedAt }: F
     ON CONFLICT DO NOTHING RETURNING id`;
   return made.length === 1;
 }
-/** The same business for less. The first signature stays good, so what counts against the wallet stays as it was. */
-export const lower = (db: Db, { room, terms }: Pick<Fresh, 'room' | 'terms'>) => {
+/** The same business for another amount. Each signature stays good at the token, so the highest is what counts against the wallet. */
+export const alsoFor = (db: Db, { room, terms }: Pick<Fresh, 'room' | 'terms'>) => {
   const units = toUnits(terms.amount).toString();
   return db`
-    UPDATE promises SET units = ${units}, signed = array_append(signed, ${units}::numeric)
-    WHERE room = ${room} AND key = ${terms.key} AND ended IS NULL AND units > ${units}`;
+    UPDATE promises SET units = LEAST(units, ${units}::numeric), signed = array_append(signed, ${units}::numeric)
+    WHERE room = ${room} AND key = ${terms.key} AND ended IS NULL AND NOT ${units}::numeric = ANY (signed)`;
 };

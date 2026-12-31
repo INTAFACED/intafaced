@@ -284,6 +284,31 @@ fn body_framing(
 }
 
 impl Request {
+    // The services accept JSON inside the edge's normal 1 MiB envelope.
+    // Buffer on the connection task, never on one of the service workers.
+    pub(crate) fn buffer_body(&mut self) -> Result<(), u16> {
+        const MAX: usize = 1024 * 1024;
+        if self.body_length.map_or(false, |length| length > MAX) {
+            return Err(413);
+        }
+        let mut bytes = Vec::new();
+        let read = self
+            .as_reader()
+            .take(MAX as u64 + 1)
+            .read_to_end(&mut bytes);
+        match read {
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                return Err(408)
+            }
+            Err(_) => return Err(400),
+            Ok(n) if n > MAX => return Err(413),
+            Ok(n) if self.body_length.map_or(false, |length| length != n) => return Err(400),
+            Ok(_) => {}
+        }
+        self.data_reader = Some(Box::new(Cursor::new(bytes)));
+        Ok(())
+    }
+
     /// Returns true if the request was made through HTTPS.
     #[inline]
     pub fn secure(&self) -> bool {

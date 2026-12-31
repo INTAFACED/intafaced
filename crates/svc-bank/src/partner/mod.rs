@@ -1,5 +1,6 @@
 pub mod cash_leg;
 pub mod custody;
+pub mod day;
 pub mod desks;
 pub mod door;
 pub mod journal;
@@ -226,6 +227,11 @@ pub struct Record {
     pub moves: Vec<Move>,
 }
 
+/// The fee of a payment to outside is a move of its own, beside the payment.
+fn fee_key(key: &str) -> String {
+    format!("{key}:fee")
+}
+
 pub fn refuse(code: &str, message: impl Into<String>) -> Refusal {
     let message = message.into();
     match BankError::new(code, message.clone()) {
@@ -288,6 +294,7 @@ fn fixed(text: &str) -> Amount {
 pub struct Book {
     // A payment from an older reserve which counted against today's send limit.
     counted_at_dispatch: HashMap<String, door::Way>,
+    early_payments: HashSet<String>,
     held: Vec<(AccountRef, Amount)>,
     at: HashMap<String, usize>,
     by_key: HashMap<String, Move>,
@@ -453,8 +460,12 @@ impl Book {
         self.read = self.read.saturating_add(1);
         let m = e.made;
         if e.kind == Kind::Move {
-            let counted = match e.detail.first().map(String::as_str) {
-                Some("dated-today") => Some(door::Way::Away),
+            let tag = e.detail.first().map(String::as_str);
+            if matches!(tag, Some("dated-early" | "dated-early-reserved")) {
+                self.early_payments.insert(m.key.clone());
+            }
+            let counted = match tag {
+                Some("dated-today" | "dated-early") => Some(door::Way::Away),
                 Some("dated-resumed") => Some(door::Way::SetAside),
                 _ => None,
             };
@@ -561,6 +572,8 @@ const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(1);
 #[derive(Debug)]
 pub struct TestPartner {
     state: Mutex<State>,
+    /// Who counts what leaves their wallet beside what leaves here. `None`: the bank's own limit stands alone.
+    day: Option<day::Day>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -908,7 +921,7 @@ impl State {
 
     pub fn send_out(&mut self, req: &SendOutRequest, now: Instant) -> Result<Move, Refusal> {
         let to = payouts_account(&req.from.asset_id);
-        let fee_key = format!("{}:fee", req.key);
+        let fee_key = fee_key(&req.key);
         if let Some(prior) = self.book.by_key(&req.key) {
             let fee_same = self.book.by_key(&fee_key).map(|f| f.amount) == Some(req.fee)
                 || (req.fee == Amount::ZERO && self.book.by_key(&fee_key).is_none());
@@ -1276,7 +1289,20 @@ impl TestPartner {
             .collect();
         Ok(TestPartner {
             state: Mutex::new(State::new(boot)),
+            day: None,
         })
+    }
+
+    pub(crate) fn with_day(self, there: Box<dyn day::SharedDay>) -> TestPartner {
+        TestPartner {
+            day: Some(day::Day::new(there)),
+            ..self
+        }
+    }
+
+    /// Asks svc-money before money leaves Spending.
+    pub fn asking(self, money: day::MoneyHttp) -> TestPartner {
+        self.with_day(Box::new(money))
     }
 
     /// Keeps the book there and begins with what it holds. Until it could be read the partner is down.

@@ -27,6 +27,7 @@ import * as m_bank_shared_pots_procedures from './bank-shared-pots-procedures.js
 import * as m_bank_spaces_2_procedures from './bank-spaces-2-procedures.js';
 import * as m_bank_spaces_list from './bank-spaces-list.js';
 import * as m_bank_spaces_procedures from './bank-spaces-procedures.js';
+import * as m_bank_spending_procedures from './bank-spending-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
 import * as m_home_work_items_procedures from './home-work-items-procedures.js';
@@ -139,6 +140,7 @@ import * as m_support_views_save_procedures from './support-views-save-procedure
 import * as m_tax_procedures from './tax-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
+import * as m_trade_account_trades_procedures from './trade-account-trades-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
 import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js';
@@ -201,6 +203,7 @@ const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [
   m_bank_cards_2_procedures.BANK_CARDS_CHANGE_LIMITS,
   m_bank_cards_2_procedures.BANK_CARDS_TILL_READY,
   m_bank_cards_2_procedures.BANK_CARDS_SAMPLE,
+  m_bank_cards_2_procedures.BANK_CARDS_SALE,
 ];
 
 const part_bank_cards_procedures: readonly ProcedureRecord[] = [
@@ -333,6 +336,8 @@ const part_bank_spaces_procedures: readonly ProcedureRecord[] = [
   m_bank_spaces_procedures.BANK_SPACES_CANCEL_UNLOCK,
   m_bank_spaces_procedures.BANK_SPACES_ARCHIVE,
 ];
+
+const part_bank_spending_procedures: readonly ProcedureRecord[] = [m_bank_spending_procedures.BANK_SPENDING_LIST];
 
 const part_bank_transfers_2_procedures: readonly ProcedureRecord[] = [
   m_bank_transfers_2_procedures.BANK_TRANSFERS_SCHEDULE,
@@ -1178,6 +1183,7 @@ const part_trade_account_copy_procedures: readonly ProcedureRecord[] = [
   m_trade_account_copy_procedures.ACCOUNT_LOOK_READ,
   m_trade_account_copy_procedures.ACCOUNT_COPY_BEFORE,
   m_trade_account_copy_procedures.ACCOUNT_LOOK_BEFORE,
+  m_trade_account_trades_procedures.ACCOUNT_LOOK_TRADES,
   m_trade_account_copy_procedures.ACCOUNT_LOOK_BOOKS,
 ];
 
@@ -1382,6 +1388,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_spaces_2_procedures,
   ...part_bank_spaces_list,
   ...part_bank_spaces_procedures,
+  ...part_bank_spending_procedures,
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,
   ...part_home_work_items_procedures,

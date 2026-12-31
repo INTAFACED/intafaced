@@ -5,7 +5,10 @@ import {
   amountSchema,
   backSchema,
   backToSignSchema,
+  cardSaleSchema,
+  centsSchema,
   chatSchema,
+  codeSchema,
   everySchema,
   groupSchema,
   idSchema,
@@ -19,6 +22,7 @@ import {
   pageSchema,
   purchaseSchema,
   purchaseToSignSchema,
+  refSchema,
   saleSchema,
   signaturesSchema,
   signatureSchema,
@@ -225,7 +229,23 @@ export const MEMBERS_BRING = defineProcedure({
     { verdict: 'refuse', input: { people: [{ name: '@tom', paidUntil: 'next week' }] } },
   ],
 });
-/** Gives money back, all of a payment or a part. What goes back can never be more than came. */
+/** A new link for somebody who was brought along, when another person came by the old one. That one is out, and is never charged. */
+export const MEMBER_INVITE = defineProcedure({
+  ...base,
+  name: 'get_paid.members.invite',
+  method: 'POST',
+  path: '/v1/members/:id/invite',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
+  input: nothing,
+  output: z.object({ members: z.array(memberSchema) }),
+  samples: nothingSamples,
+});
+/**
+ * Gives money back, all of a payment or a part. What goes back can never be more than came. `left`: how much could still go back when they decided. If it
+ * is another sum by now, some of it has gone back meanwhile, perhaps from their other device, and nothing more goes before they have seen that.
+ */
 export const BACKS_CREATE = defineProcedure({
   ...base,
   name: 'get_paid.backs.create',
@@ -244,10 +264,11 @@ export const BACKS_CREATE = defineProcedure({
     'get_paid.more_than_came': 'CONFLICT',
     'get_paid.not_enough': 'CONFLICT',
   },
-  input: z.object({ id: idSchema, amount: amountSchema }).strict(),
+  input: z.object({ id: idSchema, amount: amountSchema, left: amountSchema }).strict(),
   output: backToSignSchema,
   samples: [
-    { verdict: 'accept', input: { id: ID, amount: '50' } },
+    { verdict: 'accept', input: { id: ID, amount: '20', left: '50' } },
+    { verdict: 'refuse', input: { id: ID, amount: '50' } },
     { verdict: 'refuse', input: { id: ID } },
   ],
 });
@@ -438,6 +459,72 @@ const [stayMine, stayTheirs] = both(
 );
 export const BUY_STAY = defineProcedure(stayMine);
 export const OPEN_BUY_STAY = defineProcedure(stayTheirs);
+/** A door that nobody has opened yet, for whoever opened the last one with the wrong account. The old one opens nothing any more. */
+const [doorMine, doorTheirs] = both(
+  { name: 'door', path: '/door' },
+  { ...STAYING, access: signedIn, refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER } },
+  { ...STAYING, access: open, refusals: { ...KEY, ...INPUT, ...NOT_FOUND, ...OVER } },
+);
+export const BUY_DOOR = defineProcedure(doorMine);
+export const OPEN_BUY_DOOR = defineProcedure(doorTheirs);
+
+// What the service that keeps the cards says about a sale. No front door leads here.
+
+const cards = { ...base, method: 'POST', access: { caller: 'service', callers: ['svc-bank'] }, output: cardSaleSchema } as const;
+const CARDS = { ...INPUT, ...NOT_FOUND, 'get_paid.service_only': 'UNAUTHORIZED' } as const;
+const REF = 'card:7d2c1f50';
+/** Keeps a sale for one card payment. The same `ref` again has the same answer, and says how it stands. */
+export const CARD_HOLD = defineProcedure({
+  ...cards,
+  name: 'get_paid.cards.hold',
+  path: '/s2s/v1/sales/hold',
+  refusals: {
+    ...CARDS,
+    'get_paid.shut': 'CONFLICT',
+    'get_paid.yourself': 'BAD_REQUEST',
+    /** It costs something else. Nothing is held. */
+    'get_paid.other_amount': 'CONFLICT',
+    'get_paid.id_used': 'CONFLICT',
+  },
+  /** `buyer`: the account whose card it is. */
+  input: z.object({ code: codeSchema, ref: refSchema, buyer: idSchema, amount: centsSchema }).strict(),
+  samples: [
+    { verdict: 'accept', input: { code: 'Qm9vay1vbmU_-x1y', ref: REF, buyer: ID, amount: '4.50' } },
+    { verdict: 'refuse', input: { code: 'Qm9vay1vbmU_-x1y', ref: REF, buyer: ID, amount: '4.505' } },
+  ],
+});
+/** Says how it ended, once and for good. After `declined` the sale is free for whoever pays next. */
+export const CARD_SETTLE = defineProcedure({
+  ...cards,
+  name: 'get_paid.cards.settle',
+  path: '/s2s/v1/sales/settle',
+  /** `over`: it ended the other way already. */
+  refusals: { ...CARDS, ...OVER },
+  input: z.object({ ref: refSchema, outcome: z.enum(['paid', 'declined']) }).strict(),
+  samples: [
+    { verdict: 'accept', input: { ref: REF, outcome: 'paid' } },
+    { verdict: 'refuse', input: { ref: REF, outcome: 'maybe' } },
+  ],
+});
+/** Money that has gone back to the card. The same `id` again counts once. */
+export const CARD_BACK = defineProcedure({
+  ...cards,
+  name: 'get_paid.cards.back',
+  path: '/s2s/v1/sales/back',
+  /** `over`: it was never paid. */
+  refusals: {
+    ...CARDS,
+    ...OVER,
+    'get_paid.id_used': 'CONFLICT',
+    'get_paid.more_than_came': 'CONFLICT',
+    'get_paid.amount_zero': 'BAD_REQUEST',
+  },
+  input: z.object({ ref: refSchema, id: refSchema, amount: centsSchema }).strict(),
+  samples: [
+    { verdict: 'accept', input: { ref: REF, id: 'back:1', amount: '4.5' } },
+    { verdict: 'refuse', input: { ref: REF, id: 'back:1', amount: 4.5 } },
+  ],
+});
 
 // Only on a practice network, where nothing is worth anything.
 

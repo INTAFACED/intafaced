@@ -1322,6 +1322,13 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* In its short form the place still wants the whole name's width, so that the name comes back as soon as there is room for it. */
+  & .name > .fits.tight > span:first-child {
+    position: static;
+    display: block;
+    width: max-content;
+    height: 0;
+  }
   & .name > small {
     flex: none;
   }
@@ -1350,29 +1357,15 @@ body {
 .home .coins .list:not(:has(.made)) .far {
   display: none;
 }
-/* on the laptop a coin's name and how much of it there is come before the width of its line */
+/* on the laptop a coin's name comes before the width of its line */
 @media (min-width: 1701px) and (max-width: 1800px) {
-  .home .have {
+  .home .offer .have {
     & .way {
       width: 62px;
     }
     & .n {
       width: 80px;
     }
-    & .each {
-      width: 62px;
-    }
-    & .made {
-      width: 74px;
-    }
-    & .far {
-      width: 58px;
-    }
-  }
-}
-@media (max-width: 1700px) {
-  .home .have .each {
-    display: none;
   }
 }
 /* On a small window the total keeps its room: the ranges go under the buttons, and a coin to buy is known by its name. */
@@ -1403,7 +1396,7 @@ body {
   .home .watch > :nth-child(n + 5) {
     display: none;
   }
-  .home .have .way {
+  .home .offer .have .way {
     display: none;
   }
   .home .trades .trade > .name {
@@ -1416,6 +1409,38 @@ body {
 }
 .home .mid {
   container: mid/size;
+}
+/* A coin's name comes first, by the width of the card and not of the window: a wide window has a narrow card too, beside a coin's page. So the columns get narrower, then the price
+   goes, then the line. Beside a long name both go a step earlier. */
+@container own (min-width: 518px) and (max-width: 681px) {
+  .home .coins .have {
+    & .n {
+      width: 80px;
+    }
+    & :is(.way, .each) {
+      width: 62px;
+    }
+    & .made {
+      width: 74px;
+    }
+    & .far {
+      width: 58px;
+    }
+  }
+  .home .coins.long .have .each {
+    display: none;
+  }
+}
+@container own (max-width: 586px) {
+  .home .coins .have .each,
+  .home .coins.long .have .way {
+    display: none;
+  }
+}
+@container own (max-width: 517px) {
+  .home .coins .have .way {
+    display: none;
+  }
 }
 @container own (max-width: 400px) {
   .home .coins .have .made {
@@ -1652,20 +1677,41 @@ body {
   gap: 0;
   padding: 10px 12px 9px;
   min-height: 0;
+  /* A name is never cut. Where even its shortest form has no room beside the change, first its sign steps aside, then the change goes under it. */
   & .t-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
+    justify-content: flex-end;
+    column-gap: 7px;
     font-size: 11px;
     line-height: 16px;
   }
+  /* Laid from its end with the name first, so that what has no room and falls out of its one line is the sign. Never narrower than the name's shortest form. */
+  & .t-name {
+    flex: 1 0 min-content;
+    display: flex;
+    flex-flow: row-reverse wrap;
+    column-gap: 7px;
+    height: 16px;
+    overflow: hidden;
+  }
   & .t-top b {
-    flex: 1;
+    order: -1;
+    flex: 1 0 auto;
     font-size: 12px;
     font-weight: 560;
     color: var(--w1);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    &::before {
+      content: attr(data-least);
+      display: block;
+      height: 0;
+      visibility: hidden;
+      white-space: nowrap;
+    }
+    & > .fits {
+      contain: inline-size;
+    }
   }
   & .t-top .face,
   & .t-top .coin {

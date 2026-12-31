@@ -1,9 +1,10 @@
 /** The Get paid room, once for the laptop and the phone. Each brings its own panes (`Box`) and says how a payment opens another room. */
-import { useState, useSyncExternalStore, type JSX } from 'react';
-import { sellSaid } from '../../../get-paid/sell-said.ts';
-import { PER, sum } from '../../../get-paid/words.ts';
+import { useLayoutEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { inviteFor, takeInviteOf } from '../../../get-paid/invite.ts';
+import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
+import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { Morning, Offer } from '../../../plug/rooms/get-paid.ts';
+import type { Ahead, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Letter, Sum } from '../family.tsx';
@@ -12,12 +13,14 @@ import { OfferPage } from './offer.tsx';
 import { Receipt } from './receipt.tsx';
 import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
-import { arrives, stateOf, timeOf } from './says.ts';
+import { arrives, partsSay, byDay, EXAMPLE, isExample, stateOf, timeOf } from './says.ts';
 import './room.css';
 
 export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Element {
   const { user } = here.engine,
     who = useSyncExternalStore(user.watch, user.read, user.read);
+  // Whoever passes this address on doesn't pass on the place that is kept for them.
+  useLayoutEffect(() => takeInviteOf(at), [at]);
   return (
     <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
   );
@@ -28,8 +31,17 @@ function Yours({ at }: { at: string }): JSX.Element {
     morning = known(now),
     [kind = '', id = ''] = at.split(/-(.*)/s);
   if (kind === 'buy' && id) {
-    const [code = '', invite] = id.split('.');
-    return <Buying key={id} code={code} {...(invite ? { invite } : {})} />;
+    // `buy-<code>.<invite>.<months>`, and either can be left out: whoever proposed a time has it picked, and nobody else's page is longer for it.
+    const [code = '', given, months] = id.split('.'),
+      invite = given || inviteFor(code);
+    return (
+      <Buying
+        key={id}
+        code={code}
+        {...(invite ? { invite } : {})}
+        {...(/^[1-9]\d?$/.test(months ?? '') ? { months: Number(months) } : {})}
+      />
+    );
   }
   if (!morning)
     return (
@@ -77,6 +89,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
           <Sell first={!sells} />
         </Box>
         {needs.length + short.length > 0 ? <Needs morning={morning} /> : null}
+        {morning.practice && !offers.some((o) => isExample(o) && o.state === 'open') ? <Example /> : null}
         {has('till') ? (
           <Box>
             <button type="button" className="gr-row gr-way" onClick={() => go('till')}>
@@ -101,6 +114,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
             ))}
             {morning.more > 0 ? <p className="rk-note">And {morning.more} more, counted above.</p> : null}
           </Box>
+          {morning.ahead ? <Next ahead={morning.ahead} offers={offers} to={to} /> : null}
         </div>
       ) : null}
       {sells || buys.length > 0 ? (
@@ -135,27 +149,124 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
   );
 }
 function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
-  const { arrived, coming } = morning;
+  const { arrived, parts, coming } = morning,
+    says =
+      arrived === null
+        ? 'The network can’t be read right now, so there is no sum. Nothing is lost.'
+        : late
+          ? 'This is from a moment ago. We keep asking.'
+          : [coming ? arrives(coming) : null, members(morning)].filter(Boolean).join(' ') || (parts?.got === '0' ? 'Nothing yet.' : '');
   return (
     <div className="gr-sum" aria-live="polite">
-      <h2>Arrived since yesterday</h2>
+      <h2>{parts !== null && parts.back !== '0' ? 'Kept since yesterday' : 'Arrived since yesterday'}</h2>
       <Sum>{arrived === null ? '–' : sum(arrived)}</Sum>
-      <p className="rk-note">
-        {arrived === null
-          ? 'The network can’t be read right now, so there is no sum. Nothing is lost.'
-          : late
-            ? 'This is from a moment ago. We keep asking.'
-            : [coming ? arrives(coming) : null, members(morning)].filter(Boolean).join(' ') ||
-              (arrived === '0' ? 'Nothing yet.' : 'In your wallet already.')}
-      </p>
+      {parts !== null && parts.got !== '0' ? <p className="rk-note">{partsSay(parts)}</p> : null}
+      {says === '' ? null : <p className="rk-note">{says}</p>}
     </div>
   );
 }
+/** What members have signed for the days ahead, and who goes. A promise, so nothing of it is green and nothing is called money that came. */
+function Next({ ahead, offers, to }: { ahead: Ahead; offers: readonly Offer[]; to(at: string): void }): JSX.Element | null {
+  const { Box } = useHere(),
+    { amount, count, goes, more } = ahead,
+    days = byDay(ahead),
+    link = (id: string): Offer | undefined => offers.find((o) => o.id === id);
+  if (count === 0 && goes.length === 0) return null;
+  return (
+    <Box title="The month ahead" more={count > 0 ? sum(amount) : undefined} className="gr-list">
+      <p className="rk-note">
+        {count > 0
+          ? `Signed by your members, and it comes by itself on its day. They can stop before that.`
+          : 'Nothing comes by itself in these days.'}
+      </p>
+      {days.slice(0, MOST_DAYS).map((d) => (
+        <div key={d.day} className="gr-row">
+          <i className="rk-dot" aria-hidden>
+            <Sign of="clock" />
+          </i>
+          <span>
+            <b>{d.day}</b>
+            <small>{d.count === 1 ? 'One payment' : `${d.count} payments`}</small>
+          </span>
+          <span className="much">
+            <b className="dim">{sum(d.amount)}</b>
+          </span>
+        </div>
+      ))}
+      {days.length > MOST_DAYS ? (
+        <p className="rk-note">
+          And {days.length - MOST_DAYS === 1 ? 'one more day' : `${days.length - MOST_DAYS} more days`}, counted above.
+        </p>
+      ) : null}
+      {goes.slice(0, MOST_GO).map((g) => {
+        const offer = link(g.offer),
+          line = (
+            <>
+              <Letter of={g.name} dim />
+              <span>
+                <b>{g.name}</b>
+                <small>{GOES[g.why](dayOf(g.at))}</small>
+              </span>
+            </>
+          );
+        return offer ? (
+          <button key={g.member} type="button" className="gr-row" onClick={() => to(`link-${offer.id}`)}>
+            {line}
+          </button>
+        ) : (
+          <div key={g.member} className="gr-row">
+            {line}
+          </div>
+        );
+      })}
+      {goes.length + more > MOST_GO ? <p className="rk-note">And {goes.length + more - MOST_GO} more whose time ends.</p> : null}
+    </Box>
+  );
+}
+const GOES: Record<Ahead['goes'][number]['why'], (day: string) => string> = {
+  stopped: (day) => `Leaves on ${day}`,
+  unsigned: (day) => `Paid until ${day}, and has signed for nothing after it`,
+  price: (day) => `Paid until ${day}. Signs your lower price first`,
+  out: (day) => `Isn’t in the group. Paid until ${day}, and not charged again before they are`,
+};
+const MOST_DAYS = 6,
+  MOST_GO = 5;
 const members = ({ members: { now, fresh, left } }: Morning): string | null =>
   now + fresh + left === 0
     ? null
     : `${now} ${now === 1 ? 'member' : 'members'}${fresh ? `, ${fresh} new` : ''}${left ? `, ${left} left` : ''}.`;
 
+/** A link of its own to see how it goes. Nobody made up ever stands among the members of one they send out. */
+function Example(): JSX.Element {
+  const { engine, Box, to } = useHere(),
+    [opened] = useState(() => Date.now()),
+    { busy, no, run } = useGo(),
+    make = (): void =>
+      void run(async () => {
+        const group = await engine.connect('telegram', opened);
+        if (!('done' in group)) return group;
+        // The bot is let into the made-up group here, so that whoever pays gets into something.
+        const { id, door } = group.done,
+          chat = door === null ? null : await engine.practice.chat(door, 'open');
+        if (chat && !('done' in chat)) return chat;
+        return engine.make({ opened, title: EXAMPLE, amount: '50', kind: 'member', every: 'month', group: id });
+      }).then((offer) => offer && to(`link-${offer.id}`));
+  return (
+    <Box>
+      <button type="button" className="gr-row gr-way" disabled={busy} onClick={make}>
+        <i className="rk-dot" aria-hidden>
+          <Sign of="people" />
+        </i>
+        <span>
+          <b>{busy ? 'One moment' : 'See it with an example'}</b>
+          <small>A group of its own. Made-up people join and pay, so you see what your members and you see.</small>
+        </span>
+        <Sign of="go" />
+      </button>
+      <No words={no} />
+    </Box>
+  );
+}
 /** What somebody sells, in one line. What was understood stands under it, and only the press makes the link. */
 function Sell({ first }: { first: boolean }): JSX.Element {
   const { engine, to } = useHere(),
@@ -163,7 +274,9 @@ function Sell({ first }: { first: boolean }): JSX.Element {
     // One line is one link, however often it is pressed and whatever happens to the answer.
     [opened, open] = useState(() => Date.now()),
     { busy, no, run } = useGo(),
-    said = sellSaid(text),
+    // What they pressed holds for the line as it stood then: another letter, and it is read anew.
+    [chosen, choose] = useState<{ of: string; is: Reading } | null>(null),
+    said = chosen?.of === text ? { ...chosen.is, no: null, readings: [] } : sellSaid(text),
     { title, amount, every } = said,
     ready = said.no === null && title !== '' && amount !== null,
     make = (): void => {
@@ -216,11 +329,23 @@ function Sell({ first }: { first: boolean }): JSX.Element {
                       : `${sum(amount)} ${PER[every]} from each, until they stop`)}
             </small>
           </span>
-          <button type="submit" className="press" disabled={!ready || busy}>
-            {busy ? 'One moment' : 'Make the link'}
-          </button>
+          {said.readings.length > 0 ? null : (
+            <button type="submit" className="press" disabled={!ready || busy}>
+              {busy ? 'One moment' : 'Make the link'}
+            </button>
+          )}
         </div>
       )}
+      {said.readings.length > 0 ? (
+        <div className="gr-lines asks">
+          {said.readings.map((is) => (
+            <button key={`${is.amount} ${is.every ?? ''}`} type="button" onClick={() => choose({ of: text, is })}>
+              <b>{`${sum(is.amount)} ${is.every === null ? 'once' : PER[is.every]}`}</b>
+              <small>{is.title || 'Without a name yet'}</small>
+            </button>
+          ))}
+        </div>
+      ) : null}
       <No words={no} />
       {first ? (
         <p className="rk-note">You get a link. Whoever opens it pays into your wallet, with or without an account. No fee.</p>
@@ -261,11 +386,15 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
             onClick={() => press?.()}
           >
             <i className="rk-dot" aria-hidden>
-              <Sign of={n.what === 'twice' ? 'in' : 'people'} />
+              <Sign of={n.what === 'twice' || n.what === 'stray' ? 'in' : 'people'} />
             </i>
             <span>
               <b className="wraps">{n.words}</b>
-              {n.what === 'twice' ? <small>If one was a mistake, give it back.</small> : null}
+              {n.what === 'twice' ? (
+                <small>If one was a mistake, give it back.</small>
+              ) : n.what === 'stray' ? (
+                <small>It bought nothing. If you don’t know what it is for, give it back.</small>
+              ) : null}
             </span>
           </button>
         );
@@ -275,7 +404,7 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
           <Letter of={s.name} dim />
           <span>
             <b>{s.name} hasn’t paid this one</b>
-            <small>Their wallet is short. They are out by {timeOf(s.until)} unless it goes, and nobody has to do anything.</small>
+            <small>They are out by {timeOf(s.until)} unless it comes, and you don’t have to do anything.</small>
           </span>
           <span className="much">
             <b className="dim">{sum(s.amount)}</b>

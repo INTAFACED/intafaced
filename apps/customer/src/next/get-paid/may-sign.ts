@@ -26,12 +26,12 @@ export interface Read {
   readonly every: Every | null;
   readonly network: { readonly chainId: number; readonly token: string };
   readonly freeDays: number;
-  /** Their leader brought them along: the first payment begins on the day until which they have paid elsewhere, and the page shows it. */
-  readonly invited?: boolean;
+  /** Their leader keeps a place for them, so its first payment has a day of its own. This is the one that stood on their screen, in milliseconds. */
+  readonly begins?: number;
 }
 function wrongDays(
   all: readonly { readonly n: number; readonly from: number; readonly until: number }[],
-  { every, freeDays, invited }: Read,
+  { every, freeDays, begins: shown }: Read,
 ): string | null {
   const now = Date.now(),
     [first] = all;
@@ -44,11 +44,12 @@ function wrongDays(
     const since = before === undefined ? null : (p.from - before.from) / (p.n - before.n);
     return p.until > p.from && p.until - p.from <= open && (since === null || (since >= least && since <= most));
   });
-  // Nothing begins before the free days are over, and the first one is never later than the time one payment lasts.
+  // Nothing begins before the free days are over, and the first one is never later than the time one payment lasts. Whoever read a day signs that one.
   const begins =
     first.n === 1
-      ? first.from >= now + (invited ? 0 : freeDays * DAY) - HOUR - OFF &&
-        first.from <= now + freeDays * DAY + (invited ? 366 * DAY : most) + OFF
+      ? shown !== undefined
+        ? first.from === shown && first.from >= now - HOUR - OFF
+        : first.from >= now + freeDays * DAY - HOUR - OFF && first.from <= now + freeDays * DAY + most + OFF
       : first.from >= now - open - OFF;
   return inRow && begins ? null : OTHER_DAYS;
 }
@@ -90,7 +91,7 @@ export async function wrongToBuy(toSign: readonly ToSign[], purchase: Pick<Purch
 /** Giving back pays the very wallet that this payment came from: this much, once, within a day. */
 export async function wrongToGiveBack(
   toSign: readonly ToSign[],
-  payment: Pick<Came, 'wallet'>,
+  payment: { readonly wallet: NonNullable<Came['wallet']> },
   read: Pick<Read, 'wallet' | 'amount' | 'network'>,
 ): Promise<string | null> {
   const until = Number(toSign[0]?.typedData.message['validBefore']) * 1000;

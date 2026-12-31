@@ -9,7 +9,8 @@ import type { ScreenProps } from '../screen.ts';
 import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx';
 import { Connect } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
-import { May, NEW, Others, Outside, Runs, Stops, Tell, Why, said, useRoom, useSignedIn, whatOf, type Room } from './room.tsx';
+import { May, NEW, Others, Outside, Runs, Stops, Tell, Why, othersOf, said, useRoom, useSignedIn, whatOf, type Room } from './room.tsx';
+import { isOn } from './state.ts';
 import '../../lab/lab.css';
 import '../../lab/alone/alone.css';
 import './your-ai.css';
@@ -55,7 +56,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
           <Connect inbox={inbox} engine={engine} done={() => to('')} />
           {at === NEW ? null : <Why />}
         </Pane>
-        {room.jobs.length ? (
+        {othersOf(room).length ? (
           <Pane label="Before">
             <Title>Before</Title>
             <Others room={room} to={to} />
@@ -83,7 +84,7 @@ function Job({ plug, engine, to, room, inbox, job }: Props): JSX.Element {
         ) : idea ? (
           <p className="rk-note">The Lab can’t be reached right now, so its idea can’t be tested.</p>
         ) : (
-          <Tell paying={!!payment} />
+          <Tell paying={!!payment} on={isOn(job, room.now)} runs={!!room.entry} />
         )}
       </Pane>
       <div className="ai-side">
@@ -131,7 +132,7 @@ function Job({ plug, engine, to, room, inbox, job }: Props): JSX.Element {
           </div>
         </Pane>
         <Pane label="Your others">
-          <Title>{room.jobs.length > 1 ? 'Your others' : 'Another one'}</Title>
+          <Title>{othersOf(room).length ? 'Your others' : 'Another one'}</Title>
           <Others room={room} to={to} />
           <div className="ai-pad">
             <button type="button" className="press quiet" onClick={() => to(NEW)}>

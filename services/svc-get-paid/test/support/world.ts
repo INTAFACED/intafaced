@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
+import type { ServiceName } from '@intafaced/contracts/service-keys';
 import {
   freePort,
   pretendFrontDoor,
@@ -76,6 +78,8 @@ export class World {
   readonly cleared = new Map<string, number>();
   /** Nobody says whether anybody has. */
   silent = false;
+  /** Nobody says whose a wallet is. */
+  unowned = false;
   running: Running | null = null;
   url = '';
   private count = 0;
@@ -195,6 +199,11 @@ export class World {
     this.who.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '')?.[1];
+      if (owned !== undefined) {
+        const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);
+        return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners }));
+      }
       const freeze = /^\/internal\/self-freeze\/(.+)$/.exec(req.url ?? '')?.[1];
       if (freeze !== undefined) {
         const asks = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', {
@@ -314,6 +323,21 @@ export class World {
     });
     const json: unknown = await answer.json();
     return { status: answer.status, json };
+  }
+  /** One call as another service of ours. */
+  async says(service: ServiceName | null, record: ProcedureRecord, body: unknown) {
+    const text = JSON.stringify(body);
+    const url = new URL(`${this.url}${record.transport === 'http' ? record.path : ''}`);
+    const kind = 'application/json';
+    const legacySecret = this.env.INTERNAL_SERVICE_SECRET ?? '';
+    const sign = service === null ? null : serviceCallSigner({ service, audience: 'svc-get-paid', legacySecret, s2s: undefined });
+    const answer = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': kind, ...sign?.(text, { method: 'POST', url, contentType: kind }) },
+      body: text,
+    });
+    const json: unknown = await answer.json();
+    return { status: answer.status, json, code: `${answer.status} ${JSON.stringify(json).match(/"code":"([^"]+)"/)?.[1] ?? ''}` };
   }
   async ok<T>(who: Human | Stranger | null, record: ProcedureRecord & { readonly output: z.ZodType<T> }, more: Asked = {}): Promise<T> {
     const { status, json } = await this.ask(who, record, more);

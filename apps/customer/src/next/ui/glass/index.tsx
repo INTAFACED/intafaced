@@ -20,7 +20,7 @@ import { later, useIntent, Waits } from '../columns/later.tsx';
 import { HouseIs, seenOf, useOpen, type House } from '../columns/kit.tsx';
 import { sharesOf } from '../columns/home.tsx';
 import { useOn } from '../columns/kept.ts';
-import { useArrives } from '../columns/taken.ts';
+import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { Times } from '../columns/times.tsx';
 import { known, houseRoom, type Page } from '../columns/trail.ts';

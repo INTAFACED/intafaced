@@ -43,6 +43,8 @@ import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { ordinary } from './ordinary.ts';
+import { morningRow } from './morning-said.ts';
+import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
@@ -53,7 +55,7 @@ import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asks
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { closeBy } from './close-by.ts';
-import { notYet } from './not-yet.ts';
+import { feltRow } from './felt.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
@@ -123,6 +125,8 @@ export interface Host {
   told?(words: string, good: boolean): void;
   /** Its own review says what was sent (did.ts), so nothing counts as changed before that. */
   tells?: true;
+  /** Opens the page of a whole morning, with what was said of it. Absent where there is no such page. */
+  morning?(said: string, seen: Seen): void;
   /** Puts the cursor in the field that reads a public address, for whoever has no account here. Absent where nothing reads one. */
   own?: (() => void) | undefined;
   /** "Buy solana" means the coin, to own it. On the desk it may as well be the future, so there the line asks. */
@@ -283,7 +287,7 @@ export interface Seen {
 const NONE: readonly never[] = [];
 export const val = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
 const watched = lastPress();
-const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l ? val(l.read()) : null) ?? NONE;
+export const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l ? val(l.read()) : null) ?? NONE;
 export const marketsOf = (plug: Plug): Shelf => shelf(list(plug.markets));
 /** From every room, so no room has to name it. */
 const AROUND: Place = {
@@ -336,7 +340,7 @@ const step = (s: Seen, id: string, title: string, note: string, act: Do, off: st
   do: act,
 });
 
-function marketRow(s: Seen, m: Market, by: Shelf['by']): Row {
+export function marketRow(s: Seen, m: Market, by: Shelf['by']): Row {
   const name = m.name && m.name !== m.base ? `${m.name}, ` : '';
   // Bitcoin is there twice: to own, and to go long or short on. Which one it is stands in words.
   return row(s, `market:${m.id}`, label(m, by), name + (m.kind === 'spot' ? 'the coin itself' : name ? 'future' : `${m.group} future`), {
@@ -705,6 +709,13 @@ const wants = (names: Shelf, text: string): string => wished(text, (w) => names.
 function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   // A stop that follows and an alert on an indicator have a row of their own.
   if ((trails(text) && !newWithTrail(text)) || asksWatch(text)) return null;
+  // "Close my account" is about the account, also of whoever has one trade open.
+  if (
+    /^(?:please )?(?:close|delete|end|remove|stop|exit|freeze|lock|cancel) (?:my |the |this )?(?:whole )?(?:account|profile)\b/i.test(
+      text.trim(),
+    )
+  )
+    return null;
   const ownWords = ordinary(text, (w) => names.calls.has(w) || names.said.has(w));
   // A question beyond the vocabulary can still be an old price lookup, but never a trade.
   if (questionsOn(s.plug) && soundsLikeQuestion(text) && !ownWords) return null;
@@ -723,7 +734,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     word = own.word;
     missed = f.missing;
     ghost = f.ghost;
-  } else if (!spoken && !ownWords && !soundsLikeATrade(asked)) return null;
+  } else if (!spoken && !ownWords && !soundsLikeATrade(asked) && !(spreads(s) && overTime(text))) return null;
   if (missed) {
     const said: Said = {
       draft: null,
@@ -746,6 +757,8 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     return names.own.has(k) || names.said.has(k);
   });
   const readLine = (l: string): Said => {
+    const over = readOverTime(s, l, (x) => readHere(s, x, alts));
+    if (over) return over;
     const follows = newWithTrail(l);
     if (!follows) return readHere(s, l, alts);
     const { away, stem } = follows,
@@ -1089,8 +1102,14 @@ function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
     .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
 }
 export function find(s: Seen, words: string): readonly Group[] {
+  // Somebody tells us something: no word of it may become an order.
+  const felt = feltRow(s, words);
+  if (felt) return [{ title: 'To us', rows: [felt] }];
+  // A whole morning in one sentence: none of its parts is done from the list.
+  const morning = morningRow(s, words);
+  if (morning) return [{ title: 'Do', rows: [morning] }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
-  if (notYet(words)) return closeBy(s, words);
+  if (lacking(s, words)) return closeBy(s, words);
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
     meant = asked === text ? [] : scansCalled(s, asked, NEAR);
@@ -1174,6 +1193,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
             `look|${text.trim()}`,
           ),
           ...(s.plug.copy ? [useRow(s, s.plug.copy, text.trim())] : []),
+          // What the screen itself makes of an address, such as the results of its trades.
+          ...[s.host.says?.(text) ?? []].flat().map((p) => placeRow(s, p)),
         ],
       },
     ];

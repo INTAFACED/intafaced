@@ -1,5 +1,6 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
+import { inForce } from './daily-loss-limit.js';
 
 export type CoolDownMode = 'advisory' | 'blocking';
 
@@ -38,6 +39,8 @@ export interface CoolDownStore {
   warned(key: CoolDownKey): Promise<readonly CoolDownWarnedOrder[]>;
   /** Everybody who asked for no new trades, until when. */
   holding(venueId: string, now: Date): Promise<readonly { readonly userId: string; readonly owner: string; readonly until: Date }[]>;
+  /** Everybody whose pause after a loss refuses new trades. */
+  pausing(venueId: string, now: Date): Promise<readonly { readonly userId: string; readonly owner: string; readonly minutes: number }[]>;
 }
 
 const Mode = z.enum(['advisory', 'blocking']);
@@ -91,6 +94,19 @@ export class SqlCoolDownStore implements CoolDownStore {
       SELECT user_id, owner, held_until FROM trade.user_venue_cool_downs WHERE venue_id = ${venueId} AND held_until > ${now}`,
     );
     return rows.map((r) => ({ userId: r.user_id, owner: r.owner, until: r.held_until }));
+  }
+
+  async pausing(venueId: string, now: Date) {
+    const rows = Row.array().parse(
+      // A change that is due counts from its moment on, and is only written into the row with the next one: both are read.
+      await this.sql`
+      SELECT * FROM trade.user_venue_cool_downs
+      WHERE venue_id = ${venueId} AND (mode = 'blocking' OR (pending AND pending_mode = 'blocking'))`,
+    );
+    return rows.flatMap((r) => {
+      const { userId, owner, active } = inForce(recordOf(r), now);
+      return active?.mode === 'blocking' ? [{ userId, owner, minutes: active.minutes }] : [];
+    });
   }
 
   async get({ userId, venueId, owner }: CoolDownKey) {

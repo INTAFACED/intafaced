@@ -7,6 +7,9 @@
     reason = "a test: a failure is the point"
 )]
 
+#[path = "automations_pay_yourself_db/bank.rs"]
+mod bank_receipts;
+
 use crate::support;
 
 use std::cell::Cell;
@@ -2117,21 +2120,13 @@ fn changing_an_overdue_older_cap_keeps_the_first_friday_and_the_next() {
 }
 
 #[test]
-fn a_missed_rent_stays_reserved_through_a_restart_until_its_owner_chooses() {
-    missed_rent("50", "80");
-}
-#[test]
-fn a_missed_large_rent_keeps_the_original_bill_allowance() {
-    missed_rent("1200", "1230");
-}
-fn missed_rent(amount: &str, balance: &str) {
+fn pay_now_for_an_early_bill_needs_spending_room_while_the_reservation_is_still_recent() {
     use svc_bank::transfers::ports::{MemoryIdentity, Pauses};
     let Some(db) = db() else { return };
-    set_now("2026-11-17T10:00:00Z");
+    set_now("2026-11-19T18:00:00Z");
     let mut b = bill_bank(&db);
-    let instruction = RENT.replace(r#""50""#, &format!(r#""{amount}""#));
-    bill_funds(&b, balance);
-    call(&b, ADA, "payYourself.bill", &instruction).ok();
+    bill_funds(&b, "1050");
+    call(&b, ADA, "payYourself.bill", RENT).ok();
     let due = at("2026-11-20T00:00:00Z").0;
     let history = MemoryIdentity::default();
     history.pauses.lock().unwrap().insert(
@@ -2148,14 +2143,91 @@ fn missed_rent(amount: &str, balance: &str) {
         extras: Box::new(MemoryIdentity::default()),
         ..svc_bank::transfers::Wiring::none()
     });
+    set_now("2026-11-20T01:00:00Z");
+    let partner = b.door.partner().partner.as_ref().unwrap();
+    partner
+        .lock()
+        .move_raw(
+            &svc_bank::partner::MoveRequest {
+                key: "morning".into(),
+                from: AccountRef::main(ADA, "USDC"),
+                to: AccountRef::main(BOB, "USDC"),
+                amount: amt("1000"),
+                payees: None,
+            },
+            clock(),
+        )
+        .unwrap();
+    let review = RENT.replace(
+        r#""reserve""#,
+        &format!(r#""resume","pause":"{}""#, due + 1),
+    );
+    let refused = call(&b, ADA, "payYourself.bill", &review);
+    assert_eq!(
+        refused.code(),
+        "bank.personal_transfer_daily_limit_exceeded"
+    );
+    assert!(refused.1.compact().contains("2026-11-21T01:00:00.000Z"));
+    assert_eq!(field(&rent(&b), "pause"), Json::str((due + 1).to_string()));
+    set_now("2026-11-21T01:00:00Z");
+    let paid = call(&b, ADA, "payYourself.bill", &review).ok();
+    assert_eq!(field(&paid, "stage"), Json::str("paid"));
+}
+#[test]
+fn a_missed_rent_stays_reserved_through_a_restart_until_its_owner_chooses() {
+    missed_rent("50", "80", false);
+}
+#[test]
+fn a_missed_large_rent_keeps_the_original_bill_allowance() {
+    missed_rent("1200", "1230", false);
+}
+#[test]
+fn another_freeze_after_review_needs_a_fresh_choice() {
+    missed_rent("50", "80", true);
+}
+fn missed_rent(amount: &str, balance: &str, previous: bool) {
+    use svc_bank::transfers::ports::{MemoryIdentity, Pauses};
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let mut b = bill_bank(&db);
+    let instruction = RENT.replace(r#""50""#, &format!(r#""{amount}""#));
+    bill_funds(&b, balance);
+    call(&b, ADA, "payYourself.bill", &instruction).ok();
+    let due = at("2026-11-20T00:00:00Z").0;
+    let paused = if previous {
+        db.client()
+            .execute("UPDATE bank.dated_bills SET reviewed_ms=$1", &[&(due + 2)])
+            .unwrap();
+        due + 5
+    } else {
+        due
+    };
+    let history = MemoryIdentity::default();
+    history.pauses.lock().unwrap().insert(
+        ADA.into(),
+        Pauses {
+            observed: 0,
+            periods: vec![(paused, Some(paused + 1))],
+        },
+    );
+    b.door = b.door.with_transfers(svc_bank::transfers::Wiring {
+        recipients: Box::new(BillAccount(RecipientStatus::Active)),
+        kyc_gates: Some(Box::new(BillGate(KycCapabilityState::Active))),
+        lock: Box::new(history),
+        extras: Box::new(MemoryIdentity::default()),
+        ..svc_bank::transfers::Wiring::none()
+    });
     set_now("2026-11-25T10:00:00Z");
     tick_bills(&b);
-    assert_eq!(field(&rent(&b), "pause"), Json::str((due + 1).to_string()));
+    assert_eq!(
+        field(&rent(&b), "pause"),
+        Json::str((paused + 1).to_string())
+    );
     assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
     assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
     let review = instruction.replace(
         r#""reserve""#,
-        &format!(r#""resume","pause":"{}""#, due + 1),
+        &format!(r#""resume","pause":"{}""#, paused + 1),
     );
     assert_ne!(call(&b, BOB, "payYourself.bill", &review).0, 200);
     for changed in [
@@ -2165,7 +2237,10 @@ fn missed_rent(amount: &str, balance: &str) {
     ] {
         assert_ne!(call(&b, ADA, "payYourself.bill", &changed).0, 200);
     }
-    call(&b, ADA, "payYourself.bill", &review).ok();
+    let first_answer = call(&b, ADA, "payYourself.bill", &review).ok();
+    // The receipt and the use of room are final before a worker runs.
+    assert_eq!(field(&first_answer, "stage"), Json::str("paid"));
+    assert_eq!(field(&rent(&b), "stage"), Json::str("paid"));
     assert_ne!(call(&b, ADA, "payYourself.bill", &review).0, 200);
     assert_ne!(
         call(
@@ -2221,4 +2296,110 @@ fn skipping_a_proposal_unblocks_the_next_week_and_a_late_receipt_still_counts() 
             .iter()
             .any(|m| m.0 == key && m.2 == "sent" && m.3 == "23.05")
     );
+}
+
+#[test]
+fn two_slow_bill_reads_leave_the_other_owners_card_and_list_available() {
+    use std::sync::{Condvar, mpsc};
+    use std::time::{Duration, Instant as Clock};
+    use svc_bank::cards::{
+        Wiring,
+        core::{self, IssueAsk},
+    };
+    use svc_bank::transfers::ports::{LockState, Pauses, SecurityLock};
+
+    struct Reading {
+        entered: mpsc::Sender<()>,
+        ready: Arc<(Mutex<bool>, Condvar)>,
+    }
+    impl SecurityLock for Reading {
+        fn read(&self, user: &str) -> Result<LockState, Refusal> {
+            SecurityLock::read(&Open, user)
+        }
+        fn pauses(&self, user: &str, now: i64) -> Result<Pauses, Refusal> {
+            if user == ADA {
+                let (flag, signal) = &*self.ready;
+                let guard = flag.lock().unwrap();
+                if !*guard {
+                    self.entered.send(()).unwrap();
+                    let (_guard, result) = signal
+                        .wait_timeout_while(guard, Duration::from_secs(5), |on| !*on)
+                        .unwrap();
+                    assert!(!result.timed_out());
+                }
+            }
+            Open.pauses(user, now)
+        }
+    }
+    let Some(db) = db() else { return };
+    let time = "2026-11-17T10:00:00Z";
+    set_now(time);
+    let mut b = bill_bank(&db);
+    assert_eq!(b.door.store().pool().unwrap().max(), 2);
+    let opts = crate::card_ops_kit::Opts::default();
+    let (entered, rx) = mpsc::channel();
+    let ready = Arc::new((Mutex::new(false), Condvar::new()));
+    b.door = b
+        .door
+        .with_cards(Wiring {
+            issuer: opts.issuer,
+            rank: opts.rank,
+            settings: opts.settings,
+            holds: Default::default(),
+        })
+        .with_transfers(svc_bank::transfers::Wiring {
+            lock: Box::new(Reading {
+                entered,
+                ready: ready.clone(),
+            }),
+            recipients: Box::new(BillAccount(RecipientStatus::Active)),
+            kyc_gates: Some(Box::new(BillGate(KycCapabilityState::Active))),
+            extras: Box::new(svc_bank::transfers::ports::MemoryIdentity::default()),
+            ..svc_bank::transfers::Wiring::none()
+        });
+    bill_funds(&b, "130");
+    let card = crate::card_ops_kit::uuid();
+    b.door
+        .cards_deps(clock(), |d| {
+            core::issue(
+                d,
+                &IssueAsk {
+                    card_id: card.clone(),
+                    user_id: BOB.into(),
+                    asset_id: "USDC".into(),
+                    per_authorization_limit: amt("100"),
+                },
+            )
+        })
+        .unwrap();
+    let b = &b;
+    std::thread::scope(|scope| {
+        for request in [
+            RENT.to_owned(),
+            RENT.replace("11000000", "12000000")
+                .replace("Rent", "Water"),
+        ] {
+            scope.spawn(move || {
+                set_now(time);
+                let _ = call(b, ADA, "payYourself.bill", &request).ok();
+            });
+        }
+        for _ in 0..2 {
+            rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        }
+        let begin = Clock::now();
+        let frozen = b
+            .door
+            .cards_deps(clock(), |d| core::set_status(d, &card, "frozen", Some(BOB)));
+        let spaces = call(b, BOB, "spaces.list", r#"{"limit":200}"#);
+        let elapsed = begin.elapsed();
+        *ready.0.lock().unwrap() = true;
+        ready.1.notify_all();
+        assert_eq!(frozen.unwrap().status, "frozen");
+        let _ = spaces.ok();
+        assert!(
+            elapsed < Duration::from_millis(300),
+            "freeze and list: {elapsed:?}"
+        );
+    });
 }
