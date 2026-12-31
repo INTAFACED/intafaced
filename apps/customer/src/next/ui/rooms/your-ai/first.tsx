@@ -35,7 +35,7 @@ export function Example({ phone = false }: { phone?: boolean }): JSX.Element {
     words = askOf(idea);
   return (
     <div className="ai-example">
-      <Chips of={COINS} on={coin} set={look} label="The coin it is about" />
+      <Chips of={COINS} on={coin} set={(next) => look(next)} label="The coin it is about" />
       <div className="ai-tell">
         <ul>
           <li>
