@@ -285,6 +285,57 @@
     --bf: 12.5px;
   }
 }
+.gp-page .gp-address {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  & svg {
+    width: 132px;
+    height: 132px;
+    border-radius: 8px;
+  }
+  & > div {
+    display: grid;
+    gap: 10px;
+  }
+  & code {
+    user-select: all;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--w1);
+  }
+}
+.gp-page .gp-top,
+.gp-page .gp-left {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--hair);
+  /* Nothing was bought, so their money comes before the next way to pay. */
+  &[data-first] {
+    padding: 0 0 14px;
+    border-top: 0;
+    border-bottom: 0.5px solid var(--hair);
+  }
+  & form {
+    display: grid;
+    gap: 8px;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & input {
+    height: 38px;
+    padding: 0 12px;
+    border-radius: var(--r);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.15);
+    color: var(--w1);
+    user-select: text;
+  }
+}
 .gp-page .gp-pays {
   list-style: none;
   &:empty {

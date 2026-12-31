@@ -36,7 +36,7 @@ struct Watch {
     resumed: HashMap<String, u64>,
     kept: Vec<Kept>,
     at: HashMap<String, usize>,
-    /// The first block this bank looked at. What was paid in before it, an earlier start of the bank has seen.
+    /// The first block a bank looked at on this chain, this one or an earlier start of it: `Since` keeps it.
     first: Option<u64>,
     from: Option<u64>,
     head: u64,
@@ -64,12 +64,21 @@ pub struct Arriving {
     pub waiting: Amount,
 }
 
+/// Keeps the block from which a bank has looked at a chain, over every start.
+pub trait Since: Send + Sync {
+    /// The block kept for this chain, by the hash of its first block. For the first chain ever that is `now`. One that came after another is
+    /// read from its beginning, because nobody has looked at it yet.
+    fn first(&self, chain_id: u64, genesis: &str, now: u64) -> Result<u64, String>;
+}
+
 pub struct PayInRail {
     pub rpc_url: String,
     pub chain_id: u64,
     pub token: String,
     pub decimals: u32,
     fetch: Box<dyn Fetch>,
+    /// None: only this start counts, as in a test of one start.
+    since: Option<Box<dyn Since>>,
     watch: Mutex<Watch>,
 }
 
@@ -149,11 +158,40 @@ pub fn for_stack(
         token,
         decimals: 6,
         fetch,
+        since: None,
         watch: Mutex::new(Watch::default()),
     }))
 }
 
 impl PayInRail {
+    #[must_use]
+    pub fn keeping(mut self, since: Box<dyn Since>) -> Self {
+        self.since = Some(since);
+        self
+    }
+
+    /// The block from which everybody is looked for. It is settled before anybody is, so a start never skips what came just before it.
+    fn first(&self, head: u64) -> Result<u64, String> {
+        if let Some(first) = self.watch().first {
+            return Ok(first);
+        }
+        let now = head.saturating_add(1);
+        let first = match &self.since {
+            None => now,
+            Some(kept) => {
+                let block = self.rpc(
+                    "eth_getBlockByNumber",
+                    Json::Array(vec![Json::str("0x0"), Json::Bool(false)]),
+                )?;
+                kept.first(self.chain_id, str_of(&block, "hash")?, now)?
+            }
+        };
+        let mut w = self.watch();
+        // Somebody can have been asked for already, from a later block on.
+        w.from = w.from.map(|from| from.min(first));
+        Ok(*w.first.get_or_insert(first))
+    }
+
     fn watch(&self) -> std::sync::MutexGuard<'_, Watch> {
         self.watch
             .lock()
@@ -424,7 +462,6 @@ impl PayInRail {
     }
 
     fn poll_inner(&self, partner: &TestPartner, now: impl Fn() -> Instant) -> Result<(), String> {
-        self.go_on(partner)?;
         let head_json = self.rpc("eth_blockNumber", Json::Array(Vec::new()))?;
         let head_text = match &head_json {
             Json::String(s) => s.clone(),
@@ -432,10 +469,11 @@ impl PayInRail {
             _ => return Err("TEST chain eth_blockNumber gave no number".to_owned()),
         };
         let head = u64::try_from(big(&head_text)?).map_err(|e| e.to_string())?;
+        let first = self.first(head)?;
+        self.go_on(partner)?;
         let (from, owners) = {
             let mut w = self.watch();
             w.head = head;
-            let first = *w.first.get_or_insert(head.saturating_add(1));
             let from = *w.from.get_or_insert(first);
             (from, w.owners.keys().cloned().collect::<Vec<_>>())
         };
@@ -506,7 +544,9 @@ impl PayInRail {
                 }
                 let block =
                     u64::try_from(big(str_of(log, "blockNumber")?)?).map_err(|e| e.to_string())?;
-                if block < w.resumed.get(&to).copied().or(w.first).unwrap_or(from) {
+                // Where somebody's own first block is later, what lies before it was credited, or it is found now.
+                let start = w.resumed.get(&to).copied().into_iter().chain(w.first);
+                if block < start.min().unwrap_or(from) {
                     continue;
                 }
                 let k = Kept {
@@ -643,16 +683,29 @@ mod tests {
 
     /// How far a chain is, and in which blocks it has a payment of 1 to one person.
     #[derive(Clone)]
-    struct Chain(std::sync::Arc<Mutex<(u64, Vec<u64>)>>);
+    struct Chain(std::sync::Arc<Mutex<(u64, Vec<u64>)>>, &'static str);
+    /// The block each chain was first looked at, over every start of the bank.
+    #[derive(Clone, Default)]
+    struct First(std::sync::Arc<Mutex<BTreeMap<String, u64>>>);
+    impl Since for First {
+        fn first(&self, _: u64, genesis: &str, now: u64) -> Result<u64, String> {
+            let mut kept = self.0.lock().unwrap();
+            let now = if kept.is_empty() { now } else { 0 };
+            Ok(*kept.entry(genesis.to_owned()).or_insert(now))
+        }
+    }
     impl Fetch for Chain {
         fn fetch(
             &self,
             req: &HttpRequest,
         ) -> Result<service_kit::http::HttpResponse, service_kit::http::FetchError> {
             let (head, paid) = self.0.lock().unwrap().clone();
+            let genesis = self.1;
             let body = req.body.clone().unwrap();
             let result = if body.contains("eth_blockNumber") {
                 format!("\"0x{head:x}\"")
+            } else if body.contains("eth_getBlockByNumber") {
+                format!(r#"{{"hash":"{genesis}"}}"#)
             } else if body.contains("eth_getTransactionReceipt") {
                 let hash = body.split("[\"0x").nth(1).unwrap();
                 let block = u64::from_str_radix(hash.split('"').next().unwrap(), 16).unwrap();
@@ -710,7 +763,10 @@ mod tests {
     /// A bank that has credited what was paid in block 10 and 20, and stopped before it could credit block 30.
     fn stopped() -> (Chain, Paper) {
         let (chain, paper) = (
-            Chain(std::sync::Arc::new(Mutex::new((5, vec![10, 20, 30])))),
+            Chain(
+                std::sync::Arc::new(Mutex::new((5, vec![10, 20, 30]))),
+                "0x01",
+            ),
             Paper::default(),
         );
         let (rail, partner) = start(&chain, &paper);
@@ -735,6 +791,94 @@ mod tests {
         assert_eq!(seen.len(), 3);
         assert!(seen.iter().all(|k| k.available_at.is_some()));
         assert_eq!(start(&chain, &paper).1.lock().book.moves_held(), 3);
+    }
+
+    /// Catches: a first payment that lands while the bank starts again and is never credited, however often it starts afterwards.
+    #[test]
+    fn a_first_payment_around_a_start_is_credited_once() {
+        // In the block before the bank stops, while it is down, and one confirmation short when it stops.
+        for (paid, stops_at) in [(30, 30), (33, 30), (20, 30)] {
+            for asks_again_at_once in [true, false] {
+                let (chain, paper, first) = (
+                    Chain(std::sync::Arc::new(Mutex::new((5, vec![]))), "0x01"),
+                    Paper::default(),
+                    First::default(),
+                );
+                let begin = || {
+                    let (rail, partner) = start(&chain, &paper);
+                    (rail.keeping(Box::new(first.clone())), partner)
+                };
+                let (rail, partner) = begin();
+                rail.route("ada");
+                rail.poll(&partner, now).unwrap();
+                *chain.0.lock().unwrap() = (stops_at, vec![paid]);
+                rail.poll(&partner, now).unwrap();
+                assert_eq!(partner.lock().book.moves_held(), 0, "{paid}");
+                chain.0.lock().unwrap().0 = 60;
+                let (rail, partner) = begin();
+                if asks_again_at_once {
+                    rail.route("ada");
+                }
+                rail.poll(&partner, now).unwrap();
+                // Whoever looks only after one more start finds it as well.
+                chain.0.lock().unwrap().0 = 90;
+                let (rail, partner) = begin();
+                rail.poll(&partner, now).unwrap();
+                rail.route("ada");
+                rail.poll(&partner, now).unwrap();
+                rail.poll(&partner, now).unwrap();
+                assert_eq!(has(&partner), "1", "{paid}, {asks_again_at_once}");
+                assert_eq!(start(&chain, &paper).1.lock().book.moves_held(), 1);
+            }
+        }
+    }
+
+    /// Catches: one that a later payment overtook, because the bank then looked only from that one on.
+    #[test]
+    fn a_missed_first_payment_is_found_although_a_later_one_was_credited() {
+        let (chain, paper, first) = (
+            Chain(std::sync::Arc::new(Mutex::new((5, vec![]))), "0x01"),
+            Paper::default(),
+            First::default(),
+        );
+        let (rail, partner) = start(&chain, &paper);
+        rail.keeping(Box::new(first.clone()))
+            .poll(&partner, now)
+            .unwrap();
+        // A bank without that memory misses the one in block 10 and credits the one in block 40.
+        *chain.0.lock().unwrap() = (30, vec![10, 40]);
+        let (rail, partner) = start(&chain, &paper);
+        rail.route("ada");
+        rail.poll(&partner, now).unwrap();
+        chain.0.lock().unwrap().0 = 60;
+        rail.poll(&partner, now).unwrap();
+        assert_eq!(has(&partner), "1");
+        let (rail, partner) = start(&chain, &paper);
+        let rail = rail.keeping(Box::new(first));
+        // The beta's own loop asks from its last look on.
+        rail.resume("ada", 41);
+        rail.poll(&partner, now).unwrap();
+        rail.poll(&partner, now).unwrap();
+        assert_eq!(has(&partner), "2");
+        assert_eq!(rail.credits("ada").0.len(), 2);
+    }
+
+    /// Catches: a payment on a TEST chain that started anew, made before this bank first looked at it.
+    #[test]
+    fn a_new_chain_is_read_from_its_beginning_for_everybody() {
+        let (paper, first) = (Paper::default(), First::default());
+        let old = Chain(std::sync::Arc::new(Mutex::new((500, vec![]))), "0x01");
+        let (rail, partner) = start(&old, &paper);
+        rail.keeping(Box::new(first.clone()))
+            .poll(&partner, now)
+            .unwrap();
+        let new = Chain(std::sync::Arc::new(Mutex::new((20, vec![3]))), "0x02");
+        let (rail, partner) = start(&new, &paper);
+        let rail = rail.keeping(Box::new(first));
+        rail.poll(&partner, now).unwrap();
+        rail.route("ada");
+        rail.poll(&partner, now).unwrap();
+        assert_eq!(has(&partner), "1");
     }
 
     #[test]

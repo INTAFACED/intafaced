@@ -1284,6 +1284,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       contract: async () => false,
       verified: async () => true,
       frozen: async () => false,
+      limit: async () => null,
       passed: async () => null,
       glance: { places: () => null, purses, others: () => [], verified: () => true, frozen: () => false, price: () => null },
       moved: () => undefined,

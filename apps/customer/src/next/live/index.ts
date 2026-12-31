@@ -41,7 +41,7 @@ import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
 import { createAlso, ownIdeas, withAlso } from './also';
 import { labLater } from './lab-later';
-import { nextDoor } from './next-door';
+import { awayNextDoor, nextDoor } from './next-door';
 import { replayLater } from './replay-later';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
@@ -631,7 +631,11 @@ const savesNow = runsNow('savings'),
       asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
     ),
   );
-joinsSavings({ runs: derive((get) => (get(nextDoor).is === 'loading' ? null : get(savesNow))), said: savingsNow.live((now) => now.said) });
+joinsSavings({
+  runs: derive((get) => (get(nextDoor).is === 'loading' ? null : get(savesNow))),
+  away: derive((get) => get(awayNextDoor)?.includes('savings') ?? null),
+  said: savingsNow.live((now) => now.said),
+});
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {

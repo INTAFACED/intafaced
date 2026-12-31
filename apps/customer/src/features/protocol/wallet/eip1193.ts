@@ -1,4 +1,4 @@
-import { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider } from '../../../shared/eip1193';
+import { ADDRESS, firstAddress, parseChainId, ProviderRpcError, toHexChainId, type Eip1193Provider } from '../../../shared/eip1193';
 import { isHashed, signsExactly, type HashedAction } from './hashed-action';
 
 export { ADDRESS, type Eip1193Provider };
@@ -148,7 +148,8 @@ export async function runSignRequest(
       return {
         status: 'failed',
         reason: 'wallet_error',
-        message: 'The wallet could not complete the request. Nothing was signed or sent.',
+        message:
+          error instanceof ProviderRpcError ? error.message : 'The wallet could not complete the request. Nothing was signed or sent.',
       };
     }
   })();

@@ -36,6 +36,8 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.OPEN_BUY_STAY,
   m_procedures.BUY_DOOR,
   m_procedures.OPEN_BUY_DOOR,
+  m_procedures.OPEN_REST_CREATE,
+  m_procedures.OPEN_REST_SIGN,
   m_procedures.CARD_HOLD,
   m_procedures.CARD_SETTLE,
   m_procedures.CARD_BACK,
