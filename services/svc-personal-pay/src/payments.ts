@@ -181,7 +181,7 @@ function open(app: App, row: PaymentRow): void {
 }
 
 /** What svc-money still keeps free for these: it had said yes to them before a freeze kept them back. */
-const keptFor = (rows: readonly PaymentRow[]): bigint => sumOf(rows.filter((p) => p.held_no !== null).map((p) => BigInt(p.units)));
+const keptFor = (rows: readonly PaymentRow[]): bigint => sumOf(rows.filter((p) => p.kept_no !== null).map((p) => BigInt(p.units)));
 
 /** Finds the one signature that belongs to each of these. */
 export async function fitting(

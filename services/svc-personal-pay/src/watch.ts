@@ -270,7 +270,7 @@ export class Watch {
               say,
               keep: () => sql`
                 UPDATE payments SET signature = NULL, signed_at = NULL, held_at = now(),
-                  held_no = CASE WHEN promised_at IS NOT NULL THEN coalesce(held_no, take_no, 0) END, sent_tx = NULL, sent_at = NULL, problem = NULL
+                  kept_no = CASE WHEN promised_at IS NOT NULL THEN coalesce(kept_no, take_no, 0) END, sent_tx = NULL, sent_at = NULL, problem = NULL
                 WHERE id = ${p.id} AND signature = ${p.signature} AND sent_tx IS NOT DISTINCT FROM ${p.sent_tx} AND stop_asked_at IS NULL AND seen IS NULL
                   AND outcome IS NULL RETURNING id`,
             }),

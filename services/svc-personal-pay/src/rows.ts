@@ -50,7 +50,7 @@ export interface PaymentRow {
   /** When it was kept back because its owner had frozen their account. Its signature was dropped then. */
   readonly held_at: Date | null;
   /** The question that svc-money had said yes to before it was kept back. It still keeps the money free under it, so a new yes is asked for by the same. */
-  readonly held_no: bigint | null;
+  readonly kept_no: bigint | null;
   readonly created_at: Date;
 }
 export interface PaymentView extends PaymentRow {
