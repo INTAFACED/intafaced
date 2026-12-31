@@ -34,6 +34,55 @@ const SAME: readonly (readonly [RegExp, string])[] = [
   ],
   [/^(?:unprotected|naked) (?:trades?|positions?)$/, 'am i safe'],
 ];
+/**
+ * What stands on a chart or in a list, said as a sentence: "show me btc on the 15 minute chart" is "btc 15m", and "markets with rising open interest" is
+ * "oi increase". The desk knows the short words, and Home and the phone know that they are the desk's.
+ */
+const SHOW = String.raw`(?:(?:please |can you |can i |i want to |let me )*(?:show|see|open|give|find|pull up|bring up|put|list|which|what|look at)(?: me)? )?(?:the |all |some |a )?`,
+  TIME = String.raw`(?:(\d{1,2}) ?-?(m|mins?|minutes?|h|hrs?|hours?|d|days?|w|weeks?)|(hourly|daily|weekly))`,
+  WHICH = String.raw`(?:markets?|coins?|tokens?|pairs?|ones?|everything) ?(?:are |is |have |has )?(?:with|that (?:have|has|are|is|show)|which (?:have|are)|where|having|in|near|at)?(?: (?:the|a|an))? ?`;
+const CHARTS: readonly (readonly [RegExp, coin: number, time: number])[] = [
+    [
+      new RegExp(
+        `^${SHOW}${COIN}(?:['’]s)?(?: chart)?(?: (?:on|in|at|with))?(?: (?:the|a|an))? ${TIME}(?: (?:charts?|candles?|time ?frame|bars?))?$`,
+      ),
+      1,
+      2,
+    ],
+    [new RegExp(`^${SHOW}${TIME}(?: (?:charts?|candles?|time ?frame|bars?))? (?:chart )?(?:of|for|on) ${COIN}$`), 4, 1],
+  [new RegExp(`^${SHOW}${TIME} ${COIN} (?:charts?|candles?|bars?)$`), 4, 1],
+  ],
+  LISTS: readonly (readonly [string, string])[] = [
+    [
+      '(?:rising|increasing|growing|climbing|more|higher) (?:open interest|oi)|(?:open interest|oi)(?: is)? (?:rising|increasing|growing|going up|climbing|up)',
+      'oi increase',
+    ],
+    ['(?:high|highest|biggest|most|expensive) funding(?: rates?)?|funding(?: is)? (?:high|highest)', 'highest funding'],
+    ['(?:low|lowest|negative) funding(?: rates?)?|funding(?: is)? (?:low|negative)', 'negative funding'],
+    ['(?:high|highest|biggest|most|a lot of) volume', 'most volume'],
+    ['oversold', 'oversold coins'],
+    ['overbought', 'overbought coins'],
+    ['breaking out', 'breakouts'],
+    ['(?:up|rising|moving up|gaining)(?: (?:the )?most)?(?: today)?', 'top gainers'],
+    ['(?:down|falling|dropping|losing)(?: (?:the )?most)?(?: today)?', 'biggest losers today'],
+  ];
+const LIST = LISTS.map(([said, means]) => [new RegExp(`^${SHOW}${WHICH}(?:${said})(?: (?:right )?now)?$`), means] as const),
+  /** Words between "show" and a time that are no coin: "open the last 24 hours", "show my 7 day pnl". */ NO_COIN =
+    /^(?:my|the|last|past|next|every|for|in|on|this|a|an|all|me|wait|break|pause|done|chart|charts|to|of|over|within|since|after|stop|alert|long|short|buy|sell|close|send|pay)$/;
+function deskSaid(text: string): string | null {
+  for (const [said, coin, time] of CHARTS) {
+    const m = said.exec(text);
+    // "Btc 24 hours" asks what it did in a day. Only a sentence about a chart, or one that wants it shown, is one.
+    if (!m || NO_COIN.test(m[coin]!) || !/\b(?:chart|candles?|time ?frame|bars?)\b/.test(text)) continue;
+    const word = m[time + 2],
+      unit = word ? { hourly: 'h', daily: 'd', weekly: 'w' }[word] : m[time + 1]![0];
+    const step = word ? `1${unit}` : `${Number(m[time])}${unit}`.replace(/^60m$/, '1h').replace(/^24h$/, '1d').replace(/^7d$/, '1w');
+    // A time the chart hasn't got stays as it was typed.
+    if (!/^(?:(?:1|3|5|15|30)m|(?:1|2|4|6|8|12)h|1d|1w)$/.test(step)) return null;
+    return `${m[coin]} ${step}`;
+  }
+  return LIST.find(([said]) => said.test(text))?.[1] ?? null;
+}
 export function tradersWords(typed: string): string {
   const text = typed
     .trim()
@@ -42,5 +91,10 @@ export function tradersWords(typed: string): string {
     .replace(/\s+/g, ' ');
   // Every line comes by here at every key, and hardly any is one of these.
   for (const [said, means] of SAME) if (said.test(text)) return text.replace(said, means);
-  return typed;
+  return (
+    (text.length < 90 &&
+      /\b(?:chart|candles?|time ?frame|bars?|markets?|coins?|tokens?|pairs?|ones?|everything)\b/.test(text) &&
+      deskSaid(text)) ||
+    typed
+  );
 }
