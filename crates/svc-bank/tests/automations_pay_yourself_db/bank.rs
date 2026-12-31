@@ -522,3 +522,116 @@ fn paying_a_missed_transfer_takes_its_room_before_the_worker_asks_the_bank() {
     assert_eq!(paid(), 1);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
 }
+
+#[test]
+fn a_third_payment_near_either_one_needs_its_own_confirmation() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "100");
+    let due = k.door.now().0 + 2 * DAY;
+    let ask = |id: &str, at: i64, previous: Option<&str>| {
+        let mut request = Json::obj([
+            ("id", Json::str(id)),
+            ("payee", Json::str(&payee)),
+            ("minor", Json::str("1001")),
+            ("currency", Json::str("GBP")),
+            ("fee", Json::str("0")),
+            ("debit", Json::str("1252")),
+            ("cadence", Json::str("once")),
+            ("times", Json::str("1")),
+            ("source", Json::str("new")),
+            ("firstMs", Json::str(at.to_string())),
+        ]);
+        if let (Json::Object(fields), Some(prior)) = (&mut request, previous) {
+            fields.push(("previousPayment".into(), Json::str(prior)));
+        }
+        call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &request)
+    };
+    let first = uuid();
+    let second = uuid();
+    ask(&first, due, None).ok();
+    ask(&second, due + 60_000, Some(&first)).ok();
+    for at in [due + 120_000, due - 60_000] {
+        assert_eq!(ask(&uuid(), at, None).code(), "bank.partner_move_conflict");
+    }
+    let third = uuid();
+    ask(&third, due - 60_000, Some(&second)).ok();
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "62.44");
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.cancel",
+        &Json::obj([("id", Json::str(&second))]),
+    )
+    .ok();
+    assert_eq!(ask(&uuid(), due, None).code(), "bank.partner_move_conflict");
+    ask(&uuid(), due, Some(&first)).ok();
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "62.44");
+}
+
+#[test]
+fn an_unavailable_account_read_during_submission_retries_the_original_receipt() {
+    use svc_bank::partner::{MoveRequest, payouts_account};
+    use svc_bank::transfers::ports::RecipientUnavailable;
+    let bank = PretendBank::start();
+    let Some((mut k, payee)) = setup(&bank) else {
+        return;
+    };
+    let now = k.door.now();
+    let id = uuid();
+    k.money().fund(HOLDER, None, "USDC", "40");
+    assert_eq!(
+        schedule(&k, &payee, &id, now.0 + DAY / 2, "new"),
+        "reserved"
+    );
+    let reserve = k
+        .money()
+        .moves(&format!("dated-bill:{id}:reserve"))
+        .remove(0);
+    let key = format!("dated-bill:{id}:pay");
+    k.money()
+        .0
+        .lock()
+        .move_raw(
+            &MoveRequest {
+                key: key.clone(),
+                from: reserve.to,
+                to: payouts_account("USDC"),
+                amount: reserve.amount,
+                payees: None,
+            },
+            now,
+        )
+        .unwrap();
+    k.db.client().execute("UPDATE bank.bank_orders SET stage='submitting',due_ms=$2,retry_ms=0 WHERE id=$1::text::uuid",&[&id,&now.0]).unwrap();
+    let configure = |down: bool| {
+        let reader = MemoryIdentity::default();
+        if down {
+            *reader.recipient_failure.lock().unwrap() = Some(RecipientUnavailable {
+                unset: false,
+                message: "Try again".to_owned(),
+            });
+        }
+        Wiring {
+            recipients: Box::new(reader),
+            lock: Box::<MemoryIdentity>::default(),
+            extras: Box::<MemoryIdentity>::default(),
+            ..Wiring::none()
+        }
+    };
+    k.door = k.door.with_transfers(configure(true));
+    let _retry = k.door.run_bank_orders();
+    assert_eq!(stage(&k, &id), "submitting");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    k.door = k.door.with_transfers(configure(false));
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+        .unwrap();
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(stage(&k, &id), "accepted");
+    assert_eq!(k.money().moves(&key).len(), 1);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+}
