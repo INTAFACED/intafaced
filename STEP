@@ -1,17 +1,23 @@
-if(!t.friend)t.friend=await kit.another('phone','receiver');
-const q=t.friend.page;await t.friend.go('/my');await q.getByText('Pay',{exact:true}).first().click({timeout:13000});
-const room=q.locator('[data-room=pay]:visible').first();
-await room.locator('button.py-shop').waitFor({timeout:12000});
-await q.waitForTimeout(1800);
-print('PAY receiver',await room.locator('.py-can').allInnerTexts());
-const name=async p=>p.evaluate(()=>document.body.innerText.match(/@trader_[\da-f]{6,}/i)?.[0]||'');
-await room.getByText('Ask for money',{exact:true}).click({timeout:9000});
-await q.waitForTimeout(1700);
-t.receiverName=await name(q);
-print('PAY receiver name',!!t.receiverName,await q.locator('.pay-me:visible').count(),await q.locator('.pay-who input:visible').count());
-const ph=await home('phone');await ph.go('/my');await ph.page.getByText('Pay',{exact:true}).first().click({timeout:14000});
-await ph.page.waitForTimeout(2800);
-print('PAY after withdrawal',await ph.page.locator('.py-can').allInnerTexts());
-await ph.page.getByText('Ask for money',{exact:true}).first().click({timeout:8000});await ph.page.waitForTimeout(1500);
-t.payerName=await name(ph.page);
-print('PAY sender name',!!t.payerName,await ph.page.locator('.pay-me:visible').count());
+const ph=await open('phone');
+if(!t.friend) throw Error('receiver not ready');
+async function person(browser){
+  await browser.go('/money');
+  const me=browser.page.locator('.pay-me:visible').first();
+  await me.waitFor({timeout:9000}).catch(()=>{});
+  const s=(await me.allInnerTexts())[0]||'';
+  print('PAY my name shown',s.includes('@'),s.includes('Nobody finds'));
+  return s.match(/@[a-zA-Z0-9_]+/)?.[0];
+}
+t.receiverName=await person(t.friend);
+t.payerName=await person(ph);
+if(t.receiverName&&t.payerName){
+ for(const [browser,query] of [[ph,'pay '+t.receiverName+' 4.50 for lunch'],[t.friend,'ask '+t.payerName+' 2 for tea']]){
+   await browser.go('/my/pay');
+   const p=browser.page,field=p.getByLabel('Who or what you pay').first();
+   await field.fill(query,{timeout:13000});
+   await p.waitForTimeout(1900);
+   print('PAY preview',await p.locator('.py-can').allInnerTexts(),await p.locator('.py-hits b').allInnerTexts().then(l=>l.map(x=>x.replace(/@\w+/g,'friend'))));
+   await field.press('Enter');await p.waitForTimeout(2000);
+   print('PAY draft', (await p.getByRole('dialog').last().innerText({timeout:5000}).catch(()=>'' )).replace(/@\w+/g,'friend').slice(-370));
+ }
+}
