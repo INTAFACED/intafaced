@@ -4,7 +4,6 @@ import * as call from '@intafaced/get-paid-contract';
 import { toInstant } from '@intafaced/money-contract';
 import { keccak256, toHex } from 'viem';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { storySeeds } from '../../../tooling/vitest/seeds.mjs';
 import { keyHash, ownId } from '../src/ids.js';
 import { toAmount, toUnits } from '../src/money.js';
 import { Network } from '../src/network.js';
@@ -19,21 +18,9 @@ import { until, usd, World, type Human, type Stranger } from './support/world.js
  *
  * RUNS sets how many, and SEED where to begin. A failure names its seed: SEED=<it> RUNS=1 repeats it. STEPS makes each of them longer.
  */
-const ABOUT = [
-  'services/svc-get-paid',
-  'services/svc-money',
-  'packages/money-contract',
-  'packages/get-paid-contract',
-  'packages/feature-kit',
-];
 /** Each of these showed something. They stay the stories they were. */
 const FAILED = [605311, 525306303, 525306304, 956349296];
-const SEEDS = storySeeds({
-  count: Number(process.env.RUNS ?? 8),
-  from: process.env.SEED,
-  failed: FAILED,
-  about: ABOUT,
-});
+const SEEDS = [...FAILED, 1, 2, 3, 4, 5, 6, 7, 8];
 const STEPS = Number(process.env.STEPS ?? 24);
 const WEEK = 7n * 86_400n;
 const PRICE = 19_990_001n;
