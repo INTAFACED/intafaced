@@ -753,4 +753,15 @@ export function askFirstChart(plug: Plug): void {
     if (!('value' in markets) || !markets.value.some((m) => m.id === market)) return;
   }
   askNow(plug.candles(market, chart.step, 'chart'), true);
+  const linked = seat.charts.slice(1).filter((panel) => panel.coin === chart.coin);
+  if (!linked.length || plug.borrowed || plug.replayAt !== undefined) return;
+  // A separate turn keeps the first chart out of the batch for the two smaller ones.
+  setTimeout(() => {
+    const now = visitAt(location);
+    if (!seat?.sits() || small() || now.room !== 'desk' || now.market !== at.market) return;
+    // A saved arrangement can replace either interval. Let its panels ask for exactly what they show.
+    const saved = plug.kept?.<unknown>('desk:boxes', null).read();
+    if (saved && (saved.is !== 'known' || saved.value !== null)) return;
+    for (const panel of linked) askNow(plug.candles(market, panel.step, 'chart'), true);
+  });
 }
