@@ -1,4 +1,5 @@
 import { WAIT_FRAME_MS, WAIT_LONGEST_MS, waitSchema, type AlertWait, type WaitFrame, type WaitPlan } from '@intafaced/contracts/alert-wait';
+import { conditionWords, frameWords } from '@intafaced/conditions';
 import { compareDecimalStrings } from './decimal.js';
 import type { Notification } from '../store.js';
 import type { MarkQuote, PriceAlert } from './types.js';
@@ -49,9 +50,9 @@ export type WaitVerdict =
 export type WaitingAlert = PriceAlert & { readonly wait: AlertWait; readonly expiresAt: Date };
 
 /** The exchange may still add a trade to a candle in the first moments after its last second. */
-const CANDLE_SETTLES_MS = 5_000;
+export const CANDLE_SETTLES_MS = 5_000;
 /** A longer gap than this between two looks is a span nobody watched. */
-const UNWATCHED_AFTER_MS = 60_000;
+export const UNWATCHED_AFTER_MS = 60_000;
 /** An answer to a candle that closed longer ago than this comes late, and says so. */
 const LATE_AFTER_MS = 120_000;
 /** How long after its end a waiting order still tries to learn what happened. */
@@ -141,7 +142,7 @@ async function judgeReached(
   return ended ? { kind: 'ended', unread: null } : { kind: 'hold', judgedTo: until };
 }
 
-function unreadable(
+export function unreadable(
   alert: WaitingAlert,
   { from, now, watchingSince }: { readonly from: Date; readonly now: Date; readonly watchingSince: Date },
   detail: string,
@@ -182,8 +183,8 @@ export function waitMessage(
   fired: { readonly price: string; readonly at: Date; readonly late: WaitSpan | null },
   standing: WaitStanding,
 ): WaitMessage {
-  const { wait } = alert;
-  const how = wait.frame === null ? 'reached' : 'closed';
+  const { wait, watch } = alert;
+  const how = watch ? 'watched' : wait.frame === null ? 'reached' : 'closed';
   return {
     titleKey: standing.kind === 'gone' ? 'notify.wait.gone.title' : 'notify.wait.ready.title',
     bodyKey: `notify.wait.${how}.${standing.kind}${fired.late ? '.late' : ''}.body`,
@@ -193,6 +194,7 @@ export function waitMessage(
       direction: alert.direction,
       targetPrice: alert.targetPrice,
       markPrice: fired.price,
+      ...(watch ? { condition: watch.on === 'close' ? `${conditionWords(watch)} ${frameWords(watch)}` : conditionWords(watch) } : {}),
       firedAt: utcText(fired.at),
       sentence: wait.sentence,
       standing: standing.kind,

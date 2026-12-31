@@ -454,11 +454,13 @@ export class NotificationDispatcher {
 }
 
 /** The order's own name holds the wallet's address, so a phone gets only its fingerprint. */
-function tagOf({ kind, params }: Notification): { tag?: string } {
+export function tagOf({ kind, params }: Notification): { tag?: string } {
   // The device adds the market (`push-sw.js`), and a page of the app names its own notice the same way (`urgent-notice.ts`).
   if (kind.startsWith('trade.urgent.')) return { tag: kind === 'trade.urgent.forced_close' ? 'forced' : 'unprotected' };
   const order = kind === 'trade.fill' ? params['order'] : null;
-  return typeof order === 'string' ? { tag: `order:${createHash('sha256').update(order).digest('hex').slice(0, 16)}` } : {};
+  // The end of an order over time is news of its own, so it doesn't take the place of its first piece without a sound.
+  const name = typeof order === 'string' && params['done'] === true ? `${order}:done` : order;
+  return typeof name === 'string' ? { tag: `order:${createHash('sha256').update(name).digest('hex').slice(0, 16)}` } : {};
 }
 
 function receiptKey(notificationId: string, channel: ChannelId): string {

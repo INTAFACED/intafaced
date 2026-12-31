@@ -12,6 +12,10 @@ use postgres::Row;
 use service_kit::{json::Json, money::Amount};
 
 type Answer = Result<Option<Json>, Refusal>;
+pub(super) fn move_key(purchase: &str, id: &str, kind: &str) -> String {
+    format!("card.partner.notice:{purchase}:{id}:{kind}")
+}
+
 fn cents(n: i64) -> Amount {
     Amount::from_scaled(i128::from(n) * 10_000_000_000_000_000)
 }
@@ -198,7 +202,7 @@ fn finish(
             continue;
         }
         let purchase: String = row.get(6);
-        let key = format!("card.partner.notice:{purchase}:{id}:{kind}");
+        let key = move_key(&purchase, &id, kind);
         // An unread book could hold this very step already. Then nothing is decided, and the next notice finishes it.
         let made = {
             let state = partner.lock();

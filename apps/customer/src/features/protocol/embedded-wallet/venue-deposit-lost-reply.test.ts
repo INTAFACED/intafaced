@@ -105,4 +105,18 @@ describe('#13163 a send whose answer was lost', () => {
     expect(await s.press(7)).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
     expect(await s.press()).toEqual({ ok: false, failure: 'chain' });
   });
+
+  // Catches: "the network turned it down" about a payment that is out already, after which somebody pays it once more.
+  it('says that the very same one went out before, and that nobody knows, each in its own words', async () => {
+    const answers = [
+      { status: 422, body: { error: 'already_waiting' } },
+      { status: 503, body: { error: 'not_known' } },
+    ];
+    const client = testProviderClient({ post: async () => answers.shift() ?? null, ticket: 'of this wallet' });
+    const press = () => client.sendTransaction('w1', { chainId: route.chainId, to: route.token, data: '0x', value: '0x1', nonce: 0 });
+    expect([await press(), await press()]).toEqual([
+      { ok: false, failure: 'twice' },
+      { ok: false, failure: 'down' },
+    ]);
+  });
 });

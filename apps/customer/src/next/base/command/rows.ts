@@ -43,6 +43,7 @@ import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { ordinary } from './ordinary.ts';
+import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
@@ -54,7 +55,6 @@ import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { closeBy } from './close-by.ts';
 import { feltRow } from './felt.ts';
-import { notYet } from './not-yet.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
@@ -337,7 +337,7 @@ const step = (s: Seen, id: string, title: string, note: string, act: Do, off: st
   do: act,
 });
 
-function marketRow(s: Seen, m: Market, by: Shelf['by']): Row {
+export function marketRow(s: Seen, m: Market, by: Shelf['by']): Row {
   const name = m.name && m.name !== m.base ? `${m.name}, ` : '';
   // Bitcoin is there twice: to own, and to go long or short on. Which one it is stands in words.
   return row(s, `market:${m.id}`, label(m, by), name + (m.kind === 'spot' ? 'the coin itself' : name ? 'future' : `${m.group} future`), {
@@ -731,7 +731,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     word = own.word;
     missed = f.missing;
     ghost = f.ghost;
-  } else if (!spoken && !ownWords && !soundsLikeATrade(asked)) return null;
+  } else if (!spoken && !ownWords && !soundsLikeATrade(asked) && !(spreads(s) && overTime(text))) return null;
   if (missed) {
     const said: Said = {
       draft: null,
@@ -754,6 +754,8 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     return names.own.has(k) || names.said.has(k);
   });
   const readLine = (l: string): Said => {
+    const over = readOverTime(s, l, (x) => readHere(s, x, alts));
+    if (over) return over;
     const follows = newWithTrail(l);
     if (!follows) return readHere(s, l, alts);
     const { away, stem } = follows,
@@ -1101,7 +1103,7 @@ export function find(s: Seen, words: string): readonly Group[] {
   const felt = feltRow(s, words);
   if (felt) return [{ title: 'To us', rows: [felt] }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
-  if (notYet(words)) return closeBy(s, words);
+  if (lacking(s, words)) return closeBy(s, words);
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
     meant = asked === text ? [] : scansCalled(s, asked, NEAR);
