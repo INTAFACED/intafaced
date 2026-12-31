@@ -118,7 +118,7 @@ it('finds the transaction in the name that Activity gives a line of the wallet',
     transfers: [transfer],
     native: [],
   };
-  const lines = passedOf(row as unknown as Parameters<typeof passedOf>[0], 'Base Sepolia', null, { has: new Set([WALLET]), name: 'USDC' });
+  const lines = passedOf(row as never, 'Base Sepolia', null, { has: new Set([WALLET]), name: 'USDC' });
   expect(lines.map(({ id }) => transactionOf(id))).toEqual([TX]);
   expect(['wallet:0xab:0', `wallet:${TX}:native:0`, 'spending:1'].map(transactionOf)).toEqual([null, null, null]);
 });
