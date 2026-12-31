@@ -1,6 +1,11 @@
-const m = globalThis.m;
-const other = await m.locator('body').innerText();
-await page.bringToFront(); await t.go('/my/get-paid').catch(()=>page.goto('https://app.local-test.invalid/my/get-paid')); await page.waitForTimeout(10000);
-const home = await page.locator('.gr').first().innerText().catch(()=>page.locator('body').innerText());
-await t.snap('gp-after');
-return { other: other.slice(0,900), home: home.slice(0,1500) };
+const m = globalThis.m; await m.bringToFront();
+await m.goto('https://app.local-test.invalid/pay/SaOMUHUoL9Dgbt1h'); await m.waitForTimeout(10000);
+const a = await m.locator('body').innerText();
+await page.bringToFront();
+const bars = await page.locator('.gr-month i').count(), lit = await page.locator('.gr-month i:not(.none)').count();
+await page.locator('.gr-month i.none').nth(3).hover(); await page.waitForTimeout(400);
+const empty = await page.locator('.gr-month p').innerText();
+await page.locator('.gr-month i:not(.none)').first().hover(); await page.waitForTimeout(400);
+const full = await page.locator('.gr-month p').innerText();
+await t.snap('gp-after-hover');
+return { member: a.slice(a.indexOf('Network fee'), a.indexOf('What happens')), bars, lit, empty, full };
