@@ -1009,14 +1009,17 @@ pub fn answer(d: &Deps<'_>, ctx: &crate::door::Ctx<'_>) -> Option<Result<Json, R
         "transfers.quote" => (|| {
             let asset = text(input, "assetId");
             let amount = parse_amount(text(input, "amount")).map_err(Refusal::Other)?;
-            let q = with(d.store, |c| {
+            let mut q = with(d.store, |c| {
                 super::terms::quote(c, user, asset, amount, d.now)
             })?;
             let network_fee = match d.custody.bank_for(user) {
-                Some(p) => p
-                    .limits(user, asset, d.now)?
-                    .send_fee
-                    .map_or(Json::Null, |f| Json::str(format_amount(f))),
+                Some(p) => {
+                    let limits = p.limits(user, asset, d.now)?;
+                    q.restrict_to(&limits);
+                    limits
+                        .send_fee
+                        .map_or(Json::Null, |f| Json::str(format_amount(f)))
+                }
                 None => Json::str("0"),
             };
             Ok(q.json(Some(if partner_fee_known(d, user) {
