@@ -1265,7 +1265,8 @@
       font-size: 25px;
       line-height: 31px;
     }
-    & h2 b {
+    /* The amount has a line of its own, unless the sentence goes on after it. */
+    & h2:not(.fo-whole) b {
       display: block;
     }
     &.cannot h2 b,
