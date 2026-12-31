@@ -621,6 +621,59 @@ mod tests {
     }
 
     #[test]
+    fn the_next_quote_and_check_see_a_release_even_if_the_counter_was_away() {
+        let count = Arc::new(Count::default());
+        let p = with(&count);
+        hold(&p, "a", "1000").unwrap();
+        count.silent.store(true, Ordering::SeqCst);
+        step(&p, CardStep::Release, "a", "400").unwrap();
+        assert_eq!(used(&p), amt("600"));
+        assert!(p.smaller_room("ada", amt("400")).is_err());
+        count.silent.store(false, Ordering::SeqCst);
+        *count.wallet.lock().unwrap() = amt("50");
+        assert_eq!(p.smaller_room("ada", amt("400")).unwrap(), amt("350"));
+        p.fits_the_shared_day("ada", amt("350")).unwrap();
+        assert_eq!(
+            code(p.fits_the_shared_day("ada", amt("350.01"))),
+            OVER_THE_DAY
+        );
+        assert_eq!(count.sum(), amt("600"));
+    }
+
+    #[test]
+    fn a_completed_retry_keeps_the_same_count_across_restarts() {
+        let count = Arc::new(Count::default());
+        let mut p = with(&count);
+        let failed: Result<(), _> = p.within_the_shared_day(
+            "ada",
+            T,
+            |_| {
+                Ok(vec![Went::new(
+                    "card.partner.hold:a",
+                    Way::Away,
+                    amt("800"),
+                    Amount::ZERO,
+                )?])
+            },
+            |_| Err(partner_down()),
+        );
+        assert!(failed.is_err());
+        hold(&p, "a", "800").unwrap();
+        assert_eq!(count.sum(), amt("800"));
+        count.silent.store(true, Ordering::SeqCst);
+        step(&p, CardStep::Release, "a", "800").unwrap();
+        count.silent.store(false, Ordering::SeqCst);
+        for _ in 0..3 {
+            p = p.with_day(Box::new(Arc::clone(&count)));
+            assert_eq!(p.smaller_room("ada", amt("1000")).unwrap(), amt("1000"));
+            assert_eq!(count.sum(), Amount::ZERO);
+            assert_eq!(count.rows.lock().unwrap().len(), 2);
+        }
+        hold(&p, "b", "1000").unwrap();
+        assert_eq!((used(&p), count.sum()), (amt("1000"), amt("1000")));
+    }
+
+    #[test]
     fn what_came_back_makes_room_there_too_also_after_a_restart() {
         let count = Arc::new(Count::default());
         let p = with(&count);
