@@ -145,8 +145,12 @@ impl Fetch for Chain {
     }
 }
 
+type PaidWeek = (String, String, pay_yourself::realised::Withdrawal);
 #[derive(Clone)]
-struct Trade(Arc<Mutex<(Read, Vec<TradeAsk>)>>);
+struct Trade(
+    Arc<Mutex<(Read, Vec<TradeAsk>)>>,
+    Arc<Mutex<Option<PaidWeek>>>,
+);
 
 type TradeAsk = (String, Instant, Option<Instant>);
 
@@ -172,6 +176,14 @@ fn realised(amount: &str, accounts: &[(&str, &str)]) -> Read {
 }
 
 impl RealisedSource for Trade {
+    fn completed(&self, user: &str, key: &str) -> Option<pay_yourself::realised::Withdrawal> {
+        self.1
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|(u, k, _)| u == user && k == key)
+            .map(|(_, _, r)| r.clone())
+    }
     fn weekly_enabled(&self) -> bool {
         true
     }
@@ -226,10 +238,13 @@ fn bank(db: &TestDb, rail: bool) -> Bank {
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
     let chain = Chain::new();
-    let trade = Trade(Arc::new(Mutex::new((
-        Read::Unread("bank.realised_unread".to_owned()),
-        Vec::new(),
-    ))));
+    let trade = Trade(
+        Arc::new(Mutex::new((
+            Read::Unread("bank.realised_unread".to_owned()),
+            Vec::new(),
+        ))),
+        Arc::new(Mutex::new(None)),
+    );
     let pay_in = pay_in::for_stack(
         rail,
         Some("http://127.0.0.1:8545"),
@@ -1123,4 +1138,75 @@ fn a_bill_rechecks_the_sender_and_permission_when_reserving_and_again_on_the_day
         Json::str("cancelled")
     );
     assert_eq!(partner_usdc(&b, ADA), Some(amt("80")));
+}
+
+#[test]
+fn an_answer_lost_with_the_phone_can_finish_only_for_the_proved_withdrawal_and_week() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    set_now("2026-11-20T00:00:01Z");
+    b.trade.answers(realised("200", &[(OWNER, "200")]));
+    b.door
+        .automations_deps(clock(), pay_yourself::run_weekly)
+        .unwrap();
+    let first = moves(&db, ADA);
+    assert_eq!(first[0].3, "51.00");
+    drop(b);
+    let b = bank(&db, true);
+    let receipt = pay_yourself::realised::Withdrawal {
+        owner: OWNER.into(),
+        destination: pay_in::address(ADA),
+        amount: amt("23.05"),
+        nonce: "197".into(),
+        tx_hash: format!("0x{}", "ac".repeat(32)),
+    };
+    let reconcile = |r| {
+        *b.trade.1.lock().unwrap() = Some((ADA.into(), first[0].0.clone(), r));
+        b.door
+            .automations_deps(clock(), pay_yourself::run_weekly)
+            .unwrap();
+    };
+    for wrong in [
+        pay_yourself::realised::Withdrawal {
+            owner: OTHER_OWNER.into(),
+            ..receipt.clone()
+        },
+        pay_yourself::realised::Withdrawal {
+            destination: pay_in::address(BOB),
+            ..receipt.clone()
+        },
+        pay_yourself::realised::Withdrawal {
+            tx_hash: String::new(),
+            ..receipt.clone()
+        },
+        pay_yourself::realised::Withdrawal {
+            amount: amt("51.01"),
+            ..receipt.clone()
+        },
+    ] {
+        reconcile(wrong);
+        assert_eq!(moves(&db, ADA), first);
+    }
+    reconcile(receipt.clone());
+    reconcile(receipt);
+    let sent = moves(&db, ADA);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].2, "sent");
+    assert_eq!(sent[0].3, "23.05");
+    assert_eq!(
+        record(&b, ADA, &first[0].0, OWNER, "197", "23.05").code(),
+        "ok"
+    );
+    assert_eq!(
+        record(&b, ADA, &first[0].0, OWNER, "197", "51").code(),
+        "bank.pay_yourself_conflict"
+    );
 }
