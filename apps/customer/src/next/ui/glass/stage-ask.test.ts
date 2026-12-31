@@ -1,5 +1,5 @@
 /** What a sentence with a part left out opens. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import type { Money, MoneyPreview, Somebody, Way } from '../../plug/money.ts';
@@ -7,7 +7,7 @@ import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
 import { understood } from './asked.tsx';
 import { asksMuch } from '../phone/opens.ts';
-import { formsOf } from './stage-ask.ts';
+import { dealNamed, formsOf, lastNamed } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
@@ -853,4 +853,14 @@ it('leaves the end of the account to its own line, and still says which name it 
     expect(formsOf(mine, 'close my acorn')[0]?.title).toBe('I don’t know “acorn”');
   }
   expect(formsOf(plug([trade]), 'close my btc')[0]?.page).toMatchObject({ k: 'sure', draft: { do: 'close', market: 'BTC-PERP' } });
+});
+
+// Catches: Search with nothing typed worked out every way to write every market in the middle of the press that leads Home.
+it('reads no market for an empty line', () => {
+  const read = vi.fn(plug([]).markets.read),
+    here: Plug = { ...plug([]), markets: { read, watch: () => () => undefined } };
+  expect([dealNamed(here, ' '), lastNamed(here, '')]).toEqual([null, null]);
+  expect(read).not.toHaveBeenCalled();
+  expect(lastNamed(here, 'my last BTC trade')?.symbol).toBe('BTC');
+  expect(read).toHaveBeenCalled();
 });
