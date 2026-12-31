@@ -46,8 +46,11 @@ export const moveSchema = z.object({
   final: z.boolean(),
   /** What moved. While it is on its way, what is meant to. */
   amount: sumSchema,
-  /** `wallet_off`: they have turned off everything that leaves their wallet, so nothing went into savings either. */
-  why: z.enum(['pool_short', 'ran_out', 'wallet_off']).nullable(),
+  /**
+   * `wallet_off`: they have turned off everything that leaves their wallet, so nothing went into savings either. `frozen`: they froze their account,
+   * so nothing moves by itself.
+   */
+  why: z.enum(['pool_short', 'ran_out', 'wallet_off', 'frozen']).nullable(),
   /** What the network took for it. We paid it, never the person. Null: not known yet. */
   fee: z.object({ amount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/), coin: z.string() }).nullable(),
   transaction: z.object({ hash: z.string().regex(/^0x[0-9a-f]{64}$/), url: z.string().nullable() }).nullable(),
@@ -133,6 +136,11 @@ export const overviewSchema = z.object({
   next: z.object({ amount: sumSchema, from: instantSchema, again: z.boolean() }).nullable(),
   /** The last time something should have gone in, everything that leaves their wallet was turned off. What is inside comes out all the same. */
   walletOff: z.boolean(),
+  /**
+   * While this says something nothing moves by itself, neither in nor back. `frozen`: they froze their account. `unanswered`: nobody can say right now
+   * whether they did. What they ask for themselves, to switch it off or to pay, still brings their money back into their wallet.
+   */
+  held: z.enum(['frozen', 'unanswered']).nullable(),
   /** For whoever switches it on. */
   offers: z.object({
     /** What lies above their level goes in from then on, because a payment of a moment ago comes first. Null: right after their yes. */
