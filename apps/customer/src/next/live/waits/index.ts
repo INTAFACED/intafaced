@@ -36,8 +36,9 @@ import { clock, MOVE_UNFINISHED } from '../orders/words';
 import { text, type Look, type Mine } from '../say/seen';
 import { sameWatch, type Watch } from '@intafaced/contracts/alert-watch';
 import { live, map, type Answer, type Get, type Store } from '../store';
-import { awayOf, draftOf, isMore, no, stillThere, toKeep, whenOf, type Held } from './plan';
+import { awayOf, draftOf, isMore, no, stillThere, whenOf, type Held } from './plan';
 import { happensAt } from './happens';
+import type { toKeep } from './keep';
 import type { readThen, readWait } from './read';
 import { actWords, came, waitsFor } from './words';
 
@@ -84,6 +85,7 @@ export interface WaitsDeps {
   /** Reads one line, also while its reader is still on its way (`say/coming.ts`). */
   readonly read: typeof readWait;
   readonly readThen: typeof readThen;
+  readonly toKeep: typeof toKeep;
   readonly positions: Live<readonly Held[]>;
   /** What the last read of the exchange found in this market: a review has just asked for it. Undefined: nobody knows. */
   readonly holds: (market: MarketId) => readonly Held[] | undefined;
@@ -276,7 +278,7 @@ export function createWaits(deps: WaitsDeps) {
   function keepable(one: WaitLook | null): WaitLook | null {
     if (!one?.ask) return one;
     if (tells(one.ask)) return one;
-    const wait = toKeep(one.ask, around());
+    const wait = deps.toKeep(one.ask, around());
     return 'refused' in wait ? { ...one, ask: null, problem: wait.words } : one;
   }
 
@@ -308,7 +310,7 @@ export function createWaits(deps: WaitsDeps) {
     const user = userId();
     if (!user) return no('sign_in', 'Sign in first. Nothing waits.');
     if (tells(ask)) return tellOf(ask);
-    const wait = toKeep(ask, around());
+    const wait = deps.toKeep(ask, around());
     if ('refused' in wait) return wait;
     const { when } = ask;
     const asks: NewWait = {

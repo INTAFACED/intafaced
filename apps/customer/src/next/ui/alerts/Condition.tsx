@@ -140,6 +140,10 @@ function Study({ side, change }: { side: WatchSide; change: (next: WatchSide) =>
 
 /** The order that gets ready: one line as in Search, what it does, and what nobody should find out later. */
 function Then({ act, look, order }: { act: string; look: WaitLook | null; order: (act: string) => void }): JSX.Element {
+  const says = useRef<HTMLParagraphElement>(null),
+    words = look?.ask ? look.act : look?.problem;
+  // In a low box what it does would stand under the buttons.
+  useEffect(() => says.current?.scrollIntoView?.({ block: 'nearest' }), [words]);
   return (
     <>
       <input
@@ -163,7 +167,7 @@ function Then({ act, look, order }: { act: string; look: WaitLook | null; order:
         </div>
       ) : null}
       {look && (look.ask || act.trim()) ? (
-        <p className="cond-says">
+        <p className="cond-says cond-then" ref={says}>
           <b>{look.ask ? capital(look.act) : look.problem}</b>
           {look.ask ? <span>{[look.effect, look.warns, whileAway(look)].filter(Boolean).join(' ')}</span> : null}
         </p>

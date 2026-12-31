@@ -117,6 +117,10 @@
     opacity: 0.66;
   }
 }
+.cond-then {
+  /* The buttons stay over the end of the form. */
+  scroll-margin-block: 50px;
+}
 .cond-no {
   margin: 0;
 }

@@ -490,7 +490,7 @@ function onWatch(
         draft: null,
         ...(/\b(?:whenever|every time|each time|always)\b/i.test(line) ? { again: true as const } : {}),
       },
-      warns: AGAIN,
+      warns: null,
     };
   if (new RegExp(`\\b(?:${IF})\\b`, 'i').test(act)) return { ...sofar, problem: 'One “if” in a line.' };
   if (mark === null) return { ...sofar, problem: `No price for ${m.base} yet.` };
@@ -532,10 +532,9 @@ function onWatch(
     does,
     effect: effect && `At the price now: ${effect}`,
     ...termsOf(s, m, d, does),
-    warns: [[...does.problems, ...x.problems].find((y) => y.weight === 'warns')?.words, AGAIN].filter(Boolean).join(' '),
+    warns: [...does.problems, ...x.problems].find((y) => y.weight === 'warns')?.words ?? null,
   };
 }
-const AGAIN = 'If it is so already, it waits for the next time.';
 
 /** An order that waits can't bring a leverage (plan.ts), so what it will use has to be said before it is kept. */
 function termsOf(s: Mine, m: Market, d: Draft, p: Preview): Pick<WaitLook, 'currentTerms'> {

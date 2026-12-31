@@ -755,6 +755,7 @@ const waiting = createWaits({
   seen: () => seenNow(typed),
   read: reader.wait,
   readThen: reader.then,
+  toKeep: reader.keep,
   positions: account.positions,
   holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
   preview: orders.preview,
