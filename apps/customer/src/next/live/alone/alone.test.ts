@@ -848,6 +848,27 @@ it('signs no closing order for another account', async () => {
   expect(one.signs).toEqual([]);
 });
 
+// Catches: the end that its owner agreed to, lost on the way from our service, so that a page shows the later date of the exchange (#21576).
+it('knows when a run ends by itself, and of one without such an end that it has none', async () => {
+  const one = tradesOf(),
+    ends = '2027-01-02T06:00:00.000Z';
+  one.world.ours = {
+    runs: [
+      { ...ENDED, endsAt: ends },
+      { ...ENDED, runId: 'open' },
+    ],
+  };
+  one.alone.runs.watch(() => undefined);
+  await vi.waitFor(() =>
+    expect(one.alone.runs.read()).toMatchObject({
+      value: [
+        { id: RUN, ends: Date.parse(ends) },
+        { id: 'open', ends: null },
+      ],
+    }),
+  );
+});
+
 // Catches: an idea that stops for good after 90 days, a second signature after a lost answer, or a permission for longer or for another account.
 it('lets one go on with one signature, also after an answer that never came', async () => {
   const agent = { kind: 'approve_agent', agentAddress: AGENT, agentName: 'strategy', validUntil: inDays(90) },

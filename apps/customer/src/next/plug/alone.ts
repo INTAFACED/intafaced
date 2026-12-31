@@ -94,6 +94,8 @@ export interface AloneRun {
    * can give it the next one, from two weeks before the end. Null: it is over, or waits for its first one.
    */
   readonly permission: { readonly until: Time; readonly over: boolean; readonly renews: boolean } | null;
+  /** When it stops by itself, for one that was agreed to with an end of its own. Null: it was started without one. */
+  readonly ends: Time | null;
   /** It is over and can't close what it holds any more, because its permission is gone. Only their own wallet can (`bringBack`). */
   readonly needsThem: boolean;
   /** Money can lie in its account, and nobody can say how much right now. False for one whose account went to a newer one. */

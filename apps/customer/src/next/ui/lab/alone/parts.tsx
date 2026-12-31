@@ -8,7 +8,7 @@ import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
-import { Face, long, many, when } from '../../columns/kit.tsx';
+import { day, Face, hour, long, many, when } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Amount, land, Lit, whyOf } from '../parts.tsx';
 import type { Lab } from '../state.ts';
@@ -637,8 +637,7 @@ function Holds({ run }: { run: AloneRun }): JSX.Element {
   );
 }
 /** What is used of each limit, drawn and said. */
-/** `ends`: when it stops by itself, for one that was agreed to with an end of its own. */
-export function Limits({ run, ends }: { run: AloneRun; ends?: string }): JSX.Element {
+export function Limits({ run }: { run: AloneRun }): JSX.Element {
   const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(madeCents(of)) : '0'),
     line = (name: string, of: Dec | null, most: Dec): JSX.Element => {
       const part =
@@ -669,8 +668,10 @@ export function Limits({ run, ends }: { run: AloneRun; ends?: string }): JSX.Ele
             : 'At either one it closes what it holds and stops for good. It has'}{' '}
         {exact(run.each, false)} for each trade, and one trade at a time.
       </p>
-      {ends && run.state !== 'over' ? (
-        <p className="words dim">It ends by itself on {ends}.</p>
+      {run.ends !== null && run.state !== 'over' ? (
+        <p className="words dim">
+          It ends by itself on {day(run.ends)} at {hour(run.ends)}.
+        </p>
       ) : run.permission && !run.permission.renews ? (
         <p className="words dim">
           The exchange lets it trade until {when(run.permission.until)}. Two weeks before that you can let it go on, with one signature.

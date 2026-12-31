@@ -42,6 +42,7 @@ export const runOf = (r: RunView, all: readonly RunView[]): AloneRun => ({
   inAll: r.made?.total ?? r.madeInAll ?? null,
   worth: worthOf(r),
   permission: r.permission ? { until: at(r.permission.until), over: r.permission.isOver, renews: r.permission.mayRenew } : null,
+  ends: atOf(r.endsAt ?? null),
   needsThem: r.needsThem === true,
   unread: isUnread(r, all),
   began: atOf(r.startedAt),
