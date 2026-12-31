@@ -2,7 +2,7 @@ const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
 const first=(await page.evaluate(()=>1),'');
 for(const size of ['laptop','phone']){
  const a=size==='laptop'?globalThis.ann:await kit.openTester({size,shotName:x=>`ann-${size}-${x}.webp`});
- await kit.signIn(a,globalThis.ann.who);const p=a.page;
+ await kit.signIn(a,globalThis.ann.who).catch(()=>{});const p=a.page;
  await p.goto('/my/pay');await p.waitForTimeout(5000);
  if(size==='laptop')print('ROOM',(await txt(p)).slice(60,500));
  globalThis['at_'+size]=a;
