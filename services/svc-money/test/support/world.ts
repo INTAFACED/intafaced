@@ -17,6 +17,7 @@ import {
   toUnits,
   type DayDoor,
   type MoneyDoor,
+  type Receipt,
   type Room,
   type Terms,
 } from '@intafaced/money-contract';
@@ -27,11 +28,15 @@ import { encodeFunctionData, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { readSettings } from '../../src/env.js';
 import { build, type Running } from '../../src/server.js';
+import { PretendSavings } from './savings.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const USD: Address = '0x000000000000000000000000000000000000d011';
 const ANYBODY: Address = '0x00000000000000000000000000000000000a11ce';
-const SERVICE = { 'people-pay': 'svc-personal-pay', 'get-paid': 'svc-get-paid' } as const satisfies Record<Room, string>;
+const SERVICE = { 'people-pay': 'svc-personal-pay', 'get-paid': 'svc-get-paid', save: 'svc-savings' } as const satisfies Record<
+  Room,
+  string
+>;
 const MOVE = [
   { name: 'from', type: 'address' },
   { name: 'to', type: 'address' },
@@ -71,6 +76,7 @@ export class Service implements MoneyWorld {
   private constructor(
     readonly network: World,
     readonly usdc: Usdc,
+    readonly savings: PretendSavings,
     readonly provider: Provider,
     readonly database: string,
     private readonly server: LocalPostgres,
@@ -81,6 +87,7 @@ export class Service implements MoneyWorld {
   static async start({ shaky, notCarried = false, env = {} }: Options = {}): Promise<Service> {
     const network = new World({ chainId: 84532, speed: 'brisk', seed: shaky ?? 1 });
     const usdc = new Usdc(network, USD);
+    const savings = new PretendSavings(network, usdc);
     await network.blocks(40);
     const provider = new Provider(network, shaky === undefined ? CALM : { ...anyMix(shaky), seed: shaky });
     // It has to be there at the start. What goes wrong goes wrong later.
@@ -109,7 +116,7 @@ export class Service implements MoneyWorld {
       ...front.settings,
       ...env,
     };
-    const service = new Service(network, usdc, provider, database, server, own, front);
+    const service = new Service(network, usdc, savings, provider, database, server, own, front);
     service.running = await service.serve(port);
     if (!notCarried) for (const room of ROOMS) await service.door(room).carry({ rows: [], last: true });
     provider.calm = false;
@@ -158,7 +165,20 @@ export class Service implements MoneyWorld {
     const fetcher: typeof fetch = (to, init) => fetch(to, init?.method === 'POST' ? { ...init, body: init.body ?? '{}' } : init);
     const at = { baseUrl: this.url, sign, errorOf, fetcher };
     return {
-      receipts: async () => (await callHttpRecord(MONEY_RECEIPTS, { ...at, input: undefined })).receipts,
+      receipts: async () => {
+        const all: Receipt[] = [];
+        for (let next: string | null = null; ;) {
+          const query: string = next === null ? '' : `?before=${next}`;
+          const page = await callHttpRecord(MONEY_RECEIPTS, {
+            ...at,
+            input: undefined,
+            fetcher: (to, init) => fetch(`${String(to)}${query}`, init),
+          });
+          all.push(...page.receipts);
+          next = page.next;
+          if (next === null) return all;
+        }
+      },
       open: () => callHttpRecord(MONEY_OPEN, { ...at, input: undefined }),
       off: () => callHttpRecord(MONEY_OFF, { ...at, input: undefined }),
       on: () => callHttpRecord(MONEY_ON, { ...at, input: undefined }),

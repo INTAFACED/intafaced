@@ -2072,7 +2072,8 @@
       "shape": [
         ["weekday", 247],
         ["cap", 27],
-        ["earnings", 470]
+        ["earnings", 470],
+        ["owner", 504]
       ],
       "catchall": "strict"
     },
@@ -4215,6 +4216,10 @@
     {
       "t": "enum",
       "values": ["new", "bill"]
+    },
+    {
+      "t": "optional",
+      "in": 244
     }
   ],
   "inputs": {

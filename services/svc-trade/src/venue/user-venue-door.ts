@@ -1,3 +1,4 @@
+import { PRACTICE_VENUE_ID } from '@intafaced/venue-contracts';
 import type { PaidSignatureGate } from './paid-signatures.js';
 import { requiresLiveWalletConnection, type VenueWalletConnectionGate } from './wallet-connection.js';
 import { isExplicitDevOrTest } from '@intafaced/config';
@@ -495,6 +496,7 @@ export type UserVenueDoorCode =
   | 'trade.cancel_all_after_rejected'
   | 'trade.cancel_all_after_unset'
   | 'trade.venue.withdraw_own_wallet_only'
+  | 'trade.venue_withdrawal_limit'
   | 'trade.venue_withdrawal_route_closed'
   | 'trade.venue_withdrawal_route_dearer'
   | 'trade.venue_withdrawal_below_fee'
@@ -650,6 +652,7 @@ function refusedApproval(row: StoredVenueAction): boolean {
 }
 const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
+const WEEKLY_PAYMENT = /^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/;
 /** It was made ready, and it can't go out any more. */
 const neverWent = (row: StoredVenueAction, at: number): boolean =>
   row.signature === null && (withdrawnOutcome(row) !== null || expired(row.prepared, at));
@@ -3194,6 +3197,19 @@ export class UserVenueDoor {
    * money out of the account first, and a route that closed or grew dearer than the amount would hold it on the way.
    */
   private async assertWithdrawalRouteStands(venue: UserVenue, account: UserVenueAccount, intent: VenueIntent): Promise<void> {
+    if (venue.venue.id === PRACTICE_VENUE_ID && intent.kind === 'withdraw') {
+      const read = await venue.practiceWithdrawal?.(account, intent.amount).catch(() => null);
+      const age = read ? this.deps.now().getTime() - read.asOf.getTime() : Infinity;
+      const room = read?.account && read.venueId === account.venueId && Math.abs(age) <= 60_000 ? read.value : null;
+      if (room?.allowed !== true)
+        throw new UserVenueDoorError(
+          room?.most == null
+            ? 'How much can leave trading is not known. Nothing was sent.'
+            : `Up to ${formatAmount(room.most)} USDC can leave trading safely.${room.why ? ` ${room.why}` : ''} Nothing was sent.`,
+          'trade.venue_withdrawal_limit',
+          409,
+        );
+    }
     switch (await this.withdrawalRouteRefusal(venue, account, intent)) {
       case 'closed':
         throw new UserVenueDoorError(
@@ -3350,7 +3366,7 @@ export class UserVenueDoor {
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
     const guard = await this.reviewed(() => readGuard(req.guard));
     if (guard && intent.kind !== 'place_order') invalid('a review confirms one order (kind place_order)');
-    const key =
+    let key =
       guard && intent.kind === 'place_order'
         ? await this.reviewedOrderKey(principal, this.businessKey(intent, req.actionKey), guard)
         : req.retryRefused === true && intent.kind === 'place_order'
@@ -3364,6 +3380,8 @@ export class UserVenueDoor {
               : intent.kind === 'move_trigger' && personPresses(caller)
                 ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
                 : this.businessKey(intent, req.actionKey);
+    if (key.startsWith('pay-yourself:rule:') && (intent.kind !== 'withdraw' || !WEEKLY_PAYMENT.test(key)))
+      invalid('Choose the weekly payday from the bank');
     const reviewedAt = reviewTime(req.reviewedAt ?? guard?.quotedAt);
     const deadlineAt = earliest(parseRequestDeadline(req.requestDeadline), parseRequestDeadline(guard?.deadline));
     if (deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
@@ -3513,6 +3531,28 @@ export class UserVenueDoor {
       guard && order.kind === 'place_order'
         ? { guard, venue, userId: principal.userId, account, order, acceptedRiskTier: req.acceptedRiskTier ?? null }
         : null;
+    // A second approval may reduce the same weekly withdrawal. Reserve the next immutable
+    // attempt only after the original is conclusively withdrawn under the submit claim.
+    if (finalIntent.kind === 'withdraw' && venue.venue.id === PRACTICE_VENUE_ID && key.startsWith('pay-yourself:rule:')) {
+      const next = finalIntent;
+      key = await this.retryOrderKey(principal, key, async (row) => {
+        const before = row.prepared;
+        if (
+          row.signature ||
+          before.intent.kind !== 'withdraw' ||
+          signer.role !== 'owner' ||
+          next.amount > before.intent.amount ||
+          !sameJson(before.account, account) ||
+          !sameJson(before.signer, signer) ||
+          !sameJson({ ...before.intent, amount: next.amount }, next)
+        )
+          return false;
+        if (next.amount === before.intent.amount && !withdrawnOutcome(row)) return false;
+        await this.assertWithdrawalRouteStands(venue, account, next);
+        const result = await this.withdrawUnsent(principal, row.businessKey);
+        return result === 'withdrawn' || result === 'refused';
+      });
+    }
     const existing = existingRead ? await existingRead : await this.deps.store.find(principal.userId, key);
     // Keep a retry on exactly the terms originally signed, even across a practice venue upgrade.
     if (finalIntent.kind === 'place_orders') {
@@ -4279,7 +4319,9 @@ export class UserVenueDoor {
    * signed for a venue that is no longer connected here, so only what our own books say of it counts, and this venue isn't asked.
    */
   async settleUnanswered(principal: Principal, actionKey: string, ofFormerVenue = false): Promise<VenueActionSettled> {
-    const key = (actionKey ?? '').trim();
+    // Devices keep the bank's weekly reference even when a smaller review replaces an unsigned one.
+    const base = (actionKey ?? '').trim();
+    const key = WEEKLY_PAYMENT.test(base) ? await this.retryOrderKey(principal, base, () => false) : base;
     const row = key ? await this.deps.store.find(principal.userId, key) : null;
     if (!row || !(await this.signedByThePerson(principal, row.prepared)))
       throw new UserVenueDoorError(`no action of yours under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);

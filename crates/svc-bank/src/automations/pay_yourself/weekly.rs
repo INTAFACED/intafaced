@@ -1,9 +1,7 @@
 //! A weekly instruction is a proposal for the owner to review. It cannot move money.
 //! The high and its unique instruction are committed together. Only a higher net result
 //! can support another proposal. An unanswered one blocks new proposals.
-use super::{
-    Deps, Read, Refusal, Rule, RunDue, amount_of, at, in_tx, next_weekday, pg, rule, validation,
-};
+use super::{Deps, Read, Refusal, Rule, RunDue, amount_of, at, in_tx, next_weekday, pg, rule};
 use service_kit::money::{Amount, Rounding, format_amount, mul_div};
 
 fn gross(net: Amount, high: Amount, cap: Amount, share: bool) -> Amount {
@@ -27,6 +25,67 @@ fn gross(net: Amount, high: Amount, cap: Amount, share: bool) -> Amount {
     }
 }
 
+/// All wallets count toward the same high. Only the wallet named on the proposal can sign it.
+/// On the first reading use the same best earner as the manual proposal. Never switch it silently.
+fn source_wallet<'a>(
+    accounts: &'a [(String, Amount)],
+    total: Amount,
+    previous: Option<&str>,
+) -> Option<&'a String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut sum = Amount::ZERO;
+    let mut best: Option<&(String, Amount)> = None;
+    for row in accounts {
+        if !super::realised::lower_address(&row.0) || !seen.insert(row.0.as_str()) {
+            return None;
+        }
+        sum = sum.checked_add(row.1)?;
+        if previous.is_none_or(|owner| owner == row.0) && best.is_none_or(|b| row.1 > b.1) {
+            best = Some(row);
+        }
+    }
+    if sum != total {
+        return None;
+    }
+    best.map(|row| &row.0)
+}
+
+// The first check on an older cap starts after the last period already accounted for.
+// From then on every check reads back to the same date, even across a losing week.
+fn start_of(r: &Rule) -> super::Instant {
+    r.counted_from.or(r.last_run_at).unwrap_or(r.created_at)
+}
+
+/// Only offer wallets in the same complete, person-scoped snapshot used by the weekly check.
+pub(super) fn wallets(d: &Deps<'_>, r: &Rule) -> Vec<String> {
+    let Some(source) =
+        d.w.pay_yourself
+            .realised
+            .as_ref()
+            .filter(|s| s.weekly_enabled())
+    else {
+        return vec![];
+    };
+    let start = start_of(r);
+    let end = super::Instant(d.now().0.min(r.next_run_at.0));
+    if end.0 <= start.0 || r.earnings == "paused" {
+        return vec![];
+    }
+    let Ok(Read::Realised(read)) = source.net(&r.user_id, &r.asset_id, start, end) else {
+        return vec![];
+    };
+    if read.venue_id != "intafaced-practice"
+        || read.as_of.0 < end.0
+        || source_wallet(&read.accounts, read.realised, None).is_none()
+    {
+        return vec![];
+    }
+    read.accounts
+        .into_iter()
+        .map(|(wallet, _)| wallet)
+        .collect()
+}
+
 pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Refusal> {
     let Some(source) =
         d.w.pay_yourself
@@ -37,23 +96,18 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
         out.unread += 1;
         return Ok(());
     };
-    let Some(start) = r.counted_from else {
-        return Err(validation("Set the weekly rule again."));
-    };
+    let start = start_of(r);
     let end = r.next_run_at;
     let Read::Realised(read) = source.net(&r.user_id, &r.asset_id, start, end)? else {
         out.unread += 1;
         return Ok(());
     };
-    let [(owner, net)] = read.accounts.as_slice() else {
+    let net = read.realised;
+    let Some(owner) = source_wallet(&read.accounts, net, r.earning_owner.as_deref()) else {
         out.unread += 1;
         return Ok(());
     };
-    if read.venue_id != "intafaced-practice"
-        || read.as_of.0 < end.0
-        || *net != read.realised
-        || r.earning_owner.as_ref().is_some_and(|a| a != owner)
-    {
+    if read.venue_id != "intafaced-practice" || read.as_of.0 < end.0 {
         out.unread += 1;
         return Ok(());
     }
@@ -67,7 +121,7 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
         if rule(tx, &r.user_id)?.as_ref() != Some(r) {
             return Ok(false);
         }
-        let payments=tx.query(&format!("SELECT amount::text, status, source FROM bank.pay_yourself_moves WHERE user_id=$1 AND (status='prepared' OR (source='manual' AND sent_at >= {} AND sent_at < {}))",at("$2"),at("$3")),&[&r.user_id,&r.last_run_at.unwrap_or(start).0.max(start.0),&end.0]).map_err(|e|pg(&e))?;
+        let payments=tx.query(&format!("SELECT amount::text, status, source FROM bank.pay_yourself_moves WHERE user_id=$1 AND (status='prepared' OR (source='manual' AND sent_at >= GREATEST({}, (SELECT manual_from FROM bank.pay_yourself_rules WHERE user_id=$1)) AND sent_at < {}))",at("$2"),at("$3")),&[&r.user_id,&r.last_run_at.unwrap_or(start).0.max(start.0),&end.0]).map_err(|e|pg(&e))?;
         let mut manual = Amount::ZERO;
         for payment in payments {
             let status: String = payment.try_get(1).map_err(|e| pg(&e))?;
@@ -79,15 +133,21 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
             )?);
         }
         let high = r.rewarded_high.saturating_add(manual);
-        let amount = gross(*net, high, r.cap, r.earnings == "share");
+        // Older caps include the venue fee. Never enlarge the amount a person chose.
+        let cap = if r.earnings == "legacy" {
+            r.cap.max(Amount::ONE) - Amount::ONE
+        } else {
+            r.cap
+        };
+        let amount = gross(net, high, cap, r.earnings == "share");
         let offer = amount > Amount::ZERO;
         if offer {
             let id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
             let key = format!("pay-yourself:rule:{}:{}", r.id, end.0);
             tx.execute(&format!("INSERT INTO bank.pay_yourself_moves (id,user_id,move_key,source,rule_id,asset_id,amount,status,owner,window_from,window_to,prepared_at) VALUES ($1::text::uuid,$2,$3,'rule',$4::text::uuid,$5,$6::text::numeric,'prepared',$7,{},{},{})",at("$8"),at("$9"),at("$10")),&[&id,&r.user_id,&key,&r.id,&r.asset_id,&format_amount(amount),owner,&start.0,&end.0,&now.0]).map_err(|e|pg(&e))?;
         }
-        let high = if offer { *net } else { high };
-        tx.execute(&format!("UPDATE bank.pay_yourself_rules SET rewarded_high=$2::text::numeric, earning_owner=$3,last_run_at={},next_run_at={} WHERE id=$1::text::uuid",at("$4"),at("$5")),&[&r.id,&format_amount(high),owner,&end.0,&next_weekday(r.weekday,now).0]).map_err(|e|pg(&e))?;
+        let high = if offer { net } else { high };
+        tx.execute(&format!("UPDATE bank.pay_yourself_rules SET counted_from=COALESCE(counted_from,{}),rewarded_high=$2::text::numeric, earning_owner=$3,last_run_at={},next_run_at={} WHERE id=$1::text::uuid",at("$6"),at("$4"),at("$5")),&[&r.id,&format_amount(high),owner,&end.0,&next_weekday(r.weekday,end).0,&start.0]).map_err(|e|pg(&e))?;
         Ok(offer)
     })?;
     if prepared {
@@ -98,27 +158,51 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
     Ok(())
 }
 
+/// Receipts arrive from the exchange by user and business key. The person and the timer
+/// use the same route, amount, network and precision checks before touching the stored move.
+pub(super) fn completed(
+    d: &Deps<'_>,
+    user: &str,
+    key: &str,
+) -> Option<super::realised::Withdrawal> {
+    let rail = d.t.partner.pay_in.as_ref()?;
+    let receipt = d.w.pay_yourself.realised.as_ref()?.completed(user, key)?;
+    if !super::realised::lower_address(&receipt.owner)
+        || !super::nonce_shape(&receipt.nonce)
+        || receipt.destination != rail.route(user)
+        || receipt.tx_hash.len() != 66
+        || !receipt
+            .tx_hash
+            .strip_prefix("0x")
+            .is_some_and(|hex| hex.bytes().all(|c| c.is_ascii_hexdigit()))
+        || receipt.amount <= Amount::ONE
+        || receipt.amount.scaled() % 1_000_000_000_000 != 0
+    {
+        return None;
+    }
+    Some(receipt)
+}
+
 /// A browser may be gone by the time a payout lands. This path cannot send anything.
 /// Each key has at most one withdrawal, including when trading allowed only a smaller amount.
 /// Check the venue outside the transaction and finish only the still-pending proposal.
 pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
-    let Some(source) =
-        d.w.pay_yourself
+    if d.t.partner.pay_in.is_none()
+        || !d
+            .w
+            .pay_yourself
             .realised
             .as_ref()
-            .filter(|s| s.weekly_enabled())
-    else {
+            .is_some_and(|s| s.weekly_enabled())
+    {
         return Ok(());
-    };
-    let Some(rail) = d.t.partner.pay_in.as_ref() else {
-        return Ok(());
-    };
+    }
     let batch = d.now().0.div_euclid(30_000).to_string();
     let rows = super::with(d.store(), |c| {
         c.query(
             "SELECT m.user_id,m.move_key,m.owner,m.amount::text FROM bank.pay_yourself_moves m
  JOIN bank.pay_yourself_rules r ON r.id=m.rule_id AND r.user_id=m.user_id
- WHERE m.source='rule' AND m.status='prepared' AND r.earnings!='legacy' AND m.asset_id='USDC'
+ WHERE m.source='rule' AND m.status='prepared' AND m.asset_id='USDC'
  AND m.window_from=r.counted_from AND m.owner=r.earning_owner
  ORDER BY hashtext(m.move_key || $1::text) LIMIT 12",
             &[&batch],
@@ -129,21 +213,10 @@ pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
         let text = |i: usize| row.try_get::<_, &str>(i).map_err(|e| pg(&e));
         let user = text(0)?;
         let key = text(1)?;
-        let Some(receipt) = source.completed(user, key) else {
+        let Some(receipt) = completed(d, user, key) else {
             continue;
         };
-        if receipt.owner != text(2)?
-            || !super::nonce_shape(&receipt.nonce)
-            || receipt.destination != rail.route(user)
-            || receipt.tx_hash.len() != 66
-            || !receipt
-                .tx_hash
-                .strip_prefix("0x")
-                .is_some_and(|hex| hex.bytes().all(|c| c.is_ascii_hexdigit()))
-            || receipt.amount <= Amount::ONE
-            || receipt.amount > amount_of(text(3)?)?
-            || receipt.amount.scaled() % 1_000_000_000_000 != 0
-        {
+        if receipt.owner != text(2)? || receipt.amount > amount_of(text(3)?)? {
             continue;
         }
         super::with(d.store(), |c| {
@@ -159,6 +232,37 @@ pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_high_includes_losing_wallets_and_preserves_the_wallet_to_sign() {
+        let a = format!("0x{}", "a".repeat(40));
+        let b = format!("0x{}", "b".repeat(40));
+        let rows = [
+            (a.clone(), Amount::whole(-900)),
+            (b.clone(), Amount::whole(200)),
+        ];
+        let net = Amount::whole(-700);
+        assert_eq!(source_wallet(&rows, net, None), Some(&b));
+        assert_eq!(source_wallet(&rows, net, Some(&a)), Some(&a));
+        assert_eq!(
+            gross(net, Amount::ZERO, Amount::whole(25), true),
+            Amount::ZERO
+        );
+        assert_eq!(source_wallet(&rows, Amount::whole(200), None), None);
+        assert_eq!(
+            source_wallet(&rows[1..], Amount::whole(200), Some(&a)),
+            None
+        );
+        assert_eq!(
+            source_wallet(
+                &[rows[1].clone(), rows[1].clone()],
+                Amount::whole(400),
+                None
+            ),
+            None
+        );
+        assert_eq!(source_wallet(&[], Amount::ZERO, None), None);
+    }
+
     #[test]
     fn recovery_does_not_reward_the_same_high_again() {
         let first = Amount::whole(200);

@@ -19,10 +19,10 @@ import {
 } from './schemas.js';
 
 /** Who may ask, and for which part of the app it speaks. Nobody says it in the call: the signature of the calling service decides it. */
-export const ROOM_OF = { 'svc-personal-pay': 'people-pay', 'svc-get-paid': 'get-paid' } as const satisfies Partial<
+export const ROOM_OF = { 'svc-personal-pay': 'people-pay', 'svc-get-paid': 'get-paid', 'svc-savings': 'save' } as const satisfies Partial<
   Record<ServiceName, Room>
 >;
-const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid'];
+const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid', 'svc-savings'];
 
 const base = { service: 'svc-money', transport: 'http', method: 'POST', access: { caller: 'service', callers } } as const;
 const CALL = { 'money.input_invalid': 'BAD_REQUEST', 'money.service_only': 'UNAUTHORIZED' } as const;
@@ -72,6 +72,8 @@ export const MONEY_TAKE = defineProcedure({
     /** The payer turned payments off, or wants no more than so much to leave in a day. */
     'money.off': 'CONFLICT',
     'money.over_day': 'CONFLICT',
+    /** Savings go only into the one contract that brings them back. */
+    'money.not_there': 'CONFLICT',
   },
   input: takeSchema,
   checks: {

@@ -16,6 +16,8 @@ export const TAKE_NOS = [
   'money.off',
   /** More than the payer lets go in 24 hours. */
   'money.over_day',
+  /** Savings go only into the one contract that brings them back. */
+  'money.not_there',
 ] as const;
 export type TakeNo = (typeof TAKE_NOS)[number];
 export type TakeAnswer = { readonly ok: true; readonly promises: readonly MoneyPromise[] } | { readonly ok: false; readonly code: TakeNo };

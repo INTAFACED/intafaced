@@ -108,10 +108,11 @@ const lastDay = (all: readonly Counted[], now: number): Counted[] =>
   all.filter(({ at, units }) => at <= now && at > now - DAY_MS && units > 0n).sort((a, b) => a.at - b.at);
 const beside = (elsewhere: readonly Elsewhere[], which: Elsewhere['counts']): Counted[] =>
   elsewhere.filter(({ counts }) => counts === which).map(({ at, units, back }) => ({ at: Date.parse(at), units: units - back }));
-/** What left, or can, from the wallet and from Spending. A payment for a later day counts from that day on. What gives money back doesn't count. */
+/** What left, or can, from the wallet and from Spending. A payment for a later day counts from that day on. What gives money back
+ * doesn't count, and what goes into their own savings doesn't either: it is still theirs. */
 export function countedOf(kept: readonly Kept[], elsewhere: readonly Elsewhere[], now: number): Counted[] {
   const wallet = kept
-    .filter((one) => !released(one) && one.terms.refunds === null)
+    .filter((one) => !released(one) && one.terms.refunds === null && one.room !== 'save')
     .map((one) => ({
       at: Math.max(Date.parse(one.takenAt), one.terms.validFrom === null ? 0 : Date.parse(one.terms.validFrom)),
       units: one.fact?.units ?? most(one),
@@ -201,7 +202,7 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readon
   }
   if (fresh.length > 0 && ward.off) return { no: 'money.off' };
   // What gives money back goes only to whoever paid it, and never more than that, so no limit stands in its way.
-  const paying = fresh.filter((terms) => terms.refunds === null);
+  const paying = room === 'save' ? [] : fresh.filter((terms) => terms.refunds === null);
   if (ward.day !== null) {
     const { day, used } = ward;
     const today = sum(paying.filter((terms) => counts(terms, seen.time)).map((terms) => toUnits(terms.amount)));
