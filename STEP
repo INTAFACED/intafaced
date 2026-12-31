@@ -1,10 +1,5 @@
-const { o, p } = globalThis; const paid = page.url();
-await t.go('/my/get-paid'); await kit.wait(1500); await page.getByLabel('What you sell, and for how much').fill('Morning calls $8 a month'); await kit.wait(500);
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1200);
-const code = new URL(await page.getByRole('link', { name: 'See what they see' }).getAttribute('href'), o).pathname.split('/').pop();
-await p.goto(o + '/my/get-paid/buy-' + code); await kit.wait(4000); await p.getByRole('button', { name: '3 months', exact: true }).click(); await kit.wait(400); await globalThis.hold(p, 'Hold to join'); await kit.wait(6000);
-print('YES', (await p.locator('body').innerText()).slice(60, 700));
-const wait = (j) => { if (Array.isArray(j)) j.forEach(wait); else if (j && typeof j === 'object') { if (j.state === 'planned' && j.why === null) j.why = 'paused'; Object.values(j).forEach(wait); } return j; };
-await p.context().route('**/v1/**', async (r) => { try { const a = await r.fetch(); if (!/json/.test(a.headers()['content-type'] ?? '')) return r.fulfill({ response: a }); await r.fulfill({ response: a, json: wait(await a.json()) }); } catch { await r.continue().catch(() => undefined); } });
-await p.goto(o + '/my/get-paid'); await kit.wait(4500); await p.locator('button.gr-row', { hasText: 'Morning calls' }).first().click(); await kit.wait(1500); print('ROOM', (await p.locator('body').innerText()).slice(60, 700)); await p.screenshot({ path: 'ot-room.png' }).catch(() => undefined);
-const ph = await home('phone'); const q = ph.page ?? ph; await q.goto(paid); await kit.wait(5000); await ph.snap('ot-phone'); print('PHONE', await q.evaluate(() => [innerWidth, document.documentElement.scrollWidth]), (await q.locator('body').innerText()).slice(0, 400));
+const { o, p } = globalThis; const urls = new Set(); let n = 0;
+const wait = (j) => { if (Array.isArray(j)) j.forEach(wait); else if (j && typeof j === 'object') { if (j.state === 'planned' && j.why === null) { j.why = 'paused'; n++; } Object.values(j).forEach(wait); } return j; };
+await p.route('**/v1/morning*', async (r) => { const a = await r.fetch(); urls.add(a.status()); await r.fulfill({ response: a, json: wait(await a.json()) }); });
+await p.goto(o + '/my/get-paid'); await kit.wait(4500); await p.locator('button.gr-row', { hasText: 'Morning calls' }).first().click(); await kit.wait(1500);
+print('CHANGED', n, [...urls]); print('ROOM', (await p.locator('.gr-list').last().innerText()));
