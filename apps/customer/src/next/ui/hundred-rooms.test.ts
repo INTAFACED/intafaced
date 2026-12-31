@@ -72,7 +72,7 @@ it('finds their notes, and tells which setup earned most and least', () => {
       ...plug,
       trades,
       money: { ...plug.money!, trades },
-      notes: partial<Notes>({ read: live(partial<Noted>({ of: new Map(of), setups: ['Breakout', 'Fade'] })) }),
+      notes: partial<Notes>({ read: live(partial<Noted>({ of: new Map(of), planned: new Map(), setups: ['Breakout', 'Fade'] })) }),
     }),
     both = told(
       note('BTC-PERP:1', 'BTC-PERP', 'Breakout'),
@@ -98,7 +98,7 @@ it('reads the notes for whoever asks about a setup, and answers when they are th
   c.open();
   c.type('which setup earns money');
   expect(c.read().rows[0]?.title).toBe('Loading');
-  now = { is: 'known', value: partial<Noted>({ of: new Map(), setups: [] }), at: 0 };
+  now = { is: 'known', value: partial<Noted>({ of: new Map(), planned: new Map(), setups: [] }), at: 0 };
   tell();
   expect(c.read().rows[0]?.title).toBe('No note yet');
   c.close();

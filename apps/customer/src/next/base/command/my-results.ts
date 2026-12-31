@@ -2,7 +2,7 @@
  * "Win rate this month", "average win on eth", "profit factor": what somebody's own closed trades came to, in one line of the box. The sums are the ones that
  * Results shows (`base/trade-results.ts`), so both always say the same.
  */
-import type { Dec } from '../../plug.ts';
+import type { Dec, Live, Plug } from '../../plug.ts';
 import { withSetups } from '../trade-notes.ts';
 import {
   closedIn,
@@ -50,6 +50,24 @@ const WHEN: readonly (readonly [RegExp, Period])[] = [
 
 const SETUPS =
   /^(?:(?:show|open|see|find)(?: me)? )?(?:my |the |a )?(?:(?:trade |trading )?notes?|(?:trade |trading )?setups?|(?:best|worst) setups?)$|^(?:which|what)(?: of my)? setups?\b.*\b(?:earns?|makes?|made|works?|wins?|loses?|lost|costs?|pays?|best|worst|money|profit(?:able)?)\b.*$/;
+const joined = new WeakMap<object, Live<unknown>>();
+/** An answer names one thing to wait for, and a setup's needs two: nothing else on the page may have asked for the notes yet. One for each feed, so it stays watched. */
+function both(trades: Live<unknown>, notes: Live<unknown>): Live<unknown> {
+  const there = joined.get(trades);
+  if (there) return there;
+  const one: Live<unknown> = {
+    read: () => notes.read(),
+    watch(on) {
+      const [first, second] = [trades.watch(on), notes.watch(on)];
+      return () => {
+        first();
+        second();
+      };
+    },
+  };
+  joined.set(trades, one);
+  return one;
+}
 /** "Which setup earns money", "note": what the kinds of trade they named came to, the best one first. */
 function mySetups(s: Seen, t: string) {
   // The desk has a place of its own for the bare word, beside the chart: that opens, instead of an answer that leads away from it.
@@ -59,23 +77,25 @@ function mySetups(s: Seen, t: string) {
   if (!feed || !plug.notes || val(plug.who.read())?.as !== 'person') return null;
   const [trades, notes] = [feed.read(), plug.notes.read.read()],
     [all, noted] = [val(trades), val(notes)],
+    from = both(feed, plug.notes.read),
     whose = besideTheirs(plug) ? 'Your own account · ' : '',
     more = [{ id: 'past', title: 'See your trades and their notes', do: room(s, 'activity') }];
-  // One list is watched at a time: the notes first, which nothing else on the page may have asked for yet.
   if (!all || !noted) {
-    const wait = !noted ? { now: notes, from: plug.notes.read } : { now: trades, from: feed };
-    return { title: wait.now.is === 'loading' ? 'Loading' : 'Not known right now', note: `${whose}Your setups`, from: wait.from, more };
+    const loading = trades.is === 'loading' || notes.is === 'loading';
+    return { title: loading ? 'Loading' : 'Not known right now', note: `${whose}Your setups`, from, more };
   }
   const named = groupsOf(withSetups(all, noted), 'Setup').filter((one) => one.name !== NO_SETUP),
     bad = /\b(?:worst|loses?|lost|costs?)\b/.test(t),
     one = bad ? named.at(-1) : named[0];
-  if (!one)
+  if (!one) {
+    const written = noted.of.size + noted.planned.size;
     return {
-      title: noted.of.size ? `${noted.of.size} ${noted.of.size === 1 ? 'note' : 'notes'}, no result for a setup yet` : 'No note yet',
+      title: written ? `${written} ${written === 1 ? 'note' : 'notes'}, no result for a setup yet` : 'No note yet',
       note: `${whose}Write why you take a trade beside it, with a name such as Breakout`,
-      from: feed,
+      from,
       more,
     };
+  }
   const { total, won, count } = one.results,
     missing = val(plug.money?.untold?.read())?.length ?? 0;
   return {
@@ -88,7 +108,7 @@ function mySetups(s: Seen, t: string) {
     ]
       .filter(Boolean)
       .join(' · '),
-    from: feed,
+    from,
     more,
     copy: total,
   };
