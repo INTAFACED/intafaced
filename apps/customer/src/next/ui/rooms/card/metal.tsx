@@ -7,32 +7,26 @@ import type { CardPart, Metal, PocketCard } from '../../../plug/rooms/card.ts';
 import { Mark } from '../../columns/mark.tsx';
 import './metal.css';
 
-export const METALS: readonly (readonly [Metal, string, string])[] = [
-  ['dragon', 'Dragon', 'Black steel'],
-  ['tiger', 'Tiger', 'Titanium'],
-  ['wolf', 'Wolf', 'Brushed steel'],
-];
-export const metalOf = (id: string | null): Metal => (id === 'tiger' || id === 'wolf' ? id : 'dragon');
+/** The one that was picked: the dragon in black steel. Every card carries it, and its name and number tell it apart. */
+export const METAL: Metal = 'dragon';
 
-/** The engravings come only to who is signed in, once for each metal while the room is open. */
-const brought = new WeakMap<CardPart, Map<Metal, Promise<string | null>>>();
-function useEngraving(engine: CardPart, metal: Metal): string | null {
-  const [is, set] = useState<{ metal: Metal; url: string | null } | null>(null);
+/** The engraving comes only to who is signed in, once while the room is open. */
+const brought = new WeakMap<CardPart, Promise<string | null>>();
+function useEngraving(engine: CardPart): string | null {
+  const [is, set] = useState<{ of: CardPart; url: string | null } | null>(null);
   useEffect(() => {
     let gone = false;
-    const all = brought.get(engine) ?? new Map<Metal, Promise<string | null>>();
-    brought.set(engine, all);
-    const one = all.get(metal) ?? engine.finish(metal).catch(() => null);
-    all.set(metal, one);
+    const one = brought.get(engine) ?? engine.finish(METAL).catch(() => null);
+    brought.set(engine, one);
     void one.then((url) => {
-      if (!url) all.delete(metal);
-      if (!gone) set({ metal, url });
+      if (!url) brought.delete(engine);
+      if (!gone) set({ of: engine, url });
     });
     return () => {
       gone = true;
     };
-  }, [engine, metal]);
-  return is?.metal === metal ? is.url : null;
+  }, [engine]);
+  return is?.of === engine ? is.url : null;
 }
 
 /** Where the light lies, followed softly: written straight into the plate, so no picture of React is drawn for it. */
@@ -89,31 +83,28 @@ function useLight(el: RefObject<HTMLElement | null>, off: boolean) {
 
 export function Plate({
   engine,
-  metal,
   card,
   name,
   glints = 0,
 }: {
   engine: CardPart;
-  metal: Metal;
   card?: Pick<PocketCard, 'panTail' | 'status'> | undefined;
   name?: string | undefined;
   /** Each new number lets it gleam once. */ glints?: number;
 }): JSX.Element {
   const el = useRef<HTMLDivElement>(null),
-    cut = useEngraving(engine, metal),
+    cut = useEngraving(engine),
     [broken, breaks] = useState<string | null>(null),
     url = cut && cut !== broken ? cut : null,
     cold = card ? card.status !== 'active' : false,
     light = useLight(el, cold),
-    [, animal, steel] = METALS.find(([k]) => k === metal)!,
     state = card?.status === 'frozen' ? 'Frozen' : card?.status === 'closed' ? 'Closed' : card?.status === 'inactive' ? 'Not active' : null;
   return (
     <div
       ref={el}
-      className={`cm ${metal}${url ? ' cut' : ''}${cold ? ' cold' : ''}`}
+      className={`cm${url ? ' cut' : ''}${cold ? ' cold' : ''}`}
       role="img"
-      aria-label={[name, `${animal}, ${steel}`, card ? `ends in ${card.panTail}` : null, state].filter(Boolean).join('. ')}
+      aria-label={[name, 'Dragon, black steel', card ? `ends in ${card.panTail}` : null, state].filter(Boolean).join('. ')}
       style={url ? ({ '--cut': `url("${url}")` } as CSSProperties) : undefined}
       {...light}
     >
@@ -142,10 +133,10 @@ export function Plate({
   );
 }
 /** The same card, small, to choose one of them. */
-export function Small({ engine, metal, cold }: { engine: CardPart; metal: Metal; cold?: boolean }): JSX.Element {
-  const url = useEngraving(engine, metal);
+export function Small({ engine, cold }: { engine: CardPart; cold?: boolean }): JSX.Element {
+  const url = useEngraving(engine);
   return (
-    <i className={`cm-small ${metal}${cold ? ' cold' : ''}`} aria-hidden>
+    <i className={`cm-small${cold ? ' cold' : ''}`} aria-hidden>
       {url ? <img src={url} alt="" draggable={false} /> : <Mark />}
     </i>
   );

@@ -173,7 +173,7 @@ function Flowing({
           className="m-copy"
           onClick={() => (over?.k === 'surepay' && !flow.bare ? set({ ...flow, over: null }) : end())}
         >
-          {over?.k === 'surepay' && !flow.bare ? 'Change it' : over?.k === 'paid' ? 'Done' : 'Leave it'}
+          {over?.k === 'surepay' && !flow.bare ? 'Change it' : over?.k === 'paid' ? 'Done' : 'Cancel'}
         </button>
       </div>
       <div className="money in-sheet py-flow">

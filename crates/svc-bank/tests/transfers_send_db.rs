@@ -300,7 +300,7 @@ impl Bank {
         let partner = self.door.partner();
         let w = transfers_wiring(&self.identity, &self.bus, o);
         let store = self.store();
-        let custody = partner.custody(&store);
+        let custody = partner.custody(&store, w.lock.as_ref());
         f(&transfers::Deps {
             store: &store,
             ledger: &EmptyLedger,

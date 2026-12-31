@@ -42,6 +42,10 @@ describe('the line of the Pay room', () => {
       expect(meant(half)).toEqual({ is: 'unknown' });
     expect(meant('id 40')).toMatchObject({ is: 'people', asked: { names: ['id'], amount: '40' } });
   });
+  it('names no shop from its code alone, and pays nobody whose name only looks right', () => {
+    expect(meant('upi://pay?pa=test@bank&am=4.20')).toEqual({ is: 'shop' });
+    expect(meant('m\u0430ya 40').is).toBe('unknown');
+  });
   it('opens nothing for the bill of another site, and takes no amount it can’t read whole', () => {
     expect(meant('https://elsewhere.example/my/pay/bill/6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11').is).toBe('unknown');
     expect(meant('maya 40.505')).not.toHaveProperty('asked');

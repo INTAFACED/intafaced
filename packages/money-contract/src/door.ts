@@ -12,6 +12,8 @@ export const TAKE_NOS = [
   /** What it gives back isn't known here, hasn't arrived, or was paid to somebody else. */
   'money.refund_unknown',
   'money.refund_too_much',
+  /** Savings go only into the one contract that brings them back. */
+  'money.not_there',
 ] as const;
 export type TakeNo = (typeof TAKE_NOS)[number];
 export type TakeAnswer = { readonly ok: true; readonly promises: readonly MoneyPromise[] } | { readonly ok: false; readonly code: TakeNo };

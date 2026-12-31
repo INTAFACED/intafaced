@@ -19,6 +19,7 @@ import {
   Purchases,
   Purposes,
   Refused,
+  Shut,
   Tells,
   Unread,
   Weeks,
@@ -30,18 +31,27 @@ import './card.css';
 export function Card(props: ScreenProps<CardPart>): JSX.Element {
   const { owner } = props.engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
-  return user ? <Yours key={user} {...props} /> : <First engine={props.engine} press={props.door} words="Sign in to get yours" />;
+  return user ? <Yours key={user} {...props} /> : <First engine={props.engine} press={props.door} words="Sign in" makes />;
 }
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const now = useCards(engine, at, to),
     lost = lostOf(at, now),
-    making = at === 'new' || at.startsWith('new/') || !!lost,
+    making = now.makes !== false && (at === 'new' || at.startsWith('new/') || !!lost),
     form = useDraft(at, lost),
     bought = now.bought ?? [],
     shops = [...new Set(bought.filter(counts).map((x) => x.shop))];
   if (!now.all) return <Waits engine={engine} lost={now.lost} />;
   if (!now.card)
-    return <First engine={engine} press={() => void now.first()} busy={now.busy === 'first'} bad={now.bad} words="Get this card" />;
+    return (
+      <First
+        engine={engine}
+        press={() => void now.first()}
+        busy={now.busy === 'first'}
+        bad={now.bad}
+        makes={now.makes}
+        words="Get this card"
+      />
+    );
   /** One card and nothing bought: the card lies where it lay at the welcome, and beside it what comes next. */
   const fresh = !making && now.open.length < 2 && !!now.bought && !bought.length;
   return (
@@ -61,7 +71,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
               </div>
               {now.open.length ? (
                 <button type="button" className="m-copy" onClick={() => to(now.open[0]!.id)}>
-                  Leave it
+                  Cancel
                 </button>
               ) : null}
             </div>
@@ -104,10 +114,12 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
             <Pile now={now} engine={engine} to={to} making={making} />
           </Pane>
         )}
-        <Pane label="A card for one thing">
-          <Title>A card for one thing</Title>
-          <Purposes to={to} at={at} />
-        </Pane>
+        {now.makes === false ? null : (
+          <Pane label="A card for one thing">
+            <Title>A card for one thing</Title>
+            <Purposes to={to} at={at} />
+          </Pane>
+        )}
         {shops.length > 1 ? (
           <Pane label="Where it goes">
             <Title>Where it goes</Title>
@@ -123,7 +135,7 @@ function Waits({ engine, lost }: { engine: CardPart; lost: boolean }): JSX.Eleme
   return (
     <div className={`cd${lost ? ' first' : ''}`}>
       <Pane className="cd-card" label="Your card">
-        <Plate engine={engine} metal="dragon" />
+        <Plate engine={engine} />
         {lost ? null : <Unread lost={false} />}
       </Pane>
       {lost ? (
@@ -150,26 +162,33 @@ function First({
   engine,
   press,
   words,
+  makes,
   busy = false,
   bad = null,
 }: {
   engine: CardPart;
   press(): void;
   words: string;
+  /** Null: not known yet. */
+  makes: boolean | null;
   busy?: boolean;
   bad?: string | null;
 }): JSX.Element {
   return (
     <div className="cd first">
       <Pane className="cd-card" label="Your card">
-        <Plate engine={engine} metal="dragon" name="Everyday" />
+        <Plate engine={engine} name="Everyday" />
       </Pane>
       <Pane className="cd-tells" label="What it does">
         <h2>Spend what you made. Your trades don’t notice.</h2>
         <Tells />
-        <button type="button" className="press" disabled={busy} onClick={press}>
-          {busy ? 'Making it yours' : words}
-        </button>
+        {makes === false ? (
+          <Shut />
+        ) : (
+          <button type="button" className="press" disabled={busy || !makes} onClick={press}>
+            {busy ? 'Making it yours' : words}
+          </button>
+        )}
         {bad ? (
           <p className="rk-warn" role="alert">
             {bad}

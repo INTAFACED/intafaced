@@ -359,17 +359,6 @@
     color: var(--w4);
   }
 }
-.py-foreign {
-  margin: 0 10px;
-  padding: 12px 14px;
-  border-radius: 9px;
-  background: rgba(var(--t3), 0.07);
-  & b {
-    font-weight: 560;
-    color: var(--w1);
-  }
-}
-
 /* The people, the last one first. */
 .py-people {
   display: grid;
