@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 /** What a person can still do, and is told, while something of theirs may trade or can't be read. */
-import { act, useEffect, type JSX } from 'react';
+import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Known, Plug, Who } from '../../../plug.ts';
+import type { Account, Known, Plug, Who } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import type { Lab } from '../state.ts';
@@ -418,12 +418,10 @@ it.each<[string, AloneRun['state'] | null, AloneRun, string]>([
 it('starts with what an earlier idea left and only the rest from the free money, once both are known', async () => {
   const asked: AloneAsk[] = [],
     typed = { money: '1100', each: '200', day: '50', total: '200' } as const;
-  let set!: ReturnType<ReturnType<typeof useAlone>['form']>['set'];
+  let at!: ReturnType<typeof useAlone>;
   function Form({ plug }: { plug: Plug }): JSX.Element {
-    const alone = useAlone(plug);
-    set = alone.form(TEST, null, '1000').set;
-    useEffect(() => alone.look({ is: 'start', test: 't' }), []);
-    return <Start alone={alone} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />;
+    at = useAlone(plug);
+    return <Start alone={at} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />;
   }
   const plugOf = (part: Partial<AlonePart>): Plug => ({
       ...plugWith({
@@ -432,13 +430,15 @@ it('starts with what an earlier idea left and only the rest from the free money,
         start: async (ask) => (asked.push(ask), { is: 'trades', id: ask.id }),
         ...part,
       }),
-      account: still(known(partial({ withdrawable: '300' }))),
+      account: still(known(partial<Account>({ withdrawable: '300' }))),
     }),
     submit = () => box.querySelector<HTMLButtonElement>('button[type=submit]')!,
     said = () => box.querySelector('#alone-about-money')!.textContent;
   // Nobody can say it while either of the two can't be read, so it is judged by the whole amount.
   await show(<Form plug={plugOf({ free: LOADING })} />);
-  for (const [what, value] of Object.entries(typed)) await act(async () => set(what as keyof typeof typed, value));
+  await act(async () => at.open('t'));
+  for (const [what, value] of Object.entries(typed))
+    await act(async () => at.form(TEST, null, '1000').set(what as keyof typeof typed, value));
   expect([said(), submit().disabled]).toEqual(['You have $300.00 free.', true]);
   await show(<Form plug={plugOf({ runs: LOADING })} />);
   expect([said(), submit().disabled]).toEqual(['You have $300.00 free.', true]);
