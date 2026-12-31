@@ -9,7 +9,7 @@ import type { DueBill } from '../../plug/payday.ts';
 import type { Account } from '../../plug/protected.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
-import { leftOf, listed, type Left, type LeftFrom } from './left.ts';
+import { leftOf, loanOf, listed, type Left, type LeftFrom } from './left.ts';
 
 const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'known', value, at: 1 }),
   paid = (more: Partial<PayItem>): PayItem => ({
@@ -104,6 +104,16 @@ describe('what a freeze leaves', () => {
         { name: '$149.50 you borrowed on your coins', more: expect.stringMatching(/interest.*pay it back/), at: { part: 'borrow' } },
       ]);
     expect(leftOf({}, true).runs).toEqual([]);
+  });
+  // Catches: a debt that nobody hears of because Money couldn't be read.
+  it('says that it can’t tell what was borrowed while trading isn’t read', () => {
+    const place = (read: 'known' | 'unknown', amount?: string) =>
+      known([{ where: 'trading' as const, read, stuck: amount ? [{ why: 'loan' as const, words: '', amount, until: null }] : [] }]);
+    expect(leftOf({ loan: loanOf({ is: 'unknown', why: 'no answer' }) }, true).unread).toEqual(['what you borrowed']);
+    expect(leftOf({ loan: loanOf(place('unknown')) }, true).unread).toEqual(['what you borrowed']);
+    expect(loanOf({ is: 'loading' })).toEqual({ is: 'loading' });
+    expect(loanOf(place('known'))).toBeUndefined();
+    expect(names(leftOf({ loan: loanOf(place('known', '-0.01')) }, true)).runs).toEqual(['$0.01 you borrowed on your coins']);
   });
   // Catches: "frozen" over money that is still on its way out, and a payment that waits standing among those that left.
   it('keeps apart what goes on, what waits and what is over', () => {
