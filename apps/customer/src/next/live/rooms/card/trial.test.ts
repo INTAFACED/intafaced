@@ -15,7 +15,7 @@ function terminal(replies: unknown[]) {
     again: vi.fn(),
     alone: async <T>(_user: string, work: () => Promise<T>) => ({ done: await work() }),
   } satisfies CheckoutDeps;
-  return { card: createCard(deps), moved, call };
+  return { card: createCard(deps), moved, call, deps };
 }
 it('opens the same first card on both screens with only a bank sign-in', async () => {
   const programme = { simulated: true, id: 'card-sim' };
@@ -93,4 +93,23 @@ it('quotes the shop and price that the same account then pays', async () => {
   await card.tryOut('first');
   expect(call.mock.calls[1]?.[1]).toMatchObject(shown);
   expect(call.mock.calls[2]?.[1]).toMatchObject({ ...shown, cardId: 'first' });
+});
+
+it('shows only the signed-in owner’s approvals and distinguishes unread from none', () => {
+  const { deps } = terminal([]);
+  const one = { id: '7', to: 'Cafe', amount: '11.70', since: '2026-12-31T00:00:00.000Z' };
+  let owner = 'ada';
+  const known = { data: [{ approved: [one] }], failure: null, at: 1 };
+  const empty = { data: [], failure: null, at: 2 };
+  const missing = { data: null, failure: { message: 'offline' }, at: 3 };
+  const read = vi.fn().mockImplementation((key: string) => ({
+    read: () => (key === 'card:approved:ada' ? known : key === 'card:approved:bob' ? missing : empty),
+    watch: () => () => {},
+  }));
+  const { approved } = createCard({ ...deps, userId: { read: () => owner, watch: vi.fn() }, read });
+  expect(approved.read()).toMatchObject({ is: 'known', value: [one] });
+  owner = 'bob';
+  expect(approved.read()).toMatchObject({ is: 'unknown' });
+  owner = 'eve';
+  expect(approved.read()).toMatchObject({ is: 'known', value: [] });
 });

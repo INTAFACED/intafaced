@@ -60,6 +60,7 @@ import {
   type Plan,
 } from '../store/views.js';
 import { begunOf } from './begun.js';
+import { refuseWhileFrozen } from './freeze.js';
 import { marketValue, pairOf } from './market.js';
 import { mayBeOthers, mayTradeAt, needs, NO_LIMIT, ruledOut, termsOf } from './orders.js';
 
@@ -253,6 +254,7 @@ export async function draftRepeat(
   const { repeat } = app.settings;
   if (repeat === null) throw new Refusal('onchain_desk.repeat_unavailable', 'Repeated orders are not available on this network.');
   const { wallet, account } = await walletOf(app, input.wallet);
+  await refuseWhileFrozen(app, wallet);
   const pair = pairOf(input.sellToken, input.buyToken);
   const sellPerPart = toUnits(pair.sell, input.sellPerPart);
   const head = await upToDateForNew(app, { wallet, account, after: input.after });
@@ -326,6 +328,7 @@ export async function draftStop(
 ) {
   if (!app.settings.stops) throw new Refusal('onchain_desk.stop_unavailable', 'Stops are not available on this network.');
   const { wallet, account } = await walletOf(app, input.wallet);
+  await refuseWhileFrozen(app, wallet);
   const pair = pairOf(input.sellToken, input.buyToken);
   const { sell, buy } = pair;
   const sellAmount = toUnits(sell, input.sellAmount);

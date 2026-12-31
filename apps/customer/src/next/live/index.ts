@@ -653,7 +653,7 @@ const settled: NonNullable<AlonePart['settled']> = {
     if (!names.includes(name)) settledIdeas.set([...names, name].slice(-200));
   },
 };
-const also = createAlso({ alone: byItself, fromWallet, pay });
+const also = createAlso({ alone: byItself, fromWallet, pay, rooms: nextDoor });
 const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
 
 const FUEL_MS = 15_000;
@@ -1178,6 +1178,7 @@ const plug: Plug = {
     return practice() ? 'practice' : 'test';
   },
   who,
+  trails: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.trailsStops === true, at: 0 })),
   markets: reader.tells(market.markets),
   quotes: market.quotes,
   quote: market.quote,
@@ -1188,6 +1189,7 @@ const plug: Plug = {
   prints: market.prints,
   candles: market.candles,
   lately: market.lately,
+  interestSince: market.interestSince,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,

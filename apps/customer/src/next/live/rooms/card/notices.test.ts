@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { explainNotices } from './notices.ts';
+import { explainNotices, why } from './notices.ts';
 import { cafeBill } from './try.ts';
 
 const request = {
@@ -26,6 +26,9 @@ it('keeps the full requested amount and remedy in the last row for this purchase
   expect(other?.repair).toBe('none');
   expect(explainNotices([{ ...request, reason: 'bank.card_not_active' }], true)[0]?.repair).toBe('unfreeze');
   expect(explainNotices([{ ...request, reason: 'insufficient' }], false)[0]?.repair).toBe('fund');
+  const full = { ...request, reason: 'bank.personal_transfer_daily_limit_exceeded' };
+  expect(explainNotices([full], false)[0]?.description).toContain('24 hours');
+  expect(why('leaving')).toContain('24 hours');
 });
 it('a lost trial response and a reload use the same bill only on this account and card', () => {
   const trial = cafeBill('one', 'card');

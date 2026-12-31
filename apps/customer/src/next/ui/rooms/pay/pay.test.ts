@@ -6,8 +6,11 @@ import type { PayItem } from '../../../plug/pay.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
 import { nothingMoved } from '../../pay/words.ts';
+import { linkTo, nameIn } from '../../pay/my-code.tsx';
+import type { Way } from '../../../plug/money.ts';
+import { lands, leavesFor, sourceOf } from './bring.tsx';
 import { dueOf } from './next.tsx';
-import { cantPay, isSent, meantBy, opensAs, splitSays } from './state.ts';
+import { cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
 
 const card: PocketCard = {
   id: 'c1',
@@ -52,7 +55,13 @@ describe('the line of the Pay room', () => {
     expect(meant('id 40')).toMatchObject({ is: 'people', asked: { names: ['id'], amount: '40' } });
   });
   it('names no shop from its code alone, and pays nobody whose name only looks right', () => {
-    expect(meant('upi://pay?pa=test@bank&am=4.20')).toEqual({ is: 'shop' });
+    expect(meant('upi://pay?pa=test@bank&am=4.20')).toMatchObject({ is: 'shop' });
+    const named = meant('upi://pay?pa=test@bank&pn=Cafe&am=4.20');
+    expect(named.is === 'shop' && named.code && codeSays(named.code)).toEqual([
+      ['Shop', 'Cafe'],
+      ['Amount', 'INR 4.20'],
+      ['Goes to', 'test@bank'],
+    ]);
     expect(meant('m\u0430ya 40').is).toBe('unknown');
   });
   it('opens nothing for the bill of another site, and takes no amount it can’t read whole', () => {
@@ -162,6 +171,17 @@ it('says where the money lies, and names what couldn’t be read', () => {
   expect(say('30', '1486.40')).toBe('$1,486.40 is in Spending and $30.00 in your wallet.');
   expect(say(null, '12.50')).toBe('All of it is in Spending. It is without your wallet, which can’t be read right now.');
   expect(say(null, '0')).toBe('It is without your wallet, which can’t be read right now.');
+  const earning = (wallet: string, savings: string | null) =>
+    splitSays({
+      bills: null,
+      parts: [
+        { pocket: 'wallet', amount: wallet },
+        { pocket: 'savings', amount: savings },
+      ],
+    });
+  expect(earning('100', '901.45')).toBe('$100.00 in your wallet · $901.45 earning, comes back by itself when you pay.');
+  expect(earning('0', '901.45')).toBe('All of it is earning, and comes back by itself when you pay.');
+  expect(earning('100', null)).toBe('All of it is in your wallet. It is without Savings, which can’t be read right now.');
   // What the bank laid aside is in none of the figures, so nobody counts the rent as theirs to spend.
   expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe(
     'All of it is in Spending. $800.00 more is set aside for Rent.',
@@ -169,4 +189,51 @@ it('says where the money lies, and names what couldn’t be read', () => {
   expect(say('0', '0', { amount: '838.5', many: 2, name: 'Rent', due: 0 })).toBe(
     'Nothing is there yet. $838.50 more is set aside for 2 bills.',
   );
+});
+
+describe('the way to money for an empty wallet', () => {
+  const way = (from: Way['from'], most: string | null, fee: string | null, off: Way['off'] = null): Way => ({
+    id: from,
+    from,
+    to: 'wallet',
+    asset: 'USDC',
+    most,
+    least: null,
+    fee,
+    feeWords: '',
+    takes: null,
+    needs: [],
+    legs: 1,
+    off,
+    dangers: [],
+  });
+  // Catches: $25 brought over that became $24, because the fee was only named afterwards.
+  it('puts the fee on top, so that what was typed is what arrives', () => {
+    const source = sourceOf([way('trading', '10000', '1')])!;
+    expect(source).toMatchObject({ from: 'trading', most: '10000', fee: '1' });
+    expect(leavesFor('25', source)).toBe('26');
+    expect(lands(source)).toBe('9999');
+    // The whole of it stays the whole of it, to the cent.
+    const odd = sourceOf([way('trading', '100.559', '1.001')])!;
+    expect(lands(odd)).toBe('99.54');
+    expect(leavesFor(lands(odd), odd)).toBe('100.55');
+  });
+  it('takes Spending before trading, and offers nothing that can’t come or whose fee nobody knows', () => {
+    expect(sourceOf([way('trading', '10000', '1'), way('spending', '40', '0')])?.from).toBe('spending');
+    expect(sourceOf([way('trading', '10000', '1'), way('spending', '0', '0')])?.from).toBe('trading');
+    expect(sourceOf([way('trading', '1', '1')])).toBeNull();
+    expect(sourceOf([way('trading', '10000', null)])).toBeNull();
+    expect(sourceOf([way('trading', null, '1')])).toBeNull();
+    expect(sourceOf([way('trading', '10000', '1', { words: 'Not now', until: null })])).toBeNull();
+    expect(sourceOf(null)).toBeNull();
+  });
+});
+describe('their own name as a code', () => {
+  const here = 'https://app.example';
+  it('comes back as the name it was made from, and only from here', () => {
+    expect(nameIn(linkTo('sam_01', here), here)).toBe('sam_01');
+    expect(nameIn('https://elsewhere.example/my/pay/to/sam', here)).toBeNull();
+    expect(nameIn(`${here}/my/pay/to/sam?amount=900`, here)).toBeNull();
+    expect(nameIn(`${here}/my/pay/bill/sam`, here)).toBeNull();
+  });
 });

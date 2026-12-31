@@ -116,6 +116,7 @@ const TURNED_DOWN: Readonly<Record<string, string>> = {
   InsufficientValidTo: 'its time was nearly over',
   UnsupportedToken: 'they don’t trade this coin',
 };
+const FROZEN = /^You froze your account/;
 export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
   switch (o.state) {
     case 'stored':
@@ -125,6 +126,8 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
         lack = b && o.kind === 'limit' ? lacks(b.wallet, b.allowedForOrders, o.sellAmount) : null;
       if (lack) return lack;
       if (o.note === null) return NOTHING;
+      if (o.state === 'stored' && FROZEN.test(o.note))
+        return { words: 'You froze everything, so it waits with us and trades nothing. You can still cancel it.' };
       return o.state === 'stored'
         ? {
             words:

@@ -846,7 +846,8 @@ export function movedOf(all: Lists): Moved[] {
   // ---- what is left happened in the wallet alone
   const alone = new Map<string, Passed[]>();
   for (const one of all.passed) {
-    if (used.has(one.id)) continue;
+    // what the pool writes down as theirs is no coin that came or went: the dollars that moved for it stand beside it
+    if (used.has(one.id) || (one.token && isSavings(one.token))) continue;
     const list = alone.get(one.hash);
     if (list) list.push(one);
     else alone.set(one.hash, [one]);

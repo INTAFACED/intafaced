@@ -4,12 +4,22 @@ use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, may_pay, pg, unavail
 use crate::{
     automations::new_payee,
     locks::with_lock,
-    partner::{AccountRef, MoveRequest, custody::Held, payouts_account},
+    partner::{
+        AccountRef, MoveRequest,
+        custody::Held,
+        door::{BILL, OVER_THE_DAY, TRANSFER},
+        payouts_account,
+    },
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
-const SELECT:&str="SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan)
- FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id";
+/// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. What is kept for a later
+/// day, or comes back every month, is a bill and counts with those. What it looks at never changes.
+pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND p.times=1 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
+fn select() -> String {
+    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms
+     FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
+}
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 const RETRY_MS: i64 = 15_000;
 const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped','review')";
@@ -30,7 +40,14 @@ struct Order {
     retry: i64,
     set_up: Instant,
     sent: bool,
+    goes_now: bool,
     reference: Option<String>,
+    label: Option<String>,
+    left: Option<i64>,
+    arrived: Option<i64>,
+}
+fn over_the_day(e: &Refusal) -> bool {
+    matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
 }
 impl Order {
     fn row(r: &postgres::Row) -> Self {
@@ -51,11 +68,22 @@ impl Order {
             retry: r.get(13),
             set_up: Instant(r.get(14)),
             sent: r.get(15),
-            reference: r.get(16),
+            goes_now: r.get(16),
+            reference: r.get(17),
+            label: r.get(18),
+            left: r.get(19),
+            arrived: r.get(20),
         }
     }
     fn amount(&self) -> Amount {
         Amount::from_scaled(i128::from(self.debit) * CENT)
+    }
+    fn pot(&self) -> AccountRef {
+        let kind = if self.goes_now { TRANSFER } else { BILL };
+        AccountRef {
+            space_id: Some(format!("{kind}{}", self.id)),
+            ..AccountRef::main(&self.user, "USDC")
+        }
     }
     fn view(&self, d: &Deps<'_>) -> Result<Json, Refusal> {
         let mut view = Json::obj([
@@ -73,6 +101,17 @@ impl Order {
             ("times", Json::str(self.times.to_string())),
         ]);
         let main = AccountRef::main(&self.user, "USDC");
+        if let Json::Object(fields) = &mut view {
+            for (key, value) in [
+                ("billLabel", self.label.clone()),
+                ("leftMs", self.left.map(|t| t.to_string())),
+                ("arrivedMs", self.arrived.map(|t| t.to_string())),
+            ] {
+                if let Some(value) = value {
+                    fields.push((key.to_owned(), Json::str(value)));
+                }
+            }
+        }
         if let Some(reference) = &self.reference
             && let Json::Object(fields) = &mut view
         {
@@ -81,8 +120,9 @@ impl Order {
         // A later date of a repeating payment has not been tried yet.
         if self.stage == "waiting"
             && self.retry <= d.now().0.saturating_add(RETRY_MS)
-            && (d.t.custody.bank_for(&self.user))
-                .is_some_and(|bank| bank.waits_for_tomorrow(&main, self.amount(), d.now()))
+            && (d.t.custody.bank_for(&self.user)).is_some_and(|bank| {
+                bank.waits_for_tomorrow(&main, &self.pot(), self.amount(), d.now())
+            })
             && let Json::Object(fields) = &mut view
         {
             fields.push(("why".to_owned(), Json::str("day")));
@@ -112,10 +152,13 @@ impl Order {
         };
         super::in_tx(d.store(), |tx| {
             tx.execute(
-                "UPDATE bank.bank_orders SET stage=$2,retry_ms=$3 WHERE id=$1::text::uuid",
-                &[&self.id, &stage, &retry],
+                "UPDATE bank.bank_orders SET stage=$2,retry_ms=$3,left_ms=COALESCE(left_ms,$4),arrived_ms=COALESCE(arrived_ms,$5) WHERE id=$1::text::uuid",
+                &[&self.id, &stage, &retry,&self.left,&self.arrived],
             )
             .map_err(|e| pg(&e))?;
+            if stage == "cancelled" && self.reference.is_some() {
+                tx.execute("UPDATE bank.received_invoices SET cancelled=true WHERE plan=$1::text::uuid AND user_id=$2",&[&self.plan,&self.user]).map_err(|e|pg(&e))?;
+            }
             let n=tx.execute("UPDATE bank.dated_bills SET stage=$2,receipt=CASE WHEN $2='paid' THEN id::text END WHERE bank_routed AND id=$1::text::uuid AND user_id=$3",&[&self.id,&bill,&self.user]).map_err(|e|pg(&e))?;
             if n != 1 {
                 return Err(invalid());
@@ -136,10 +179,7 @@ impl Order {
     }
     fn settle(&mut self, d: &Deps<'_>, bank: &Bank, held: &Held<'_>) -> Result<(), Refusal> {
         let main = AccountRef::main(&self.user, "USDC");
-        let pot = AccountRef {
-            space_id: Some(format!("bill:{}", self.id)),
-            ..main.clone()
-        };
+        let pot = self.pot();
         let reserve = self.leg("reserve", main.clone(), pot.clone());
         let dispatch = self.leg("pay", pot.clone(), payouts_account("USDC"));
         let cancel = self.leg("cancel", pot, main.clone());
@@ -181,7 +221,25 @@ impl Order {
                 return self.save(d, "review");
             }
             may_pay(d, &self.user)?;
-            post(&reserve)?;
+            if self.label.is_some() {
+                crate::automations::pay_yourself::bills::may_send(d, &self.user, self.amount())?;
+            }
+            // After a restart that forgot, what was set aside lies there again without its old move.
+            let there = held.balance(&reserve.to, d.now()).amount == Some(reserve.amount);
+            match if there { Ok(()) } else { post(&reserve) } {
+                // It was asked for now, and something else took the room at the same moment. It doesn't leave by itself on another day,
+                // and says so. An invoice is paid once under its number, so that one waits for room.
+                Err(e)
+                    if self.goes_now
+                        && self.reference.is_none()
+                        && self.stage == "waiting"
+                        && over_the_day(&e) =>
+                {
+                    self.save(d, "cancelled")?;
+                    return Err(e);
+                }
+                done => done?,
+            }
             if self.due > d.now().0 {
                 return self.save(d, "reserved");
             }
@@ -205,6 +263,9 @@ impl Order {
                 return self.save(d, "review");
             }
             may_pay(d, &self.user)?;
+            if self.label.is_some() {
+                crate::automations::pay_yourself::bills::may_send(d, &self.user, self.amount())?;
+            }
             let mut request = Json::obj([
                 ("op", Json::str("submit")),
                 ("ref", Json::str(&self.id)),
@@ -238,6 +299,19 @@ impl Order {
         {
             return self.save(d, "review");
         }
+        // Only the partner knows when money left and arrived. A retry or a later lookup cannot move those times.
+        if let Some(Json::Array(events)) = answer.get("events") {
+            let time = |state: &str| {
+                events
+                    .iter()
+                    .find(|e| field(e, "state").ok() == Some(state))
+                    .and_then(|e| e.get("at"))
+                    .and_then(Json::as_whole)
+                    .filter(|at| *at > 0)
+            };
+            self.left = self.left.or_else(|| time("on_way"));
+            self.arrived = self.arrived.or_else(|| time("arrived"));
+        }
         if matches!(next, "returned" | "stopped") {
             post(&back)?;
         }
@@ -248,7 +322,10 @@ impl Order {
 pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     let rows = with(d.store(), |c| {
         c.query(
-            &format!("{SELECT} WHERE p.user_id=$1 ORDER BY o.due_ms DESC,o.id LIMIT 200"),
+            &format!(
+                "{} WHERE p.user_id=$1 ORDER BY o.due_ms DESC,o.id LIMIT 200",
+                select()
+            ),
             &[&user],
         )
         .map_err(|e| pg(&e))
@@ -261,14 +338,27 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
 }
 fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<Json, Refusal> {
     with_lock(d.store(), "bank-pay", plan, || {
-        let row=with(d.store(),|c|c.query_opt(&format!("{SELECT} WHERE p.user_id=$1 AND p.id=$2::text::uuid AND o.occurrence=$3::bigint"),&[&user,&plan,&n]).map_err(|e|pg(&e)))?.ok_or_else(invalid)?;
+        let row = with(d.store(), |c| {
+            c.query_opt(
+                &format!(
+                    "{} WHERE p.user_id=$1 AND p.id=$2::text::uuid AND o.occurrence=$3::bigint",
+                    select()
+                ),
+                &[&user, &plan, &n],
+            )
+            .map_err(|e| pg(&e))
+        })?
+        .ok_or_else(invalid)?;
         let mut order = Order::row(&row);
         if !matches!(
             order.stage.as_str(),
             "cancelled" | "returned" | "stopped" | "review"
         ) {
             let held = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
-            if order.settle(d, bank, &held).is_err() {
+            if let Err(e) = order.settle(d, bank, &held) {
+                if over_the_day(&e) && order.stage == "cancelled" {
+                    return Err(e);
+                }
                 let saved = order.stage.clone();
                 order.save(d, &saved)?;
             }
@@ -297,7 +387,12 @@ pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
         c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1 AND (o.stage<>'arrived' OR o.due_ms>=$2) ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now,&(now-90*DAY)]).map_err(|e|pg(&e))
     })?;
     for row in rows {
-        process(bank, d, row.get(1), row.get(0), row.get(2))?;
+        match process(bank, d, row.get(1), row.get(0), row.get(2)) {
+            Err(e) if over_the_day(&e) => {}
+            done => {
+                done?;
+            }
+        }
     }
     Ok(())
 }
