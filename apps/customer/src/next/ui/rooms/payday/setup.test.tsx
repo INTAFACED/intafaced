@@ -14,7 +14,14 @@ const partial = <T,>(some: Partial<T>): T => some as T;
 const live = <T,>(value: T) => still({ is: 'known', value, at: Date.now() });
 async function visit(
   check: (el: HTMLElement, save: Mock<NonNullable<Plug['editPayday']>>) => Promise<void>,
-  opts: { mode?: 'practice' | 'test'; weekly?: boolean; empty?: boolean; bill?: DueBill; free?: string | null } = {},
+  opts: {
+    previewBill?: Plug['previewBill'];
+    mode?: 'practice' | 'test';
+    weekly?: boolean;
+    empty?: boolean;
+    bill?: DueBill;
+    free?: string | null;
+  } = {},
 ) {
   vi.setSystemTime(new Date('2027-01-31T12:00:00Z'));
   const el = document.body.appendChild(document.createElement('div')),
@@ -45,6 +52,7 @@ async function visit(
         parts: [{ pocket: 'spending', amount: opts.free === undefined ? '700.01' : opts.free }],
       }),
     }),
+    ...(opts.previewBill ? { previewBill: opts.previewBill } : {}),
     editPayday,
   });
   try {
@@ -175,3 +183,44 @@ it('allows the last cent of the bill allowance but never offers an unsavable bil
     expect(btn(el, 'Review bill')?.disabled).toBe(true);
     expect(save).not.toHaveBeenCalled();
   }));
+
+it.each(['day', 'firstDay'] as const)('explains %s before the first yes without saving the bill', async (reason) => {
+  const previewBill = vi.fn<NonNullable<Plug['previewBill']>>(async ({ id, dueAt }) => ({
+    id,
+    dueAt,
+    wait: { reason, ...(reason === 'day' ? { limit: '1000' as const } : {}), fromMs: String(Date.parse('2027-02-01T10:00:00Z')) },
+  }));
+  await visit(
+    async (el, save) => {
+      const manual = el.querySelectorAll<HTMLInputElement>('.pd-grid.bill input');
+      await enter(manual[0]!, 'House');
+      await enter(manual[1]!, '800');
+      await enter(manual[2]!, '2027-02-01');
+      await press(el, 'Review bill');
+      expect(previewBill).toHaveBeenCalledTimes(1);
+      expect(save).not.toHaveBeenCalled();
+      expect(el.textContent).toContain(reason === 'day' ? '$1,000 a day for cards and transfers' : 'recipient is new');
+      expect(el.textContent).toContain('from about');
+      await press(el, 'Confirm');
+      expect(save).toHaveBeenCalledExactlyOnceWith(previewBill.mock.calls[0]![0]);
+    },
+    { previewBill },
+  );
+});
+
+it('cannot confirm a bill while its date is unreadable', async () => {
+  await visit(
+    async (el, save) => {
+      const manual = el.querySelectorAll<HTMLInputElement>('.pd-grid.bill input');
+      await enter(manual[0]!, 'House');
+      await enter(manual[1]!, '800');
+      await enter(manual[2]!, '2027-02-01');
+      await press(el, 'Review bill');
+      expect(btn(el, 'Confirm')?.disabled).toBe(true);
+      expect(el.textContent).toContain('couldn’t check this date');
+      await press(el, 'Back');
+      expect(save).not.toHaveBeenCalled();
+    },
+    { previewBill: async () => null },
+  );
+});

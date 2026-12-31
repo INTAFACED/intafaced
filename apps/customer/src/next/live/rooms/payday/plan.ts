@@ -5,8 +5,26 @@ import {
   BANK_PAY_YOURSELF_RECORD,
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { reloadVenueReads } from '../../../../features/trade/venue/shared-read';
-import type { PaydayEdit, PaydayReply } from '../../../plug/payday.ts';
+import { cmp } from '../../../base/dec.ts';
+import type { BillEstimate, DueBill, PaydayEdit, PaydayReply } from '../../../plug/payday.ts';
 import { api, userId } from '../../services';
+
+export async function previewBill(
+  who: string,
+  { id, name, amount, dueAt }: Pick<DueBill, 'id' | 'name' | 'amount' | 'dueAt'>,
+): Promise<BillEstimate | null> {
+  if (userId.read() !== who) return null;
+  const answer = await api.read().call(BANK_PAY_YOURSELF_BILL, { action: 'preview', id, name, amount, dueAt });
+  if (!answer.ok || userId.read() !== who) return null;
+  const row = answer.data;
+  return row?.stage === 'waiting' &&
+    row.id === id &&
+    row.name === name &&
+    cmp(row.amount, amount) === 0 &&
+    Date.parse(row.dueAt) === Date.parse(dueAt)
+    ? row
+    : null;
+}
 
 export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply> {
   if (userId.read() !== who) return false;

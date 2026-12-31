@@ -31,6 +31,7 @@ export interface DueBill {
   /** Later than its day: the first larger bill to somebody waits a day after it was set up. */
   leavesAt?: string | undefined;
 }
+export type BillEstimate = Pick<DueBill, 'id' | 'dueAt' | 'wait'>;
 export type PaydayReply = boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string } | { retryAt: string };
 export type PaydayEdit =
   | { kind: 'wallet'; owner: string; weekday: string; cap: Dec; earnings: string }
