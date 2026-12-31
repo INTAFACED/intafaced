@@ -21,7 +21,7 @@ pub struct Ask {
     pub recurring: bool,
 }
 
-fn channel_open(card: &Card, channel: &str) -> bool {
+pub(crate) fn channel_open(card: &Card, channel: &str) -> bool {
     match channel {
         "online" => card.online,
         "contactless" => card.contactless,
@@ -57,7 +57,7 @@ pub(crate) fn approved_spend(
 
 /// A block the cardholder set, a live programme rule, a challenge policy, or an order that pays from another asset
 /// first: the code that applied them is gone, so the card declines and never passes one by in silence.
-fn has_a_rule_nobody_applies(m: &Moves<'_>, card: &Card) -> Result<bool, Refusal> {
+pub(crate) fn has_a_rule_nobody_applies(m: &Moves<'_>, card: &Card) -> Result<bool, Refusal> {
     with(m.store(), |c| {
         Ok(c.query_one(
             "SELECT EXISTS (SELECT 1 FROM bank.card_controls WHERE card_id = $1::text::uuid AND lifted_at IS NULL) \
@@ -78,36 +78,7 @@ pub(crate) fn decline_reason(
     channel: &str,
     partner_available: Amount,
 ) -> Result<Option<&'static str>, Refusal> {
-    // A card that settles in another asset, or that is good for a number of payments, needs code that is not here.
-    let unserved = card.settlement_asset_id != card.asset_id
-        || card.uses_allowed.is_some()
-        || has_a_rule_nobody_applies(m, card)?;
-    if card.status != "active" || card.inactive() || unserved {
-        return Ok(Some("bank.card_not_active"));
-    }
-    if amount > card.per_authorization_limit {
-        return Ok(Some("bank.card_limit_exceeded"));
-    }
-    if !channel_open(card, channel) {
-        return Ok(Some("bank.card_channel_off"));
-    }
-    if let Some(limit) = card.daily_limit
-        && approved_spend(m, &card.id, "day", None)? + amount > limit
-    {
-        return Ok(Some("bank.card_daily_limit_exceeded"));
-    }
-    if let Some(limit) = card.monthly_limit
-        && approved_spend(m, &card.id, "month", None)? + amount > limit
-    {
-        return Ok(Some("bank.card_monthly_limit_exceeded"));
-    }
-    if channel == "atm"
-        && let Some(limit) = card.cash_limit
-        && approved_spend(m, &card.id, "day", Some("atm"))? + amount > limit
-    {
-        return Ok(Some("bank.card_cash_limit_exceeded"));
-    }
-    Ok((partner_available < amount).then_some("bank.card_partner_insufficient_funds"))
+    Ok(crate::cards::room::of_card(m, card, channel, partner_available)?.refuses(amount))
 }
 
 fn record_decision(

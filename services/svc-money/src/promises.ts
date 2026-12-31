@@ -5,6 +5,7 @@ import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { keptOf, lower, write, type Db, type PromiseRow } from './db.js';
 import { nameOf, type Block } from './network.js';
+import { allowed, leftOf, onePerson } from './payers.js';
 
 const WHY: Record<TakeNo, string> = {
   'money.not_enough': 'There isn’t enough in the wallet for this.',
@@ -13,9 +14,11 @@ const WHY: Record<TakeNo, string> = {
   'money.number_used': 'This payment number stands for something else already.',
   'money.refund_unknown': 'What this gives back isn’t known here, or hasn’t arrived.',
   'money.refund_too_much': 'That is more than was paid.',
+  'money.off': 'Payments from this wallet are turned off by its owner.',
+  'money.over_day': 'That is more than may leave in a day.',
   'money.not_there': 'Savings go only into the contract that brings them back.',
 };
-const no = (code: TakeNo) => new Refusal(code, WHY[code]);
+const no = (code: TakeNo, more = '') => new Refusal(code, WHY[code] + more);
 const unseen = (why: string) => new Refusal('money.unseen', `Nobody can say right now, and nothing was taken: ${why}.`);
 const notFound = () => new Refusal('money.not_found', 'There is no such promise of yours.');
 
@@ -81,7 +84,9 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
       nonces.map((nonce) => ({ room, nonce })),
     );
     const said = await sql.begin(async (tx) => {
+      await onePerson(tx, userId);
       await oneAtATime(tx, wallet);
+      const ward = await allowed(tx, app, userId);
       const [open, known, numbers] = await Promise.all([
         openOf(tx, wallet, seen.block),
         underKeys(tx),
@@ -109,11 +114,12 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         numbers: kept(numbers),
         refunded,
         seen,
+        ward,
       });
-      if ('no' in said) return { ...said, sure: open.every((row) => seen.looked.has(nameOf(row))) };
+      if ('no' in said) return { ...said, ward, sure: open.every((row) => seen.looked.has(nameOf(row))) };
       // The token has taken the number of something that was never promised here. It will take it for nothing else.
       if (said.fresh.some((terms) => seen.gone.has(nameOf({ room, wallet, nonce: lowerHex(terms.nonce) }))))
-        return { no: 'money.number_used', sure: true } as const;
+        return { no: 'money.number_used', ward, sure: true } as const;
       for (const terms of said.lower) await lower(tx, { room, terms });
       for (const terms of said.fresh)
         if (!(await write(tx, { room, userId, wallet, terms })))
@@ -125,6 +131,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
       return { promises: keys.flatMap((key) => promises.find((one) => one.key === key) ?? []) };
     }
     // Something that was promised a moment ago may have moved by that block already, and then it has counted twice. So a no is said after another look.
+    if (said.no === 'money.over_day') throw no(said.no, ` ${leftOf(said.ward)} dollars are left of it.`);
     if (said.no !== 'money.not_enough' || said.sure || left === 0) throw no(said.no);
   }
 }

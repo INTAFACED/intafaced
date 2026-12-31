@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
-import { requireUserId, revokeAllApiKeys } from './revoke-all-api-keys.js';
-import { revokeAllSessions } from './revoke-all-sessions.js';
+import { requireUserId } from './revoke-all-api-keys.js';
+import { endAccess } from './end-access.js';
 
 export class PanicRevokeError extends Error {
   constructor(
@@ -28,7 +28,7 @@ export async function panicRevoke(
 ): Promise<{ userId: string; keysRevoked: number; sessionsRevoked: number }> {
   const named = requirePanicUserId(namedUserId);
   const principal = requirePanicUserId(principalUserId);
-  const keys = await revokeAllApiKeys(sql, principal, named, cause);
-  const sessions = await revokeAllSessions(sql, principal, named);
-  return { userId: named, keysRevoked: keys.revoked, sessionsRevoked: sessions.revoked };
+  if (named !== principal) return { userId: named, keysRevoked: 0, sessionsRevoked: 0 };
+  const ended = await endAccess(sql, named, { kind: 'panic', cause });
+  return { userId: named, keysRevoked: ended.keys, sessionsRevoked: ended.sessions };
 }
