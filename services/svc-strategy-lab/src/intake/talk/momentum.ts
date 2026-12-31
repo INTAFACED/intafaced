@@ -25,19 +25,28 @@ const NAMED = new RegExp(String.raw`\b(\d+) (${UNIT}) (?:price )?momentum\b|\bmo
 const AGAIN = new RegExp(String.raw`\b(when|whenever|if|once|while|and|or) (?:(?:the|its|that) )*momentum(?= ${RULE} )`, 'g');
 
 type Groups = Readonly<Record<string, string | undefined>>;
-const groupsOf = (all: readonly unknown[]): Groups => all.at(-1) as Groups;
 const lengthOf = ({ n = '1', unit = 'candle', candles }: Groups): string => `${candles ?? (/^\d/.test(n) ? n : '1')} ${unit}`;
+/** Writes each stretch anew from the parts of it that have a name. */
+function rewritten(s: string, what: RegExp, to: (parts: Groups) => string): string {
+  let [done, from] = ['', 0];
+  for (const m of s.matchAll(what)) {
+    done += s.slice(from, m.index) + to(m.groups ?? {});
+    from = m.index + m[0].length;
+  }
+  return done + s.slice(from);
+}
 
 /**
  * Puts the length before the name, wherever it was said: "momentum over the last 10 days is above 5%", "momentum is above 5% over 10 days".
  * Who named one length and speaks of "momentum" again means the same one.
  */
 export function momentumOverItsLength(s: string): string {
-  const said = s
-    .replace(SHORT_NAME, 'momentum')
-    .replace(LENGTH_NAMED, 'momentum ( $1 )')
-    .replace(LENGTH_BEHIND, (...all: unknown[]) => `${lengthOf(groupsOf(all))} momentum`)
-    .replace(LENGTH_AT_END, (...all: unknown[]) => `${lengthOf(groupsOf(all))} momentum ${groupsOf(all)['is'] ?? ''}`);
+  const inFront = rewritten(
+    s.replace(SHORT_NAME, 'momentum').replace(LENGTH_NAMED, 'momentum ( $1 )'),
+    LENGTH_BEHIND,
+    (parts) => `${lengthOf(parts)} momentum`,
+  );
+  const said = rewritten(inFront, LENGTH_AT_END, (parts) => `${lengthOf(parts)} momentum ${parts['is'] ?? ''}`);
   const named = [...said.matchAll(NAMED)];
   const lengths = new Set(named.map(([, n, unit, behind, its = 'candle']) => `${n ?? behind ?? ''} ${unit ?? its}`));
   const [first] = named;
