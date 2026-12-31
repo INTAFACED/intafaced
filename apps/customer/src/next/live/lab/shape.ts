@@ -15,8 +15,9 @@ import type {
 } from '@intafaced/strategy-lab-contract';
 import type { z } from 'zod';
 import { chartValue } from '../../../shared/chart-value';
-import { dec, ratio, roundScaled, str, times } from '../../../data/decimal';
+import { compare, dec, ratio, roundScaled, str, times } from '../../../data/decimal';
 import { utcDay } from '../../../shared/time';
+import { asNamed } from '../../base/format';
 import { tradePercent } from '../trade-percent';
 import { apart, numbersOf } from './numbers';
 import { failedAs } from './said';
@@ -40,8 +41,10 @@ import type {
 type MarketReply = z.infer<typeof marketReplySchema>;
 type TestsReply = z.infer<typeof testsReplySchema>;
 
-/** Every idea is tested with this much, in dollars: an amount anybody can hold beside their own. */
+/** An idea whose words name no amount is tested with this much, in dollars: an amount anybody can hold beside their own. */
 export const START = '1000';
+/** What a test began with. One that broke has no result to say it. */
+export const startOf = (t: Pick<TestReply, 'money' | 'startMoney'>): string => t.money?.start ?? t.startMoney ?? START;
 /** What the test assumes of every order, beyond what the exchange charges: it is filled this much worse, and arrives this late. The page says both. */
 const SLIPS_BPS = '1';
 const LATE_MS = 2_000;
@@ -117,6 +120,12 @@ export const losersOf = (all: readonly { readonly ideaId: string; readonly name:
     return { id: ideaId, name, idea: idea ? ideaOf(idea) : null };
   });
 
+/** The lab borrows nothing, so with this size no trade would ever happen, and the try would be spent on nothing. */
+function tooLargeIn({ strategy: { size }, startMoney = START }: DraftReply): string | null {
+  if (!('usd' in size) || compare(dec(size.usd)!, dec(startMoney)!) <= 0) return null;
+  const each = asNamed(size.usd);
+  return `Each trade is ${each} and the test begins with ${asNamed(startMoney)}, so nothing could ever be bought. Make each trade smaller, or say what it begins with, as “start with ${each}”.`;
+}
 export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null, cannot: string | null): LabDraft => ({
   id: d.draftId,
   name: d.strategy.name,
@@ -128,10 +137,11 @@ export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null
   assumed: (d.notNamed ?? []).map((one) => (one === 'interval' ? 'step' : 'part')),
   part: 'percentOfMoney' in d.strategy.size ? d.strategy.size.percentOfMoney : null,
   rates,
-  money: START,
+  money: d.startMoney ?? START,
+  isMoneyNamed: d.startMoney !== undefined,
   from: days && at(days.from),
   until: days ? at(days.to) : Date.now(),
-  cannot,
+  cannot: cannot ?? tooLargeIn(d),
 });
 
 // ---- ideas and tests

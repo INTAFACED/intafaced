@@ -238,6 +238,46 @@ describe('a sentence read wrongly is worse than one not read', () => {
       expect(strategy.size).toEqual({ percentOfMoney: '100' });
     },
   );
+  // Catches: an amount somebody named to begin with, dropped or taken as the size, while the test began with $1,000 (#20838).
+  it.each([
+    ['Start with $10,000', '10000'],
+    ['start with $10,000.50', '10000.50'],
+    ['Start with 10k', '10000'],
+    ['Start with $1.5 million', '1500000'],
+    ['My account is $10,000', '10000'],
+    ['I have $10,000', '10000'],
+    ['with a $10k portfolio', '10000'],
+    ['$10,000 starting capital', '10000'],
+    ['Test it with $10,000', '10000'],
+  ])('%s: the test begins with exactly that, wherever it stands', (start, money) => {
+    const idea = 'Buy BTC when it falls 5% in a day, sell when it is up 3%, stop 4%';
+    for (const text of [`${start}. ${idea}.`, `${idea}. ${start}.`]) {
+      const { startMoney, strategy } = words(text);
+      expect([startMoney, strategy.size], text).toEqual([money, { percentOfMoney: '100' }]);
+      expect(strategy.signal, text).toEqual(words(idea).strategy.signal);
+    }
+  });
+  it('an amount beside another number is that of the account, and no amount named stays unnamed', () => {
+    const idea = 'Buy BTC when RSI is below 30, stop 4%.';
+    expect(words(`${idea} Start with $10,000 and use $500 per trade.`)).toMatchObject({
+      startMoney: '10000',
+      strategy: { size: { usd: '500' } },
+    });
+    expect(words(`${idea} Risk 1% of my $15k account.`)).toMatchObject({
+      startMoney: '15000',
+      strategy: { size: { percentOfMoney: '25' } },
+    });
+    expect(words(idea)).not.toHaveProperty('startMoney');
+    expect(words(`${idea} Use $500 per trade.`)).not.toHaveProperty('startMoney');
+  });
+  it.each([
+    ['Start with $5', 'at least $10'],
+    ['Start with $3 billion', 'at most $1,000,000,000'],
+    ['Start with $10,000. My budget is $5,000', 'two amounts to start with'],
+    ['Risk 1% of my $15k account. Start with $10,000', 'two amounts to start with'],
+  ])('%s is asked about, and no other amount is tested', (start, why) =>
+    expect(() => words(`Buy BTC when RSI is below 30, stop 4%. ${start}.`)).toThrow(why),
+  );
   it('and "with $500" beside a "start" is a size', () =>
     expect(words('start with BTC, buy when RSI is below 30, with $500, stop 3%').strategy.size).toEqual({ usd: '500' }));
 

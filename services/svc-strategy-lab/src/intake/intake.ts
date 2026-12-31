@@ -18,6 +18,7 @@ import { STOP } from './fixes.js';
 import { offersFor, type Lacks, type Tried } from './offers.js';
 import { Doubt, Unclear } from './talk/phrases.js';
 import { asTheyWrote } from './quote.js';
+import { startIn } from './start-money.js';
 import { plainText } from './talk/plain-text.js';
 import { NO_ENTRY, heldAgainst, readTalk, withCoins } from './talk/talk.js';
 import type { Said } from './talk/said.js';
@@ -31,6 +32,8 @@ export interface Draft {
   readonly hash: string;
   /** What the person never said and the lab filled in. */
   readonly notNamed: readonly NotNamed[];
+  /** What the test begins with, in dollars. Missing: they named none. */
+  readonly startMoney?: string;
 }
 
 const NEEDED: readonly [keyof Settings, string][] = [
@@ -106,7 +109,12 @@ function refuseFirst(problems: readonly Problem[]): void {
 /** From any way in to the strict format. Only checks and translates: nothing here runs a strategy. `listed`: the names of all markets there are. */
 export function draftFrom(request: DraftRequest, listed: readonly string[] = []): Draft {
   try {
-    return translated(request, listed);
+    const start = request.from === 'words' ? startIn(request.text, new CoinNames(listed)) : null;
+    if (start === null) return translated(request, listed);
+    const draft = translated({ ...request, text: start.rest }, listed);
+    if (draft.startMoney !== undefined && draft.startMoney !== start.money)
+      refuseFirst([{ line: null, text: start.said, why: 'you named two amounts to start with. Say the one you mean' }]);
+    return { ...draft, startMoney: start.money };
   } catch (error) {
     // Thousands of brackets inside each other. Nobody writes that, so it is not worth a parser that can.
     if (error instanceof RangeError) throw new Refusal('lab.not_understood', 'this is nested too deeply');
@@ -156,6 +164,8 @@ const isSame = (said: Said, read: FromWords, form: Settings): boolean => {
     const { coin, interval = assumed, size, stopPercent, takeProfitPercent } = { ...form, ...settings };
     return JSON.stringify([coin, interval, size, stopPercent, takeProfitPercent]);
   };
+  // Only the second one hears what the test begins with.
+  if (said.startMoney !== undefined) return false;
   return JSON.stringify(said.rules) === JSON.stringify(read.rules) && all(said.settings, said.assumed) === all(read.settings, said.assumed);
 };
 const UNKNOWN = 'does not know these words';
@@ -176,6 +186,7 @@ function fromTalk(said: Said, form: Settings, name: string | undefined): Draft {
       ...[...said.notes, ...usual.map(({ why }) => why)].map((why) => ({ line: null, text: '', why })),
     ],
     notNamed: usual.map((u) => u.key),
+    startMoney: said.startMoney,
   });
 }
 
@@ -184,11 +195,16 @@ export function draftOrOffers(request: DraftRequest, listed: readonly string[]):
   try {
     return draftFrom(request, listed);
   } catch (error) {
-    if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code))
+    if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code)) {
+      const start = startIn(request.text, new CoinNames(listed));
+      const asked = start === null ? request : { ...request, text: start.rest };
+      const offers = withCoin(asked, listed, error) ?? withStop(asked, listed) ?? offersNear(asked, listed);
       throw new Refusal(error.code, error.detail, {
         ...error.more,
-        offers: withCoin(request, listed, error) ?? withStop(request, listed) ?? offersNear(request, listed),
+        // What the test begins with was understood, so it stays in whatever is offered.
+        offers: start === null ? offers : offers.map((offer) => ({ ...offer, text: `${start.said}. ${offer.text}` })),
       });
+    }
     throw error;
   }
 }
@@ -334,6 +350,7 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
   let settings: Settings;
   let notes: Problem[] = [];
   let name = request.name;
+  let startMoney: string | undefined;
   if (request.from === 'format') {
     let value: unknown;
     try {
@@ -401,16 +418,21 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     signal = read.rules;
     settings = settled(read.settings, form);
     notes = [...read.notes];
+    ({ startMoney } = read);
     if (name === undefined && typeof read.name === 'string') name = read.name;
   }
   name ??= `${settings.coin} ${settings.interval} from ${request.from}`;
-  return finish(strategyOf({ name, signal, settings }), { notes });
+  return finish(strategyOf({ name, signal, settings }), { notes, startMoney });
 }
 
-const finish = (strategy: Strategy, { notes = [], notNamed = [] }: { notes?: Problem[]; notNamed?: readonly NotNamed[] }): Draft => ({
+const finish = (
+  strategy: Strategy,
+  { notes = [], notNamed = [], startMoney }: { notes?: Problem[]; notNamed?: readonly NotNamed[]; startMoney?: string | undefined },
+): Draft => ({
   strategy,
   readBack: readBack(strategy),
   notes,
   hash: strategyHash(strategy),
   notNamed,
+  ...(startMoney === undefined ? {} : { startMoney }),
 });

@@ -634,3 +634,50 @@ it('changes a number everywhere it stands, and tests exactly that', async () => 
   expect((await wrong.lab.again(TEST.testId, { [quick.key]: '13', stop: '2' })).ok).toBe(false);
   expect(wrong.sent('/tests')).toEqual([]);
 });
+
+// Catches: a test on $1,000 although the person named another amount (#20838): at once, after a reload, and when it is asked for again.
+it('tests with the money somebody named, every time', async () => {
+  let all: readonly LabGoing[] = [];
+  const going = {
+      read: () => ({ is: 'known', value: all, at: 1 }) as const,
+      watch: () => () => undefined,
+      set: (next: typeof all) => void (all = next.length ? next : all),
+    },
+    named = { ...draft, startMoney: '10000.5' },
+    heldBack = { from: TEST.to, to: TEST.to, state: 'closed', openedAt: null },
+    idea = { ideaId: TEST.ideaId, coin: 'BTC', interval: '1h', name: 'x', test: TEST, heldBack, tries: {} },
+    moneyOf = (one: ReturnType<typeof labOf>, end: string) => one.sent(end).map(({ body }) => (body as { money: string }).money);
+  const first = labOf(({ path }) => (path === '/v1/drafts' ? { ok: true, data: named } : undefined), going),
+    read = await first.lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  expect(read.value).toMatchObject({ money: '10000.5', isMoneyNamed: true });
+  expect((await first.lab.confirm(read.value.id)).ok).toBe(true);
+  expect(moneyOf(first, '/tests')).toEqual(['10000.5']);
+  // The page was closed on the way: what was written down goes on with the same amount.
+  const after = labOf(undefined, going);
+  await vi.waitFor(() => expect(moneyOf(after, '/tests')).toEqual(['10000.5']));
+
+  for (const test of [
+    { ...TEST, money: { ...TEST.money!, start: '10000.5' } },
+    { ...TEST, state: 'failed', money: null, startMoney: '10000.5', failure: { code: 'lab.failed', detail: '' } },
+  ]) {
+    const one = labOf(({ method, path }) =>
+      path.startsWith('/v1/tests/')
+        ? { ok: true, data: test }
+        : method === 'GET' && path === '/v1/ideas'
+          ? { ok: true, data: { ideas: [idea] } }
+          : undefined,
+    );
+    expect((await one.lab.again(TEST.testId, {})).ok).toBe(true);
+    expect((await one.lab.final(TEST.testId)).ok).toBe(true);
+    expect([...moneyOf(one, '/tests'), ...moneyOf(one, '/final')]).toEqual(['10000.5', '10000.5']);
+  }
+
+  const usual = await labOf().lab.read(SAID);
+  expect(usual).toMatchObject({ value: { money: '1000', isMoneyNamed: false, cannot: null } });
+  // The lab borrows nothing: with such a size no trade ever happens, and the try is gone.
+  const large = labOf(({ path }) =>
+    path === '/v1/drafts' ? { ok: true, data: { ...draft, strategy: { ...STRATEGY, size: { usd: '10000' } } } } : undefined,
+  );
+  expect(await large.lab.read(SAID)).toMatchObject({ value: { cannot: expect.stringContaining('“start with $10,000”') } });
+});

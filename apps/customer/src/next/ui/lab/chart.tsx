@@ -3,7 +3,7 @@
  * a closed stretch at its end. Numbers are plain here because they are only drawn; every figure in letters is the service's own text.
  */
 import { useMemo, useRef, useState, type JSX, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { price as priceWords } from '../../base/format.ts';
+import { asNamed, price as priceWords } from '../../base/format.ts';
 import { toPixel } from '../../base/dec.ts';
 import type { Time } from '../../plug.ts';
 import type { LabPoint, LabResult, LabTrade } from '../../plug/lab.ts';
@@ -203,7 +203,7 @@ export function LabChart({ result: r, coin, from, until, beside = null, kept = n
     g.stroke();
     g.restore();
     g.fillStyle = tint('t2', 0.8);
-    g.fillText(dollars(r.start), 0, base + 3.5);
+    g.fillText(asNamed(r.start), 0, base + 3.5);
     // The coin. Bright where the idea stood in it, so that a trade can be read off its price.
     if (r.hold) {
       g.strokeStyle = tint('t3', 0.42);
@@ -330,7 +330,7 @@ export function LabChart({ result: r, coin, from, until, beside = null, kept = n
         className="lab-paper"
         role="img"
         tabIndex={0}
-        aria-label={`The money of this idea from ${day(from)} to ${day(until)}: ${dollars(r.start)} became ${exact(r.end, false)}. The arrow keys go from trade to trade.`}
+        aria-label={`The money of this idea from ${day(from)} to ${day(until)}: ${asNamed(r.start)} became ${exact(r.end, false)}. The arrow keys go from trade to trade.`}
         onPointerMove={move}
         onPointerDown={move}
         onPointerLeave={() => setPoint(null)}

@@ -24,6 +24,11 @@ export const price = (a: Dec, step: Dec): string => signed(a, places(step), fals
 export const size = (a: Dec, step: Dec): string => signed(a, places(step), false);
 /** An amount of money: "1,204.50". With `plus`, a gain says "+". */
 export const money = (a: Dec, how: { plus?: boolean; places?: number } = {}): string => signed(a, how.places ?? 2, how.plus ?? false);
+/** An amount somebody named, every digit of it and none that they didn't say: "$10,000", "$10,000.50". */
+export const asNamed = (a: Dec): string => {
+  const digits = places(a);
+  return `$${money(a, { places: digits && Math.max(2, digits) })}`;
+};
 const UNITS = [
   ['1', ''],
   ['1000', 'K'],
