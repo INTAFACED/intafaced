@@ -1,3 +1,4 @@
-await page.getByRole('tab',{name:'Add money'}).or(page.getByRole('button',{name:'Add money',exact:true})).first().click(); await t.draws(80);
+await page.getByRole('button',{name:'Back',exact:true}).first().click(); await t.draws(30);
+await page.getByText('Add money',{exact:true}).first().click(); await t.draws(80);
 await t.snap('add-money-tab');
-print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').match(/Spending.{0,120}/g)?.join(' || '));
+print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').match(/Add money.{0,500}/)?.[0]);
