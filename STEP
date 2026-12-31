@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Pay',exact:true}).first().click().catch(async()=>page.getByRole('link',{name:'Pay',exact:true}).first().click());
-await page.waitForTimeout(12000);
-await t.snap('pay-before');
-print(page.url()); print((await page.locator('body').innerText()).slice(0, 1500));
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.getByText('Everything you can do').first().click(); await page.waitForTimeout(5000);
+print(page.url()); print((await page.locator('body').innerText()).slice(0, 3000));
+print((await page.locator('a[href]').evaluateAll(es=>[...new Set(es.map(e=>e.getAttribute('href')))].filter(x=>!x.startsWith('/trade')&&!x.startsWith('/coin')).join(' '))));
