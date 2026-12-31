@@ -221,7 +221,7 @@ export const wardSchema = z.object({
   day: sumSchema.nullable(),
   /** The app's own, which nobody gets above. */
   most: sumSchema.nullable(),
-  /** What was agreed to in the last 24 hours, and what of earlier has begun in them. */
+  /** What went in the last 24 hours together with what can still go beside it: what `left` is short of the limit by. */
   used: sumSchema,
   /** So much can still be agreed to now, and not a cent more. What is agreed to for tonight is kept free. Null: there is no limit. */
   left: sumSchema.nullable(),
