@@ -1,5 +1,4 @@
-page.setDefaultTimeout(8000);
-const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button', { name: 'Every hour is right' }).click(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(15000);
-await t.snap('l-trading'); let y = await read(); print(y.slice(y.indexOf('Buy BTC') - 80).slice(0,500));
+const p = await home('phone'); p.page.setDefaultTimeout(8000);
+const read = async () => (await p.page.locator('body').innerText()).replace(/\n+/g,' | ');
+const c = p.page.getByRole('button', { name: /^Test an idea/ }).first(); await c.scrollIntoViewIfNeeded(); await c.click(); await p.page.waitForTimeout(6000);
+let y = await read(); await p.snap('p-lab-trading-list'); print('TOP:', y.slice(y.indexOf('Trading by itself') >= 0 ? y.indexOf('Trading by itself') : 0).slice(0,400));
