@@ -20,6 +20,9 @@ const GOES = [
   'desk:one-click*',
   // Which market and side they last looked at their results of.
   'desk:results',
+  // How the list of a public address stands. Held in memory only, and gone with another address.
+  'desk:realSort',
+  'desk:realTab',
   'from-wallet-goings',
   'from-wallet-halts',
   'lab-going',
