@@ -1,11 +1,6 @@
 const p = globalThis.u.page; await p.bringToFront();
-await p.screenshot({ path: '/tmp/look-21426/gh2/frozen-laptop.png', timeout: 15000 }).catch(()=>console.log('noshot'));
 const i = p.getByRole('textbox', { name: 'Who or what you pay' });
-await i.fill('maya 200'); await p.waitForTimeout(6000);
+await i.fill('maya 200'); await p.waitForTimeout(5000);
+await p.getByRole('button', { name: /Pay @maya \$200/ }).click({ force: true }); await p.waitForTimeout(8000);
 const c = (await p.locator('body').innerText());
-const typed = c.slice(c.indexOf('You can'), c.indexOf('Also between'));
-await i.fill('');
-await p.setViewportSize({ width: 390, height: 844 }); await p.reload(); await p.waitForTimeout(14000);
-const d = (await p.locator('body').innerText());
-await p.screenshot({ path: '/tmp/look-21426/gh2/frozen-narrow.png', timeout: 15000 }).catch(()=>console.log('noshot'));
-return { typed, narrow: d.slice(0,600), wide: await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]) };
+return { after: c.slice(0,900), btns: JSON.stringify(await p.getByRole('button').allInnerTexts()).slice(0,500) };
