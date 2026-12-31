@@ -1,8 +1,7 @@
 const u = globalThis.buyer, p = u.page;
-await p.goto('https://app.local-test.invalid/my/get-paid/buy-HSRVBZBfFl5Xt2ZL'); await p.waitForTimeout(8000);
-await u.snap('buyer-member');
+await p.getByRole('button',{name:'Stop it'}).click(); await p.waitForTimeout(8000);
+await u.snap('buyer-member-stopped');
 const a=(await p.locator('body').innerText()).slice(60,600);
-await p.getByRole('button',{name:'Stop',exact:true}).click(); await p.waitForTimeout(2000);
-let pr = await kit.pressable(p);
-const m = pr.match(/button "((Stop|Yes|Hold)[^"]*)"/g);
-return a+'\n---\n'+(await p.locator('body').innerText()).slice(60,800)+'\n'+pr
+await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(9000);
+await u.snap('buyer-limits-after-stop');
+return a+'\n=== limits\n'+(await p.locator('body').innerText()).slice(60,800)
