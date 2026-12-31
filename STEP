@@ -1,8 +1,10 @@
-await page.getByRole('textbox').filter({visible:true}).last().fill('60'); await page.getByRole('button',{name:'Change the price'}).click(); await page.waitForTimeout(5000);
-const s=await page.evaluate(()=>document.body.innerText);
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Trading group/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Another price'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('textbox').filter({visible:true}).last().fill('50'); await page.getByRole('button',{name:'Change the price'}).click(); await page.waitForTimeout(4000);
 await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(1500);
 await page.getByRole('button',{name:'Keys and your AI'}).click(); await page.waitForTimeout(1500);
 await page.getByRole('button',{name:/^Your AI/}).click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Look at the group'}).click(); await page.waitForTimeout(5000); await t.snap('review-changed');
-const r=await page.evaluate(()=>document.body.innerText);
-return s.slice(s.indexOf('Trading group'),s.indexOf('Trading group')+100)+'\n=== '+page.url().replace(/\?.*/,'')+'\n'+r.slice(0,1100);
+await page.getByRole('button',{name:'Look at the group'}).click(); await page.waitForTimeout(5000); await t.snap('review-changed-back');
+return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText)).slice(0,500);
