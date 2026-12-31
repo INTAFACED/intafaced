@@ -1,0 +1,15 @@
+const t = await home();
+const r = await t.long('BTC', 1000);
+const out = { long: r };
+const lines = ['if eth rsi goes below 30 on 1h, buy $500 stop 2%', 'close half btc when funding goes above 0.02%', 'if btc closes below the 200 ema on 4h, close half', 'if eth rsi below 30 on 1h, buy $500 limit 1% stop 2%', 'btc stop 2%', 'alert me when eth rsi below 30', 'tell me when btc funding goes negative'];
+let i = 0;
+for (const line of lines) {
+  const h = await home();
+  await h.ask(line);
+  await h.page.waitForTimeout(4000);
+  await h.snap('l-s' + (++i));
+  const body = await h.page.locator('body').innerText();
+  const k = body.indexOf('Go to') >= 0 ? body.indexOf('Go to') : 0;
+  out[line] = { keys: (await kit.pressable(h.page)).match(/button "[^"]*(wait|Wait|Tell|Set|Review|Let|alert)[^"]*"/g), text: body.split('\n').filter(l=>/wait|asks|ask you|stop|price|loss|alert|tell|position|isn|can’t|RSI|funding|EMA|%/i.test(l)).slice(0,10) };
+}
+return out;
