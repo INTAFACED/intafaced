@@ -153,7 +153,25 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   assert.equal(JSON.parse((await receipt('G')).result).received, true);
   await post({ id: 'H' });
   await post({ ...clear, id: 'I', ask: 'H', last: false, minor: '500' });
+  // At seven days a pending collection still owns its reservation. An
+  // unrelated purchase with only a partial clearing expires normally.
+  await post({ id: 'collect' });
+  unavailable.add('queued');
+  assert.equal((await post({ ...clear, id: 'queued', ask: 'collect' })).status, 503);
   await control({ advance: 7 * 86400000 });
+  assert.equal((await receipt('queued')).delivered, 0);
+  assert.equal(
+    seen.some((x) => x.id === 'expire:collect'),
+    false,
+  );
+  unavailable.delete('queued');
+  await control({ recover: true });
+  await control({ recover: true });
+  assert.equal((await receipt('queued')).delivered, 1);
+  assert.equal(
+    seen.some((x) => x.id === 'expire:collect'),
+    false,
+  );
   assert.equal(seen.filter((x) => x.id === 'expire:H').length, 1);
   assert.equal(seen.filter((x) => x.id === 'expire:A' || x.id === 'expire:C').length, 0);
 
