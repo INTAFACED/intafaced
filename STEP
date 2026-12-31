@@ -1,7 +1,8 @@
 const p=await t.me.sell('/open/pages/'+t.offer.code);
 const look=page.getByRole('button',{name:'Look at the group'});
-if(p.amount!=='9'||!await look.count())return 'no change needed';
-const changed=await t.friend.sell('/offers/'+t.offer.id,{amount:'8'});print('restored',changed.amount);
+if(p.amount!=='8'||!await look.count())return 'no current review';
+const requests=[];page.on('response',async res=>{if(res.url().includes('/open/pages/'))requests.push([res.status(),(await res.json().catch(()=>({}))).amount]);});
 await look.click();await page.waitForTimeout(5000);
-print('review route',page.url().includes(t.offer.code),(await page.locator('body').innerText()).includes('Monthly study group'));
-if(page.url().includes(t.offer.code)){await t.snap('05-back-to-eight');print('review buttons',(await page.locator('button').allTextContents()).filter(s=>/month|pay |join|agree|hold/i.test(s)).map(s=>s.slice(0,48)).slice(-6));}
+print('route',page.url().includes(t.offer.code),'requests',requests,'says changed',(await page.locator('body').innerText()).includes('what your assistant wrote down'));
+if(!page.url().includes(t.offer.code)){await page.reload();await look.waitFor({timeout:18000});await look.click();await page.waitForTimeout(5000);print('after reload',page.url().includes(t.offer.code),'requests',requests);}
+if(page.url().includes(t.offer.code))await t.snap('06-checkout');
