@@ -4,6 +4,7 @@ import { charts, type Desk, kinds, knows } from './desks.ts';
 import { type Kind, KINDS } from './kinds.ts';
 import { fits, groups, ids, stand } from './layout.ts';
 import { built, say } from './say.ts';
+import { putSaid } from './asked.ts';
 import { Store } from './store.ts';
 
 const markets = ['BTC', 'ETH', 'SOL', 'LINK', 'FLOW'].map((base) => ({ base, id: `${base}-PERP` }));
@@ -98,7 +99,7 @@ test('the desk that was said keeps its panels when the window goes to another wi
   store.measure(1702, 918);
   const before = store.read().desk,
     said = read('btc 1m 15m 4h with scanner, depth and trade flow')!;
-  store.said(said.title, built(said, 1702, 918, kinds));
+  putSaid(store, said.title, built(said, 1702, 918, kinds));
   for (const [w, h] of [...SIZES, [1702, 918]] as const) {
     store.measure(w, h);
     sound(store.read().desk, w, h);

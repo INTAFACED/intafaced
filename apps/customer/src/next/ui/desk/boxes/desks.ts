@@ -944,22 +944,15 @@ export function freeName(d: Desks, name: string): string {
   if (!has(base)) return base;
   for (let n = 2; ; n++) if (!has(`${base} ${n}`)) return `${base} ${n}`;
 }
+/** Never a number that counts on: another tab counts the same, and then two desks have one name in the browser. */
+const ownId = (): string => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 export function keepAs(d: Desks, name: string, width: Width, desk: Desk): Desks {
-  const id = freeId(
-    [...d.all, ...d.gone].map((s) => s.id),
-    'own-',
-  );
+  const id = ownId();
   return { ...d, on: id, all: [...d.all, { id, name: freeName(d, name), made: null, at: { [width]: asKept(desk) } }] };
 }
 /** A name of its own makes a said desk one of theirs: the next one said doesn't take its place. */
 export function rename(d: Desks, id: string, name: string): Desks {
-  const own =
-      id === 'said'
-        ? freeId(
-            [...d.all, ...d.gone].map((s) => s.id),
-            'own-',
-          )
-        : id,
+  const own = id === 'said' ? ownId() : id,
     next = named(d, id, name);
   return own === id
     ? next
