@@ -7325,7 +7325,7 @@ phone markets › Week → 0 0 0 0 0 1 0
 phone money → 2 2 2 0 0 0 0
 phone money › # to tradingShould arrive at ~ → 0 0 0 0 0 0 2
 phone money › # to ~When it arrives isn’t known → 0 0 0 0 0 0 2
-phone money › Pay yourselfWould rent be covered? › → 0 0 0 0 0 2 0
+phone money › Pay yourselfWhat your wins can pay for › → 0 0 0 0 0 2 0
 phone money › Public address → 0 0 0 0 0 2 0
 phone money › What it is made of → 0 0 0 0 0 2 0
 phone money › field 1 → 0 0 0 0 0 2 0

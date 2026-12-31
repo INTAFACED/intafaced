@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import type { Known } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
+import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
 import { winPays, type Seen } from './win-pays.ts';
 
 const now = Date.parse('2027-01-01T10:00:00Z'),
@@ -28,14 +29,14 @@ const now = Date.parse('2027-01-01T10:00:00Z'),
       to: { where: 'spending' },
       ...more,
     }) as Move;
-const seen = ({ free = '0', most = '9000', of = plan(), moves = [] as readonly Move[], least = '2' as string | null } = {}): Seen =>
-  ({
-    trading: known({ most, arrives: null, fee: '1', to: 'spending', held: 'free', words: null, next: null }),
-    spending: known({ parts: [{ pocket: 'spending', amount: free }] }),
-    plan: known(of),
-    moves: known(moves),
-    least,
-  }) as unknown as Seen;
+const partial = <T>(of: Partial<T>): T => of as T;
+const seen = ({ free = '0', most = '9000', of = plan(), moves = [] as readonly Move[], least = '2' as string | null } = {}): Seen => ({
+  trading: known(partial<FromTrading>({ most, fee: '1', to: 'spending' })),
+  spending: known(partial<SpendNow>({ parts: [partial<SpendNow['parts'][number]>({ pocket: 'spending', amount: free })] })),
+  plan: known(of),
+  moves: known(moves),
+  least,
+});
 
 it('says what the win covers of the next bill, after the fee and never a cent more than it made', () => {
   expect(winPays(won, seen(), now)).toEqual({
