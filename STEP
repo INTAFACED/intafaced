@@ -1,6 +1,3 @@
-await page.getByRole('textbox',{name:/keep separate/i}).fill('');
-await page.getByRole('textbox',{name:'To', exact:true}).fill('0x000000000000000000000000000000000000dEaD');
-await page.waitForTimeout(2500);
-await page.getByRole('textbox',{name:'To', exact:true}).scrollIntoViewIfNeeded();
-await t.snap('send-filled');
-return (await kit.pressable(page)).replace(/0x[0-9a-fA-F]+/g,'0x…').split('button "New address"')[1].slice(0,300);
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(5000);
+await t.snap('send-review');
+return (await kit.pressable(page)).replace(/0x[0-9a-fA-F]+/g,'0x…').split('button "Open the desk"')[1].split('button "Free')[0] + ' ||| ' + (await kit.pressable(page)).replace(/0x[0-9a-fA-F]+/g,'0x…').split('tab "Add money"')[1].slice(0,300);
