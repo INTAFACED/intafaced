@@ -4,8 +4,8 @@
  */
 import { visitNow } from './leaving';
 import type { WalletDoor } from './owner-transaction';
-import { assertWalletPasskey, createWalletPasskey } from './provider-client';
 import type { ClientResult, EmbeddedWalletClient, NodeRead, OwnerProviderWallet, SendResult, WalletTransaction } from './provider-client';
+import { assertWalletPasskey, createWalletPasskey } from './wallet-passkey';
 
 const TEST_PROVIDER_CLIENT_PATH = '/__test-wallet-provider/client';
 

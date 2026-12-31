@@ -4,15 +4,10 @@ import type { TypedDataDefinition } from 'viem';
 import { base64url } from '../../session/plain';
 import { visitNow } from './leaving';
 import type { WalletDoor } from './owner-transaction';
-import type {
-  assertWalletPasskey,
-  ClientFailure,
-  ClientResult,
-  NodeRead,
-  OwnerProviderWallet,
-  SendResult,
-  WalletTransaction,
-} from './provider-client';
+import type { ClientFailure, ClientResult, NodeRead, OwnerProviderWallet, SendResult, WalletTransaction } from './provider-client';
+import { assertWalletPasskey } from './wallet-passkey';
+
+export { createWalletPasskey } from './wallet-passkey';
 
 type Viem = typeof import('./provider-client-viem');
 
@@ -59,10 +54,8 @@ export interface OwnerSignerDeps {
 }
 
 /** `visit`: the one it was asked in, by the number of `visitNow`. */
-export function ownerSigner(
-  deps: OwnerSignerDeps & { readonly assert: typeof assertWalletPasskey; readonly loadViem: () => Promise<Viem> },
-) {
-  const { assert, loadViem } = deps;
+export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => Promise<Viem> }) {
+  const { assert = assertWalletPasskey, loadViem } = deps;
   const send: Fetcher = deps.fetch ?? ((url, init) => fetch(url, { ...init, credentials: 'omit' }));
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 

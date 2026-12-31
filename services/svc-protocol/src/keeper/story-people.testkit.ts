@@ -335,6 +335,13 @@ export class Tab {
       sends: { read: () => person.has.read() === 'sends', watch: person.has.watch },
       sign: this.sign,
       pay: this.pay,
+      // It is a wallet that their browser brings, so what is on its way is what the node says, and nobody else knows more.
+      next: async () => await this.count('pending'),
+      waits: async () => {
+        const [sent, used] = [await this.count('pending'), await this.count('latest')];
+        return sent === null || used === null ? null : sent > used;
+      },
+      became: async () => null,
       reach: async () => (method: string, params: unknown[]) => this.node(method, params),
       alone: (owner: string, work: () => Promise<unknown>) => app.alone(line, owner, work, true),
       read: this.read,
@@ -391,6 +398,12 @@ export class Tab {
         .then((n) => toHex(n));
     return net.reader.getBalance({ address: getAddress(String(params[0])) }).then((n) => toHex(n));
   }
+
+  private count = (at: 'pending' | 'latest'): Promise<number | null> =>
+    this.node('eth_getTransactionCount', [this.person.address, at]).then(
+      (n) => Number(n),
+      () => null,
+    );
 
   // ---- the wallet that is open here
   private readonly sign = async (asked: unknown) => {
