@@ -1,5 +1,8 @@
-await page.getByRole('button',{name:'Close',exact:true}).click();
-await page.getByText('Desk',{exact:true}).last().click();
-await page.waitForTimeout(6000);
-await t.snap('03-desk');
-return {url: page.url(), text:(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000)};
+await page.getByText('Details',{exact:false}).first().click();
+await page.waitForTimeout(800);
+await page.getByRole('textbox',{name:/loss|size|how much/i}).first().fill('20').catch(e=>e.message);
+await page.waitForTimeout(1200);
+await t.snap('04-ticket-details');
+const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+const i=all.indexOf('Buy / Long');
+return {ticket: all.slice(i, i+1500), press: (await kit.pressable(page)).slice(0,3000)};
