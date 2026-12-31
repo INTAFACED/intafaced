@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { startPostgres } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
 import { change, copyOf } from './changed.js';
+import { DayClock, turnDatabase, turnHere } from './clock.js';
 import { playDay, type Day } from './day.js';
 import { PARTS } from './parts/index.js';
 
@@ -35,6 +36,7 @@ if (network === undefined) throw new Error(`no network is called ${v.network}`);
 const [from, days, steps] = [Number(v.from), Number(v.days), Number(v.steps)];
 if (![from, days, steps].every(Number.isSafeInteger) || days < 1) throw new Error('--from, --days and --steps are whole numbers');
 
+turnHere();
 const server = await startPostgres('money-judge');
 const copies: string[] = [];
 const own = v.part.split(',').map((name, i) => {
@@ -58,6 +60,8 @@ const own = v.part.split(',').map((name, i) => {
 let some = '';
 for (const { home, template } of own) {
   some = await server.database(template);
+  const sql = postgres(some, { max: 1, onnotice: () => undefined });
+  await turnDatabase(sql).finally(() => sql.end());
   const made = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
     cwd: home,
     encoding: 'utf8',
@@ -79,14 +83,20 @@ const worker = async (): Promise<void> => {
   for (let seed = seeds.shift(); seed !== undefined; seed = seeds.shift()) {
     if (v.first && wrong.length > 0) return;
     const parts = own.map(({ kind, folder, template }, i) => ({ kind, folder, template, name: `day_${seed}_${i}` }));
-    for (const { name, template } of parts) await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${template}`);
+    const clock = new DayClock();
+    for (const { name, template } of parts) {
+      await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${template}`);
+      await admin.unsafe(`ALTER DATABASE ${name} SET judge.clock = '${clock.file}'`);
+    }
     const day = await playDay({
       seed,
       steps,
+      clock,
       network,
       parts: parts.map(({ kind, folder, name }) => ({ kind, folder, database: at(name) })),
       ...(v.live ? { live } : {}),
     });
+    clock.end();
     for (const { name } of parts) await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
     sum.days++;
     for (const key of ['deals', 'moved', 'calls', 'starts', 'ms'] as const) sum[key] += day[key];

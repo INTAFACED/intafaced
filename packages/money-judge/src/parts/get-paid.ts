@@ -71,8 +71,6 @@ interface Back {
   deal: Deal | null;
 }
 
-/** So many days before today the shorter stories begin. A page shows what came within 366 days. */
-const NEAR_DAYS = 350;
 const FINAL = new Set<call.PaymentState>(['paid', 'stopped', 'missed']);
 const least = (all: readonly bigint[]): bigint => all.reduce((a, b) => (a < b ? a : b));
 
@@ -80,9 +78,6 @@ export const GET_PAID: PartKind = {
   name: PART,
   service: 'svc-get-paid',
   asks: ['svc-money'],
-  // Longer than any story: one goes on for months, and in the end until the last of twelve signed ones is over.
-  // Somebody can pay for a year ahead, and a page lists what came within the last one. So some days have room for all of that year, and the others lie within it.
-  begins: (dice) => (dice.chance(0.5) ? 1_100 : NEAR_DAYS) * 86_400,
   givesBack: true,
   opens: {
     name: 'paying from an exchange',
@@ -120,6 +115,8 @@ export class GetPaid implements Part {
   private readonly backs: Back[] = [];
   /** They pay by a link and have no account. */
   private readonly strangers: readonly Human[];
+  /** Somebody can sign for a year ahead, and a page looks back on one. So on some days nothing is sold for more than weeks, and all of it stays in sight. */
+  private readonly isNear: boolean;
   private count = 0;
   /** From this second on nothing goes wrong any more. What was over by then may have stayed for whatever reason. */
   private calmAt = 0n;
@@ -158,6 +155,7 @@ export class GetPaid implements Part {
     stations: readonly Station[],
   ) {
     const { book, people, services, dice } = town;
+    this.isNear = dice.chance(0.5);
     this.strangers = ['eve', 'fay'].map((name) => people.guest(name));
     if (services.has('svc-money')) book.asksFirst.add(PART);
     else book.soon = -1n;
@@ -222,8 +220,6 @@ export class GetPaid implements Part {
       },
     ];
   }
-  /** All that this story can reach lies within the year that a page looks back on. */
-  private isNear = (): boolean => this.town.world.seconds > Date.now() / 1000 - (NEAR_DAYS + 1) * 86_400;
   private get book(): Book {
     return this.town.book;
   }
@@ -243,7 +239,7 @@ export class GetPaid implements Part {
     const kind = most === undefined ? dice.one(['once', 'once', 'member', 'member', 'member', 'invoice', 'sale'] as const) : 'once';
     const [id, marker] = [randomUUID(), this.marker()];
     const units = most ?? (kind === 'sale' ? BigInt(dice.whole(1, 4_000)) * 10_000n : this.amount());
-    const every = this.isNear() ? 'week' : dice.one(['week', 'month'] as const);
+    const every = this.isNear ? 'week' : dice.one(['week', 'month'] as const);
     const freeDays = kind === 'member' && dice.chance(0.4) ? dice.whole(1, 9) : 0;
     const more = {
       once: {},

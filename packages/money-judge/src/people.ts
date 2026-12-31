@@ -5,6 +5,7 @@ import { pretendFrontDoor } from '@intafaced/feature-test-kit';
 import type { Dice } from '@intafaced/pretend-chain';
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import { sameClock } from './clock.js';
 import { Setting } from './bank/past.js';
 
 /** Somebody with a wallet, and mostly with an account. Their key is made from the seed of the day, and is worth nothing anywhere. */
@@ -131,7 +132,7 @@ export class People {
       },
       serviceName: 'money-judge',
     });
-    const server = createServer((req, res) => {
+    const hears = sameClock((req: IncomingMessage, res: ServerResponse): void => {
       const say = (status: number, body: unknown) =>
         void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       const good = (data: unknown) => say(200, { result: { data } });
@@ -149,6 +150,7 @@ export class People {
       const hit = this.named(String(handle));
       return good(hit === undefined ? { found: false } : { found: true, userId: hit.id, handle: hit.handle, self: hit === me });
     });
+    const server = createServer(hears);
     this.server = server;
     await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
     const at = server.address();

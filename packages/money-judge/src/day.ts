@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CALM, Dice, ORDINARY, Provider, RARE, RpcError, secondOf, Usdc, World, type ProviderOptions } from '@intafaced/pretend-chain';
 import { messageOf } from '@intafaced/feature-kit';
+import { by, type DayClock } from './clock.js';
 import { Book, usd, type Complaint } from './book.js';
 import { LinkVault } from './link-vault.js';
 import { whoPays } from './leaves.js';
@@ -15,6 +16,8 @@ import { Station, type Cut } from './power.js';
 export interface DayOptions {
   readonly seed: number;
   readonly steps: number;
+  /** What everybody of this day tells the time by. */
+  readonly clock: DayClock;
   readonly parts: readonly {
     readonly kind: PartKind;
     /** The folder of the service, built. A planted mistake is a copy of it. */
@@ -52,12 +55,13 @@ const MIXES: Readonly<Record<'calm' | 'ordinary' | 'rare', Omit<ProviderOptions,
  * One day of four people who pay each other, on a network that can change its mind, with a service that can lose its power between any two steps, and
  * sometimes with two of it at once. After every step the judge looks. In the end nothing goes wrong any more, and then everything has to be settled.
  */
-export async function playDay(options: DayOptions): Promise<Day> {
-  const began = Date.now();
-  const { seed, steps } = options;
+export const playDay = (options: DayOptions): Promise<Day> => by(options.clock, () => play(options));
+async function play(options: DayOptions): Promise<Day> {
+  const began = performance.now();
+  const { seed, steps, clock } = options;
   const dice = new Dice(`day ${seed}`);
-  const start = Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins?.(dice) ?? 0));
-  const world = new World({ chainId: 84532, speed: 'brisk', seed, start });
+  const world = new World({ chainId: 84532, speed: 'brisk', seed, start: Math.floor(clock.now / 1000) });
+  world.onTime = (ms) => clock.reaches(ms);
   const usdc = new Usdc(world, TOKEN);
   const vault = world.add(new LinkVault(world.chainId, usdc.address));
   const book = new Book(world, usdc, vault);
@@ -101,11 +105,17 @@ export async function playDay(options: DayOptions): Promise<Day> {
       const station = new Station({
         name: `${part.service} ${own.length + 1}`,
         folder: home,
-        command: [process.execPath, 'dist/index.js'],
+        command: [process.execPath, ...clock.words, 'dist/index.js'],
         database,
         ready: '/ready',
         url,
-        env: { APP_ENV: 'test', NODE_ENV: 'test', LOG_LEVEL: 'error', ...part.settings(town, await provider.listen()) },
+        env: {
+          JUDGE_CLOCK: clock.file,
+          APP_ENV: 'test',
+          NODE_ENV: 'test',
+          LOG_LEVEL: 'error',
+          ...part.settings(town, await provider.listen()),
+        },
       });
       heads.push(0);
       provider.onQuestion = ({ method, params }) => {
@@ -136,7 +146,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const rounds = async (most = 5_000): Promise<boolean> => {
     const from = [...heads];
     const final = secondOf(world.final);
-    for (const end = Date.now() + most; Date.now() < end; await sleep(4))
+    for (const end = performance.now() + most; performance.now() < end; await sleep(4))
       if (stations.every((s, i) => !s.on || (heads[i] ?? 0) >= (from[i] ?? 0) + 2)) {
         book.seen = final;
         return true;
@@ -310,7 +320,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     ),
     calls: parts.reduce((sum, part) => sum + part.front.calls, 0),
     starts: stations.reduce((sum, s) => sum + s.starts, 0),
-    ms: Date.now() - began,
+    ms: Math.round(performance.now() - began),
   };
 }
 
@@ -320,9 +330,9 @@ const [QUIET_MS, QUIET_LOOKS, MOST_MS] = [15_000, 10, 180_000];
 async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; rounds: () => Promise<boolean> }): Promise<void> {
   const { world } = book;
   let left: string[] = [];
-  let [since, looks] = [Date.now(), 0];
+  let [since, looks] = [performance.now(), 0];
   const isStuck = (): boolean => {
-    const ms = Date.now() - since;
+    const ms = performance.now() - since;
     return ms > MOST_MS || (ms > QUIET_MS && looks >= QUIET_LOOKS);
   };
   while (!isStuck()) {
@@ -340,10 +350,10 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
     const next = book.nextTime();
     if (next === null && left.length === 0) return;
     if (next !== null) await world.jump(next - world.seconds + 5);
-    [since, looks] = [Date.now(), 0];
+    [since, looks] = [performance.now(), 0];
   }
   book.complain(
     '7 settles',
-    `after ${looks} looks and ${Math.round((Date.now() - since) / 1000)} quiet seconds: ${left.slice(0, 6).join(' | ')}`,
+    `after ${looks} looks and ${Math.round((performance.now() - since) / 1000)} quiet seconds: ${left.slice(0, 6).join(' | ')}`,
   );
 }

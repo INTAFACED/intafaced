@@ -59,11 +59,6 @@ export interface PartKind {
   readonly service: string;
   /** Services that it asks, if they are part of the day. They begin before it. */
   readonly asks?: readonly string[];
-  /**
-   * It refuses a network that is ahead of the clock on the wall. In a story months go by within seconds, so the network of its days begins so many seconds
-   * before today, and stays behind. The service itself is played as it is built.
-   */
-  readonly begins?: (dice: Dice) => number;
   /** Money goes back by it too, and a round in which none did says nothing. */
   readonly givesBack?: boolean;
   /**
