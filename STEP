@@ -1,4 +1,4 @@
-await t.ask('let an idea trade by itself');
-await t.snap('ask-strategy');
-console.log((await page.locator('body').innerText()).slice(0,2500));
-console.log(kit.pressable ? await kit.pressable(page) : '');
+await page.getByRole('button', { name: /^Open/ }).first().click();
+await page.waitForTimeout(4000);
+await t.snap('lab');
+return await page.locator('main').innerText();
