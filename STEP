@@ -1,14 +1,14 @@
-// The same path with a wallet that is really on this network, end to end. Another person, so that it begins anew.
-other.kill();
-const { installTestWallet, testWalletKey } = await import(process.cwd() + '/apps/customer/tests/real-app/test-wallet.mjs');
-const { createWalletClient, http, defineChain, erc20Abi, encodeFunctionData, parseAbi } = await import(process.cwd() + '/apps/customer/node_modules/viem/_esm/index.js').catch(()=>({}));
-print('viem', !!http);
 const h = H(print);
-globalThis.o = await kit.another('phone', 'owner');
-globalThis.keyOwner = testWalletKey();
-globalThis.q = await o.page.context().newPage(); q.setDefaultTimeout(15000); await h.auth(q);
-globalThis.wO = await installTestWallet(q, { chainId: 84532, privateKey: keyOwner, rpcUrl: rpcOurs });
-await ask(rpcOurs, 'anvil_setBalance', [wO.address, '0x2386F26FC10000']);
-await h.useBrought(q); await h.open(q);
-print('BEGIN', await h.say(q, 300));
-print('friends own', typeof kit.another);
+[globalThis.f1, globalThis.f2] = [await kit.another('phone', 'ana'), await kit.another('phone', 'ben')];
+print('friends', f1.user, f2.user);
+const D='0x000000000000000000000000000000000000d011', G='0x'+'d0'.repeat(20);
+await ask(rpcOurs,'anvil_setBalance',[G,'0xDE0B6B3A7640000']); await ask(rpcOurs,'anvil_impersonateAccount',[G]);
+print('mint', await ask(rpcOurs,'eth_sendTransaction',[{ from:G, to:D, data:'0x40c10f19'+wO.address.slice(2).toLowerCase().padStart(64,'0')+(3000000000n).toString(16).padStart(64,'0') }]));
+await q.getByRole('button', { name: 'Make my main key' }).click(); await q.waitForTimeout(5000);
+for (const a of [f1.user, f2.user, '0x'+'3a'.repeat(20)]) { await h.k(q).locator('input[aria-label^="A friend"]').fill(a); await h.k(q).getByRole('button',{name:'Add'}).first().click(); await q.waitForTimeout(1200); }
+await h.k(q).getByRole('button',{name:'Look at it once more'}).click(); await q.waitForTimeout(7000);
+await h.hold(q, h.k(q), /Hold to protect/); await q.waitForTimeout(20000);
+print('PROTECTED', await h.say(q, 260));
+const row = (name) => h.k(q).locator('button.y-row',{hasText:name}).first();
+await row('Send in').click(); await q.waitForTimeout(3000);
+print('SEND IN', (await q.locator('.k-in').last().innerText()).replace(/\n+/g,' / '), await q.locator('.k-in input').evaluateAll(a=>a.map(x=>x.placeholder)));
