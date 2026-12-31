@@ -1,6 +1,5 @@
-await page.getByRole('button', { name: /Show that it.s your wallet/ }).click(); await page.waitForTimeout(12000);
-await page.getByRole('tab', { name: 'At a price' }).or(page.getByRole('button', { name: 'At a price' })).or(page.getByRole('radio', { name: 'At a price' })).first().click(); await page.waitForTimeout(3000);
-await t.snap('orders-price');
-const d = page.locator('dialog[open]').last();
-print((await d.innerText()).replace(/\n+/g,' | ').slice(-700));
-print(JSON.stringify(await d.locator('input:visible').evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')||x.id))));
+await page.getByRole('button', { name: /Put \$10,000/ }).click(); await page.waitForTimeout(20000);
+await page.getByRole('textbox', { name: 'You pay $' }).fill('300');
+await page.getByRole('textbox', { name: 'At or below $' }).fill('1000'); await page.waitForTimeout(3000);
+await t.snap('orders-ready');
+print(JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-8)));
