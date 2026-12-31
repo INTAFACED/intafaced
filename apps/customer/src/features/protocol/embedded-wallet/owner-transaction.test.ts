@@ -642,6 +642,20 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     expect([p.passkey.asked(), new Set(p.handed).size]).toEqual([1, 1]);
   });
 
+  // Catches: two at once in a browser that keeps no lock for all its tabs.
+  it('one page sends one at a time, also where the browser has no locks', async () => {
+    vi.stubGlobal('navigator', {});
+    try {
+      const p = person();
+      const page = await p.page();
+      const both = await Promise.all([page.send({ value: '0x8' }), page.send({ value: '0x9' })]);
+      expect(both).toEqual([expect.objectContaining({ ok: true }), { ok: false, failure: 'in_doubt', nothingSent: true }]);
+      expect([p.passkey.asked(), p.handed.length]).toEqual([1, 1]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   // Catches: a wallet that never sends again, because the number before the one that waits is free and nothing may take it.
   it('a free number in front of the one that waits is filled after five minutes, and nobody else’s is pushed out for it', async () => {
     const p = person();
