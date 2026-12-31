@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Cancel BTC'}).click(); await page.waitForTimeout(1500); await t.snap('b3');
-const txt = await page.locator('body').innerText(); const i = txt.indexOf('Review ·');
-return txt.slice(i, i+300);
+await page.getByRole('button',{name:'Cancel BTC limit'}).click(); await page.waitForTimeout(1500); await t.snap('b4');
+const d = await page.locator('body').innerText();
+const lines = d.split('\n').filter(l=>/Cancel (your|[0-9])|45,000/.test(l));
+return lines;
