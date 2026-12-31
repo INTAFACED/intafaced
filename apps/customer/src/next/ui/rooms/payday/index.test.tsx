@@ -19,12 +19,12 @@ it('leads with a missed bill before a later reserve and waits for a receipt', ()
   const later = { ...rent, id: 'b', name: 'Phone', dueAt: new Date(at + 86400000).toISOString() };
   const line = (stage: DueBill['stage']) => paydayLine({ ...current, value: { ...value, bills: [{ ...rent, stage }, later] } }, at);
   expect(line('waiting')).toBe('Rent · past due');
-  expect(line('checking')).toBe('Rent · awaiting receipt');
-  expect(line('reserved')).toBe('Rent · awaiting receipt');
+  expect(line('checking')).toBe('Rent · being checked');
+  expect(line('reserved')).toBe('Rent · due now');
   expect(line('cancelling')).toBe('Rent · checking release');
   expect(line('cancelled')).toContain('Phone');
   const held = { ...rent, leavesAt: '2027-01-01T10:00:00.000Z' };
-  expect(paydayLine({ ...current, value: { ...value, bills: [held, later] } }, at)).toBe('Rent · leaves at 10:00 UTC');
+  expect(paydayLine({ ...current, value: { ...value, bills: [held, later] } }, at)).toMatch(/^Rent · leaves from .*1 Jan.*, \d\d:00$/);
 });
 
 it('shows a missed payment and a pending legacy payday for its matching wallet', () => {

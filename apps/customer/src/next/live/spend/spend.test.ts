@@ -166,6 +166,31 @@ describe('what can be paid with now', () => {
       expect(at(day)).not.toHaveProperty('today');
     // Down to a cent, so what is written goes through.
     expect(at({ left: '40.009', everything: true }).today).toBe('40');
+    // Catches: "You can spend $1,900.00" to somebody without Spending, whose limit lets $400 of it go: only the wallet's own service says it to them.
+    const says = (left: string) => known(partial<PayNow>({ most: '300', off: null, links: true, today: { left, more: null } })),
+      of = (left: string, day?: Place['day'], has = true) =>
+        pocketsOf(
+          { places: [...(has ? [{ ...place('spending', '1761'), ...(day ? { day } : {}) }] : []), place('wallet', '300')], holdings },
+          says(left),
+        )!;
+    expect(of('100', undefined, false)).toMatchObject({ now: '300', today: '100' });
+    expect(of('300', undefined, false)).not.toHaveProperty('today');
+    // One limit for both, and whoever says less is right. Two limits hold back each its own part.
+    expect(of('30', { left: '40', everything: true }).today).toBe('30');
+    expect(of('100', { left: '40', everything: false }).today).toBe('140');
+    expect(of('100').today).toBe('1861');
+    // Catches: "You can spend $1,500.00" to somebody who stopped payments from their wallet. Spending goes on: a card pays from there.
+    const halted = (has: boolean, day?: Place['day']) =>
+      pocketsOf(
+        { places: [...(has ? [{ ...place('spending', '1761'), ...(day ? { day } : {}) }] : []), place('wallet', '300')], holdings },
+        known(partial<PayNow>({ most: '300', off: null, links: true, stopped: true })),
+      );
+    expect(halted(false)).toMatchObject({ now: '300', today: '0', stopped: true });
+    expect(halted(true)).toMatchObject({ now: '2061', today: '1761', stopped: true });
+    // Catches: a stop and a limit of Spending's own together, where only the larger of the two was held back.
+    expect(halted(true, { left: '40', everything: false })).toMatchObject({ now: '2061', today: '40', stopped: true });
+    expect(halted(true, { left: '40', everything: true })).toMatchObject({ now: '2061', today: '40', stopped: true });
+    expect(halted(true, { left: '1900', everything: true })).toMatchObject({ now: '2061', today: '1761', stopped: true });
   });
   it('names dollars that a payment by name can’t take, and counts only the others', () => {
     const places = [place('wallet', '300')];

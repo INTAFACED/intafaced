@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { EventBus } from '@intafaced/events';
 import { add, compare, div, formatAmount, isNegative, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
+import { onlyThePersonLoosens } from '@intafaced/contracts/trpc';
 import type { riskAlertListSchema, riskAlertSchema, riskAlertsViewSchema } from '@intafaced/contracts/trade-risk-alerts-procedures';
 import { isTestVenue, type UserVenue, type UserVenueAccount, type UserVenuePosition } from '@intafaced/venue-contracts';
 import type { RiskAlert, RiskAlertKind, RiskAlertSetting, RiskAlertStore } from './risk-alerts-store.js';
@@ -175,16 +176,22 @@ export class VenueRiskAlerts {
         'trade.risk_alerts_no_position',
       );
     }
-    await this.deps.store.save({
-      id: randomUUID(),
-      userId: principal.userId,
-      venueId: account.venueId,
-      owner: account.owner,
-      symbol: input.symbol,
-      marginLevel,
-      ratioLevel,
-      at: this.deps.now(),
-    });
+    // A higher level is no stricter one: it rings at once and is then silent where the person wanted to hear it.
+    const allow = (had: RiskAlertSetting | null) =>
+      onlyThePersonLoosens(principal, had !== null && had.enabled && (had.marginLevel !== marginLevel || had.ratioLevel !== ratioLevel));
+    await this.deps.store.save(
+      {
+        id: randomUUID(),
+        userId: principal.userId,
+        venueId: account.venueId,
+        owner: account.owner,
+        symbol: input.symbol,
+        marginLevel,
+        ratioLevel,
+        at: this.deps.now(),
+      },
+      allow,
+    );
     return this.view(principal, { venue, account, asset: asset ?? '' }, input.symbol);
   }
 

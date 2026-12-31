@@ -1,7 +1,7 @@
 /** The few pieces every page is made of: a head, a section, a row, a field, a button. All stand on the same lines, 25 px apart. */
 import { dayOf, type DayMove } from '../../base/day.ts';
 import { DaySpan, NyMark } from '../../base/day-words.tsx';
-import { dateWords } from './locale.ts';
+import { SHUT, SignPath } from './sign.tsx';
 import {
   createContext,
   memo,
@@ -265,13 +265,7 @@ export function WaitsAt({ market, at, unread = at }: { market: MarketId; at: Dec
   const m = useMarket(market);
   return <>{m ? waitsAt(m, at) : unread}</>;
 }
-const two = (n: number): string => String(n).padStart(2, '0');
-export const hour = (at: number): string => {
-  const d = new Date(at);
-  return `${two(d.getHours())}:${two(d.getMinutes())}`;
-};
-export const day = (at: number): string => dateWords(at, { day: 'numeric', month: 'short' });
-export const when = (at: number): string => (new Date(at).toDateString() === new Date().toDateString() ? hour(at) : day(at));
+export { day, hour, when } from '../../base/locale.ts';
 export const long = (ms: number): string => {
   const m = Math.max(0, Math.round(ms / 60_000));
   return m < 1 ? 'under a minute' : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
@@ -359,7 +353,7 @@ export function Face({ of, share = false }: { of: string; share?: boolean }): JS
     </i>
   );
 }
-const PATHS: Record<string, string> = {
+const PATHS: Record<string, string> & { line: string } = {
   dollar:
     'M8 2.5v11M11 5.2C10.4 4.2 9.300 3.800 8 3.800c-1.700 0-3 .8-3 2.100 0 2.900 6.100 1.300 6.100 4.200 0 1.300-1.400 2.100-3.100 2.100-1.500 0-2.700-.6-3.200-1.700',
   in: 'M8 2.500v8M4.800 7.500L8 10.700l3.200-3.200M3 13.500h10',
@@ -376,7 +370,7 @@ const PATHS: Record<string, string> = {
     'M6 3.200a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zM1.800 13c.3-2.300 1.900-3.500 4.200-3.500s3.900 1.200 4.200 3.500M10.300 3.500a2.200 2.200 0 0 1 0 4.100M11.800 9.800c1.400.4 2.200 1.500 2.400 3.200',
   link: 'M6.700 9.300a2.600 2.600 0 0 0 3.700 0l2.200-2.200a2.600 2.600 0 0 0-3.700-3.700l-.9.900M9.300 6.700a2.600 2.600 0 0 0-3.700 0L3.400 8.900a2.600 2.600 0 0 0 3.700 3.700l.9-.9',
   pin: 'M5.500 2.500h5l-.7 4 2.200 2.200H4l2.200-2.200zM8 8.700v5',
-  shut: 'M4 4l8 8M12 4l-8 8',
+  shut: SHUT,
   wallet: 'M2.500 4.500h9.500v2M2.500 4.500v8h11v-6h-11M11 9.500h.2',
   chart: 'M2.500 11.500l3.500-4 2.500 2 5-6',
   line: 'M2.500 8h11',
@@ -386,13 +380,7 @@ const PATHS: Record<string, string> = {
   mic: 'M8 2.2a2.2 2.2 0 0 0-2.2 2.2v3.4a2.2 2.2 0 0 0 4.4 0V4.4A2.2 2.2 0 0 0 8 2.2zM4 7.8a4 4 0 0 0 8 0M8 11.8v2.2M6 14h4',
 };
 export function Sign({ of }: { of: keyof typeof PATHS | string }): JSX.Element {
-  return (
-    <i className="face">
-      <svg viewBox="0 0 16 16" aria-hidden>
-        <path d={PATHS[of] ?? PATHS['line']} />
-      </svg>
-    </i>
-  );
+  return <SignPath d={PATHS[of] ?? PATHS['line']} />;
 }
 
 interface RowProps {

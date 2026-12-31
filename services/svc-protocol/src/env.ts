@@ -137,6 +137,8 @@ const schema = serviceEnvSchema
       PROTOCOL_ACCOUNT_KEEPERS: blankIsUnset(z.string().max(1000).optional()),
       /** `on`: whoever opens protected money finds the coins for the network's fee in their wallet (src/keeper/practice.ts). Blank is off. Any chain but one of ours on this machine refuses to boot. */
       PROTOCOL_ACCOUNT_KEEPER_PRACTICE: blankIsUnset(z.enum(['on']).optional()),
+      /** The practice exchange lends on coins (the same switch as there), so a loan can be paid back while the account is frozen. */
+      PRACTICE_VENUE_LENDS: blankIsUnset(z.enum(['on']).optional()),
       /** The calendar month's (UTC) ceiling on signatures prepared for wallets at the owner's paid provider (src/embedded-wallet/paid-signatures.ts). The owner's setting, NO DEFAULT: blank refuses every one (`wallet.paid_signature_ceiling_unset`); a wallet at the TEST provider is never counted. */
       PROTOCOL_PAID_SIGNATURES_PER_MONTH: blankIsUnset(z.string().max(16).optional()),
       IDENTITY_URL: blankIsUnset(z.string().url().optional()),

@@ -4,7 +4,7 @@ import type { DueBill, PaydayPlan, PaydayEdit } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { ReviewMoney as Money } from './report.tsx';
 import { Row } from './row.tsx';
-import { billTime } from './bill-account.tsx';
+import { billGoes, billTime, missedBill } from '../../../base/bill-goes.ts';
 
 function useDecision() {
   const plug = usePlug(),
@@ -90,7 +90,9 @@ export function MissedPayment({
 }) {
   const [choice, ask] = useState<'release' | 'resume' | null>(null),
     act = useDecision();
-  const { id, name, amount, dueAt, pause } = bill;
+  const { name, amount, dueAt } = bill,
+    goes = billGoes(bill),
+    missed = missedBill(bill, account);
   return (
     <Row
       lit
@@ -120,7 +122,7 @@ export function MissedPayment({
             {choice === 'resume' ? (
               <>
                 Pay <Money n={amount} /> to {recipient} under today’s limits?{' '}
-                {bill.leavesAt ? 'The wait for a new recipient still applies.' : ''}
+                {goes.is === 'asks' && goes.later ? 'The wait for a new recipient still applies.' : ''}
               </>
             ) : (
               'Cancel this payment and return its money to Spending?'
@@ -135,9 +137,10 @@ export function MissedPayment({
               className="press"
               disabled={act.busy || (!recipient && choice === 'resume')}
               onClick={() =>
+                missed &&
                 void act
                   .apply(
-                    { kind: 'bill', action: choice, id, name, amount, dueAt, pause, ...(account ? { account } : {}) },
+                    { ...missed, action: choice },
                     choice === 'resume'
                       ? 'Payment requested. Check the receipt before paying another way.'
                       : 'Release requested. Check Spending for the return.',

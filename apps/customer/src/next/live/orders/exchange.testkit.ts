@@ -802,14 +802,7 @@ export function exchange() {
         ...(state.severalTargets ? { severalTargets: true } : {}),
         cancelsPerAction: state.cancelsPerAction,
       }),
-      acting: () => ({
-        owner: OWNER,
-        venue,
-        sign: async () => ({ status: 'signed', signature: '0x1' }),
-        connect: async () => ({ ok: true }),
-        session: () => null,
-        say: (words: string) => words,
-      }),
+      acting: () => acting(null),
       box: storageOf(box),
       locks,
       soFar: (symbol: string) => {
@@ -817,6 +810,15 @@ export function exchange() {
         return position ? soFar(position as never, fills as never, []) : null;
       },
     }) as never;
+
+  const acting = (session: object | null) => ({
+    owner: OWNER,
+    venue,
+    sign: async () => ({ status: 'signed', signature: '0x1' }),
+    connect: async () => ({ ok: true }),
+    session: () => session,
+    say: (words: string) => words,
+  });
 
   /** The price goes there. Limits that it meets fill, and stops that it passes fire. */
   function priceTo(symbol: string, to: string) {
@@ -850,6 +852,8 @@ export function exchange() {
   return {
     state,
     faults,
+    /** Every key has ended, and the wallet signs an order that only closes by itself. */
+    byWallet: (() => acting({ tradesSignedBy: 'owner_wallet', live: null, closesByWallet: true })) as never,
     /** What a page asks them itself. */
     asked: { venue: venue as never, api },
     cancels,

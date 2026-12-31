@@ -48,7 +48,7 @@ const ANY: Room = { mostEach: null, least: null, leaves: null, lies: null, times
 const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: string; good: boolean } =>
   a.ok
     ? {
-        words: backWords(a.amount === null ? null : exact(round(a.amount, 2, 'floor'), false)),
+        words: backWords(a.amount === null ? null : exact(round(a.amount, 2, 'floor'), false), a.permission),
         good: true,
       }
     : { words: a.words, good: false };

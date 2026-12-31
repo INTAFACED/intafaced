@@ -59,6 +59,16 @@ describe('the room of your AI', () => {
     expect(lineOf(one, 'not_started', NOW)).toBe('Asks to trade by itself');
     expect(lineOf(job({ proposals: [run], until: '2026-12-31T07:59:59Z' }), 'not_started', NOW)).toBe('Its time is over');
   });
+  it('says that a start which ended before it traded is over, and where its money is', () => {
+    const one = job({ state: 'ended' });
+    expect(lineOf(one, 'never', NOW, '0')).toBe('Over. It never traded and holds no money');
+    expect(lineOf(one, 'never', NOW, '100')).toBe('Over. It never traded, and $100 is still in its account');
+    // What lies there can't be read, so nothing is said of it.
+    expect(lineOf(one, 'never', NOW, null)).toBe('Over. It never traded');
+    // Catches: "holds no money" while the money they signed for is still on its way there.
+    expect(lineOf(one, 'never', NOW, '0', true)).toBe('Taken back, and what you signed has no answer yet');
+    expect(behind({ first: true, last: true }, 'never')).toBe(3);
+  });
   // Catches: "Whether it trades can't be read" over a fresh connection, which hid its test on 31 December.
   it('knows that nothing trades where nobody agreed to a run, and says unread where somebody did', () => {
     const unread = { is: 'unknown', why: 'x' } as const;

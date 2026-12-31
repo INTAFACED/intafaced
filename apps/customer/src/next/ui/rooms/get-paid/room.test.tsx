@@ -20,7 +20,8 @@ import type {
 } from '../../../plug/rooms/get-paid.ts';
 import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
-import { byDay, EXAMPLE, keepSays, leavesSays } from './says.ts';
+import { standing } from '../../../get-paid/words.ts';
+import { byDay, EXAMPLE, keepSays, leavesSays, memberSays, stateOf } from './says.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -310,6 +311,35 @@ it('the days ahead are put together by day, and whoever goes stands under them',
   expect(host.textContent).toContain('$149.99');
   expect(host.textContent).toContain('Leaves on');
   close();
+});
+// Catches: "Paid until" said about somebody who is in their free days and has paid nothing.
+it('free days aren’t called paid, to nobody who reads about them', () => {
+  const until = '2027-03-07T09:00:00.000Z',
+    signed = partial<Payment>({ state: 'planned', why: null }),
+    came = partial<Payment>({ state: 'paid', why: null, final: true }),
+    buys = (payments: Payment[]) =>
+      partial<Purchase>({
+        kind: 'member',
+        every: 'month',
+        state: 'on',
+        paidUntil: until,
+        seat: null,
+        payments,
+        next: { at: until, amount: '50', soon: false },
+      }),
+    member = (payments: Payment[], brought = false) =>
+      partial<Member>({ state: 'on', seat: null, invite: null, brought, paidUntil: until, payments });
+  expect(standing(buys([signed]))).toMatch(/^You’re a member. The first payment goes on .*7.*, and nothing before it.$/);
+  expect(standing(buys([came, signed]))).toContain('Paid until');
+  expect([stateOf(buys([signed])), stateOf(buys([came, signed]))]).toEqual([
+    expect.stringContaining('First payment on'),
+    expect.stringContaining('Paid until'),
+  ]);
+  expect([memberSays(member([]), 'month'), memberSays(member([came]), 'month'), memberSays(member([], true), 'month')]).toEqual([
+    expect.stringContaining('In their free days, until'),
+    expect.stringContaining('Paid until'),
+    expect.stringContaining('Paid until'),
+  ]);
 });
 // Catches: a seller who has given money back and spends those dollars before they leave, because nobody told them that they still lie there.
 it('says that what goes back stays in the wallet until the payment is certain, and to keep it there', () => {

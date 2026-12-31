@@ -15,6 +15,7 @@ import { Heard, Order } from './order.tsx';
 import { NotYet, Setting, startFrom } from './protect.tsx';
 import { at } from './rescue.tsx';
 import { short } from './said.ts';
+import { TakeOff } from './unwarned.tsx';
 
 /** What goes on at that account. `worry`: they had better call, because only the person knows whether it is right. */
 export function helpedNow({ who, account, guardian, heir }: Helped): {
@@ -23,6 +24,13 @@ export function helpedNow({ who, account, guardian, heir }: Helped): {
   readonly worry: boolean;
 } {
   const name = who.name ?? 'your friend';
+  if (!guardian && !heir)
+    return {
+      head: 'We don’t know this as yours',
+      words:
+        'You get our warnings about it, and that is all. If it is yours, open “Protected money” on the device with its main key. If you don’t know whose it is, send nothing there and take it off your list.',
+      worry: false,
+    };
   if (account.next?.by === 'guardians')
     return {
       head: `A new key was named for ${name}`,
@@ -122,7 +130,9 @@ function One({ of, phone, go }: { of: Helped; phone: boolean; go(act: Act): void
     <div className="k-part">
       <h3>
         {who.name ?? short(who.address)}{' '}
-        <small>{of.heir ? (of.guardian ? 'you help, and you are the heir' : 'you are the heir') : 'you help'}</small>
+        <small>
+          {of.heir ? (of.guardian ? 'you help, and you are the heir' : 'you are the heir') : of.guardian ? 'you help' : 'on your list'}
+        </small>
       </h3>
       <p className={now.worry ? 'k-key copied' : 'k-key'}>
         <Mark of={now.worry ? 'alarm' : 'check'} />
@@ -132,8 +142,13 @@ function One({ of, phone, go }: { of: Helped; phone: boolean; go(act: Act): void
         </span>
       </p>
       <p className="k-address">{who.address}</p>
-      <Copy of={linkBad('key lost', who.address)}>Copy the link they need if they lose everything</Copy>
+      {of.guardian || of.heir ? <Copy of={linkBad('key lost', who.address)}>Copy the link they need if they lose everything</Copy> : null}
       {of.heir && account.heir ? <Heir of={of} phone={phone} go={go} /> : null}
+      <TakeOff
+        address={who.address}
+        asks="Don’t you know whose account this is?"
+        then="You get no more warnings about it. If you do help them, their link brings it back."
+      />
     </div>
   );
 }

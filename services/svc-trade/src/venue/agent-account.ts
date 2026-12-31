@@ -789,7 +789,8 @@ export class AgentAccounts {
     const a = await this.account(principal, accountId);
     if (a.status !== 'opening')
       throw new AgentAccountError('agents.account_not_opening', `agent account ${a.accountId} is ${a.status}`, 409);
-    if ((await this.deps.door.stored(principal, moveKey(a.accountId)))?.signature) {
+    // Taken back in one step with the question whether it was signed. Then a signature from another device finds nothing left to sign.
+    if (['signed', 'busy'].includes(await this.deps.door.withdrawUnsent(principal, moveKey(a.accountId)))) {
       throw new AgentAccountError(
         'agents.account_action_signed',
         'the first move is signed, so the account is read back from the venue, not abandoned',

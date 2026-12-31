@@ -1,8 +1,9 @@
-import { clockTime, dayIn, utcDay, type Zone } from '../../../../shared/time.ts';
+import { clockTime, dayIn, shownZone, utcDay, type Zone } from '../../../../shared/time.ts';
 import { fromMinor } from '../family.tsx';
 import type { BankHome, BankOrder, BankPart, BankPayee, BankPlan } from '../../../plug/rooms/bank.ts';
 import { clean, inspect, checkInvoice, roomFor, type InvoiceFields } from '../pay/received-invoice.ts';
 import { cmp } from '../../../base/dec.ts';
+import { billZone, monthLater } from './monthly.ts';
 
 export interface BillSeed {
   label: string;
@@ -32,6 +33,8 @@ export interface BillAgain {
 /** The day of the month a paid bill had, in the first month that is still to come. A shorter month has its last day. */
 export function againOf(order: BankOrder, label: string, now: number, zone: Zone = 'UTC'): BillAgain | null {
   const due = Number(order.dueMs);
+  // One that comes every month comes by itself.
+  if (order.monthly && !order.monthly.stopped) return null;
   if (order.stage !== 'arrived' || !Number.isSafeInteger(due)) return null;
   const [year = NaN, month = NaN, date = NaN] = dayIn(due, zone).split('-').map(Number),
     today = dayIn(now, zone);
@@ -59,6 +62,7 @@ export function namedReview(
   invoice: boolean,
   now: number,
   zone: Zone = 'UTC',
+  monthly = false,
 ) {
   const evidence = inspect(fields, home, !invoice);
   const due = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
@@ -72,7 +76,9 @@ export function namedReview(
           ? 'This invoice already has a payment.'
           : !Number.isSafeInteger(due) || clockTime(due, zone, { bare: true }) !== time || due <= now || due > now + 366 * 86400000
             ? 'Choose a future time within one year.'
-            : null));
+            : monthly && evidence.price?.currency !== 'USD'
+              ? 'Every month works for bills in US dollars. For another currency, set each one aside by itself.'
+              : null));
   return { ...evidence, due, problem };
 }
 export async function prepareBill(
@@ -80,6 +86,7 @@ export async function prepareBill(
   reading: ReturnType<typeof namedReview>,
   label: string,
   savedId: string | null,
+  monthly = false,
 ) {
   const checked = await checkInvoice(bank, reading);
   if (savedId && savedId !== checked.terms.payee) throw new Error('The bank returned a different account. Check the full account number.');
@@ -89,7 +96,14 @@ export async function prepareBill(
   const room = roomFor(checked, 'due');
   if (room.soon && cmp(debit, room.left) > 0)
     throw new Error('Only $' + room.left + ' remains for transfers within a day. Choose a later date or a smaller amount.');
-  const plan: BankPlan = { ...checked.terms, firstMs: String(reading.due), source: 'bill', billLabel: label.trim() };
+  const timeZone = billZone(shownZone()),
+    plan: BankPlan = {
+      ...checked.terms,
+      firstMs: String(reading.due),
+      source: 'bill',
+      billLabel: label.trim(),
+      ...(monthly && { cadence: 'monthly', times: 'ongoing', timeZone, nextMs: String(monthLater(reading.due, timeZone)) }),
+    };
   return { ...checked, plan, debit, room, leaves: Math.max(reading.due, Number(checked.preview.leavesMs ?? 0)) };
 }
 

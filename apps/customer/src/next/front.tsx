@@ -23,6 +23,7 @@ import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import { layDesk } from './base/around-desk';
+import { tellAtTheDoor } from './base/ended-by-freeze';
 import { around } from './base/around';
 import { phoneAround } from './base/phone-around';
 import type { Visit } from './base/house';
@@ -620,6 +621,20 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     };
   }, [go]);
   const out = useCallback(() => leaveAccount(plug), [plug]);
+  // A freeze signed this device out. An open sheet would still name whom they were paying, so the page starts again at the door, which says why. Of where
+  // they were only the room goes along.
+  const ended = usePart(plug.who, (who) => who.ended === 'freeze'),
+    frozenOut = ended.is === 'known' && ended.value;
+  useEffect(() => {
+    if (!frozenOut || doorIs.current) return;
+    const door = signInAt(new URL(hrefOf({ room: visitAt(location).room }), location.origin)),
+      go = (): void => location.replace(door);
+    tellAtTheDoor();
+    // A sheet that closes now takes its step of the browser's way back, and that would call this off.
+    addEventListener('popstate', go);
+    go();
+    return () => removeEventListener('popstate', go);
+  }, [frozenOut]);
   const house = useMemo(() => ({ plug, leave, out }), [plug, leave, out]);
   return (
     <>

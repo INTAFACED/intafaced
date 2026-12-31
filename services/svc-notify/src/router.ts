@@ -19,7 +19,7 @@ import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconcili
 import type { GuestNotificationService } from './guests/service.js';
 import type { GuestVerificationService } from './guests/verification.js';
 import { marketMaintenanceReadSchema } from '@intafaced/contracts/market-maintenance';
-import { router, publicProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { onlyThePersonLoosens, router, publicProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import {
   NotifyAnnouncementUnsetError,
   NotifyListLimitUnsetError,
@@ -544,6 +544,7 @@ export function createNotifyRouter(
       setMute: mountRecord(
         NOTIFY_SET_MUTE,
         async ({ ctx, input }) => {
+          onlyThePersonLoosens(ctx.principal, input.muted);
           await notify.setChannelMute(ctx.principal.userId, input.channel, input.muted);
           return notify.listMutePrefs(ctx.principal.userId);
         },
@@ -562,6 +563,7 @@ export function createNotifyRouter(
       setCategoryPref: mountRecord(
         NOTIFY_SET_CATEGORY_PREF,
         async ({ ctx, input }) => {
+          onlyThePersonLoosens(ctx.principal, !input.enabled);
           if (!notify.categories) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.preferences_unavailable' });
           try {
             const out = await notify.categories.set(ctx.principal.userId, input);

@@ -156,6 +156,10 @@ it('charges each full hour once at the rate of the real exchange', async () => {
   w.venue.tick();
   const { charged } = await loan(w, who);
   expect(charged > mul(perHour, a('23')) && charged < mul(a('0.0286'), a('24'))).toBe(true);
+  // One line a day in the list of what moved, and none for a day that cost nothing.
+  const days = (await w.venue.ownMoves(who.account)).value.filter((m) => m.with === 'interest');
+  expect(days.map((m) => m.moveId.slice(-10))).toEqual(['2026-12-22', '2026-12-23']);
+  expect(days.reduce((sum, m) => add(sum, m.debt ?? ZERO), ZERO)).toBe(charged);
   w.close();
 });
 
@@ -200,6 +204,11 @@ it('sells of the coins only once they have fallen far enough, and never more tha
   const { sells } = await loan(w, who);
   // Half a bitcoin stands behind 6,000 dollars, and the exchange sells once they are three quarters of its worth.
   expect(sells).toEqual({ fall: div(sub(a('60000'), a('16000')), a('60000'), 'floor'), price: a('16000') });
+  // From these shares the page says the same before anybody signs (the app's `once`, with this very loan).
+  expect((await loan(w, who)).coins.map((one) => [one.asset, one.sellsAt])).toEqual([
+    ['BTC', a('0.75')],
+    ['HYPE', a('0.825')],
+  ]);
   priced(w, 16_001);
   expect((await loan(w, who)).owed).toBe(a('6000'));
   const { total } = await purse(w, who);
@@ -212,6 +221,12 @@ it('sells of the coins only once they have fallen far enough, and never more tha
   expect(
     (await w.venue.ownMoves(who.account)).value.filter((m) => m.asset === 'BTC').every((m) => m.with === 'loan' && m.direction === 'out'),
   ).toBe(true);
+  // Never for less than what they were told before they borrowed: `soldBelow` under the price, and one unit of the coin for the rounding.
+  const [gone, paid] = [sub(a('0.5'), coinIn(some, 'BTC').pledged), sub(a('6000'), some.owed)];
+  // 16.5%, its last digit rounded up.
+  expect(coinIn(some, 'BTC').soldBelow).toBe(a('0.165000000000000001'));
+  const least = mul(mul(sub(gone, a('0.0000001')), a('15990')), sub(a('1'), coinIn(some, 'BTC').soldBelow));
+  expect(compare(paid, least) >= 0).toBe(true);
   // A crash in one step: all that stood behind it goes, the rest of the coins and every dollar stay.
   priced(w, 3_000);
   const none = await loan(w, who);
