@@ -1,13 +1,1 @@
-const W=(ms)=>page.waitForTimeout(ms), T=async(l)=>(await l.innerText().catch(()=>'(gone)')).replace(/\s+/g,' ').trim();
-const pane=page.getByRole('region',{name:'Move, send, add',exact:true});
-const hold=page.getByRole('button',{name:/^Hold to/}).last();
-const holds=async(ms=8000)=>{ await hold.waitFor({timeout:20000}); for(const c of await page.getByRole('checkbox').all()) if(await c.isVisible()&&!(await c.isChecked())) await c.check(); for(let i=0;i<40&&((await hold.getAttribute('aria-disabled'))==='true'||!(await hold.isEnabled()));i++) await W(500); await hold.click({delay:1500}); await W(ms); };
-const payTab=async()=>{ await page.goto('/money'); await t.settle(); await page.getByRole('button',{name:'Pay somebody',exact:true}).click(); await W(600); };
-const handleOf=async(p)=>{ await p.page.goto('/money'); await p.settle(); await p.page.getByRole('tab',{name:'People',exact:true}).click(); await p.page.waitForTimeout(1500); return /You are @(\w+)/.exec((await p.page.locator('body').innerText()).replace(/\s+/g,' '))?.[1]; };
-const pay=async(h,much,{every,note}={})=>{ await payTab(); const to=pane.getByPlaceholder('Their @handle'); await to.fill('@'+h); await to.press('Enter'); await W(2500); const hit=pane.locator('.pay-found button').first(); if(await hit.isVisible().catch(()=>false)) await hit.click(); await pane.locator('input[inputmode=decimal]').first().fill(String(much));
- if(every){ await pane.getByRole('button',{name:every,exact:true}).click(); const l=pane.getByRole('button',{name:'Once less'}); for(let i=0;i<60&&await l.isEnabled();i++){ await l.click(); await W(60);} }
- if(note) await pane.getByPlaceholder('Say what it is for').fill(note); await W(600); print('FORM '+await T(pane)); await pane.locator('button.m-go').first().click({timeout:8000}); await W(2500); print('REVIEW '+await T(pane)); };
-const link=async(much)=>{ await payTab(); await pane.getByRole('button',{name:'By link',exact:true}).click(); await W(300); await pane.locator('input[inputmode=decimal]').first().fill(String(much)); await W(600); await pane.locator('button.m-go').first().click({timeout:8000}); await W(2500); print('REVIEW '+await T(pane)); };
-const f=await kit.another(); const h=await handleOf(f); print('handle '+(h?'read':'not read'));
-await pay(h,5,{every:'Every week',note:'Lessons'}); await holds(9000); print('DONE '+await T(pane)); await t.snap('weekly');
-await link(6); await holds(8000); print('LINK '+(await T(pane)).replace(/https?:\S+/g,'[link]')); await t.snap('link');
+console.log((await page.evaluate(() => document.body.innerText)).slice(0,1500));
