@@ -279,9 +279,9 @@ function stand(
     account = ACCOUNT,
     ofAccount = 0n,
     placed: known_,
-    knows = () => Infinity,
+    knows,
   }: {
-    /** The highest block that the wallet's own node has. */
+    /** The highest block that the wallet's own node has, where that isn't the newest one that it names. */
     knows?: () => number;
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -348,7 +348,7 @@ function stand(
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_getTransactionCount')
       return `0x${(chain.nonce + (params[1] === 'pending' ? (chain.waiting ?? 0) : 0)).toString(16)}`;
-    if (method === 'eth_getBlockByNumber' && params[0] !== 'latest' && Number(params[0]) > Math.min(knows(), Number(newest()))) return null;
+    if (method === 'eth_getBlockByNumber' && params[0] !== 'latest' && Number(params[0]) > (knows?.() ?? Number(newest()))) return null;
     if (method === 'eth_getBlockByNumber') return blockOf(params[0] === 'latest' ? Number(newest()) : Number(params[0]));
     if (method === 'eth_getTransactionReceipt')
       return chain.waiting || chain.lost ? null : { status: '0x1', transactionHash: params[0], blockNumber: newest(), logs: [] };
@@ -392,8 +392,13 @@ function stand(
     if (path === '/v1/plans/repeat' || path === '/v1/plans/stop') return { ok: true, data: planOf(body, { view: mine.read() }) };
     if (path === '/v1/orders') return { ok: true, data: EXAMPLES.orders.limit };
     if (path === `/v1/wallets/${ME}/begun`) {
-      const id = String(body['id']);
-      if (told.away.has(id)) return { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.put_away' };
+      const [id, instead] = [String(body['id']), body['instead'] as string | undefined],
+        away = { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.put_away' } as const;
+      if (told.away.has(id)) return away;
+      if (instead !== undefined && !told.begun.has(id)) {
+        if (!told.begun.delete(instead)) return away;
+        told.away.add(instead);
+      }
       told.begun.set(id, { ...begunSchema.omit({ beganAt: true, placed: true }).parse(body), beganAt: 1_800_000_000, placed: false });
       return { ok: true, data: { kept: true } };
     }
@@ -2017,6 +2022,72 @@ describe('an order that is gone on with on another device', () => {
     expect(await back.it.act(r.id, 'drop')).toEqual({ ok: true });
     expect([b.all(), back.pay.mock.calls.length, card(back)]).toEqual([0, 0, []]);
   });
+  /** What happens on another device meanwhile: nothing that a browser keeps gets from one to the other. */
+  const elsewhere = async (does: () => Promise<unknown>): Promise<void> => {
+    const here = { ...localStorage } as Record<string, string>;
+    localStorage.clear();
+    await does();
+    localStorage.clear();
+    for (const [key, value] of Object.entries(here)) localStorage.setItem(key, value);
+  };
+  /** Another device goes on with it, and once so far something happens on the first one. */
+  const goesOnAs = async ({ b, r, sees }: Awaited<ReturnType<typeof cut>>, isAt: (s: Tab) => boolean, happens: () => Promise<unknown>) => {
+    let isOver = false;
+    localStorage.clear();
+    const s: Tab = b.tab(
+      4,
+      async () => {
+        if (isOver || !isAt(s)) return;
+        isOver = true;
+        await elsewhere(happens);
+      },
+      locksOf(),
+    );
+    sees(s);
+    const said = await s.it.act(r.id, 'go on');
+    expect(isOver).toBe(true);
+    return { s, said };
+  };
+  // Catches: two orders for one, because two devices went on with it at the same moment and the service told each that it had put the old one away.
+  it.each([
+    ['a weekly buy', weekly],
+    ['a stop', guard],
+  ])('goes on once, however many devices do that at the same moment: %s', async (_what, ask) => {
+    const c = await cut(ask),
+      { s, said } = await goesOnAs(
+        c,
+        (one) => one.calls.at(-1)?.path.endsWith('/begun') === true,
+        () => c.other('go on'),
+      );
+    expect(said).toMatchObject({ refused: 'next.put_away' });
+    expect([c.b.all(), s.pay.mock.calls.length, known(s.goings.read())]).toEqual([1, 0, []]);
+  });
+  // Catches: a second order, because the first one stood in front of the wallet of the other device while it was put away here, and went in after all.
+  it.each([
+    ['is there', 'next.put_away'],
+    ['is still on its way', 'next.on_its_way'],
+  ])('looks once more for the old one before the new one goes out: it %s', async (how, code) => {
+    const c = await cut(weekly),
+      { b, r, goes, says } = c;
+    const { s, said } = await goesOnAs(
+      c,
+      () => b.told.away.has(r.id),
+      async () => {
+        if (how !== 'is there') return void (b.chain.waiting = 1);
+        says(true);
+        await goes;
+        expect(b.all()).toBe(1);
+      },
+    );
+    expect(said).toMatchObject({ refused: code });
+    expect(s.pay).not.toHaveBeenCalled();
+    if (how === 'is there') return expect(known(s.goings.read())).toEqual([]);
+    // It never got in, and what it was going to do is done once.
+    b.chain.waiting = 0;
+    const [its] = known(s.it.items.read()).filter((x) => x.may.includes('go on'));
+    expect(await s.it.act(its!.id, 'go on')).toEqual({ ok: true });
+    expect(b.all()).toBe(1);
+  });
   // Catches: an entry that stays on a page which was open all the while.
   it('leaves the first one too where its page is still open', async () => {
     const { b, first, goes, says, other, card } = await cut(weekly);
@@ -2543,6 +2614,7 @@ describe('a network that rests between its blocks', () => {
     let says: Pick<WalletView, 'countedTo' | 'countedHash'> = upTo(0x1a0);
     const s = stand({
         answer: (c) => (c.path === `/v1/wallets/${ME}` ? { ok: true, data: { ...EXAMPLES.wallet.empty, ...says } } : null),
+        knows: () => 0x1a5,
       }),
       sends = async () => s.it.send(await reviewed(s, weekly), []);
     for (const other of [upTo(0x1a0, 1), upTo(0x1a5, 1), upTo(0x19f)]) {
