@@ -20,18 +20,7 @@ import { isWithout, stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { marginStore, needsAccount, readMargin, STOP_DISTANCE, ticketOptions, ticketStop, ticketTerms } from '../../base/ticket-terms.ts';
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ChangeEvent,
-  type FocusEvent,
-  type JSX,
-  type ReactNode,
-} from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
@@ -129,7 +118,7 @@ function useTyped(
   value: string,
   set: (t: string) => void,
   small?: Small,
-): { value: string; onChange(e: ChangeEvent<HTMLInputElement>): void; left(): void } {
+): { value: string; onChange(e: { currentTarget: HTMLInputElement }): void; left(): void } {
   const [raw, hear] = useState<string | null>(null),
     read = (t: string): string => {
       const x = /^([1-9]\d{0,2}),(\d{3})$/.exec(t),
@@ -139,7 +128,7 @@ function useTyped(
   return {
     value: raw !== null && read(raw) === value ? raw : value,
     onChange: (e) => {
-      const t = e.target.value.replace(/[^\d.,]/g, '');
+      const t = e.currentTarget.value.replace(/[^\d.,]/g, '');
       hear(t);
       set(read(t));
     },
@@ -235,7 +224,11 @@ export function Amount({
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null),
     id = useId(),
-    n = useTyped(text, set, within(have));
+    n = useTyped(text, set, within(have)),
+    enter = (e: { currentTarget: HTMLInputElement }): void => {
+      pick(null);
+      n.onChange(e);
+    };
   return (
     <>
       {/* It names its field, or a touch beside the figure would press the first of the tabs. */}
@@ -252,9 +245,11 @@ export function Amount({
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="done"
+          // Read before another listener can restore the previous controlled value.
+          // React also sends onChange for this input. Only handle a standalone change here.
+          onInputCapture={enter}
           onChange={(e) => {
-            pick(null);
-            n.onChange(e);
+            if (e.nativeEvent.type === 'change') enter(e);
           }}
           onBlur={n.left}
           onKeyDown={(e) => {
