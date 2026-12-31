@@ -1,8 +1,11 @@
-await page.waitForTimeout(4000);
 const btn = (n) => page.getByRole('button', { name: n, exact: true });
-const unit = page.locator('button.unitNow:visible').first();
-await unit.click(); await page.getByRole('option', { name: 'USDC' }).first().click();
-const form = page.locator('.ticket:visible, form:visible').first();
-print((await form.innerText()).slice(0, 900));
-print(await page.locator('input:visible').evaluateAll((a) => a.map((i) => [i.ariaLabel, i.name, i.id, i.placeholder, i.value])));
-await t.snap('desk-start');
+await page.getByLabel('Size', { exact: true }).first().fill('6000').catch(async () => { await page.locator('input:visible').first().fill('6000'); });
+await page.getByRole('button', { name: '+ Target' }).first().click();
+await page.waitForTimeout(500);
+await page.getByRole('button', { name: /Another target/ }).first().click();
+await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /Another target/ }).first().click();
+await page.waitForTimeout(1200);
+print(await page.locator('input:visible').evaluateAll((a) => a.map((i) => [i.ariaLabel || i.labels?.[0]?.innerText || '', i.value])));
+print((await page.locator('.ticket:visible, form:visible').first().innerText()).slice(0, 1500));
+await t.snap('desk-three');
