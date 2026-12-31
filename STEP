@@ -1,5 +1,9 @@
-await page.getByRole('button',{name:'Open the desk'}).click();
-await page.waitForTimeout(7000);
-await t.snap('l01-desk');
-const b = page.getByRole('button',{name:'See my real trades'});
-return { url: page.url(), n: await b.count(), buttons: await kit.pressable(page) };
+await page.getByRole('button',{name:'See my real trades'}).click();
+const box = page.getByLabel('Public address');
+await box.waitFor();
+await t.snap('l02-window');
+await box.fill('0x1234'); await page.getByRole('button',{name:'Show my trades'}).click();
+await page.waitForTimeout(2000);
+const d = page.getByRole('dialog').last();
+await t.snap('l03-bad');
+return { bad: (await d.innerText()).slice(0,600) };
