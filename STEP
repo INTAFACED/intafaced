@@ -13,14 +13,23 @@ const go = async (c) => {
   await page.waitForFunction(() => window.__ready !== null, null, { timeout: 15000 });
   return Math.round(await page.evaluate(() => window.__ready));
 };
-const rows = async () => ({ title: ((await page.locator('body').innerText()).match(/What fits[^\n]*\n[^\n]*/)||[''])[0].replace(/\n/g,' '), rows: (await fits().locator('tbody tr').allInnerTexts()).slice(0,3).map(s=>s.replace(/\s+/g,' ')) });
-await page.getByRole('button', { name: /Confirm change leverage/ }).click();
-await page.waitForTimeout(4000);
-print('after confirm', JSON.stringify(await rows()));
-await go('BTC'); await page.waitForTimeout(1500); print('BTC', JSON.stringify(await rows()));
-await go('ETH'); await page.waitForTimeout(1500); print('ETH', JSON.stringify(await rows()));
-print('open', JSON.stringify(await t.long('ETH', 1000, { stop: 1500 })).slice(0,500));
-await page.waitForTimeout(4000);
-print(page.url());
-await state('after open'); print('after open', JSON.stringify(await rows()));
-await t.snap('after-open');
+const sample = () => page.evaluate(() => {
+  const w = [...document.querySelectorAll('button.watchrow')].slice(0,3).map(b => b.innerText.split(/\s+/).slice(0,2));
+  const t = [...document.querySelectorAll('table')].find(t => t.innerText.includes('At stop'));
+  const f = [...t.querySelectorAll('tbody tr')].map(r => r.innerText.split(/\s+/).slice(0,2));
+  return w.map(([c, p]) => { const x = f.find(r => r[0] === c); return c + ' ' + p + '/' + (x ? x[1] : '-'); }).join('  ');
+});
+print('close', JSON.stringify(await t.close('ETH')).slice(0,300));
+await page.waitForTimeout(3000);
+for (let i = 0; i < 12; i++) { print(i*2, 's', await sample()); await page.waitForTimeout(2000); }
+print((await page.locator('body').innerText()).match(/What fits[^\n]*/)[0], '| head rows', (await fits().locator('tbody tr').allInnerTexts()).slice(0,3).map(s=>s.replace(/\s+/g,' ')));
+// hide the tab, come back, press at once
+const vis = (v) => page.evaluate((v) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+for (const [c, away] of [['SOL', 2600], ['BTC', 2600], ['ETH', 20000]]) {
+  await vis('hidden'); await page.waitForTimeout(away); await vis('visible');
+  print('back after', away, c, 'ready ms', await go(c));
+  print(await sample()); await page.waitForTimeout(4000); await state('  4 s later'); print(await sample());
+}
+// cut line
+await t.page.context().setOffline(true); await page.waitForTimeout(15000); await t.snap('offline'); print('offline', await sample(), (await fits().locator('tbody tr').allInnerTexts()).slice(0,2).map(s=>s.replace(/\s+/g,' ')));
+await t.page.context().setOffline(false); await page.waitForTimeout(8000); print('online', await sample()); await state('online'); await page.waitForTimeout(4000); print(await sample()); await t.snap('online');
