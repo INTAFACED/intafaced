@@ -51,7 +51,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
     wait(false);
     if (saved === 'day') {
       review(null);
-      tell('That’s more than can leave Spending in one day. Nothing was saved. Enter a smaller bill.');
+      tell('That’s more than can be set aside for bills in one day. Nothing was saved. Enter a smaller bill.');
       return;
     }
     if (!saved) {
@@ -280,12 +280,14 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
 export function billWords(b: DueBill, now = Date.now()): string {
   const due = Date.parse(b.dueAt) <= now;
   if (b.stage === 'paid' && b.receipt) return 'Paid to simulated biller · ' + b.receipt;
+  if (b.stage === 'reserved' && b.leavesAt && Date.parse(b.leavesAt) > now)
+    return `Reserved in Spending · first larger bill to them, so it leaves on ${b.leavesAt.slice(0, 16).replace('T', ' at ')} UTC. Not you? Cancel it.`;
   if (b.stage === 'reserved')
     return due
       ? 'Reserved in Spending · due now. Waiting for the bank receipt.'
       : 'Reserved in Spending · already excluded from what you can spend.';
   if (b.stage === 'waiting' && b.why === 'day' && !due)
-    return 'Today’s limit for leaving Spending is used up. We set it aside tomorrow. Keep it free until then.';
+    return 'Today’s limit for bills is used up. We set it aside tomorrow. Keep it free until then.';
   if (b.stage === 'waiting')
     return due
       ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically.'

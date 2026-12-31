@@ -28,7 +28,7 @@ use svc_bank::errors::Refusal;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::pay_in::{self, CONFIRMATIONS};
 use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::partner::{AccountRef, TestPartner};
+use svc_bank::partner::{AccountRef, TestPartner, payouts_account};
 use svc_bank::spaces::Wiring as SpacesWiring;
 
 use support::{EmptyLedger, TestDb};
@@ -991,11 +991,24 @@ fn bill_bank_with(db: &TestDb, partner: TestPartner) -> Bank {
     as_sender(b, RecipientStatus::Active, KycCapabilityState::Active)
 }
 
+thread_local! {
+    static TOLD: std::cell::RefCell<Vec<Json>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+/// What the owner is told, in this test's own thread.
+struct Tells;
+impl svc_bank::transfers::ports::Bus for Tells {
+    fn publish(&self, _subject: &str, _id: &str, envelope: &Json) -> Result<(), String> {
+        TOLD.with_borrow_mut(|t| t.push(field(envelope, "payload")));
+        Ok(())
+    }
+}
+
 fn as_sender(b: Bank, status: RecipientStatus, capability: KycCapabilityState) -> Bank {
     Bank {
         door: b.door.with_transfers(svc_bank::transfers::Wiring {
             recipients: Box::new(BillAccount(status)),
             kyc_gates: Some(Box::new(BillGate(capability))),
+            bus: Box::new(Tells),
             lock: Box::new(Open),
             extras: Box::new(svc_bank::transfers::ports::MemoryIdentity::default()),
             ..svc_bank::transfers::Wiring::none()
@@ -1321,7 +1334,7 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
     let p = b.door.partner().partner.as_ref().unwrap();
     p.lock()
         .book
-        .add(&AccountRef::main(ADA, "USDC"), amt("3000"))
+        .add(&AccountRef::main(ADA, "USDC"), amt("9000"))
         .unwrap();
     let bill = |id: &str, amount: &str| {
         RENT.replace("11000000", id)
@@ -1329,14 +1342,14 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
     };
     // Nobody is left with a bill that can never be set aside.
     assert_eq!(
-        call(&b, ADA, "payYourself.bill", &bill("12000000", "1000.01")).code(),
+        call(&b, ADA, "payYourself.bill", &bill("12000000", "5000.01")).code(),
         "bank.personal_transfer_daily_limit_exceeded"
     );
     assert_eq!(field(&summary(&b, ADA), "bills"), Json::Array(Vec::new()));
 
-    let first = call(&b, ADA, "payYourself.bill", &bill("13000000", "600")).ok();
+    let first = call(&b, ADA, "payYourself.bill", &bill("13000000", "3000")).ok();
     assert_eq!(field(&first, "stage"), Json::str("reserved"));
-    let other = bill("14000000", "600");
+    let other = bill("14000000", "3000");
     // A duplicate is refused, even on a day with too little left. A different
     // bill still has to wait for the next day's allowance.
     assert_eq!(
@@ -1364,8 +1377,95 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
     }
     assert_eq!(
         p.lock().card_available(ADA, "USDC", clock()),
-        Some(amt("1800"))
+        Some(amt("3000"))
     );
+}
+
+/// The first money to somebody new is small, or it takes a day. Halves don't get around it, and once they were paid nothing waits.
+#[test]
+fn a_larger_bill_to_somebody_new_leaves_a_day_after_it_was_set_up() {
+    let Some(db) = db() else { return };
+    let b = bill_bank(&db);
+    let p = b.door.partner().partner.as_ref().unwrap();
+    p.lock()
+        .book
+        .add(&AccountRef::main(ADA, "USDC"), amt("9000"))
+        .unwrap();
+    let set_up = |id: &str, name: &str, amount: &str, due: &str| {
+        call(
+            &b,
+            ADA,
+            "payYourself.bill",
+            &RENT
+                .replace("11000000", id)
+                .replace("Rent", name)
+                .replace("\"50\"", &format!("\"{amount}\""))
+                .replace("2026-11-20", due),
+        )
+        .ok()
+    };
+    let stages = |at: &str| {
+        set_now(at);
+        tick_bills(&b);
+        let Json::Array(rows) = field(&summary(&b, ADA), "bills") else {
+            panic!("bills")
+        };
+        rows.iter()
+            .map(|r| {
+                let word = |k: &str| match r.get(k) {
+                    Some(Json::String(s)) => s.clone(),
+                    _ => String::new(),
+                };
+                (word("name"), (word("stage"), word("leavesAt")))
+            })
+            .collect::<BTreeMap<_, _>>()
+    };
+    let is = |stage: &str, leaves: &str| (stage.to_owned(), leaves.to_owned());
+    const DAY_LATER: &str = "2026-11-18T10:00:00.000Z";
+
+    set_now("2026-11-17T10:00:00Z");
+    // Whoever sets it up reads at once when it leaves.
+    let whole = set_up("21000000", "Whole", "1200", "2026-11-18");
+    assert_eq!(field(&whole, "leavesAt"), Json::str(DAY_LATER));
+    // The owner hears of it at once, and once. Beside it, a half is no small bill either.
+    let told = || {
+        TOLD.with_borrow(|t| {
+            t.iter()
+                .map(|n| match (field(n, "name"), field(n, "leavesAt")) {
+                    (Json::String(name), Json::String(at)) => (name, at),
+                    other => panic!("{other:?}"),
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(told(), [is("Whole", DAY_LATER)]);
+    let far = set_up("22000000", "Far", "1100", "2026-11-25");
+    assert_eq!(far.get("leavesAt"), None);
+    assert_eq!(told()[1], is("Far", "2026-11-25T00:00:00.000Z"));
+    set_up("23000000", "Half one", "900", "2026-11-18");
+    set_up("24000000", "Half two", "900", "2026-11-18");
+    assert_eq!(told()[3], is("Half two", "2026-11-18T00:00:00.000Z"));
+
+    let midnight = stages("2026-11-18T00:00:30Z");
+    assert_eq!(midnight["Whole"], is("reserved", DAY_LATER));
+    let halves = [&midnight["Half one"], &midnight["Half two"]];
+    assert_eq!(halves.iter().filter(|h| h.0 == "paid").count(), 1);
+    assert!(halves.contains(&&is("reserved", DAY_LATER)), "{halves:?}");
+    let before = stages("2026-11-18T09:59:59Z");
+    assert_eq!(before["Whole"], is("reserved", DAY_LATER));
+    assert_eq!(before, midnight);
+    assert_eq!(p.lock().book.amount(&payouts_account("USDC")), amt("900"));
+    let after = stages("2026-11-18T10:00:30Z");
+    for name in ["Whole", "Half one", "Half two"] {
+        assert_eq!(after[name], is("paid", ""), "{name}");
+    }
+
+    // They were paid a day ago. Nothing waits any more.
+    set_now("2026-11-19T12:00:00Z");
+    let known = set_up("25000000", "Again", "1500", "2026-11-20");
+    assert_eq!(known.get("leavesAt"), None);
+    assert_eq!(told().len(), 4);
+    assert_eq!(stages("2026-11-20T00:00:30Z")["Again"], is("paid", ""));
 }
 
 #[test]

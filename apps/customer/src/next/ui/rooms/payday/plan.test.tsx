@@ -20,6 +20,7 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   const at = Date.parse(rent.dueAt);
   const waiting = { ...rent, stage: 'waiting' as const };
   expect(billWords(waiting, at - 1)).toContain('Keep it free');
+  expect(billWords({ ...rent, leavesAt: '2027-01-02T10:00:00.000Z' }, at - 1)).toContain('leaves on 2027-01-02 at 10:00 UTC');
   expect(billWords({ ...waiting, why: 'day' }, at - 1)).toContain('We set it aside tomorrow');
   expect(billWords(waiting, at)).toContain('Past due');
   expect(billWords(waiting, at)).toContain('retry automatically');

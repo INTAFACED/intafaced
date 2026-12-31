@@ -1197,6 +1197,22 @@ export const personalTransferPosted = defineEvent(
   'A personal send posted. svc-notify writes pay.transfer_sent for the sender and pay.transfer_received for the recipient.',
 );
 
+export const billToNewPayee = defineEvent(
+  'bank',
+  'bill',
+  'new_payee',
+  1,
+  z.object({
+    billId: z.string().guid(),
+    userId: userIdSchema,
+    name: z.string().min(1).max(128),
+    amount: amountSchema,
+    assetId: assetIdSchema,
+    leavesAt: z.string().datetime({ offset: true }),
+  }),
+  'A larger bill was set up for somebody this person never paid before. svc-notify tells the owner at once, while it can still be stopped.',
+);
+
 const reconciliationAlertIdSchema = z.string().guid();
 const reconciliationAlertSequenceSchema = z.number().int().min(1);
 const reconciliationAlertStateSchema = z.enum(['open', 'acknowledged', 'snoozed', 'resolved', 'accepted']);
@@ -1495,6 +1511,7 @@ export const EVENT_CATALOG = {
   supportTicketResolved,
   quantOrderFilled,
   personalTransferPosted,
+  billToNewPayee,
   orderFilled,
   orderUpdated,
   fillSettled,

@@ -56,6 +56,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     k.door = k.door.with_transfers(Wiring {
         recipients: Box::<MemoryIdentity>::default(),
         lock: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
         ..Wiring::none()
     });
     let server = Command::new("node")
@@ -262,4 +263,75 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
         assert!(open(HOLDER).compact().contains("recalled"));
     }
+
+    // A bill that was set up long ago for somebody else starts anew when it is sent to a new payee.
+    k.money().fund(HOLDER, None, "USDC", "4000");
+    let quote = |minor: &str| {
+        let q = Json::obj([("payee", Json::str(&payee)), ("minor", Json::str(minor))]);
+        text(
+            &call(&k, HOLDER, CUSTOMER, "bankPay.quote", &q).ok(),
+            "debit",
+        )
+    };
+    let large = |source: &str, id: &str, first: i64, minor: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.schedule",
+            &Json::obj([
+                ("id", Json::str(id)),
+                ("payee", Json::str(&payee)),
+                ("minor", Json::str(minor)),
+                ("currency", Json::str("GBP")),
+                ("fee", Json::str("0")),
+                ("debit", Json::str(quote(minor))),
+                ("cadence", Json::str("once")),
+                ("times", Json::str("1")),
+                ("source", Json::str(source)),
+                ("firstMs", Json::str(first.to_string())),
+            ]),
+        )
+        .ok()
+    };
+    let leaves = |order: &Json| text(order, "leavesMs").parse::<i64>().unwrap();
+    let moved_id = uuid();
+    let due = k.door.now().0;
+    let debit: i64 = quote("96000").parse().unwrap();
+    assert!(debit > 100_000 && debit < 200_000);
+    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,set_up_at) VALUES ($1::text::uuid,$2,'Old rent',$4::bigint::numeric/100,timestamptz 'epoch'+$3::bigint * interval '1 millisecond','waiting',now(),now()-interval '3 days')",&[&moved_id,&HOLDER,&due,&debit]).unwrap();
+    let moved = large("bill", &moved_id, due, "96000");
+    assert_eq!(text(&moved, "stage"), "reserved");
+    assert!((due + 86_399_000..due + 86_460_000).contains(&leaves(&moved)));
+    let told = k.bus.sent();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].0, "intafaced.bank.bill.new_payee");
+    // Two halves to them: the first goes, the second waits its day.
+    let first = large("new", &uuid(), k.door.now().0, "64000");
+    assert_eq!(text(&first, "stage"), "accepted");
+    let second = large("new", &uuid(), k.door.now().0, "64000");
+    assert_eq!(text(&second, "stage"), "reserved");
+    assert!(leaves(&second) > k.door.now().0 + 86_000_000);
+    // A day after it was set up it goes.
+    k.db.client()
+        .execute(
+            "UPDATE bank.dated_bills SET set_up_at=now()-interval '25 hours' WHERE id=$1::text::uuid",
+            &[&moved_id],
+        )
+        .unwrap();
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+        .unwrap();
+    k.door.run_bank_orders().unwrap();
+    let sent = |id: &str| -> bool {
+        k.db.client()
+            .query_one(
+                "SELECT sent_at IS NOT NULL FROM bank.dated_bills WHERE id=$1::text::uuid",
+                &[&id],
+            )
+            .unwrap()
+            .get(0)
+    };
+    assert!(sent(&moved_id));
+    assert!(!sent(&text(&second, "id")));
 }

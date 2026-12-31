@@ -17,6 +17,17 @@ pub struct TransferPosted {
     pub posted_at: String,
 }
 
+/// A larger bill was set up for somebody this person never paid before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BillToNewPayee {
+    pub bill_id: String,
+    pub user_id: String,
+    pub name: String,
+    pub amount: String,
+    pub asset_id: String,
+    pub leaves_at: String,
+}
+
 pub(crate) fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
@@ -68,6 +79,29 @@ impl Notices<'_> {
             ("payload", payload),
         ]);
         self.bus.publish(subject, key, &envelope)
+    }
+
+    pub fn bill_to_new_payee(&self, n: &BillToNewPayee) -> Result<(), String> {
+        let valid = is_guid(&n.bill_id)
+            && is_guid(&n.user_id)
+            && between(&n.name, 128)
+            && amount_ok(&n.amount)
+            && asset_ok(&n.asset_id)
+            && js_date(&n.leaves_at).is_some();
+        self.publish(
+            "billToNewPayee",
+            "intafaced.bank.bill.new_payee",
+            &format!("bank.bill_new_payee:{}:{}", n.bill_id, n.leaves_at),
+            Json::obj([
+                ("billId", Json::str(n.bill_id.clone())),
+                ("userId", Json::str(n.user_id.clone())),
+                ("name", Json::str(n.name.clone())),
+                ("amount", Json::str(n.amount.clone())),
+                ("assetId", Json::str(n.asset_id.clone())),
+                ("leavesAt", Json::str(n.leaves_at.clone())),
+            ]),
+            valid,
+        )
     }
 
     pub fn transfer_posted(&self, n: &TransferPosted) -> Result<(), String> {

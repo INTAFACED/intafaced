@@ -17,6 +17,8 @@ export interface DueBill {
   receipt: string | null;
   /** The money is there, and only today's allowance keeps it waiting. */
   why?: 'day' | undefined;
+  /** Later than its day: the first larger bill to somebody waits a day after it was set up. */
+  leavesAt?: string | undefined;
 }
 export type PaydayEdit =
   | { kind:'wallet'; owner:string; weekday:string; cap:Dec; earnings:string }
