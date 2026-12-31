@@ -1,6 +1,7 @@
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await t.go('/home');
-const a = await t.ask('same morning as yesterday'); await page.keyboard.press('Enter'); await t.draws(90);
-await t.snap('m7');
-const txt = (await page.locator('[role=dialog], main').last().innerText()).slice(0,1500);
-return {a, txt};
+const d = await t.ask('what did I really make');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const a = await t.long('BTC', 1000, {stop: 48000});
+const b = await t.long('ETH', 500, {stop: 1550});
+return {d, a, b};
