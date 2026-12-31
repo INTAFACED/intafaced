@@ -1,1 +1,2 @@
-return JSON.stringify({t:Object.keys(t), kit:Object.keys(kit), user: typeof user!=='undefined'?Object.keys(user):null, who: t.who?Object.keys(t.who):null, person: typeof person!=='undefined'?Object.keys(person):null});
+const d=(o)=>o && typeof o==='object'?Object.keys(o):typeof o;
+return JSON.stringify({keep:d(t.keep), wallet:d(t.wallet), mailed:t.mailedCode.length, signIn: String(kit.signIn).slice(0,160).replace(/(['"`])[^'"`]{6,}\1/g,"'…'"), field: String(kit.field).slice(0,200)});
