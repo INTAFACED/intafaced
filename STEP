@@ -1,5 +1,4 @@
-const h=page.getByRole('button',{name:/Hold to withdraw/});
-await h.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(25000);
-await t.snap('withdrawn');
-return (await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(60,600);
+await page.getByRole('tab',{name:'Money'}).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/Somebody new|Pay somebody/}).first().click(); await page.waitForTimeout(3000);
+await t.snap('send-start');
+return (await kit.pressable(page)).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(-700);
