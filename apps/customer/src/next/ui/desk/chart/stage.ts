@@ -13,7 +13,20 @@ import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
 import type { Candle, Dec, Draft, Fill, Known, Level, Market, MarketId, Order, Plug, Position, Quote, Time } from '../../../plug.ts';
 import type { Hands, Held } from '../parts.ts';
 import { corner, face, plotInk as ink, thin } from '../look/chart.ts';
-import { type Drawing, type Grip, type Shape, type Spot, did, grips, moved, planned, spotsOf, stepFrom } from './drawings.ts';
+import {
+  type Drawing,
+  type Grip,
+  type Shape,
+  type Drawings,
+  type Spot,
+  did,
+  grips,
+  moved,
+  newId,
+  planned,
+  spotsOf,
+  stepFrom,
+} from './drawings.ts';
 import { Feed } from './feed.ts';
 import { type Drawn, Slot, rest, wake } from './loop.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
@@ -70,7 +83,9 @@ export interface Ears {
   hands: Hands;
   say(words: string): void;
   menu(x: number, y: number, price: Dec, mark: Mark | null, drawing: Drawing | null): void;
-  drawn(next: readonly Drawing[]): void;
+  drawn(next: Drawings): void;
+  /** What stands by now, with what another tab drew on this market. */
+  latest?(): Drawings;
   /** A shape was finished, or the person gave up. */
   tool(next: Shape | null): void;
   write(drawing: Drawing): void;
@@ -2568,7 +2583,7 @@ export class Stage implements Drawn {
     else if (h.what === 'pencil') {
       const k = this.pencil;
       this.pencil = null;
-      if (k && h.moved) this.keep(this.drawings.map((d) => (d.id === k.now.id ? k.now : d)));
+      if (k && h.moved) this.keep((all) => all.map((d) => (d.id === k.now.id ? { ...d, at: k.now.at } : d)));
       else if (k?.first.shape === 'text') this.ears.write(k.first);
     } else if (h.what === 'draw') {
       // Pulled in one go, or set point by point: both work.
@@ -2763,6 +2778,7 @@ export class Stage implements Drawn {
   key(e: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }): boolean {
     const command = e.metaKey || e.ctrlKey;
     if (command && e.key.toLowerCase() === 'z') {
+      this.catchUp();
       const next = stepFrom(this.drawings, e.shiftKey ? 'ahead' : 'back');
       if (next) this.ears.drawn(next);
       return !!next; // nothing drawn: the key belongs to the desk
@@ -2840,12 +2856,12 @@ export class Stage implements Drawn {
       else this.making = { ...this.grown(this.making, at), at: [...this.grown(this.making, at).at, at] };
       return;
     }
-    const id = `${Date.now().toString(36)}${Math.floor((performance.now() * 1000) % 46656).toString(36)}`;
+    const id = newId();
     if (shape === 'long' || shape === 'short') {
       const r = this.range as Range;
       this.keep(
-        [
-          ...this.drawings,
+        (all) => [
+          ...all,
           {
             id,
             shape,
@@ -2857,7 +2873,7 @@ export class Stage implements Drawn {
       this.ears.tool(null);
     } else if (spotsOf(shape) === 1) {
       const d = { id, shape, at: [at] };
-      this.keep([...this.drawings, d], id);
+      this.keep((all) => [...all, d], id);
       this.ears.tool(null);
       if (shape === 'text') this.ears.write(d);
     } else this.making = { id, shape, at: [at, at] };
@@ -2870,10 +2886,17 @@ export class Stage implements Drawn {
       return;
     }
     this.making = null;
-    this.keep([...this.drawings, d], d.id);
+    this.keep((all) => [...all, d], d.id);
     this.ears.tool(null);
   }
-  private keep(next: readonly Drawing[], picked?: string): void {
+  /** Every change is made to what stands by now, never to what this page read first: another tab may have drawn since. */
+  private catchUp(): void {
+    const now = this.ears.latest?.();
+    if (now && now !== this.drawings) this.draw(now);
+  }
+  private keep(change: (all: Drawings) => Drawings, picked?: string): void {
+    this.catchUp();
+    const next = change(this.drawings);
     // Nothing changed: no step that Undo would have to go back over.
     if (sameKnown({ is: 'known', value: next, at: 0 }, { is: 'known', value: this.drawings, at: 0 })) return this.draw(this.drawings);
     did(this.drawings, next);
@@ -2882,23 +2905,24 @@ export class Stage implements Drawn {
     this.ears.drawn(next);
   }
   alter(id: string, what: Partial<Drawing>): void {
-    this.keep(this.drawings.map((d) => (d.id === id ? { ...d, ...what } : d)));
+    this.keep((all) => all.map((d) => (d.id === id ? { ...d, ...what } : d)));
   }
   drop(id = this.picked.read()): boolean {
     if (!id) return false;
     this.picked.set(null);
-    this.keep(this.drawings.filter((d) => d.id !== id));
+    this.keep((all) => all.filter((d) => d.id !== id));
     return true;
   }
   dropAll(): void {
-    if (!this.drawings.length) return;
+    const seen = new Set(this.drawings.map((d) => d.id));
+    if (!seen.size) return;
     this.picked.set(null);
-    this.keep([]);
+    this.keep((all) => all.filter((d) => !seen.has(d.id)));
   }
   /** A level at an exact price. */
   level(price: Dec): void {
-    const id = `${Date.now().toString(36)}l`;
-    this.keep([...this.drawings, { id, shape: 'level', at: [{ t: this.feed.list.at(-1)?.t ?? Date.now(), p: toPixel(price) }] }], id);
+    const id = newId();
+    this.keep((all) => [...all, { id, shape: 'level', at: [{ t: this.feed.list.at(-1)?.t ?? Date.now(), p: toPixel(price) }] }], id);
   }
   /** The prices on the screen, from the lowest to the highest. */
   shows(): [number, number] {
@@ -2910,10 +2934,10 @@ export class Stage implements Drawn {
     if (!d || !r) return;
     const again = {
       ...d,
-      id: `${id}+${this.drawings.length}`,
+      id: newId(),
       at: d.at.map((a) => ({ t: a.t, p: Number(this.exact(a.p + (r.hi - r.lo) * 0.05)) })),
     };
-    this.keep([...this.drawings, again], again.id);
+    this.keep((all) => [...all, again], again.id);
   }
   undo = (): void => void this.key({ key: 'z', metaKey: true, ctrlKey: false, shiftKey: false });
   /** The candles that are on the screen now, for a chart that is read and not seen. */

@@ -342,9 +342,10 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
     ),
     'closes higher $1 $2 straight',
   ],
+  [/\ball of (?=(?:the |its )?(?:last|past|previous) \d+ (?:candle|hour|day|week)\b)/g, ''],
   // "When the last 5 candles were all red".
   [
-    /\b(?:the |its )?(?:last|past|previous) (\d+) (candle|hour|day|week)s? (?:are|were|have been|had been|closed|have closed|is|was) (?:all |each |every one )?(red|green)\b/g,
+    /(?<!\bof (?:the |its )?)\b(?:the |its )?(?:last|past|previous) (\d+) (candle|hour|day|week)s? (?:are|were|have been|had been|closed|have closed|is|was) (?:all |each |every one )?(red|green)\b/g,
     'there are $1 $3 $2 in a row',
   ],
   // "A quarter of my money".
@@ -457,6 +458,19 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   // "Gains more than 2% in the first hour of the day", "in the first 4 hours".
   [/(\d %) (?:in|within|during) the first hour(?: of (?:the|each|every) day)?(?= |$)/g, '$1 in 1 hour at 01:00 utc'],
   [/(\d %) (?:in|within|during) the first ([2-9]) hour(?: of (?:the|each|every) day)?(?= |$)/g, '$1 in $2 hour at 0$2:00 utc'],
+  // "5% away from its 7 day high" is under it, and "5% off its low" is over it.
+  [
+    /(\d (?:%|atr)) away from ((?:(?:the|its|a|an|last|recent|previous|\d+|candle|day|hour|week|month|all time) )*(?:high|top|peak|highest|ath))\b/g,
+    '$1 below $2',
+  ],
+  [
+    /(\d (?:%|atr)) away from ((?:(?:the|its|a|an|last|recent|previous|\d+|candle|day|hour|week|month|all time) )*(?:low|bottom|lowest|atl))\b/g,
+    '$1 above $2',
+  ],
+  [
+    /\b((?:is|its|trades|sits|be|gets|was|at)(?: (?:more than|over|at least|about|around|now|already|like))* \d[\d.]* (?:%|atr)) (?:from|off) ((?:(?:the|its|a|an|last|recent|previous|\d+|candle|day|hour|week|month|all time) )*(?:low|bottom|lowest|atl))\b/g,
+    '$1 above $2',
+  ],
   // "Wait for BNB to drop 3% below yesterday's close, then buy": one rule, and it buys when that is so.
   [
     /(^|[.|] )(?:(?:i|lets|just) )*wait for (\uE000?[a-z]\w*) to (drop|fall|dip|rise|climb|jump|pump|dump|get|close|trade) ((?:(?!(?:and|or|then|before|after) )[^\s.;|,]\S* )+?)(?:, )?(?:and )?then (buy|short|go long|go short|sell short)(?: it)?(?= [.,;|]| and |$)/g,

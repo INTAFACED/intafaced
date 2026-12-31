@@ -5,7 +5,6 @@ import { base, Icon, useShell } from '../core';
 import { parts, useBench, useDesk } from './Boxes';
 import { asItCame, charts, COUNTS, drop, keepAs, pinned, PRESETS, rename, TOLD, touched, type Box, type SetUp } from './desks';
 import { Pop } from './Pop';
-import { WHY } from './why';
 import { later } from '../../columns/later.tsx';
 import { keys } from '../../../base/keys';
 
@@ -67,11 +66,11 @@ function Charts({ close }: { close: () => void }) {
     </>
   );
 }
-/** The small pictures beside the names. They come once somebody is about to open that list, and until then their places are empty. */
-const Glimpses = later<{ kind: string }>(() => import('./Glimpse').then((m) => m.Glimpse));
-function Glimpse({ kind }: { kind: string }) {
+/** The small pictures and the words beside the names. They come once somebody is about to open that list, and until then their places are empty. */
+const Glimpses = later<{ kind: string; words?: boolean }>(() => import('./Glimpse').then((m) => m.About));
+function Glimpse({ kind, words = false }: { kind: string; words?: boolean }) {
   const { is: Is } = Glimpses.useWay(true);
-  return Is ? <Is kind={kind} /> : <i className="glimpse" />;
+  return Is ? <Is kind={kind} words={words} /> : words ? '\u00a0' : <i className="glimpse" />;
 }
 function Add({ close }: { close: () => void }) {
   const { store, hand } = useBench();
@@ -92,7 +91,9 @@ function Add({ close }: { close: () => void }) {
           >
             <span>
               <b>{p.name}</b>
-              <small>{WHY[p.kind]}</small>
+              <small>
+                <Glimpse kind={p.kind} words />
+              </small>
             </span>
             <Glimpse kind={p.kind} />
           </button>

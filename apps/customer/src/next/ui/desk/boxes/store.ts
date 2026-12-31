@@ -69,7 +69,8 @@ export interface Now {
   /** One line about what just happened, with the way back. */
   said: { words: string; n: number; back: boolean } | null;
 }
-type Kept = Live<unknown> & { set(next: unknown): void };
+/** `look` takes what the browser has by now: another tab may have written it a moment ago. */
+type Kept = Live<unknown> & { set(next: unknown): void; look?(): void };
 /** What the film's seat (`base/desk-entry.ts`) brings to its desk. */
 interface Came {
   box: string | null;
@@ -95,13 +96,17 @@ interface ChartsWere {
   /** On somebody else's account: what was picked for this desk. */
   lent?: { all: Map<string, Map<Id, MarketId>>; picks: Map<Id, MarketId> };
 }
+/** What two tabs do to one list. It comes once the desk stands: nobody waits for it, and until it is here a change on top of another tab's waits too. */
+let tabs: typeof import('./between-tabs.ts') | null = null;
+export const withTabs = (): Promise<typeof import('./between-tabs.ts')> => import('./between-tabs.ts').then((it) => (tabs = it));
 const val = (k: Known<unknown>): unknown => ('value' in k ? k.value : undefined);
 
 export const boxOf = (n: Now, id: Id): Box | undefined => (id[0] === '@' ? n.away[id.slice(1)] : n.desk.boxes[id]);
 
 export class Store {
   // A detached panel stays in this store. A whole desk in another window has its own tickets, even for identical box ids.
-  private readonly rooms: { desks: Set<Store>; next: number };
+  // `at`: one of them is at what is kept. It only looks or tells the others itself, or it writes and they listen.
+  readonly rooms: { desks: Set<Store>; next: number; at: 'look' | 'write' | null };
   private readonly prefix: string;
   // Normally the same ticket survives a new arrangement. If two layouts have shown it side by side,
   // closing the detached one must not silently replace the other draft. Keep the second key until the desk closes.
@@ -123,12 +128,18 @@ export class Store {
     return this.prefix + key;
   }
   private on = new Set<() => void>();
-  private past: Step[] = [];
-  private later: Step[] = [];
+  past: Step[] = [];
+  later: Step[] = [];
   private top: readonly MarketId[] = [];
-  private mine: unknown = undefined;
+  mine: unknown = undefined;
+  /** The desks here as they were after the last write. What differs from it now is what a hand did here (`between-tabs.ts`). */
+  seen!: Desks;
+  /** Another tab wrote, and what was changed here since is not written yet. */
+  unjoined = false;
+  /** How often somebody else's desks came. What was changed before is not theirs. */
+  others = 0;
   private n = 0;
-  private now!: Now;
+  now!: Now;
   /** The market in front. The small charts show others. */
   private main: MarketId | null = null;
   /** The market of the order. What stands in a box hears its own group's from the shell, so a menu there asks here. */
@@ -136,12 +147,12 @@ export class Store {
     return this.main;
   }
   /** On somebody else's account: what was picked for a small chart since, by desk and box. It never reaches the person's own layouts. */
-  private lent: Map<string, Map<Id, MarketId>> | null = null;
+  lent: Map<string, Map<Id, MarketId>> | null = null;
   readonly kinds: Kinds;
-  private kept: Kept | null;
+  kept: Kept | null;
   private topOf: () => readonly MarketId[];
   /** Set in a second window: which desk the first one shows. That one is where the person comes back to. */
-  private front: string | null = null;
+  front: string | null = null;
   /** Nothing of this person's is known yet and nobody chose a desk in this window: what the account then says is open, opens. */
   private unsaid = false;
   /**
@@ -150,7 +161,7 @@ export class Store {
    */
   private came: (Came & { on: string }) | null = null;
   /** The desk of their own that the film's stands before. It is the one they come back to, unless they choose or change one here. */
-  private left: string | null = null;
+  left: string | null = null;
   constructor(
     kinds: Kinds,
     kept: Kept | null,
@@ -161,7 +172,7 @@ export class Store {
     initialArea?: { w: number; h: number },
     came?: Came,
   ) {
-    this.rooms = from?.opener.rooms ?? { desks: new Set<Store>(), next: 0 };
+    this.rooms = from?.opener.rooms ?? { desks: new Set<Store>(), next: 0, at: null };
     this.prefix = from ? 'room:' + ++this.rooms.next + ':' : '';
     this.kinds = kinds;
     this.kept = kept;
@@ -181,6 +192,7 @@ export class Store {
     if ((this.unsaid || sits) && came) this.came = { ...came, on: desks.on };
     if (!from && !none && desks.on !== saved.on) this.left = saved.on;
     this.mine = raw;
+    this.seen = from ? from.opener.seen : desks;
     this.now = this.see({
       desks,
       area: initialArea && initialArea.w > 0 && initialArea.h > 0 ? initialArea : { w: 1432, h: 838 },
@@ -199,31 +211,55 @@ export class Store {
   };
   /** How often the desk changed without a hand on it. */
   brought = 0;
-  /** Another tab, or the account that has only now answered. */
+  /** Another person, or the account that has only now answered. What another tab wrote is taken as this one writes (`keep`). */
   listen(): () => void {
     this.rooms.desks.add(this);
-    const stop =
-      this.kept?.watch(() => {
-        const raw = val(this.kept!.read());
-        if (raw === this.mine || raw === undefined || JSON.stringify(raw) === JSON.stringify(this.mine)) return;
-        const { desks, hurt } = read(raw, this.kinds);
-        this.mine = raw;
-        if (this.front) this.front = desks.on;
-        const sits = this.came?.sits?.() === true,
-          stays = (sits || !(this.unsaid && raw !== null)) && desks.all.some((s) => s.id === this.now.desks.on);
-        this.unsaid = false;
-        this.left = sits && stays && raw !== null && desks.on !== this.now.desks.on ? desks.on : null;
-        if (!sits || !stays) this.came = null;
-        this.brought += 1;
-        this.set({
-          desks: stays ? { ...desks, on: this.now.desks.on } : desks,
-          said: hurt ? { words: hurt, n: ++this.n, back: false } : this.now.said,
-        });
-      }) ?? (() => {});
+    const hear = (): void => {
+      const { at } = this.rooms,
+        raw = val(this.kept!.read());
+      if (at === 'look' || raw === this.mine || raw === undefined) return;
+      if (!at) {
+        // Somebody else's desks from here on: no way back may bring the ones before into them.
+        this.past = [];
+        this.later = [];
+        this.unjoined = false;
+        this.others += 1;
+        this.now = { ...this.now, turned: null, undo: null, redo: null };
+      }
+      const alike = JSON.stringify(raw) === JSON.stringify(this.mine);
+      this.mine = raw;
+      if (alike) return;
+      const { desks, hurt } = read(raw, this.kinds);
+      this.seen = desks;
+      this.take(desks, raw !== null, hurt);
+    };
+    const stop = this.kept?.watch(hear) ?? (() => {});
+    // Nobody listened while the desk was put away.
+    if (this.kept) hear();
+    let off: (() => void) | null = () => {};
+    withTabs().then(
+      (it) => off && (off = it.joins(this)),
+      () => {},
+    );
     return () => {
       this.rooms.desks.delete(this);
       stop();
+      off?.();
+      off = null;
     };
+  }
+  take(desks: Desks, some = true, hurt: string | null = null): void {
+    if (this.front) this.front = desks.on;
+    const sits = this.came?.sits?.() === true,
+      stays = (sits || !(this.unsaid && some)) && desks.all.some((s) => s.id === this.now.desks.on);
+    this.unsaid = false;
+    this.left = sits && stays && some && desks.on !== this.now.desks.on ? desks.on : null;
+    if (!sits || !stays) this.came = null;
+    this.brought += 1;
+    this.set({
+      desks: stays ? { ...desks, on: this.now.desks.on } : desks,
+      said: hurt ? { words: hurt, n: ++this.n, back: false } : this.now.said,
+    });
   }
   private see(x: Omit<Now, 'setUp' | 'desk' | 'width' | 'undo' | 'redo' | 'found'>): Now {
     if (!this.top.length) this.top = this.topOf();
@@ -260,7 +296,7 @@ export class Store {
       });
     return { tree: id ? show(desk.tree, id) : desk.tree, boxes };
   }
-  private picks(desk: string): Map<Id, MarketId> {
+  picks(desk: string): Map<Id, MarketId> {
     const all = this.lent ?? new Map<string, Map<Id, MarketId>>(),
       one = all.get(desk) ?? new Map<Id, MarketId>();
     all.set(desk, one);
@@ -302,7 +338,7 @@ export class Store {
       .map((g) => boxes[g.on]!)
       .filter((b): b is Box & { market: MarketId } => b.kind === 'chart' && b.link === 0 && !!b.market);
   }
-  private set(x: Partial<Now>): void {
+  set(x: Partial<Now>): void {
     const before = this.now;
     // A scan result can't be revisited like a saved desk. Rerun it to get today's matches.
     if (x.desks?.all.some((s) => s.research && s.id !== x.desks!.on))
@@ -327,27 +363,39 @@ export class Store {
     this.left = null;
     this.came?.gotUp?.();
   }
-  private keep(desks: Desks): void {
+  /**
+   * Writes what a hand changed here, and says which desks this window has from then on. `byHand` false: it only looked around, and that brings nothing
+   * back that another tab deleted.
+   */
+  private keep(next: Desks, byHand = true): Desks {
     this.unsaid = false;
-    this.mine = { ...desks, on: this.front ?? this.left ?? desks.on };
-    this.mine = written(this.mine as Desks);
-    this.kept?.set(this.mine);
+    if (tabs) return tabs.keep(this, next, byHand);
+    const { rooms, kept } = this;
+    rooms.at = 'look';
+    kept?.look?.();
+    rooms.at = null;
+    if (this.unjoined || (kept && val(kept.read()) !== this.mine)) {
+      this.unjoined = true;
+      withTabs().then(
+        (it) => it.late(this),
+        () => {},
+      );
+      return next;
+    }
+    this.seen = next;
+    // Which writes of other tabs this one knows goes along (`between-tabs.ts`).
+    const by = (this.mine as { by?: unknown } | null | undefined)?.by;
+    this.mine = { ...(written({ ...next, on: this.front ?? this.left ?? next.on }) as object), ...(by ? { by } : {}) };
+    rooms.at = 'write';
+    kept?.set(this.mine);
+    rooms.at = null;
+    return next;
   }
   get know(): Know {
     return knows(this.now.desk.boxes, this.kinds);
   }
   get rect(): Rect {
     return { x: 0, y: 0, ...this.now.area };
-  }
-  /** A desk that was said: one place for it, so that trying ten of them leaves no ten behind. */
-  said(name: string, said: Desk): void {
-    // Whoever says a market chose it.
-    const boxes = Object.entries(said.boxes).map(([id, b]) => [id, b.link === 0 && b.market ? { ...b, hand: true as const } : b] as const),
-      desk: Desk = { ...said, boxes: Object.fromEntries(boxes) };
-    if (this.lent) for (const [id, b] of Object.entries(desk.boxes)) if (b.link === 0 && b.market) this.picks('said').set(id, b.market);
-    const { desks, width } = this.now,
-      old = desks.all.filter((s) => s.id !== 'said');
-    this.commit({ ...desks, on: 'said', all: [...old, { id: 'said', name, made: null, at: { [width]: desk } }] }, name, { say: true });
   }
   /** One temporary copy, with the same ticket, tabs and groups. Only a deliberate Save as keeps it. */
   research(name: string, targets: readonly { panel: Id; id: MarketId; chart: object }[]): void {
@@ -400,9 +448,9 @@ export class Store {
     if (this.past.length > 120) this.past.shift();
     this.later = [];
     this.gotUp();
-    if (!more.research) this.keep(desks);
+    const now = more.research ? desks : this.keep(desks);
     this.set({
-      desks,
+      desks: now,
       ...(more.research ? { full: null } : {}),
       turned: null,
       said: more.say ? { words: why, n: ++this.n, back: true } : null,
@@ -470,12 +518,11 @@ export class Store {
     if (were?.lent && were.lent.all === this.lent) this.lent.set(step.desks.on, new Map(were.lent.picks));
     // The charts nobody chose a market for show again what they showed then.
     if (were && mine) this.now = { ...this.now, desk: were.desk };
-    this.keep(desks);
-    this.set({ desks, full: null, said: null, turned: null });
+    this.set({ desks: this.keep(desks), full: null, said: null, turned: null });
     if (back.charts) back.charts.left = this.charted().left;
   }
   /** What the small charts show now. */
-  private charted(): { -readonly [K in keyof ChartsWere]: ChartsWere[K] } {
+  charted(): { -readonly [K in keyof ChartsWere]: ChartsWere[K] } {
     const { desk, desks } = this.now,
       all = asKept(desk).boxes;
     return {
@@ -496,8 +543,7 @@ export class Store {
     // The tab they pressed there is behind them; the charts of that desk keep their times when they come back to it.
     if (this.came) this.came = { ...this.came, box: null };
     this.gotUp();
-    this.keep(desks);
-    this.set({ desks, full: null, turned: null, said: null });
+    this.set({ desks: this.keep(desks, false), full: null, turned: null, said: null });
   }
   /** One press on a position: its market in front, its chart in sight, candles that show the whole trade. Nothing of it is a step to undo. */
   turn(to: MarketId, from: MarketId, step: string | null): void {
@@ -530,8 +576,7 @@ export class Store {
   back1(): MarketId | null {
     const t = this.now.turned;
     if (!t) return null;
-    this.keep(t.desks);
-    this.set({ desks: t.desks, turned: null });
+    this.set({ desks: this.keep(t.desks, false), turned: null });
     return t.from;
   }
   back(id: string): void {
@@ -555,8 +600,7 @@ export class Store {
     // Which tab is open is kept but is no step to undo.
     const desks = this.now.setUp.at[this.now.width] ? save(this.now.desks, this.now.width, { ...d, tree }) : null;
     if (desks) {
-      if (!this.now.turned) this.keep(desks);
-      this.set({ desks });
+      this.set({ desks: this.now.turned ? desks : this.keep(desks, false) });
     } else this.commit(save(this.now.desks, this.now.width, { ...d, tree }), 'Tab', { key: 'tab' });
   }
   fill(id: Id | null): void {
@@ -692,8 +736,7 @@ export class Store {
             boxes: { ...this.now.desk.boxes, [id]: { ...itsOwn(b), market: to, hand: true } },
           })
         : { ...this.now.desks, links: { ...this.now.desks.links, [b.link]: to } };
-    if (!this.now.turned) this.keep(desks);
-    this.set({ desks });
+    this.set({ desks: this.now.turned ? desks : this.keep(desks, false) });
   }
   /** The charts in sight that show a market of their own, from the first. */
   beside(): Id[] {
@@ -701,28 +744,6 @@ export class Store {
     return groups(tree)
       .map((g) => g.on)
       .filter((id) => boxes[id]?.kind === 'chart' && boxes[id].link === 0);
-  }
-  /** These markets on the charts beside the main one, from the first. Every other chart goes on showing what it shows. One step to undo. */
-  showBeside(to: readonly MarketId[], why: string): void {
-    const { desks, desk, width, setUp } = this.now,
-      next = new Map(this.beside().flatMap((id, i) => (to[i] ? [[id, to[i]] as const] : [])));
-    if (!next.size) return;
-    const charts = this.charted(),
-      picks = this.lent ? this.picks(setUp.id) : null;
-    const boxes = Object.fromEntries(
-      Object.entries(desk.boxes).map(([id, b]) => {
-        const market = next.get(id) ?? b.market;
-        if (b.kind !== 'chart' || b.link !== 0 || !market) return [id, b];
-        picks?.set(id, market);
-        // Without a hand of its own the desk would give one that shows the same another market.
-        return [id, { ...itsOwn(b), market, ...(to.includes(market) ? { hand: true as const } : {}) }];
-      }),
-    );
-    // On somebody else's account the picks hold it all, and the person's own layout stays as it is.
-    this.commit(picks ? desks : save(desks, width, { ...desk, boxes }), why, { say: true });
-    charts.left = this.charted().left;
-    this.past.at(-1)!.charts = charts;
-    if (this.now.full) this.set({ full: null });
   }
   /** Whether another box, here or in a window of its own, already goes with this group. `showing`: one that shows the group's market. */
   joined(link: Link, but: Id | null, showing = false): boolean {
@@ -748,8 +769,7 @@ export class Store {
       this.setAway(id, { link, market: link === 0 ? shows : null });
       if (starts) {
         const next = { ...desks, links: { ...desks.links, [link]: shows } };
-        this.keep(next);
-        this.set({ desks: next });
+        this.set({ desks: this.keep(next, false) });
       }
       return;
     }
