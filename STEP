@@ -1,3 +1,5 @@
-await t.go('/money');
-await t.snap('money');
-return await kit.squash(page.locator('body'));
+const names = await page.getByRole('button').evaluateAll(b=>b.map(x=>x.innerText.trim().replace(/\n/g,' ')).filter(Boolean));
+await page.getByRole('button', {name:/Pay yourself/}).first().click().catch(async()=>{ await page.getByText('Pay yourself').first().click(); });
+await page.waitForTimeout(2500);
+await t.snap('payday');
+return {names: names.slice(0,60), body: await kit.squash(page.locator('[role=dialog]').first()).catch(()=>'nodialog')};
