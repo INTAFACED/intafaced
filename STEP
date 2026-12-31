@@ -1,6 +1,4 @@
-await page.getByRole('textbox', { name: 'To', exact: true }).fill('0x1111111111111111111111111111111111111111');
-await page.getByRole('textbox', { name: 'Amount $' }).fill('5');
-await page.getByRole('button', { name: 'Your wallet', exact: true }).click().catch(() => {});
-await page.waitForTimeout(4000);
-await t.snap('address-filled');
-return (await kit.pressable(page)).slice(-900);
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(5000);
+await t.snap('review1');
+return await kit.pressable(page);
