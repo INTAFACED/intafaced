@@ -1,4 +1,6 @@
 const body = async () => await page.evaluate(() => document.body.innerText);
-await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await page.waitForTimeout(2500);
-let x = await body(); print(x.slice(x.lastIndexOf('Buy ETH')-100, x.lastIndexOf('Buy ETH')+1300));
-print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-8).join(' | '));
+const b = page.getByRole('button',{name:/Hold to buy/}).filter({visible:true}).last();
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(7000);
+let x = await body(); const i = x.lastIndexOf('Traded in 24h'); print(x.slice(i+80, i+1500));
+print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-14).join(' | '));
+await t.snap('bought-eth');
