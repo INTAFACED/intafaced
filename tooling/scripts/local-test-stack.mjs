@@ -1971,7 +1971,8 @@ function commonEnv(secrets, name, port) {
     LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     DATABASE_SSL: 'false',
-    DATABASE_POOL_MAX: pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
+    // A personal freeze and a balance read have room beside a bank transaction on the durable stack.
+    DATABASE_POOL_MAX: pgDurable() && name === 'svc-bank' ? '4' : pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
     ...edgeTrust(secrets.edgePrincipalPrivateKey),
