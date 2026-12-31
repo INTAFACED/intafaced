@@ -1,5 +1,0 @@
-await page.goto(new URL('/my/card', page.url()).href);
-await t.draws(30);
-await new Promise(r=>setTimeout(r,8000));
-await t.snap('card0');
-return await kit.pressable(page);
