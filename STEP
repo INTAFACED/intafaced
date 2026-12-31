@@ -1,5 +1,3 @@
-const p = await home('phone');
-await p.page.unrouteAll({behavior:'ignoreErrors'});
-await p.go('/'); await p.page.waitForTimeout(3000);
-const found = await p.page.evaluate(async () => { const u=[...new Set(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.endsWith('.js')))]; const out=[]; for (const x of u) { const b=await (await fetch(x)).text(); const hit=['strategyRuns.stopAll','alone-start:','strategyRuns.now'].filter(s=>b.includes(s)); if(hit.length) out.push(x.split('/').pop()+' '+hit.join(',')+' '+b.length); } return out; });
+t = await home('laptop'); page = t.page;
+const found = await page.evaluate(async () => { const u=[...new Set(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.endsWith('.js')))]; const out=[]; for (const x of u) { const b=await (await fetch(x)).text(); const hit=['strategyRuns.stopAll','alone-start:','strategyRuns.now','Stop what trades by itself','can’t be checked right now'].filter(s=>b.includes(s)); if(hit.length) out.push(x.split('/').pop()+' '+hit.join(',')+' '+b.length); } return out; });
 print(found);
