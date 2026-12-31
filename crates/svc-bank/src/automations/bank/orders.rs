@@ -27,7 +27,7 @@ pub(crate) fn goes_now() -> String {
 // A later occurrence is not short of money while the previous one's date
 // still lies ahead. A worker retry on its own is not a calendar date.
 pub(crate) const TURN: &str = "(SELECT prior.due_ms FROM bank.bank_orders prior
-    WHERE prior.plan=o.plan AND prior.occurrence=o.occurrence-1 AND o.retry_ms=prior.due_ms)";
+    WHERE prior.plan=o.plan AND prior.occurrence=o.occurrence-1)";
 fn select() -> String {
     let immediate = goes_now();
     format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{immediate},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text,
