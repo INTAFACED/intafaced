@@ -1,1 +1,9 @@
-console.log('url', page.url()); console.log(await page.evaluate(()=>document.body.innerText.slice(0,1200)))
+const box = page.getByRole('textbox', { name: 'What you sell, and for how much' }).first();
+const lines = ['2 a week coaching 50','Trading group 2026 50 a month','Signals 1.500','Call 2k','3 calls 120','Tier 2 group 50','Mentoring 95 dollars canadian','Course -40','Coaching 80/mo','Club 30 every 2 weeks','Club 500 a year','Sticker 12,50','Room 1,200.50','Lesson 50 euro','Plan 9.999 monthly','Consult at 3 for 45','Group $50 a month 12 months','Ebook 0','Mega 1000000000000'];
+for (const l of lines) {
+  await box.fill(l); await t.draws(15);
+  const txt = await box.evaluate(el => (el.closest('.gr-sell')||el.closest('form')||el.parentElement.parentElement).innerText);
+  print(JSON.stringify(l), '->', txt.replace(/\n+/g,' | ').slice(0,260));
+}
+await box.fill('2 a week coaching 50'); await t.draws(20);
+await t.snap('getpaid-which');
