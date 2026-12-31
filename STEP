@@ -1,5 +1,11 @@
-t = await home('laptop');
-const a = await t.ask('daily limit');
-await t.page.waitForTimeout(3000);
-await t.snap('ask-limit');
-return { a: String(JSON.stringify(a)).slice(0,500), press: (await kit.pressable(t.page)).slice(-900) };
+const openLeave = async (size) => {
+  t = await home(size);
+  await t.ask('what can leave');
+  await t.page.waitForTimeout(1500);
+  await t.page.keyboard.press('Enter');
+  await t.page.waitForTimeout(8000);
+  await t.snap('what-can-leave');
+  const b = await t.page.locator('body').innerText();
+  return { url: t.page.url(), text: b.slice(Math.max(0, b.indexOf('In one day') - 100), b.indexOf('In one day') + 1800) };
+};
+return { laptop: await openLeave('laptop'), phone: await openLeave('phone') };
