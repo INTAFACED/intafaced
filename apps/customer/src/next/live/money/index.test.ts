@@ -2201,11 +2201,14 @@ describe('whose money it is', () => {
     history('0xann');
     const { moneyWith, monthly } = await load('./rooms');
     const money = moneyWith();
+    const fetch = vi.spyOn(monthly, 'get');
     expect(money.days!('1M').read()).toMatchObject({ is: 'known' });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetch).not.toHaveBeenCalled();
     expect(monthly.here()).toBeNull();
     expect(money.statements.read()).toEqual({ is: 'loading' });
-    await vi.waitFor(() => expect(monthly.here()).not.toBeNull());
+    expect(fetch).toHaveBeenCalledOnce();
+    await monthly.get();
+    expect(monthly.here()).not.toBeNull();
     expect(money.statements.read().is).toBe('known');
   });
 
@@ -2426,6 +2429,21 @@ describe('whose money it is', () => {
     its(ok({ rows, more: true }));
     expect((await seen()).missing.join()).toContain('Only your last 2 payments by card and by bank are here');
   });
+  // Catches: a file with the next person's entries if they sign in while the spreadsheet code loads.
+  it('refuses an export across a change of account', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { moneyWith } = await load('./rooms');
+    const money = moneyWith();
+    const file = money.file({ activity: {} });
+    w.userId.set('ben');
+    w.owner.set({ address: '0xben', unknown: false });
+    account('0xben', 'ben', '1020.5');
+    history('0xben');
+    expect(await file).toMatchObject({ refused: 'money.unread' });
+    expect(await money.file({ activity: {} })).toHaveProperty('text');
+  });
+
   // Catches: a statement of money that isn't real handed to somebody who can't know it, and one of real money that says it isn't.
   it('says in a file that the money isn’t real, exactly where it isn’t', async () => {
     account('0xann', 'ann', '1020.5');

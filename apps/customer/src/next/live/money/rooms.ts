@@ -16,20 +16,15 @@ import { owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
-  activityFile,
   activityOf,
   begins,
   bookedOf,
   coinsSold,
   daysOf,
-  NOT_REAL,
   resultsBaseOf,
   resultsFromBase,
   rowsOf,
-  statementFile,
   uncounted,
-  tradesFile,
-  yearFile,
   yearsOf,
   type Row,
 } from './activity';
@@ -462,9 +457,14 @@ const ready = <T>(one: Live<T>): T | null => {
   const now = one.read();
   return 'value' in now ? now.value : null;
 };
-function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
+async function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
+  const who = () => account.whose((one) => one.read());
+  const before = who();
+  const saved = await import('./files').catch(() => null);
+  if (!saved || before !== who()) return NOT_YET;
+  const { activityFile, tradesFile, yearFile, statementFile, NOT_REAL } = saved;
   const says = venueSays.read();
-  if (!has(says)) return Promise.resolve(NOT_YET);
+  if (!has(says)) return NOT_YET;
   const paper = (name: string, text: string): Paper => ({
     name: `intafaced-${name}.csv`,
     type: CSV,
@@ -473,18 +473,18 @@ function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
   const now = told.read();
   if ('statement' in of) {
     const one = ready(statements)?.find((row) => row.id === of.statement);
-    return Promise.resolve(one ? paper(one.id, statementFile(one)) : NOT_YET);
+    return one ? paper(one.id, statementFile(one)) : NOT_YET;
   }
   if ('year' in of) {
     const one = ready(years)?.find((row) => row.id === of.year);
-    return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET);
+    return one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET;
   }
-  if ('trades' in of) return Promise.resolve(paper('trades', tradesFile(of.trades, of.gaps)));
-  if (!has(now)) return Promise.resolve(NOT_YET);
+  if ('trades' in of) return paper('trades', tradesFile(of.trades, of.gaps));
+  if (!has(now)) return NOT_YET;
   const { rows, gaps: left } = now.value;
   const coming = isJustNow((one) => one.read(), now.value) ? [...now.value.coming, JUST_NOW] : now.value.coming;
   const all = activityOf(rows, of.activity, rows.length, [...coming, ...left], Date.now(), now.value.trades);
-  return Promise.resolve(paper('activity', activityFile(coming.length > 0 ? { ...all, sums: null } : all)));
+  return paper('activity', activityFile(coming.length > 0 ? { ...all, sums: null } : all));
 }
 
 // ---------------------------------------------------------------- all of it
