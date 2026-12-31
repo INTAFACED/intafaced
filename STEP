@@ -1,13 +1,12 @@
-const val = () => page.evaluate(()=>document.activeElement.tagName+' ['+(document.activeElement.value??'')+']');
-for (const [w,h] of [[1440,900],[1710,955],[5120,1440]]) {
-  await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(1500);
-  for (const l of ['1000 in btc','1.000 in btc']) {
-    await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-    await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
-    const before = await val(); await page.keyboard.type(l,{delay:120}); await page.waitForTimeout(1500);
-    print(w, l, 'before', before, 'after', await val());
-    if (l==='1000 in btc') await t.snap('w-1000-'+w);
-    if (l==='1.000 in btc') await t.snap('w-1dot-'+w);
-  }
-}
+const url = new URL('/trade/futures?layout=pro', page.url()).href;
 await page.setViewportSize({width:1440,height:900});
+await page.goto(url); await page.waitForTimeout(9000);
+const B = await page.context().newPage(); await B.setViewportSize({width:1440,height:900}); await B.goto(url); await B.waitForTimeout(12000);
+globalThis.__B = B;
+const dialogs = async (p) => (await p.evaluate(()=>[...document.querySelectorAll('[role=dialog], dialog[open]')].map(e=>e.innerText.replace(/\s+/g,' ').slice(0,140)).filter(Boolean))).join(' || ') || '(no window)';
+const press = async (p,k) => { await p.bringToFront(); await p.keyboard.press(k); await p.waitForTimeout(1500); return dialogs(p); };
+print('B baseline b:', await press(B,'b')); await B.screenshot({path:'/tmp/walk-2881/gh/two-baseline.png'});
+await B.keyboard.press('Escape'); await B.waitForTimeout(800);
+print('B after esc:', await dialogs(B));
+await page.bringToFront(); await page.keyboard.press('Control+/'); await page.waitForTimeout(2000);
+print('A keys window:', await dialogs(page));
