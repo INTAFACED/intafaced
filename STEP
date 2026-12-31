@@ -1,3 +1,5 @@
 const S = kit.wait;
-print(JSON.stringify(await t.ask('buy $50 of ETH from my wallet')).slice(0, 600)); await S(2500); await t.snap('ask-wallet');
-print((await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(Boolean).slice(0, 60).join(' | '));
+print(JSON.stringify(await t.ask('buy $20 of ETH every week')).slice(0, 700)); await S(1500); await t.snap('weekly');
+await page.keyboard.press('Enter'); await S(4000);
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1200)); await t.snap('weekly-review');
+print((await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(Boolean).slice(0, 20).join(' | '));
