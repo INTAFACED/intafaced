@@ -32,7 +32,7 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
   if (started)
     return (
       <p role="status" className="y-say">
-        Running with practice money. Check positions and stop it in Lab.
+        Running with the limits you chose. Check positions and stop it in Lab.
       </p>
     );
   async function start() {
@@ -73,7 +73,7 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
   }
   return (
     <div className="y-form">
-      <p className="y-lead">Run this version with ${idea.money} in practice money?</p>
+      <p className="y-lead">Run this version with ${idea.money} from your trading balance?</p>
       <p className="y-say">First test · {t.name}</p>
       {t.says.map((line, index) => (
         <p className="y-say" key={index}>

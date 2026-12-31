@@ -322,6 +322,9 @@ export class StrategyDoor {
     const { signals } = this.deps;
     if (!signals?.isOn || !this.deps.asset)
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
+    // Version 8 belongs to jobs, including before the first signature has left the wallet.
+    if ((input.runId[14] === '8') !== Boolean(input.assistantJob))
+      return refuse('quant.live_request_invalid', 'open the original proposal in Your AI to continue this run', 409);
     if (input.assistantJob) {
       const review = await this.deps.review?.(principal.userId, input.assistantJob).catch(() => null);
       if (!review || !matchesReview(review, input))
