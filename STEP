@@ -14,5 +14,5 @@ const say = async (s, name) => {
   return { s, out: body.slice(i + 12, j > i ? j : i + 1500).replace(/\n+/g, ' | ').slice(0, 1300) };
 };
 const out = [];
-for (const [s,n] of [['buy sol when it is above 60, stop 40, take 50','amb1'],['buy avax around 40, stop 38','amb2'],['buy sol when it breaks 60, stop 45','amb3'],['buy avax at support 40, stop 38%','amb4']]) out.push(await say(s, n));
-return out.map(o => ({ s: o.s, out: o.out.split(' | With what')[0].slice(0, 700) }));
+for (const [s,n] of [['buy sol when it clears 60, stop 40','p1'],['buy sol when price exceeds $60, stop 45','p2'],['buy sol when it goes past $60, stop 45','p3'],['buy sol when it tops 60 dollars with a stop of 45','p4'],['buy sol on a move past $60 stop 45','p5']]) out.push(await say(s, n));
+return out.map(o => ({ s: o.s, out: o.out.split(' | With what')[0].slice(0, 500) }));
