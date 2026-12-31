@@ -157,12 +157,15 @@ export class Story implements Listens {
     if (said.status === 200) return true;
     return said.status >= 500 || /unavailable|outcome|unclear|pending/.test(said.code ?? '') ? null : false;
   }
+  /** Once a call was left without an answer, a later no says nothing about that one. And what is there stays there, whatever another call heard. */
+  private static settles(one: { took: boolean | null }, said: boolean | null, isFirst: boolean): void {
+    if (said === true || (said === false && isFirst && one.took === null)) one.took = said;
+  }
   async funds(who: Somebody, cents: bigint, again?: Moved): Promise<void> {
     const one: Moved = again ?? { key: `fund-${randomUUID()}`, cents, took: null };
     if (again === undefined) who.funds.push(one);
     const said = Story.took(await this.app(who, 'testPartner.fund', { fundId: one.key, assetId: USD, amount: dollars(one.cents) }));
-    // Once a call was left without an answer, a later no says nothing about that one.
-    if (said === true || (said === false && again === undefined)) one.took = said;
+    Story.settles(one, said, again === undefined);
   }
   async spends(who: Somebody, cents: bigint, again?: Moved): Promise<void> {
     const one: Moved = again ?? { key: `spend-${randomUUID()}`, cents, took: null };
@@ -175,7 +178,7 @@ export class Story implements Listens {
     one.kind ??= kind;
     if (said === true && again === undefined && who.isShut(from, Date.now()))
       this.wrong('3 shut', `${who.name} sent ${dollars(cents)} while the account was shut`, one.key);
-    if (said === true || (said === false && again === undefined)) one.took = said;
+    Story.settles(one, said, again === undefined);
   }
   async issues(who: Somebody, again?: Card, limit = BigInt(this.dice.one([2_000, 5_000, 20_000, 60_000]))): Promise<void> {
     const card = again ?? new Card(randomUUID(), who, limit);
@@ -185,7 +188,7 @@ export class Story implements Listens {
     const took = Story.took(said);
     if (took === true && again === undefined && who.isShut(from, Date.now()))
       this.wrong('3 shut', `${who.name} got a new card while the account was shut`, card.id);
-    if (took === true || (took === false && again === undefined)) card.took = took;
+    Story.settles(card, took, again === undefined);
   }
   async sets(card: Card, to: Status): Promise<void> {
     // Two at the same moment, and nobody outside could say which one came last.

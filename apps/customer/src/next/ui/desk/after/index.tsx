@@ -2,6 +2,7 @@
 export { memory } from './memory';
 export { AfterLine } from './Line';
 export { TradeReceipt, usePlayed, Why } from './SaidWas';
+export { Note } from './Note';
 export { Picture } from './Picture';
 export { HoldingCost, NextFunding } from './Holding';
 export { Pulse } from './Room';

@@ -114,6 +114,7 @@ import {
   type VenuePositionMode,
   type VenuePriceSample,
   type VenuePrint,
+  type VenueOpenInterestChange,
   type VenuePastPrices,
   type VenueRefusal,
   type VenueSignature,
@@ -175,6 +176,7 @@ import {
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, feeTermsOf, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
 import { CANDLE_REACH_MS } from './replay/from-address.js';
+import { MOST_INTEREST_HOURS, type InterestNow, type KeptInterest } from './interest-file.js';
 import { ReplayManager } from './replay/manager.js';
 import {
   arrivesOf,
@@ -202,6 +204,8 @@ export interface PracticeVenueOptions extends PracticeOptions {
   readonly deposit?: UserVenueDepositRoute | null;
   /** Reads a public account of the real exchange, for whoever wants it as play money. Null: nobody can copy one here. */
   readonly addresses?: PublicReads | null;
+  /** Notes how many contracts are open in every market. Null: nobody keeps that, so no change of it can be told. */
+  readonly interest?: KeptInterest | null;
   /** Hears how long each step of a copy took. */
   readonly took?: Took;
 }
@@ -333,6 +337,10 @@ interface MarketParts extends Pick<UserVenueMarket, 'openInterest' | 'funding'> 
   readonly rows: Map<string, { readonly future: UserVenueMarket; readonly coin: UserVenueMarket | null }>;
 }
 
+/** A change of open interest is told in steps of a millionth. */
+const CHANGE_STEPS = 1_000_000n;
+const CHANGE_STEP = parseAmount('1') / CHANGE_STEPS;
+
 /** Whoever isn't signed in has no fee tier. */
 const NO_RATES: VenueFeeRates = lasting({ makerFeeBps: UNKNOWN, takerFeeBps: UNKNOWN });
 
@@ -372,6 +380,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly lending = `lent:${randomUUID()}`;
   private readonly pasts: AccountPasts | null;
   private readonly runs: PracticeRuns;
+  private readonly interest: KeptInterest | null;
+  private readonly warns: (message: string) => void;
   private chain: ChainNow | null = null;
   private readonly replays: ReplayManager;
   private readonly markListeners = new Set<VenueMarksListener>();
@@ -388,6 +398,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       throw new Error(`the practice venue's chain id must be a positive whole number, got ${options.chainId}`);
     this.chainId = options.chainId;
     this.lastNonce = this.store.lastTurn();
+    this.interest = options.interest ?? null;
+    this.warns = options.warn ?? (() => undefined);
     const { deposit } = options;
     this.paysOn = deposit
       ? { chainId: deposit.chainId, network: deposit.network ?? 'TEST chain', token: deposit.token, tokenDecimals: deposit.tokenDecimals }
@@ -414,6 +426,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       ordersPerAction: ORDERS_PER_ACTION,
       cancelsPerAction: CANCELS_PER_ACTION,
       movesTriggersInPlace: true,
+      trailsStops: true,
       scheduledCancel: { minLeadMs: SCHEDULED_CANCEL_LEAD_MS },
       ...(this.paysOn ? { withdrawalChainId: this.paysOn.chainId, withdrawalNetworks: [this.paysOn] } : {}),
     };
@@ -512,6 +525,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const now = this.clock().getTime();
     this.creditDue(now);
     this.tickMarks(hadLiveMarks, now);
+    this.noteInterest(now);
     if (now - this.forgottenAt < FORGET_EVERY_MS) return;
     this.forgottenAt = now;
     this.store.forgetActionsBefore(now - ACTIONS_FORGOTTEN_AFTER_MS);
@@ -1143,6 +1157,42 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     });
     await atMost(PAST_WAITS_MS, Promise.allSettled(reads));
     return this.asOf([...here], new Date(wholeToMs));
+  }
+
+  /** Only prices of now are noted, and only what came in anyway: the exchange is asked for nothing. A note that can't be kept stops nothing else. */
+  private noteInterest(now: number): void {
+    try {
+      this.interest?.note(now, () => this.openNow());
+    } catch (error) {
+      this.warns(`the open interest was not noted: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  private *openNow(): Generator<InterestNow> {
+    for (const m of this.traded.values()) {
+      // Its book can be away while its prices come in.
+      const p = this.hasLiveMark(m) ? m.prices : null;
+      if (p && p.openInterest !== null) yield { coin: m.coin, size: formatAmount(p.openInterest), mark: formatAmount(p.mark) };
+    }
+  }
+
+  async openInterestChanges(hours: number): Promise<AsOf<readonly VenueOpenInterestChange[]>> {
+    const { interest } = this;
+    if (!interest) return this.refuse('not_offered', 'nobody notes the open interest here');
+    if (!Number.isInteger(hours) || hours < 1 || hours > MOST_INTEREST_HOURS)
+      return this.refuse('venue_rejected', `hours is a whole number from 1 to ${MOST_INTEREST_HOURS}`);
+    const before = interest.ago(this.clock().getTime(), hours);
+    const list: VenueOpenInterestChange[] = [];
+    for (const m of this.traded.values()) {
+      const then = before.get(m.coin);
+      const p = this.hasLiveMark(m) ? m.prices : null;
+      if (!then || !p || p.openInterest === null) continue;
+      const size = parseAmount(then.size);
+      // From nothing to something is no share of anything.
+      if (size <= ZERO) continue;
+      const change = (((p.openInterest - size) * CHANGE_STEPS) / size) * CHANGE_STEP;
+      list.push({ symbol: m.symbol, since: new Date(then.atMs), change, markPrice: parseAmount(then.mark) });
+    }
+    return this.asOf(list);
   }
 
   // Keep only the last short page per chart. A deep history read stays on the ordinary path.
@@ -1910,6 +1960,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { trigger } = o.order;
     if (!trigger || trigger.state !== 'waiting')
       return this.refuse('order_final', `this ${waitingName(o.order, trigger ?? { role: 'stop_loss' })} has already gone off`);
+    if (trigger.trail) this.refuse('not_offered', 'a stop that follows the price is moved by the exchange: place another one in its stead');
     const moved = { ...trigger, price: intent.triggerPrice };
     const entry = o.parent?.live ? tx.state.orders.get(o.parent.cloid) : undefined;
     const now = entry && (o.order.waitsForEntry || crossesTrigger(o.order.side, moved, entry.order.price)) ? entry.order.price : mark;

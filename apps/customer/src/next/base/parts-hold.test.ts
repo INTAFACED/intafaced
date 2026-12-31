@@ -23,6 +23,7 @@ const WITH: Record<Where, Partial<Seen>> = {
   trading: { trading: { value: { ...TRADING, coins: dollars('1.01'), leaves: '1.01' }, at } },
   wallet: { wallet: [{ chainId: 1, name: 'Test', coins: { value: dollars('1.02'), at }, unread: [], gas: null }] },
   spending: { spending: { value: { label: 'Bank', coins: dollars('1.04'), leaves: null }, at } },
+  savings: { savings: { value: { worth: '1.64' }, at } },
   protected: { protected: { value: { at: ['0x5afe'], coins: dollars('1.08'), unread: [], unproven: [] }, at } },
   ideas: { ideas: { value: { worth: '1.16' }, at } },
   orders: { orders: { value: { on: 'Test', address: '0xann', coins: dollars('1.32'), unread: [] }, at } },
@@ -31,6 +32,7 @@ const AWAY: Record<Where, Partial<Seen>> = {
   trading: { trading: { missing: 'unread', why: '' } },
   wallet: { wallet: [{ chainId: 1, name: 'Test', coins: { missing: 'unread', why: '' }, unread: [], gas: null }] },
   spending: { spending: { missing: 'unread', why: '' } },
+  savings: { savings: { missing: 'unread', why: '' } },
   protected: { protected: { missing: 'unread', why: '' } },
   ideas: { ideas: { missing: 'unread', why: '' } },
   orders: { orders: { missing: 'unread', why: '' } },
@@ -56,7 +58,7 @@ it('adds all of them up to the cent', () => {
     PLACES.reduce((seen, where) => ({ ...seen, ...WITH[where] }), nothing),
     at,
   );
-  expect(all.everything).toBe('6.63');
-  expect(str(all.places.reduce((sum, one) => add(sum, dec(one.value)!), ZERO))).toBe('6.63');
+  expect(all.everything).toBe('8.27');
+  expect(str(all.places.reduce((sum, one) => add(sum, dec(one.value)!), ZERO))).toBe('8.27');
   expect(new Set(all.places.map((one) => one.name)).size).toBe(PLACES.length);
 });

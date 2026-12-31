@@ -10,7 +10,7 @@ import { signedBy } from './network.js';
 import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
 import { begunAnew, dropped, paymentKey } from './promises.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
-import { paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
+import { isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, type BillRow } from './views.js';
 
 export type Wallet = Row & { readonly wallet: Address };
@@ -115,7 +115,7 @@ type Words = { payment: Payment; paidTo: Address; toSign: ToSign[] };
 export async function createSend(
   app: App,
   who: Who,
-  input: { id: string; to: string; amount: string; note: string; sawChange?: string | undefined },
+  input: { id: string; to: string; amount: string; note: string; sawChange?: string | undefined; savingsFirst?: boolean | undefined },
 ): Promise<Words> {
   const me = await walletOf(app, who);
   const [units, hash] = [positive(input.amount), hashOf(['send', input.to, input.amount, input.note])];
@@ -129,7 +129,7 @@ export async function createSend(
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
-      await enough(units);
+      if (!input.savingsFirst) await enough(units);
       const when = { validAfter: 0n, validBefore: time + SEND_SECONDS };
       await addPayment(tx, {
         ...when,
@@ -145,14 +145,14 @@ export async function createSend(
       });
     });
   }
-  return wordsFor(app, who, { id: input.id, again: true, saw: input.sawChange });
+  return wordsFor(app, who, { id: input.id, again: true, saw: input.sawChange, savingsFirst: input.savingsFirst });
 }
 
-/** What to sign. Nothing when it is signed already. */
+/** What to sign. Nothing when it is signed already. `savingsFirst`: the wallet has it only when they sign, and then it is looked at in any case. */
 export async function wordsFor(
   app: App,
   who: Who,
-  { id, again = false, saw }: { id: string; again?: boolean; saw?: string | undefined },
+  { id, again = false, saw, savingsFirst }: { id: string; again?: boolean; saw?: string | undefined; savingsFirst?: boolean | undefined },
 ): Promise<Words> {
   const row = await fromTheirWallet(app, who, await iPay(app, who, id));
   const [payment, paidTo] = [paymentOf(app, row, who.id), row.to_wallet];
@@ -160,7 +160,7 @@ export async function wordsFor(
   if (row.signature !== null || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
   open(app, row);
   await lookedAt(app, [row], saw);
-  await withMoney(app, { id: who.id, wallet: row.from_wallet, but: row }, (_, enough) => enough(BigInt(row.units)));
+  if (!savingsFirst) await withMoney(app, { id: who.id, wallet: row.from_wallet, but: row }, (_, enough) => enough(BigInt(row.units)));
   return { payment, paidTo, toSign: [{ id: payment.id, typedData: app.network.payData(termsOf(row)) }] };
 }
 /** Nobody gets the words for paying somebody else than they think: who has the name now is shown first, whoever typed or asked. */
@@ -208,7 +208,10 @@ export async function takeSignatures(
   await app.promises?.take({ id: who.id, wallet: first.from_wallet }, { payments: fresh });
   await withMoney(app, { id: who.id, wallet: first.from_wallet, asked: true }, async (tx, enough) => {
     // All of it is looked at again in here: whoever was a moment faster may have signed the very same, or something else, or taken this back.
-    const left = (await paymentsWhere(tx, tx`p.id IN ${tx(fresh.map((p) => p.id))}`)).filter((p) => p.signature === null);
+    const now = new Map((await paymentsWhere(tx, tx`p.id IN ${tx(fresh.map((p) => p.id))}`)).map((p) => [p.id, p]));
+    if (!fresh.every((p) => isStill(now.get(p.id), p, termsOf)))
+      throw over('It has changed since you confirmed it. Nothing was sent. Look at it again.');
+    const left = [...now.values()].filter((p) => p.signature === null);
     if (left.length === 0) return;
     for (const row of left) {
       if (row.outcome !== null || row.stop_asked_at !== null) throw takenBack();

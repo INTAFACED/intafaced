@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // `pnpm feature "trailing stop"` prints one feature: what it is for, what it must never change, where it stands in the code now, and what shares a state with it.
-// `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
+// `pnpm feature <a file>` prints which features that file belongs to. `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -111,7 +112,13 @@ export async function load(root = HERE) {
   const { STATES, WAYS_IN } = await import(pathToFileURL(join(root, MAP)).href);
   const features = [];
   for (const path of files.filter((f) => f.endsWith('.feature.ts')).sort()) {
-    const it = (await import(pathToFileURL(join(root, path)).href)).default;
+    // As text, because a package without `"type": "module"` would make Node read the file as CommonJS.
+    const js = stripTypeScriptTypes(readFileSync(join(root, path), 'utf8'));
+    const it = (
+      await import(`data:text/javascript,${encodeURIComponent(js)}`).catch((e) => {
+        throw new Error(`${path} can't be read: ${e.message}`);
+      })
+    ).default;
     features.push({ path, ...(it && typeof it === 'object' ? it : {}) });
   }
   process.emitWarning = warned;
@@ -146,6 +153,7 @@ export async function load(root = HERE) {
   return {
     root,
     exists,
+    isFile: (path) => exists(path) && statSync(join(root, path)).isFile(),
     git,
     grep,
     files,
@@ -157,6 +165,10 @@ export async function load(root = HERE) {
     waiting: JSON.parse(read(WAITING) || '{}'),
   };
 }
+
+/** A place in a way in: its file, and what that file has to say about the new thing. */
+const both = (it) => (typeof it === 'string' ? [it, ''] : it);
+const places = (way) => way.touches.map(both).map(([ref, why]) => `  ${ref.replace(`${NEXT}/`, '')}${why ? `: ${why}` : ''}`);
 
 /** Null when the reference stands, else what is wrong with it. */
 export function wrongRef({ root, exists, read }, ref) {
@@ -179,7 +191,6 @@ export function check(world) {
     seen = new Set(grep([...new Set(features.flatMap((f) => (Array.isArray(f.marks) ? f.marks : [])))]).map(([, mark]) => mark)),
     wrong = [],
     say = (path, words) => wrong.push(`${path}: ${words}`),
-    called = new Map(),
     held = Object.fromEntries(LISTS.map((l) => [l, new Set()]));
 
   for (const f of features) {
@@ -195,10 +206,9 @@ export function check(world) {
     }
     if (wordsOf(f) > MOST_WORDS)
       say(f.path, `${wordsOf(f)} words in for, never and note. ${MOST_WORDS} at most: say only what the code can’t`);
-    for (const one of new Set([f.name, ...(f.called ?? [])].map(plain))) {
-      if (called.has(one)) say(f.path, `"${one}" is what ${called.get(one)} is called already. Is it the same feature?`);
-      else called.set(one, f.path);
-    }
+    // Two may share a word to ask with: the command then shows both. A name belongs to one, or something is built twice.
+    const twin = features.find((o) => o !== f && [o.name, ...(o.called ?? [])].map(plain).includes(plain(f.name ?? '')));
+    if (twin) say(f.path, `"${f.name}" is what ${twin.path} is called already. Is it the same feature?`);
     for (const s of [...(f.reads ?? []), ...(f.changes ?? [])])
       if (!(s in states)) say(f.path, `there is no state "${s}". The states stand in ${MAP}`);
     for (const ref of [...f.code, ...f.proof]) {
@@ -218,7 +228,7 @@ export function check(world) {
   for (const [name, { places }] of Object.entries(states))
     for (const ref of places) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
   for (const [name, { touches }] of Object.entries(waysIn))
-    for (const ref of touches) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
+    for (const [ref] of touches.map(both)) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
 
   for (const l of LISTS) {
     const { one, least, from, has } = lists[l],
@@ -280,19 +290,80 @@ export function standsIn({ grep }, marks) {
   return by;
 }
 
-export function find({ features }, asked) {
-  const q = plain(asked),
-    said = (f) => [f.name, ...(f.called ?? [])].map(plain);
-  const whole = features.filter((f) => said(f).includes(q));
+const SCREENS = ['Desk', 'Search', 'Phone', 'Rest of the desktop'];
+/** Where a person meets it: what the record lists there, its files on a screen, and its exact names there. None of them: the part that exists has no screen. */
+export function screensOf(world, f) {
+  const files = [...(f.code ?? []).map((x) => x.replace(/#.*$/, '')), ...[...standsIn(world, f.marks ?? [])].flatMap(([, paths]) => paths)];
+  return [...LISTS.flatMap((l) => f[l] ?? []), ...files.filter((x) => SCREENS.includes(areaOf(x)))];
+}
+
+/** Words that say nothing about which feature is meant. */
+const EMPTY = new Set('a an the my of on in to for and or with new add at by it is how do all'.split(' '));
+const stems = (text) =>
+  plain(text)
+    .split(' ')
+    .map((w) => (w.length > 3 ? w.replace(/(?<!s)s$/, '') : w));
+const meant = (text) => stems(text).filter((w) => w && !EMPTY.has(w));
+
+/** Its name or another name of it; else every word in one of its names; else every word somewhere in the record. */
+export function find({ features }, asked, onlyNames = false) {
+  const q = stems(asked).join(' '),
+    said = (f) => [f.name, ...(f.called ?? [])].map(stems);
+  const whole = features.filter((f) => said(f).some((name) => name.join(' ') === q));
   if (whole.length) return whole;
-  const words = q
-      .split(' ')
-      .filter(Boolean)
-      .map((w) => w.replace(/s$/, '')),
-    has = (text) => words.every((w) => plain(text).includes(w)),
-    near = features.filter((f) => said(f).some(has));
+  const words = meant(asked),
+    all = (has) => words.length > 0 && words.every((w) => has.some((x) => x === w || (w.length > 3 && x.startsWith(w))));
+  const near = features.filter((f) => said(f).some(all));
   if (near.length) return near;
-  return features.filter((f) => has([...said(f), ...LISTS.flatMap((l) => f[l] ?? []), f.for].join(' ')));
+  if (onlyNames) return [];
+  return features.filter((f) => all([f.name, ...(f.called ?? []), ...LISTS.flatMap((l) => f[l] ?? []), f.for].flatMap(stems)));
+}
+
+/** When no record holds every word: the ones that hold the rarest of them. */
+function nearest({ features }, asked) {
+  const bags = features.map((f) => new Set([f.name, ...(f.called ?? []), f.for, ...(f.never ?? [])].flatMap(stems)));
+  const worth = (w) => bags.filter((b) => b.has(w)).length;
+  return features
+    .map((f, i) => [f, meant(asked).reduce((sum, w) => sum + (bags[i].has(w) ? 1 / worth(w) : 0), 0)])
+    .filter(([, sum]) => sum >= 0.1)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([f]) => f);
+}
+
+/** For a file: the features that start in it, name it as proof, or hold their own words in it, and the shared states it works out. */
+export function ofFile(world, path) {
+  const at = (ref) => ref.replace(/#.*$/, ''),
+    holds = (ref) => at(ref) === path || path.startsWith(`${at(ref)}/`),
+    text = world.read(path);
+  return {
+    starts: world.features.filter((f) => f.code?.some(holds)),
+    proof: world.features.filter((f) => f.proof?.some(holds)),
+    words: world.features.filter((f) => !f.code?.some(holds) && f.marks?.some((m) => text.includes(m))),
+    states: Object.keys(world.states).filter((s) => world.states[s].places.some(holds)),
+  };
+}
+
+function fileWords(world, path) {
+  const { starts, proof, words, states } = ofFile(world, path),
+    out = [path],
+    list = (title, items) => items.length && out.push(title, ...items.map((x) => `  ${x}`)),
+    full = (f) => [`${f.name}: ${f.for}`, ...f.never.map((n) => `  never: ${n}`)].join('\n  ');
+  list('PART OF', starts.map(full));
+  list('ALSO HOLDS WORDS OF', words.map(full));
+  list(
+    'PROOF FOR',
+    proof.map((f) => f.name),
+  );
+  for (const s of states) {
+    const named = (key) => world.features.filter((f) => f[key]?.includes(s)).map((f) => f.name);
+    out.push(
+      `IT WORKS OUT ${s}: ${world.states[s].is} ${world.states[s].never ?? ''}`.trimEnd(),
+      `  read by: ${named('reads').join(', ')}`,
+    );
+  }
+  if (out.length === 1) out.push('No record names it. Ask for the feature it serves: pnpm feature "<name>"');
+  return out.join('\n');
 }
 
 export function answer(world, f, sha) {
@@ -314,35 +385,45 @@ export function answer(world, f, sha) {
     for (const [area, paths] of by)
       if (paths.length)
         out.push(`  ${area}: ${paths.slice(0, 12).map(short).join(', ')}${paths.length > 12 ? ` and ${paths.length - 12} more` : ''}`);
-    const missing = [...by].filter(([, paths]) => !paths.length).map(([area]) => area);
-    if (missing.length) out.push(`  Nowhere in: ${missing.join(', ')}`);
-    if (['Desk', 'Phone', 'Rest of the desktop'].every((area) => missing.includes(area)))
-      out.push('  So the part that exists has no screen. What a screen for it touches: pnpm feature --new action');
-  }
+    if (!screensOf(world, f).length)
+      out.push(
+        `  Nowhere in: ${[...by]
+          .filter(([, paths]) => !paths.length)
+          .map(([area]) => area)
+          .join(', ')}`,
+        '  So the part that exists has no screen. What a screen for it touches: pnpm feature --new action',
+      );
+  } else if (!screensOf(world, f).length)
+    out.push('  No screen of the app stands in this record. Search the code for one before you build it.');
 
   const touched = [...new Set([...(f.changes ?? []), ...(f.reads ?? [])])];
   for (const s of touched) {
     const does = f.changes?.includes(s) ? 'CHANGES' : 'READS';
     out.push(`${does} ${s}: ${states[s].is}${states[s].never ? ` ${states[s].never}` : ''}`);
     if (does === 'CHANGES') out.push('  every place that has to agree:', ...states[s].places.map((x) => `    ${short(x)}`));
+    else out.push(`  worked out in: ${states[s].places.map(short).join(', ')}`);
   }
   const after = others(f.changes ?? [], 'reads'),
     before = others(f.reads ?? [], 'changes').filter((o) => !after.includes(o));
   if (after.length) out.push(`A CHANGE HERE REACHES: ${after.map((o) => o.name).join(', ')}`);
   if (before.length) out.push(`IT FOLLOWS: ${before.map((o) => o.name).join(', ')}`);
+  for (const way of Object.values(world.waysIn))
+    if (way.with?.some((s) => f.changes?.includes(s))) out.push(`${way.is.toUpperCase()} has to agree with these too`, ...places(way));
   list('PROOF THAT EXISTS (whether it ran on your commit is another question: node tooling/ci/journey-run.mjs)', f.proof);
+  out.push('IN A PLAN: name every file above that the change meets, with what changes there, or that it stays as it is and why.');
   return out.join('\n');
 }
 
 const wayWords = (name, way) =>
   [
     `${way.is.toUpperCase()} touches all of these (pnpm feature --new ${name})`,
-    ...way.touches.map((x) => `  ${short(x)}`),
-    '  its own <name>.feature.ts',
+    ...places(way),
+    ...(way.with ? [] : ['  its own <name>.feature.ts']),
   ].join('\n');
 
 function none(world, asked) {
   const { grep } = world,
+    close = nearest(world, asked),
     words = plain(asked)
       .split(' ')
       .filter((w) => w.length > 2),
@@ -350,10 +431,24 @@ function none(world, asked) {
     hits = near[0] ? [...new Set(grep([...new Set(near)], ['-i']).map(([path]) => path))] : [];
   return [
     `No record is called "${asked}". That does not mean it isn’t built.`,
+    ...(close.length ? ['The nearest records:', ...close.map((f) => `  ${f.name}: ${f.for}`)] : []),
     ...(hits.length
       ? [`These files hold the words:`, ...hits.slice(0, 25).map((x) => `  ${short(x)}`)]
       : ['No file holds the words together. Try another name for it.']),
     `All records: pnpm feature`,
+  ].join('\n');
+}
+
+/** The panels and the keys for the people's guide, in the words the desk shows. */
+export function guide({ features, read }) {
+  const names = new Map(
+      [...read(`${NEXT}/ui/desk/boxes/kinds.ts`).matchAll(/^\s*(\w+): kind\('([^']+)'/gm)].map(([, id, name]) => [id, name]),
+    ),
+    keys = [...block(read(`${NEXT}/ui/desk/shortcuts.ts`), 'string> =').matchAll(/^\s*(?:'([^']+)'|(\w+)): '([^']+)'/gm)];
+  return [
+    ...features.filter((f) => f.panels?.length).map((f) => `- **${f.panels.map((id) => names.get(id) ?? id).join(', ')}.** ${f.for}`),
+    '',
+    keys.map(([, quoted, bare, key]) => `**${key}** ${(quoted ?? bare).toLowerCase()}`).join(' · '),
   ].join('\n');
 }
 
@@ -388,6 +483,7 @@ async function main(args) {
   const sha =
     world.git(['rev-parse', '--short=10', 'HEAD']).trim() +
     (world.git(['status', '--porcelain', '-uno']).trim() ? ' with your changes' : '');
+  if (args[0] === '--guide') return void console.log(guide(world));
   if (args[0] === '--new') {
     const way = world.waysIn[args[1]];
     console.log(way ? wayWords(args[1], way) : `One of: ${Object.keys(world.waysIn).join(', ')}`);
@@ -429,8 +525,15 @@ async function main(args) {
     );
     return;
   }
+  const path = asked.replace(/^\.\//, '').replace(/#.*$/, '');
+  if (path.includes('/') && [path, `${NEXT}/${path}`].some((x) => world.isFile(x)))
+    return void console.log(fileWords(world, world.isFile(path) ? path : `${NEXT}/${path}`));
   const hits = find(world, asked);
   if (!hits.length) return void console.log(none(world, asked));
+  if (!find(world, asked, true).length)
+    console.log(
+      `No record is called "${asked}". What follows only holds these words, so it may be another feature, or "${asked}" isn’t built.\n`,
+    );
   if (hits.length > 3) return void console.log(`${hits.length} features fit:\n${hits.map((f) => `  ${f.name}: ${f.for}`).join('\n')}`);
   console.log(hits.map((f) => answer(world, f, sha)).join('\n\n'));
 }

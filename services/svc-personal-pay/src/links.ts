@@ -10,7 +10,7 @@ import { walletOf, type Who } from './people.js';
 import { signedBy } from './network.js';
 import { begunAnew, linkKey } from './promises.js';
 import { seenNow, withMoney } from './purse.js';
-import { linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
+import { isStill, linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
 import { goesBack, linkOf } from './views.js';
 
 const PUT_IN_SECONDS = 3_600n;
@@ -34,7 +34,7 @@ const putInWords = (app: App, l: LinkRow) =>
 export async function createLink(
   app: App,
   who: Who,
-  input: { id: string; claimKey: string; amount: string; note: string; openForDays: number },
+  input: { id: string; claimKey: string; amount: string; note: string; openForDays: number; savingsFirst?: boolean | undefined },
 ): Promise<{ link: Link; toSign: ToSign[] }> {
   if (!app.links) throw new Refusal('personal_pay.links_unset', 'Links can’t be made here right now.');
   const me = await walletOf(app, who);
@@ -49,7 +49,7 @@ export async function createLink(
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
-      await enough(units);
+      if (!input.savingsFirst) await enough(units);
       const expires = time + BigInt(input.openForDays) * 86_400n;
       const linkId = app.network.linkIdOf({ sender: me.wallet, claimKey, amount: units, expiresAt: expires });
       await begunAnew(tx, linkKey(ownId(who.id, input.id)));
@@ -85,8 +85,9 @@ export async function signLink(app: App, who: Who, { code, signatures }: { code:
     await app.promises?.take({ id: who.id, wallet: row.from_wallet }, { link: row });
     await withMoney(app, { id: who.id, wallet: row.from_wallet, asked: true }, async (tx, enough) => {
       const [now] = await tx<LinkRow[]>`SELECT * FROM links WHERE id = ${row.id}`;
+      if (!isStill(now, row, (l) => [linkTermsOf(l), l.put_in_before])) throw tooLate();
       // The same words, a moment faster.
-      if (now?.signature != null) return;
+      if (now.signature !== null) return;
       await enough(BigInt(row.units));
       const [done] = await tx`
         UPDATE links SET signature = ${signature}, signed_at = now() WHERE id = ${row.id} AND signature IS NULL AND outcome IS NULL RETURNING id`;

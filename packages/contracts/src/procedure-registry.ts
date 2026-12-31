@@ -150,6 +150,8 @@ import * as m_trade_journal_procedures from './trade-journal-procedures.js';
 import * as m_trade_kept_months_procedures from './trade-kept-months-procedures.js';
 import * as m_trade_limit_procedures from './trade-limit-procedures.js';
 import * as m_trade_market_days_procedures from './trade-market-days-procedures.js';
+import * as m_trade_notes_procedures from './trade-notes-procedures.js';
+import * as m_trade_open_interest_procedures from './trade-open-interest-procedures.js';
 import * as m_trade_otc_procedures from './trade-otc-procedures.js';
 import * as m_trade_own_agents_procedures from './trade-own-agents-procedures.js';
 import * as m_trade_past_prices_procedures from './trade-past-prices-procedures.js';
@@ -1231,6 +1233,13 @@ const part_trade_limit_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_market_days_procedures: readonly ProcedureRecord[] = [m_trade_market_days_procedures.TRADE_MARKET_DAYS];
 
+const part_trade_notes_procedures: readonly ProcedureRecord[] = [
+  m_trade_notes_procedures.TRADE_NOTES_LIST,
+  m_trade_notes_procedures.TRADE_NOTES_WRITE,
+];
+
+const part_trade_open_interest_procedures: readonly ProcedureRecord[] = [m_trade_open_interest_procedures.TRADE_OPEN_INTEREST];
+
 const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   m_trade_otc_procedures.TRADE_OTC_SETTLE,
   m_trade_otc_procedures.TRADE_OTC_CONVERT_BOUNDS,
@@ -1482,6 +1491,8 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_kept_months_procedures,
   ...part_trade_limit_procedures,
   ...part_trade_market_days_procedures,
+  ...part_trade_notes_procedures,
+  ...part_trade_open_interest_procedures,
   ...part_trade_otc_procedures,
   ...part_trade_own_agents_procedures,
   ...part_trade_past_prices_procedures,

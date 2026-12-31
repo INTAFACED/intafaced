@@ -50,6 +50,8 @@ export interface Deal {
   letting: boolean;
   /** Somebody was told that it never moves any more. */
   over: string | null;
+  /** The part of the day that it belongs to. Two parts can take money out of one wallet, and each tells only of its own. */
+  readonly part: string;
 }
 
 export const usd = (units: bigint): string => formatUnits(units, 6);
@@ -84,6 +86,8 @@ export class Book {
     readonly vault: LinkVault,
   ) {}
 
+  /** The parts that have something promised before anybody signs it, and let it go a while after they said no. */
+  readonly asksFirst = new Set<string>();
   /** Hears each line as it is written: for a day that hangs. */
   live: ((line: string) => void) | null = null;
   say(text: string): void {
@@ -100,7 +104,7 @@ export class Book {
     if (!good) this.complain(rule, text());
   }
 
-  add(deal: Pick<Deal, 'name' | 'kind' | 'who' | 'payees' | 'units' | 'note'>): Deal {
+  add(deal: Pick<Deal, 'name' | 'kind' | 'who' | 'payees' | 'units' | 'note' | 'part'>): Deal {
     const all: Deal = {
       ...deal,
       amounts: [deal.units],
@@ -228,6 +232,22 @@ export class Book {
 
   // ------------------------------------------------------------------ what can still be promised
 
+  /** Whether it has moved, or can: its time isn't over for good, and the token hasn't taken its number for something else. */
+  canStill = (deal: Deal): boolean =>
+    this.moved(deal).length > 0 ||
+    (deal.validBefore > BigInt(secondOf(this.world.final)) && deal.numbers.every((n) => this.usdc.fate(deal.who.address, n) === null));
+  /** Every block since this second, also on the branches that were left. */
+  blocksFrom(second: number): Block[] {
+    return [this.world.chain, ...this.world.left].flatMap((branch) => {
+      const all: Block[] = [];
+      for (let n = branch.top; n >= 0; n--) {
+        const block = branch.get(n);
+        if (block === undefined || secondOf(block) < second) break;
+        all.push(block);
+      }
+      return all;
+    });
+  }
   /** The block that somebody means who says "as of" this second: with replaced blocks there can be more than one. */
   blocksAt(second: number): Block[] {
     return [this.world.chain, ...this.world.left].flatMap((branch) => {
@@ -255,7 +275,8 @@ export class Book {
    */
   mayOwe(who: Human, block: Block, { by = null, but = [] }: { by?: bigint | null; but?: readonly Deal[] } = {}): bigint {
     return this.deals
-      .filter((d) => d.who === who && d.signed && d.no === null && !but.includes(d) && (by === null || d.validAfter <= by))
+      .filter((d) => d.who === who && !but.includes(d) && (by === null || d.validAfter <= by))
+      .filter((d) => (d.signed && d.no === null) || (this.asksFirst.has(d.part) && d.numbers.length > 0))
       .filter((d) => d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null))
       .reduce((sum, d) => sum + d.units, 0n);
   }

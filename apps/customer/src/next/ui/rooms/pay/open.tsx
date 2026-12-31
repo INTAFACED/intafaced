@@ -19,6 +19,7 @@ import {
   isOpen,
   moneyOf,
   needsMe,
+  nothingMoved,
   saysOf,
   short,
   sum,
@@ -173,7 +174,9 @@ export function Lately({ all }: { all: Between | null }): JSX.Element {
                 </small>
               </span>
               <span className="py-much">
-                <b className={came ? 'in' : ''}>{x.kind === 'payment' ? `${came ? '+' : ''}${sum(x.amount)}` : moneyOf(x)}</b>
+                <b className={came ? 'in' : nothingMoved(x) ? 'none' : ''}>
+                  {x.kind === 'payment' ? `${came ? '+' : ''}${sum(x.amount)}` : moneyOf(x)}
+                </b>
                 <small>{dayOf(x.at)}</small>
               </span>
             </button>

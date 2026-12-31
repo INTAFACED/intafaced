@@ -26,6 +26,8 @@
     "@intafaced/personal-pay-contract": "workspace:*",
     "@intafaced/personal-pay-vault": "workspace:*",
     "@intafaced/rail-kit": "workspace:*",
+    "@intafaced/savings-contract": "workspace:*",
+    "@intafaced/savings-pool": "workspace:*",
     "@intafaced/spendable": "workspace:*",
     "@intafaced/ui": "workspace:*",
     "@intafaced/strategy-lab-contract": "workspace:*",

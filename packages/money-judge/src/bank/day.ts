@@ -125,7 +125,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       if (visit?.yes !== true || visit.open !== null) return;
       const way = dice.one(['refund', 'refund', 'cleared', 'released'] as const);
       if (way === 'refund') await story.follows(visit, 'cleared', { cents: visit.cents, last: true });
-      if (visit.sent.length === 2 && visit.open !== null) return;
+      if (visit.open !== null) return;
       const some = visit.cents > 1n && dice.chance(0.5) ? visit.cents / 2n : visit.cents;
       does = () => story.follows(visit, way, { cents: some, ...(way === 'cleared' ? { last: dice.chance(0.5) } : {}) });
       again = () => story.sends(visit);

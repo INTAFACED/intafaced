@@ -17,6 +17,7 @@ const ROOMS = { 'people-pay': 'svc-personal-pay', 'get-paid': 'svc-get-paid', sa
   call.Room,
   ServiceName
 >;
+const PART = 'wallet-promises';
 /** Savings give money back by rules of their own, so they are a part for themselves. */
 const PLAYED = ['people-pay', 'get-paid'] as const satisfies readonly call.Room[];
 type Service = ServiceName;
@@ -179,7 +180,8 @@ export class WalletPromises implements Part {
         weight: 6,
         does: some(
           (o) => this.otherTerms(o),
-          (o) => o.deal.yes,
+          // What was let go can begin anew with other terms.
+          (o) => o.deal.yes && !o.deal.letting,
         ),
       },
       {
@@ -227,7 +229,7 @@ export class WalletPromises implements Part {
     const { to, units, from = null, dies, gives = null } = what;
     const name = `${gives === null ? 'pays' : 'back'} ${++this.count}`;
     const key = `payment:${randomUUID()}`;
-    const deal = this.book.add({ name: `${room} ${name}`, kind: 'pay', who, payees: [to], units, note: name });
+    const deal = this.book.add({ name: `${room} ${name}`, kind: 'pay', who, payees: [to], units, note: name, part: PART });
     this.book.number(deal, { nonce: pretendKey(`${this.town.seed} ${name}`), validAfter: from ?? 0n, validBefore: dies });
     const terms: call.Terms = {
       key,
@@ -305,6 +307,7 @@ export class WalletPromises implements Part {
     for (const o of all) o.under--;
     if (heard.is === 'yes') {
       const { promises } = call.MONEY_TAKE.output.parse(heard.json);
+      const isMore = all.some((o) => !o.deal.yes);
       book.must(
         '4 receipts',
         promises.length === all.length && all.every((o, i) => promises[i]?.key === o.key),
@@ -312,13 +315,16 @@ export class WalletPromises implements Part {
       );
       for (const [i, o] of all.entries()) {
         const before = o.deal.over;
-        book.must('6 off', before === null, () => `${o.deal.name} was over (${before}), and is promised again`);
+        // What was let go before anybody signed it was never anything, and its key can begin anew.
+        if (before === 'never_signed') o.deal.over = null;
+        book.must('9 a no is a no', o.deal.over === null, () => `${o.deal.name} was over (${before}), and is promised again`);
         o.deal.yes = true;
         if (units !== undefined && !o.deal.amounts.includes(units)) o.deal.amounts.push(units);
         const promise = promises[i];
         if (promise !== undefined) this.holds(o, promise);
       }
-      if (first !== null) book.taken(deal.who, first, name);
+      // What was signed before anybody was asked was never judged, and less of it is no new promise.
+      if (first !== null && isMore) book.taken(deal.who, first, name);
       this.backNotAbove(all);
       this.keepsWard(all, at);
       return;
@@ -406,7 +412,9 @@ export class WalletPromises implements Part {
     for (const paid of new Set(all.flatMap((o) => o.gives ?? []))) {
       const { deal } = paid;
       this.book.must('2 as signed', this.book.everPaid(deal), () => `something of ${deal.name} is given back, and nobody ever paid it`);
-      const back = this.orders.filter((o) => o.gives === paid && o.deal.yes && !o.deal.letting && o.deal.over === null);
+      const back = this.orders.filter(
+        (o) => o.gives === paid && o.deal.yes && !o.deal.letting && o.deal.over === null && this.book.canStill(o.deal),
+      );
       const sum = back.reduce((n, o) => n + o.deal.units, 0n);
       this.book.must('2 as signed', sum <= deal.units, () => `${usd(sum)} of ${deal.name} is given back, and it was ${usd(deal.units)}`);
     }
@@ -439,9 +447,10 @@ export class WalletPromises implements Part {
     }
     if (code === 'money.over_day') {
       const limit = lowest(ward.maybe);
+      const others = book.deals.filter((d) => d.who === deal.who && d.part !== PART).reduce((sum, d) => sum + d.units, 0n);
       const most = this.orders
         .filter((o) => o.deal.who === deal.who && o.gives === null && o.deal.signed && (o.deal.no === null || all.includes(o)))
-        .reduce((sum, o) => sum + o.deal.units, 0n);
+        .reduce((sum, o) => sum + o.deal.units, others);
       book.must('9 a no is a no', limit !== null && most > limit, () => `${name} was refused for the day, with ${usd(most)} at most`);
       return;
     }
@@ -449,7 +458,9 @@ export class WalletPromises implements Part {
     const used = code === 'money.number_used' && deals.some((d) => book.everUsed(d));
     book.must('9 a no is a no', used || (known && all.some((o) => o.gives !== null)), () => `${name} was refused with ${code}`);
     for (const paid of new Set(all.flatMap((o) => (code === 'money.refund_too_much' ? (o.gives ?? []) : [])))) {
-      const back = this.orders.filter((o) => o.gives === paid && (o.deal.no === null || all.includes(o)) && o.deal.over === null);
+      const back = this.orders.filter(
+        (o) => o.gives === paid && (o.deal.no === null || all.includes(o)) && (o.deal.over === null || o.deal.over === 'never_signed'),
+      );
       const sum = back.reduce((n, o) => n + o.deal.units, 0n);
       const least = paid.deal.amounts.reduce((a, b) => (a < b ? a : b));
       book.must(
@@ -495,7 +506,7 @@ export class WalletPromises implements Part {
     const promise = call.MONEY_LET_GO.output.parse(heard.json);
     this.holds(o, promise);
     this.book.must('6 off', promise.state === 'released', () => `${o.deal.name} was let go, and is ${promise.state}`);
-    // A key that is over is never taken again.
+    // Its key can begin anew: they turned round once more.
     if (this.town.dice.chance(0.5)) await this.asks([o]);
   }
   private async cancel(o: Order): Promise<void> {
@@ -589,7 +600,8 @@ export class WalletPromises implements Part {
       deal.over ??= why;
     }
     if (p.state === 'later') {
-      const soon = deal.validAfter > BigInt(secondOf(book.world.final));
+      // Right after a start it hasn't seen the network yet, and goes by the clock.
+      const soon = deal.validAfter > BigInt(Math.min(secondOf(book.world.final), Math.floor(Date.now() / 1000)));
       book.must('3 free', p.validFrom !== null && soon, () => `${name}, and its time has begun`);
     }
     if (p.state === 'taken') {
@@ -663,7 +675,14 @@ export class WalletPromises implements Part {
           o.terms.what.title === day.what.title &&
           o.asked.includes(unitsOf(day.amount)),
       );
-      book.must('4 receipts', real, () => `${who.key} reads ${day.amount} on ${day.from}, and nobody asked for it`);
+      const others = book.deals.some(
+        (d) =>
+          d.who === who &&
+          d.part !== PART &&
+          d.validAfter === BigInt(Date.parse(day.from) / 1000) &&
+          d.amounts.includes(unitsOf(day.amount)),
+      );
+      book.must('4 receipts', real || others, () => `${who.key} reads ${day.amount} on ${day.from}, and nobody asked for it`);
     }
     return seen;
   }

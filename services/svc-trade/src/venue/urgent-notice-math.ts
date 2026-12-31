@@ -7,7 +7,7 @@
  */
 import { wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { UserVenueOrder, UserVenuePosition, VenueCandle } from '@intafaced/venue-contracts';
+import { coverOfStops, standsAsExit, type UserVenueOrder, type UserVenuePosition, type VenueCandle } from '@intafaced/venue-contracts';
 
 const DAY_MS = 86_400_000;
 const TWO_DAYS_MS = 2 * DAY_MS;
@@ -169,57 +169,23 @@ export function worstDayFromCandles(candles: readonly VenueCandle[], nowMs: numb
   };
 }
 
-/** Whether a stop triggers at or past liquidation (matches `liquidatedFirst` in `exit-figures.ts`). */
-function liquidatedFirst(position: Pick<UserVenuePosition, 'side' | 'liquidationPrice'>, triggerPrice: Amount): boolean | null {
-  const end = position.liquidationPrice;
-  if (!end.known) return 'none' in end && end.none ? false : null;
-  if (triggerPrice <= ZERO || end.value <= ZERO) return null;
-  return position.side === 'long' ? triggerPrice <= end.value : triggerPrice >= end.value;
-}
-
-/**
- * Evaluate how much of `position` is protected by live exchange stop-loss orders.
- * Mirrors `coverOf` / `stopWorth` / `guardsNow` in `features/trade/risk/hurt.ts` and `base/cover.ts`:
- * - Only reduce-only waiting stop-loss orders not waiting on a resting entry count.
- * - Limit stops and stops with unreadable liquidation relation do NOT count as protective.
- * - A Hyperliquid position-wide stop (`remaining === 0`) covers the entire position size.
- */
+/** How much of `position` the stops at the exchange protect, by the one definition the screens use too (`coverOfStops`). */
 export function evaluateStopCover(position: UserVenuePosition, openOrders: readonly UserVenueOrder[]): StopCover {
   if (position.size <= ZERO) return { kind: 'whole' };
-  const closingSide = position.side === 'long' ? 'sell' : 'buy';
-
-  let covered: Amount = ZERO;
-  let hasLateStop = false;
-
-  for (const order of openOrders) {
-    if (order.symbol !== position.symbol || order.side !== closingSide) continue;
-    if (!order.reduceOnly || order.waitsForEntry === true) continue;
-    if (order.status !== 'open' && order.status !== 'partially_filled') continue;
-    const trigger = order.trigger;
-    if (!trigger || trigger.role !== 'stop_loss' || trigger.state !== 'waiting') continue;
-    if (trigger.price <= ZERO) continue;
-    if (/limit/i.test(order.type)) continue;
-
-    const late = liquidatedFirst(position, trigger.price);
-    if (late === true) {
-      hasLateStop = true;
-      continue;
-    }
-    if (late === null) continue;
-
-    // Position-wide exchange stops arrive with remaining === 0 and close the whole position.
-    const orderCover = order.remaining > ZERO ? order.remaining : position.size;
-    covered = min(position.size, add(covered, orderCover));
+  const { side, size, liquidationPrice } = position;
+  const end = liquidationPrice.known ? liquidationPrice.value : 'none' in liquidationPrice && liquidationPrice.none ? 'none' : null;
+  const stops = openOrders.flatMap((order) => {
+    const lives = order.status === 'open' || order.status === 'partially_filled';
+    if (!lives || !order.trigger || order.trigger.price <= ZERO || !standsAsExit(position, order, 'stop_loss')) return [];
+    return [{ trigger: order.trigger.price, size: order.remaining, limit: /limit/i.test(order.type) }];
+  });
+  const { kind, covered, bare, weak } = coverOfStops({ side, size, end }, stops);
+  if (kind === 'whole') return { kind };
+  if (kind === 'part') {
+    const pctWhole = formatAmount(roundNonNegative(mul(div(covered, size, 'floor'), HUNDRED, 'floor'), 0, 'floor'));
+    return { kind, covered, bare, coveredShare: pctWhole === '0' ? 'under 1%' : `${pctWhole}%` };
   }
-
-  if (covered >= position.size) return { kind: 'whole' };
-  if (covered > ZERO) {
-    const bare = sub(position.size, covered);
-    const pctWhole = formatAmount(roundNonNegative(mul(div(covered, position.size, 'floor'), HUNDRED, 'floor'), 0, 'floor'));
-    const coveredShare = pctWhole === '0' ? 'under 1%' : `${pctWhole}%`;
-    return { kind: 'part', covered, bare, coveredShare };
-  }
-  return hasLateStop ? { kind: 'late' } : { kind: 'none' };
+  return weak.some(({ worth }) => worth === 'late') ? { kind: 'late' } : { kind };
 }
 
 /**

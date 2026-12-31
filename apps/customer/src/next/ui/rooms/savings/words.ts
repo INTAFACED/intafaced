@@ -1,0 +1,71 @@
+/** What the Savings room says. A figure that can't be read is never a zero, and nothing here promises what a borrower will pay. */
+import { cmp, isZero, neg, round, sub } from '../../../base/dec.ts';
+import type { Move, SavingsNow } from '../../../plug/rooms/savings.ts';
+import type { Dec } from '../../../plug.ts';
+import { cash, day, when } from '../../columns/kit.tsx';
+import { brief, canUse } from '../family.tsx';
+
+/**
+ * To the cent below, so nobody reads a cent that isn't there. A loss is written to the cent above: it is never made smaller. Each time money goes in the
+ * pool keeps up to a millionth of a dollar, which is no loss.
+ */
+export function earned(of: Dec): string {
+  const lost = of.startsWith('-');
+  if (cmp(lost ? neg(of) : of, '0.0001') < 0) return 'Nothing yet';
+  if (!lost && !isZero(of) && cmp(of, '0.01') < 0) return 'less than a cent';
+  return lost ? `−${cash(round(neg(of), 2, 'ceil'))}` : cash(round(of, 2, 'floor'));
+}
+export const rateSays = ({ rate }: SavingsNow): string | null =>
+  rate && `${round(rate.percent, 2, 'floor')}% a year right now. It changes with what borrowers pay, so it’s no promise.`;
+export const paidBy = ({ rate }: SavingsNow): string | null =>
+  rate &&
+  (rate.paidBy === 'practice'
+    ? 'The interest comes from a practice borrower that we play ourselves. None of this is real money.'
+    : 'The interest comes from the people who borrow these dollars.');
+
+/** What of it can be spent now, and why the rest can't. */
+export function reach(now: SavingsNow): { readonly line: string; readonly warn: boolean } {
+  const s = now.savings;
+  if (!s) return { line: 'We can’t see the network right now, so nobody can say how much there is. It’s still yours.', warn: true };
+  if (isZero(s.worth)) return { line: now.moves.length ? 'Nothing is in it now.' : 'Nothing is in it yet.', warn: false };
+  if (s.why === null) return { line: 'All of it can be back in your wallet this second.', warn: false };
+  const none = isZero(s.canLeaveNow),
+    can = none ? 'None of it can come back right now' : `${canUse(s.canLeaveNow)} of it can come back right now`;
+  switch (s.why) {
+    case 'lent_out':
+      return { line: `${can}. ${none ? 'All of it' : 'The rest'} is lent out, and comes free as borrowers pay it back.`, warn: true };
+    case 'on_its_way':
+      return { line: 'A part is on its way to your wallet.', warn: false };
+    case 'must_sign':
+      return { line: `${can}, because your last yes has run out. Switch it on again and it moves by itself.`, warn: true };
+  }
+}
+const WAY: Readonly<Record<Move['way'], Readonly<Record<Move['because'], string>>>> = {
+  in: { level: 'Into savings', payment: 'Into savings', off: 'Into savings' },
+  out: { level: 'Back, your wallet ran low', payment: 'Back, for something you pay', off: 'Back, you switched it off' },
+};
+export const moveSays = (one: Move): string => WAY[one.way][one.because];
+export function moveNow(one: Move): string {
+  switch (one.state) {
+    case 'sending':
+      return 'On its way';
+    case 'arrived':
+    case 'done':
+      return when(Date.parse(one.at));
+    case 'not_done':
+      if (one.why === 'wallet_off') return 'Didn’t happen: your wallet was turned off';
+      return one.why === 'pool_short' ? 'Didn’t happen: the pool ran short' : 'Didn’t happen: the wallet had less by then';
+  }
+}
+/** What goes in at the yes, by what the wallet has now. */
+export function firstMove(now: SavingsNow, keep: Dec): string | null {
+  if (now.free === null) return null;
+  const over = sub(now.free, keep);
+  if (cmp(over, now.offers.leastMove) < 0)
+    return `Your wallet has ${canUse(now.free)}, so nothing goes in yet. What comes in above ${brief(keep)} does.`;
+  return `${canUse(cmp(over, now.offers.most) > 0 ? now.offers.most : over)} goes in now, and ${brief(keep)} stays in your wallet.`;
+}
+export const lossSays = ({ savings }: SavingsNow): string | null =>
+  savings?.lostAt
+    ? `A borrower didn’t pay back a loan on ${day(Date.parse(savings.lostAt))}. Everybody in the pool carries a part of that, and yours is in these figures.`
+    : null;

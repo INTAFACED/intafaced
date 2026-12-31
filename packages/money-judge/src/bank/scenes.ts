@@ -1,5 +1,6 @@
 import type { Look } from './look.js';
 import type { Card, Dated, Somebody, Visit } from './people.js';
+import type { Cut } from '../power.js';
 import type { Story } from './story.js';
 
 export interface Stage {
@@ -40,13 +41,14 @@ class Play {
     await story.starts();
   }
   /** Every place where a line can break while the bank writes this down, one after the other. */
-  async cutAnywhere(does: (when: string) => Promise<{ first: () => Promise<unknown>; again: () => Promise<unknown> }>): Promise<void> {
+  async cutAnywhere(does: () => Promise<{ first: () => Promise<unknown>; again: () => Promise<unknown> }>): Promise<void> {
     const { story } = this.stage;
-    for (const nth of [1, 2, 3])
-      for (const side of ['before', 'after'] as const) {
-        const { first, again } = await does(`${nth} ${side}`);
+    const places = (at: Cut['at'], most: number) => Array.from({ length: most }, (_, i) => ({ at, nth: i + 1 }));
+    for (const place of [...places('commit', 3), ...places('database', 12)])
+      for (const side of place.at === 'commit' ? (['before', 'after'] as const) : (['before'] as const)) {
+        const { first, again } = await does();
         await this.step(async () => {
-          story.plans({ at: 'commit', nth, side, what: 'line' });
+          story.plans({ ...place, side, what: 'line' });
           await first();
           story.at.bank.plan(null);
           await story.keeps();
@@ -68,19 +70,19 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     const play = new Play(stage);
     const visit = await play.buys(play.ada, 2_000n);
     await play.step(() => story.keeps());
-    await play.step(() => story.follows(visit, 'cleared', { cents: 500n, last: false }));
+    await play.step(() => story.follows(visit, 'cleared', { cents: 1_500n, last: false }));
     await play.step(async () => (await play.power(), await story.keeps()));
-    await play.step(() => story.follows(visit, 'cleared', { cents: 1_500n, last: true }));
+    await play.step(() => story.follows(visit, 'cleared', { cents: 500n, last: true }));
   },
   'money comes back while a line breaks': async (stage) => {
     const { story } = stage;
     const play = new Play(stage);
     await play.cutAnywhere(async () => {
-      const visit = await play.buys(play.ada, 1_000n);
-      await play.step(() => story.follows(visit, 'cleared', { cents: 1_000n, last: true }));
+      const visit = await play.buys(play.ada, 300n);
+      await play.step(() => story.follows(visit, 'cleared', { cents: 300n, last: true }));
       await play.step(() => story.keeps());
       return {
-        first: () => story.follows(visit, 'refund', { cents: 1_000n }),
+        first: () => story.follows(visit, 'refund', { cents: 300n }),
         again: () => story.sends(visit, visit.open ?? visit.sent.at(-1) ?? null),
       };
     });
@@ -124,7 +126,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     const { story } = stage;
     const play = new Play(stage);
     await play.cutAnywhere(async () => {
-      await play.step(() => story.bills(play.ada, 1_000n));
+      await play.step(() => story.bills(play.ada, 300n));
       const bill = sure(play.ada.bills.at(-1));
       await play.step(() => story.keeps());
       await stage.dayComes(bill);
