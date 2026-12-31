@@ -1,5 +1,8 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(5000);
-await t.snap('desk-pos');
+await page.getByRole('button',{name:/^Positionlong/}).click(); await page.waitForTimeout(2000);
 print(await page.locator('summary').allInnerTexts());
-print(await page.getByRole('button').evaluateAll(n=>n.map(x=>x.textContent.trim()).filter(x=>x&&x.length<40)));
+await page.locator('summary', {hasText:'Margin and leverage'}).click();
+await page.getByLabel('Margin mode', {exact:true}).selectOption('isolated');
+await page.getByRole('button',{name:'Review leverage'}).click(); await page.waitForTimeout(3000);
+await t.snap('lev-review');
+print(await page.getByRole('dialog').allInnerTexts().catch(()=>[]));
+print(await page.getByRole('button').evaluateAll(n=>n.map(x=>x.textContent.trim()).filter(x=>x&&x.length<40&&/confirm|send|set|change|hold/i.test(x))));
