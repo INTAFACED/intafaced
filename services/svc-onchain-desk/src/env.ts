@@ -23,6 +23,12 @@ const schema = baseEnvSchema
       DATABASE_POOL_MAX: blankable(z.coerce.number().int().min(3).max(50).default(10)),
       ONCHAIN_DESK_RPC_URL: blankable(z.string().url().default('https://ethereum-sepolia-rpc.publicnode.com')),
       ONCHAIN_DESK_ORDER_BOOK_URL: blankable(z.string().url().default('https://api.cow.fi/sepolia')),
+      /**
+       * svc-identity, asked right before anything new goes out whether its owner froze their account, and the word it knows us by.
+       * NO DEFAULT onchain_desk.identity_unset
+       */
+      IDENTITY_URL: blankable(z.string().url().optional()),
+      INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
       /** Blocks one log request may cover. */
       ONCHAIN_DESK_LOG_RANGE: blankable(z.coerce.number().int().min(20).max(10_000).default(1_000)),
       /** Where to begin reading the first time: at or before the block of the first order. NO DEFAULT onchain_desk.start_block_unset */
@@ -76,6 +82,11 @@ export function readSettings() {
   // The app signs no other fee, so with one nobody could order anything.
   if (!knownFee({ bps, recipient: paid }))
     throw new Error('onchain_desk.fee_unknown: the app knows another fee or another recipient (NETWORK.fee in onchain-desk-contract)');
+  const { IDENTITY_URL: url, INTERNAL_SERVICE_SECRET: secret } = env;
+  if (url === undefined || secret === undefined)
+    throw new Error(
+      'onchain_desk.identity_unset: set IDENTITY_URL and INTERNAL_SERVICE_SECRET, or nobody could say whether an account is frozen',
+    );
   const practice = env.ONCHAIN_DESK_PRACTICE === 'on';
   if (practice && isProductionPosture()) throw new Error('onchain_desk.practice_refused: practice is for development alone');
   if (practice && ![env.ONCHAIN_DESK_RPC_URL, env.ONCHAIN_DESK_ORDER_BOOK_URL].every((url) => LOCAL.includes(new URL(url).hostname)))
@@ -84,6 +95,7 @@ export function readSettings() {
   return {
     env,
     edge: edgeTrustFromEnv(env),
+    identity: { url, secret },
     orderBookUrl: orderBookUrl(env.ONCHAIN_DESK_ORDER_BOOK_URL),
     oldRepeatOrders: (env.ONCHAIN_DESK_OLD_REPEAT_ORDERS ?? []).map(lowerHex),
     fee: { bps, recipient: paid, label: 'TEST' },

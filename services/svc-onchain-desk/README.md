@@ -23,6 +23,8 @@ Before anybody signs, `terms` says what the order gives, what it brings at least
 - **Money that comes home** ends its orders in the same transaction, for as long as the network could still take their ending back.
 - **It goes on without us.** Orders at CoW and on the chain need no service of ours. `relay-only` passes on repeated and stop orders without a database, `without-us` finds the orders of a wallet on the chain and prints the transactions that end everything and bring the money home, and each wallet's view carries the same as `withoutUs`.
 
+- **Frozen is frozen.** Right before anything new goes out, svc-identity is asked whether the wallet's owner froze their account. If so, or if nobody can say, no order is taken, nothing that waits here is handed over and no part of a repeated order is passed on. Cancelling, ending and bringing money home always work, and a stop that sells into dollars goes on without that question.
+
 ## Known limits
 
 - A cancellation with a signature asks CoW's order book and is free. A solver who has the order already could still fill it, at its least amount or better, until it runs out. The answer says so (`mayStillTrade`), and the transaction beside it rules that out.
@@ -30,12 +32,12 @@ Before anybody signs, `terms` says what the order gives, what it brings at least
 - A solver can let one order use the money that waits there for another in the same token. Nothing is lost, that other order can't trade, and its note says so.
 - When Chainlink puts a new feed behind the same address during a part, that part can get a second order. The approval still limits the total.
 - A stop looks at Chainlink's prices, not at every trade. ETH's is written once an hour, or sooner when it moved by more than its feed's threshold. When it is more than two hours old, or the dollar's more than 25, the stop waits.
-- Repeated orders need a relay: ours, or anybody who runs `relay-only`.
+- Repeated orders need a relay: ours, or anybody who runs `relay-only`. So a freeze here holds back our part alone, and what CoW has already can still be filled. `GET /v1/acting` names all of it, and `acting/end` and an order's cancellation end it for good.
 - If a node on a dead branch was ever believed, stop the service, empty `scan_cursor` and `scan_checkpoints`, and start it: everything but the signed orders is read from the chain again.
 
 ## Settings
 
-It refuses to start without `ONCHAIN_DESK_FEE_BPS` (0 is a decision too), `ONCHAIN_DESK_MAX_OFF_MARKET_BPS` and, the first time, `ONCHAIN_DESK_START_BLOCK`, and names the missing one. Only CoW's order books for the test network, or one on this machine, are taken. Our two contracts have fixed addresses in [`packages/onchain-desk-contract/src/network.ts`](../../packages/onchain-desk-contract/src/network.ts); where they don't stand, repeated orders and stops are refused and the rest works. The rest stands with its meaning in [`src/env.ts`](src/env.ts).
+It refuses to start without `IDENTITY_URL` and `INTERNAL_SERVICE_SECRET`, `ONCHAIN_DESK_FEE_BPS` (0 is a decision too), `ONCHAIN_DESK_MAX_OFF_MARKET_BPS` and, the first time, `ONCHAIN_DESK_START_BLOCK`, and names the missing one. Only CoW's order books for the test network, or one on this machine, are taken. Our two contracts have fixed addresses in [`packages/onchain-desk-contract/src/network.ts`](../../packages/onchain-desk-contract/src/network.ts); where they don't stand, repeated orders and stops are refused and the rest works. The rest stands with its meaning in [`src/env.ts`](src/env.ts).
 
 ## Tests
 
