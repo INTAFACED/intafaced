@@ -153,7 +153,7 @@ export function openingRefusal(
       'margin',
       `in ${order.symbol} only the money set aside for a trade stands behind it, and the exchange would close it by force ${alone.forcedAt === null ? 'at a price nobody can say' : `at ${dollars(alone.forcedAt)}`}, too close to its stop at ${dollars(alone.stop)}: use a closer stop, or less leverage there`,
     );
-  if (!sharedHolds(run.equity, [...open, order]))
+  if (order.setAside === undefined && !sharedHolds(run.equity, [...open, order]))
     return refuse(
       'margin',
       order.setAside === undefined

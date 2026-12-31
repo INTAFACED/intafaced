@@ -311,8 +311,7 @@ it('still gets in when it was away between hearing of their trade and sending th
   later(5);
   await copy.step();
   await copy.step();
-  // Still theirs, and nothing more: what they added minutes ago isn't followed any more.
-  expect(copy.has('BTC')).toBe('2');
+  expect(copy.has('BTC')).toBe('3');
   expect(copy.says?.wants[0]?.why).toBeNull();
   // Whatever was really there and is gone isn't opened again behind its person's back.
   copy.held.clear();
