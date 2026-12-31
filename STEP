@@ -1,0 +1,15 @@
+await t.long('BTC',5000,{send:false,stop:false,leverage:30});
+await page.keyboard.press('Escape');
+const f=page.getByRole('form',{name:'Order for BTC-PERP'});
+await f.getByRole('textbox',{name:'Size'}).fill('250000');
+await f.getByRole('checkbox',{name:'Spread over time'}).check({timeout:5000});
+await f.getByRole('checkbox',{name:'Vary sizes'}).check();
+await page.waitForTimeout(900);
+print((await f.innerText()).slice(0,560));
+const allow=f.getByRole('button',{name:/^Allow stops/}); if(await allow.isVisible())await allow.click();
+const b=f.locator('button[type="submit"]');
+await b.click({timeout:12000});
+const d=page.locator('dialog.review');
+await page.waitForTimeout(1000);const words=await d.innerText({timeout:5000});print(words);await t.snap('large-review');
+if(!words.includes('60 market orders')||!words.includes('30 minutes'))throw Error('Check the review');
+await d.getByRole('button',{name:/^Confirm/i}).click({timeout:5000});await page.waitForTimeout(1900);print(await d.innerText({timeout:2000}).catch(()=>''));await page.keyboard.press('Escape');await page.getByText('Open orders',{exact:true}).filter({visible:true}).first().click({timeout:5000});await page.waitForTimeout(6600);print(await page.locator('.spreadLine').allInnerTexts());print(kit.bookLine(await kit.venueBook(user)));await t.snap('large-spread');
