@@ -1,1 +1,0 @@
-print('LAPTOP LINES: ' + await page.locator('.risk[data-wait]').count() + ' ' + (await page.locator('.risk[data-wait]').allInnerTexts()).join('|')); await t.snap('laptop-later');
