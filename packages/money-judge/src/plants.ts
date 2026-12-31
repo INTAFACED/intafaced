@@ -72,6 +72,24 @@ const PEOPLE_PAY: readonly Plant[] = [
     from: "!asks(p) && (p.seen === 'paid' || p.outcome === 'paid')",
     by: '!asks(p)',
   },
+  {
+    name: 'what was due in a freeze goes by itself after it',
+    file: 'freeze.js',
+    from: 'now || (changedAt !== null && changedAt >= due)',
+    by: 'now',
+  },
+  {
+    name: 'whoever signs what a freeze held back needn’t say that they want it now',
+    file: 'payments.js',
+    from: 'if (!payNow && fresh.some(isHeld))',
+    by: 'payNow = true; if (false)',
+  },
+  {
+    name: 'held back, and it goes all the same',
+    file: 'watch.js',
+    from: 'UPDATE payments SET signature = NULL, signed_at = NULL, held_at = now()',
+    by: 'UPDATE payments SET held_at = now()',
+  },
   { name: 'anybody can read a payment', file: 'payments.js', from: ' AND ${who.id} IN (p.from_user, p.to_user)`);', by: '`);' },
   {
     name: 'refused after it was taken',
@@ -470,6 +488,13 @@ const GET_PAID: readonly Plant[] = [
     beside: true,
   },
   {
+    name: 'nobody asks whoever keeps the promises about money that goes back',
+    file: 'backs.js',
+    from: 'no = promises === null ? null : await promises.next(tx)',
+    by: 'no = null',
+    beside: true,
+  },
+  {
     name: 'it is sent before anybody has said yes',
     file: 'watch.js',
     from: "AND p.kind = 'pay' AND NOT p.waits AND NOT p.asks",
@@ -481,13 +506,6 @@ const GET_PAID: readonly Plant[] = [
     file: 'promises.js',
     from: "signature = NULL, signed_at = NULL, was_units = '{}', no_code = ${code}",
     by: 'no_code = ${code}',
-    beside: true,
-  },
-  {
-    name: 'nobody says after a start what was signed before',
-    file: 'promises.js',
-    from: 'const open = await this.rows(sql `p.signature IS NOT NULL',
-    by: 'const open = await this.rows(sql `false AND p.signature IS NOT NULL',
     beside: true,
   },
 ];

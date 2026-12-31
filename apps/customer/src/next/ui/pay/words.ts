@@ -1,5 +1,5 @@
 /** What is said of a payment, an ask, a bill, a link: the same words on the phone and on the Mac. Never "sent" for what nobody saw arrive. */
-import { sub } from '../../base/dec.ts';
+import { add, sub } from '../../base/dec.ts';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayItem, PayState } from '../../plug/pay.ts';
@@ -78,14 +78,44 @@ const PAUSED: readonly [string, Tone] = ['Paused', 'doubt'];
 const KEPT_LINK: readonly [string, Tone] = ['Not sent: your account was frozen', 'over'];
 /** A freeze kept it back, and they haven't paid it since. */
 const isKept = (x: Pick<PayItem, 'state' | 'heldBack'>): boolean => !!x.heldBack && ['not paid', 'asked', 'never left'].includes(x.state);
+/** Nothing has left for one of these. Of any other that hasn't arrived nobody knows it yet. */
+const NOT_GONE: readonly PayState[] = ['planned', 'never left', 'not paid', 'stopped', 'said no', 'taken back'];
+/** Of one that repeats: how many of its times went out and what they came to, and of how many nobody can say yet. */
+function wentOf(x: Pick<PayItem, 'amount' | 'each'>): { all: number; gone: number; paid: string; open: number } {
+  const each = x.each ?? [],
+    gone = each.filter((one) => one.state === 'arrived');
+  return {
+    all: each.length,
+    gone: gone.length,
+    paid: sum(add('0', ...gone.map(() => x.amount))),
+    open: each.filter((one) => one.state !== 'arrived' && !NOT_GONE.includes(one.state)).length,
+  };
+}
+/** One that repeats can be stopped after some of its times went out: then those are said, and never that nothing was taken. */
+function stoppedOf(x: Pick<PayItem, 'amount' | 'each'>): readonly [string, Tone] {
+  const { all, gone, paid, open } = wentOf(x);
+  if (open) return ['Stopped, not certain yet', 'doubt'];
+  return gone ? [`Stopped, ${gone} of ${all} went out: ${paid}`, 'over'] : STATE.stopped;
+}
 export const stateOf = (
-  x: Pick<PayItem, 'state' | 'cut' | 'heldBack'> & Partial<Pick<PayItem, 'waits' | 'kind'>>,
+  x: Pick<PayItem, 'state' | 'cut' | 'heldBack'> &
+    (Pick<PayItem, 'kind' | 'waits' | 'amount' | 'each'> | { kind?: never; waits?: 'frozen' }),
 ): readonly [string, Tone] =>
-  x.cut ? CUT : isKept(x) ? (x.kind === 'link' ? KEPT_LINK : STATE['not paid']) : x.waits === 'frozen' ? PAUSED : STATE[x.state];
+  x.cut
+    ? CUT
+    : isKept(x)
+      ? x.kind === 'link'
+        ? KEPT_LINK
+        : STATE['not paid']
+      : x.waits === 'frozen'
+        ? PAUSED
+        : x.kind === 'repeat' && x.state === 'stopped'
+          ? stoppedOf(x)
+          : STATE[x.state];
 /** It is over, and no money changed hands: its amount is struck out wherever it stands in a list. */
 export const nothingMoved = (x: Pick<PayItem, 'state' | 'cut' | 'each'>): boolean =>
   // One that repeats can be stopped after some of its times went out, or while nobody can say so of one.
-  !x.each?.some((one) => !['planned', 'never left', 'stopped'].includes(one.state)) &&
+  !x.each?.some((one) => !NOT_GONE.includes(one.state)) &&
   (!!x.cut || ['never left', 'stopped', 'said no', 'taken back'].includes(x.state));
 const untilOf = (x: PayItem): string =>
   x.ends ? `, until ${new Date(x.ends).toDateString() === new Date().toDateString() ? dayOf(x.ends) : fullDay(x.ends)}` : '';
@@ -116,8 +146,21 @@ export function runsSay(x: PayItem, id: string): string {
     return `This is the payment of ${fullDay(missed.at)} that wasn’t made. ${next ? `The next one goes by itself on ${fullDay(next.at)}.` : 'No other one follows.'}`;
   return `You pay ${withOf(x)} ${sum(x.amount)} ${x.every ? EVERY[x.every] : 'again and again'} already${next ? `, next on ${fullDay(next.at)}` : ''}. This one goes on top of that.`;
 }
+const settlesIn = (x: PayItem): string =>
+  x.settles ? `Usually settled within ${x.settles === 1 ? 'a minute' : `${x.settles} minutes`}. ` : '';
+/** Of one that repeats and is over or being stopped: what went out of the wallet by it, and what nobody can say yet. */
+function repeatMeans(x: PayItem): string | null {
+  const { all, gone, paid, open } = wentOf(x),
+    went = gone ? `${gone} of ${all} went out, ${paid} in all.` : null;
+  if (x.state === 'stopping')
+    return `${went ? `${went} ` : ''}${settlesIn(x)}Until the network confirms the stop, ${went ? 'what hasn’t gone out' : 'it'} can still be paid.`;
+  if (open) return `${went ? `${went} ` : ''}Of ${open} nobody can say yet whether it went out.`;
+  // Stopped: its state says it already.
+  return x.state === 'stopped' || !all ? null : (went ?? 'None of it went out, so nothing was taken.');
+}
 /** Under the state on its own page: what it means for the person who reads it. */
 export function meansOf(x: PayItem): string | null {
+  if (x.kind === 'repeat' && !x.cut && ['stopping', 'stopped', 'ended'].includes(x.state)) return repeatMeans(x);
   if (x.waits === 'money') return 'There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.';
   if (isKept(x))
     return x.kind === 'link'
@@ -148,7 +191,7 @@ export function meansOf(x: PayItem): string | null {
           ? `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
           : `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. After that nothing leaves for it.`;
     case 'stopping':
-      return `${x.settles ? `Usually settled within ${x.settles === 1 ? 'a minute' : `${x.settles} minutes`}. ` : ''}Until the network confirms the stop, it can still be paid.`;
+      return `${settlesIn(x)}Until the network confirms the stop, it can still be paid.`;
     case 'asked':
       return x.way === 'in' ? null : x.ends ? `They can pay until ${fullDay(x.ends)}.` : null;
     case 'waits':

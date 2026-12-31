@@ -66,6 +66,7 @@ if (v.out !== undefined) mkdirSync(v.out, { recursive: true });
 const seeds = Array.from({ length: days }, (_, i) => from + i);
 const wrong: Day[] = [];
 const sum = { days: 0, deals: 0, moved: 0, calls: 0, starts: 0, ms: 0 };
+const went = new Map<string, [meant: number, paid: number]>();
 const began = Date.now();
 const worker = async (): Promise<void> => {
   for (let seed = seeds.shift(); seed !== undefined; seed = seeds.shift()) {
@@ -82,6 +83,10 @@ const worker = async (): Promise<void> => {
     for (const { name } of parts) await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
     sum.days++;
     for (const key of ['deals', 'moved', 'calls', 'starts', 'ms'] as const) sum[key] += day[key];
+    for (const [part, [meant, paid]] of Object.entries(day.went)) {
+      const of = went.get(part) ?? [0, 0];
+      went.set(part, [of[0] + meant, of[1] + paid]);
+    }
     if (day.complaints.length > 0) wrong.push(day);
     if (day.complaints.length > 0 || v.log) {
       const text = `${day.log.join('\n')}\n\n${day.told}\n`;
@@ -104,4 +109,8 @@ process.stdout.write(
   `${sum.days} days, ${wrong.length} wrong${wrong.length > 0 ? ` (${wrong.map((d) => d.seed).join(', ')})` : ''}: ${sum.deals} payments meant, ${sum.moved} moved, ` +
     `${sum.calls} calls, ${sum.starts} starts, ${Math.round((Date.now() - began) / 1000)} s\n`,
 );
-process.exitCode = wrong.length > 0 ? 1 : 0;
+// Where nothing goes, nothing can go wrong: a stand-in that no longer answers what a service asks looks like many good days.
+const still = [...went].filter(([, [meant, paid]]) => meant >= 100 && paid * 8 < meant);
+for (const [part, [meant, paid]] of still)
+  process.stdout.write(`This says nothing about ${part}: of ${meant} payments only ${paid} went.\n`);
+process.exitCode = wrong.length > 0 || still.length > 0 ? 1 : 0;

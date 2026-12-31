@@ -11,7 +11,7 @@ import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { sum } from '../../pay/words.ts';
-import { DUE, GoesOut, useDue } from './next.tsx';
+import { GoesOut, useDue } from './next.tsx';
 import { usePrepared } from './prepared.ts';
 import { AtShop, Bill, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import { Invoice } from './invoice.tsx';
@@ -96,9 +96,9 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
       ) : null}
       {pay ? <Between /> : null}
       {pay && due ? (
-        <Pane className="py-next" label={DUE}>
+        <Pane className="py-next" label={due.title}>
           <div className="ttl">
-            <h2>{DUE}</h2>
+            <h2>{due.title}</h2>
             {due.sum === null ? null : <span>{sum(due.sum)}</span>}
           </div>
           <GoesOut due={due} opens={(one) => open({ k: 'paid', id: one })} />

@@ -16,6 +16,8 @@ export interface Town {
   readonly services: ReadonlyMap<string, string>;
   /** A folder for this day only, for files that a service reads at its start. */
   readonly folder: string;
+  /** How often this service has started, and whether it runs now. Where there are two of it: whether one of them does. */
+  power(service: string): { readonly on: boolean; readonly starts: number };
   /** Every service that runs has looked at the whole network twice since now. False: it took too long. */
   rounds(): Promise<boolean>;
 }
@@ -37,6 +39,8 @@ export interface Part {
   unsettled(): Promise<string[]>;
   /** Whether something that was taken may rightly stay in the wallet although nobody stopped it: a month after one that was missed. */
   mayStay?(deal: Deal): boolean;
+  /** One of its services hands this to the network at this moment. */
+  handsIn?(deal: Deal): void;
   /** All is over, and what it says now has to be all of what happened. */
   last(): Promise<void>;
 }

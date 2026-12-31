@@ -224,6 +224,7 @@ export class BankTown {
       BANK_CARD_ISSUER: 'card-sim',
       BANK_TEST_PARTNER: 'test',
       BANK_WEEKLY_PAYDAY: 'on',
+      BANK_MONTHLY_BILLS: 'on',
       BANK_TEST_PAY_IN_RPC_URL: chain.url,
       BANK_TEST_PAY_IN_CHAIN_ID: '84532',
       BANK_TEST_PAY_IN_TOKEN: TOKEN,

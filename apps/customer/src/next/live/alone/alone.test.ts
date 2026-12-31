@@ -150,6 +150,9 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: 
       return say.sign(signs.length) ?? { status: 'signed', signature: '0xabcd' };
     },
     read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>): Store<Reading<T>> => {
+      // As in the app: whoever asks under a name first brings the reader, and all others share its answer.
+      const first = reads.get(key);
+      if (first) return first.cell as Store<Reading<unknown>> as Store<Reading<T>>;
       const it = cell<Reading<unknown>>({ data: null, failure: null, at: 0 });
       const go = async (): Promise<void> => {
         const answer = await load(new AbortController().signal),
@@ -176,7 +179,14 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: 
     },
     wait: async () => undefined,
   });
-  return { alone, calls, signs, world, rooms, say, userId, address, accounts };
+  /** Another part of the app that asked for the same list before the page of ideas did. */
+  const askedBefore = (what: string): void => {
+    const it = cell<Reading<unknown>>({ data: null, failure: null, at: 0 });
+    const load = async (): Promise<void> => it.set({ data: structuredClone(world.ours), failure: null, at: 1 });
+    reads.set(`alone:${USER}:${what}`, { cell: it, load });
+    void load();
+  };
+  return { alone, calls, signs, world, rooms, say, userId, address, accounts, askedBefore };
 }
 /** What our service was asked to start. Before that it is asked what stands already. */
 const startsOf = (one: ReturnType<typeof tradesOf>): readonly Record<string, unknown>[] =>
@@ -449,6 +459,34 @@ it('ends no start while its job goes on, or while nobody can say', async () => {
     expect(browser.asks).toEqual([original]);
     expect(tab.calls.map(({ path }) => path)).not.toContain('strategyRuns.stop');
   }
+});
+
+// Catches: a start whose job is over and that waits for ever, because the total on Home had asked for the same list first (#21555).
+it.each(['ended', 'expired', 'locked'])('ends a start whose job is %s also where the total asked for the list first', async (state) => {
+  const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 } };
+  const browser = { asks: [original] };
+  const tab = tradesOf(STEPS, browser);
+  tab.world.ours = { runs: [{ ...ENDED, runId: original.id, testId: ASK.test, state: 'waiting' }] };
+  tab.world.answers = (path) => {
+    if (path === 'assistant.list') return { ok: true, data: { enabled: true, jobs: [{ id: original.id, state }] } };
+    if (path === 'strategyRuns.stop') tab.world.ours = { runs: [{ ...ENDED, runId: original.id, testId: ASK.test }] };
+    return undefined;
+  };
+  tab.askedBefore('runs');
+  await vi.waitFor(() => expect(tab.alone.runs.read()).toMatchObject({ value: [{ id: original.id, state: 'over' }] }));
+  expect(tab.calls.filter(({ path }) => path === 'strategyRuns.stop').map(({ input }) => input)).toEqual([
+    { runId: original.id, positions: 'close' },
+  ]);
+  expect(browser.asks).toEqual([]);
+  expect(tab.signs).toEqual([]);
+});
+
+it('asks about no job while no start of an assistant waits in this browser', async () => {
+  const tab = tradesOf(STEPS, { asks: [ASK] });
+  tab.world.ours = { runs: [{ ...ENDED, runId: ASK.id, testId: ASK.test, state: 'waiting' }] };
+  await vi.waitFor(() => expect(tab.alone.runs.read()).toHaveProperty('value'));
+  // One question for the list, and none about a job or once more for the list.
+  expect(tab.calls.map(({ path }) => path)).toEqual(['strategyRuns.list']);
 });
 
 it('releases a disconnected draft when Lab opens again, before another press', async () => {

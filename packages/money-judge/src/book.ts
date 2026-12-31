@@ -46,6 +46,8 @@ export interface Deal {
   /** The service refused it, and nothing was on its way any more. Then nothing may move. */
   no: string | null;
   stopping: boolean;
+  /** A freeze can have put its signature away without a word yet, or has. It never goes by itself then: whoever got in may have signed it. */
+  held: 'maybe' | 'surely' | null;
   /** Somebody was told that it never moves any more. */
   over: string | null;
   /** It gives back what came. That is no spending, so no day counts it. */
@@ -111,6 +113,8 @@ export class Book {
     readonly vault: LinkVault,
   ) {}
 
+  /** What was signed and surely never goes any more by this second, though its own time isn't over: a part knows why. */
+  readonly ended: ((deal: Deal, block: Block) => boolean)[] = [];
   /** How long before its beginning a payment counts as promised already. Without svc-money it counts only from the moment it can leave. */
   soon = SOON;
   /** The parts that have something promised before anybody signs it, and let it go a while after they said no. */
@@ -143,6 +147,7 @@ export class Book {
       yes: false,
       no: null,
       stopping: false,
+      held: null,
       over: null,
       isBack: false,
       agreed: null,
@@ -286,7 +291,10 @@ export class Book {
     const now = BigInt(secondOf(block));
     return (
       among
-        .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter <= now + this.soon && d.validBefore > now)
+        .filter(
+          (d) => d.who === who && d.yes && d.held === null && d.over === null && d.validAfter <= now + this.soon && d.validBefore > now,
+        )
+        .filter((d) => !this.ended.some((isOver) => isOver(d, block)))
         // Whoever says "as of" an earlier block can know by now that this one never goes any more.
         .filter((d) => !this.isPast(d))
         .filter((d) =>
@@ -357,9 +365,28 @@ export class Book {
     this.wards.set(who, ward);
     return ward;
   }
+  /** Of svc-money. */
+  power = (): { readonly on: boolean; readonly starts: number } => ({ on: true, starts: 0 });
+  /** Signed while whoever keeps the promises was away, and when that one had started how often. */
+  private readonly unasked = new Map<Deal, number>();
+  /** One of the services hands this to the network now. By then somebody has to have said yes to it. */
+  asked(deal: Deal): void {
+    const starts = this.unasked.get(deal);
+    this.must(
+      '3 free',
+      starts === undefined || starts !== this.power().starts,
+      () => `${deal.name} was sent, and whoever keeps the promises has been away since it was signed`,
+    );
+  }
   /** The signatures for these are about to go in. Gives back those that nobody has agreed to yet. */
   presses(deals: readonly Deal[]): readonly Deal[] {
     const fresh = deals.filter((d) => !d.yes);
+    if (this.asksFirst.size > 0) {
+      const { on, starts } = this.power();
+      for (const d of fresh)
+        if (on) this.unasked.delete(d);
+        else if (!d.signed || d.no !== null) this.unasked.set(d, starts);
+    }
     // What was refused is over, and whoever presses then begins anew.
     for (const d of fresh)
       if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), limit: lowest(this.wardOf(d.who).days) };
