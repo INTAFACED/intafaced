@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Yes, test this'}).click();
-await page.getByRole('button',{name:/Let it trade|by itself/}).first().waitFor({timeout:200000}).catch(()=>{});
-await t.snap('tested');
-return (await page.locator('main, body').first().innerText()).slice(0,4000);
+await page.getByRole('button',{name:/Let it trade by itself/}).first().click(); await page.waitForTimeout(2500);
+await t.snap('let-form');
+const body = (await page.locator('main, body').first().innerText());
+const i = body.indexOf('Let it trade');
+return body.slice(i,i+2500) + '\n---\n' + await page.evaluate(()=>[...document.querySelectorAll('main button, main input, input, main label')].filter(e=>e.offsetParent).map(e=>e.tagName+(e.type?'['+e.type+']':'')+(e.disabled?'(off)':'')+': '+(e.innerText||e.getAttribute('aria-label')||e.value||'').replace(/\n/g,' ').slice(0,60)).join('\n'));
