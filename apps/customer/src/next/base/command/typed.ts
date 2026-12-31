@@ -26,6 +26,7 @@ import { DOING } from './lines.ts';
 import { besideTheirs } from './looked-at.ts';
 import { label, type Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
+import { myResults } from './my-results.ts';
 import { priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
@@ -697,6 +698,108 @@ function mine(s: Seen, t: string): Said | null {
       };
 }
 
+/** "Slippage 50000 btc": what an order of that size pays over the best price, from the same preview the order itself gets. */
+function slip(s: Seen, names: Shelf, t: string): Said | null {
+  const a = /^(?:what(?:'s| is) the |how much )?(?:slippage|(?:price )?impact)(?: (?:on|for|of|in|if i buy))? (.+)$/.exec(t),
+    b = a && (new RegExp(String.raw`^(${NUM})(?: ?${DOLLAR})?(?: (?:of|in|on))? ([\w:-]+)$`, 'i').exec(a[1]!) ?? null),
+    c = a && !b ? new RegExp(String.raw`^([a-z][\w:-]*)(?: (?:of|for|with))? (${NUM})(?: ?${DOLLAR})?$`, 'i').exec(a[1]!) : null,
+    typed = b?.[1] ?? c?.[2],
+    m = typed && marketBy(s, names, b?.[2] ?? c![1]!),
+    amount = typed ? num(typed) : null;
+  if (!m || !amount || isZero(amount)) return null;
+  const which = whichDollars(typed!);
+  if (which) return { title: 'Check the number', note: '', off: which };
+  const cost = (side: 'long' | 'short'): Dec | null => {
+    const v = s.plug.preview({
+      do: 'open',
+      market: m.id,
+      side,
+      size: { in: 'quote', amount },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    });
+    if (!v.price || !v.value || v.slippage == null || isZero(v.value)) return null;
+    // Only a part of it could be filled from the prices in sight, and that part's figure would look far too good.
+    return cmp(add(v.value, mul(v.price, m.sizeStep, 'ceil')), amount) < 0 ? null : v.slippage;
+  };
+  const buy = cost('long'),
+    sell = m.kind === 'spot' ? null : cost('short'),
+    of = [m.id],
+    more = [go(s, m)];
+  if (buy === null)
+    return {
+      title: `${m.base}’s order book can’t answer that right now`,
+      note: `${usd(amount)} is more than the prices in sight fill, or they aren’t here yet`,
+      of,
+      more,
+    };
+  return {
+    title: usd(buy),
+    note: `${share(div(buy, amount, 'half-up'))} over the best price to buy ${usd(amount)} of ${m.base} at once${sell === null ? '' : ` · ${usd(sell)} to sell`}`,
+    of,
+    copy: buy,
+    more,
+  };
+}
+const HOW_BIG = new RegExp(
+  String.raw`^(?:how (?:big|much|many|large)|(?:position |lot )?siz(?:e|ing))(?: (?:an? )?(?:trade|position))?(?: (?:for|to|with|if i|can i))*(?: risk(?:ing)?)? (${NUM})(?: ?${DOLLAR})?(?: (?:of )?risk)?(?: (?:on|in|of))? ([a-z][\w:-]*),?(?: with)?(?: an?)? (?:stop|sl)(?:[ -]?loss)?(?: (?:at|of))? \$?(\d[\d.,]*)( ?%)?$`,
+);
+/** "How big for 100 risk btc stop 2%": the size alone, and no side is taken for them. It is the size the order itself would get. */
+function howBig(s: Seen, names: Shelf, t: string): Said | null {
+  const a = HOW_BIG.exec(t),
+    m = a && marketBy(s, names, a[2]!),
+    risk = a && num(a[1]!),
+    far = a && num(a[3]!);
+  if (!a || !m || m.kind !== 'perp' || !risk || !far || isZero(risk) || isZero(far)) return null;
+  const which = whichDollars(a[1]!);
+  if (which) return { title: 'Check the number', note: '', off: which };
+  const p = markOf(s, m),
+    of = [m.id];
+  if (!p) return none(m);
+  const short = !a[4] && cmp(far, p) > 0,
+    trigger = a[4] ? mul(p, sub('1', div(far, '100', 'half-up')), 'half-up') : far;
+  if (cmp(trigger, '0') <= 0) return null;
+  const stop = toStep(trigger, m.priceStep(trigger), 'half-up'),
+    v = s.plug.preview({
+      do: 'open',
+      market: m.id,
+      side: short ? 'short' : 'long',
+      size: { in: 'risk', amount: risk },
+      kind: 'market',
+      stop,
+      target: 'none',
+    });
+  if (!v.size || !v.value || isZero(v.size))
+    return { title: 'No size right now', note: v.problems[0]?.words ?? `${m.base} has no live price`, of };
+  const go2 = (side: 'long' | 'short', title: string): Act => ({
+    id: side,
+    title,
+    do: { to: 'line', text: `${side} ${m.base.toLowerCase()} risk $${risk} stop ${a[3]}${a[4] ? '%' : ''}` },
+  });
+  return {
+    title: `${size(v.size, m.sizeStep)} ${m.base}`,
+    note: `${usd(v.value)} · loses ${usd(risk)} at ${at(m, stop)}`,
+    of,
+    copy: v.size,
+    more: [...(short ? [] : [go2('long', 'Long it…')]), ...(short || a[4] ? [go2('short', 'Short it…')] : []), go(s, m)],
+  };
+}
+/** "1% of my account": what somebody risks is counted from the trading account, as the order form counts it. */
+function shareOf(s: Seen, t: string): Said | null {
+  const a = /^(\d+(?:\.\d+)?)\s?%\s+of\s+(?:my\s+|the\s+)?(?:trading\s+)?(account|balance|equity|portfolio|money|bankroll)$/.exec(t);
+  if (!a) return null;
+  const now = s.plug.account.read(),
+    all = val(now) && wholeOf(val(now)!).equity;
+  if (!all) return { title: now.is === 'loading' ? 'Loading' : 'Not known right now', note: 'Your trading account' };
+  const part = mul(all, div(a[1]!, '100', 'half-up'), 'floor');
+  return {
+    title: usd(part),
+    note: `${a[1]}% of your trading account, ${usd(all)}${now.is === 'old' ? ` · ${age(now.at, s.now())} old` : ''}`,
+    copy: part,
+  };
+}
+
 /** Exact sums with + - * / and brackets: "(88000-86500)*0.2". */
 export function reckon(t: string): Dec | null {
   const x = t
@@ -740,7 +843,9 @@ export function reckon(t: string): Dec | null {
     let v = term();
     while (tk[i] === '+' || tk[i] === '-') {
       const o = tk[i++],
-        b = term();
+        // "8500 + 10%" is a tenth of it more, as on every pocket calculator.
+        share = tk[i]?.endsWith('%') && !/^[*/]$/.test(tk[i + 1] ?? ''),
+        b = share ? mul(v, term(), 'half-up') : term();
       v = o === '+' ? add(v, b) : sub(v, b);
     }
     return v;
@@ -769,12 +874,16 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     .replace(/^my\s+/, '')
     .trim();
   if (t.length < 2) return null;
-  const n = reckon(t);
+  const n = reckon(t.replace(/^(\d[\d.,]*\s?%)\s+of\s+\$?(\d[\d.,]*k?)$/, '$1 * $2'));
   const a: Said | null = paid
     ? mine(s, t)
     : n !== null
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
       : (mine(s, t) ??
+        myResults(s, names, t) ??
+        shareOf(s, t) ??
+        slip(s, names, t) ??
+        howBig(s, names, t) ??
         whatIf(s, names, t) ??
         distance(s, names, t) ??
         funding(s, names, t) ??

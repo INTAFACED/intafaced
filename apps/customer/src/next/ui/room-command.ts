@@ -5,6 +5,7 @@ import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
 import { FOLLOW_ALSO, FOLLOW_CALLED, FOLLOW_TITLE, followRuns } from '../base/follow-of.ts';
 import { asTicket, marginStore, needsAccount, ticketOptions } from '../base/ticket-terms.ts';
+import { onDesk } from '../base/command/desk-things.ts';
 import { current } from '../base/command/suggestion.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
@@ -164,6 +165,20 @@ export function createRoomCommand({
       ...labPlaces(plug, { here, visit: (v) => visit(v, to, looking) }),
       ...placesNextDoor(plug.nextDoor),
     ],
+    ...(phone
+      ? { elsewhere: (text: string) => (onDesk(text) ? 'That is on the desk, on a computer. Here' : null) }
+      : {
+          says: (text: string) =>
+            onDesk(text)
+              ? {
+                  id: 'on-desk',
+                  title: `Go on with “${text.trim()}” on the desk`,
+                  now: () => 'It opens there with your words in Search.',
+                  kind: 'room' as const,
+                  go: () => visit({ room: 'desk', deskSearch: text.trim() }, to, looking),
+                }
+              : null,
+        }),
     prepareStop: (line) => {
       const page = pageForLine(plug, line);
       if (page) to(page);

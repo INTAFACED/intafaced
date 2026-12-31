@@ -24,6 +24,7 @@ export const soundsLikeATrade = (text: string): boolean => {
     .filter(Boolean);
   // "Add 20 margin to sol", "increase sol margin by 20": the word may stand anywhere, and an amount belongs to it.
   if (/\d/.test(text) && w.includes('margin')) return true;
+  if (/^(?:please )?(?:ladder|scale|layer|dca|average|spread)\b/.test(w.join(' ')) && (w.length > 2 || w[0] === 'ladder')) return true;
   // "ETH isolated" is a whole sentence without a deed. One of the two words by itself is a search.
   if (w.length > 1 && w.slice(0, 3).some((x) => x === 'isolated' || x === 'cross')) return true;
   if (w.slice(0, 3).some((x) => DOING.has(x) || /^\d+x$/.test(x))) return true;
