@@ -1,3 +1,2 @@
-const p = P;
-globalThis.tail = async (n=1500) => { const s=(await p.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…'); const b = await p.locator('button:visible').evaluateAll(es=>es.filter(e=>!e.closest('[inert]')).slice(-12).map(e=>e.innerText.replace(/0x[0-9a-fA-F…]+/g,'0x…'))); return s.slice(-n)+'\n'+JSON.stringify(b); };
-print(await tail(1400));
+await hold('Hold to switch it off'); await P.waitForTimeout(20000);
+print((await tail(1500)));
