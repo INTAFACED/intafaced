@@ -2,7 +2,7 @@
  * Where a panel belongs that stands in a window of its own. What is kept of a desk always holds it there, so nothing is lost when the browser ends
  * without asking. It comes with `between-tabs.ts` once the desk stands.
  */
-import { asKept, type Box, type Desk, deskAt, type Desks, itsOwn, knows, passing, save, type Shows, type Width } from './desks.ts';
+import { asKept, type Box, type Desk, deskAt, type Desks, itsOwn, knows, save, type Width } from './desks.ts';
 import {
   fits,
   freeId,
@@ -227,26 +227,6 @@ export function home(s: Store, id: Id, b: Box): Desks | null {
   if (lent) s.picks(to.id).set(id, b.market!);
   const boxes = { ...d.boxes, [id]: lent ? h.box : b };
   return { ...save({ ...desks, on: to.id }, h.width, { tree, boxes }), on: desks.on };
-}
-/** `passing`, also for the charts of this desk that stand in a window of their own: they come home to it with the market they show. */
-export function beside(s: Store, next: Desk, shows: Shows): Desk {
-  const { desk, away, setUp } = s.read(),
-    out = Object.entries(away).filter(([id]) => {
-      const h = s.homes.get(id);
-      return h?.setUp === setUp.id && h.whose === s.others && !desk.boxes[id] && !next.boxes[id];
-    }),
-    also = Object.fromEntries(out),
-    all = passing({ ...desk, boxes: { ...desk.boxes, ...also } }, { ...next, boxes: { ...next.boxes, ...also } }, shows),
-    boxes = { ...all.boxes };
-  for (const [id, b] of out) {
-    const { passed } = boxes[id]!,
-      h = s.homes.get(id)!;
-    delete boxes[id];
-    if (!passed || passed === b.passed) continue;
-    h.box = { ...h.box, passed };
-    s.now = { ...s.now, away: { ...s.now.away, [id]: { ...b, passed } } };
-  }
-  return { ...all, boxes };
 }
 /** Something changed inside its own window: that is kept at once, and not only when the window closes. */
 export function inside(s: Store, id: Id, change: Partial<Box>, byHand: boolean): void {
