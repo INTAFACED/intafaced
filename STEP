@@ -1,2 +1,5 @@
-t = await home('phone');
-return { keys: Object.keys(t), press: t.page ? await kit.pressable(t.page) : await kit.pressable(page) };
+const p = t.page;
+await t.snap('p-home');
+await p.getByRole('button', { name: /^Order from your own wallet/ }).click();
+await p.waitForTimeout(5000); await t.snap('p-order');
+return { press: await kit.pressable(p) };
