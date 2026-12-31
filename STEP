@@ -1,4 +1,10 @@
-const p = await open('phone'); p.page.setDefaultTimeout(6000);
-const w = p.page.getByRole('button', { name: /^Wallet orders/ }).first(); await w.scrollIntoViewIfNeeded(); await w.click();
-for (let i = 0; i < 5; i++) { await p.page.waitForTimeout(3000); const y = (await p.page.locator('body').innerText()).replace(/\n+/g,' | '); print(i, y.slice(y.lastIndexOf('From your wallet')).slice(0,330)); }
-await p.snap('p-taken');
+await t.both('/trade/futures');
+print('after opening', page.url());
+print(await t.long('BTC', 1000, { send: false }));
+await t.both('/trade/futures');
+print(await t.long('BTC', 1000));
+print(await t.long('ETH', 500, { send: false }));
+await t.both('/trade/futures');
+print(await t.close('BTC'));
+await t.both('/home');
+await t.both('/money');
