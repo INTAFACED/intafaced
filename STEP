@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:/BTC\s*Long 5/}).first().click(); await page.waitForTimeout(3000);
-await t.snap('m7-btc-trade');
-return (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,300}(Your note|Breakout|Change the note|Write why).{0,300}/g);
+await page.getByRole('button',{name:/Everything that happened to it/}).click(); await page.waitForTimeout(5000);
+await t.snap('m8-trade-page');
+return (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,300}(Your note|Breakout|Change|Write why|Third test).{0,300}/g);
