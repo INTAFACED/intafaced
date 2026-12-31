@@ -1,12 +1,4 @@
 await t.go('/money'); await page.waitForTimeout(2000);
-let r; try { r = await t.back() } catch(e) { r = 'ERR '+e.message.slice(0,900) }
-await page.waitForTimeout(20000);
-t = await home('phone'); const p = t.page;
-await t.go('/money'); await p.waitForTimeout(3000);
-const head = (await p.locator('body').innerText()).slice(0,200)
-await p.getByRole('button',{name:'To an address',exact:true}).first().click(); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:/0x111111/}).last().click(); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:'Dollars',exact:true}).last().click().catch(()=>{}); 
-await p.getByRole('textbox',{name:'Amount'}).last().fill('50'); await p.waitForTimeout(3000);
-await t.snap('p-send4')
-return JSON.stringify(r).slice(0,300)+'\n'+head+'\n----\n'+(await p.locator('.sh-body').last().innerText().catch(()=>'no sheet'))+'\n----\n'+JSON.stringify(await kit.pressable(p)).slice(-200)
+let r; try { r = await t.back(undefined, {send:false}) } catch(e) { r = 'ERR '+e.message.slice(0,900) }
+await t.snap('back-review')
+return JSON.stringify(r).slice(0,900)
