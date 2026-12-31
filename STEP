@@ -1,12 +1,12 @@
-const q = globalThis.p2;
-const box = q.getByRole('textbox', { name: /A friend/ });
+const q = globalThis.p2; const d = q.locator('dialog[open]').last();
 for (let i = 1; i <= 3; i++) {
-  await box.fill('0x' + String(i).repeat(40));
-  await q.getByRole('button', { name: 'Add', exact: true }).first().click(); await q.waitForTimeout(2000);
+  await d.getByRole('textbox', { name: /A friend/ }).fill('0x' + String(i).repeat(40));
+  const called = d.getByRole('textbox', { name: 'What you call them' });
+  if (await called.count()) await called.fill('Friend ' + i);
+  await d.getByRole('button', { name: 'Add', exact: true }).click(); await q.waitForTimeout(2000);
 }
-await q.screenshot({ path: '/tmp/walk-886/gh/p2-friends.png' });
-const d = q.locator('dialog[open]').last();
 print((await d.innerText()).replace(/\n+/g,' | ').slice(0,900));
-await q.getByRole('button', { name: 'Look at it once more' }).click(); await q.waitForTimeout(3000);
-print('---', (await q.locator('dialog[open]').last().innerText()).replace(/\n+/g,' | ').slice(0,900));
-print(JSON.stringify(await q.locator('dialog[open] button').allInnerTexts()));
+await d.getByRole('button', { name: 'Look at it once more' }).click(); await q.waitForTimeout(4000);
+const e = q.locator('dialog[open]').last();
+print('---', (await e.innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(JSON.stringify(await e.locator('button').allInnerTexts()));
