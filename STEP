@@ -1,3 +1,1 @@
-await page.getByText('The words match').click();await page.getByRole('button',{name:/Pair until/}).click({timeout:2500});await page.waitForTimeout(500);print(await page.evaluate(()=>window.testCall(JSON.stringify({tool:'test',rule:'ema_cross',market:'BTC',interval:'1h',fast:20,slow:50,order:'50',money:'200',days:90,stopPercent:'2'}))))
-print(await page.evaluate(()=>window.testCall(JSON.stringify({tool:'prepare_run',maxOpen:'200',maxLeverage:'1',dailyLoss:'5',totalLoss:'15',ordersPerMinute:1,until:new Date(Date.now()+1800000).toISOString()}))))
-await page.waitForTimeout(3700);print((await page.locator('body').innerText()).slice(-800))
+await page.getByText('Read the idea in Lab').click();await page.waitForTimeout(1000);await page.getByText('Test the first 63 days').click({timeout:2000});await page.waitForTimeout(4500);print((await page.locator('body').innerText()).slice(-1100))
