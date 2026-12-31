@@ -1101,5 +1101,5 @@ test('Worth keeps the first input even when the previous controlled value is res
 test('Spread over time keeps the distance of the sheet from its edges, and has its style before the tick', () => {
   const read = (file: string) => readFileSync(`src/next/${file}`, 'utf8').replace(/\s+/g, ' ');
   expect(read('ui/phone/phone.css')).toMatch(/\.ph \.spreadField \{ padding: \S+ var\(--pad\); \}/);
-  expect(read('ui/columns/spread.tsx')).toContain("import '../../base/spread.css';");
+  expect(read('ui/columns/spread.tsx')).toContain("import '../../base/spread-field.css';");
 });
