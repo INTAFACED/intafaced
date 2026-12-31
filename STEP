@@ -1,0 +1,4 @@
+globalThis.txt=async(q,sel='body')=>(await q.locator(sel).first().innerText()).replace(/\s+/g,' ');
+await t.out(701);await page.goto('/my/savings');await page.waitForTimeout(5000);await page.getByRole('button',{name:/^Switch on/}).first().click();
+for(let i=0;i<20;i++){await page.waitForTimeout(1500);if(/savings \$5\d\d|savings \$6\d\d/.test(await txt(page)))break;}
+await t.out(101);await page.goto('/my/savings');await page.waitForTimeout(4000);print((await txt(page,'main')).slice(0,500));print(await t.snap('savings'));
