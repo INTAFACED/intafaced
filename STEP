@@ -1,13 +1,14 @@
 const p = P;
 const addrs = [F1.wallet().address, F2.wallet().address, '0x1111111111111111111111111111111111111111'], names=['Friend one','Friend two','Friend three'];
+const press = async (n) => { const ok = await p.evaluate((n)=>{const b=[...document.querySelectorAll('button')].find(e=>!e.closest('[inert]')&&e.innerText.trim()===n&&!e.disabled&&e.offsetParent!==null); if(b){b.click(); return true} return false}, n); await p.waitForTimeout(2000); return ok; };
+globalThis.press = press;
 for (let i=0;i<3;i++) {
+  const text = await p.locator('body').innerText();
+  if (await p.getByRole('button',{name:`Take ${names[i]} off`}).count()) continue;
   const call = p.getByRole('textbox',{name:'What you call them'});
-  if (!(await call.isVisible())) {
-    await p.getByRole('textbox',{name:/^A friend:/}).fill(addrs[i]);
-    await p.getByRole('button',{name:'Add',exact:true}).first().click(); await p.waitForTimeout(2000);
-  }
-  if (await call.isVisible()) { await call.fill(names[i]); await p.getByRole('button',{name:'Add',exact:true}).and(p.locator(':not([inert] *)')).first().click(); await p.waitForTimeout(2000); }
+  if (!(await call.isVisible())) { await p.getByRole('textbox',{name:/^A friend:/}).fill(addrs[i]); await press('Add'); }
+  if (await call.isVisible()) { await call.fill(names[i]); await press('Add'); }
 }
-await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(8000);
+await press('Look at it once more'); await p.waitForTimeout(6000);
 print(await say());
 print(await p.locator('button:visible').evaluateAll(es=>es.filter(e=>!e.closest('[inert]')).slice(-8).map(e=>e.innerText)));
