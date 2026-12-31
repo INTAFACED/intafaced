@@ -916,15 +916,26 @@ export function createPay(deps: PayDeps): Pay {
     if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Agree to what changed first. Nothing was sent.'));
     if (r.open.length && !agreed.includes(PAY_ANYWAY))
       return refuse(no('next.one_is_open', 'Another payment to them is still open. Look at that one first. Nothing was sent.'));
+    // Said before the look, so that of two tabs that are pressed together at least one sees the other.
     if (r.to) {
-      // Said before the look, so that of two tabs that are pressed together at least one sees the other.
       pressing.add(r.id);
       keepMade({ id: r.id, ends: r.ends, pressed: Date.now() });
-      // The review is minutes old by now, and the same person can have been paid from another tab or device since.
-      const now = await call(overviewSchema, 'GET', '/v1/overview');
+    }
+    // The review is minutes old by now, and the same person can have been paid from another tab or device since. The service notes the press before it
+    // answers, and until it has, the wallet is asked for nothing: what stands there without that note was only looked at.
+    if (r.to || r.draft.do !== 'answer') {
+      const now =
+        r.draft.do === 'answer'
+          ? await call(overviewSchema, 'GET', '/v1/overview')
+          : await post(overviewSchema, `/v1/reviews/${r.id}/pressed`);
       if (userId.read() !== s.user) return refuse(OTHER);
-      if (!now.ok) return refuse(no('next.pay_away', 'We couldn’t look whether they were paid just now. Nothing was sent. Try it again.'));
-      if (openTo(r.to, r, now.data).open.some((x) => !r.open.some((y) => y.id === x.id))) {
+      if (!now.ok)
+        return refuse(
+          r.to
+            ? no('next.pay_away', 'We couldn’t look whether they were paid just now. Nothing was sent. Try it again.')
+            : no('next.pay_away', `${AWAY} Nothing was sent. Try it again.`),
+        );
+      if (r.to && openTo(r.to, r, now.data).open.some((x) => !r.open.some((y) => y.id === x.id))) {
         again();
         return refuse(
           no('next.one_is_open', `Another payment to @${r.to.handle} came up just now. Nothing was sent. Look at that one first.`),
