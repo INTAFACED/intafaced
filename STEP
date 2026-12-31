@@ -1,12 +1,9 @@
-const ph = await home('phone'); const p = ph.page;
-await p.goto(p.url().replace(/(\.invalid)\/.*$/,'$1/lab')); await p.waitForTimeout(6000);
-await p.locator('textarea').first().fill('Buy BTC on the 5 minute chart when the price is above 1000, stop at 5%');
-await p.getByRole('button',{name:'Read it back to me'}).click(); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'Yes, test this'}).click();
-for (let i=0;i<60;i++){ await p.waitForTimeout(5000); if (await p.getByRole('button',{name:/^Let it trade/}).count()) break; }
-await p.getByRole('button',{name:/^Let it trade/}).first().click(); await p.waitForTimeout(4000);
-const sk = p.getByText('I know that is too little to go by'); if (await sk.count()) await sk.first().click();
-const ins = p.locator('input:visible'); let k=0; const vals=['500','400','100','200'];
-for (let i=0;i<await ins.count() && k<4;i++){ const e=ins.nth(i); if ((await e.getAttribute('aria-label'))==='Search or say what to do' || (await e.getAttribute('type'))==='checkbox') continue; await e.fill(vals[k++]); }
-await p.waitForTimeout(2000); print('filled', k, (await p.getByRole('button').allInnerTexts()).filter(s=>/trade/i.test(s)));
-await ph.snap('phone-limits');
+const ph = await open('phone'); const p = ph.page;
+const see = async () => { const x=await page.locator('body').innerText(); const total=x.match(/Everything you have\s+(\$[\d,]+\s*\.?\s*\d*)/)?.[1]?.replace(/\s/g,'') ?? x.match(/Your money\s+(\$[\d,.]+)/)?.[1]; const own=x.match(/Dollars in trading\s+(\$[\d,.]+)/)?.[1], idea=x.match(/Your ideas\s+(\$[\d,.]+)/)?.[1]; return `total ${total} trading ${own} ideas ${idea ?? '-'}`; };
+await page.waitForTimeout(3000); print('laptop before', page.url().replace(/.*invalid/,''), await see()); await t.snap('laptop-before');
+const t0=Date.now();
+await p.getByRole('button',{name:'Let it trade',exact:true}).click();
+let last='';
+for (let i=0;i<80;i++){ await page.waitForTimeout(500); const s=await see(); if (s!==last){ print(((Date.now()-t0)/1000).toFixed(1)+'s laptop:', s); last=s; } if (i>50 && /ideas \$/.test(s)) break; }
+await t.snap('laptop-after');
+const x = await page.locator('body').innerText(); print(x.slice(0,1500).replace(/\n+/g,' / '));
