@@ -1,8 +1,8 @@
 const p = B.t.page;
-B.says = async (n) => { await B.t.snap(n); const s = n + ': ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-650) + ' || ' + (B.log ?? []).join('; '); B.log = []; return s; };
-print(await B.says('b-now2'));
-await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(3500);
-await p.getByRole('button', { name: /^Freeze everything/ }).first().click(); await p.waitForTimeout(1500);
-await p.locator('input[type=password]:visible').last().fill(B.who.password); await p.waitForTimeout(800);
-await B.hold(/Hold to freeze/); await p.waitForTimeout(6000);
-print(await B.says('b-frozen')); print(p.url());
+await kit.signIn(B.t, B.who).catch((e) => print(String(e).slice(0, 300)));
+await B.t.go('/money'); await p.waitForTimeout(3500);
+print(await B.says('c-money'));
+await p.getByRole('button', { name: /Pay somebody/ }).first().click(); await p.waitForTimeout(1200);
+await p.getByRole('button', { name: /@trader_cae15b991a4e/ }).last().click(); await p.waitForTimeout(1200);
+print(await B.says('c-person'));
+print((await p.locator('button:visible').evaluateAll((a) => a.map((x) => x.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-16))).join(' | '));
