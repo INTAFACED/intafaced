@@ -1,4 +1,6 @@
-page.setDefaultTimeout(30000);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(8000);
+page.setDefaultTimeout(15000);
 const f=page.getByRole('form',{name:'Order for BTC-PERP'});
+await f.getByRole('button',{name:'Sell / Short'}).click();
+await f.getByRole('button',{name:'limit'}).click(); await page.waitForTimeout(1500);
 print((await f.ariaSnapshot()).split('- table')[0]);
+print(await f.getByRole('combobox',{name:'Size in'}).locator('option').allInnerTexts());
