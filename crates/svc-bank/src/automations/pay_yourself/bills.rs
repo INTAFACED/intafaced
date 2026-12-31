@@ -70,6 +70,14 @@ impl Bill {
         !read.unavailable && read.as_of == Some(now) && read.amount == Some(self.amount)
     }
     fn view(&self, d: &Deps<'_>) -> Result<Json, Refusal> {
+        let history = d.t.w.lock.pauses(&self.user, d.now().0).ok();
+        self.view_at(d, history.as_ref())
+    }
+    fn view_at(
+        &self,
+        d: &Deps<'_>,
+        history: Option<&crate::transfers::ports::Pauses>,
+    ) -> Result<Json, Refusal> {
         let stage = if self.stage == "reserved"
             && !d
                 .t
@@ -114,7 +122,14 @@ impl Bill {
         }
         if !self.sent
             && matches!(self.stage.as_str(), "waiting" | "reserved")
-            && let Some(at) = new_payee::later(d.store(), &self.id, self.set_up, self.due, d.now())?
+            && let Some(h) = history
+            && let Some(at) = new_payee::later(
+                d.store(),
+                &self.id,
+                dated::first_day(self.set_up.0, h),
+                self.due,
+                d.now(),
+            )?
             && let Json::Object(fields) = &mut view
         {
             fields.push(("leavesAt".to_owned(), Json::str(at.iso())));
@@ -122,7 +137,7 @@ impl Bill {
         if !self.sent && matches!(self.stage.as_str(), "waiting" | "reserved") {
             dated::explain(
                 &mut view,
-                dated::status(d, &self.user, self.set_up.0, self.due.0, self.reviewed),
+                dated::decide(history, self.set_up.0, self.due.0, self.reviewed, d.now().0),
             );
         }
         Ok(view)
@@ -202,13 +217,13 @@ impl Bill {
             self.stage = "reserved".into();
             return Ok(());
         }
-        if self.due.0 <= now.0 && self.held(bank, now) {
-            if let Some(receipt) =
+        if self.due.0 <= now.0
+            && self.held(bank, now)
+            && let Some(receipt) =
                 dated::dispatch(tx, d, bank, &self.id, &payment, self.due.0, self.reviewed)?
-            {
-                self.receipt = Some(receipt);
-                self.stage = "paid".into();
-            }
+        {
+            self.receipt = Some(receipt);
+            self.stage = "paid".into();
         }
         Ok(())
     }
@@ -221,9 +236,14 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     let rows = with(d.store(), |c| {
         c.query(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE user_id=$1 ORDER BY (stage IN ('waiting','reserved','cancelling')) DESC,due_at,id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
     })?;
+    let history = if rows.is_empty() {
+        None
+    } else {
+        d.t.w.lock.pauses(user, d.now().0).ok()
+    };
     Ok(Json::Array(
         rows.iter()
-            .map(|r| Bill::row(r)?.view(d))
+            .map(|r| Bill::row(r)?.view_at(d, history.as_ref()))
             .collect::<Result<Vec<_>, _>>()?,
     ))
 }
@@ -260,8 +280,16 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
         let next = if bill.stage == "reserved" && bill.due.0 > now.0 {
             bill.due.0
         } else {
-            let soon = now.0.saturating_add(30_000);
-            soon
+            let retry = now.0.saturating_add(30_000);
+            let eligible = bill
+                .set_up
+                .0
+                .saturating_add(crate::partner::NEW_PAYEE_WAIT_MS);
+            if eligible > now.0 {
+                retry.min(eligible)
+            } else {
+                retry
+            }
         };
         tx.execute(&format!("UPDATE bank.dated_bills SET stage=$2,receipt=$3,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&bill.stage,&bill.receipt,&next]).map_err(|e|pg(&e))?;
         Ok(bill)

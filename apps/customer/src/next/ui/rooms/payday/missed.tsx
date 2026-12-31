@@ -8,7 +8,7 @@ function useDecision() {
   const plug = usePlug(),
     active = useRef(false);
   const [busy, wait] = useState(false),
-    [message, tell] = useState('');
+    [words, tell] = useState('');
   async function apply(edit: PaydayEdit, success: string, failure: string) {
     if (active.current) return;
     active.current = true;
@@ -22,7 +22,7 @@ function useDecision() {
     active.current = false;
     wait(false);
   }
-  return { busy, message, apply };
+  return { busy, words, apply };
 }
 
 export function SkipWeek({ week, rule }: { week: PaydayPlan['moves'][number]; rule: NonNullable<PaydayPlan['rule']> }) {
@@ -57,7 +57,7 @@ export function SkipWeek({ week, rule }: { week: PaydayPlan['moves'][number]; ru
           Skip this week
         </button>
       )}
-      {act.message ? <p role="status">{act.message}</p> : null}
+      {act.words ? <p role="status">{act.words}</p> : null}
     </div>
   );
 }
@@ -119,7 +119,7 @@ export function MissedPayment({ bill, recipient, refresh }: { bill: DueBill; rec
           </button>
         </>
       )}
-      {act.message ? <p role="status">{act.message}</p> : null}
+      {act.words ? <p role="status">{act.words}</p> : null}
     </div>
   );
 }

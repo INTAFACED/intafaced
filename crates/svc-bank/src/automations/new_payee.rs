@@ -136,17 +136,20 @@ pub(super) fn record(
 pub(crate) fn later(
     store: &Store,
     id: &str,
-    set_up: Instant,
+    free_at: i64,
     due: Instant,
     now: Instant,
 ) -> Result<Option<Instant>, Refusal> {
     let day = due.0.max(now.0);
-    if set_up.0.saturating_add(NEW_PAYEE_WAIT_MS) <= day {
+    if free_at <= day {
         return Ok(None);
     }
     // Asked for its own day. By then today's room is free again.
     with(store, |c| {
-        read(c, id)?.map_or(Ok(None), |bill| Ok(verdict(c, id, &bill, Instant(day))?.0))
+        read(c, id)?.map_or(Ok(None), |mut bill| {
+            bill.free_at = free_at;
+            Ok(verdict(c, id, &bill, Instant(day))?.0)
+        })
     })
 }
 

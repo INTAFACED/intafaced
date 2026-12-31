@@ -89,6 +89,14 @@ impl Order {
         }
     }
     fn view(&self, d: &Deps<'_>) -> Result<Json, Refusal> {
+        let history = d.t.w.lock.pauses(&self.user, d.now().0).ok();
+        self.view_at(d, history.as_ref())
+    }
+    fn view_at(
+        &self,
+        d: &Deps<'_>,
+        history: Option<&crate::transfers::ports::Pauses>,
+    ) -> Result<Json, Refusal> {
         let mut view = Json::obj([
             ("id", Json::str(&self.id)),
             ("plan", Json::str(&self.plan)),
@@ -132,8 +140,14 @@ impl Order {
         }
         if !self.sent
             && matches!(self.stage.as_str(), "waiting" | "reserved")
-            && let Some(at) =
-                new_payee::later(d.store(), &self.id, self.set_up, Instant(self.due), d.now())?
+            && let Some(h) = history
+            && let Some(at) = new_payee::later(
+                d.store(),
+                &self.id,
+                dated::first_day(self.set_up.0, h),
+                Instant(self.due),
+                d.now(),
+            )?
             && let Json::Object(fields) = &mut view
         {
             fields.push(("leavesMs".to_owned(), Json::str(at.0.to_string())));
@@ -141,7 +155,7 @@ impl Order {
         if matches!(self.stage.as_str(), "waiting" | "reserved") {
             dated::explain(
                 &mut view,
-                dated::status(d, &self.user, self.set_up.0, self.due, self.reviewed),
+                dated::decide(history, self.set_up.0, self.due, self.reviewed, d.now().0),
             );
         }
         Ok(view)
@@ -230,6 +244,9 @@ impl Order {
             return self.save(d, "cancelled");
         }
         if !sent {
+            if self.stage == "submitting" {
+                self.save(d, "reserved")?;
+            }
             if decision != Decision::Ready {
                 return self.save(d, &self.stage.clone());
             }
@@ -258,14 +275,22 @@ impl Order {
             if self.due > d.now().0 {
                 return self.save(d, "reserved");
             }
+            // Commit the handoff before the partner can answer. Only a definite non-payment reopens cancellation.
+            self.save(d, "submitting")?;
             let posted = super::in_tx(d.store(), |tx| {
                 dated::dispatch(tx, d, held, &self.id, &dispatch, self.due, self.reviewed)
-            })?;
-            if posted.is_none() {
-                return self.save(d, "reserved");
+            });
+            match posted {
+                Ok(Some(_)) => {}
+                Ok(None) => return self.save(d, "reserved"),
+                Err(e) => {
+                    if !exists(&dispatch)? {
+                        self.save(d, "reserved")?;
+                    }
+                    return Err(e);
+                }
             }
-            self.save(d, "submitting")?;
-        } else if matches!(self.stage.as_str(), "waiting" | "reserved") {
+        } else if !self.sent || matches!(self.stage.as_str(), "waiting" | "reserved") {
             // The journal committed and the app restarted before saving the handoff.
             super::in_tx(d.store(), |tx| {
                 dated::dispatch(tx, d, held, &self.id, &dispatch, self.due, self.reviewed)
@@ -349,9 +374,14 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         )
         .map_err(|e| pg(&e))
     })?;
+    let history = if rows.is_empty() {
+        None
+    } else {
+        d.t.w.lock.pauses(user, d.now().0).ok()
+    };
     Ok(Json::Array(
         rows.iter()
-            .map(|r| Order::row(r).view(d))
+            .map(|r| Order::row(r).view_at(d, history.as_ref()))
             .collect::<Result<_, _>>()?,
     ))
 }

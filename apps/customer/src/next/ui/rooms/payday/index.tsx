@@ -60,7 +60,9 @@ function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
       : undefined;
   const at = first?.leavesAt ? Date.parse(first.leavesAt) : 0;
   const line =
-    first?.stage === 'reserved' && at > now ? first.name + ' · leaves ' + dayDate(at) + ', ' + clockTime(at) : paydayLine(current, now);
+    first?.stage === 'reserved' && !first.pause && at > now
+      ? first.name + ' · leaves ' + dayDate(at) + ', ' + clockTime(at)
+      : paydayLine(current, now);
   return <span>{useCovered(line)} ›</span>;
 }
 

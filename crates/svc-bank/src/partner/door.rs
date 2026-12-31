@@ -837,6 +837,45 @@ mod tests {
     }
 
     #[test]
+    fn early_bills_share_the_day_and_a_recent_transfer_reserve_counts_once() {
+        let p = with("3000");
+        let room = || p.lock().day_left("ada", "USDC", T).unwrap();
+        for (id, pot, amount) in [
+            ("now", pot_of("bank-pay:now"), "600"),
+            ("later", bill("later"), "400"),
+            ("last", bill("last"), "0.01"),
+        ] {
+            let reserve = ask(
+                &format!("dated-bill:{id}:reserve"),
+                main(),
+                pot.clone(),
+                amount,
+            );
+            p.lock().move_out(&reserve, Allowance::Daily, T).unwrap();
+            let pay = ask(
+                &format!("dated-bill:{id}:pay"),
+                pot,
+                payouts_account("USDC"),
+                amount,
+            );
+            let send = || p.lock().move_out(&pay, Allowance::DatedToday, T);
+            if id == "last" {
+                assert_eq!(code(send()), OVER_THE_DAY);
+            } else {
+                assert_eq!(send().unwrap().id, send().unwrap().id);
+            }
+            assert_eq!(
+                room(),
+                Some(if id == "now" {
+                    amt("400")
+                } else {
+                    Amount::ZERO
+                })
+            );
+        }
+    }
+
+    #[test]
     fn what_leaves_in_a_day_has_one_limit_and_every_dollar_counts_in_it_once() {
         let p = with("9000");
         let go = |key: &str, from: AccountRef, to: AccountRef, amount: &str, at: Instant| {

@@ -131,7 +131,15 @@ pub(super) fn dispatch(
     let Some(early) = super::new_payee::ready(tx, id, now, &pauses, due, reviewed)? else {
         return Ok(None);
     };
-    let posted = held.pay_dated(request, now, early || reviewed.is_some())?;
+    let posted = held
+        .pay_dated(request, now, early || reviewed.is_some())
+        .or_else(|err| {
+            held.move_by_key(&request.key)
+                .filter(|m| {
+                    m.from == request.from && m.to == request.to && m.amount == request.amount
+                })
+                .ok_or(err)
+        })?;
     super::new_payee::record(tx, id, posted.moved_at, early)?;
     Ok(Some(posted.id))
 }

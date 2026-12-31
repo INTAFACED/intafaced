@@ -238,14 +238,13 @@ impl Bank {
         }
         let label = v("billLabel");
         let named = !label.is_empty();
-        if named {
-            if source != "bill"
+        if named
+            && (source != "bill"
                 || label != label.trim()
                 || label.chars().count() > 60
-                || label.chars().any(char::is_control)
-            {
-                return Err(invalid());
-            }
+                || label.chars().any(char::is_control))
+        {
+            return Err(invalid());
         }
         super::dated::may_send(
             d,

@@ -627,3 +627,127 @@ fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_rev
     assert!(text(&small, "leavesMs").parse::<i64>().unwrap() >= now + 86_400_000);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "199.99");
 }
+
+#[test]
+fn a_scheduled_bank_transfer_checks_the_owner_at_each_step() {
+    use svc_bank::transfers::ports::{Extras, LockState, Pauses};
+    let bank = PretendBank::start();
+    let Some(mut k) = with_settings(Opts::default(), bank.settings()) else {
+        return;
+    };
+    let identity = |frozen: bool, limited: bool, missed: Option<i64>| {
+        let lock = MemoryIdentity::default();
+        lock.locks.lock().unwrap().insert(
+            HOLDER.into(),
+            LockState {
+                locked: false,
+                self_frozen: frozen,
+                unlocks_at: None,
+            },
+        );
+        if let Some(due) = missed {
+            lock.pauses.lock().unwrap().insert(
+                HOLDER.into(),
+                Pauses {
+                    observed: 0,
+                    periods: vec![(due, Some(due + 1))],
+                },
+            );
+        }
+        let extras = MemoryIdentity::default();
+        if limited {
+            extras.set_extras(
+                HOLDER,
+                Extras {
+                    controls: vec!["known_locations".into()],
+                    allowance: Some(("5".into(), "USDC".into())),
+                },
+            );
+        }
+        Wiring {
+            recipients: Box::<MemoryIdentity>::default(),
+            lock: Box::new(lock),
+            extras: Box::new(extras),
+            ..Wiring::none()
+        }
+    };
+    k.door = k.door.with_transfers(identity(false, false, None));
+    k.money().fund(HOLDER, None, "USDC", "50");
+    let payee = uuid();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.save",
+        &Json::obj([
+            ("id", Json::str(&payee)),
+            ("country", Json::str("US")),
+            ("name", Json::str("Test Apartment")),
+            ("account", Json::str("0000000001")),
+            ("bank", Json::str("000000000")),
+        ]),
+    )
+    .ok();
+    let now = k.door.now().0;
+    let plan = |id: &str| {
+        Json::obj([
+            ("id", Json::str(id)),
+            ("payee", Json::str(&payee)),
+            ("minor", Json::str("1000")),
+            ("debit", Json::str("1000")),
+            ("fee", Json::str("0")),
+            ("currency", Json::str("USD")),
+            ("source", Json::str("new")),
+            ("times", Json::str("1")),
+            ("cadence", Json::str("once")),
+            ("firstMs", Json::str((now + 60_000).to_string())),
+        ])
+    };
+    let id = uuid();
+    k.door = k.door.with_transfers(identity(false, true, None));
+    assert_eq!(
+        call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &plan(&id)).code(),
+        "bank.extra_controls_pending"
+    );
+    k.door = k.door.with_transfers(identity(false, false, None));
+    call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &plan(&id)).ok();
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    k.door = k.door.with_transfers(identity(true, false, None));
+    let cancel = Json::obj([("id", Json::str(&id))]);
+    call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &cancel).ok();
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    k.door = k.door.with_transfers(identity(false, false, None));
+    let tick = |k: &crate::card_ops_kit::Kit| {
+        k.db.client()
+            .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+    };
+    tick(&k);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");
+    let id = uuid();
+    call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &plan(&id)).ok();
+    // Move the fixture clock past the due date without polling the bank in between.
+    let due = now - 1000;
+    let set_due = |k: &crate::card_ops_kit::Kit, date: i64| {
+        k.db.client()
+            .execute(
+                "UPDATE bank.bank_orders SET due_ms=$2 WHERE id=$1::text::uuid",
+                &[&id, &date],
+            )
+            .unwrap();
+        k.db.client().execute("UPDATE bank.dated_bills SET due_at=timestamptz 'epoch'+$2::bigint*interval '1 millisecond',set_up_at=timestamptz 'epoch'+($2::bigint-60000)*interval '1 millisecond' WHERE id=$1::text::uuid",&[&id,&date]).unwrap();
+    };
+    set_due(&k, due);
+    for (limited, missed) in [(true, None), (false, Some(due))] {
+        k.door = k.door.with_transfers(identity(false, limited, missed));
+        tick(&k);
+        let held:bool=k.db.client().query_one("SELECT stage='reserved' AND sent_at IS NULL FROM bank.dated_bills WHERE id=$1::text::uuid",&[&id]).unwrap().get(0);
+        assert!(held);
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    }
+    set_due(&k, due - 7 * 86_400_000);
+    tick(&k);
+    tick(&k);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");
+}
