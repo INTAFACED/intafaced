@@ -1159,6 +1159,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       await goesHere(first!, d.of(['the passkey', 'the provider', 'the count'] as const));
       const it = presses.at(-1);
       if (!it) return goesOn(0);
+      // Only the opening comes again: the closing would close it a second time too.
+      breaks['the service takes']!();
       const other = d.of([mobile!, mobile!, second!]);
       // The other one closes it: a screen that asks, or a press that a passkey says no to.
       isAgainst = d.chance(0.5);
@@ -1473,6 +1475,7 @@ describe('whatever happens around a press', () => {
     ['real', 'the last block changes in the middle of a look'],
     ['testers', 'a screen asks while it is pressed'],
     ['real', 'its opening comes a second time, after it was closed elsewhere'],
+    ['real', 'one has the place of an earlier one without an answer'],
   ] as const)('of the wallet of %s, and always told: %s', { timeout: 60_000 }, async (wallet, opening) => {
     for (let seed = 1; seed <= 40; seed += 1) {
       const { log, faults } = await story(seeded(seed), modules, undefined, true, { opening, wallet });
