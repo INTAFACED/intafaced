@@ -108,7 +108,7 @@ export interface PlaceUserOrderIntent {
     readonly first: boolean;
     readonly total: Amount;
     readonly trigger: Amount;
-    readonly worst: Amount;
+    readonly price: Amount;
   };
   readonly clientOrderKey: string;
   readonly builderFee: OrderBuilderFee | null;

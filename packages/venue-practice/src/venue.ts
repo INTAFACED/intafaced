@@ -1856,7 +1856,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       entry.reduceOnly ||
       entry.trigger ||
       guard.total < entry.amount ||
-      (side === 'buy' ? guard.trigger >= mark || guard.worst > guard.trigger : guard.trigger <= mark || guard.worst < guard.trigger)
+      (side === 'buy' ? guard.trigger >= mark || guard.price > guard.trigger : guard.trigger <= mark || guard.price < guard.trigger)
     )
       return this.refuse('venue_rejected', 'The spread stop would fire now or cannot cover this piece.');
     if (guard.first) {
@@ -1870,7 +1870,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       current.trigger?.role !== 'stop_loss' ||
       current.trigger.state !== 'waiting' ||
       current.trigger.price !== guard.trigger ||
-      current.price !== guard.worst ||
+      current.price !== guard.price ||
       current.remaining !== guard.total ||
       (side === 'buy' ? held <= ZERO : held >= ZERO) ||
       abs(held) + entry.amount > guard.total
@@ -1887,7 +1887,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         type: 'market',
         timeInForce: 'IOC',
         amount: guard.total,
-        price: guard.worst,
+        price: guard.price,
         reduceOnly: true,
         trigger: { price: guard.trigger, source: 'mark', role: 'stop_loss' },
         clientOrderKey: guard.key,

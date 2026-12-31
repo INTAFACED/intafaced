@@ -155,6 +155,7 @@ const amountOrNull = (v: string | null) => (v === null ? null : parseAmount(v));
 const fmt = (v: Amount | null) => (v === null ? null : formatAmount(v));
 
 function fromRow(r: Row): VenueAlgoOrder {
+  if ((r.spread_stop === null) !== (r.spread_worst === null)) throw new Error('Incomplete spread stop');
   return {
     id: r.id,
     userId: r.user_id,
@@ -162,7 +163,9 @@ function fromRow(r: Row): VenueAlgoOrder {
     owner: r.owner,
     clientKey: r.client_key,
     kind: r.kind,
-    ...(r.spread_stop === null ? {} : { stop: { trigger: parseAmount(r.spread_stop), worst: parseAmount(r.spread_worst!) } }),
+    ...(r.spread_stop === null || r.spread_worst === null
+      ? {}
+      : { stop: { trigger: parseAmount(r.spread_stop), worst: parseAmount(r.spread_worst) } }),
     ...(r.spread_bps === null ? {} : { spreadBps: r.spread_bps, varySize: r.vary_size, paused: r.paused }),
     symbol: r.symbol,
     side: r.side,

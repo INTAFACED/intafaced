@@ -659,7 +659,15 @@ export class VenueAlgoOrders {
       reduceOnly: false,
       clientOrderKey: venueAlgoKey(claimed, index),
       ...(claimed.stop
-        ? { practiceSpreadStop: { ...claimed.stop, key: spreadStopKey(claimed), first: index === 0, total: claimed.totalQty } }
+        ? {
+            practiceSpreadStop: {
+              trigger: claimed.stop.trigger,
+              price: claimed.stop.worst,
+              key: spreadStopKey(claimed),
+              first: index === 0,
+              total: claimed.totalQty,
+            },
+          }
         : {}),
       builderFee: null,
     };
