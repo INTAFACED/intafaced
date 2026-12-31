@@ -1,0 +1,2 @@
+await t.go('/you'); await t.snap('g-you');
+console.log((await page.locator('body').innerText()).slice(0,2500));
