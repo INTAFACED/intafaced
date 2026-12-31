@@ -63,10 +63,19 @@ export function watchLink(listener: (event: LinkEvent) => void): () => void {
 }
 
 let answeredAt = -Infinity;
+let another: ReturnType<typeof setTimeout> | undefined;
+/** Told at once, and then at most every five seconds. Our services come back one after the other: the last of them is told too. */
 export function answeredAgain(): void {
   readArrived();
   const now = Date.now();
-  if (Math.abs(now - answeredAt) < ANSWERED_AGAIN_MS) return;
+  const since = Math.abs(now - answeredAt);
+  if (since < ANSWERED_AGAIN_MS) {
+    another ??= setTimeout(() => {
+      another = undefined;
+      answeredAgain();
+    }, ANSWERED_AGAIN_MS - since);
+    return;
+  }
   answeredAt = now;
   tell('answered');
 }

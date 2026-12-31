@@ -74,4 +74,24 @@ describe('a stream that is closed', () => {
     close();
     expect(Socket.all[0]!.closed).toBe(0);
   });
+
+  // Catches: every open page knocking in the same moment, every two seconds, for as long as the services are away.
+  it('many pages that lost the line together don’t knock together, first or later', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', Socket);
+    const pages = Array.from({ length: 40 }, () =>
+      openLiveStream('wss://test', handlers(), 2_000, undefined, () => 150 + Math.random() * 100),
+    );
+    const at: number[] = [];
+    const drop = () => Socket.all.splice(0).forEach((one) => one.onclose?.({}));
+    drop();
+    for (let ms = 0; ms <= 3_300; ms += 10) {
+      vi.advanceTimersByTime(10);
+      if (ms > 300) Socket.all.forEach(() => at.push(ms));
+      drop();
+    }
+    expect(at).toHaveLength(40);
+    for (let from = 0; from < 3_300; from += 100) expect(at.filter((ms) => ms >= from && ms < from + 100).length).toBeLessThan(20);
+    for (const close of pages) close();
+  });
 });
