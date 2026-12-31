@@ -8,11 +8,14 @@ import type { AlonePart, AloneRun } from '../../../plug/alone.ts';
 import type { LabDraft, LabIdea, LabPart, LabResult, LabRow, LabTest } from '../../../plug/lab.ts';
 import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
 import type { Connector } from '../../../plug/rooms/ai.ts';
+import { sentence } from '../../../base/assistant-sentence.ts';
 import { still } from '../../../base/known.ts';
+import { labWords } from '../../../base/lab-of.ts';
 import { day, HouseIs, hour, useKnown, type House } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { AsksToRun, type HoldTo } from './ask.tsx';
 import { commandOf, Connect, follow, isUnwanted } from './connect.tsx';
+import { Example, exampleOf } from './first.tsx';
 import { Idea, useTests } from './idea.tsx';
 import { YourAI } from './laptop.tsx';
 import { YourAIPhone } from './phone.tsx';
@@ -106,13 +109,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 /** One device of theirs. */
-function device(of: () => JSX.Element, plug: Partial<Plug> = {}) {
+function device(of: () => JSX.Element, plug: Partial<Plug> = {}, leave?: House['leave']) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     draw = () =>
       act(async () =>
         root.render(
-          <HouseIs.Provider value={partial<House>({ plug: partial<Plug>(plug) })}>
+          <HouseIs.Provider value={partial<House>({ plug: partial<Plug>(plug), ...(leave ? { leave } : {}) })}>
             <Shown />
           </HouseIs.Provider>,
         ),
@@ -198,6 +201,26 @@ it('finds the money on a new device after the transfer but before the final sign
   expect(stop).toHaveBeenCalledWith(ID, true);
   expect(bringBack).toHaveBeenCalledWith(ID);
   expect(start).not.toHaveBeenCalled();
+});
+
+// Catches: an example a phone can only look at, and one that leads to a Lab that doesn't run.
+it('takes the example to the Lab, where one runs', async () => {
+  const leave = vi.fn<NonNullable<House['leave']>>(),
+    plug = (name: string): Partial<Plug> => ({
+      lab: partial<LabPart>({}),
+      nextDoor: still({ is: 'known', at: NOW, value: [{ name }] }),
+      candles: () => ({ ...still({ is: 'loading' as const }), older: async () => false }),
+    }),
+    phone = device(() => <Example phone />, plug('lab'), leave);
+  await phone.draw();
+  await phone.press('ETH');
+  await phone.press('Test this idea');
+  expect(leave.mock.calls).toEqual([[{ room: 'lab' }]]);
+  expect(labWords.read()).toBe(sentence(exampleOf('ETH')));
+  labWords.say('');
+  const without = device(() => <Example phone />, plug('bank'), leave);
+  await without.draw();
+  expect(without.names().join()).not.toContain('Test this idea');
 });
 
 it('keeps the funded trading account visible after the job leaves the inbox', async () => {

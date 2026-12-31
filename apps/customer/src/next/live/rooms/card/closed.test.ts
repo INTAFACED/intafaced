@@ -7,7 +7,7 @@ import type { Store } from '../../store';
 import type { RoomDeps } from '../index';
 import { cardsClosed } from './closed.ts';
 
-const DOWN = { kind: 'offline' } as unknown as NonNullable<Reading<unknown>['failure']>;
+const DOWN: Reading<unknown>['failure'] = { ok: false, reason: 'unreachable', message: 'Down.' };
 /** What the room says for what the bank answers: null is no answer yet, 'down' none at all. */
 function said(user: string | null, makes: boolean | null | 'down', cards: number | null | 'down' = null) {
   const told = (answer: unknown): Store<Reading<unknown>> => {
@@ -15,12 +15,14 @@ function said(user: string | null, makes: boolean | null | 'down', cards: number
       return { read: () => now, watch: () => () => undefined };
     },
     asked: string[] = [],
-    read = ((key: string) => {
+    read: RoomDeps['read'] = <T>(key: string) => {
       asked.push(key);
-      return key.startsWith('card:makes:')
-        ? told(typeof makes === 'boolean' ? { ready: makes } : makes)
-        : told(typeof cards === 'number' ? Array.from({ length: cards }, () => ({})) : cards);
-    }) as unknown as RoomDeps['read'],
+      return (
+        key.startsWith('card:makes:')
+          ? told(typeof makes === 'boolean' ? { ready: makes } : makes)
+          : told(typeof cards === 'number' ? Array.from({ length: cards }, () => ({})) : cards)
+      ) as Store<Reading<T>>;
+    },
     now = cardsClosed({ api: () => ({}) as never, userId: { read: () => user, watch: () => () => undefined }, read }).read();
   return { now: 'value' in now ? now.value : now.is, asked };
 }
