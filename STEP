@@ -1,12 +1,3 @@
-await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
-await every(); await page.getByRole('button',{name:/^What can leave/}).last().click(); await page.waitForTimeout(4500);
-await page.getByRole('button',{name:'$250',exact:true}).click(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/\$250 a day/}).click(); await page.waitForTimeout(3500);
-const lim=await words('What can leave',300);
-await t.go('/money'); await page.getByRole('tablist',{name:'Rooms'}).getByRole('tab',{name:'Money'}).click(); await page.waitForTimeout(4000); await t.snap('d-open-money');
-const m=(await page.locator('body').innerText());
-await every(); await page.getByRole('button',{name:/^Pay\n|^Pay[A ]/}).filter({hasText:'all from one line'}).first().click(); await page.waitForTimeout(3500); await t.snap('d-open-pay');
-const pay=await words('Desk',150);
-const s=await t.ask('freeze'); 
-await page.waitForTimeout(2000); await t.snap('d-ask-freeze');
-return {lim, m:m.slice(m.indexOf('Everything you have'),m.indexOf('Coins you can own'))+m.slice(m.indexOf('Your wallet\nOnly'), m.indexOf('Get paid')), pay, s: String(s).slice(0,800)};
+await page.getByRole('option',{name:/Freeze my account/}).first().click().catch(async()=>{ await page.getByText('Freeze my account').first().click(); });
+await page.waitForTimeout(3000); await t.snap('d-freeze');
+return {a: (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…').slice(-1200), bs:(await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).filter(s=>/freez|hold|confirm|yes/i.test(s))};
