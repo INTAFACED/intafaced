@@ -90,12 +90,8 @@ it('says before a payment to an address why it can’t go, and nothing where it 
   expect(wardSays({ ...open, left: '0', frees: [{ from: AT, amount: '500' }] }, '1', at)).toMatch(
     /^Your limit lets nothing more go now\. It lets \$500\.00 from .+\.$/,
   );
-  for (const [now, much] of [
-    [open, '250'],
-    [open, null],
-    [{ ...open, day: null, left: null, frees: [] }, '9000'],
-  ] as const)
-    expect(wardSays(now, much, at)).toBeNull();
+  for (const much of ['250', null]) expect(wardSays(open, much, at)).toBeNull();
+  expect(wardSays({ ...open, day: null, left: null, frees: [] }, '9000', at)).toBeNull();
   for (const much of ['1', null]) expect(wardSays({ ...open, offSince: AT }, much, at)).toBe(OFF);
 });
 
