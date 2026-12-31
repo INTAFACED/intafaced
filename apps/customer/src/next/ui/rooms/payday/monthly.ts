@@ -1,5 +1,5 @@
 /** A bill that comes every month: when, and the words for it. The bank works the day out by the same rule and refuses a plan whose next month differs. */
-import { dayDate, deviceTimeZone, wallClock, type Zone } from '../../../../shared/time.ts';
+import { dayDate, dayIn, deviceTimeZone, utcDay, wallClock, type Zone } from '../../../../shared/time.ts';
 
 const DAY_MS = 86_400_000;
 /** The zone somebody reads their days in, by the name it has everywhere. */
@@ -25,5 +25,12 @@ export function monthLater(first: number, timeZone: string, months = 1): number 
 const nth = (day: number): string => day + (day % 100 > 10 && day % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][day % 10] ?? 'th'));
 /** "On the 3rd", and what becomes of it in a month that has no such day. */
 export const onThe = (day: number): string => 'On the ' + nth(day) + (day > 28 ? ', or the last day of shorter months' : ' of every month');
-/** The day by its date alone, as the rows have it. */
-export const monthDay = (ms: string | number): string => dayDate(Number(ms));
+/** The day as whoever set the bill counted it: a traveller's own calendar can already be one day on. */
+const noon = (ms: number, timeZone: string): number => {
+  const { year, month, day } = wallClock(ms, timeZone);
+  return Date.UTC(year, month - 1, day, 12);
+};
+export const monthDay = (ms: string | number, timeZone: string): string => dayDate(noon(Number(ms), timeZone), 'UTC');
+/** The town whose clock the bill keeps, only where the reader's own day is another one. */
+export const countedIn = (ms: string | number, timeZone: string): string | null =>
+  dayIn(Number(ms)) === utcDay(noon(Number(ms), timeZone)) ? null : timeZone.split('/').at(-1)!.replaceAll('_', ' ');

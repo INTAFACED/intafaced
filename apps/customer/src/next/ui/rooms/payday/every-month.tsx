@@ -2,7 +2,7 @@
 import { useState, type JSX } from 'react';
 import type { BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
 import { useOne } from '../family.tsx';
-import { monthDay } from './monthly.ts';
+import { countedIn, monthDay } from './monthly.ts';
 
 /** Not on its way yet, so it can still be left out. */
 const canLeaveOut = ({ stage }: BankOrder): boolean => stage === 'waiting' || stage === 'reserved';
@@ -26,12 +26,13 @@ export function EveryMonth({
     act = useOne(),
     { monthly } = order;
   if (!monthly) return null;
-  const { nextMs, stopped } = monthly,
+  const { nextMs, stopped, timeZone } = monthly,
     out = canLeaveOut(order);
   if (!last) return null;
   if (stopped) return <p>Every month, stopped. Nothing more leaves.</p>;
-  const when = monthDay(order.dueMs),
-    next = nextMs === null ? null : monthDay(nextMs),
+  const when = monthDay(order.dueMs, timeZone),
+    town = countedIn(order.dueMs, timeZone),
+    next = nextMs === null ? null : monthDay(nextMs, timeZone),
     back =
       order.stage !== 'reserved'
         ? ''
@@ -49,12 +50,15 @@ export function EveryMonth({
       });
   return (
     <>
-      <p>{next ? 'Every month, next on ' + next : 'Every month'}</p>
+      <p>
+        Every month. {next ? `This one is for ${when}, the one after for ${next}.` : ''}
+        {town ? ` The days are those in ${town}.` : ''}
+      </p>
       {sure ? (
         <div className="pd-check">
           <p>
             {sure === 'skip'
-              ? `Leave out ${name} on ${when}?${back}${next ? ` The next one is on ${next}.` : ''}`
+              ? `Leave out ${name} on ${when}?${back}${next ? ` The one for ${next} still comes.` : ''}`
               : `Stop ${name} for every month from now on?${out ? back : ''} What has left already isn’t taken back.`}
           </p>
           <div className="pd-do">
