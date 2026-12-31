@@ -1,4 +1,3 @@
 globalThis.P = print;
-const o = O.page; await k(o).getByRole('button',{name:'My main key is on this device'}).first().click(); await o.waitForTimeout(6000); print('OLD PHONE, my main key is on this device:', await say(o, 700)); await O.snap('15-old-key');
-const r = N.page; await row(r,'Everyday wallet').click(); await r.waitForTimeout(3000); print('EVERYDAY', (await say(r, 1500))); await N.snap('10-everyday');
-const h = HEIR.page; await h.goto(U+'/uc/account'); await h.waitForTimeout(7000); print('HEIR', (await h.locator('body').innerText()).match(/Your account[\s\S]*/)[0].slice(0,900).replace(/\n+/g,' / ')); print(await btns(h)); await HEIR.snap('1');
+const h = HEIR.page; await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(8000); print('HEIR', await say(h, 1200)); print((await btns(h)).slice(-300)); await HEIR.snap('2-helped');
+const r = N.page; await row(r,'Heir').click(); await r.waitForTimeout(2500); print('OWNER HEIR', (await say(r,1300)).slice(300)); print(await k(r).locator('button').allInnerTexts());
