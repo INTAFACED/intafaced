@@ -12,6 +12,7 @@ import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
 import type { Station } from '../power.js';
+import { signWords } from '../sign.js';
 
 const PART = 'people-pay';
 
@@ -269,14 +270,9 @@ export class PeoplePay implements Part {
           validAfter: BigInt(m.validAfter ?? 0),
           validBefore: BigInt(m.validBefore ?? 0),
         });
-        return { id: one.id, signature: await this.sign(who, one) };
+        return { id: one.id, signature: await signWords(who, one) };
       }),
     );
-  }
-  private sign(who: Human, { typedData: d }: Pick<Words, 'typedData'>): Promise<Hex> {
-    const { EIP712Domain: _, ...types } = d.types;
-    const domain = { ...d.domain, verifyingContract: hexOf(d.domain.verifyingContract) };
-    return who.wallet.signTypedData({ domain, types, primaryType: d.primaryType, message: d.message });
   }
   /** The signatures go to the service, sometimes twice at once. What it says to that is held against what then happens. */
   private async hands(
@@ -474,7 +470,7 @@ export class PeoplePay implements Part {
     const words = await this.front.ask(l.who, call.LINK_BACK_WORDS, { at: { code: l.code } });
     if (words.is !== 'yes') return;
     const { toSign } = call.LINK_BACK_WORDS.output.parse(words.json);
-    const signatures = await Promise.all(toSign.map(async (one) => ({ id: one.id, signature: await this.sign(l.who, one) })));
+    const signatures = await Promise.all(toSign.map(async (one) => ({ id: one.id, signature: await signWords(l.who, one) })));
     l.deal.stopping = true;
     const heard = await this.front.ask(l.who, call.LINK_TAKE_BACK, { at: { code: l.code }, body: { signatures } });
     this.book.say(`${l.who.key} takes ${l.marker} back: ${heard.is === 'no' ? heard.code : heard.is}`);
@@ -497,7 +493,7 @@ export class PeoplePay implements Part {
     const { toSign } = call.PAYMENT_STOP_WORDS.output.parse(words.json);
     this.stopWords([pay.deal], toSign);
     pay.deal.stopping = true;
-    const signatures = await Promise.all(toSign.map(async (one) => ({ id: one.id, signature: await this.sign(pay.who, one) })));
+    const signatures = await Promise.all(toSign.map(async (one) => ({ id: one.id, signature: await signWords(pay.who, one) })));
     const heard = await this.front.ask(pay.who, call.PAYMENT_STOP, { at: { id: pay.payId }, body: { signatures } });
     this.book.say(`${pay.who.key} stops ${pay.deal.name}: ${heard.is === 'no' ? heard.code : heard.is}`);
   }
@@ -510,7 +506,7 @@ export class PeoplePay implements Part {
       const deal = r.deals.get(id);
       if (deal !== undefined) deal.stopping = true;
     }
-    const signatures = await Promise.all(toSign.map(async (one) => ({ id: one.id, signature: await this.sign(r.who, one) })));
+    const signatures = await Promise.all(toSign.map(async (one) => ({ id: one.id, signature: await signWords(r.who, one) })));
     const heard = await this.front.ask(r.who, call.REPEAT_STOP, { at: { id: r.id }, body: { signatures } });
     this.book.say(`${r.who.key} stops the repeat ${r.marker}: ${heard.is === 'no' ? heard.code : heard.is}`);
   }

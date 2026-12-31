@@ -146,10 +146,15 @@ export class WalletPromises implements Part {
       return from.length === 0 ? undefined : work(dice.one(from));
     };
     const open = (o: Order) => !o.dropped;
+    const plays = this.rooms.length > 0;
     this.acts = [
-      { weight: 26, does: () => this.pays() },
-      { weight: 5, does: () => this.atOnce() },
-      { weight: 4, does: () => this.ahead() },
+      ...(plays
+        ? [
+            { weight: 26, does: () => this.pays() },
+            { weight: 5, does: () => this.atOnce() },
+            { weight: 4, does: () => this.ahead() },
+          ]
+        : []),
       {
         weight: 22,
         does: some(
@@ -849,7 +854,10 @@ export class WalletPromises implements Part {
     const { book, town } = this;
     const before = book.deals.filter((d) => d.yes);
     const input = { userId: who.id, wallet: who.address };
-    const heard = await this.front.ask(ROOMS[town.dice.one(this.rooms)], call.MONEY_PURSE, { body: input });
+    // Any of them may ask, also where all of them are real.
+    const heard = await this.front.ask(ROOMS[town.dice.one(this.rooms.length === 0 ? PLAYED : this.rooms)], call.MONEY_PURSE, {
+      body: input,
+    });
     if (heard.is !== 'yes') return null;
     const seen = call.MONEY_PURSE.output.parse(heard.json);
     const { asOf, has, promised, free, later } = seen;
@@ -915,6 +923,8 @@ export class WalletPromises implements Part {
   async begins(): Promise<void> {
     const { dice, people } = this.town;
     const { book } = this;
+    // The real ones say it themselves, and were ready only once they had.
+    if (this.rooms.length === 0) return;
     for (let i = dice.whole(0, 5); i > 0; i--) await this.pays(true);
     const early = this.order(dice.one(this.rooms), dice.one(people.all), { to: sure(people.all[0]), units: 1n, dies: this.now + 900n });
     const { who } = early.deal;

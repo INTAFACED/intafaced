@@ -170,8 +170,9 @@ export function judge(c: Case): Verdict {
       if (!isPaid && !over && !c.stopAsked) later.set(p.id, whyNot(p, false));
       continue;
     }
-    // Its time is over, or whoever it was for is out: nobody is charged for a door that is shut to them, not even when they have money again.
-    if (now >= p.validBefore || over || (member && !mayBeIn) || isPaid) {
+    // Its time is over, or whoever it was for is out: nobody is charged for a door that is shut to them, not even when they have money again. Nor is one
+    // sent again that had arrived when they said stop, and that the network has taken back since.
+    if (now >= p.validBefore || over || c.stopAsked || (member && !mayBeIn) || isPaid) {
       dies.add(p.id);
       continue;
     }
@@ -226,7 +227,9 @@ export function stateOfPayment(
   { verdict, now, sends }: { verdict: Pick<Verdict, 'held' | 'dies' | 'excuses' | 'send'>; now: bigint | null; sends: boolean },
 ): { readonly state: PaymentState; readonly why: Why | null } {
   const say = (state: PaymentState, why: Why | null = null) => ({ state, why });
-  if (p.outcome !== 'paid' && p.seen === null && (p.excused || verdict.excuses.has(p.id))) return say('missed', 'ours');
+  // Its time is over in the newest block. Until that block is there for good the network could still turn back to before it.
+  if (p.outcome !== 'paid' && p.seen === null && (p.excused || verdict.excuses.has(p.id)))
+    return say(p.outcome === null ? 'stopping' : 'missed', 'ours');
   if ((p.outcome === 'paid' || p.seen === 'paid') && !p.signed) return say(p.outcome === 'paid' ? 'paid' : 'arrived', 'stray');
   if (p.outcome !== null) return say(p.outcome);
   // Nobody signed it, so there is nothing to take back, stopped or not.

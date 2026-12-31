@@ -19,6 +19,7 @@ import {
   isByCard,
   isNearEnd,
   isOnlyOnce,
+  isSaid,
   isTooLate,
   isUnsigned,
   priceOf,
@@ -331,7 +332,18 @@ function fromTheFirst(rows: readonly PaymentRow[], signatures: readonly Signed[]
   return wanted;
 }
 /** Written down first and sent afterwards, so an answer that got lost changes nothing. */
-export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
+export async function sign(app: App, buyer: Buyer, asked: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
+  try {
+    return await signOnce(app, buyer, asked);
+  } catch (err) {
+    // The same press on another device can have been faster. Then nobody hears that nothing was sent.
+    if (!(err instanceof Refusal) || !err.code.endsWith('_unseen')) throw err;
+    const now = await whole(app, buyer, asked.id);
+    if (!asked.signatures.every((s) => now.payments.some((p) => p.id === s.id && isSaid(p)))) throw err;
+    return purchaseOf(app, now);
+  }
+}
+async function signOnce(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
   const before = await whole(app, buyer, id);
   const rows = toSignOf(before);
   // Signed already: the same press again. The later months that nobody has signed yet have nothing to do with it.

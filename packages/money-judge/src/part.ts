@@ -43,6 +43,11 @@ export interface PartKind {
   readonly service: string;
   /** Services that it asks, if they are part of the day. They begin before it. */
   readonly asks?: readonly string[];
+  /**
+   * It looks at the clock on the wall too, and refuses a network that is ahead of it. A story in which weeks go by then begins so many seconds before
+   * today, and stays behind.
+   */
+  readonly begins?: number;
   /** What this service is started with. `node`: where it finds the network. */
   settings(town: Town, node: string): Readonly<Record<string, string>>;
   open(town: Town, stations: readonly Station[]): Part;
