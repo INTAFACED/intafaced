@@ -1,9 +1,32 @@
-await page.getByRole('button',{name:/Test an idea/}).first().click().catch(async()=>{await page.goto('https://app.local-test.invalid/home');await page.getByRole('button',{name:/Test an idea/}).first().click();});
-await page.waitForTimeout(3500); print(page.url());
-print(await page.evaluate(()=>[...document.querySelectorAll('textarea')].filter(e=>e.offsetParent).map(e=>e.placeholder).join('|')));
-const a=page.locator('textarea:visible').first();
-await a.fill('Buy SOL when momentum is above 5, stop 3%');
-print(await page.evaluate(()=>{const a=[...document.querySelectorAll('textarea')].find(e=>e.offsetParent);const f=a.closest('form')||a.parentElement.parentElement;return [...f.querySelectorAll('button')].map(b=>b.innerText+'|'+b.className).join(' ; ')}));
-await a.press('Enter'); await page.waitForTimeout(6000);
-print(page.url(), await page.evaluate(()=>[...document.querySelectorAll('[class*="lab-"]')].filter(e=>e.offsetParent&&!e.parentElement.closest('[class*="lab-"]')).map(e=>e.className+' >> '+e.innerText.replace(/\s+/g,' ').slice(0,700)).join('\n')));
-await t.snap('first');
+const T=t, FROM=0, TO=8, LONG=750;
+const S=[
+['20910a','Buy SOL when 10 day momentum is positive, stop 3%'],
+['20939a','Buy SOL when RSI is below 30 and the trend is above 5, stop 3%'],
+['20939b','Buy SOL when it is now above 5, stop 3%'],
+['20883a','Buy ETH on the 1 hour chart when the RSI is under 30, dump it at +4, bail at -5'],
+['20883b','Long ETH over 3500, close under 3400, stop 5%'],
+['20883c','Buy bitcoin unless it is already up 5% today, when the RSI is under 40, stop 4%'],
+['20870a','Buy bitcoin when the RSI is below 30, but if it is a Sunday wait, stop 4%'],
+['20870b','Buy AAVE when it crosses 100, sell when it crosses 120, stop 5%'],
+['20848a','Buy bitcoin when it is less than 1% away from its 200 day average, stop 4% or when it closes under the 50 EMA'],
+['20848b','Buy bitcoin when it is 5% away from the 50 EMA, stop 4%'],
+['20852a','Buy BTC on the 1 hour chart when the RSI is below 30, hold 3 days, then sell if it is up 2%, stop at 4%'],
+['20852b','Buy BTC on the 1 hour chart when it is below the 50, take profit at 5%, stop at 3%'],
+['20885','Buy BTC on the 1 hour chart when the RSI is below 30, stop at the 10 candle low or 5% max, target 2R'],
+['20950a','Buy SOL when the RSI is below 30 and smart money is buying the dip, stop 3%'],
+['20950b','Buy SOL when the RSI is below 30 and whales sold above 60k, stop 3%'],
+['21045','Buy BTC on the 1 hour chart when the 14 RSI is below 30. Stop at 5%, start with $500.'],
+];
+const p=T.page; const hero='.lab-hero';
+if(!/\/lab/.test(p.url())){ await p.goto(new URL('/lab',p.url()).href); await p.waitForTimeout(3000); }
+const seen=()=>p.evaluate(()=>{const e=[...document.querySelectorAll('.lab-hero')].find(e=>e.offsetParent)??document.querySelector('main');return e.innerText.replace(/\s+/g,' ')});
+for(const [id,s] of S.slice(FROM,TO)){
+  const a=p.locator('textarea:visible').first();
+  if(!await a.count()){ const c=p.getByRole('button',{name:/^(Change it|Change)$/}).first(); if(await c.count()) await c.click(); else await p.reload(); await a.waitFor({timeout:9000}); }
+  const b0=await seen(); await a.fill(s);
+  await p.getByRole('button',{name:'Read it back to me'}).first().click();
+  for(let i=0;i<24;i++){ await p.waitForTimeout(400); const x=await seen(); if(!/Reading/.test(x)&&(/isn’t clear|Nearly your idea|Test it|Yes, |What you|What starts|Buy when|What is different|understand/i.test(x.replace(s,'')))) break; }
+  await p.waitForTimeout(500);
+  const x=(await seen()).replace(/^Test an idea Your idea, in your own words or as Pine code/,'').replace('Read it back to me Nothing is tested before you say yes. You can also paste Pine code from TradingView.','');
+  print('## '+id+' | '+s+'\n   '+x.slice(0,LONG)); await T.snap(id);
+}
