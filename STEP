@@ -1,4 +1,3 @@
-await page.getByRole('button', { name: /^Against the crowd/ }).click(); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /Read it back to me/ }).click().catch(()=>{}); await page.waitForTimeout(25000);
-await t.snap('idea2');
+await page.getByRole('button', { name: 'Yes, test this' }).click(); await page.waitForTimeout(40000);
+await t.snap('idea3');
 print(JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,45)));
