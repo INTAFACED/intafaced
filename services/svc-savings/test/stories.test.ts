@@ -161,7 +161,8 @@ class Story {
     return { free, savings };
   }
 
-  private async switchesOn({ who, off }: Told, keep: string): Promise<void> {
+  private async switchesOn(told: Told, keep: string): Promise<void> {
+    const { who, off } = told;
     const isFrozen = w.identity.frozen.has(who.id);
     const last = off.at(-1);
     const words = await this.asks(who, call.SAVINGS_WORDS, { body: { id: randomUUID(), keep } });
@@ -171,7 +172,8 @@ class Story {
     const isOff = last?.to === null;
     if (isOff) off[off.length - 1] = { ...last, to: Date.now() };
     const signed = await this.asks(who, call.SAVINGS_SIGN, { at: { id }, body: { signatures } });
-    if (isOff && 'no' in signed) off.push({ at: Date.now(), to: null });
+    if ('is' in signed) told.keep = units(keep);
+    else if (isOff) off.push({ at: Date.now(), to: null });
     const said = 'no' in signed ? signed.no : signed.is.state;
     this.say(`${who.key} on, keeps ${keep}: ${said}`);
     if (isFrozen !== (said === 'savings.frozen') || (!isFrozen && 'no' in signed))
@@ -225,8 +227,8 @@ class Story {
     return true;
   }
   /** So that this much is free in their wallet. What the service says became of it. Most ask again when it is no. */
-  private async brings({ who, came }: Told, need: bigint, alone: boolean): Promise<string> {
-    const mine = { moves: new Set<string>(), alone };
+  private async brings({ who, came, keep }: Told, need: bigint, alone: boolean): Promise<string> {
+    const mine = { moves: new Set<string>(), alone, need, keep };
     came.push(mine);
     for (let tries = 0; ; tries++) {
       const id = randomUUID();

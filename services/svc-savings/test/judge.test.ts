@@ -6,7 +6,7 @@ import { encodeFunctionData } from 'viem';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Judge, toldOf, type Told } from './support/judge.js';
 import { Line } from './support/line.js';
-import { SHOP, until, World } from './support/world.js';
+import { SHOP, until, usd, World } from './support/world.js';
 
 /** The judge of the stories is judged here: something is wrong that the page and the pool agree on, and it has to say so. */
 let w: World, judge: Judge, line: Line;
@@ -72,7 +72,7 @@ it('what was on its way before they asked is no answer to it', async () => {
   await w.look(cal, 'it to be given up', (seen) => seen.moves.some((move) => move.way === 'out' && move.state === 'not_done'));
   line.ahead = 0n;
   const moves = new Set<string>();
-  told.came.push({ moves, alone: true });
+  told.came.push({ moves, alone: true, need: usd(150), keep: usd(100) });
   const first = await w.ok(cal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '150' } });
   moves.add(first.move?.id ?? '');
   await w.chain.automine(true);
@@ -85,9 +85,14 @@ it('what was on its way before they asked is no answer to it', async () => {
   moves.add(second.move?.id ?? '');
   expect(moves.size).toBe(2);
   expect(await says(told)).toEqual([]);
-  // The same two, had the first one been sent after they asked.
+  const twice = ['money came back twice for one payment, which they had been told no about before'];
+  // The same two, had they needed less: then the second brought all of it, and left out nothing of what had come.
+  told.came.splice(0, 1, { moves, alone: true, need: usd(120), keep: usd(100) });
+  expect(await says(told)).toEqual(twice);
+  told.came.splice(0, 1, { moves, alone: true, need: usd(150), keep: usd(100) });
+  // And had the first one been sent after they asked.
   const [early] = sent();
   if (early === undefined) throw new Error('nothing was sent');
   line.handed.splice(line.handed.indexOf(early), 1, { ...early, at: Date.now() });
-  expect(await says(told)).toEqual(['money came back twice for one payment, which they had been told no about before']);
+  expect(await says(told)).toEqual(twice);
 });
