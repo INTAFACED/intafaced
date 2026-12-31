@@ -1,4 +1,6 @@
-const p = await home('phone'); p.page.setDefaultTimeout(8000);
+const p = await open('phone'); p.page.setDefaultTimeout(8000);
 const read = async () => (await p.page.locator('body').innerText()).replace(/\n+/g,' | ');
-const c = p.page.getByRole('button', { name: /^Test an idea/ }).first(); await c.scrollIntoViewIfNeeded(); await c.click(); await p.page.waitForTimeout(6000);
-let y = await read(); await p.snap('p-lab-trading-list'); print('TOP:', y.slice(y.indexOf('Trading by itself') >= 0 ? y.indexOf('Trading by itself') : 0).slice(0,400));
+await p.page.getByRole('button', { name: /^Buy BTC when.*Trades by itself/s }).first().click(); await p.page.waitForTimeout(5000);
+await p.snap('p-trading'); let y = await read(); print(y.slice(y.indexOf('Buy BTC') - 40).slice(0,300));
+await p.page.getByRole('button', { name: 'Stop it' }).first().click(); await p.page.waitForTimeout(3000);
+y = await read(); await p.snap('p-stop-ask'); print('ASK:', y.slice(0,500)); print((await p.page.getByRole('button').allInnerTexts()).join(';').replace(/\n/g,' ').slice(0,300));
