@@ -20,9 +20,12 @@ import {
   type UserVenuePosition,
   type VenueRefusal,
   type VenueSignature,
+  type VenueTrail,
   type VenueTrigger,
   exitProtectsNow,
   openingFeesOf,
+  trailedPrice,
+  trailsStops,
   venueClientOrderId,
 } from '@intafaced/venue-contracts';
 import { feeAdjustedBreakeven } from './breakeven.js';
@@ -104,6 +107,7 @@ export interface ProtectionRequest {
   readonly triggerPrice?: unknown;
   readonly limitPrice?: unknown;
   readonly trailingDistance?: unknown;
+  readonly trailingPercent?: unknown;
   readonly triggerSource?: unknown;
   readonly clientOrderId?: unknown;
   readonly attachTo?: unknown;
@@ -125,6 +129,7 @@ export interface ProtectionView {
   readonly triggerPrice: string | null;
   readonly limitPrice: string | null;
   readonly trailingDistance: string | null;
+  readonly trailingPercent?: string | null;
   readonly currentTrigger: string | null;
   readonly status: 'armed' | 'triggered' | 'filled' | 'failed' | 'cancelled';
   readonly failure: string | null;
@@ -217,6 +222,8 @@ const SOURCES: ReadonlySet<string> = new Set(['mark', 'last', 'index']);
 function bad(message: string): never {
   throw new ProtectionError('trade.protection_request_invalid', message, 400);
 }
+
+const isGiven = (v: unknown): boolean => v !== undefined && v !== null && v !== '';
 
 function positive(v: unknown, field: string): Amount {
   if (typeof v !== 'string' || !DECIMAL_RE.test(v)) bad(`${field} must be a decimal string`);
@@ -452,8 +459,13 @@ export class VenueProtections implements AgentUse {
     if (typeof req.kind !== 'string' || !KINDS.has(req.kind))
       bad('kind must be take_profit, take_profit_limit, stop_loss, stop_market, stop_limit or trailing_stop');
     const kind = req.kind as ProtectionKind;
+    const byPercent = kind === 'trailing_stop' && isGiven(req.trailingPercent);
+    if (byPercent && isGiven(req.trailingDistance)) bad('a trailing stop follows by a distance or by a percent, not by both');
+    if (kind !== 'trailing_stop' && isGiven(req.trailingPercent))
+      throw new ProtectionError('trade.conditional_field_unsupported', `a ${kind.replaceAll('_', ' ')} does not take trailingPercent`, 400);
     for (const field of PRICE_FIELDS) {
-      const given = req[field] !== undefined && req[field] !== null && req[field] !== '';
+      if (field === 'trailingDistance' && byPercent) continue;
+      const given = isGiven(req[field]);
       if (given && !FIELDS[kind].includes(field)) {
         throw new ProtectionError('trade.conditional_field_unsupported', `a ${kind.replaceAll('_', ' ')} does not take ${field}`, 400);
       }
@@ -472,7 +484,13 @@ export class VenueProtections implements AgentUse {
     const quantity = positive(req.quantity, 'quantity');
     const triggerPrice = FIELDS[kind].includes('triggerPrice') ? positive(req.triggerPrice, 'triggerPrice') : null;
     const limitPrice = FIELDS[kind].includes('limitPrice') ? positive(req.limitPrice, 'limitPrice') : null;
-    const trailingDistance = FIELDS[kind].includes('trailingDistance') ? positive(req.trailingDistance, 'trailingDistance') : null;
+    const trailingDistance =
+      FIELDS[kind].includes('trailingDistance') && !byPercent ? positive(req.trailingDistance, 'trailingDistance') : null;
+    const trail: VenueTrail | null = byPercent
+      ? { by: 'percent', retracement: positive(req.trailingPercent, 'trailingPercent') }
+      : trailingDistance === null
+        ? null
+        : { by: 'price', retracement: trailingDistance };
     const attachTo = typeof req.attachTo === 'string' && req.attachTo !== '' ? req.attachTo : null;
     if (attachTo && kind !== 'take_profit' && kind !== 'stop_loss') bad('only a take profit or a stop loss is attached to an entry order');
     const replaces = [req.replaces ?? []].flat().filter((id) => id !== '');
@@ -561,7 +579,10 @@ export class VenueProtections implements AgentUse {
       }
     }
 
-    const venueTakes = kind !== 'trailing_stop' && (market.triggerSources ?? []).includes(source as 'mark' | 'last');
+    // Where the venue moves the stop itself, it stands there whatever happens to us, and needs no permission of ours.
+    const venueTrails = trail !== null && trailsStops(venue.venue) && source === 'mark';
+    if (byPercent && !venueTrails) bad(`${venue.venue.displayName} follows no price by a percent on the ${sourceWords(source)}`);
+    const venueTakes = (kind !== 'trailing_stop' || venueTrails) && (market.triggerSources ?? []).includes(source as 'mark' | 'last');
     const engineTakes = (kind === 'stop_market' || kind === 'trailing_stop') && (source === 'mark' || source === 'index');
     if (!venueTakes && !engineTakes) {
       throw new ProtectionError(
@@ -578,6 +599,13 @@ export class VenueProtections implements AgentUse {
         400,
       );
     }
+    const beginsAt = venueTrails && trail && price !== null ? trailedPrice({ side, trail, best: price, tick: market.tickSize }) : null;
+    if (venueTrails && (beginsAt === null || beginsAt <= ZERO))
+      bad(
+        price === null
+          ? `no price of ${symbol} is known right now for the stop to follow`
+          : 'that far behind the price there is no price left for the stop',
+      );
     if (triggerPrice !== null && price !== null && !unfilledEntry)
       requireRightSide({ kind, side, triggerPrice, against: price, words: sourceWords(source), now: true });
 
@@ -605,13 +633,14 @@ export class VenueProtections implements AgentUse {
         side,
         type: atLimit(kind) ? 'limit' : 'market',
         amount: quantity,
-        price: atLimit(kind) ? (limitPrice as Amount) : this.worstPrice(side, triggerPrice as Amount, market.tickSize),
+        price: atLimit(kind) ? (limitPrice as Amount) : this.worstPrice(side, (beginsAt ?? triggerPrice) as Amount, market.tickSize),
         timeInForce: atLimit(kind) ? 'GTC' : 'IOC',
         reduceOnly: true,
         trigger: {
-          price: triggerPrice as Amount,
+          price: (beginsAt ?? triggerPrice) as Amount,
           source: source as 'mark' | 'last',
           role,
+          ...(venueTrails && trail ? { trail } : {}),
         },
         parentClientOrderKey: parentKey,
         clientOrderKey: `protection:${account.owner}:${kind}:${clientOrderId}`,
@@ -821,6 +850,13 @@ export class VenueProtections implements AgentUse {
       throw new ProtectionError(
         'trade.trigger_not_resting',
         `no stop or take profit ${cloid} waits on ${symbol} on ${venue.venue.displayName}: nothing was moved`,
+        409,
+      );
+    }
+    if (order.trigger.trail) {
+      throw new ProtectionError(
+        'trade.trigger_move_not_offered',
+        `${venue.venue.displayName} moves this stop itself, after the price: set another stop in its place to change it. Nothing was moved`,
         409,
       );
     }
@@ -1496,11 +1532,21 @@ function engineView(row: EngineProtection, order: UserVenueOrder | null): Protec
   };
 }
 
-const movedKind = ({ type }: UserVenueOrder, { role }: VenueTrigger): ProtectionKind =>
-  role === 'take_profit' ? (type === 'limit' ? 'take_profit_limit' : 'take_profit') : type === 'limit' ? 'stop_limit' : 'stop_loss';
+const movedKind = ({ type }: UserVenueOrder, { role, trail }: VenueTrigger): ProtectionKind =>
+  trail
+    ? 'trailing_stop'
+    : role === 'take_profit'
+      ? type === 'limit'
+        ? 'take_profit_limit'
+        : 'take_profit'
+      : type === 'limit'
+        ? 'stop_limit'
+        : 'stop_loss';
 
 function venueView(o: VenueOrderByKey): ProtectionView | null {
-  const placed = /^protection:0x[0-9a-f]{40}:(take_profit_limit|take_profit|stop_loss|stop_market|stop_limit):(.+)$/.exec(o.clientOrderKey);
+  const placed = /^protection:0x[0-9a-f]{40}:(take_profit_limit|take_profit|stop_loss|stop_market|stop_limit|trailing_stop):(.+)$/.exec(
+    o.clientOrderKey,
+  );
   const moved = placed ? null : /^trigger-move:0x[0-9a-f]{40}:(.+)$/.exec(o.clientOrderKey);
   const sentWithEntry = placed || moved ? null : /^order:0x[0-9a-f]{40}:(.+:(?:take_profit|stop_loss))$/.exec(o.clientOrderKey);
   const clientOrderId = placed?.[2] ?? moved?.[1] ?? sentWithEntry?.[1];
@@ -1532,8 +1578,9 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
     triggerSource: trigger.source,
     triggerPrice: formatAmount(trigger.price),
     limitPrice: atLimit(kind) ? formatAmount(order.price) : null,
-    trailingDistance: null,
-    currentTrigger: null,
+    trailingDistance: trigger.trail?.by === 'price' ? formatAmount(trigger.trail.retracement) : null,
+    trailingPercent: trigger.trail?.by === 'percent' ? formatAmount(trigger.trail.retracement) : null,
+    currentTrigger: trigger.trail ? formatAmount(trigger.price) : null,
     status,
     failure: trigger.failure,
     cancelReason: order.cancelReason ?? null,

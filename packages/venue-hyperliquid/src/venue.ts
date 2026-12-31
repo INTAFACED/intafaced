@@ -500,6 +500,9 @@ function triggerWire(
       'not_offered',
       `${venue.displayName} judges a trigger order on its mark price only, not the ${trigger.source} price`,
     );
+  // External: Hyperliquid has a `trailingStop` action of its own (exchange endpoint page, read 31 Dec 2026). It takes no client order id, so an answer
+  // that is lost could not be looked up. Until that is settled there, nothing goes out: a plain stop in its place would stand still.
+  if (trigger.trail) throw refusal(venueId, 'not_offered', `${venue.displayName} takes no stop that follows the price from here yet`);
   const entryIssue = isTriggerEntry(intent) ? triggerEntryProblem(intent) : null;
   if (entryIssue) throw refusal(venueId, 'not_offered', entryIssue);
   if (intent.type === 'limit' && intent.timeInForce !== 'GTC')

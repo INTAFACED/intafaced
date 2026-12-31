@@ -44,10 +44,21 @@ export type VenueTimeInForce = 'GTC' | 'IOC' | 'ALO';
 export type VenueTriggerSource = 'mark' | 'last';
 export const VENUE_TRIGGER_SOURCES: readonly VenueTriggerSource[] = ['mark', 'last'];
 
+/** How far behind the best price a stop follows it: a distance in the market's own price, or a percent ("2" is 2%) of the best price. */
+export interface VenueTrail {
+  readonly by: 'price' | 'percent';
+  readonly retracement: Amount;
+  /** The best mark price since it began. Only the exchange writes it. Absent or null: it hasn't begun, because its entry still waits. */
+  readonly watermark?: Amount | null;
+}
+
 export interface VenueTrigger {
+  /** Of a stop that follows the price: where it stands now. In an order that is only asked for: where it would begin. */
   readonly price: Amount;
   readonly source: VenueTriggerSource;
   readonly role: 'take_profit' | 'stop_loss';
+  /** The exchange moves this stop after the price, never back (`trail.ts`). */
+  readonly trail?: VenueTrail | null;
 }
 
 export type VenueSelfTradeMode = 'cancel_resting' | 'cancel_new' | 'cancel_both';
@@ -1660,6 +1671,8 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly amendsInPlace?: boolean;
   readonly replacesCarryBuilderFee?: boolean;
   readonly movesTriggersInPlace?: boolean;
+  /** External: The venue itself holds a stop that follows the price (`trigger.trail`). Read through `trailsStops`. */
+  readonly trailsStops?: true;
   readonly replacedOrdersPostOnly?: boolean;
   readonly cancelsPerAction?: number;
   readonly scheduledCancel?: { readonly minLeadMs: number; readonly firesPerDay?: number };

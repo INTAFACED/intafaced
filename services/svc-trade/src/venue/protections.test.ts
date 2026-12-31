@@ -2479,6 +2479,126 @@ describe('engine protections against the real practice exchange (project-state#5
     };
   }
 
+  describe('a trailing stop the exchange moves itself (project-state#6014)', () => {
+    type Env = Awaited<ReturnType<typeof setupPractice>>;
+    const asked = (clientOrderId: string, more: Record<string, unknown> = {}) => ({
+      owner,
+      symbol: ETH,
+      kind: 'trailing_stop',
+      side: 'sell',
+      quantity: '1',
+      trailingPercent: '2',
+      clientOrderId,
+      ...more,
+    });
+    const place = async (env: Env, clientOrderId: string, more: Record<string, unknown> = {}) => {
+      const created = await env.protections.create(person, asked(clientOrderId, more));
+      if (created.restsOn !== 'venue') throw new Error('it has to rest at the exchange');
+      return created;
+    };
+    const stops = async (env: Env) =>
+      (await env.practice.openOrders(env.acct)).value.map((o) => [
+        o.venueClientOrderId,
+        formatAmount(o.trigger!.price),
+        formatAmount(o.remaining),
+      ]);
+
+    it('stands at the exchange without a permission of ours, follows the price with none of our passes, and is listed where it stands', async () => {
+      const env = await setupPractice();
+      try {
+        const created = await place(env, 'trail-1');
+        expect(await env.store.live()).toEqual([]);
+        expect((await env.sendOwner(created)).outcome).toMatchObject({ accepted: true });
+        env.setMarket('3299', '3300', '3300');
+        env.setMarket('3249', '3250', '3250');
+        const [row] = await env.protections.list(person, owner);
+        expect(row).toMatchObject({
+          kind: 'trailing_stop',
+          restsOn: 'venue',
+          status: 'armed',
+          trailingPercent: '2',
+          trailingDistance: null,
+          triggerPrice: '3234',
+          currentTrigger: '3234',
+        });
+        env.setMarket('3230', '3231', '3230');
+        expect((await env.practice.positions(env.acct)).value).toEqual([]);
+      } finally {
+        env.close();
+      }
+    });
+
+    it('is one stop however often it is asked for, also when the answer to the first press was lost', async () => {
+      const env = await setupPractice();
+      try {
+        const first = await place(env, 'trail-1');
+        env.setSubmitInterceptor(async (_prepared, next) => {
+          await next();
+          throw new Error('the line broke');
+        });
+        await env.sendOwner(first).catch(() => undefined);
+        env.setSubmitInterceptor(null);
+        expect(await stops(env)).toHaveLength(1);
+        expect((await env.sendOwner(first)).outcome).toMatchObject({ definite: true, accepted: true });
+        expect(await stops(env)).toHaveLength(1);
+      } finally {
+        env.close();
+      }
+    });
+
+    it('takes the place of a plain stop, which stands until the new one does', async () => {
+      const env = await setupPractice();
+      try {
+        const plain = await env.protections.create(person, {
+          ...asked('plain'),
+          kind: 'stop_loss',
+          trailingPercent: undefined,
+          triggerPrice: '2900',
+        });
+        if (plain.restsOn !== 'venue') throw new Error('it has to rest at the exchange');
+        await env.sendOwner(plain);
+        const old = plain.prepared.venueClientOrderId!;
+        // A second whole stop beside it is refused, unless it says which one it replaces.
+        await expect(place(env, 'trail-1')).rejects.toThrow();
+        const next = await place(env, 'trail-1', { replaces: [old] });
+        expect((await stops(env)).map(([id]) => id)).toEqual([old]);
+        await env.sendOwner(next);
+        expect((await stops(env)).map(([, at]) => at).sort()).toEqual(['2900', '2940']);
+        const off = await env.door.prepare(person, {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent: { kind: 'cancel_order', symbol: ETH, clientOrderKey: `protection:${owner}:stop_loss:plain` },
+          replacedBy: next.prepared.venueClientOrderId,
+        });
+        await env.sendOwner(off);
+        expect((await stops(env)).map(([, at]) => at)).toEqual(['2940']);
+      } finally {
+        env.close();
+      }
+    });
+
+    it('says in words what it does not take, and moves by no hand', async () => {
+      const env = await setupPractice();
+      try {
+        await expect(place(env, 'x', { trailingDistance: '50' })).rejects.toThrow(/not by both/);
+        await expect(place(env, 'x', { trailingPercent: '100' })).rejects.toThrow(/no price left/);
+        await expect(place(env, 'x', { trailingPercent: '0' })).rejects.toThrow(/above zero/);
+        await expect(place(env, 'x', { quantity: '1.5' })).rejects.toMatchObject({ code: 'trade.protection_above_position' });
+        await expect(place(env, 'x', { kind: 'stop_loss', triggerPrice: '2900' })).rejects.toMatchObject({
+          code: 'trade.conditional_field_unsupported',
+        });
+        await env.sendOwner(await place(env, 'trail-1', { trailingPercent: undefined, trailingDistance: '150' }));
+        const [[id, at] = []] = await stops(env);
+        expect(at).toBe('2850');
+        await expect(
+          env.protections.move(person, { owner, symbol: ETH, venueClientOrderId: id, triggerPrice: '2900' }),
+        ).rejects.toMatchObject({ code: 'trade.trigger_move_not_offered' });
+      } finally {
+        env.close();
+      }
+    });
+  });
+
   // Catches: sendFresh cancelling a firing engine stop as position_closed when mark is unreadable (e.g., markets() read before first price tick after restart),
   // leaving the open position permanently unprotected on the exchange.
   it('keeps a firing stop alive when mark is unreadable and closes the position once mark returns', async () => {
