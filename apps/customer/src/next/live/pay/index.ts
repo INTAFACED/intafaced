@@ -471,6 +471,16 @@ export function createPay(deps: PayDeps): Pay {
     if (mine === null || all === null || n === null || compare(n, dec(all)!) > 0 || compare(n, dec(mine)!) <= 0) return null;
     return str(sub(n, dec(mine)!));
   };
+  /** The service brings back what the wallet lacks and, if the pool has it, what they want to stay ready there as well: one move instead of two. */
+  const fromSavings = (amount: Dec): Pick<PayReviewed, 'saved' | 'ready'> => {
+    const [lacks, user] = [comesFirst(amount), userId.read()],
+      of = lacks === null || user === null ? null : savings.reading(user).read().data;
+    if (lacks === null || !of?.savings) return {};
+    const [all, can] = [sumOf([dec(lacks)!, dec(of.plan?.keep ?? '0')!]), dec(of.savings.canLeaveNow)!],
+      saved = compare(all, can) < 0 ? all : can,
+      ready = sub(saved, dec(lacks)!);
+    return { saved: str(saved), ...(ready > ZERO ? { ready: str(ready) } : {}) };
+  };
   const inSavings = (saved: Dec | null): { saved?: Dec } => (saved === null || dec(saved) === ZERO ? {} : { saved });
   const withSavings = (get: Get): Dec | null => {
     const [has, more] = [free(get), joins(get)];
@@ -744,7 +754,7 @@ export function createPay(deps: PayDeps): Pay {
       note: m.note,
       fee: '0',
       have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
-      ...inSavings(comesFirst(m.amount)),
+      ...fromSavings(m.amount),
       must: mustOf(who),
       ...openTo(who, m, list?.ok ? list.data : null),
       ...(m.times && total ? { times: m.times, total } : {}),

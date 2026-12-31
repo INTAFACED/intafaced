@@ -180,7 +180,7 @@ describe('a payment that savings help with', () => {
     const s = withSavings(there),
       r = await reviewed(s);
     expect(asked(s)).toHaveLength(0);
-    expect(r).toMatchObject({ saved: '15', have: { before: String(5 + Number(savingsNow.on.savings?.canLeaveNow)) } });
+    expect(r).toMatchObject({ saved: '215', ready: '200', have: { before: String(5 + Number(savingsNow.on.savings?.canLeaveNow)) } });
     expect(s.calls.find((c) => c.path === '/v1/sends')?.body).toMatchObject({ savingsFirst: true });
     expect((await s.pay.send(r, [])).result).toBe('accepted');
     expect(asked(s)).toMatchObject([{ body: { need: '20' } }]);

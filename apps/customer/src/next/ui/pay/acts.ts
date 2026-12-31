@@ -88,7 +88,11 @@ export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (read
         ] as const)
       : []),
     ...(r.draft.do !== 'link' ? [] : ([['Can be collected until', fullDay(r.ends)]] as const)),
-    ...(r.saved ? ([['Comes out of your savings first', sum(r.saved)]] as const) : []),
+    ...(r.saved
+      ? ([
+          ['Comes out of your savings first', r.ready ? `${sum(r.saved)}, and ${sum(r.ready)} of it stays in your wallet` : sum(r.saved)],
+        ] as const)
+      : []),
     [
       `${r.saved ? 'To pay with, savings included' : 'In your wallet'}${r.times ? ', after the first' : ''}`,
       r.have

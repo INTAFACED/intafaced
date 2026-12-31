@@ -63,6 +63,8 @@ export interface PayReviewed {
   readonly have: { before: Dec; after: Dec } | null;
   /** What comes out of their savings first, because the wallet alone lacks it. Left out: nothing. */
   readonly saved?: Dec;
+  /** So much of it isn't paid and stays ready in their wallet, as they chose. */
+  readonly ready?: Dec;
   /** What has to be agreed to by name first, such as a payee who is called something else now. */
   readonly must: readonly { id: string; words: string }[];
   /**
