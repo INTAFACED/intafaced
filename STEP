@@ -1,1 +1,4 @@
-return {u: page.url().split("/").slice(3).join("/"), v: page.viewportSize(), b: (await page.locator("button:visible").allInnerTexts()).map(s=>s.trim()).filter(Boolean).join(" | ").slice(0,1500)};
+await page.getByRole('button',{name:'Long',exact:true}).click();
+await page.waitForTimeout(1500);
+await t.snap('m2-longform');
+return (await page.locator('button:visible, input:visible').evaluateAll(els=>els.map(e=>e.tagName+':'+(e.innerText||e.getAttribute('aria-label')||e.placeholder||'').replace(/\s+/g,' ').trim()))).join(' | ').slice(0,2000);
