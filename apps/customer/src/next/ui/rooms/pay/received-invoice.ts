@@ -114,14 +114,18 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
 }
 
 export function recentPayment(orders: readonly BankOrder[], plan: Pick<BankPlan, 'payee' | 'minor'>, due: number) {
-  const active = orders.filter((o) => o.stage !== 'cancelled' && o.stage !== 'returned' && o.stage !== 'stopped');
-  return active.find(
-    (o) =>
-      o.payee === plan.payee &&
-      o.minor === plan.minor &&
-      Math.abs(Number(o.dueMs) - due) <= 60_000 &&
-      !active.some((next) => next.repeatedFrom === o.id),
+  const active = orders.filter(
+    (o) => o.payee === plan.payee && o.minor === plan.minor && o.stage !== 'cancelled' && o.stage !== 'returned' && o.stage !== 'stopped',
   );
+  active.sort((a, b) => Number(b.dueMs) - Number(a.dueMs) || a.id.localeCompare(b.id));
+  const next = new Map(active.map((o) => [o.repeatedFrom, o]));
+  let prior = active.find((o) => Math.abs(Number(o.dueMs) - due) <= 60_000);
+  for (let i = 0; prior && i < active.length; i++) {
+    const successor = next.get(prior.id);
+    if (!successor) break;
+    prior = successor;
+  }
+  return prior;
 }
 
 const DAY_MS = 86_400_000;

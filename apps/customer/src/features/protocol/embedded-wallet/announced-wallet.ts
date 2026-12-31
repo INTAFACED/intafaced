@@ -43,12 +43,14 @@ export function announcedWallet(
   rdns = EMBEDDED_WALLET_RDNS,
   /** Who answers what lies on the chain, for a wallet that has no network of its own: one that opens with a passkey. */
   read?: NodeRead,
+  /** Another ticket for this wallet, once the one it was announced with has ended. */
+  renew?: () => Promise<string | null>,
 ): Announced | null {
   const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${rdns}:${wallet.signerTicket ? 'ticket' : ''}`;
   const kept = providers.get(key);
   if (kept) return kept;
   const { address, providerWalletId, signerTicket } = wallet;
-  const client = makeClient(provider, { address, providerWalletId, signerTicket }, read);
+  const client = makeClient(provider, { address, providerWalletId, signerTicket }, read, renew);
   if (!client) return null;
   const walletId = wallet.providerWalletId;
   const made: Announced = {
