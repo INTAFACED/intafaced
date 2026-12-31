@@ -1,7 +1,5 @@
-const row = page.locator('tr[data-market="XRP-PERP"]').first();
-await row.hover();
-await row.getByRole('button',{name:/Reverse/}).click();
-await kit.wait(2500);
-print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,500));
-print(await kit.pressable(page));
-await t.snap('flip');
+await page.getByRole('button',{name:/Confirm reverse position/}).click();
+await kit.wait(4000);
+await page.keyboard.press('Escape');
+await kit.price('XRP', 2.05);
+print(await t.close('XRP'));
