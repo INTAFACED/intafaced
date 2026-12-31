@@ -1,8 +1,4 @@
-globalThis.ur=[];
-page.on('response', async r => { if (/auth\.|freeze|frozen/i.test(r.url()) && r.request().method()==='POST') { let b=''; try{b=await r.text()}catch{} const m=b.match(/"message":"[^"]{0,200}"|"code":"[^"]*"|"frozen":\w+/g); globalThis.ur.push(new URL(r.url()).pathname.split('/').pop()+' '+r.status()+' '+(m||[]).slice(0,4).join(' ')); } });
-await page.getByRole('button',{name:'Open it again'}).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Open it',exact:true}).click(); await page.waitForTimeout(10000);
-await t.snap('open-it-result');
-const x = await page.locator('body').innerText(); const i=x.indexOf('Open it again\nTrading, moving');
-const side = x.split('\n').filter(l=>/open|passkey|password|code|wait|could|didn|try|hour|day|mail/i.test(l)).slice(0,30).join(' / ');
-return JSON.stringify(globalThis.ur)+'\nstill frozen: '+x.includes('Everything is frozen')+'\n'+side;
+await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await page.waitForTimeout(10000);
+await t.snap('opened');
+const x = await page.locator('body').innerText();
+return 'still frozen: '+x.includes('Everything is frozen')+' frozenChip:'+(await page.getByRole('button',{name:'Frozen'}).count())+'\n'+x.split('\n').slice(0,30).join(' / ');
