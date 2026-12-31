@@ -1,15 +1,4 @@
 const L = t.page;
-// laptop: close with the button, open again, press Escape at once
-await L.getByRole('button',{name:'Close', exact:true}).last().click(); await L.waitForTimeout(800);
-print('after Close:', await L.locator('dialog.pd-sheet[open]').count());
-await L.locator('button.pd-start').click(); await L.waitForTimeout(2000);
-print('reopened:', await L.locator('dialog.pd-sheet[open]').count(), 'focus:', await L.evaluate(()=>document.activeElement?.tagName+' '+document.activeElement?.textContent.slice(0,30)));
-await L.keyboard.press('Escape'); await L.waitForTimeout(1000);
-print('after Escape:', await L.locator('dialog.pd-sheet[open]').count());
-const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(3000);
-print('width', p.page.viewportSize().width);
-const s = p.page.locator('summary.pd-start');
-await s.scrollIntoViewIfNeeded(); await p.snap('money-line');
-print('line:', await s.innerText());
-await s.click(); await p.page.waitForTimeout(3000); await s.scrollIntoViewIfNeeded(); await p.snap('payday-open');
-print((await p.page.locator('details.pd-inline').innerText()).slice(0,800));
+await L.evaluate(()=>{window.__k=[]; window.addEventListener('keydown',e=>{ if(e.key==='Escape') window.__k.push({prevented:e.defaultPrevented, target:e.target.tagName})}); const d=document.querySelector('dialog.pd-sheet'); d.addEventListener('cancel',e=>window.__k.push('cancel '+e.defaultPrevented)); d.addEventListener('close',()=>window.__k.push('close'));});
+await L.keyboard.press('Escape'); await L.waitForTimeout(800);
+print(JSON.stringify(await L.evaluate(()=>window.__k)), 'open:', await L.locator('dialog.pd-sheet[open]').count());
