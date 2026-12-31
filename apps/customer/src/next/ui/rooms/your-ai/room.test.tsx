@@ -13,7 +13,7 @@ import { HouseIs, useKnown, type House } from '../../columns/kit.tsx';
 import { AsksToRun, type HoldTo } from './ask.tsx';
 import { commandOf, Connect } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
-import { Accounts, othersOf, Runs, Stops, useRoom, whatOf } from './room.tsx';
+import { Accounts, Others, othersOf, Runs, Stops, useRoom, whatOf } from './room.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -176,7 +176,7 @@ function trading() {
       </>
     );
   };
-  return { list, runs, start, stop, bringBack, decide, open: () => device(Page, plug) };
+  return { list, runs, plug, start, stop, bringBack, decide, open: () => device(Page, plug) };
 }
 
 it('finds the money on a new device after the transfer but before the final signature, and lets the owner return it', async () => {
@@ -433,6 +433,34 @@ it('keeps a job that traded in the list after it was disconnected, and nothing o
   expect(of({ ...over, stopped })).toBe(1);
   expect(of({ ...over, ownerSawStart: true })).toBe(1);
   expect(of(over)).toBe(0);
+});
+
+// Catches: "Whether it trades can't be read" under Before, for good, about a start that was taken back before it could trade (#21554).
+it('says under Before that a start which never traded is over, also when only its assistant was disconnected', async () => {
+  const { list, runs, plug } = trading(),
+    ended: AssistantJob = { id: ID, pairing: CODE, state: 'ended', until: job.until, proposals: [] },
+    never = ran({ state: 'over', began: null, ended: NOW, worth: '100' }),
+    to = vi.fn();
+  list.now({ enabled: true, canStart: true, jobs: [ended] });
+  runs.now([never]);
+  const laptop = device(() => {
+    const room = useRoom(plug, '');
+    return (
+      <>
+        <output>{room.job?.id ?? 'none'}</output>
+        <Others room={room} to={to} />
+      </>
+    );
+  }, plug);
+  await laptop.draw();
+  expect(laptop.host.querySelector('output')?.textContent).toBe('none');
+  expect(laptop.says()).toContain('Average cross');
+  expect(laptop.says()).toContain('Over. It never traded, and $100 is still in its account');
+  await act(async () => runs.now([{ ...never, worth: '0' }]));
+  expect(laptop.says()).toContain('Over. It never traded, and no money is left in it');
+  expect(laptop.says()).not.toContain('can’t be read');
+  await laptop.press('A');
+  expect(to).toHaveBeenCalledWith(ID);
 });
 
 function connecting() {

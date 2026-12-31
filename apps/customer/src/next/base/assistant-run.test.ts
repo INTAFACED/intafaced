@@ -23,6 +23,31 @@ it('uses current positions for a job, and requires a confirmed empty exchange be
   expect(runState(stopped, snapshot(run), 30000)).toBe('unknown');
 });
 
+// Catches: "Whether it trades can't be read" for good about a start that broke off or was taken back before it could trade (#21554).
+it('knows that a start which ended before it began never traded, with or without a word about its stop', () => {
+  const job = partial<AssistantJob>({ id: 'J' }),
+    never = partial<AloneRun>({ id: 'J', state: 'over', began: null, holds: [], leaving: false, closing: false }),
+    at = new Date(1000).toISOString(),
+    read = (more: Partial<AloneRun>, of = job, now = 1001) => runState(of, { is: 'known', at: 1000, value: [{ ...never, ...more }] }, now);
+  for (const of of [
+    job,
+    { ...job, state: 'ended' as const },
+    { ...job, reviewedTest: 'T' },
+    { ...job, stopped: { at, reason: 'user_stop' as const } },
+    { ...job, stopped: { at, reason: 'user_stop' as const, exposure: { at, state: 'unknown' as const } } },
+  ])
+    expect(read({}, of)).toBe('never');
+  // Its account can't be read. That it never began is known all the same.
+  expect(read({ holds: null })).toBe('never');
+  // One that began, or whose last order has no answer yet, still has to be confirmed, and an old list says nothing.
+  expect(read({ began: 500 })).toBe('unknown');
+  expect(read({ leaving: true })).toBe('unknown');
+  expect(read({ closing: true })).toBe('unknown');
+  expect(read({ holds: [{ side: 'long', coin: 'BTC', size: '1', stop: null }] })).toBe('open');
+  expect(read({ state: 'waiting' })).toBe('waiting');
+  expect(read({}, job, 30000)).toBe('unknown');
+});
+
 it('ages the list separately from the last trading figures and a failed read', () => {
   const job = partial<AssistantJob>({ id: 'J' });
   const run = partial<AloneRun>({ id: 'J', state: 'running', made: { at: 1000, today: '0', total: '0', worth: '500' } });
