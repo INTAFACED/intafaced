@@ -5,7 +5,10 @@ const W=await import(process.cwd()+'/tooling/life-85ebecd5/world.mjs'),S=await i
 const show=x=>JSON.stringify(x,(k,v)=>typeof v==='bigint'?W.said(v):v);
 const clockAt=Date.now(),lap=(...a)=>print('['+((Date.now()-clockAt)/1000).toFixed(1)+'s]',...a.map(x=>typeof x==='string'?x:show(x)));
 if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='85ebecd5'){globalThis.me=W.person(o.t,o.name,o.keep?.());globalThis.meV='85ebecd5';}}
-if(!me.id){globalThis.me=W.person(t,'me')} 
-await page.goto('/money'); await kit.wait(1500); lap('id',!!me.id);
-lap(await S.move(me,'Your wallet','Spending','300'));
-for(let i=0;i<12;i++){await kit.wait(1200); const s=(await W.tool('/standing',{owner:me.id})).body; lap(i,W.said(await W.onChain(me.address)),[s?.free,s?.waiting,s?.seen,s?.head]); if(Number(s?.free)>1) break;}
+if(!me.id)lap('no id');
+await page.goto('/money'); await kit.wait(2500);
+const pane=page.getByRole('region',{name:'Move, send, add',exact:true});
+lap(await kit.squash(pane).then(s=>s.slice(0,600)));
+await page.getByRole('tab',{name:/^(Move|Withdraw)$/}).click({timeout:3000}).catch(e=>lap(kit.why(e)));
+lap((await pane.getByRole('radiogroup').allInnerTexts()).join(' | '), await pane.getByRole('radio').evaluateAll(a=>a.map(x=>x.ariaLabel||x.innerText)));
+await t.snap('form'); lap(await me.read('partnerHolds').catch(e=>e.message));
