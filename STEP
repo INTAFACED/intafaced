@@ -1,4 +1,0 @@
-await page.getByRole('button',{name:'Bring its $500.00 back'}).click(); await page.waitForTimeout(5000);
-const x = await page.locator('main, body').first().innerText();
-await t.go('/money'); await page.waitForTimeout(4000); const m = await page.locator('main, body').first().innerText();
-return 'said: '+(x.match(/\$500\.00 is back[^\n]*/)||[''])[0]+'\n'+(m.match(/Free in trading\n[^\n]*/)||[''])[0]+' ideas-row:'+/Your ideas\n\$/.test(m);
