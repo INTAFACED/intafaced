@@ -1,4 +1,3 @@
-await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(2000);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(4000); await t.snap('getpaid-empty');
-return (await page.evaluate(()=>document.body.innerText)).slice(0,900);
+await page.getByRole('textbox').filter({visible:true}).first().fill('Trading group 50 a month'); await page.waitForTimeout(2000); await t.snap('getpaid-typed');
+const a=await page.evaluate(()=>document.body.innerText);
+return a.slice(0,900)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(0,500);
