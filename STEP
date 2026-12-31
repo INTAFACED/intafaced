@@ -1,4 +1,2 @@
-const u = globalThis.buyer, p = u.page;
-await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(25000);
-await u.snap('buyer-limits-later2');
-return (await p.locator('body').innerText()).slice(60,900).replace(/It counts[\s\S]*?address\./,'')
+const v = await kit.another('phone'); globalThis.ph = v; const p = v.page;
+return JSON.stringify(p.viewportSize()) + ' ' + v.size
