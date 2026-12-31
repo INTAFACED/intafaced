@@ -1,0 +1,10 @@
+const P=await import(process.cwd()+'/tooling/life/parts.mjs');
+const {start,sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
+const w=t.w=await P.begin(t,kit); w.life=await start(w.me);
+const goes=async n=>{const s=P.LIFE.find(x=>x.name===n);await s.run(w);let a;for(let i=0;i<100;i++){a=await sum(w.me,w.life);if(!s.after||s.after(a,w))break;await page.waitForTimeout(1000);}print(n,line(a));};
+for(const n of ['they take some to their wallet','and move half of it to Spending']) await goes(n);
+await page.goto('/money');await page.waitForTimeout(10000);
+print((await page.locator('body').innerText()).split('\n').slice(0,30).join(' | '));print(await t.snap('a1'));
+await page.getByRole('button',{name:/^Pay somebody/}).first().click().catch(()=>page.getByRole('button',{name:'People'}).first().click());await page.waitForTimeout(2500);
+await page.getByRole('button',{name:/By link/}).first().click();await page.waitForTimeout(1500);
+print(await t.snap('a2'));print((await page.locator('body').innerText()).slice(-900));
