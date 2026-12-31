@@ -1,8 +1,6 @@
-await t.go('/home');
-await t.out(500);
-await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/Everything you can do/}).first().click();
-await page.getByRole('button',{name:/^Savings/}).or(page.getByRole('link',{name:/^Savings/})).first().click();
+const top = async (p) => (await p.locator('body').innerText()).split('Desk\n').pop().slice(0,200);
+const money = await top(page);
+await page.getByRole('button',{name:/^Savings Dollars/}).click();
 await page.waitForTimeout(4000);
 await t.snap('savings-start');
-return { url: page.url().replace(/^https?:\/\/[^/]+/,''), text: (await page.locator('body').innerText()).split('Desk\n').pop().slice(0,1200), press: await kit.pressable(page) };
+return { money, url: page.url().replace(/^https?:\/\/[^/]+/,''), text: (await page.locator('body').innerText()).split('Desk\n').pop().slice(0,900), press: (await kit.pressable(page)).slice(150,900) };
