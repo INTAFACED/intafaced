@@ -16,11 +16,12 @@ const ABOUT = ['services/svc-get-paid', 'packages/get-paid-contract', 'packages/
 const SEEDS = storySeeds({
   count: Number(process.env.RUNS ?? 8),
   from: process.env.SEED,
-  failed: [605311, 525306303, 525306304],
+  failed: [605311, 525306303, 525306304, 956349296],
   about: ABOUT,
 });
 const STEPS = Number(process.env.STEPS ?? 24);
 const WEEK = 7n * 86_400n;
+const PRICE = 19_990_001n;
 
 /** The same number again and again gives the same storm. */
 function dice(seed: number): (below: number) => number {
@@ -169,6 +170,16 @@ describe('a storm', () => {
         );
       };
       await quiet('the storm to calm down');
+      // Those of before may all be out by now, if the network took back what they paid and the service was dead for as long as their first payment held.
+      // But whoever comes now is let in and charged as if nothing had been: a service that sends nothing any more would look just as calm.
+      const late: Buyer = { who: await w.stranger(400), id: null, out: false, door: '' };
+      buyers.push(late);
+      await kinds.buys?.(late).then(() => comes(late));
+      await until('somebody new to be in, and charged', () => w.balance(late.who), {
+        good: (has) => has === usd(400) - PRICE,
+        seconds: 60,
+        told: () => story,
+      });
       for (const b of buyers) if (b.id !== null && b.door !== '') await w.chat(b.who.browser, b.door, 'leave');
       await until('all to be out', members, {
         good: (all) => all.every((m) => m.seat !== 'in'),
@@ -196,7 +207,7 @@ describe('a storm', () => {
         ]);
         const mine = seenAs(b)?.payments ?? [];
         const arrived = mine.filter((p) => p.state === 'paid');
-        expect(paid, `${said(b)}\nwhat came from them`).toEqual(arrived.map(() => 19_990_001n));
+        expect(paid, `${said(b)}\nwhat came from them`).toEqual(arrived.map(() => PRICE));
         const total = (all: readonly bigint[]) => all.reduce((a, c) => a + c, 0n);
         expect(total(mine.map((p) => toUnits(p.back))), `${said(b)}\nwhat went back to them`).toBe(total(back));
         for (const v of paid) came += v;
