@@ -4,7 +4,7 @@ import type { App } from './app.js';
 import { fitting } from './buys.js';
 import type { Db } from './db.js';
 import { hashOf, nonceOf, ownId } from './ids.js';
-import { sumOf, toAmount } from './money.js';
+import { sumOf, toAmount, toUnits } from './money.js';
 import { DAY } from './months.js';
 import { madeBefore, notFound, positive } from './offers.js';
 import { notFrozen, walletOf, type Who } from './people.js';
@@ -37,7 +37,7 @@ export const more = (left: bigint) =>
 export async function createBack(
   app: App,
   who: Who,
-  asked: { payment: string; id: string; amount: string },
+  asked: { payment: string; id: string; amount: string; left: string },
 ): Promise<{ back: Back; toSign: ToSign[] }> {
   const me = await walletOf(app, who);
   const units = positive(asked.amount);
@@ -57,6 +57,7 @@ export async function createBack(
       if (pay.from_wallet === me.wallet) throw over('This came from your own wallet.');
       const left = await leftOf(tx, pay);
       if (units > left) throw more(left);
+      if (toUnits(asked.left) !== left) throw over(`Some of this has gone back already. $${toAmount(left)} can still go back.`);
       await enough(units);
       const id = ownId(who.id, asked.id);
       const [last] = await tx<{ n: number }[]>`
@@ -75,7 +76,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
   const { back } = await mine(app.sql, who, id);
   if (back.signature === null) {
     if (back.outcome !== null || back.valid_before <= seenNow(app).time) throw over('This took too long. Start again.');
-    await notFrozen(app, who.id);
+    await notFrozen(app, [who.id]);
     const good = await fitting([back], signatures, (p) => app.network.payData(termsOf(p)));
     await withMoney(app, termsOf(back).from, async (tx, enough) => {
       await oneAtATime(tx, `backs:${back.member_id}`);

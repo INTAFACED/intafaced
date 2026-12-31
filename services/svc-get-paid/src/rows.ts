@@ -1,7 +1,7 @@
 import type { Chat, Every, How, Offer } from '@intafaced/get-paid-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
-import { nowOf } from './app.js';
+import { nowOf, staleSeconds } from './app.js';
 import type { Db } from './db.js';
 import { judge, type Case, type Paying, type SeatIs, type Verdict } from './judge.js';
 import { LASTS } from './months.js';
@@ -99,6 +99,8 @@ export interface PaymentRow {
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'paid' | 'stopped' | 'missed' | null;
   readonly sent_at: Date | null;
+  readonly was_sent: boolean;
+  readonly excused_at: Date | null;
   readonly problem: string | null;
   readonly created_at: Date;
 }
@@ -126,13 +128,19 @@ export function termsOf(p: PaymentRow): Terms {
   };
 }
 /** Whoever pays has said yes: with their wallet, or at the till with their card. */
-const isSaid = (p: PaymentRow): boolean => p.signature !== null || p.how === 'card';
+export const isSaid = (p: Pick<PaymentRow, 'signature' | 'how'>): boolean => p.signature !== null || p.how === 'card';
 export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.how === 'card');
 /** Paid by one, and then by nobody else. */
 export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
 /** What really came, where it came, and otherwise what was asked for. */
 export const cameUnits = (p: PaymentRow): bigint => BigInt(p.seen_units ?? p.units);
 export const isIn = (p: Pick<PaymentRow, 'outcome' | 'seen'>): boolean => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid');
+/** It came, and nobody had said yes to it here. It is the seller's to give back, and it is no sale. */
+export const isStray = (p: PaymentRow): boolean => p.kind === 'pay' && isIn(p) && !isSaid(p);
+/** It came, and it bought something. */
+export const isSold = (p: PaymentRow): boolean => isIn(p) && isSaid(p);
+/** Why something isn't sent, where that is ours or the network's. Whatever else stands there is up to whoever pays. */
+const OURS: ReadonlySet<string | null> = new Set([null, 'network', 'unasked']);
 /** It is certain that this money never moves. */
 export const isGone = (p: Pick<PaymentRow, 'outcome'>): boolean => p.outcome === 'stopped' || p.outcome === 'missed';
 
@@ -153,7 +161,10 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     stopAsked: p.stop_asked_at !== null,
     dead: p.dead_at !== null,
     shortSince: p.short_since,
-    paused: p.problem === 'paused',
+    paused: p.problem === 'paused' || p.problem === 'unasked',
+    willing: OURS.has(p.problem),
+    wasSent: p.was_sent,
+    excused: p.excused_at !== null,
     seen: p.seen,
     outcome: p.outcome,
   };
@@ -168,14 +179,23 @@ export interface Whole {
   readonly payments: readonly PaymentRow[];
   readonly backs: readonly PaymentRow[];
 }
-export function caseOf({ member, offer, group, payments, backs }: Whole, now: bigint | null): Case {
+/** What it costs this buyer. A lower price reaches everybody. A higher one holds for whoever comes from then on, and not for those who have signed a lower one. */
+export const priceOf = ({ offer, payments }: Pick<Whole, 'offer' | 'payments'>): bigint =>
+  payments
+    .filter(isSaid)
+    .map((p) => BigInt(p.units))
+    .reduce((a, b) => (b < a ? b : a), BigInt(offer.units));
+/** `heardIn`: so many seconds what the chat said about somebody still counts. */
+export function caseOf(whole: Whole, now: bigint | null, heardIn = Infinity): Case {
+  const { member, offer, group, payments, backs } = whole;
   const { grace, trust } = LASTS[offer.every ?? 'month'];
   return {
     kind: offer.kind,
-    units: BigInt(offer.units),
+    units: priceOf(whole),
     offer: offer.state,
     door: group === null ? null : group.chat_id !== null && group.trouble === null,
     seat: member.seat,
+    seatSeen: heardIn === Infinity || (member.chat_asked_at !== null && Date.now() - member.chat_asked_at.getTime() < heardIn * 1000),
     seatAt: member.seat_at,
     freeUntil: member.free_until,
     stopAsked: member.stop_asked_at !== null,
@@ -201,21 +221,25 @@ export const isTooLate = (whole: Whole, now: bigint): boolean => {
   return first !== undefined && (!isIdle(first) || first.valid_before <= now);
 };
 /** Signed for more than it costs now. Also when it was tried already: it has one number, so whichever of the two the network takes, it takes no other. */
-const isDearer = (p: PaymentRow, offer: OfferRow): boolean => isIdle(p) && p.signature !== null && BigInt(p.units) > BigInt(offer.units);
+const isDearer = (p: PaymentRow, price: bigint): boolean => isIdle(p) && p.signature !== null && BigInt(p.units) > price;
 /** The last signed month is the next one, or has come. */
 export const isNearEnd = ({ offer, payments, member }: Whole, now: bigint): boolean =>
   offer.kind === 'member' &&
   offer.state !== 'ended' &&
   member.stop_asked_at === null &&
-  payments.some(isIn) &&
+  payments.some(isSold) &&
   payments.filter((p) => isIdle(p) && p.signature !== null && p.valid_after >= now).length <= 1;
 /** What there is to sign, each at what it costs now. Under the same number as before, so of a lower and a higher price only one can ever be taken. */
-export const toSignOf = ({ payments, offer }: Whole): PaymentRow[] =>
-  payments.filter((p) => (isIdle(p) && !isSaid(p)) || isDearer(p, offer)).map((p) => ({ ...p, units: offer.units }));
+export const toSignOf = (whole: Whole): PaymentRow[] => {
+  const price = priceOf(whole);
+  return whole.payments.filter((p) => (isIdle(p) && !isSaid(p)) || isDearer(p, price)).map((p) => ({ ...p, units: price.toString() }));
+};
 
 /** The till knows what became of a card without the network, and a seller who ends their sale meanwhile doesn't undo it. */
 export const verdictOn = (app: App, whole: Whole): Verdict =>
-  isByCard(whole) ? judge({ ...caseOf(whole, BigInt(Math.floor(Date.now() / 1000))), offer: 'open' }) : judge(caseOf(whole, nowOf(app)));
+  isByCard(whole)
+    ? judge({ ...caseOf(whole, BigInt(Math.floor(Date.now() / 1000))), offer: 'open' })
+    : judge(caseOf(whole, nowOf(app), 2 * staleSeconds(app)));
 
 /** Reads purchases whole, in four questions however many there are. */
 export async function wholes(db: Db, where: ReturnType<Db>, most = 500): Promise<Whole[]> {

@@ -117,12 +117,17 @@ export class Watch {
           // Seen, and its block still stands: whoever says this is behind.
           if (p.seen_block !== null && (await network.headers(p.seen_block, p.seen_block))[0]?.hash === p.seen_block_hash) return;
           // Unused in a block that nothing can take back, and too late for any that comes after it.
-          const never = p.valid_before <= head.final.time && (await network.isUnused(termsOf(p), head.final.hash));
+          // One that was signed waits for the judge's word on whose fault it is that it never went (`dueNow`), and only then is it gone.
+          const isJudged = p.kind === 'back' || p.signature === null || (p.dead_at ?? p.stop_asked_at) !== null;
+          const never = isJudged && p.valid_before <= head.final.time && (await network.isUnused(termsOf(p), head.final.hash));
           const outcome = never ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
           if (p.seen !== null || outcome !== null)
             await sql`
               UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
                 outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
+          // What was to go back of it never will, so the seller's own money isn't kept for it any more.
+          if (outcome !== null && p.kind === 'pay')
+            await sql`UPDATE payments SET dead_at = now() WHERE back_of = ${p.id} AND kind = 'back' AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL`;
           return;
         }
         const { is, trace, units, time } = now;
@@ -191,7 +196,7 @@ export class Watch {
     const { sql, settings } = this.app;
     const [last] = await sql<{ problem: string | null }[]>`
       SELECT problem FROM payments WHERE outcome IS NULL AND sent_at > now() - ${settings.GET_PAID_RETRY_SECONDS * 3 + 30} * interval '1 second'
-        AND problem IS DISTINCT FROM 'paused'
+        AND (problem IS NULL OR problem NOT IN ('paused', 'unasked'))
       ORDER BY sent_at DESC LIMIT 1`;
     return last?.problem === 'network' ? 'waiting' : 'on';
   }
@@ -202,6 +207,11 @@ export class Watch {
     const { sql } = app;
     const due = sql`(p.sent_at IS NULL OR p.sent_at < now() - ${app.settings.GET_PAID_RETRY_SECONDS} * interval '1 second')`;
     const open = sql`p.outcome IS NULL AND p.seen IS NULL AND p.signature IS NOT NULL AND p.valid_before > ${head.time} AND ${due}`;
+    // Whoever signed and wasn't charged in time is judged once, also where there is no group whose doorman would do it.
+    const late = await sql<{ member_id: string }[]>`
+      SELECT DISTINCT member_id FROM payments WHERE kind = 'pay' AND how = 'wallet' AND signature IS NOT NULL AND outcome IS NULL AND seen IS NULL
+        AND dead_at IS NULL AND stop_asked_at IS NULL AND valid_before <= ${head.time} LIMIT 200`;
+    if (late.length > 0) for (const whole of await wholes(sql, sql`m.id IN ${sql(late.map((w) => w.member_id))}`)) await settle(app, whole);
     const [stops, backs, waiting] = await Promise.all([
       sql<PaymentRow[]>`SELECT p.* FROM payments p WHERE ${open} AND p.stop_signature IS NOT NULL ORDER BY p.signed_at LIMIT 50`,
       // Money goes back once the payment it came with can't be undone any more.
@@ -233,7 +243,7 @@ export class Watch {
    */
   private async sendAll(head: Head, relayer: PrivateKeyAccount, still: Still): Promise<void> {
     const { sql, network } = this.app;
-    const free = this.asksOnce(head);
+    const free = this.asksOnce();
     for (const p of await this.dueNow(head)) {
       const stops = p.stop_signature;
       const data =
@@ -254,7 +264,7 @@ export class Watch {
           write: async (tx) =>
             (
               await sql`
-                UPDATE payments SET sent_tx = ${tx}, sent_at = now() WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}
+                UPDATE payments SET sent_tx = ${tx}, sent_at = now(), was_sent = was_sent OR ${stops === null} WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}
                   AND (${stops !== null} OR (dead_at IS NULL AND units = ${p.units} AND (kind = 'back' OR EXISTS (
                     SELECT 1 FROM members m JOIN offers o ON o.id = m.offer_id
                     WHERE m.id = member_id AND m.stop_asked_at IS NULL AND o.state <> 'ended' AND (o.group_id IS NULL
@@ -278,34 +288,38 @@ export class Watch {
   /**
    * Nothing leaves somebody who has frozen everything of theirs: no month they signed long ago, and nothing they give back. They are asked for right
    * before it goes, each time, and when nobody can say it, it stays here too. It goes once they have thawed it, if its time isn't over by then. What
-   * comes to them comes all the same. Once nobody has answered, the others of this round wait as well, so whoever has no account isn't kept waiting.
+   * comes to them comes all the same. Once nobody has answered, the others of this round wait as well. That is never called a wallet that is short: a
+   * freeze is written down as `paused`, and nobody having answered as `unasked`.
    */
-  private asksOnce({ time }: Head): (p: PaymentRow) => Promise<boolean> {
+  private asksOnce(): (p: PaymentRow) => Promise<boolean> {
     const { sql, freeze, log } = this.app;
     let silent = false;
     return async (p) => {
-      const payer = await this.payerOf(p);
-      if (payer === null) return true;
       let frozen: boolean | null = null;
       if (!silent)
-        frozen = await freeze.frozen(payer).catch((err: unknown) => {
-          silent = true;
-          log.warn({ err: messageOf(err) }, 'nobody says whether an account is frozen');
-          return null;
-        });
+        frozen = await this.payersOf(p)
+          .then((all) => Promise.all(all.map((id) => freeze.frozen(id))))
+          .then(
+            (all) => all.includes(true),
+            (err: unknown) => {
+              silent = true;
+              log.warn({ err: messageOf(err) }, 'nobody says whether an account is frozen');
+              return null;
+            },
+          );
       if (frozen === false) return true;
       await sql`
-        UPDATE payments SET sent_at = now(), problem = 'paused', short_since = CASE WHEN ${frozen === true} THEN coalesce(short_since, ${time}) ELSE short_since END
+        UPDATE payments SET sent_at = now(), problem = ${frozen === true ? 'paused' : 'unasked'}, short_since = CASE WHEN ${frozen === true} THEN NULL ELSE short_since END
         WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
       return false;
     };
   }
-  /** The account whose money it is. Null: they have none here, and only their wallet can say no. */
-  private async payerOf(p: PaymentRow): Promise<string | null> {
-    if (p.kind === 'back') return p.owner;
-    const [row] = await this.app.sql<{ payer: string | null }[]>`
-      SELECT coalesce(m.user_id, (SELECT user_id FROM people WHERE wallet = ${p.from_wallet} LIMIT 1)) AS payer FROM members m WHERE m.id = ${p.member_id}`;
-    return row?.payer ?? null;
+  /** The accounts whose money it is. Somebody who didn't sign in can have one all the same, by their wallet. None: only the wallet itself can say no. */
+  private async payersOf(p: PaymentRow): Promise<readonly string[]> {
+    if (p.kind === 'back') return [p.owner];
+    const [row] = await this.app.sql<{ user_id: string | null }[]>`SELECT user_id FROM members WHERE id = ${p.member_id}`;
+    if (row?.user_id != null) return [row.user_id];
+    return this.app.wallets.ownersOf(termsOf(p).from);
   }
 
   /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */
