@@ -1,11 +1,7 @@
-print(await t.long('DOGE', 600, {stop:false}));
-await kit.price('DOGE', 0.21);
-print(await t.close('DOGE'));
-print(await t.long('LINK', 600, {stop:false}));
-print(await t.close('LINK'));
-print(await t.short('BNB', 1000, {stop:false}));
-await kit.price('BNB', 604);
-print(await t.close('BNB'));
-print(await t.long('BTC', 1000, {stop:false}));
-await kit.price('BTC', 60700);
-print(await t.close('BTC'));
+const row = page.locator('tr[data-market="XRP-PERP"]').first();
+await row.hover();
+await row.getByRole('button',{name:/Reverse/}).click();
+await kit.wait(2500);
+print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,500));
+print(await kit.pressable(page));
+await t.snap('flip');
