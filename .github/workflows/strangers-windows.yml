@@ -1,241 +1,38 @@
-# Replays scrubbed stranger action tapes in REAL Google Chrome on REAL Windows (`windows-latest`)
-# against the practice exchange (packages/venue-practice + real INTAFACED services, TEST money only).
-# Zero keys, logins, or private customer text ever enter this workflow: every runner creates ephemeral
-# local TEST accounts on localhost and verifies exact amounts, no duplicate orders, no cross-user data,
-# no key leaks, and no real money. Only the two repo-level sanctions screening config values are passed
-# strictly to the replay step (and inside windows-practice-stack.mjs only to svc-edge) so svc-edge's
-# fail-closed screening gate starts.
-name: A Hundred Strangers (Real Windows Chrome)
-
-on:
-  push:
-    branches:
-      - 'strangers-windows/**'
-  workflow_dispatch:
-    inputs:
-      shards:
-        description: 'Windows machines the newcomers are divided over. Two do the twelve there are in one round each.'
-        required: false
-        default: '2'
-        type: string
-
-permissions:
-  contents: read
-
-concurrency:
-  group: strangers-windows-${{ github.ref_name }}
-  cancel-in-progress: true
-
-env:
-  TURBO_TELEMETRY_DISABLED: 1
-
+name: Speed of the way Home (throwaway, never merged)
+on: { push: { branches: ['strangers-windows/**'] } }
+permissions: { contents: read }
 jobs:
-  build-practice-js:
-    name: Build customer app and practice services (JS only)
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy: { matrix: { include: [{ name: old, ref: 520c25d54667764b854a9b1decfd2a8b2631f32a }, { name: now, ref: ba3657703d8 }] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - run: git checkout -q ${{ matrix.ref }} && git log -1 --oneline
+      - uses: ./.github/actions/node-modules
+      - run: pnpm turbo run build --filter=@intafaced/customer
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'dist-${{ matrix.name }}', path: apps/customer/dist, retention-days: 2 }
+  time:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      shards: ${{ steps.shards.outputs.list }}
-    steps:
-      - name: How many Windows machines
-        id: shards
-        env:
-          WANTED: ${{ inputs.shards || '2' }}
-        run: |
-          if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
-          echo "list=[$(seq -s, 1 "$WANTED")]" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Verify scrubbed tapes hold zero secrets
-        run: |
-          node -e '
-            import fs from "node:fs";
-            import path from "node:path";
-            import { assertTapeCleanForPublicGit } from "./tooling/strangers/scrub.mjs";
-            const dir = "tooling/strangers/tapes";
-            if (!fs.existsSync(dir)) process.exit(0);
-            for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".json"))) {
-              const res = assertTapeCleanForPublicGit(JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")));
-              if (!res.ok) { console.error("DIRTY TAPE", f, res.leaks); process.exit(1); }
-            }
-            console.log("All tapes verified clean.");
-          '
-      - name: Build customer and practice-stack JS packages
-        env:
-          VITE_MONEY: test
-          LOCAL_STACK_FAST_FRONT: '1'
-        run: |
-          pnpm --filter @intafaced/customer... \
-               --filter @intafaced/svc-identity... \
-               --filter @intafaced/svc-protocol... \
-               --filter @intafaced/svc-trade... \
-               --filter @intafaced/svc-indexer... \
-               --filter @intafaced/svc-notify... \
-               --filter @intafaced/svc-support... \
-               --filter @intafaced/svc-ws... \
-               --filter @intafaced/svc-edge... \
-               --filter @intafaced/venue-practice... \
-               --filter @intafaced/venue-sim... \
-               --filter @intafaced/venue-hyperliquid... \
-               build
-      - name: Pack JS build outputs
-        run: |
-          git ls-files --others --ignored --exclude-standard --directory \
-            | grep -Ev '(^|/)(node_modules|\.turbo)/' \
-            | grep -E '/dist/?$' > "$RUNNER_TEMP/js-outputs.txt"
-          mkdir -p "$RUNNER_TEMP/js-build"
-          tar -cf "$RUNNER_TEMP/js-build/js-outputs.tar" -T "$RUNNER_TEMP/js-outputs.txt"
-          du -sh "$RUNNER_TEMP/js-build"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: strangers-practice-js-build
-          path: ${{ runner.temp }}/js-build
-          retention-days: 1
-          compression-level: 1
-
-  windows-chrome:
-    name: Real Windows Chrome (shard ${{ matrix.shard }})
-    needs: [build-practice-js]
-    runs-on: windows-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.build-practice-js.outputs.shards) }}
+    strategy: { fail-fast: false, matrix: { kind: [official-a, official-b, own, sharp, equal, wide, keys, calm, rapid, trace] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/node-modules
+      - uses: ./.github/actions/browser
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: strangers-practice-js-build
-          path: ${{ runner.temp }}/js-build
-      - name: Unpack JS build outputs
-        shell: pwsh
-        run: tar.exe -xf "$env:RUNNER_TEMP\js-build\js-outputs.tar"
-      # The finished programs are kept under everything they are made of, so they are built only when that changed.
-      # A cache of `target` alone never helped: a fresh checkout looks newer to cargo than what it built, so every run
-      # compiled both again for three minutes.
-      - name: Compute Rust cache names
-        id: rust-key
-        shell: bash
-        run: |
-          MADE_OF=$(git ls-tree -r HEAD -- crates Cargo.toml Cargo.lock rust-toolchain.toml .cargo | sha256sum | cut -c1-16)
-          DEPS=$(sha256sum Cargo.lock | cut -c1-16)
-          echo "bins=strangers-win-rust-bins-v1-${MADE_OF}" >> "$GITHUB_OUTPUT"
-          echo "deps=strangers-win-rust-v1-${DEPS}" >> "$GITHUB_OUTPUT"
-      - name: The finished svc-ledger and svc-bank
-        id: rust-bins
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            target/release/svc-ledger.exe
-            target/release/svc-bank.exe
-          key: ${{ steps.rust-key.outputs.bins }}
-      - name: What they are built from, when they have to be
-        if: steps.rust-bins.outputs.cache-hit != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/release/deps
-            target/release/build
-            target/release/incremental
-            target/release/svc-ledger.exe
-            target/release/svc-bank.exe
-          key: ${{ steps.rust-key.outputs.deps }}
-          restore-keys: |
-            strangers-win-rust-v1-
-      - name: Build svc-ledger and svc-bank for Windows
-        if: steps.rust-bins.outputs.cache-hit != 'true'
-        shell: bash
-        run: cargo build --release -p svc-ledger -p svc-bank
-      - name: Compute Windows binary cache name
-        id: bins-key
-        shell: pwsh
-        run: echo "cache_id=$($env:RUNNER_OS)-strangers-win-bins-nats-bf94c9a9f168-anvil-2683db904d12" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-      - name: Cache Windows NATS and Anvil binaries
-        id: win-bins
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/win-bins
-          key: ${{ steps.bins-key.outputs.cache_id }}
-      - name: Install NATS and Anvil for Windows if uncached (SHA-256 verified)
-        if: steps.win-bins.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $bin = "$env:RUNNER_TEMP\win-bins"
-          New-Item -ItemType Directory -Force -Path $bin | Out-Null
-
-          $natsSha = "bf94c9a9f1685147fd95f6c62f26d16fb72dc8c8c592e2d8c9115e2491c508c3"
-          Invoke-WebRequest -Uri "https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-windows-amd64.zip" -OutFile "$bin\nats.zip"
-          $gotNats = (Get-FileHash -Path "$bin\nats.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($gotNats -ne $natsSha) { throw "nats.zip SHA-256 mismatch: expected $natsSha, got $gotNats" }
-          Expand-Archive -Path "$bin\nats.zip" -DestinationPath "$bin\nats-unpack" -Force
-          Copy-Item "$bin\nats-unpack\nats-server-v2.10.24-windows-amd64\nats-server.exe" "$bin\nats-server.exe" -Force
-
-          $foundrySha = "2683db904d12f9aa47bea4739fcd212a7b172f55bdbb46105d1ea6a8b2d40ee2"
-          Invoke-WebRequest -Uri "https://github.com/foundry-rs/foundry/releases/download/v1.11.0/foundry_v1.11.0_win32_amd64.zip" -OutFile "$bin\foundry.zip"
-          $gotFoundry = (Get-FileHash -Path "$bin\foundry.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($gotFoundry -ne $foundrySha) { throw "foundry.zip SHA-256 mismatch: expected $foundrySha, got $gotFoundry" }
-          Expand-Archive -Path "$bin\foundry.zip" -DestinationPath "$bin\foundry-unpack" -Force
-          Get-ChildItem "$bin\foundry-unpack" -Filter "anvil.exe" -Recurse | Copy-Item -Destination "$bin\anvil.exe" -Force
-
-          Remove-Item "$bin\nats.zip","$bin\nats-unpack","$bin\foundry.zip","$bin\foundry-unpack" -Recurse -Force -ErrorAction SilentlyContinue
-      - name: Verify real Windows Google Chrome and PostgreSQL
-        shell: pwsh
-        run: |
-          echo "$env:RUNNER_TEMP\win-bins" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          $pgBin = $env:PGBIN
-          if (-not $pgBin -or -not (Test-Path "$pgBin\pg_ctl.exe")) {
-            $pg = Get-ChildItem "C:\Program Files\PostgreSQL" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
-            if ($pg) { $pgBin = "$($pg.FullName)\bin" }
-          }
-          if ($pgBin -and (Test-Path "$pgBin\pg_ctl.exe")) {
-            echo "PG_BIN=$pgBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-            echo "$pgBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          }
-          $chrome = (Get-Item "C:\Program Files\Google\Chrome\Application\chrome.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
-          Write-Host "Real Windows Google Chrome version: $chrome"
-          Write-Host "PostgreSQL bin: $pgBin"
-      - name: Run Real Windows Chrome replay against local practice exchange
-        env:
-          INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
-          INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-        shell: bash
-        run: |
-          export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
-          mkdir -p "$RUNNER_TEMP/win-out"
-          # All of a machine's newcomers trade at the same time, as people do, on the one stack it starts.
-          node tooling/strangers/windows-practice-stack.mjs \
-            --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" \
-            "${{ matrix.shard }}/${{ strategy.job-total }}" 6
-          cat "$RUNNER_TEMP/win-out/windows-scoreboard.md" >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload Real Windows Chrome results and screenshots
-        if: always()
+        with: { path: /tmp/d }
+      - run: |
+          lscpu | grep 'Model name'; mv /tmp/d/dist-old /tmp/old; mv /tmp/d/dist-now /tmp/now; K=${{ matrix.kind }}; W="node apps/customer/speed/zz-ways.mjs --dists /tmp/old,/tmp/now"
+          case $K in
+            official-*) for i in 1 2 3; do o="old now"; [ $i = 2 ] && o="now old"; for d in $o; do echo "== round $i $d"; node apps/customer/speed/time.mjs --dist /tmp/$d --only 'laptop desk' --presses --unlit --runs 3 | grep -E 'Home|FAIL|settled'; done; done ;;
+            trace) $W --kind own --runs 3 --trace ;;
+            *) $W --kind $K --runs 5 --pictures /tmp/pics ;;
+          esac
+      - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: strangers-windows-shard-${{ matrix.shard }}
-          path: |
-            ${{ runner.temp }}/win-out
-            ${{ runner.temp }}/strangers-win-state/logs
-          retention-days: 7
-          compression-level: 1
+        with: { name: 'pics-${{ matrix.kind }}', path: /tmp/pics, if-no-files-found: ignore, retention-days: 2 }
