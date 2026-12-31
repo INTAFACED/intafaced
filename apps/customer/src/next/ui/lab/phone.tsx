@@ -215,7 +215,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             <Unexplained result={result} />
           </Part>
           <Part name="What it did">
-            <Did run={run} />
+            <Did run={run} money={alone.startedWith(run)} />
           </Part>
           <Part name="What it left out, and why">
             <LeftOut result={result} />

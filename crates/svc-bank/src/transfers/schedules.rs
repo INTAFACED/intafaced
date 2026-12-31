@@ -771,6 +771,16 @@ fn settle(
     mark_rejected(tx, exec, e.row.code)
 }
 
+/// Left open, a refused run would pay on a later day, even after the order was cancelled.
+fn certain_no(tx: &mut Transaction<'_>, exec: &str, e: Refusal) -> Result<Outcome, Refusal> {
+    for code in ["bank.partner_insufficient_funds", OVER_THE_DAY] {
+        if refused_as(&e, code) {
+            return mark_rejected(tx, exec, code);
+        }
+    }
+    Err(e)
+}
+
 fn partner_insufficient(r: &Refusal) -> bool {
     refused_as(r, "bank.partner_insufficient_funds")
 }
@@ -813,17 +823,10 @@ fn settle_at_partner(
             }
             match attempt() {
                 Ok(m) => m,
-                Err(e) if partner_insufficient(&e) => {
-                    return mark_rejected(tx, exec, "bank.partner_insufficient_funds");
-                }
-                Err(e) => return Err(e),
+                Err(e) => return certain_no(tx, exec, e),
             }
         }
-        // A certain no. Left open, it would pay on a later day, even after the order was cancelled.
-        Err(e) if refused_as(&e, OVER_THE_DAY) => {
-            return mark_rejected(tx, exec, OVER_THE_DAY);
-        }
-        Err(e) => return Err(e),
+        Err(e) => return certain_no(tx, exec, e),
     };
     mark_settled(tx, exec, &moved)
 }

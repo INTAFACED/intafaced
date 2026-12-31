@@ -19,7 +19,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import { visitAt } from '../places';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
+import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
@@ -611,8 +611,9 @@ asksIdeas(ideaReads);
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
-      const { createAlone } = await import('./alone');
+      const [{ createAlone }, { walletAccounts }] = await Promise.all([import('./alone'), import('./alone/accounts')]);
       return createAlone({
+        accounts: walletAccounts,
         api: () => api.read(),
         userId,
         address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
@@ -883,6 +884,10 @@ const liveMoney: typeof allMoney = {
   reply: (...one) => lastPicture.sends(() => allMoney.reply(...one)),
   ...(allMoney.sale ? { sale: { ...allMoney.sale, send: (one) => lastPicture.sends(() => allMoney.sale!.send(one)) } } : {}),
 };
+const tradingWithdrawable = (get: Get): Dec | null => {
+  const sum = account.orNull(account.summary(get));
+  return sum ? account.withdrawable(get, sum) : null;
+};
 const safeMoney = createSafeMoneyPart({
   mode: () => (practice() ? 'practice' : 'test'),
   who: account.who,
@@ -891,10 +896,7 @@ const safeMoney = createSafeMoneyPart({
   have: money.have,
   risked: (get) => account.orNull(get(account.risked)),
   venueMarkets: (get) => account.orNull(get(account.ownListing)),
-  tradingWithdrawable: (get) => {
-    const sum = account.orNull(account.summary(get));
-    return sum ? account.withdrawable(get, sum) : null;
-  },
+  tradingWithdrawable,
   tradingStays: (get) => stays(get(venueStatus).up),
   tradingComing: (get) =>
     [get(account.risked), get(account.ownListing), account.summary(get), account.mode(get)].some(
@@ -915,6 +917,21 @@ const safeMoney = createSafeMoneyPart({
   saveError: safeMoneyRemote.saveError,
   retry: safeMoneyRemote.retry,
 });
+const spend = later(() =>
+  import('./spend').then(({ createSpend }) =>
+    createSpend({
+      mine: safeMoneyUser,
+      pay: pay.now,
+      plan: payPlan,
+      have: money.have,
+      ways: liveMoney.ways,
+      withdrawable: tradingWithdrawable,
+      around: risk.around,
+      worstDay: liveWorstDay,
+      pace: risk.pace,
+    }),
+  ),
+);
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
@@ -1159,6 +1176,11 @@ const plug: Plug = {
   seen: { ...seen, said },
   money: liveMoney,
   safeMoney,
+  spend: {
+    now: spend.live((part) => part.now),
+    trading: spend.live((part) => part.trading),
+    mayLeave: (out) => spend.here()?.mayLeave(out) ?? false,
+  },
   ownWallets,
   lastPicture: lastPicture.keep,
   /** Only play money can be a copy. One that stood at the last visit says so before the exchange has. */

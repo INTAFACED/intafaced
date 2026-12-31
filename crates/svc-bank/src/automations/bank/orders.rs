@@ -6,9 +6,10 @@ use crate::{
     partner::{AccountRef, MoveRequest, custody::Held, payouts_account},
 };
 use service_kit::money::Amount;
-const SELECT:&str="SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8
+const SELECT:&str="SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms
  FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id";
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
+const RETRY_MS: i64 = 15_000;
 const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped','review')";
 struct Order {
     id: String,
@@ -24,6 +25,7 @@ struct Order {
     cadence: String,
     n: i64,
     times: i64,
+    retry: i64,
 }
 impl Order {
     fn row(r: &postgres::Row) -> Self {
@@ -41,6 +43,7 @@ impl Order {
             cadence: r.get(10),
             n: r.get(11),
             times: r.get(12),
+            retry: r.get(13),
         }
     }
     fn amount(&self) -> Amount {
@@ -62,7 +65,9 @@ impl Order {
             ("times", Json::str(self.times.to_string())),
         ]);
         let main = AccountRef::main(&self.user, "USDC");
+        // A later date of a repeating payment has not been tried yet.
         if self.stage == "waiting"
+            && self.retry <= d.now().0.saturating_add(RETRY_MS)
             && (d.t.custody.bank_for(&self.user))
                 .is_some_and(|bank| bank.waits_for_tomorrow(&main, self.amount(), d.now()))
             && let Json::Object(fields) = &mut view
@@ -75,7 +80,7 @@ impl Order {
         let retry = match stage {
             "reserved" => self.due,
             "arrived" => d.now().0.saturating_add(3600000),
-            _ => d.now().0.saturating_add(15000),
+            _ => d.now().0.saturating_add(RETRY_MS),
         };
         let bill = match stage {
             "waiting" => "waiting",
