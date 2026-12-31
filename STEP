@@ -1,9 +1,7 @@
-await page.getByRole('tab',{name:'Home'}).first().click();
-await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/Everything you can do/}).first().click();
-await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Pay\s*A person/}).first().click();
-await page.waitForTimeout(6000);
-await t.snap('pay');
-const txt = await page.locator('body').innerText();
-return {text: txt.slice(0,2000), buttons:(await page.locator('button:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean)};
+const seen=[];
+const on = async r => { if (/bank/i.test(r.url()) && !/\.(js|css)/.test(r.url())) { let b=''; try{b=(await r.text()).slice(0,200)}catch{} seen.push([r.status(), r.url().replace(/^https?:\/\/[^/]+/,''), b]); } };
+page.on('response', on);
+await page.waitForTimeout(12000);
+page.off('response', on);
+const u = page.url().replace(/^https?:\/\/[^/]+/,'');
+return {u, has: await page.getByText('Pay an invoice').count(), seen: seen.slice(0,8)};
