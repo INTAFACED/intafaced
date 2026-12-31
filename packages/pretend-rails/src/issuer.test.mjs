@@ -1,3 +1,4 @@
+import { printForCollection } from './maker.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -162,4 +163,29 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   assert.equal((await receipt('K')).delivered, 1);
   assert.equal((await post(release)).status, 200);
   assert.equal(seen.filter((x) => x.id === 'K').length, 1);
+
+  const card = '11111111-1111-4111-8111-111111111111';
+  const metal = async (action, proof) => {
+    const body = JSON.stringify({ is: 'metal', card, action, proof });
+    return fetch(url + '/events', { method: 'POST', body, headers: { 'issuer-signature': sign(body) } });
+  };
+  const tap = { id: 'steel', card, medium: 'metal' };
+  assert.equal((await post(tap)).status, 409);
+  await control({ fault: 'fail', id: card });
+  assert.equal((await metal('metalOrder')).status, 503);
+  await control({ fault: 'drop', id: card });
+  await assert.rejects(metal('metalOrder'));
+  assert.equal((await (await metal('metalRead')).json()).state, 'making');
+  await control({ advance: 11000 });
+  assert.equal((await (await metal('metalOrder')).json()).state, 'delivered');
+  assert.equal((await post(tap)).status, 409);
+  await control({ fault: 'duplicate', id: card });
+  const proof = printForCollection(key, card);
+  const response = await (await metal('metalActivate', proof)).json();
+  assert.equal(response.state, 'active');
+  assert.equal(JSON.stringify(response).includes(proof), false);
+  assert.equal((await post(tap)).status, 200);
+  assert.equal((await post(tap)).status, 200);
+  assert.equal(seen.filter((x) => x.id === 'steel').length, 1);
+  assert.equal(JSON.stringify(await receipt('steel')).includes(proof), false);
 });

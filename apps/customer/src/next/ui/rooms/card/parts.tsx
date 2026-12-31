@@ -6,6 +6,7 @@ import type { CardPart, PocketCard } from '../../../plug/rooms/card.ts';
 import { HouseIs, Sign, cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
 import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
+import { Collect } from './collect.tsx';
 import { METAL, Plate, Small } from './metal.tsx';
 import {
   backOf,
@@ -412,7 +413,7 @@ export function WhereIt({
 /** What the card may do, a line for each, and the line opens where it stands. */
 export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(at: string): void }): JSX.Element {
   const card = now.card!,
-    [open, turn] = useState<'most' | 'where' | 'name' | 'lost' | null>(null),
+    [open, turn] = useState<'most' | 'where' | 'name' | 'lost' | 'collect' | null>(null),
     [most, setMost] = useState(card.perAuthorizationLimit),
     [where, setWhere] = useState(() => whereOf(card)),
     [name, setName] = useState(nameOf(card)),
@@ -486,14 +487,17 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
           <b>Spending, never a trade</b>
         </div>
       </div>
+      {now.makes === true && engine.collection && card.status === 'active'
+        ? row('collect', 'Metal card', 'Collection', <Collect engine={engine} cardId={card.id} />)
+        : null}
       {row(
         'lost',
-        'Lost it, or somebody has its number',
+        'Lost, stolen, damaged or never arrived',
         '',
         <>
           <p className="rk-note">
-            Freeze it if you may find it again. Closing is for good: this number never pays again. What a shop was already promised still
-            goes.
+            Freeze it if you may find it again. Closing stops this number and its metal card for good. Approved purchases still go through.
+            You can then get a replacement.
           </p>
           <button
             type="button"

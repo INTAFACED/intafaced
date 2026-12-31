@@ -851,6 +851,11 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         )
     };
     assert_ne!(sample(OTHER, "order").0, 200);
+    assert_ne!(sample(OTHER, "metalOrder").0, 200);
+    assert_ne!(sample(OTHER, "metalRead").0, 200);
+    assert_eq!(text(&sample(HOLDER, "metalRead").ok(), "state"), "none");
+    assert_eq!(text(&sample(HOLDER, "metalOrder").ok(), "state"), "making");
+    assert_ne!(sample(HOLDER, "metalActivate").0, 200);
     for (action, state) in [
         ("order", "ordered"),
         ("send", "sent"),
@@ -945,6 +950,15 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     issuer.0 = start();
     assert_ne!(pay(OTHER, "1299").0, 200);
     assert_ne!(pay(HOLDER, "1399").0, 200);
+    let mut metal = request("1299", true);
+    if let Json::Object(fields) = &mut metal {
+        fields.push(("medium".into(), Json::str("metal")));
+    }
+    // The old sample has been activated. It cannot stand in for collection.
+    assert_ne!(call(&k, HOLDER, CUSTOMER, "cards.payBill", &metal).0, 200);
+    set_status(&k, &card, "frozen");
+    assert_ne!(sample(HOLDER, "metalOrder").0, 200);
+    set_status(&k, &card, "active");
     assert_eq!(text(&check(HOLDER), "state"), "open");
     // While the first attempt is awaiting the issuer, only that buyer
     // and the seller see it. A confirmed refusal lets another card try.
