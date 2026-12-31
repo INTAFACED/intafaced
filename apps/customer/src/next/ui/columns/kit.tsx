@@ -353,7 +353,7 @@ export function Face({ of, share = false }: { of: string; share?: boolean }): JS
     </i>
   );
 }
-const PATHS: Record<string, string> = {
+const PATHS: Record<string, string> & { line: string } = {
   dollar:
     'M8 2.5v11M11 5.2C10.4 4.2 9.300 3.800 8 3.800c-1.700 0-3 .8-3 2.100 0 2.900 6.100 1.300 6.100 4.200 0 1.300-1.400 2.100-3.100 2.100-1.500 0-2.700-.6-3.200-1.700',
   in: 'M8 2.500v8M4.800 7.500L8 10.700l3.200-3.200M3 13.500h10',
