@@ -19,7 +19,17 @@ function viemLoader(importer: () => Promise<Viem>): () => Promise<Viem> {
 
 const defaultLoadViem = viemLoader(() => import('./provider-client-viem'));
 
-export type ClientFailure = 'down' | 'passkey' | 'refused' | 'busy' | 'unsupported' | 'spent' | 'chain' | 'in_doubt';
+export type ClientFailure =
+  | 'down'
+  | 'passkey'
+  | 'refused'
+  | 'busy'
+  | 'unsupported'
+  | 'spent'
+  | 'chain'
+  | 'in_doubt'
+  /** The very same thing went out before, or may be on its way under another number. */
+  | 'twice';
 
 export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
 
@@ -218,7 +228,8 @@ export function testProviderClient(
       if (!done || done.status >= 500) return { ok: false, failure: 'down' };
       if (done.status === 429) return { ok: false, failure: 'busy' };
       if (isSpent(done)) return { ok: false, failure: 'spent' };
-      if (done.status === 422) return { ok: false, failure: 'chain' };
+      if (done.status === 422)
+        return { ok: false, failure: (done.body as { error?: unknown } | null)?.error === 'already_waiting' ? 'twice' : 'chain' };
       if (done.status !== 200) return { ok: false, failure: 'refused' };
       return { ok: true, data: done.body as T };
     };
