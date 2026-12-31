@@ -1,3 +1,1 @@
-console.log(page.url());
-console.log(await t.ask("highest funding"));
-await t.snap("first");
+console.log("hello")
