@@ -1,2 +1,6 @@
 globalThis.P = print;
-const h = HEIR.page; const box_ = h.locator('.k-set, [role=dialog]').last(); await box_.locator('input').last().fill('Dad'); await h.waitForTimeout(800); await h.getByRole('button',{name:'I help them'}).last().click(); await h.waitForTimeout(7000); print('HEIR', await fs(HEIR, 1500)); print((await h.locator('button:visible').allInnerTexts()).slice(-5)); await HEIR.snap('4-heir');
+const h = HEIR.page, n0 = signs.length; const S = h.locator('.k-set').last();
+await h.getByRole('button',{name:'Ask for the account'}).click(); await h.waitForTimeout(7000); print('LOOK', (await fs(HEIR,1600)).slice(300)); await HEIR.snap('5-ask');
+await cutOn(h,'embeddedWallet\\.send'); await hold(h, h, /Hold to ask for it/); await h.waitForTimeout(5000); const c = await card(h); print('card', c); if (c) { await cutOn(h,'embeddedWallet\\.send'); const b=h.getByRole('button',{name:'Ask for the account'}); if (await b.count()) { await b.click(); await h.waitForTimeout(7000);} await hold(h, h, /Hold to ask for it/); }
+await h.waitForTimeout(16000); print('lost', await cutOff(h), signs.slice(n0)); print('ASKED', await fs(HEIR,900)); await HEIR.snap('6-asked');
+await mine(N.page); print('OWNER SEES', await say(N.page, 500)); await N.snap('11-heir-asked'); await mine(L.page); print('LAPTOP SEES', await say(L.page, 400)); print('THIEF', await thief(keys.get(O.address.toLowerCase()), '0x'+'bad0'.repeat(10), 0.01));
