@@ -1,6 +1,4 @@
-t = await home('phone'); page = t.page;
-await t.go('/').catch(()=>{}); await page.waitForTimeout(2000);
-await page.getByText('Protect your money', { exact: true }).first().tap(); await page.waitForTimeout(5000);
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).join(' | ').slice(0,900));
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-900));
-await t.snap('protect');
+await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: 'Send', exact: true }).filter({ visible: true }).first().tap(); await page.waitForTimeout(3000);
+print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ').slice(0,900));
+await t.snap('send');
