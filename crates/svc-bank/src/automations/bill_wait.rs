@@ -30,6 +30,7 @@ pub(super) struct Bill<'a> {
     pub reviewed: Option<i64>,
     pub sent: bool,
     pub transfer: bool,
+    pub monthly: bool,
     pub turn: Option<i64>,
 }
 
@@ -93,11 +94,15 @@ impl Bill<'_> {
         match self.stage {
             "accepted" | "on_way" => Wait("sent", None, None).add(view),
             "review" | "submitting" => BANK.add(view),
-            "waiting" | "reserved" | "checking" if self.sent => BANK.add(view),
+            "waiting" | "reserved" | "checking" | "cancelling" if self.sent => BANK.add(view),
             "waiting" | "reserved" | "checking" => {
                 let now = d.now();
                 let decision = dated::decide(history, self.setup, self.due, self.reviewed, now.0);
                 dated::explain(view, decision);
+                if self.monthly && !d.monthly_bills {
+                    BANK.add(view);
+                    return Ok(());
+                }
                 let Some(h) = history else {
                     CHECK.add(view);
                     return Ok(());
@@ -198,10 +203,12 @@ impl Bill<'_> {
             } else {
                 early.map(|end| opens.map_or(end, |t| t.min(end)))
             };
-            let before =
-                wait.as_ref()
-                    .and_then(|w| w.1)
-                    .unwrap_or(if transfer { now.0 } else { at });
+            // A bill needs room to leave only when due. A transfer needs it to reserve now.
+            let floor = if transfer { now.0 } else { at };
+            let before = wait
+                .as_ref()
+                .and_then(|w| w.1)
+                .map_or(floor, |t| t.max(floor));
             if from.is_none_or(|t| t > before) {
                 wait = Some(Wait("day", from, Some(DAILY_SEND)));
             }
