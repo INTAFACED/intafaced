@@ -1,4 +1,6 @@
-await page.keyboard.press('Enter');
-await page.waitForTimeout(5000);
-await t.snap('ai-room');
-return page.url() + '\n' + (await page.locator('main').allInnerTexts()).join('\n').slice(0,2000);
+const [dl] = await Promise.all([page.waitForEvent('download', {timeout: 30000}), page.getByRole('button', {name: 'Connect your assistant'}).click()]);
+const p = await dl.path();
+let how = typeof require, imp = 'none', src='';
+try { const fs = await import('node:fs'); const cp = await import('node:child_process'); imp='ok'; src = fs.readFileSync(p,'utf8'); fs.mkdirSync('/tmp/ai-t',{recursive:true}); fs.copyFileSync(p,'/tmp/ai-t/assistant.mjs'); } catch(e) { imp = e.message.slice(0,300); }
+const tools = [...new Set([...src.matchAll(/name:\s*["'`]([a-z_]+)["'`]/g)].map(m=>m[1]))];
+return {how, imp, p, len: src.length, tools, env: await (async()=>{try{return process.version}catch(e){return e.message}})()};
