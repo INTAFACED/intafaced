@@ -1,0 +1,8 @@
+t = await home('phone'); page = t.page;
+const vis = async(n=3500)=> (await page.evaluate(()=>[...document.querySelectorAll('[role=menu],[role=listbox],[role=dialog],dialog,[popover]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>20&&r.height>20&&getComputedStyle(e).visibility!=='hidden'}).map(e=>e.innerText).filter(Boolean).join(' || '))).replace(/\n+/g,' | ').slice(0,n);
+const txt = async(n=3000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
+print('SIZE', JSON.stringify(page.viewportSize()));
+await t.snap('01-home'); print(await txt(2500));
+await t.go('/trade').catch(e=>print(e.message.slice(0,300))); await page.waitForTimeout(3000); await t.snap('02-markets'); print('MARKETS', await txt(1200));
+await page.getByText('Bitcoin',{exact:true}).first().click().catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(4000); await t.snap('03-coin'); print('COIN', await txt(2500));
+print(String(await kit.pressable(page)).slice(0,3500));
