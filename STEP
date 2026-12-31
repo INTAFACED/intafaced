@@ -1,1 +1,35 @@
-print("me", await page.evaluate(()=>location.href))
+const phone = await home('phone');
+const p = phone.page;
+const labels = ['A trader’s record', 'Payout desk', 'Partner desk'];
+const report = async () => p.evaluate((names) => {
+  const words = document.body.innerText;
+  return { visible:names.filter(x=>words.includes(x)).length, warning:words.includes('We can’t check right now whether this is open'), enabled:Array.from(document.querySelectorAll('button,a,[role="button"]')).filter(el=>names.some(x=>el.innerText.includes(x)) && !el.disabled && el.getAttribute('aria-disabled') !== 'true').length };
+},labels);
+await phone.go('/my');
+const lost = [], path = '**/api/rooms';
+let release;
+const resume = new Promise(r=>{release=r});
+await p.route(path,async (request)=>{
+  lost.push(Date.now());
+  if(lost.length===1)return request.abort('failed');
+  if(lost.length===2)await resume;
+  return request.continue();
+});
+try {
+  await p.reload({waitUntil:'domcontentloaded'});
+  await p.getByText(/We can’t check right now whether this is open/).first().waitFor({timeout:9500});
+  const before=await report();
+  print('While unavailable',before);
+  if(!before.warning||before.visible!==3||before.enabled!==0)throw Error('Unconfirmed rooms should be closed');
+  await phone.snap('01-closed');
+  const allow=Date.now();release();
+  await p.getByText(/We can’t check right now whether this is open/).first().waitFor({state:'hidden',timeout:8500});
+  await p.getByText('Payout desk',{exact:true}).first().waitFor({timeout:3500});
+  const after=await report();
+  print('Retry delay in ms',lost[1]-lost[0],'recovered in ms from release',Date.now()-allow,'after',after);
+  await phone.snap('02-known');
+  if(lost.length!==2||lost[1]-lost[0]>3000||after.enabled!==3||after.warning)throw Error('Expected all three confirmed rooms on the first retry');
+}finally{
+  release();
+  await p.unroute(path);
+}
