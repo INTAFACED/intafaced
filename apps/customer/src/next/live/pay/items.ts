@@ -100,7 +100,9 @@ const REPEAT: Record<Exclude<Repeat['state'], 'to_sign'>, PayState> = {
 export function ofRepeat(r: Repeat): PayItem | null {
   if (r.state === 'to_sign') return null;
   const each = r.payments.flatMap(({ startsAt, payment }) =>
-    payment.state === 'to_sign' ? [] : [{ at: time(startsAt), state: PAYMENT[payment.state] }],
+    payment.state === 'to_sign'
+      ? []
+      : [{ at: time(startsAt), state: PAYMENT[payment.state], ...(payment.waitsFor === 'frozen' ? { waits: payment.waitsFor } : {}) }],
   );
   return {
     id: r.id,
@@ -235,17 +237,18 @@ export function unsignedOf(o: Overview, now: number): PayItem[] {
 }
 /** When money went over by it, and which way. Null: none did, or nobody knows. A payment on its way counts, a link once it is collected. */
 function wentBy(x: PayItem): { at: number; way: PayItem['way'] } | null {
-  const went = (state: PayState): boolean => state === 'arrived' || state === 'on its way';
+  const went = (one: { readonly state: PayState; readonly waits?: PayItem['waits'] }): boolean =>
+    one.state === 'arrived' || (one.state === 'on its way' && one.waits !== 'frozen');
   switch (x.kind) {
     case 'payment':
-      return went(x.state) ? { at: x.at, way: x.way } : null;
+      return went(x) ? { at: x.at, way: x.way } : null;
     // Whoever is asked is the one who pays.
     case 'ask':
-      return went(x.state) ? { at: x.at, way: x.way === 'in' ? 'out' : 'in' } : null;
+      return went(x) ? { at: x.at, way: x.way === 'in' ? 'out' : 'in' } : null;
     case 'link':
       return x.state === 'collected' ? { at: x.collectedAt ?? x.at, way: x.way } : null;
     case 'repeat': {
-      const times = (x.each ?? []).flatMap((e) => (went(e.state) ? [e.at] : []));
+      const times = (x.each ?? []).flatMap((e) => (went(e) ? [e.at] : []));
       return times.length ? { at: Math.max(...times), way: x.way } : null;
     }
     case 'bill':

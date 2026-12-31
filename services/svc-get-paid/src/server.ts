@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { overSafeLine } from '@intafaced/db';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
+import { freezeReader } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
@@ -34,6 +36,12 @@ function chatsOf({ env, keys, practice }: Settings): Map<Chat, ChatAdapter> {
   return chats;
 }
 
+/** How we sign what we ask of another service of ours, where each has a key of its own. */
+function asService(env: Settings['env']) {
+  const { signer, s2sMode: mode } = s2sFromEnv(env, 'svc-get-paid');
+  return signer && mode ? { s2s: { signer, mode } } : {};
+}
+
 export async function build(settings: Settings, stopAt?: (point: StopPoint) => void): Promise<Running> {
   const { env } = settings;
   const server = Fastify({
@@ -58,6 +66,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     network,
     directory: new Directory(settings),
     who: whoReader(settings.trust, env.SERVICE_NAME),
+    freeze: freezeReader({ url: settings.identityUrl, service: 'svc-get-paid', secret: settings.secret, ...asService(env) }),
     settings: env,
     log: server.log,
     chats: chatsOf(settings),

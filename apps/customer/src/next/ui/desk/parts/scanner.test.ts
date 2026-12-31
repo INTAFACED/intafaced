@@ -132,6 +132,10 @@ test('interest: what our service noted overnight stands at the first look, with 
   expect([one.isTold(now, 24), one.from(now, 24), one.from(now, 1)]).toEqual([true, T0, now - HOUR]);
   expect(one.since(now, 24)('X')).toMatchObject({ at: T0, held: -0.25 });
   expect(one.since(now, 24)('X')!.price).toBeCloseTo(0.1);
+  // Prices reconnect: the service still told the change, and only the price in that time isn't known.
+  const away = new Interest();
+  away.hear({ 24: { X: all('-0.25', T0) } }, now);
+  expect(away.since(now, 24)('X')).toEqual({ at: T0, held: -0.25, price: null });
   // Nobody noted this one: that is not a change of zero.
   expect(one.since(now, 24)('Z')).toBeNull();
   const rows = rowsOf({

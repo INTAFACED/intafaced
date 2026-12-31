@@ -60,6 +60,7 @@ function live(seed: number): readonly Taken[] {
       stopAsked: false,
       dead: false,
       shortSince: null,
+      paused: false,
       seen: null,
       outcome: null,
     })),
@@ -149,6 +150,7 @@ it('a payment that is dead is never sent again, however much money comes', () =>
     stopAsked: false,
     dead: true,
     shortSince: null,
+    paused: false,
     seen: null,
     outcome: null,
   };
