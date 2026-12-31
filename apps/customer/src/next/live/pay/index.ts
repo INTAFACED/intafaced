@@ -438,12 +438,18 @@ export function createPay(deps: PayDeps): Pay {
       goesNow = ({ at, state }: { at: number; state: PayState }): boolean =>
         state === 'on its way' || state === 'unsure' || (state === 'arrived' && Date.now() - at < JUST_NOW_MS),
       theirs = both.filter((x) => same(x) && x.way === (x.kind === 'ask' ? 'in' : 'out')),
-      running = theirs.filter((x) => x.kind === 'repeat' && x.state === 'runs' && equal(x)),
-      going = running.filter((x) => x.each?.some(goesNow));
-    return {
-      open: theirs.filter((x) => ['on its way', 'unsure', 'not there'].includes(x.state) || justNow(x) || going.includes(x)),
-      runs: running.filter((x) => !going.includes(x)),
-    };
+      isOpen = (x: PayItem): boolean => ['on its way', 'unsure', 'not there'].includes(x.state) || justNow(x),
+      // A time that a freeze kept back and that was paid late stands in the list by itself too. Named there, it isn't named again as its repeat.
+      named = new Set(theirs.filter(isOpen).map((x) => x.id)),
+      going = new Map<string, PayItem>(),
+      runs: PayItem[] = [];
+    for (const x of theirs) {
+      if (x.kind !== 'repeat' || x.state !== 'runs' || !equal(x)) continue;
+      const each = x.each?.filter((e) => !named.has(e.id));
+      if (each?.some(goesNow)) going.set(x.id, { ...x, each });
+      else runs.push(x);
+    }
+    return { open: theirs.flatMap((x) => going.get(x.id) ?? (isOpen(x) ? [x] : [])), runs };
   };
   const people = live(whose, (get): Answer<readonly Payee[]> => map(overview(get), (o) => peopleOf(itemsOf(o, () => null))));
 
