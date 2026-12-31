@@ -1,5 +1,4 @@
 const p = t.page;
-await p.waitForTimeout(30000);
-await t.snap('after-move-later');
-print(await kit.pressable(p).then(s=>s.slice(-1200)));
-print((await p.locator('body').innerText()).match(/(On its way|any moment|arrived|Review|in your wallet)[^\n]*/g));
+await p.getByRole('button',{name:'Back',exact:true}).first().click(); await p.waitForTimeout(2000);
+await t.snap('after-back');
+print(await kit.pressable(p).then(s=>s.match(/tab "Withdraw".*?Pay yourself/s)?.[0] ?? s.slice(-1500)));
