@@ -8,6 +8,7 @@
  * Two things don't count against it, because nothing that is said can take them into account: what is pressed after the person heard it, and what
  * another device opens with whoever hands in after that one gave the very answer that was waited for here last.
  */
+import { createHash } from 'node:crypto';
 import * as viem from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import * as testers from '../../../../../../tooling/scripts/local-test-wallet-provider.mjs';
@@ -714,6 +715,8 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         chain: heard.has('chain') || !needs || gas * least > MOST_FEE || (pending !== null && pending < BigInt(nonce)),
         frozen: heard.has('frozen'),
         freeze_unread: heard.has('freeze_unread'),
+        // The testers' provider says it only of the key, which no story takes out.
+        sign_in_again: false,
         // The very same thing has another number, and can still go in there.
         twice: heard.has('twice') || [...knows(run), ...ours.notes()].some((one) => one.call === call && one.nonce !== nonce),
         in_doubt: heard.has('in_doubt') || run.beside || knows(run).length > 0 || (pending !== null && pending > BigInt(nonce)),
@@ -764,7 +767,11 @@ export function testersProvider(now: () => number) {
     /** Whether somebody's passkey said yes is asked before it gets here, so here it takes a ticket for everybody. */
     acts(who: Name, action: string, payload: unknown) {
       const { walletId } = PEOPLE[who];
-      const { ticket } = provider.ticketFor({ walletId, ownerRef: who }).body as { ticket: string };
+      const hash = createHash('sha256')
+        .update(JSON.stringify([action, payload ?? null]))
+        .digest('base64url');
+      const sessionId = '5e551011-0000-4000-8000-000000000001';
+      const { ticket } = provider.ticketFor({ walletId, ownerRef: who, sessionId, act: action, hash }).body as { ticket: string };
       return provider.act(action, { walletId, payload, ticket });
     },
   };

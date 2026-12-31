@@ -574,15 +574,15 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       run.yes = rules.step();
       return { ok: true, data: { credentialId: '', clientDataJSON: '', authenticatorData: '', signature: '' } };
     };
-    // It gets no ticket when our service was away as the page asked for one.
-    const signerTicket = net.at(who, asked.chainId)?.ours.service.away ? undefined : 'ticket';
-    if (!asksPasskey && !signerTicket) fails('down');
+    // It gets no ticket when our service is away as the page asks for one, which it does right before each act.
+    const ticketFor = async () => (net.at(who, asked.chainId)?.ours.service.away ? (fails('down'), null) : 'ticket');
     const capabilities = { export: true, recovery: true };
     const client = page.it.embeddedWalletClient(
       { id: 'test', displayName: '', test: true, capabilities, ...(asksPasskey ? {} : { noPasskey: true as const }) },
-      { address: account.address, providerWalletId: walletId, signerTicket },
+      { address: account.address, providerWalletId: walletId },
       read,
       door,
+      ticketFor,
     )!;
     const [loaded, begun] = [loading(), loading()];
     senders.set(door, () => (begun(), page));
