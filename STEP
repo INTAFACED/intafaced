@@ -1,5 +1,0 @@
-print(await t.long('BTC', 3000));
-print(await t.out(500));
-print(await t.both('/money'));
-const p = await home('phone'); 
-print((await page.locator('.m-spend').innerText().catch(()=>'none')));
