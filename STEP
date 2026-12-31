@@ -3,9 +3,11 @@ const act = (p) => p.evaluate(() => { const a = document.activeElement; return `
 const gone = async (p) => { for (let i = 0; i < 70 && (await notes(p)).length; i++) await p.waitForTimeout(100); };
 const press = async (p, key) => { await gone(p); const before = await act(p); await p.keyboard.press(key); await p.waitForTimeout(350); return `${key}: ${JSON.stringify(await notes(p))} focus ${before === (await act(p)) ? 'kept' : before + ' -> ' + (await act(p))}`; };
 const sent = []; const watch = (p) => p.on('request', r => { if (r.method() === 'POST' && /order|venue|sign/i.test(r.url())) sent.push(r.url().split('/').slice(-2).join('/').slice(0, 80)); });
-const pop = page.context().pages().find(p => p !== page); pop.setDefaultTimeout(5000);
-watch(pop); watch(page);
-for (const k of ['s', 'f', '1', 'm', 'e', 'Shift+B', 'Shift+F']) print(await press(pop, k));
-for (const k of ['Control+b', 'Alt+b', 'Escape', 'x', 'Tab']) print(await press(pop, k));
-print('main window notices', await notes(page), 'main dialogs', await page.locator('.summit dialog[open]').count(), 'sent', sent);
-await pop.screenshot({ path: '/tmp/look-20832/gh/panel.png', timeout: 8000 }).then(() => print('shot ok'), e => print('shot failed', e.message.slice(0, 100)));
+const pop = page.context().pages().find(p => p !== page); pop.setDefaultTimeout(5000); watch(pop); watch(page);
+print(await press(pop, 'b')); await pop.screenshot({ path: '/tmp/look-20832/gh/panel-notice.png', timeout: 8000 });
+const field = pop.locator('input').first(); await field.click(); await gone(pop); print('field focus', await act(pop));
+for (const k of ['b', '1', 'f']) print('in field ' + await press(pop, k));
+print('field value', JSON.stringify(await field.inputValue())); await field.fill('');
+await pop.locator('.summit [data-menu]').first().click(); await pop.waitForTimeout(500); print('menu open', await pop.locator('.summit :popover-open').count()); print('menu ' + await press(pop, 'b')); await pop.keyboard.press('Escape'); await pop.waitForTimeout(300);
+await gone(pop); await pop.keyboard.down('b'); await pop.waitForTimeout(300); print('first down', await notes(pop)); await gone(pop); await pop.keyboard.down('b'); await pop.waitForTimeout(300); print('repeat', await notes(pop)); await pop.keyboard.up('b');
+print('sent', sent, 'main notices', await notes(page), 'main dialogs', await page.locator('.summit dialog[open]').count());
