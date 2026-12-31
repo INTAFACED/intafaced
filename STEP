@@ -1,10 +1,34 @@
-t = await home('laptop');
-const p = t.page;
-await t.go('/money'); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /^Savings/ }).click(); await p.waitForTimeout(5000);
-await p.getByRole('textbox', { name: /Stays ready/ }).fill('10');
-await p.waitForTimeout(1500);
-await p.getByRole('button', { name: /Switch on/ }).click(); await p.waitForTimeout(4000);
-await t.snap('savings-switch');
-const b = await p.locator('body').innerText();
-return { text: b.slice(0, 1800), press: (await kit.pressable(p)).slice(0, 1200) };
+const phone = await home('phone');
+const P = phone.page;
+const laptop = await home('laptop');
+const L = laptop.page;
+// the phone: a link of $150 filled in, not yet reviewed
+await phone.go('/money'); await P.waitForTimeout(3000);
+await P.getByRole('button', { name: 'Pay', exact: true }).first().click(); await P.waitForTimeout(2000);
+await P.getByRole('button', { name: 'By link', exact: true }).click(); await P.waitForTimeout(1000);
+await P.getByRole('textbox').first().fill('150');
+// the laptop: pay $100, and keep its last send from going out
+await laptop.go('/money'); await L.waitForTimeout(6000);
+const wallet = (await L.locator('body').innerText()).match(/Your wallet\n\$([\d.,]+)/)?.[1];
+await L.getByRole('button', { name: /^Pay somebody/ }).click(); await L.waitForTimeout(3000);
+for (let i = 0; i < 3 && !(await L.getByRole('textbox', { name: 'They get $' }).isVisible()); i++) { await L.getByRole('button', { name: 'Back', exact: true }).last().click().catch(()=>{}); await L.waitForTimeout(2000); }
+await L.getByRole('textbox', { name: 'They get $' }).fill('100');
+if (await L.getByRole('textbox', { name: 'To', exact: true }).isVisible()) await L.getByRole('button', { name: 'trader_d5a895b22f0e', exact: true }).click();
+await L.getByRole('button', { name: 'Once', exact: true }).click(); await L.waitForTimeout(1000);
+await L.getByRole('button', { name: /^Review/ }).click(); await L.waitForTimeout(5000);
+let b = await L.locator('body').innerText();
+const reviewA = b.slice(b.lastIndexOf('Save it as a file')).replace(/\n+/g, ' ');
+await laptop.snap('savings-review-first');
+const h = await laptop.holdBack('sign');
+await L.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 3000 });
+for (let i = 0; i < 90 && !h.times(); i++) await L.waitForTimeout(1000);
+const held = h.times();
+// now the other device looks at its own payment
+await P.getByRole('button', { name: /^Review/ }).click(); await P.waitForTimeout(8000);
+await phone.snap('savings-review-second');
+const reviewB = (await P.locator('[role=dialog]').last().innerText().catch(() => P.locator('body').innerText())).replace(/\n+/g, ' ');
+const let_ = await h.letGo().catch((e) => e.message);
+await L.waitForTimeout(12000);
+await laptop.snap('savings-first-after');
+b = await L.locator('body').innerText();
+return { wallet, reviewA, held, reviewB, let_, afterA: b.slice(b.lastIndexOf('Save it as a file')).replace(/\n+/g, ' ').slice(0, 500) };
