@@ -1,12 +1,4 @@
-const li = page.locator('li').filter({hasText:'RSI 14 below'});
-await li.getByRole('button',{name:/Change|Edit/}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Goes above'}).click();
-const form = page.locator('form').filter({has: page.getByRole('combobox',{name:'What it follows'})}).last();
-await form.getByRole('textbox',{name:'The number'}).fill('70');
-await page.waitForTimeout(1000);
-const btns = await form.locator('button[type=submit]').allInnerTexts();
-await form.locator('button[type=submit]').click(); await page.waitForTimeout(3000);
-await kit.price('BTC', 60900);
-const t0=Date.now(); let got=[];
-while (Date.now()-t0<100000) { got=(await kit.phone()).slice(2); if (got.length>=2) break; await page.waitForTimeout(5000); }
-return { btns, list: (await page.locator('li').allInnerTexts()).filter(x=>/ETH|BTC|SOL|Scan/.test(x)), got: got.map(m=>[m.kind,m.title,m.body.replace(/^TEST.*?sent\. /,''),m.quiet?.body?.replace(/^TEST.*?sent\. /,''), m.href]) };
+await page.getByRole('button',{name:/^XRP 2\./}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Draw'}).first().click(); await page.waitForTimeout(1500);
+await t.snap('draw-menu');
+return (await kit.pressable(page)).split('", ').join('\n').split(/, (?=button|menuitem|option|radio)/).filter(x=>/line|level|horizontal|ray|alert|trend/i.test(x)).slice(0,20);
