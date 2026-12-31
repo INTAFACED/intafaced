@@ -1,6 +1,9 @@
 globalThis.P = print;
 {
-const n0 = signs.length;
-for (const [t,x] of [[F1,'ANA'],[F2,'BEN']]) { const f = t.page; await f.goto(link); await f.waitForTimeout(8000); await f.getByRole('button',{name:/I heard them read/}).click(); await f.waitForTimeout(1500); await hold(f, f, /Hold to give/); await f.waitForTimeout(5000); const c = await card(f); if (c) { print(x,'card'); await hold(f, f, /Hold to give/); await f.waitForTimeout(6000); } print(x, (await fs(t)).slice(0,420)); }
-await N.page.waitForTimeout(3000); print('NEW PHONE', (await say(N.page, 300)), signs.slice(n0)); await N.snap('3-signed');
+const r = N.page; const n0 = signs.length; const names = []; r.on('request', (q) => { if (q.method()==='POST' && /protectedAccount|embeddedWallet|turnkey/.test(q.url())) names.push(new URL(q.url()).pathname.split('/').pop()); });
+await k(r).getByRole('button',{name:'Hand it in'}).last().click(); await r.waitForTimeout(8000);
+print('LOOK', await say(r, 1500)); await N.snap('4-hand-in');
+await cutOn(r,'embeddedWallet\\.send', 1); await hold(r, k(r), /Hold to hand it in/); await r.waitForTimeout(5000); const c = await card(r); print('card', c, await say(r,500));
+if (c) { const b = k(r).getByRole('button',{name:'Hand it in'}); if (await b.count()) { await b.last().click(); await r.waitForTimeout(8000); } await hold(r, k(r), /Hold to hand it in/); }
+await r.waitForTimeout(18000); globalThis.t0 = Date.now(); print('lost', await cutOff(r), 'asked', names, signs.slice(n0)); print('AFTER', await say(r, 900)); await N.snap('5-waiting');
 }
