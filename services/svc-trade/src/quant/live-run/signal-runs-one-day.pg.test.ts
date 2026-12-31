@@ -259,7 +259,7 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     const byNow = await dayOf(w, null);
     const [byItself, handOver] = [w.process(), w.process({ signals: false })];
     await w.signal(run, 'long');
-    await Promise.all([byItself.runs.tick(), w.press(w.byHand('buy', '0.02'), null, handOver)]);
+    await Promise.all([byItself.runs.tick(), w.press(w.byHand('buy', '0.02'), null, { on: handOver })]);
     expect((await w.look(run.subAccount)).positions).toHaveLength(1);
     // The run loses what it reserved. The hand order has no stop, so it goes on with the price.
     w.price(58_190);
@@ -274,7 +274,7 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     // Beyond the limit is what the hand order itself lost, and no more: its $1,200 fell 3 percent.
     expect(compare(sub(a('-100'), all), sub(ZERO, sub(await dayOf(w, null), byNow)))).toBeLessThan(0);
     // From here on nothing opens, from no side.
-    await expect(w.press(w.byHand('buy', '0.01'), null, handOver)).rejects.toMatchObject(REACHED);
+    await expect(w.press(w.byHand('buy', '0.01'), null, { on: handOver })).rejects.toMatchObject(REACHED);
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'person_daily_loss' });
     expect(ofRun < ZERO).toBe(true);
   });
