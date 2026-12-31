@@ -1,6 +1,8 @@
-await page.goto('https://app.local-test.invalid/uc/account');
+await page.getByRole('button', { name: 'Open it', exact: true }).click();
+await t.draws(30); await page.waitForTimeout(3000);
+const acc = (await page.locator('body').innerText()).slice(0,300).replace(/\n+/g,' / ');
+await page.goto('https://app.local-test.invalid/my/savings');
 await t.draws(30);
-await page.getByRole('button', { name: /^Open it again/ }).first().click();
-await t.draws(20);
-await t.snap('open-again');
-return (await page.locator('body').innerText()).slice(-500) + '\n--- ' + (await page.locator('button:visible').allInnerTexts()).join(' | ').slice(-300);
+await t.snap('savings-open-off');
+const b = page.getByRole('button', { name: /^(Switch on|Switch it on again|Change it)$/ });
+return acc + '\n---\n' + (await page.locator('body').innerText()).slice(0,900) + '\n disabled=' + ((await b.count()) ? await b.first().isDisabled() : 'none');
