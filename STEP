@@ -1,5 +1,4 @@
-await page.goto(page.url().replace(/layout=\w+/,'layout=scan')); await t.settle(); await page.waitForTimeout(3000);
-print(await page.evaluate(()=>[...document.querySelectorAll('section.chart')].map(c=>c.dataset.market+' '+(c.innerText.split('\n').slice(0,3).join(' ')))));
-await page.locator('.scanFace').first().click(); await page.waitForTimeout(800);
-print(await page.locator('.scanPop').last().innerText());
-print(await page.locator('.scanPop select').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label'))));
+print(page.url());
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('scan'); await page.waitForTimeout(1500);
+print(await page.locator('[role=option]').allInnerTexts());
+print(await t.snap('search-scan'));
