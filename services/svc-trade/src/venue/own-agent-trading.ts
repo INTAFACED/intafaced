@@ -439,12 +439,17 @@ export class OwnAgentTrading {
     return this.advance(principal, (await this.deps.store.find(a.userId, a.allowanceId))!);
   }
 
+  /** One step says whether its permission was signed and, where it wasn't, that nobody signs it any more. False: it was, or is being signed right now. */
+  private async takenBack(principal: Principal, a: AllowanceRecord): Promise<boolean> {
+    return !['signed', 'busy'].includes(await this.deps.door.withdrawUnsent(principal, allowanceApproveKey(a.allowanceId)));
+  }
+
   async abandon(principal: Principal, agentIdRaw: string, allowanceIdRaw: string): Promise<AllowanceView> {
     assertPerson(principal);
     const agentId = uuid(agentIdRaw, 'agentId');
     const a = await this.allowance(principal, agentId, allowanceIdRaw);
     if (a.status !== 'signing') fail('agents.allowance_not_signed', `allowance ${a.allowanceId} is ${a.status}`, 409);
-    if ((await this.deps.door.stored(principal, allowanceApproveKey(a.allowanceId)))?.signature) {
+    if (!(await this.takenBack(principal, a))) {
       fail('agents.allowance_action_signed', 'the agent permission is signed, so it is read back from the venue, not abandoned', 409);
     }
     return this.advance(principal, await this.deps.store.abandon(a.userId, a.allowanceId));
@@ -467,8 +472,7 @@ export class OwnAgentTrading {
     for (const a of live) {
       let current = a;
       if (current.status === 'signing') {
-        const signed = (await this.deps.door.stored(freezePrincipal(userId, 'none'), allowanceApproveKey(current.allowanceId)))?.signature;
-        if (!signed) {
+        if (await this.takenBack(freezePrincipal(userId, 'none'), current)) {
           await this.deps.store.abandon(current.userId, current.allowanceId);
           continue;
         }

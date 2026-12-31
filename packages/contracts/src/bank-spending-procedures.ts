@@ -21,6 +21,12 @@ export const spendingRowSchema = z.object({
   stage: z.enum(['held', 'set_aside', 'on_way', 'paid', 'partly_returned', 'returned', 'released', 'cancelled', 'review']),
   /** The number of the invoice that it pays. */
   reference: z.string().nullable(),
+  /** The day a bill is to go. Left out by a bank that is older than this field. */
+  dueMs: z
+    .string()
+    .regex(/^\d{1,15}$/)
+    .nullable()
+    .optional(),
 });
 export type SpendingRow = z.infer<typeof spendingRowSchema>;
 

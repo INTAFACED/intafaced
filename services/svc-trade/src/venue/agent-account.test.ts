@@ -254,6 +254,39 @@ describe('the agent account on the TEST venue', () => {
     });
   });
 
+  it.each(['before the door', 'before it is stored'] as const)(
+    'moves no money into an account that was given up, and gives none up while its money is being signed for (%s)',
+    async (when) => {
+      // Catches: "abandoned", and a moment later the money lies in an account that nothing names any more.
+      let v = await create200();
+      while (v.next && v.next.step !== 'move_in')
+        v = await accounts.submit(principal, v.accountId, v.next.actionKey, await sign(v.next.prepared));
+      const { accountId } = v;
+      const key = v.next!.actionKey;
+      const signature = await sign(v.next!.prepared);
+      const said: unknown[] = [];
+      const once = async () => {
+        if (said.length === 0) said.push(await accounts.abandon(principal, accountId).catch((error: unknown) => error));
+      };
+      if (when === 'before the door') {
+        const submit = door.submit.bind(door);
+        vi.spyOn(door, 'submit').mockImplementationOnce(async (...asked) => (await once(), submit(...asked)));
+      } else {
+        const signOnce = actions.signOnce.bind(actions);
+        vi.spyOn(actions, 'signOnce').mockImplementationOnce(async (...asked) => (await once(), signOnce(...asked)));
+      }
+      const after = await accounts.submit(principal, accountId, key, signature);
+      const there = (await sim.transfer(main(), v.next!.prepared.nonce)).value;
+      if (when === 'before the door') {
+        expect([after.status, there]).toEqual(['abandoned', null]);
+      } else {
+        expect(said).toMatchObject([{ code: 'agents.account_action_signed' }]);
+        expect(after.status).toBe('open');
+        expect(there).not.toBeNull();
+      }
+    },
+  );
+
   describe("the person's own sub-account (J-portfolio-04 #2)", () => {
     const createOwn = (name: string) =>
       door.prepare(principal, {

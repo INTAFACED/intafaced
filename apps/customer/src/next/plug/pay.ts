@@ -183,6 +183,8 @@ export interface PayNow {
   promised?: Dec;
   /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. Left out: nobody has said that there is one. */
   today?: { left: Dec; more: { from: Time; amount: Dec } | null };
+  /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
+  stopped?: true;
   /** The network its dollars lie on. Those on another one can't be paid by name. */
   chainId?: number;
   /** Why nothing can go now. Null: it can. */

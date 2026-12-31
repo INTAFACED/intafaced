@@ -12,6 +12,7 @@ import {
   type OpenPayments,
   type Receipt,
   type Receipts,
+  type SignedAlone,
   type SignedPayment,
   type Ward,
   type WhatFor,
@@ -188,6 +189,32 @@ const ward = async (db: Db, app: App, userId: string): Promise<Ward> => {
   const { said, counted, now } = await read(db, app, { userId });
   return wardOf(said, counted, { now, most: app.most });
 };
+/**
+ * What was signed and can still go, and stands in no line of a promise: there is none for its number, or one that is for less, for somebody else, for later
+ * or for a shorter time. What nobody can hand in any more isn't here.
+ */
+async function signedAlone(db: Db, userId: string): Promise<SignedAlone[]> {
+  const rows = await db<
+    { wallet: string; nonce: string; pay_to: string; units: string; valid_from: bigint | null; dies_at: bigint; at: Date }[]
+  >`
+    SELECT s.wallet, s.nonce, s.pay_to, s.units, s.valid_from, s.dies_at, s.at FROM signatures s
+    WHERE s.user_id = ${userId} AND s.went IS NULL AND s.over_at IS NULL AND to_timestamp(s.dies_at) > now()
+      AND NOT EXISTS (
+        SELECT 1 FROM promises p WHERE p.wallet = s.wallet AND p.nonce = s.nonce AND p.room <> 'save' AND (
+          p.ended = 'final' OR (
+            p.ended IS NULL AND (p.let_go_at IS NULL OR p.seen IS NOT NULL) AND p.pay_to = s.pay_to AND p.dies_at >= s.dies_at
+            AND COALESCE(p.valid_from, 0) <= COALESCE(s.valid_from, 0) AND (SELECT max(one) FROM unnest(p.signed) one) >= s.units)))
+    ORDER BY GREATEST(s.valid_from, extract(epoch FROM now())), s.at DESC, s.nonce`;
+  return rows.map((one) => ({
+    id: `signed/${one.wallet}:${one.nonce}`,
+    wallet: one.wallet,
+    to: one.pay_to,
+    amount: toAmount(BigInt(one.units)),
+    validFrom: one.valid_from === null ? null : toInstant(one.valid_from),
+    diesAt: toInstant(one.dies_at),
+    signedAt: one.at.toISOString(),
+  }));
+}
 const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> => ({
   ward: await ward(db, app, userId),
   open: await receiptsOf(
@@ -198,6 +225,7 @@ const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> =
       SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL AND (let_go_at IS NULL OR seen IS NOT NULL)
       ORDER BY GREATEST(valid_from, extract(epoch FROM now())), id DESC`,
   ),
+  signed: await signedAlone(db, userId),
 });
 export const open = (app: App, userId: string): Promise<OpenPayments> => opened(app.sql, app, userId);
 
@@ -449,7 +477,10 @@ async function paidOut(
 /** For the words on a page. Nothing waits for it, and it waits for nothing. */
 export async function dayLeft(app: App, userId: string): Promise<{ day: DayLeft; bill: DayLeft }> {
   const { said, counted, bills, now } = await read(app.sql, app, { userId });
-  return { day: leftIn(dayNow(said, { now, most: app.most }), counted, now), bill: leftIn(app.most.bills, bills, now) };
+  return {
+    day: { ...leftIn(dayNow(said, { now, most: app.most }), counted, now), ...(said.offSince !== null && { off: true }) },
+    bill: leftIn(app.most.bills, bills, now),
+  };
 }
 
 /** What of their day is left, for the words of a no. */

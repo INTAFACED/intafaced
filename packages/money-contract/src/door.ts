@@ -83,6 +83,8 @@ export interface DayLeft {
   readonly left: string | null;
   /** When more fits again, the first one first, and how much more than before. With `left` it makes what fits at that moment. */
   readonly frees: { from: string; amount: string }[];
+  /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */
+  readonly off?: boolean | undefined;
 }
 export interface DayAnswer {
   readonly ok: boolean;

@@ -69,7 +69,9 @@ export function EndedIdeas({ Pane, Title }: Card): JSX.Element | null {
     setSaid({
       of: x,
       good: answer.ok,
-      words: answer.ok ? backWords(answer.amount === null ? null : cash(liesIn({ worth: answer.amount }))) : answer.words,
+      words: answer.ok
+        ? backWords(answer.amount === null ? null : cash(liesIn({ worth: answer.amount })), answer.permission)
+        : answer.words,
     });
   }
   const back = said?.good ? said : null,

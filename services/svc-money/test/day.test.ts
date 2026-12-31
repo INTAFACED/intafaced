@@ -364,8 +364,11 @@ it('lets nothing go once its person stopped payments, in dollars or not, and goe
   const { me, wallet, asks } = rich();
   await asks.off();
   for (const amount of ['1', null]) expect((await sends(me, wallet, 0, amount)).no).toBe('off');
+  // A form that pays says it before anybody fills it in.
+  expect((await s.door('people-pay').purse({ userId: me, wallet })).day.off).toBe(true);
   expect((await s.leaves().ask({ userId: me, send: null })).no).toBe('off');
   await asks.on();
+  expect((await s.door('people-pay').purse({ userId: me, wallet })).day.off).toBeUndefined();
   for (const amount of [null, '1']) expect((await sends(me, wallet, 0, amount)).no).toBeNull();
   expect((await s.leaves().ask({ userId: me, send: null })).no).toBeNull();
   expect(await used(asks)).toBe('1');
@@ -413,6 +416,33 @@ it('counts a signed payment from the moment it may be signed, and once, whoever 
   await s.pass(4_000);
   await s.look();
   expect(await used(asks)).toBe('900');
+});
+
+// Catches: a page that says nothing can go any more while something that was signed can, and one payment that stands there twice.
+it('names what was signed and can still go, until it can’t, and once beside a promise that says the same', async () => {
+  const { me, wallet, pay, asks } = rich();
+  const alone = async () => (await asks.open()).signed.map(({ amount, to }) => ({ amount, to }));
+  const [one, promised, dearer, next] = [
+    payment('100'),
+    payment('50'),
+    payment('20'),
+    { ...payment('10'), validFrom: new Date(Math.floor(Date.now() / 1000 + 1_800) * 1000).toISOString() },
+  ];
+  for (const each of [one, promised, dearer, next]) expect(await signs(me, wallet, each)).toMatchObject({ no: null });
+  expect(await alone()).toHaveLength(4);
+  expect((await pay(promised)).ok).toBe(true);
+  expect((await alone()).map(({ amount }) => amount)).not.toContain('50');
+  // Promised for less than was signed: the dearer one can still go, so it stays.
+  expect((await pay({ ...dearer, amount: '15' })).ok).toBe(true);
+  expect((await alone()).map(({ amount }) => amount)).toEqual(expect.arrayContaining(['100', '20', '10']));
+  // What begins later stands last, and a stop names all of them.
+  expect((await alone()).at(-1)).toEqual({ amount: '10', to: next.to });
+  expect((await asks.off()).signed.map(({ amount }) => amount)).toEqual((await alone()).map(({ amount }) => amount));
+  expect((await rich().asks.open()).signed).toEqual([]);
+  await s.send(wallet, one);
+  await s.pass(200);
+  await s.look();
+  expect((await alone()).map(({ amount }) => amount)).not.toContain('100');
 });
 
 it('of ten signed payments of 300 at the same moment exactly three may be signed', async () => {

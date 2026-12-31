@@ -121,6 +121,22 @@ if (!available) {
     expect(await bankFreezes(db.sql, randomUUID())).toBeNull();
     expect(await accountPause(db.sql, randomUUID())).toBeNull();
   });
+  it.each([false, true])('closes the same interval the bank saw while paused, with earlier history %s', async (earlier) => {
+    const { userId } = await person();
+    await db.sql`UPDATE users SET status='frozen', created_at='2025-01-01 00:00:00Z' WHERE id=${userId}`;
+    await db.sql`UPDATE users SET status_pauses=CASE WHEN ${earlier}
+      THEN tstzmultirange(tstzrange('2025-02-01 00:00:00Z','2025-02-02 00:00:00Z')) ELSE '{}'::tstzmultirange END
+      WHERE id=${userId}`;
+    const open = await bankFreezes(db.sql, userId);
+    const sinceMs = String(Date.parse('2025-01-01T00:00:00Z'));
+    expect(open?.intervals).toEqual([{ sinceMs, untilMs: null }]);
+    await auth.unfreezeIdentity(userId);
+    const closed = await bankFreezes(db.sql, userId);
+    expect(closed?.intervals).toEqual([{ sinceMs, untilMs: expect.any(String) }]);
+    const until = Number(closed?.intervals[0]?.untilMs);
+    expect(until).toBeGreaterThanOrEqual(Number(open?.observedMs));
+    expect(await accountPause(db.sql, userId)).toEqual({ userId, now: false, changedAt: new Date(until).toISOString() });
+  });
   const countLive = async (userId: string) => {
     const s = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM sessions WHERE user_id = ${userId} AND revoked = false`;
     const k = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM api_keys WHERE user_id = ${userId} AND revoked = false`;

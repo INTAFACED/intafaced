@@ -1,7 +1,7 @@
 import { overviews } from '@intafaced/savings-contract/examples';
 import { expect, it } from 'vitest';
 import type { SavingsNow } from '../../../plug/rooms/savings.ts';
-import { firstMove, heldSays, moveNow, nextSays, reach, stateSays } from './words.ts';
+import { earned, firstMove, heldSays, inIt, moveNow, nextSays, reach, stateSays } from './words.ts';
 
 const NOW = Date.parse('2026-12-31T08:04:00Z');
 const next = (from: string, again = false): SavingsNow => ({
@@ -56,4 +56,10 @@ it('never says two opposite things about what is inside, and says when an arriva
   const [done] = overviews.on.moves;
   expect(moveNow({ ...done!, state: 'arrived', final: false })).toMatch(/could still undo it/);
   expect(moveNow(done!)).not.toMatch(/undo/);
+});
+
+// Catches: "$896.65" beside "Into savings $896.66", because the pool kept a millionth of a dollar, and a cent that isn't there.
+it('counts all that went in while the pool has kept no more than a millionth of it', () => {
+  expect(['896.659999', '896.66', '896.655', '0'].map(inIt)).toEqual(['$896.66', '$896.66', '$896.65', '$0.00']);
+  expect(earned('-0.000001')).toBe('Nothing yet');
 });

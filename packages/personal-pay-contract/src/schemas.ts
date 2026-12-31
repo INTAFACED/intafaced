@@ -293,10 +293,16 @@ export const overviewSchema = z.object({
   freeAt: instantSchema.nullish(),
   /**
    * What of the last 24 hours is left before they sign, whatever is in the wallet, for words on a page: signing itself decides. `left`: so much goes
-   * through, or null without a limit. `frees`: when more fits again, the first one first, and how much more than before. Null: nobody can say right now.
+   * through, or null without a limit. `frees`: when more fits again, the first one first, and how much more than before. `off`: they stopped payments, so
+   * nothing goes whatever is left. Null: nobody can say right now.
    */
   day: z
-    .object({ limited: z.boolean(), left: sumSchema.nullable(), frees: z.array(z.object({ from: instantSchema, amount: sumSchema })) })
+    .object({
+      limited: z.boolean(),
+      left: sumSchema.nullable(),
+      frees: z.array(z.object({ from: instantSchema, amount: sumSchema })),
+      off: z.boolean().optional(),
+    })
     .nullish(),
 });
 export type Overview = z.infer<typeof overviewSchema>;
