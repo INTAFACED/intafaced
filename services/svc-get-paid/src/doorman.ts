@@ -112,8 +112,8 @@ export class Doorman {
     if (!group) throw new Refusal('get_paid.not_found', 'This way in leads nowhere. Open it again from your page.');
     let says: string | null;
     try {
-      const { enter, ...they } = await adapter.comes(code, owner !== null);
-      says = await this.code(chat, adapter, { is: 'code', at: 0, code: state, ...they, place: owner === null ? null : they.place }, enter);
+      const they = await adapter.comes(code, owner !== null);
+      says = await this.code(chat, adapter, { is: 'code', at: 0, code: state, ...they, place: owner === null ? null : they.place });
     } catch (err) {
       if (err instanceof Refusal) throw err;
       this.app.log.warn({ err: messageOf(err), chat }, 'somebody came back from the chat and could not be seen to');
@@ -138,8 +138,7 @@ export class Doorman {
   private async code(
     chat: Chat,
     adapter: ChatAdapter,
-    one: Extract<Heard, { is: 'code' }>,
-    enter?: Arrival['enter'],
+    one: Extract<Heard, { is: 'code' }> & Partial<Pick<Arrival, 'enter'>>,
   ): Promise<string | null> {
     const { sql } = this.app;
     const [group] = await sql<GroupRow[]>`SELECT * FROM groups WHERE chat = ${chat} AND code = ${one.code}`;
@@ -182,14 +181,14 @@ export class Doorman {
       WHERE id = ${member.id} AND door = ${one.code} AND (account IS NULL OR account = ${one.account}) RETURNING id`;
     if (!mine)
       return 'Somebody has opened this door already. If it was you with another account, get a new door on the page where you joined.';
-    if (enter) {
+    if (one.enter) {
       if (w.member.seat === 'refused') return 'Whoever runs this group has put you out, so only they can let you in again.';
-      await enter({ id: w.group.chat_id, role: w.group.role_id });
+      await one.enter({ id: w.group.chat_id, role: w.group.role_id });
       // Coming in is asking to come in, also for somebody who left before. The doorman opens the rooms in its next round.
       await sql`UPDATE members SET seat = 'asked', chat_asked_at = NULL WHERE id = ${member.id} AND seat NOT IN ('in', 'refused')`;
     }
     this.wake(member.id);
-    return enter
+    return one.enter
       ? `You’re in ${w.group.title ?? 'the group'}. The rooms for members open now.`
       : `This is the way in: ${w.group.link}\nAsk to join, and I open.`;
   }

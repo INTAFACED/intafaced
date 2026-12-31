@@ -3,7 +3,7 @@ import { useMemo, useState, type JSX } from 'react';
 import { ChatWindow } from '../../../get-paid/chat.tsx';
 import { CHAT, PER, sum, when } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { Chat, Group, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
+import type { Chat, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
