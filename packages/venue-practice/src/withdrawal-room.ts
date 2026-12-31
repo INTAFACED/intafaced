@@ -1,6 +1,6 @@
 import { abs, add, mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { leaves, mayLeave, SUB_ACCOUNTS, type Sight } from '@intafaced/spendable';
-import type { UserVenuePosition } from '@intafaced/venue-contracts';
+import { leaves, mayLeave, SUB_ACCOUNTS, type Leaves, type Sight } from '@intafaced/spendable';
+import type { UserVenueHeldBack, UserVenuePosition } from '@intafaced/venue-contracts';
 import type { AccountState, PlacedOrder } from './account.js';
 import type { Market } from './engine.js';
 import { BPS_PER_X } from './market.js';
@@ -70,6 +70,22 @@ function accountOf({ state, positions, now, equity, subAccountsInUse }: Reading)
   };
 }
 
+const NAMES: Readonly<Record<string, UserVenueHeldBack['what']>> = {
+  opens: 'order',
+  works: 'order',
+  old: 'unread',
+  unread: 'unread',
+  margin: 'unread',
+};
+/** What keeps the rest back, each part apart, the largest first. */
+function heldBackBy({ kept, reason }: Pick<Leaves, 'kept' | 'reason'>): UserVenueHeldBack[] {
+  const said = (words: string): string => words.replaceAll('-PERP', '');
+  if (kept.length > 0) return kept.map(({ what, market, amount, words }) => ({ what, symbol: market, amount, words: said(words) }));
+  return reason === null ? [] : [{ what: NAMES[reason.what] ?? 'trade', symbol: reason.market, amount: null, words: said(reason.words) }];
+}
+/** For whoever says it in one line. Null: nothing is known to say. */
+const wordsOf = (by: readonly UserVenueHeldBack[]): string | null => by.map(({ words }) => words).join(' ') || null;
+
 /** `fee`: what paying it out costs; a move to an account of their own costs nothing. Read the very state being debited. No network calls or intervening writes between this judgment and the debit. */
 export function withdrawalRoom(read: Reading, { out, fee: costs }: { readonly out: Amount; readonly fee: Amount }) {
   const { state, now, market, fee, free } = read;
@@ -118,6 +134,8 @@ export function withdrawalRoom(read: Reading, { out, fee: costs }: { readonly ou
   };
   const way = { free, fee: costs, least: null, most: null };
   if (mayLeave(sight, way, out)) return { allowed: true };
-  const { amount, reason } = leaves(sight, way);
-  return amount === null ? null : { allowed: false, most: amount, why: reason?.words.replaceAll('-PERP', '') ?? null };
+  const answer = leaves(sight, way);
+  const by = heldBackBy(answer);
+  // Null: nobody can tell how much, and `why` says what couldn't be read.
+  return { allowed: false, most: answer.amount, why: wordsOf(by), by };
 }

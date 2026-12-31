@@ -795,12 +795,26 @@ export interface UserVenueAccountSummary {
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
   readonly withdrawable?: Amount;
+  /** Why less may leave than lies free, the largest part first. Not there: nothing is kept back, or this venue doesn't say. */
+  readonly heldBack?: readonly UserVenueHeldBack[];
   readonly crossAvailable?: MaybeKnown<Amount>;
   readonly cross?: UserVenueCrossMargin | null;
   readonly marginMode?: VenueMarginMode;
   readonly crossTiers?: MaybeKnown<readonly UserVenueMarginTier[]>;
   readonly collateral?: MaybeKnown<readonly UserVenueCollateralHolding[]>;
   readonly buyingPower?: Amount;
+}
+
+/** One trade or one market's waiting orders that keep money from leaving. */
+export interface UserVenueHeldBack {
+  /** `unread`: something about it couldn't be read, so nobody can say how much may leave. */
+  readonly what: 'trade' | 'order' | 'unread';
+  /** Null: it is about more than one market, or about the account. */
+  readonly symbol: string | null;
+  /** The most it may need. Null: it holds back everything, or nobody can tell. */
+  readonly amount: Amount | null;
+  /** A whole sentence, for the person. */
+  readonly words: string;
 }
 
 export interface UserVenueCollateralHolding {
@@ -1959,7 +1973,7 @@ export interface UserVenue {
   practiceWithdrawal?(
     account: UserVenueAccount,
     amount: Amount,
-  ): Promise<AsOf<{ allowed: boolean; most?: Amount; why?: string | null } | null>>;
+  ): Promise<AsOf<{ allowed: boolean; most?: Amount | null; why?: string | null } | null>>;
   /** The person's play-money accounts: the one that stands here, and those that are kept. */
   practiceRuns?(account: UserVenueAccount): Promise<AsOf<UserVenuePracticeRuns>>;
   /** Opens a fresh one with dollars of its own and keeps the one before. The same call twice opens one. */

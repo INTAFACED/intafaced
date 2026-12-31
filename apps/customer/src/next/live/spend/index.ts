@@ -134,6 +134,9 @@ function outOf(ways: readonly Way[] | null, free: Dec | null): Out | { readonly 
   const shut = all.length > 0 && all.every((one) => one.off?.closed) ? all[0]?.off : null;
   return shut ? { shut: shut.words } : null;
 }
+/** A stop that has fired and still sells is "Not yet" only there. What it leaves nobody knows, and then nothing is offered. */
+const sells = (walk: ReturnType<typeof walkOf>, sight: ReturnType<typeof lookAt>['sight']): boolean =>
+  walk.is === 'not yet' && leaving(sight, ZERO).is !== 'missing';
 const NOBODY = { is: 'known', value: null, at: 0 } as const;
 const UNREAD: FromTrading = { most: null, arrives: null, fee: null, to: null, held: 'unread', words: null, next: null };
 
@@ -165,16 +168,21 @@ export function createSpend({
     const walk = walkOf(own, days);
     if (walk.is === 'cant tell') return known({ ...UNREAD, words: walk.line });
     const { sight, marketOf } = lookAt(own);
-    const { amount, arrives, held, next } = leaves(sight, out.way, { worstDay: days });
-    // Whoever hears "Not yet" there hears no amount here.
-    const waits = walk.is === 'not yet';
+    const { amount, arrives, held, reason, kept, next } = leaves(sight, out.way, { worstDay: days });
+    if (sells(walk, sight))
+      return known({ ...UNREAD, most: '0', arrives: '0', fee: str(out.way.fee), to: out.to, held: 'missing', words: walk.line });
+    const words = {
+      // Where something can still leave, each part that stays says why. Where nothing can, it is the line of "Can I walk away?".
+      missing: amount !== ZERO && kept.length > 0 ? kept.map((one) => one.words).join(' ') : walk.line,
+      unread: `I can’t read right now how much may leave trading.${reason ? ` ${reason.words}` : ''}`,
+    };
     return known({
-      most: waits ? '0' : amount === null ? null : str(amount),
-      arrives: waits ? '0' : arrives === null ? null : str(arrives),
+      most: amount === null ? null : str(amount),
+      arrives: arrives === null ? null : str(arrives),
       fee: str(out.way.fee),
       to: out.to,
-      held: waits ? 'missing' : held,
-      words: waits ? walk.line : held === 'unread' ? 'I can’t read right now how much may leave trading.' : null,
+      held,
+      words: held === 'missing' || held === 'unread' ? words[held] : null,
       next: next && { market: marketOf(next.market), stop: str(next.price), first: next.first, more: written(next.more) },
     });
   }, pace);
@@ -212,8 +220,11 @@ export function createSpend({
     mayLeave(out) {
       const now = asked((one) => one.read());
       const amount = dec(out);
-      if (!now?.out || 'shut' in now.out || amount === null || walkOf(now.own, now.days).is !== 'go') return false;
-      return mayLeave(lookAt(now.own).sight, now.out.way, amount);
+      if (!now?.out || 'shut' in now.out || amount === null) return false;
+      const walk = walkOf(now.own, now.days);
+      const { sight } = lookAt(now.own);
+      if (walk.is === 'cant tell' || sells(walk, sight)) return false;
+      return mayLeave(sight, now.out.way, amount);
     },
   };
 }

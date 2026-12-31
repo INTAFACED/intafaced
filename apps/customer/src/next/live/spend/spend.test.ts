@@ -200,8 +200,20 @@ describe('what trading could add', () => {
     expect(part().mayLeave(now.most!)).toBe(true);
     expect(part().mayLeave((Number(now.most) + 0.01).toFixed(2))).toBe(false);
   });
-  it('is nothing while a trade has no stop, in the words of "Can I walk away?"', () => {
+  it('leaves out what a trade without a stop may lose, and says so', () => {
     own = long(200, []);
+    const now = said(part())!;
+    expect(Number(now.most)).toBeGreaterThan(90);
+    expect(Number(now.most)).toBeLessThan(100);
+    expect(now).toMatchObject({
+      held: 'missing',
+      words: expect.stringMatching(/^Your BTC trade has no auto-sell, so up to \$100\.\d\d stays behind it\.$/) as string,
+    });
+    expect(part().mayLeave(now.most!)).toBe(true);
+    expect(part().mayLeave((Number(now.most) + 0.01).toFixed(2))).toBe(false);
+  });
+  it('is nothing while a trade without a stop may lose all there is, in the words of "Can I walk away?"', () => {
+    own = long(90, []);
     const now = said(part())!;
     expect(now).toMatchObject({ most: '0', arrives: '0', held: 'missing' });
     expect(now.words).toContain('BTC');

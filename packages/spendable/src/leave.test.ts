@@ -1,8 +1,8 @@
-import type { PublicAccount } from '@intafaced/account-reader';
+import type { PublicAccount, PublicOrder } from '@intafaced/account-reader';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import { expect, test } from 'vitest';
 import { leaves, leaving, mayLeave, withStop, type Leaves, type Sight } from './index.js';
-import { sightOf, wayOf, type Made } from './testing/replay.testkit.js';
+import { luckOf, sightOf, wayOf, type Made } from './testing/replay.testkit.js';
 
 /** $5,000 in trading, long 0.5 BTC from 50,000 at 10×, and a stop at 48,000. */
 const at = (mark: number, stop = 48_000, shares = false): Made => ({
@@ -16,6 +16,7 @@ const ask = (made: Made, more: Partial<PublicAccount> = {}): Leaves => {
   const sight = sightOf(made);
   return leaves({ ...sight, account: { ...sight.account, ...more } }, wayOf(made));
 };
+const CENT = parseAmount('0.01');
 const usd = (x: bigint | null): number | null => (x === null ? null : Number(formatAmount(x)));
 
 test.each([false, true])('a price that rises with the same stop frees nothing more (one balance: %s)', (shares) => {
@@ -38,10 +39,156 @@ test('it names the stop that lets more leave, and with that stop just so much ma
   expect(usd(next!.more)).toBeGreaterThan(1_000);
 });
 
-test('a trade without a stop lets nothing leave, and the stop that would is named', () => {
+const waits = (more: Partial<PublicOrder>): PublicOrder => ({
+  id: 'waits',
+  coin: 'ETH',
+  side: 'buy',
+  kind: 'limit',
+  size: parseAmount('0.2'),
+  price: parseAmount('1500'),
+  trigger: null,
+  triggersLimit: false,
+  closesOnly: false,
+  placedAtMs: 9,
+  ...more,
+});
+/** The exact account of 31 December: $10,000, long 0.01172 BTC from 50,902 at 1× with a stop for all of it. */
+const small: Made = {
+  cash: 10_000,
+  shares: true,
+  at: 0,
+  slip: 0,
+  trades: [{ coin: 'BTC', way: 1, size: 0.01172, entry: 50_902, mark: 50_864, stop: 49_883, leverage: 1 }],
+};
+const lookAt = (made: Made, orders: readonly PublicOrder[], marks: Readonly<Record<string, number>> = { ETH: 1_800 }): Sight => {
+  const sight = sightOf(made);
+  const known = (id: string): bigint | null => sight.look.mark(id) ?? (marks[id] === undefined ? null : parseAmount(String(marks[id])));
+  return { ...sight, look: { ...sight.look, mark: known }, account: { ...sight.account, orders } };
+};
+const FREE = { free: parseAmount('9103.01'), fee: parseAmount('1'), least: null, most: null };
+const ALL = { ...FREE, free: parseAmount('10000') };
+
+// Catches: all the free money of an account held back because one small order still waits.
+test('a small trade with its stop and one waiting order let all the free money leave', () => {
+  const sight = lookAt(small, [...sightOf(small).account.orders, waits({})]);
+  expect(leaves(sight, FREE)).toMatchObject({ amount: FREE.free, held: 'free', kept: [] });
+  expect(mayLeave(sight, FREE, FREE.free)).toBe(true);
+});
+
+test('without its stop a trade holds back what it is worth, a waiting order what it would cost, and each is named', () => {
+  const sight = lookAt(small, [waits({})]);
+  const { amount, kept } = leaves(sight, ALL);
+  expect(kept.map(({ words }) => words)).toEqual([
+    'Your BTC trade has no auto-sell, so up to $600.60 stays behind it.',
+    'Your waiting ETH order can open a trade, so up to $303.30 stays behind it.',
+  ]);
+  expect(usd(amount)).toBeLessThan(10_000 - 596.13 - 303.3);
+  // Its loss since the entry is gone already, and the rest is a cent for a cent.
+  expect(usd(amount)).toBe(9_095.65);
+  expect(mayLeave(sight, ALL, amount!)).toBe(true);
+  expect(mayLeave(sight, ALL, amount! + parseAmount('1'))).toBe(false);
+});
+
+test('only an order waits: nothing open shares the money, and still what it would cost stays', () => {
+  const sight = lookAt({ ...small, trades: [] }, [waits({}), waits({ id: 'second', price: parseAmount('1400') })]);
+  const { amount, kept } = leaves(sight, ALL);
+  expect(kept.map(({ words }) => words)).toEqual(['Your 2 waiting ETH orders can open trades, so up to $586.38 stays behind them.']);
+  expect(usd(amount)).toBe(10_000 - 586.38);
+  expect(mayLeave(sight, ALL, amount!)).toBe(true);
+  expect(mayLeave(sight, ALL, amount! + CENT)).toBe(false);
+});
+
+test('a sold coin holds back what twice its price would cost, and nothing is said without its price', () => {
+  const short: Made = { ...small, trades: [{ ...small.trades[0]!, way: -1, entry: 50_864 }] };
+  const [one] = leaves(lookAt(short, []), ALL).kept;
+  expect(usd(one!.amount)).toBeGreaterThan(596 * 1.2);
+  expect(one!.words).toMatch(/^Your BTC trade has no auto-close, so up to \$[\d.]+ stays behind it in case the price doubles\.$/);
+  const sells = waits({ side: 'sell', price: parseAmount('2000') });
+  expect(leaves(lookAt(small, [...sightOf(small).account.orders, sells]), ALL).kept).toMatchObject([{ what: 'order', market: 'ETH' }]);
+  expect(leaves(lookAt(small, [...sightOf(small).account.orders, sells], {}), ALL)).toMatchObject({
+    amount: 0n,
+    reason: { what: 'opens' },
+  });
+});
+
+test('a trade without a stop that is worth more than the account lets nothing leave, and the stop that would is named', () => {
   const answer = ask(at(49_000), { orders: [] });
   expect(answer).toMatchObject({ amount: 0n, arrives: 0n, held: 'missing', reason: { what: 'no stop' }, next: { first: true } });
+  expect(answer.kept).toMatchObject([{ what: 'trade', market: 'BTC' }]);
+  expect(usd(answer.kept[0]!.amount)).toBeGreaterThan(24_500);
   expect(usd(answer.next!.amount)).toBeGreaterThan(50);
+});
+
+test('a trade with margin of its own can lose that margin and holds back nothing else', () => {
+  const made = { ...small, trades: [{ ...small.trades[0]!, leverage: 10 }] };
+  const sight = lookAt(made, []);
+  const [place] = sight.account.places;
+  const own = place!.positions.map((p) => ({ ...p, marginOwn: true, margin: parseAmount('59.6'), forcedClose: parseAmount('46358') }));
+  const answer = leaves({ ...sight, account: { ...sight.account, places: [{ ...place!, positions: own }] } }, ALL);
+  expect(answer.kept).toEqual([]);
+  expect(usd(answer.amount)).toBeCloseTo(10_000 - 60.05, 1);
+});
+
+// The law behind it, in plain numbers that share no line with the sums: whatever leaves, everything goes to its worst and the account still stands.
+test('after the most has left, every bare trade and every waiting order can lose all it can, and nothing is closed by force', () => {
+  const luck = luckOf(31);
+  const between = (a: number, b: number): number => a + (b - a) * luck();
+  const MOST = { BTC: 40, ETH: 25, SOL: 20 } as const;
+  let [seen, tight] = [0, 0];
+  for (let i = 0; i < 600; i += 1) {
+    const cash = Math.floor(10 ** between(3, 5));
+    const coins = (['BTC', 'ETH', 'SOL'] as const).filter(() => luck() < 0.6);
+    const trades = coins.map((coin) => {
+      const mark = Number(({ BTC: 50_000, ETH: 1_800, SOL: 90 }[coin] * between(0.8, 1.2)).toPrecision(5));
+      return {
+        coin,
+        way: luck() < 0.7 ? 1 : -1,
+        size: Number(((cash * between(0.01, 0.4)) / mark).toFixed(4)),
+        entry: Number((mark * between(0.9, 1.1)).toPrecision(5)),
+        mark,
+        stop: 0,
+        leverage: 1 + Math.floor(between(0, 10)),
+      };
+    });
+    const made: Made = { cash, trades, shares: luck() < 0.5, at: 0, slip: 0 };
+    const orders = coins.flatMap((coin, j) =>
+      luck() < 0.5
+        ? []
+        : [
+            waits({
+              id: String(j),
+              coin,
+              side: luck() < 0.7 ? 'buy' : 'sell',
+              size: parseAmount(((cash * between(0.01, 0.2)) / trades[j]!.mark).toFixed(4)),
+              price: parseAmount((trades[j]!.mark * between(0.9, 1.1)).toPrecision(5)),
+            }),
+          ],
+    );
+    const sight = lookAt(made, orders);
+    const { amount } = leaves(sight, { ...ALL, free: parseAmount(cash.toFixed(2)) });
+    if (amount === null || amount === 0n) continue;
+    seen += 1;
+    // Every mix of up and down, with every waiting order filled first.
+    for (let way = 0; way < 2 ** coins.length; way += 1) {
+      let [money, needs] = [cash - usd(amount)!, 0];
+      for (const [j, t] of trades.entries()) {
+        const price = t.mark * (way & (2 ** j) ? 2 : 0.0001);
+        let held = t.way * t.size;
+        money += held * (price - t.entry);
+        for (const o of orders.filter(({ coin }) => coin === t.coin)) {
+          const [size, at] = [(o.side === 'buy' ? 1 : -1) * usd(o.size)!, usd(o.price)!];
+          money += size * (price - at) - Math.abs(size) * at * 0.0045;
+          held += size;
+        }
+        needs += (Math.abs(held) * price) / MOST[t.coin] / 2;
+      }
+      expect(money - needs, JSON.stringify({ made, way })).toBeGreaterThanOrEqual(-1e-6);
+      if (money - needs < cash * 0.05) tight += 1;
+    }
+  }
+  expect(seen).toBeGreaterThan(200);
+  // Close enough to the edge to prove something.
+  expect(tight).toBeGreaterThan(50);
 });
 
 test('what can’t be read is no zero', () => {
