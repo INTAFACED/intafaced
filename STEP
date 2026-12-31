@@ -1,1 +1,2 @@
-const f = p.getByRole('dialog').first(); print('DLG', (await kit.squash(p.locator('.y-do, dialog, [role=dialog]').first()).catch(() => 'none'))); const h = p.getByRole('button', { name: /^Hold to freeze/ }); print(await h.count()); if (await h.count()) { await press(p, /^Hold to freeze/); await kit.wait(4000); print('AFTER', p.url(), (await words(p)).slice(0, 900)); await b.snap('frozen'); } else await b.snap('freeze-form2');
+await kit.wait(500); print('PRESS', p.url(), JSON.stringify(await kit.pressable(p)).slice(0, 500)); print((await words(p)).slice(900, 2600)); await b.snap('frozen');
+await p.goto(o + '/my/get-paid/buy-' + fast.code); await kit.wait(4000); print('FAST', p.url(), (await words(p)).slice(0, 1200)); await b.snap('frozen-fast');
