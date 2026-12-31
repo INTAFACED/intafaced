@@ -1,5 +1,5 @@
-import { abs, add, mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { leaves, mayLeave, SUB_ACCOUNTS, type Leaves, type Sight } from '@intafaced/spendable';
+import { abs, add, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { leaves, mayLeave, SUB_ACCOUNTS, usd, type Leaves, type Sight } from '@intafaced/spendable';
 import type { UserVenueHeldBack, UserVenuePosition } from '@intafaced/venue-contracts';
 import type { AccountState, PlacedOrder } from './account.js';
 import type { Market } from './engine.js';
@@ -10,7 +10,10 @@ interface Reading {
   now: number;
   state: AccountState;
   positions: readonly UserVenuePosition[];
+  /** What the exchange lets go. */
   free: Amount;
+  /** What no trade and no order uses. Beside trades above 10× the exchange lets go less than that. */
+  idle: Amount;
   equity: Amount;
   subAccountsInUse: number;
   market(symbol: string): Market;
@@ -83,6 +86,51 @@ function heldBackBy({ kept, reason }: Pick<Leaves, 'kept' | 'reason'>): UserVenu
   if (kept.length > 0) return kept.map(({ what, market, amount, words }) => ({ what, symbol: market, upTo: amount, words: said(words) }));
   return reason === null ? [] : [{ what: NAMES[reason.what] ?? 'trade', symbol: reason.market, upTo: null, words: said(reason.words) }];
 }
+const CENT = parseAmount('0.01');
+/** Why less may leave than lies free (`idle`), and all of it named: what the trades still need of it stands beside what is missing for one of them. */
+function whyLess(
+  { positions, idle }: Reading,
+  { held, amount, kept, reason }: Pick<Leaves, 'held' | 'amount' | 'kept' | 'reason'>,
+): UserVenueHeldBack[] {
+  const by = heldBackBy({ kept, reason });
+  const shared = positions.filter(({ marginMode }) => marginMode !== 'isolated');
+  if (amount === null || shared.length === 0) return by;
+  const rest = ((sub(idle, amount) + CENT - 1n) / CENT) * CENT;
+  const about = (
+    of: readonly UserVenuePosition[],
+    upTo: Amount | null,
+    words: (its: string, it: 'it' | 'them') => string,
+  ): UserVenueHeldBack[] => {
+    const [first] = of;
+    if (first === undefined || rest <= CENT) return [];
+    const coin = first.symbol.replace(/^[^:]*:/, '').replace('-PERP', '');
+    return [
+      of.length === 1
+        ? { what: 'trade', symbol: first.symbol, upTo, words: words(`${coin} trade`, 'it') }
+        : { what: 'trade', symbol: null, upTo, words: words(`${of.length} trades`, 'them') },
+    ];
+  };
+  if (held === 'free') return by;
+  // With less behind them the exchange would close one before its stop does.
+  const early = (of: readonly UserVenuePosition[], it: 'it' | 'them'): string => {
+    const stops = [...new Set(of.map(({ side }) => (side === 'long' ? 'auto-sell' : 'auto-close')))].sort().join(' or ');
+    return `or the exchange could close ${it === 'it' ? 'it' : 'one'} before its ${stops} does.`;
+  };
+  if (held === 'trades')
+    return about(
+      shared,
+      rest,
+      (its, it) => `Your ${its} ${it === 'it' ? 'needs' : 'need'} ${usd(rest)} more behind ${it}, ${early(shared, it)}`,
+    );
+  const others = shared.filter(({ symbol }) => !kept.some((one) => one.what === 'trade' && one.market === symbol));
+  const named = kept.reduce((all, one) => add(all, one.amount), ZERO);
+  if (kept.length === 0 || rest <= named) return by;
+  // How much of it each of them needs can't be told apart.
+  return [
+    ...by,
+    ...about(others, null, (its, it) => `Your ${its} ${it === 'it' ? 'needs' : 'need'} some of it behind ${it} too, ${early(others, it)}`),
+  ];
+}
 /** For whoever says it in one line. Null: nothing is known to say. */
 const wordsOf = (by: readonly UserVenueHeldBack[]): string | null => by.map(({ words }) => words).join(' ') || null;
 
@@ -142,7 +190,7 @@ export function withdrawalRoom(read: Reading, { out, fee: costs }: { readonly ou
   const way = { free, fee: costs, least: null, most: null };
   if (mayLeave(sight, way, out)) return { allowed: true };
   const answer = leaves(sight, way);
-  const by = heldBackBy(answer);
+  const by = whyLess(read, answer);
   // Without `most` nobody can tell how much, and `why` says what couldn't be read.
   return { allowed: false, ...(answer.amount === null ? {} : { most: answer.amount }), why: wordsOf(by), by };
 }

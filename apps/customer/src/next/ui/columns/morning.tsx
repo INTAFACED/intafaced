@@ -97,8 +97,9 @@ export function MorningPage({
     const back = await carry(r.undo.do);
     setRan((all) => new Map(all).set(id, back));
   };
-  const skipped = m.lines.filter((l) => l.skips).length,
-    goes = m.lines.filter((l) => l.run && l.off === null).length;
+  const goes = m.lines.filter((l) => l.run && l.off === null),
+    // Where one line can't be set, the button's own words would leave open which ones are.
+    some = goes.length > 0 && m.lines.some((l) => l.skips);
   return (
     <div className="mornings">
       {!at.parts.length && (
@@ -226,7 +227,7 @@ export function MorningPage({
             disabled={m.holds !== null || state === 'busy' || edit !== null}
             onClick={() => void set()}
           >
-            {state === 'busy' ? 'Setting it up…' : skipped && goes ? `Set the other ${goes}` : 'Set it up'}
+            {state === 'busy' ? 'Setting it up…' : some ? (goes.length === 1 ? 'Set this one' : `Set these ${goes.length}`) : 'Set it up'}
           </button>
         )}
         <p>
@@ -234,7 +235,9 @@ export function MorningPage({
             ? 'No order was sent.'
             : at.parts.length && m.holds
               ? m.holds
-              : 'Nothing is set before you press. It never sends an order.'}
+              : some
+                ? `${say(goes.map((l) => l.title.replace(/: .*/, '')).join(' · '))}. No order is sent.`
+                : 'Nothing is set yet. No order is sent.'}
         </p>
       </div>
     </div>

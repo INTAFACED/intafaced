@@ -1,6 +1,6 @@
 /** What Pay, Card, Get paid and Your AI share, so that the four are one family: a figure, a mark with a letter, a choice, and an answer that is read again and again. */
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { round } from '../../base/dec.ts';
+import { cmp, round, sub } from '../../base/dec.ts';
 import { cash } from '../columns/kit.tsx';
 import type { Dec } from '../../plug.ts';
 import './family.css';
@@ -17,6 +17,18 @@ export const toMinor = (dollars: Dec): string => {
 };
 /** What somebody can still use, to the cent below: a cent too many would be one that isn't there. */
 export const canUse = (of: Dec | null | undefined): string => (of ? cash(round(of, 2, 'floor')) : '–');
+/** What lies there now, and what stays once this is paid. What is short is told to the cent above. Null: it can't be read, and that is no zero. */
+export function afterSays(has: Dec | null | undefined, takes: Dec): { readonly words: string; readonly short: boolean } {
+  if (has === undefined) return { words: 'Reading what is in it', short: false };
+  if (has === null) return { words: 'What is in it can’t be read right now', short: false };
+  const short = cmp(has, takes) < 0;
+  return {
+    words: short
+      ? `${canUse(has)}, ${cash(round(sub(takes, has), 2, 'ceil'))} short`
+      : `${canUse(has)} now, ${canUse(sub(has, takes))} after`,
+    short,
+  };
+}
 /** 20 stands as $20, and $20.50 stays. */
 export const brief = (of: Dec): string => cash(of).replace(/\.00$/, '');
 
@@ -28,6 +40,19 @@ export function Sum({ children }: { children: string }): JSX.Element {
       {whole}
       {cents ? <i>{`.${cents}`}</i> : null}
     </strong>
+  );
+}
+/** A long number by its last six, as somebody reads it out. Pressed, it is there whole. */
+export function ReceiptNo({ of, name = 'Receipt' }: { of: string; name?: string }): JSX.Element {
+  const [whole, show] = useState(of.length < 16);
+  return whole ? (
+    <bdi className="rk-number">
+      {name} {of}
+    </bdi>
+  ) : (
+    <button type="button" className="rk-number" aria-label={`${name} ${of}`} onClick={() => show(true)}>
+      {name} …{of.slice(-6)}
+    </button>
   );
 }
 export const Letter = ({ of, dim }: { of: string; dim?: boolean }): JSX.Element => (

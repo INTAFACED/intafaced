@@ -29,17 +29,3 @@
   min-height: 52px;
   padding: 8px 16px;
 }
-.pd-tail {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--w3);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.pd-tail:hover {
-  color: var(--w1);
-}

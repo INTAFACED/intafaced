@@ -2000,6 +2000,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           refuse(this.venue.id, 'venue_rejected', `the two accounts hold ${intent.symbol} in different position modes`);
         return;
       }
+      case 'borrow':
+      case 'repay':
+        return refuse(this.venue.id, 'not_offered', `${this.venue.displayName} lends nothing`);
       case 'staking_transfer':
       case 'staking_delegate': {
         if (intent.asset !== TEST_STAKING.asset)
@@ -4114,6 +4117,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         });
         return accepted(prepared.nonce, null);
       }
+      case 'borrow':
+      case 'repay':
+        return refused('not_offered', `${this.venue.displayName} lends nothing`);
       case 'staking_delegate': {
         const validator = this.validatorOf(intent.validator);
         const staking = state.staking;

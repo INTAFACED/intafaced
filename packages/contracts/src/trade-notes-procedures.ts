@@ -13,7 +13,8 @@ const at = z.string().datetime();
 const account = z.string().min(1).max(160);
 /**
  * The trade as the app names it: its market and the moment it opened, `BTC-PERP:1767139200000`. With `next:` before it: written before there was a trade, for
- * the first one in that market that opens from that moment on.
+ * the first one in that market that opens from that moment on. That moment is the service's own when the note is first written, whatever was asked, so the
+ * name to use from then on is the one in the answer.
  */
 const trade = z.string().min(1).max(200);
 const market = z.string().min(1).max(80);

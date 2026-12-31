@@ -2,7 +2,7 @@
 import type { ApiResult } from '../../shared/api';
 import type { NextDoor } from '../plug/next-door';
 import { answered, read } from './services';
-import { live } from './store';
+import { derive, live, type Store } from './store';
 
 const WHY = 'What else is open can’t be read right now.';
 const EVERY_MS = 30_000;
@@ -19,23 +19,32 @@ function roomIn(one: unknown): NextDoor | null {
   return typeof page === 'string' && URL.canParse(page) && new URL(page).protocol === 'https:' ? { name, page } : null;
 }
 
-type Dated = { value: readonly NextDoor[]; asOf: string };
+type Dated = { value: readonly NextDoor[]; away: readonly string[]; asOf: string };
 async function load(signal: AbortSignal): Promise<ApiResult<Dated>> {
   const late = AbortSignal.timeout(ANSWERS_WITHIN_MS);
   try {
     const answer = await fetch('/api/rooms', {
       signal: typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, late]) : late,
     });
-    const { rooms } = (await answer.json()) as { rooms?: unknown };
-    if (answer.ok && Array.isArray(rooms))
-      return { ok: true, data: { value: rooms.map(roomIn).filter((one) => one !== null), asOf: new Date().toISOString() } };
+    const { rooms, away } = (await answer.json()) as { rooms?: unknown; away?: unknown };
+    if (answer.ok && Array.isArray(rooms)) {
+      const value = rooms.map(roomIn).filter((one) => one !== null);
+      const names = Array.isArray(away) ? away.filter((one) => typeof one === 'string') : [];
+      return { ok: true, data: { value, away: names, asOf: new Date().toISOString() } };
+    }
   } catch {
     // It is asked again.
   }
   return { ok: false, reason: 'error', message: WHY };
 }
 
+const list = () => read<Dated>('next-next-door', load, EVERY_MS, undefined, RETRY_MS);
 export const nextDoor = live<readonly NextDoor[]>(
   () => 'everybody',
-  (get) => answered(get(read<Dated>('next-next-door', load, EVERY_MS, undefined, RETRY_MS)), WHY),
+  (get) => answered(get(list()), WHY),
 );
+/** The rooms that belong here and don't answer. Null: the list can't be read right now, so nobody can say. */
+export const awayNextDoor: Store<readonly string[] | null> = derive((get) => {
+  const { data, failure } = get(list());
+  return data && !failure ? data.away : null;
+});

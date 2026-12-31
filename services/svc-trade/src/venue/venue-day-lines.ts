@@ -1,5 +1,6 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
+import { rsi } from '@intafaced/conditions';
 import {
   DAY_LINE_STEP_MS,
   dayLineSchema,
@@ -16,6 +17,7 @@ import {
   type EveryMarketsDays,
   type MarketDays,
 } from '@intafaced/contracts/trade-market-days-procedures';
+import { hourlyRsiSchema, type EveryHourlyRsi, type HourlyRsi } from '@intafaced/contracts/trade-hourly-rsi-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { UserVenueDoor } from './user-venue-door.js';
@@ -52,11 +54,17 @@ const CLOSE_BEFORE_STANDS_MS = HOUR_MS;
 type SinceClose = NonNullable<VenueTickerRow['sinceClose']>;
 const pastSchema = marketDaysSchema.omit({ weekAgo: true });
 type Past = z.infer<typeof pastSchema>;
-/** A market's line, its price at the last close of its home exchange where its change counts from that, its price a week ago and its days here. */
-type KeptLine = DayLine & { readonly atClose?: SinceClose; readonly weekAgo?: MarketDays['weekAgo']; readonly here?: Past };
+/** A market's line, its price at the last close of its home exchange where its change counts from that, its price a week ago, its hourly RSI and its days here. */
+type KeptLine = DayLine & {
+  readonly atClose?: SinceClose;
+  readonly weekAgo?: MarketDays['weekAgo'];
+  readonly hourly?: HourlyRsi;
+  readonly here?: Past;
+};
 const keptLineSchema = dayLineSchema.extend({
   atClose: z.object({ at: z.string(), price: z.string().nullable() }).optional(),
   weekAgo: marketDaysSchema.shape.weekAgo.optional(),
+  hourly: hourlyRsiSchema.optional(),
   here: pastSchema.optional(),
 });
 
@@ -102,6 +110,8 @@ export interface DayLinesReader {
   answer(every?: DayLineStep, opts?: { readonly compact?: boolean }): Promise<DayLines>;
   /** The last three months of every market. */
   days(opts?: { readonly compact?: boolean }): Promise<EveryMarketsDays>;
+  /** The RSI of every market's last closed hour. */
+  hourlyRsi(): Promise<EveryHourlyRsi>;
   /** What a market's change since its home exchange's last close counts from. Null where no prices are kept, so it stays a day's change. */
   sinceClose(venueId: string, symbol: string, closedAt: Date): SinceClose | null;
 }
@@ -109,6 +119,7 @@ export interface DayLinesReader {
 export const NO_DAY_LINES: DayLinesReader = {
   answer: async () => ({ kept: false, lines: {} }),
   days: async () => ({ kept: false, markets: {} }),
+  hourlyRsi: async () => ({ kept: false, markets: {} }),
   sinceClose: () => null,
 };
 
@@ -176,7 +187,7 @@ const plainLines = new WeakMap<KeptLine, DayLine>();
 function plainLineOf(kept: KeptLine): DayLine {
   const made = plainLines.get(kept);
   if (made) return made;
-  const { atClose: _, weekAgo: _week, here: _here, ...line } = kept;
+  const { atClose: _, weekAgo: _week, hourly: _hourly, here: _here, ...line } = kept;
   Object.freeze(line);
   plainLines.set(kept, line);
   return line;
@@ -236,6 +247,24 @@ export function weekAgoOf(slices: readonly Candle[], now: number): MarketDays['w
   return { at: new Date(last.openAt.getTime() + SLICE_MS).toISOString(), price: formatAmount(last.closePrice) };
 }
 
+const RSI_LENGTH = 14;
+/**
+ * RSI 14 of the last closed hour, from every hour of the week that was read: with a day of them alone it lies up to fifteen points beside the chart's.
+ * Only a candle of the hour after it proves that an hour is over.
+ */
+export function hourlyRsiOf(slices: readonly Candle[], now: number): HourlyRsi | undefined {
+  const end = Math.floor(now / HOUR_MS) * HOUR_MS;
+  if (!slices.some((c) => c.openAt.getTime() >= end)) return undefined;
+  const closes = new Map<number, number>();
+  for (const c of slices)
+    if (c.openAt.getTime() < end) closes.set(Math.floor(c.openAt.getTime() / HOUR_MS), Number(formatAmount(c.closePrice)));
+  if (closes.size <= RSI_LENGTH || !closes.has(end / HOUR_MS - 1)) return undefined;
+  const value = rsi(Float64Array.from(closes.values()), RSI_LENGTH).at(-1);
+  if (value === undefined || !Number.isFinite(value)) return undefined;
+  // Wilder's divisions can put an exact 40 one binary step below the cut.
+  return { closedAt: new Date(end).toISOString(), rsi: Number(value.toFixed(12)) };
+}
+
 /**
  * Joins the days that are over to what was known of the days before them. A day in which nobody traded has no price.
  * External: the exchange fills in prices from before a market traded there, back to 2020 for bitcoin, with no volume: those aren't its days.
@@ -286,6 +315,7 @@ export class VenueDayLines implements DayLinesReader {
   private cachedCompactHalfHours: CachedAnswer<CompactHalfHoursPayload> | null = null;
   private cachedDays: CachedAnswer<EveryMarketsDays> | null = null;
   private cachedCompactDays: CachedAnswer<EveryMarketsDays> | null = null;
+  private cachedHourly: CachedAnswer<EveryHourlyRsi> | null = null;
 
   private readonly startedMs: number;
   private practice = false;
@@ -300,6 +330,7 @@ export class VenueDayLines implements DayLinesReader {
     this.cachedCompactHalfHours = null;
     this.cachedDays = null;
     this.cachedCompactDays = null;
+    this.cachedHourly = null;
   }
 
   async answer(every: DayLineStep = '1h', opts?: { readonly compact?: boolean }): Promise<DayLines> {
@@ -423,6 +454,22 @@ export class VenueDayLines implements DayLinesReader {
     return value;
   }
 
+  async hourlyRsi(): Promise<EveryHourlyRsi> {
+    const listed = this.listed ?? (await this.list());
+    const now = this.deps.now().getTime();
+    const hit = this.cachedHourly;
+    if (hit && hit.generation === this.generation && now >= hit.builtAtMs && now <= hit.validUntilMs) return hit.value;
+    // Only the hour that closed last: one from before it is no number of now.
+    const end = Math.floor(now / HOUR_MS) * HOUR_MS;
+    const markets: Record<string, HourlyRsi> = {};
+    for (const [symbol, { hourly: one }] of this.lines)
+      if (one && listed.symbolSet.has(symbol) && Date.parse(one.closedAt) === end) markets[symbol] = one;
+    Object.freeze(markets);
+    const value: EveryHourlyRsi = Object.freeze({ kept: true, markets });
+    this.cachedHourly = { generation: this.generation, builtAtMs: now, validUntilMs: end + HOUR_MS - 1, value };
+    return value;
+  }
+
   sinceClose(venueId: string, symbol: string, closedAt: Date): SinceClose {
     const kept = venueId === this.venueId ? this.lines.get(symbol)?.atClose : undefined;
     const at = closedAt.toISOString();
@@ -500,10 +547,12 @@ export class VenueDayLines implements DayLinesReader {
       .filter((c) => c.openAt > knownTo - HOURS * HOUR_MS && c.openAt <= knownTo);
     if (!value.length) return;
     const here = before?.here;
+    const lastHour = hourlyRsiOf(read.value, knownTo);
     const line: KeptLine = {
       ...lineOf(new Date(knownTo).toISOString(), value),
       ...(atClose ? { atClose } : {}),
       weekAgo: weekAgoOf(read.value, knownTo),
+      ...(lastHour ? { hourly: lastHour } : {}),
       ...(here ? { here } : {}),
     };
     this.lines.set(next, line);

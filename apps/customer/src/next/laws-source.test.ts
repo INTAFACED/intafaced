@@ -7071,18 +7071,12 @@ ui/desk/parts/scanner-rules.ts
   moveOf() positive#0 → mark
 ui/desk/parts/scans.ts
   .edit → add#0:p
-  .meets → than ×2
-  .read → day
-  .show → day
-  =share → round#1:digits
-  =v → open
-  Funding/yr .read → funding
-  Funding/yr .show → pct·1 | funding
-  Open interest .read → round·2
-  Open interest .show → open
-  Vol 1h .read → round·1 | round#0:turnover
-  Vol 1h .show → toFixed·1
-  vs BTC #h# .show → strength
+  .funding → funding
+  .interest → interest
+  .open → open
+  .show → btc4h | toFixed·2 | strength | toFixed·1 | day | pct·1 | funding | open | interest
+  =near → than ×2 | toFixed·2
+  settled() → add#0:key ×2
 ui/desk/parts/shared-link.ts
   =recordOf → shared
 ui/desk/parts/tape-from.ts
@@ -11302,7 +11296,7 @@ ui/desk/parts/plan.ts → 11 | 6
 ui/desk/parts/portfolio-risk-sums.ts → 20 | 3
 ui/desk/parts/scanner-feed.ts → 1 | 0
 ui/desk/parts/scanner-rules.ts → 2 | 0
-ui/desk/parts/scans.ts → 7 | 9
+ui/desk/parts/scans.ts → 9 | 9
 ui/desk/parts/tape-from.ts → 1 | 0
 ui/desk/protection.ts → 5 | 2
 ui/desk/shortcuts.ts → 1 | 0

@@ -131,6 +131,7 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     prints: plug.prints,
     candles: plug.candles,
     ...(plug.lately ? { lately: plug.lately } : {}),
+    ...(plug.hourlyRsi ? { hourlyRsi: plug.hourlyRsi } : {}),
     ...(plug.interestSince ? { interestSince: plug.interestSince } : {}),
     ...(plug.glass ? { glass: plug.glass } : {}),
     watchlist: plug.watchlist,

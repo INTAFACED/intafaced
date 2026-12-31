@@ -1,5 +1,6 @@
 /** What may leave a place, as a person reads it: now, when it was last read, or not known. What nobody said is never a zero, and an old figure no promise. */
 import { byNameIn, type ByName } from '../../base/by-name.ts';
+import { useFrozen } from '../../base/frozen.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { placeShares } from '../../base/total.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
@@ -58,19 +59,27 @@ export function useByName(p: Place | undefined): ByName | null {
 }
 /** The same for all places together. Null: nobody has said it yet. */
 export function useAllLeaves(): { label: string; amount: Dec; now: boolean } | null {
-  const all = usePlug().money?.mayLeave,
+  const plug = usePlug(),
+    all = plug.money?.mayLeave,
+    frozen = useFrozen(plug),
     amount = useKnown(all),
     silent = useUnread().length > 0,
     told = all?.read();
   if (amount === null || !told) return null;
+  if (frozen) return { label: 'Can leave once your account is open', amount, now: false };
   return told.is === 'old' && (silent || Date.now() - told.at >= LATE_MS)
     ? { label: hadWords(told.at, 'Could leave'), amount, now: false }
     : { label: 'Can leave now', amount, now: true };
 }
 /** The same for a card, or null while its place isn't there yet. */
 export function useLeaves(p: Place | undefined): ReturnType<typeof leavesOf> | null {
-  const gaps = useKnown(usePlug().money?.gaps) ?? [];
-  return p ? leavesOf(p, gaps) : null;
+  const plug = usePlug(),
+    gaps = useKnown(plug.money?.gaps) ?? [],
+    frozen = useFrozen(plug);
+  if (!p) return null;
+  const may = leavesOf(p, gaps);
+  // Their own freeze holds all of it, however fresh the figure is.
+  return frozen && may.now ? { ...may, label: 'Could leave', now: false } : may;
 }
 
 /** A cached row can still be read even when the whole is uncertain. */

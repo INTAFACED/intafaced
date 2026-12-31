@@ -43,6 +43,9 @@ import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
+import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
+import { term } from './terms.ts';
+import { addsTo, changesOrder } from './what-is-there.ts';
 import { ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
 import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
@@ -707,9 +710,11 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 /** "Give me 500 dollars of eth" with "buy" in front, or the text as it was. */
 const wants = (names: Shelf, text: string): string => wished(text, (w) => names.calls.has(w) || names.said.has(w));
 
-function lineRow(s: Seen, text: string, names: Shelf): Row | null {
-  // A stop that follows and an alert on an indicator have a row of their own.
-  if ((trails(text) && !newWithTrail(text)) || asksWatch(text)) return null;
+function lineRow(s: Seen, typed: string, names: Shelf): Row | null {
+  const text = addsTo(s, names, typed) ?? typed;
+  if (changesOrder(text)) return null;
+  // A stop that follows, several targets and an alert on an indicator have a row of their own.
+  if ((trails(text) && !newWithTrail(text)) || (severalTargets(text) && !newWithTargets(text)) || asksWatch(text)) return null;
   // "Close my account" is about the account, also of whoever has one trade open.
   if (
     /^(?:please )?(?:close|delete|end|remove|stop|exit|freeze|lock|cancel) (?:my |the |this )?(?:whole )?(?:account|profile)\b/i.test(
@@ -760,6 +765,8 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   const readLine = (l: string): Said => {
     const over = readOverTime(s, l, (x) => readHere(s, x, alts));
     if (over) return over;
+    const parts = readTargets(s, l, readLine);
+    if (parts) return parts;
     const follows = newWithTrail(l);
     if (!follows) return readHere(s, l, alts);
     const { away, stem } = follows,
@@ -1151,6 +1158,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
+  // "What is a stop loss" is about the word, and nothing of their own answers it.
+  const word = term(raw) && typedRow(s, names, text);
+  if (word) return [{ title: 'Answer', rows: [word] }];
   const mine = ownTrades(s, names, text);
   if (mine) return [mine];
   // Activity answers it beside the list. No row stands there, so nothing in the sentence can become an order.

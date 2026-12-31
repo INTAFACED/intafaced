@@ -30,9 +30,12 @@ const targets: Targets = {
   clear: nothing,
   pull: nothing,
 };
-const read = (ahead: boolean) =>
+const read = (ahead: boolean, left = targets.left) =>
   renderToStaticMarkup(
-    <TargetList targets={targets} parts={[{ at: '120', size: '0.5', makes: '5', ...(ahead ? { ahead: true as const } : {}) }]} />,
+    <TargetList
+      targets={{ ...targets, left }}
+      parts={[{ at: '120', size: '0.5', makes: '5', ...(ahead ? { ahead: true as const } : {}) }]}
+    />,
   );
 
 // Catches: what a target makes from the price of now, read as what it makes from the entry.
@@ -40,6 +43,9 @@ it('says from where the amount of a part is counted, also where no sum stands be
   expect(read(true)).toContain('+$5.00 from now');
   expect(read(false)).not.toContain('from now');
   expect(read(true)).toContain('50% has no target.');
+  // Catches: "0% has no target" while one size step of the trade had none (seen on the beta's phone, 31 December).
+  expect(read(true, '0.0027')).toContain('Less than 0.01% has no target.');
+  expect(read(true, '0')).not.toContain('has no target');
 });
 
 // Catches: one more price field under the rows, for a target that nobody has any more (seen on the beta's phone, 31 December).

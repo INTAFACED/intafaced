@@ -2174,6 +2174,110 @@ fn pay_now_for_an_early_bill_needs_spending_room_while_the_reservation_is_still_
     assert_eq!(field(&paid, "stage"), Json::str("paid"));
 }
 #[test]
+fn declining_a_missed_bill_that_was_waiting_leaves_spending_alone() {
+    decline_rent("30", "waiting");
+}
+
+#[test]
+fn declining_a_missed_bill_that_was_reserved_returns_it_once() {
+    decline_rent("80", "reserved");
+}
+
+fn with_freeze_history(mut b: Bank, start: i64, end: i64) -> Bank {
+    use svc_bank::transfers::ports::{MemoryIdentity, Pauses};
+    let history = MemoryIdentity::default();
+    history.pauses.lock().unwrap().insert(
+        ADA.into(),
+        Pauses {
+            observed: 0,
+            periods: vec![(start, Some(end))],
+        },
+    );
+    b.door = b.door.with_transfers(svc_bank::transfers::Wiring {
+        recipients: Box::new(BillAccount(RecipientStatus::Active)),
+        kyc_gates: Some(Box::new(BillGate(KycCapabilityState::Active))),
+        lock: Box::new(history),
+        extras: Box::new(MemoryIdentity::default()),
+        ..svc_bank::transfers::Wiring::none()
+    });
+    b
+}
+
+fn decline_rent(balance: &str, stage: &str) {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let mut b = bill_bank(&db);
+    bill_funds(&b, balance);
+    let saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    assert_eq!(field(&saved, "stage"), Json::str(stage));
+    let due = at("2026-11-20T00:00:00Z").0;
+    b = with_freeze_history(b, due - 1, due + 1);
+    set_now("2026-11-20T01:00:00Z");
+    tick_bills(&b);
+    assert_eq!(field(&rent(&b), "pause"), Json::str((due + 1).to_string()));
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+    let review = RENT.replace(
+        r#""reserve""#,
+        &format!(r#""release","pause":"{}""#, due + 1),
+    );
+    let answer = call(&b, ADA, "payYourself.bill", &review).ok();
+    assert_eq!(field(&answer, "stage"), Json::str("cancelled"));
+    assert_eq!(partner_usdc(&b, ADA), Some(amt(balance)));
+
+    // Recover a previously queued decision, including a lost acknowledgement.
+    db.client()
+        .execute(
+            "UPDATE bank.dated_bills SET stage='cancelling',retry_at='epoch'",
+            &[],
+        )
+        .unwrap();
+    tick_bills(&b);
+    assert_eq!(field(&rent(&b), "stage"), Json::str("cancelled"));
+    let retry = call(
+        &b,
+        ADA,
+        "payYourself.bill",
+        &RENT.replace("reserve", "cancel"),
+    )
+    .ok();
+    assert_eq!(field(&retry, "stage"), Json::str("cancelled"));
+    assert_eq!(partner_usdc(&b, ADA), Some(amt(balance)));
+    let partner = b.door.partner().partner.as_ref().unwrap();
+    let state = partner.lock();
+    assert_eq!(
+        state.book.with_prefix("dated-bill:").count(),
+        if stage == "reserved" { 2 } else { 0 }
+    );
+}
+
+#[test]
+fn an_empty_pocket_needs_a_fresh_read_before_finishing_a_release() {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let b = bill_bank(&db);
+    bill_funds(&b, "30");
+    call(&b, ADA, "payYourself.bill", RENT).ok();
+    let partner = b.door.partner().partner.as_ref().unwrap();
+    let original = partner.switches(ADA);
+    let mut stale = original.clone();
+    "stale".clone_into(&mut stale.figures);
+    partner.lock().board.set(ADA, stale);
+    let answer = call(
+        &b,
+        ADA,
+        "payYourself.bill",
+        &RENT.replace("reserve", "cancel"),
+    )
+    .ok();
+    assert_eq!(field(&answer, "stage"), Json::str("cancelling"));
+    partner.lock().board.set(ADA, original);
+    set_now("2026-11-17T10:01:00Z");
+    tick_bills(&b);
+    assert_eq!(field(&rent(&b), "stage"), Json::str("cancelled"));
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+}
+
+#[test]
 fn a_missed_rent_stays_reserved_through_a_restart_until_its_owner_chooses() {
     missed_rent("50", "80", false);
 }
@@ -2186,7 +2290,6 @@ fn another_freeze_after_review_needs_a_fresh_choice() {
     missed_rent("50", "80", true);
 }
 fn missed_rent(amount: &str, balance: &str, previous: bool) {
-    use svc_bank::transfers::ports::{MemoryIdentity, Pauses};
     let Some(db) = db() else { return };
     set_now("2026-11-17T10:00:00Z");
     let mut b = bill_bank(&db);
@@ -2202,21 +2305,7 @@ fn missed_rent(amount: &str, balance: &str, previous: bool) {
     } else {
         due
     };
-    let history = MemoryIdentity::default();
-    history.pauses.lock().unwrap().insert(
-        ADA.into(),
-        Pauses {
-            observed: 0,
-            periods: vec![(paused, Some(paused + 1))],
-        },
-    );
-    b.door = b.door.with_transfers(svc_bank::transfers::Wiring {
-        recipients: Box::new(BillAccount(RecipientStatus::Active)),
-        kyc_gates: Some(Box::new(BillGate(KycCapabilityState::Active))),
-        lock: Box::new(history),
-        extras: Box::new(MemoryIdentity::default()),
-        ..svc_bank::transfers::Wiring::none()
-    });
+    b = with_freeze_history(b, paused, paused + 1);
     set_now("2026-11-25T10:00:00Z");
     tick_bills(&b);
     assert_eq!(

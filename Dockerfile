@@ -126,6 +126,7 @@ COPY packages/follow-contract/package.json packages/follow-contract/
 COPY services/svc-follow/package.json services/svc-follow/
 COPY packages/feature-kit/package.json packages/feature-kit/
 COPY packages/feature-test-kit/package.json packages/feature-test-kit/
+COPY packages/money-judge/package.json packages/money-judge/
 COPY packages/pretend-venue/package.json packages/pretend-venue/
 
 

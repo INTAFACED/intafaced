@@ -2,6 +2,7 @@ import { PassRow } from './shop-pass.tsx';
 /** Card on the phone: one page, the card first and what it can spend right under it. */
 import { useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
+import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Plate } from './metal.tsx';
@@ -42,6 +43,7 @@ export function CardPhone(props: ScreenProps<CardPart>): JSX.Element {
 const FEW = 6;
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const now = useCards(engine, at, to),
+    open = useOpens(),
     [all, show] = useState(false),
     lost = lostOf(at, now),
     making = now.makes !== false && (at === 'new' || at.startsWith('new/') || !!lost),
@@ -90,7 +92,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
         <>
           <Pane label="Purchases">
             <Head>Purchases</Head>
-            <Refused now={now} />
+            <Refused now={now} goes={(page) => open(page, -1)} />
             {bought.length ? (
               <>
                 <Weeks now={now} />

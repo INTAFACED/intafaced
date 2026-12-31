@@ -49,6 +49,7 @@ const ELSEWHERE = 'Your account was changed in another window or on another devi
 const HOLDS: Readonly<Record<NonNullable<View['holds']>, string>> = {
   still_open: 'First close what is open and cancel the orders that wait. This account can’t be put aside before that.',
   money_on_its_way: 'Money is on its way to this account or from it. Once that has arrived, it can be put aside.',
+  still_owed: 'You still owe dollars you borrowed on this account. Pay them back first, then it can be put aside.',
   still_working:
     'Something still trades for you by itself here: a stop on a coin, an order in parts, a repeated buy or an agent. End it first, then this account can be put aside.',
 };

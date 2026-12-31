@@ -1,10 +1,12 @@
-import { FreezeUnanswered, type Pause } from '@intafaced/feature-kit';
+import { FreezeUnanswered, SignInUnanswered, type Pause } from '@intafaced/feature-kit';
 import { encodeFunctionData, maxUint256, parseAbi, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { whilePaused, type Act, type Transaction } from './while-paused.js';
+import { FRESH_MS, whilePaused, type Act, type Transaction } from './while-paused.js';
 
-const [ME, KEEPER, COIN, SHOP, MINE] = [
+const [ME, OTHER, SESSION, KEEPER, COIN, SHOP, MINE] = [
   '44444444-4444-4444-8444-444444444444',
+  '55555555-5555-4555-8555-555555555555',
+  '5e551011-0000-4000-8000-000000000001',
   '0x00000000000000000000000000000000000A11cE',
   '0x0000000000000000000000000000000000005dc0',
   '0x0000000000000000000000000000000000000077',
@@ -13,7 +15,10 @@ const [ME, KEEPER, COIN, SHOP, MINE] = [
 const [BEGAN, BEFORE, SINCE] = ['12:00', '11:59', '12:01'].map((at) => new Date(`2026-12-31T${at}:00Z`)) as [Date, Date, Date];
 
 let pause: Pause | 'nobody can say';
+let signIn: { userId: string; isOpen: boolean; since: string } | null | 'nobody can say';
+let now: number;
 const keptBack = vi.fn(async (): Promise<'frozen' | null> => null);
+const pays = vi.fn(async (): Promise<'off' | 'over day' | null> => null);
 const deps = {
   pauses: {
     paused: async () => {
@@ -21,13 +26,24 @@ const deps = {
       return pause;
     },
   },
+  signIns: {
+    signInOf: async (sessionId: string) => {
+      if (signIn === 'nobody can say') throw new SignInUnanswered('no answer');
+      return sessionId === SESSION ? signIn : null;
+    },
+  },
+  now: () => now,
   keeperOn: (chainId: number) => (chainId === 84_532 ? KEEPER : undefined),
   keptBack,
+  pays,
 };
-const asks = (act: Act, ticketAt: Date | null = SINCE) => whilePaused(deps)(ME, act, ticketAt);
+const asks = (act: Act, ticketAt: Date | null = SINCE) => whilePaused(deps)(ME, act, ticketAt && { at: ticketAt, sessionId: SESSION });
 beforeEach(() => {
   pause = { now: false, changedAt: null };
+  signIn = { userId: ME, isOpen: true, since: BEGAN.toISOString() };
+  now = SINCE.getTime();
   keptBack.mockReset().mockResolvedValue(null);
+  pays.mockReset().mockResolvedValue(null);
 });
 
 const abi = parseAbi([
@@ -42,10 +58,18 @@ const goes = (more: Partial<Transaction>): Act => ({
   to: COIN,
   value: '0x0',
   data: '0x',
+  nonce: 7,
   ...more,
 });
 const field = (all: string) => all.split(',').map((one) => ({ type: one.split(' ')[0]!, name: one.split(' ')[1]! }));
-const typed = (primaryType: string, fields: string): Act => ({ is: 'typed', primaryType, types: { [primaryType]: field(fields) } });
+const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>): Act => ({
+  is: 'typed',
+  from: `0x${'44'.repeat(20)}`,
+  primaryType,
+  types,
+  message: {},
+});
+const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
 const approve = (units: bigint): Hex => encodeFunctionData({ abi, functionName: 'approve', args: [SHOP, units] });
 
 /** One for every road on which money, or a right to it, leaves a wallet in the app. */
@@ -105,8 +129,21 @@ describe.each(Object.entries(GIVES))('%s', (_, act) => {
     pause = { now: false, changedAt: BEGAN };
     expect(await asks(act, BEFORE)).toBe('old ticket');
     expect(await asks(act, BEGAN)).toBe('old ticket');
-    // A passkey is there each time anew.
-    expect(await asks(act, null)).toBeNull();
+    // A passkey is there each time anew. The key takes a sign-in beside it.
+    expect(await asks(act, null)).toBe(act.is === 'key' ? 'sign in again' : null);
+  });
+  // Catches: a ticket that goes on working after its person signed out, there or everywhere, or set a new password.
+  it('isn’t signed for a sign-in that has ended, that is somebody else’s, or that nobody can say anything about', async () => {
+    if (signIn === null || signIn === 'nobody can say') throw new Error('nobody is signed in');
+    const mine = signIn;
+    for (const gone of [{ ...mine, isOpen: false }, { ...mine, userId: OTHER }, null]) {
+      signIn = gone;
+      expect(await asks(act)).toBe('signed out');
+    }
+    signIn = 'nobody can say';
+    expect(await asks(act)).toBe('unanswered');
+    signIn = mine;
+    expect(await asks(act)).toBeNull();
   });
 });
 
@@ -118,7 +155,23 @@ describe.each(Object.entries(BACK))('taken back: %s', (_, act) => {
     }
     pause = { now: true, changedAt: BEGAN };
     expect(await asks(act, BEFORE)).toBe('old ticket');
+    signIn = 'nobody can say';
+    expect(await asks(act)).toBeNull();
+    signIn = null;
+    expect(await asks(act)).toBe('signed out');
   });
+});
+
+// Catches: the key given to whoever finds a page that somebody left open.
+it('its key goes only right after signing in, and never while the account is paused', async () => {
+  const key: Act = { is: 'key' };
+  now = BEGAN.getTime() + FRESH_MS;
+  expect(await asks(key)).toBeNull();
+  now += 1;
+  expect(await asks(key)).toBe('sign in again');
+  expect(await asks({ is: 'message' })).toBeNull();
+  pause = { now: true, changedAt: BEGAN };
+  expect(await asks(key)).toBe('frozen');
 });
 
 // Catches: something that gives money away under the name of something that takes it back.
@@ -130,12 +183,28 @@ it.each<[string, Act]>([
   ['of another kind', goes({ data: `0xa9059cbb${approve(0n).slice(10)}` })],
   ['with other fields', typed('TakeBack', 'address to,uint256 value')],
   ['with one field more', typed('CancelAuthorization', 'address authorizer,bytes32 nonce,address to')],
-  ['without its fields', { is: 'typed', primaryType: 'TakeBack', types: {} }],
-  ['with fields that aren’t any', { is: 'typed', primaryType: 'TakeBack', types: { TakeBack: [null] } }],
-  ['by the name of something every object has', { is: 'typed', primaryType: 'constructor', types: { constructor: [] } }],
+  ['without its fields', withTypes('TakeBack', {})],
+  ['with fields that aren’t any', withTypes('TakeBack', { TakeBack: [null] })],
+  ['by the name of something every object has', withTypes('constructor', { constructor: [] })],
 ])('something that looks like taking back, %s, stays', async (_, act) => {
   pause = { now: true, changedAt: BEGAN };
   expect(await asks(act)).toBe('frozen');
+});
+
+// Catches: a payment that counts for the day although it was never signed, and one that is signed without the count being asked.
+it('asks last what its person said about payments, and only for what would be signed otherwise', async () => {
+  const payment = goes({ to: SHOP, value: '0x1' });
+  pays.mockResolvedValueOnce('over day');
+  expect(await asks(payment)).toBe('over day');
+  expect(pays).toHaveBeenLastCalledWith(ME, payment);
+  pays.mockClear();
+  pause = { now: true, changedAt: BEGAN };
+  expect(await asks(payment)).toBe('frozen');
+  pause = { now: false, changedAt: null };
+  expect(await asks(goes({ data: approve(0n) }))).toBeNull();
+  signIn = null;
+  expect(await asks(payment)).toBe('signed out');
+  expect(pays).not.toHaveBeenCalled();
 });
 
 describe('protected money', () => {

@@ -33,6 +33,7 @@ import { GuardedNow, OrderRows } from '../columns/record.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, keyDay } from './activity-look.ts';
 import { freeSpot, type Spot } from './apart.ts';
+import { WhatFor } from './what-for.tsx';
 
 const STEPS: readonly (readonly [Step, number])[] = [
   ['5m', 3e5],
@@ -324,7 +325,9 @@ function OfOrder({ line }: { line: string }): JSX.Element | null {
     </div>
   ) : null;
 }
-const Told = ({ name, children }: { name: ReactNode; children: ReactNode }): JSX.Element => <Fact n={name} v={children} />;
+const Told = ({ name, more, children }: { name: ReactNode; more?: ReactNode; children: ReactNode }): JSX.Element => (
+  <Fact n={name} more={more} v={children} />
+);
 function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Element {
   const m = useMarket(t.market),
     s = t.said,
@@ -500,6 +503,7 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
           <p className="s-said">{(l.market && sizeAt(m, l.more, baseOf(plug, l.market))) ?? plain(l.more)}</p>
         ) : null}
         <Fact n="On" v={`${day(l.at)}, ${hour(l.at)}`} />
+        <WhatFor of={l} as={Told} />
         {/* A coin belongs to no trade: here its order tells itself, as its receipt did. */}
         {made ? (
           <OrderRows market={made.record!.market} made={made} bare as={Told} />

@@ -1,6 +1,6 @@
 /** One trade on the Mac: its picture at the left, and at the right everything that happened to it, from the press on. The same address while it is on its way, open and over. */
 import { coverAll } from '../../base/cover.ts';
-import { useContext, type JSX } from 'react';
+import { Suspense, lazy, useContext, type JSX } from 'react';
 import { timeWords } from '../columns/locale.ts';
 import { neg } from '../../base/dec.ts';
 import { isWithout } from '../../base/fired.ts';
@@ -18,9 +18,10 @@ import { Why } from '../columns/state.tsx';
 import { coinOf } from '../columns/trail.ts';
 import { DealChart } from './deal-chart.tsx';
 import { useGo } from './stage-own.tsx';
-import { Group, Line, Say, Tell } from './stage-parts.tsx';
+import { Group, Line, Press, Say, Tell } from './stage-parts.tsx';
 import './deal.css';
 
+const PayMyself = lazy(() => import('../rooms/payday/win-row.tsx'));
 export type { Col };
 const Lead = ({ t }: { t: Told }): JSX.Element | null =>
   t.figure ? (
@@ -147,6 +148,21 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
               </Tell>
             ))}
           </Group>
+        ) : null}
+        {d.is === 'closed' ? (
+          <Suspense fallback={null}>
+            <PayMyself
+              of={d}
+              draw={(words, button, to) => (
+                <Group name="Pay yourself">
+                  <Say>{words}</Say>
+                  <div className="pay-my">
+                    <Press press={() => go(to)}>{button}</Press>
+                  </div>
+                </Group>
+              )}
+            />
+          </Suspense>
         ) : null}
         {reach.length ? (
           <Group name={reachTitle(reach)}>

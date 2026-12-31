@@ -25,3 +25,25 @@ it('asks again soon after one lost answer and opens only the rooms the next answ
     vi.useRealTimers();
   }
 });
+
+// Catches: a room that is down and one that was never here told apart by nobody, and a lost list taken for "nothing is down".
+it('says which rooms belong here and don’t answer, and nothing while the list can’t be read', async () => {
+  vi.useFakeTimers();
+  const answers = vi.fn().mockRejectedValueOnce(new Error('no answer'));
+  answers.mockImplementation(async () => Response.json({ rooms: [{ name: 'lab' }], away: ['savings', 7] }));
+  vi.stubGlobal('fetch', answers);
+  // A page of its own: the one before has read the list already.
+  vi.resetModules();
+  const { awayNextDoor, nextDoor } = await import('./next-door');
+  const stop = nextDoor.watch(() => undefined);
+  try {
+    await vi.advanceTimersByTimeAsync(100);
+    expect(awayNextDoor.read()).toBeNull();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(awayNextDoor.read()).toEqual(['savings']);
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

@@ -179,6 +179,7 @@ test('only a wallet that was read and holds nothing begins with adding money, an
         markets: live([]),
         holdings: live([]),
         account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+        positions: live([]),
       });
     act(() =>
       root.render(
@@ -233,6 +234,7 @@ test('pasting a complete address moves Send to Amount and the stranger can still
       money,
       markets: live([]),
       holdings: live([]),
+      positions: live([]),
       account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
     }),
     box = document.body.appendChild(document.createElement('div')),
@@ -323,6 +325,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
       who: live(partial<Who>({ as: 'person' })),
       markets: live([]),
       holdings: live([]),
+      positions: live([]),
       account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
     });
   };
@@ -401,6 +404,30 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     expect(there.go).toBeUndefined();
   }
   vi.useRealTimers();
+});
+
+// Catches: preparing a hidden room downloading statements for everyone who only looks at a chart.
+test('a month waits for the room to show', () => {
+  const statements = live<readonly Statement[]>([]);
+  const read = vi.spyOn(statements, 'read');
+  const plug = partial<Plug>({ who: signedIn, money: partial<Money>({ statements }) });
+  const root = createRoot(document.createElement('div'));
+  const draw = (ahead: boolean) =>
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Months ahead={ahead} />
+        </HouseIs.Provider>,
+      ),
+    );
+  try {
+    draw(true);
+    expect(read).not.toHaveBeenCalled();
+    draw(false);
+    expect(read).toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+  }
 });
 
 // Catches: "Save it as a file" lying over the lines of a month on a small Mac (seen at 1440 × 900, 25 Dec 2026).
@@ -518,6 +545,7 @@ test('the shares of all the money add up to 100.0%, and what isn’t counted has
         markets: live([]),
         holdings: live([]),
         account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+        positions: live([]),
       });
       act(() =>
         root.render(
@@ -567,6 +595,7 @@ test.each(['Ann', 'May'])('whoever sends to %s sees what went between the two of
       holdings: live([]),
       markets: live([]),
       account: live({}) as never,
+      positions: live([]),
       money: partial<Money>({
         ways: live([]),
         places: live([]),

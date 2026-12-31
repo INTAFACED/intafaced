@@ -172,6 +172,9 @@ importers:
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math
@@ -1507,6 +1510,9 @@ importers:
       '@intafaced/get-paid-contract':
         specifier: workspace:*
         version: link:../../packages/get-paid-contract
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
       '@intafaced/personal-pay-contract':
         specifier: workspace:*
         version: link:../../packages/personal-pay-contract
@@ -1523,9 +1529,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
@@ -1682,6 +1694,9 @@ importers:
       '@intafaced/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@intafaced/feature-kit':
         specifier: workspace:*
         version: link:../../packages/feature-kit
@@ -2052,6 +2067,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
@@ -2094,6 +2112,9 @@ importers:
       '@intafaced/feature-kit':
         specifier: workspace:*
         version: link:../../packages/feature-kit
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
       '@intafaced/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry
@@ -2174,6 +2195,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
@@ -2311,6 +2335,9 @@ importers:
       '@intafaced/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@intafaced/conditions':
+        specifier: workspace:*
+        version: link:../../packages/conditions
       '@intafaced/config':
         specifier: workspace:*
         version: link:../../packages/config

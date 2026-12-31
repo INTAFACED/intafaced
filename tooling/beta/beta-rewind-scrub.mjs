@@ -52,6 +52,7 @@ export const FULL_ALLOWLIST_PATHS = new Set([
   '/api/v1/venue/arrivals',
   '/api/v1/venue/departures',
   '/api/v1/venue/own-moves',
+  '/api/v1/venue/loan',
 ]);
 
 const VENUE_COPY_PREFIX = '/api/v1/venue/copy/';

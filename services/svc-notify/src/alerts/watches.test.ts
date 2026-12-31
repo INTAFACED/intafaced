@@ -224,6 +224,19 @@ describe('an alert on more than one price', () => {
     expect((await messages())[0]!.body).toBe('The 1h candle closed at 2,800. The level was at 2,900.');
   });
 
+  // Catches: a message that names another level than the one typed, or a price on the wrong side of it (#21403).
+  it('names the typed level and the price it closed at to the last digit', async () => {
+    const { make, look, price, messages } = rig();
+    price(2010);
+    await make({ ...RSI, what: { is: 'price' }, than: { is: 'level', value: '1999.99' } });
+    price(1999.98, TOP + HOUR);
+    expect(await look(121)).toBe(1);
+    expect((await messages())[0]).toMatchObject({
+      title: 'ETH: price below 1,999.99',
+      body: 'The 1h candle closed at 1,999.98. The level was at 1,999.99.',
+    });
+  });
+
   // Catches: an alert on a coin with few candles that stays silent for good, because the first ones can never have a number.
   it('steps over candles that can’t be worked out, and rings once there are enough', async () => {
     const { make, look, price, hours } = rig();
