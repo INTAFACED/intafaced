@@ -1,7 +1,9 @@
-const s = globalThis.__third, p = s.page;
-await p.getByRole('button',{name:/Not paid: your/}).first().click(); await p.waitForTimeout(3000);
-await s.snap('missed');
-print(await kit.pressable(p).then(x=>x.match(/button "[^"]*(Pay|Leave|Back)[^"]*"/g)));
+const s = globalThis.__third;
+const h = await kit.sameAt('phone', s, s.who, { shotName: (x)=>`third-phone-${x}.webp` }); globalThis.__tp = h; const p = h.page;
+await h.go('/money'); await p.waitForTimeout(5000);
+await h.snap('money');
+print(await kit.pressable(p).then(x=>x.match(/button "[^"]*(paid|Pay|trader)[^"]*"/g)));
+await p.getByRole('button',{name:/Not paid/}).first().click(); await p.waitForTimeout(3000);
 await p.getByRole('button',{name:/^Pay (now|\$5)/}).first().click(); await p.waitForTimeout(3500);
-await s.snap('missed-review');
-print((await p.locator('body').innerText()).match(/[^\n]*(This is the payment|goes on top|You pay|wasn|Look once|You allow)[^\n]*/g));
+await h.snap('missed-review');
+print(await p.locator('.sh').last().innerText());
