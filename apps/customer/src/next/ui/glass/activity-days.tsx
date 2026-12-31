@@ -446,7 +446,7 @@ export function Days({
     tall = (h - 7 * (s.rows - 1)) / s.rows,
     wide = (w - 7 * 7) / 7.86,
     /** A tall day has room to say in words how many it won. */ counts = tall > 150,
-    most = Math.max(1, ...all.map((d) => Math.abs(Number(d.booked)))),
+    most = Math.max(1, ...all.map((d) => (d.missingFees ? 0 : Math.abs(Number(d.booked))))),
     vs = [...s.trades.values()].flat().map((t) => Number(t.result)),
     won = Math.sqrt(Math.max(1, ...vs)),
     lost = Math.sqrt(Math.max(1, ...vs.map((v) => -v)));
@@ -504,7 +504,7 @@ export function Days({
         continue;
       }
       const on = look.span?.from === at && look.span.to === plusDays(at, 1),
-        v = Number(d.booked);
+        v = d.missingFees ? 0 : Number(d.booked);
       cells.push(
         <Pane
           key={key}
@@ -521,7 +521,7 @@ export function Days({
             type="button"
             data-day={at}
             aria-pressed={on}
-            aria-label={`${longDay(at)}, ${cash(d.cents, true)}, ${tally(d, partial, ended)}`}
+            aria-label={`${longDay(at)}, ${d.missingFees ? 'Fee unknown' : cash(d.cents, true)}, ${tally(d, partial, ended)}`}
             onClick={() => put(on ? { span: null, open: null } : { span: daySpan(at), open: null })}
           >
             <span className="a-top">
@@ -529,7 +529,9 @@ export function Days({
                 <span>{key === today && wide > 118 ? 'Today' : date}</span>
                 {month && !(key === today && wide > 118) ? <span>{month.trim()}</span> : null}
               </span>
-              <span className={`a-fig ${tone(d.cents)}`}>{v ? <Amount of={d.cents} /> : '–'}</span>
+              <span className={`a-fig ${d.missingFees ? '' : tone(d.cents)}`}>
+                {d.missingFees ? 'Unknown' : v ? <Amount of={d.cents} /> : '–'}
+              </span>
             </span>
             {clock && clockHolds(of, k, wide - 24) ? (
               <Hours of={of} k={k} base={base} at={at} w={wide - 24} />
@@ -576,8 +578,8 @@ export function Days({
       >
         {week ? (
           <>
-            <strong className={tone(week.cents)}>
-              <Amount of={week.cents} />
+            <strong className={week.missingFees ? '' : tone(week.cents)}>
+              {week.missingFees ? 'Unknown' : <Amount of={week.cents} />}
             </strong>
             <small>{tally(week, incomplete, closed)}</small>
           </>

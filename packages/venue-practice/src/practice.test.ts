@@ -1675,7 +1675,7 @@ describe('a position', () => {
       const result = await answer;
       expect(result.reportedAt).toEqual(new Date(delay < 700 ? now : hour - half));
       expect(result.value.at(-1)?.openAt).toEqual(new Date(delay < 700 ? hour : hour - 2 * half));
-      expect(read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ turn: 'later' }));
+      expect(read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ turn: 'lines' }));
       expect(fetch).toHaveBeenCalledTimes(1);
     } finally {
       finish();

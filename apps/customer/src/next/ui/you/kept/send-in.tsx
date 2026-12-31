@@ -10,7 +10,7 @@ import { useMust } from '../../columns/must.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
 import { atMost } from './ends.ts';
-import { CantSend } from './protect.tsx';
+import { NotYet } from './protect.tsx';
 import { short } from './said.ts';
 import { alarmed } from './which.tsx';
 
@@ -63,11 +63,11 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
         <p className="y-say">{closed}</p>
       </>
     );
-  if (offer.onlySigns)
+  if (offer.notYet)
     return (
       <>
         {came}
-        <CantSend />
+        <NotYet why={offer.notYet} />
       </>
     );
   if (!money || !part || !way?.most || way.off) return came;
