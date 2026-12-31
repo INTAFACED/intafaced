@@ -1,3 +1,6 @@
 const L = globalThis.laptop;
-const a = await globalThis.second.call('access');
-return { a: a.slice(0,500), body: (await L.locator('body').innerText()).slice(60,1500), others: ~0 };
+const A = globalThis.second;
+let o=''; const f=d=>o+=d; A.run.stdout.on('data',f);
+A.run.stdin.write(JSON.stringify({jsonrpc:'2.0',id:900,method:'tools/call',params:{name:'prepare_payment',arguments:{handle:'maya',amount:'12',asset:'USDC',membership:{code:'nosuchoffer1234',every:'month',freeDays:0,chat:'telegram'}}}})+'\n');
+await L.waitForTimeout(12000); A.run.stdout.off('data',f);
+return { o: o.slice(0,600).replace(/[A-Za-z0-9_-]{40,}/g,'…'), exit: A.run.exitCode, err: A.err.slice(0,300) };
