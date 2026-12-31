@@ -1,6 +1,2 @@
-const p2=b.page; await p2.getByRole('button',{name:'Open Discord'}).click(); await kit.wait(4000);
-print('CHAT',(await p2.locator('main').first().innerText()).slice(0,900)); print(await kit.pressable(p2)); await b.snap('d-member-chat');
-const bk=p2.getByRole('button',{name:'Back',exact:true}); if(await bk.count()) await bk.click(); await kit.wait(5000);
-print('IN',(await p2.locator('body').innerText()).slice(60,700)); await b.snap('d-member-in');
-await t.go('/my/get-paid'); await kit.wait(2500); print('SELLER',(await page.locator('body').innerText()).slice(60,900)); await t.snap('d-seller');
-t=await home('phone'); await t.go('/my/get-paid'); await kit.wait(3000); await t.snap('d-phone'); 
+const p2=b.page; await p2.goto('https://app.local-test.invalid/my/get-paid'); await kit.wait(3500); print((await p2.locator('body').innerText()).slice(60,500));
+await p2.getByText('Morning calls').first().click(); await kit.wait(2500); print('MINE',(await p2.locator('body').innerText()).slice(60,500)); print(await kit.pressable(p2));
