@@ -1,0 +1,18 @@
+const a = globalThis.A = await kit.another('laptop', 'again'), p = a.page;
+print((await a.long('BTC', 1000, { stop: false })).slice(-70));
+await a.go('/uc/account');
+await kit.btn(p, 'Freeze everything', false).first().click();
+await p.getByRole('textbox', { name: /^Your password/ }).last().fill(a.who.password);
+print((await kit.squash(p.locator('body'))).match(/Every key ends[^.]*\./)?.[0]);
+await kit.btn(p, 'Hold to freeze').click({ delay: 1500 });
+await p.waitForTimeout(4000);
+await kit.signIn(a, a.who).catch(() => {});
+if (await kit.vis(kit.btn(p, 'Go on'))) await kit.btn(p, 'Go on').click();
+print('LAPTOP', (await a.close('BTC', { half: true })).slice(0, 300));
+print(await a.snap('new-build-laptop'));
+const b = await kit.sameAt('phone', a, a.who, { shotName: (x) => `again-phone-${x}.webp` });
+await b.go('/home');
+if (await kit.vis(kit.btn(b.page, 'Go on'))) await kit.btn(b.page, 'Go on').click();
+print('PHONE', await b.close('BTC'));
+await b.page.waitForTimeout(2500);
+print(await b.snap('new-build')); print('book', await b.book());
