@@ -1,6 +1,6 @@
 const p = await home('phone');
 await p.page.waitForTimeout(2000);
 await p.page.getByRole('button',{name:'Markets'}).last().click(); await p.page.waitForTimeout(2000);
-await p.page.getByText('Bitcoin').first().click(); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button',{name:/^Bitcoin BTC/}).first().click(); await p.page.waitForTimeout(3500);
 await p.snap('phone-coin');
 return p.page.url().replace(/\?.*/,'') + ' ' + String(await kit.pressable(p.page)).slice(0,900);
