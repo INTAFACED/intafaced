@@ -1,12 +1,8 @@
+await page.goto(new URL('/trade/futures?layout=pro&symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(8000);
 const size = () => page.locator('.ticket input').first();
 const state = async () => page.evaluate(()=>{const i=document.querySelector('.ticket input'); const a=document.activeElement; return `Size=${i?.value} focusOnSize=${a===i} sel=${i?.selectionStart} active=${a.tagName}:${(a.getAttribute('aria-label')||a.textContent||'').trim().slice(0,30)}`;});
 const search = async (words) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await page.keyboard.type(words); await page.waitForTimeout(1500); };
 const set = async (v) => { await size().fill(v); await size().click(); await page.keyboard.press('End'); };
 const opts = async () => (await page.getByRole('option').allInnerTexts()).slice(0,4).map(s=>s.replace(/\s+/g,' ')).join(' | ');
-const dialogs = async () => (await page.getByRole('dialog').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').slice(0,60)).join(' / ');
-for (const words of ['shortcuts','account','hurt']) {
-  await set('37'); await search(words); print(words,'->', await opts()); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
-  print(' window:', await dialogs(), '|', await state());
-  await page.keyboard.press('Escape'); await page.waitForTimeout(1500); print(' put away:', await state()); await page.keyboard.type('5'); print(' typed 5:', await state());
-}
-for (const words of ['layout','chart focus','how many charts','watch','add scanner','new panel','ETH']) { await set('37'); await search(words); print(words,'->', await opts()); await page.keyboard.press('Escape'); await page.waitForTimeout(900); print(' esc:', await state()); }
+const dialogs = async () => (await page.getByRole('dialog').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').slice(0,80)).join(' / ');
+for (const words of ['trading account','hurt','risk','watch','indicators','add','new panel','scan','layout','desk']) { await set('37'); await search(words); print(words,'->', await opts()); await page.keyboard.press('Escape'); await page.waitForTimeout(900); print(' esc:', await state()); }
