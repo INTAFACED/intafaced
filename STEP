@@ -1,3 +1,4 @@
 try{
-if(t.didFriday||!(await t.tail('L')).includes('Prepare up to $950.00'))throw Error('Check Friday');t.didFriday=Date.now();await t.press('L','Confirm');await page.waitForTimeout(2100);print((await t.tail('L')).slice(0,650));await t.photo('L','14-friday-on');await t.photo('P','15-cross-device');print((await t.tail('P')).slice(0,690));
+print('after a minute', (await t.tail('P')).slice(0,510));await t.photo('P','16-phone-later');await t.p.reload();await t.p.waitForTimeout(4000);await t.photo('P','05-money-settled');await t.tap('P',/Would rent be covered/);await t.p.waitForTimeout(1500);print('after re-open',(await t.tail('P')).slice(0,520));await t.photo('P','17-reopen');
+await t.press('L','Close');await page.waitForTimeout(1200);await t.photo('L','04-money-settled');await t.photo('L','01-money');
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
