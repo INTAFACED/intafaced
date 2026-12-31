@@ -110,7 +110,7 @@ export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: St
         </button>
       ) : null}
       <span className="muted">{has === 'coming' ? 'Reading its candles…' : `${day(now)} ${clock(now)}`}</span>
-      {has === 'none' ? <span className="warn">No candles from then</span> : null}
+      {has === 'none' ? <span className="warn">Its candles aren’t here yet</span> : null}
       {now >= t.closedAt ? (
         <b className={tone(t.result)}>{signed(t.result)}</b>
       ) : (
