@@ -1,13 +1,3 @@
-const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' / ').split('Desk /').pop().split('Try a bad day')[0].split('What moved')[0];
-const now = () => new Date().toISOString().slice(11,19);
-const log=[];
-await page.getByRole('button',{name:'Savings Only you'}).click(); await page.waitForTimeout(2500);
-log.push('before '+now()+': '+await body());
-await page.getByRole('button',{name:/^Switch off/}).click();
-await page.getByRole('button',{name:'Switch on'}).waitFor({timeout:60000}); await page.waitForTimeout(1000);
-log.push('off '+now()+': '+await body()); await t.snap('off-after-pay');
-await page.getByRole('button',{name:'Switch on'}).click(); await page.waitForTimeout(8000);
-log.push('on +8s '+now()+': '+await body()); await t.snap('on-after-pay');
-for (let i=0;i<9;i++){ await page.waitForTimeout(15000); const x=await body(); log.push(now()+': '+x.slice(0,200)+' … '+(x.match(/[^\/]*(goes in|should have gone|on its way)[^\/]*/g)||[]).join(';')); if(/In savings \/ \$[1-9]/.test(x)) break; }
-await t.snap('in-after-pay');
-return log.join('\n----\n');
+t = await home('phone'); const p = t.page ?? page;
+await t.go('/money'); await p.waitForTimeout(3000); await t.snap('money');
+return await kit.pressable(p);
