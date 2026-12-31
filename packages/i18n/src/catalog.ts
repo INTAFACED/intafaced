@@ -422,6 +422,9 @@ export const en = {
   'notify.pay.transfer_received.body': 'You received {amount} {assetId}.',
   'notify.pay.transfer_sent.title': 'Payment sent',
   'notify.pay.transfer_sent.body': 'You sent {amount} {assetId}.',
+  'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
+  'notify.bank.bill_new_payee.body':
+    '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',
   'notify.trade.recurring_buy_suspended.title': 'Recurring buy paused: not enough {asset}',
   'notify.trade.recurring_buy_suspended.body':
     'Your recurring buy needed {amount} {asset} and your venue account had {free} {asset} free, so nothing was bought. It resumes by itself once the funds arrive.',
@@ -443,10 +446,10 @@ export const en = {
   'notify.channel.footer': 'You are receiving this because you confirmed this address for account alerts.',
   'notify.alert.price.crossed.title': 'Price alert',
   'notify.alert.price.crossed.body': '{marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
-  'notify.alert.price.fired.body': '{market} crossed {direction} {targetPrice} (mark {markPrice}) at {firedAt}.',
+  'notify.alert.price.fired.body': '{market} went {direction} {targetPrice}. The price was {markPrice}.',
   'notify.alert.price.crossed.named.title': '{name}',
   'notify.alert.price.crossed.message.body': '{message}',
-  'notify.alert.price.fired.note.body': '{market} crossed {direction} {targetPrice} (mark {markPrice}) at {firedAt}. {message}',
+  'notify.alert.price.fired.note.body': '{message} {market} went {direction} {targetPrice}. The price was {markPrice}.',
   'notify.alert.price.fired.bid.body': '{market} crossed {direction} {targetPrice} (best bid {markPrice}) at {firedAt}.',
   'notify.alert.price.fired.bid.note.body': '{market} crossed {direction} {targetPrice} (best bid {markPrice}) at {firedAt}. {message}',
   'notify.alert.price.fired.ask.body': '{market} crossed {direction} {targetPrice} (best ask {markPrice}) at {firedAt}.',

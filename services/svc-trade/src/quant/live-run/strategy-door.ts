@@ -183,10 +183,15 @@ const IN_USE_NOW = [
   503,
 ] as const;
 
-const FOLLOW_SAYS: Readonly<Record<'not_theirs' | 'unread', readonly [LiveRunCode, string, number]>> = {
+const FOLLOW_SAYS: Readonly<Record<'not_theirs' | 'unread' | 'borrows', readonly [LiveRunCode, string, number]>> = {
   not_theirs: [
     'quant.follow_not_theirs',
     'that trader isn’t yours to follow any more. Begin with a new look at them. Nothing was started',
+    409,
+  ],
+  borrows: [
+    'quant.follow_not_theirs',
+    'that look at the trader still counts with borrowed money, and a copy trades with your own money only. Begin with a new look at them. Nothing was started',
     409,
   ],
   unread: [
@@ -403,7 +408,7 @@ export class StrategyDoor {
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
-    const stands = run ? null : await signals.store.ofSame({ ...input, userId: principal.userId, runId });
+    const stands = run ? null : await signals.sameAs({ ...input, userId: principal.userId, runId });
     const alreadyFollowed = input.source === 'trader' ? { alreadyFollowed: true } : {};
     if (stands?.isOver) return refuse(...COPY_STILL_CLOSING);
     if (stands) return { run: await this.get(principal, stands.runId), sign: null, test: null, ...alreadyFollowed };
@@ -537,7 +542,7 @@ export class StrategyDoor {
     // Each device can have made a follow of its own. Whoever it names decides, by their whole address.
     const other = run
       ? null
-      : await signals.store.ofSame({ source, followId, trader: shown.trader, userId: principal.userId, runId: runId.toLowerCase() });
+      : await signals.sameAs({ source, followId, trader: shown.trader, userId: principal.userId, runId: runId.toLowerCase() });
     if (other?.isOver) return refuse(...COPY_STILL_CLOSING);
     if (other) return { told: { ...NOTHING_TOLD, stands: other.runId }, asked: asOf(shown, most) };
     const needsYes = yes?.followId !== followId || !saysYesTo(yes, shown);

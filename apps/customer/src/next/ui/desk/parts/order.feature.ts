@@ -1,0 +1,45 @@
+import type { Feature } from '../../../feature';
+
+export default {
+  name: 'Order ticket',
+  called: [
+    'post only',
+    'maker only',
+    'reduce only',
+    'time in force',
+    'position size',
+    'size by risk',
+    'order',
+    'ticket',
+    'buy',
+    'sell',
+    'market order',
+    'limit order',
+    'place an order',
+  ],
+  for: 'Writes one order for a futures market with its size, price, leverage, stop and target, and leads to the review.',
+  never: [
+    'A price, a letter or a panel never sends anything: only the review does.',
+    'Each ticket and market keeps its own unsent draft.',
+    'A stop signed with an entry goes with it or the order doesn’t go.',
+  ],
+  note: 'In Loss mode an ordinary price press on the same listing sets the stop, not the limit.',
+  reads: ['position', 'price', 'balance', 'permission', 'rule', 'selection', 'setup'],
+  changes: ['ticket', 'order'],
+  panels: ['ticket'],
+  keys: ['Buy at market', 'Sell at market', 'Buy at limit', 'Sell at limit', 'Focus size'],
+  does: ['plug:open'],
+  code: [
+    'apps/customer/src/next/ui/desk/parts/Ticket.tsx',
+    'apps/customer/src/next/ui/desk/parts/plan.ts',
+    'apps/customer/src/next/live/orders/engine.ts',
+    'apps/customer/src/next/live/orders/rules.ts#judgeOpen',
+    'apps/customer/src/next/ui/phone/forms.tsx#TradeForm',
+  ],
+  proof: [
+    'apps/customer/src/next/ui/desk/parts/ticket.test.tsx',
+    'apps/customer/src/next/live/orders/orders.test.ts',
+    'apps/customer/src/next/ui/desk/kept-drafts.test.tsx',
+    'apps/customer/tests/real-app/next-loop-venue.pw.mjs',
+  ],
+} satisfies Feature;

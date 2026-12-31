@@ -621,8 +621,8 @@ export const shownTerms = (over: Partial<Shown['terms']> = {}, trader = `0x${'ab
   terms: {
     money: '1000',
     share: '1',
-    mostLeverage: '5',
-    mostPerMarket: '2',
+    mostLeverage: '1',
+    mostPerMarket: '1',
     mostLoss: '0.3',
     stop: '0.1',
     delaySeconds: 10,

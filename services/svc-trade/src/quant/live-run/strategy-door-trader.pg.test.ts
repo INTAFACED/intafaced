@@ -4,7 +4,7 @@ import type { Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import { add, formatAmount, mul, parseAmount as a, sub, ZERO } from '@intafaced/ledger-client/money';
-import { subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import type { PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { EverythingOff } from './everything-off.js';
 import { BUILDER, madeUpTrader, shownTerms, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
@@ -115,7 +115,7 @@ describe('the door to following a trader', () => {
         testId: null,
         stopPercent: '10',
         made: { today: '0', total: '0', worth: '1000' },
-        limits: { maxLeverage: '5', dailyLoss: '300', totalLoss: '300', markets: ['*'] },
+        limits: { maxLeverage: '1', maxOpen: '1000', dailyLoss: '300', totalLoss: '300', markets: ['*'] },
       });
       // It stands, so whatever the trader's page says by now, the same call again finds the same copy.
       says.now = { is: 'unread' };
@@ -219,10 +219,17 @@ describe('the door to following a trader', () => {
     expect([(await w.look(null)).equity, w.sent.filter(({ intent }) => intent.kind !== 'place_order').length]).toEqual([money, sent]);
     w.wire.submit = null;
     asks.mockRestore();
-    // As soon as nothing of it is under way the same press goes through, also beside what they chose to keep.
+    // As soon as nothing of it is under way and nothing is held the same press goes through.
     for (let n = 0; n < 40 && (await caller.get({ runId: run.runId })).trades; n += 1) await looks(w);
     for (let n = 0; n < 5 && (await caller.get({ runId: run.runId })).open?.length !== (positions === 'keep' ? 1 : 0); n += 1)
       await looks(w);
+    if (positions === 'keep') {
+      // What it still holds is a copy of the same trades, however long ago it was ended.
+      await looks(w, 3);
+      await expect(caller.start(start)).rejects.toMatchObject(refused);
+      await caller.stop({ runId: run.runId, positions: 'close' });
+      await looks(w, 3);
+    }
     expect((await begin(w, caller, start)).run).toMatchObject({ runId: start.runId, state: 'running' });
   });
 
@@ -385,25 +392,17 @@ describe('the door to following a trader', () => {
     const { w, trader, follows } = world();
     const caller = callerOf(w, follows);
     const { run } = await begin(w, caller, asked(w, trader.followId));
-    const first = trader.holds('BTC', '0.09');
+    const first = trader.holds('BTC', '-0.09');
     await looks(w);
-    // Its person takes most of the money out by hand, and then the price jumps past the stop and past all that is left.
-    await w.press({
-      kind: 'sub_account_transfer',
-      subAccount: run.account,
-      direction: 'out_of_sub_account',
-      asset: subAccountTransferAssetOf({}, 'USDC'),
-      amount: a('700'),
-      moveKey: `own:move:${randomUUID()}`,
-    });
+    // The price more than doubles in one jump, past the stop and past all the money that is there.
     w.wait(1_000);
-    w.price(5_000);
+    w.price(25_000);
     expect((await w.look(run.account)).held).toEqual({});
     const result = await caller.result({ runId: run.runId });
     const copied = result.copied!;
     expect(copied.orders.map(({ id, market, side, why }) => [id, market, side, why])).toEqual([
-      [first, 'BTC', 'buy', null],
-      [null, 'BTC', 'sell', 'forced'],
+      [first, 'BTC', 'sell', null],
+      [null, 'BTC', 'buy', 'forced'],
     ]);
     expect(a(copied.orders[1]!.settled!) > 0n).toBe(true);
     const made = copied.orders.reduce((sum, one) => {

@@ -206,19 +206,19 @@ describe('a run that follows a trader', () => {
     await isAdded(w, run);
   });
 
-  /** Shares the account: ALT. Only its own money stands behind each of the other two. */
-  const APART = [
+  /** The first one shares the account and lends enough. The exchange sets the second one apart, and hardly lends anything for the third. */
+  const COINS_BESIDE = [
     { coin: 'ALT', maxLeverage: 20, onlyIsolated: false },
-    { coin: 'ONE', maxLeverage: 2, onlyIsolated: true },
-    { coin: 'TWO', maxLeverage: 2, onlyIsolated: true },
+    { coin: 'APART', maxLeverage: 20, onlyIsolated: true },
+    { coin: 'TIGHT', maxLeverage: 4, onlyIsolated: false },
   ].map((one) => ({ ...one, dex: null, szDecimals: 5, marginTiers: [{ from: '0', maxLeverage: one.maxLeverage }] }));
-  const beside = async () => {
+  const beside = async (over: Parameters<SignalWorld['follows']>[1] = {}) => {
     const trader = madeUpTrader();
-    const w = signalWorld(db.sql, { coins: APART.map(({ coin }) => coin), trader });
+    const w = signalWorld(db.sql, { coins: COINS_BESIDE.map(({ coin }) => coin), trader });
     worlds.push(w);
-    w.venue.list(APART);
-    for (const { coin } of APART) w.price(100, coin);
-    const run = await w.follows(trader.followId, { money: '1000', mostPerMarket: '1', mostLeverage: '3', mostLoss: '0.5', stop: '0.1' });
+    w.venue.list(COINS_BESIDE);
+    for (const { coin } of COINS_BESIDE) w.price(100, coin);
+    const run = await w.follows(trader.followId, { mostLoss: '0.5', ...over });
     const looks = async (times = 1) => {
       for (let n = 0; n < times; n += 1) {
         w.wait(3_000);
@@ -230,38 +230,65 @@ describe('a run that follows a trader', () => {
     return { w, trader, run, looks, forced };
   };
 
-  // Catches: money set aside for one trade that is taken from behind another one, which the exchange then closes by force before its stop.
-  it('sets aside no money that has to stay behind what is open', async () => {
+  // Catches: a trade in a coin where the exchange could close it by force before its stop, however small it is.
+  it('leaves out a coin where a stop would not surely come first, and says so', async () => {
     const { w, trader, run, looks, forced } = await beside();
-    trader.holds('ALT', '9');
-    await looks();
-    trader.holds('ONE', '9');
-    trader.holds('TWO', '8.8');
-    const { held, stopsOf } = await looks(3);
-    expect([held.ALT, stopsOf('ALT')]).toEqual(['9', ['9 at 90']]);
-    expect(Number(held.ONE ?? 0)).toBeGreaterThan(1);
-    expect((await w.said(run)).join(' ')).toMatch(/copied smaller, it would set aside \$[\d.]+ of the money behind your other positions/);
-    w.price(90.05, 'ALT');
-    expect((await looks()).held.ALT).toBe('9');
+    trader.holds('ALT', '4');
+    trader.holds('APART', '1');
+    trader.holds('TIGHT', '1');
+    const { held, stopsOf } = await looks(4);
+    expect([held, stopsOf('ALT')]).toEqual([{ ALT: '4' }, ['4 at 90']]);
+    const said = (await w.said(run)).join(' ');
+    for (const coin of ['APART', 'TIGHT'])
+      expect(said).toMatch(new RegExp(`${coin}-PERP: not copied, ${coin}-PERP isn’t copied: the exchange could close`));
     w.price(89.9, 'ALT');
-    expect((await looks()).held.ALT).toBeUndefined();
+    expect((await looks()).held).toEqual({});
     expect(await forced()).toEqual([]);
   });
 
-  // Catches: what a trade made that only its own money stands behind, counted as money behind all the others.
-  it('counts what such a trade made as money behind nothing else', async () => {
-    const { w, trader, run, looks, forced } = await beside();
-    trader.holds('ONE', '9');
-    trader.holds('TWO', '9.6');
-    await looks(2);
-    w.price(120, 'ONE');
-    trader.holds('ALT', '6');
-    const { held } = await looks(2);
-    expect(Number(held.ALT ?? 0)).toBeLessThan(5);
-    expect((await w.said(run)).join(' ')).toMatch(/the exchange could close this position before its stop does/);
+  // Catches: a copy that borrows, for one trade or for all of them together, whatever its terms or its trader say.
+  it('opens no more than its own money, all trades together', async () => {
+    const { trader, looks, forced, w } = await beside();
+    trader.holds('ALT', '60');
+    const { held, stopsOf } = await looks(2);
+    expect(Number(held.ALT)).toBeGreaterThan(9.9);
+    expect(Number(held.ALT)).toBeLessThan(10);
+    expect(stopsOf('ALT')).toEqual([`${held.ALT} at 90`]);
+    // All but nothing is left behind it, and its stop still comes first.
     w.price(90.05, 'ALT');
     expect((await looks()).held.ALT).toBe(held.ALT);
+    w.price(89.9, 'ALT');
+    expect((await looks()).held).toEqual({});
     expect(await forced()).toEqual([]);
+  });
+
+  // Catches: what an open trade has made, spent on the next one as if it were money. It can be gone again a second later.
+  it('opens nothing with what an open trade has made', async () => {
+    const { w, trader, looks } = await follows();
+    trader.holds('BTC', '0.08');
+    await looks();
+    w.price(20_000, 'BTC');
+    trader.holds('ETH', '0.08');
+    const { held } = await looks(2);
+    expect(held.BTC).toBe('0.08');
+    expect(Number(held.ETH)).toBeGreaterThan(0.018);
+    expect(Number(held.ETH)).toBeLessThan(0.02);
+  });
+
+  // Catches: a trade that grew until all the money of the copy could no longer carry it, and that nobody makes smaller.
+  it('sells a part once all of it is worth two and a half times its money', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.08');
+    await looks();
+    w.price(30_000, 'BTC');
+    expect((await looks()).held).toEqual({ BTC: '0.08' });
+    w.price(32_000, 'BTC');
+    const { held } = await looks(2);
+    expect(Number(held.BTC) * 32_000).toBeLessThanOrEqual(2_000);
+    expect(Number(held.BTC) * 32_000).toBeGreaterThan(1_900);
+    expect((await looks(3)).held).toEqual(held);
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    await isAdded(w, run);
   });
 
   // Catches: the copy that buys back at once what its own stop has just sold, and a stop left over from a position that is gone.
@@ -343,8 +370,9 @@ describe('a run that follows a trader', () => {
   // Catches: an opening past a limit, one that ends the whole copy because it doesn't fit, or one that is made smaller and nobody is told.
   it.each([
     { name: 'one market', over: { mostPerMarket: '0.2' }, wants: '0.03', holds: '0.01994' },
-    { name: 'leverage', over: { mostLeverage: '2', mostPerMarket: '5' }, wants: '0.3', holds: '0.1994' },
-    { name: 'what it may lose', over: { mostLoss: '0.1', mostPerMarket: '5' }, wants: '0.3', holds: '0.0961' },
+    { name: 'all of them', over: { mostLeverage: '0.5' }, wants: '0.3', holds: '0.04985' },
+    { name: 'its own money', over: { mostLoss: '0.5' }, wants: '0.3', holds: '0.0996' },
+    { name: 'what it may lose', over: { mostLoss: '0.1' }, wants: '0.3', holds: '0.0961' },
   ])('makes an opening smaller to fit ($name), says so, and goes on', async ({ over, wants, holds }) => {
     const { w, trader, looks, words, run } = await follows(over);
     trader.holds('BTC', wants);
@@ -364,7 +392,7 @@ describe('a run that follows a trader', () => {
 
   // Catches: a copy that ends because all it may lose is lent to its stops, and one that goes on when that much is really lost.
   it('goes on while the limit is only lent to its stops, and ends once it is lost', async () => {
-    const { w, trader, looks, run, words } = await follows({ mostLoss: '0.1', mostPerMarket: '5' });
+    const { w, trader, looks, run, words } = await follows({ mostLoss: '0.1' });
     trader.holds('BTC', '0.3');
     await looks();
     trader.holds('ETH', '0.3');
@@ -602,9 +630,9 @@ describe('a run that follows a trader', () => {
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
   });
 
-  // Catches: "at most $1,000 in one market and $3,000 in all, at any time" that grows with every dollar the copy has made.
+  // Catches: "never more than $1,000 together" that grows with every dollar the copy has made.
   it('holds no more than was said after it has made something, and less after it has lost', async () => {
-    const { w, trader, looks } = await follows({ mostPerMarket: '1', mostLeverage: '3', mostLoss: '0.5' });
+    const { w, trader, looks } = await follows({ mostLoss: '0.5' });
     const worth = async (coin: string, price: number) => Number((await looks(2)).held[coin] ?? 0) * price;
     trader.holds('BTC', '0.2');
     expect(await worth('BTC', 10_000)).toBeGreaterThan(950);
@@ -615,26 +643,27 @@ describe('a run that follows a trader', () => {
     for (const coin of COINS) trader.holds(coin, '0.2');
     const { held } = await looks(4);
     const each = COINS.map((coin) => Number(held[coin] ?? 0) * 10_000);
-    for (const one of each) expect(one).toBeLessThanOrEqual(1_000);
-    expect(Math.max(...each)).toBeGreaterThan(950);
-    expect(each.reduce((sum, one) => sum + one, 0)).toBeLessThanOrEqual(3_000);
+    const all = each.reduce((sum, one) => sum + one, 0);
+    expect(all).toBeLessThanOrEqual(1_000);
+    expect(all).toBeGreaterThan(950);
   });
 
-  // Catches: a trade in a market that keeps each one on its own money, closed there by force before its stop, while the rest of the money lies beside it.
+  // Catches: a trade in a market whose rules let the exchange close it by force before its stop.
   it.each([
-    { stop: '0.1', held: {}, why: /not copied/ },
-    { stop: '0.02', held: { BTC: '0.03' }, why: null },
-  ])('copies where every trade has only its own money just when its stop of $stop comes first', async ({ stop, held, why }) => {
-    const { w, trader, run, looks, words } = await follows({ stop }, { market: { maxLeverage: 10, onlyIsolated: true } });
-    trader.holds('BTC', '0.03');
+    { market: { maxLeverage: 10, onlyIsolated: true }, held: {} },
+    { market: { maxLeverage: 4 }, held: {} },
+    { market: { maxLeverage: 5 }, held: { BTC: '0.09' } },
+  ])('copies just where the widest stop comes first (%o)', async ({ market, held }) => {
+    const { w, trader, run, looks } = await follows({ stop: '0.5', mostLoss: '0.75' }, { market });
+    trader.holds('BTC', '0.09');
     expect((await looks(2)).held).toEqual(held);
-    if (why) expect((await words()).join()).toMatch(why);
-    for (const price of [9_900, 9_700, 9_400, 9_000]) {
+    for (const price of [9_000, 7_000, 5_100]) {
       w.price(price, 'BTC');
-      await looks();
+      expect((await looks()).held).toEqual(held);
     }
-    expect((await w.venue.liquidations({ ...w.main, subAccount: run.subAccount }, new Date(0))).value).toEqual([]);
+    w.price(4_990, 'BTC');
     expect((await looks()).held).toEqual({});
+    expect((await w.venue.liquidations({ ...w.main, subAccount: run.subAccount }, new Date(0))).value).toEqual([]);
   });
 
   // Catches: a silence with nothing open that ends a copy.

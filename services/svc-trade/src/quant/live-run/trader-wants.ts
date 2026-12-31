@@ -10,10 +10,13 @@ export interface TraderQuestion {
   readonly followId: string;
   /** What the account of the run is worth now. */
   readonly worth: Amount;
+  /** What of that is its own to open something with, and the part of everything open that it still carries (`copy-money.ts`). */
+  readonly own: Amount;
+  readonly stays: Amount;
   /** What new stops may still take before one of its limits, once all that are there are met. Then nothing is asked for that a limit would refuse. Null: nobody can say. */
   readonly left: Amount | null;
   /** Everything it holds, once no order of its own is on its way. Below zero: a short. */
-  readonly held: ReadonlyMap<string, Amount>;
+  readonly held: ReadonlyMap<string, { readonly size: Amount; /** The dollars it was opened for. */ readonly dollars: Amount }>;
   /** The newest trade of theirs in each market for which an opening left. What was wanted after it was never there, so nobody can have closed it. */
   readonly opened: ReadonlyMap<string, number>;
 }
@@ -39,15 +42,17 @@ const replySchema = z.object({
 export function traderWants(baseUrl: string, fetchFn: typeof globalThis.fetch = globalThis.fetch): AskTrader | null {
   if (baseUrl.trim() === '') return null;
   const url = `${baseUrl.trim().replace(/\/+$/, '')}/internal/wants`;
-  return async ({ followId, worth, left, held, opened }) => {
+  return async ({ followId, worth, own, stays, left, held, opened }) => {
     const answer = await fetchFn(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         followId,
         worth: formatAmount(worth),
+        own: formatAmount(own),
+        stays: formatAmount(stays),
         ...(left !== null && { left: formatAmount(left) }),
-        held: [...held].map(([market, size]) => ({ market, size: formatAmount(size) })),
+        held: [...held].map(([market, { size, dollars }]) => ({ market, size: formatAmount(size), opened: formatAmount(dollars) })),
         opened: [...opened].map(([market, n]) => ({ market, n })),
       }),
       redirect: 'error',

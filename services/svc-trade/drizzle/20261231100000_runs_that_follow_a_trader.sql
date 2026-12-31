@@ -3,8 +3,9 @@
 --
 -- follow_id: the follow it carries out. `strategy` keeps the verdict and the terms its person said yes to. per_market: how much it may hold in one market,
 -- against the smaller of what its account is worth and the money that was named. end_words: why it ended, in the words of whoever knew.
--- trader: their whole address, in small letters. holds_trader: the same while the run stands, so nobody has two copies of one trader, whatever tabs
--- and devices do. money: what the person named. trader_seen_at: up to when what they do is known, so that a restart goes on counting a silence.
+-- trader: their whole address, in small letters. holds_trader: the same until the run is over and its account was seen empty, so nobody has two copies
+-- of one trader, whatever tabs
+-- and devices do, and however the first one ended. money: what the person named. trader_seen_at: up to when what they do is known, so that a restart goes on counting a silence.
 -- quant_run_copied: what became of a trade of theirs, where its order alone doesn't say it: nothing was sent, or less than their part.
 ALTER TABLE trade.quant_signal_runs
   ADD COLUMN follow_id uuid,

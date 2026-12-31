@@ -28,7 +28,13 @@ const GROWS_TO = 2n;
 export const ownMoney = ({ worth, made }: { readonly worth: Amount; readonly made: Amount }): Amount => max(ZERO, min(worth, worth - made));
 
 /** The most dollars of one market a copy may hold. Null: as much as its money allows. Zero: that coin isn't copied. */
-export function mostOf({ margin, steps }: { readonly margin: Market['margin']; readonly steps: readonly MarginStep[] }): Amount | null {
+export function mostOf({
+  margin,
+  steps,
+}: {
+  readonly margin: Market['margin'];
+  readonly steps: readonly Pick<MarginStep, 'from' | 'mostLeverage'>[];
+}): Amount | null {
   // Where each position has only the money that was set aside for it, all the rest of the money can't hold it up to its stop.
   if (margin !== 'shared' || steps.length === 0) return ZERO;
   const tooLittle = steps.filter((step) => step.mostLeverage < TIMES_LEAST).map((step) => step.from);

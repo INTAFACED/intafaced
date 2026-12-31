@@ -1,5 +1,6 @@
-import { abs, compare, isNegative, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, compare, formatAmount, isNegative, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueMarket, UserVenuePosition } from '@intafaced/venue-contracts';
+import { openedFor, type CopyMoney } from './copy-money.js';
 import { allowsMarket, EVERY_MARKET, type RunLimits } from './run-limits.js';
 import { copyOrderKey, type SignalStore, type TraderTerms } from './signal-store.js';
 import type { LiveRunEndReason, LiveRunRecord } from './store.js';
@@ -65,11 +66,11 @@ export interface CopyHands {
   readonly priceOf: (symbol: string) => Promise<Amount | null>;
   readonly limits: () => Promise<RunLimits>;
   /** `left`: what new stops may still lose. Null: one of the limits can't be read, and then only ways out go on. */
-  readonly room: () => Promise<{ readonly worth: Amount; readonly left: Amount | null }>;
+  readonly room: () => Promise<{ readonly worth: Amount; readonly left: Amount | null } & Pick<CopyMoney, 'own' | 'stays'>>;
   /** `size`: how much of the position goes, counted from the size it had when that was decided. */
   readonly closes: (position: UserVenuePosition, size: Amount, actionKey: string) => Promise<void>;
-  /** Null: the run may open nothing right now. */
-  readonly opens: ((step: Opens, actionKey: string) => Promise<CopyOpened>) | null;
+  /** `has`: what it held there when this was decided. Null: the run may open nothing right now. */
+  readonly opens: ((step: Opens, actionKey: string, has: Amount) => Promise<CopyOpened>) | null;
   readonly ends: (why: Ends | LiveRunEndReason) => Promise<unknown>;
   readonly log: (kind: string, words: string) => Promise<void>;
   /** Told once, until it answers again. */
@@ -178,17 +179,19 @@ export class TraderCopy {
     step: Orders,
     { open, hands }: { readonly open: readonly UserVenuePosition[]; readonly hands: CopyHands },
   ): Promise<boolean> {
-    const actionKey = copyOrderKey(r.runId, step.id, { symbol: step.symbol, step: step.does });
+    const { id, symbol } = step;
+    const has = heldIn(open).get(symbol) ?? ZERO;
     if (step.does === 'close') {
       const position = open.find((one) => one.symbol === step.symbol);
       if (!position) return false;
-      await hands.closes(position, step.size, actionKey);
+      const sizes = `${formatAmount(position.size)}-${formatAmount(sub(position.size, step.size))}`;
+      await hands.closes(position, step.size, copyOrderKey(r.runId, id, { symbol, step: 'close', sizes }));
       const now = (await hands.open()).find((one) => one.symbol === step.symbol);
       const isDone = now?.size !== position.size;
       if (isDone) await hands.log('copied', stepWords(step));
       return isDone;
     }
-    const became = (await hands.opens?.(step, actionKey)) ?? { is: 'unsure' };
+    const became = (await hands.opens?.(step, copyOrderKey(r.runId, id, { symbol, step: 'open' }), has)) ?? { is: 'unsure' };
     if (became.is === 'unsure') return false;
     if (became.is === 'not') {
       await this.note(r, step, { isSent: false, why: became.why, hands });
@@ -262,12 +265,13 @@ export class TraderCopy {
     const { asks } = this.deps;
     if (!asks) return hands.noAnswer(new Unreadable('nobody here can say what a trader holds'));
     const held = heldIn(open);
-    const [{ worth, left }, opened] = await Promise.all([hands.room(), this.deps.store.openedFor(r)]);
+    const withDollars = new Map(open.map((one) => [one.symbol, { size: held.get(one.symbol) ?? ZERO, dollars: openedFor(one) }] as const));
+    const [{ worth, own, stays, left }, opened] = await Promise.all([hands.room(), this.deps.store.openedFor(r)]);
     const isFirst = !last || at - last.at > UNSEEN_MS || (last.isPast && last.isFirst);
     const question: Question = { at, isFirst, isOpen: true, isPast: false };
     this.asked.set(r.runId, question);
     const byCoin = <T>(all: ReadonlyMap<string, T>) => new Map([...all].map(([symbol, one]) => [coinOf(symbol), one]));
-    const answered = asks({ followId, worth, left, held: byCoin(held), opened: byCoin(opened) })
+    const answered = asks({ followId, worth, own, stays, left, held: byCoin(withDollars), opened: byCoin(opened) })
       .then(async (answer) => {
         // Another question is asked in its place, and that one's answer counts.
         if (question.isPast) return;

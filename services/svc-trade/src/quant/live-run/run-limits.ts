@@ -55,6 +55,9 @@ export const tighter = (now: RunLimits, to: RunLimits): RunLimits => ({
   markets: now.markets.includes(EVERY_MARKET) ? to.markets : now.markets.filter((market) => allowsMarket(to, market)),
 });
 
+/** `unsaid`: the exchange doesn't say what it would lend there. `not_copied`: a stop wouldn't surely come first there, however small the trade is. */
+export type Free = Amount | 'unsaid' | 'not_copied';
+
 /** Something that uses room: an open position, or an order nobody knows the end of yet. `lossAtStop`: what it can still lose down to its stop. */
 export interface Exposure {
   readonly symbol: string;
@@ -100,6 +103,8 @@ export interface Opening extends Exposure {
   readonly mostInMarket?: Amount;
   /** Only its own money would stand behind it: the price at which the exchange then closes it by force (`forcedCloseAlone`). Null: all of the account does. */
   readonly alone: { readonly reference: Amount; readonly stop: Amount; readonly forcedAt: Amount | null } | null;
+  /** Only of a copied trader: what it takes of the copy's own money, and what of that is free there (`copy-money.ts`). Left out: it is no copy. */
+  readonly ownMoney?: { readonly takes: Amount; readonly free: Free };
 }
 
 export type LimitCode =
@@ -175,6 +180,18 @@ export function openingRefusal(
     );
   if (reserved.lastMinute >= limits.ordersPerMinute)
     return refuse('pace', `${reserved.lastMinute} orders in the last minute, and you allowed ${limits.ordersPerMinute}`);
+  const { ownMoney } = order;
+  if (ownMoney) {
+    const { takes, free } = ownMoney;
+    if (free === 'unsaid') return refuse('margin', `the exchange doesn’t say right now what it would lend in ${order.symbol}`);
+    if (free === 'not_copied')
+      return refuse('margin', `${order.symbol} isn’t copied: the exchange could close a trade there by force before its stop`);
+    if (compare(takes, free) > 0)
+      return refuse(
+        'open',
+        `it would take ${dollars(takes, 'up')}, and ${dollars(free, 'down')} of the copy’s own money is free for ${order.symbol}. A copy never borrows any`,
+      );
+  }
   const open = [...run.open, ...reserved.ofRun];
   const notional = add(totalOf(open, 'notional'), order.notional);
   if (compare(notional, limits.maxOpen) > 0)

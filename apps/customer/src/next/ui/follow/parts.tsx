@@ -153,14 +153,20 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
           <button
             type="button"
             aria-pressed={t.size === 'theirs'}
-            onClick={() => f.set({ size: t.size === 'theirs' ? 'careful' : 'theirs' })}
+            // With a stop they follow with their own money alone, so the two don't go together.
+            onClick={() => f.set(t.size === 'theirs' ? { size: 'careful' } : { size: 'theirs', stop: null })}
           >
             As large as theirs
           </button>
         </span>
         <span className="picks" role="group" aria-label="A stop on every order">
           {STOPS.map((one) => (
-            <button key={one} type="button" aria-pressed={t.stop === one} onClick={() => f.set({ stop: t.stop === one ? null : one })}>
+            <button
+              key={one}
+              type="button"
+              aria-pressed={t.stop === one}
+              onClick={() => f.set(t.stop === one ? { stop: null } : { stop: one, size: 'careful' })}
+            >
               Stop {percent(one)} away
             </button>
           ))}
@@ -372,7 +378,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
               ? [{ says: 'See it with their open trades joined', set: { atStart: 'join' } as const }]
               : []),
             ...(look.terms.size === 'careful' && why.all.some((one) => one.step === 'limits')
-              ? [{ says: 'See it without these limits', set: { size: 'theirs' } as const }]
+              ? [{ says: 'See it without these limits', set: { size: 'theirs', stop: null } as const }]
               : []),
           ];
   if (a.verdict === 'cannot' || !a.between) {

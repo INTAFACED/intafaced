@@ -122,7 +122,7 @@ function fail(code: LiveRunCode, message: string, status: number, detail: Readon
 
 export const COPY_STILL_CLOSING = [
   'quant.copy_still_closing',
-  'your last copy of this trader is still closing what it held, or waits to hear what became of an order. Nothing was started. Follow them again once that is done',
+  'your last copy of this trader still holds something, or waits to hear what became of an order. Nothing was started. Close what it holds, and then follow them again',
   409,
 ] as const satisfies readonly [LiveRunCode, string, number];
 

@@ -414,6 +414,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       ordersPerAction: ORDERS_PER_ACTION,
       cancelsPerAction: CANCELS_PER_ACTION,
       movesTriggersInPlace: true,
+      trailsStops: true,
       scheduledCancel: { minLeadMs: SCHEDULED_CANCEL_LEAD_MS },
       ...(this.paysOn ? { withdrawalChainId: this.paysOn.chainId, withdrawalNetworks: [this.paysOn] } : {}),
     };
@@ -1910,6 +1911,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { trigger } = o.order;
     if (!trigger || trigger.state !== 'waiting')
       return this.refuse('order_final', `this ${waitingName(o.order, trigger ?? { role: 'stop_loss' })} has already gone off`);
+    if (trigger.trail) this.refuse('not_offered', 'a stop that follows the price is moved by the exchange: place another one in its stead');
     const moved = { ...trigger, price: intent.triggerPrice };
     const entry = o.parent?.live ? tx.state.orders.get(o.parent.cloid) : undefined;
     const now = entry && (o.order.waitsForEntry || crossesTrigger(o.order.side, moved, entry.order.price)) ? entry.order.price : mark;

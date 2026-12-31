@@ -58,6 +58,7 @@ import { installOwnWalletGuard } from './venue/own-wallets.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlKeptMonthsStore } from './statements/kept-months.js';
+import { SqlTradeNotesStore } from './venue/trade-notes.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
@@ -808,6 +809,7 @@ export const appRouter = createTradeRouter(
       }
     : null,
   strategyDoor,
+  new SqlTradeNotesStore(sql),
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

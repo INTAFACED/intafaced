@@ -3,7 +3,7 @@
  *
  * What a start signs, one after the other, stands in signing.ts.
  */
-import { IDENTITY_ASSISTANT_DECIDE } from '@intafaced/contracts/identity-assistant-procedures';
+import { IDENTITY_ASSISTANT_DECIDE, IDENTITY_ASSISTANT_LIST } from '@intafaced/contracts/identity-assistant-procedures';
 import {
   STRATEGY_RUNS_BRING_BACK,
   STRATEGY_RUNS_LIST,
@@ -100,7 +100,19 @@ export function createAlone(deps: AloneDeps): AlonePart {
     deps.read(key(user, 'now'), (signal) => api().call(STRATEGY_RUNS_NOW, {}, { signal }), RUNS_MS, RETRY_MS),
   );
   const listRead = perKey((user) =>
-    deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), RUNS_MS, RETRY_MS),
+    deps.read(
+      key(user, 'runs'),
+      async (signal) => {
+        // Read the tab's snapshot before the network request. A later write in a
+        // different tab is delivered by its own storage event.
+        deps.asks.look();
+        const runs = await api().call(STRATEGY_RUNS_LIST, {}, { signal });
+        if (runs.ok && userId.read() === user) await clearEnded(runs.data.runs);
+        return runs;
+      },
+      RUNS_MS,
+      RETRY_MS,
+    ),
   );
   const moneyRead = perKey((user) =>
     deps.read(key(user, 'money'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), MONEY_MS, LOOK_MS),
@@ -158,6 +170,23 @@ export function createAlone(deps: AloneDeps): AlonePart {
     if (asks().some((one) => one.id === id)) deps.asks.set(asks().filter((one) => one.id !== id));
   };
 
+  // Before an account opens the browser can have a draft with no run. A missing run alone proves nothing.
+  // Ask about the job too, both on a fresh visit to Lab and on the next Start.
+  async function clearEnded(runs: readonly Listed[]): Promise<void> {
+    const owner = userId.read();
+    if (!owner) return;
+    const pending = asks().filter((one) => one.assistant && !runs.some((run) => run.runId === one.id));
+    if (!pending.length) return;
+    const inbox = await api()
+      .call(IDENTITY_ASSISTANT_LIST, undefined)
+      .catch(() => null);
+    if (userId.read() !== owner || !inbox?.ok || !inbox.data.enabled) return;
+    for (const ask of pending) {
+      const job = inbox.data.jobs.find((one) => one.id === ask.id);
+      if (job && (job.state === 'ended' || job.state === 'expired' || job.stopped)) drop(ask.id);
+    }
+  }
+
   // Another tab of this browser began or finished one: this one shows it too, before somebody begins it a second time here.
   if (typeof window !== 'undefined')
     window.addEventListener('storage', ({ key: of }) => {
@@ -184,13 +213,16 @@ export function createAlone(deps: AloneDeps): AlonePart {
     if (!other) keep(whole);
     if (isBegun) return null;
     // One that finished in another tab, or was begun on another device, is asked for now. The list on this page can be older than that.
-    const stands = await api().call(STRATEGY_RUNS_LIST, {});
+    const listed = await api().call(STRATEGY_RUNS_LIST, {});
     if (changed()) return no(OTHER);
-    if (!stands.ok)
-      return no(isSaid(stands) ? wordsOf(stands) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
+    if (!listed.ok)
+      return no(isSaid(listed) ? wordsOf(listed) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
     if (other) {
-      const state = stands.data.runs.find((one) => one.runId === other.id)?.state ?? 'waiting';
-      if (state === 'waiting')
+      const state = listed.data.runs.find((one) => one.runId === other.id)?.state;
+      if (!state && other.assistant) await clearEnded(listed.data.runs);
+      if (changed()) return no(OTHER);
+      deps.asks.look();
+      if (state === 'waiting' || (!state && asks().some((one) => one.test === ask.test && one.id !== ask.id)))
         return no(
           'You began this in another tab already, so nothing more was started. It stands here now with the amounts from there. Go on with that one.',
           true,
@@ -198,7 +230,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       // Another device finished that one, and this browser never heard of it.
       keep(whole);
     }
-    const first = stands.data.runs.find(
+    const first = listed.data.runs.find(
       (one) => one.testId === ask.test && one.state !== 'over' && one.runId !== ask.id && !beside.includes(one.runId),
     );
     return first ? no(standsWords(first.state)) : null;

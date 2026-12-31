@@ -1,3 +1,4 @@
+import { STOP_MOST } from '@intafaced/follow-sum';
 import { z } from 'zod';
 import { formatAmount, mul, parseAmount } from '@intafaced/ledger-client/money';
 import { EVERY_MARKET, type RunLimits } from './run-limits.js';
@@ -32,9 +33,15 @@ const shownSchema = z.object({
 });
 const standsSchema = z.object({ is: z.enum(['may_run', 'not_theirs']), shown: shownSchema.nullable() });
 
+const ONE = parseAmount('1');
+/** Nothing borrowed, and no stop farther away than the exchange surely lets it be (`copy-money.ts`). */
+const keepsToItsOwn = ({ mostLeverage, mostPerMarket, stop }: z.output<typeof termsSchema>): boolean =>
+  parseAmount(mostLeverage) <= ONE && parseAmount(mostPerMarket) <= ONE && parseAmount(stop) <= STOP_MOST;
+
 /** What its person was shown about the trader: the answer about the past, and every term it rests on. */
 export type Shown = z.infer<typeof shownSchema>;
-export type FollowStands = { readonly is: 'may_run'; readonly shown: Shown } | { readonly is: 'not_theirs' | 'unread' };
+/** `borrows`: those terms are from before a copy traded with its own money only, so nobody would trade as they say. */
+export type FollowStands = { readonly is: 'may_run'; readonly shown: Shown } | { readonly is: 'not_theirs' | 'unread' | 'borrows' };
 export type AskStands = (question: { readonly followId: string; readonly userId: string }) => Promise<FollowStands>;
 
 /** Null: nobody can be followed here. */
@@ -53,7 +60,9 @@ export function followStands(baseUrl: string, fetchFn: typeof globalThis.fetch =
       if (!answer.ok) return { is: 'unread' };
       const { is, shown } = standsSchema.parse(await answer.json());
       if (is === 'not_theirs') return { is };
-      return shown && termsSchema.safeParse(shown.terms).success ? { is, shown } : { is: 'unread' };
+      const terms = termsSchema.safeParse(shown?.terms);
+      if (!shown || !terms.success) return { is: 'unread' };
+      return keepsToItsOwn(terms.data) ? { is, shown } : { is: 'borrows' };
     } catch {
       return { is: 'unread' };
     }

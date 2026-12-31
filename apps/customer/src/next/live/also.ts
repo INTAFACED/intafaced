@@ -13,7 +13,7 @@ interface Parts {
   readonly fromWallet: Pick<FromWallet, 'here' | 'items'>;
   readonly pay: Pick<Pay, 'here' | 'items'>;
 }
-const NOTHING: Also = { ideas: [], orders: [], pays: [], unread: [], coming: false };
+const NOTHING: Also = { ideas: [], ended: [], ideasUnread: false, orders: [], pays: [], unread: [], coming: false };
 export function createAlso({ fromWallet, pay }: Parts): Live<Also> {
   let last: { readonly said: string; readonly value: Also } | null = null;
   return derive<Known<Also>>((get: Get) => {

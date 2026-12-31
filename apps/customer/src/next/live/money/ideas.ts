@@ -154,7 +154,7 @@ export function madeBy(run: Run, result: Result | null): IdeaMade[] {
 /** Everything that trades by itself for them: their ideas, and each trader they copy. Somebody without one isn't asked every few seconds. */
 export const tradesAlone: Live<readonly AlsoRun[]> = live(
   (get) => get(userId) ?? '',
-  (get) => map(get(runs), (all) => all.map(alsoRunOf)),
+  (get) => map(get(runs), (all) => all.map((one) => alsoRunOf(one, all))),
 );
 /** The accounts beside their own that their ideas trade in, in small letters. What lies there is counted and judged as theirs, by its name. */
 export const ideaAccounts: Store<Answer<readonly string[]>> = derive((get) => {

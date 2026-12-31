@@ -134,6 +134,8 @@ export type Admitted =
   /** Something was let through, or a limit changed, since the figures were read. They are read again. */
   | { readonly is: 'stale' }
   | { readonly is: 'late'; readonly why: string }
+  /** An order of this run has no answer yet, so nobody knows what it holds. It is looked at again once there is one. */
+  | { readonly is: 'waits' }
   | { readonly is: 'not_running' }
   | { readonly is: 'refused'; readonly refusal: LimitRefusal };
 
@@ -301,11 +303,12 @@ type Db = Sql | TransactionSql;
 export const signalOrderKey = (runId: string, candle: Date, step: 'open' | 'close'): string =>
   `algo:order:${runId}:${candle.getTime()}:${step}`;
 /** Of a run that follows a trader, after the trade of theirs that it answers. svc-follow numbers those: `follow:<followId>:<n>`. */
+/** One trade of theirs opens once. It can close more than once: the copy's own money may carry less later. `sizes`: from what to what a close goes. */
 export const copyOrderKey = (
   runId: string,
   tradeId: string,
-  { symbol, step }: { readonly symbol: string; readonly step: 'open' | 'close' },
-) => `algo:order:${runId}:t${tradeId.split(':').at(-1)}:${symbol}:${step}`;
+  { symbol, step, sizes }: { readonly symbol: string; readonly step: 'open' | 'close'; readonly sizes?: string },
+) => `algo:order:${runId}:t${tradeId.split(':').at(-1)}:${symbol}:${step}${sizes === undefined ? '' : `:${sizes}`}`;
 /** Null: it answers none of their trades. */
 export const tradeIdOf = (followId: string, actionKey: string): string | null => {
   const n = /^algo:order:[^:]+:t(\d+):/.exec(actionKey)?.[1];
@@ -365,6 +368,10 @@ export class SignalStore {
           SELECT state NOT IN ('signing', 'running', 'unknown') AS is_over FROM trade.quant_live_runs
           WHERE user_id = ${userId} AND run_id = ${runId} FOR UPDATE`;
         if (its?.is_over) return 'over' as const;
+        // A second press may have reached the first read before we got the lock.
+        // Let the common comparison below check the terms and the initial limits.
+        const existing = await tx`SELECT 1 FROM trade.quant_signal_runs WHERE user_id = ${userId} AND run_id = ${runId}`;
+        if (existing.length) return true;
         const others = (await usesOf(tx, account, createdAt)).filter(({ is, who }) => !(is === 'start' && who === startOf(runId)));
         if (others.length > 0) return false;
         const later = await tx`
@@ -373,10 +380,8 @@ export class SignalStore {
         if (later.length > 0) return false;
         // From here on the run itself keeps it. Nobody uses it, so whichever run had it before is over.
         await tx`DELETE FROM trade.quant_account_holds WHERE account = ${holds}`;
-        await tx`UPDATE trade.quant_signal_runs SET holds_account = NULL WHERE holds_account = ${holds}`;
-        // None of theirs that can still send anything follows this trader, so whichever run says so is over and has closed what it was to close.
-        if (terms.source === 'trader')
-          await tx`UPDATE trade.quant_signal_runs SET holds_trader = NULL WHERE user_id = ${userId} AND holds_trader = ${terms.trader}`;
+        // Nothing is open there either, or no start would have been given it: so a copy that had it before holds nothing of its trader's any more.
+        await tx`UPDATE trade.quant_signal_runs SET holds_account = NULL, holds_trader = NULL WHERE holds_account = ${holds}`;
         const made = await tx`
           INSERT INTO trade.quant_signal_runs
             (user_id, run_id, source, stop_percent, created_at, holds_account, ${
@@ -409,8 +414,8 @@ export class SignalStore {
 
   /**
    * The run of this person that takes over the same test, or follows the same trader, isn't over and isn't one of `beside`: the first of them.
-   * Nobody follows one trader twice, so a copy has nothing beside it, and one that was ended counts until it closed what it holds and no order of its
-   * is on the way any more: until then both would hold the same trades.
+   * Nobody follows one trader twice, so a copy has nothing beside it. One that was ended keeps the trader (`holds_trader`) until its account was seen
+   * empty (`letTraderGo`), however it ended: stopped with its trades kept, or without the permission to close them. Until then both would hold the same.
    */
   async ofSame(
     { userId, runId, beside = [], ...wish }: RunKey & Wish & { readonly beside?: readonly string[] },
@@ -427,9 +432,27 @@ export class SignalStore {
           ? db`(s.follow_id::text = ${wish.followId.toLowerCase()} OR s.trader = ${wish.trader ?? null})`
           : db`s.test_id = ${id}`
       }
-        AND s.run_id <> ALL(${seen}::uuid[]) AND ${wish.source === 'trader' ? mayStillSend(db) : goesOn}
+        AND s.run_id <> ALL(${seen}::uuid[]) AND ${wish.source === 'trader' ? db`s.holds_trader IS NOT NULL` : goesOn}
       ORDER BY is_over, s.created_at, s.run_id LIMIT 1`;
     return rows[0] ? { runId: rows[0].run_id, isOver: rows[0].is_over } : null;
+  }
+
+  /**
+   * A copy that is over gives its trader free, once whoever asks has seen its account empty. `isAtRest` was true before that look, and is asked again here:
+   * it sends nothing any more, and every order of it has its answer. So nothing can fill after the look.
+   */
+  async letTraderGo({ userId, runId }: RunKey): Promise<boolean> {
+    const gone = await this.sql`
+      UPDATE trade.quant_signal_runs s SET holds_trader = NULL FROM trade.quant_live_runs r
+      WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND r.user_id = s.user_id AND r.run_id = s.run_id AND NOT ${mayStillSend(this.sql)}
+      RETURNING s.run_id`;
+    return gone.length > 0;
+  }
+  async isAtRest({ userId, runId }: RunKey): Promise<boolean> {
+    const rows = await this.sql`
+      SELECT 1 FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND NOT ${mayStillSend(this.sql)}`;
+    return rows.length > 0;
   }
 
   /** Who uses an account, or the accounts of a person, right now. */
@@ -918,6 +941,10 @@ export class SignalStore {
       const [active] = await tx`SELECT 1 FROM trade.quant_signal_runs
         WHERE user_id=${order.userId} AND run_id=${order.runId} AND (ends_at IS NULL OR ends_at > clock_timestamp())`;
       if (!active) return { is: 'not_running' };
+      // Asked under the lock on the run, so that of two processes only one ever has an order on its way.
+      const [onItsWay] = await tx`SELECT 1 FROM trade.quant_live_run_orders
+        WHERE user_id = ${order.userId} AND run_id = ${order.runId} AND settled_at IS NULL LIMIT 1`;
+      if (onItsWay) return { is: 'waits' };
       if (revision !== read.revision || now.getTime() - read.at.getTime() > FIGURES_LAST_MS) return { is: 'stale' };
       if ((await this.limitsIn(tx, order, now))?.version !== read.limitsVersion) return { is: 'stale' };
       if (!read.isStill({ rule: await limitHeldBy(tx, person), reachedAt: reached_at })) return { is: 'stale' };

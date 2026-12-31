@@ -34,6 +34,7 @@ import type { DailyLossLimitStore, DailyLossRecord } from '../../venue/daily-los
 import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
 import { venueBoundPrice } from '../../venue/venue-price.js';
 import type { AskLab } from './lab-wants.js';
+import { copyMoney, freeIn, takesOf } from './copy-money.js';
 import { ends } from './run-ends.js';
 import { leverageOf, setAsideFor, standsAlone } from './stands-alone.js';
 import {
@@ -53,6 +54,7 @@ import {
   type PersonKey,
   type RunSignal,
   type SignalOrder,
+  type SameRun,
   type SignalStore,
   type SignalTerms,
   type TraderTerms,
@@ -141,6 +143,8 @@ export interface Held {
 }
 
 /** Something to open, whoever wants it. `dollars`: just so much. `size`: that many, or less where a limit leaves less room. */
+/** Below zero: a short. Nothing there: zero. */
+const sizeHeld = (one: UserVenuePosition | undefined): Amount => (!one ? ZERO : one.side === 'long' ? one.size : sub(ZERO, one.size));
 interface Wish {
   readonly actionKey: string;
   readonly symbol: string;
@@ -153,6 +157,10 @@ interface Wish {
   readonly signal: { readonly terms: IdeaTerms; readonly signal: RunSignal } | null;
   /** Why it is too late for it by now. Null: it isn't. */
   readonly late: () => string | null;
+  /** From then on the exchange itself refuses it. */
+  readonly until: Date;
+  /** What the run held in this market when this was decided, below zero for a short. Anything else by now means that another process was there first. */
+  readonly from: Amount;
 }
 type Opened =
   | { readonly is: 'opened'; readonly cut: string | null }
@@ -351,6 +359,31 @@ export class SignalRuns {
     return stopped;
   }
 
+  /**
+   * The run of the same test or trader that stands already (`SignalStore.ofSame`). A copy that is over keeps its trader until its account was seen empty,
+   * and that is looked at here, when somebody wants to follow them again: nothing has to watch it until then.
+   */
+  async sameAs(wish: Parameters<SignalStore['ofSame']>[0]): Promise<SameRun | null> {
+    const same = await this.store.ofSame(wish);
+    if (!same?.isOver || wish.source !== 'trader') return same;
+    const r = await this.deps.runs.find(wish.userId, same.runId);
+    if (!r || !(await this.store.isAtRest(r))) return same;
+    // One that never began had nothing to open, and its account can have gone to somebody else's start.
+    if (r.startedAt !== null && !(await this.isEmpty(r))) return same;
+    return (await this.store.letTraderGo(r)) ? this.store.ofSame(wish) : same;
+  }
+  /** Nothing is open there, and no order stands that could still open something. */
+  private async isEmpty(r: LiveRunRecord): Promise<boolean> {
+    if ((await this.holds(r)).length > 0) return false;
+    try {
+      const { value } = await (await this.deps.door.venue()).openOrders(accountOf(r));
+      return value.every(({ reduceOnly }) => reduceOnly);
+    } catch (error) {
+      if (isGone(error)) return true;
+      throw error;
+    }
+  }
+
   /** What it holds now, and what stands at the exchange for it. */
   async holds(r: LiveRunRecord): Promise<readonly Held[]> {
     const venue = await this.deps.door.venue();
@@ -360,10 +393,10 @@ export class SignalRuns {
       const orders = (await venue.openOrders(accountOf(r))).value;
       return await Promise.all(
         positions.map(async (position) => {
-          const { covered, lossAtStop: loss, stops } = await openPosition(position, orders, this.feeBps(venue, accountOf(r)));
+          const { covered, lossAtStop: loss, stop } = await openPosition(position, orders, this.feeBps(venue, accountOf(r)));
           const { symbol, side, size } = position;
-          const at = covered ? (stops[0]?.trigger?.price ?? null) : null;
-          return { symbol, side, size, stop: at === null ? null : { at, loss } };
+          // It was opened in parts with a stop for each. What it can lose counts down to the farthest one, so that one is told.
+          return { symbol, side, size, stop: covered && stop ? { at: stop.at, loss } : null };
         }),
       );
     } catch (error) {
@@ -713,9 +746,14 @@ export class SignalRuns {
     return this.open(r, { terms, signal }, { venue, hands });
   }
 
+  /** Until when a signal may still open something: soon after its candle, and never after the end that its person chose. */
+  private opensUntil(terms: IdeaTerms, signal: RunSignal): Date {
+    const until = signal.candle.getTime() + Math.min(ENTRY_LASTS_MS, terms.intervalMs / 4);
+    return new Date(Math.min(until, terms.endsAt?.getTime() ?? Number.POSITIVE_INFINITY));
+  }
+
   private isLate(terms: IdeaTerms, signal: RunSignal): boolean {
-    const age = this.deps.now().getTime() - signal.candle.getTime();
-    return age > Math.min(ENTRY_LASTS_MS, terms.intervalMs / 4);
+    return this.deps.now() > this.opensUntil(terms, signal);
   }
 
   private async open(
@@ -734,6 +772,8 @@ export class SignalRuns {
       inMarket: null,
       signal: { terms, signal },
       late: () => (this.isLate(terms, signal) ? 'too long after the signal' : null),
+      until: this.opensUntil(terms, signal),
+      from: ZERO,
     };
     const became = await this.opens(r, { terms, wish }, { venue, hands });
     if (became.is === 'unsure') return null;
@@ -760,13 +800,17 @@ export class SignalRuns {
       priceOf: (symbol) => this.midOf(venue, symbol),
       limits,
       room: async () => {
-        const { equity: worth } = await accountStands(venue, accountOf(r), this.feeBps(venue, accountOf(r)));
-        return { worth, left: await this.roomOf(venue, r, terms).catch(() => null) };
+        const { equity: worth, open } = await accountStands(venue, accountOf(r), this.feeBps(venue, accountOf(r)));
+        const { own, stays } = copyMoney(
+          worth,
+          open.map(({ position }) => position),
+        );
+        return { worth, own, stays, left: await this.roomOf(venue, r, terms).catch(() => null) };
       },
       closes: (position, size, key) => this.close(r, position, { venue, hands, key, kind: 'strategy', size }),
       opens:
         hands.mayOpen && this.deps.isOn
-          ? ({ symbol, side, size, untilMs }, actionKey) => {
+          ? ({ symbol, side, size, untilMs }, actionKey, from) => {
               const late = () => (this.deps.now().getTime() >= untilMs ? 'too long after their trade' : null);
               const { stopPercent, perMarket, money } = terms;
               return this.opens(
@@ -782,6 +826,8 @@ export class SignalRuns {
                     inMarket: { part: perMarket, of: money },
                     signal: null,
                     late,
+                    until: new Date(untilMs),
+                    from,
                   },
                 },
                 { venue, hands },
@@ -828,6 +874,9 @@ export class SignalRuns {
       if (late !== null) return not(late);
       // The order of these matters: whatever is let through or ends after the first of them makes the rest old.
       const { revision } = await this.store.person(person);
+      // What was held when this look began can be old: another process may have opened for an earlier signal since.
+      const there = (await this.openOf(venue, r)).find((one) => one.symbol === wish.symbol);
+      if (sizeHeld(there) !== wish.from) return { is: 'unsure' };
       const at = this.deps.now();
       const isNew = this.beganToday(r, at);
       const own = await this.look(venue, accountOf(r));
@@ -867,8 +916,15 @@ export class SignalRuns {
         stopPrice: plan.stop,
         lossAtStop: plan.lossAtStop,
       };
-      const run = { equity: own.equity, day: isNew ? made : own.day, total: made, open: own.open.map(behind) };
-      const mostInMarket = wish.inMarket ? mul(wish.inMarket.part, min(wish.inMarket.of, own.equity), 'floor') : undefined;
+      const positions = own.open.map(({ position }) => position);
+      const money = terms.source === 'trader' ? copyMoney(own.equity, positions) : null;
+      // A copy counts what is open by the dollars it was opened for: a price that moves takes none of its own money and gives it none.
+      const counted = (one: OpenPosition): Exposure => {
+        const each = behind(one);
+        return money ? { ...each, notional: money.opened.get(one.symbol) ?? each.notional } : each;
+      };
+      const run = { equity: money?.own ?? own.equity, day: isNew ? made : own.day, total: made, open: own.open.map(counted) };
+      const mostInMarket = wish.inMarket ? mul(wish.inMarket.part, min(wish.inMarket.of, run.equity), 'floor') : undefined;
       const judge = (
         { ofRun, ...reserved }: Reserved,
         {
@@ -878,10 +934,11 @@ export class SignalRuns {
           setAside,
           alone,
         }: Pick<typeof plan, 'notional' | 'lossAtStop' | 'stopAt' | 'setAside' | 'alone'>,
-      ) =>
-        openingRefusal(
+      ) => {
+        const onTheWay = ofRun.map(behind);
+        return openingRefusal(
           held.limits,
-          { run, person: personFigures, reserved: { ...reserved, ofRun: ofRun.map(behind) } },
+          { run, person: personFigures, reserved: { ...reserved, ofRun: onTheWay } },
           {
             symbol: wish.symbol,
             notional,
@@ -891,8 +948,15 @@ export class SignalRuns {
             marketLeverage: plan.marketLeverage,
             mostInMarket,
             alone,
+            ...(money && {
+              ownMoney: {
+                takes: takesOf(notional, plan.entryFeeBps),
+                free: freeIn(plan.market, { money, onTheirWay: onTheWay, isAlone: alone !== null }),
+              },
+            }),
           },
         );
+      };
       const seen: { reserved: Reserved | null } = { reserved: null };
       const admitted = await this.store.admitOpening(order, person, {
         revision,
@@ -906,7 +970,7 @@ export class SignalRuns {
       if (admitted.is === 'late') return not(admitted.why);
       if (admitted.is === 'stale') continue;
       if (admitted.is === 'overtaken') return not('something newer came in after it');
-      if (admitted.is === 'existing' || admitted.is === 'not_running') return { is: 'unsure' };
+      if (admitted.is === 'existing' || admitted.is === 'waits' || admitted.is === 'not_running') return { is: 'unsure' };
       if (admitted.is === 'refused') {
         const { limit, message } = admitted.refusal;
         const { reserved } = seen;
@@ -922,7 +986,8 @@ export class SignalRuns {
         const isReached = reason && compare(plan.lossAtStop, reason === 'daily_loss' ? held.limits.dailyLoss : held.limits.totalLoss) <= 0;
         return not(message, isReached ? reason : null);
       }
-      const sent = await this.send(r, admitted.order, { hands, intent: entryWithStop(admitted.order, plan), late: wish.late });
+      const { late, until } = wish;
+      const sent = await this.send(r, admitted.order, { hands, intent: entryWithStop(admitted.order, plan), late, until });
       if (sent.is === 'accepted' && sent.isPart && (await this.closesBare(r, terms, { venue, hands, symbol: wish.symbol })))
         return { is: 'unsure' };
       return sent.is === 'accepted'
@@ -998,6 +1063,8 @@ export class SignalRuns {
       stop,
       exitSide,
       exitPrice,
+      market,
+      entryFeeBps: entry,
       marketLeverage: leverageOf(market.maxLeverageBps),
     };
   }
@@ -1037,10 +1104,14 @@ export class SignalRuns {
       hands,
       intent,
       late = () => null,
+      until,
     }: {
-      hands: RunHands;
-      intent: PlaceUserOrderIntent | PlaceUserOrdersIntent;
-      /** Asked once more right before it leaves. */ late?: Wish['late'];
+      readonly hands: RunHands;
+      readonly intent: PlaceUserOrderIntent | PlaceUserOrdersIntent;
+      /** Asked once more right before it leaves. */
+      readonly late?: Wish['late'];
+      /** The exchange itself refuses it from then on, however long it was on its way. A close is never too late. */
+      readonly until?: Date;
     },
   ): Promise<Sent> {
     const { door } = this.deps;
@@ -1050,7 +1121,13 @@ export class SignalRuns {
     try {
       const { prepared } = await door.prepare(
         hands.principal,
-        { owner: r.owner, subAccount: r.subAccount, signer: { role: 'agent', address: r.agentAddress }, intent },
+        {
+          owner: r.owner,
+          subAccount: r.subAccount,
+          signer: { role: 'agent', address: r.agentAddress },
+          intent,
+          ...(until && { requestDeadline: until.toISOString() }),
+        },
         { liveRun: true },
       );
       const { account, signer } = prepared;

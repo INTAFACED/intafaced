@@ -3538,7 +3538,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     account('0xann', 'ann', '1000');
     const lies = (worth: string) => says(run({ made: { today: '0', total: '0', worth, asOf: iso(0) } }));
     const list = await ideas(lies('498.4'));
-    const { countsIdeas } = await load('./ideas');
+    const { countsIdeas } = await load('./ideas-moves');
     const money = await load('./index');
     const all = () => value<{ everything: string }>(money.ownAccount).everything;
     expect(all()).toBe('1498.4');

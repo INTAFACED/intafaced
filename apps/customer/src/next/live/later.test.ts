@@ -4,10 +4,12 @@ import type { ApiClient } from '../../shared/api';
 import type { Known, Live } from '../plug';
 import type { MarketsPart } from '../plug/markets';
 import type { ReplayPart } from '../plug/replay';
+import type { RunsNow, RunsPart } from '../plug/runs';
 import type { Shared } from '../plug/shared';
 import type { Around } from './around';
 import { daily } from './around-later';
 import { cell } from './cell';
+import { runsLater } from './copy/runs-later';
 import { later } from './later';
 import { replayLater } from './replay-later';
 import { sharedLater } from './shared-link';
@@ -161,4 +163,25 @@ it('gives no draft of a shared trade before its reader is here', async () => {
   const taken = part.take('x', { risk: '1' });
   shared.last().fail();
   expect(await taken).toMatchObject({ refused: 'next.shared_unread' });
+});
+
+// Catches: a press for more dollars that is lost with its file, or sent twice, and an account that is shown as one without any before anybody asked.
+it('adds dollars once when its file is here, says when it didn’t come, and shows what stands there only once it is read', async () => {
+  const runs = onTheWay<RunsPart>(),
+    add = vi.fn(async () => ({ result: 'done' as const, words: '$50 added.' })),
+    now = cell<RunsNow | null>(known(null));
+  const part = runsLater(runs.part);
+  expect(part.now.read()).toEqual({ is: 'loading' });
+  expect(runs.load).not.toHaveBeenCalled();
+  const pressed = part.add('50');
+  runs.last().go(partial<RunsPart>({ now, add }));
+  expect(await pressed).toEqual({ result: 'done', words: '$50 added.' });
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(add).toHaveBeenCalledWith('50');
+  expect(part.now.read()).toEqual(known(null));
+
+  const lost = onTheWay<RunsPart>();
+  const begun = runsLater(lost.part).begin('100');
+  lost.last().fail();
+  expect(await begun).toMatchObject({ result: 'refused', words: expect.stringContaining('nothing was sent') });
 });

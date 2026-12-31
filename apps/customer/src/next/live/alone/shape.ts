@@ -16,6 +16,8 @@ const at = (iso: string): number => Date.parse(iso);
 const atOf = (iso: string | null): number | null => (iso === null ? null : at(iso));
 export const coinOf = (symbol: string): string => symbol.replace(/-PERP$/, '');
 
+/** These ends are their own press. Any other one, a new one too, is told to them. */
+const BY_THEM: ReadonlySet<string> = new Set(['user_stop', 'liquidated', 'account_frozen']);
 /** What lies in its account. That is known also while what it made today isn't. */
 export const worthOf = (r: RunView): Dec | null => r.made?.worth ?? r.worth ?? null;
 /** An account goes to the next run once it is empty. So one of them speaks for what lies there: the newest that ever began, or else the newest. */
@@ -35,8 +37,9 @@ const limitsOf = ({ limits }: RunView): AloneRun['limits'] => ({
   day: limits.dailyLoss,
   total: limits.totalLoss,
 });
+const isByItself = (r: RunView): boolean => r.state === 'over' && r.ended !== null && !BY_THEM.has(r.ended.why);
 /** What a run is beside the trades of the account, an idea or a copy. */
-export const alsoRunOf = (r: RunView): AlsoRun => ({
+export const alsoRunOf = (r: RunView, all: readonly RunView[]): AlsoRun => ({
   id: r.runId,
   name: r.name,
   ...(r.source === 'trader' || r.symbol === null ? { coin: null, what: 'copy' as const } : { coin: coinOf(r.symbol) }),
@@ -48,6 +51,11 @@ export const alsoRunOf = (r: RunView): AlsoRun => ({
   made: madeOf(r),
   inAll: r.made?.total ?? r.madeInAll ?? null,
   began: atOf(r.startedAt),
+  ended: atOf(r.stoppedAt),
+  why: r.ended?.words ?? null,
+  worth: worthOf(r),
+  unread: isUnread(r, all),
+  byItself: isByItself(r),
   permission: permissionOf(r),
   needsThem: r.needsThem === true,
 });
@@ -80,6 +88,7 @@ export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
         ended: atOf(r.stoppedAt),
         why: r.ended?.words ?? null,
         ownLimit: r.ended?.why === 'person_daily_loss',
+        byItself: isByItself(r),
         signals: r.signals.map((one) => ({
           at: at(one.candle),
           wants: one.target,

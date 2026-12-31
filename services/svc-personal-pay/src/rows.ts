@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Address, Hex } from 'viem';
 import type { Db } from './db.js';
 import type { Terms } from './network.js';
@@ -101,6 +102,13 @@ export const linkTermsOf = (l: LinkRow) => ({
   amount: BigInt(l.units),
   expiresAt: l.expires,
 });
+
+/**
+ * Whether it is still what somebody signed for. Its id says nothing about that: what nobody confirmed is dropped, and something else can be made under the
+ * same one while a signature is looked at.
+ */
+export const isStill = <T extends PaymentRow | LinkRow>(now: T | undefined, then: T, termsFor: (one: T) => unknown): now is T =>
+  now !== undefined && now.request_hash === then.request_hash && isDeepStrictEqual(termsFor(now), termsFor(then));
 
 /** What this person calls it: their own id where they made it, and ours otherwise. */
 export const paymentId = (p: Pick<PaymentRow, 'id' | 'given' | 'creator'>, me: string): string =>

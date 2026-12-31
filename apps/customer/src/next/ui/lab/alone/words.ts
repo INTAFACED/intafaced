@@ -1,5 +1,6 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
 import { abs, add, cmp, div, inUnits, isDec, isZero, max, mul, plain, round, sign, sub } from '../../../base/dec.ts';
+import { holdingOf } from '../../../base/also.ts';
 import { centsTo } from '../../../base/total.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
@@ -600,9 +601,9 @@ export const kindsOf = (now: AloneNow): readonly Kind[] =>
       },
     ];
   });
-/** What an idea holds, in half a sentence. Null: it isn't known, which doesn't mean that it holds nothing. */
-export const holdingOf = (holds: AloneRun['holds']): string | null =>
-  holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
+/** Why one is over, in the service's own sentence. Null: it isn't over, or its last signature never came, so there was nothing to end. */
+export const endedBecause = (run: Pick<AloneRun, 'state' | 'why' | 'began'>): string | null =>
+  run.state !== 'over' ? null : (run.why ?? (run.began === null ? null : 'Why it ended can’t be read right now.'));
 /** An idea without its last signature: it can't trade before that. */
 const waits = (runs: readonly AloneRun[], one: AloneActs): boolean =>
   one.kind === 'strategy' && one.state === 'on' && runs.find((r) => r.id === one.id)?.state === 'waiting';

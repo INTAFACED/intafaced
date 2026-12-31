@@ -124,14 +124,24 @@ it('asks and understands what svc-follow does', async () => {
   const question = {
     followId: FOLLOW,
     worth: $('1000.5'),
+    own: $('900'),
+    stays: $('1'),
     left: $('200'),
-    held: new Map([['BTC', $('-1')]]),
+    held: new Map([['BTC', { size: $('-1'), dollars: $('700') }]]),
     opened: new Map([['BTC', 3]]),
   };
   expect(await ask(question)).toEqual({ ...says([want('BTC', '-0.25', 3, { opensUntilMs: NOW + 1, why: 'limited' })]), asOfMs: NOW });
   expect(asked).toEqual([
     'http://127.0.0.1:4061/internal/wants',
-    { followId: FOLLOW, worth: '1000.5', left: '200', held: [{ market: 'BTC', size: '-1' }], opened: [{ market: 'BTC', n: 3 }] },
+    {
+      followId: FOLLOW,
+      worth: '1000.5',
+      own: '900',
+      stays: '1',
+      left: '200',
+      held: [{ market: 'BTC', size: '-1', opened: '700' }],
+      opened: [{ market: 'BTC', n: 3 }],
+    },
   ]);
   for (const wrong of [{}, { ...reply, wants: [{ ...reply.wants[0], size: 1 }] }, { ...reply, asOf: 'now' }]) {
     body = wrong;

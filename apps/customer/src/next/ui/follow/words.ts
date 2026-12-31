@@ -585,9 +585,11 @@ export function aheadOf(terms: FollowTerms): readonly { readonly step: FollowSte
           : 'Trades they are already in on your first day. You wait for their next ones.',
       small: 'With less money than theirs, some of their orders come out smaller than the exchange takes.',
       limits:
-        (terms.size === 'theirs'
-          ? 'Only your loss limit: your trades are as large beside your money as theirs are beside theirs.'
-          : `At most ${dollars(terms.money)} in each market, so one bad trade of theirs can’t take everything.`) +
+        (terms.stop !== null
+          ? `No borrowed money: all your trades together never cost more than ${dollars(terms.money)}, also where they borrow.`
+          : terms.size === 'theirs'
+            ? 'Only your loss limit: your trades are as large beside your money as theirs are beside theirs.'
+            : `At most ${dollars(terms.money)} in each market, so one bad trade of theirs can’t take everything.`) +
         (terms.stop === null ? '' : ` And a stop on every order, ${percent(terms.stop)} from its price.`),
       later:
         terms.delaySeconds === 0

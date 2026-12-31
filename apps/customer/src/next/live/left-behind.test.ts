@@ -16,6 +16,8 @@ const GOES = [
   'alone-asks',
   'desk:receipt:*',
   'follow-asks',
+  // Which market and side they last looked at their results of.
+  'desk:results',
   'from-wallet-goings',
   'from-wallet-halts',
   'lab-going',
@@ -77,6 +79,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'live/pay/link.ts': 'this tab only, and goes',
   'live/pay/whose-payment.ts': 'nobody’s',
   'live/remembered.ts': 'goes',
+  'live/setup/index.ts': 'every name that follows them to another computer, each of which is in STAYS, and `setup`',
   'pay-page/calls.ts': 'stays: whoever pays by a link has no account to sign out of, and without it they couldn’t stop it',
   'ui/columns/left.ts': 'stays under a name that says nobody: which advice was put away',
   'ui/desk/core.tsx': 'only without a plug that keeps',

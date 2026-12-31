@@ -64,9 +64,7 @@ export function askFirst(a: FollowAnswer): { readonly says: string; readonly yes
 export function doesWords(t: FollowTerms, { mostLoss, sharpest }: Pick<FollowAnswer, 'mostLoss' | 'sharpest'>): readonly string[] {
   return [
     `It copies their *next* trades *as soon as it sees them*, mostly within seconds.${t.delaySeconds ? ` The answer counted with ${late(t.delaySeconds)}.` : ''} What they hold already is left alone.`,
-    t.size === 'theirs'
-      ? 'Its trades are *as large beside your money as theirs are beside theirs*.'
-      : `It opens at most *${dollars(t.money)} in one market* and ${dollars(mul(t.money, '3', 'floor'))} in all, also after it has earned something.`,
+    `*Your copy trades without borrowed money.* What it opens never costs more than its own money, and never more than *${dollars(t.money)}* together, also where they borrow. Once all of it is worth two and a half times its money, it sells a part.`,
     ...(t.stop === null ? [] : [`Every order has a stop *${percent(t.stop)} away*.`]),
     `Once *${dollars(mul(t.money, mostLoss, 'floor'))}* is lost it closes everything and ends for good.`,
     // A stop is no promise: how far a price really went in one hour says what can lie beyond it.

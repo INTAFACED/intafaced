@@ -21,6 +21,7 @@
     "@intafaced/db": "workspace:*",
     "@intafaced/events": "workspace:*",
     "@intafaced/exchange-contract": "workspace:*",
+    "@intafaced/follow-sum": "workspace:*",
     "@intafaced/ledger-client": "workspace:*",
     "@intafaced/partner-desk-contract": "workspace:*",
     "@intafaced/service-kit": "workspace:*",

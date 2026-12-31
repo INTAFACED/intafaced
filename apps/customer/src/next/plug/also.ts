@@ -10,7 +10,7 @@ import type { WalletOrder } from './from-wallet.ts';
 import type { PayItem } from './pay.ts';
 
 /** An idea, or with `what` a trader they copy. That one trades in many markets, so it has no coin of its own. */
-export type AlsoRun = Pick<AloneRun, 'id' | 'name' | 'state' | 'closing' | 'leaving' | 'holds' | 'limits' | 'made' | 'inAll' | 'began' | 'permission' | 'needsThem'> &
+export type AlsoRun = Pick<AloneRun, 'id' | 'name' | 'state' | 'closing' | 'leaving' | 'holds' | 'limits' | 'made' | 'inAll' | 'began' | 'ended' | 'why' | 'worth' | 'unread' | 'byItself' | 'permission' | 'needsThem'> &
   ({ readonly coin: string; readonly what?: undefined } | { readonly coin: null; readonly what: 'copy' });
 export interface AlsoIdea {
   readonly run: AlsoRun;
@@ -20,9 +20,18 @@ export interface AlsoIdea {
    */
   readonly most: Dec | null;
 }
+/** One that ended by itself, for as long as its account is its own. */
+export type EndedIdea = Pick<
+  AloneRun,
+  'id' | 'name' | 'coin' | 'why' | 'ended' | 'worth' | 'holds' | 'closing' | 'leaving' | 'needsThem' | 'unread'
+>;
 export interface Also {
   /** What trades by itself: their ideas, and the traders they copy. */
   readonly ideas: readonly AlsoIdea[];
+  /** Those that ended by themselves, the newest first, also once their money is back. */
+  readonly ended: readonly EndedIdea[];
+  /** Their ideas couldn't be read, so one may trade, or have ended, without anybody saying so. */
+  readonly ideasUnread: boolean;
   readonly orders: readonly WalletOrder[];
   readonly pays: readonly PayItem[];
   /** What couldn't be read, as a sentence begins with it: "What your ideas trade". */
