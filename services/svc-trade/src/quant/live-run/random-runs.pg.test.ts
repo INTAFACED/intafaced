@@ -2122,10 +2122,11 @@ class Story {
     await this.tick(2);
     const { booked, worthNow } = await this.judge.moneyOn(place);
     const times = worthNow === ZERO ? Infinity : (r.one([2.6, 3])! * Number(formatAmount(booked))) / Number(formatAmount(worthNow));
-    if (times > 6) return;
+    // The coin can stand high already when this begins. A price beyond the highest there is would never come.
+    const most = this.marks.get(coin)! * times;
+    if (!(most <= PRICES[coin] * 7)) return;
     this.highest = 7;
     this.count('worth too much');
-    const most = this.marks.get(coin)! * times;
     while (this.marks.get(coin)! < most) {
       await this.priceOf(coin, 0.1);
       if (r.is(0.3)) await this.tick();
