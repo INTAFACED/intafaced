@@ -38,6 +38,7 @@ export const watchedScanSchema = z
     name: z.string(),
     ask: scanAskSchema,
     active: z.boolean(),
+    /** When this watch began. It begins anew after a pause. */
     createdAt: isoTime,
     /** When it was last looked at. Null: not yet. */
     checkedAt: isoTime.nullable(),

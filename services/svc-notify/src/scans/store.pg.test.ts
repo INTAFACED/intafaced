@@ -41,8 +41,12 @@ it('Postgres keeps one watch for each scan of a person, and a look never undoes 
   expect(await store.setActive('u', one.id, false)).toMatchObject({ active: false, state: seen });
   expect(await store.looked(looked, FRESH, NOW)).toBe(false);
   expect(await store.active()).toEqual([]);
+  await db.sql`UPDATE notify.watched_scans SET created_at = '2026-01-01' WHERE id = ${one.id}`;
   // What happened during the pause rings nothing, and how often it rang today still counts.
-  expect(await store.setActive('u', one.id, true)).toMatchObject({
+  const on = await store.setActive('u', one.id, true);
+  // It begins now. Counted from its first day, the list would say that nobody has looked for months.
+  expect(on!.createdAt.getTime()).toBeGreaterThanOrEqual(one.createdAt.getTime());
+  expect(on).toMatchObject({
     active: true,
     checkedAt: null,
     state: { outside: [], told: {}, rings: seen.rings, unsent: null },

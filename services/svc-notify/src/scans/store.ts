@@ -30,6 +30,7 @@ export interface KeptScan {
   readonly state: ScanState;
   /** Counts every change. Whoever looked at an older one writes nothing. */
   readonly rev: number;
+  /** When this watch began: one that goes on after a pause, or is asked anew, begins then. */
   readonly createdAt: Date;
   readonly checkedAt: Date | null;
 }
@@ -100,7 +101,7 @@ export class PostgresScanStore implements ScanStore {
   constructor(private readonly sql: Sql) {}
 
   async list(userId: string) {
-    return scansOf(await this.sql`SELECT * FROM notify.watched_scans WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 100`);
+    return scansOf(await this.sql`SELECT * FROM notify.watched_scans WHERE user_id = ${userId} ORDER BY name, id LIMIT 100`);
   }
 
   async active() {
@@ -118,7 +119,7 @@ export class PostgresScanStore implements ScanStore {
         INSERT INTO notify.watched_scans (id, user_id, scan_id, name, ask, state)
         VALUES (${randomUUID()}, ${userId}, ${scanId}, ${name}, ${JSON.stringify(ask)}::text::jsonb, ${JSON.stringify(FRESH)}::text::jsonb)
         ON CONFLICT (user_id, scan_id) DO UPDATE
-        SET name = EXCLUDED.name, ask = EXCLUDED.ask, active = true, state = EXCLUDED.state, checked_at = NULL,
+        SET name = EXCLUDED.name, ask = EXCLUDED.ask, active = true, state = EXCLUDED.state, checked_at = NULL, created_at = now(),
           rev = notify.watched_scans.rev + 1
         RETURNING *`;
       return scansOf(rows)[0] ?? null;
@@ -130,6 +131,7 @@ export class PostgresScanStore implements ScanStore {
       UPDATE notify.watched_scans
       SET active = ${active}, rev = rev + 1,
         state = CASE WHEN ${active} AND NOT active THEN state || ${JSON.stringify({ outside: [], told: {}, unsent: null })}::text::jsonb ELSE state END,
+        created_at = CASE WHEN ${active} AND NOT active THEN now() ELSE created_at END,
         checked_at = CASE WHEN ${active} AND NOT active THEN NULL ELSE checked_at END
       WHERE id = ${id} AND user_id = ${userId}
       RETURNING *`;
