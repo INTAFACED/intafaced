@@ -174,6 +174,18 @@ pub fn set_status(
     status: &str,
     actor: Option<&str>,
 ) -> Result<Card, Refusal> {
+    let id = with(d.store(), |c| card(c, card_id))?.id;
+    crate::locks::with_lock(d.store(), "card-notice", &id, || {
+        set_locked(d, &id, status, actor)
+    })
+}
+
+fn set_locked(
+    d: &Deps<'_>,
+    card_id: &str,
+    status: &str,
+    actor: Option<&str>,
+) -> Result<Card, Refusal> {
     let card = with(d.store(), |c| card(c, card_id))?;
     if card.status == "closed" && status != "closed" {
         return Err(refuse(

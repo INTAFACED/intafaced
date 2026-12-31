@@ -244,14 +244,38 @@ impl CardHoldBook {
         user_id: &str,
         asset_id: &str,
     ) -> Option<(Amount, Amount, bool)> {
-        let account = funds.available(user_id, asset_id);
+        let (account, pending) = if let Some(partner) = funds.partner {
+            let state = partner.lock();
+            let pending = state
+                .book
+                .person(user_id)
+                .iter()
+                .filter(|m| {
+                    m.from.asset_id == asset_id && m.key.starts_with("card.partner.notice:")
+                })
+                .try_fold(Amount::ZERO, |sum, m| {
+                    if m.to.user_id == crate::partner::CARD_HOLDS_OWNER {
+                        sum.checked_add(m.amount)
+                    } else if m.from.user_id == crate::partner::CARD_HOLDS_OWNER {
+                        sum.checked_sub(m.amount)
+                    } else {
+                        Some(sum)
+                    }
+                })?;
+            if pending.is_negative() {
+                return None;
+            }
+            (state.card_available(user_id, asset_id), pending)
+        } else {
+            (None, Amount::ZERO)
+        };
         let b = self.book_at(terms, user_id, asset_id, account)?;
         let free = if b.drawn {
             account.unwrap_or(Amount::ZERO)
         } else {
             b.available
         };
-        Some((free, b.held, b.drawn))
+        Some((free, b.held.checked_add(pending)?, b.drawn))
     }
 
     pub(crate) fn spendable(
