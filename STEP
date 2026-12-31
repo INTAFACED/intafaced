@@ -1,12 +1,6 @@
 const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1200)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 900)); } };
-await tried('spending', async () => { const life = await import('file://' + process.cwd() + '/tooling/life/world.mjs'); const id = t.auth.lastUserId(); await life.tool('/set', { owner: id, custody: 'off' }); await life.until('Spending', async () => (await life.tool('/standing', { owner: id, open: true })).status === 200, { seconds: 40 }); const r = await life.tool('/fund', { owner: id, fundId: 'look:first', assetId: 'USDC', amount: '1486.40' }); return r.status; });
-const d = page.locator('dialog.pd-sheet');
-await tried('open', async () => { await t.go('/home'); await t.go('/money'); await page.waitForTimeout(3000); await page.getByRole('button', { name: 'Pay yourself' }).first().click(); await page.waitForTimeout(1500); return (await d.innerText()).slice(0,400); });
-await tried('friday', async () => { await d.locator('summary').filter({ hasText: 'my Friday' }).click(); await d.getByLabel('Percent of new wins').fill('25'); await t.snap('q1-friday'); await d.getByRole('button', { name: 'Set my Friday' }).click(); await page.waitForTimeout(400); await t.snap('q1-ask'); await d.getByRole('button', { name: 'Confirm' }).click(); await page.waitForTimeout(3000); await t.snap('q1-set'); });
-const bill = async (name, amount, day) => { const s = d.locator('details').filter({ hasText: 'Set aside a bill' }); if (!(await s.evaluate((x) => x.open))) await s.locator('summary').click(); await d.getByLabel('Bill name').fill(name); await d.getByLabel('Bill in dollars').fill(amount); await d.getByLabel('Due date (UTC)').fill(day); await d.getByRole('button', { name: 'Review bill' }).click(); await page.waitForTimeout(300); if (name === 'Rent') await t.snap('q1-bill'); await d.getByRole('button', { name: 'Confirm' }).click(); await page.waitForTimeout(2500); };
-await tried('rent', () => bill('Rent', '800', '2027-01-12'));
-await tried('internet', () => bill('Internet', '38.50', '2027-01-15'));
-await tried('studio', () => bill('Studio', '900', '2027-01-20'));
-await tried('after', async () => { await page.waitForTimeout(3000); await t.snap('q1-bills'); return (await d.innerText()).slice(0,1200); });
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1200)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 600)); } };
+await tried('import', async () => { const life = await import('file://' + process.cwd() + '/tooling/life/world.mjs'); return Object.keys(life); });
+await tried('who', async () => String(typeof t.auth?.lastUserId) + ' ' + Object.keys(t).join(','));
+await tried('cwd', async () => process.cwd().length);
 return out.join('\n');
