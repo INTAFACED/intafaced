@@ -1,6 +1,5 @@
-const L = globalThis.LL, q = L.page, f = globalThis.F;
-print('passkeys held: phone', (await f.keep()).credentials.length, 'laptop', (await L.keep()).credentials.length);
-const box = q.getByRole('combobox').first(); await box.click(); await box.fill('long ETH risk $100 stop 2%'); await kit.wait(2000);
-await kit.btn(q,'Review').first().click({timeout:8000}); await kit.wait(2000); print(await L.snap('review')); 
-const a = q.getByRole('button',{name:/^(Allow|Open|Make|Connect)/}).last(); print('press:', await a.innerText({timeout:5000}).catch(()=>'none')); await a.click({timeout:6000}).catch(e=>print(String(e).slice(0,120))); await kit.wait(6000);
-print(await L.snap('after-allow')); const x=(await q.locator('body').innerText()).replace(/\n+/g,' | '); print(x.slice(-1300)); print(String(await kit.pressable(q)).slice(-400));
+const L = globalThis.LL, q = L.page;
+await q.getByRole('button',{name:/^Review/}).first().click({timeout:8000}); await kit.wait(2000); print(await L.snap('review'));
+const a = q.getByRole('button',{name:/^Allow/}).last(); print('press:', await a.innerText({timeout:5000}).catch(()=>'none')); await a.click({timeout:6000}).catch(e=>print(String(e).slice(0,120))); await kit.wait(6000);
+print(await L.snap('after-allow')); print(String(await kit.pressable(q)).slice(0,420)); const x=(await q.locator('body').innerText()).replace(/\n+/g,' | '); print(x.slice(-700));
+await q.goto('/trade/futures?from=film&layout=pro&place=positions'); await kit.wait(5000); print(await L.snap('pro-desk')); print((await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
