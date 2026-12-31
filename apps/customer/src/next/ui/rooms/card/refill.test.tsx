@@ -101,6 +101,11 @@ it('says that it is coming, and then that it is there', () => {
   expect(coming).toMatchObject({ button: 'See it on its way', page: { k: 'move', id: 'm-1' } });
   const lost = draw({ spending: '21', moves: [{ ...move, state: 'asking' }] });
   expect(lost.words).toContain('Don’t bring it a second time.');
+  // It arrived, and what the card can spend is still the figure from before.
+  const justNow = draw({ spending: '21', moves: [{ ...move, state: 'arrived', endedAt: Date.now() - 2_000 }] });
+  expect(justNow.button).toBe('See it on its way');
+  const longAgo = draw({ spending: '21', moves: [{ ...move, state: 'arrived', endedAt: Date.now() - 60_000 }] });
+  expect(longAgo.button).toBe('Bring $10 from trading');
   const there = draw({ spending: '30', moves: [move] });
   expect(there.words).toContain('There is enough in Spending now. Try again at the shop.');
   expect(there.button).toBeNull();

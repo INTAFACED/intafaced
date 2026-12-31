@@ -17,7 +17,12 @@ export type Refill =
   | { readonly is: 'coming'; readonly words: string; readonly page: Page }
   | { readonly is: 'can'; readonly words: string; readonly page: Page }
   | null;
-const isComing = (m: Move): boolean => m.to.where === 'spending' && m.asset === 'USDC' && (m.state === 'moving' || m.state === 'asking');
+/** What a card can spend is read some seconds after money arrived, so until then it is still coming. */
+const READ_MS = 30_000;
+const isComing = (m: Move): boolean =>
+  m.to.where === 'spending' &&
+  m.asset === 'USDC' &&
+  (m.state === 'moving' || m.state === 'asking' || (m.state === 'arrived' && Date.now() - (m.endedAt ?? 0) < READ_MS));
 
 /** `price`: what the shop asked. `has`: what Spending has for a card now. Null: nobody can say. */
 export function useRefill(price: Dec, has: Dec | null): Refill {
