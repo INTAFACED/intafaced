@@ -1,35 +1,14 @@
-const { A, B, who } = kit.here, a = A.page, b = B.page, D = 'https://app.local-test.invalid/trade/futures?symbol=BTC-PERP';
-const lit = async (p) => (await p.locator('button.on').allInnerTexts()).filter((x) => /^\d+[mhD]$/.test(x)).join(',');
-await a.goto(D); await b.goto(D); await b.waitForTimeout(5000);
-print('both open: A', await lit(a), 'B', await lit(b));
+const { A, B, P } = kit.here, a = A.page, b = B.page;
+const lit = (p) => p.evaluate(() => [...document.querySelectorAll('[data-market="BTC-PERP"] button')].filter((x) => /^\d+[mhD]$/.test(x.innerText.trim())).filter((x) => x.getAttribute('aria-pressed') === 'true' || x.getAttribute('aria-checked') === 'true' || /\b(on|is|sel)/.test(x.className)).map((x) => x.innerText.trim()).join(',') || document.querySelector('[data-market="BTC-PERP"] button')?.parentElement?.outerHTML.slice(0, 600));
+print('A', await lit(a)); print('B', await lit(b));
 await b.getByRole('button', { name: '4h', exact: true }).first().click();
 await b.waitForTimeout(4000);
 await a.evaluate(() => window.dispatchEvent(new Event('focus')));
 await a.waitForTimeout(3000);
-print('A comes back to its window:', await lit(a));
+print('A comes back to its window:', await lit(a), 'B', await lit(b));
 await A.snap('14-a-live');
-// Nobody at A.
 await b.getByRole('button', { name: '1D', exact: true }).first().click();
 await b.waitForTimeout(100000);
 print('A left alone for 100 s:', await lit(a));
-// Both change something else at once.
-await Promise.all([
-  a.getByRole('button', { name: '15m', exact: true }).first().click(),
-  (async () => { await b.getByRole('button', { name: 'Indicators and comparisons' }).first().click(); await b.waitForTimeout(400);
-    await b.getByLabel('Name for the indicators on this chart').fill('second set'); await b.getByLabel('Find an indicator or a market').press('Tab'); })(),
-]);
-await b.keyboard.press('Escape');
-await b.waitForTimeout(4000);
-await b.evaluate(() => window.dispatchEvent(new Event('focus')));
-await b.waitForTimeout(3000);
-print('after A pressed 15m: A', await lit(a), 'B', await lit(b));
-const P = await kit.openTester({ size: 'phone' });
-kit.here.P = P;
-await kit.comeIn(P, who);
-await P.page.waitForTimeout(4000);
-await P.snap('15-phone');
-await P.page.goto(D);
-await P.page.waitForTimeout(5000);
+await A.snap('14b-a-idle');
 await P.snap('16-phone-trade');
-await a.waitForTimeout(1500);
-print('A after the phone came: ', await lit(a));
