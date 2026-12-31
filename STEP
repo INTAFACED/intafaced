@@ -1,1 +1,27 @@
-const G=globalThis; await page.goto(`${kit.PUBLIC}/notifications`); await kit.settlePage(page); await kit.wait(3000); await G.shot(page,'d1-notices'); print((await G.txt(page)).slice(0,2500)); const f=G.friends[2].t.page; await f.goto(`${kit.PUBLIC}/notifications`); await kit.settlePage(f); await kit.wait(3000); await G.shot(f,'d2-friend-notices'); print('FRIEND '+(await G.sheet(f)).slice(0,1200)); await G.mal.p.goto(`${kit.PUBLIC}/notifications`); await kit.settlePage(G.mal.p); await kit.wait(3000); print('THIEF '+(await G.sheet(G.mal.p)).slice(0,900));
+const D = 'https://app.local-test.invalid/trade/futures?symbol=BTC-PERP';
+const V = await kit.openTester({ size: 'laptop' }), v = V.page, who = kit.freshTester();
+kit.here.V = V; kit.here.who = who;
+await v.goto(D);
+await v.waitForTimeout(6000);
+await V.snap('v1-visitor');
+print('url', v.url());
+const names = () => v.evaluate(() => Object.keys(localStorage).filter((k) => /desk|chart|setup/.test(k)).map((k) => k.replace(/\.[0-9a-f-]{36}\./, '.ME.') + ' ' + localStorage.getItem(k).length).join(' | '));
+print('visitor keeps', await names());
+const ind = v.getByRole('button', { name: 'Indicators and comparisons' });
+print('charts', await ind.count());
+if (await ind.count()) {
+  await ind.first().click();
+  for (const one of ['RSI', 'EMA']) { await v.getByLabel('Find an indicator or a market').fill(one); await v.waitForTimeout(300); await v.keyboard.press('Enter'); }
+  await v.getByLabel('Find an indicator or a market').fill('');
+  await v.waitForTimeout(500);
+  await v.getByLabel('Name for the indicators on this chart').fill('breakout');
+  await v.keyboard.press('Enter');
+  await v.waitForTimeout(500);
+  const all = v.getByRole('button', { name: /^Put breakout on all/ });
+  print('all charts button', await all.count());
+  await V.snap('v2-set');
+  if (await all.count()) { await all.click(); await v.waitForTimeout(800); }
+  await v.keyboard.press('Escape');
+  await V.snap('v3-all');
+}
+print('visitor keeps', await names());
