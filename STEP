@@ -1,3 +1,0 @@
-try{
-const el=t.p.locator('.pd-win:visible');await el.first().waitFor({timeout:11000});if(!await el.first().evaluate(e=>e.open))await el.first().locator('summary').click();await el.getByRole('button',{name:/Corner Cafe/}).click({timeout:4800});await t.p.waitForTimeout(1350);print('detail',(await t.facts('P',null))[2].slice(0,355));await t.shield('P','18-cafe-receipt');
-}catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
