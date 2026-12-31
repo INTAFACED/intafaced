@@ -1,10 +1,5 @@
 globalThis.P = print;
 {
-globalThis.F1 = await person('ana'); globalThis.F2 = await person('ben'); globalThis.HEIR = await person('heir');
-print('friends', !!F1.address, !!F2.address, 'heir', !!HEIR.address);
-const p = O.page; await openKept(p); print('PROTECT', await say(p)); await O.snap('1-protect');
-const s0 = signs.length;
-await k(p).getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(6000);
-print('KEY', await say(p, 1200)); print(await k(p).locator('input').evaluateAll(a=>a.map(x=>x.placeholder+'~'+x.ariaLabel)), await k(p).locator('button').allInnerTexts());
-await O.snap('2-setting');
+globalThis.pick = async (t) => { const c = (await t.keep()).credentials.find(c=>c.userName==='wallet'); const id = Buffer.from(c.credentialId,'base64').toString('base64'); await t.ctx.addInitScript((id) => { const get = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = (o) => { const k = o.publicKey; if (k && !(k.allowCredentials?.length) && !k.extensions?.prf) return get({ ...o, publicKey: { ...k, allowCredentials: [{ type:'public-key', id: Uint8Array.from(atob(id), (x)=>x.charCodeAt(0)) }] } }); return get(o); }; }, id); };
+for (const t of [O,F1,F2,HEIR]) await pick(t);
 }
