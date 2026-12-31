@@ -115,6 +115,8 @@ async function again({ how = 'SIGKILL' } = {}) {
     );
     // Beside the beta's settings, which a walk's machine copies, the bank takes no bank transfers yet. Its settings stay as they are, so there the
     // steps with another bank are named as not there yet.
+    // Only on this throwaway branch: a builder's settings, so the bank also takes bank transfers.
+    delete env.BANK_TEST_PARTNER_WRITES;
     const more = railEnv();
     runs.transfers = !env.BANK_TEST_PARTNER_WRITES;
     if (!runs.transfers) for (const k of Object.keys(more)) if (k.startsWith('RAIL_BANK')) delete more[k];

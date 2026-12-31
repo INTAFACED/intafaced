@@ -9,48 +9,98 @@ use service_kit::json::Json;
 use std::{
     collections::BTreeMap,
     io::Write,
-    net::{TcpListener, TcpStream},
+    net::{SocketAddr, TcpListener, TcpStream},
     os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
     process::{Child, Command},
     time::Duration,
 };
 use svc_bank::transfers::{Wiring, ports::MemoryIdentity};
-struct TestBank(Child, std::path::PathBuf);
-impl Drop for TestBank {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-        let _ = std::fs::remove_dir_all(&self.1);
+/// The bank that people are paid through, played by its stand-in, with everything it keeps in one folder.
+pub struct PretendBank {
+    server: Child,
+    dir: PathBuf,
+    addr: SocketAddr,
+}
+impl PretendBank {
+    pub fn start() -> PretendBank {
+        let addr = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let dir = std::env::temp_dir().join(uuid());
+        std::fs::create_dir(&dir).unwrap();
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key).unwrap();
+        keep(&dir, "signing", &key);
+        let server = Command::new("node")
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .envs(settings(&dir, addr))
+            .env("APP_ENV", "test")
+            .env("TEST_BANK_FILE", dir.join("book.sqlite"))
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../packages/pretend-rails/src/bank.mjs"
+            ))
+            .spawn()
+            .unwrap();
+        let mut bank = PretendBank { server, dir, addr };
+        for _ in 0..200 {
+            if TcpStream::connect(addr).is_ok() {
+                break;
+            }
+            assert!(bank.server.try_wait().unwrap().is_none());
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        bank
+    }
+    pub fn settings(&self) -> BTreeMap<String, String> {
+        settings(&self.dir, self.addr)
+    }
+    /// A file that only its owner reads, gone with the bank.
+    pub fn keep(&self, name: &str, what: &[u8]) -> PathBuf {
+        keep(&self.dir, name, what)
+    }
+    fn book(&self) -> PathBuf {
+        self.dir.join("book.sqlite")
     }
 }
-#[test]
-fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
-    let addr = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
-    let dir = std::env::temp_dir().join(uuid());
-    std::fs::create_dir(&dir).unwrap();
-    let path = dir.join("signing");
-    let file = dir.join("book.sqlite");
-    let mut key = [0u8; 32];
-    getrandom::fill(&mut key).unwrap();
+impl Drop for PretendBank {
+    fn drop(&mut self) {
+        let _ = self.server.kill();
+        let _ = self.server.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+fn keep(dir: &Path, name: &str, what: &[u8]) -> PathBuf {
+    let path = dir.join(name);
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
         .open(&path)
         .unwrap()
-        .write_all(&key)
+        .write_all(what)
         .unwrap();
-    let config = BTreeMap::from([
+    path
+}
+fn settings(dir: &Path, addr: SocketAddr) -> BTreeMap<String, String> {
+    BTreeMap::from([
         ("BANK_TEST_PARTNER".to_string(), "test".to_owned()),
         ("RAIL_BANK".into(), "stand-in".into()),
-        ("RAIL_BANK_SECRET_FILE".into(), path.display().to_string()),
+        (
+            "RAIL_BANK_SECRET_FILE".into(),
+            dir.join("signing").display().to_string(),
+        ),
         ("RAIL_BANK_URL".into(), format!("http://{addr}")),
-    ]);
-    let Some(mut k) = with_settings(Opts::default(), config.clone()) else {
-        std::fs::remove_dir_all(&dir).unwrap();
+    ])
+}
+#[test]
+fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
+    let bank = PretendBank::start();
+    let file = bank.book();
+    let Some(mut k) = with_settings(Opts::default(), bank.settings()) else {
         return;
     };
     k.door = k.door.with_transfers(Wiring {
@@ -59,26 +109,6 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         bus: Box::new(k.bus.clone()),
         ..Wiring::none()
     });
-    let server = Command::new("node")
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap())
-        .envs(config)
-        .env("APP_ENV", "test")
-        .env("TEST_BANK_FILE", &file)
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../packages/pretend-rails/src/bank.mjs"
-        ))
-        .spawn()
-        .unwrap();
-    let mut bank = TestBank(server, dir);
-    for _ in 0..200 {
-        if TcpStream::connect(addr).is_ok() {
-            break;
-        }
-        assert!(bank.0.try_wait().unwrap().is_none());
-        std::thread::sleep(Duration::from_millis(25));
-    }
     let payee = uuid();
     let save = |name: &str| {
         call(
