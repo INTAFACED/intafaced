@@ -1,15 +1,5 @@
 const p = await home('phone'), pg=p.page;
-await room(p,pg);
-await pg.getByRole('button',{name:'Let payments go again'}).click(); await pg.waitForTimeout(4000); await p.snap('p-again');
-const again = await W(pg,'What can leave', 220);
-await pg.getByRole('button',{name:/Back/}).first().click().catch(()=>{}); await pg.waitForTimeout(1000);
-const p2 = await home('phone');
-await pg.getByRole('button',{name:'Money',exact:true}).last().click().catch(async()=>{await pg.getByRole('tab',{name:'Money'}).click()}); await pg.waitForTimeout(3000);
-await pg.getByRole('button',{name:'To an address'}).first().click(); await pg.waitForTimeout(2000);
-await pg.getByRole('textbox',{name:'To',exact:true}).last().fill(globalThis.other); await pg.getByRole('button',{name:'Go on'}).click(); await pg.waitForTimeout(2500);
-await pg.locator('input[inputmode="decimal"]:visible').last().fill('15'); await pg.waitForTimeout(2500);
-await pg.getByRole('button',{name:/^Review/}).last().click(); await pg.waitForTimeout(4500);
-await p.snap('p-send15');
-const h=pg.getByRole('button',{name:/^Hold/});
+await pg.getByRole('button',{name:'Activity',exact:true}).last().click().catch(async()=>{await pg.getByRole('tab',{name:'Activity'}).click()}); await pg.waitForTimeout(6000);
+await pg.getByRole('button',{name:/sent to your link/i}).first().click(); await pg.waitForTimeout(7000); await p.snap('p-act-link');
 const s=(await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…');
-return {again, said: s.match(/[^\n]*(stopped|limit lets)[^\n]*/gi), hold: await h.count()? {t: await h.first().innerText(), en: await h.first().isEnabled()}: null};
+return {what: s.match(/\nFor\n[^\n]+/g), unknown: /Not known right now/.test(s)};
