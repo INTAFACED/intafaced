@@ -1,0 +1,5 @@
+await t.go('/trade/futures');
+await page.waitForTimeout(4000);
+print(page.url());
+print(await page.getByRole('button').evaluateAll(els => els.map(e => e.getAttribute('aria-label') || e.textContent.trim()).filter(Boolean).slice(0,80).join(' | ')));
+await t.snap('desk');
