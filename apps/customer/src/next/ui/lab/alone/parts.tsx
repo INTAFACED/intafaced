@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNod
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
+import { holdingOf } from '../../../base/also.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
@@ -21,10 +22,10 @@ import {
   closedOf,
   dayOver,
   didOf,
+  endedBecause,
   everyOf,
   FIELDS,
   headOf,
-  holdingOf,
   firstLook,
   forcedWords,
   isDone,
@@ -438,7 +439,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
       {isOver ? (
         <p>
           <b>It is over</b>
-          {run.ended ? ` since ${when(run.ended)}` : ''}. {run.why}{' '}
+          {run.ended ? ` since ${when(run.ended)}` : ''}. {endedBecause(run)}{' '}
           {until ? `No idea of yours opens anything before ${opensAt(until, Date.now())}. ` : ''}
           {run.leaving ? (
             <b className="warn">
@@ -851,6 +852,7 @@ export const RunSaid = ({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
 // ---------------------------------------------------------------- all of it
 
 export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.Element {
+  const why = endedBecause(run);
   return (
     <button type="button" className="item lab-idea" onClick={() => alone.look({ is: 'run', id: run.id })}>
       <Face of={run.coin} />
@@ -877,6 +879,7 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
                     ? `Over, and ${run.needsThem ? 'only you can close' : 'still holds'} ${holdingOf(run.holds)}`
                     : `Over${run.ended ? ` since ${when(run.ended)}` : ''}`}
         </small>
+        {why ? <small>{why}</small> : null}
       </span>
       <span className="n">
         {run.state === 'waiting' ? null : run.inAll !== null ? (
@@ -905,7 +908,10 @@ export const listName = (alone: Alone): string =>
 export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; most?: number; stops?: boolean }): JSX.Element {
   const all = alone.list ?? [],
     on = all.filter((one) => one.state !== 'over' || one.closing),
-    shown = [...on, ...all.filter((one) => !on.includes(one))].slice(0, Math.max(on.length, most)),
+    // Where money still lies is never cut off the end of the list.
+    lies = all.filter((one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && !madeZero(one.worth)))),
+    first = [...on, ...lies],
+    shown = [...first, ...all.filter((one) => !first.includes(one))].slice(0, Math.max(first.length, most)),
     now = known(alone.now),
     others = now ? kindsOf(now) : [];
   return (

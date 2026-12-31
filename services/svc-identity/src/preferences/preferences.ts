@@ -12,6 +12,14 @@ import {
   type TokenWatchlistValue,
 } from './protocol-watches.js';
 import { SAFE_MONEY_NAMESPACE, parseSafeMoney, type SafeMoneyPreferenceValue } from './safe-money.js';
+import {
+  SETUP_CHARTS_NAMESPACE,
+  SETUP_DESKS_NAMESPACE,
+  SETUP_SETTINGS_NAMESPACE,
+  type SetupNamespace,
+  type SetupValue,
+} from '@intafaced/contracts/setup-preferences';
+import { parseSetup } from './setup.js';
 import type { SavedScreensValue, WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import {
   NO_WATCHLIST_CAPS,
@@ -41,9 +49,10 @@ export type PreferenceNamespace =
   | typeof SAVED_SCREENS_NAMESPACE
   | typeof TOKEN_WATCHLIST_NAMESPACE
   | typeof ADDRESS_WATCHES_NAMESPACE
-  | typeof SAFE_MONEY_NAMESPACE;
+  | typeof SAFE_MONEY_NAMESPACE
+  | SetupNamespace;
 export type PreferenceValue =
-  UiViewValue | WatchlistsValue | SavedScreensValue | TokenWatchlistValue | AddressWatchesValue | SafeMoneyPreferenceValue;
+  UiViewValue | WatchlistsValue | SavedScreensValue | TokenWatchlistValue | AddressWatchesValue | SafeMoneyPreferenceValue | SetupValue;
 
 export type PreferenceSettings = {
   readonly displayCurrencies: readonly string[];
@@ -68,7 +77,8 @@ export type PreferenceView =
   | { readonly namespace: typeof SAVED_SCREENS_NAMESPACE; readonly version: number; readonly value: SavedScreensValue | null }
   | { readonly namespace: typeof TOKEN_WATCHLIST_NAMESPACE; readonly version: number; readonly value: TokenWatchlistValue | null }
   | { readonly namespace: typeof ADDRESS_WATCHES_NAMESPACE; readonly version: number; readonly value: AddressWatchesValue | null }
-  | { readonly namespace: typeof SAFE_MONEY_NAMESPACE; readonly version: number; readonly value: SafeMoneyPreferenceValue | null };
+  | { readonly namespace: typeof SAFE_MONEY_NAMESPACE; readonly version: number; readonly value: SafeMoneyPreferenceValue | null }
+  | { readonly namespace: SetupNamespace; readonly version: number; readonly value: SetupValue | null };
 
 type StoredResult = {
   outcome: 'stored' | 'conflict';
@@ -108,6 +118,9 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   [TOKEN_WATCHLIST_NAMESPACE]: { shape: (value) => parseTokenWatchlist(value) },
   [ADDRESS_WATCHES_NAMESPACE]: { shape: (value) => parseAddressWatches(value) },
   [SAFE_MONEY_NAMESPACE]: { shape: (value) => parseSafeMoney(value) },
+  [SETUP_DESKS_NAMESPACE]: { shape: (value) => parseSetup(value) },
+  [SETUP_CHARTS_NAMESPACE]: { shape: (value) => parseSetup(value) },
+  [SETUP_SETTINGS_NAMESPACE]: { shape: (value) => parseSetup(value) },
 };
 
 function requireNamespace(namespace: string): PreferenceNamespace {
