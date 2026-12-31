@@ -1,16 +1,2 @@
-const { p, b, o } = globalThis;
-await t.go('/my/get-paid'); await kit.wait(1500);
-await page.getByLabel('What you sell, and for how much').fill('Extra hour $5'); await kit.wait(500);
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
-const extra = new URL(await page.getByRole('link', { name: 'See what they see' }).getAttribute('href'), o).pathname.split('/').pop(); globalThis.extra = extra;
-const buy = async (name) => {
-  await p.goto(o + '/my/get-paid/buy-' + extra); await kit.wait(5000);
-  const el = p.getByRole('button', { name: /^Hold to/ }); const bb = await el.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await kit.wait(2600); await p.mouse.up(); await kit.wait(6000);
-  await b.snap(name); print(name, (await p.locator('body').innerText()).slice(60, 600));
-};
-await p.getByRole('button', { name: 'Stop now' }).click(); await kit.wait(3000); await b.snap('op-stopped');
-await buy('op-off');
-await b.go('/my/limits'); await kit.wait(2500);
-await p.getByRole('button', { name: 'Let payments go again' }).click(); await kit.wait(3000);
-await buy('op-on');
-await b.go('/my/limits'); await kit.wait(4000); print('LIMITS', (await p.locator('body').innerText()).slice(60, 300));
+const { b, p, o } = globalThis;
+await t.go('/my/get-paid'); await kit.wait(3000); await t.snap('op-seller'); print('SELLER', (await page.locator('body').innerText()).slice(60, 900));
