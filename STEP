@@ -1,9 +1,10 @@
 const t = globalThis.mine, p = t.page, out = [], t0 = Date.now();
 const say = async (name, n) => { await t.snap(name); out.push(Math.round((Date.now() - t0) / 1000) + 's ' + name + ': ' + (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-n)); };
-const form = async () => out.push('fields: ' + JSON.stringify(await p.locator('input,textarea').evaluateAll((all) => all.filter((x) => x.offsetParent).map((x) => [x.getAttribute('aria-label') || x.placeholder, x.value]))));
-await form();
-await p.getByRole('button', { name: 'Review', exact: true }).last().click(); await p.waitForTimeout(3500); await say('z4-review', 460);
-const h = p.locator('button', { hasText: /^Hold to/ }).last(); await h.waitFor({ timeout: 15000 }); const b = await h.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up();
-for (const ms of [3000, 9000, 10000, 8000]) { await p.waitForTimeout(ms); await say('z4-after' + out.length, 380); }
-await form();
+await t.snap('z5-arrived');
+out.push('presses: ' + (await p.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g, ' ').slice(-260));
+await p.getByRole('button', { name: /^(Close|Back)/ }).last().click(); await p.waitForTimeout(1800); await say('z5-form', 420);
+await p.getByRole('button', { name: 'Review', exact: true }).last().click(); await p.waitForTimeout(3500); await say('z5-review', 420);
+const h = p.locator('button', { hasText: /^Hold to pay/ }).last(); await h.waitFor({ timeout: 15000 }); const b = await h.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up();
+await p.waitForTimeout(20000); await say('z5-receipt', 420);
+const s = globalThis.second; await s.go('/my/pay'); await s.page.waitForTimeout(5000); await s.snap('z5-hers'); out.push('hers: ' + (await s.page.locator('main.rm').last().innerText()).replace(/\n+/g, ' | ').slice(0, 400));
 return out.join('\n');
