@@ -1,7 +1,8 @@
 const out = [];
 const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,3200)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
 await tried('passkey in', async () => {
-  await page.getByPlaceholder('Email, phone or handle').fill('trader_dc32de97a98a');
+  await page.goto(new URL('/login?redirect=/uc/account', page.url()).href); await page.waitForTimeout(5000);
+  await page.getByLabel('Email, phone or handle').first().fill('trader_dc32de97a98a');
   await page.getByRole('button', { name: 'Passkey', exact: true }).click(); await page.waitForTimeout(6000); await t.snap('k8-in');
   const on = page.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) { out.push('go on: ' + (await kit.squash(page.getByRole('dialog').last())).slice(0, 500)); await on.first().click(); await page.waitForTimeout(4000); }
   await page.waitForTimeout(8000); await t.snap('k8-frozen');
