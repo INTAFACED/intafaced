@@ -1,9 +1,4 @@
-const p = await home('phone');
+const p = await home('laptop');
 const pg = p.page || page;
-await pg.goto(new URL('/home', pg.url()).href); await pg.waitForTimeout(6000);
-await pg.keyboard.press('Control+k'); await pg.waitForTimeout(800);
-const box = pg.getByRole('combobox').first();
-if (await box.count()) await box.fill('alerts');
-await pg.waitForTimeout(1500);
-await p.snap('search-alerts');
-return (await pg.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(0,10);
+await pg.goto(new URL('/trade/futures?symbol=BTC-PERP', pg.url()).href); await pg.waitForTimeout(8000);
+return { url: pg.url(), now: await pg.evaluate(()=>new Date().toTimeString().slice(0,8)), list: (await pg.locator('li').allInnerTexts()).filter(x=>/Scan|XRP|BTC|ETH|SOL/.test(x)) };
