@@ -7,14 +7,14 @@ await l.page.waitForTimeout(1000);
 await l.page.getByRole('button', { name: 'Alert me when the price meets it' }).click();
 await l.page.waitForTimeout(2500);
 await l.snap('l-line-ask');
-const got = await l.page.getByRole('button', { name: 'Get an order ready' }).count();
+const d = l.page.getByRole('dialog', { name: 'An alert on BTC' }); const got = await d.getByRole('button', { name: 'Get an order ready' }).count();
 const out = { got, press: (await kit.pressable(l.page)).split(', button ').slice(-12).join('; ').slice(-500) };
 if (got) {
-  await l.page.getByRole('button', { name: 'Get an order ready' }).click();
-  await l.page.getByRole('textbox', { name: 'The order' }).fill('buy $500 stop 2%');
+  await d.getByRole('button', { name: 'Get an order ready' }).click();
+  await d.getByRole('textbox', { name: 'The order' }).fill('buy $500 stop 2%');
   await l.page.waitForTimeout(3000);
   await l.snap('l-line-order');
-  await l.page.getByRole('button', { name: 'Let it wait' }).click();
+  await d.getByRole('button', { name: 'Let it wait' }).click();
   await l.page.waitForTimeout(4000);
   await l.page.getByText(/^Open orders/).first().click();
   await l.page.waitForTimeout(2000);
