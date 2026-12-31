@@ -1,13 +1,10 @@
-let c = page.getByRole('button',{name:/Set BTC targets/});
-await c.last().click();
-await page.waitForTimeout(4000);
 const out={};
-out.rec = (await page.locator('body').innerText()).match(/(Receipt|Not sent)[\s\S]{0,400}/)?.[0];
-await t.snap('desk-exits-set');
-const d = page.getByRole('button',{name:'Done'}); if (await d.count()) await d.first().click();
-await page.waitForTimeout(1500);
-const h = page.getByText('Open orders',{exact:true}); for (let i=0;i<await h.count();i++) if (await h.nth(i).isVisible()) { await h.nth(i).click(); break; }
+out.close = await t.close('BTC');
 await page.waitForTimeout(3000);
-const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); out.orders=b.slice(i,i+900);
-await t.snap('desk-exits-orders');
+const d = page.getByRole('button',{name:'Done'}); if (await d.count()) await d.first().click();
+const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); out.pos=b.slice(i,i+150);
+await page.getByRole('button',{name:'Desk settings'}).first().click();
+await page.waitForTimeout(1500);
+await t.snap('desk-settings');
+out.s = (await page.locator('[role=dialog], [role=menu], .menu').allInnerTexts()).join('\n').slice(0,1500);
 return out;
