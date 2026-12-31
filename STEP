@@ -1,12 +1,12 @@
 const txt = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-1200);
-await page.getByRole('button', {name: 'Stop it'}).click();
-await page.waitForTimeout(3000);
-const mid = (await page.getByRole('button').allInnerTexts()).filter(Boolean);
-if (mid.some(x=>/Hold|Yes|Stop/.test(x))) { const c = page.getByRole('button', {name: /^(Yes|Hold to stop|Stop now|Stop and close)/}); if (await c.count()) { await c.first().click(); await page.waitForTimeout(4000);} }
-await page.waitForTimeout(6000);
-const stopped = await txt();
-await t.snap('ai-stopped');
-await page.getByRole('button', {name: 'Disconnect', exact:true}).click().catch(()=>{});
+await page.getByRole('button', {name: 'Disconnect only'}).click();
 await page.waitForTimeout(6000);
 await t.snap('ai-disconnected');
-return {mid, stopped, after: await txt(), buttons: (await page.getByRole('button').allInnerTexts()).filter(Boolean)};
+const after = await txt();
+await page.getByRole('button', {name: 'Connect another one'}).click();
+await page.waitForTimeout(5000);
+await t.snap('ai-new');
+const nw = await txt();
+await page.reload(); await page.waitForTimeout(8000);
+await t.snap('ai-new-reload');
+return {after, nw, reload: await txt(), url: page.url(), buttons: (await page.getByRole('button').allInnerTexts()).filter(Boolean)};
