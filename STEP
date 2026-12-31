@@ -1,6 +1,5 @@
-const form = page.locator('form[aria-label="Let it trade by itself"]');
-await form.getByRole('button', { name: 'I want them that large' }).click({ timeout: 5000 });
-await form.locator('button[type=submit]').click({ timeout: 8000 });
-for (let i = 0; i < 22 && (await form.count()); i++) await page.waitForTimeout(2000);
-print((await form.count()) ? await form.locator('footer').innerText() : 'started');
-print((await page.locator('main.lab').innerText()).slice(0, 500));
+const lab = page.locator('main.lab');
+let said = '';
+for (let i = 0; i < 40; i++) { said = await lab.innerText(); if (/It is over/.test(said)) break; await page.waitForTimeout(2000); }
+print(/It is over/.test(said) ? 'OVER' : 'still on');
+print(said.slice(80, 420));
