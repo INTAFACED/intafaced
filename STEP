@@ -1,8 +1,6 @@
-for (const p of t.browser.contexts().flatMap(c=>c.pages())) { if (/\/pay\//.test(p.url())) { const x=await p.locator('body').innerText(); const i=x.indexOf('Stopped.'); if(i>=0) print('MEMBER NOW:', x.slice(i, i+130).replace(/\n+/g,' / ')); } }
-const L = t.page; await L.bringToFront();
-if (await L.getByRole('button',{name:'← Get paid'}).count()) { await L.getByRole('button',{name:'← Get paid'}).click(); await L.waitForTimeout(3000); }
-await L.getByRole('button',{name:/Take a payment/}).click(); await L.waitForTimeout(4000);
-await t.snap('till');
+const L = t.page;
+await L.getByRole('textbox',{name:'Amount in dollars'}).fill('7.25');
+await L.getByRole('button',{name:'Show code'}).click(); await L.waitForTimeout(6000);
+await t.snap('till-code');
 let x = await L.locator('body').innerText(); print(x.slice(x.indexOf('Desk'), x.indexOf('Desk')+600));
 print('BUTTONS', await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,500)));
-print('inputs', JSON.stringify(await L.locator('input:visible').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.value]))));
