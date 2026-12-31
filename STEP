@@ -1,5 +1,5 @@
 globalThis.P = print;
 {
-await mine(O.page); P("NOW", await say(O.page,330), "inside", await usd(safe), "wallet", await usd(O.address));
+const f=F1.page; await openKept(f); P("NOW", await say(f,500), "way off", await k(f).getByRole("button",{name:"Take it off my list"}).count());
 
 }
