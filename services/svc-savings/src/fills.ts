@@ -5,8 +5,8 @@ import { toAmount, toUnits } from '@intafaced/money-contract';
 import { payWithSavings, type Fill } from '@intafaced/savings-contract';
 import type { App } from './app.js';
 import { countedTo } from './book.js';
-import { movesWhere, onePersonAtATime, transact, type Db, type PersonRow } from './db.js';
-import { canBring, canLeave, comingOut, goingIn, openMoves, pictureOf, purseOf, unpromised } from './holding.js';
+import { movesWhere, onePersonAtATime, transact, type Db, type MoveRow, type PersonRow } from './db.js';
+import { canBring, canLeave, comingOut, goingIn, isSame, openMoves, pictureOf, purseOf, unpromised } from './holding.js';
 import { landedAfter, write } from './moves.js';
 import type { Who } from './people.js';
 import { moveView } from './views.js';
@@ -16,6 +16,10 @@ interface FillRow {
   readonly given: string;
   readonly need: string;
   readonly move_id: string | null;
+  /** What of its need comes out of savings. */
+  readonly share: string;
+  /** How much of the move has to arrive, so that this one and those that asked before it have theirs. */
+  readonly least: string;
 }
 export const unseen = (why = 'We can’t see your savings right now. Nothing was moved. Try again in a moment.') =>
   new Refusal('savings.unseen', why);
@@ -25,8 +29,11 @@ async function view(app: App, row: FillRow): Promise<Fill> {
   if (row.move_id === null) return { id: row.given, need, state: 'enough', move: null };
   const [move] = await movesWhere(app.sql, app.sql`WHERE m.id = ${row.move_id}`);
   if (!move) throw new Error('money that was asked for without its move');
-  const said = moveView(app, move, (await countedTo(app.sql))?.final.number ?? -1n);
+  const said = moveView(app, move, await countedTo(app.sql));
   const state = ({ sending: 'coming', arrived: 'there', done: 'there', not_done: 'not_there' } as const)[said.state];
+  // It came, and brought less than all who wait for it need: the pool had no more.
+  if (state === 'there' && toUnits(said.amount) < BigInt(row.least))
+    return { id: row.given, need, state: 'not_there', move: { ...said, why: 'pool_short' } };
   return { id: row.given, need, state, move: said };
 }
 const known = async (db: Db, person: string, given: string): Promise<FillRow | undefined> =>
@@ -65,44 +72,69 @@ export async function fill(app: App, who: Who, input: { readonly id: string; rea
   }
 }
 
+/** Those that asked before, and whose money is still coming out. */
+const waiting = (db: Db, outs: readonly MoveRow[]): Promise<readonly FillRow[]> =>
+  outs.length === 0
+    ? Promise.resolve([])
+    : db<FillRow[]>`SELECT * FROM fills WHERE move_id IN ${db(outs.map((move) => move.id))} ORDER BY created_at, id`;
+const sharesOf = (fills: readonly FillRow[]): bigint => fills.reduce((all, one) => all + BigInt(one.share), 0n);
+
 async function decide(app: App, person: PersonRow, { given, need }: { given: string; need: bigint }): Promise<Decided> {
   // One after the other: the wallet is never read of an earlier moment than what is on its way.
   const picture = await pictureOf(app, person);
   const purse = picture && (await purseOf(app, person));
   if (picture === null || purse === null) throw unseen();
   const { position, plan, going } = picture;
+  const outs = going.filter((move) => move.way === 'out');
   const out = comingOut(picture);
   // What is coming out may have landed since, and then it is in the wallet already.
   if (out > 0n && purse.at > picture.head.newest.time) return 'again';
-  const missing = need - (purse.free - unpromised(picture));
-  const put = async (tx: Db, moveId: string | null): Promise<Decided> => {
-    const row = { id: randomUUID(), user_id: person.user_id, given, need: need.toString(), move_id: moveId };
-    await tx`INSERT INTO fills ${tx(row)}`;
-    // From now on it waits for them: what lies above their level goes in only after a new wait.
-    await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
-    return { row };
-  };
+  const before = await waiting(app.sql, outs);
   const inTurn = (work: (tx: Db) => Promise<Decided>) =>
     transact(app.sql, async (tx) => {
       await onePersonAtATime(tx, person.user_id);
       const row = await known(tx, person.user_id, given);
       if (row) return { row };
-      // What is on its way has changed since we looked, so what we saw may count something twice.
-      const now = await openMoves(tx, person.user_id);
-      if (now.map((move) => move.id).join() !== going.map((move) => move.id).join() || (await landedAfter(tx, person, picture)))
-        return 'again';
+      // What is on its way, or who waits for it, has changed since we looked, so what we saw may count something twice.
+      const isStill = isSame(picture, await openMoves(tx, person.user_id)) && (await waiting(tx, outs)).length === before.length;
+      if (!isStill || (await landedAfter(tx, person, picture))) return 'again';
       return work(tx);
     });
-  if (missing <= 0n) return inTurn((tx) => put(tx, null));
-  if (position.worth + goingIn(picture) + out < missing)
-    throw new Refusal('savings.not_enough', 'You don’t have enough for this, savings included.');
-  // Something that is coming out anyway brings enough.
-  const last = going.filter((move) => move.way === 'out').at(-1);
-  if (last !== undefined && out >= missing) return inTurn((tx) => put(tx, last.id));
+  const put = async (tx: Db, its: { readonly move: string; readonly share: bigint; readonly least: bigint } | null): Promise<Decided> => {
+    const row = {
+      id: randomUUID(),
+      user_id: person.user_id,
+      given,
+      need: need.toString(),
+      move_id: its?.move ?? null,
+      share: (its?.share ?? 0n).toString(),
+      least: (its?.least ?? 0n).toString(),
+    };
+    await tx`INSERT INTO fills ${tx(row)}`;
+    // From now on it waits for them: what lies above their level goes in only after a new wait.
+    await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
+    return { row };
+  };
+  // What those before them take from the wallet itself isn't there for this one.
+  const theirs = before.reduce((all, one) => all + BigInt(one.need), 0n) - sharesOf(before);
+  const has = purse.free - unpromised(picture) - theirs;
+  const share = need - (has > 0n ? has : 0n);
+  if (share <= 0n) return inTurn((tx) => put(tx, null));
+  // Something that is coming out anyway brings more than those who wait for it need.
+  const spare = (move: MoveRow): bigint => BigInt(move.units) - sharesOf(before.filter((one) => one.move_id === move.id));
+  const [enough] = outs.filter((move) => spare(move) >= share);
+  if (enough !== undefined) return inTurn((tx) => put(tx, { move: enough.id, share, least: BigInt(enough.units) - spare(enough) + share }));
+  if (position.worth - out + goingIn(picture) < share)
+    throw new Refusal(
+      'savings.not_enough',
+      before.length > 0
+        ? 'You don’t have enough for this and for the payment your savings are just coming out for. Nothing else was moved.'
+        : 'You don’t have enough for this, savings included.',
+    );
   if (!canBring(app, picture))
     throw new Refusal('savings.must_sign', 'Switch your savings on again first, so that we may bring money back.');
-  const [least, can] = [missing - out, canLeave(app, picture)];
-  if (can < least) {
+  const can = canLeave(app, picture);
+  if (can < share) {
     // It has just gone in, and can come back as soon as it is there.
     if (goingIn(picture) > 0n && position.pays === position.worth) return 'again';
     throw new Refusal(
@@ -110,9 +142,16 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
       `Only $${toAmount(can)} of your savings can come out right now, because the rest is lent out. Nothing was moved.`,
     );
   }
-  const keep = plan === undefined || plan.off_at !== null ? 0n : BigInt(plan.keep);
-  const units = payWithSavings({ need: least, wallet: 0n, keep, can, worth: position.worth })?.out ?? least;
+  // What stays ready in the wallet comes once, also when two payments ask side by side.
+  const ready = (plan === undefined || plan.off_at !== null ? 0n : BigInt(plan.keep)) - outs.reduce((all, move) => all + spare(move), 0n);
+  const units = payWithSavings({ need: share, wallet: 0n, keep: ready > 0n ? ready : 0n, can, worth: position.worth - out })?.out ?? share;
   // All of it goes by the shares, so that no crumb of one stays behind.
   const everything = units === position.worth;
-  return inTurn(async (tx) => put(tx, await write(app, tx, { picture, move: { way: 'out', because: 'payment', units, everything } })));
+  return inTurn(async (tx) =>
+    put(tx, {
+      move: await write(app, tx, { picture, move: { way: 'out', because: 'payment', units, least: share, everything } }),
+      share,
+      least: share,
+    }),
+  );
 }

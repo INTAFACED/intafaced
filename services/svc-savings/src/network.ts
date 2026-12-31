@@ -25,6 +25,7 @@ import {
   type Address,
   type Hex,
   type PublicClient,
+  type TransactionReceipt,
 } from 'viem';
 import type { TypedData } from '@intafaced/savings-pool';
 import type { Settings } from './env.js';
@@ -165,6 +166,7 @@ export class Network {
     const [newest, final] = await Promise.all([this.block({ blockTag: 'latest' }), this.block({ blockTag: 'finalized' })]);
     return { newest, final };
   }
+  readonly newest = (): Promise<Block> => this.block({ blockTag: 'latest' });
   readonly blockAt = (number: bigint): Promise<Block> => this.block({ blockNumber: number });
 
   async position(pool: Address, who: Address, at: Pick<Block, 'hash'>): Promise<Position> {
@@ -278,11 +280,18 @@ export class Network {
     });
     return logs.filter((log) => lowerHex(log.args.to) !== this.savings).reduce((sum, log) => sum + log.args.value, 0n);
   }
+  /** Whether a transaction is in a block and changed nothing there. One that the network doesn't know hasn't. */
+  async failed(tx: Hex): Promise<boolean> {
+    return (await this.receipt(tx))?.status === 'reverted';
+  }
   /** What the network took for a transaction. Null: it doesn't know it. */
   async fee(tx: Hex): Promise<bigint | null> {
+    const receipt = await this.receipt(tx);
+    return receipt === null ? null : receipt.gasUsed * receipt.effectiveGasPrice;
+  }
+  private async receipt(tx: Hex): Promise<TransactionReceipt | null> {
     try {
-      const receipt = await this.client.getTransactionReceipt({ hash: tx });
-      return receipt.gasUsed * receipt.effectiveGasPrice;
+      return await this.client.getTransactionReceipt({ hash: tx });
     } catch (err) {
       if (/could not be found/i.test(messageOf(err))) return null;
       throw err;

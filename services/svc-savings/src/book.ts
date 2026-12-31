@@ -83,13 +83,13 @@ export interface Flows {
   readonly putIn: bigint;
   readonly takenOut: bigint;
   readonly shares: bigint;
-  /** Shares that came or went by hand. */
+  /** Shares that came by hand, and those that went. The same ones coming and going at two prices don't cancel out. */
   readonly byHand: bigint;
 }
 export async function flowsOf(db: Db, wallet: Address, pool: Address): Promise<Flows> {
   const [row] = await db<{ put_in: string; taken_out: string; shares: string; by_hand: string }[]>`
     SELECT coalesce(sum(units) FILTER (WHERE kind = 'in'), 0)::text AS put_in, coalesce(sum(units) FILTER (WHERE kind = 'out'), 0)::text AS taken_out,
-      coalesce(sum(shares), 0)::text AS shares, coalesce(sum(shares) FILTER (WHERE kind = 'gift'), 0)::text AS by_hand
+      coalesce(sum(shares), 0)::text AS shares, coalesce(sum(abs(shares)) FILTER (WHERE kind = 'gift'), 0)::text AS by_hand
     FROM flows WHERE wallet = ${wallet} AND pool = ${pool}`;
   if (!row) throw new Error('a sum without a row');
   return { putIn: BigInt(row.put_in), takenOut: BigInt(row.taken_out), shares: BigInt(row.shares), byHand: BigInt(row.by_hand) };

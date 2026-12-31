@@ -1,16 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { units, usd, World } from './support/world.js';
+import { beginOf, Line } from './support/line.js';
+import { units, until, usd, World, type Human } from './support/world.js';
 
 /** Somebody froze their account: nothing of theirs moves by itself, and what they ask for themselves still brings their money back to them. */
-let w: World;
+let w: World, line: Line;
 beforeAll(async () => {
   w = await World.create();
+  line = await Line.to(w.chain.url);
+  w.env.SAVINGS_RPC_URL = line.url;
   await w.start();
 });
-afterAll(() => w?.stop());
-afterEach(() => {
+afterAll(async () => {
+  await w?.stop();
+  line?.end();
+});
+afterEach(async () => {
+  line.clear();
+  await w.chain.automine(true);
   w.identity.frozen.clear();
   w.identity.silent = false;
   w.identity.asked = () => undefined;
@@ -38,21 +46,92 @@ it('puts nothing in while it is frozen, says so, and after the thaw all of it go
   expect((await w.see(ada)).held).toBeNull();
 });
 
-// Catches: an answer from when it was decided, kept until it goes out. Whoever freezes in between is too late for nothing.
-it('asks a last time right before it goes out', async () => {
-  const ben = await w.saver(1_000);
-  let questions = 0;
-  // The first question is asked when it is decided. The page asks too, and nobody looks at it here.
-  w.identity.asked = (who) => {
-    if (who === ben.id && ++questions === 2) w.identity.frozen.add(ben.id);
+type Then = Awaited<ReturnType<World['moves']>>[number];
+/** The first question about this person that comes in once their last move is like this. */
+function whenAsked(who: Human, isLike: (move: Then) => boolean, then: () => void): void {
+  let isDone = false;
+  w.identity.asked = async (id) => {
+    if (isDone || id !== who.id) return;
+    const last = (await w.moves(who)).at(-1);
+    if (last === undefined || last.way !== 'in' || last.over !== null || !isLike(last)) return;
+    isDone = true;
+    then();
   };
+}
+// Catches: an answer from when it was decided, kept until it goes out. Whoever freezes in between is too late for nothing.
+it.each([
+  ['once it is decided', (move: Then) => move.sent_tx === null],
+  ['once it is written down as sent, before the network has it', (move: Then) => move.sent_tx !== null],
+] as const)('asks again right before it goes out: %s', async (_when, isLike) => {
+  const ben = await w.saver(1_000);
+  whenAsked(ben, isLike, () => w.identity.frozen.add(ben.id));
   await w.chain.mint(ben.wallet.address, usd(400));
-  await expect.poll(() => w.moves(ben), { timeout: 45_000 }).toContainEqual({ way: 'in', over: 'frozen', sent_tx: null });
+  await w.lastMove(ben, 'it to be over', (move) => move.over === 'frozen');
   await w.rounds(ben);
+  expect((await w.moves(ben)).at(-1)).toMatchObject({ way: 'in', over: 'frozen', sent_tx: null });
   expect(await w.has(ben)).toBe(usd(600));
   expect(await w.runs(ben, 'in')).toBe(1);
   // What had been set aside for it is free again at once, for whatever they pay themselves.
   expect(await w.promise(ben, '600')).not.toBeNull();
+});
+
+// Catches: a move that hangs over a freeze and goes out by itself once the account is open again.
+it('what the network had and forgot before a freeze isn’t sent again after it', async () => {
+  const eli = await w.saver(1_000);
+  const stop = line.stopAt('eth_sendRawTransaction', beginOf('putIn'));
+  await w.chain.mint(eli.wallet.address, usd(400));
+  await stop.here;
+  await w.chain.automine(false);
+  stop.goOn();
+  w.identity.frozen.add(eli.id);
+  await w.lastMove(eli, 'it to be given up', (move) => move.gave_up === 'frozen');
+  await w.chain.forget();
+  await w.chain.automine(true);
+  w.identity.frozen.clear();
+  await w.waited(eli, 3_600);
+  await w.rounds(eli);
+  expect(await w.has(eli)).toBe(usd(600));
+  expect(await w.runs(eli, 'in')).toBe(1);
+  // Once it can't happen any more the same money is asked about anew, and goes in once.
+  await w.chain.wait(300n);
+  await w.chain.finish();
+  await w.settled(eli, (inside) => inside > usd(1_190));
+  expect((await w.moves(eli)).map((move) => move.over)).toEqual([null, 'frozen', null]);
+  expect(await w.has(eli)).toBe(usd(200));
+});
+
+// Catches: a wait that goes on over the freeze, so that the money leaves in the very second the account is open again.
+it('after the thaw it waits as if the money had just come, also the first time', async () => {
+  const deb = await w.person({ dollars: 1_000 });
+  await w.look(deb, 'the network to be seen', (seen) => seen.asOf !== null && seen.savings !== null);
+  const { id, toSign } = await w.ok(deb, call.SAVINGS_WORDS, { body: { id: randomUUID(), keep: '200' } });
+  w.identity.asked = async (who) => {
+    if (who === deb.id && (await w.hasSigned(deb))) w.identity.frozen.add(deb.id);
+  };
+  await w.ok(deb, call.SAVINGS_SIGN, { at: { id }, body: { signatures: await w.signed(deb, toSign) } });
+  await until('the freeze to be noticed', () => w.held(deb), { good: (at) => at !== null });
+  await w.waited(deb, 3_600);
+  await w.rounds(deb);
+  w.identity.asked = () => undefined;
+  const thaw = Date.now();
+  w.identity.frozen.clear();
+  await w.settled(deb);
+  const [first] = (await w.see(deb)).moves.filter((move) => move.way === 'in').slice(-1);
+  expect(Date.parse(first?.at ?? '')).toBeGreaterThanOrEqual(thaw + 1_000);
+});
+
+// Catches: money laid aside for a move that nobody may send.
+it('nobody can say it any more in the moment it is decided: nothing is laid aside, and it is over', async () => {
+  const hal = await w.saver(1_000);
+  whenAsked(
+    hal,
+    (move) => move.sent_tx === null,
+    () => (w.identity.silent = true),
+  );
+  await w.chain.mint(hal.wallet.address, usd(400));
+  await w.lastMove(hal, 'it to be over', (move) => move.over === 'ran_out');
+  expect(await w.promise(hal, '600')).not.toBeNull();
+  expect(await w.runs(hal, 'in')).toBe(1);
 });
 
 // Catches: savings that fill the wallet again and again for whoever is emptying it.
@@ -99,6 +178,10 @@ it('isn’t switched on while it is frozen, and others go on', async () => {
   const { id, toSign } = await w.ok(fay, call.SAVINGS_WORDS, { body: { id: randomUUID(), keep: '200' } });
   const signatures = await w.signed(fay, toSign);
   expect(await w.no(fay, call.SAVINGS_SIGN, { at: { id }, body: { signatures } })).toBe('403 savings.frozen');
+  // Silence is no yes either.
+  w.identity.silent = true;
+  expect(await w.no(fay, call.SAVINGS_SIGN, { at: { id }, body: { signatures } })).toMatch(/ savings\.unseen$/);
+  w.identity.silent = false;
   expect((await w.see(fay)).state).toBe('off');
   await w.switchOn(gus, { keep: '200' });
   await w.settled(gus);

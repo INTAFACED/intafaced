@@ -17,7 +17,7 @@ import {
   type HttpTransport,
   type PublicClient,
 } from 'viem';
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
 import { z } from 'zod';
 
@@ -66,7 +66,13 @@ export interface Chain {
   again: () => Promise<void>;
   /** Whether this number of a payment was used. */
   used: (who: Address, nonce: Hex) => Promise<boolean>;
+  /** Whatever was sent and is in no block yet is forgotten, as a node does that has too much to do. */
+  forget: () => Promise<void>;
+  /** How many transactions the network has and has put in no block. */
+  waiting: () => Promise<number>;
   automine: (on: boolean) => Promise<void>;
+  /** One of the people here sends something themselves, or our borrower does. It fails when the network refuses it. */
+  as: (who: PrivateKeyAccount, to: Address, data: Hex) => Promise<void>;
   stop: () => void;
 }
 
@@ -151,7 +157,13 @@ export async function startChain(): Promise<Chain> {
       const text = await answer.text();
       if (text.includes('"error"')) throw new Error(text);
     },
+    waiting: async () => (await anvil.getTxpoolStatus()).pending,
+    forget: () => anvil.dropAllTransactions(),
     automine: (on: boolean) => anvil.setAutomine(on),
+    as: async (who, to, data) => {
+      if ((await read.getBalance({ address: who.address })) === 0n) await anvil.setBalance({ address: who.address, value: 10n ** 20n });
+      await landed(await createWalletClient({ ...at, account: who }).sendTransaction({ to, data, gas: 3_000_000n }));
+    },
     stop: () => {
       process.removeListener('exit', last);
       last();

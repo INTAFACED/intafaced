@@ -1,0 +1,95 @@
+import { randomUUID } from 'node:crypto';
+import * as call from '@intafaced/savings-contract';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { beginOf, Line } from './support/line.js';
+import { until, usd, World, type Human } from './support/world.js';
+
+/** Each payment has its own share of what comes out of savings, and "it is there" is said about all that it needs. */
+let w: World, line: Line;
+beforeAll(async () => {
+  w = await World.create();
+  line = await Line.to(w.chain.url);
+  w.env.SAVINGS_RPC_URL = line.url;
+  await w.start();
+});
+afterAll(async () => {
+  await w?.stop();
+  line?.end();
+});
+afterEach(() => line.clear());
+const asks = async (who: Human, need: string): Promise<string> => {
+  const id = randomUUID();
+  await w.ok(who, call.SAVINGS_FILL, { body: { id, need } });
+  return id;
+};
+const became = (who: Human, id: string) =>
+  until('it to be known what became of it', () => w.ok(who, call.SAVINGS_FILL_READ, { at: { id } }), {
+    good: (one) => one.state !== 'coming',
+  });
+
+// Catches: two windows that both read "pay now" about the same dollars.
+it('two at once: each has its own, and both can be paid', async () => {
+  const ada = await w.saver(500, '0');
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const ids = [await asks(ada, '250')];
+  await stop.here;
+  ids.push(await asks(ada, '250'));
+  stop.goOn();
+  for (const id of ids) expect(await became(ada, id)).toMatchObject({ state: 'there' });
+  expect(await w.has(ada)).toBe(usd(500));
+  expect([await w.pay(ada, '250'), await w.pay(ada, '250')]).toEqual([true, true]);
+});
+it('two at once, and only one of them can be paid: the second is told so', async () => {
+  const ben = await w.saver(350, '0');
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const first = await asks(ben, '250');
+  await stop.here;
+  expect(await w.no(ben, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '250' } })).toBe('409 savings.not_enough');
+  const second = await asks(ben, '100');
+  stop.goOn();
+  for (const id of [first, second]) expect(await became(ben, id)).toMatchObject({ state: 'there' });
+  expect([await w.pay(ben, '250'), await w.pay(ben, '100')]).toEqual([true, true]);
+});
+// Catches: a move for each payment where one brings enough for both.
+it('what comes back to stay ready in the wallet serves the second one, as far as it goes', async () => {
+  const cid = await w.saver(1_000);
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const first = await asks(cid, '300');
+  await stop.here;
+  const [second, third] = [await asks(cid, '150'), await asks(cid, '100')];
+  stop.goOn();
+  for (const id of [first, second, third]) expect(await became(cid, id)).toMatchObject({ state: 'there' });
+  expect(await w.runs(cid, 'out')).toBe(2);
+  for (const amount of ['300', '150', '100']) expect(await w.pay(cid, amount)).toBe(true);
+});
+
+// Catches: "it is there" about money that never came, because the pool had less when it was asked.
+it('switched off, and the pool has less than the payment needs: what came is theirs, and the payment is told no', async () => {
+  const dan = await w.saver(500, '0');
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringAll'));
+  await w.ok(dan, call.SAVINGS_OFF);
+  await stop.here;
+  const id = await asks(dan, '300');
+  await w.poolKeeps(dan, 100, async () => {
+    stop.goOn();
+    expect(await became(dan, id)).toMatchObject({ state: 'not_there', move: { why: 'pool_short', state: 'arrived' } });
+  });
+  expect(await w.has(dan)).toBe(usd(100));
+});
+// Catches: a payment turned down by a pool that has enough for it, because more was asked for than it needs.
+it.each([
+  ['all of the savings', '700', 'bringAll'],
+  ['a part of them', '2000', 'bringBack'],
+] as const)('the pool has enough for the payment and not for what stays ready: it is paid. Asked for %s', async (_what, dollars, name) => {
+  const eva = await w.saver(Number(dollars));
+  const stop = line.stopAt('eth_estimateGas', beginOf(name));
+  const id = await asks(eva, '600');
+  await stop.here;
+  await w.poolKeeps(eva, 490, async () => {
+    stop.goOn();
+    expect(await became(eva, id)).toMatchObject({ state: 'there' });
+  });
+  expect(await w.has(eva)).toBe(usd(690));
+  expect(await w.runs(eva, 'out')).toBe(1);
+  expect(await w.pay(eva, '600')).toBe(true);
+});

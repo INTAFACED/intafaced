@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { usd, World } from './support/world.js';
+import { until, usd, World } from './support/world.js';
 
 /** Answers that get lost, two devices, and somebody who asks about what is another’s. */
 let w: World;
@@ -20,9 +20,11 @@ it('asked again after a lost answer, and from two devices at once, it comes out 
   const again = await Promise.all([1, 2, 3].map(() => w.ok(ada, call.SAVINGS_FILL, { body })));
   expect(new Set(again.map((fill) => fill.move?.id)).size).toBe(1);
   expect(await w.no(ada, call.SAVINGS_FILL, { body: { ...body, need: '501' } })).toBe('409 savings.id_used');
-  // Both of these need no more than what is on its way or there already.
-  const others = await Promise.all(['400', '500'].map((need) => w.fill(ada, need)));
-  expect(others.every((fill) => fill.state === 'there' || fill.state === 'enough')).toBe(true);
+  await until('it to be there', () => w.ok(ada, call.SAVINGS_FILL_READ, { at: { id: body.id } }), {
+    good: (fill) => fill.state === 'there',
+  });
+  // It lies in the wallet, so nobody has to bring anything.
+  expect(await w.fill(ada, '400')).toMatchObject({ state: 'enough', move: null });
   expect(await w.has(ada)).toBe(usd(700));
   expect(await w.runs(ada, 'out')).toBe(1);
 });

@@ -14,8 +14,10 @@ export interface Picture {
   readonly pool: PoolNow | null;
   readonly flows: Flows;
   readonly lostAt: bigint | null;
-  /** Written down and not over: on its way, as far as we know. */
+  /** Written down, not over and not given up: on its way, as far as we know. */
   readonly going: readonly MoveRow[];
+  /** Given up, and the network could still take them: what they hold of the wallet isn't free yet. */
+  readonly left: readonly MoveRow[];
   /** The lowest number of a plan by which money can still go in. */
   readonly lowest: bigint;
   /** Our contract may take dollars out of their wallet. */
@@ -33,11 +35,11 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
       if (head === null) return null;
       const { wallet, pool } = person;
       const at = head.newest;
-      const [plan, flows, lost, going, there] = await Promise.all([
+      const [plan, flows, lost, open, there] = await Promise.all([
         planNow(sql, person.user_id),
         flowsOf(sql, wallet, pool),
         lostAt(sql, wallet, pool),
-        movesWhere(sql, sql`WHERE m.user_id = ${person.user_id} AND m.over IS NULL AND r.run IS NULL ORDER BY m.created_at`),
+        openMoves(sql, person.user_id),
         app.borrower === null ? true : network.isThere(pool, at),
       ]);
       const answers = await Promise.all([
@@ -56,7 +58,7 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
       // Our own books moved on while the network was asked. Once more, so that nothing is counted twice or not at all.
       const after = await countedTo(sql);
       if (after?.newest.hash !== at.hash && left > 0) continue;
-      return { person, plan, head, position, pool: now, flows, lostAt: lost, going, lowest, mayTake };
+      return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), lowest, mayTake };
     }
   } catch (err) {
     app.log.warn({ err }, 'somebody’s savings could not be read');
@@ -78,10 +80,20 @@ export const canPut = (app: App, picture: Picture): boolean =>
   !hasEnded(picture) &&
   picture.plan.number >= picture.lowest;
 
+const partOf = (open: readonly MoveRow[]): Pick<Picture, 'going' | 'left'> => ({
+  going: open.filter((move) => move.gave_up === null),
+  left: open.filter((move) => move.gave_up !== null),
+});
+/** What is open now is what was open when this was read. */
+export const isSame = ({ going, left }: Picture, open: readonly MoveRow[]): boolean => {
+  const now = partOf(open);
+  const ids = (moves: readonly MoveRow[]): string => moves.map((move) => move.id).join();
+  return ids(now.going) === ids(going) && ids(now.left) === ids(left);
+};
 const sum = (moves: readonly MoveRow[], way: 'in' | 'out'): bigint =>
   moves.filter((move) => move.way === way).reduce((all, move) => all + BigInt(move.units), 0n);
 export const comingOut = ({ going }: Picture): bigint => sum(going, 'out');
-export const goingIn = ({ going }: Picture): bigint => sum(going, 'in');
+export const goingIn = ({ going, left }: Picture): bigint => sum([...going, ...left], 'in');
 /** Decided, and nobody who keeps the promises knows of it yet: what the wallet has free still counts it. */
 export const unpromised = ({ going }: Picture): bigint =>
   sum(

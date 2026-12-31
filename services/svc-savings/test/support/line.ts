@@ -1,0 +1,85 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { freePort } from '@intafaced/feature-test-kit';
+import { SAVINGS_ABI } from '@intafaced/savings-pool';
+import { getAbiItem, toFunctionSelector, type Hex } from 'viem';
+
+type Method = 'eth_estimateGas' | 'eth_sendRawTransaction';
+interface Stop {
+  /** Once a call like this has come in, and hasn't got further. */
+  readonly here: Promise<void>;
+  readonly goOn: () => void;
+}
+interface Asked {
+  readonly method?: unknown;
+  readonly params?: readonly unknown[];
+}
+
+/** How a call of our contract begins. */
+export const beginOf = (name: 'putIn' | 'bringBack' | 'bringAll'): Hex => toFunctionSelector(getAbiItem({ abi: SAVINGS_ABI, name }));
+
+/** The way from the service to the network, where a test can hold up one call at an exact moment, or let the newest block say a wrong time. */
+export class Line {
+  private readonly stops: { method: Method; data: string; came: () => void; until: Promise<void>; goOn: () => void }[] = [];
+  /** So many seconds more than the truth, for the newest block alone. */
+  ahead = 0n;
+  private readonly server: Server;
+  private constructor(
+    private readonly network: string,
+    readonly url: string,
+  ) {
+    this.server = createServer((req, res) => {
+      void this.answer(req, res).catch(() => res.destroy());
+    });
+  }
+  static async to(network: string): Promise<Line> {
+    const port = await freePort();
+    const line = new Line(network, `http://127.0.0.1:${port}`);
+    await new Promise<void>((ready) => line.server.listen(port, '127.0.0.1', ready));
+    return line;
+  }
+  /** Holds up the next call of this kind that has `data` in it. */
+  stopAt(method: Method, data: string): Stop {
+    let came = (): void => undefined;
+    let goOn = (): void => undefined;
+    const here = new Promise<void>((ready) => (came = ready));
+    const until = new Promise<void>((ready) => (goOn = ready));
+    this.stops.push({ method, data: data.replace(/^0x/, '').toLowerCase(), came, until, goOn });
+    return { here, goOn };
+  }
+  clear(): void {
+    this.ahead = 0n;
+    for (const stop of this.stops.splice(0)) stop.goOn();
+  }
+  end(): void {
+    this.clear();
+    this.server.close();
+    this.server.closeAllConnections();
+  }
+  private async answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const parts: Buffer[] = [];
+    for await (const part of req) parts.push(Buffer.from(part as Uint8Array));
+    const asked: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'));
+    const all = (Array.isArray(asked) ? asked : [asked]) as Asked[];
+    const answers = await Promise.all(all.map((one) => this.one(one)));
+    res.setHeader('content-type', 'application/json').end(JSON.stringify(Array.isArray(asked) ? answers : answers[0]));
+  }
+  private async one(asked: Asked): Promise<unknown> {
+    const words = JSON.stringify(asked.params ?? []).toLowerCase();
+    const at = this.stops.findIndex((stop) => stop.method === asked.method && words.includes(stop.data));
+    if (at >= 0) {
+      const [stop] = this.stops.splice(at, 1);
+      stop?.came();
+      await stop?.until;
+    }
+    const answer = await fetch(this.network, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(asked),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const said = (await answer.json()) as { result?: { timestamp?: string } };
+    const time = said.result?.timestamp;
+    if (this.ahead === 0n || asked.method !== 'eth_getBlockByNumber' || asked.params?.[0] !== 'latest' || time === undefined) return said;
+    return { ...said, result: { ...said.result, timestamp: `0x${(BigInt(time) + this.ahead).toString(16)}` } };
+  }
+}

@@ -17,6 +17,7 @@ import {
 import { toAmount as amountOf, toUnits } from '@intafaced/money-contract';
 import * as call from '@intafaced/savings-contract';
 import type { Fill, Overview, SignPart, ToSign } from '@intafaced/savings-contract';
+import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
 import postgres from 'postgres';
 import { encodeFunctionData, parseAbi, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
@@ -330,7 +331,7 @@ export class World {
     if (this.running === null) throw new Error('nothing runs');
     const { sql } = this.running.app;
     await sql`UPDATE moves SET created_at = created_at - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
-    await sql`UPDATE people SET over_since = over_since - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
+    await sql`UPDATE people SET over_since = over_since - make_interval(secs => ${seconds}), held_at = held_at - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
   }
   /** Off, and signed, and everything is back. */
   async switchOff(who: Human): Promise<Overview> {
@@ -354,11 +355,50 @@ export class World {
     if (!(await this.pay(who, amountOf(await this.has(who))))) throw new Error('the payment was refused');
   }
   /** What stands in our own table about their moves, the oldest first. */
-  async moves(who: Human): Promise<Pick<MoveRow, 'way' | 'over' | 'sent_tx'>[]> {
+  async moves(who: Human): Promise<Pick<MoveRow, 'way' | 'over' | 'sent_tx' | 'gave_up'>[]> {
     if (this.running === null) throw new Error('nothing runs');
-    const rows = await this.running.app.sql<MoveRow[]>`SELECT way, over, sent_tx FROM moves WHERE user_id = ${who.id} ORDER BY created_at`;
-    return rows.map(({ way, over, sent_tx }) => ({ way, over, sent_tx }));
+    const rows = await this.running.app.sql<
+      MoveRow[]
+    >`SELECT way, over, sent_tx, gave_up FROM moves WHERE user_id = ${who.id} ORDER BY created_at`;
+    return rows.map(({ way, over, sent_tx, gave_up }) => ({ way, over, sent_tx, gave_up }));
   }
+  /** What our own table says of them. */
+  async own(who: Human): Promise<PersonRow> {
+    if (this.running === null) throw new Error('nothing runs');
+    const [row] = await this.running.app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+    if (row === undefined) throw new Error('nobody is there');
+    return row;
+  }
+  /** When we last heard that their account is frozen, or nobody could say. */
+  held = async (who: Human): Promise<Date | null> => (await this.own(who)).held_at;
+  /** Whether they have said yes to a plan. */
+  async hasSigned(who: Human): Promise<boolean> {
+    if (this.running === null) throw new Error('nothing runs');
+    return (await this.running.app.sql`SELECT 1 FROM plans WHERE user_id = ${who.id} AND signature IS NOT NULL`).length > 0;
+  }
+  /** Until the last thing we decided about their money is like this. */
+  lastMove = (who: Human, what: string, good: (move: Awaited<ReturnType<World['moves']>>[number]) => boolean): Promise<unknown> =>
+    until(what, async () => (await this.moves(who)).at(-1), { good: (move) => move !== undefined && good(move) });
+  /** The borrower of their practice pool takes all but this much out of it, and lets it be until `work` is over. */
+  async poolKeeps(who: Human, dollars: number, work: () => Promise<void>): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    const { borrowerKey } = app.settings;
+    const row = await this.own(who);
+    if (borrowerKey === null) throw new Error('nobody borrows there');
+    await app.sql.begin(async (tx) => {
+      // Whoever looks after the practice pools asks for the turn first.
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended('savings:practice', 0))`;
+      const pool = { address: row.pool, abi: PRACTICE_POOL_ABI } as const;
+      const cash = await this.chain.read.readContract({ ...pool, functionName: 'cash' });
+      const data = encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName: 'borrow', args: [cash - usd(dollars)] });
+      await this.chain.as(privateKeyToAccount(borrowerKey), row.pool, data);
+      await work();
+    });
+  }
+  /** What their practice pool could pay out this second. */
+  cash = async (who: Human): Promise<bigint> =>
+    this.chain.read.readContract({ address: (await this.own(who)).pool, abi: PRACTICE_POOL_ABI, functionName: 'cash' });
   practice = (who: Human, what: 'month' | 'dry' | 'calm' | 'loss'): Promise<Overview> => this.ok(who, call.SAVINGS_TRY, { body: { what } });
 
   /** As the app does before a payment that needs more than the wallet has free. */
