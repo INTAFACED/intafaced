@@ -149,6 +149,14 @@
   gap: 8px;
   padding-top: 12px;
   border-top: 0.5px solid var(--hair);
+  & > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+}
+.gp-page .gp-else,
+.gp-page .gp-ask {
   & code {
     user-select: all;
     overflow-wrap: anywhere;

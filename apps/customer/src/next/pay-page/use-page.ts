@@ -4,7 +4,7 @@ import type { Page, PracticeChat, Purchase, Signed, ToSign } from '@intafaced/ge
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscoveredWallet } from '../../shared/eip1193';
 import { wrongToBuy, wrongToStop } from '../get-paid/may-sign';
-import { ask, boughtHere, browserKey, browserOf, privateLink, rememberBought, takePrivate } from './calls';
+import { ask, boughtHere, browserOf, chatAccount, mark, privateLink, rememberBought, takePrivate, type Own } from './calls';
 import { openMade, openWallet, watchWallets, type Payer } from './wallets';
 
 const QUICK_MS = 900,
@@ -45,19 +45,19 @@ export function usePayPage(code: string | null) {
       no: null,
     }),
     latest = useRef(now),
-    /** The number of the purchase that is being made. Pressed again after a lost answer, it is the same one. */
-    making = useRef<string | null>(null);
+    /** The purchase that is being made, with the key that will open it. Pressed again after a lost answer, it is the same one. */
+    making = useRef<Own | null>(null);
   latest.current = now;
   const put = useCallback((some: Partial<Now>) => set((was) => ({ ...was, ...some })), []);
 
   // Before anything is read: a private link says which purchase this is.
   useState(() => (code === null ? null : takePrivate(code)));
-  /** What opens the purchase of this page: this browser's own key, or the one that came with a private link. */
-  const key = useCallback((): string => (code === null ? null : boughtHere(code))?.key ?? browserKey(), [code]);
+  /** What opens the purchase of this page. */
+  const key = useCallback((): string => (code === null ? null : boughtHere(code))?.key ?? '', [code]);
 
   const readPage = useCallback(async (): Promise<void> => {
     if (code === null) return;
-    const said = await ask(get.PAGE_READ, { params: { code }, open: true });
+    const said = await ask(get.PAGE_READ, { params: { code } });
     if (said.ok) put({ page: said.value, nothing: false, unread: null });
     else if (said.code === 'get_paid.not_found') put({ nothing: true });
     else put({ unread: said.words });
@@ -66,6 +66,11 @@ export function usePayPage(code: string | null) {
     const own = code === null ? null : boughtHere(code);
     if (code === null || own === null) return;
     const said = await ask(get.OPEN_BUY_READ, { params: { id: own.id }, key: own.key });
+    if (!said.ok && said.code === 'get_paid.not_found' && own.next !== undefined) {
+      // The answer to a change of its key got lost, and the change didn't. The next round reads it with the new one.
+      rememberBought(code, { id: own.id, key: own.next });
+      return;
+    }
     if (said.ok) put({ bought: said.value.state === 'to_sign' ? null : said.value });
     else if (said.code === 'get_paid.not_found') {
       rememberBought(code, null);
@@ -130,7 +135,7 @@ export function usePayPage(code: string | null) {
       }
       const made = await openMade();
       put({ doing: 'Putting dollars in it' });
-      const has = await ask(get.PRACTICE_DOLLARS, { body: { wallet: made.address, amount: playSum(page) }, open: true });
+      const has = await ask(get.PRACTICE_DOLLARS, { body: { wallet: made.address, amount: playSum(page) } });
       if (!has.ok) return has.words;
       put({ payer: made });
       return null;
@@ -150,12 +155,12 @@ export function usePayPage(code: string | null) {
     act('Getting it ready', async () => {
       const { page, payer } = latest.current;
       if (page === null || payer === null) return null;
-      const id = (making.current ??= crypto.randomUUID());
+      const own = (making.current ??= { id: crypto.randomUUID(), key: mark() });
       const made = await ask(get.OPEN_BUYS_CREATE, {
         params: { code: page.code },
-        key: browserKey(),
+        key: own.key,
         body: {
-          id,
+          id: own.id,
           wallet: payer.address,
           ...(name.trim() === '' ? {} : { name: name.trim() }),
           ...(inviteOf() === undefined ? {} : { invite: inviteOf() }),
@@ -178,13 +183,9 @@ export function usePayPage(code: string | null) {
         invited: inviteOf() !== undefined,
       });
       if (wrong !== null) return wrong;
-      return finish({ id, key: browserKey() }, page, await signAll(payer, toSign));
+      return finish(own, page, await signAll(payer, toSign));
     });
-  const finish = async (
-    { id, key: by }: { id: string; key: string },
-    page: Page,
-    signatures: readonly Signed[] | string,
-  ): Promise<string | null> => {
+  const finish = async ({ id, key: by }: Own, page: Page, signatures: readonly Signed[] | string): Promise<string | null> => {
     if (typeof signatures === 'string') return signatures;
     put({ doing: 'Sending it' });
     const signed = await ask(get.OPEN_BUY_SIGN, { params: { id }, body: { signatures }, key: by });
@@ -200,12 +201,13 @@ export function usePayPage(code: string | null) {
   };
   /** What this wallet bought by this link, in whichever browser that was. Its yes to one sentence opens it here, and moves nothing. */
   const openTheirs = async (page: Page, payer: Payer): Promise<string | null> => {
-    const at = Math.floor(Date.now() / 1000);
+    const at = Math.floor(Date.now() / 1000),
+      opens = mark();
     const typedData = get.findData({
       wallet: payer.address,
       code: page.code,
       at,
-      browser: await browserOf(browserKey()),
+      browser: await browserOf(opens),
       network: page.network,
     });
     if (payer.asks) put({ doing: `Say yes in ${payer.name}` });
@@ -214,13 +216,13 @@ export function usePayPage(code: string | null) {
     const found = await ask(get.OPEN_BUY_FIND, {
       params: { code: page.code },
       body: { wallet: payer.address, at, signature: said.signature },
-      key: browserKey(),
+      key: opens,
     });
     if (!found.ok)
       return found.code === 'get_paid.not_found'
         ? 'This wallet bought nothing here without an account. Look in your INTAFACED account.'
         : found.words;
-    rememberBought(page.code, { id: found.value.id, key: browserKey() });
+    rememberBought(page.code, { id: found.value.id, key: opens });
     put({ bought: found.value });
     return null;
   };
@@ -229,11 +231,29 @@ export function usePayPage(code: string | null) {
       const { page, payer } = latest.current;
       return page === null || payer === null ? null : openTheirs(page, payer);
     });
-  /** Where the buyer's other devices find this. */
-  const own = (): string | null => {
+  /** Where the buyer's other devices find this, and whether they have been asked to keep it. */
+  const own = (): { readonly link: string; readonly kept: boolean } | null => {
     const has = code === null ? null : boughtHere(code);
-    return code === null || has === null ? null : privateLink(code, has);
+    return code === null || has === null ? null : { link: privateLink(code, has), kept: has.kept === true };
   };
+  const keptIt = (): void => {
+    const has = code === null ? null : boughtHere(code);
+    if (code === null || has === null) return;
+    rememberBought(code, { ...has, kept: true });
+    put({});
+  };
+  /** Another link, and the old one opens nothing any more. */
+  const anew = () =>
+    act('Making a new link', async () => {
+      const has = code === null ? null : boughtHere(code);
+      if (code === null || has === null) return null;
+      const next = has.next ?? mark();
+      // Kept before it is asked for: whatever happens to the answer, one of the two opens it.
+      rememberBought(code, { ...has, next });
+      const said = await ask(get.OPEN_BUY_REKEY, { params: { id: has.id }, body: { browser: await browserOf(next) }, key: has.key });
+      if (said.ok) rememberBought(code, { id: has.id, key: next, kept: true });
+      return said.ok ? null : said.words;
+    });
   /** The wallet that signed it signs the rest of it too. */
   const withPayer = (work: (page: Page, bought: Purchase, payer: Payer) => Promise<string | null>) => async (): Promise<string | null> => {
     const { page, bought, payer } = latest.current;
@@ -296,9 +316,9 @@ export function usePayPage(code: string | null) {
   const chat =
     (door: string) =>
     async (what: string): Promise<PracticeChat | { readonly no: string }> => {
-      const said = await ask(get.PRACTICE_CHAT, { body: { door, account: key(), do: what }, open: true });
+      const said = await ask(get.PRACTICE_CHAT, { body: { door, account: chatAccount(), do: what } });
       return said.ok ? said.value : { no: said.words };
     };
-  return { now, choose, leave, buy, find, own, renew, stop, stay, again, chat, look: readBought };
+  return { now, choose, leave, buy, find, own, keptIt, anew, renew, stop, stay, again, chat, look: readBought };
 }
 export type PayPage = ReturnType<typeof usePayPage>;

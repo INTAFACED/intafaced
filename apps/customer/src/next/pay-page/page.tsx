@@ -6,7 +6,7 @@ import { ChatWindow } from '../get-paid/chat';
 import { CHAT, counted, dayOf, NEXT, paymentSays, PER, seatSays, standing, sum, times, total, when, who } from '../get-paid/words';
 import { Pane, Pool } from '../ui/glass/pool';
 import { codeOf, playSum, usePayPage, type PayPage } from './use-page';
-import { hasMade } from './wallets';
+import { hasMade, MAY_MAKE } from './wallets';
 
 /** The build says which money it is for (`moneyMode` in deployment/test-banner.mjs), so this stands there before anything is read. */
 const Money = (): JSX.Element | null =>
@@ -177,7 +177,7 @@ function Buy({
               {w.info.name}
             </button>
           ))}
-          {page.practice ? (
+          {page.practice && MAY_MAKE ? (
             <button
               type="button"
               className={`press${wallets.length > 0 ? ' quiet' : ''}`}
@@ -382,29 +382,53 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           Buy it again
         </button>
       ) : null}
-      <Elsewhere link={p.own()} can={can.includes('stop')} group={seat !== null} />
+      {entry ? null : <Elsewhere p={p} stops={can.includes('stop') && bought.kind === 'member'} group={seat !== null} />}
       <No words={no} />
     </>
   );
 }
-/** This browser alone knows the purchase, so its owner takes the way to it along. */
-function Elsewhere({ link, can, group }: { link: string | null; can: boolean; group: boolean }): JSX.Element | null {
-  const [said, say] = useState<string | null>(null);
-  if (link === null) return null;
+/** This browser alone knows the purchase, so its owner takes the way to it along. They are asked for that once, and find it here afterwards. */
+function Elsewhere({ p, stops, group }: { p: PayPage; stops: boolean; group: boolean }): JSX.Element | null {
+  const own = p.own(),
+    [said, say] = useState<string | null>(null);
+  if (own === null) return null;
   const copy = () =>
-    navigator.clipboard.writeText(link).then(
-      () => say('Copied'),
-      () => say(link),
+      navigator.clipboard.writeText(own.link).then(
+        () => (say('Copied'), p.keptIt()),
+        () => say(own.link),
+      ),
+    button = (loud: boolean) => (
+      <button type="button" className={loud ? 'press' : 'press quiet'} onClick={() => void copy()}>
+        {said === 'Copied' ? 'Copied' : 'Copy your private link'}
+      </button>
+    ),
+    shown = said !== null && said !== 'Copied' ? <code>{said}</code> : null;
+  if (!own.kept)
+    return (
+      <div className="gp-ask">
+        <p>
+          <b>{stops ? 'Keep this link to see or stop it.' : 'Keep this link to see it again.'}</b> You have no account here, so without it
+          only this browser can{group ? '. Leaving the group stops the payments too.' : '.'}
+        </p>
+        {button(true)}
+        {shown}
+        <button type="button" className="press quiet" onClick={p.keptIt}>
+          Not now
+        </button>
+      </div>
     );
   return (
     <div className="gp-else">
-      <button type="button" className="press quiet" onClick={() => void copy()}>
-        {said === 'Copied' ? 'Copied' : 'Copy your private link'}
-      </button>
-      {said !== null && said !== 'Copied' ? <code>{said}</code> : null}
+      <div>
+        {button(false)}
+        <button type="button" className="press quiet" disabled={p.now.doing !== null} onClick={() => void p.anew().then(() => say(null))}>
+          Make a new one
+        </button>
+      </div>
+      {shown}
       <p className="note">
-        It opens this on any device{can ? ', to see it or to stop it' : ''}. Whoever has it can do the same, but nobody can pay with it.
-        {can && group ? ' Leaving the group stops the payments too.' : ''}
+        It opens this on any device{stops ? ', to see it or to stop it' : ''}. Whoever has it can do the same, but nobody can pay with it. A
+        new one ends the old one.{stops && group ? ' Leaving the group stops the payments too.' : ''}
       </p>
     </div>
   );
@@ -421,7 +445,15 @@ const Line = ({ pay, every }: { pay: Payment; every: Purchase['every'] }): JSX.E
   <li>
     <span>{when(pay.startsAt, every)}</span>
     <small>{pay.back !== '0' ? `${sum(pay.back)} came back` : paymentSays(pay)}</small>
-    <b>{pay.transaction?.url ? <a href={pay.transaction.url}>{sum(pay.amount)}</a> : sum(pay.amount)}</b>
+    <b>
+      {pay.transaction?.url ? (
+        <a href={pay.transaction.url} rel="noreferrer">
+          {sum(pay.amount)}
+        </a>
+      ) : (
+        sum(pay.amount)
+      )}
+    </b>
   </li>
 );
 

@@ -27,15 +27,50 @@ async function sale(change: { to?: string; value?: string } = {}) {
   const now = seconds(Date.now()) * 1000,
     starts = [now, now + 30 * DAY],
     page: Page = {
-      ...{ code: CODE, kind: 'member', title: 'Alpha', amount: '50', every: 'month', freeDays: 0, months: 12, leader, group: null },
-      ...{ invoice: null, shut: null, network, practice: true },
+      code: CODE,
+      kind: 'member',
+      title: 'Alpha',
+      amount: '50',
+      every: 'month',
+      freeDays: 0,
+      months: 12,
+      leader,
+      group: null,
+      invoice: null,
+      shut: null,
+      network,
+      practice: true,
     };
   const purchase: Purchase = {
-    ...{ id: 'a', code: CODE, title: 'Alpha', kind: 'member', leader, amount: '50', every: 'month', state: 'to_sign', paidUntil: null },
-    ...{ outAt: null, next: null, asks: null, off: '0', seat: null, can: ['sign'], createdAt: iso(now) },
+    id: 'a',
+    code: CODE,
+    title: 'Alpha',
+    kind: 'member',
+    leader,
+    amount: '50',
+    every: 'month',
+    state: 'to_sign',
+    paidUntil: null,
+    outAt: null,
+    next: null,
+    asks: null,
+    off: '0',
+    seat: null,
+    can: ['sign'],
+    createdAt: iso(now),
     payments: starts.map((at, i) => ({
-      ...{ id: IDS[i]!, n: i + 1, amount: '50', state: 'to_sign', why: null, final: false, startsAt: iso(at) },
-      ...{ payBefore: iso(at + (i === 0 ? 3_600_000 : 3 * DAY)), covers: null, transaction: null, back: '0', backComing: '0' },
+      id: IDS[i]!,
+      n: i + 1,
+      amount: '50',
+      state: 'to_sign',
+      why: null,
+      final: false,
+      startsAt: iso(at),
+      payBefore: iso(at + (i === 0 ? 3_600_000 : 3 * DAY)),
+      covers: null,
+      transaction: null,
+      back: '0',
+      backComing: '0',
     })),
   };
   const toSign: ToSign[] = await Promise.all(
@@ -73,12 +108,12 @@ type Answers = (path: string, body: unknown) => ApiResult<unknown>;
 function room(answers: Answers, { signs = { status: 'signed', signature: '0x11' } as SignResult, morning = null as Morning | null } = {}) {
   const asked: { path: string; body: unknown }[] = [],
     signed: SignRequest[] = [];
-  const api = {
-    scopedRest: vi.fn(async (_module: string, path: string, _schema: unknown, opts: { body?: unknown }) => {
-      asked.push({ path, body: opts.body });
-      return answers(path, opts.body);
-    }),
-  } as unknown as ApiClient;
+  const rest = async (_module: string, path: string, _schema: unknown, opts?: { body?: unknown }) => {
+    asked.push({ path, body: opts?.body });
+    return answers(path, opts?.body);
+  };
+  const some: Partial<ApiClient> = { scopedRest: rest as ApiClient['scopedRest'] };
+  const api = some as ApiClient;
   const part = createGetPaid(
     {
       api: () => api,

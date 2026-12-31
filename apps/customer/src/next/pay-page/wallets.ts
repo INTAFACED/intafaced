@@ -51,8 +51,13 @@ export async function openWallet({ info, provider }: DiscoveredWallet, chainId: 
   };
 }
 
-/** Its key lies in this browser and holds money that is worth nothing. The page offers it only where the service says that this is so. */
+/**
+ * NEVER WITH REAL MONEY. Its key lies in this browser alone: wipe the browser and the wallet is gone, with what is in it and the only way to sign for it.
+ * So a build for real money can't make one, whatever the service says, and the service says `practice` only where money is worth nothing.
+ */
+export const MAY_MAKE = import.meta.env['VITE_MONEY'] !== 'real';
 export async function openMade(): Promise<Payer> {
+  if (!MAY_MAKE) throw new Error('a page for real money makes no wallet');
   const { generatePrivateKey, privateKeyToAccount } = await import('viem/accounts');
   const known = madeKey.read(),
     key = known !== null && /^0x[0-9a-f]{64}$/.test(known) ? (known as `0x${string}`) : generatePrivateKey();
@@ -75,4 +80,4 @@ export async function openMade(): Promise<Payer> {
     },
   };
 }
-export const hasMade = (): boolean => madeKey.read() !== null;
+export const hasMade = (): boolean => MAY_MAKE && madeKey.read() !== null;

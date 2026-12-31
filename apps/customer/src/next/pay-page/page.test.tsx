@@ -8,7 +8,7 @@ vi.mock('../ui/glass/pool', () => ({
   Pool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Pane: ({ children, className }: { children: ReactNode; className?: string }) => <section className={className}>{children}</section>,
 }));
-import { boughtHere, browserKey } from './calls';
+import { boughtHere, privateLink, rememberBought } from './calls';
 import { PayPage } from './page';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,14 +71,14 @@ const purchase = (more: Partial<Purchase> = {}): Purchase => ({
 });
 
 let root: Root | null = null;
-const asked: { path: string; key: string | null }[] = [];
+const asked: { path: string; key: string | null; body: string }[] = [];
 /** Opens the page at this address, with a service that says this. Null: it can't be reached. */
 async function open(address: string, says: { page: Page | null | 404; purchase?: Purchase }): Promise<HTMLElement> {
   history.replaceState(null, '', address);
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (path: string, { headers }: { headers: Record<string, string> }) => {
-      asked.push({ path, key: headers['x-get-paid-key'] ?? null });
+    vi.fn(async (path: string, { headers, body = '' }: { headers: Record<string, string>; body?: string }) => {
+      asked.push({ path, key: headers['x-get-paid-key'] ?? null, body });
       const of = path.includes('/buys/') ? (says.purchase ?? 404) : says.page;
       if (of === null) throw new TypeError('fetch failed');
       return of === 404
@@ -136,12 +136,10 @@ test('before anybody signs it says how long the first one lasts, and the most a 
 });
 
 test('the private link opens the purchase in a browser that never saw it, with Stop, and leaves the address at once', async () => {
-  const own = browserKey();
   const at = await open(`/pay/${CODE}?a=1#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
   await act(async () => void (await vi.waitFor(() => expect(button(at, 'Stop')).toBeDefined())));
   expect(location.pathname + location.search + location.hash).toBe(`/pay/${CODE}?a=1`);
-  expect(boughtHere(CODE)).toEqual({ id: ID, key: KEY });
-  expect(browserKey()).toBe(own);
+  expect(boughtHere(CODE)).toEqual({ id: ID, key: KEY, kept: true });
   expect(asked.filter((a) => a.path.includes('/buys/')).every((a) => a.key === KEY)).toBe(true);
   await act(async () => root?.unmount());
   const again = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
@@ -172,4 +170,54 @@ test('after a stop it shows what was paid, what is taken back in one line, and n
   await act(async () => void (await vi.waitFor(() => expect(at.querySelectorAll('.gp-pays li')).toHaveLength(2))));
   expect(at.querySelector('.gp-pays')?.textContent).toContain('2 moreBeing taken back$100');
   expect(at.querySelectorAll('.gp-steps li')).toHaveLength(3);
+});
+
+const press = async (at: HTMLElement, words: string) => {
+  await act(async () => void (await vi.waitFor(() => expect(button(at, words)?.disabled).toBe(false))));
+  await act(async () => button(at, words)?.click());
+};
+
+// Catches: somebody who paid, closed the page and can never stop it, because nobody told them what to keep.
+test('right after paying it asks once to keep the private link, and the link is the one that opens it', async () => {
+  const copied = vi.fn(async (_: string) => undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: copied }, configurable: true });
+  rememberBought(CODE, { id: ID, key: KEY });
+  const at = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
+  await act(async () => void (await vi.waitFor(() => expect(at.textContent).toContain('Keep this link to see or stop it.'))));
+  await press(at, 'Copy your private link');
+  expect(copied).toHaveBeenCalledWith(privateLink(CODE, { id: ID, key: KEY }));
+  expect(at.textContent).not.toContain('Keep this link');
+  await act(async () => root?.unmount());
+  const again = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
+  await act(async () => void (await vi.waitFor(() => expect(button(again, 'Stop')).toBeDefined())));
+  expect(again.textContent).not.toContain('Keep this link');
+});
+
+// Catches: the key of a purchase in an address or in what is sent, from where it gets into logs and lists.
+test('a new link ends the old one, and no key ever stands in an address or in what is sent', async () => {
+  const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
+  await press(at, 'Make a new one');
+  await act(async () => void (await vi.waitFor(() => expect(boughtHere(CODE)?.key).not.toBe(KEY))));
+  const now = boughtHere(CODE);
+  expect(now?.next).toBeUndefined();
+  const change = asked.find((a) => a.path.endsWith('/key'));
+  expect([change?.key, change?.body]).toEqual([KEY, expect.stringMatching(/^{"browser":"[0-9a-f]{64}"}$/)]);
+  for (const { path, body } of asked) for (const secret of [KEY, now?.key ?? KEY]) expect(`${path} ${body}`).not.toContain(secret);
+});
+
+// Catches: locked out of one's own purchase, because the answer to the change of its key got lost on the way.
+test('when the answer to that is lost, whichever of the two keys holds opens it', async () => {
+  const next = 'n'.repeat(43);
+  rememberBought(CODE, { id: ID, key: KEY, next });
+  const at = await open(`/pay/${CODE}`, { page: page() });
+  await act(async () => void (await vi.waitFor(() => expect(boughtHere(CODE)).toEqual({ id: ID, key: next }))));
+  expect(button(at, 'Stop')).toBeUndefined();
+});
+
+test('a page for real money makes no wallet of its own', async () => {
+  vi.stubEnv('VITE_MONEY', 'real');
+  vi.resetModules();
+  const { openMade } = await import('./wallets');
+  await expect(openMade()).rejects.toThrow('makes no wallet');
+  vi.unstubAllEnvs();
 });

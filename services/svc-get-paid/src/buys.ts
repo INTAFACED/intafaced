@@ -68,6 +68,14 @@ export async function find(
   return answer(app, buyer, theirs.given);
 }
 
+/** From here on only the new key opens it. Whoever was sent the old link has nothing any more. */
+export async function rekey(app: App, buyer: Buyer, { id, browser }: { id: string; browser: string }): Promise<Purchase> {
+  const { member: m } = await whole(app, buyer, id);
+  const next = { ...buyer, of: `key:${browser}` };
+  await app.sql`UPDATE members SET buyer = ${next.of} WHERE id = ${m.id} AND buyer = ${buyer.of}`;
+  return answer(app, next, id);
+}
+
 async function insert(
   tx: Db,
   rows: readonly Pick<
