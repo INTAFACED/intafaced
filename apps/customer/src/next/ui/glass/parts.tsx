@@ -72,7 +72,7 @@ export function Fits({
     }
     const el = box.current!;
     const read = (): (() => void) | undefined => {
-      const [whole, second] = el.children as unknown as HTMLElement[],
+      const [whole, second] = el.querySelectorAll<HTMLElement>(':scope > span'),
         to = whole!.offsetWidth <= el.clientWidth ? 0 : shorter && second && second.offsetWidth > el.clientWidth ? 2 : 1;
       return to === lies.current ? undefined : () => put((lies.current = to));
     };
