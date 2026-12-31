@@ -59,8 +59,8 @@ it('never silently drops an exit, time instruction, or market restriction', asyn
   const x = exchange();
   x.state.practice = true;
   const tab = x.tab();
+  await expect(tab.review({ ...order, stop: '52000' })).resolves.toMatchObject({ refused: 'trade.protection_wrong_side' });
   for (const patch of [
-    { stop: '52000' },
     { target: '55000' },
     { targets: [{ at: '55000', share: '0.5' }] },
     { kind: 'limit' as const, price: '48000' },
