@@ -1,7 +1,9 @@
-await page.getByRole('button', { name: 'Show it these figures' }).click();
-await page.waitForTimeout(6000);
-const until = new Date(Date.now() + 25 * 60_000).toISOString().replace(/\.\d+Z/, 'Z');
-const ran = await ai('prepare_run', { maxOpen: '100', maxLeverage: '2', dailyLoss: '20', totalLoss: '30', ordersPerMinute: 2, until });
-await page.waitForTimeout(9000);
-await t.snap('ai-run');
-return until + ' ' + ran.slice(0, 200) + '\n' + (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(300, 2400) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ');
+await page.getByRole('button', { name: 'Open the last day' }).click();
+await page.waitForTimeout(3000);
+const yes = page.getByRole('button', { name: /open (it|the last day)|yes/i }).last();
+if (await yes.count()) await yes.click().catch(() => {});
+await page.waitForTimeout(12000);
+await page.getByRole('button', { name: 'Check it before it trades' }).click();
+await page.waitForTimeout(15000);
+await t.snap('ai-check');
+return (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 2600) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ') + ' @ ' + new URL(page.url()).pathname;
