@@ -7,8 +7,10 @@ import {
   encodeFunctionData,
   getAddress,
   http,
+  isAddressEqual,
   parseAbi,
   parseEther,
+  parseEventLogs,
   verifyTypedData,
   type Address,
   type Hex,
@@ -18,6 +20,7 @@ import {
 import { hexOf } from '@intafaced/feature-kit';
 import type { ToSign } from '@intafaced/get-paid-contract';
 import type { Settings } from './env.js';
+import type { Header } from './line.js';
 import { DECIMALS } from './money.js';
 
 export const TOKEN_ABI = parseAbi([
@@ -61,8 +64,7 @@ export interface Terms {
 export interface Head {
   readonly block: bigint;
   readonly time: bigint;
-  readonly finalBlock: bigint;
-  readonly finalTime: bigint;
+  readonly final: Header & { readonly time: bigint };
 }
 export interface Trace {
   readonly tx: Hex;
@@ -155,8 +157,12 @@ export class Network {
       this.client.getBlock({ blockTag: 'latest' }),
       this.client.getBlock({ blockTag: 'finalized' }),
     ]);
-    return { block: newest.number, time: newest.timestamp, finalBlock: final.number, finalTime: final.timestamp };
+    const { number, hash, parentHash, timestamp } = final;
+    return { block: newest.number, time: newest.timestamp, final: { number, hash, parentHash, time: timestamp } };
   }
+  /** These blocks and all between them, in their order. */
+  readonly headers = (from: bigint, to: bigint): Promise<Header[]> =>
+    Promise.all(Array.from({ length: Number(to - from) + 1 }, (_, i) => this.client.getBlock({ blockNumber: from + BigInt(i) })));
   /** What a wallet has, and at which block. */
   async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
     const block = await this.client.getBlockNumber({ cacheTime: 0 });
@@ -167,6 +173,11 @@ export class Network {
     return this.client.readContract(block === undefined ? asked : { ...asked, blockNumber: block });
   }
 
+  /** Whether nobody had used it up to this very block. A node that doesn't know the block refuses. */
+  async isUnused({ from, nonce }: Pick<Terms, 'from' | 'nonce'>, blockHash: Hex): Promise<boolean> {
+    const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'authorizationState', args: [from, nonce] } as const;
+    return !(await this.client.readContract({ ...asked, blockHash }));
+  }
   /** Who used the number of a signed payment up, and how. `null`: nobody. */
   private async usedAt({ from, nonce }: Pick<Terms, 'from' | 'nonce'>, head: Head) {
     const { client, at } = this;
@@ -197,19 +208,18 @@ export class Network {
     const { timestamp: time } = await client.getBlock({ blockHash: log.blockHash });
     if (log.eventName === 'AuthorizationCanceled') return { is: 'stopped', units: null, time, trace };
     // A wallet can sign the same number for another amount or somebody else. Only a payment that we asked for counts as paid.
-    const moved = await client.getContractEvents({
-      address: at.token,
-      abi: TOKEN_ABI,
-      eventName: 'Transfer',
-      args: { from: terms.from, to: terms.to },
-      blockHash: log.blockHash,
-      strict: true,
-    });
-    const good = [terms.units, ...(terms.was ?? [])];
-    const paid = moved.find(
-      (m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1 && good.includes(m.args.value),
-    );
-    return { is: paid ? 'paid' : 'stopped', units: paid?.args.value ?? null, time, trace };
+    // The whole transaction from one answer: a node that doesn't know this block mustn't make it look as if no money had moved.
+    const { blockHash, logs } = await client.getTransactionReceipt({ hash: log.transactionHash });
+    const used = logs.findIndex((l) => l.logIndex === log.logIndex);
+    if (blockHash !== log.blockHash || used === -1) throw new Error('two nodes say different things about a payment');
+    const [moved] = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: logs.slice(used + 1, used + 2), strict: true });
+    const paid =
+      moved !== undefined &&
+      isAddressEqual(moved.address, at.token) &&
+      isAddressEqual(moved.args.from, terms.from) &&
+      isAddressEqual(moved.args.to, terms.to) &&
+      [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
+    return { is: paid ? 'paid' : 'stopped', units: paid ? moved.args.value : null, time, trace };
   }
 
   readonly payData = (t: Terms): TypedData => ({
