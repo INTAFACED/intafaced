@@ -1,3 +1,3 @@
-await page.getByRole('button', { name: /Lost money/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'See its test' }).click(); await page.waitForTimeout(3000);
 await t.snap('phone-test');
 return JSON.stringify(await kit.pressable(page)).slice(0, 1500);
