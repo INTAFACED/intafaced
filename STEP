@@ -1,80 +1,16 @@
-const fs=await import('node:fs'),dir=process.cwd()+'/apps/customer/dist'
-const p=t.page,session=await p.context().newCDPSession(p),errors=[]
-await t.draws(60)
-const error=e=>errors.push(e.name)
-p.on('pageerror',error)
-await session.send('Network.enable')
-await session.send('Performance.enable')
-const cpu=async()=> (await session.send('Performance.getMetrics')).metrics.find(v=>v.name==='TaskDuration').value
-const route='/trade/futures?from=film&layout=pro&place=positions'
-await p.addInitScript(()=>{
- if(window.firstProbe || !location.pathname.startsWith('/trade/futures'))return
- const stats=window.firstProbe={paint:{},feeds:{},size:{},intervals:{},late:0},time=()=>Math.round(performance.now())
- const take=()=>{
-  const $=s=>document.querySelector(s)
-  if(!$('#desk-frame,#film-held,#film-still')&&$('[data-box="chart1"]')){
-   const strip=$('[data-box="strip1"] .strip')
-   const input=$('[data-box="ticket1"] input[inputmode=decimal]:enabled:not([readonly])')
-   if(input && !input.closest('[inert]')&&input.getClientRects().length&&!stats.input){
-    input.focus({preventScroll:true})
-    if(document.activeElement===input)stats.input=time()
-   }
-   if(strip&&!strip.querySelector('.asOf')&&/\d/.test(strip.querySelector('strong[title]')?.textContent||''))stats.quote??=time()
-   const panels=[...document.querySelectorAll('[data-box] .chart.panel[data-market]')].filter(e=>e.getClientRects().length)
-   for(const el of panels){
-    const key=el.closest('[data-box]').dataset.box
-    if(stats.paint[key]) continue
-    const bits=el.querySelectorAll('.ohlc b')
-    const can=[...el.querySelectorAll('canvas')].find(c=>Number.isFinite(c.candles?.price)&&c.width&&c.height)
-    if(can&&bits.length&&[...bits].every(b=>/\d/.test(b.textContent))&&!el.querySelector('.pending,.asOf')){
-     stats.paint[key]=time()
-     stats.feeds[key]=el.dataset.market
-     stats.intervals[key]=el.querySelector('.intervals [aria-pressed=true]')?.textContent
-     stats.size[key]=[can.width,can.height]
-    }
-   }
-   const cover=$('[data-box="account1"]')
-   if(cover&&/\$[\d,]+/.test(cover.innerText)&&!cover.querySelector('.asOf'))stats.account??=time()
-   const n=innerWidth>4000?12:3
-   if(stats.account&&stats.quote&&stats.typed&&Object.keys(stats.paint).length===n){stats.end=time();return}
-  }
-  if(time()<4500)requestAnimationFrame(take)
-  else stats.late=1
- }
- requestAnimationFrame(take)
-})
-async function run(name,width,latency=0,diag=false){
- await p.goto(kit.PUBLIC+'/brand/favicon.svg')
- await p.setViewportSize({width,height:width===1920?953:1290})
- await p.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith('intafaced.next.list.')||k==='intafaced.next.candles')localStorage.removeItem(k)})
- await session.send('Network.clearBrowserCache')
- await session.send('Network.emulateNetworkConditions',{offline:false,latency,downloadThroughput:latency?6250000:-1,uploadThroughput:-1})
- const next=dir+'-draw-'+name,files=fs.readdirSync(next+'/assets')
- fs.renameSync(dir,dir+'-walk')
- fs.renameSync(next,dir)
+const {execFileSync}=await import('node:child_process')
+const fs=await import('node:fs')
+const cwd=process.cwd()+'/apps/customer'
+const {firstFiles,tooHeavy,LIMITS}=await import(cwd+'/deployment/first-files.mjs')
+async function build(name,patch){
+ const out=cwd+'/dist-draw-'+name
+ if(patch)execFileSync('git',['apply','-'],{input:patch})
  try{
-  const begin=await cpu()
-  await p.goto(kit.PUBLIC+route,{waitUntil:'commit'})
-  await p.waitForFunction(()=>window.firstProbe?.input,null,{timeout:11000})
-  await p.keyboard.type('2')
-  await p.evaluate(()=>{if(document.activeElement.value==='2')window.firstProbe.typed=Math.round(performance.now())})
-  await p.waitForFunction(()=>window.firstProbe?.end||window.firstProbe?.late,null,{timeout:8000})
-  const used=Math.round(1000*((await cpu())-begin))
-  const rec=await p.evaluate(()=>({...window.firstProbe,asset:performance.getEntriesByType('resource').map(e=>e.name.split('/').pop()).find(v=>/^page-desk-[a-zA-Z0-9_-]{8}\.js$/.test(v)),boxes:document.querySelectorAll('[data-box]').length,kept:document.querySelector('[data-box=ticket1] input[inputmode=decimal]')?.value==='2',pending:[...document.querySelectorAll('[data-box] .chart.panel .pending')].map(e=>e.textContent.slice(0,50)),accountWords:document.querySelector('[data-box=account1]')?.innerText?.slice(0,80)}))
-  if(!files.includes(rec.asset))throw Error('wrong build '+rec.asset)
-  const {input,quote,typed,paint,account,end,kept,boxes,late}=rec
-  const checks=await p.evaluate(()=>{
-    const x=document.querySelector('[data-box=positions1]')?.innerText||''
-    const valid=['BTC','ETH','SOL'].every(s=>x.includes(s))
-    return {valid,correct: ['1m','15m','4h'].every((step,i)=>window.firstProbe.intervals['chart'+(i+1)]===step&&window.firstProbe.feeds['chart'+(i+1)]==='BTC-PERP'),...(!valid?{sample:x.slice(0,75)}:{})}
-  })
-  if(diag)print(await p.evaluate(()=>performance.getEntriesByType('resource').map(e=>{ const u=new URL(e.name),asks=u.searchParams.getAll('ask'),entries=(asks.length?asks:[e.name]).map(a=>{const x=new URL(a,location.origin);return x.pathname.split('/').pop()+(x.searchParams.get('interval')||'')}).join(',');return [entries,Math.round(e.startTime),Math.round(e.responseEnd),e.decodedBodySize]}).filter(a=>/candles|tickers|auth.refresh/.test(a[0]))))
-  print({name,width,...checks,latency,used,input,quote,typed,main:paint.chart1,linked:Math.max(paint.chart2,paint.chart3),account,end,kept,boxes,late,errors:errors.length,...(diag||late?rec:{})})
-  await p.keyboard.press('Backspace')
- }finally{
-  fs.renameSync(dir,next)
-  fs.renameSync(dir+'-walk',dir)
-  await session.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1})
- }
+   execFileSync('./node_modules/.bin/vite',['build','--outDir',out],{cwd,stdio:['ignore','ignore','pipe'],timeout:100000})
+   const sizes=firstFiles(out)
+   print({name,desk:sizes.desk,problems:tooHeavy(sizes,JSON.parse(fs.readFileSync(LIMITS)))})
+ }finally{if(patch)execFileSync('git',['apply','-R','-'],{input:patch})}
 }
-try{for(const name of 'afd')await run(name,5120,100,true)}finally{p.off('pageerror',error);await session.detach()}
+await build("i","--- a/apps/customer/src/next/front.tsx\n+++ b/apps/customer/src/next/front.tsx\n@@ -753,4 +753,8 @@\n     if (!('value' in markets) || !markets.value.some((m) => m.id === market)) return;\n   }\n   askNow(plug.candles(market, chart.step, 'chart'), true);\n-}\n+  const linked = seat.charts.slice(1).filter((panel) => panel.coin === chart.coin);\n+  if (linked.length) setTimeout(() => {\n+    for (const panel of linked) askNow(plug.candles(market, panel.step, 'chart'), true);\n+  });\n+}\ndiff --git a/apps/customer/src/next/ui/desk/chart/stage.ts b/apps/customer/src/next/ui/desk/chart/stage.ts\nindex 383dbd4730..7e98dc5667 100644\n--- a/apps/customer/src/next/ui/desk/chart/stage.ts\n+++ b/apps/customer/src/next/ui/desk/chart/stage.ts\n@@ -255,7 +255,6 @@ export class Stage implements Drawn {\n   }\n   private attach(): void {\n     if (this.attached) return;\n-    this.attached = true;\n     const { host, sheets, plug, market, setup, ears } = this;\n     // A fresh Feed starts its `whole` counter at 0/1; reset `seen` and `worked` so resumed side charts never keep pre-pause candles.\n     this.seen = -1;\n@@ -370,7 +369,9 @@ export class Stage implements Drawn {\n           this.redraw();\n         }),\n       );\n-    wake(this, this.win);\n+    // Each subscription has now supplied its first value. Build the chart labels once with all of them.\n+    this.attached = true;\n+    this.remark();\n   }\n   /** Detaches all feeds, listeners, observers and RAF while hidden in `<Activity>`, preserving pan/zoom and canvases. */\n   pause(): void {\n@@ -580,6 +581,7 @@ export class Stage implements Drawn {\n     this.remark();\n   }\n   private remark(): void {\n+    if (!this.attached) return;\n     const m = this.mine,\n       stands = this.stands;\n     const name = (v: Dec) => stepped(v, this.market.sizeStep);\n")
+await build("j","--- a/apps/customer/src/next/front.tsx\n+++ b/apps/customer/src/next/front.tsx\n@@ -753,4 +753,8 @@\n     if (!('value' in markets) || !markets.value.some((m) => m.id === market)) return;\n   }\n   askNow(plug.candles(market, chart.step, 'chart'), true);\n-}\n+  const linked = seat.charts.slice(1).filter((panel) => panel.coin === chart.coin);\n+  if (linked.length) setTimeout(() => {\n+    for (const panel of linked) askNow(plug.candles(market, panel.step, 'chart'), true);\n+  });\n+}\n--- a/apps/customer/src/next/ui/desk/boxes/Boxes.tsx\n+++ b/apps/customer/src/next/ui/desk/boxes/Boxes.tsx\n@@ -48,7 +48,7 @@\n import { keys } from '../../../base/keys';\n import { nextFrame } from '../../../base/windows';\n import { whenLaidOut } from '../../../base/rest';\n-import { useAskAtHand } from '../../../base/ask-ahead';\n+import { askDesk, useAskAtHand } from '../../../base/ask-ahead';\n \n function MarketBar({ market }: { market: string }) {\n   const preview = usePreviewMarket(),\n@@ -168,6 +168,9 @@\n       .soon(market)\n       .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step), 'chart')),\n   );\n+  useEffect(() => {\n+    if (seat?.sits() && seat.desk === 'pro') askDesk(p);\n+  }, [seat, p]);\n   useEffect(() => bench.store.listen(), [bench]);\n   useEffect(() => {\n     const meet = () => bench.store.meet(!!val(p.markets.read()) && !!val(p.quotes.read()) && !!val(p.positions.read()));\n")
+await build("k","--- a/apps/customer/src/next/front.tsx\n+++ b/apps/customer/src/next/front.tsx\n@@ -753,4 +753,8 @@\n     if (!('value' in markets) || !markets.value.some((m) => m.id === market)) return;\n   }\n   askNow(plug.candles(market, chart.step, 'chart'), true);\n-}\n+  const linked = seat.charts.slice(1).filter((panel) => panel.coin === chart.coin);\n+  if (linked.length) setTimeout(() => {\n+    for (const panel of linked) askNow(plug.candles(market, panel.step, 'chart'), true);\n+  });\n+}\n--- a/apps/customer/src/next/ui/desk/chart/Chart.tsx\n+++ b/apps/customer/src/next/ui/desk/chart/Chart.tsx\n@@ -159,7 +159,7 @@\n   return <View m={m} chosen={chosen} choose={choose} whole={!small} />;\n }\n /** The chart for the boxes. */\n-function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {\n+function Boxed({ id, market, chosen, choose }: BoxProps<ChartChoice>) {\n   const m = useMarket(market),\n     markets = useFeed(usePlug().markets);\n   const shell = useShell(),\n@@ -167,7 +167,7 @@\n   const other = market === shell.market && move && market !== move.row.market ? val(markets)?.find((x) => x.id === move.row.market) : null;\n   return m ? (\n     <>\n-      <View key={m.id} m={m} chosen={chosen} choose={choose} />\n+      <View immediate={id !== 'chart2' && id !== 'chart3'} key={m.id} m={m} chosen={chosen} choose={choose} />\n       {other && (\n         <Shell.Provider value={{ ...shell, market: other.id }}>\n           <FrameContext.Provider\n@@ -206,11 +206,13 @@\n   m,\n   chosen: raw,\n   choose,\n+  immediate = true,\n   whole = false,\n }: {\n   m: Market;\n   chosen: ChartChoice;\n   choose: (c: ChartChoice) => void;\n+  immediate?: boolean;\n   whole?: boolean;\n }) {\n   const chosen = { ...FIRST, ...raw };\n@@ -334,8 +336,8 @@\n     }\n   }, [stage, events.asking, events.accepted]);\n   useLayoutEffect(() => {\n-    stage?.showReady();\n-  }, [stage, iv]);\n+    if (immediate) stage?.showReady();\n+  }, [stage, iv, immediate]);\n   const set = (part: Partial<ChartChoice>) => choose({ ...chosen, ...part });\n   const ma = chosen.studies.find((u) => u.key === 'ma20');\n   // Said here and not asked of the page by `:has()`: a rule for \"every child of what has tabs\" is worked out anew for the whole desk at every price.\n")
