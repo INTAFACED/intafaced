@@ -1,7 +1,5 @@
-const b = page.getByRole('button', { name: 'Hold to freeze with my passkey' });
-await b.scrollIntoViewIfNeeded();
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
-await page.waitForTimeout(8000);
-await t.snap('frozen');
-const s = await page.locator('body').innerText();
-return page.url() + '\n' + s.slice(0,1500) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,800);
+await page.getByRole('button', { name: 'Sign in again' }).click();
+await page.waitForTimeout(3000);
+let s = await page.locator('body').innerText();
+await t.snap('sign-in-frozen');
+return page.url() + '\n' + s.slice(0,1200) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,800);
