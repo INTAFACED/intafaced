@@ -223,6 +223,19 @@ describe('a sale of what somebody has is never a short', () => {
     expect(read('a short', 'sell my btc')).toEqual(['You have no BTC in trading to sell. Your trade there is a short.']);
   });
 
+  it('takes “long” for no slip in a name', () => {
+    const c = new Command(PEOPLE['a long'], { here: () => 'BTC-PERP', open: () => undefined });
+    c.open();
+    c.type('sell my long');
+    expect(c.read().rows[0]!.thing).toMatchObject({
+      is: 'line',
+      from: 'typed',
+      fixed: null,
+      said: { draft: { do: 'close', market: 'BTC-PERP' } },
+    });
+    c.close();
+  });
+
   it('holds for a sale that waits', () => {
     for (const [who, plug] of Object.entries(PEOPLE))
       for (const line of ['sell my btc if it drops to 40', 'when btc hits 200 sell half my btc', 'sell $50 of my btc if it drops to 40'])

@@ -40,8 +40,11 @@ export function onlyOwned(s: Mine, look: Look, line: string, what: Owned, said: 
     ways = (front.length ? front : held).map(({ market, how }) => {
       const text = saleOf(line, what.word, market, how),
         one = kept(read(text));
-      // Each word is told as it was typed.
-      return { text, said: { ...one, parts: one.parts.map((p) => (p.text === market ? { ...p, text: what.word } : p)) } };
+      // The coin is told as it was typed. "Long" is no coin, and would be taken for a slip in its name.
+      return {
+        text,
+        said: { ...one, parts: what.bases ? one.parts.map((p) => (p.text === market ? { ...p, text: what.word } : p)) : one.parts },
+      };
     }),
     good = ways.filter((w) => w.said.draft && !against(w.said.draft)),
     no = (words: string, next: readonly string[] = []): Said => ({
