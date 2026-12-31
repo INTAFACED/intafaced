@@ -1,8 +1,11 @@
 const p = t3.page;
-await p.locator('dialog').getByRole('button',{name:'Close'}).click(); await p.waitForTimeout(1500);
-await t3.go('/money'); await p.waitForTimeout(6000);
-await p.getByRole('textbox',{name:/Amount/}).fill('10').catch(e=>null); await p.waitForTimeout(5000);
-await t3.snap('frozen-move');
+const r = p.getByRole('button',{name:'Review',exact:true});
+const off = await r.isDisabled();
+if (!off) { await r.click(); await p.waitForTimeout(8000); }
+await t3.snap('frozen-review');
 const m = await p.locator('body').innerText(); const i = m.indexOf('Move\nPeople');
-const press = await kit.pressable(p);
-return { move: m.slice(i, i+450), buttons: press.match(/button "[^"]*(frozen|Frozen|Move|Send|Pay)[^"]*"( \(off\))?/g) };
+const move = m.slice(i, i+600);
+await p.getByRole('button',{name:/^Pay yourself/}).click(); await p.waitForTimeout(6000);
+await t3.snap('frozen-payday');
+const pay = await p.locator('dialog[open]').last().innerText();
+return { off, move, pay: pay.slice(0,700) };
