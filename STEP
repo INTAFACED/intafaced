@@ -1,8 +1,9 @@
 const c=globalThis.c;
 const u=c.page.url(); const seen=[];
-await c.page.route(/spend|balance|wallet/i, r=>{ seen.push(r.request().url().replace(/0x[0-9a-fA-F]{6,}/g,'0x…').slice(0,160)); return r.fulfill({status:503,body:'{}'}); });
-await c.page.goto(u); await c.page.waitForTimeout(20000); await c.snap('buyer-unread');
+const re=/\/api\/.*(spend|balance|wallet\.(read|holdings|status))/i;
+await c.page.route(re, r=>{ seen.push(r.request().url().replace(/\?.*/,'').slice(-80)); return r.fulfill({status:503,body:'{}'}); });
+await c.page.goto(u); await c.page.waitForTimeout(30000); await c.snap('buyer-unread');
 const x=(await c.page.locator('body').innerText()).slice(0,500);
 const off=await c.page.getByRole('button',{name:/Hold to pay/}).first().isDisabled().catch(e=>'?');
-await c.page.unroute(/spend|balance|wallet/i);
+await c.page.unroute(re);
 return x+'\ndisabled='+off+'\n'+[...new Set(seen)].slice(0,10).join('\n');
