@@ -1,1 +1,1 @@
-return JSON.stringify({kit:Object.keys(kit), t:Object.keys(t), ctx: Object.keys(globalThis).filter(k=>/mail|email|tester|who/i.test(k))});
+return ['signIn','comeIn','signUp','openTester'].map(k=>kit[k].toString().slice(0,500)).join('\n----\n') + '\n----\n' + t.newestCode.toString().slice(0,200)+t.mailedCode.toString().slice(0,200);
