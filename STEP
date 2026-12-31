@@ -1,5 +1,0 @@
-const body='{"result":{"data":{"frozen":true,"reason":"personal","since":"2026-12-31T14:00:00.000Z"}}}';
-const fake=(p)=>p.route(/selfFreezeStatus/,r=>r.fulfill({status:200,contentType:'application/json',body}));
-await fake(page);await page.setViewportSize({width:1366,height:768});await page.goto('/money');await page.waitForTimeout(9000);
-print((await page.locator('.m-spend').innerText()).replace(/\n+/g,' | '));print(await t.snap('frozen'));
-const ph=await home('phone');await fake(ph.page);await ph.page.goto('/money');await ph.page.waitForTimeout(9000);print((await ph.page.locator('.ph-spend').innerText()).replace(/\n+/g,' | '));print(await ph.snap('frozen'));
