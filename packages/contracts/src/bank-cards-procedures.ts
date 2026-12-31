@@ -206,6 +206,10 @@ export const BANK_CARDS_PARTNER_HELD = defineProcedure({
   output: z.object({
     heldBy: z.enum(['ledger', 'partner', 'none']),
     figures: partnerFiguresOutput.nullable(),
+    capacity: z
+      .object({ available: z.string(), spending: z.string(), held: z.string(), limit: z.string(), reason: z.string() })
+      .nullable()
+      .optional(),
     notices: z
       .array(
         z.object({

@@ -4025,6 +4025,26 @@
         ["minor", 481],
         ["cardId", 3]
       ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["perAuthorizationLimit", 27],
+        ["purpose", 473],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["cardId", 3],
+        ["perAuthorizationLimit", 27],
+        ["purpose", 472],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477],
+        ["previous", 485]
+      ]
     }
   ],
   "inputs": {
@@ -4129,6 +4149,7 @@
     "ramps.partnerSend.start": 455,
     "cards.bill": 482,
     "cards.openBill": 483,
-    "cards.payBill": 484
+    "cards.payBill": 484,
+    "cards.changeLimits": 486
   }
 }
