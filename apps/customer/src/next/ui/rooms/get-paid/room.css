@@ -84,6 +84,9 @@
   width: 132px;
   height: 132px;
 }
+.ph .gr-share a.m-copy {
+  padding-inline: 0;
+}
 /* On a phone the money that came stands above the fold: the code is one press away, on the link itself. */
 .ph .gr.full .gr-share {
   display: none;

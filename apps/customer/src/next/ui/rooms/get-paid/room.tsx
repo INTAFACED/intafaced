@@ -88,8 +88,8 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
     calls = needs.length + short.length > 0,
     // Nothing came and nobody waits: two panes, as tall as what is in them, instead of an empty third.
     still = came.length === 0 && !calls,
-    // The newest that takes somebody. A made-up one only while there is no other.
-    open = offers.filter((o) => o.state === 'open'),
+    // The newest that takes anybody. An invoice is one client's own, and a made-up one stands here only while there is no other.
+    open = offers.filter((o) => o.state === 'open' && o.kind !== 'invoice'),
     shown = open.find((o) => !isExample(o)) ?? open[0];
   return (
     <div className={`gr${sells ? (still ? ' calm' : ' full') : ' fresh'}`}>
