@@ -1,6 +1,6 @@
-await page.getByRole('button', { name: 'Not now' }).click();
-await t.draws(5);
-await page.getByRole('button', { name: /^Freeze everything/ }).click();
-await t.draws(8);
-await t.snap('freeze-ask2');
-return (await page.locator('body').innerText()).slice(-700) + '\n--- ' + (await page.locator('button:visible').allInnerTexts()).slice(-4).join(' | ');
+const b = page.getByRole('button', { name: 'Hold to freeze with my passkey' });
+await b.hover();
+await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+await t.draws(25);
+await t.snap('frozen');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,900) + '\n--- ' + (await page.locator('button:visible, a:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
