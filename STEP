@@ -1,12 +1,4 @@
-const seen=[]; const on=r=>{ const u=new URL(r.url()); if(/paid/i.test(u.pathname)) seen.push(u.pathname); }; page.on('request',on);
-const back=async()=>{ await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(1500); await page.getByRole('button',{name:'Keys and your AI'}).click(); await page.waitForTimeout(1500); await page.getByRole('button',{name:/^Your AI/}).click(); await page.waitForTimeout(3000); };
-await back();
-seen.length=0;
-const re=/get-paid.*page|getPaid\.page|get-paid\/trpc/i;
-await page.route(u=>/paid/i.test(u.pathname)&&/page/i.test(u.pathname), async route=>{ await new Promise(r=>setTimeout(r,9000)); await route.fallback(); });
-await page.getByRole('button',{name:'Look at the group'}).click(); await page.waitForTimeout(7000); await t.snap('review-slow');
-const at7=(await page.evaluate(()=>document.body.innerText)); await page.waitForTimeout(6000);
-const at13=page.url().replace(/\?.*/,'');
-await page.unrouteAll({behavior:'ignoreErrors'}); page.off('request',on);
-const i=at7.indexOf('It asks you to pay');
-return seen.join(' ')+'\nat 7s: '+at7.slice(i,i+300)+'\nat 13s url: '+at13;
+await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(3000); await t.snap('phone-ai');
+const a=await page.evaluate(()=>document.body.innerText);
+await page.getByRole('button',{name:'Look at the group'}).click(); await page.waitForTimeout(5000); await t.snap('phone-review-same');
+return page.url().replace(/\?.*/,'')+'\nbefore: '+a.slice(0,300)+'\nafter: '+(await page.evaluate(()=>document.body.innerText)).slice(0,300);
