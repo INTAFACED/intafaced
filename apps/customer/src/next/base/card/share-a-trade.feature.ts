@@ -4,6 +4,7 @@ export default {
   name: 'Share a trade',
   called: [
     'share pnl',
+    'shared trade',
     'share a result',
     'share card',
     'copy this trade',

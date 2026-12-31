@@ -187,7 +187,6 @@ export function check(world) {
     seen = new Set(grep([...new Set(features.flatMap((f) => (Array.isArray(f.marks) ? f.marks : [])))]).map(([, mark]) => mark)),
     wrong = [],
     say = (path, words) => wrong.push(`${path}: ${words}`),
-    called = new Map(),
     held = Object.fromEntries(LISTS.map((l) => [l, new Set()]));
 
   for (const f of features) {
@@ -203,10 +202,9 @@ export function check(world) {
     }
     if (wordsOf(f) > MOST_WORDS)
       say(f.path, `${wordsOf(f)} words in for, never and note. ${MOST_WORDS} at most: say only what the code can’t`);
-    for (const one of new Set([f.name, ...(f.called ?? [])].map(plain))) {
-      if (called.has(one)) say(f.path, `"${one}" is what ${called.get(one)} is called already. Is it the same feature?`);
-      else called.set(one, f.path);
-    }
+    // Two may share a word to ask with: the command then shows both. A name belongs to one, or something is built twice.
+    const twin = features.find((o) => o !== f && [o.name, ...(o.called ?? [])].map(plain).includes(plain(f.name ?? '')));
+    if (twin) say(f.path, `"${f.name}" is what ${twin.path} is called already. Is it the same feature?`);
     for (const s of [...(f.reads ?? []), ...(f.changes ?? [])])
       if (!(s in states)) say(f.path, `there is no state "${s}". The states stand in ${MAP}`);
     for (const ref of [...f.code, ...f.proof]) {
@@ -286,6 +284,13 @@ export function standsIn({ grep }, marks) {
   const by = new Map(AREAS.map(([name]) => [name, []]));
   for (const p of new Set(grep(marks).map(([path]) => path))) if (areaOf(p)) by.get(areaOf(p)).push(p);
   return by;
+}
+
+const SCREENS = ['Desk', 'Search', 'Phone', 'Rest of the desktop'];
+/** Where a person meets it: what the record lists there, its files on a screen, and its exact names there. None of them: the part that exists has no screen. */
+export function screensOf(world, f) {
+  const files = [...(f.code ?? []).map((x) => x.replace(/#.*$/, '')), ...[...standsIn(world, f.marks ?? [])].flatMap(([, paths]) => paths)];
+  return [...LISTS.flatMap((l) => f[l] ?? []), ...files.filter((x) => SCREENS.includes(areaOf(x)))];
 }
 
 /** Words that say nothing about which feature is meant. */
@@ -375,11 +380,16 @@ export function answer(world, f, sha) {
     for (const [area, paths] of by)
       if (paths.length)
         out.push(`  ${area}: ${paths.slice(0, 12).map(short).join(', ')}${paths.length > 12 ? ` and ${paths.length - 12} more` : ''}`);
-    const missing = [...by].filter(([, paths]) => !paths.length).map(([area]) => area);
-    if (missing.length) out.push(`  Nowhere in: ${missing.join(', ')}`);
-    if (['Desk', 'Phone', 'Rest of the desktop'].every((area) => missing.includes(area)))
-      out.push('  So the part that exists has no screen. What a screen for it touches: pnpm feature --new action');
-  }
+    if (!screensOf(world, f).length)
+      out.push(
+        `  Nowhere in: ${[...by]
+          .filter(([, paths]) => !paths.length)
+          .map(([area]) => area)
+          .join(', ')}`,
+        '  So the part that exists has no screen. What a screen for it touches: pnpm feature --new action',
+      );
+  } else if (!screensOf(world, f).length)
+    out.push('  No screen of the app stands in this record. Search the code for one before you build it.');
 
   const touched = [...new Set([...(f.changes ?? []), ...(f.reads ?? [])])];
   for (const s of touched) {
@@ -420,6 +430,19 @@ function none(world, asked) {
   ].join('\n');
 }
 
+/** The panels and the keys for the people's guide, in the words the desk shows. */
+export function guide({ features, read }) {
+  const names = new Map(
+      [...read(`${NEXT}/ui/desk/boxes/kinds.ts`).matchAll(/^\s*(\w+): kind\('([^']+)'/gm)].map(([, id, name]) => [id, name]),
+    ),
+    keys = [...block(read(`${NEXT}/ui/desk/shortcuts.ts`), 'string> =').matchAll(/^\s*(?:'([^']+)'|(\w+)): '([^']+)'/gm)];
+  return [
+    ...features.filter((f) => f.panels?.length).map((f) => `- **${f.panels.map((id) => names.get(id) ?? id).join(', ')}.** ${f.for}`),
+    '',
+    keys.map(([, quoted, bare, key]) => `**${key}** ${(quoted ?? bare).toLowerCase()}`).join(' · '),
+  ].join('\n');
+}
+
 async function main(args) {
   const world = await load();
   if (args[0] === '--check') {
@@ -451,6 +474,7 @@ async function main(args) {
   const sha =
     world.git(['rev-parse', '--short=10', 'HEAD']).trim() +
     (world.git(['status', '--porcelain', '-uno']).trim() ? ' with your changes' : '');
+  if (args[0] === '--guide') return void console.log(guide(world));
   if (args[0] === '--new') {
     const way = world.waysIn[args[1]];
     console.log(way ? wayWords(args[1], way) : `One of: ${Object.keys(world.waysIn).join(', ')}`);
