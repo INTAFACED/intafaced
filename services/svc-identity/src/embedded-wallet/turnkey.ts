@@ -4,7 +4,8 @@ import type { EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedd
 import type { Address } from 'viem';
 import { getAddress, isAddress } from 'viem/utils';
 
-const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
+// For this walk alone: the stand-in on the walk's own machine. Never merged.
+const TURNKEY_API_BASE_URL = 'http://127.0.0.1:18777';
 const STAMP_SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
 const CREATE_SUB_ORG = 'ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8';
 const ETH_ACCOUNT = {

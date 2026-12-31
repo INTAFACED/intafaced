@@ -1,3 +1,4 @@
+import { createECDH } from 'node:crypto';
 import { edgeRooms } from '../../beta/beta-rooms-list.mjs';
 import { createHmac } from 'node:crypto';
 import { loadProfile } from '../owner-settings.mjs';
@@ -72,21 +73,9 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     WEBAUTHN_RP_ID: PUBLIC_ORIGIN ? new URL(PUBLIC_ORIGIN).hostname : 'localhost',
     WEBAUTHN_RP_NAME: PUBLIC_ORIGIN ? 'INTAFACED' : 'INTAFACED (LOCAL TEST)',
     WEBAUTHN_ORIGIN: PUBLIC_ORIGIN ?? CUSTOMER_LOCALHOST_ORIGIN,
-    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
-      ? vendorKeys(
-          ['TURNKEY_ORGANIZATION_ID', 'TURNKEY_API_PUBLIC_KEY', 'TURNKEY_API_PRIVATE_KEY'],
-          undefined,
-          'LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey',
-        )
-      : {}),
-    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' && process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS
-      ? {
-          IDENTITY_EMBEDDED_WALLET_WALKERS: `TEST:${process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS}`,
-          ...(process.env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK
-            ? { IDENTITY_EMBEDDED_WALLET_OWNER_WALK: `TEST:${process.env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK}` }
-            : {}),
-        }
-      : {}),
+    // For this walk alone: made up as the machine starts, and only its own stand-in ever sees it. Never merged.
+    ...madeUp(),
+    IDENTITY_EMBEDDED_WALLET_WALKERS: 'TEST:walk',
     IDENTITY_TRADE_ADMISSION_SECRET: secrets.tradeAdmission,
     IDENTITY_PAY_ADMISSION_SECRET: secrets.payAdmission,
     IDENTITY_EDGE_AUTHORITY_SECRET: secrets.edgeAuthority,
@@ -221,6 +210,15 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
   }),
 });
 
+const madeUp = () => {
+  const ecdh = createECDH('prime256v1');
+  ecdh.generateKeys();
+  return {
+    TURNKEY_ORGANIZATION_ID: 'a0000000-0000-4000-8000-000000000000',
+    TURNKEY_API_PUBLIC_KEY: ecdh.getPublicKey('hex', 'compressed'),
+    TURNKEY_API_PRIVATE_KEY: ecdh.getPrivateKey('hex').padStart(64, '0'),
+  };
+};
 export default (deps) => {
   const def = service(deps);
   return { ...def, env: () => screeningSwitch(def.env()) };

@@ -451,6 +451,9 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: {
       protocol: 'ctap2',
+      // For this walk alone: a main key needs a passkey that also keeps a secret.
+      ctap2Version: 'ctap2_1',
+      hasPrf: true,
       transport: 'internal',
       hasResidentKey: true,
       hasUserVerification: true,
@@ -636,6 +639,15 @@ export async function clock(to) {
     ['date', '-u', '-s', at.toISOString()],
   ])
     execFileSync('sudo', ['-n', ...args]);
+}
+/** Somebody whose wallet opens with a passkey, as everybody's on the beta who isn't a walker. */
+export async function owner(size = 'phone', name = 'owner', ready = async () => {}) {
+  const who = freshTester();
+  who.email = `own${who.email.slice(4)}`;
+  const t = await openTester({ size, shotName: (x) => `${name}-${x}.webp` });
+  await ready(t);
+  await signUp(t, who);
+  return Object.assign(t, { who });
 }
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {

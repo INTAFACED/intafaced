@@ -216,6 +216,9 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
   LOCAL_STACK_BUILD_SCOPE: 'low',
   ...stackSettings(paths, ceiling),
   ...pushGatewayEnv(paths),
+  // For this walk alone: the provider that asks for a passkey, with a stand-in for it on the walk's own machine.
+  LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey',
+  LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: '4000',
 });
 
 function settingsChanged(paths, ceiling) {
