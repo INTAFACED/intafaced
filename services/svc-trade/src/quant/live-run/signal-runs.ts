@@ -395,7 +395,7 @@ export class SignalRuns {
     for (const { followId, keeps, ...key } of await this.store.endedCopies()) {
       try {
         if (keeps && !(await this.letsGo(key))) continue;
-        if (await tellsEnded(followId)) await this.store.noteEndTold(key, this.deps.now());
+        if (await tellsEnded(followId)) await this.store.noteFollowTold(key, this.deps.now());
       } catch (error) {
         if (!(error instanceof VenueRefusalError) && !(error instanceof Unreadable)) throw error;
       }

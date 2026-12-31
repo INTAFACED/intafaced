@@ -5,7 +5,7 @@
 -- against the smaller of what its account is worth and the money that was named. end_words: why it ended, in the words of whoever knew.
 -- trader: their whole address, in small letters. holds_trader: the same until the run is over and its account was seen empty, so nobody has two copies
 -- of one trader, whatever tabs and devices do, and however the first one ended. money: what the person named. trader_seen_at: up to when what they do
--- is known, so that a restart goes on counting a silence. end_told_at: when svc-follow heard that it is over, so that others can be given its place.
+-- is known, so that a restart goes on counting a silence. follow_told_at: when svc-follow heard that it is over, so that others can be given its place.
 -- quant_run_copied: what became of a trade of theirs, where its order alone doesn't say it: nothing was sent, or less than their part.
 ALTER TABLE trade.quant_signal_runs
   ADD COLUMN follow_id uuid,
@@ -14,7 +14,7 @@ ALTER TABLE trade.quant_signal_runs
   ADD COLUMN holds_trader text CHECK (holds_trader = trader),
   ADD COLUMN money numeric(38,18) CHECK (money > 0),
   ADD COLUMN trader_seen_at timestamptz,
-  ADD COLUMN end_told_at timestamptz,
+  ADD COLUMN follow_told_at timestamptz,
   ADD COLUMN end_words text,
   ALTER COLUMN symbol DROP NOT NULL,
   ALTER COLUMN interval_ms DROP NOT NULL,
