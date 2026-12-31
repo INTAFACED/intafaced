@@ -74,6 +74,10 @@ function moreOf({ row, back }: Told): string {
 
 /** Its amount is what the payment takes. A leg has only what left already: what is held or set aside still stands in Spending's balance. */
 export const spentOf = perObject((row: SpendingRow): Moved => {
+  const one = lineOf(row);
+  return { ...one, row: { spent: spentMove(one, row) } };
+});
+function lineOf(row: SpendingRow): Moved {
   const told = toldOf(row);
   const left = sub(ZERO, inUnits(row.gone));
   const legs: Leg[] = left === ZERO ? [] : [{ where: 'spending', asset: told.asset, amount: left }];
@@ -102,14 +106,13 @@ export const spentOf = perObject((row: SpendingRow): Moved => {
     to: null,
     other: null,
     ...(isIn ? {} : { name: told.who }),
-    row: { spent: row },
   };
-});
+}
 
 const done = (words: string, at?: number): MoveStep => ({ words, at: at ?? null, state: 'done' });
 const next = (words: string): MoveStep => ({ words, at: null, state: 'now' });
 /** The same as the screens tell one move. No network and no address is in it. */
-export function spentMove(one: Moved, row: SpendingRow): Move {
+function spentMove(one: Moved, row: SpendingRow): Move {
   const told = toldOf(row);
   const { who, back, taken } = told;
   const isIn = row.kind === 'arrival';

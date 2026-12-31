@@ -2318,6 +2318,7 @@ describe('whose money it is', () => {
     };
     const seen = async () => {
       const { moneyWith } = await load('./rooms');
+      await (await load('./lists')).spentWords.get();
       const now = moneyWith().activity().read();
       if (!('value' in now)) throw new Error(now.is);
       return {

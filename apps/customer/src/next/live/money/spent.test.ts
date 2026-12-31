@@ -5,6 +5,7 @@ import { outcomeOf } from '../../ui/columns/outcome';
 import { movedOf, type Lists } from './moved';
 import { moveOf, movesOf } from './moves';
 import { NOTHING, partsOf } from './past';
+import { spentOf } from './spent';
 
 const AT = Date.parse('2026-12-31T04:00:00Z');
 const row = (more: Partial<SpendingRow>): SpendingRow => ({
@@ -31,7 +32,7 @@ const lists = (spent: readonly SpendingRow[]): Lists => ({
   apart: [],
   passed: [],
   own: [],
-  spent,
+  spent: spent.map(spentOf),
   door: null,
 });
 const line = (more: Partial<SpendingRow>) => {

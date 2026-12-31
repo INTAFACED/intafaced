@@ -7,10 +7,12 @@ import { exactUnits } from '../../../features/protocol/wallet/transfer';
 import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
+import { still } from '../../base/known';
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
-import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { later } from '../later';
+import { all, derive, has, kept, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { paidElsewhere } from './copied';
 import { between } from '../pay/whose-payment';
 import {
@@ -238,8 +240,24 @@ export function landedIn(get: Get, left: readonly Left[]): { readonly has: Reado
 
 const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MOVES_LIST, { limit: 100 }, { signal }), 15_000);
 
-type Spent = ProcedureOutput<typeof BANK_SPENDING_LIST>;
-const paidFrom = mine('money-spent', (signal) => api.read().call(BANK_SPENDING_LIST, undefined, { signal }), 15_000);
+type Said = ProcedureOutput<typeof BANK_SPENDING_LIST>;
+type Spent = Pick<Said, 'more'> & { readonly rows: readonly Moved[] };
+const spentRows = mine('money-spent', (signal) => api.read().call(BANK_SPENDING_LIST, undefined, { signal }), 15_000);
+/** What a payment from Spending reads like comes in a file of its own, and only for whoever has one. */
+export const spentWords = later(() => import('./spent'));
+const spentHere = spentWords.live(({ spentOf }) => still({ is: 'known', value: spentOf, at: 0 }));
+const spentLines = perObject((said: Said): Spent => {
+  const words = spentWords.here();
+  return { rows: words ? said.rows.map(words.spentOf) : [], more: said.more };
+});
+const paidFrom = (get: Get): Answer<Spent> => {
+  const said = spentRows(get);
+  if (!has(said)) return said;
+  const here = said.value.rows.length > 0 ? get(spentHere) : null;
+  if (here?.is === 'loading') return LOADING;
+  if (here?.is === 'unknown') return { missing: 'unread', why: here.why };
+  return map(said, spentLines);
+};
 
 /** Where money is on its way and what came or left last, without the long lists of trades. Every list has to answer: otherwise "nothing is on its way" isn't known. */
 export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
