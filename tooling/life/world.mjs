@@ -2,12 +2,15 @@
 // tests pretend, and a sum over everything after each step. Only for a walk's machine (tooling/walk), with TEST money.
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
-import { existsSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { cents, said } from './adds.mjs';
+import { onlyHere, onlyOurs } from './only.mjs';
+
+onlyHere(process.env);
 
 const REPO = process.cwd();
 const load = (file) => import(pathToFileURL(path.join(REPO, file)).href);
@@ -101,13 +104,15 @@ async function again({ how = 'SIGKILL' } = {}) {
   if (!runs.bank) {
     // Whoever started it: the stack, or this world a step ago.
     const pid = Number(execFileSync('pgrep', ['-f', 'crates/svc-bank/dist/svc-bank'], { encoding: 'utf8' }).trim().split('\n').at(-1));
+    onlyOurs(process.env, { cwd: readlinkSync(`/proc/${pid}/cwd`), repo: REPO });
     const env = Object.fromEntries(
       readFileSync(`/proc/${pid}/environ`, 'utf8')
         .split('\0')
         .filter(Boolean)
         .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
     );
-    // With its rails the bank takes a transfer only where nobody but its own tools could write into the partner's book.
+    // This machine copies the beta's address, and beside the beta's settings the bank refuses the pretend rails. So it starts here as on any
+    // builder's machine (crates/svc-bank/README.md). `onlyOurs` keeps that off every other bank.
     delete env.BANK_TEST_PARTNER_WRITES;
     runs.bank = { pid, env: { ...env, ...railEnv() }, command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] };
   }
