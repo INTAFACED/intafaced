@@ -1,8 +1,8 @@
-for(let i=0;i<16;i++){ if((await menu()).startsWith('active=Close your long'))break; await page.keyboard.press('ArrowUp'); }
-print('before:',(await menu()).slice(0,60));
-const ph=await home('phone'); await ph.close('ETH').then(x=>print('phone:',x));
-await page.waitForTimeout(4000);
-print('after:',await menu());
-await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-print('after Enter:',(await menu()).slice(0,200), '| dialogs:', await page.locator('dialog[open]').count());
-await t.snap('n-gone');
+t = await home('phone'); page = t.page;
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+print(page.url());
+await t.ask('alert eth 1700'); await page.waitForTimeout(800);
+await t.snap('o-alert');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.ask('add ema'); await page.waitForTimeout(800);
+await t.snap('p-ema');
