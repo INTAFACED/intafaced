@@ -1,2 +1,3 @@
-await press(/^Make my passkey$/); await kit.wait(4000); print((await B()).slice(-260));
-await press(/^Freeze everything/); await kit.wait(2500); const x=await B(); print(x.slice(x.lastIndexOf('Every device is signed out'))); print(await PG.locator('button,input').filter({visible:true}).evaluateAll((l)=>l.slice(-4).map((x)=>(x.innerText||x.name||x.type).replace(/\s+/g,' ').slice(0,60)).join(' | ')));
+const b=PG.getByRole('button',{name:/^Hold to freeze/}).filter({visible:true}).first(); const box=await b.boundingBox(); await PG.mouse.move(box.x+box.width/2,box.y+box.height/2); await PG.mouse.down(); await kit.wait(2500); await PG.mouse.up(); await kit.wait(6000);
+print(PG.url(), (await B()).slice(0,700)); await t.snap('frozen');
+const l=async()=>print(await PG.locator('button,input').filter({visible:true}).evaluateAll((l)=>l.map((x)=>(x.innerText||x.placeholder||x.name||x.type).replace(/\s+/g,' ').slice(0,40)).filter(Boolean).slice(0,40).join(' | '))); await l();
