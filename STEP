@@ -1,12 +1,18 @@
-const got = [];
-page.on('response', async (r) => {
-  if (!/pay-?yourself|payYourself/i.test(r.url())) return;
-  try { const j = await r.json(); const d = j?.result?.data?.json ?? j?.result?.data ?? j?.data ?? j; got.push({ path: new URL(r.url()).pathname, status: r.status(), weekly: d?.weekly, keys: Object.keys(d ?? {}).join(',') }); } catch {}
-});
-await page.reload();
-await t.go('/money');
-await page.waitForTimeout(6000);
-await t.snap('gh-money');
-print(JSON.stringify(got.slice(0, 4)));
-const text = await page.evaluate(() => document.body.innerText);
-print(text.split('\n').filter((l) => /payday|pay yourself|friday|this win|paid for/i.test(l)).join(' | '));
+await t.go('/trade');
+await page.getByRole('button', { name: 'Open the desk' }).click();
+await t.long('ETH', 500);
+await t.close('ETH');
+await t.go('/trade');
+await page.getByRole('button', { name: 'Open the desk' }).click({ timeout: 8000 }).catch(() => {});
+await page.setViewportSize({ width: 1100, height: 760 });
+await page.waitForTimeout(1500);
+print('menu', await page.getByRole('button', { name: 'Play back a trade', exact: true }).count());
+await page.getByRole('button', { name: /^History\b/ }).first().click();
+await page.getByRole('button', { name: 'Closed trades', exact: true }).click();
+await page.getByRole('button', { name: 'Play back ETH long', exact: true }).first().click();
+await page.getByRole('group', { name: 'Trade played back' }).waitFor({ timeout: 20000 });
+await page.waitForTimeout(7500);
+print((await page.locator('.replay').innerText()).replaceAll('\n', ' | '));
+await t.snap('own-1100');
+await page.locator('.replay').getByRole('button', { name: 'Back to chart', exact: true }).click();
+print('left', await page.locator('.replay').count());
