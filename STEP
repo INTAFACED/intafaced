@@ -1,7 +1,6 @@
 const p = globalThis.u.page; await p.bringToFront();
-await p.setViewportSize({ width: 1440, height: 900 }); await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(12000);
-const i = p.getByRole('textbox', { name: 'Who or what you pay' });
-await i.fill('trader_a9500a32da14 200'); await p.waitForTimeout(7000);
-await i.press('Enter'); await p.waitForTimeout(8000);
+await p.screenshot({ path: '/tmp/look-21426/gh2/frozen-limit.png', timeout: 15000 }).catch(()=>console.log('noshot'));
+await p.getByRole('button', { name: 'Review', exact: true }).click({ force: true, timeout: 8000 }).catch(e=>console.log(e.message.slice(0,100))); await p.waitForTimeout(8000);
 const c = (await p.locator('body').innerText());
-return { form: c.slice(c.indexOf('You can'), c.indexOf('You can')+120), tail: c.slice(c.indexOf('They get') - 40) , limit: /limit/i.test(c) };
+await p.screenshot({ path: '/tmp/look-21426/gh2/frozen-review.png', timeout: 15000 }).catch(()=>console.log('noshot'));
+return { c: c.slice(c.indexOf('You can'), c.indexOf('You can')+80), tail: c.slice(c.indexOf('They get') - 200, c.indexOf('They get') + 400), btns: JSON.stringify(await p.getByRole('button').allInnerTexts()).slice(0,300) };
