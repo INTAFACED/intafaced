@@ -4,7 +4,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PUBLIC_ORIGIN } from '../beta/beta-front.mjs';
-import { cmdRevive, localTestServiceEnvs, prepareCardFiles, testCardBank } from './local-test-stack.mjs';
+import {
+  cmdRevive,
+  localTestServiceEnvs,
+  prepareCardFiles,
+  testCardBank,
+  adapterHealthRow,
+  cardBankEnv,
+  healthAllOk,
+  syncIssuer,
+} from './local-test-stack.mjs';
 import { STACK_PORTS as PORTS } from './local-test-facts.mjs';
 
 const issuer = 'test-card-issuer';
@@ -105,5 +114,52 @@ test('start, switch, health, restart and stop use the same adapter', () => {
     assert.match(body(name), /ISSUER|issuerPart/, name);
   assert.doesNotMatch(source, /counterSwitch|LOCAL_STACK_TEST_CARD_ISSUER|LOCAL_STACK_BETA_CARD_COUNTER|startCardIssuer/);
   assert.match(body('cmdSwitch'), /issuerPart\(\)/);
-  assert.match(body('cmdStart'), /startAdapter\(issuerPart\(\)/);
+  assert.match(body('cmdStart'), /syncIssuer\(/);
+  assert.match(body('syncIssuer'), /startAdapter\(issuerPart\(\)/);
 });
+
+for (const warm of [false, true])
+  for (const fault of ['file', 'setting']) {
+    test(`a wrong card ${fault} closes only cards on a ${warm ? 'running' : 'fresh'} stack`, async (t) => {
+      const state = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'counter-')));
+      t.after(() => fs.rmSync(state, { recursive: true, force: true }));
+      fs.mkdirSync(path.join(state, 'data'), { mode: 0o700 });
+      const file = path.join(state, 'data', issuer + '.signing');
+      const procs = {};
+      const run = async (settings) => {
+        const env = cardBankEnv(settings, PUBLIC_ORIGIN, state);
+        await syncIssuer(env, {
+          rec: procs[issuer],
+          start: () => {
+            procs[issuer] = { pid: 12 };
+          },
+          stop: (name) => {
+            delete procs[name];
+          },
+        });
+        procs.bank = { pid: 23, cardClosed: env.RAIL_ISSUER_STATUS === 'unavailable' };
+        procs.ledger ??= { pid: 34 };
+        return env;
+      };
+      if (warm) {
+        assert.equal((await run(bank)).RAIL_ISSUER, 'stand-in');
+        assert.ok(procs[issuer]);
+      }
+      if (fault === 'file') {
+        if (!warm) prepareCardFiles(state);
+        fs.chmodSync(file, 0o644);
+      }
+      const env = await run(fault === 'file' ? bank : { ...bank, RAIL_ISSUER_URL: 'https://example.com' });
+      assert.equal(env.HTTP_PORT, bank.HTTP_PORT);
+      assert.equal(env.BANK_TEST_PARTNER, 'test');
+      assert.equal(env.RAIL_ISSUER_STATUS, 'unavailable');
+      for (const k of ['RAIL_ISSUER', 'RAIL_ISSUER_URL', 'RAIL_ISSUER_SECRET_FILE', 'RAIL_MAKER']) assert.equal(env[k], undefined);
+      assert.equal(procs[issuer], undefined);
+      const row = await adapterHealthRow(issuer, { procs, wanted: { [issuer]: true }, state });
+      assert.match(row[3], /off .*cards closed/);
+      assert.equal(healthAllOk([row]), true);
+      if (fault === 'file') fs.chmodSync(file, 0o600);
+      assert.equal((await run(bank)).RAIL_ISSUER, 'stand-in');
+      assert.ok(procs[issuer]);
+    });
+  }

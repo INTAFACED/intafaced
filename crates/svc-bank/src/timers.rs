@@ -35,6 +35,7 @@ pub fn retire_till(env: &BankEnv) -> bool {
     matches!(raw("APP_ENV"), Some("dev" | "test"))
         && raw("BANK_TEST_PARTNER") == Some("test")
         && raw("RAIL_ISSUER").is_none_or(str::is_empty)
+        && raw("RAIL_ISSUER_STATUS") != Some("unavailable")
         && !service_kit::posture::is_production_posture(&env.raw)
 }
 pub fn bank_enabled(env: &BankEnv) -> bool {
@@ -137,6 +138,11 @@ mod tests {
         assert!(retire_till(&env));
         assert!(starts(&env));
         assert!(!till_enabled(&env));
+        env.raw
+            .insert("RAIL_ISSUER_STATUS".into(), "unavailable".into());
+        assert!(!retire_till(&env));
+        assert!(!starts(&env));
+        env.raw.remove("RAIL_ISSUER_STATUS");
         env.raw.insert("RAIL_ISSUER".into(), "stand-in".into());
         env.raw.insert("APP_ENV".into(), "production".into());
         assert!(!starts(&env));
