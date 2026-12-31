@@ -1,6 +1,5 @@
 /** What the closed trades came to, on the phone: how often they won, what one brings, and which setup or coin earns money. */
 import { Fragment, useMemo, useState, type JSX } from 'react';
-import { round } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { factorSaid, resultsNotes } from '../../base/results-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -9,7 +8,6 @@ import { closedIn, groupsOf, periodStart, tradeResults, withRisk, type GroupBy, 
 import { useLive } from '../../base/use-live.ts';
 import { useNoted } from '../../base/use-note.ts';
 import type { Dec, Trade } from '../../plug.ts';
-import { groupedCents } from '../columns/cents.ts';
 import { Face, Sign, cash, day, everyTrade, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
@@ -83,17 +81,7 @@ export function Results(): JSX.Element | null {
     named = !!noted?.setups.length,
     group = named ? (picked ?? 'Setup') : 'Market',
     groups = useMemo(() => groupsOf(shown, group), [shown, group]),
-    r = useMemo(() => tradeResults(shown), [shown]),
-    // To the cent the figure above, as Activity on the Mac writes them.
-    { lines } = useMemo(
-      () =>
-        groupedCents(
-          groups.map((one) => ({ sum: one.results.total, all: { length: one.results.count } })),
-          round(r.total, 2, 'half-up'),
-          r.total,
-        ),
-      [groups, r],
-    );
+    r = useMemo(() => tradeResults(shown), [shown]);
   // Before the first trade closed there is nothing to choose a time for, and the room says so itself.
   if (!all?.length) return null;
   const notes = resultsNotes({
@@ -139,13 +127,13 @@ export function Results(): JSX.Element | null {
           <Lens<GroupBy> of={BY} on={group} set={by} label="Compare by" />
         </div>
       ) : null}
-      {groups.slice(0, every ? undefined : ROWS).map(({ name, market, results: one }, i) => (
+      {groups.slice(0, every ? undefined : ROWS).map(({ name, market, results: one }) => (
         <Fragment key={name}>
           <Line
             face={market ? <Face of={baseOf(plug, market)} share={isShare(plug, market)} /> : <Sign of="chart" />}
             name={market ? baseOf(plug, market) : name}
             sub={`${one.won} of ${one.count} won`}
-            b={<Sum of={lines[i]!} />}
+            b={<Sum of={one.total} />}
             d={<span className="dim">{one.average === null ? '' : `${cash(one.average, true)} each`}</span>}
             press={() => show(open === name ? null : name)}
             chosen={open === name}

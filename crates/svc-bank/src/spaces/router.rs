@@ -367,7 +367,7 @@ pub fn serves(path: &str) -> bool {
     matches!(
         path.split_once('.').map_or(path, |(a, _)| a),
         "spaces" | "sharedPots" | "currencies" | "assets"
-    ) || path == "partnerHolds"
+    ) || matches!(path, "partnerHolds" | "partnerPast")
 }
 
 pub fn answer(
@@ -589,6 +589,7 @@ pub fn answer(
             )
         }
         "partnerHolds" => home::partner_holds(&money, user),
+        "partnerPast" => home::partner_past(&money, user, input),
         "assets.list" => home::assets_list(w.ledger.as_ref()),
         other => Err(Refusal::Trpc(TrpcError::plain(
             "INTERNAL_SERVER_ERROR",
