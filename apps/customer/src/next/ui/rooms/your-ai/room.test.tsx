@@ -439,7 +439,7 @@ it('tests an idea on days they have seen before without a final check, after it 
   await act(async () => start()?.click());
   expect(confirm).toHaveBeenLastCalledWith('d1', { days: { from, until: NOW } });
   expect(laptop.says()).toContain('You have seen some of the last 27 days of BTC before');
-  expect(laptop.says()).toContain('ask it for a coin you haven’t tested');
+  expect(laptop.says()).toContain('An idea for a coin you haven’t tested can have one');
   expect(laptop.says()).not.toContain('Closed until you open them');
   expect(laptop.says()).not.toContain('You can start it again.');
   expect(start()).toBeUndefined();

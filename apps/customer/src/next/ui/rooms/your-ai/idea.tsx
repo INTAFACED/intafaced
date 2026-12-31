@@ -364,7 +364,7 @@ function Untested({
         <p className="rk-warn" role="alert">
           You have seen {closed === 1 ? 'the last day' : `some of the last ${closed} days`} of {idea.market} before, so{' '}
           {closed === 1 ? 'it' : 'they'} can’t check this idea any more. You can still test it on the first {dayWords(open)}, without that
-          check. To get one, connect your assistant again and ask it for a coin you haven’t tested.
+          check. An idea for a coin you haven’t tested can have one: connect your assistant once more and ask it.
         </p>
       ) : null}
       {loses.length ? (
