@@ -320,11 +320,13 @@ const EVERY_ROOM = [
       GET_PAID_PRACTICE: 'on',
       GET_PAID_COIN: 'USDC',
       GET_PAID_MONEY_URL: here(4062),
+      // What a leader made with the wallet they trade with, for whoever looks at their page.
+      GET_PAID_RECORD_URL: here(6230),
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
     // As people-pay: whether a dollar is promised already by another part of the app.
-    asks: { GET_PAID_MONEY_URL: 'money' },
+    asks: { GET_PAID_MONEY_URL: 'money', GET_PAID_RECORD_URL: 'record' },
     // svc-identity says for this word whether somebody has frozen everything of theirs.
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // The chat with the doorman in it, and the made-up people who buy.

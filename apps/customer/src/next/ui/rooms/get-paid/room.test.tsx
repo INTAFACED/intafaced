@@ -11,6 +11,7 @@ import type {
   Group,
   Member,
   Morning,
+  MyTrading,
   Offer,
   Page,
   Payment,
@@ -33,7 +34,7 @@ const CODE = 'abcdefghijkl',
     every: 'month',
     freeDays: 0,
     months: 12,
-    leader: { handle: 'maya', since: '2026-12-31T05:00:00.000Z', wallet: '0x42', record: null },
+    leader: { handle: 'maya', since: '2026-12-31T05:00:00.000Z', wallet: '0x42', trading: null },
     group: null,
     invoice: null,
     shop: null,
@@ -57,8 +58,13 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
     connect = vi.fn<GetPaidPart['connect']>(async () => ({ done: partial<Group>({ id: 'g1', door: 'https://chat.test/door' }) })),
     change = vi.fn<GetPaidPart['change']>(async () => ({ done: partial<Offer>({ id: 'o1' }) })),
     arrive = vi.fn<GetPaidPart['arrive']>(async () => ({ done: { says: 'Our bot is in.', link: null, code: null, group: 'g1' } })),
+    showTrading = vi.fn<GetPaidPart['showTrading']>(async () => ({ done: trading })),
+    hideTrading = vi.fn<GetPaidPart['hideTrading']>(async () => ({ done: trading })),
     engine = partial<GetPaidPart>({
       user: { read: () => user, watch: () => () => undefined },
+      wallet: { read: () => `0x${'1'.repeat(40)}`, watch: () => () => undefined },
+      showTrading,
+      hideTrading,
       morning: live(
         partial<Morning>({
           buys: [],
@@ -117,7 +123,22 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       />,
     ),
   );
-  return { host, buy, place, inviteAgain, bring, to, make, chat, connect, change, arrive, close: () => act(() => root.unmount()) };
+  return {
+    host,
+    buy,
+    place,
+    inviteAgain,
+    bring,
+    to,
+    make,
+    chat,
+    connect,
+    change,
+    arrive,
+    showTrading,
+    hideTrading,
+    close: () => act(() => root.unmount()),
+  };
 }
 
 // Catches: the place of somebody, passed on with the address, and a payment on a day that nobody read.
@@ -429,4 +450,44 @@ it('shows what they will see while the line is typed', () => {
   expect(say('Chess club 15 a week')).toMatch(/Chess club.*\$15.*a week.*Hold to join/);
   expect(say('Chess club')).toMatch(/Chess club.*\$–.*Hold to pay$/);
   x.close();
+});
+
+const trading: MyTrading = {
+  state: 'shown',
+  leader: 'maya',
+  address: `0x${'1'.repeat(40)}`,
+  says: null,
+  shown: {
+    address: `0x${'1'.repeat(40)}`,
+    from: '2026-08-08T09:14:00.000Z',
+    to: '2026-12-30T00:00:00.000Z',
+    whole: true,
+    made: '-1204.11',
+    record: 'one',
+    madeUp: false,
+  },
+};
+// Catches: a leader who thinks that only good months are shown, and one press that takes away what their buyers go by.
+it('a leader sees what their buyers see, a loss too, and takes it off with two presses', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ rooms: [{ name: 'record', page: 'https://record.example' }] }));
+  const { host, hideTrading, close } = draw('trading', 'sam', { trading });
+  await vi.waitFor(async () => {
+    await act(async () => undefined);
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('https://record.example/#one');
+  });
+  vi.unstubAllGlobals();
+  expect(host.textContent).toContain('Lost $1,204.11 trading, after every fee');
+  const press = (words: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === words)?.click());
+  await press('Take it off my page');
+  expect(hideTrading).not.toHaveBeenCalled();
+  await press('Take it off');
+  expect(hideTrading).toHaveBeenCalledTimes(1);
+  close();
+});
+it('who shows nothing yet reads that all of it is shown before the wallet is asked', async () => {
+  const { host, showTrading, close } = draw('trading', 'sam', { trading: { ...trading, state: 'none', address: null, shown: null } });
+  expect(host.textContent).toContain('All of it, the bad months too');
+  await act(async () => host.querySelector<HTMLButtonElement>('.press:not(.quiet)')?.click());
+  expect(showTrading).toHaveBeenCalledTimes(1);
+  close();
 });
