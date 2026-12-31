@@ -12,6 +12,7 @@ import { Bench, BenchContext, Desk, useBench } from './Boxes.tsx';
 import { DeskBar } from './DeskBar.tsx';
 import type { Box } from './desks.ts';
 import { KINDS, marks } from './kinds.ts';
+import type { KeysAsk } from './order-ask.tsx';
 
 vi.mock('../parts/index', async () => {
   const { KINDS } = await import('./kinds.ts');
@@ -110,6 +111,8 @@ const plugOf = (): Plug =>
         : { ...live(none), set: () => {} }) as never,
   });
 
+/** What the keys of the page go through. */
+const asked: KeysAsk = { current: null };
 let root: Root | undefined,
   bench: ReturnType<typeof useBench>,
   went: string[] = [];
@@ -152,7 +155,7 @@ function Page({ plug, second }: { plug: Plug; second: string | null }): JSX.Elem
   return (
     <Engine.Provider value={plug}>
       <Shell.Provider value={{ page: 'desk', market, popup() {}, go, prepare, drafts, tell() {} } as never}>
-        <Bench>
+        <Bench keys={asked}>
           <Hold />
           <div data-first>
             <DeskBar />
@@ -473,6 +476,20 @@ it.each(Object.entries(FROM_MAIN))('%s in the main window asks while an order be
   // Nothing is begun for ETH, so the way back needs no question, and what was typed for BTC is there again.
   await press(panel('chart1').querySelector('[data-coin=BTC]'));
   expect([question(), orderIn(win)]).toEqual([null, ['BTC-PERP', '777']]);
+});
+
+// Catches: ↑ and ↓ on a desk without a watchlist going round the question. The page hears them outside of every panel.
+it('the market keys of the main window ask for an order begun in another window', async () => {
+  account = deskWith('positions');
+  await opens();
+  const win = await takeOut('ticket1');
+  await act(async () => asked.current!.go('desk', 'SOL-PERP'));
+  expect([question(), orderIn(win)[0]]).toEqual([null, 'SOL-PERP']);
+  await typedIn(win, '777');
+  await act(async () => asked.current!.go('desk', 'ETH-PERP'));
+  expect(question()?.textContent).toContain('from SOL-PERP to ETH-PERP');
+  await press(question()?.querySelector('[data-start]'));
+  expect(orderIn(win)).toEqual(['SOL-PERP', '777']);
 });
 
 // Catches: a position in the main window turning the order on another screen, there or back, without a word.

@@ -37,7 +37,7 @@ import { Hand } from './hand';
 import { roomOf, sharpOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
-import { MainAsks, type OrderAt, useOrderAsk, useUnasked } from './order-ask';
+import { type KeysAsk, MainAsks, type OrderAt, useOrderAsk, useUnasked } from './order-ask';
 import { Pop } from './Pop';
 import { useKeys } from './keys';
 import { WindowKeys } from './WindowKeys';
@@ -92,7 +92,7 @@ function useSome<T>(pick: (n: Now) => T): T {
 }
 
 /** Around the whole desk, so that the bar above, ⌘K and the boxes speak of the same thing. */
-export function Bench({ children, bolder }: { children: ReactNode; bolder?: boolean }) {
+export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?: boolean; keys?: KeysAsk }) {
   const p = usePlug(),
     came = useContext(DeskSeat),
     size = useContext(DeskSize),
@@ -187,7 +187,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
   );
   return (
     <BenchContext.Provider value={bench}>
-      <MainAsks>{children}</MainAsks>
+      <MainAsks keys={keys}>{children}</MainAsks>
     </BenchContext.Provider>
   );
 }

@@ -1,5 +1,16 @@
 // One order can be seen from several windows. Before a press takes it to another market out of somebody's sight, this asks.
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ContextType, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ContextType,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { base, Shell, useShell } from '../core';
 import { Window } from '../look';
@@ -70,8 +81,11 @@ export function useOrderAsk(where: object, away: Said | null, by: unknown = null
       ...(desk.choose && {
         choose: ((from, to) => ask(to, () => desk.choose?.(from, to))) satisfies NonNullable<Desk['choose']>,
       }),
+      ...(desk.recompare && {
+        recompare: (() => ask(desk.compared?.before ?? main, () => desk.recompare?.())) satisfies NonNullable<Desk['recompare']>,
+      }),
     }),
-    [ask, desk],
+    [ask, desk, main],
   );
   const question = pending && (
     <Window title="Change the order market?" close={() => request(null)}>
@@ -96,12 +110,15 @@ export function useOrderAsk(where: object, away: Said | null, by: unknown = null
   );
   return { ask, asks, question };
 }
+/** What the desk's own keys go through: they are heard outside of everything that is drawn here. */
+export type KeysAsk = RefObject<Pick<Desk, 'go' | 'recompare'> | null>;
 /** Around everything in the main window, also what stands outside the panels, such as Search. */
-export function MainAsks({ children }: { children: ReactNode }) {
+export function MainAsks({ children, keys }: { children: ReactNode; keys?: KeysAsk | undefined }) {
   const bench = useBench(),
     shell = useShell(),
     { asks, question } = useOrderAsk(bench, null),
     asked = useMemo<Desk>(() => ({ ...shell, ...asks }), [shell, asks]);
+  useImperativeHandle(keys, () => asks, [asks]);
   return (
     <Unasked.Provider value={shell}>
       <Shell.Provider value={asked}>{children}</Shell.Provider>
