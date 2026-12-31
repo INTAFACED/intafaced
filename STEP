@@ -1,7 +1,8 @@
-await page.getByRole('button',{name:'I know it lost money'}).click();
-for (const [n,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:n,exact:true}).fill(v);
-await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(45000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+const name = 'Buy BTC on the 1 minute';
+await page.getByRole('button',{name:'See its test'}).click(); await page.waitForTimeout(5000);
 print(await page.getByRole('button').allInnerTexts());
-await t.snap('run-laptop');
+const open = page.getByRole('button',{name:/Let it trade|See how it trades|It trades/}).first();
+if (await open.count()) { await open.click(); await page.waitForTimeout(3000); }
+const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.search(/already trades|What its test found/i); print(b.slice(Math.max(0,i-200), i+900));
+print(await page.getByRole('button').allInnerTexts());
+await t.snap('second-form-laptop');
