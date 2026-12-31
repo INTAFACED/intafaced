@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'Make the link'}).click(); await page.waitForTimeout(8000);
-await t.snap('offer');
-const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
-globalThis.link=(txt.match(/app\.local-test\.invalid\/pay\/\w+/)||[''])[0];
-return globalThis.link+' | '+txt.slice(80,500);
+globalThis.c = await kit.another(); const c=globalThis.c, p=c.page;
+await c.out(500);
+await p.goto('https://'+globalThis.link); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await p.waitForTimeout(8000);
+await c.snap('c-account');
+return p.url()+'\n'+(await kit.pressable(p)).slice(300,900);
