@@ -1,14 +1,15 @@
 await page.evaluate(() => { const o = (window.__oc = { log: [], t: 0 }); addEventListener('pointerdown', () => { o.t = performance.now(); }, true); let was = ''; new MutationObserver(() => { const now = [...document.querySelectorAll('.oneClickSaid,.notice')].map((e) => (e.classList.contains('oneClickSaid') ? 'ONE-CLICK ' : 'DESK ') + e.innerText.replace(/\s+/g, ' ')).join(' + '); if (now !== was) { was = now; o.log.push(Math.round((performance.now() - o.t) / 100) / 10 + ' s ' + (now || 'nothing')); } }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); });
 const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join('\n   '));
-await page.unrouteAll(); await page.getByRole('button', { name: 'Dismiss', exact: true }).first().click(); await page.waitForTimeout(500);
-let lost = 0; const seen = [];
-await page.route(/\/api\/.*submit/, async (route) => { seen.push(new URL(route.request().url()).pathname); if (lost++ === 0) { const r = await route.fetch().catch(() => null); seen.push('answer ' + r?.status() + ' dropped'); await route.abort('connectionreset'); } else await route.continue(); });
+await page.unrouteAll(); const seen = [];
+await page.locator('.notice button[aria-label="Dismiss notification"]').first().click().catch(() => {});
+await page.evaluate(() => { const real = window.fetch; window.__lost = []; window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const r = await real(...a); if (/venue\/submit/.test(u)) { window.__lost.push(u.replace(/.*\/api/, '/api') + ' ' + r.status); if (window.__lost.length === 1) throw new TypeError('Failed to fetch'); } return r; }; });
 const cta = page.locator('.orderAction .cta:visible').filter({ hasText: / now/ }).first();
 await cta.waitFor({ timeout: 25000 }); print('key: ' + (await cta.innerText())); await cta.click();
 for (let i = 0; i < 12; i++) { await page.waitForTimeout(400); if (await page.locator('.oneClickSaid[data-is=no]').count()) break; }
-await t.snap('lost'); await log('at first'); print(seen.join(', '));
+await t.snap('lost2'); await log('at first'); print('sent: ' + (await page.evaluate(() => window.__lost.join(', '))));
 for (let i = 0; i < 35; i++) { await page.waitForTimeout(1000); if (!(await page.locator('.oneClickSaid').count())) break; }
-await t.snap('answered'); await log('then');
+await t.snap('answered2'); await log('then');
 print('said now: ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClickSaid,.notice')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' + ') || 'nothing')));
 const n = await page.evaluate(() => document.body.innerText.match(/Orders?\s*\(?\d+/g)); print('orders ' + n);
-print('submits in all: ' + seen.length + ' ' + seen.join(', '));
+await page.waitForTimeout(500); print('all sent: ' + (await page.evaluate(() => window.__lost.join(', '))));
+print('open orders: ' + (await page.evaluate(() => [...document.querySelectorAll('button,[role=tab]')].map((e) => e.innerText.replace(/\s+/g, ' ')).filter((x) => /orders/i.test(x)).join(' | '))));
