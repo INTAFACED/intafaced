@@ -17,6 +17,7 @@ import * as m_bank_ops_procedures from './bank-ops-procedures.js';
 import * as m_bank_own_moves_2_procedures from './bank-own-moves-2-procedures.js';
 import * as m_bank_own_moves_procedures from './bank-own-moves-procedures.js';
 import * as m_bank_partner_holds_procedures from './bank-partner-holds-procedures.js';
+import * as m_bank_partner_past_procedures from './bank-partner-past-procedures.js';
 import * as m_bank_pay_procedures from './bank-pay-procedures.js';
 import * as m_bank_pay_yourself_procedures from './bank-pay-yourself-procedures.js';
 import * as m_bank_ramps_destinations_procedures from './bank-ramps-destinations-procedures.js';
@@ -256,6 +257,8 @@ const part_bank_own_moves_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_bank_partner_holds_procedures: readonly ProcedureRecord[] = [m_bank_partner_holds_procedures.BANK_PARTNER_HOLDS];
+
+const part_bank_partner_past_procedures: readonly ProcedureRecord[] = [m_bank_partner_past_procedures.BANK_PARTNER_PAST];
 
 const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_RECEIVE,
@@ -1365,6 +1368,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_own_moves_2_procedures,
   ...part_bank_own_moves_procedures,
   ...part_bank_partner_holds_procedures,
+  ...part_bank_partner_past_procedures,
   ...part_bank_pay_procedures,
   ...part_bank_pay_yourself_procedures,
   ...part_bank_ramps_destinations_procedures,

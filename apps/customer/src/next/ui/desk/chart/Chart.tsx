@@ -1275,9 +1275,11 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
     liquidation = plan?.preview.liquidation.after;
   // Without a stop that comes first, the exchange ends the trade there: farther away it makes no more.
   const gone = !!liquidation && plan?.draft.stop === 'none' && (long ? cmp(at, liquidation) <= 0 : cmp(at, liquidation) >= 0);
+  // Past the first of several targets a part is closed already, and no one figure is true for all of it.
+  const parted = !!plan?.preview.targets && ends(plan.draft.target, 'target');
   const end = plan ? (ends(plan.draft.stop, 'stop') ? 'stop' : ends(plan.draft.target, 'target') ? 'target' : null) : null;
   const result =
-    !plan || !size
+    !plan || !size || parted
       ? null
       : gone
         ? madeAt(plan, from, liquidation)
@@ -1402,8 +1404,18 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
     refused = no && dollars(no);
   const away = q?.mark ? div(sub(card.price, q.mark), q.mark, 'half-up') : null;
   const stands = card.still && !drafted ? (card.as === 'stop' ? mine?.stop : mine?.target) : null;
-  const result = stands ? atExit(stands) : card.as === 'stop' ? atStop(preview) : card.as === 'target' ? winsAt(preview) : null;
-  const fromNow = card.as !== 'price' && (stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
+  // Of several targets the one in the hand speaks for its own part.
+  const one = card.as === 'target' ? preview?.targets?.find((x) => cmp(x.at, card.price) === 0) : undefined;
+  const result = stands
+    ? atExit(stands)
+    : card.as === 'stop'
+      ? atStop(preview)
+      : card.as === 'target'
+        ? preview?.targets
+          ? (one?.makes ?? null)
+          : winsAt(preview)
+        : null;
+  const fromNow = card.as !== 'price' && !one && (stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
   const parts = stands ? several(mine, card.as === 'stop' ? 'stop' : 'target') : 0;
   const kept = result && cmp(result, '0') >= 0,
     win = stands ? atExit(mine?.target) : atTarget(preview),

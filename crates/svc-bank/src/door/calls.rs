@@ -1155,6 +1155,24 @@ pub static CALLS: [Call; 126] = [
         has_input: false,
     },
     Call {
+        path: "partnerPast",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Spaces,
+        has_input: true,
+    },
+    Call {
         path: "payYourself.bill",
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {

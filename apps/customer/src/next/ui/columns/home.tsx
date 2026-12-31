@@ -5,7 +5,7 @@ import { withOf } from '../pay/words.ts';
 import { nameOf as walletName, waitsWell } from '../from-wallet/words.ts';
 import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -231,7 +231,7 @@ export function soon(plug: Plug): Soon[] {
           near: far(p.market, e.trigger),
           market: p.market,
           face: face(p.market),
-          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
+          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : several(p, 'target') ? 'targets from' : what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
           brings: read.is === 'known' ? tradeAhead(p, what, dangers) : null,
