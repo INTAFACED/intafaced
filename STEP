@@ -1,7 +1,7 @@
-page.setDefaultTimeout(15000);
-globalThis.HOLD=async(p)=>{ const h=p.getByRole('button',{name:/^Hold to/}).filter({visible:true}); if(await h.count()) { await h.last().click({delay:1700}).catch(()=>{}); return true;} return false; };
-await page.locator('input[placeholder="0"]').filter({visible:true}).first().fill('1'); await kit.wait(1500);
-print((await S()).slice(300));
-await D().getByRole('button',{name:/^Review/}).last().click(); await kit.wait(1500); print((await S()).slice(0,1500));
-const s0=Date.now(); let x=''; while(Date.now()-s0<45000){ await HOLD(page); await kit.wait(1500); x=await S(); if(/waits|Waiting|is set|in place/i.test(x) && !/Hold to/.test(x)) break; }
-print('AFTER', x.slice(0,2000)); await t.snap('stop-set');
+page.setDefaultTimeout(10000);
+globalThis.seen=[]; page.on('request',(r)=>{ const u=r.url(), b=r.postData()||''; if(/onchain|rpc|chain/i.test(u)||/eth_|jsonrpc/.test(b)) seen.push(r.method()+' '+u.slice(0,160)+' '+b.slice(0,160)); });
+await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(6000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2500));
+print([...new Set(seen)].slice(0,25));
+print(await page.locator('button:visible').evaluateAll((l)=>l.map((x)=>x.innerText.replace(/\s+/g,' ').slice(0,40)).join(' | ')));
+await t.snap('money');
