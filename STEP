@@ -1,6 +1,10 @@
 const p = t3.page;
-await p.getByRole('button',{name:/^\$200 is protected/}).click(); await p.waitForTimeout(14000);
-await t3.snap('frozen-kept');
-const txt = await p.locator('body').innerText();
-const i = txt.indexOf('You froze everything');
-return { i, kept: txt.slice(Math.max(0,i), i+900), press:(await kit.pressable(p)).slice(0,1500) };
+await t3.go('/money'); await p.waitForTimeout(7000);
+await t3.snap('frozen-money-wallet');
+const money = await p.locator('body').innerText();
+const i = money.indexOf('Move\nPeople');
+await p.getByRole('button',{name:'Your account Frozen'}).or(p.getByRole('button',{name:'Your account'})).first().click(); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:/^Your wallet 0x/}).click(); await p.waitForTimeout(7000);
+await t3.snap('frozen-wallet-page');
+const w = await p.locator('body').innerText();
+return { move: money.slice(i, i+500), wallet: w.slice(0,2000), press:(await kit.pressable(p)).slice(0,1500) };
