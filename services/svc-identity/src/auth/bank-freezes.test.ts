@@ -20,7 +20,7 @@ it('only the bank can read one person’s pause times, without the reason or dev
   };
   const read = vi.fn(async (id: string) => (id === userId ? reply : null));
   registerBankFreezes(app, { internalSecret, read });
-  const ask = async (service: string, word: string, id = userId) =>
+  const ask = async (service: string, word: string, id: string = userId) =>
     app.inject({ method: 'GET', url: '/internal/bank-freezes/' + id, headers: serviceAuthHeadersForBody(service, word, '') });
   expect((await ask('svc-bank', randomUUID())).statusCode).toBe(401);
   expect((await ask('svc-trade', internalSecret)).statusCode).toBe(403);
