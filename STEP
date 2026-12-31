@@ -1,11 +1,8 @@
-await page.keyboard.press('Escape');
-await t.go('/lab').catch(e=>console.log(e.message));
-await page.waitForTimeout(2000);
-let s = await page.locator('body').innerText();
-if (!/I know this may be luck|Let it trade/.test(s)) { await page.getByText('Buy BTC on the 1 hour chart when the 20 EMA', {exact:false}).last().click(); await page.waitForTimeout(3000); }
-await page.getByText('Let it trade by itself', {exact:false}).first().click();
-await page.waitForTimeout(1500);
-const k = page.getByRole('button', { name: 'I know this may be luck' });
-if (await k.count()) await k.click();
-await page.waitForTimeout(1000);
-return await page.locator('input:visible').evaluateAll(els => els.map(e => [e.getAttribute('aria-label'), e.id, e.placeholder, e.value, (e.closest('label')||e.parentElement.parentElement).innerText.slice(0,60)]));
+const inp = page.locator('input:visible');
+const v = ['500','500','100','200'];
+for (let i=0;i<4;i++) await inp.nth(i+1).fill(v[i]);
+await page.waitForTimeout(3000);
+const s = await page.locator('body').innerText();
+await t.snap('limits-full');
+const a = s.indexOf('How much may it use?');
+return s.slice(a,a+1900);
