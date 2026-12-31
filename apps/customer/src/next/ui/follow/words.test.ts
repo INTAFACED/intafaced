@@ -270,6 +270,11 @@ describe('a result nobody can be sure of', () => {
     expect(headOf(strange).tone).toBe('up');
     expect(row(strange)).toEqual({ says: '$1,014.03 to $1,067.26', tone: 'up' });
     expect(wayOf(strange, terms).find((one) => one.key === 'yours')?.tone).toBe('up');
+    // One from before copies had only their own money tells nothing, and "nobody can say" isn't true of it.
+    expect(rowWords({ id: 'a', address: '', terms, askedAt: 0, state: 'ready', percent: 100, short: null, isOld: true })).toEqual({
+      says: 'Open to read again',
+      tone: '',
+    });
     // A loss on few trades stays one.
     const lost = { ...few, verdict: 'less' as const, between: { least: '900', most: '950' } };
     expect(headOf(lost)).toMatchObject({ lit: '$900 to $950', tone: 'down' });

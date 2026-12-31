@@ -299,6 +299,8 @@ export const lookSchema = z.object({
   readAt: instantSchema.nullable(),
   /** Why nobody can follow this trader, whatever the terms, in words. Null: somebody can. Absent while it is being read. */
   notToFollow: z.string().nullable().optional(),
+  /** Its answer was worked out by an older rule, so none is told. Opened, it is read again. */
+  isOld: z.boolean().optional(),
   /** One of the traders that were drawn by lot. It belongs to nobody, so nobody can delete it, and following one begins with a look of one's own. */
   isDrawn: z.boolean().optional(),
 });

@@ -1,5 +1,6 @@
 export * from './types.js';
 export { Counted, TheirMoney, type MoneyAs } from './their-money.js';
+export { RULE } from './rule.js';
 export { mayOpen, mostOf, ownMoney, staysOf, STOP_MOST, takes, TIMES_LEAST, type Holding, type Using } from './own-money.js';
 export { run, ready, atStake, holdsStop, perDollar, isTurn, priceAt, isFuture, HOUR_MS, DAY_MS, type Ready } from './run.js';
 export { begins, decided, heard, missed, WHY_NOT, type Copied, type Mine, type Trade, type WhyNot } from './copy.js';

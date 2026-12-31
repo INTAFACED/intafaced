@@ -117,4 +117,5 @@ export const rowOf = (l: Listed): FollowRow => ({
   state: l.state,
   percent: l.progress?.percent ?? 0,
   short: l.short && { verdict: l.short.verdict, between: l.short.between, cannot: l.short.cannot ?? null, few: l.short.few },
+  ...(l.isOld ? { isOld: true } : {}),
 });

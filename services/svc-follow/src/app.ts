@@ -120,6 +120,7 @@ export function buildApp({
   }));
   serve(LOOK_READ, async ({ params, req }) => {
     const [me, id] = [who(req), idOf(params)];
+    if (looks && (await store.anew(me, id))) looks.wake();
     const own = await store.read(me, id);
     const look = own ?? (await store.read(FOR_ALL, id));
     if (look === null) throw notFound();
@@ -150,6 +151,11 @@ export function buildApp({
     const me = who(req);
     const look = await store.read(me, input.lookId);
     if (look === null) throw notFound();
+    if (look.isOld)
+      throw new Refusal(
+        'follow.look_not_ready',
+        'This answer is from before copies had only their own money. Open it, and it is read again.',
+      );
     if (unset !== null || !follows) throw new Refusal('follow.cannot_follow', 'Nobody can be followed here yet.');
     if (look.state !== 'ready' || !look.answer) throw new Refusal('follow.look_not_ready', 'Wait for the answer about them first.');
     if (input.yes.verdict !== look.answer.verdict || input.yes.few !== isFew(look))

@@ -246,7 +246,7 @@ it('keeps the place of a copy that rests, and gives it to somebody else once the
     const [person, id] = [randomUUID(), randomUUID()];
     return { person, id, made: await service.make(person, id, { ...answered, id: randomUUID(), address: who(n) }) };
   };
-  const asks = (id: string) => service.wants({ followId: id, worth: '1000', held: [] });
+  const asks = (id: string) => service.wants({ followId: id, worth: '1000', own: '1000', stays: '1', held: [] });
   const all = [];
   for (let n = 1; n <= TRADERS_MOST; n += 1) all.push(await make(n));
   for (const { id } of all) await asks(id);

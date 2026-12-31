@@ -4,7 +4,7 @@ import { edgeTrustFromEnv } from '@intafaced/config';
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { signedInReader } from '@intafaced/feature-kit';
 import { pretendFrontDoor, startPostgres, until, type LocalPostgres } from '@intafaced/feature-test-kit';
-import { DRAWN_LIST, LOOK_READ, lookSchema, type Look } from '@intafaced/follow-contract';
+import { DRAWN_LIST, LOOK_READ, LOOKS_LIST, lookSchema, type Look } from '@intafaced/follow-contract';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -243,6 +243,30 @@ it('an old answer that rests on a guess about their money says that nobody can s
   expect(JSON.stringify([now, (await ask('anna', 'GET', '/v1/looks')).body])).not.toContain('371444');
   expect((await ask('anna', 'GET', '/v1/looks')).body).toMatchObject({ looks: [{ id, short: { verdict: 'cannot', between: null } }] });
   expect(exchange.asked).toHaveLength(asked);
+});
+
+// Catches: a sum that still counts with borrowed money, shown or followed beside copies that have only their own.
+it('an answer that was worked out by an older rule is told nowhere, and is read again once its person opens it', async () => {
+  const { ask, create, ready } = service();
+  const { id } = await create('anna', HOLDER, { terms: { stop: '0.1' } });
+  const today = await ready('anna', id);
+  // As it was kept: with borrowed money, and with a stop farther away than anybody may have now.
+  const before = { ...today.terms, mostLeverage: '3', stop: '0.9' };
+  await sql`UPDATE looks SET rule = 1, terms = ${sql.json(before)} WHERE id = ${id}`;
+  const [row] = LOOKS_LIST.output.parse((await ask('anna', 'GET', '/v1/looks')).body).looks;
+  expect(row).toMatchObject({ id, state: 'ready', isOld: true, says: null, short: null });
+  const yes = { verdict: 'more', few: false };
+  expect((await ask('anna', 'POST', '/v1/follows', { id: accountIdOf(1), lookId: id, yes })).body.code).toBe('follow.look_not_ready');
+  // The same question isn't answered with it either.
+  const { id: other } = await create('anna', HOLDER, { terms: { stop: '0.5' } });
+  expect(other).not.toBe(id);
+  // Somebody else changes nothing about it.
+  expect((await ask('boris', 'GET', `/v1/looks/${id}`)).status).toBe(404);
+  expect(await sql`SELECT 1 FROM looks WHERE id = ${id} AND state = 'ready'`).toHaveLength(1);
+  const opened = lookSchema.parse((await ask('anna', 'GET', `/v1/looks/${id}`)).body);
+  expect(opened).toMatchObject({ state: 'reading', answer: null, terms: { mostLeverage: '1', mostPerMarket: '1', stop: '0.5' } });
+  const again = await ready('anna', id);
+  expect([again.state, again.isOld, again.answer]).toEqual(['ready', undefined, (await ready('anna', other)).answer]);
 });
 
 // Catches: one person finding out what another one looked at, or that they did.
@@ -859,6 +883,21 @@ it('reads the traders that were drawn one after the other, behind every person, 
   await reader.turn();
   expect((await sql`SELECT address FROM looks WHERE state = 'reading'`).map((row) => row.address)).toEqual([SCALPER]);
   expect((await list()).looks).toHaveLength(3);
+  exchange.letGo();
+  await until('its new answer', async () => (await sql`SELECT 1 FROM looks WHERE state = 'reading'`).length, {
+    good: (is) => is === 0,
+    seconds: 60,
+    everyMs: 20,
+  });
+  // One that was worked out by an older rule isn't told to anybody, and is the next to be read.
+  const old = (await list()).looks[1];
+  expect(old?.address).toBe(HOLDER);
+  await sql`UPDATE looks SET rule = 1 WHERE address = ${HOLDER}`;
+  expect((await list()).looks.map(({ address }) => address)).toEqual([SCALPER, MACHINE]);
+  expect((await ask('anna', 'GET', `/v1/looks/${old!.id}`)).status).toBe(404);
+  exchange.hold('funding');
+  await reader.turn();
+  expect((await sql`SELECT address FROM looks WHERE state = 'reading'`).map((row) => row.address)).toEqual([HOLDER]);
 });
 
 // Catches: somebody's own look shown to others through the same door, a stranger's answer deleted for everybody, and a copy that begins at a list.

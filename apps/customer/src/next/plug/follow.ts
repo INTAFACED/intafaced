@@ -173,6 +173,8 @@ export interface FollowRow {
     readonly cannot: FollowCannot | null;
     readonly few: boolean;
   } | null;
+  /** Its answer was worked out by an older rule, so none is told here. Opened, it is read again. */
+  readonly isOld?: boolean;
 }
 /** Real traders drawn by lot among those who can be followed, in the order of the lot. Nobody is chosen or put first for how it went. */
 export interface FollowDrawn {

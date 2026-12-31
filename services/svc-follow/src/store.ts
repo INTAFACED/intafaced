@@ -1,10 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { overSafeLine } from '@intafaced/db';
-import { answerSchema, soFarSchema, termsSchema, type FollowAnswer, type Look, type SoFar, type Terms } from '@intafaced/follow-contract';
+import {
+  answerSchema,
+  soFarSchema,
+  termsSchema,
+  withoutBorrowing,
+  type FollowAnswer,
+  type Look,
+  type SoFar,
+  type Terms,
+} from '@intafaced/follow-contract';
 import postgres from 'postgres';
 import { readingSchema, type AccountReading, type BarReading } from './source.js';
-import { DAY_MS, restsOnAGuess } from '@intafaced/follow-sum';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { DAY_MS, restsOnAGuess, RULE, STOP_MOST } from '@intafaced/follow-sum';
+import { formatAmount, min, parseAmount } from '@intafaced/ledger-client/money';
 import { cannotAnswer } from './answer.js';
 import { BAR_MS, BARS_KEPT, type BarName, type Span, type WantedBars } from './tape.js';
 
@@ -25,6 +34,7 @@ interface LookRow {
   readonly so_far: unknown;
   readonly asked_at: Date;
   readonly read_at: Date | null;
+  readonly rule: number;
 }
 export interface Waiting {
   readonly id: string;
@@ -100,6 +110,15 @@ const LAST = 1_000_000;
 
 const plain = (value: unknown): postgres.JSONValue => JSON.parse(JSON.stringify(value));
 
+/** What was asked before a copy had only its own money is asked today with that and with the farthest stop there is. */
+function termsOf(kept: unknown): Terms {
+  const { stop, ...others } = Object(kept);
+  return withoutBorrowing(
+    termsSchema.parse(typeof stop === 'string' ? { ...others, stop: formatAmount(min(parseAmount(stop), STOP_MOST)) } : others),
+  );
+}
+const isOld = ({ state, rule }: Pick<LookRow, 'state' | 'rule'>): boolean => state === 'ready' && rule < RULE;
+
 /** All that is kept. Every question about a look or a trader names the person, so nobody meets another one's. */
 export class Store {
   /** When its person last asked for a look that was still being read. */
@@ -111,7 +130,7 @@ export class Store {
   async same(person: string, { address, terms, since }: { address: string; terms: Terms; since: Date }): Promise<Look | null> {
     const [row] = await this.sql<LookRow[]>`
       SELECT * FROM looks WHERE person = ${person} AND address = ${address} AND terms = ${this.sql.json(plain(terms))}
-        AND (state = 'reading' OR (state = 'ready' AND asked_at > ${since})) ORDER BY asked_at DESC LIMIT 1`;
+        AND (state = 'reading' OR (state = 'ready' AND rule = ${RULE} AND asked_at > ${since})) ORDER BY asked_at DESC LIMIT 1`;
     return row ? this.shown(row) : null;
   }
 
@@ -138,10 +157,24 @@ export class Store {
   async read(person: string, id: string): Promise<Look | null> {
     const [row] = await this.sql<(LookRow & { tell: boolean })[]>`SELECT * FROM looks WHERE person = ${person} AND id = ${id}`;
     if (!row) return null;
+    // What was drawn is read again by itself (`nextDrawn`), and until then it isn't there.
+    if (isOld(row) && person === FOR_ALL) return null;
     // They look at it themselves, so nobody has to tell them.
     if (row.state === 'reading') this.looksAt.set(id, Date.now());
     else if (row.tell) await this.told(id);
     return this.shown(row);
+  }
+
+  /** Whether its answer was worked out by an older rule and is read again now: whoever opens it gets the one of today, and sees meanwhile that it is read. */
+  async anew(person: string, id: string): Promise<boolean> {
+    const [row] = await this.sql<{ terms: unknown }[]>`
+      SELECT terms FROM looks WHERE person = ${person} AND id = ${id} AND state = 'ready' AND rule < ${RULE}`;
+    if (!row) return false;
+    await this.sql`
+      UPDATE looks SET state = 'reading', terms = ${this.sql.json(plain(termsOf(row.terms)))}, percent = 0, quick = false, why = NULL, answer = NULL,
+        so_far = NULL, read_at = NULL, asked_at = now(), begun_at = NULL, tries = 0, try_at = NULL, rounds = 0, spent_ms = 0, tell = false
+      WHERE id = ${id} AND state = 'ready' AND rule < ${RULE}`;
+    return true;
   }
 
   async list(person: string): Promise<Look[]> {
@@ -154,7 +187,7 @@ export class Store {
     if ((await this.sql`SELECT 1 FROM looks WHERE person = ${FOR_ALL} AND state = 'reading' LIMIT 1`).length > 0) return null;
     await this.sql`DELETE FROM readings WHERE person = ${FOR_ALL}`;
     const done = await this.sql<{ address: string }[]>`
-      SELECT address FROM looks WHERE person = ${FOR_ALL} AND asked_at > now() - make_interval(secs => ${againMs / 1_000}::float8)`;
+      SELECT address FROM looks WHERE person = ${FOR_ALL} AND asked_at > now() - make_interval(secs => ${againMs / 1_000}::float8) AND (state <> 'ready' OR rule = ${RULE})`;
     return drawn.find((address) => !done.some((one) => one.address === address)) ?? null;
   }
   async askDrawn(address: string, terms: Terms): Promise<void> {
@@ -164,7 +197,7 @@ export class Store {
   /** The newest answer about each of them, in the order of the lot. */
   async drawn(drawn: readonly string[]): Promise<Look[]> {
     const rows = await this.sql<LookRow[]>`
-      SELECT DISTINCT ON (address) * FROM looks WHERE person = ${FOR_ALL} AND state = 'ready' ORDER BY address, asked_at DESC`;
+      SELECT DISTINCT ON (address) * FROM looks WHERE person = ${FOR_ALL} AND state = 'ready' AND rule = ${RULE} ORDER BY address, asked_at DESC`;
     const known = new Map(rows.map((row) => [row.address, row]));
     return Promise.all(drawn.flatMap((address) => known.get(address) ?? []).map((row) => this.shown(row)));
   }
@@ -240,7 +273,7 @@ export class Store {
   async finish(id: string, { answer, readAt, tookMs = null }: End): Promise<void> {
     // Whoever asked another question about the same trader meanwhile needs no turn of their own any more.
     await this.sql`
-      WITH let_go AS (DELETE FROM first_readings WHERE look = ${id}), done AS (UPDATE looks SET state = 'ready', percent = 100, tell = ${this.isTold(id)} AND person <> ${FOR_ALL} AND asked_at < now() - ${WAITED}::interval, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
+      WITH let_go AS (DELETE FROM first_readings WHERE look = ${id}), done AS (UPDATE looks SET state = 'ready', percent = 100, tell = ${this.isTold(id)} AND person <> ${FOR_ALL} AND asked_at < now() - ${WAITED}::interval, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}, rule = ${RULE}
         WHERE id = ${id} AND state = 'reading' RETURNING person, address, spent_ms),
         told AS (INSERT INTO took (ms) SELECT spent_ms + ${tookMs}::int FROM done WHERE ${tookMs}::int IS NOT NULL)
       UPDATE looks l SET quick = true FROM done WHERE l.person = done.person AND l.address = done.address AND l.state = 'reading' AND l.id <> ${id}`;
@@ -359,12 +392,14 @@ export class Store {
           SELECT count(*)::int AS looks, min(ms) / 1000 AS least, ceil(max(ms) / 1000.0)::int AS most
           FROM (SELECT ms FROM took WHERE at > now() - interval '1 day' ORDER BY at DESC LIMIT 5) t HAVING count(*) > 0`;
     }
-    const answer = row.answer === null ? null : opened(Object(row.answer), termsSchema.parse(row.terms));
+    const terms = termsOf(row.terms);
+    const answer = row.answer === null || isOld(row) ? null : opened(Object(row.answer), terms);
     return {
       id: row.id,
       address: row.address,
-      terms: termsSchema.parse(row.terms),
+      terms,
       state: row.state,
+      ...(isOld(row) ? { isOld: true } : {}),
       progress:
         row.state === 'reading'
           ? {
@@ -397,7 +432,7 @@ const waitingOf = ({ id, person, address, terms, tries }: LookRow & { readonly t
   id,
   person,
   address,
-  terms: termsSchema.parse(terms),
+  terms: termsOf(terms),
   tries,
 });
 /** So far a look is once the trades are there. What holding them cost is read from here to 40. */

@@ -4,7 +4,7 @@
  * stop or an order is another one, and every few minutes, because a program can be let in elsewhere.
  */
 import { useEffect, useState } from 'react';
-import { alsoNow, bareIdea, endedNow, walkBeside } from '../../base/also.ts';
+import { alsoNow, bareIdea, endedNow, kindOf, walkBeside } from '../../base/also.ts';
 import { oldSince, readAt } from '../../base/old.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -103,9 +103,11 @@ const CLEAR: SafeNote = { clear: true, words: '', reading: false };
 export function useSafeNote(plug: Plug): SafeNote {
   const [safe, also] = [useShortNote(plug), useBeside(plug)],
     bare = bareIdea(also);
-  if (bare) return { clear: false, words: `${safe.words}Your idea holds ${bare.coin}, and nothing protects it. `, reading: false };
-  if (also.ideas.some(({ run }) => run.leaving))
-    return { clear: false, words: `${safe.words}The last order of your idea has no answer yet. `, reading: false };
+  if (bare)
+    return { clear: false, words: `${safe.words}Your ${kindOf(bare.run)} holds ${bare.coin}, and nothing protects it. `, reading: false };
+  const leaves = also.ideas.find(({ run }) => run.leaving);
+  if (leaves)
+    return { clear: false, words: `${safe.words}The last order of your ${kindOf(leaves.run)} has no answer yet. `, reading: false };
   if (also.unread.length) return { ...safe, clear: false, reading: false };
   return also.coming ? { ...safe, clear: false, reading: safe.clear || safe.reading } : safe;
 }

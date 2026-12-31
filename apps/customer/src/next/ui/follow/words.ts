@@ -715,6 +715,8 @@ export const rowTerms = ({ money, days, delaySeconds: s, atStart, size: large, s
 export function rowWords(r: FollowRow): { readonly says: string; readonly tone: '' | 'up' | 'down' } {
   if (r.state === 'reading') return { says: r.percent ? `${r.percent}%` : 'Waiting', tone: '' };
   if (r.state === 'failed') return { says: 'Not read', tone: '' };
+  // The rule it was worked out by is no longer the one a copy trades by.
+  if (r.isOld) return { says: 'Open to read again', tone: '' };
   if (isNotToBeFollowed(r.short?.cannot ?? null)) return { says: 'Can’t be followed', tone: '' };
   if (r.short?.cannot === 'no_trades') return { says: 'No trades', tone: '' };
   if (!r.short?.between) return { says: 'Nobody can say', tone: '' };
