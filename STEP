@@ -1,1 +1,2 @@
-const c=Q.getByRole('combobox',{name:'Search or say what to do'}).filter({visible:true}).last(); await c.click(); await kit.wait(1000); await Q.locator('input,textarea').filter({visible:true}).last().fill('day limit 0.1'); await kit.wait(1200); await Q.keyboard.press('Enter'); await kit.wait(1800); print(await box(Q)); await ph.snap('phone-review');
+await Q.getByRole('button',{name:/^Set it/}).filter({visible:true}).last().click(); const s0=Date.now(); await kit.wait(2500); print('AFTER SET', (await B(Q)).slice(0,700)); await ph.snap('phone-set');
+let x=''; while(Date.now()-s0<40000){ x=await B(PG); if(/It is over/.test(x)) break; await kit.wait(1500);} print(Date.now()-s0,'ms', new Date().toISOString(), x.slice(100,560)); await t.snap('run-over');
