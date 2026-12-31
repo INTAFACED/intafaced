@@ -627,8 +627,13 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     frozenOut = ended.is === 'known' && ended.value;
   useEffect(() => {
     if (!frozenOut || doorIs.current) return;
+    const door = signInAt(new URL(hrefOf({ room: visitAt(location).room }), location.origin)),
+      go = (): void => location.replace(door);
     tellAtTheDoor();
-    location.replace(signInAt(new URL(hrefOf({ room: visitAt(location).room }), location.origin)));
+    // A sheet that closes now takes its step of the browser's way back, and that would call this off.
+    addEventListener('popstate', go);
+    go();
+    return () => removeEventListener('popstate', go);
   }, [frozenOut]);
   const house = useMemo(() => ({ plug, leave, out }), [plug, leave, out]);
   return (
