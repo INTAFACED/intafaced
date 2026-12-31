@@ -185,15 +185,18 @@ export function copiedOf({
   const told = ({ tradeId, symbol, at, why }: Copied) => ({ id: tradeId, market: coinOf(symbol), at: at.toISOString(), why });
   return {
     money: formatAmount(money),
-    orders: fills.map(({ venueClientOrderId, symbol, side, amount, price, venueFee, builderFee, filledAt }) => ({
-      ...((venueClientOrderId && answers.get(venueClientOrderId)) || { id: null, why: 'you' as const }),
-      market: coinOf(symbol),
-      side,
-      size: formatAmount(amount),
-      price: formatAmount(price),
-      fee: formatAmount(add(venueFee, builderFee)),
-      at: filledAt.toISOString(),
-    })),
+    orders: fills.map(
+      ({ venueClientOrderId, symbol, side, amount, price, venueFee, builderFee, settlementAdjustment, origin, filledAt }) => ({
+        ...((venueClientOrderId && answers.get(venueClientOrderId)) || { id: null, why: origin ? ('forced' as const) : ('you' as const) }),
+        market: coinOf(symbol),
+        side,
+        size: formatAmount(amount),
+        price: formatAmount(price),
+        fee: formatAmount(add(venueFee, builderFee)),
+        ...(settlementAdjustment === undefined ? {} : { settled: formatAmount(settlementAdjustment) }),
+        at: filledAt.toISOString(),
+      }),
+    ),
     funding: funding.map(({ periodAt, amount }) => ({ at: periodAt.toISOString(), amount: formatAmount(amount) })),
     unsent: [...notes.filter((one) => !one.isSent), ...lost].map(told),
     smaller: notes.filter((one) => one.isSent).map(told),

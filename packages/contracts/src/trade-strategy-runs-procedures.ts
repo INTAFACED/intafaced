@@ -309,8 +309,10 @@ export const strategyRunResultSchema = z.object({
           size: amount,
           price: amount,
           fee: amount,
+          /** The exchange closed it by force: what it covered of the loss, above zero, or kept of the money behind it, below zero. */
+          settled: amount.optional(),
           at: time,
-          why: z.enum(['stop', 'limit', 'you', 'ended']).nullable(),
+          why: z.enum(['stop', 'limit', 'you', 'ended', 'forced']).nullable(),
         }),
       ),
       funding: z.array(z.object({ at: time, amount })),

@@ -12,6 +12,8 @@ export interface Done {
   readonly price: Amount;
   /** Everything that was paid for it. */
   readonly fee: Amount;
+  /** The exchange closed it by force: what it covered of the loss, or kept of the money behind it, below zero. */
+  readonly settled?: Amount;
   readonly atMs: number;
   /** The trader's trade it answers. Null: none, so a stop, a limit or the person closed it. */
   readonly fill: string | null;
@@ -129,6 +131,7 @@ export function beside(
       );
     }
   }
+  for (const order of copy.orders) if (order.settled) because(order.fill === null ? own(order) : 'price', order.settled * SCALE);
   const feesOf = ({ orders }: Side): Amount => orders.reduce((sum, { fee }) => sum + fee, ZERO);
   because('fees', (feesOf(page) - feesOf(copy)) * SCALE, copy.orders.length);
   because('funding', (copy.funding - page.funding) * SCALE);

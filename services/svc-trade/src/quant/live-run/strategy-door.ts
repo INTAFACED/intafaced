@@ -990,11 +990,12 @@ export class StrategyDoor {
         venue.fundingPayments?.(account, from),
         later.length === 0 ? venue.positions(account) : null,
       ]);
-      const trades = tradesOf(fills.value.filter((one) => isMine(one.filledAt)));
-      const paid = (funding?.value ?? []).filter((one) => isMine(one.periodAt)).reduce((sum, one) => add(sum, one.amount), ZERO);
+      const [did, held] = [fills.value.filter((one) => isMine(one.filledAt)), (funding?.value ?? []).filter((one) => isMine(one.periodAt))];
+      const trades = tradesOf(did);
+      const paid = held.reduce((sum, one) => add(sum, one.amount), ZERO);
       const markOf = (symbol: string) => positions?.value.find((one) => one.symbol === symbol)?.markPrice ?? ZERO;
       const listed = trades.reduce((sum, one) => add(add(sum, one.flow), mul(one.held, markOf(one.symbol))), paid);
-      return { trades, paid, listed, before, made: await signals.madeInAll(r, later) };
+      return { did, held, trades, paid, listed, before, made: await signals.madeInAll(r, later) };
     };
     let read = await once();
     // A price that moved, or a trade, between the first and the last of them: then they are of two moments.
@@ -1039,8 +1040,8 @@ export class StrategyDoor {
           ? copiedOf({
               followId: terms.followId,
               money,
-              fills: fills.value.filter((one) => isMine(one.filledAt)),
-              funding: funding.value.filter((one) => isMine(one.periodAt)),
+              fills: read.did,
+              funding: read.held,
               orders: await signals.store.ordersOf(r),
               notes: await signals.store.copied(r),
               nameOf: (key) => venueClientOrderId(r.venueId, key),

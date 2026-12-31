@@ -825,8 +825,10 @@ export class SignalRuns {
         at,
         now: this.deps.now,
         isStill: ({ rule, reachedAt }) => this.isStill(personFigures, rule, reachedAt),
+        late: wish.late,
         judge: (reserved) => judge((seen.reserved = reserved), plan),
       });
+      if (admitted.is === 'late') return not(admitted.why);
       if (admitted.is === 'stale') continue;
       if (admitted.is === 'overtaken') return not('something newer came in after it');
       if (admitted.is === 'existing' || admitted.is === 'not_running') return { is: 'unsure' };
