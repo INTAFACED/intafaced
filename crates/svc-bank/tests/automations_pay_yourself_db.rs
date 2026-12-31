@@ -1494,6 +1494,8 @@ fn a_bill_set_up_right_before_midnight_still_leaves_when_it_was_said_to() {
     assert_eq!(paid("2026-11-18T23:59:45Z"), amt("0"));
     // Its day has just closed. It goes all the same, as the person was told.
     assert_eq!(paid("2026-11-19T00:00:05Z"), amt("1200"));
+}
+
 /// Catches: the bank that answers nobody any more because two people set a bill aside at the same moment.
 #[test]
 fn bills_of_many_people_at_once_stop_nobody() {
