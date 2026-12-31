@@ -1,6 +1,3 @@
-const calls=[]; page.on('response', async r=>{ if(/bank\.(automations|payday|plan|yourself|dated)|payYourself|pay_yourself|weekly/i.test(r.url())) calls.push([r.url().replace(/\?.*/,''), r.status(), (await r.text().catch(()=>'')).slice(0,300)]); });
-await t.go('/home'); await t.go('/money');
-await page.getByRole('button',{name:/Pay yourself/}).first().click().catch(()=>{});
-await page.waitForTimeout(4000);
-await t.snap('payday-open');
-return {calls, dlg: (await page.getByRole('dialog').first().innerText().catch(e=>e.message)).slice(0,800)};
+const out=[]; page.on('response', async r=>{ if(r.url().includes('/api/bank/')) out.push({u:r.url().split('/trpc/')[1]?.split('?')[0]||r.url(), s:r.status(), b:await r.text().catch(()=>'')}); });
+await page.goto(page.url()); await page.waitForTimeout(8000);
+return out.map(o=>{let d; try{d=JSON.parse(o.b).result?.data}catch{}; return [o.u,o.s, d&&typeof d==='object'?Object.keys(d):o.b.slice(0,120), d?.weekly!==undefined?d.weekly:undefined, d?.plan!==undefined?d.plan:undefined]});
