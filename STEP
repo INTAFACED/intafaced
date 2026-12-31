@@ -1,9 +1,9 @@
-const body = (p) => p.evaluate(() => document.body.innerText.replace(/\n+/g,' | '));
-const tail = (s) => s.slice(Math.max(0, s.indexOf('What it may do') - 150));
-await page.locator('button:visible', { hasText: 'Disconnect' }).first().click(); await page.waitForTimeout(6000); await t.snap('g-disconnected'); const a = tail(await body(page)).slice(0,500);
-const ph = await home('phone'); const pg = ph.page; await goAi(ph, pg); await pg.waitForTimeout(3000);
-await pg.locator('button:visible', { hasText: 'Disconnect' }).first().click(); await pg.waitForTimeout(6000); await ph.snap('g2-disconnected'); const b = (await body(pg)).slice(0,900);
-// Everything you can do
-const t2 = await home('laptop'); await page.getByText('Everything you can do').first().click(); await page.waitForTimeout(5000); await t2.snap('g-everything');
-const c = await body(page);
-return { a, b, listed: c.match(/.{0,80}Your AI.{0,100}/)?.[0] };
+const body = () => page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '));
+t = await home('laptop'); await goAi(t, page); await page.waitForTimeout(8000);
+const seen = [];
+for (const name of ['BTC, 12 and 26', 'Buy BTC on the 1 hour', 'SOL, 10 and 30', 'Buy SOL on the 1 hour']) {
+  const b = page.locator('button:visible', { hasText: name });
+  if (await b.count()) { await b.first().click(); await page.waitForTimeout(6000); const s = await body(); seen.push([name, s.match(/Lost today \| [^|]+\| Lost in all \| [^|]+/)?.[0], s.match(/It is over since[^|]*/)?.[0]]); }
+}
+await page.locator('button:visible', { hasText: 'Connect your assistant' }).count().then(n => seen.push(['connectButton', n]));
+return seen;
