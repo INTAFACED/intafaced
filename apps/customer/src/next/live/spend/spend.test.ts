@@ -63,12 +63,15 @@ describe('what can be paid with now', () => {
     expect(said?.stillComing).toBe('40');
   });
   it('counts dollars without the network’s coin only as far as a payment by name goes', () => {
-    const at = (pay: Known<PayNow>) =>
-      pocketsOf({ places: [place('wallet', '0', { value: '200', stuck: lacking('200') })], holdings: [coin('USDC', '200')] }, pay)?.now;
-    expect(at(NO_PAY)).toBe('0');
-    expect(at(pays('150'))).toBe('150');
-    expect(at(pays('900'))).toBe('200');
-    expect(at(pays('150', 2))).toBe('0');
+    const at = (pay: Known<PayNow>) => {
+      const all = { places: [place('wallet', '0', { value: '200', stuck: lacking('200') })], holdings: [coin('USDC', '200')] };
+      const said = pocketsOf(all, pay)!;
+      return [said.now, said.noFee];
+    };
+    expect(at(NO_PAY)).toEqual(['0', '200']);
+    expect(at(pays('150'))).toEqual(['150', '50']);
+    expect(at(pays('900'))).toEqual(['200', undefined]);
+    expect(at(pays('150', 2))).toEqual(['0', '200']);
   });
   it('names what the bank laid aside for bills, and only that', () => {
     const bill = (stage: DueBill['stage'], amount: string): DueBill =>

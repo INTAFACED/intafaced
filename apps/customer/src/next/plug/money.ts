@@ -183,6 +183,8 @@ export interface MoneyPreview {
   /** What lands. `amount` less `fee`. */
   arrives: Dec | null;
   takes: number | null;
+  /** "Every trade still reaches its auto-sell." Only where that is so; where it isn't, a problem says what would happen. */
+  keeps?: string;
   /** Dollars in both places before and after. `to` is null when it goes to somebody. */
   from: { before: Dec; after: Dec } | null;
   to: { before: Dec; after: Dec } | null;
