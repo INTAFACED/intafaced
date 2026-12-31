@@ -1,4 +1,2 @@
-await page.getByRole('textbox',{name:'Amount in dollars'}).fill('12.50');
-await page.getByPlaceholder('Coffee and a pastry').fill('Test coffee');
-await page.getByRole('button',{name:'Show code'}).click(); await page.waitForTimeout(6000); await t.snap('till-code');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(100,1500)+'\n'+JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('a[href],input[readonly],code')].map(a=>a.getAttribute('href')||a.value||a.textContent)));
+const u=page.url().replace('/sale/','/pay/'); await page.goto(u); await page.waitForTimeout(9000); await t.snap('buyer-laptop');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1500);
