@@ -106,6 +106,14 @@ pub(crate) fn at_a_shop(
     if !card.abroad && !home {
         room = room.behind("bank.card_channel_off");
     }
+    match card.status.as_str() {
+        "frozen" if card.frozen_by.as_deref() == Some("operator") => {
+            room = room.behind("bank.card_operator_frozen");
+        }
+        "frozen" => room = room.behind("bank.card_frozen"),
+        "closed" => room = room.behind("bank.card_closed"),
+        _ => {}
+    }
     Ok(room)
 }
 

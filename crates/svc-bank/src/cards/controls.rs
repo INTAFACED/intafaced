@@ -1,4 +1,4 @@
-//! Owner changes are applied to exactly the version shown in the card panel.
+//! A stale edit can only reduce a ceiling or add a restriction.
 //! A pending checkout sees all the old limits or all the new ones.
 use super::{
     CARD_COLS, Card, Deps,
@@ -34,7 +34,7 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         .ok_or_else(changed)?;
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
-    if step_up::enforced(d) || d.issuer().sim_partner().is_none() {
+    if d.issuer().sim_partner().is_none() {
         return Err(changed());
     }
     let input = &ctx.input;
@@ -55,12 +55,49 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         return Err(changed());
     }
     with_lock(d.store(), "card-notice", &card.id, || {
+        let current = own(d, &who.user_id, id)?;
+        let merchant = current.only_merchant.as_deref();
+        let category = current.only_category.as_deref();
+        let name = current.purpose.as_deref();
+        let current_cap = current.per_authorization_limit;
+        let same = name == old.name
+            && merchant == old.merchant
+            && category == old.category
+            && current_cap == before;
+        let widens = cap > current_cap
+            || (merchant.is_some() && merchant != new.merchant)
+            || (category.is_some() && category != new.category);
+        // Preserve a newer restriction. A stale screen may only take away
+        // permission, and only if its edit was also a reduction on that screen.
+        if !same
+            && (widens
+                || cap > before
+                || (cap == before && old.merchant == new.merchant && old.category == new.category)
+                || (cap == current_cap && merchant == new.merchant && category == new.category)
+                || (old.merchant.is_some() && old.merchant != new.merchant)
+                || (old.category.is_some() && old.category != new.category))
+        {
+            return Err(changed());
+        }
+        if widens {
+            if step_up::enforced(d) {
+                return Err(refuse(
+                    "bank.step_up_required",
+                    "Confirm before increasing what this card can spend.",
+                ));
+            }
+            crate::transfers::ports::assert_security_lock_open(
+                d.t.w.lock.as_ref(),
+                &who.user_id,
+                "a higher card limit",
+            )?;
+        }
         with(d.store(), |c| {
             let row=c.query_opt(&format!("UPDATE bank.cards SET purpose=$3,only_merchant=$4,only_category=$5,per_authorization_limit=$6::text::numeric
-            WHERE id=$1::text::uuid AND user_id=$2 AND simulated AND card_type='virtual' AND status IN ('active','frozen')
+            WHERE id=$1::text::uuid AND user_id=$2 AND simulated AND card_type='virtual' AND status IN ('active','frozen') AND frozen_by IS DISTINCT FROM 'operator'
             AND purpose IS NOT DISTINCT FROM $7 AND only_merchant IS NOT DISTINCT FROM $8
             AND only_category IS NOT DISTINCT FROM $9 AND per_authorization_limit=$10::text::numeric RETURNING {CARD_COLS}"),
-            &[&card.id,&who.user_id,&new.name,&new.merchant,&new.category,&format_amount(cap),&old.name,&old.merchant,&old.category,&format_amount(before)]).map_err(|e|pg(&e))?.ok_or_else(changed)?;
+            &[&card.id,&who.user_id,&new.name,&new.merchant,&new.category,&format_amount(cap),&name,&merchant,&category,&format_amount(current_cap)]).map_err(|e|pg(&e))?.ok_or_else(changed)?;
             Ok(Card::from_row(&row)?.view())
         })
     })
@@ -123,20 +160,20 @@ pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Resu
         ("held", Json::str(held)),
         // A bill whose money isn't set aside yet. A purchase can still take it.
         ("waiting", Json::str(format_amount(waiting))),
-        ("reason", Json::str(in_a_word(card, code))),
+        ("reason", Json::str(in_a_word(code))),
         ("code", Json::str(code)),
     ]))
 }
 
-fn in_a_word(card: &Card, code: &str) -> &'static str {
+fn in_a_word(code: &str) -> &'static str {
     match code {
         "bank.card_partner_insufficient_funds" => "spending",
         "bank.card_limit_exceeded" => "limit",
         "bank.card_daily_limit_exceeded" => "day",
         "bank.card_monthly_limit_exceeded" => "month",
         "bank.card_channel_off" => "channel",
-        "bank.card_not_active" if card.status == "frozen" => "frozen",
-        "bank.card_not_active" if card.status == "closed" => "closed",
+        "bank.card_frozen" => "frozen",
+        "bank.card_closed" => "closed",
         "bank.account_frozen_self" | "bank.security_locked" => "account",
         "bank.posting_frozen" | "bank.partner_stopped" => "paused",
         _ => "blocked",

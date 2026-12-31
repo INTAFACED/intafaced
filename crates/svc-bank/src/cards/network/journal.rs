@@ -150,13 +150,24 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
         let amount = cents(units);
         if step == CardStep::Hold {
             let body: String = row.get(5);
-            let until = service_kit::json::parse(&body)
-                .ok()
-                .and_then(|v| v.get("answerBy")?.as_whole());
-            // Whoever asked has gone, so nothing is taken any more. This comes before everything that could stop a move: an old request
-            // that waits for a stop to end would keep every later refund waiting too.
-            let late = until.is_none_or(|t| t <= crate::door::system_now().0);
-            let no = if late {
+            // A saved proposal has no authority after the card changes. The
+            // book above is definitive for holds which already have a receipt.
+            let parsed = service_kit::json::parse(&body).ok();
+            let refused_now = match parsed.as_ref().and_then(|v| Event::read(v, &body)) {
+                Some(e)
+                    if e.card == card.id && e.id == id && e.kind == "ask" && e.cents == units =>
+                {
+                    decide(d, card, &e, partner)?
+                }
+                _ => Some("deadline"),
+            };
+            let no = if let Some(reason) = refused_now {
+                Some(reason.to_owned())
+            } else if parsed
+                .as_ref()
+                .and_then(|v| v.get("answerBy")?.as_whole())
+                .is_none_or(|t| t <= crate::door::system_now().0)
+            {
                 Some("deadline".to_owned())
             } else {
                 held.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())

@@ -12,13 +12,28 @@ const detail = (state: CardNotice['state'], description: string, repair: CardNot
 });
 function explain(n: Event, frozen: boolean): Detail {
   if (!n.received) return detail('checking', 'Waiting for confirmation. Check here before trying again.');
-  if (n.review !== '0') return detail('review', 'The shop sent a different amount. The difference needs review.');
-  if (n.kind === 'ask' && n.approved === false) {
+  if (n.review !== '0') {
+    if (n.kind === 'refund')
+      return detail(
+        'returned',
+        n.minor === '0'
+          ? 'The refund is under review. No money moved back to Spending.'
+          : 'Part of the refund went back to Spending. The balance is under review.',
+      );
+    if (n.kind === 'won') return detail('won', 'The dispute was decided in your favour. The amount is under review.');
+    if (n.kind === 'advice') return detail('review', 'The issuer’s decision is under review. Check here before trying again.');
+    return detail('review', 'The purchase amount needs review.');
+  }
+  if ((n.kind === 'ask' || (n.kind === 'advice' && n.reason)) && n.approved === false) {
     switch (n.reason) {
+      case 'bank.card_frozen':
+        return detail('refused', 'The card was frozen at the time.', frozen ? 'unfreeze' : 'none');
+      case 'bank.card_operator_frozen':
+        return detail('refused', 'The bank had frozen the card. Contact support.');
+      case 'bank.card_closed':
+        return detail('refused', 'The card was closed.');
       case 'bank.card_not_active':
-        return frozen
-          ? detail('refused', 'This card is frozen.', 'unfreeze')
-          : detail('refused', 'This card was unavailable. Check its status.');
+        return detail('refused', 'This card was unavailable. Check its status.', frozen ? 'unfreeze' : 'none');
       case 'bank.card_limit_exceeded':
         return detail('refused', 'This costs more than your limit per purchase.', 'limit');
       case 'bank.card_daily_limit_exceeded':
@@ -73,7 +88,7 @@ function explain(n: Event, frozen: boolean): Detail {
 export function explainNotices(rows: readonly Event[], frozen: boolean): CardNotice[] {
   const refused = new Map(rows.filter((n) => n.kind === 'ask' && n.approved === false).map((n) => [n.purchase, n]));
   return rows.map((n) => {
-    const request = n.kind === 'advice' && n.received && n.approved === false ? refused.get(n.purchase) : undefined;
+    const request = n.kind === 'advice' && !n.reason && n.received && n.approved === false ? refused.get(n.purchase) : undefined;
     return { ...n, reason: request?.reason ?? n.reason, ...explain(request ?? n, frozen) };
   });
 }
