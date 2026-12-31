@@ -1,3 +1,4 @@
-await page.locator('button', { hasText: 'What can leave' }).click(); await page.waitForTimeout(8000);
-await t.snap('leave');
-return { url: page.url(), body: (await page.locator('body').innerText()).slice(0,1500), btns: JSON.stringify(await kit.pressable(page)).slice(-700) };
+await page.locator('button:visible', { hasText: /^\$100$/ }).first().click(); await page.waitForTimeout(5000);
+const b = (await page.locator('body').innerText());
+await t.snap('leave-set');
+return { body: b.slice(b.indexOf('What can leave'), b.indexOf('What can leave')+700), btns: JSON.stringify(await kit.pressable(page)).slice(-500) };
