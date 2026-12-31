@@ -395,6 +395,7 @@ const WHERE = {
   protected: 'In protected money',
   ideas: 'With your ideas',
   orders: 'In your wallet for orders',
+  savings: 'In your savings',
 } as const;
 /** "How much btc do I have", "my sol", "how much money do I have". */
 function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {

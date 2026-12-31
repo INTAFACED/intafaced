@@ -1,3 +1,4 @@
+import { overviews } from '@intafaced/savings-contract/examples';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { percent } from '../../base/format';
 import { buysWith } from '../../base/free-in';
@@ -3075,6 +3076,74 @@ describe('whose money it is', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('dollars in savings', () => {
+  type Row = Record<string, unknown>;
+  const lies = (amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+  const says = (worth: string, ...moves: Row[]) => ({
+    is: 'known' as const,
+    at: Date.now(),
+    value: { ...overviews.on, savings: { ...overviews.on.savings, worth }, moves },
+  });
+  const move = (way: string, state: string, amount = '800'): Row => ({ id: `m-${way}`, way, state, amount, at: new Date().toISOString() });
+  const value = <T>(one: { read(): unknown }): T => (one.read() as { value: T }).value;
+  async function opens(first: Row, dollars: string) {
+    account('0xann', 'ann', '1000');
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.answers.set('wallet', lies(dollars));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const said = w.store<unknown>(first);
+    (await load('./savings')).joinsSavings({ runs: w.store(true), said } as never);
+    const money = await load('./index');
+    const all = () => value<{ everything: string }>(money.ownAccount).everything;
+    all();
+    const wallet = [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1];
+    return { said, all, wallet, money };
+  }
+
+  // Catches: a total that is $800 lower, or $800 higher, for the seconds in which one of the two places knows of a move and the other doesn't.
+  it.each(['the savings', 'the wallet'])(
+    'the total stays the same on the way in and back, whichever of them says it first: %s',
+    async (first) => {
+      const { said, all, wallet } = await opens(says('0'), '1000');
+      expect(all()).toBe('2000');
+      const steps = (inside: () => void, outside: () => void) => (first === 'the savings' ? [inside, outside] : [outside, inside]);
+      said.set(says('0', move('in', 'sending')));
+      expect(all()).toBe('2000');
+      for (const step of steps(
+        () => said.set(says('800', move('in', 'arrived'))),
+        () => wallet.set(lies('200')),
+      )) {
+        step();
+        expect(all()).toBe('2000');
+      }
+      said.set(says('800', move('out', 'sending')));
+      expect(all()).toBe('2000');
+      for (const step of steps(
+        () => said.set(says('0', move('out', 'arrived'))),
+        () => wallet.set(lies('1000')),
+      )) {
+        step();
+        expect(all()).toBe('2000');
+      }
+    },
+  );
+  // Catches: savings that nobody can read for a minute, shown as money that is gone.
+  it('keeps them in the total while they can’t be read, and says so on a page that opens then', async () => {
+    const { said, all, money } = await opens(says('800'), '200');
+    expect(all()).toBe('2000');
+    expect(value<Row[]>(money.places)).toContainEqual(expect.objectContaining({ where: 'savings', value: '800' }));
+    said.set({ is: 'unknown', why: 'away' });
+    expect(money.drawnAccount.read()).toMatchObject({ value: { everything: '2000' } });
+  });
+  it('says nothing about savings to somebody who has none', async () => {
+    const { all, money } = await opens({ is: 'unknown', why: 'away' }, '1000');
+    expect(all()).toBe('2000');
+    expect(value(money.gaps)).toEqual([]);
+    expect(value<Row[]>(money.places).map((one) => one.where)).not.toContain('savings');
   });
 });
 

@@ -24,6 +24,7 @@ import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
 import { createOnce, type Lying, type Way } from './once';
 import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
+import { inSavings, waysOfSavings, type InSavings } from './savings';
 import { type InProtected, inProtected, outOfProtected, protectedMoves } from './protected';
 import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { whichOne } from './settled';
@@ -216,6 +217,7 @@ function between(get: Get): Answer<readonly Way[]> {
       }),
       ...outOfProtected(get, address),
       ...waysOfIdeas(get),
+      ...waysOfSavings(get),
       ...landing
         .filter((one) => one.status !== 'not_credited' && by?.credits !== 'account')
         .map((one) => ({
@@ -273,7 +275,12 @@ function between(get: Get): Answer<readonly Way[]> {
   });
 }
 /** What lies in each of the person's places by itself. In trading that is the cash: its worth changes with every price. */
-function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending'], behind: Seen['protected'], ideas: Seen['ideas']): Lying[] {
+function lyingNow(
+  get: Get,
+  networks: Seen['wallet'],
+  bank: Seen['spending'],
+  { behind, ideas, savings }: { behind: Seen['protected']; ideas: Seen['ideas']; savings: Seen['savings'] },
+): Lying[] {
   const [cash, now] = [account.balances(get), account.summary(get)];
   const known = (coins: Answer<readonly Coin[]>) => (has(coins) && !coins.late ? coins.value.filter((one) => one.sure) : null);
   const atOf = (one: Answer<unknown>) => (has(one) ? one.at : undefined);
@@ -312,6 +319,14 @@ function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending'], be
       at: ideas ? atOf(ideas) : Date.now(),
       silent: ideas ? silent(ideas) : false,
     },
+    // the same for the first dollars that go into savings
+    {
+      id: 'savings',
+      where: 'savings',
+      coins: savings ? known(map(savings, (one) => [{ asset: 'USDC', amount: one.worth, sure: true }])) : [],
+      at: savings ? atOf(savings) : Date.now(),
+      silent: savings ? silent(savings) : false,
+    },
   ];
 }
 
@@ -335,12 +350,13 @@ function seenNow(get: Get): Answer<Seen> {
   const priced = pricesOf(asAnswer(get(quotes)));
   const behind = inProtected(get, (asset) => priced.price(asset, 'protected') !== null);
   const ideas = inIdeas(get);
+  const savings = inSavings(get);
   const orders = inOrders(
     get,
     coins.map((one) => one.chainId),
   );
-  const moving = once(whose, lyingNow(get, coins, bank, behind, ideas), between(get));
-  const seen = seenOf(get, coins, bank, { behind, ideas, orders }, moving);
+  const moving = once(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
+  const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
   if (moving.apart && whole?.whose === whose && has(whole.seen) && has(seen)) return whole.seen;
   whole = { whose, seen };
   return seen;
@@ -349,7 +365,17 @@ function seenOf(
   get: Get,
   coins: Seen['wallet'],
   bank: Seen['spending'],
-  { behind, ideas, orders }: { behind: Answer<InProtected> | null; ideas: Answer<InIdeas> | null; orders: Answer<InOrders> | null },
+  {
+    behind,
+    ideas,
+    savings,
+    orders,
+  }: {
+    behind: Answer<InProtected> | null;
+    ideas: Answer<InIdeas> | null;
+    savings: Answer<InSavings> | null;
+    orders: Answer<InOrders> | null;
+  },
   moving: Seen['between'],
 ): Answer<Seen> {
   const { address } = get(owner);
@@ -360,7 +386,7 @@ function seenOf(
     own,
     ...coins.map((one) => one.coins),
     ...(bank ? [bank] : []),
-    ...[behind, ideas, orders].filter((one) => one !== null),
+    ...[behind, ideas, savings, orders].filter((one) => one !== null),
     moving,
     prices,
   ];
@@ -379,6 +405,7 @@ function seenOf(
       spending: bank && has(bank) && till && has(till) ? { ...bank, value: { ...bank.value, stays: till.value === null } } : bank,
       ...(behind ? { protected: behind } : {}),
       ...(ideas ? { ideas } : {}),
+      ...(savings ? { savings } : {}),
       ...(orders ? { orders } : {}),
       between: moving,
       ...pricesOf(prices),

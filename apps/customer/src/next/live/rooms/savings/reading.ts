@@ -1,0 +1,96 @@
+/** What the savings service says, and the money it brings back for a payment. Both the room and a payment ask here, so there is one answer. */
+import { fillSchema, overviewSchema, type Overview } from '@intafaced/savings-contract';
+import type { ZodType } from 'zod';
+import type { ApiClient, ApiResult } from '../../../../shared/api';
+import type { Dec, Refused } from '../../../plug';
+import { said } from '../../orders/words';
+import type { Reading } from '../../services';
+import { live, LOADING, type Answer, type Store } from '../../store';
+
+export interface SavingsDeps {
+  readonly api: () => ApiClient;
+  readonly userId: Store<string | null>;
+  readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
+  readonly again: (...keys: string[]) => void;
+  /** Money of theirs came or went, so what shows the wallet reads it now. */
+  readonly moved?: (() => void) | undefined;
+  readonly wait?: ((ms: number) => Promise<void>) | undefined;
+}
+type No = Extract<ApiResult<unknown>, { ok: false }>;
+const LOOKS_MS = 5_000,
+  /** So long somebody waits for their own money before they hear that it takes longer. A move that didn't happen within three minutes never does. */
+  PATIENCE_MS = 60_000,
+  LOOK_AGAIN_MS = 700,
+  /** An older figure is no promise. */
+  LATE_MS = 60_000,
+  TRIES_MS = [600, 1_500, 3_000];
+export const AWAY = 'Your savings can’t be reached right now. Try again in a moment.';
+export const no = (refused: string, words: string): Refused => ({ refused, words });
+const lost = (one: No): boolean => one.reason === 'uncertain' || one.reason === 'unreachable' || one.reason === 'invalid_response';
+/** The service says why in plain words. */
+export const refusalOf = (one: No): Refused =>
+  no(one.code ?? `next.${one.reason}`, one.code?.startsWith('savings.') ? said(one.message, AWAY) : AWAY);
+
+export function asksSavings(deps: SavingsDeps) {
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  const call = <T>(schema: ZodType<T>, path: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> =>
+    deps
+      .api()
+      .scopedRest('savings', path, schema, { ...(body === undefined ? {} : { method: 'POST', body }), ...(signal ? { signal } : {}) });
+  /** Each call carries an id of its own or says how things shall be, so the same one again is the same one. */
+  async function sure<T>(ask: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
+    let last = await ask();
+    for (const ms of TRIES_MS) {
+      if (last.ok || !lost(last)) return last;
+      await wait(ms);
+      last = await ask();
+    }
+    return last;
+  }
+  const keyOf = (user: string): string => `next-savings:${user}`;
+  const reading = (user: string): Store<Reading<Overview>> =>
+    deps.read(keyOf(user), (signal) => call(overviewSchema, '/v1/overview', undefined, signal), LOOKS_MS);
+  const said = live(
+    (get) => get(deps.userId) ?? '',
+    (get): Answer<Overview> => {
+      const user = get(deps.userId);
+      if (user === null) return { missing: 'unread', why: 'Sign in to see your savings.', over: true };
+      const one = get(reading(user));
+      if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
+      return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
+    },
+  );
+  const again = (): void => {
+    const user = deps.userId.read();
+    if (user !== null) deps.again(keyOf(user));
+    deps.moved?.();
+  };
+  /** What can be back in the wallet this second. Null: there are none, or nobody can say. */
+  function canCome(one: Overview | null): Dec | null {
+    if (!one?.asOf || !one.savings || Date.now() - Date.parse(one.asOf.at) > LATE_MS) return null;
+    return one.savings.canLeaveNow === '0' ? null : one.savings.canLeaveNow;
+  }
+  /** For which payment money is being brought back, and under which id. Once it is known what became of it, the next try is a new one. */
+  const asking = new Map<string, string>();
+  /** So that `need` is free in the wallet before this payment goes out. Null: it is. Whoever asks again before there is an answer never brings it twice. */
+  async function bring(payment: string, need: Dec): Promise<Refused | null> {
+    const id = asking.get(payment) ?? crypto.randomUUID();
+    asking.set(payment, id);
+    const until = Date.now() + PATIENCE_MS;
+    let one = await sure(() => call(fillSchema, '/v1/fills', { id, need }));
+    while (one.ok && one.data.state === 'coming' && Date.now() < until) {
+      await wait(LOOK_AGAIN_MS);
+      const next = await call(fillSchema, `/v1/fills/${id}`);
+      if (next.ok || !lost(next)) one = next;
+    }
+    if (one.ok ? one.data.state !== 'coming' : !lost(one)) asking.delete(payment);
+    if (!one.ok) return refusalOf(one);
+    if (one.data.state === 'enough') return null;
+    again();
+    if (one.data.state === 'there') return null;
+    return one.data.state === 'coming'
+      ? no('next.savings_slow', 'Your money is still on its way out of your savings. Nothing was paid. Try again in a moment.')
+      : no('next.savings_short', 'Your savings couldn’t pay it out just now. Nothing was paid, and nothing is lost. Try again.');
+  }
+  return { call, sure, reading, said, again, canCome, bring };
+}

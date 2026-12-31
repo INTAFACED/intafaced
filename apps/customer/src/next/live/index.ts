@@ -87,6 +87,7 @@ import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
 import { asksIdeas, countsIdeas } from './money/ideas';
+import { joinsSavings } from './money/savings';
 import { ideaReads } from './money/ideas-reads';
 import { asksOrdersWallet } from './money/orders-wallet';
 import { asksProtected } from './money/protected';
@@ -478,6 +479,7 @@ const pay = payLater(
         waits: payWaits,
         made: kept<readonly MadeHere[]>('pay-made', []),
         runs: payRuns,
+        saves: savesNow,
       }),
     ),
   ),
@@ -603,6 +605,14 @@ asksProtected({
 });
 
 asksIdeas(ideaReads);
+const savesNow = runsNow('savings'),
+  /** What it reads comes in a file of its own, and only for somebody who is signed in where savings run. */
+  savingsNow = later(() =>
+    import('./rooms/savings/reading').then(({ asksSavings }) =>
+      asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
+    ),
+  );
+joinsSavings({ runs: savesNow, said: savingsNow.live((now) => now.said) });
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
