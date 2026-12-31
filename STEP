@@ -1,2 +1,16 @@
-await page.getByText('It finds the idea, you see it tested').first().click(); await page.waitForTimeout(6000); await t.snap('g-room');
-return { url: page.url().replace(/^https?:\/\/[^/]+/,''), text: await page.evaluate(() => document.body.innerText.slice(0,1800)) };
+globalThis.tag='g-';
+const { spawn } = await import('node:child_process');
+const { createInterface } = await import('node:readline');
+const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.getByRole('button', { name: /Connect your assistant|Make a new file/ }).click()]);
+const file = '/tmp/' + Date.now() + '-ai.mjs'; await dl.saveAs(file);
+const p = spawn('node', [file], { stdio: ['pipe', 'pipe', 'pipe'] });
+const waits = new Map(); let n = 0, err = '';
+p.stderr.on('data', (d) => { err += d; });
+createInterface({ input: p.stdout }).on('line', (l) => { const m = JSON.parse(l); waits.get(m.id)?.(m); });
+const rpc = (method, params) => new Promise((res, rej) => { const id = ++n; waits.set(id, res); setTimeout(() => rej(new Error('no answer')), 20000); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
+globalThis.ai = async (name, args = {}) => JSON.parse((await rpc('tools/call', { name, arguments: args })).result.content[0].text);
+await rpc('initialize', {});
+await page.waitForTimeout(5000); await t.snap(globalThis.tag + 'connect');
+const words = err.replace('Your connection words: ', '').trim();
+const shown = await page.locator('.ai-words li').allInnerTexts();
+return { same: shown.join(' ') === words, count: shown.length, text: await page.evaluate(() => document.querySelector('.ai-connect')?.innerText.replace(/\n+/g, ' | ')) };
