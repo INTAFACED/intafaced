@@ -631,7 +631,9 @@ const REPAIR = {
       await b.run(() => window.own.win.document.querySelector('[aria-label="All intervals"]').click(), true);
       await wait(500);
       const hit = await b.run(() => {
-        const x = [...window.own.win.document.querySelectorAll('[popover]:popover-open button')].find((x) => /^1h\b/.test(x.innerText.trim()));
+        const x = [...window.own.win.document.querySelectorAll('[popover]:popover-open button')].find((x) =>
+          /^1h\b/.test(x.innerText.trim()),
+        );
         x?.click();
         return !!x;
       }, true);
@@ -731,8 +733,9 @@ const names = Object.keys(REPAIR),
 for (const [i, way] of names.slice(0, 4).entries()) jobs.push([way, 'base', [(i + 3) % 8, (i + 7) % 8]]);
 const plan = jobs.filter(([, , on]) => on.includes(MACHINE));
 for (const [way, arm] of MACHINE % 2 ? plan.reverse() : plan) await attempt(way, () => repaired(way, arm), leftOver);
-await attempt('signed in', () =>
-  repaired(MACHINE % 2 ? 'crash while it is out' : 'crash 8 s after its window closed', 'candidate', signedIn),
+await attempt(
+  'signed in',
+  () => repaired(MACHINE % 2 ? 'crash while it is out' : 'crash 8 s after its window closed', 'candidate', signedIn),
   leftOver,
 );
 if (stopped || verdicts.some((v) => v.arm === 'candidate' && !v.good)) process.exitCode = 1;
