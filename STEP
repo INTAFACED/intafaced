@@ -16,5 +16,5 @@ const tryIt = async (name, open) => {
 };
 const hit = (n, o={}) => page.locator('.summit').getByRole('button',{name:n, ...o}).first().click({timeout:4000});
 page.setDefaultTimeout(5000);
-print(await t.close('BTC').catch(e=>String(e).slice(0,300)));
-await tryIt('closed', async () => { await page.setViewportSize({width:2560,height:1440}); await page.locator('.summit button',{hasText:/^Closed trades$/}).first().click(); await page.waitForTimeout(800); await page.locator('.summit button[aria-label*="icture, BTC"]').first().click(); });
+await tryIt('receipt', async () => { await page.locator('.summit .orderForm input').first().fill('300'); await page.waitForTimeout(600); await page.locator('.summit .cta.long').first().click(); await page.waitForTimeout(1200); await t.snap('review-long-1440'); await page.locator('.summit button.primary.long').click(); await page.waitForTimeout(1500); });
+await tryIt('receipt-past', async()=>{ await page.locator('.summit button',{hasText:/Receipt/}).first().click(); });
