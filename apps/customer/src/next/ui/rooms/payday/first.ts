@@ -39,7 +39,7 @@ export function readyOf({ moves, rule }: PaydayPlan): { readonly move: PaydayPla
         (rule?.earnings === 'legacy' && !!rule.earningOwner && rule.earningOwner.toLowerCase() === move.owner?.toLowerCase())),
   };
 }
-/** Dollars that left trading for Spending after a yes, and where they are: "On its way to Spending". */
+/** This week's payday after its yes, and where it is: "On its way to Spending". */
 export interface UnderWay {
   readonly sum: Dec;
   readonly words: string;

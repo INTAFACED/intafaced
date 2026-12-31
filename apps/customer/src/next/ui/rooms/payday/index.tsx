@@ -6,7 +6,7 @@ import { useCovered } from '../../../base/veil.ts';
 import type { Known, Live } from '../../../plug.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
-import { figureOf, leftOver, moneyOf, type Told, type UnderWay } from './first.ts';
+import { figureOf, leftOver, moneyOf, readyOf, type Told, type UnderWay } from './first.ts';
 import { underWay, useFollowed } from './on-its-way.tsx';
 import './payday.css';
 
@@ -77,7 +77,13 @@ function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
   const line =
     first?.stage === 'reserved' && !first.pause && at > now
       ? first.name + ' · leaves ' + dayDate(at) + ', ' + clockTime(at)
-      : paydayLine(current, now, left, halted, underWay(followed));
+      : paydayLine(
+          current,
+          now,
+          left,
+          halted,
+          underWay(followed, current.is === 'known' ? readyOf(current.value).move?.moveKey : undefined),
+        );
   return <span>{useCovered(line)} ›</span>;
 }
 

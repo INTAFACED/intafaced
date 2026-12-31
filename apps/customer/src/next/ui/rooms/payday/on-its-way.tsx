@@ -1,4 +1,4 @@
-/** What goes from trading to Spending, followed until it is there. It stands here after a reload too, and once the week it came from is off the plan. */
+/** A payday that got its yes, followed until it is there. It stands here after a reload too, and once the week it came from is off the plan. */
 import { useState, type JSX } from 'react';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -14,20 +14,18 @@ const TITLE: Partial<Record<Move['state'], string>> = {
   arrived: 'In Spending now',
 };
 const titleOf = (m: Move): string => (m.unread ? 'Being checked' : (TITLE[m.state] ?? 'Not moved'));
-/** The payday that got its yes and isn't there yet, for every line that would otherwise ask for that yes again. */
-export function underWay(moves: readonly Move[] | null): UnderWay | undefined {
-  const m = moves?.find((one) => one.endedAt === null);
+/** This week's payday, when it got its yes and isn't there yet: for every line that would otherwise ask for that yes again. */
+export function underWay(moves: readonly Move[] | null, week: string | undefined): UnderWay | undefined {
+  const m = moves?.find((one) => one.endedAt === null && one.payday === week);
   return m && { sum: m.arrives ?? m.amount, words: titleOf(m) };
 }
 
-/** The ones that are still open, and what ended while somebody looks. Null: the list can't be read. */
+/** The paydays that are still open, and what ended while somebody looks. Null: the list can't be read. */
 export function useFollowed(): readonly Move[] | null {
   const moves = useLive(usePlug().money?.moves ?? NOT_YET),
     [since] = useState(() => Date.now());
   if (moves.is !== 'known') return null;
-  return moves.value.filter(
-    (m) => m.from.where === 'trading' && m.to.where === 'spending' && (m.endedAt === null || m.endedAt >= since || m.startedAt >= since),
-  );
+  return moves.value.filter((m) => m.payday !== undefined && (m.endedAt === null || m.endedAt >= since || m.startedAt >= since));
 }
 export function OnItsWay({ of }: { of: readonly Move[] | null }): JSX.Element | null {
   const open = useOpen();
