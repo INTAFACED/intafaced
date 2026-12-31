@@ -4,6 +4,7 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
+    clippy::indexing_slicing,
     clippy::too_many_lines,
     reason = "a test: a failure is the point"
 )]
@@ -25,8 +26,16 @@ use std::{
     time::{Duration, Instant},
 };
 use svc_bank::{
-    automations::{self, Wiring as AutomationsWiring, auto_invest::Wiring as AutoInvest},
+    automations::{
+        self, Wiring as AutomationsWiring,
+        auto_invest::Wiring as AutoInvest,
+        pay_yourself::{
+            self,
+            realised::{Read, RealisedSource},
+        },
+    },
     door::system_now,
+    errors::Refusal,
     spaces::space,
     transfers::{Settings, Wiring as Transfers, ports::MemoryIdentity, schedules},
 };
@@ -65,6 +74,23 @@ fn object(fields: Vec<(&str, Json)>) -> Json {
             .map(|(name, value)| (name.to_owned(), value))
             .collect(),
     )
+}
+
+/// Bills are on, and nobody asks here what trading brought in.
+struct BillsOn;
+impl RealisedSource for BillsOn {
+    fn weekly_enabled(&self) -> bool {
+        true
+    }
+    fn realised(
+        &self,
+        _user_id: &str,
+        _asset: &str,
+        _since: service_kit::time::Instant,
+        _until: Option<service_kit::time::Instant>,
+    ) -> Result<Read, Refusal> {
+        Ok(Read::Unread("bank.realised_unread".to_owned()))
+    }
 }
 
 struct Crowd {
@@ -177,7 +203,7 @@ impl Crowd {
                         ("spendId", s(&id)),
                         ("assetId", s("USDC")),
                         ("amount", s("1")),
-                        ("kind", s("merchant")),
+                        ("kind", s("payment")),
                     ],
                 );
                 "spent".to_owned()
@@ -252,6 +278,9 @@ fn crowd() -> Option<Crowd> {
         })
         .with_automations(AutomationsWiring {
             auto_invest: AutoInvest { enabled: true },
+            pay_yourself: pay_yourself::Wiring {
+                realised: Some(Box::new(BillsOn)),
+            },
             ..AutomationsWiring::none()
         });
     let mut c = Crowd {

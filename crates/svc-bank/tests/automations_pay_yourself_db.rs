@@ -1366,13 +1366,24 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
     assert_eq!(field(&second, "stage"), Json::str("waiting"));
     assert_eq!(field(&second, "why"), Json::str("day"));
 
-    set_now("2026-11-18T00:00:30Z");
-    tick_bills(&b);
-    let Json::Array(rows) = field(&summary(&b, ADA), "bills") else {
-        panic!("bills")
+    // Midnight gives no new room. A day after the first one went in, the second does.
+    let rows = |at: &str| {
+        set_now(at);
+        tick_bills(&b);
+        let Json::Array(rows) = field(&summary(&b, ADA), "bills") else {
+            panic!("bills")
+        };
+        assert_eq!(rows.len(), 2);
+        rows
     };
-    assert_eq!(rows.len(), 2);
-    for row in &rows {
+    let waiting = |rows: Vec<Json>| {
+        rows.iter()
+            .filter(|r| field(r, "stage") == Json::str("waiting"))
+            .count()
+    };
+    assert_eq!(waiting(rows("2026-11-18T00:00:30Z")), 1);
+    assert_eq!(waiting(rows("2026-11-18T09:59:30Z")), 1);
+    for row in &rows("2026-11-18T10:00:30Z") {
         assert_eq!(field(row, "stage"), Json::str("reserved"), "{row:?}");
     }
     assert_eq!(
