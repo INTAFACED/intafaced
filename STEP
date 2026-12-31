@@ -1,5 +1,3 @@
-await page.waitForTimeout(5000);
-await page.getByRole('button',{name:/2 members/}).last().click(); await page.waitForTimeout(8000);
-await t.snap('members-after');
-const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
-return txt.slice(80,1200);
+const c=globalThis.c;
+await kit.signIn(c, c.who).catch(()=>{}); 
+return 'signed in, at '+c.page.url();
