@@ -5,13 +5,7 @@ globalThis.psearch = async (w, snap) => { const box = page.getByLabel('Search or
 globalThis.pback = async () => { const h = page.getByRole('button',{name:'Home'}); await h.first().click(); await page.waitForTimeout(1500); };
 globalThis.pback = async () => { await page.getByRole('button',{name:/Back$/}).first().click(); await page.waitForTimeout(1500); };
 globalThis.phome = async () => { for (let i = 0; i < 3; i++) { const b = page.getByRole('button',{name:/^← /}); if (!(await b.count())) { const c = page.getByRole('button',{name:'Back',exact:true}); if (!(await c.count())) return; await c.first().click(); } else await b.first().click(); await page.waitForTimeout(1500); } };
-page = (t = await home('phone')).page;
-await phome(); await psearch('test an idea'); await page.waitForTimeout(2000);
-let n=0;
-for (const s of ["Buy BTC on the 1 hour chart when the RSI is below 30, sell when it is up 3%. But not on Mondays or Fridays.", "Buy in when BTC RSI is below 30 on the 1 hour chart, stop 3%.", "Buy BTC on the 1 hour chart when RSI is below 30, wait for a green candle, stop 3%.", "Buy BTC on the 1 hour chart when price is above the 50 EMA and price is below the 50 EMA, stop 3%."]) {
-  const box = page.locator('textarea').first(); await box.fill(''); await box.fill(s);
-  await page.getByRole('button',{name:'Read it back to me'}).first().click(); await page.waitForTimeout(3500);
-  const x = (await page.locator('body').innerText()).replace(/\s+/g,' ');
-  print(s); print('  ->', x.slice(x.indexOf('Test an idea'), x.indexOf('Test an idea')+600));
-  print(await t.snap('p-read-'+(++n)));
-}
+page = (t = await home('phone')).page; await phome();
+await psearch('buy 0.1 eth at 1000', 'p-buy-search'); await page.waitForTimeout(2500);
+print((await body()).slice(-900)); print(await t.snap('p-buy-review'));
+print(JSON.stringify(await page.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>x.getAttribute('aria-label')||x.innerText.trim()).filter(Boolean).slice(-12))));
