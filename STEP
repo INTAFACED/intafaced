@@ -1,9 +1,7 @@
-await page.getByRole('button',{name:'Let them in'}).click();
-await page.waitForTimeout(60000);
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('l04-people');
-await page.getByText('← Get paid').first().click();
-await page.waitForTimeout(4000);
-print('---HOME---');
-print((await page.locator('body').innerText()).slice(0,4500));
-await t.snap('l05-home');
+await page.getByText('Example group').last().click();
+await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Bring them'}).first().click();
+await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).slice(-1200));
+print(JSON.stringify(await page.locator('input,textarea').evaluateAll(es=>es.map(e=>({tag:e.tagName,type:e.type,ph:e.placeholder,label:e.getAttribute('aria-label'),v:e.value})))));
+await t.snap('l06-bring');
