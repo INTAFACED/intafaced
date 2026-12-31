@@ -1,1 +1,1 @@
-return Object.keys(t.user||{}).join(',') + ' | ' + Object.keys(kit).join(',');
+return JSON.stringify({u: typeof t.user, p: typeof t.user?.password, w: typeof who, tp: typeof t.password, kp: typeof p?.user});
