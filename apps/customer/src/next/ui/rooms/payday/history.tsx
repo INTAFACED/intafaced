@@ -132,7 +132,7 @@ function Mine(): JSX.Element {
   const fills = useLive(plug.payFills ?? plug.fills);
   const moves = useLive(plug.money?.moves ?? NOT_YET);
   if (activity.is !== 'known' || positions.is !== 'known' || fills.is !== 'known')
-    return <Replay words="Waiting for your trades and fills. You can also try a public address." />;
+    return <Replay refreshing words="Waiting for your trades and fills. You can also try a public address." />;
   const book = activity.value;
   if (book.uncounted || book.untold.length)
     return <Replay words={book.uncounted || 'Some closed trades are missing. Try again when Activity is up to date.'} />;
@@ -175,11 +175,18 @@ function noCloses({ past, outside }: HistoryRead): string | null {
 }
 
 // Keep the example and its inputs mounted while the person’s own history refreshes.
-function Replay(read: HistoryRead | { words: string }): JSX.Element {
+function Replay(read: HistoryRead | { words: string; refreshing?: boolean }): JSX.Element {
   const [example, show] = useState(false);
-  if (example) return <Example close={() => show(false)} />;
+  const [started, start] = useState(false);
   const words = 'words' in read ? read.words : noCloses(read);
-  if (words === null && 'past' in read) return <Plan {...read} />;
+  const ready = words === null;
+  useEffect(() => {
+    if (ready) start(true);
+  }, [ready]);
+  if (example) return <Example close={() => show(false)} />;
+  if (ready && 'past' in read) return <Plan {...read} />;
+  // Keep the mounted inputs during a refresh. Never keep the previous trades or estimate.
+  if (started && 'words' in read && read.refreshing) return <Plan past={null} outside={false} waiting={read.words} />;
   return (
     <>
       <p role="status">{words}</p>
@@ -209,7 +216,13 @@ function Example({ close }: { close(): void }): JSX.Element {
   );
 }
 
-function Plan({ past, outside, gaps = [], missingMoves = false }: HistoryRead): JSX.Element {
+function Plan({
+  past,
+  outside,
+  gaps = [],
+  missingMoves = false,
+  waiting,
+}: Omit<HistoryRead, 'past'> & ({ past: PastPay; waiting?: never } | { past: null; waiting: string })): JSX.Element {
   const costField = useRef<HTMLLabelElement>(null);
   useEffect(() => {
     // The phone opens inline near the foot of Money. Bring the answer above the fixed navigation once.
@@ -239,11 +252,13 @@ function Plan({ past, outside, gaps = [], missingMoves = false }: HistoryRead): 
     cmp(amount, '0') > 0 &&
     (rule === 'dollars' || cmp(amount, '100') <= 0);
   const now = Date.now();
-  const result = ok ? replayPay(past, now, { fee, startingCash, rent, rule, amount, day: Number(day) }) : null;
+  const result = past && ok ? replayPay(past, now, { fee, startingCash, rent, rule, amount, day: Number(day) }) : null;
   return (
     <>
       {gaps.length ? <p>Partial history · {gaps.join(' · ')}</p> : null}
-      {result ? (
+      {!past ? (
+        <p role="status">{waiting}</p>
+      ) : result ? (
         <Answer name={name.trim()} result={result} outside={outside} />
       ) : (
         <p role="alert">Check the bill, day (1–31), starting cash, fee and payday. A share can’t exceed 100%.</p>
@@ -292,11 +307,11 @@ function Plan({ past, outside, gaps = [], missingMoves = false }: HistoryRead): 
           </label>
         </div>
       </details>
-      {result ? (
+      {!past || result ? (
         <details className="pd-evidence" onToggle={(event) => expand(event.currentTarget.open)}>
           <summary>Compare paydays and see weekly trades</summary>
           {missingMoves ? <p>Past withdrawals are unavailable.</p> : null}
-          {expanded ? <Report name={name.trim()} past={past} result={result} outside={outside} /> : null}
+          {expanded && past && result ? <Report name={name.trim()} past={past} result={result} outside={outside} /> : null}
         </details>
       ) : null}
     </>
