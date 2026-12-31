@@ -180,6 +180,8 @@ describe('a storm', () => {
         // Right after a start the service may still ask them to wait. They press again.
         if (late.id === null) await kinds.buys?.(late);
         const now = late.id === null ? null : await purchase(late);
+        // Two days have just gone by in one block. Whoever bought before the service had seen it was too late at once, and buys again.
+        if (now?.state === 'over') late.id = null;
         if (now?.seat?.door != null && now.seat.state !== 'in') await comes(late);
         const page = await w.ok(null, call.PAGE_READ, { params: { code: offer.code } });
         return {

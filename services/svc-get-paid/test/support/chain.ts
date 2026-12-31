@@ -150,8 +150,6 @@ export async function startChain(): Promise<Chain> {
       });
       const text = await answer.text();
       if (text.includes('"error"')) throw new Error(text);
-      // Its clock goes back with the blocks. Otherwise the next block would jump over all the time that was in the ones that are gone.
-      await anvil.request({ method: 'evm_setTime', params: [Number((await read.getBlock()).timestamp)] } as never);
     },
     automine: (on: boolean) => anvil.setAutomine(on),
     stop: () => {
