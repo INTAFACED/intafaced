@@ -28,6 +28,7 @@ export interface EverythingNow {
   readonly isOff: boolean;
   /** The same without their payments, which go on after a stop. */
   readonly tradesNothing: boolean;
+  readonly hasAssistantAccess: boolean;
   readonly runs: readonly RunNow[];
   readonly others: readonly (Acting & { readonly kind: OtherKind; readonly trades: boolean })[];
   /** Kinds that could not be read. Something of them may still trade. */
@@ -88,7 +89,8 @@ export class EverythingOff {
     const read = others.flatMap(({ kind, all }) => (all ?? []).map((one) => ({ kind, ...one })));
     const remaining = await this.connections(principal.userId, false);
     if (ended === null || remaining === null) notRead.push('assistant');
-    for (const id of remaining ?? []) read.push({ kind: 'assistant', id, isOnItsWay: false, trades: true });
+    // A proposal or invitation is a connection, never an order.
+    const hasAssistantAccess = !!remaining?.length;
     const leftOfRuns = (signed ?? []).filter(
       ({ sender, id }) => sender === 'strategy' && !runs.some((one) => one.runId === id && one.trades),
     );
@@ -99,7 +101,8 @@ export class EverythingOff {
       [...runs, ...read].every((one) => !one.trades) &&
       runs.every((one) => one.isCertain);
     return {
-      isOff: hereIsOff && areOff(() => true) && !runs.some((one) => one.isLeft),
+      hasAssistantAccess,
+      isOff: !hasAssistantAccess && hereIsOff && areOff(() => true) && !runs.some((one) => one.isLeft),
       tradesNothing: hereIsOff && areOff((kind) => kind !== 'payment'),
       runs,
       others: read,
