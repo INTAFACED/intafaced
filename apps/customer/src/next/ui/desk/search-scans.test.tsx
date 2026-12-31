@@ -15,9 +15,12 @@ import { KINDS } from './boxes/kinds';
 import { searchChart } from './chart-focus';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
+import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { chartSettings, settingsHere } from './parts/scan-charts';
 import { settled, STARTS, useScans, type Scan, type ScannerChosen } from './parts/scans';
 
+let loading = false;
+let ready: () => void;
 vi.mock('./parts/index', async () => {
   const { KINDS } = await import('./boxes/kinds.ts');
   /** Like the real one: another market is another form. */
@@ -25,9 +28,14 @@ vi.mock('./parts/index', async () => {
     const [size, type] = useState('');
     return <input aria-label="Size" value={size} onChange={(e) => type(e.target.value)} />;
   };
+  function Scanner() {
+    const [waiting, wait] = useState(loading);
+    ready = () => wait(false);
+    return waiting ? <div className="later" /> : <button className="scanFace">Scans</button>;
+  }
   const View = ({ id, market, chosen }: { id: string; market: string; chosen: ScannerChosen | undefined }): JSX.Element => (
     <section data-panel={id} data-shows={market} data-scan={chosen?.scan} data-asks={JSON.stringify(chosen?.when)}>
-      {id.startsWith('ticket') ? <Form key={market} /> : <button>{id}</button>}
+      {id.startsWith('ticket') ? <Form key={market} /> : id.startsWith('scanner') && loading ? <Scanner /> : <button>{id}</button>}
     </section>
   );
   return {
@@ -122,10 +130,16 @@ let known: readonly Scan[] = [];
 const Hold = (): null => ((bench = useBench()), (known = useScans().scans), null);
 // As on the desk, the reader belongs to the account and outlives the open window.
 function Search({ text }: { text: string | null }) {
-  const reader = useDeskReader();
-  return text !== null && <Opened initial={text} {...reader} />;
+  const reader = useDeskReader(),
+    { alerts, observer } = useWatchSession();
+  return (
+    <>
+      {observer}
+      {text !== null && <Opened initial={text} alerts={alerts} {...reader} />}
+    </>
+  );
 }
-function Opened(props: { initial: string } & ReturnType<typeof useDeskReader>) {
+function Opened(props: { initial: string; alerts: WatchSession } & ReturnType<typeof useDeskReader>) {
   const [chart] = useState(searchChart);
   return <Commands {...props} chart={chart} />;
 }
@@ -180,6 +194,7 @@ beforeEach(async () => {
   vi.stubGlobal('reportError', (e: unknown) => {
     throw e;
   });
+  loading = false;
   localStorage.clear();
   [user, told, went] = ['ann', [], []];
   Object.defineProperty(HTMLElement.prototype, 'hidePopover', { value() {}, configurable: true });
@@ -216,6 +231,22 @@ it('keeps the desk commands while typing a price query and still reads newly sav
   expect(said()).toContain('ETH [scan]');
   expect(walk.mock.calls).toHaveLength(0);
   expect(kept.mock.calls.filter(([name]) => name === 'desk:scans')).toHaveLength(0);
+});
+
+// Catches: the new panel has the focus ring but the keyboard stays on the previous chart while Scanner loads.
+it.each([false, true])('a Scanner still loading takes focus and respects a later move away (%s)', async (move) => {
+  loading = true;
+  const chart = panels('chart')[0]!.querySelector('button')!;
+  chart.focus();
+  await asks('add scanner');
+  await enter();
+  const panel = document.querySelector<HTMLElement>('[data-here]')!;
+  expect(panel.querySelector('.later')).toBeTruthy();
+  expect(document.activeElement === panel).toBe(true);
+  if (move) chart.focus();
+  await act(async () => ready());
+  await settle();
+  expect(document.activeElement === (move ? chart : panel.querySelector('.scanFace'))).toBe(true);
 });
 
 // Catches: a scan opened from Search that takes the market, the size or the group of a half-written order away, or leaves the cursor in the order's field.
@@ -578,4 +609,43 @@ it('keeps only the independent chart settings and discards broken setups', async
   expect(chartSettings(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
   expect(chartSettings([{ step: '0h' }])).toBeUndefined();
   expect(chartSettings([{ step: '1h', studies: [{ id: 'ema', key: 'ema', p: [-1] }] }])).toBeUndefined();
+});
+
+// Catches a ranking preview that quietly drops a filter, saves a result instead of a rule or reassigns the order.
+it('previews the full BTC leaders request, saves the rules and can stop the watch after Search closes', async () => {
+  const ids = await prepareCharts();
+  const hour = 3600000,
+    top = Math.floor(Date.now() / hour) * hour;
+  const series = (loss: number) =>
+    Array.from({ length: 25 }, (_, i) => ({ t: top - (24 - i) * hour, o: 200, h: 201, l: 1, c: 200 - i * loss, v: i === 23 ? 20 : 10 }));
+  Object.assign(plug, { lately: live({ 'BTC-PERP': series(6), 'ETH-PERP': series(5), 'SOL-PERP': series(4), 'LINK-PERP': series(3) }) });
+  const original = bench.store.read().desks.links;
+  await asks(
+    'Show me markets outperforming BTC over four hours, with rising volume and RSI below 40. Put the three strongest on my independent charts and notify me when another qualifies.',
+  );
+  expect(rows()[0]?.textContent).toContain('Top 3 charts and notify');
+  expect(rows()[0]?.textContent).toContain('LINK');
+  expect(rows()[0]?.textContent).toContain('RSI 14 below 40');
+  expect(known.find((x) => x.name === 'BTC leaders')).toBeUndefined();
+  await enter();
+  expect(bench.store.read().desk.boxes[ids[0]!]).toMatchObject({ market: 'LINK-PERP', link: 0 });
+  expect(bench.store.read().desks.links).toEqual(original);
+  expect(known.find((x) => x.name === 'BTC leaders')?.set.when).toHaveLength(3);
+  expect(told.join(' ')).toContain('Watching BTC leaders');
+  await asks('stop watching btc leaders');
+  expect(rows()[0]?.textContent).toContain('Stop BTC leaders notifications');
+  await enter();
+  expect(told.join(' ')).toContain('Stopped watching BTC leaders');
+  expect(went).toEqual([]);
+});
+
+// Catches overwriting a trader's own scan under the same name.
+it('leaves a different BTC leaders scan untouched when asking for the preset', async () => {
+  save('ann', scan('mine', 'BTC leaders', breakout));
+  const original = localStorage.getItem(KEY('ann'));
+  await asks('btc leaders charts and notify');
+  expect(rows()[0]?.textContent).toMatch(/another scan|rename it/i);
+  await enter();
+  expect(localStorage.getItem(KEY('ann'))).toBe(original);
+  expect(went).toEqual([]);
 });

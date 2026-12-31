@@ -17,6 +17,37 @@ export function saveAs(document: Document) {
   };
   win.requestAnimationFrame(focus);
 }
+const controls = 'canvas[tabindex],[role=tab][aria-selected=true],input,button';
+/** Search can open a panel before its controls arrive. Give the keyboard to the same box as the ring. */
+function focusBox(box: HTMLElement) {
+  const first = box.querySelector<HTMLElement>(controls);
+  if (first || !box.querySelector('.later')) {
+    (first ?? box).focus({ preventScroll: true });
+    return;
+  }
+  box.tabIndex = -1;
+  box.focus({ preventScroll: true });
+  const doc = box.ownerDocument;
+  if (doc.activeElement !== box) {
+    box.removeAttribute('tabindex');
+    return;
+  }
+  // A click or another command while it loads ends this handoff.
+  const ready = new MutationObserver(() => {
+    if (doc.activeElement !== box || !box.hasAttribute('data-here')) return;
+    const to = box.querySelector<HTMLElement>('.scanFace') ?? box.querySelector<HTMLElement>(controls);
+    to?.focus({ preventScroll: true });
+  });
+  box.addEventListener(
+    'blur',
+    () => {
+      ready.disconnect();
+      box.removeAttribute('tabindex');
+    },
+    { once: true },
+  );
+  ready.observe(box, { childList: true, subtree: true });
+}
 const SIDES: Record<string, Side> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'above', ArrowDown: 'below' };
 /** The box the keys mean: the one with the cursor in it, else the one touched last. */
 export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLElement | null>) {
@@ -46,9 +77,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
         touch(id, ring);
         if (!ring) return;
         const el = hand.slots.get(id);
-        (el?.querySelector<HTMLElement>('canvas[tabindex],[role=tab][aria-selected=true],input,button') ?? el)?.focus({
-          preventScroll: true,
-        });
+        if (el) focusBox(el);
       }
     };
     hand.go = (id, ring) => window.requestAnimationFrame(() => go(id, ring));
