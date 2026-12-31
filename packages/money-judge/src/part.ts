@@ -14,6 +14,8 @@ export interface Town {
   readonly people: People;
   /** A folder for this day only, for files that a service reads at its start. */
   readonly folder: string;
+  /** Every service that runs has looked at the whole network twice since now. False: it took too long. */
+  rounds(): Promise<boolean>;
 }
 export interface Act {
   /** How often it happens beside the others. */

@@ -61,7 +61,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const all = ['ada', 'ben', 'cleo', 'dan'].map((name) => people.add(name));
   await people.listen();
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
-  const town: Town = { seed, dice, world, usdc, book, people, folder };
+  const town: Town = { seed, dice, world, usdc, book, people, folder, rounds: () => rounds() };
 
   const kind = options.network === undefined || options.network === 'any' ? dice.one(['calm', 'ordinary'] as const) : options.network;
   const providers: Provider[] = [];
