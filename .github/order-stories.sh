@@ -23,11 +23,19 @@ JNYDwEN6Jl83
 PEM
 cd apps/customer
 T=src/next/live/from-wallet/order-stories.test.ts; V="node node_modules/vitest/vitest.mjs run $T --testTimeout=1200000"
-# odd machines: a real wait of 20 ms as before; even ones: the files as they are
-if [ $((MACHINE % 2)) = 1 ]; then sed -i "s/import { setImmediate as breathes }/import { setTimeout as breathes }/; s/for (let turns = 0; k > 20 \&\& turns < 200; turns += 1) await breathes();/if (k > 20) await breathes(20);/" $T; fi
-grep -n breathes $T > $O/which.txt
-if [ "$MACHINE" -le 4 ]; then
-for S in 4033201 4106652 4129511 4073603 4053239; do (SEED=$S STORIES=1 SHORT=0 OUT=$O/$S.jsonl TELL=$O/$S.log timeout 200 $V > $O/$S.txt 2>&1) & [ $(jobs -r | wc -l) -ge 3 ] && wait -n; done; wait
-else M=$(((MACHINE + 1) / 2)); for k in 1 2 3; do (SEED=$((4500000 + M*10000 + k*3000)) STORIES=2000 SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 1200 $V > $O/$k.txt 2>&1) & done; wait; fi
+one() { k=$1; shift; for S in "$@"; do SEED=$S STORIES=1 SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 200 $V >> $O/$k.txt 2>&1; done; }
+if [ "$MACHINE" = 1 ]; then
+  one 1 4033201 4073603 224237 205092 219200 218270 225617 221667 223476 225945 225200 &
+  one 2 4106652 4129511 223846 225096 204772 205020 210658 219216 554084 566933 627691 &
+  one 3 4053239 3083563 2106048 1403098 1407610 600512 566750 91946 1413553 1408666 &
+  wait
+  (cd ../..; timeout 400 pnpm exec oxlint apps/customer/src/next/live/from-wallet/order-stories.test.ts apps/customer/src/next/live/from-wallet/order-stories.testkit.ts > $O/lint.txt 2>&1; echo "lint $?" >> $O/lint.txt) &
+  (node_modules/.bin/tsc --noEmit -p . > $O/tsc.txt 2>&1; echo "tsc $?" >> $O/tsc.txt) &
+  wait
+  (time node node_modules/vitest/vitest.mjs run $T) > $O/plain.txt 2>&1
+else for k in 1 2 3; do
+  S=$(( ${BASE:-5000000} + MACHINE * 10000 + k * 3000 ))
+  (SEED=$S STORIES=2730 SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 1200 $V > $O/$k.txt 2>&1) &
+done; wait; fi
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

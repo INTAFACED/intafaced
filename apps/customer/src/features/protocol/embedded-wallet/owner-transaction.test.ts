@@ -762,6 +762,47 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     expect([...p.chain.mined.values()].map((raw) => viem.parseTransaction(raw).value)).toEqual([8n]);
   });
 
+  // Catches: somebody who can't order or move protected money any more, because payments that the network forgot count as out for good.
+  it.each(['on the same page', 'on a page that was loaded anew'])(
+    'whoever has some that the network forgot gets free by sending something else, %s',
+    async (where) => {
+      const p = person();
+      const first = await p.page();
+      for (const nonce of [0, 1]) expect(await first.send({ nonce, value: `0x${nonce + 1}` })).toMatchObject({ ok: true });
+      p.chain.forget();
+      p.clock.now += 24 * 60 * MINUTE;
+      const page = where === 'on the same page' ? first : await p.page();
+      const pays = async (nonce: number, value: string) => {
+        expect(await page.send({ nonce, value })).toMatchObject({ failure: 'in_doubt', waits: { instead: true } });
+        expect(await page.send({ nonce, value })).toMatchObject({ ok: true });
+        p.settle();
+      };
+      expect(await leavesAs(page), 'the second one could still go in beside it').toEqual([0, true, true]);
+      await pays(0, '0x8');
+      expect(await leavesAs(page), 'whatever takes the place of the second one goes').toEqual([1, false, true]);
+      await pays(1, '0x9');
+      expect(await leavesAs(page), 'and so does an order that is only signed').toEqual([2, false, false]);
+      expect([...p.chain.mined.values()].map((raw) => viem.parseTransaction(raw).value)).toEqual([8n, 9n]);
+    },
+  );
+
+  // Catches: "send anything else: that takes its place", where this page puts it behind the one that it called sent.
+  it('one that offers too little is freed by something else that is sent once the page is loaded anew', async () => {
+    const p = person();
+    const first = await p.page();
+    expect(await first.send()).toMatchObject({ ok: true });
+    p.chain.at.price = 9n * 10n ** 9n;
+    p.chain.mine();
+    p.clock.now += 5 * MINUTE;
+    expect(await leavesAs(first), 'here it stays in front').toEqual([1, true, true]);
+    const page = await p.page();
+    expect(await leavesAs(page)).toEqual([0, false, true]);
+    await page.send({ value: '0x8' });
+    expect(await page.send({ value: '0x8' })).toMatchObject({ ok: true });
+    p.settle();
+    expect(await leavesAs(page)).toEqual([1, false, false]);
+  });
+
   it('the same request again while the provider is silent is one signature; without any answer it may be signed, and still nothing went in', async () => {
     const p = person();
     let silent = 2;

@@ -61,6 +61,7 @@ import type {
 import type { Became, Next, Node, Paid, Waits } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
+import { getsFree } from '../orders/words';
 import { wayHomeFile } from './home';
 import { notesOf } from './notes';
 import {
@@ -258,11 +259,7 @@ const ENDS_MOVED = no(
 const beforeIt = (isOurs: boolean): Refused =>
   no(
     'next.on_its_way',
-    `Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute. ${
-      isOurs
-        ? 'If it still isn’t there after five minutes, send anything else from this wallet: that takes its place.'
-        : 'If it never gets there, cancel it in your wallet.'
-    }`,
+    `Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute. ${getsFree(isOurs)}`,
   );
 const STILL_COUNTS = no(
   'next.on_its_way',
@@ -1559,7 +1556,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         if (sent.is === 'lost') return nobodyKnows;
         if (sent.is === 'no') {
           // What went in instead of it can be the very one that it went on with, and then nobody hears that they may do it again.
-          const other = last && g.before && /\.replaced$/.test(sent.why.refused) ? await stillComes(wallet, d.chainId, g.before) : null,
+          const other = last && g.before && sent.why.refused.endsWith('.replaced') ? await stillComes(wallet, d.chainId, g.before) : null,
             why = other ?? sent.why,
             away = why === PUT_AWAY || why === JUST_CAME,
             out = !away && g.steps.some((x) => x.done || x.nonce !== null);
@@ -1905,7 +1902,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       ask = b && askOf(r.desk, b);
     if (!b || !ask) return GONE;
     const x = await review(ask);
-    if ('refused' in x) return x;
+    if ('refused' in x) return nothingMore(x);
     const s = sealed.get(x);
     if (!s || changed(r)) return OTHER;
     const o = await go(x, s, { agreed: [], instead: b.id, earlier: b.before });
