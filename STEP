@@ -1,6 +1,6 @@
-starts = [];
-await page.getByRole('button', { name: /Buy BTC on the 1 minute chart/ }).last().click();
+const log = [], t0 = Date.now();
+const f = (r) => { const u = new URL(r.url()); if (/assistant|strategyRuns/i.test(u.pathname + u.search)) log.push([Math.round((Date.now() - t0) / 1000), r.method(), decodeURIComponent(u.pathname + u.search).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '·').slice(0, 90)]); };
+page.on('request', f);
 await page.waitForTimeout(20000);
-await t.snap('lab-after-test');
-const m = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-return m.slice(m.indexOf('New idea'), m.indexOf('New idea') + 1100) + '\nSENT ' + JSON.stringify(starts) + '\nBUTTONS ' + (await page.locator('main button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,30)).filter(Boolean).slice(0,30).join(' / ') + '\nDRAFTS ' + await page.evaluate(() => Object.keys(localStorage).filter(k=>k.endsWith('.alone-asks')).map(k=>localStorage.getItem(k).length + (localStorage.getItem(k).includes('stopping')?' stopping':'')).join());
+page.off('request', f);
+return JSON.stringify(log).slice(0, 2500) + '\n' + await page.evaluate(() => document.visibilityState + ' focus ' + document.hasFocus());
