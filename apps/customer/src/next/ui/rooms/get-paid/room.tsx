@@ -1,5 +1,6 @@
 /** The Get paid room, once for the laptop and the phone. Each brings its own panes (`Box`) and says how a payment opens another room. */
-import { useState, useSyncExternalStore, type JSX } from 'react';
+import { useLayoutEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { inviteFor, takeInviteOf } from '../../../get-paid/invite.ts';
 import { sellSaid } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -18,6 +19,8 @@ import './room.css';
 export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Element {
   const { user } = here.engine,
     who = useSyncExternalStore(user.watch, user.read, user.read);
+  // Whoever passes this address on doesn't pass on the place that is kept for them.
+  useLayoutEffect(() => takeInviteOf(at), [at]);
   return (
     <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
   );
@@ -29,7 +32,8 @@ function Yours({ at }: { at: string }): JSX.Element {
     [kind = '', id = ''] = at.split(/-(.*)/s);
   if (kind === 'buy' && id) {
     // `buy-<code>.<invite>.<months>`, and either can be left out: whoever proposed a time has it picked, and nobody else's page is longer for it.
-    const [code = '', invite, months] = id.split('.');
+    const [code = '', given, months] = id.split('.'),
+      invite = given || inviteFor(code);
     return (
       <Buying
         key={id}
@@ -368,11 +372,15 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
             onClick={() => press?.()}
           >
             <i className="rk-dot" aria-hidden>
-              <Sign of={n.what === 'twice' ? 'in' : 'people'} />
+              <Sign of={n.what === 'twice' || n.what === 'stray' ? 'in' : 'people'} />
             </i>
             <span>
               <b className="wraps">{n.words}</b>
-              {n.what === 'twice' ? <small>If one was a mistake, give it back.</small> : null}
+              {n.what === 'twice' ? (
+                <small>If one was a mistake, give it back.</small>
+              ) : n.what === 'stray' ? (
+                <small>It bought nothing. If you don’t know what it is for, give it back.</small>
+              ) : null}
             </span>
           </button>
         );
@@ -382,7 +390,7 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
           <Letter of={s.name} dim />
           <span>
             <b>{s.name} hasn’t paid this one</b>
-            <small>Their wallet is short. They are out by {timeOf(s.until)} unless it goes, and nobody has to do anything.</small>
+            <small>They are out by {timeOf(s.until)} unless it comes, and you don’t have to do anything.</small>
           </span>
           <span className="much">
             <b className="dim">{sum(s.amount)}</b>

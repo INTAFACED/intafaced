@@ -8,6 +8,7 @@ import {
   CHAT,
   counted,
   dayOf,
+  firstOf,
   isShort,
   most,
   NEXT,
@@ -74,7 +75,9 @@ export function PayPage(): JSX.Element {
                 <Buy p={p} page={page} was={bought} months={months} pick={pick} />
               )}
             </Pane>
-            {page.shut !== null && bought === null ? null : <Steps page={page} bought={member ? bought : null} months={months} />}
+            {page.shut !== null && bought === null ? null : (
+              <Steps page={page} bought={member ? bought : null} months={months} place={p.now.place?.purchase ?? null} />
+            )}
           </main>
         )}
       </div>
@@ -168,7 +171,7 @@ function Buy({
   months: number;
   pick(months: number): void;
 }): JSX.Element {
-  const { payer, doing, no, wallets } = p.now,
+  const { payer, doing, no, wallets, invited, place, used } = p.now,
     [name, call] = useState(''),
     member = page.kind === 'member';
   if (page.shut !== null) {
@@ -183,8 +186,14 @@ function Buy({
   if (payer === null)
     return (
       <>
-        <h2>{was === null ? 'Pay from your own wallet' : 'Come back'}</h2>
-        <p>{was === null ? 'You need no account. You see what you sign, and nothing leaves before that.' : standing(was)}</p>
+        <h2>{was !== null ? 'Come back' : invited ? 'Your place is kept' : 'Pay from your own wallet'}</h2>
+        <p>
+          {was !== null
+            ? standing(was)
+            : invited
+              ? `${who(page.leader.handle)} has brought you along. Open your wallet, and you see the day of your first payment before you sign anything.`
+              : 'You need no account. You see what you sign, and nothing leaves before that.'}
+        </p>
         <div className="gp-wallets">
           {wallets.map((w) => (
             <button key={w.info.uuid} type="button" className="press" disabled={doing !== null} onClick={() => void p.choose(w)}>
@@ -215,16 +224,38 @@ function Buy({
         <No words={no} />
       </>
     );
+  const from = (
+    <button type="button" className="gp-payer" disabled={doing !== null} onClick={p.leave}>
+      <span>
+        {payer.name} <small>{short(payer.address)}</small>
+      </span>
+      <u>Change</u>
+    </button>
+  );
+  if (invited && place === null)
+    return (
+      <>
+        <h2>{used ? 'This place is taken' : 'Your place is kept'}</h2>
+        {from}
+        {used ? null : (
+          <button type="button" className="m-go" disabled={doing !== null} onClick={() => void p.seePlace()}>
+            {doing ?? 'See your place'}
+          </button>
+        )}
+        <No words={no} />
+        {no === null ? null : (
+          <button type="button" className="press quiet" disabled={doing !== null} onClick={p.asNew}>
+            Join as somebody new
+          </button>
+        )}
+      </>
+    );
   return (
     <>
       <h2>{member ? `Join ${page.group?.title ?? page.title}` : `Pay ${sum(page.amount)}`}</h2>
-      <button type="button" className="gp-payer" disabled={doing !== null} onClick={p.leave}>
-        <span>
-          {payer.name} <small>{short(payer.address)}</small>
-        </span>
-        <u>Change</u>
-      </button>
-      {page.kind === 'sale' ? null : (
+      {from}
+      {place ? <p className="gp-first">{firstOf(place.purchase)}</p> : null}
+      {page.kind === 'sale' || place ? null : (
         <label className="gp-field">
           <span>{member ? 'Your name there' : 'Your name'}</span>
           <input
@@ -277,17 +308,17 @@ const No = ({ words }: { words: string | null }): JSX.Element | null =>
   );
 
 /** Signed once, and stopped before it left. */
-const BACK: readonly Payment['state'][] = ['stopping', 'stopped'];
+const isBack = ({ state, why }: Payment): boolean => ['stopping', 'stopped'].includes(state) && why !== 'sent';
 
 function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purchase; open(door: string): void }): JSX.Element {
   const { payer, doing, no, wallets } = p.now,
     { seat, asks, can } = bought,
     [sure, ask] = useState(false),
-    taken = bought.payments.filter((x) => BACK.includes(x.state)),
+    taken = bought.payments.filter(isBack),
     loose = taken.some((x) => x.state === 'stopping'),
     entry = seat !== null && seat.door !== null && seat.state !== 'in',
     [first] = bought.payments,
-    lacks = first !== undefined && isShort(first);
+    lacks = bought.payments.some(isShort);
   const title =
     bought.state === 'on'
       ? seat === null || seat.state === 'in'
@@ -303,16 +334,18 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           ? 'This one isn’t paid'
           : bought.state === 'ends'
             ? 'Stopped'
-            : bought.state === 'going'
-              ? lacks
-                ? 'Not paid yet'
-                : 'On its way'
-              : 'We can’t see it right now';
+            : bought.state === 'paused'
+              ? 'Paused'
+              : bought.state === 'going'
+                ? lacks
+                  ? 'Not paid yet'
+                  : 'On its way'
+                : 'We can’t see it right now';
   return (
     <>
       <h2>{title}</h2>
       <p>{standing(bought)}</p>
-      {bought.state === 'short' ? (
+      {bought.state === 'short' && lacks ? (
         <p className="note">
           Put {sum(bought.amount)} into {payer ? short(payer.address) : 'the wallet you paid with'}, and it goes by itself.
         </p>
@@ -324,6 +357,11 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           onClick={() => (page.practice ? open(seat.door!) : window.open(seat.door!, '_blank', 'noopener'))}
         >
           Open {CHAT[seat.chat]}
+        </button>
+      ) : null}
+      {seat !== null && can.includes('door') ? (
+        <button type="button" className="press quiet" disabled={doing !== null} onClick={() => void p.newDoor()}>
+          Use another {CHAT[seat.chat]} account
         </button>
       ) : null}
       {asks === 'cheaper' ? (
@@ -341,12 +379,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           press={() => void p.renew(AT_FIRST)}
         />
       ) : asks === 'stop' ? (
-        <Ask
-          words="You left the group, so nothing more is charged."
-          does="Stay a member"
-          off={doing !== null}
-          press={() => void p.stay()}
-        />
+        <Ask words="You left the group, so nothing new is charged." does="Stay a member" off={doing !== null} press={() => void p.stay()} />
       ) : null}
       {payer === null && (asks === 'cheaper' || asks === 'again' || loose) ? (
         <div className="gp-wallets">
@@ -359,7 +392,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       ) : null}
       <ul className="gp-pays">
         {bought.payments
-          .filter((x) => !['to_sign', 'planned', ...BACK].includes(x.state))
+          .filter((x) => !['to_sign', 'planned'].includes(x.state) && !isBack(x))
           .slice(-4)
           .map((x) => (
             <Line key={x.id} pay={x} every={bought.every} />
@@ -488,10 +521,11 @@ interface Step {
   readonly is: 'done' | 'soon' | 'now' | 'later';
 }
 /** The same few steps before and after: first what will happen, then how far it is. */
-function stepsOf(page: Sold, bought: Purchase | null, months: number): readonly Step[] {
+function stepsOf(page: Sold, { bought, months, place }: StepsProps): readonly Step[] {
   const name = who(page.leader.handle),
     price = sum(bought?.amount ?? page.amount),
     first = bought?.payments[0],
+    day = place?.payments[0]?.startsAt,
     arrived = first !== undefined && (first.state === 'arrived' || first.state === 'paid'),
     isIn = bought?.seat?.state === 'in' || (bought !== null && bought.seat === null),
     at = (done: boolean, ready: boolean): Step['is'] => (done ? 'done' : bought !== null && ready ? 'now' : 'later'),
@@ -509,11 +543,13 @@ function stepsOf(page: Sold, bought: Purchase | null, months: number): readonly 
       says:
         arrived && first
           ? `${paymentSays(first)}, ${when(first.startsAt, page.every)}.`
-          : page.group && !free
-            ? 'The moment you are in, and never before.'
-            : free
-              ? 'After the free days, by itself.'
-              : 'You both see it within seconds.',
+          : day !== undefined && Date.parse(day) > Date.now()
+            ? `On ${when(day, page.every)}, by itself.`
+            : page.group && !free
+              ? 'The moment you are in, and never before.'
+              : free
+                ? 'After the free days, by itself.'
+                : 'You both see it within seconds.',
       is: arrived && first?.state !== 'paid' ? 'soon' : at(arrived, page.group === null || isIn),
     };
   if (page.kind !== 'member' || page.every === null) return [signed, paid];
@@ -546,11 +582,17 @@ function stepsOf(page: Sold, bought: Purchase | null, months: number): readonly 
     },
   ];
 }
-const Steps = ({ page, bought, months }: { page: Sold; bought: Purchase | null; months: number }): JSX.Element => (
+interface StepsProps {
+  readonly bought: Purchase | null;
+  readonly months: number;
+  /** The place that is kept for them, as they read it before they sign. */
+  readonly place: Purchase | null;
+}
+const Steps = ({ page, ...how }: StepsProps & { page: Sold }): JSX.Element => (
   <Pane className="gp-steps" r={12}>
     <h2>What happens</h2>
     <ol>
-      {stepsOf(page, bought, months).map((s) => (
+      {stepsOf(page, how).map((s) => (
         <li key={s.name} data-is={s.is}>
           <b>{s.name}</b>
           <small>{s.says}</small>

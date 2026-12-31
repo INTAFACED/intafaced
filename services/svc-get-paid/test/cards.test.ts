@@ -33,7 +33,8 @@ describe('a sale that is paid by card', () => {
     const held = await hold(asked);
     expect(held).toMatchObject({ state: 'held', amount: '4.5', title: 'Flat white', shop: 'Corner Café', seller: maya.id });
     expect((await readSale(maya, code)).came).toEqual([]);
-    expect((await pageOf(code)).shut).toBe('paid');
+    // Held isn't paid yet, and nobody else can pay it meanwhile.
+    expect((await pageOf(code)).shut).toBe('busy');
     // The same call again, and all of them at once, is the same payment.
     expect(await Promise.all([hold(asked), hold(asked)])).toEqual([held, held]);
     const paid = await Promise.all([settle(asked.ref, 'paid'), settle(asked.ref, 'paid')]);

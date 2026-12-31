@@ -45,6 +45,45 @@ const bring = async (leader: Human, offer: call.Offer, name: string, paidUntil: 
   return { ...one, invite: one.invite };
 };
 
+// First in this file: a sale lasts for minutes of our own clock, and the others let weeks of the network's go by.
+describe('money that somebody sends without saying yes here', () => {
+  it('is no sale: whoever stands at the till can still pay, and the seller sees both and gives both back', async () => {
+    const maya = await w.person('maya');
+    const sale = await w.offer(maya, { kind: 'sale', title: 'Flat white', amount: '4.50', shop: 'Corner Café' });
+    const [sam, tom] = await Promise.all([w.stranger(20), w.stranger(20)]);
+    await sendsAlone(sam, (await looks(sam, sale.code)).toSign);
+    const read = () => w.ok(maya, call.SALE_READ, { params: { code: sale.code } });
+    const seen = await until('the seller to see it', read, { good: (s) => s.came.length === 1 });
+    expect([seen.offer.paid, seen.offer.got, seen.came[0]?.stray]).toEqual([false, '0', true]);
+    expect((await morning(maya)).needs.map((n) => [n.what, n.payment])).toEqual([['stray', seen.came[0]?.id]]);
+    expect((await w.ok(null, call.PAGE_READ, { params: { code: sale.code } })).shut).toBeNull();
+
+    await w.until('the sale to be paid', tom, await w.buy(tom, sale.code), (p) => p.state === 'on');
+    const both = await until('both to be there', read, { good: (s) => s.came.length === 2 });
+    expect([both.offer.paid, both.offer.got, both.came.map((c) => c.stray).sort()]).toEqual([true, '4.5', [false, true]]);
+    await w.finish();
+    for (const { id: payment, left } of both.came) {
+      const id = randomUUID();
+      const { toSign } = await w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount: left, left } });
+      await w.ok(maya, call.BACK_SIGN, { params: { id }, body: await w.signed(maya.wallet, toSign) });
+    }
+    await until('all of it to be back', async () => (await w.balance(sam)) + (await w.balance(tom)), { good: (has) => has === usd(40) });
+    const now = await until('the service to have seen it', () => morning(maya), { good: (m) => m.arrived === '0' });
+    expect(now.needs).toEqual([]);
+  });
+
+  it('lets nobody into a group, and makes nobody a member', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const sam = await w.stranger(500);
+    const { id, toSign } = await looks(sam, offer.code);
+    await sendsAlone(sam, toSign);
+    const now = await w.until('it to be there', sam, id, (p) => p.payments[0]?.why === 'stray');
+    expect([now.seat?.door ?? null, now.paidUntil]).toEqual([null, null]);
+    expect((await morning(maya)).members.now).toBe(0);
+  });
+});
+
 describe('a place that a leader keeps for somebody', () => {
   it('shows no door before it is signed for, and belongs to whoever signs for it', async () => {
     const maya = await w.person('maya');
@@ -134,7 +173,11 @@ describe('a member', () => {
     const sam = await w.stranger(500);
     await w.chain.automine(false);
     const id = await w.buy(sam, offer.code);
-    await until('it to be handed in', () => w.app.sql`SELECT 1 FROM payments WHERE was_sent`, { good: (rows) => rows.length > 0 });
+    await until(
+      'it to be handed in',
+      () => w.app.sql`SELECT 1 FROM payments p JOIN members m ON m.id = p.member_id WHERE m.given = ${id} AND p.was_sent`,
+      { good: (rows) => rows.length > 0 },
+    );
     await w.ok(sam, call.OPEN_BUY_STOP, { params: { id }, body: {} });
     expect((await w.read(sam, id)).payments[0]).toMatchObject({ state: 'stopping', why: 'sent' });
     await w.chain.automine(true);
@@ -233,43 +276,6 @@ describe('whoever has frozen everything and pays without having signed in', () =
     await w.wait(WEEK + 60n);
     await w.until('the second to wait', open, id, (p) => p.state === 'paused' && p.payments[1]?.why === 'paused');
     expect((await morning(maya)).short).toEqual([]);
-  });
-});
-
-describe('money that somebody sends without saying yes here', () => {
-  it('is no sale: whoever stands at the till can still pay, and the seller sees both and gives both back', async () => {
-    const maya = await w.person('maya');
-    const sale = await w.offer(maya, { kind: 'sale', title: 'Flat white', amount: '4.50', shop: 'Corner Café' });
-    const [sam, tom] = await Promise.all([w.stranger(20), w.stranger(20)]);
-    await sendsAlone(sam, (await looks(sam, sale.code)).toSign);
-    const read = () => w.ok(maya, call.SALE_READ, { params: { code: sale.code } });
-    const seen = await until('the seller to see it', read, { good: (s) => s.came.length === 1 });
-    expect([seen.offer.paid, seen.offer.got, seen.came[0]?.stray]).toEqual([false, '0', true]);
-    expect((await morning(maya)).needs.map((n) => [n.what, n.payment])).toEqual([['stray', seen.came[0]?.id]]);
-    expect((await w.ok(null, call.PAGE_READ, { params: { code: sale.code } })).shut).toBeNull();
-
-    await w.until('the sale to be paid', tom, await w.buy(tom, sale.code), (p) => p.state === 'on');
-    const both = await until('both to be there', read, { good: (s) => s.came.length === 2 });
-    expect([both.offer.paid, both.offer.got, both.came.map((c) => c.stray).sort()]).toEqual([true, '4.5', [false, true]]);
-    await w.finish();
-    for (const { id: payment, left } of both.came) {
-      const id = randomUUID();
-      const { toSign } = await w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount: left, left } });
-      await w.ok(maya, call.BACK_SIGN, { params: { id }, body: await w.signed(maya.wallet, toSign) });
-    }
-    await until('all of it to be back', async () => (await w.balance(sam)) + (await w.balance(tom)), { good: (has) => has === usd(40) });
-    expect(await morning(maya)).toMatchObject({ arrived: '0', needs: [] });
-  });
-
-  it('lets nobody into a group, and makes nobody a member', async () => {
-    const maya = await w.person('maya');
-    const { offer } = await w.club(maya, { every: 'week' });
-    const sam = await w.stranger(500);
-    const { id, toSign } = await looks(sam, offer.code);
-    await sendsAlone(sam, toSign);
-    const now = await w.until('it to be there', sam, id, (p) => p.payments[0]?.why === 'stray');
-    expect([now.seat?.door ?? null, now.paidUntil]).toEqual([null, null]);
-    expect((await morning(maya)).members.now).toBe(0);
   });
 });
 

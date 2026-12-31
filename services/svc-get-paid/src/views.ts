@@ -381,6 +381,10 @@ export function aheadOf(judged: readonly { w: Whole; v: Verdict }[], now: bigint
   const days = new Map<bigint, { units: bigint; count: number }>();
   const goes: { readonly end: bigint; readonly one: Goes }[] = [];
   for (const { w, v } of judged) {
+    const kept = w.member.free_until;
+    // Their leader brought them, and they haven't said yes to anything yet.
+    if (w.member.brought && isUnsigned(w) && w.offer.state !== 'ended' && kept > now && kept <= until)
+      goes.push({ end: kept, one: { member: w.member.id, offer: w.offer.given, name: w.member.name, at: iso(kept), why: 'unsigned' } });
     if (w.offer.kind !== 'member' || !['on', 'going', 'door', 'short', 'paused', 'ends'].includes(v.state)) continue;
     const signed = w.payments.filter((p) => v.later.has(p.id));
     for (const p of signed) {

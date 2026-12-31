@@ -1,10 +1,22 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
+import { inviteFor } from '../../../get-paid/invite.ts';
 import { inOurApp } from '../../../pay-page/use-page.ts';
-import type { Came, GetPaidPart, Group, Morning, Offer, Page, PracticeChat, Purchase } from '../../../plug/rooms/get-paid.ts';
+import type {
+  Came,
+  GetPaidPart,
+  Group,
+  Member,
+  Morning,
+  Offer,
+  Page,
+  Payment,
+  PracticeChat,
+  Purchase,
+} from '../../../plug/rooms/get-paid.ts';
 import { Room } from './room.tsx';
 import { byDay, EXAMPLE } from './says.ts';
 
@@ -26,11 +38,18 @@ const CODE = 'abcdefghijkl',
     shop: null,
     shut: null,
   });
-function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = {}) {
+const DAY = 86_400_000,
+  begins = new Date(Date.now() + 9 * DAY).toISOString();
+beforeEach(() => localStorage.clear());
+function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = {}, members: readonly Member[] = []) {
   const host = document.createElement('div'),
     root = createRoot(host),
     buy = vi.fn<GetPaidPart['buy']>(async () => ({ done: partial<Purchase>({ id: 'p1' }) })),
     to = vi.fn(),
+    place = vi.fn<GetPaidPart['place']>(async () => ({
+      done: partial<Purchase>({ id: 'p1', amount: '50', seat: null, payments: [partial<Payment>({ state: 'to_sign', startsAt: begins })] }),
+    })),
+    inviteAgain = vi.fn<GetPaidPart['inviteAgain']>(async () => ({ done: [] })),
     make = vi.fn<GetPaidPart['make']>(async () => ({ done: partial<Offer>({ id: 'o9' }) })),
     chat = vi.fn<GetPaidPart['practice']['chat']>(async () => ({ done: partial<PracticeChat>({}) })),
     engine = partial<GetPaidPart>({
@@ -52,11 +71,13 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
           ...more,
         }),
       ),
-      members: () => live([]),
+      members: () => live(members),
       urlOf: (code) => `https://here.test/pay/${code}`,
       page: () => live(page),
       doing: live(null),
       buy,
+      place,
+      inviteAgain,
       make,
       connect: async () => ({ done: partial<Group>({ id: 'g1', door: 'https://chat.test/door' }) }),
       practice: partial<GetPaidPart['practice']>({ chat }),
@@ -86,20 +107,97 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       />,
     ),
   );
-  return { host, buy, to, make, chat, close: () => act(() => root.unmount()) };
+  return { host, buy, place, inviteAgain, to, make, chat, close: () => act(() => root.unmount()) };
 }
 
-it.each([
-  [undefined, undefined],
-  ['place_of-sam', 'place_of-sam'],
-])('whoever was brought along (%s) keeps their place when they pay with their account', async (invite, asked) => {
-  const at = inOurApp(CODE, invite).replace('/my/get-paid/', ''),
-    { host, buy, to, close } = draw(at);
+// Catches: the place of somebody, passed on with the address, and a payment on a day that nobody read.
+it('whoever was brought along reads the day of their first payment before they sign, and the address has nothing of it', async () => {
+  history.replaceState(null, '', `/my/get-paid/buy-${CODE}.place_of-sam.1`);
+  const { host, buy, place, to, close } = draw(`buy-${CODE}.place_of-sam.1`);
+  expect(location.pathname).toBe(`/my/get-paid/buy-${CODE}..1`);
+  await act(async () => undefined);
+  expect(place).toHaveBeenCalledTimes(1);
+  expect(host.textContent).toMatch(/You have paid until .+\. The first \$50 leaves your wallet on that day, and nothing before it\./);
   await act(async () => host.querySelector<HTMLButtonElement>('.hold')?.click());
-  expect(buy.mock.calls).toEqual([[page, expect.objectContaining(asked === undefined ? { months: 3 } : { months: 3, invite: asked })]]);
-  expect(buy.mock.calls[0]?.[1].invite).toBe(asked);
+  expect(buy.mock.calls).toEqual([[page, expect.objectContaining({ months: 1, invite: 'place_of-sam', begins: Date.parse(begins) })]]);
   expect(to).toHaveBeenCalledWith('mine-p1');
+  expect(inviteFor(CODE)).toBeUndefined();
   close();
+});
+it('somebody without a place pays what everybody pays, and can come here from the page of the link', async () => {
+  const { host, buy, place, close } = draw(inOurApp(CODE).replace('/my/get-paid/', ''));
+  await act(async () => host.querySelector<HTMLButtonElement>('.hold')?.click());
+  expect(place).not.toHaveBeenCalled();
+  expect(buy.mock.calls).toEqual([[page, { months: 3, opened: expect.any(Number) }]]);
+  close();
+});
+// Catches: a leader who can't get somebody out who came by a link that was meant for another person.
+it('a leader makes a new link for a member when somebody else signed with the old one', async () => {
+  const offer = partial<Offer>({
+    id: 'o1',
+    code: CODE,
+    kind: 'member',
+    title: 'Calls',
+    amount: '50',
+    every: 'month',
+    state: 'open',
+    group: null,
+    got: '0',
+    createdAt: begins,
+  });
+  const tom = partial<Member>({
+    id: 'm1',
+    name: '@tom',
+    brought: true,
+    state: 'on',
+    seat: 'in',
+    invite: null,
+    payments: [],
+    paidUntil: begins,
+  });
+  const paid = { ...tom, id: 'm2', name: '@ana', payments: [partial<Payment>({ state: 'paid' })] };
+  const { host, inviteAgain, close } = draw('link-o1', 'maya', { offers: [offer] }, [tom, paid]);
+  const button = (words: string) => [...host.querySelectorAll('button')].filter((b) => b.textContent === words);
+  expect(button('Not them?')).toHaveLength(1);
+  await act(async () => button('Not them?')[0]?.click());
+  expect(inviteAgain).not.toHaveBeenCalled();
+  await act(async () => button('New link')[0]?.click());
+  expect(inviteAgain).toHaveBeenCalledWith('o1', 'm1');
+  close();
+});
+// Catches: a stop that is told as done while a payment can still arrive, and a wallet called empty that is frozen.
+it('a purchase says what is still on its way after a stop, and what a pause is', () => {
+  const says = (more: Partial<Purchase>) => {
+    const mine = partial<Purchase>({
+      id: 'p1',
+      code: CODE,
+      kind: 'member',
+      title: 'Calls',
+      amount: '50',
+      every: 'month',
+      leader: page.leader,
+      paidUntil: null,
+      outAt: null,
+      next: null,
+      asks: null,
+      seat: null,
+      can: [],
+      payments: [],
+      ...more,
+    });
+    const { host, close } = draw('mine-p1', 'sam', { buys: [mine] });
+    const said = host.textContent ?? '';
+    close();
+    return said;
+  };
+  const one = (more: Partial<Payment>) => partial<Payment>({ id: 'x', amount: '50', back: '0', startsAt: begins, why: null, ...more });
+  const stopped = says({ state: 'over', payments: [one({ state: 'stopping', why: 'sent' })] });
+  expect(stopped).toContain('$50 went out just before you stopped, and can still arrive.');
+  expect(stopped).not.toContain('Nothing more is charged');
+  expect(says({ state: 'over', payments: [one({ state: 'stopped' })] })).toContain('Nothing more is charged.');
+  const paused = says({ state: 'paused', payments: [one({ state: 'held', why: 'paused' })] });
+  expect(paused).toContain('Nothing leaves your wallet while your account is frozen or can’t be checked.');
+  expect(paused).not.toMatch(/isn’t enough|on its way/);
 });
 // Catches: somebody led here for one month who signs for three.
 it('a time that was proposed is the one that is picked', async () => {

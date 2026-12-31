@@ -45,6 +45,8 @@ export function stateOf(p: Purchase): string {
       return p.kind === 'member' && until ? `Paid until ${until}` : 'Paid';
     case 'short':
       return 'This one isn’t paid';
+    case 'paused':
+      return 'Paused. Nothing is charged';
     case 'ends':
       return `Stopped. In until ${until ?? 'now'}`;
     case 'over':
@@ -57,7 +59,10 @@ export function stateOf(p: Purchase): string {
 export function memberSays(m: Member, every: Purchase['every']): string {
   const until = m.paidUntil === null ? null : when(m.paidUntil, every),
     last = m.payments.at(-1);
-  if (m.invite !== null) return until === null ? 'Hasn’t opened their link' : `Paid elsewhere until ${until}. Hasn’t opened their link`;
+  if (m.invite !== null) {
+    if (m.state === 'over') return 'Their time is over, and they haven’t signed. Their link still works';
+    return until === null ? 'Hasn’t signed yet' : `Paid you until ${until}. Hasn’t signed yet`;
+  }
   if (m.state === 'over') return 'Left';
   if (m.state === 'ends') return `Stopped, in until ${until ?? 'now'}`;
   if (m.state === 'short') return `Hasn’t paid this one${m.outAt ? `, out by ${when(m.outAt, every)}` : ''}`;

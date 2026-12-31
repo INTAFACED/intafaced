@@ -9,6 +9,7 @@ vi.mock('../ui/glass/pool', () => ({
   Pane: ({ children, className }: { children: ReactNode; className?: string }) => <section className={className}>{children}</section>,
 }));
 import { boughtHere, madeKey, privateLink, rememberBought } from './calls';
+import { inviteFor, keepInvite } from '../get-paid/invite';
 import { PayPage } from './page';
 import { openMade } from './wallets';
 
@@ -111,6 +112,7 @@ function sees(check: () => void): Promise<void> {
 const button = (at: HTMLElement, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent === words);
 
 beforeEach(() => {
+  keepInvite(CODE, null);
   localStorage.clear();
   asked.length = 0;
 });
@@ -228,8 +230,8 @@ test('when the answer to that is lost, whichever of the two keys holds opens it'
 });
 
 /** Three months for this wallet, ready to be signed. */
-async function toSign(wallet: string) {
-  const now = Math.floor(Date.now() / 1000);
+async function toSign(wallet: string, inDays = 0) {
+  const now = Math.floor(Date.now() / 1000) + inDays * 86_400;
   const fields = { from: 'address', to: 'address', value: 'uint256', validAfter: 'uint256', validBefore: 'uint256', nonce: 'bytes32' };
   return Promise.all(
     [0, 1, 2].map(async (i) => {
@@ -296,6 +298,55 @@ test('pressed again after a lost answer it finds what was signed, and signs noth
   expect(again?.body.id).toBe(made?.body.id);
   expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]);
   expect(boughtHere(CODE)?.id).toBe(made?.body.id);
+});
+
+// Catches: a place that is passed on with the address, and a first payment on a day that nobody read before they signed.
+test.each([
+  ['a place that waits', false],
+  ['one that somebody else has', true],
+])('whoever comes by a link of their own finds %s', async (_, used) => {
+  const calls: { path: string; body: { invite?: string; signatures?: unknown[] } }[] = [];
+  const month = page({ every: 'month', freeDays: 7, shut: 'closed' });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { method, body = '{}' }: { method: string; body?: string }) => {
+      const says = JSON.parse(body);
+      if (method === 'POST') calls.push({ path, body: says });
+      if (path.includes('/pages/') && method === 'GET') return new Response(JSON.stringify(month));
+      if (path.endsWith('/dollars')) return new Response(JSON.stringify({ has: '600' }));
+      if (used)
+        return new Response(JSON.stringify({ error: { code: 'get_paid.not_found', message: 'There is nothing here.' } }), { status: 404 });
+      const all = await toSign(says.wallet ?? WALLET, 9);
+      const made = purchase({ id: says.id ?? ID, every: 'month', state: 'to_sign', payments: all.map((a) => a.pays) });
+      return new Response(
+        JSON.stringify(path.endsWith('/buys') ? { purchase: made, toSign: all.map((a) => a.sign) } : { ...made, state: 'on' }),
+      );
+    }),
+  );
+  history.replaceState(null, '', `/pay/${CODE}?for=place_of-sam&a=1`);
+  const at = document.createElement('div');
+  document.body.append(at);
+  root = createRoot(at);
+  await act(async () => root?.render(<PayPage />));
+  expect(location.pathname + location.search).toBe(`/pay/${CODE}?a=1`);
+  await sees(() => expect(at.textContent).toContain('@maya has brought you along.'));
+  expect(at.textContent).not.toContain('Free at first');
+  expect(calls).toHaveLength(0);
+  await press(at, 'Use a wallet made here, with $600 in it');
+  if (used) {
+    await sees(() => expect(at.textContent).toContain('Ask them for it. Nothing was charged.'));
+    expect(button(at, 'Sign and join')).toBeUndefined();
+    await press(at, 'Join as somebody new');
+    await sees(() => expect(at.textContent).toContain('Nobody new is taken right now'));
+    expect(inviteFor(CODE)).toBeUndefined();
+    return;
+  }
+  await sees(() => expect(at.textContent).toMatch(/You have paid until .+\. The first \$50 leaves your wallet on that day/));
+  expect(calls.filter((c) => c.path.endsWith('/buys')).map((c) => c.body.invite)).toEqual(['place_of-sam']);
+  expect(calls.some((c) => c.path.endsWith('/sign'))).toBe(false);
+  await press(at, 'Sign and join');
+  await sees(() => expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]));
+  await sees(() => expect(inviteFor(CODE)).toBeUndefined());
 });
 
 // Catches: a wallet that signs a price, or a month, that the page never showed.
@@ -378,6 +429,12 @@ test.each([
     'spent on something else first',
     purchase({ ...once, state: 'going', payments: [payment({ state: 'held', why: 'money', transaction: null })] }),
     'Not paid yet',
+    'on its way',
+  ],
+  [
+    'kept back by a freeze',
+    purchase({ ...once, state: 'paused', payments: [payment({ state: 'held', why: 'paused', transaction: null })] }),
+    'Paused',
     'on its way',
   ],
 ])('one payment that is %s says so', async (_, bought, title, never) => {

@@ -15,16 +15,27 @@ function Checking({ loading }: { loading: boolean }): JSX.Element {
   return <p role="status">{loading ? 'Checking the sale…' : 'Can’t check this sale right now. Keep this page open to check again.'}</p>;
 }
 type Line = Pick<Payment, 'id' | 'amount' | 'back' | 'backComing' | 'backAt'>;
-function Receipt({ line, at, buyer = false }: { line: Line; at: string | null; buyer?: boolean }): JSX.Element {
+function Receipt({
+  line,
+  at,
+  buyer = false,
+  extra = false,
+}: {
+  line: Line;
+  at: string | null;
+  buyer?: boolean;
+  extra?: boolean;
+}): JSX.Element {
   const byCard = 'how' in line && line.how === 'card';
   const returned = !!line.backAt && cmp(line.back, line.amount) >= 0,
     going = cmp(line.backComing, '0') > 0 || (!line.backAt && cmp(line.back, '0') > 0);
   return (
     <section className="till-receipt" role="status">
       <h2 className={!buyer && !going && !returned ? 'till-paid' : undefined}>
-        {returned ? 'Refunded' : going ? 'Refund on the way' : 'Paid'}
+        {returned ? 'Refunded' : going ? 'Refund on the way' : extra ? `${cash(line.amount)} more came` : 'Paid'}
       </h2>
       {at && !returned && !going ? <p>{clock(at)}</p> : null}
+      {extra && !returned && !going ? <p>It didn’t pay for this sale. Give it back.</p> : null}
       {line.backAt && cmp(line.back, '0') > 0 ? (
         <p>
           {cash(line.back)} {buyer ? (byCard ? 'back in Spending' : 'back in your wallet') : 'returned'} at {clock(line.backAt)}
@@ -56,7 +67,7 @@ function Return({ sales, line, code }: { sales: TillPart['sales']; line: Came; c
                 send(true);
                 return;
               }
-              const result = await sales.giveBack(line, line.left, Date.parse(line.at));
+              const result = await sales.giveBack(line, line.left);
               if ('refused' in result) throw new Error(result.words);
               send(true);
             })
@@ -75,7 +86,9 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
     now = useNow();
   if (status.is !== 'known') return <Checking loading={status.is === 'loading'} />;
   const { offer, came } = status.value,
-    line = came[0];
+    // The one that paid for it stands first. Whatever else came for the same sale stands under it, and can go back as well.
+    line = came.find((c) => !c.stray),
+    others = came.filter((c) => c !== line);
   if (offer.kind !== 'sale' || offer.code !== code || !offer.dueAt || !cents(offer.amount)) return <p>This isn’t a till sale.</p>;
   const expired = Date.parse(offer.dueAt) <= now;
   return (
@@ -105,6 +118,12 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
           Take another payment
         </button>
       ) : null}
+      {others.map((c) => (
+        <div key={c.id}>
+          {c.final ? <Receipt line={c} at={c.at} extra /> : <p role="status">{cash(c.amount)} more is coming in for this sale.</p>}
+          {c.final && morning.is === 'known' ? <Return sales={sales} line={c} code={code} /> : null}
+        </div>
+      ))}
     </>
   );
 }
@@ -167,7 +186,8 @@ export function Buyer({ sales, code }: SaleProps): JSX.Element {
   const shop = page.shop ?? (page.leader.handle ? '@' + page.leader.handle : 'Shop'),
     until = Date.parse(page.dueAt),
     paid = mine.is === 'known' ? mine.value.buys.filter((b) => b.code === code).flatMap((b) => b.payments) : [],
-    line = paid.find((p) => p.final && p.state === 'paid');
+    line = paid.find((p) => p.final && p.state === 'paid' && p.why !== 'stray'),
+    short = paid.find((p) => p.why === 'money');
   return (
     <>
       <header>
@@ -192,10 +212,19 @@ export function Buyer({ sales, code }: SaleProps): JSX.Element {
         <Checking loading={mine.is === 'loading'} />
       ) : line ? (
         <Receipt line={line} at={line.paidAt} buyer />
-      ) : paid.some((p) => !p.final) ? (
+      ) : short ? (
+        <p role="status">
+          Not paid yet. Your wallet hasn’t got {cash(short.amount)} any more. Put it back, and it goes by itself until{' '}
+          {clock(short.payBefore)}.
+        </p>
+      ) : paid.some((p) => p.why === 'paused') ? (
+        <p role="status">Not paid. Nothing leaves your wallet while your account is frozen or can’t be checked.</p>
+      ) : paid.some((p) => !p.final && p.state !== 'to_sign') ? (
         <p role="status">Checking payment…</p>
       ) : page.shut === 'paid' ? (
         <p>This sale has been paid.</p>
+      ) : page.shut === 'busy' ? (
+        <p role="status">Somebody is paying this right now.</p>
       ) : page.shut === 'overdue' || until <= now ? (
         <h2>Expired</h2>
       ) : page.shut ? (
