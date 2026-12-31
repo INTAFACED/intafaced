@@ -254,6 +254,7 @@ const part_bank_own_moves_procedures: readonly ProcedureRecord[] = [
 const part_bank_partner_holds_procedures: readonly ProcedureRecord[] = [m_bank_partner_holds_procedures.BANK_PARTNER_HOLDS];
 
 const part_bank_pay_procedures: readonly ProcedureRecord[] = [
+  m_bank_pay_procedures.BANK_PAY_RECEIVE,
   m_bank_pay_procedures.BANK_PAY_HOME,
   m_bank_pay_procedures.BANK_PAY_ORDERS,
   m_bank_pay_procedures.BANK_PAY_SAVE,

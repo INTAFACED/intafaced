@@ -229,4 +229,37 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     )
     .ok();
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+
+    let open = |user: &str| call(&k, user, CUSTOMER, "bankPay.receive", &Json::Null).ok();
+    let account = open(HOLDER);
+    assert_eq!(open(HOLDER), account);
+    assert_ne!(text(&open(OTHER), "account"), text(&account, "account"));
+    let send = |kind: &str| {
+        let next=Command::new("node").arg("--input-type=module").arg("-e").arg(r#"
+          import {DatabaseSync} from 'node:sqlite';
+          import {bankBook} from '../../packages/pretend-rails/src/bank-book.mjs';
+          const [,file,kind,account,reference]=process.argv;
+          const {incoming}=bankBook(new DatabaseSync(file),Date.now);
+          const payment={kind,ref:'in-one',cents:'345',account,reference};
+          if(!incoming(payment)||!incoming(payment))throw new Error('bank');
+          if(kind==='deposit'&&!incoming({...payment,ref:'in-two',reference:''}))throw new Error('reference');
+        "#).current_dir(env!("CARGO_MANIFEST_DIR")).arg(&file).arg(kind).arg(text(&account,"account")).arg(text(&account,"reference")).status().unwrap();
+        assert!(next.success());
+        k.db.client()
+            .execute("UPDATE bank.receiving_accounts SET retry_ms=0", &[])
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+    };
+    for _ in 0..2 {
+        send("deposit");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "43.45");
+        assert!(open(HOLDER).compact().contains("missing"));
+        assert!(open(HOLDER).compact().contains("credited"));
+        assert!(!open(OTHER).compact().contains("in-one"));
+    }
+    for _ in 0..2 {
+        send("recall");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+        assert!(open(HOLDER).compact().contains("recalled"));
+    }
 }

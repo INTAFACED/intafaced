@@ -875,6 +875,44 @@ fn net_rule_remembers_its_high_across_a_loss_recovery_and_restart() {
 }
 
 #[test]
+fn the_weekly_high_is_shared_even_when_different_wallets_win_each_week() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    let due = |when: &str, net: &str, first: &str, second: &str| {
+        set_now(when);
+        b.trade
+            .answers(realised(net, &[(OWNER, first), (OTHER_OWNER, second)]));
+        assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    };
+    due("2026-11-20T00:00:01Z", "-700", "200", "-900");
+    assert!(moves(&db, ADA).is_empty());
+    due("2026-11-27T00:00:01Z", "200", "300", "-100");
+    let first = moves(&db, ADA);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].3, "51.00");
+    record(&b, ADA, &first[0].0, OWNER, "1", "51").ok();
+    due("2026-12-04T00:00:01Z", "200", "-100", "300");
+    assert_eq!(moves(&db, ADA).len(), 1);
+    due("2026-12-11T00:00:01Z", "240", "-100", "340");
+    let second = moves(&db, ADA);
+    assert_eq!(second.len(), 2);
+    assert_eq!(second[1].3, "11.00");
+    assert_eq!(
+        record(&b, ADA, &second[1].0, OTHER_OWNER, "2", "11").code(),
+        "bank.pay_yourself_conflict"
+    );
+    record(&b, ADA, &second[1].0, OWNER, "2", "11").ok();
+}
+
+#[test]
 fn changing_to_net_excludes_manual_payments_from_before_the_new_rule() {
     let Some(db) = db() else { return };
     let b = bank(&db, true);

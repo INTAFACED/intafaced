@@ -1,4 +1,5 @@
 import {
+  BANK_PAY_RECEIVE,
   BANK_PAY_HOME,
   BANK_PAY_ORDERS,
   BANK_PAY_SAVE,
@@ -18,6 +19,7 @@ export function bankPay({ api, userId, moved }: CheckoutDeps): BankPart {
     return answer.data;
   }
   return {
+    receive: () => request(() => api().call(BANK_PAY_RECEIVE, undefined)),
     async home() {
       try {
         return await request(() => api().call(BANK_PAY_HOME, undefined));

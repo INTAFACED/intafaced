@@ -36,11 +36,22 @@ const order = price.extend({
   ]),
 });
 const testId = '11111111-1111-4111-8111-111111111111';
+const receiving = z.object({
+  account: z.string(),
+  reference: z.string(),
+  events: z.array(z.object({ id: z.string(), cents: unit, stage: z.enum(['credited', 'recalled', 'missing', 'different', 'review']) })),
+});
+export const BANK_PAY_RECEIVE = defineProcedure({ ...write, name: 'bank.bankPay.receive', path: 'bankPay.receive', output: receiving });
 export const BANK_PAY_HOME = defineProcedure({
   ...read,
   name: 'bank.bankPay.home',
   path: 'bankPay.home',
-  output: z.object({ directory: z.array(destination.extend({ currency })), payees: z.array(payee), orders: z.array(order) }),
+  output: z.object({
+    directory: z.array(destination.extend({ currency })),
+    payees: z.array(payee),
+    orders: z.array(order),
+    receiving: receiving.nullable(),
+  }),
 });
 export const BANK_PAY_ORDERS = defineProcedure({ ...read, name: 'bank.bankPay.orders', path: 'bankPay.orders', output: z.array(order) });
 export const BANK_PAY_SAVE = defineProcedure({
