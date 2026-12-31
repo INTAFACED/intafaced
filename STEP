@@ -1,7 +1,8 @@
+const out={};
+out.l = await t.long('ZEC',100).then(x=>'filled').catch(e=>e.message.slice(0,200));
+await page.getByRole('button',{name:/Done/}).click().catch(()=>{});
 await t.go('/home').catch(()=>{}); await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000);
-await page.getByRole('tab',{name:/^History/}).or(page.getByRole('button',{name:/^History/})).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('tab',{name:'Closed trades'}).or(page.getByRole('button',{name:'Closed trades'})).first().click(); await page.waitForTimeout(4000);
-await t.snap('s5-closed-zec');
-const a = await page.locator('[aria-label*="ZEC long"]').evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')));
-const rows = (await page.locator('table').filter({hasText:'Setup and note'}).first().innerText()).replace(/\t/g,' | ').split('\n').filter(x=>/ZEC/.test(x) || /Retest/.test(x));
-return {a, t: (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/ZEC Long .{0,160}/g)};
+await page.getByRole('tab',{name:/^Positions/}).or(page.getByRole('button',{name:/^Positions/})).first().click(); await page.waitForTimeout(5000);
+out.zec = await page.locator('[aria-label^="Add a note, ZEC"], [aria-label^="Note, ZEC"]').evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')));
+await t.snap('s6-third-trade');
+return out;
