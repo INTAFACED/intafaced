@@ -1,4 +1,7 @@
 const eth = page.locator('section.chart[data-market="ETH-PERP"]').first();
-await eth.getByRole('button',{name:'All intervals'}).click(); await page.waitForTimeout(2000);
-await t.snap('d-intervals');
-print(await page.evaluate(()=>[...document.querySelectorAll('[popover]:popover-open, [role=menu], [role=listbox], [role=dialog], .menu, .pop')].filter(e=>e.getBoundingClientRect().width>0).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,500))));
+const sol = page.locator('section.chart[data-market="SOL-PERP"]').first();
+const pick = async (s) => { await page.getByRole('menuitem',{name:s,exact:true}).or(page.getByRole('menuitemradio',{name:s,exact:true})).or(page.getByRole('option',{name:s,exact:true})).or(page.getByRole('button',{name:s,exact:true})).last().click(); };
+await pick('2h'); await page.waitForTimeout(3000);
+await sol.getByRole('button',{name:'All intervals'}).click(); await page.waitForTimeout(1000); await pick('30m'); await page.waitForTimeout(8000);
+await t.snap('d-set');
+print((await eth.innerText()).replace(/\s+/g,' ').slice(0,200)); print((await sol.innerText()).replace(/\s+/g,' ').slice(0,200));
