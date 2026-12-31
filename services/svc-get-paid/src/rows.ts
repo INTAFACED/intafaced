@@ -110,6 +110,14 @@ export interface PaymentRow {
   readonly excused_at: Date | null;
   readonly left_units: string | null;
   readonly problem: string | null;
+  /** Whose wallet it is that pays. Null: nobody's here, or nobody has signed. */
+  readonly by_user: string | null;
+  /** Signed, and svc-money hasn't said yes to it yet (`promises.ts`). Nothing of it is sent until then. */
+  readonly asks: boolean;
+  /** The question to svc-money that is open, and the one that had its yes. */
+  readonly take_no: bigint | null;
+  readonly promise_no: bigint | null;
+  readonly no_code: string | null;
   readonly created_at: Date;
 }
 
@@ -169,7 +177,9 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     stopAsked: p.stop_asked_at !== null,
     dead: p.dead_at !== null,
     shortSince: p.short_since,
-    paused: p.problem === 'paused' || p.problem === 'unasked',
+    // Whoever had their yes before, for more than it costs now, keeps what they have while it is asked for less.
+    asks: p.asks && p.promise_no === null,
+    paused: (p.asks && p.problem === null) || p.problem === 'paused' || p.problem === 'unasked',
     willing: OURS.has(p.problem),
     wasSent: p.was_sent,
     excused: p.excused_at !== null,
