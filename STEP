@@ -1,5 +1,7 @@
 const body = async () => (await page.locator('main.lab').innerText()).replace(/\n+/g,' | ');
 const labels = async () => (await page.locator('main.lab').getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | ');
-await page.getByRole('button',{name:'Read it back to me'}).click({timeout:8000});
-await page.waitForTimeout(6000);
-print((await body()).slice(0,1500)); print('B: '+await labels()); await t.snap('s2');
+await page.getByRole('button',{name:'All the money',exact:true}).click({timeout:8000}); await page.waitForTimeout(500);
+await page.getByRole('button',{name:'Yes, test this'}).click({timeout:8000});
+const offer = page.getByRole('button',{name:/Let it trade/}).first();
+await offer.waitFor({timeout:55000}).catch(()=>print('no offer yet'));
+print((await body()).slice(0,900)); print('B: '+await labels()); await t.snap('s3');
