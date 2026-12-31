@@ -674,6 +674,7 @@ asksOrdersWallet({
   runs: derive((get) => map(then.answer(get(nextDoor)), (rooms) => rooms.some((one) => one.name === 'onchain'))),
   now: derive((get) => then.answer(get(fromWallet.now))),
   aside: derive((get) => then.answer(get(fromWallet.aside))),
+  ...(fromWallet.trades ? { trades: derive((get) => then.answer(get(fromWallet.trades!))) } : {}),
   fuel: perKey((of) => {
     const [address = '', chainId = ''] = of.split(' ');
     const load = async (): Promise<ApiResult<string>> => {
@@ -892,7 +893,7 @@ const riskScope = accountScope({
   standing: (get, address) => get(account.standing(address)),
   copyAccount: (get) => {
     const said = get(which);
-    return 'value' in said ? said.value.account : null;
+    return 'value' in said ? (said.value?.account ?? null) : null;
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);

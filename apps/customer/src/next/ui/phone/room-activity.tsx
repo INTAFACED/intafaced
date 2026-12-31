@@ -267,7 +267,7 @@ export function ActivityRoom(): JSX.Element {
           <Why what="What happened" of={[plug.money?.activity({ what })]} />
         </Pane>
       )}
-      {a && !a.lines.length && !a.coming?.length ? (
+      {a && !a.lines.length && !a.coming?.length && !a.unconnected ? (
         <Pane label="Nothing yet">
           <Title>Nothing yet</Title>
           <p className="words">What you do shows up here.</p>

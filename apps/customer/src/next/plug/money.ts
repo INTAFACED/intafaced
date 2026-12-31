@@ -105,6 +105,8 @@ export interface Gap {
   since: Time;
   /** It lies beside a copied account, so the total is whole without it. */
   aside?: true;
+  /** The wallet was never connected for trading. Asking again changes nothing: only the person can. */
+  unconnected?: true;
 }
 
 /**
@@ -469,6 +471,8 @@ export interface Activity {
   gaps: readonly string[];
   /** What is still being asked for, by name. Every line here is right, and some may still come. Left out: nothing. */
   coming?: readonly string[];
+  /** The wallet isn't connected for trading: what its trading account did is not here, and `gaps` says so. No lines then don't mean that nothing happened. */
+  unconnected?: true;
   more: boolean;
 }
 /** The whole page of what happened, from one reading, so that its days, weeks, trades and lines say the same. */
