@@ -1,11 +1,7 @@
 t = await home('phone');
-const cdp = await t.page.context().newCDPSession(t.page);
-let how=[];
-try { await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
-how.push('added'); } catch (e) { how.push(e.message) }
-await t.page.goto(new URL('/uc/account?kept=protect', t.page.url()).href);
-await t.page.getByRole('button',{name:'Make my main key'}).click({ timeout: 30000 });
-await t.page.waitForTimeout(10000);
-await t.snap('key3-phone');
-return how.join() + '\n' + (await t.page.locator('body').innerText()).split('Activity\n').pop().slice(0,3000) + '\n---\n' + await kit.pressable(t.page);
+const friends = ["0x049817cb9a8E8be06421d13E066b9423Ee931294","0x914278Bf7aBc2EcAB46eC5Fe5F5Fb7A95089e637","0x58A4A3c7f4D2fB506091B7872078e8a22188099C"];
+for (const f of friends) { const box = t.page.getByRole('textbox',{name:/A friend/}); await box.fill(f); await t.page.getByRole('button',{name:'Add'}).first().click(); await t.page.waitForTimeout(1500); }
+await t.page.getByRole('button',{name:'Look at it once more'}).click();
+await t.page.waitForTimeout(8000);
+await t.snap('review-phone');
+return (await t.page.locator('body').innerText()).split('Activity\n').pop().slice(0,3000) + '\n---\n' + await kit.pressable(t.page);
