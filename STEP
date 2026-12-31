@@ -1,4 +1,4 @@
-const p = await home('phone'); const pg = p.page;
-await pg.getByRole('button',{name:/Order from your own wallet/}).click({timeout:8000}); await pg.waitForTimeout(8000);
+const p = await open('phone'); const pg = p.page;
+await pg.getByRole('button',{name:/^Wallet orders/}).click({timeout:8000}); await pg.waitForTimeout(8000);
 await p.snap('phone-orders');
-return (await pg.getByRole('button').allInnerTexts()).filter(x=>x).join(' / ').slice(-400) + ' ### ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
+return (await pg.getByRole('button').allInnerTexts()).filter(x=>/stop|cancel/i.test(x)).join(' / ') + ' ### ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
