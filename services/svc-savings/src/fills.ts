@@ -111,7 +111,7 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
     );
   }
   const keep = plan === undefined || plan.off_at !== null ? 0n : BigInt(plan.keep);
-  const { out: units } = payWithSavings({ need: least, wallet: 0n, keep, can, worth: position.worth })!;
+  const units = payWithSavings({ need: least, wallet: 0n, keep, can, worth: position.worth })?.out ?? least;
   // All of it goes by the shares, so that no crumb of one stays behind.
   const everything = units === position.worth;
   return inTurn(async (tx) => put(tx, await write(app, tx, { picture, move: { way: 'out', because: 'payment', units, everything } })));
