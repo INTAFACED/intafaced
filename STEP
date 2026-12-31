@@ -1,5 +1,0 @@
-const seen = []; page.on('response', async (r) => { if (/notify\.alerts\?/.test(r.url())) seen.push(await r.text().catch(() => '')); });
-await page.reload(); await page.waitForTimeout(8000);
-const d = seen.length ? JSON.parse(seen[0]) : null; const list = JSON.stringify(d); print('answers ' + seen.length + ', alert ids ' + new Set([...list.matchAll(/"id":"([0-9a-f-]{36})"/g)].map((m) => m[1])).size);
-print('panels ' + (await page.locator('ul:has(.alertLine)').count()) + ', rows each ' + JSON.stringify(await page.locator('ul:has(.alertLine)').evaluateAll((a) => a.map((u) => u.querySelectorAll('.alertLine').length))));
-await t.snap('twice');
