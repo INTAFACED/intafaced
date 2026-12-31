@@ -1,4 +1,4 @@
 globalThis.P = print;
 {
-const p = O.page; await mine(p); const b = k(p).getByRole('button',{name:/^(Do it|Set it|Confirm|Do it now)/}); print(await b.allInnerTexts()); await raise(p, '5000'); await O.snap('z6-raise-refused');
+const p = O.page; const cs = (await O.keep()).credentials; globalThis.K1 = cs.find(c=>c.userName==='INTAFACED main key'); globalThis.K0 = cs.find(c=>c.userName!=='INTAFACED main key'); print(cs.map(c=>c.userName), Object.keys(O));
 }
