@@ -33,18 +33,12 @@ const AWAY = { missing: 'unread', why: 'Your savings can’t be read right now.'
 /** Money can have gone in since their last answer, so what that said stands nowhere any more. */
 const PASSED = { ...AWAY, over: true } as const;
 const OLD_MS = 45_000;
-/** So long after it was decided, the other place can still be read as it was before: it lands within three minutes or never, and then that place is read. */
-const LATELY_MS = 4 * 60_000;
-/** Its time is when it was decided, and it can land minutes later. So whoever saw it on its way counts from when it was first seen there. */
-const seen = new Map<string, number | null>();
-function isLate({ id, state, at }: Overview['moves'][number]): boolean {
-  if (state === 'sending') {
-    seen.set(id, null);
-    return false;
-  }
-  if (seen.get(id) === null) seen.set(id, Date.now());
-  return Date.now() - (seen.get(id) ?? Date.parse(at)) > LATELY_MS;
-}
+/** So many blocks after the one it landed in, or so long after it was decided where no block is known, every other place has been read again. */
+const LATELY = 300,
+  LATELY_MS = 4 * 60_000;
+const isLate = ({ asOf }: Overview, { state, at, transaction }: Overview['moves'][number]): boolean =>
+  state !== 'sending' &&
+  (asOf && transaction?.block ? Number(asOf.block) - Number(transaction.block) > LATELY : Date.now() - Date.parse(at) > LATELY_MS);
 /**
  * They said yes to this plan, and no answer has shown yet what became of it. Until then an answer from before that counts for nothing: money can lie in
  * savings that it doesn't know of. `over`: when the last try to hand the yes in ended. Null: it is on its way.
@@ -167,7 +161,7 @@ export const waysOfSavings = (get: Get): readonly Way[] => {
   const read = readAt(now.value);
   return now.value.moves.flatMap((one): Way[] => {
     const { id, way, state, amount, transaction } = one;
-    if (state === 'not_done' || isLate(one)) return [];
+    if (state === 'not_done' || isLate(now.value, one)) return [];
     const [from, to] = way === 'in' ? (['wallet', 'savings'] as const) : (['savings', 'wallet'] as const);
     return [
       {

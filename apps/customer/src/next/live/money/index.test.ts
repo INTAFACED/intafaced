@@ -3521,7 +3521,7 @@ describe('dollars in savings', () => {
     expect(all()).toBe('2000');
     const late = {
       ...move('in', 'arrived'),
-      at: new Date(Date.now() - 175_000).toISOString(),
+      at: new Date(Date.now() - 600_000).toISOString(),
       transaction: { hash: '0xabc', url: null, block: '20' },
     };
     said.set(at('20', says('800', late)));

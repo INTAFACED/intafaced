@@ -43,8 +43,12 @@ export const nextDoor = live<readonly NextDoor[]>(
   () => 'everybody',
   (get) => answered(get(list()), WHY),
 );
-/** The rooms that belong here and don't answer. Null: the list can't be read right now, so nobody can say. */
+/**
+ * The rooms that belong here and don't answer. After a look that got lost these are all that belonged here before it, because nobody can say which of them
+ * answer now. Null: the list couldn't be read yet, so nobody can say what belongs here.
+ */
 export const awayNextDoor: Store<readonly string[] | null> = derive((get) => {
   const { data, failure } = get(list());
-  return data && !failure ? data.away : null;
+  if (!data) return null;
+  return failure ? [...data.value.map(({ name }) => name), ...data.away] : data.away;
 });
