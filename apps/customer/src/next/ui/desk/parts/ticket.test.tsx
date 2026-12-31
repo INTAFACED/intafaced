@@ -280,7 +280,7 @@ test('a fresh practice ticket waits for a size after the first order and remembe
   await page(true);
   expect(pair()).toEqual(['USDC', '']);
   await empty();
-  await press('Use $500.00');
+  await press('Set size to $500.00');
   expect(pair()).toEqual(['USDC', '500']);
   expect(review).not.toHaveBeenCalled();
   await send();

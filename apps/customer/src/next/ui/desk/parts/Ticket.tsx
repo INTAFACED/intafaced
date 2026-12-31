@@ -1083,7 +1083,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 <>
                   Enter a size to review.
                   <button key={suggestedSize} type="button" className="useMost" onClick={() => t.typeSize(suggestedSize)}>
-                    Use {cash(suggestedSize)}
+                    Set size to {cash(suggestedSize)}
                   </button>
                 </>
               ) : (
