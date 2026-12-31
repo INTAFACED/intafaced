@@ -1,4 +1,2 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(3000);
-await page.locator('text=Protect your money >> visible=true').first().click(); await page.waitForTimeout(8000);
-await t.snap('protect'); return (await page.locator('body').innerText()).slice(-1500)
+t = await home('phone'); await page.goto(new URL('/uc/account?kept=protect', page.url()).href); await page.waitForTimeout(12000);
+await t.snap('p-protect'); return (await page.locator('body').innerText()).slice(-900) + '\n---\n' + (await page.locator('button:visible').allInnerTexts()).join(' | ')
