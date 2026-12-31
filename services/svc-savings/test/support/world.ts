@@ -13,6 +13,7 @@ import {
   type LocalPostgres,
   type Patience,
 } from '@intafaced/feature-test-kit';
+import { toUnits } from '@intafaced/money-contract';
 import * as call from '@intafaced/savings-contract';
 import type { Fill, Overview, SignPart, ToSign } from '@intafaced/savings-contract';
 import postgres from 'postgres';
@@ -28,11 +29,7 @@ import { Money } from './money.js';
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
 /** From the text of an answer to whole millionths, below zero too. */
-export function units(amount: string): bigint {
-  const [whole = '0', part = ''] = amount.replace('-', '').split('.');
-  const all = BigInt(whole + part.padEnd(6, '0'));
-  return amount.startsWith('-') ? -all : all;
-}
+export const units = (amount: string): bigint => (amount.startsWith('-') ? -toUnits(amount.slice(1)) : toUnits(amount));
 /** It ends a test that waits for something that never comes. */
 export const until = <T>(what: string, read: () => T | Promise<T>, how: Patience & { readonly good: (value: T) => boolean }): Promise<T> =>
   untilThen<T>(what, read, { seconds: 45, ...how });
@@ -271,6 +268,20 @@ export class World {
       'it to settle',
       (seen) => seen.savings !== null && worth(units(seen.savings.worth)) && !seen.moves.some((m) => m.state === 'sending'),
     );
+  /** Somebody whose savings are on, with everything above `keep` in them. */
+  async saver(dollars: number, keep = '200'): Promise<Human> {
+    const who = await this.person({ dollars });
+    await this.switchOn(who, { keep });
+    await this.settled(who);
+    return who;
+  }
+  /** How often our contract moved their money, on the network itself. */
+  async runs(who: Human, way: 'in' | 'out'): Promise<number> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { network } = this.running.app;
+    const logs = await network.happened([], { fromBlock: 0n, toBlock: (await network.head()).newest.number });
+    return logs.filter((one) => one.kind === 'run' && one.way === way && one.wallet === lowerHex(who.wallet.address)).length;
+  }
   practice = (who: Human, what: 'month' | 'dry' | 'calm' | 'loss'): Promise<Overview> => this.ok(who, call.SAVINGS_TRY, { body: { what } });
 
   /** As the app does before a payment that needs more than the wallet has free. */

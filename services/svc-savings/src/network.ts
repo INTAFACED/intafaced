@@ -96,13 +96,16 @@ export class Network {
   /** Our contract, by the one address that proves how it was made. */
   readonly savings: Address;
   readonly savingsPlace: Place;
+  readonly dollars: TokenDomain;
+  /** What the pool calls itself in a permit for its shares. */
+  readonly poolIs: Pick<TokenDomain, 'name' | 'version'>;
   private constructor(
     readonly client: PublicClient,
     readonly at: Settings['network'],
-    readonly dollars: TokenDomain,
-    /** What the pool calls itself in a permit for its shares. */
-    readonly poolIs: Pick<TokenDomain, 'name' | 'version'>,
+    { dollars, poolIs }: Pick<Network, 'dollars' | 'poolIs'>,
   ) {
+    this.dollars = dollars;
+    this.poolIs = poolIs;
     this.savingsPlace = savingsPlace(at.token);
     this.savings = lowerHex(this.savingsPlace.address);
   }
@@ -136,7 +139,7 @@ export class Network {
     const domain = { name, version, chainId, verifyingContract: getAddress(at.token) };
     if (domainSeparator({ domain }) !== separator)
       throw new Error('savings.token_refused: the token doesn’t check signatures the way it says');
-    return new Network(client, at, domain, pool === null ? PRACTICE_POOL_DOMAIN : await poolIs(client, { pool, at }));
+    return new Network(client, at, { dollars: domain, poolIs: pool === null ? PRACTICE_POOL_DOMAIN : await poolIs(client, { pool, at }) });
   }
 
   /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
