@@ -47,6 +47,18 @@ describe('SqlVenueAlgoStore on Postgres (trade.user_venue_algo_orders)', () => {
     await db?.drop();
   });
 
+  it('a start racing its settlement can only leave the order it reported, or no order and no late start', async () => {
+    const spread = row('aaaaaaaa-0000-4000-8000-0000000000aa', 'spread-1', { spreadBps: 50 });
+    const [id, created] = await Promise.all([
+      store.settleSpread(USER, OWNER, spread.clientKey),
+      store.createOnce(spread).catch(() => null),
+    ]);
+    expect((await store.byClientKey(USER, OWNER, spread.clientKey))?.id ?? null).toBe(id);
+    expect(created?.id ?? null).toBe(id);
+    if (id === null) await expect(store.createOnce(spread)).rejects.toThrow('never started');
+    else expect((await store.createOnce(spread)).id).toBe(id);
+  });
+
   it('claims a slice as sending and holds cancelling as live until cancelled, with only one writer winning a claim vs cancel race', async () => {
     const r = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000a5', 'twap-4'));
     const later = new Date(at.getTime() + 1000);

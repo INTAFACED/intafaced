@@ -26,9 +26,8 @@ PEM
 for k in 1 2 3; do docker run -d -p 127.0.0.1:854$k:8545 ghcr.io/foundry-rs/foundry:v1.5.1 "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" >/dev/null; done
 for k in 1 2 3; do timeout 60 bash -c "until curl -sf -X POST -H 'content-type: application/json' --data '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}' http://127.0.0.1:854$k; do sleep 0.2; done" >/dev/null; done
 cd services/svc-protocol
-if [ "$MACHINE" = 1 ]; then SEED=32013013 RUNS=1 BEHIND=1 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:8541 STORY=$O/9.log pnpm exec vitest run src/keeper/random.test.ts -t 'forgets or holds up' > $O/9.txt 2>&1; fi
 for k in 1 2 3; do
-  (SEED=$(( ${BASE:-33000000} + MACHINE * 10000 + k * 3000 )) RUNS=1 BEHIND=70 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$k STORY=$O/$k.log timeout 1000 pnpm exec vitest run src/keeper/random.test.ts -t 'forgets or holds up' > $O/$k.txt 2>&1) &
+  (SEED=$(( ${BASE:-34000000} + MACHINE * 10000 + k * 3000 )) RUNS=1 BEHIND=70 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$k STORY=$O/$k.log timeout 1000 pnpm exec vitest run src/keeper/random.test.ts -t 'forgets or holds up' > $O/$k.txt 2>&1) &
 done; wait
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

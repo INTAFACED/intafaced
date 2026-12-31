@@ -84,10 +84,14 @@ export const TRADE_SPREAD_CHANGE = defineProcedure({
   kind: 'mutation',
   access: { caller: 'person', scope: 'trade:write' },
   refusals,
-  input: z.object({ owner, id, action: z.enum(['pause', 'resume', 'stop']) }).strict(),
-  output: written,
+  input: z.union([
+    z.object({ owner, id, action: z.enum(['pause', 'resume', 'stop']) }).strict(),
+    z.object({ owner, clientAlgoId: start.shape.clientAlgoId, action: z.literal('settle') }).strict(),
+  ]),
+  output: z.object({ id: id.nullable() }),
   samples: [
     { verdict: 'accept', input: one },
+    { verdict: 'accept', input: { owner: account, clientAlgoId: example.clientAlgoId, action: 'settle' } },
     { verdict: 'refuse', input: { ...one, action: 'start' } },
   ],
 });

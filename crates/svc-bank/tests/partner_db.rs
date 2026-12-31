@@ -172,12 +172,24 @@ fn spend(b: &Bank, user: &str, id: &str, amount: &str) -> String {
 
 fn book(b: &Bank, user: &str) -> (usize, String) {
     let account = format!(r#"{{"account":{{"venueId":"test-partner-bank","owner":"{user}"}}}}"#);
-    let (status, moves) = send(b, "POST", "/test-partner/moves", &account, Vec::new());
+    let (status, moves) = send(
+        b,
+        "POST",
+        "/test-partner/moves",
+        &account,
+        signed("local-test-stack", &account),
+    );
     assert_eq!(status, 200);
     let Some(Json::Array(moves)) = moves.get("value") else {
         panic!("moves")
     };
-    let (_, balances) = send(b, "POST", "/test-partner/balances", &account, Vec::new());
+    let (_, balances) = send(
+        b,
+        "POST",
+        "/test-partner/balances",
+        &account,
+        signed("local-test-stack", &account),
+    );
     let Some(Json::Array(rows)) = balances.get("value") else {
         panic!("balances")
     };

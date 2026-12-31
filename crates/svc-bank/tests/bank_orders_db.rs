@@ -577,6 +577,42 @@ fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_rev
         assert!(held.get("leavesMs").is_none());
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "799.99");
     }
+    // The pot says whose bill it is and when it is due, in whichever pot it lies, and to its owner alone.
+    let waits = |user: &str| {
+        let list = call(
+            &k,
+            user,
+            CUSTOMER,
+            "spaces.list",
+            &Json::obj([("limit", Json::int(200))]),
+        );
+        let Json::Array(rows) = list.ok() else {
+            panic!("spaces")
+        };
+        rows.iter()
+            .filter_map(|r| {
+                r.get("setAside").map(|why| {
+                    (
+                        text(r, "balance"),
+                        text(why, "for"),
+                        text(why, "name"),
+                        text(why, "dueAt"),
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let day = service_kit::time::Instant(later).iso();
+    let rent = |much: &str| {
+        vec![(
+            much.to_owned(),
+            "bill".to_owned(),
+            "Rent".to_owned(),
+            day.clone(),
+        )]
+    };
+    assert_eq!(waits(HOLDER), rent("1200.01"));
+    assert_eq!(waits(OTHER), []);
     assert_ne!(send(&id, "Other", "JAN-1", "first", later).0, 200);
     assert_ne!(send(&uuid(), "rent", "JAN-2", &id, later).0, 200);
     for _ in 0..2 {
@@ -626,6 +662,11 @@ fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_rev
     assert_eq!(text(&small, "stage"), "reserved");
     assert!(text(&small, "leavesMs").parse::<i64>().unwrap() >= now + 86_400_000);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "199.99");
+    let mut all = waits(HOLDER);
+    all.sort();
+    let soon = service_kit::time::Instant(soon).iso();
+    let within_a_day = ("600".to_owned(), "bill".to_owned(), "Rent".to_owned(), soon);
+    assert_eq!(all, [rent("1200.01"), vec![within_a_day]].concat());
 }
 
 #[test]

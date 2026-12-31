@@ -43,8 +43,8 @@ const ALL_NAMES = [
   'ownAgentTrading',
   'recurringBuys',
   'venueProtections',
-  'venueSpotConditionals',
   'venueAlgo',
+  'venueSpotConditionals',
 ] as const;
 
 describe('freezes that came while the service was away', () => {
@@ -88,6 +88,35 @@ describe('freezes that came while the service was away', () => {
 });
 
 describe("the owner's own freeze event in svc-trade (J-wallet-13 #1)", () => {
+  // Catches: the key both sign with is ended while the stops of open trades are still being handed to the exchange.
+  it('coins that wait for a price, and the key of orders sent in parts, end after the stops of trades are handed over', async () => {
+    const bus = new MemoryEventBus('svc-identity');
+    const calls: string[] = [];
+    await subscribeSelfFreeze(bus, {
+      liveRuns: null,
+      agentOrders: null,
+      ownAgentTrading: null,
+      venueProtections: {
+        applySelfFreeze: async () => {
+          calls.push('hands over');
+          await Promise.resolve();
+          calls.push('key ends');
+        },
+      },
+      venueSpotConditionals: { applySelfFreeze: async () => void calls.push('coins') },
+      venueAlgo: {
+        applySelfFreeze: async (_userId, stopsAreOver) => {
+          calls.push('parts stop');
+          await stopsAreOver;
+          calls.push('parts end the key');
+        },
+      },
+    });
+    await bus.publish('selfFreezeApplied', { userId: USER, freezeId: FREEZE, since: '2026-11-18T06:00:00.000Z' });
+    expect(calls.slice(0, 3)).toEqual(['hands over', 'parts stop', 'key ends']);
+    expect(calls.slice(3).sort()).toEqual(['coins', 'parts end the key']);
+  });
+
   it('revokes in every part for the frozen person, and a second delivery of the same freeze is one revoke', async () => {
     const bus = new MemoryEventBus('svc-identity');
     const { consumers, calls } = recorder();

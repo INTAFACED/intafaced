@@ -91,7 +91,11 @@ export function useCuts(draft: Draft, v: Preview | undefined, spot: boolean): st
 }
 /** An order that waits goes through at its own price or a better one. One that goes now has the price the book gives it. */
 export const priceIs = (d: Draft, v: Preview): string =>
-  'kind' in d && d.kind === 'limit' && v.worst === null ? 'At this price or better' : 'Price you get';
+  d.do === 'open' && d.spread
+    ? 'Current estimate'
+    : 'kind' in d && d.kind === 'limit' && v.worst === null
+      ? 'At this price or better'
+      : 'Price you get';
 /** What reaches him once all of a coin's order has gone through, every fee taken off. */
 export const arrives = (x: NonNullable<Preview['arrives']>): string =>
   x.asset === 'USDC' ? gets(x.amount) : `${many(x.amount, 8)} ${x.asset}`;
@@ -403,6 +407,7 @@ export const doneTitle = (
   boughtWord: string,
 ): string => {
   const buys = draft.do === 'open';
+  if (buys && draft.spread) return 'Spread order received';
   return draft.do === 'protect'
     ? guarded(draft).done
     : draft.do === 'protect all'
