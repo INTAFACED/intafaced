@@ -1,8 +1,34 @@
-const l = await home(), p = await home('phone'); let i = 0;
-await l.page.goto(new URL('/home', l.page.url()).href);
-for (; i < 40; i++) { await l.page.waitForTimeout(6000); if (/Dollars for orders from your wallet \$9,986/.test(await globalThis.__txt(l.page))) break; }
-await l.page.waitForTimeout(4000); print(i*6, new Date().toISOString());
-await p.page.goto(new URL('/home', p.page.url()).href); await p.page.waitForTimeout(8000);
-for (const [o,n] of [[l,'laptop'],[p,'phone']]) { print(n, 'while:', (await o.page.locator('.while').first().innerText()).replace(/\s+/g,' ')); await o.snap('7-'+n+'-home'); }
-await l.page.locator('.while').getByText(/ETH/).first().click(); await l.page.waitForTimeout(6000);
-print('line:', l.page.url(), (await globalThis.__txt(l.page)).slice(0, 1200)); await l.snap('7-laptop-line');
+// "Your real trades" with made-up answers: twenty coins, eight trades in the first. Nobody's address is read.
+const p = await home('phone');
+const from = Date.now(), names = ['BTC','ETH','SOL','DOGE','XRP','AVAX','LINK','ARB','OP','SUI','APT','NEAR','LTC','BCH','ADA','DOT','ATOM','UNI','AAVE','CRV'];
+const trades = [...names, ...Array(7).fill('BTC')].map((c, i) => ({ symbol: `${c}-PERP`, side: 'long', openedAt: new Date(from - (i + 2) * 36e5).toISOString(), closedAt: new Date(from - (i + 1) * 36e5).toISOString(), size: '1', entry: '100', exit: '102', made: '2', fees: '0.1', funding: '0', fundingWhole: true, liquidated: false }));
+const past = { address: '0x' + 'a'.repeat(40), byKey: false, others: [], state: 'here', failure: null, version: 1, coming: null, from: new Date(from - 9e8).toISOString(), trades, cut: 0, open: 0, apart: '0', fundingApart: '0', coinFills: 0, olderUnread: false };
+await p.page.route('**/*accountLook.trades*', (route) => {
+  const one = { result: { data: { past } } };
+  return route.fulfill({ json: new URL(route.request().url()).searchParams.has('batch') ? [one] : one });
+});
+await p.go('/money/activity');
+const card = p.page.getByRole('region', { name: 'Your real trades', exact: true });
+await card.getByRole('textbox', { name: 'Public address' }).fill(past.address);
+await card.getByRole('button', { name: 'Show', exact: true }).tap();
+const all = card.getByRole('button', { name: /^Show all/ });
+await all.waitFor();
+const measure = () => p.page.evaluate(() => {
+  const main = [];
+  for (const b of document.querySelectorAll('.ph .further')) {
+    const pane = b.closest('.pane'), r = b.getBoundingClientRect(), c = (pane ?? b.parentElement).getBoundingClientRect();
+    main.push({ text: b.textContent.trim(), in: pane?.getAttribute('aria-label') ?? 'the page', width: r.width, height: r.height,
+      left: r.left - c.left, right: c.right - r.right, off: (r.left + r.right - c.left - c.right) / 2, below: c.bottom - r.bottom,
+      wide: innerWidth, sideways: document.documentElement.scrollWidth - innerWidth });
+  }
+  return main;
+});
+print(JSON.stringify(await measure()));
+await all.scrollIntoViewIfNeeded();
+await p.snap('real-all');
+await card.locator('button.ln-row').filter({ hasText: 'BTC' }).first().tap();
+const more = card.getByRole('button', { name: 'Show more' });
+await more.waitFor();
+print(JSON.stringify(await measure()));
+await more.scrollIntoViewIfNeeded();
+await p.snap('real-behind');
