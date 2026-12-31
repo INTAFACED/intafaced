@@ -1,1 +1,6 @@
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,3000);
+await page.getByText('Buy BTC on the 1 hour chart when the 20 EMA', {exact:false}).first().click();
+await page.waitForTimeout(1500);
+const rb = page.getByRole('button', { name: 'Read it back to me' });
+if (await rb.count()) await rb.first().click();
+await page.waitForTimeout(5000);
+return (await page.locator('body').innerText()).slice(0,3000);
