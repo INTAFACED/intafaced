@@ -392,7 +392,7 @@ export class GetPaid implements Part {
     const { dice, people, book, world, rounds } = this.town;
     const [next] = this.ahead(b).sort((x, y) => Number(x.validAfter - y.validAfter));
     if (next === undefined) return;
-    const how = dice.one(['freezes', 'freezes', 'stops', 'costs less', 'is short', 'is short', 'nothing'] as const);
+    const how = dice.one(['freezes', 'freezes', 'stops', 'costs less', 'costs less', 'is short', 'is short', 'nothing'] as const);
     if (how === 'freezes' && !b.who.frozen.now) people.freeze(b.who, true);
     book.say(`${b.who.key} ${how}, and then the day of ${next.name} comes`);
     if (how === 'stops') await this.stop(b, dice.chance(0.5));
@@ -875,6 +875,19 @@ export class GetPaid implements Part {
       const all = (): Buy[] => this.buys.filter((b) => b.offer === o && !b.isStopped && isDear(b));
       if (o.isEnded || o.code === null || all().length === 0) continue;
       await this.price(o, least(o.prices));
+      // The day of the next one comes first, now and then: it costs less by now, so it may not go for what they had signed.
+      const { dice, world, rounds } = this.town;
+      const [next] = all()
+        .flatMap((b) => this.ahead(b))
+        .sort((x, y) => Number(x.validAfter - y.validAfter));
+      if (next !== undefined && dice.chance(0.5)) {
+        if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
+        await world.blocks(1);
+        await rounds();
+        await rounds();
+        await world.blocks(1);
+        this.holds();
+      }
       // Right after a start it hasn't seen the network yet and says so, and then they press again.
       for (let i = 0; i < 6 && all().length > 0; i++) {
         await this.town.rounds();
