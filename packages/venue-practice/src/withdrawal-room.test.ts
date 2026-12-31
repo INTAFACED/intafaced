@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatAmount } from '@intafaced/ledger-client/money';
+import { abs, formatAmount } from '@intafaced/ledger-client/money';
 import {
   decodeVenueWire,
   encodeVenueWire,
@@ -494,4 +494,59 @@ it('lets all the free money leave beside a small trade and a waiting order, and 
   w.venue.tick();
   expect((await w.venue.positions(who.account)).value.map(({ symbol }) => symbol)).toContain(BTC);
   expect((await summary()).equity).toBeGreaterThan(a('0'));
+});
+
+// Catches: a trade's own margin held back a second time, without a word, as soon as one order waits in its market.
+it.each([
+  { trade: 'a long', side: 'buy', stop: false, beside: null },
+  { trade: 'a short', side: 'sell', stop: false, beside: null },
+  { trade: 'a long with its auto-sell', side: 'buy', stop: true, beside: null },
+  { trade: 'a short with its auto-close', side: 'sell', stop: true, beside: null },
+  { trade: 'a long beside a shared trade', side: 'buy', stop: false, beside: 'bare' },
+  { trade: 'a long beside a shared trade with its auto-sell', side: 'buy', stop: false, beside: 'stopped' },
+] as const)('holds the own margin of $trade back once while an order waits in its market', async ({ side, stop, beside }) => {
+  const w = world({ start: '10000', venueId });
+  const who = customer('own-margin');
+  w.live('BTC', { bid: '50000', ask: '50000' });
+  w.live('HYPE', { bid: '60', ask: '60' });
+  const sent = async (intent: Parameters<typeof send>[2]) =>
+    expect(await send(w, who, intent)).toMatchObject({ accepted: true, definite: true });
+  const summary = async () => overWire((await w.venue.accountSummary(who.account)).value);
+  const long = side === 'buy';
+  await sent({ kind: 'update_leverage', symbol: BTC, leverageBps: 10000, marginMode: 'isolated' });
+  await sent(market(side, { amount: '0.01', price: '50000' }));
+  if (stop) await sent(exit('stop_loss', long ? 'sell' : 'buy', { amount: '0.01', at: long ? '49000' : '51000' }));
+  if (beside) {
+    await sent({ kind: 'update_leverage', symbol: 'HYPE-PERP', leverageBps: 10000, marginMode: 'cross' });
+    await sent(market('buy', { symbol: 'HYPE-PERP', amount: '5', price: '60' }));
+    if (beside === 'stopped') await sent(exit('stop_loss', 'sell', { symbol: 'HYPE-PERP', amount: '5', at: '58' }));
+  }
+  const before = await summary();
+  const without = before.withdrawable ?? a('0');
+  expect(without).toBeGreaterThan(a(beside ? '9150' : '9480'));
+  await sent(order('buy', { amount: '0.005', price: '40000' }));
+  const { free, withdrawable, heldBack = [] } = await summary();
+  const most = withdrawable ?? a('0');
+  if (beside === 'stopped') {
+    // What the exchange itself keeps for the order and the shared trade is more than either may lose, so all it lets go may leave.
+    expect(heldBack).toEqual([]);
+    expect(most).toBe(free);
+    expect(without - most).toBe(a('200'));
+  } else {
+    // All the order may cost with its fee and margin, and nothing beyond that.
+    const behind = heldBack.find(({ what }) => what === 'order')?.upTo ?? a('0');
+    expect(behind).toBeGreaterThan(a('202'));
+    expect(behind).toBeLessThan(a('220'));
+    expect(abs(without - most - behind)).toBeLessThanOrEqual(a('0.02'));
+  }
+  const take = (amount: bigint) =>
+    send(w, who, {
+      kind: 'withdraw',
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount,
+      destination: who.wallet.address,
+      withdrawalKey: key('own-out'),
+    });
+  expect(await take(most + a('0.01'))).toMatchObject({ accepted: false });
+  expect(await take(most)).toMatchObject({ accepted: true, definite: true });
 });
