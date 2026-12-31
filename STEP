@@ -1,0 +1,3 @@
+const p = t.ph1 = await home('phone'); const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
+await page.setViewportSize({ width: 1710, height: 980 });
+for (const [q, n] of [[p, 'phone'], [t, 'laptop']]) { await q.page.goto(base + '/my/pay'); await q.page.waitForTimeout(6000); await q.snap('x4-' + n + '-pay'); print(n, (await q.page.locator('main.rm').innerText()).replace(/\n+/g, ' / ').slice(0, 900)); }
