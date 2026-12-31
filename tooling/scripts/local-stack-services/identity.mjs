@@ -60,6 +60,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
   name: 'identity',
   env: () => ({
     ...c('svc-identity', PORTS.identity),
+    ...(edgeRooms().PERSONAL_PAY_URL ? { IDENTITY_PAY_URL: edgeRooms().PERSONAL_PAY_URL } : {}),
     ...(edgeRooms().LAB_URL ? { IDENTITY_LAB_URL: edgeRooms().LAB_URL } : {}),
     DATABASE_URL: dbUrl('svc_identity', secrets),
     ...(process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS

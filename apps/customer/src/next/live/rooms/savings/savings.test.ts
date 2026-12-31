@@ -1,0 +1,137 @@
+import type { SavingsPlan, ToSign } from '@intafaced/savings-contract';
+import { fills, overviews } from '@intafaced/savings-contract/examples';
+import { permitTypedData, planTypedData, savingsPlace, stopTypedData } from '@intafaced/savings-pool';
+import { describe, expect, it } from 'vitest';
+import type { ApiClient, ApiResult } from '../../../../shared/api';
+import { wrongPlan, wrongStop } from './may-sign';
+import { asksSavings } from './reading';
+
+const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+  ME = '0x1111111111111111111111111111111111111111',
+  POOL = '0x2222222222222222222222222222222222222222',
+  RUNNER = '0x3333333333333333333333333333333333333333',
+  EVE = '0x4444444444444444444444444444444444444444';
+const { address: OURS } = savingsPlace(TOKEN),
+  AT = { chainId: 84532, savings: OURS },
+  now = Math.floor(Date.now() / 1000),
+  endsAt = now + 365 * 86_400,
+  plan: SavingsPlan = { keep: '200', most: '10000', until: new Date(endsAt * 1000).toISOString() },
+  read = { person: ME, keep: '200', most: '10000', dollars: { chainId: 84532, token: TOKEN } };
+const permit = (token: string, name: string, more: { owner?: string; savings?: string; deadline?: number } = {}) =>
+  permitTypedData(
+    { name, version: '2', chainId: 84532, verifyingContract: token as `0x${string}` },
+    {
+      owner: (more.owner ?? ME) as `0x${string}`,
+      savings: (more.savings ?? OURS) as `0x${string}`,
+      nonce: 0n,
+      deadline: BigInt(more.deadline ?? now + 3_600),
+    },
+  );
+const words = (change: Partial<Parameters<typeof planTypedData>[1]> = {}, at = AT): ToSign[] => [
+  {
+    part: 'plan',
+    typedData: planTypedData(at, {
+      person: ME,
+      runner: RUNNER,
+      pool: POOL,
+      keep: 200_000_000n,
+      most: 10_000_000_000n,
+      number: 1n,
+      endsAt: BigInt(endsAt),
+      ...change,
+    }),
+  },
+];
+const all = (): ToSign[] => [
+  ...words(),
+  { part: 'dollars', typedData: permit(TOKEN, 'USDC') },
+  { part: 'shares', typedData: permit(POOL, 'Practice savings') },
+];
+
+// Catches: a wallet that signs something else than the person read, because a service of ours was taken over or is wrong.
+describe('what the wallet may be asked for', () => {
+  it('signs the plan as it was read, alone and with its two permissions', async () => {
+    expect(await wrongPlan(all(), plan, read)).toBeNull();
+    expect(await wrongPlan(words(), plan, read)).toBeNull();
+  });
+  it('signs no other amount, person, end, network or contract', async () => {
+    const others: ToSign[][] = [
+      words({ keep: 1n }),
+      words({ most: 10_000_000_001n }),
+      words({ person: EVE }),
+      words({ endsAt: BigInt(endsAt + 1) }),
+      words({}, { ...AT, savings: EVE }),
+      words({}, { ...AT, chainId: 8453 }),
+    ];
+    for (const other of others) expect(await wrongPlan(other, plan, read)).toMatch(/Nothing was signed|another wallet/);
+  });
+  it('gives nobody else a permission, and none for something it didn’t read about', async () => {
+    const [words_, dollars, shares] = all() as [ToSign, ToSign, ToSign];
+    const wrong: ToSign[][] = [
+      [words_, { part: 'dollars', typedData: permit(TOKEN, 'USDC', { savings: EVE }) }, shares],
+      [words_, { part: 'dollars', typedData: permit(EVE, 'USDC') }, shares],
+      [words_, dollars, { part: 'shares', typedData: permit(EVE, 'Practice savings') }],
+      [words_, { part: 'dollars', typedData: permit(TOKEN, 'USDC', { deadline: now + 86_400 }) }, shares],
+      [words_, dollars],
+      [words_, dollars, shares, { part: 'stop', typedData: stopTypedData(AT, ME, 1n) }],
+    ];
+    for (const one of wrong) expect(await wrongPlan(one, plan, read)).toMatch(/Nothing was signed/);
+  });
+  it('stops savings, and signs nothing else for it', async () => {
+    const stop: ToSign[] = [{ part: 'stop', typedData: stopTypedData(AT, ME, 3n) }];
+    expect(await wrongStop(stop, read)).toBeNull();
+    expect(await wrongStop([{ part: 'stop', typedData: stopTypedData(AT, EVE, 3n) }], read)).not.toBeNull();
+    expect(await wrongStop([{ part: 'stop', typedData: permit(TOKEN, 'USDC') }], read)).not.toBeNull();
+    expect(await wrongStop([...stop, ...words()], read)).not.toBeNull();
+  });
+});
+
+const partial = <T>(some: Partial<T>): T => some as T;
+type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
+/** The service, answering in this order. */
+function service(...answers: Answer[]) {
+  const asked: { path: string; id: string | null }[] = [];
+  const api = partial<ApiClient>({
+    scopedRest: async <T>(_: string, path: string, __: unknown, { body }: { body?: unknown } = {}) => {
+      asked.push({ path, id: (body as { id: string } | undefined)?.id ?? null });
+      return (answers.shift() ?? { ok: false, reason: 'unreachable', message: '' }) as ApiResult<T>;
+    },
+  });
+  const savings = asksSavings({
+    api: () => api,
+    userId: { read: () => 'me', watch: () => () => undefined },
+    read: () => ({ read: () => ({ data: null, failure: null, at: 0 }), watch: () => () => undefined }),
+    again: () => undefined,
+    wait: async () => undefined,
+  });
+  return { savings, asked };
+}
+const [, coming, there, notThere] = fills.map((data): Answer => ({ ok: true, data })) as [Answer, Answer, Answer, Answer];
+const lost: Answer = { ok: false, reason: 'uncertain', message: '' };
+
+// Catches: money that is brought back twice because an answer was lost, and a payment that can never be tried again after a "no".
+describe('money that comes back for a payment', () => {
+  it('asks again under the same id until it is there', async () => {
+    const { savings, asked } = service(lost, coming, coming, there);
+    expect(await savings.bring('rent', '500')).toBeNull();
+    const [first, second] = asked;
+    expect(second?.id).toBe(first?.id);
+    expect(asked.slice(2).every((one) => one.path === `/v1/fills/${first?.id}`)).toBe(true);
+  });
+  it('says why it didn’t come, and the next try is a new one', async () => {
+    const short: Answer = { ok: false, reason: 'error', code: 'savings.pool_short', message: 'Only $20 of your savings can come out.' };
+    const { savings, asked } = service(short, notThere, there);
+    expect((await savings.bring('rent', '500'))?.words).toContain('Only $20');
+    expect((await savings.bring('rent', '500'))?.refused).toBe('next.savings_short');
+    expect(await savings.bring('rent', '500')).toBeNull();
+    expect(new Set(asked.map((one) => one.id)).size).toBe(3);
+  });
+  it('counts only what can leave this second, and nothing that is old or unread', () => {
+    const { savings } = service();
+    expect(savings.canCome(overviews.on)).toBe(overviews.on.savings?.canLeaveNow);
+    expect(savings.canCome(overviews.short)).toBe('120.5');
+    expect(savings.canCome(overviews.unseen)).toBeNull();
+    const old = { block: '1', at: new Date(Date.now() - 120_000).toISOString() };
+    expect(savings.canCome({ ...overviews.on, asOf: old })).toBeNull();
+  });
+});

@@ -17,6 +17,7 @@ import {
   COLLECTS,
   DOES,
   factsOf,
+  holds,
   GOING,
   tooLittle,
   useAct,
@@ -53,6 +54,7 @@ import {
   withOf,
 } from './words.ts';
 import { Before } from './before.tsx';
+import { MyCode } from './my-code.tsx';
 import './pay.css';
 
 const TABS: readonly (readonly [PayWay, string])[] = [
@@ -178,7 +180,10 @@ export function GlassPay({
       </label>
       {f.way === 'pay' && !f.link ? <Often f={f} /> : null}
       {f.bad && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
-        <p className={stops && !onItsWay ? 'm-warn' : 'm-note'}>{onItsWay ?? f.bad.words}</p>
+        // Where the way to bring it stands right under this, a room that shows what the wallet has over the form needn't say it again (`has`).
+        <p className={`${stops && !onItsWay ? 'm-warn' : 'm-note'}${lack !== null && bring && !onItsWay ? ' has' : ''}`}>
+          {onItsWay ?? f.bad.words}
+        </p>
       ) : null}
       {refused ? (
         <p className="m-warn" role="alert">
@@ -192,12 +197,15 @@ export function GlassPay({
         {f.way !== 'pay'
           ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
           : (f.now?.off ??
-            (f.now?.most === null
-              ? 'What you can pay with couldn’t be read right now.'
-              : f.now
-                ? `${sum(f.now.most!)} in your wallet`
-                : ''))}
+            (f.now?.most === null ? (
+              'What you can pay with couldn’t be read right now.'
+            ) : f.now && lack === null ? (
+              <span className="has">{holds(f.now)}</span>
+            ) : (
+              ''
+            )))}
       </p>
+      {f.way === 'ask' ? <MyCode says="Or tell them your name. They can also scan this." go={(to) => open('me', to)} /> : null}
     </div>
   );
 }

@@ -136,4 +136,48 @@ describe('one link, once', () => {
     await until('it to be paid', () => w.balance(maya), { good: (has) => has === 30_030_000n });
     expect((await w.ok(null, call.PAGE_READ, { params: { code: offer.code } })).shut).toBe('paid');
   });
+
+  it('a sale at a till is paid once, within its minutes, and its seller finds it for good', async () => {
+    const [maya, eve] = await Promise.all([w.person('maya'), w.person('eve')]);
+    const sale = () => w.offer(maya, { kind: 'sale', title: 'Flat white', amount: '4.50', shop: 'Corner Café' });
+    const part = { id: randomUUID(), kind: 'sale', title: 'Flat white', amount: '4.505', freeDays: 0 } as const;
+    expect(await w.no(maya, call.OFFERS_CREATE, { body: part })).toBe('400 get_paid.whole_cents');
+    const offer = await sale();
+    const page = await w.ok(null, call.PAGE_READ, { params: { code: offer.code } });
+    expect([page.shop, page.leader.handle, page.shut, page.dueAt]).toEqual(['Corner Café', 'maya', null, offer.dueAt]);
+    expect(await w.no(maya, call.OFFER_CHANGE, { params: { id: offer.id }, body: { amount: '1' } })).toBe('409 get_paid.over');
+
+    const people = await Promise.all([w.stranger(50), w.stranger(50)]);
+    const all = await Promise.allSettled(people.map((who) => w.buy(who, offer.code)));
+    expect(all.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
+    await until('it to be paid', () => w.balance(maya), { good: (has) => has === usd(4.5) });
+    const read = () => w.ok(maya, call.SALE_READ, { params: { code: offer.code } });
+    const { offer: now, came } = await until('the seller to see it', read, { good: (s) => s.offer.paid });
+    expect([now.got, came.map((c) => [c.amount, c.code, c.kind])]).toEqual(['4.5', [['4.5', offer.code, 'sale']]]);
+    expect((await w.ok(null, call.PAGE_READ, { params: { code: offer.code } })).shut).toBe('paid');
+    expect(await w.no(eve, call.SALE_READ, { params: { code: offer.code } })).toBe('404 get_paid.not_found');
+    // Its line stands in the morning, and it doesn't push away what else they sell.
+    const { came: lines, offers } = await morning(maya);
+    expect([lines.map((c) => c.id), offers]).toEqual([came.map((c) => c.id), []]);
+    await back(maya, came[0]?.id ?? '', '4.5');
+    // It goes once the payment is certain, and has reached them once that is certain as well.
+    await w.finish();
+    await until('it to go back', read, { good: (s) => s.came[0]?.back === '4.5' && s.offer.got === '0' });
+    await w.finish();
+    const done = await until('it to be back for good', read, { good: (s) => s.came[0]?.backAt != null });
+    expect(Date.parse(done.came[0]?.backAt ?? '')).toBeGreaterThanOrEqual(Date.parse(done.came[0]?.at ?? ''));
+
+    // Whoever opened it in time and says yes too late pays nothing.
+    const late = await sale();
+    const [sam] = people;
+    const id = randomUUID();
+    if (!sam) throw new Error('nobody is there');
+    const { toSign } = await w.ok(sam, call.OPEN_BUYS_CREATE, { params: { code: late.code }, body: { id, wallet: sam.wallet.address } });
+    await w.app.sql`UPDATE offers SET due_at = now() WHERE code = ${late.code}`;
+    const has = await w.balance(sam);
+    const body = await w.signed(sam.wallet, toSign);
+    expect(await w.no(sam, call.OPEN_BUY_SIGN, { params: { id }, body })).toBe('409 get_paid.over');
+    expect((await w.ok(null, call.PAGE_READ, { params: { code: late.code } })).shut).toBe('overdue');
+    expect(await w.balance(sam)).toBe(has);
+  });
 });

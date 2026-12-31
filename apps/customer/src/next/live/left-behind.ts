@@ -17,12 +17,15 @@ export const STAYS: readonly string[] = [
   'desk:my-layouts',
   'desk:stood',
   'desk:chart*',
+  // When each of these was changed last, so that what they changed here without a connection still reaches their account (`live/setup`).
+  'setup',
   'desk:drawings:*',
   'desk:scans',
   'desk:keys',
   'desk:keys-enabled',
   'desk:order-preferences',
   'desk:order-unit',
+  'desk:tape-from',
   'phone:order-unit',
   'order-margins',
   'had-trades',
@@ -141,6 +144,16 @@ function sweepMoves(): void {
   if (next < Infinity) later = setTimeout(() => sweep(null), Math.min(next - now, NEEDED_MS));
 }
 
+/** Their own words are names in the list of when what changed, and not all of them stay (`ownWords`). */
+function withoutWords(key: string): void {
+  const all = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>,
+    less = (one: unknown): unknown =>
+      typeof one === 'object' && one !== null
+        ? Object.fromEntries(Object.entries(one).filter(([name]) => !name.startsWith('command#')))
+        : one;
+  localStorage.setItem(key, JSON.stringify(Object.fromEntries(Object.entries(all).map(([name, one]) => [name, less(one)]))));
+}
+
 let was: string | null = null;
 /** Takes away what everybody but `who` left. Null: nobody is signed in. */
 export function sweep(who: string | null): void {
@@ -155,6 +168,7 @@ export function sweep(who: string | null): void {
         [whose, name] = [first ?? person, second ?? other];
       if (!whose || !name || whose === who || NOBODYS.has(whose)) continue;
       if (name === 'command') trim(key);
+      else if (name === 'setup') withoutWords(key);
       else if (!stays(name)) localStorage.removeItem(key);
     }
     // A box that lay open wrote its line down as a visitor's when its person signed out.

@@ -231,6 +231,88 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     .ok();
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
 
+    let invoice = |plan: &str, reference: &str, previous: &str, due_at: i64| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.schedule",
+            &Json::obj([
+                ("id", Json::str(plan)),
+                ("payee", Json::str(&payee)),
+                ("minor", Json::str("1001")),
+                ("currency", Json::str("GBP")),
+                ("fee", Json::str("0")),
+                ("debit", Json::str("1252")),
+                ("cadence", Json::str("once")),
+                ("times", Json::str("1")),
+                ("source", Json::str("new")),
+                ("firstMs", Json::str(due_at.to_string())),
+                ("reference", Json::str(reference)),
+                ("previousInvoice", Json::str(previous)),
+            ]),
+        )
+    };
+    let first_invoice = uuid();
+    let received = invoice(&first_invoice, "C-42", "first", now + 86400000).ok();
+    assert_eq!(text(&received, "reference"), "C-42");
+    assert_eq!(
+        text(
+            &invoice(&first_invoice, "C-42", "first", now + 86400000).ok(),
+            "id"
+        ),
+        first_invoice
+    );
+    assert_ne!(
+        invoice(&first_invoice, "C-43", "first", now + 86400000).0,
+        200
+    );
+    assert_ne!(
+        invoice(&uuid(), "C-42", &first_invoice, now + 86400000).0,
+        200
+    );
+    assert_ne!(invoice(&uuid(), "C-43", "first", now + 86400000).0, 200);
+    let second_invoice = uuid();
+    assert_eq!(
+        text(
+            &invoice(&second_invoice, "C-43", &first_invoice, now + 86400000).ok(),
+            "reference"
+        ),
+        "C-43"
+    );
+    for plan in [&first_invoice, &second_invoice] {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.cancel",
+            &Json::obj([("id", Json::str(plan))]),
+        )
+        .ok();
+    }
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+
+    // One immediate invoice goes through the real service and the test bank's independent book.
+    let plan = uuid();
+    let paid = || invoice(&plan, "C-44", &second_invoice, now).ok();
+    assert_eq!(text(&paid(), "stage"), "accepted");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    for (advance, state) in [("31000", "arrived"), ("345600000", "returned")] {
+        let clock=Command::new("node").arg("-e").arg("new (require('node:sqlite').DatabaseSync)(process.argv[1]).prepare('UPDATE clock SET offset=offset+?').run(Number(process.argv[2]))").arg(&file).arg(advance).status().unwrap();
+        assert!(clock.success());
+        k.db.client()
+            .execute(
+                "UPDATE bank.bank_orders SET retry_ms=0 WHERE plan=$1::text::uuid",
+                &[&plan],
+            )
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+        let receipt = paid();
+        assert_eq!(text(&receipt, "stage"), state);
+        assert_eq!(text(&receipt, "reference"), "C-44");
+        assert_eq!(text(&receipt, "id"), plan);
+    }
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     let open = |user: &str| call(&k, user, CUSTOMER, "bankPay.receive", &Json::Null).ok();
     let account = open(HOLDER);
     assert_eq!(open(HOLDER), account);

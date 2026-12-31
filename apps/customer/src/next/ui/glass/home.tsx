@@ -103,6 +103,7 @@ const PLACE = {
   protected: 'Protected money',
   ideas: 'Your ideas',
   orders: 'Dollars for orders from your wallet',
+  savings: 'Your savings',
 } as const;
 const NONE: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** What lies where. The dollars in trading change with every price, so of dollars only the place counts: their row says how many. */

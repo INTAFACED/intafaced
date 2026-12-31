@@ -27,6 +27,7 @@ import { names } from './named';
 import { ideaMoves, readsIdeas } from './ideas';
 import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
+import { savingsAt } from './savings';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
 
@@ -384,6 +385,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     credits: filled && has(filled) ? filled.value : NONE,
     protected: get(protectedMoves),
     ideas: get(ideaMoves),
+    savings: get(savingsAt),
     ...(elsewhere ? { elsewhere } : {}),
     ...(came && coming && elsewhere ? {} : { unread: true as const }),
     ...(newer && walletTo !== null ? { walletTo } : {}),

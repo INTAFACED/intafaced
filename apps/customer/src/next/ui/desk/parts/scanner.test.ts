@@ -115,6 +115,56 @@ test('interest: a price that moves is no change, bounded', () => {
   expect(one.from(t + 9 * HOUR, 1)).toBeNull();
 });
 
+// Catches: a desk opened after a night that waits for its own first note, one market's short history told as a day, and an answer of long ago told as now.
+test('interest: what our service noted overnight stands at the first look, with the time each market counts from', () => {
+  const one = new Interest(),
+    now = T0 + 24 * HOUR,
+    all = (change: string, from: number) => ({ from, change, mark: '100' });
+  one.take(now, { X: quote({ mark: '110' }), Y: quote({ mark: '50' }), Z: quote({ mark: '90' }), LATE: quote({ mark: '100' }) });
+  expect(one.from(now, 24)).toBeNull();
+  one.hear(
+    {
+      1: { X: all('0.02', now - HOUR), Y: all('0', now - HOUR) },
+      24: { X: all('-0.25', T0), Y: all('0.1', T0), LATE: all('3', now - 2 * HOUR) },
+    },
+    now,
+  );
+  expect([one.isTold(now, 24), one.from(now, 24), one.from(now, 1)]).toEqual([true, T0, now - HOUR]);
+  expect(one.since(now, 24)('X')).toMatchObject({ at: T0, held: -0.25 });
+  expect(one.since(now, 24)('X')!.price).toBeCloseTo(0.1);
+  // Nobody noted this one: that is not a change of zero.
+  expect(one.since(now, 24)('Z')).toBeNull();
+  const rows = rowsOf({
+    markets: ['X', 'Y', 'LATE'].map((id) => market(id)),
+    quotes: { X: quote({}), Y: quote({}), LATE: quote({}) },
+    now,
+    days: {},
+    span: 24,
+    since: one.since(now, 24),
+  });
+  expect(rows.map((row) => [row.id, row.interestCovers])).toEqual([
+    ['X', '24h'],
+    ['Y', '24h'],
+    ['LATE', '2h'],
+  ]);
+  // The service stopped answering: what it said is no change up to now, and the desk's own notes begin to count.
+  expect(one.isTold(now + 6 * 60_000, 24)).toBe(false);
+  expect(one.from(now + 6 * 60_000, 24)).toBe(now);
+});
+// Catches: the notes of three hours at this desk dropped for a service that began ten minutes ago.
+test('interest: whoever noted closer to the moment asked for is believed', () => {
+  const one = new Interest(),
+    x = { X: quote({}) };
+  for (let at = T0; at <= T0 + 3 * HOUR; at += 60_000) one.take(at, x);
+  const now = T0 + 3 * HOUR;
+  one.hear(
+    { 4: { X: { from: now - 600_000, change: '0.5', mark: '100' } }, 1: { X: { from: now - HOUR - 60_000, change: '0.5', mark: '100' } } },
+    now,
+  );
+  expect([one.isTold(now, 4), one.from(now, 4)]).toEqual([false, T0]);
+  expect(one.isTold(now, 1)).toBe(true);
+});
+
 function live<T>(value: T) {
   let now: Known<T> = { is: 'known', value, at: 0 };
   const all = new Set<() => void>();

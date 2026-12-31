@@ -46,11 +46,16 @@ async function historyRows(page, who, base, fills, ledger) {
   const issued = fills.filter((f) => f.realisedPnl !== null);
   expect(issued.length).toBeGreaterThan(0);
   expect(issued.every((f) => f.side === 'sell')).toBe(true);
-  await page.getByRole('button', { name: 'Add a box', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Add a box' })
-    .getByRole('button', { name: /^History\b/ })
-    .click();
+  // The desk follows its person, so the one of the contract before has this box already.
+  const list = page.getByRole('button', { name: 'Fills', exact: true });
+  if (!(await list.count())) {
+    await page.getByRole('button', { name: 'Add a box', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Add a box' })
+      .getByRole('button', { name: /^History\b/ })
+      .click();
+  }
+  await list.click();
   const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Realised', exact: true }) });
   const rows = table.getByRole('row').filter({ has: page.getByRole('cell') });
   await expect(rows).toHaveCount(fills.length, wait);
@@ -170,13 +175,16 @@ for (const { journey, base, size, stop } of contracts) {
         .toMatchObject([{ market, side: 'long', size, entry: held.entryPrice, stop: stop + (base === 'XAU' ? '.0' : '.00') }]);
       const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Edit ' + base + ' exits' }) });
       await expect(row).toContainText('Long 5×', wait);
-      const cells = row.getByRole('cell');
-      for (const [index, exact] of [
-        [3, held.entryPrice],
-        [4, held.markPrice],
-        [6, held.liquidationPrice.value],
+      // By its heading: how many columns there are depends on how wide this person's list of positions is.
+      const headings = page.getByRole('table').filter({ has: row }).getByRole('columnheader');
+      for (const [heading, exact] of [
+        ['Entry', held.entryPrice],
+        ['Mark', held.markPrice],
+        ['Liquidation', held.liquidationPrice.value],
       ]) {
-        const cell = cells.nth(index);
+        const index = (await headings.allInnerTexts()).findIndex((text) => text.trim() === heading);
+        expect(index, `the column ${heading}`).toBeGreaterThan(0);
+        const cell = row.getByRole('cell').nth(index);
         await expect(cell).toBeVisible(wait);
         await expect
           .poll(async () => {
