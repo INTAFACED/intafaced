@@ -62,6 +62,8 @@ export interface LeftFrom {
   /** Of the wallet that is open. */ readonly orders?: Known<readonly WalletOrder[]> | undefined;
   readonly kept?: Known<readonly Account[]> | undefined;
   readonly savings?: Known<Pick<SavingsNow, 'state' | 'savings'>> | undefined;
+  /** What they borrowed on their coins, where they did. */
+  readonly loan?: Known<Dec> | undefined;
 }
 const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   card: 'your card purchases',
@@ -75,11 +77,13 @@ const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   orders: 'the orders from your wallet',
   kept: 'your protected money',
   savings: 'your savings',
+  loan: 'what you borrowed',
 };
 const LEAVES = ['withdraw', 'move', 'send'];
-const [CARD, SAVINGS, PAY, MONEY, HOME, LAB, ACTIVITY] = [
+const [CARD, SAVINGS, BORROW, PAY, MONEY, HOME, LAB, ACTIVITY] = [
   { room: 'more', part: 'card' },
   { room: 'more', part: 'savings' },
+  { room: 'more', part: 'borrow' },
   { room: 'more', part: 'pay' },
   { room: 'money' },
   { room: 'home' },
@@ -486,6 +490,15 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
           ? 'It’s off. Nothing goes in any more, and what is in it still comes back to your wallet by itself, as soon as the pool can pay.'
           : `It stays yours and goes on earning. Nothing goes in and nothing comes back by itself.${saved!.state === 'on' || saved!.state === 'starting' ? ' Switch savings off, and it comes back to your wallet.' : ''}`,
       at: SAVINGS,
+    });
+  const loan = of(from.loan);
+  if (loan !== null)
+    runs.push({
+      id: 'loan',
+      face: 'clock',
+      name: `${short(loan)} you borrowed on your coins`,
+      more: 'It goes on costing interest, and if the coins fall very far, the exchange still sells of them. You can only pay it back while your account is open.',
+      at: BORROW,
     });
   const all = Object.keys(NAMES) as (keyof LeftFrom)[];
   for (const key of all)

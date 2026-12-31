@@ -93,7 +93,9 @@ export function keyOf(intent: VenueIntent, actionKey: string | undefined): strin
     intent.kind === 'spot_perps_transfer' ||
     intent.kind === 'vault_transfer' ||
     intent.kind === 'staking_transfer' ||
-    intent.kind === 'staking_delegate'
+    intent.kind === 'staking_delegate' ||
+    intent.kind === 'borrow' ||
+    intent.kind === 'repay'
   )
     return intent.moveKey;
   return actionKey ?? '';

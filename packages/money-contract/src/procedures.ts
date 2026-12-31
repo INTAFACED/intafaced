@@ -230,10 +230,11 @@ export const MONEY_DAY_READ = defineProcedure({
   ],
 });
 
-const send = { wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5' } as const;
+const send = { from: 'wallet', wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5' } as const;
+const handedIn = { ...send, from: 'signature', nonce: sample.nonce, validFrom: null, diesAt: sample.diesAt } as const;
 /**
- * Asked right before a wallet that we made signs something that pays somebody by itself, without any part of the app that takes promises. `send` null: it is
- * a signature that others hand in. `nonce`: the number of the transaction. Under one number only one can ever go, so the highest that was asked for under it
+ * Asked right before a wallet that we made signs something that pays somebody. `send` null: it lets somebody fetch money who counts it themselves, or a coin
+ * that nobody counts. From a `signature` its number is the token's, and a promise that is taken for that number later speaks for it, so it counts once. `nonce`: the number of the transaction. Under one number only one can ever go, so the highest that was asked for under it
  * counts, once, and none of it any more when the network shows that the number went on something else. `amount` null: it isn't dollars, so only "off" stops it.
  */
 export const MONEY_LEAVES = defineProcedure({
@@ -249,6 +250,10 @@ export const MONEY_LEAVES = defineProcedure({
     { verdict: 'accept', input: { userId: NINA, send } },
     { verdict: 'accept', input: { userId: NINA, send: { ...send, amount: null } } },
     { verdict: 'accept', input: { userId: NINA, send: null } },
+    { verdict: 'accept', input: { userId: NINA, send: handedIn } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, nonce: 7 } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, amount: null } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, validFrom: handedIn.diesAt } } },
     { verdict: 'refuse', input: { userId: NINA } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, nonce: -1 } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, amount: '0' } } },
