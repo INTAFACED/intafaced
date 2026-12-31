@@ -1,6 +1,6 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { cmp, isZero, sub } from '../../../base/dec.ts';
+import { isZero, sub } from '../../../base/dec.ts';
 import { useFrozen } from '../../../base/frozen.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { limitSays } from '../../../base/spend-day.ts';
