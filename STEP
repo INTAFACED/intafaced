@@ -1,8 +1,13 @@
-const p = await home('phone');
-if (!p.page.url().includes('/coin/ETH')) { await p.page.getByRole('button', { name: /^Ethereum/ }).first().click(); await p.page.waitForTimeout(1500); }
-const go = async (name, last) => { const b = p.page.getByRole('button', { name }); const x = last ? b.last() : b.first(); await x.click({ timeout: 6000 }).catch((e) => print(String(name) + ' ' + String(e).slice(0, 200))); await p.page.waitForTimeout(1800); };
-await go('Tell me at a price', true);
-await p.snap('phone-price');
-await go('Indicator, funding, more', true);
-await p.snap('phone-more');
-return p.page.evaluate(() => { const c = document.querySelector('.cond'); return c ? { text: c.innerText, fields: [...c.querySelectorAll('button,input,select')].map((b) => b.tagName + ':' + (b.getAttribute('aria-label') || b.innerText || b.value).replace(/\n/g, ' ').slice(0, 40)) } : 'none'; });
+const ph = await home('phone'), pg = ph.page; await kit.settlePage(pg); const cdp = await pg.context().newCDPSession(pg); await pg.waitForTimeout(3000);
+await pg.evaluate(() => { let hid = false; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hid ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid }); window.__h = (h) => { hid = h; document.dispatchEvent(new Event('visibilitychange')); }; window.__ev = [];
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === 'click') __ev.push(Math.round(e.duration)); }).observe({ type: 'event', durationThreshold: 16 }); });
+await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 }); let lost = 0;
+for (const [away, off] of [[3], [3], [17], [3, true], [3, true]]) {
+  const b = await pg.getByRole('button', { name: 'Markets', exact: true }).last().boundingBox(); const was = pg.url();
+  await pg.evaluate(() => __h(true)); if (off) await pg.context().setOffline(true); await pg.waitForTimeout(away * 1000); if (off) await pg.context().setOffline(false);
+  const got = pg.evaluate(() => new Promise((done) => { const t0 = performance.now(), o = {}; __ev.length = 0; __h(false); const from = location.pathname;
+    const look = () => { const now = Math.round(performance.now() - t0); if (location.pathname !== from) { o.route ??= now; const rows = [...document.querySelectorAll('button, a')].filter((x) => x.checkVisibility() && x.getBoundingClientRect().top < innerHeight && x.getBoundingClientRect().left >= 0 && x.getBoundingClientRect().left < innerWidth && /\d[\d,.]*\s*[+−]\d/.test(x.innerText.replace(/\s+/g, ' '))); if (rows.length >= 4) o.usable ??= now; }
+      if (o.usable !== undefined && now > o.usable + 400 || now > 5000) done({ ...o, press: [...__ev] }); else requestAnimationFrame(look); }; look(); }));
+  await pg.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); const o = await got; if (o.route === undefined) lost++; print(`phone, away ${away}s${off ? ' offline' : ''}`, was.split('/').pop(), JSON.stringify(o)); await ph.snap(`phone-${away}${off ? 'off' : ''}`);
+  await pg.getByRole('button', { name: 'Home', exact: true }).last().tap(); await pg.waitForTimeout(1500); }
+print('lost', lost);
