@@ -61,7 +61,7 @@ function inWallet(place: Place, holdings: Have['holdings'], pay: Known<PayNow>):
 export function billsOf(plan: Known<PaydayPlan>): SpendNow['bills'] {
   const there = (valueOf(plan)?.bills ?? []).filter(({ stage }) => stage === 'reserved' || stage === 'cancelling');
   const amount = there.reduce((sum, one) => sum + (dec(one.amount) ?? ZERO), ZERO);
-  return amount > ZERO ? { amount: str(amount), many: there.length, name: there[0]!.name } : null;
+  return amount > ZERO ? { amount: str(amount), many: there.length, name: there[0]!.name, due: Date.parse(there[0]!.dueAt) } : null;
 }
 
 /** Spending as its own partner tells it, and the dollars in the own wallet. */

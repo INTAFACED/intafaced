@@ -71,9 +71,10 @@ describe('what can be paid with now', () => {
     expect(at(pays('150', 2))).toBe('0');
   });
   it('names what the bank laid aside for bills, and only that', () => {
-    const bill = (stage: DueBill['stage'], amount: string): DueBill => partial<DueBill>({ stage, amount, name: `TEST ${stage}` });
+    const bill = (stage: DueBill['stage'], amount: string): DueBill =>
+      partial<DueBill>({ stage, amount, name: `TEST ${stage}`, dueAt: '2027-01-01T00:00:00.000Z' });
     const plan = known(partial<PaydayPlan>({ bills: [bill('reserved', '900.5'), bill('waiting', '70'), bill('paid', '30')] }));
-    expect(billsOf(plan)).toEqual({ amount: '900.5', many: 1, name: 'TEST reserved' });
+    expect(billsOf(plan)).toEqual({ amount: '900.5', many: 1, name: 'TEST reserved', due: Date.UTC(2027, 0, 1) });
     expect(billsOf(known(partial<PaydayPlan>({ bills: [bill('waiting', '70')] })))).toBeNull();
     expect(billsOf({ is: 'loading' })).toBeNull();
     const places = [place('spending', '100')];

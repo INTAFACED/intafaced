@@ -130,8 +130,8 @@ it('names what is on its way, and leaves it out of the sum', () => {
   expect(text).toContain('$499.00 is on its way');
 });
 it('says what lies aside for bills, so that nobody looks for it in the sum', () => {
-  const rent = { amount: '900', many: 1, name: 'Rent' };
-  expect(draw(known({ ...NOW, bills: rent }))).toContain('$900.00 is set aside for Rent');
+  const rent = { amount: '900', many: 1, name: 'Rent', due: Date.UTC(2027, 0, 1) };
+  expect(draw(known({ ...NOW, bills: rent }))).toContain('$900.00 is set aside for Rent on 1 Jan');
   expect(draw(known({ ...NOW, bills: { ...rent, many: 3 } }), known(TRADING), true)).toContain('$900.00 is set aside for 3 bills');
 });
 it.each([
