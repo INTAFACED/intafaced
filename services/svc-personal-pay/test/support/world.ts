@@ -57,6 +57,8 @@ async function itsOwn(url: string, services: number): Promise<string> {
   return Object.assign(new URL(url), { username: 'svc_personal_pay', password: 'test' }).href;
 }
 
+const SECRET = 'TEST-what-our-own-services-know-us-by';
+
 /** A real Postgres, a real chain, the real service, and stand-ins for who people are, which believe the front door and nobody else. */
 export class World {
   readonly door = pretendFrontDoor();
@@ -65,6 +67,8 @@ export class World {
   running: Running | null = null;
   /** Whose account is frozen, by their id, as svc-identity knows it. */
   readonly frozen = new Set<string>();
+  /** What it knows our services by. A copy that was started before svc-money stood beside it still has the first one. */
+  private readonly secrets = [SECRET];
   /** It doesn't say whether an account is frozen. */
   freezeSilent = false;
   /** Runs once it has made up its mind and before anybody hears it. */
@@ -117,7 +121,7 @@ export class World {
       PERSONAL_PAY_POLL_MS: '40',
       PERSONAL_PAY_RETRY_SECONDS: '1',
       IDENTITY_URL: at,
-      INTERNAL_SERVICE_SECRET: 'TEST-what-our-own-services-know-us-by',
+      INTERNAL_SERVICE_SECRET: SECRET,
       INTERNAL_SERVICE_BODY_BIND: 'require',
       PROTOCOL_URL: at,
     });
@@ -133,6 +137,7 @@ export class World {
     // Both ask the same svc-identity whether somebody froze their account.
     const front = { ...this.door.settings, IDENTITY_URL: this.env.IDENTITY_URL ?? '' };
     this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, front);
+    this.secrets.push(this.money.secret);
     Object.assign(this.env, this.money.settings);
     return this.money;
   }
@@ -154,7 +159,7 @@ export class World {
       const [, about] = /^\/internal\/self-freeze\/([^/]+)$/.exec(req.url ?? '') ?? [];
       if (about !== undefined) {
         const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
-        const { service } = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', signed);
+        const [service] = this.secrets.flatMap((one) => verifyServiceHeaders(req.headers, one, signed).service ?? []);
         if (service !== 'svc-personal-pay' && service !== 'svc-money') return void say(401, {});
         if (this.freezeSilent) return void res.destroy();
         const frozen = this.frozen.has(about);

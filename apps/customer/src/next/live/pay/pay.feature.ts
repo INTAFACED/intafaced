@@ -6,12 +6,12 @@ export default {
   for: 'Pays by name, asks for money, splits a bill, repeats a payment or makes a link.',
   never: [
     'The wallet signs exactly what was read.',
-    'One form is one payment, however often it is pressed.',
+    'One form pays once, however often it is pressed.',
     'While a signed payment can still go out, nothing says no money left.',
     'A link’s secret stays behind the # and in no request.',
     'A frozen account pays nobody.',
   ],
-  note: 'A repeating payment goes on without the app: it stands in plug.also. Whoever has a link can collect it, so nothing shows one.',
+  note: 'A repeating payment goes on without the app: plug.also. Whoever has a link can collect it, so none is shown.',
   reads: ['spendable', 'account'],
   changes: ['transfer', 'balance'],
   rooms: ['my/pay'],
@@ -32,5 +32,6 @@ export default {
     'services/svc-personal-pay/test/killed.test.ts',
     'services/svc-personal-pay/test/beside.test.ts',
     'services/svc-personal-pay/test/two-nodes.test.ts',
+    'services/svc-personal-pay/test/freeze.test.ts',
   ],
 } satisfies Feature;
