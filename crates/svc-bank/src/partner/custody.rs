@@ -228,16 +228,55 @@ impl Held<'_> {
         self.partner.lock().move_out(req, allowance, now)
     }
 
-    /// The money is there, and only today's allowance keeps it from being set aside. Tomorrow it goes.
+    /// The quote says how much can still be set aside for bills. Dispatch checks again under the partner lock.
+    pub(crate) fn bill_room(
+        &self,
+        user: &str,
+        now: Instant,
+    ) -> Result<service_kit::money::Amount, Refusal> {
+        let bank = self.partner.lock();
+        bank.known(user)?;
+        let daily = super::fixed(super::DAILY_BILLS);
+        let used = bank.left_lately(user, "USDC", Way::SetAside, now)?;
+        super::sub(daily, used.min(daily))
+    }
+
+    /// The room for what goes within a day. The card and everything else that leaves share it.
+    pub(crate) fn day_room(
+        &self,
+        user: &str,
+        now: Instant,
+    ) -> Result<service_kit::money::Amount, Refusal> {
+        let left = self.partner.lock().day_left(user, "USDC", now)?;
+        Ok(left.unwrap_or(service_kit::money::Amount::ZERO))
+    }
+
+    /// Asked before a transfer for now is written down, so that a refusal leaves nothing behind. The move itself asks again.
+    pub(crate) fn fits_now(
+        &self,
+        user: &str,
+        amount: service_kit::money::Amount,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        let main = AccountRef::main(user, "USDC");
+        self.partner
+            .lock()
+            .within_today(&main, Way::Away, amount, now)
+    }
+
+    /// The money is there, and only the day's allowance keeps it from being set aside. It goes when there is room again.
     pub(crate) fn waits_for_tomorrow(
         &self,
         from: &AccountRef,
+        pot: &AccountRef,
         amount: service_kit::money::Amount,
         now: Instant,
     ) -> bool {
         let mut bank = self.partner.lock();
         bank.free_now(from, now).is_ok_and(|free| free >= amount)
-            && bank.within_today(from, Way::SetAside, amount, now).is_err()
+            && bank
+                .within_today(from, way(from, pot), amount, now)
+                .is_err()
             && fits_a_day(&from.asset_id, amount).is_ok()
     }
 

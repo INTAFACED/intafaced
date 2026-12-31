@@ -11,6 +11,7 @@ import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
 import { signed, standsOf, useDeal, type Told } from '../columns/deal.tsx';
 import { at as priceAt, nameOf, type Said } from '../columns/deal-words.ts';
 import type { DealPage } from '../columns/landed.ts';
+import { TradeNote } from '../columns/note.tsx';
 import { GuardedNow } from '../columns/record.tsx';
 import { Why } from '../columns/state.tsx';
 import { coinOf } from '../columns/trail.ts';
@@ -143,6 +144,11 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
                 <span className={x.whole ? `${tone(x.value, 6)} whole` : ''}>{x.says}</span>
               </Tell>
             ))}
+          </Group>
+        ) : null}
+        {house.plug.notes && d.openedAt !== null ? (
+          <Group name="Your note">
+            <TradeNote key={d.openedAt} of={{ market, openedAt: d.openedAt }} />
           </Group>
         ) : null}
         {t.asked.length ? (

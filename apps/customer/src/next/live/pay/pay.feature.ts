@@ -20,6 +20,7 @@ export default {
     'apps/customer/src/next/live/pay/may-sign.ts',
     'apps/customer/src/next/live/rooms/pay/index.ts',
     'apps/customer/src/next/ui/rooms/pay/open.tsx',
+    'apps/customer/src/next/ui/pay/form.ts',
     'services/svc-personal-pay/src',
     'packages/personal-pay-contract/src',
   ],

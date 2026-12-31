@@ -162,7 +162,10 @@ const wordsOnly = list(SETUP_SETTINGS_NAMESPACE, 'word'),
     together: (pieces, here) => ({ uses: {}, recent: [], ...(isRecord(here) ? here : {}), words: wordsOnly.together(pieces, []) }),
   };
 
-/** By the name it is kept under (`live/kept.ts`). A `*` at the end stands for anything after it. */
+/** How the ticket opens. On a page that somebody works on it never changes by itself: the 100 they typed would be another amount, or have another leverage. */
+export const TICKET: ReadonlySet<string> = new Set(['desk:order-preferences', 'desk:order-unit', 'phone:order-unit']);
+/** `order-margins` isn't here: the leverage somebody picked in a market is a part of the trade they were thinking of on that computer.
+ * By the name it is kept under (`live/kept.ts`). A `*` at the end stands for anything after it. */
 const FOLLOWS: Readonly<Record<string, Way>> = {
   'desk:boxes': desks,
   'desk:chart:*': fields(SETUP_CHARTS_NAMESPACE),
@@ -177,8 +180,8 @@ const FOLLOWS: Readonly<Record<string, Way>> = {
   // By field, so that a switch that lets orders go without a review can never come along with how the ticket opens.
   'desk:order-preferences': fields(SETUP_SETTINGS_NAMESPACE, ['kind', 'leverage', 'sizes', 'sounds']),
   'desk:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
+  'desk:tape-from': whole(SETUP_SETTINGS_NAMESPACE),
   'phone:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
-  'order-margins': fields(SETUP_SETTINGS_NAMESPACE),
   command: words,
 };
 const OPEN = Object.entries(FOLLOWS).flatMap(([name, way]) => (name.endsWith('*') ? [[name.slice(0, -1), way] as const] : []));

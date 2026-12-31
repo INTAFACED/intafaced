@@ -19,6 +19,7 @@ import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protecti
 import { Head } from '../look';
 import { pressRow } from '../look/walk';
 import { AfterLine } from '../after';
+import { Note } from '../after/Note';
 import { UsualLine, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
@@ -174,6 +175,7 @@ const PositionRow = memo(function PositionRow({
           )}
           {!watching && (
             <div className="rowActions">
+              <Note of={r} icon />
               <button
                 className="reverse"
                 title="Reverse position"

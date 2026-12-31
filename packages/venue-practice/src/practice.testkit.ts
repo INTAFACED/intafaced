@@ -6,6 +6,7 @@ import type { PlaceUserOrderIntent, UserVenueAccount, VenueIntent, VenueSigner, 
 import type { ListedCoin } from './market.js';
 import type { RealBook, RealHistory, RealTrade } from './engine.js';
 import { practiceTypedData } from './signing.js';
+import type { KeptInterest } from './interest-file.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue, type PublicReads } from './venue.js';
 import { ownDir } from './workspace.testkit.js';
@@ -98,6 +99,7 @@ export function world(
     readonly history?: Partial<RealHistory>;
     /** The venue hears only the books it asks for, each from the newest one on, as the real reader hands them over. */
     readonly onlyNeeded?: boolean;
+    readonly interest?: KeptInterest;
   } = {},
 ): World {
   const path = over.path || join(ownDir('practice-'), 'accounts.sqlite');
@@ -135,6 +137,7 @@ export function world(
       markets: COINS,
       start: a(over.start ?? '10000'),
       addresses: over.addresses ?? null,
+      interest: over.interest ?? null,
       warn: (message) => kept.warnings.push(message),
       ...(over.onlyNeeded ? { followBooks } : {}),
       history: {

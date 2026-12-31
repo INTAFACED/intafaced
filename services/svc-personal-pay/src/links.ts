@@ -33,7 +33,7 @@ const putInWords = (app: App, l: LinkRow) =>
 export async function createLink(
   app: App,
   who: Who,
-  input: { id: string; claimKey: string; amount: string; note: string; openForDays: number },
+  input: { id: string; claimKey: string; amount: string; note: string; openForDays: number; savingsFirst?: boolean | undefined },
 ): Promise<{ link: Link; toSign: ToSign[] }> {
   if (!app.links) throw new Refusal('personal_pay.links_unset', 'Links can’t be made here right now.');
   const me = await walletOf(app, who);
@@ -48,7 +48,7 @@ export async function createLink(
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
-      await enough(units);
+      if (!input.savingsFirst) await enough(units);
       const expires = time + BigInt(input.openForDays) * 86_400n;
       const linkId = app.network.linkIdOf({ sender: me.wallet, claimKey, amount: units, expiresAt: expires });
       const [made] = await tx`

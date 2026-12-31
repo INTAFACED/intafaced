@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { add, cmp, round, sub } from '../../base/dec.ts';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
-import type { PayAct, PayDraft, PayItem, PayReviewed } from '../../plug/pay.ts';
+import type { PayAct, PayDraft, PayItem, PayNow, PayReviewed } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
 import { useDoor, useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
@@ -30,20 +30,20 @@ export function useLack(amount: Dec | null): Dec | null {
   return amount !== null && most !== null && cmp(amount, most) > 0 ? sub(amount, most) : null;
 }
 /** Where the dollars for a payment can come from: Spending first, which takes nothing for it, and else trading. */
-const SOURCES = [
+export const SOURCES = [
   ['spending', 'Spending'],
   ['trading', 'trading'],
 ] as const;
 const nameOfSource = (m: Move): string => (m.from.where === 'spending' ? 'Spending' : 'trading');
 /** Dollars that left one of them for the wallet. The wallet can show them some seconds after they arrived, so until then they are still coming. */
-function useComing(): Move | undefined {
+export function useComing(): Move | undefined {
   const arrives = (m: Move): boolean =>
     m.state === 'moving' || m.state === 'asking' || (m.state === 'arrived' && Date.now() - (m.endedAt ?? 0) < 30_000);
   return useKnown(usePlug().money?.moves)?.find(
     (m) => m.asset === 'USDC' && SOURCES.some(([from]) => m.from.where === from) && m.to.where === 'wallet' && arrives(m),
   );
 }
-const comes = (m: Move): string =>
+export const comes = (m: Move): string =>
   m.state === 'asking'
     ? `We are finding out whether your money left ${nameOfSource(m)}. Don’t bring it a second time.`
     : `${m.arrives === null ? 'Your money' : sum(m.arrives)} is on its way from ${nameOfSource(m)}. You can pay as soon as it is in your wallet.`;
@@ -69,6 +69,11 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
   }
   return undefined;
 }
+/** What there is, to the cent below: interest comes in smaller parts than anybody pays with. */
+const there = (of: Dec): string => sum(round(of, 2, 'floor'));
+/** What there is to pay with, in one line. */
+export const holds = ({ most, saved }: PayNow): string | null =>
+  most === null ? null : saved ? `${there(most)} to pay with, ${there(saved)} of it in savings` : `${there(most)} in your wallet`;
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
 export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (readonly [string, string])[] {
   const [first, last] = [r.times?.[0], r.times?.at(-1)];
@@ -83,13 +88,14 @@ export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (read
         ] as const)
       : []),
     ...(r.draft.do !== 'link' ? [] : ([['Can be collected until', fullDay(r.ends)]] as const)),
+    ...(r.saved ? ([['Comes out of your savings first', sum(r.saved)]] as const) : []),
     [
-      r.times ? 'In your wallet, after the first' : 'In your wallet',
+      `${r.saved ? 'To pay with, savings included' : 'In your wallet'}${r.times ? ', after the first' : ''}`,
       r.have
-        ? `${sum(r.have.before)} → ${sum(r.have.after)}`
+        ? `${there(r.have.before)} → ${there(r.have.after)}`
         : most === null
           ? 'Not read right now'
-          : `${sum(most)} → ${sum(cmp(r.amount, most) > 0 ? '0' : sub(most, r.amount))}`,
+          : `${there(most)} → ${there(cmp(r.amount, most) > 0 ? '0' : sub(most, r.amount))}`,
     ],
     ...(r.note ? ([['For', r.note]] as const) : []),
   ];
@@ -167,7 +173,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
         ? no
         : coming
           ? comes(coming)
-          : `Your wallet has ${sum(most)}, and this needs ${sum(wants)}.`),
+          : `Your wallet has ${there(most)}, and this needs ${sum(wants)}.`),
     most,
     waits,
     who: r?.to ?? ('to' in draft ? draft.to : (asked?.who ?? null)),

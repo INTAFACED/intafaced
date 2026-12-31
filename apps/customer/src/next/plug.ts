@@ -117,6 +117,14 @@ export interface Print {
   unsided?: true;
 }
 /** For drawing only, so these are plain numbers. Never work out money from them. */
+export interface InterestSince {
+  /** What it really counts from: later than asked for where nothing older was noted. */
+  from: Time;
+  /** "0.0125": 1.25% more contracts than then. */
+  change: Dec;
+  /** The mark price then. */
+  mark: Dec;
+}
 export interface Candle {
   t: Time;
   o: number;
@@ -459,7 +467,7 @@ export interface Holding {
   cents?: Dec;
   change24h: Dec | null;
   /** `ideas`: with the ideas that trade by themselves. `orders`: in their wallet, on the network of its own where orders from it trade. */
-  where: 'wallet' | 'trading' | 'spending' | 'protected' | 'ideas' | 'orders';
+  where: 'wallet' | 'trading' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders';
   /** What the coins that are there did in the last 24 hours, fees included, and only since they were bought. Null: not known. */
   day?: Dec | null;
   /** `day` to the last digit, where that one is in the whole cents that come to the sum of the day. Only for a share (`dayGainOf`), never shown as an amount. */
@@ -1234,6 +1242,11 @@ export interface Plug {
    * exchange for nothing. A market it has no day of is missing here; its own `candles` have it.
    */
   lately?: Live<Readonly<Record<MarketId, readonly Candle[]>>>;
+  /**
+   * How the contracts open in every market changed over the last 1, 4 and 24 hours, by those hours. Our service notes it for everybody, also while no
+   * desk is open. A market that can't be told is missing. Empty: this exchange notes none.
+   */
+  interestSince?: Live<Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>>;
 
   /** The market that stands large on the glass now: its candles are asked for before all others. Null: none does. */
   glass?(market: MarketId | null): void;
@@ -1424,6 +1437,8 @@ export interface Plug {
   leaving?: Live<import('./plug/waits.ts').Leaving>;
   /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
+  /** Why each trade was taken, in the person's own words, and its setup: `plug/notes.ts`. Absent on an account that isn't theirs. */
+  notes?: import('./plug/notes.ts').Notes;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
   /** Orders that leave the money in the person's own wallet until it trades: `plug/from-wallet.ts`. */

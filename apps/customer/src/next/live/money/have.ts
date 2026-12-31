@@ -11,6 +11,7 @@ import { calledHere } from './past';
 import type { InIdeas } from './ideas';
 import type { InOrders } from './orders-wallet';
 import type { InProtected } from './protected';
+import type { InSavings } from './savings';
 
 export interface Coin {
   readonly asset: string;
@@ -79,6 +80,8 @@ export interface Seen {
   readonly wallet: readonly Network[];
   /** Null: there is no such account. */
   readonly spending: Answer<Spending> | null;
+  /** Dollars of theirs that earn and come back when they pay. Null or left out: there are none. */
+  readonly savings?: Answer<InSavings> | null;
   /** Money behind two keys, at an address of its own. Null or left out: there is none. */
   readonly protected?: Answer<InProtected> | null;
   /** With the ideas that trade by themselves, in accounts of their own at the exchange. Null or left out: nothing. */
@@ -126,6 +129,7 @@ const NAMES: Record<Where, string> = {
   trading: 'Trading',
   wallet: 'Your wallet',
   spending: 'Spending',
+  savings: 'Savings',
   protected: 'Protected money',
   ideas: 'Your ideas',
   orders: 'Wallet for orders',
@@ -377,6 +381,24 @@ export function haveOf(seen: Seen, now: number): Have {
     }
   }
 
+  // ---- dollars that earn until they are needed
+  if (seen.savings) {
+    if (has(seen.savings)) {
+      const { value: own, at, late } = seen.savings;
+      const value = total(lies('savings', [{ asset: 'USDC', amount: own.worth, sure: true }]));
+      const stuck: Stuck = {
+        why: 'other',
+        words: 'It comes back on its own page, and by itself when you pay',
+        amount: str(value),
+        until: null,
+      };
+      if (value !== ZERO) place('savings', 'Only you', null, value, [stuck], late ? 'old' : 'known', at);
+    } else {
+      if (seen.savings.missing === 'unread') gap('savings', 'savings', 'Your savings couldn’t be read', 'USDC');
+      place('savings', 'Only you', null, ZERO, [], 'unknown', now);
+    }
+  }
+
   // ---- behind two keys, at an address of its own
   if (seen.protected) {
     if (has(seen.protected)) {
@@ -428,7 +450,7 @@ export function haveOf(seen: Seen, now: number): Have {
 
   // ---- on its way between two of them
   if (has(seen.between))
-    for (const to of ['trading', 'wallet', 'spending', 'protected', 'ideas'] as const)
+    for (const to of ['trading', 'wallet', 'spending', 'savings', 'protected', 'ideas'] as const)
       lies(
         to,
         seen.between.value.filter((one) => one.to === to).map(({ asset, amount }) => ({ asset, amount, sure: true })),

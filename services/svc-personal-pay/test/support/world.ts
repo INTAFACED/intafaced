@@ -48,9 +48,9 @@ interface Card {
 }
 
 /** As the beta gives a room its database (`roleSql` in tooling/beta/beta-rooms.mjs): one schema, few connections, and no right to anything else. */
-async function itsOwn(url: string): Promise<string> {
+async function itsOwn(url: string, services: number): Promise<string> {
   const sql = postgres(url, { max: 1, onnotice: () => undefined });
-  await sql`CREATE ROLE svc_personal_pay LOGIN PASSWORD 'test' CONNECTION LIMIT 5`;
+  await sql.unsafe(`CREATE ROLE svc_personal_pay LOGIN PASSWORD 'test' CONNECTION LIMIT ${5 * services}`);
   await sql`CREATE SCHEMA personal_pay AUTHORIZATION svc_personal_pay`;
   await sql.end();
   return Object.assign(new URL(url), { username: 'svc_personal_pay', password: 'test' }).href;
@@ -81,9 +81,10 @@ export class World {
     return this.running.app;
   }
 
-  static async create(): Promise<World> {
+  /** `services`: how many of ours run at once. The beta's limit is for one. Two that share it are refused now and then, and then see nothing. */
+  static async create(services = 1): Promise<World> {
     const [chain, server, port, peoplePort] = await Promise.all([startChain(), startPostgres('personal-pay'), freePort(), freePort()]);
-    const database = await itsOwn(await server.database('personal_pay_test'));
+    const database = await itsOwn(await server.database('personal_pay_test'), services);
     const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
       cwd: HERE,
       encoding: 'utf8',
