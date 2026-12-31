@@ -1,7 +1,8 @@
 t = await home('phone');
 const pg = t.page;
+await pg.goto(new URL('/uc/account?kept=protect&of=500-5', pg.url()).href);
 await pg.getByRole('button', { name: 'Make my main key' }).click();
-await pg.waitForTimeout(8000);
+await pg.waitForTimeout(10000);
 await t.snap('gh-kp2');
 const x = await pg.locator('body').innerText();
 return { text: x.slice(x.lastIndexOf('Activity') , x.lastIndexOf('Activity') + 1800), press: (await kit.pressable(pg)).slice(0, 1500) };
