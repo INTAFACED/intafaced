@@ -17,6 +17,7 @@ import { usePay } from '../../pay/here.ts';
 import type { ScreenProps } from '../screen.ts';
 import { DUE, GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
+import { usePrepared } from './prepared.ts';
 import { AtShop, Bill, CanSend, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import '../../glass/money.css';
 import { Invoice } from './invoice.tsx';
@@ -70,6 +71,9 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   useEffect(() => {
     if (kind === 'to' && id) set((was) => ({ n: (was?.n ?? 0) + 1, asked: { names: [id] }, over: null }));
   }, [kind, id]);
+  const prepared = usePrepared(kind === 'ai' && id ? id : null, (page) => {
+    if (page.k === 'surepay' || page.k === 'paid') set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: page }));
+  });
   /** Nobody paid yet, and nobody paid them: the line in the middle of the room, and beside it what else it can do. */
   const fresh = !!pay && !!people && !people.length && !!between.all && !between.open.length && !between.all.done.length;
   return (
@@ -93,6 +97,11 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} />
           ) : (
             <>
+              {prepared ? (
+                <p className="rk-warn" role="alert">
+                  {prepared}
+                </p>
+              ) : null}
               <Line key={said.n} said={said.text} engine={engine} begins={begins} figure={!!pay}>
                 {pay ? (
                   <Known begins={begins} />

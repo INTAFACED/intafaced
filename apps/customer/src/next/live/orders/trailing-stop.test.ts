@@ -65,6 +65,18 @@ describe('a stop that follows the price', () => {
     expect(x.held(BTC)).toBe('0');
   });
 
+  // Catches: a trade sized by its loss whose review reads as if the stop stayed where it begins.
+  it('says that it follows however the size was asked for', async () => {
+    const { x } = world();
+    x.alone(BTC, '10000');
+    const tab = x.tab({ depth: () => ({ bids: [], asks: [{ price: '50001', size: '1' }] }) });
+    for (const atReach of [{ atReach: false }, { atReach: true }, {}]) {
+      const made = await reviewed(tab, buy({ trail: TWO, size: { in: 'risk', amount: '50', ...atReach } }));
+      expect(made.words).toContain('Auto-sell from 49,000');
+      expect(made.words).toContain('It follows 2% behind the highest price BTC reaches');
+    }
+  });
+
   // Catches: more of a trade whose stop follows the price getting one that stays behind while the price rises.
   it('gives what is added a stop that follows as far behind, and says it where one stays', async () => {
     const { x, tab, stops } = world();

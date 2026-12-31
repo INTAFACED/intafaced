@@ -409,6 +409,7 @@ const AGENTS = ['protections', 'spot-orders'] as const;
 
 /** Asked once it is stored and right before it is signed. `decide`: what sends it can be turned off, and it is signed only while it wasn't. */
 interface LastLook {
+  readonly tighterBps?: number;
   readonly beforeSign?: () => Promise<boolean>;
   readonly decide?: () => Promise<Decision | null>;
 }
@@ -1426,7 +1427,7 @@ export class VenueSpotConditionals implements AgentUse {
               : {
                   intent:
                     intent.kind === 'place_order' && intent.type === 'market' && intent.price === ZERO
-                      ? { ...intent, price: await this.deps.door.marketWorstPrice(intent.symbol, intent.side) }
+                      ? { ...intent, price: await this.deps.door.marketWorstPrice(intent.symbol, intent.side, opts.tighterBps) }
                       : intent,
                 }),
           });

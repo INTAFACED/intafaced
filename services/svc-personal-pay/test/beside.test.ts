@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { unseen } from '../src/promises.js';
 import { Line } from './support/line.js';
 import type { Money } from './support/money.js';
 import { until, usd, World, type Human } from './support/world.js';
@@ -87,6 +88,65 @@ it('a yes that got lost: the payment is on its way, nobody is told that nothing 
   expect([await w.balance(dan), await w.balance(eve)]).toEqual([0n, usd(10)]);
 });
 
+// Catches: dollars that stay promised for payments nobody has a signature for any more, because the first of them was over when the question was asked again.
+it('a yes that got lost for longer than the first of them had: that one is missed, and the others go', async () => {
+  const [ann, bob] = [await w.person('ann', { dollars: 10 }), await w.person('bob')];
+  const id = randomUUID();
+  const { toSign } = await w.ok(ann, call.REPEATS_CREATE, { body: { id, to: 'bob', amount: '4', note: '', every: 'day', times: 3 } });
+  line.losesAnswer = /takes$/;
+  line.isCutAfter = true;
+  await w.ok(ann, call.REPEAT_SIGN, { at: { id }, body: await w.sign(ann, toSign) });
+  await w.wait(86_405n);
+  await w.chain.finish();
+  await until('the first to be over there', async () => (await purse(ann)).later.length, { good: (left) => left === 1 });
+  line.isCut = null;
+  const now = await until('the second to go', () => w.repeat(ann, id), {
+    good: ({ payments: [, second] }) => ['arrived', 'paid'].includes(second?.payment.state ?? ''),
+  });
+  expect(now.payments.map(({ payment }) => payment.state)).toEqual(['missed', expect.stringMatching(/^(arrived|paid)$/), 'planned']);
+  expect(await w.balance(bob)).toBe(usd(4));
+  // What is kept for them is what they can still send, and nothing else.
+  await until('the purse to agree', () => purse(ann), {
+    good: ({ has, promised, free: left }) => has === '6' && promised === '0' && left === '6',
+  });
+});
+
+// Catches: "nothing was sent" about a link that works, after which its owner makes a second one.
+it('a press that nobody answered hears how it stands when the one before it was written down in the meantime', async () => {
+  const [ivy] = [await w.person('ivy', { dollars: 10 }), await w.person('jan')];
+  const key = privateKeyToAccount(generatePrivateKey());
+  const { link, toSign } = await w.ok(ivy, call.LINKS_CREATE, {
+    body: { id: randomUUID(), claimKey: key.address, amount: '3', note: '', openForDays: 7 },
+  });
+  const [byLink, payment] = [{ at: { code: link.code }, body: await w.sign(ivy, toSign) }, await made(ivy, { to: 'jan', amount: '2' })];
+  const { promises } = w.app;
+  if (promises === null) throw new Error('nobody is asked');
+  // Within one copy of the service they come one after the other.
+  const { running, url } = await w.another();
+  for (const [record, press] of [
+    [call.LINK_SIGN, byLink],
+    [call.PAYMENT_SIGN, payment],
+  ] as const) {
+    // While this one waits for its answer the other one goes all the way through the other copy, and then there is no answer.
+    const free = async () => {
+      Reflect.deleteProperty(promises, 'free');
+      await w.ok(ivy, record, { ...press, by: url });
+      throw unseen();
+    };
+    Object.defineProperty(promises, 'free', { configurable: true, value: free });
+    expect(await w.ok(ivy, record, press)).toMatchObject({ amount: record === call.LINK_SIGN ? '3' : '2' });
+    expect(Object.hasOwn(promises, 'free')).toBe(false);
+  }
+  await running.close();
+  // Where nobody can say, it isn't said that nothing was sent.
+  const other = await made(ivy, { to: 'jan', amount: '1' });
+  line.isCut = /purse/;
+  const no = await w.ask(ivy, call.PAYMENT_SIGN, other);
+  line.isCut = null;
+  expect(no.status).toBe(503);
+  expect(JSON.stringify(no.json)).not.toMatch(/nothing/i);
+});
+
 // Catches: a payment sent without the yes, a "not paid" while it can still go, and one that can never be signed again after a no.
 it('without an answer it waits and is not sent, and a no that comes later throws the signature away', async () => {
   const [lea, max] = [await w.person('lea', { dollars: 10 }), await w.person('max')];
@@ -127,8 +187,9 @@ it('what is stopped while there is no answer never goes, whatever the answer is'
   });
   const at = { code: link.code };
   line.losesAnswer = /takes$/;
+  line.isCutAfter = true;
   await w.ok(nel, call.PAYMENT_SIGN, one);
-  line.isCut = /takes$/;
+  expect(line.isCut).not.toBeNull();
   expect(await w.ok(nel, call.LINK_SIGN, { at, body: await w.sign(nel, toSign) })).toMatchObject({ state: 'sending', waitsFor: 'service' });
   const { toSign: stop } = await w.ok(nel, call.PAYMENT_STOP_WORDS, { at: one.at });
   await w.ok(nel, call.PAYMENT_STOP, { at: one.at, body: await w.sign(nel, stop) });
@@ -183,7 +244,8 @@ it('a check that fails promises nothing: not for a moment, and the dollars go to
   await w.app.sql`UPDATE people SET handle = 'roy' WHERE user_id = ${quin.id}`;
   expect(await w.no(pia, call.PAYMENT_SIGN, { at, body })).toBe('409 personal_pay.name_changed');
   expect(await w.payment(pia, at.id)).toMatchObject({ state: 'asked' });
-  await until('the first to have left', () => free(pia), { good: (left) => left === '9' });
+  // Nine are free while the first is still on its way, too.
+  await until('the first to have left', () => purse(pia), { good: ({ has, free: left }) => has === '9' && left === '9' });
   expect((await purse(pia)).promised).toBe('0');
   await w.send(pia, { to: 'sue', amount: '9' });
 });

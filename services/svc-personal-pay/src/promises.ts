@@ -40,8 +40,12 @@ const termsOfLink = (l: LinkRow, vault: Address): Terms => ({
   refunds: null,
 });
 
+/** It doesn't say that nothing was sent: the same press on another device, or the one before this, can still be on its way through here. */
 export const unseen = () =>
-  new Refusal('personal_pay.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
+  new Refusal(
+    'personal_pay.network_unseen',
+    'We can’t see the network right now. Try again in a moment. However often you press, it goes out only once.',
+  );
 /** The signature is gone, so each of these is true for good. */
 const saidNo = (code: TakeNo): Error => {
   switch (code) {
@@ -125,13 +129,18 @@ export class Promises {
       throw err;
     });
     if (said === null) return;
+    // The question can have waited for so long that the first of them are over. Those are never sent, and the others go on.
+    const ended = new Set(said.ok ? said.promises.filter((one) => one.state === 'released').map((one) => one.key) : []);
+    const never = payments.filter((p) => ended.has(paymentKey(p))).map((p) => p.id);
     await sql.begin(async (tx) => {
+      const none = tx`asked_signature = NULL, signed_at = NULL, take_no = NULL`;
       if (said.ok) {
         const yes = tx`signature = asked_signature, asked_signature = NULL, promised_at = now()`;
+        await tx`UPDATE payments SET ${none} WHERE id IN (SELECT unnest(${never}::uuid[])) AND take_no = ${no} AND asked_signature IS NOT NULL
+          AND stop_asked_at IS NULL AND outcome IS NULL`;
         await tx`UPDATE payments SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
         await tx`UPDATE links SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
       } else {
-        const none = tx`asked_signature = NULL, signed_at = NULL, take_no = NULL`;
         await tx`UPDATE payments SET ${none} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL`;
         await tx`UPDATE links SET ${none} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`;
       }

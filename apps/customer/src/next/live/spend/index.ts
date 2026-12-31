@@ -69,8 +69,13 @@ function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | nul
   return place && (now && now.most !== null && place.read !== 'unknown' ? ZERO : null);
 }
 
-/** What the bank has already laid aside for bills. It isn't in what may leave Spending any more. */
-export function billsOf(plan: Known<PaydayPlan>): SpendNow['bills'] {
+/**
+ * What the bank has already laid aside for bills. It isn't in what may leave Spending any more. The bank's own pots say it for every bill, also for one
+ * that goes out by a bank within a day. Where they say nothing, the plan does.
+ */
+export function billsOf(plan: Known<PaydayPlan>, places: Have['places'] = []): SpendNow['bills'] {
+  const pots = places.find((one) => one.where === 'spending' && !one.aside)?.stuck.find(({ why }) => why === 'bills');
+  if (pots?.bill) return { amount: pots.amount, many: pots.parts?.length ?? 1, ...pots.bill };
   const there = (valueOf(plan)?.bills ?? []).filter(({ stage }) => stage === 'reserved' || stage === 'cancelling');
   const amount = there.reduce((sum, one) => sum + (dec(one.amount) ?? ZERO), ZERO);
   return amount > ZERO ? { amount: str(amount), many: there.length, name: there[0]!.name, due: Date.parse(there[0]!.dueAt) } : null;
@@ -179,7 +184,7 @@ export function createSpend({
       const all = get(have);
       if (!('value' in all)) return all;
       if (all.value.copied) return NOBODY;
-      const value = pocketsOf(all.value, get(pay), billsOf(get(plan)));
+      const value = pocketsOf(all.value, get(pay), billsOf(get(plan), all.value.places));
       return value ? { ...all, value } : { is: 'unknown', why: 'What you can spend can’t be read right now.' };
     }),
     trading,

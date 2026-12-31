@@ -71,6 +71,8 @@ export const PEOPLE_PAY: PartKind = {
   open: (town, stations) => new PeoplePay(town, stations),
 };
 
+const UNSURE = ['personal_pay.network_unseen', 'personal_pay.freeze_unknown'];
+
 /** How people use paying each other: `services/svc-personal-pay`, by its written calls and as the app signs. */
 export class PeoplePay implements Part {
   readonly front: Front<Human>;
@@ -91,7 +93,20 @@ export class PeoplePay implements Part {
       stations,
       proof: (who) => people.door.says(who.key),
       nameOf: (who) => who.key,
-      reads: (who, about, said) => book.reads(who, about, said),
+      // Another try of the same payment can be on its way through the service, so these promise nothing.
+      unsure: UNSURE,
+      reads: (who, about, said) => {
+        book.reads(who, about, said);
+        const [isUnsure, isDenied] = [
+          UNSURE.some((code) => said.answer.includes(code)),
+          /nothing (was|has been) (sent|taken)/i.test(said.answer),
+        ];
+        book.must(
+          '4 receipts',
+          !isUnsure || !isDenied,
+          () => `${who.key} hears in ${about} that nothing was sent, and nobody can know: ${said.answer}`,
+        );
+      },
     });
     this.acts = this.does();
   }

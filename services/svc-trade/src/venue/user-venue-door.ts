@@ -115,6 +115,7 @@ import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '..
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
 import { partOf, withLeadersPart, type DeskAnswer, type LeaderPartNote, type LeaderParts } from '../partner-desk/desk-terms.js';
 import { ByItself, TurnedOff, type Decision, type SentBy } from './by-itself.js';
+import { paydayAttempt } from './payday-attempt.js';
 import type { OwnOrderNotes, PlacingKind, PreparedActionStore, RecordedOutcome, StoredVenueAction } from './prepared-action-store.js';
 import {
   VenueRouteRefusal,
@@ -1735,9 +1736,10 @@ export class UserVenueDoor {
     return (await this.market(venue, symbol)).kind;
   }
 
-  async marketWorstPrice(symbol: string, side: 'buy' | 'sell'): Promise<Amount> {
+  async marketWorstPrice(symbol: string, side: 'buy' | 'sell', tighterBps?: number): Promise<Amount> {
     const venue = await this.venue();
-    const cap = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const ceiling = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const cap = Math.min(ceiling, tighterBps ?? ceiling);
     const market = await this.market(venue, symbol);
     const best = venue.bestPrices ? (await venue.bestPrices(symbol)).value : null;
     const bound = best ? marketProtectionBound(side, best, cap, market.tickSize) : null;
@@ -3602,13 +3604,12 @@ export class UserVenueDoor {
         ? { guard, venue, userId: principal.userId, account, order, acceptedRiskTier: req.acceptedRiskTier ?? null }
         : null;
     // A second approval may reduce the same weekly withdrawal. Reserve the next immutable
-    // attempt only after the original is conclusively withdrawn under the submit claim.
+    // attempt only after the original is conclusively withdrawn under the submit claim, or the exchange turned the signed one down for good.
     if (finalIntent.kind === 'withdraw' && venue.venue.id === PRACTICE_VENUE_ID && key.startsWith('pay-yourself:rule:')) {
       const next = finalIntent;
       key = await this.retryOrderKey(principal, key, async (row) => {
         const before = row.prepared;
         if (
-          row.signature ||
           before.intent.kind !== 'withdraw' ||
           signer.role !== 'owner' ||
           next.amount > before.intent.amount ||
@@ -3617,6 +3618,11 @@ export class UserVenueDoor {
           !sameJson({ ...before.intent, amount: next.amount }, next)
         )
           return false;
+        if (row.signature) {
+          if ((await paydayAttempt(row, venue)) !== 'refused') return false;
+          await this.assertWithdrawalRouteStands(venue, account, next);
+          return true;
+        }
         if (next.amount === before.intent.amount && !withdrawnOutcome(row)) return false;
         await this.assertWithdrawalRouteStands(venue, account, next);
         const result = await this.withdrawUnsent(principal, row.businessKey);
@@ -4140,6 +4146,17 @@ export class UserVenueDoor {
         ? await this.deps.tradeLimit.admit({ ...ask, prefetched: prefetched?.tradeLimit })
         : [];
     return new RiskAdmitted([...daily, ...cooling, ...trades]);
+  }
+
+  /** What `prepare` asks of the person before a new order: whether their account is open, and their own rules. For a step that has to come before it. */
+  async assertAdmitsNew(
+    principal: Principal,
+    { owner, intent }: { readonly owner: string; readonly intent: VenueIntent },
+    caller?: DoorCaller,
+  ): Promise<void> {
+    const [venue, account] = await Promise.all([this.venue(), this.account(owner)]);
+    await this.assertIdentityAdmits(principal.userId, { account, intent });
+    await this.dailyLossAdmits({ principal, venue, account, intent, caller });
   }
 
   private async storedFees(principal: Principal, row: StoredVenueAction, intent: VenueIntent): Promise<VenueIntent> {

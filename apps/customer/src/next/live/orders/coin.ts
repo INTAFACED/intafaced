@@ -20,7 +20,7 @@ import {
   type OrderIntent,
 } from '../../../features/trade/plain';
 import type { VenuePreview } from '../../../features/trade/venue-api';
-import type { Draft, Preview, Problem } from '../../plug';
+import type { Preview, Problem } from '../../plug';
 import { apartWords, downTo, getsCents, paysCents, sellsAll, unsoldStep } from '../moves/coin-figures';
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
@@ -28,14 +28,8 @@ import { blank, CLOSED, feeUnread, onlyCancels, onlyCancelsWhy, OWN_RULE, PASSED
 import { ourWayOut } from './so-far';
 import { coinOf, feeFirst, passedWords, shown, type Refusal } from './words';
 
-export type CoinDraft = Extract<Draft, { do: 'open' | 'close' }>;
-export const isCoin = ({ market }: Pick<Facts, 'market'>): boolean => market.kind === 'spot';
-/** A coin is sold at the fee they agreed to, even if that is less than we ask now. The exchange can't take one from who never agreed to any. */
-export const sellsAtAgreed = ({ feeAllowed, feeAgreed }: Pick<Facts, 'feeAllowed' | 'feeAgreed'>): boolean =>
-  feeAllowed !== false || (dec(feeAgreed ?? null) ?? ZERO) > ZERO;
-/** The draft as one about a coin. Null: it is about a future, or about something that was sent before. */
-export const ofCoin = (draft: Draft, f: Facts): CoinDraft | null =>
-  isCoin(f) && (draft.do === 'open' || draft.do === 'close') ? draft : null;
+import { sellsAtAgreed, type CoinDraft } from './coin-kind';
+export { isCoin, ofCoin, sellsAtAgreed, type CoinDraft } from './coin-kind';
 
 const ONE = dec('1')!;
 const BPS = dec('10000')!;
@@ -67,6 +61,7 @@ const ONLY_AT = 'An order for a coin can wait for a price of its own, and for no
 
 /** What the contract can ask and a coin can't do, in words. */
 function cannot(draft: CoinDraft): { field: Problem['field']; words: string } | null {
+  if (draft.do === 'open' && draft.spread) return { field: 'size', words: 'Spread orders are only available for perpetuals.' };
   if (draft.kind !== 'limit') return { field: 'price', words: 'Set a price for it.' };
   if (draft.do === 'close') {
     if (draft.stopTo !== undefined || draft.targetTo !== undefined) return { field: 'stop', words: NO_EXITS };

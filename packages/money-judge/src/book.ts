@@ -59,6 +59,8 @@ export const unitsOf = (amount: string): bigint => parseUnits(amount, 6);
  * The judge's own book. It is written from what lies outside of our services only: what people signed, and what the network says about its money. What a
  * service says is held against it, and never written into it.
  */
+/** In seconds. What begins within these twelve hours counts as promised now: whoever spends that money today can't pay then. */
+export const SOON = 43_200n;
 export class Book {
   step = 0;
   /**
@@ -258,7 +260,7 @@ export class Book {
     const now = BigInt(secondOf(block));
     return (
       among
-        .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter < now && d.validBefore > now)
+        .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter <= now + SOON && d.validBefore > now)
         // Whoever says "as of" an earlier block can know by now that this one never goes any more.
         .filter((d) => !this.isPast(d))
         .filter((d) =>
@@ -289,6 +291,12 @@ export class Book {
     const since = this.gifts.filter((gift) => gift.who === who && gift.at >= from).reduce((sum, { units }) => sum + units, 0n);
     return this.usdc.units(who.address, block) - since;
   }
+  /** For a complaint: when they were given how much. */
+  giftsTo = (who: Human): string =>
+    this.gifts
+      .filter((gift) => gift.who === who)
+      .map(({ units, at }) => `${usd(units)} at ${at}`)
+      .join(', ');
   /** The blocks that a service can have looked at since this one was the newest: a node can be some blocks late, and blocks can have been replaced. */
   since(first: Block, { branches = 2 }: { branches?: number } = {}): Block[] {
     const { chain, left } = this.world;
@@ -301,11 +309,11 @@ export class Book {
    * of them.
    */
   taken(who: Human, first: Block, { what, deals }: { what: string; deals: readonly Deal[] }): void {
-    // Nobody asks yet whether it is there for something that can't leave before a later day.
-    const soon = BigInt(secondOf(this.world.newest)) + 60n;
+    // Nobody asks yet whether it is there for something that begins later than that.
+    const soon = BigInt(secondOf(this.world.newest)) + SOON;
     if (deals.every((d) => d.validAfter > soon)) return;
     // One whose time began meanwhile was agreed to whatever the wallet had.
-    const among = this.deals.filter((d) => d.validAfter < BigInt(secondOf(first)));
+    const among = this.deals.filter((d) => d.validAfter < BigInt(secondOf(first)) + SOON);
     const all = this.since(first).map((block) => ({ owes: this.owes(who, block, among), has: this.usdc.units(who.address, block) }));
     const last = all[0];
     this.must(

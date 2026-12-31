@@ -339,10 +339,19 @@ impl BankDoor {
         self
     }
 
+    // During a temporary outage finish the bank's own journal without
+    // presenting bills or retiring approvals that have time left.
+    pub fn recover_card_receipts(&self) -> Result<(), crate::errors::Refusal> {
+        self.cards_deps(self.now(), |d| crate::cards::network::recover(d, false))
+    }
+
     pub fn run_till_jobs(&self) -> Result<(), crate::errors::Refusal> {
-        self.cards_deps(self.now(), |d| match self.issuer_notices.as_ref() {
-            Some(receiver) => crate::cards::network::bill::run(d, receiver),
-            None => crate::cards::network::retire(d),
+        self.cards_deps(self.now(), |d| {
+            let recovery = crate::cards::network::recover(d, self.issuer_notices.is_none());
+            if let Some(receiver) = self.issuer_notices.as_ref() {
+                crate::cards::network::bill::run(d, receiver)?;
+            }
+            recovery
         })
     }
 
@@ -584,9 +593,14 @@ impl BankDoor {
         }
         if let Some(partner) = self.partner.partner.as_ref() {
             let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
-            if let Some(res) = crate::partner::record::door(partner, req.method, path, peer, || {
-                rest::read_body(req)
-            }) {
+            if let Some(res) = crate::partner::record::door(
+                partner,
+                req.method,
+                path,
+                peer,
+                || self.service(req, BodyBind::Require),
+                || rest::read_body(req),
+            ) {
                 return res;
             }
         }

@@ -1,11 +1,13 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
 import { abs, add, cmp, div, inUnits, isDec, isZero, max, mul, plain, round, sign, sub } from '../../../base/dec.ts';
 import { holdingOf } from '../../../base/also.ts';
+import { stopNoun, stopNouns } from '../../../base/stop-words.ts';
 import { centsTo } from '../../../base/total.ts';
-import type { Dec, Time } from '../../../plug.ts';
+import type { Dec, Known, Side, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
 import type { Rules } from '../../../plug/rest.ts';
+import type { FromTrading } from '../../../plug/spend.ts';
 import { countOf, dayAmong, dollars, exact, figure, pct, shortDay, STEP, toneOf } from '../words.ts';
 
 const DAY_MS = 86_400_000;
@@ -98,6 +100,8 @@ export interface Room {
   readonly mostEach: Dec | null;
   readonly least: Dec | null;
   readonly leaves: Dec | null;
+  /** Why that is less than a new trade could use (`heldWords`). Not there: it isn't, or nobody can say. */
+  readonly held?: string | null;
   /** What lies in each account that it can take over (`AlonePart.free`). Then only the rest has to be free. */
   readonly lies: readonly (Dec | null)[] | null;
   readonly times: number | null;
@@ -148,7 +152,7 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
       wrong.money =
         cmp(there, '0.01') < 0
           ? haveWords(room)
-          : `${exact(round(there, 2, 'floor'), false)} is in its account from an earlier idea, so ${exact(round(more, 2, 'ceil'), false)} more has to go in. You have ${exact(round(room.leaves, 2, 'floor'), false)} free.`;
+          : `${exact(round(there, 2, 'floor'), false)} is in its account from an earlier idea, so ${exact(round(more, 2, 'ceil'), false)} more has to go in. ${room.held ?? `You have ${cut(room.leaves)} free.`}`;
   }
   if (each) {
     if (room.mostEach !== null && cmp(each, room.mostEach) > 0) wrong.each = `One trade can be ${exact(room.mostEach, false)} at most.`;
@@ -165,10 +169,45 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
   return wrong;
 }
 /** What they have. Where an earlier idea left more, also the amount from which the next one goes on with that, because less gets an account of its own. */
-export function haveWords({ leaves, lies }: Pick<Room, 'leaves' | 'lies'>): string {
+export function haveWords({ leaves, lies, held }: Pick<Room, 'leaves' | 'lies' | 'held'>): string {
   if (leaves === null) return '';
-  const left = leftIn(lies);
-  return `You have ${exact(round(leaves, 2, 'floor'), false)} free.${left ? ` From ${exact(left, false)} on, what an earlier idea left counts too.` : ''}`;
+  const left = leftIn(lies),
+    has = held ?? `You have ${cut(leaves)} free.`;
+  if (!left) return has;
+  return held && isNothing(leaves)
+    ? `${has} What an earlier idea left can still be used: say ${exact(left, false)}.`
+    : `${has} From ${exact(left, false)} on, what an earlier idea left counts too.`;
+}
+/** Down to the cent, as every amount that somebody has. */
+const cut = (amount: Dec): string => exact(round(amount, 2, 'floor'), false);
+const isNothing = (amount: Dec): boolean => cmp(amount, '0.01') < 0;
+/** What stands around the money that can't go to an idea. */
+export interface Around {
+  /** What a new trade may use: the figure that the order form shows. */
+  readonly free: Dec | null;
+  /** How many trades are open. */
+  readonly open: number;
+  /** Those of them that nothing closes at a loss, by the name of their coin. */
+  readonly bare: readonly { readonly name: string; readonly side: Side }[];
+  /** What the check of the open trades says about money that leaves trading. */
+  readonly told: Known<FromTrading | null>;
+}
+/**
+ * The order form shows what a new trade may use, and only what may leave trading can go to an idea. Where that is less, "$0.00 free" would be a second
+ * answer to the same question. So this says what holds the money and what to do about it. Null: it isn't less, or nobody can say.
+ */
+export function heldWords(leaves: Dec | null, { free, open, bare, told }: Around): string | null {
+  if (leaves === null || free === null || cmp(round(free, 2, 'floor'), round(max(leaves, '0'), 2, 'floor')) <= 0) return null;
+  if (!isNothing(leaves)) return open > 0 ? `${cut(leaves)} can go to it now. Your open trades need the rest of your ${cut(free)}.` : null;
+  const none = `None of your ${cut(free)} can go to it`,
+    says = told.is === 'known' || told.is === 'old' ? told.value : null;
+  if (says?.held === 'missing' && bare.length === 1)
+    return `${none} while your ${bare[0]!.name} trade has no ${stopNoun(bare[0]!.side)}. Set one on that trade first.`;
+  if (says?.held === 'missing' && bare.length)
+    return `${none} while ${bare.length} of your trades have no ${stopNouns(bare.map((one) => one.side))}: ${bare.map((one) => one.name).join(', ')}. Set one on each first.`;
+  if (says?.held === 'missing' && says.words) return `${none} yet. ${says.words} That has to be settled first.`;
+  // Until that check has answered nobody knows what helps.
+  return `${none} right now.${open > 0 && told.is !== 'loading' ? ' Your open trades hold it. Closing one, or a part of it, can free some.' : ''}`;
 }
 const SHARES: readonly (readonly [part: Dec, name: string])[] = [
   ['0.1', 'A tenth'],
@@ -245,6 +284,8 @@ export const bigWords = ({ money, each }: Pick<AloneAsk, 'money' | 'each'>, test
  * and on a phone that is out of sight from the button.
  */
 export function missingIn(form: Form, test: LabTest, know: Know | null, room: Room, asksSize = false): string | null {
+  // No amount can go in, so nothing else on the page is worth filling in before that.
+  if (room.held && room.leaves !== null && isNothing(room.leaves) && leftIn(room.lies) === null) return room.held;
   if (know && !form.knows) return 'Say yes to what its test found first.';
   const left = FIELDS.filter(([what]) => !form.typed[what].trim()).map(([what]) => MISSING[what]);
   if (left.length === FIELDS.length) return 'These four amounts are yours to say. Nothing is filled in for you.';
@@ -402,7 +443,14 @@ export const testedOf = (r: LabResult): readonly Dec[] =>
 const sum = (all: readonly Dec[]): Dec => (all.length ? add(...all) : '0');
 export const meanOf = (all: readonly Dec[]): Dec | null => (all.length ? div(sum(all), String(all.length), 'half-up') : null);
 
-/** After as many trades, where nine of ten ways to draw them from the test's own trades end, and its usual pace. */
+/** What each closed trade made, in dollars, in the same order. */
+export const madeWith = (r: AloneResult): readonly Dec[] =>
+  r.trades
+    .filter((t) => t.outAt !== null && t.net !== null)
+    .sort((a, b) => a.outAt! - b.outAt!)
+    .map((t) => t.net!);
+
+/** After as many trades, where nine of ten runs end that its test speaks for, and the pace of that test. */
 export interface Lane {
   readonly n: number;
   readonly low: Dec;
@@ -427,7 +475,9 @@ function draws(): () => number {
 }
 /**
  * The trades of the test in any order and any mix, a thousand times. Its real stretches alone would not do: thirteen trades have only a handful of
- * them, and all look alike. Counted in whole ten-thousandths of a percent, so nothing is rounded on the way.
+ * them, and all look alike. Each play first draws the test itself anew, because the test was one try as well: nine trades that came out well may have
+ * been luck, and whoever takes their average for certain says that even a bad run wins. Counted in whole ten-thousandths of a percent, so nothing is
+ * rounded on the way.
  */
 export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
   const mean = meanOf(test),
@@ -435,10 +485,11 @@ export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
   if (mean === null) return lanes;
   const each = test.map((one) => inUnits(one, 4, 'half-up')),
     next = draws(),
-    stands = Array.from({ length: PLAYS }, () => 0n),
+    tests = Array.from({ length: PLAYS }, () => each.map(() => each[Math.floor(next() * each.length)]!)),
+    stands = tests.map(() => 0n),
     back = (units: bigint): Dec => div(String(units), '10000', 'half-up');
   for (let n = 1; n <= most; n++) {
-    for (let i = 0; i < PLAYS; i++) stands[i]! += each[Math.floor(next() * each.length)]!;
+    for (let i = 0; i < PLAYS; i++) stands[i]! += tests[i]![Math.floor(next() * each.length)]!;
     const inOrder = stands.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     lanes.push({
       n,
@@ -448,6 +499,17 @@ export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
     });
   }
   return lanes;
+}
+/** With fewer trades than this, a test says nothing about where a run of it ends. */
+const CARRIES = 8;
+/** Why nothing is drawn beside a run. Null: its test can carry it, or it never traded. */
+export function noLane(test: readonly Dec[]): string | null {
+  if (!test.length) return null;
+  if (test.length < CARRIES)
+    return `Its test closed only ${countOf(test.length, 'trade')}. That is too few to say where a run like this usually ends.`;
+  return test.some((one) => sign(one) < 0)
+    ? null
+    : `None of the ${test.length} trades in its test lost, so it can’t show what a bad run looks like. One can still come.`;
 }
 /** From this many trades on it is said whether it is ahead or behind. Before that one trade decides it. */
 export const ENOUGH = 5;
@@ -473,7 +535,7 @@ export function besideWords(
     diff = cmp(round(mine, 2, 'half-up'), round(its, 2, 'half-up'));
   if (n >= SOON && cmp(all, lane.low) < 0)
     return { tone: 'down', words: `Much worse than its test: ${pace}. Its test would have a stretch that bad once in 20 times at most.` };
-  if (n < ENOUGH) return { tone: '', words: `${isOver ? 'Too few to tell' : 'Too early to say'} after ${countOf(n, 'trade')}: ${pace}.` };
+  if (n < ENOUGH) return { tone: '', words: `After ${countOf(n, 'trade')}: ${pace}.` };
   if (diff === 0) return { tone: '', words: `As good as its test: ${pct(mine, 2)} a trade.` };
   return diff > 0 ? { tone: 'up', words: `Ahead of its test: ${pace}.` } : { tone: 'down', words: `Behind its test: ${pace}.` };
 }

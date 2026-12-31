@@ -106,6 +106,18 @@ const PEOPLE_PAY: readonly Plant[] = [
     from: 'may: async () => !what.leaves || mayLeave(l.owner, say)',
     by: 'may: async () => true',
   },
+  {
+    name: 'one of a group is over, and none of it is sent',
+    file: 'promises.js',
+    from: "said.promises.filter((one) => one.state === 'released')",
+    by: "said.promises.filter((_, __, all) => all.some((one) => one.state === 'released'))",
+  },
+  {
+    name: 'a second press never looks whether the first one was written down',
+    file: 'links.js',
+    from: 'if (!now.is_signed)\n                throw err;\n            return waitsAs(now);',
+    by: 'throw err;',
+  },
 ];
 
 const WALLET_PROMISES: readonly Plant[] = [
@@ -140,7 +152,13 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'AND ended IS NULL ORDER BY id DESC',
     by: "AND ended IS NULL AND room = 'people-pay' ORDER BY id DESC",
   },
-  { name: 'each payment has a day of its own', in: 'money-contract', file: 'rules.js', from: 'used + today > day', by: 'today > day' },
+  {
+    name: 'each payment has a day of its own',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'const all = [...counted, ...more];',
+    by: 'const all = [...more];',
+  },
   {
     name: 'a higher limit holds at once',
     in: 'money-contract',
@@ -227,6 +245,27 @@ const WALLET_PROMISES: readonly Plant[] = [
     file: 'rules.js',
     from: 'validFrom === null || toSeconds(validFrom) <= time + SOON',
     by: 'validFrom === null',
+  },
+  {
+    name: 'only what begins within a minute counts as promised',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'const SOON = 43200n;',
+    by: 'const SOON = 60n;',
+  },
+  {
+    name: 'a day ahead is not looked at',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'usedAround(all, at) > day',
+    by: 'usedBy(all, at) > day',
+  },
+  {
+    name: 'one of a group is over, so all of it is',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'if (ended && !stand)',
+    by: 'if (ended)',
   },
   { name: 'a no is forgotten', file: 'promises.js', from: 'await tx `INSERT INTO refused ${tx(rows)} ON CONFLICT DO NOTHING`;', by: '' },
   { name: 'anybody who knows a key can read it', file: 'promises.js', from: ' AND user_id = ${userId} AND wallet = ${wallet}`', by: '`' },

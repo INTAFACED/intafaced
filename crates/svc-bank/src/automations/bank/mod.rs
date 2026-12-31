@@ -218,7 +218,7 @@ impl Bank {
                 self.schedule(d, user, ctx)
             }
             "bankPay.cancel" => {
-                assert_security_lock_open(d.t.w.lock.as_ref(), user, "cancelling a bank payment")?;
+                super::dated::may_cancel(d, user)?;
                 orders::cancel(self, d, user, v("id"))
             }
             _ => Err(invalid()),
@@ -238,20 +238,19 @@ impl Bank {
         }
         let label = v("billLabel");
         let named = !label.is_empty();
-        if named {
-            if source != "bill"
+        if named
+            && (source != "bill"
                 || label != label.trim()
                 || label.chars().count() > 60
-                || label.chars().any(char::is_control)
-            {
-                return Err(invalid());
-            }
-            super::pay_yourself::bills::may_send(
-                d,
-                user,
-                service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
-            )?;
+                || label.chars().any(char::is_control))
+        {
+            return Err(invalid());
         }
+        super::dated::may_send(
+            d,
+            user,
+            service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
+        )?;
         let reference = v("reference");
         let previous = v("previousInvoice");
         if reference.is_empty() != previous.is_empty()
@@ -333,11 +332,19 @@ impl Bank {
                             return Err(invalid());
                         }
                     }
-                    let mut eligible = now;
+                    // The caller owns the first attempt. Give it the same window as
+                    // any later attempt before the timer may claim this payment.
+                    let mut eligible = now.saturating_add(orders::RETRY_MS);
                     for n in 0..times {
                         let due = occurrence_start(Instant(first), cadence, n)
                             .ok_or_else(invalid)?
                             .0;
+                        let scope = format!("dated-recipient:{user}:{due}:{debit}");
+                        tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
+                            .map_err(|e| pg(&e))?;
+                        if tx.query_opt("SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND o.due_ms=$3 AND p.debit=$4 AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=p.id),'')=$5 AND o.stage NOT IN ('cancelled','returned','stopped') LIMIT 1",&[&user,&payee,&due,&debit,&reference]).map_err(|e|pg(&e))?.is_some(){
+                            return Err(refuse("bank.partner_move_conflict","Check the existing payment first."));
+                        }
                         let order_id = if n == 0 {
                             id.to_ascii_lowercase()
                         } else {
@@ -347,7 +354,7 @@ impl Bank {
                         // bill finishes its row lock first. A paid bill cannot be redirected.
                         let changed=if source=="bill" && !named{
                           tx.execute("UPDATE bank.dated_bills SET bank_routed=true,told=false,sent_at=NULL,early=false,set_up_at=timestamptz 'epoch'+$5::bigint * interval '1 millisecond',
-                              payee=(SELECT token FROM bank.test_payees WHERE user_id=$2 AND id=$6::text::uuid) WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed
+                              payee=(SELECT token FROM bank.test_payees WHERE user_id=$2 AND id=$6::text::uuid) WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed AND reviewed_ms IS NULL AND sent_at IS NULL
                               AND amount=($3::bigint::numeric/100) AND due_at=timestamptz 'epoch'+$4::bigint * interval '1 millisecond' AND stage IN ('waiting','reserved')",
                               &[&order_id,&user,&debit,&due,&now,&payee])
                         }else{

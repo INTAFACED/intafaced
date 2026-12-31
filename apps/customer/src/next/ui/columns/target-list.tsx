@@ -1,0 +1,76 @@
+/** Several targets on the phone and on Home: each its price, the percent of the trade it closes there, and what that part makes. */
+import { useState, type JSX } from 'react';
+import type { Dec, Preview } from '../../plug.ts';
+import { plainly } from '../../base/command/numbers.ts';
+import { cmp, isDec, round } from '../../base/dec.ts';
+import type { Targets } from '../../base/use-targets.ts';
+import { makes } from './cents.ts';
+import { tone } from './kit.tsx';
+
+const asRead = (typed: string): string => plainly(typed.replace(/[^\d.,]/g, ''));
+function Typed({ value, set, name, here }: { value: string; set: (to: string) => void; name: string; here?: () => void }): JSX.Element {
+  const [raw, hear] = useState<string | null>(null);
+  return (
+    <input
+      value={raw !== null && asRead(raw) === value ? raw : value}
+      inputMode="decimal"
+      autoComplete="off"
+      spellCheck={false}
+      enterKeyHint="done"
+      aria-label={name}
+      onFocus={(e) => {
+        e.currentTarget.select();
+        here?.();
+      }}
+      onChange={(e) => {
+        hear(e.target.value);
+        set(asRead(e.target.value));
+      }}
+      onBlur={() => hear(null)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+    />
+  );
+}
+const same = (a: Dec, b: string): boolean => isDec(b) && cmp(a, b) === 0;
+export function TargetList({ targets, parts, here }: { targets: Targets; parts: Preview['targets']; here?: () => void }): JSX.Element {
+  const left = targets.left;
+  return (
+    <div className="targetList">
+      {targets.fields.map(({ at, percent }, i) => {
+        const part = parts?.find((one) => same(one.at, at)),
+          made = part?.makes;
+        return (
+          <div className="targetLine" key={i}>
+            <label>
+              <span>
+                Target {i + 1}
+                <small className={made ? tone(made) : ''}>
+                  {made ? makes(made) : '–'}
+                  {made && part?.ahead ? ' from now' : ''}
+                </small>
+              </span>
+              <Typed name={`Target ${i + 1}, a price`} value={at} set={(to) => targets.set(i, { at: to })} {...(here ? { here } : {})} />
+            </label>
+            <label className="part">
+              <Typed name={`Target ${i + 1}, how much it closes`} value={percent} set={(to) => targets.set(i, { percent: to })} />
+              <span>%</span>
+            </label>
+            <button type="button" aria-label={`Take off target ${i + 1}`} onClick={() => targets.drop(i)}>
+              ×
+            </button>
+          </div>
+        );
+      })}
+      {cmp(left, '0') > 0 ? <small className="targetRest">{round(left, 2, 'half-up')}% has no target.</small> : null}
+    </div>
+  );
+}
+/** One more, under the target there is. */
+export const MoreTargets = ({ targets, at }: { targets: Targets; at: Dec | null }): JSX.Element | null =>
+  targets.offered && !targets.full && (targets.fields.length > 0 || at) ? (
+    <button type="button" className="targetMore" onClick={() => targets.more(at ?? '')}>
+      + Another target
+    </button>
+  ) : null;

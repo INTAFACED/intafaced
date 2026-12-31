@@ -5,6 +5,8 @@ import { freePort } from '@intafaced/feature-test-kit';
 export class Line {
   /** Of these calls the next answer gets lost, after the work was done. */
   losesAnswer: RegExp | null = null;
+  /** And from then on none of them gets there: nobody can ask again in between. */
+  isCutAfter = false;
   /** These calls never get there. */
   isCut: RegExp | null = null;
   /** The next of these calls waits until this is over. */
@@ -21,8 +23,11 @@ export class Line {
       const wait = line.holds?.call.test(call) ? line.holds.until : Promise.resolve();
       if (line.holds?.call.test(call)) line.holds = null;
       const on = request(`${there}${call}`, { method: req.method, headers: req.headers }, (answer) => {
+        // What was under way when it was cut is lost as well.
+        if (line.isCut?.test(call)) return void res.destroy();
         if (line.losesAnswer?.test(call)) {
-          line.losesAnswer = null;
+          if (line.isCutAfter) line.isCut = line.losesAnswer;
+          [line.losesAnswer, line.isCutAfter] = [null, false];
           answer.resume();
           return void res.destroy();
         }

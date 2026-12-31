@@ -124,9 +124,18 @@ export async function startChain(): Promise<Chain> {
     empty: async (wallet: Address) => {
       await anvil.impersonateAccount({ address: wallet });
       await anvil.setBalance({ address: wallet, value: parseEther('1') });
-      const has = await read.readContract({ address: USD, abi: TOKEN_ABI, functionName: 'balanceOf', args: [wallet] });
       const spends = createWalletClient({ ...at, account: wallet });
-      return landed(await spends.writeContract({ address: USD, abi: SPEND, functionName: 'transfer', args: [rich.account.address, has] }));
+      // A payment of theirs can come between reading the balance and spending it, and the token refuses more than is left. So it is read again.
+      for (let tries = 1; ; tries += 1) {
+        const has = await read.readContract({ address: USD, abi: TOKEN_ABI, functionName: 'balanceOf', args: [wallet] });
+        const args = [rich.account.address, has] as const;
+        // With its gas said, the network isn't asked beforehand, and one that is refused stands in a block like any other.
+        const hash = await spends.writeContract({ address: USD, abi: SPEND, functionName: 'transfer', args, gas: 100_000n });
+        const receipt = await read.waitForTransactionReceipt({ hash, pollingInterval: 30 });
+        if (receipt.status === 'success') return receipt;
+        const left = await read.readContract({ address: USD, abi: TOKEN_ABI, functionName: 'balanceOf', args: [wallet] });
+        if (left >= has || tries === 5) throw new Error(`the transaction ${hash} failed`);
+      }
     },
     transfers: async (from: Address, to: Address) => {
       const logs = await read.getContractEvents({

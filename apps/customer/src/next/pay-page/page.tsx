@@ -21,7 +21,7 @@ import {
   who,
 } from '../get-paid/words';
 import { Pane, Pool } from '../ui/glass/pool';
-import { codeOf, playSum, usePayPage, type PayPage } from './use-page';
+import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
 
 /** The build says which money it is for (`moneyMode` in deployment/test-banner.mjs), so this stands there before anything is read. */
@@ -201,7 +201,7 @@ function Buy({
               {doing ?? `Use a wallet made here, with ${sum(playSum(page))} in it`}
             </button>
           ) : null}
-          <button type="button" className="press quiet" onClick={() => location.assign(`/my/get-paid/buy-${page.code}`)}>
+          <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page.code))}>
             Pay with your INTAFACED account
           </button>
         </div>

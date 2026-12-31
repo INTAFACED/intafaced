@@ -5,7 +5,7 @@ import { hexOf, sure } from '@intafaced/feature-kit';
 import * as call from '@intafaced/money-contract';
 import { lower, secondOf, USDC_ABI, type Block } from '@intafaced/pretend-chain';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
-import { unitsOf, usd, type Book, type Deal } from '../book.js';
+import { SOON, unitsOf, usd, type Book, type Deal } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import { Setting } from '../bank/past.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
@@ -37,8 +37,9 @@ const TYPES = {
     { name: 'nonce', type: 'bytes32' },
   ],
 } as const;
-/** One that begins within a minute may count already. */
-const SOON = 60n;
+const DAY_MS = 86_400_000;
+/** One that was to begin at most this long before it was agreed to still counts from when it was to begin. */
+const LATE_MS = 3_600_000;
 
 /** What held when a promise was asked for. */
 interface Began {
@@ -67,6 +68,8 @@ interface Order {
   dropped: boolean;
   /** When a question about it got no answer first. What it was refused for can have been true since then. */
   unheard: number | null;
+  /** When somebody can have agreed to it, at the earliest and at the latest. Null: nobody has, or it was before the story. */
+  agreed: { readonly from: number; readonly to: number } | null;
   /** What it gives back was not said to be there for good when this was asked first. */
   early: boolean | null;
 }
@@ -146,6 +149,7 @@ export class WalletPromises implements Part {
     this.acts = [
       { weight: 26, does: () => this.pays() },
       { weight: 5, does: () => this.atOnce() },
+      { weight: 4, does: () => this.ahead() },
       {
         weight: 22,
         does: some(
@@ -275,6 +279,7 @@ export class WalletPromises implements Part {
       final: false,
       dropped: false,
       unheard: null,
+      agreed: null,
       early: null,
     };
   }
@@ -300,6 +305,30 @@ export class WalletPromises implements Part {
       `${who.key} pays ${to.key} ${times} times ${sure(all[0]).terms.amount} in ${room}, from ${from ?? 'now'}: ${all.map((o) => o.deal.note).join(', ')}`,
     );
     return carried ? Promise.resolve() : this.asks(all);
+  }
+  /** They said how much may leave in a day, and then agree to several payments that begin around one moment ahead. */
+  private async ahead(): Promise<void> {
+    const { dice, people } = this.town;
+    const who = dice.one(people.all);
+    const limit = lowest(this.wardOf(who).days);
+    if (limit === null) return this.limits(who);
+    const start = BigInt(
+      dice.one([
+        65,
+        65,
+        dice.whole(3_000, 80_000),
+        ...[43_200, 86_400].flatMap((at) => [at - dice.whole(20, 900), at + dice.whole(20, 900)]),
+      ]),
+    );
+    for (let i = dice.whole(2, 4); i > 0; i--) {
+      const to = dice.one(people.all.filter((h) => h !== who));
+      const from = dice.chance(0.2) ? null : this.now + start + BigInt(dice.whole(0, 600));
+      const units = (limit * BigInt(dice.whole(30, 90))) / 100n + 1n;
+      const one = this.order(dice.one(this.rooms), who, { to, units, from, dies: (from ?? this.now) + 7_200n });
+      this.takes.push([one]);
+      this.book.say(`${who.key} pays ${to.key} ${usd(units)} of ${usd(limit)} a day, from ${from ?? 'now'}: ${one.deal.note}`);
+      await this.asks([one]);
+    }
   }
   /** Two parts of the app, or two devices, at the same moment, and there is enough for one of them only. */
   private async atOnce(): Promise<void> {
@@ -367,9 +396,12 @@ export class WalletPromises implements Part {
       );
       for (const [i, o] of all.entries()) {
         const { over, no } = o.deal;
-        book.must('9 a no is a no', over === null, () => `${o.deal.name} was over (${over}), and is promised again`);
+        // Of a group that is asked for again each is told for itself, and what is over stays over.
+        const isOver = promises[i]?.state === 'released';
+        book.must('9 a no is a no', over === null || isOver, () => `${o.deal.name} was over (${over}), and is promised again`);
         book.must('9 a no is a no', no === null, () => `${o.deal.name} was refused with ${no}, and the same key is promised now`);
         o.deal.yes = true;
+        o.agreed ??= { from: Math.min(at.from, o.unheard ?? at.from), to: Date.now() };
         if (units !== undefined && !o.deal.amounts.includes(units)) o.deal.amounts.push(units);
         const promise = promises[i];
         if (promise !== undefined) this.holds(o, promise);
@@ -409,12 +441,42 @@ export class WalletPromises implements Part {
     );
     this.book.must('6 off', this.wardOf(who).off.between(from, Date.now()).includes(false), () => `${name} was agreed to while all is off`);
     const today = (o: Order): boolean => o.gives === null && o.terms.validFrom === null;
+    if (limit !== null) this.keepsDays(all, limit);
     if (limit === null || !all.some(today)) return;
     const used = this.orders
       .filter((o) => o.deal.who === who && today(o) && o.deal.yes && o.deal.over === null && this.book.canStill(o.deal))
       // What has moved counts as what moved, and else the most that was signed can still go.
       .reduce((sum, o) => sum + ((this.book.everPaid(o.deal) ? lowest(o.deal.amounts) : null) ?? o.deal.units), 0n);
     this.book.must('6 off', used <= limit, () => `with ${name} ${usd(used)} leaves ${who.key} in a day, and they said ${usd(limit)}`);
+  }
+  /**
+   * No 24 hours hold more than they said, the ones ahead included. A payment counts from when it was to begin, if it was agreed to at most an hour after
+   * that, and else from when it was agreed to.
+   * Only what surely lies in one day together is held against it.
+   */
+  private keepsDays(all: readonly Order[], limit: bigint): void {
+    const who = sure(all[0]).deal.who;
+    const counted = this.orders.flatMap((o) => {
+      if (o.deal.who !== who || o.agreed === null || o.gives !== null || o.deal.over !== null || !this.book.canStill(o.deal)) return [];
+      const begins = o.terms.validFrom === null ? 0 : Date.parse(o.terms.validFrom);
+      const { from, to } = o.agreed;
+      // Where nobody knows on which side of the hour it was agreed to, both can be so.
+      const [isSoon, isMaybe] = [begins >= to - LATE_MS, begins >= from - LATE_MS];
+      const units = (this.book.everPaid(o.deal) ? lowest(o.deal.amounts) : null) ?? o.deal.units;
+      return [{ o, units, from: isMaybe ? Math.min(begins, isSoon ? begins : from) : from, to: isSoon ? begins : Math.max(begins, to) }];
+    });
+    for (const { from: start } of counted) {
+      const day = counted.filter(({ from, to }) => from >= start && to < start + DAY_MS);
+      const sum = day.reduce((n, { units }) => n + units, 0n);
+      if (!day.some(({ o }) => all.includes(o))) continue;
+      this.book.must(
+        '6 off',
+        sum <= limit,
+        () =>
+          `${usd(sum)} can leave ${who.key} in the day from ${new Date(start).toISOString()}, and they said ${usd(limit)}: ` +
+          day.map(({ o }) => o.deal.name).join(', '),
+      );
+    }
   }
   /** Everything off, or on again. The answer to "off" names all that can still go. */
   private async shuts(who: Human): Promise<void> {
@@ -490,7 +552,7 @@ export class WalletPromises implements Part {
   }
   /** A no costs somebody a payment, so it needs its reason too. */
   private noIsRight(all: readonly Order[], code: string, began: Began): void {
-    const { book, town } = this;
+    const { book } = this;
     const from = all.reduce((least, { unheard }) => Math.min(least, unheard ?? least), began.from);
     const { deal, first } = sure(all[0]);
     const name = all.map((o) => o.deal.name).join(', ');
@@ -516,12 +578,13 @@ export class WalletPromises implements Part {
         short,
         () =>
           `${name} was refused, and ${deal.who.key} had enough at every block since: at the least ${usd(least?.has ?? 0n)} less ` +
-          `${usd(least?.owes ?? 0n)} in block ${least?.block.number} of ${blocks.length}, by ${by}. Others: ${others.join(', ')}`,
+          `${usd(least?.owes ?? 0n)} in block ${least?.block.number} of ${blocks.length}, by ${by}, asked at ${from}. Others: ${others.join(', ')}. Given: ${book.giftsTo(deal.who)}`,
       );
       return;
     }
     if (code === 'money.over') {
-      const over = all.some((o) => o.deal.over !== null || o.deal.validBefore <= this.now + 5n || book.everUsed(o.deal));
+      // As long as one of them stands, the others aren't thrown away with those that are over.
+      const over = all.every((o) => o.deal.over !== null || o.deal.validBefore <= this.now + 5n || book.everUsed(o.deal));
       book.must('9 a no is a no', over, () => `${name} was refused as over, and it isn't`);
       return;
     }

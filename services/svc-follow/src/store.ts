@@ -5,7 +5,7 @@ import postgres from 'postgres';
 import { readingSchema, type AccountReading, type BarReading } from './source.js';
 import { DAY_MS, restsOnAGuess } from '@intafaced/follow-sum';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { cannotAnswer } from './answer.js';
+import { cannotAnswer, notesWithoutEnds } from './answer.js';
 import { BAR_MS, BARS_KEPT, type BarName, type Span, type WantedBars } from './tape.js';
 
 export type Sql = postgres.Sql;
@@ -71,6 +71,7 @@ function told(kept: object): FollowAnswer {
 }
 function opened(kept: object, terms: Terms): FollowAnswer {
   const answer = told(kept);
+  if (answer.verdict === 'cannot') return { ...answer, unknown: notesWithoutEnds(answer.unknown) };
   const { money, left, between, guessed } = answer;
   if (left === null || between === null || guessed === null) return answer;
   const [least, most] = [parseAmount(between.least), parseAmount(between.most)];
@@ -83,7 +84,7 @@ function opened(kept: object, terms: Terms): FollowAnswer {
   });
   // It was told as a range before anybody knew better. The sum says now that nobody can say, and it says so of the old ones as well.
   const span = { fromMs: Date.parse(answer.from), untilMs: Date.parse(answer.until) };
-  return isGuess ? { ...cannotAnswer('no_worth', terms, span), unknown: answer.unknown } : answer;
+  return isGuess ? { ...cannotAnswer('no_worth', terms, span), unknown: notesWithoutEnds(answer.unknown) } : answer;
 }
 
 /** A page asks for the look it shows every second and a half (`apps/customer/src/next/live/follow`). After so long without that nobody looks. */

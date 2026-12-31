@@ -14,14 +14,14 @@ import {
   type LocalPostgres,
   type Patience,
 } from '@intafaced/feature-test-kit';
-import { toUnits } from '@intafaced/money-contract';
+import { toAmount as amountOf, toUnits } from '@intafaced/money-contract';
 import * as call from '@intafaced/savings-contract';
 import type { Fill, Overview, SignPart, ToSign } from '@intafaced/savings-contract';
 import postgres from 'postgres';
 import { encodeFunctionData, parseAbi, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
-import { transact, type PersonRow } from '../../src/db.js';
+import { transact, type MoveRow, type PersonRow } from '../../src/db.js';
 import { readSettings } from '../../src/env.js';
 import { fill } from '../../src/fills.js';
 import { pictureOf } from '../../src/holding.js';
@@ -29,6 +29,7 @@ import { level, write } from '../../src/moves.js';
 import type { StopPoint } from '../../src/sender.js';
 import { build, type Running } from '../../src/server.js';
 import { startChain, USD, type Chain } from './chain.js';
+import { PretendIdentity } from './identity.js';
 import { Money } from './money.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
@@ -69,6 +70,7 @@ export class World {
     private readonly postgres: LocalPostgres,
     private readonly wallets: Server,
     readonly money: Money,
+    readonly identity: PretendIdentity,
     readonly door: PretendFrontDoor,
     readonly env: Record<string, string>,
   ) {}
@@ -85,8 +87,9 @@ export class World {
     if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
     const door = pretendFrontDoor();
     const money = await Money.on(moneyDatabase, { url: chain.url, token: USD }, door);
+    const identity = await new PretendIdentity(money.secret).start();
     const wallets = createServer();
-    const world = new World(chain, server, wallets, money, door, {
+    const world = new World(chain, server, wallets, money, identity, door, {
       APP_ENV: 'test',
       NODE_ENV: 'test',
       LOG_LEVEL: process.env.SAVINGS_TEST_LOG ?? 'fatal',
@@ -101,6 +104,7 @@ export class World {
       SAVINGS_SETTLE_SECONDS: '1',
       PROTOCOL_URL: `http://127.0.0.1:${walletsPort}`,
       ...money.settings,
+      ...identity.settings,
       ...door.settings,
       ...more,
     });
@@ -184,6 +188,7 @@ export class World {
       server.close();
       server.closeAllConnections();
     }
+    this.identity.stop();
     await this.money.kill();
     this.chain.stop();
     await this.postgres.stop();
@@ -342,6 +347,16 @@ export class World {
     }
     await this.look(who, 'nothing to be on its way', (seen) => !seen.moves.some((move) => move.state === 'sending'));
   }
+  /** Their wallet is emptied down to nothing, by a payment. */
+  async empties(who: Human): Promise<void> {
+    if (!(await this.pay(who, amountOf(await this.has(who))))) throw new Error('the payment was refused');
+  }
+  /** What stands in our own table about their moves, the oldest first. */
+  async moves(who: Human): Promise<Pick<MoveRow, 'way' | 'over' | 'sent_tx'>[]> {
+    if (this.running === null) throw new Error('nothing runs');
+    const rows = await this.running.app.sql<MoveRow[]>`SELECT way, over, sent_tx FROM moves WHERE user_id = ${who.id} ORDER BY created_at`;
+    return rows.map(({ way, over, sent_tx }) => ({ way, over, sent_tx }));
+  }
   practice = (who: Human, what: 'month' | 'dry' | 'calm' | 'loss'): Promise<Overview> => this.ok(who, call.SAVINGS_TRY, { body: { what } });
 
   /** As the app does before a payment that needs more than the wallet has free. */
@@ -369,6 +384,10 @@ export class World {
     };
     const said = await this.money.shop.take({ userId: who.id, wallet: lowerHex(who.wallet.address), takes: [take] });
     return said.ok ? { nonce, diesAt } : null;
+  }
+  /** What the wallet can still promise. */
+  async free(who: Human): Promise<bigint> {
+    return units((await this.money.shop.purse({ userId: who.id, wallet: lowerHex(who.wallet.address) })).free ?? '0');
   }
   /** Promised, then signed by the wallet and sent by somebody. False: it was refused. */
   async pay(who: Human, amount: string): Promise<boolean> {

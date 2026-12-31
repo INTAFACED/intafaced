@@ -36,6 +36,7 @@ import { ladderLine } from './ladder-line';
 import { onEvery } from './on-every';
 import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
+import { ordinary } from '../../base/command/ordinary';
 import { wished } from '../../base/command/wished';
 import { corrects, eitherIn } from './restate';
 import { MARGIN_SIZE, normalizeSpoken, type SpokenOutcome } from './spoken';
@@ -412,6 +413,15 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
   if (unclear) return { draft: null, parts: [], problems: [{ field: 'size', words: unclear, weight: 'stops' }], next: [], meant: null };
   const how0 = WHOLE.test(typedLine) ? { ...how1, whole: true } : how1;
   const coin = (w: string): boolean => names(every).exact.has(w);
+  const open = ordinary(typedLine, (w) => Boolean(called(w, names(every))?.length))?.ask;
+  if (open)
+    return {
+      draft: null,
+      parts: [{ text: typedLine.trim(), means: '' }],
+      problems: [{ field: open.field, words: open.words, weight: 'stops' }],
+      next: open.next,
+      meant: null,
+    };
   const line = onEvery(wished(typedLine, coin), coin, s.pos.length);
   // "Give me 500 dollars of eth" goes on as "buy 500 dollars of eth", and whoever reads the words again is told so.
   if (line !== typedLine) {
