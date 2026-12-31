@@ -1,0 +1,16 @@
+const P=await import(process.cwd()+'/tooling/life/parts.mjs');
+const { randomUUID } = await import('node:crypto');
+const { terminal, tool } = await import(`${process.cwd()}/tooling/life/world.mjs`);
+const { takeCard } = await import(`${process.cwd()}/tooling/life/steps.mjs`);
+const w=t.w=await P.begin(t,kit), me=w.me;
+const card=(await takeCard(me)).id;
+print('Spending', (await tool('/standing',{owner:me.id})).body?.free);
+const ask=async(much)=>(await terminal({is:'ask',id:`r-${randomUUID()}`,card,minor:String(much*100),currency:'USD',shop:{name:'Cafe',category:'5812',country:'US',online:true}})).body?.approved===true;
+print('$30 at the shop:', await ask(30));
+await page.setViewportSize({width:1366,height:768});await page.goto('/my/card');await page.waitForTimeout(8000);
+print((await page.locator('.cd-no').innerText()).replace(/\s+/g,' '));print(await t.snap('refused'));
+const ph=await home('phone');await ph.page.goto('/my/card');await ph.page.waitForTimeout(8000);
+print('phone:',(await ph.page.locator('.cd-no').innerText()).replace(/\s+/g,' '));await ph.page.locator('.cd-no').scrollIntoViewIfNeeded();print(await ph.snap('refused'));
+t.ask30=()=>ask(30);
+await page.getByRole('button',{name:/^Bring \$/}).first().click();await page.waitForTimeout(4000);
+print(page.url(),'|',(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-900));print(await t.snap('form'));
