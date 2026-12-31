@@ -285,6 +285,7 @@ export interface Protected {
    * nothing about whose it is. They are for those pages alone, in no list of their money and in no sum.
    */
   readonly looked: Live<readonly Account[]>;
+  /** The accounts of others that are on their list or name them. Neither friend nor heir: it only is on the list. */
   readonly helps: Live<readonly Helped[]>;
   readonly key: Live<MainKey | null>;
   /** What the main key on this device has for the network's fee. Without it nothing can be stopped, so it is said before it is needed. */

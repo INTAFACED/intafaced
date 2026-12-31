@@ -62,7 +62,9 @@ describe('the room of your AI', () => {
   it('says that a start which ended before it traded is over, and where its money is', () => {
     const one = job({ state: 'ended' });
     expect(lineOf(one, 'never', NOW, '0')).toBe('Over. It never traded and holds no money');
-    expect(lineOf(one, 'never', NOW, '100')).toBe('Over. It never traded, and $100 is still in its account');
+    expect(lineOf(one, 'never', NOW, '100')).toBe('Over. It never traded, and $100.00 is still in its account');
+    expect(lineOf(one, 'never', NOW, '99.628866')).toBe('Over. It never traded, and $99.62 is still in its account');
+    expect(lineOf(one, 'never', NOW, '0.008866')).toBe('Over. It never traded and holds less than a cent');
     // What lies there can't be read, so nothing is said of it.
     expect(lineOf(one, 'never', NOW, null)).toBe('Over. It never traded');
     // Catches: "holds no money" while the money they signed for is still on its way there.
