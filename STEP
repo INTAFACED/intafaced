@@ -1,4 +1,6 @@
 const { p, b, o } = globalThis; const code = globalThis.month.split('/').pop();
+print(await b.out(30)); await kit.wait(3000);
 await p.goto(o + '/my/get-paid/buy-' + code); await kit.wait(5000);
-print((await p.locator('body').innerText()).slice(90, 900));
-print(JSON.stringify(await p.getByRole('button').allInnerTexts()).slice(-700));
+await p.getByRole('button', { name: '1 month', exact: true }).click(); await kit.wait(400);
+const el = p.getByRole('button', { name: 'Hold to join' }); const bb = await el.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await kit.wait(2600); await p.mouse.up(); await kit.wait(6000);
+await b.snap('op-joined'); print('JOINED', (await p.locator('body').innerText()).slice(60, 900));
