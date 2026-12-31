@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -240,4 +241,39 @@ test('nothing is built in the checkout the beta runs from', async (t) => {
   mkdirSync(join(beta.needed, 'dist'));
   writeFileSync(join(beta.needed, 'dist', 'index.js'), '');
   await ensureBuilt(beta.own, undefined, { env: {}, repo: beta.repo, home });
+});
+
+test('ensureBuilt reads a package once per scan and reads it again after waiting for a build', async (t) => {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'ensure-built-scan-')));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const lib = join(repo, 'packages', 'lib');
+  const file = join(lib, 'package.json');
+  const lock = join(repo, 'node_modules', '.cache', 'ensure-built');
+  mkdirSync(join(lib, 'dist'), { recursive: true });
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: '@intafaced/demo' }));
+  writeFileSync(join(repo, 'turbo.json'), JSON.stringify({ tasks: { '@intafaced/demo#test': { dependsOn: ['@intafaced/lib#build'] } } }));
+  writeFileSync(file, JSON.stringify({ name: '@intafaced/lib', main: 'dist/index.js' }));
+  writeFileSync(join(lib, 'dist', 'index.js'), '');
+
+  const read = t.mock.method(fs, 'readFileSync');
+  syncBuiltinESMExports();
+  t.after(() => {
+    read.mock.restore();
+    syncBuiltinESMExports();
+  });
+  const reads = () => read.mock.calls.filter(({ arguments: args }) => args[0] === file).length;
+  const run = () => ensureBuilt(repo, ['test'], { repo, env: { CI: '1' } });
+  await run();
+  assert.equal(reads(), 1);
+
+  mkdirSync(lock, { recursive: true });
+  writeFileSync(join(lock, 'pid'), String(process.pid));
+  const waiting = run();
+  try {
+    writeFileSync(file, JSON.stringify({ name: '@intafaced/lib', main: 'dist/other.js' }));
+  } finally {
+    rmSync(lock, { recursive: true });
+  }
+  await assert.rejects(waiting, /the build of @intafaced\/lib failed/);
+  assert.equal(reads(), 3);
 });
