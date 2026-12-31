@@ -4739,7 +4739,7 @@ ui/columns/home.tsx
   swapped() cash#0 → usd
   target → target
   tradeAhead() → target.ahead | target | ahead
-  useOtherLines() map#0 → amount | each | price ×2 | stop.trigger | stop ×2 | stop.covers | failed.stop
+  useOtherLines() map#0 → on.says | amount | each | price ×2 | stop.trigger | stop ×2 | stop.covers | failed.stop
   useShares() usePart#1 → everything
   useSoonLines() map#0 → size ×2 | filled | price | trigger | stop.trigger | stop ×3 | stop.covers | stop.bare | target.trigger | target | carry | fired.left
 ui/columns/kept.ts
@@ -8964,7 +8964,7 @@ ui/glass/stage-told.ts
   lists() gain#1 → result
   lists() map#0 → value
   lists() priced#1 → price
-  lists() says#1 → leverage
+  lists() says#1 → leverage | on.says
   lists() set#1 → add#1:booked
   lists() usd#0 → result | value
   market() share#1 → middle

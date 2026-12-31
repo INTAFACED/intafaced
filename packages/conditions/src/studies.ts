@@ -663,3 +663,5 @@ export const nameOf = (u: Used): string => {
   const s = studyOf(u.id);
   return s ? [s.short, ...(s.inputs.length ? [u.p.join(' ')] : [])].join(' ') : u.id;
 };
+/** Some studies add up everything since the first candle a chart happens to hold, so two charts say two numbers and an alert can't match both. */
+export const DEPENDS_ON_START: ReadonlySet<string> = new Set(['obv']);

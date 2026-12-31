@@ -20,6 +20,8 @@ export const paths = {
   settings: 'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0m6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   list: 'M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1',
   check: 'M4 12l5 5L20 6',
+  pause: 'M9 5v14M15 5v14',
+  play: 'M8 5v14l11-7z',
   clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 3',
   shield: 'M12 2 3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6',
   panel: 'M2 4h20v16H2zM15 4v16',

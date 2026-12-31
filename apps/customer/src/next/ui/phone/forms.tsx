@@ -3,9 +3,11 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
+import { Condition, KINDS } from '../alerts/later.ts';
+import type { Alert } from '../../plug/markets.ts';
+import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
-import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
 import { standingAims } from '../../base/targets.ts';
 import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
@@ -1847,6 +1849,8 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   if (!offer.current && mark && m) offer.current = away(mark, m, 0.05, false);
   const [text, set] = useState<string | null>(null),
     [note, write] = useState(''),
+    [kind, choose] = useState('price'),
+    [follows, told] = useState<Alert | null>(null),
     [stands, stand] = useState<{ /** Null: it is still being saved. */ id: string | null; price: Dec; way: 'up' | 'down' } | null>(null),
     [no, refuse] = useState<string | null>(null),
     // Why an alert could not be taken away. It says nothing against the price in the form, so it never holds "Set it" back.
@@ -1921,6 +1925,30 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   const top = (title: string): JSX.Element => (
     <Top face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />} name={title} sub={name} market={market} />
   );
+  if (follows)
+    return (
+      <>
+        <div className="sh-body">
+          {top('Your alert is set')}
+          <p className="lead" role="status">
+            We tell you: {name}, {follows.on?.says ?? `at ${priced(m, follows.price)}`}.
+          </p>
+          <div className="sh-end" />
+        </div>
+        <GoBar off={false} press={() => open(null, at - 1)}>
+          Done
+        </GoBar>
+      </>
+    );
+  if (kind === 'more' && m)
+    return (
+      <div className="sh-body">
+        {top('Tell me when')}
+        <Chips of={KINDS} on={kind} set={choose} />
+        <Condition plug={plug} market={m} done={told} />
+        <div className="sh-end" />
+      </div>
+    );
   if (stands)
     return (
       <>
@@ -1955,6 +1983,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     <>
       <div className="sh-body">
         {top('Tell me at a price')}
+        {m && bells && !door ? <Chips of={KINDS} on={kind} set={choose} /> : null}
         <label className={`f-amount${bad ? ' wrong' : ''}`}>
           <span>When it reaches</span>
           <input
@@ -2015,13 +2044,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
               {mine.map((x) => (
                 <div key={x.id} className="fct">
                   <span>
-                    {x.on
-                      ? x.on.what === 'move'
-                        ? `On a day of ${pct(x.on.level, 0, false)}`
-                        : x.on.what === 'funding'
-                          ? 'Dear to hold'
-                          : 'Near liquidation'
-                      : priced(m, x.price)}
+                    {x.on ? followsName(x.on) : priced(m, x.price)}
                     {alertSubtext(x) ? <small role={isOpen(x) ? 'status' : undefined}>{alertSubtext(x)}</small> : null}
                   </span>
                   <b>{x.on ? '' : <Away id={x.market} to={x.price} />}</b>

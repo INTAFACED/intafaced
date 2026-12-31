@@ -24,6 +24,7 @@ export default {
   reads: ['price', 'setup'],
   changes: ['alert', 'message'],
   rooms: ['alerts'],
+  panels: ['alerts'],
   code: [
     'apps/customer/src/next/live/alerts.ts#createAlerts',
     'services/svc-notify/src/alerts/service.ts#assertListed',
@@ -33,6 +34,8 @@ export default {
     'packages/conditions/src/judge.ts#readings',
     'packages/contracts/src/alert-watch.ts#watchSchema',
     'apps/customer/src/next/ui/phone/forms.tsx#AlertForm',
+    'apps/customer/src/next/ui/alerts/Condition.tsx#Condition',
+    'apps/customer/src/next/ui/desk/parts/AlertsBox.tsx#AlertsBox',
     'apps/customer/src/next/ui/glass/stage-ask.ts',
   ],
   marks: ['SOURCED_ALERT_KINDS', 'NOTIFY_CREATE_ALERT', 'NOTIFY_CREATE_WATCH'],
@@ -42,5 +45,6 @@ export default {
     'services/svc-notify/src/alerts/trade-http-mark.test.ts',
     'services/svc-notify/src/alerts/watches.test.ts',
     'packages/conditions/src/judge.test.ts',
+    'apps/customer/src/next/ui/alerts/draft.test.ts',
   ],
 } satisfies Feature;

@@ -115,6 +115,7 @@ import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '..
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
 import { partOf, withLeadersPart, type DeskAnswer, type LeaderPartNote, type LeaderParts } from '../partner-desk/desk-terms.js';
 import { ByItself, TurnedOff, type Decision, type SentBy } from './by-itself.js';
+import { paydayAttempt } from './payday-attempt.js';
 import type { OwnOrderNotes, PlacingKind, PreparedActionStore, RecordedOutcome, StoredVenueAction } from './prepared-action-store.js';
 import {
   VenueRouteRefusal,
@@ -3602,13 +3603,12 @@ export class UserVenueDoor {
         ? { guard, venue, userId: principal.userId, account, order, acceptedRiskTier: req.acceptedRiskTier ?? null }
         : null;
     // A second approval may reduce the same weekly withdrawal. Reserve the next immutable
-    // attempt only after the original is conclusively withdrawn under the submit claim.
+    // attempt only after the original is conclusively withdrawn under the submit claim, or the exchange turned the signed one down for good.
     if (finalIntent.kind === 'withdraw' && venue.venue.id === PRACTICE_VENUE_ID && key.startsWith('pay-yourself:rule:')) {
       const next = finalIntent;
       key = await this.retryOrderKey(principal, key, async (row) => {
         const before = row.prepared;
         if (
-          row.signature ||
           before.intent.kind !== 'withdraw' ||
           signer.role !== 'owner' ||
           next.amount > before.intent.amount ||
@@ -3617,6 +3617,11 @@ export class UserVenueDoor {
           !sameJson({ ...before.intent, amount: next.amount }, next)
         )
           return false;
+        if (row.signature) {
+          if ((await paydayAttempt(row, venue)) !== 'refused') return false;
+          await this.assertWithdrawalRouteStands(venue, account, next);
+          return true;
+        }
         if (next.amount === before.intent.amount && !withdrawnOutcome(row)) return false;
         await this.assertWithdrawalRouteStands(venue, account, next);
         const result = await this.withdrawUnsent(principal, row.businessKey);
