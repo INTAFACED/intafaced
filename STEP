@@ -1,3 +1,2 @@
-await page.getByLabel('Your password',{exact:true}).fill(password);
-const b=page.getByRole('button',{name:/Hold to freeze/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); await t.draws(120); await page.waitForTimeout(6000); await t.snap('after-press');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,900);
+const k = await t.keep(); 
+return JSON.stringify({type: typeof k, keys: k && typeof k==='object' ? Object.keys(k) : null, PUBLIC: typeof kit.PUBLIC, pub: kit.PUBLIC && typeof kit.PUBLIC==='object'?Object.keys(kit.PUBLIC):null});
