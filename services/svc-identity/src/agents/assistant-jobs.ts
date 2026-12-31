@@ -78,7 +78,10 @@ export function propose(job: AssistantJob, call: AssistantCall, now: number): As
   if (call.tool === 'access' || call.tool === 'status' || call.tool === 'watch') return { ok: true, job };
   const old = job.proposals.find((p) => p.tool === call.tool);
   if (old) return JSON.stringify(old) === JSON.stringify(call) ? { ok: true, job } : { ok: false, reason: 'changed' };
-  if (call.tool === 'test' && call.fast >= call.slow) return invalid;
+  if (call.tool === 'test') {
+    const minute = call.interval === '1m';
+    if (call.fast >= call.slow || minute !== (call.days === 2) || minute !== (call.rule === 'sma_above_hold')) return invalid;
+  }
   if (call.tool === 'prepare_run') {
     if (!job.proposals.some((p) => p.tool === 'test')) return { ok: false, reason: 'wrong_order' };
     if (Date.parse(call.until) <= now || Date.parse(call.until) > Date.parse(job.until)) return { ok: false, reason: 'expired' };
@@ -99,9 +102,9 @@ export class AssistantJobs {
     private readonly enabled: boolean,
     private readonly canStart = false,
   ) {}
-  async stopped({ userId, runId, reason, endedAt }: PayloadOf<'strategyRunEnded'>): Promise<void> {
+  async stopped({ userId, runId, reason, endedAt, exposure }: PayloadOf<'strategyRunEnded'>): Promise<void> {
     if (!this.canStart || runId[14] !== '8') return;
-    const stopped = { at: new Date(endedAt).toISOString(), reason };
+    const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
       AND reviewed_test IS NOT NULL AND run_stopped IS NULL AND ended_at IS NULL AND ends_at>clock_timestamp()`;
   }

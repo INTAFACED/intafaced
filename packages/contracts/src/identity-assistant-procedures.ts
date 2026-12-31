@@ -15,9 +15,9 @@ const market = z.enum(['BTC', 'ETH', 'SOL', 'HYPE']);
 const test = z.strictObject({
   tool: z.literal('test'),
   market,
-  interval: z.literal('1h'),
-  days: z.literal(90),
-  rule: z.enum(['ema_cross', 'sma_cross']),
+  interval: z.enum(['1h', '1m']),
+  days: z.union([z.literal(90), z.literal(2)]),
+  rule: z.enum(['ema_cross', 'sma_cross', 'sma_above_hold']),
   fast: z.int().min(2).max(100),
   slow: z.int().min(3).max(200),
   money: amount,
@@ -89,6 +89,7 @@ export const assistantJob = z.strictObject({
   stopped: z
     .strictObject({
       at: z.iso.datetime(),
+      exposure: z.strictObject({ at: z.iso.datetime(), state: z.enum(['closed', 'closing', 'unknown']) }).optional(),
       reason: z.enum([
         'attempts_exhausted',
         'daily_loss',

@@ -143,6 +143,17 @@ if (await postgresAvailable(url)) {
     ).toBe(false);
     expect((await jobs.ask(proof({ tool: 'status' }))).ok).toBe(false);
   });
+  it('keeps a short practice rule separate from the 90-day hourly test', async () => {
+    const { pairing, proof } = connector();
+    await jobs.decide(a.id, pair(pairing));
+    const one = { ...test, interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 3 };
+    expect((await jobs.ask(proof({ ...one, days: 90 }))).ok).toBe(false);
+    expect((await jobs.ask(proof({ ...one, rule: 'sma_cross' }))).ok).toBe(false);
+    expect((await jobs.ask(proof({ ...one, interval: '1h' }))).ok).toBe(false);
+    expect((await jobs.ask(proof(one))).ok).toBe(true);
+    expect((await jobs.ask(proof(test))).ok).toBe(false);
+    await jobs.decide(a.id, { action: 'stop' });
+  });
   it('pins exactly the reviewed version and terms until Stop, scoped to the owner and test machines', async () => {
     const { pairing, proof } = connector();
     const local = new AssistantJobs(db.sql, true, true);
@@ -188,10 +199,11 @@ if (await postgresAvailable(url)) {
     };
     await local.stopped({ ...event, userId: b.id });
     expect(await local.review(a.id, id)).toEqual(review);
-    await local.stopped(event);
+    const exposure = { at: endedAt, state: 'closed' } as const;
+    await local.stopped({ ...event, exposure });
     await local.stopped({ ...event, reason: 'strategy_failed' });
     const status = await local.ask(proof({ tool: 'watch' }));
-    expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss' } } });
+    expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss', exposure } } });
     expect(JSON.stringify(status)).not.toContain(hostile);
     expect(await local.review(a.id, id)).toBeNull();
     await local.decide(a.id, { action: 'stop' });

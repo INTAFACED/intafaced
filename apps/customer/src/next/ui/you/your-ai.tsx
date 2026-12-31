@@ -79,7 +79,9 @@ function TestResult({
       {refused && !shared ? <p role="alert">Lab couldn’t verify this test for this job. No figures shared.</p> : null}
       {final ? (
         <Press quiet press={() => final(id)}>
-          Open the last 27 days once
+          {view.job.proposals.some((p) => p.tool === 'test' && p.interval === '1m')
+            ? 'Open the last day once'
+            : 'Open the last 27 days once'}
         </Press>
       ) : null}
     </div>
@@ -94,7 +96,7 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
   const [confirmFinal, setConfirmFinal] = useState(false);
   const [first, setFirst] = useState(view.job.results?.[0]?.testId ?? view.job.reviewedTest ?? '');
   const [last, setLast] = useState(view.job.results?.[1]?.testId ?? '');
-  const days = 90 * 86_400_000;
+  const days = idea.days * 86_400_000;
   async function step(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -159,7 +161,8 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
         <>
           <p className="y-lead">{draft.says.join(' ')}</p>
           <p className="y-say">
-            {utc(draft.until - days)} through {utc(draft.until - 1)} UTC · 27 days stay closed until you ask.
+            {utc(draft.until - days)} through {utc(draft.until - 1)} UTC ·{' '}
+            {idea.interval === '1m' ? 'The last day stays closed until you ask.' : '27 days stay closed until you ask.'}
           </p>
           {draft.rates ? (
             <p className="y-say">
@@ -173,7 +176,7 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
             </p>
           ))}
           <Press off={busy} press={() => void step(() => begin(draft))}>
-            Test the first 63 days
+            {idea.interval === '1m' ? 'Test the first day' : 'Test the first 63 days'}
           </Press>
         </>
       ) : (
