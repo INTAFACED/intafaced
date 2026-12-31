@@ -1,3 +1,4 @@
 const p = await open('phone'); p.page.setDefaultTimeout(6000);
+for (let i = 0; i < 3; i++) { const c = p.page.getByRole('button', { name: 'Close this page' }).filter({ visible: true }); if (!(await c.count())) break; await c.last().click(); await p.page.waitForTimeout(1200); }
 await p.page.getByRole('button', { name: /^Wallet orders/ }).first().click(); await p.page.waitForTimeout(5000);
 let y = (await p.page.locator('body').innerText()).replace(/\n+/g,' | '); await p.snap('p-taken'); print('PHONE:', y.slice(y.lastIndexOf('From your wallet')).slice(0,600));
