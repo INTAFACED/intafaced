@@ -1,6 +1,4 @@
-const b=globalThis.b; if(!b) return 'gone';
-let o; try{ o = await b.out(100); }catch(e){o='out failed '+e.message.slice(0,300)}
-await b.page.waitForTimeout(12000);
-const pay = 'https://app.local-test.invalid/my/till/pay/aIqjaqxQeDA3Bfz1';
-await b.page.goto(pay); await b.page.waitForTimeout(8000); await b.snap('b-buyer');
-return JSON.stringify(o)+'\n'+(await b.page.locator('body').innerText()).slice(90,900);
+const b=globalThis.b;
+const h=b.page.getByRole('button',{name:/Hold to pay/}); const bb=await h.boundingBox(); await b.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await b.page.mouse.down(); await b.page.waitForTimeout(3000); await b.page.mouse.up();
+await b.page.waitForTimeout(30000); await b.snap('b-paid');
+return (await b.page.locator('body').innerText()).slice(90,900);
