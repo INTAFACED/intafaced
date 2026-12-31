@@ -1,3 +1,9 @@
 const c = globalThis.third, p = c.page;
-const shape = (u) => u.replace(/#.*/, '#…').replace(/[A-Za-z0-9_-]{16,}/g, '…');
-return shape(globalThis.link) + ' now at ' + shape(p.url());
+await p.getByRole('button', { name: /Take \$2\.22/ }).dblclick(); await p.waitForTimeout(30000);
+await c.snap('link-taken');
+const took = (await p.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,500);
+await p.reload(); await p.waitForTimeout(9000); await c.go('/my/pay'); await p.waitForTimeout(6000);
+await c.snap('third-pay');
+await page.reload(); await page.waitForTimeout(9000);
+await t.snap('link-after');
+return 'TAKEN\n' + took + '\n=== THIRD\n' + (await p.locator('main').last().innerText()).slice(0,450) + '\n=== SENDER\n' + (await page.locator('main').last().innerText()).slice(0,900);
