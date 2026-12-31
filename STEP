@@ -1,9 +1,7 @@
 const p = p4;
 const s = p.getByRole('dialog').last();
-await s.getByRole('textbox',{name:'How much to send in'}).fill('200'); await p.waitForTimeout(2000);
-await s.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(6000);
-const go = s.getByRole('button',{name:/^Hold/});
-let say = (await s.innerText()).slice(0,900);
+await s.getByRole('checkbox').first().check(); await p.waitForTimeout(1000);
+const go = s.getByRole('button',{name:'Hold to send it in'});
 await go.scrollIntoViewIfNeeded(); await go.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
-await p.waitForTimeout(30000);
-return { say, after:(await p.getByRole('dialog').last().innerText()).slice(0,900) };
+await p.waitForTimeout(40000);
+return { after:(await p.getByRole('dialog').last().innerText()).slice(0,900) };
