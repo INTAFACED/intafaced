@@ -1,2 +1,1 @@
-await home().catch(e=>print('home',no(e).slice(0,100))); print(page.url(),kit.bookLine(await kit.venueBook(user)));
-await page.addInitScript(()=>{ globalThis.__seen=[]; const go=()=>{ const x=document.querySelector('.py-can')?.innerText.replace(/\s+/g,' '); const s=globalThis.__seen; if(x!==undefined&&s.at(-1)?.[1]!==x) s.push([Math.round(performance.now()),x]); requestAnimationFrame(go); }; requestAnimationFrame(go); });
+for(let i=0;i<3;i++){ await page.goto('/my/pay'); await kit.wait(4500); print('PAY PAGE',i,JSON.stringify(await page.evaluate(()=>globalThis.__seen))); } await t.snap('2-laptop-frozen-pay');
