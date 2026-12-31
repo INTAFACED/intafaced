@@ -1,7 +1,4 @@
 const u = globalThis.buyer, p = u.page;
-await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(12000);
-await u.snap('buyer-limits-later');
-const a=(await p.locator('body').innerText()).slice(60,900);
-await p.goto('https://app.local-test.invalid/my/get-paid/buy-HSRVBZBfFl5Xt2ZL'); await p.waitForTimeout(8000);
-await u.snap('buyer-member-later');
-return a+'\n=== purchase\n'+(await p.locator('body').innerText()).slice(60,600)
+await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(25000);
+await u.snap('buyer-limits-later2');
+return (await p.locator('body').innerText()).slice(60,900).replace(/It counts[\s\S]*?address\./,'')
