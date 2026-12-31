@@ -1,16 +1,8 @@
 const tk = async () => [await page.locator('.ticket').first().getAttribute('data-market'), await page.locator('.ticket input').first().inputValue()].join(' ');
-const qOf = async w => { const d=w.getByRole('dialog'); return (await d.count()) && await d.first().isVisible() ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,230) : 'no question'; };
-const take = async id => { const out = page.context().waitForEvent('page',{timeout:20000}); await page.locator(`[data-menu="${id}"]`).click(); await page.getByRole('button',{name:/Own window/}).first().click(); const w = await out; await w.waitForTimeout(3500); return w; };
-for (const [id,name] of [['chart1','chart'],['book1','book']]) {
-  const win = await take(id);
-  await win.locator('.boxMark').first().click(); await win.waitForTimeout(1200);
-  await win.keyboard.type('ETH'); await win.waitForTimeout(1200); await win.keyboard.press('Enter'); await win.waitForTimeout(1500);
-  print(name, 'picker ETH:', await qOf(win), '| main dialogs', await page.getByRole('dialog').count(), '| ticket', await tk());
-  await win.screenshot({path:`/tmp/walk-20901-20908/gh/pop-${name}-q.png`});
-  if (name==='chart') {
-    // the panel changes group while the question is open
-    const marks = await win.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.textContent.trim()).slice(0,30).join(' | ')); print('buttons', marks);
-  }
-  await win.getByRole('button',{name:/^Keep /}).click().catch(()=>print('no keep')); await win.waitForTimeout(600); print(name,'kept', await tk());
-  await win.close(); await page.waitForTimeout(1500);
-}
+const qOf = async w => { const d=w.getByRole('dialog').filter({hasText:'Change the order market'}); return (await d.count()) && await d.first().isVisible() ? 'question open' : 'no question'; };
+const out = page.context().waitForEvent('page',{timeout:20000}); await page.locator(`[data-menu="chart1"]`).click(); await page.getByRole('button',{name:/Own window/}).first().click(); const win = await out; await win.waitForTimeout(3500);
+globalThis.ch = win;
+await win.locator('.boxMark').first().click(); await win.waitForTimeout(1200);
+print('PICKER:', (await win.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
+print(await win.evaluate(()=>[...document.querySelectorAll('button,[role=radio],[role=option]')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label')||e.textContent.trim()).filter(x=>/group|alone|own|^[1-9]$/i.test(x)).join(' | ')));
+await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-picker.png'});
