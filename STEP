@@ -1,4 +1,6 @@
-await page.getByText('When the hour closes above…').click(); await page.waitForTimeout(2500);
-await t.snap('line-when');
-const s=(await page.locator('body').innerText());
-return { lines: s.split('\n').filter(l=>/your line|closes|Set|Tell me|order ready|Once|line/i.test(l)).slice(0,25), btns: await page.locator('form button, [role=dialog] button').evaluateAll(els=>els.map(e=>(e.innerText||e.getAttribute('aria-label'))+(e.getAttribute('aria-pressed')==='true'?'*':''))) };
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByRole('combobox',{name:'Search or say what to do'}).click();
+await page.getByRole('combobox',{name:'Search or say what to do'}).or(page.locator('input:focus')).first().fill('if xrp closes the minute above my line, tell me');
+await page.waitForTimeout(2500);
+await t.snap('line-ask');
+return (await page.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n/g,' '));
