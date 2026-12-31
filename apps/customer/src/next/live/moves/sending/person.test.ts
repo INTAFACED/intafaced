@@ -150,7 +150,7 @@ describe('sending to somebody out of the wallet', () => {
     expect(w.state.prompts).toBe(1);
 
     const again = await reviewed(tab, toFriend('wallet'));
-    const asks = again.must.find(({ id }) => id === 'again');
+    const asks = again.must.find((one) => one.must === 'accept' && one.id === 'again');
     expect(asks?.words).toBe(`You sent 20 USDC this way at ${clockTime(Date.now() - 3 * MINUTE)}. Send another?`);
     w.state.wallet_ = 'signs';
     expect(await tab.send(again, { ...KNOWS, accept: ['contract', 'terms'] })).toMatchObject({ result: 'refused' });
