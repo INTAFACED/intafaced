@@ -1,4 +1,7 @@
-await t.go('/money'); await t.draws(30);
-const c = await page.getByRole('button', { name: /Add bill|What trading costs you/ }).allInnerTexts();
-const s = await page.getByText(/Safe money|Upcoming bills/).allInnerTexts().catch(()=>[]);
-return { c, s };
+await page.getByRole('button', { name: '+ Add bill' }).click(); await t.draws(10);
+await page.getByPlaceholder('Rent on the 1st').fill('Rent');
+await page.getByPlaceholder('2500').fill('9900');
+await page.locator('.m-bills input[type=number]').fill('4');
+await page.getByRole('button', { name: 'Save bill' }).click(); await page.waitForTimeout(2500);
+await page.locator('.m-bills').scrollIntoViewIfNeeded(); await t.snap('w-bill-added');
+return (await page.locator('.m-bills').innerText());
