@@ -64,7 +64,7 @@ export async function readRealised(
     let realised: Amount = ZERO;
     let asOf: Date;
     if (net) {
-      const result = await settledNet(venue, account, since, until, asset);
+      const result = await settledNet(venue, account, { since, until, asset });
       asOf = result.asOf;
       realised = result.profit;
     } else {

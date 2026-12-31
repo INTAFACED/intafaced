@@ -2557,7 +2557,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.lastNonce;
   }
 
-  async practiceEarnings(account: UserVenueAccount, since: Date, until: Date, asset: string): Promise<AsOf<Amount>> {
+  async practiceEarnings(
+    account: UserVenueAccount,
+    { since, until, asset }: { since: Date; until: Date; asset: string },
+  ): Promise<AsOf<Amount>> {
     const main = this.mainOf(account);
     if (asset !== ASSET || !(since < until)) this.refuse('not_offered', 'choose a trading period in dollars');
     let complete: Date | undefined;

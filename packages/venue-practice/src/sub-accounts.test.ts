@@ -193,7 +193,8 @@ it('keeps one trading result through strategy losses, a fresh run, a restart and
   const who = person('earned');
   const other = person('other-winner');
   const sub = await open(w, who);
-  const net = async () => (await w.venue.practiceEarnings(who.account, new Date(0), new Date(++w.now), 'USDC')).value;
+  const net = async () =>
+    (await w.venue.practiceEarnings(who.account, { since: new Date(0), until: new Date(++w.now), asset: 'USDC' })).value;
   refOf(await send(w, who, move(sub, '4000')));
   expect(await net()).toBe(a('0'));
   refOf(await send(w, sub, market('buy', { amount: '0.1', price: '61000' })));
@@ -217,7 +218,7 @@ it('keeps one trading result through strategy losses, a fresh run, a restart and
 });
 
 async function earned(w: World, who: Person) {
-  return (await w.venue.practiceEarnings(who.account, new Date(0), new Date(++w.now), 'USDC')).value;
+  return (await w.venue.practiceEarnings(who.account, { since: new Date(0), until: new Date(++w.now), asset: 'USDC' })).value;
 }
 
 it('subtracts a loss beside the main account even when only the main account has a winning trade', async () => {

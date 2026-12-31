@@ -4,11 +4,10 @@ import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
 export async function settledNet(
   venue: Pick<UserVenue, 'practiceEarnings'>,
   account: UserVenueAccount,
-  from: Date,
-  until: Date,
-  asset: string,
+  range: { since: Date; until: Date; asset: string },
 ) {
-  const read = await venue.practiceEarnings?.(account, from, until, asset);
+  const { until } = range;
+  const read = await venue.practiceEarnings?.(account, range);
   if (
     !read?.account ||
     read.venueId !== account.venueId ||

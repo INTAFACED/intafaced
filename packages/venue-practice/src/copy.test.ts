@@ -1352,7 +1352,7 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   expect(await fillsOf(w, who)).toEqual([]);
   expect((await w.venue.fundingPayments(who.account, all)).value).toEqual([]);
   const past = (await w.venue.fills(who.account, all, true)).value;
-  expect((await w.venue.practiceEarnings(who.account, all, new Date(w.now), 'USDC')).value).toBe(ZERO);
+  expect((await w.venue.practiceEarnings(who.account, { since: all, until: new Date(w.now), asset: 'USDC' })).value).toBe(ZERO);
   expect(past.map(({ fillId, symbol, feeAsset, builderFee, origin }) => [fillId, symbol, feeAsset, builderFee, origin])).toEqual([
     ['copied:2:buy', 'HYPE-USDC', 'HYPE', ZERO, undefined],
     ['copied:3:buy', BTC, 'USDC', ZERO, 'liquidation'],

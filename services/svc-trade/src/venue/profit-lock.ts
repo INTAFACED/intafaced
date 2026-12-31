@@ -308,7 +308,7 @@ export class VenueProfitLocks {
     const from = countsFrom(lock, week);
     const until = this.deps.now();
     let result;
-    if (venue.venue.id === PRACTICE_VENUE_ID) result = await settledNet(venue, account, from, until, lock.asset);
+    if (venue.venue.id === PRACTICE_VENUE_ID) result = await settledNet(venue, account, { since: from, until, asset: lock.asset });
     else {
       const fills = await venue.fills(account, from);
       result = { profit: realisedSince(fills.value, from), asOf: fills.asOf };
