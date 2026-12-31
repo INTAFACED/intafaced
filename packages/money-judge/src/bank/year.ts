@@ -239,8 +239,8 @@ export async function yearOfRent({ story, look }: Stage): Promise<void> {
   };
 
   story.meets = () => rent.reads();
-  // The answer can be lost, and then they save it again.
-  for (let i = 0; i < 20 && who.payees.length === 0; i++)
+  // The answer can be lost, and the other bank takes a while to be there. Then they save it again.
+  for (let i = 0; i < 120 && who.payees.length === 0; i++)
     await steps(async () => {
       if (i > 0) await pause(1_000);
       await story.starts();
