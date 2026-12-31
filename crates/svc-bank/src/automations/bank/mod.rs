@@ -228,7 +228,7 @@ impl Bank {
                         // Claim the existing row before changing the driver. An in-progress
                         // bill finishes its row lock first. A paid bill cannot be redirected.
                         let changed=if source=="bill"{
-                          tx.execute("UPDATE bank.dated_bills SET bank_routed=true,told=false,set_up_at=timestamptz 'epoch'+$5::bigint * interval '1 millisecond',
+                          tx.execute("UPDATE bank.dated_bills SET bank_routed=true,told=false,sent_at=NULL,early=false,set_up_at=timestamptz 'epoch'+$5::bigint * interval '1 millisecond',
                               payee=(SELECT token FROM bank.test_payees WHERE user_id=$2 AND id=$6::text::uuid) WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed
                               AND amount=($3::bigint::numeric/100) AND due_at=timestamptz 'epoch'+$4::bigint * interval '1 millisecond' AND stage IN ('waiting','reserved')",
                               &[&order_id,&user,&debit,&due,&now,&payee])

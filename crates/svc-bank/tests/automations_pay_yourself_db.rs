@@ -1494,6 +1494,52 @@ fn a_bill_set_up_right_before_midnight_still_leaves_when_it_was_said_to() {
     assert_eq!(paid("2026-11-18T23:59:45Z"), amt("0"));
     // Its day has just closed. It goes all the same, as the person was told.
     assert_eq!(paid("2026-11-19T00:00:05Z"), amt("1200"));
+/// Catches: the bank that answers nobody any more because two people set a bill aside at the same moment.
+#[test]
+fn bills_of_many_people_at_once_stop_nobody() {
+    let Some(db) = db() else { return };
+    let b: &'static Bank = Box::leak(Box::new(bill_bank(&db)));
+    let p = b.door.partner().partner.as_ref().unwrap();
+    for user in [ADA, BOB] {
+        p.lock()
+            .book
+            .add(&AccountRef::main(user, "USDC"), amt("1000"))
+            .unwrap();
+    }
+    const EACH: usize = 6;
+    let start: &'static std::sync::Barrier = Box::leak(Box::new(std::sync::Barrier::new(8)));
+    let (done, all) = std::sync::mpsc::channel();
+    for n in 0..8_usize {
+        let done = done.clone();
+        std::thread::spawn(move || {
+            set_now("2026-11-17T10:00:00Z");
+            let user = if n % 2 == 0 { ADA } else { BOB };
+            start.wait();
+            for i in 0..EACH {
+                let bill = RENT
+                    .replace("11000000", &format!("5{n}{i}00000"))
+                    .replace("Rent", &format!("Rent {n} {i}"))
+                    .replace("\"50\"", "\"10\"");
+                let saved = call(b, user, "payYourself.bill", &bill).ok();
+                done.send(field(&saved, "stage")).unwrap();
+                // Somebody who only looks gets an answer too.
+                summary(b, if n % 2 == 0 { BOB } else { ADA });
+            }
+        });
+    }
+    for _ in 0..8 * EACH {
+        let stage = all
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("the bank still answers");
+        assert_eq!(stage, Json::str("reserved"));
+    }
+    // Each was set aside once.
+    for user in [ADA, BOB] {
+        assert_eq!(
+            p.lock().book.amount(&AccountRef::main(user, "USDC")),
+            amt("760")
+        );
+    }
 }
 
 #[test]
