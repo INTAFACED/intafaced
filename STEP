@@ -1,4 +1,4 @@
 globalThis.P = print;
-const p = O.page; await p.keyboard.press('Escape'); await p.goto(U+'/uc/account'); await p.waitForTimeout(5000);
-await p.locator('button:visible', { hasText: /^Your wallet/ }).last().click(); await p.waitForTimeout(2500);
-print(p.url(), 'SHEET', (await p.locator('dialog[open], [role=dialog]').last().innerText().catch(()=> 'none')).replace(/\n+/g,' / ')); print(await btns(p));
+const p = O.page; await p.getByRole('button',{name:'Make one without a passkey'}).click(); await p.waitForTimeout(9000);
+print('AFTER', (await p.locator('dialog[open], [role=dialog]').last().innerText().catch(()=> 'none')).replace(/\n+/g,' / ')); await O.snap('nino-2-made');
+await openKept(p); await p.waitForTimeout(3000); print('PROTECT', await say(p, 900)); print('kbtns', await k(p).locator('button').allInnerTexts()); await O.snap('nino-3-protect');
