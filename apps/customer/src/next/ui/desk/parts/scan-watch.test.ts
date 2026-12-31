@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Known, Market, Plug, Quote, Who } from '../../../plug';
+import type { WatchedScan } from '../../../plug/scans';
 import { BenchContext, type Bench } from '../boxes/Boxes';
 import { kinds } from '../boxes/desks';
 import { Store } from '../boxes/store';
@@ -183,4 +184,53 @@ test.each(['person', 'account', 'desk', 'close'])('the watch ends on a change of
   expect(desk.quotes.count()).toBe(0);
   desk.tick('0.03');
   expect(desk.note).not.toHaveBeenCalled();
+});
+
+// Catches: a scan that is watched here only, with the app closed for nothing, where our service could watch it; one watched twice; and a changed scan
+// shown as watched while our service still asks the old rules.
+test('our service watches a scan where it can, and this desk only where it can’t', async () => {
+  const kept = live<readonly WatchedScan[]>([]),
+    began = vi.fn(async ({ id, name, ask }: { id: string; name: string; ask: WatchedScan['ask'] }) => {
+      kept.put([{ id: 'w', scanId: id, name, ask, says: '', paused: false, why: null, rang: null }]);
+      return { words: `Watching ${name}.` };
+    }),
+    removed = vi.fn(async (id: string) => (kept.put([]), { id })),
+    plug = partial<Plug>({
+      mode: 'test',
+      who: live<Who>({ as: 'person', name: 'one', blocked: null }),
+      noticeScope: live<string | null>('first'),
+      markets: live([]),
+      quotes: live({}),
+      lately: live({}),
+      scanAlerts: { ...kept, start: began, pause: vi.fn(), remove: removed },
+    }),
+    store = new Store(kinds, null, undefined, () => [], undefined, 'scan'),
+    note = vi.fn(),
+    looks = vi.spyOn(scannerFeed(plug), 'watch');
+  let watch!: ReturnType<typeof useScanWatch>, saved!: ReturnType<typeof useScans>;
+  function Panel() {
+    saved = useScans();
+    watch = useScanWatch(plug, (s) => note(s));
+    return null;
+  }
+  act(() =>
+    root.render(
+      createElement(
+        Engine.Provider,
+        { value: plug },
+        createElement(BenchContext.Provider, { value: partial<Bench>({ store }) }, createElement(Panel)),
+      ),
+    ),
+  );
+  act(() => void saved.edit(() => [scan]));
+  expect(watch.away()).toBe(true);
+  await act(async () => watch.toggle(scan));
+  expect(began).toHaveBeenCalledTimes(1);
+  expect(note).toHaveBeenLastCalledWith('Watching Rising.');
+  expect(watch.watching(scan)).toBe(true);
+  expect(looks).not.toHaveBeenCalled();
+  expect(watch.watching({ ...scan, set: settled({ floor: 0, when: [{ of: 'day', way: 'above', than: 3 }] }) })).toBe(false);
+  await act(async () => watch.toggle(scan));
+  expect(removed).toHaveBeenCalledWith('w');
+  expect(watch.watching(scan)).toBe(false);
 });

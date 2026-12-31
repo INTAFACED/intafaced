@@ -15,6 +15,18 @@
     "./studies": {
       "types": "./dist/studies.d.ts",
       "default": "./dist/studies.js"
+    },
+    "./scan": {
+      "types": "./dist/scan.d.ts",
+      "default": "./dist/scan.js"
+    },
+    "./scan-match": {
+      "types": "./dist/scan-match.d.ts",
+      "default": "./dist/scan-match.js"
+    },
+    "./scan-market": {
+      "types": "./dist/scan-market.d.ts",
+      "default": "./dist/scan-market.js"
     }
   },
   "scripts": {

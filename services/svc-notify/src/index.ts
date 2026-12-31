@@ -3,6 +3,7 @@ import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
+import { MOST_WATCHED_SCANS } from '@intafaced/contracts/notify-scan-procedures';
 import { createIdentityWatchlistsClient } from '@intafaced/contracts/identity-watchlists-client';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -51,6 +52,9 @@ import { runAlertSweepPass, serialSweep } from './alerts/sweep-driver.js';
 import { AlertOwnerValues, parseAccountPlans } from './alerts/owner-values.js';
 import { PostgresAlertStore } from './alerts/store.js';
 import { PostgresWatchRuleStore, WatchRuleService } from './alerts/watch-rules.js';
+import { createMarketLook } from './scans/market-look.js';
+import { SCAN_LOOK_EVERY_MS, ScanWatch } from './scans/service.js';
+import { PostgresScanStore } from './scans/store.js';
 import { PostgresAlertTriggerLog } from './alerts/trigger-log.js';
 import {
   ALERT_WEBHOOK_TICK_MS,
@@ -152,6 +156,12 @@ await sql`SELECT wait FROM notify.price_alerts LIMIT 1`.catch((cause) => {
 
 await sql`SELECT watch FROM notify.price_alerts LIMIT 1`.catch((cause) => {
   throw new Error('notify.price_alerts has no watch column — run migration 20261231150000_notify_alert_watch before starting svc-notify', {
+    cause,
+  });
+});
+
+await sql`SELECT 1 FROM notify.watched_scans LIMIT 1`.catch((cause) => {
+  throw new Error('notify.watched_scans is missing — run migration 20261231230000_notify_watched_scans before starting svc-notify', {
     cause,
   });
 });
@@ -337,11 +347,13 @@ const alerts = new AlertService(
   { webhooks: alertWebhooks, policy: webhookPolicy },
 );
 alerts.attachVenueMarks(venueMarks ?? darkVenueMarks);
-const watchRules = new WatchRuleService(
-  alerts,
-  new PostgresWatchRuleStore(sql),
-  createIdentityWatchlistsClient({ identityUrl: process.env.IDENTITY_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
-  async () => (ownMarketMarks ? ownMarketMarks.watchableIdsBySymbol() : null),
+const watchlists = createIdentityWatchlistsClient({
+  identityUrl: process.env.IDENTITY_URL,
+  secret: process.env.INTERNAL_SERVICE_SECRET,
+  s2s: s2sKey,
+});
+const watchRules = new WatchRuleService(alerts, new PostgresWatchRuleStore(sql), watchlists, async () =>
+  ownMarketMarks ? ownMarketMarks.watchableIdsBySymbol() : null,
 );
 let telegramSweepPasses = 0;
 let lastTelegramSweepAt: string | null = null;
@@ -378,6 +390,23 @@ const telegramBot = telegramTransportFromToken(env.NOTIFY_TELEGRAM_BOT_TOKEN, { 
 const telegramTestBot = telegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
 const tradeDesk = createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey });
 alerts.attachPositions(snapshotPositions(tradeDesk));
+const scans = new ScanWatch(
+  new PostgresScanStore(sql),
+  notify,
+  env.TRADE_URL ? createMarketLook({ baseUrl: env.TRADE_URL }) : null,
+  {
+    // The first list is the watchlist.
+    async watchlist(userId) {
+      const read = await watchlists.read({ userId });
+      return read.state === 'read' ? new Set(read.lists[0]?.symbols) : null;
+    },
+    async held(userId) {
+      const read = await tradeDesk.read({ userId, since: new Date().toISOString() });
+      return read.state === 'read' ? new Set(read.accounts.flatMap((one) => one.positions.map(({ symbol }) => symbol))) : null;
+    },
+  },
+  MOST_WATCHED_SCANS,
+);
 const telegramDesk = new TelegramDesk({
   store: new PostgresTelegramStore(sql),
   transport: telegramBot ?? telegramTestBot,
@@ -411,6 +440,7 @@ export const appRouter = createNotifyRouter(
   watchRules,
   { store: reconAlertFeed, attached: () => reconAlertFeedAttached },
   telegramDesk,
+  scans,
 );
 export type AppRouter = typeof appRouter;
 
@@ -540,6 +570,17 @@ const watchSweepOnce = serialSweep(async () => {
 });
 const watchSweep = setInterval(() => void watchSweepOnce(), ALERT_SWEEP_INTERVAL_MS);
 watchSweep.unref();
+
+const scanLookOnce = serialSweep(async () => {
+  try {
+    const looked = await scans.look();
+    if (looked.told > 0) app.log.info({ ...looked }, 'svc-notify told of new matches of a scan');
+  } catch (err) {
+    app.log.error({ err }, 'svc-notify scan look failed — watched scans wait for the next one');
+  }
+});
+const scanLook = setInterval(() => void scanLookOnce(), SCAN_LOOK_EVERY_MS);
+scanLook.unref();
 
 const postWebhook = httpPostWebhook(webhookPolicy);
 let webhookTickRunning = false;

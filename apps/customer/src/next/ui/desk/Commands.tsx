@@ -809,6 +809,7 @@ export function Commands({
   const watch = alerts && {
     watching: (scan: Scan) => alerts.handle.current?.watching(scan) ?? false,
     toggle: (scan: Scan) => alerts.handle.current?.toggle(scan),
+    away: () => alerts.handle.current?.away() ?? false,
   };
   const openScan = (scan: Scan) => {
     // It may come from another tab, and the scanner has to know it by its name.
