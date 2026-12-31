@@ -1,0 +1,16 @@
+const line = async (w) => print(w + ': ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClick,.orderAction .cta')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '))));
+await t.long('BTC', 200);
+await page.getByRole('button', { name: 'Desk settings' }).first().click().catch(() => print('no settings button'));
+await page.waitForTimeout(700); await t.snap('settings');
+print('settings: ' + (await page.evaluate(() => document.querySelector('.ticketPreferences:last-of-type')?.parentElement?.innerText.replace(/\s+/g, ' ').slice(0, 500))));
+await page.getByRole('button', { name: /^One-click trading/ }).click(); await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'Turn it on', exact: true }).click(); await page.waitForTimeout(900);
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await line('on, no size');
+await form.getByRole('button', { name: 'limit', exact: true }).click();
+await form.getByRole('textbox', { name: 'Size' }).fill('300'); await page.waitForTimeout(800); await line('size 300');
+const allow = form.getByRole('button', { name: 'Allow stops', exact: true }); if (await allow.count()) { await allow.click(); await page.waitForTimeout(5000); }
+await line('allowed');
+await form.getByRole('textbox', { name: 'Size' }).fill('9000'); await page.waitForTimeout(800); await line('9000');
+await form.getByRole('button', { name: 'market', exact: true }).click(); await page.waitForTimeout(500); await line('market');
+await form.getByRole('button', { name: 'limit', exact: true }).click(); await page.waitForTimeout(500); await line('limit');
