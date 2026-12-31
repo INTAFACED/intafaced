@@ -1,6 +1,6 @@
 await kit.price('ETH', 3000);
 t = await home('laptop'); page = t.page;
-print(await t.long('BTC', 30000, { stop: false }));
+print(await t.long('BTC', 3000, { stop: false }));
 await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
 await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(5000);
 await page.getByRole('button',{name:/Position\s*Long/i}).first().click(); await page.waitForTimeout(1500);
