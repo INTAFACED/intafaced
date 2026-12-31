@@ -1,4 +1,6 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
+import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
+import { useTrail } from '../../base/use-trail.ts';
 import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
@@ -1072,14 +1074,27 @@ function One({
       mark && m ? toStep(mul(mark, String(1 + (down ? -share : share)), 'half-up'), m.priceStep(mark), 'half-up') : '',
     weighs = { value: p?.coin ? null : p?.value, equity: account?.equity, room: p?.room },
     offer = useKept([stops, m?.id, !!mark, !!p, !!account], () => (mark && m ? by(stops ? Number(stopAway('0.05', weighs)) : 0.1) : ''));
+  const trails = useKnown(plug.trails) === true,
+    follows = useTrail({
+      offered: trails && stops && !!p && !p.coin,
+      side: p?.side,
+      stop: p?.stop,
+      mark,
+      step: (x) => m?.priceStep(x) ?? '1',
+      pulled: stops ? at : undefined,
+    }),
+    { trail } = follows;
   const from = at ?? p?.[what]?.trigger ?? offer,
     [text, set] = useState<string | null>(null),
-    value = text ?? from,
-    price = good(value);
-  const draft: Draft | null = price && p ? endAt(p, what, price) : null,
+    value = trail ? trail.away : (text ?? from),
+    price = trail ? follows.at : good(value);
+  const was = exitChange(p, what, price),
+    { now, part } = was,
+    changed = trail ? follows.changed || !!part : was.changed || (follows.changed && !!price),
+    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : was.action;
+  const draft: Draft | null = trail ? follows.draft(market) : price && p ? endAt(p, what, price) : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
-    { now, part, changed, action } = exitChange(p, what, price),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
@@ -1107,7 +1122,7 @@ function One({
               word: onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
               kind: what,
               bright: true,
-              drag: still ? undefined : set,
+              drag: still ? undefined : trail ? follows.pull : set,
             },
           ]
         : []),
@@ -1152,20 +1167,31 @@ function One({
           set={turn}
         />
       </Head>
+      {follows.offered ? (
+        <Lens
+          label={`How the ${stopNoun(p.side)} stands`}
+          of={TRAIL_WAYS}
+          on={trail ? 'follows' : 'price'}
+          set={(way) => follows.follow(way === 'follows')}
+        />
+      ) : null}
       <Big
-        label={endLabel(what, up, !p.coin)}
-        dollars
+        key={trail ? 'follows' : 'price'}
+        label={trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}
+        {...(trail?.by === 'percent' ? { unit: '%' } : { dollars: true })}
         value={value}
-        set={set}
+        set={trail ? (x) => follows.away(x) : set}
         go={go}
         wrong={trouble?.weight === 'stops'}
         under={
           <>
             {/* The side that was typed, not the one it should be on: a stop on the wrong side of the price says so here too. */}
             <span>
-              {share && price && mark
-                ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
-                : ' '}
+              {trail && price
+                ? `Begins at ${priced(m, price)}, then ${trailBehind(trail, p.side, (x) => priced(m, x))}`
+                : share && price && mark
+                  ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
+                  : ' '}
             </span>
             <span>{now && changed ? `Until now ${priced(m, now)}` : ''}</span>
           </>
@@ -1174,9 +1200,13 @@ function One({
       <Picks
         label="How far away"
         near
-        on={value}
-        of={(stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [percent(x), by(Number(x))] as const)}
-        set={set}
+        on={trail?.by === 'price' ? '' : value}
+        of={
+          trail
+            ? TRAILS.map((x) => [`${x}%`, x] as const)
+            : (stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [percent(x), by(Number(x))] as const)
+        }
+        set={trail ? (x) => follows.away(x, 'percent') : set}
       />
       <div className="f-if">
         {/* One that can't be set makes nothing: why stands right below. */}

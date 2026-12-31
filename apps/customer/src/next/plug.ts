@@ -1231,6 +1231,9 @@ export interface Plug {
   /** `practice`: play money at real prices. `test`: INTAFACED on a test network. `watching`: somebody's public address, read only. */
   readonly mode: 'practice' | 'test' | 'watching';
 
+  /** The exchange itself lets a stop follow the price. Absent or false: no screen offers it. */
+  trails?: Live<boolean>;
+
   who: Live<Who>;
   markets: Live<readonly Market[]>;
   quotes: Live<Readonly<Record<MarketId, Quote>>>;

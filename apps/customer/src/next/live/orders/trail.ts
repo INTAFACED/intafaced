@@ -5,7 +5,8 @@
 import { trailedPrice, trailsStops, type VenueTrail } from '@intafaced/venue-contracts';
 import { canonical, type ExitLeg, type VenueMarket, type VenueOrder } from '../../../features/trade/plain';
 import type { Dec, Side, Trail } from '../../plug';
-import { compare, dec, str, sub, ZERO, type Scaled } from './amounts';
+import { sameTrail, trailShown, trailTo } from '../../base/trail';
+import { dec, str, ZERO } from './amounts';
 import type { Facts } from './facts';
 import { shown } from './words';
 
@@ -22,11 +23,7 @@ export function trailOf(order: Pick<VenueOrder, 'trigger'>): Trail | null {
 export const legWith = (kind: ExitLeg[0], at: Dec, trail?: Trail): ExitLeg =>
   trail ? [kind, canonical(at), { by: trail.by, retracement: canonical(trail.away) }] : [kind, canonical(at)];
 
-export const sameTrail = (a: Trail | null | undefined, b: Trail | null | undefined): boolean =>
-  !a || !b ? !a && !b : a.by === b.by && dec(a.away) === dec(b.away);
-
-/** "2%" or "150". */
-export const trailShown = ({ by, away }: Trail): string => `${shown(away)}${by === 'percent' ? '%' : ''}`;
+export { sameTrail, trailTo };
 
 type Begins = { readonly ok: true; readonly at: Dec } | { readonly ok: false; readonly code: string; readonly words: string };
 
@@ -55,20 +52,9 @@ export function beginTrail(trail: Trail, side: Side, from: Dec | null, f: Pick<F
     : { ok: true, at };
 }
 
-/** The distance that puts a stop here, in the unit it follows by already, for somebody who drags it on the chart. Null: it isn't behind the price. */
-export function trailTo(was: Trail, side: Side, from: Dec, to: Dec): Trail | null {
-  const [best, at] = [dec(from), dec(to)];
-  if (best === null || at === null || best <= ZERO) return null;
-  const away: Scaled = side === 'long' ? sub(best, at) : sub(at, best);
-  if (compare(away, ZERO) <= 0) return null;
-  if (was.by === 'price') return { by: 'price', away: str(away) };
-  const steps = (away * 10_000n + best / 2n) / best;
-  return steps <= 0n || steps >= 10_000n ? null : { by: 'percent', away: str(steps * PERCENT_STEP) };
-}
-
 /** What it does, in one sentence each: how it moves, and who does it. */
 export function trailWords(trail: Trail, side: Side, coin: string): string {
   const [best, up] = side === 'long' ? ['highest', 'up'] : ['lowest', 'down'];
-  const by = trail.by === 'percent' ? `${trailShown(trail)} behind` : `${trailShown(trail)} away from`;
+  const by = trail.by === 'percent' ? `${trailShown(trail, shown)} behind` : `${trailShown(trail, shown)} away from`;
   return `It follows ${by} the ${best} price ${coin} reaches and only ever moves ${up}. The exchange moves it, so it goes on when INTAFACED is closed or down.`;
 }

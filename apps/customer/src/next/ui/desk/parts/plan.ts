@@ -9,13 +9,14 @@ import { ticketTerms, ticketStop } from '../../../base/ticket-terms';
 import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useCallback, useRef, useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useMemo, useState } from 'react';
-import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
+import type { Dec, Draft, Market, Plug, Quote, Side, Size, Trail } from '../../../plug';
 import { useFrozen } from '../../../base/frozen';
 import { freeAt, freeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { whenLaidOut } from '../../../base/rest';
 import { beginReview } from '../../../base/warm-review';
 import { startsAt, stopFor } from '../../../base/their-stop';
+import { NO_TRAILS, trailIn, trailStart, trailTo } from '../../../base/trail';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
@@ -129,6 +130,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     q = useQuote(m.id),
     account = useFeed(p.account),
     who = useFeed(p.who),
+    trails = val(useFeed(p.trails ?? NO_TRAILS)) === true,
     holds = useFeed(p.holds),
     frozen = useFrozen(p);
   const quote = val(q),
@@ -152,6 +154,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const picked = useMargins(m.id);
   const [limit, limitTo] = useState<Dec | null>(was?.limit ?? null);
   const [stop, stopTo] = useState<Dec | null>(was?.stop ?? null),
+    [trail0, trailBy] = useState<Trail | null>(was?.trail ?? null),
     [target, targetTo] = useState<Dec | null>(was?.target ?? null);
   const [targetEnabled, enableTarget] = useState(was?.targetEnabled ?? (!!pos && coverage(pos, 'target').full));
   const [when, triggers] = useState<string | null>(was?.when ?? null);
@@ -352,6 +355,23 @@ export function usePlan(m: Market, seat: Seat = '') {
       : reference && valid(reference)
         ? stopPrice(m, reference, side)
         : '');
+  // Several orders have no one entry for a stop to follow from. A distance typed before the exchange stopped offering it stays typed and isn't sent.
+  const offersTrail = trails && m.kind === 'perp' && !ladder,
+    trail = protect && offersTrail ? trail0 : null,
+    trailFrom = trail && kind === 'limit' && starts && mark && cmp(starts, mark) < 0 === (side === 'long') ? starts : mark,
+    trailAt = trail ? trailStart(trail, side, trailFrom, (x) => m.priceStep(x)) : null;
+  const trailUnit = (by: Trail['by']) => trail && trailBy(trailIn(by, trail, side, trailFrom, trailAt));
+  /** The stop somebody pulls on the chart. One that follows goes on following from there. */
+  const pulls = useRef<(to: Dec) => void>(() => {});
+  pulls.current = (to) => {
+    const next = trail && trailFrom ? trailTo(trail, side, trailFrom, to) : null;
+    if (next) trailBy(next);
+    else {
+      trailBy(null);
+      stopTo(to);
+    }
+  };
+  const pullStop = useCallback((to: Dec) => pulls.current(to), []);
   const targetValue = targetEnabled ? (target ?? (pos?.side === side ? coverage(pos, 'target').trigger : null) ?? '') : '';
   // The position took its target with it: the ticket doesn't go on asking for one.
   const theirs = !!pos && pos.side === side && coverage(pos, 'target').full;
@@ -368,6 +388,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     if (v !== side) {
       sideTo(v);
       stopTo(null);
+      trailBy(null);
       targetTo(null);
       enableTarget(!!pos && pos.side === v && coverage(pos, 'target').full);
       // What was typed for a purchase would sell at once: then both ends start again. Ends that can wait on the new side stay as they were typed.
@@ -456,6 +477,7 @@ export function usePlan(m: Market, seat: Seat = '') {
       limitTo(null);
       restTo(null);
       stopTo(null);
+      trailBy(null);
       targetTo(null);
       triggers(null);
       lastsFor('rests');
@@ -494,26 +516,28 @@ export function usePlan(m: Market, seat: Seat = '') {
               : 'Enter a valid price'
             : !selected && when != null && !valid(when)
               ? 'Enter a trigger price'
-              : !selected && protect && !valid(stopValue)
-                ? byLoss && stop === null
-                  ? NO_RANGE
-                  : 'Enter a stop price'
-                : !selected && targetValue && !valid(targetValue)
-                  ? 'Enter a target price'
-                  : timed && !(until > Date.now())
-                    ? 'Choose a future expiry'
-                    : !selected && unit === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
-                      ? 'Size · Use steps of ' + m.sizeStep
-                      : ((ladder
-                          ? (stepProblem('From', from) ?? stepProblem('To', to))
-                          : kind === 'limit'
-                            ? stepProblem('Limit', ref)
-                            : null) ??
-                        (!selected
-                          ? (stepProblem('Trigger', when) ??
-                            (protect ? stepProblem('Stop', stopValue) : null) ??
-                            (targetEnabled ? stepProblem('Target', targetValue) : null))
-                          : null));
+              : !selected && trail && !trailAt
+                ? 'Enter how far behind the price'
+                : !selected && protect && !trail && !valid(stopValue)
+                  ? byLoss && stop === null
+                    ? NO_RANGE
+                    : 'Enter a stop price'
+                  : !selected && targetValue && !valid(targetValue)
+                    ? 'Enter a target price'
+                    : timed && !(until > Date.now())
+                      ? 'Choose a future expiry'
+                      : !selected && unit === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
+                        ? 'Size · Use steps of ' + m.sizeStep
+                        : ((ladder
+                            ? (stepProblem('From', from) ?? stepProblem('To', to))
+                            : kind === 'limit'
+                              ? stepProblem('Limit', ref)
+                              : null) ??
+                          (!selected
+                            ? (stepProblem('Trigger', when) ??
+                              (protect && !trail ? stepProblem('Stop', stopValue) : null) ??
+                              (targetEnabled ? stepProblem('Target', targetValue) : null))
+                            : null));
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
   // It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
   useFeed(byLoss && !selected ? p.book(m.id) : NOT_YET);
@@ -530,7 +554,8 @@ export function usePlan(m: Market, seat: Seat = '') {
     size,
     ...margin,
     ...(when != null ? { when } : kind === 'limit' ? { lasts: lasts === 'time' ? { until } : lasts } : {}),
-    stop: protect ? stopValue : 'none',
+    stop: trailAt ?? (protect ? stopValue : 'none'),
+    ...(trail ? { trail } : {}),
     target: targetValue || 'none',
     ...(!byLoss && protected0 === false && m.kind === 'perp' ? { cover: 'no' } : {}),
   });
@@ -562,7 +587,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     byHand =
       sided ||
       kind !== options.kind ||
-      !!(size || limit || stop || target || from0 || to0) ||
+      !!(size || limit || stop || trail0 || target || from0 || to0) ||
       (target !== null && targetEnabled !== theirTarget) ||
       when != null ||
       lasts !== 'rests' ||
@@ -578,6 +603,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     unit: pickedUnit,
     limit,
     stop,
+    trail: trail0,
     target,
     targetEnabled,
     when,
@@ -614,6 +640,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     limitTo(null);
     restTo(null);
     stopTo(null);
+    trailBy(null);
     targetTo(null);
     enableTarget(theirTarget);
     triggers(null);
@@ -737,8 +764,14 @@ export function usePlan(m: Market, seat: Seat = '') {
     typeSize,
     protect,
     protectTo,
-    stopValue,
+    stopValue: trailAt ?? stopValue,
     stopTo,
+    trail,
+    trailBy,
+    trailAt,
+    offersTrail,
+    trailUnit,
+    pullStop,
     targetValue,
     targetTo,
     targetEnabled,

@@ -97,6 +97,9 @@ import { Laddered, placedWords, sizeRead } from './Laddered';
 import { Rungs } from './parts/Ladder';
 
 import { Card, Window } from './card';
+import { begun, NO_TRAILS, sameTrail, trailIn, trailShown, validTrail } from '../../base/trail.ts';
+import { useTrail } from '../../base/use-trail.ts';
+import { TrailField, TrailPicks } from './parts/TrailField';
 import { HoldingCost, memory, TradeReceipt } from './after';
 import './after/receipt.css';
 import { isTrade, type Kept } from './after/receipt';
@@ -120,9 +123,10 @@ const names: Record<Draft['do'], string> = {
   withdraw: 'Withdraw',
 };
 /** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
-function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
-  const coin = base(market),
-    at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
+function exitsOf({ market, stop, target, trail }: Extract<Draft, { do: 'protect' }>) {
+  const coin = base(market);
+  if (trail && target === 'keep') return `Let ${coin} stop follow by ${trailShown(trail)}`;
+  const at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
     one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `Set ${coin} ${name} to ${at(to)}`);
   if (target === 'keep') return one('stop', stop);
   if (stop === 'keep') return one('target', target);
@@ -355,7 +359,8 @@ function Confirm({
   useEffect(() => said.current?.focus({ preventScroll: true }), []);
   const now = useNow(1000),
     remaining = over ? 0 : Math.max(1, Math.ceil((sealed.until - now) / 1000));
-  const { draft: d, preview: v } = sealed,
+  const { preview: v } = sealed,
+    d = begun(sealed.draft, v),
     sums = shownOpenSums(v),
     p = usePlug(),
     account = useFeed(p.account),
@@ -930,6 +935,8 @@ const startedBy = (pos: Position, fill: OrderRecord): boolean => (pos.openedAt =
 function exitStands(d: Draft, asked: Dec | null | undefined, pos: Position, status: Cover, before: Side | undefined): boolean {
   if (d.do === 'protect' && d.stop === 'keep') return status.full || !!status.all;
   if (d.do !== 'protect' && (d.do !== 'flip' || !before || pos.side === before)) return false;
+  // One that follows the price has moved on already, perhaps. It is there once it follows by what was asked for.
+  if (d.do === 'protect' && d.trail) return status.full && sameTrail(pos.stop?.trail, d.trail);
   return status.full && !!status.trigger && !!asked && cmp(status.trigger, asked) === 0;
 }
 function Receipt({
@@ -957,7 +964,7 @@ function Receipt({
     positions = useFeed(accountUnread ? NOT_YET : p.positions),
     orders = useFeed(accountUnread ? NOT_YET : p.orders),
     holds = useFeed(p.holds);
-  const d = sealed.draft,
+  const d = begun(sealed.draft, sealed.preview),
     market = 'market' in d ? d.market : null;
   const told = val(useFeed(toldOf(p)));
   /** What became of a part that had no answer, by the name of its own press. */
@@ -2265,16 +2272,29 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     goal = coverage(r, 'target');
   const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.none && m ? stopPrice(m, r.mark, r.side) : '')),
     [target, setTarget] = useState(goal.trigger ?? '');
+  const trails = val(useFeed(p.trails ?? NO_TRAILS)) === true,
+    follows = useTrail({
+      offered: trails && (active.full || !!active.none),
+      side: r.side,
+      stop: active.full ? r.stop : null,
+      mark: (current ?? r).mark,
+      step: (x) => m?.priceStep(x) ?? '1',
+      pulled: initialStop,
+    }),
+    { trail } = follows;
   /** None stands, and the field above already holds a price for one: "No auto-sell" under it would deny what the field shows. */
-  const proposed = !!active.none && valid(stop);
-  const changed = stop !== (active.trigger ?? '') || target !== (goal.trigger ?? '');
+  const shownStop = trail ? (follows.at ?? '') : stop,
+    proposed = !!active.none && valid(shownStop);
+  const stopChanged = follows.changed || (!trail && stop !== (active.trigger ?? '')),
+    changed = stopChanged || target !== (goal.trigger ?? '');
   const exits: Draft = {
     do: 'protect',
     market: r.market,
-    stop: stop === (active.trigger ?? '') ? 'keep' : stop || 'none',
+    stop: stopChanged ? shownStop || 'none' : 'keep',
+    ...(stopChanged && trail ? { trail } : {}),
     target: target === (goal.trigger ?? '') ? 'keep' : target || 'none',
   };
-  const canEdit = changed && (!stop || valid(stop)) && (!target || valid(target));
+  const canEdit = changed && (trail ? valid(shownStop) : !stop || valid(stop)) && (!target || valid(target));
   /** Enter in a price asks for the same review as the button. */
   const enters = (e: ReactKeyboardEvent) => {
     if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || !canEdit) return;
@@ -2282,7 +2302,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     review(exits);
   };
   const trial = canEdit && current && !changedPosition ? p.preview(exits) : null;
-  const wider = trial && current && valid(stop) ? lessAtStop(current, stop, trial.ifStop) : null;
+  const wider = trial && current && stopChanged && valid(shownStop) ? lessAtStop(current, shownStop, trial.ifStop) : null;
   if (changedPosition || (positions.is === 'known' && !current))
     return (
       <Card title={base(r.market) + ' · Position changed'}>
@@ -2297,16 +2317,42 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       <Pair name="Entry">{price(r.entry)}</Pair>
       <HoldingCost r={r} />
       <div className="stopField" onKeyDown={enters}>
-        <Field
-          // Whoever asked for this window wants to change the price. One who brought a new price goes on from the button.
-          startHere={!(initialStop && canEdit)}
-          step={m?.priceStep(valid(stop) ? stop : r.mark)}
-          label={stopFormLabel(r.side)}
-          value={stop}
-          change={setStop}
-        >
-          <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
-        </Field>
+        {trail ? (
+          <TrailField
+            m={m}
+            side={r.side}
+            trail={trail}
+            at={follows.at}
+            away={follows.away}
+            countIn={follows.countIn}
+            startHere={!(initialStop && canEdit)}
+          />
+        ) : (
+          <Field
+            // Whoever asked for this window wants to change the price. One who brought a new price goes on from the button.
+            startHere={!(initialStop && canEdit)}
+            step={m?.priceStep(valid(stop) ? stop : r.mark)}
+            label={stopFormLabel(r.side)}
+            value={stop}
+            change={setStop}
+          >
+            <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
+          </Field>
+        )}
+        {follows.offered && (
+          <div className="toggles">
+            <label title={`Your ${stopNoun(r.side)} follows the price`}>
+              <input type="checkbox" checked={!!trail} onChange={(e) => follows.follow(e.target.checked)} />
+              Trailing
+            </label>
+            {trail && follows.at && (
+              <small>
+                {follows.changed ? 'From' : 'Now'} {price(follows.changed ? follows.at : (active.trigger ?? follows.at), m)}
+              </small>
+            )}
+          </div>
+        )}
+        {trail && <TrailPicks name={stopCap(r.side)} take={(n) => follows.away(n, 'percent')} />}
         {proposed && <small className="warn">Not set yet</small>}
       </div>
       <div onKeyDown={enters}>
@@ -2330,12 +2376,12 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           Cover all of it
         </button>
       )}
-      {tooLate(current ?? r, stop) && (
+      {tooLate(current ?? r, shownStop) && (
         <p role="status" className="warn">
           Liquidation at {price((current ?? r).liquidation)} comes before this {stopNoun(r.side)}.
         </p>
       )}
-      {!stop && active.trigger && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
+      {!trail && !stop && active.trigger && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
       {atStop(trial) != null && (
         <Pair
           name={
@@ -2405,13 +2451,19 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
 }
 function EditOrder({ r }: { r: Order }) {
   const { review, tell } = useShell(),
-    orders = usePlug().orders,
+    { orders, quote: quoteOf } = usePlug(),
+    quote = useFeed(useMemo(() => quoteOf(r.market), [quoteOf, r.market])),
     m = useMarket(r.market);
   const [value, edit] = useState(r.trigger ?? r.price ?? ''),
-    [size, set] = useState(r.size);
+    [size, set] = useState(r.size),
+    [trail, follow] = useState(r.trail ?? null);
   function change() {
     const problem = orderEditProblem(orders.read(), r);
     if (problem) return tell(problem);
+    if (trail && r.trail && r.role !== 'entry') {
+      if (sameTrail(trail, r.trail)) return tell('Nothing changed yet.');
+      return review({ do: 'protect', market: r.market, stop: value, target: 'keep', trail });
+    }
     if (r.role !== 'entry' && (r.kind === 'stop' || r.kind === 'target'))
       review({ do: 'protect', market: r.market, stop: 'keep', target: 'keep', [r.kind]: value });
     else {
@@ -2427,9 +2479,24 @@ function EditOrder({ r }: { r: Order }) {
       {r.stop && <Pair name="Attached stop">{price(r.stop)}</Pair>}
       {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}
       {r.kind === 'limit' && valid(size) && cmp(size, r.size) > 0 && <p className="warn">Use a new order to increase size.</p>}
-      <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.price ?? r.trigger ?? '1'))} value={value} change={edit} />
+      {trail && r.role !== 'entry' ? (
+        <TrailField
+          m={m}
+          side={r.side === 'sell' ? 'long' : 'short'}
+          trail={trail}
+          at={r.trigger}
+          away={(away) => follow({ ...trail, away })}
+          countIn={(by) => follow(trailIn(by, trail, r.side === 'sell' ? 'long' : 'short', val(quote)?.mark, r.trigger))}
+        />
+      ) : (
+        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.price ?? r.trigger ?? '1'))} value={value} change={edit} />
+      )}
       {r.kind === 'limit' && <Field step={m?.sizeStep} label="Size" value={size} change={set} />}
-      <button className="primary" onClick={change} disabled={!!r.waitsFor || !valid(value) || !valid(size) || cmp(size, r.size) > 0}>
+      <button
+        className="primary"
+        onClick={change}
+        disabled={!!r.waitsFor || (trail ? !validTrail(trail) : !valid(value)) || !valid(size) || cmp(size, r.size) > 0}
+      >
         Review change
       </button>
       <button className="dangerAction" onClick={() => review({ do: 'cancel', orders: [r.id] })}>
