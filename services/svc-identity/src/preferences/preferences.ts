@@ -142,7 +142,7 @@ function refusedAs(err: unknown): PreferencesError {
  * version, so that the next change is written in its place. Otherwise every look at it would fail, and those desks would never follow their person.
  */
 function readable(namespace: PreferenceNamespace, value: PreferenceValue): PreferenceValue | null {
-  const setup = (SETUP_NAMESPACES as readonly string[]).includes(namespace);
+  const setup = SETUP_NAMESPACES.some((one) => one === namespace);
   return setup && !setupValueSchema.safeParse(value).success ? null : value;
 }
 
