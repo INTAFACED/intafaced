@@ -1,8 +1,8 @@
-await kit.clock('2027-01-31T22:35:00Z'); await page.waitForTimeout(90000);
-const b = globalThis.b;
-await kit.signIn(b, b.who);
-const p=b.page;
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(6000);
+const b = globalThis.b, p=b.page;
+await b.snap('b-signed-in-frozen');
+const d=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
+await p.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await p.waitForTimeout(3000);
+await p.goto('https://app.local-test.invalid/pay/3dpbWcY29BfRalVq'); await p.waitForTimeout(8000);
+await b.snap('b-buy-frozen');
 const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-await b.snap('b-money-frozen-due');
-return new Date().toISOString()+' '+p.url()+' '+txt.slice(0,900);
+return new Date().toISOString()+' DIALOG: '+d.slice(0,500)+'\nPAY: '+txt.slice(0,1600);
