@@ -25,6 +25,7 @@ import {
 } from './moved';
 import { names } from './named';
 import { ideaMoves, readsIdeas } from './ideas';
+import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
@@ -188,7 +189,7 @@ const passageOn = perKey((key) => {
 function passageKeys(get: Get): { chainId: number; key: string }[] {
   const [{ address }, says] = [get(owner), get(venueSays)];
   if (address === null || !has(says)) return [];
-  const up = says.value;
+  const up = says.value && withPlace(get, says.value);
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].map((chainId) => {
     const sure = [
       ...(up?.deposit?.chainId === chainId ? [up.deposit.token] : []),

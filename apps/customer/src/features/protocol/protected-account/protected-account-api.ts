@@ -1,4 +1,5 @@
 import {
+  PROTOCOL_PROTECTED_ACCOUNT_FILL,
   PROTOCOL_PROTECTED_ACCOUNT_FOLLOW,
   PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED,
   PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,
@@ -34,6 +35,7 @@ export interface RecoveryAsk extends Account {
 export function createProtectedAccountApi(api: Pick<ApiClient, 'call'>) {
   return {
     where: (signal?: AbortSignal) => api.call(PROTOCOL_PROTECTED_ACCOUNT_WHERE, undefined, { signal }),
+    fill: (chainId: number, wallet: string) => api.call(PROTOCOL_PROTECTED_ACCOUNT_FILL, { chainId, wallet }),
     followed: (signal?: AbortSignal) => api.call(PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED, undefined, { signal }),
     follow: (input: Account & { readonly shown?: KeyShown | undefined }) => api.call(PROTOCOL_PROTECTED_ACCOUNT_FOLLOW, input),
     unfollow: (input: Account) => api.call(PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW, input),
