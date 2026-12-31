@@ -1,7 +1,5 @@
 const p = t.kp; await p.bringToFront();
-await p.getByRole('button',{name:/^Send in/}).click(); await p.waitForTimeout(3000);
-const dump = async () => { const s = await p.locator('body').innerText(); print(s.slice(-900)); print(await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean))); };
+await p.getByRole('textbox',{name:'How much to send in'}).fill('2000');
+await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(4000);
+const dump = async () => { const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protect your money')).slice(0,900)); print(await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)));print(await p.locator('input[type=checkbox]').count()) };
 await dump();
-const f = p.getByRole('button',{name:'Fill my wallet'});
-if (await f.isVisible().catch(()=>false)) { await f.click(); await p.waitForTimeout(12000); await dump(); }
-print(await p.locator('input:visible, textarea:visible').evaluateAll(es => es.map(e => [e.type, e.getAttribute('aria-label'), e.placeholder, e.labels?.[0]?.innerText])));
