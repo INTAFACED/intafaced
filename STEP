@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Begin'}).first().click();
-await page.waitForTimeout(4000);
-return {text:(await page.locator('body').innerText()).slice(0,900), buttons:(await page.locator('button:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean).slice(0,40).join(' | ')};
+const box = page.getByRole('combobox',{name:'Search or say what to do'});
+await box.click(); await box.fill('tell me when BTC is above 60000'); await page.waitForTimeout(3000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('alert-ask');
+return {text:(await page.locator('body').innerText()).slice(0,700), buttons:(await page.locator('button:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean).slice(0,30).join(' | ')};
