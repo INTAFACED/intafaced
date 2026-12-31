@@ -273,9 +273,9 @@ await sql`SELECT code_hash FROM password_reset_proofs LIMIT 0`.catch((cause) => 
     cause,
   });
 });
-await sql`SELECT successor_refresh FROM sessions LIMIT 0`.catch((cause) => {
+await sql`SELECT successor_refresh, ended_by_freeze FROM sessions LIMIT 0`.catch((cause) => {
   throw new Error(
-    'identity schema is out of date: sessions.successor_refresh is missing — run its migrations before starting svc-identity',
+    'identity schema is out of date: sessions.successor_refresh or sessions.ended_by_freeze is missing — run its migrations before starting svc-identity',
     { cause },
   );
 });

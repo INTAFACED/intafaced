@@ -2,6 +2,7 @@ import { Refusal, writtenCalls } from '@intafaced/feature-kit';
 import * as call from '@intafaced/savings-contract';
 import type { FastifyInstance } from 'fastify';
 import type { App } from './app.js';
+import { dayOf } from './days.js';
 import { fill, readFill, unseen } from './fills.js';
 import * as plans from './plans.js';
 import { overviewOf } from './views.js';
@@ -16,6 +17,7 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
   const idOf = (params: Record<string, string>): string => params.id ?? '';
 
   serve(call.SAVINGS_READ, async ({ req }) => overviewOf(app, await people.find(who(req.headers))));
+  serve(call.SAVINGS_DAY, async ({ req, params }) => dayOf(app, await people.find(who(req.headers)), params.day ?? ''));
   serve(call.SAVINGS_WORDS, ({ req, input }) => plans.words(app, who(req.headers), input));
   serve(call.SAVINGS_SIGN, ({ req, params, input }) => plans.sign(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.SAVINGS_OFF, ({ req }) => plans.off(app, who(req.headers)));

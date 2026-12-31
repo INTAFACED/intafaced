@@ -121,6 +121,22 @@ if (!available) {
     expect(await bankFreezes(db.sql, randomUUID())).toBeNull();
     expect(await accountPause(db.sql, randomUUID())).toBeNull();
   });
+  it.each([false, true])('closes the same interval the bank saw while paused, with earlier history %s', async (earlier) => {
+    const { userId } = await person();
+    await db.sql`UPDATE users SET status='frozen', created_at='2025-01-01 00:00:00Z' WHERE id=${userId}`;
+    await db.sql`UPDATE users SET status_pauses=CASE WHEN ${earlier}
+      THEN tstzmultirange(tstzrange('2025-02-01 00:00:00Z','2025-02-02 00:00:00Z')) ELSE '{}'::tstzmultirange END
+      WHERE id=${userId}`;
+    const open = await bankFreezes(db.sql, userId);
+    const sinceMs = String(Date.parse('2025-01-01T00:00:00Z'));
+    expect(open?.intervals).toEqual([{ sinceMs, untilMs: null }]);
+    await auth.unfreezeIdentity(userId);
+    const closed = await bankFreezes(db.sql, userId);
+    expect(closed?.intervals).toEqual([{ sinceMs, untilMs: expect.any(String) }]);
+    const until = Number(closed?.intervals[0]?.untilMs);
+    expect(until).toBeGreaterThanOrEqual(Number(open?.observedMs));
+    expect(await accountPause(db.sql, userId)).toEqual({ userId, now: false, changedAt: new Date(until).toISOString() });
+  });
   const countLive = async (userId: string) => {
     const s = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM sessions WHERE user_id = ${userId} AND revoked = false`;
     const k = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM api_keys WHERE user_id = ${userId} AND revoked = false`;
@@ -140,6 +156,23 @@ if (!available) {
       expect(await auth.selfFreezeStatus(u.userId)).toMatchObject({ frozen: true, reason: 'compromise' });
       const rows = await db.sql`SELECT id FROM account_self_freezes WHERE user_id = ${u.userId}`;
       expect(rows).toHaveLength(1);
+    });
+
+    // Catches: a device that a freeze signed out and that only says "not known", so its owner looks for the fault in the wrong place.
+    it('tells a device that the freeze signed it out, and one that was out before it no more than that', async () => {
+      for (const freeze of [
+        (userId: string) => auth.selfFreeze({ userId, actor: me, reason: 'personal', password: PASSWORD }),
+        (userId: string) => auth.startCompromise({ userId, actor: me, password: PASSWORD }),
+      ]) {
+        const u = await person();
+        const signIn = () => auth.login({ identifier: u.handle, password: PASSWORD, device: 'Phone' });
+        const [out, open] = [await signIn(), await signIn()];
+        await auth.logout(out.refreshToken);
+        await freeze(u.userId);
+        for (let asked = 0; asked < 2; asked += 1)
+          await expect(auth.refresh(open.refreshToken)).rejects.toMatchObject({ code: 'auth.session_ended_by_freeze' });
+        await expect(auth.refresh(out.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
+      }
     });
 
     // Catches: somebody whose account is broken into a second time, and who reads that every step is done already: those were the steps after the first.

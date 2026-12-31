@@ -21,13 +21,15 @@ export const runLimitsSchema = z.strictObject({
 });
 
 const name = z.string().trim().min(1).max(80);
+const stopPercent = money.refine((value) => compare(value, parseAmount('50')) <= 0, 'a stop is at most 50% away');
+const isItsOwn = (times: Amount) => compare(times, parseAmount('1')) <= 0;
 const ideaSchema = z
   .strictObject({
     name,
     symbol,
     intervalMs: z.number().int().min(60_000).max(604_800_000),
     orderValue: money,
-    stopPercent: money.refine((value) => compare(value, parseAmount('50')) <= 0, 'a stop is at most 50% away'),
+    stopPercent,
     source: z.enum(['strategy', 'alert']),
     testId: z.string().max(100).nullable().default(null),
     endsAt: z.iso
@@ -51,10 +53,13 @@ const traderSchema = z.strictObject({
     .toLowerCase()
     .regex(/^0x[0-9a-f]{40}$/),
   money,
-  stopPercent: money.refine((value) => compare(value, parseAmount('100')) < 0, 'a stop is less than 100% away'),
-  perMarket: money,
+  stopPercent,
+  perMarket: money.refine(isItsOwn, 'one market takes no more than the money it has'),
   agreed: z.looseObject({}),
-  limits: runLimitsSchema.extend({ markets: z.tuple([z.literal(EVERY_MARKET)]) }),
+  limits: runLimitsSchema.extend({
+    maxLeverage: money.refine(isItsOwn, 'it trades with its own money only'),
+    markets: z.tuple([z.literal(EVERY_MARKET)]),
+  }),
 });
 
 export interface SignalStart {

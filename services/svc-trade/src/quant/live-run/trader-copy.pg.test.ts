@@ -167,14 +167,63 @@ describe('a run that follows a trader', () => {
     expect(w.orders('place_order')).toEqual({ left: 1, different: 1 });
   });
 
+  // Catches: the same after its last look at the exchange, right before the order is let through. Each process heard of another trade of theirs, so the
+  // two orders have different names, and nothing but what is held by then can tell that both sell the same part.
+  it('closes no part that was counted from what the other process has closed by now, and holds what they said last', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.09');
+    await looks();
+    trader.holds('BTC', '0.05');
+    const other = w.process();
+    const [reached, goesOn] = [moment(), moment()];
+    const admitClosing = other.store.admitClosing.bind(other.store);
+    const waits = vi.spyOn(other.store, 'admitClosing').mockImplementationOnce(async (...of) => {
+      reached.now();
+      await goesOn.is;
+      return admitClosing(...of);
+    });
+    w.wait(3_000);
+    const late = other.runs.tick();
+    await reached.is;
+    trader.holds('BTC', '0.06');
+    await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.06' });
+    goesOn.now();
+    await late;
+    waits.mockRestore();
+    expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.06' });
+    trader.holds('BTC', '0.05');
+    expect((await looks(2, other)).held).toEqual({ BTC: '0.05' });
+  });
+
+  // Catches: a stop that went off since the look. No order of the copy says so, only the exchange does.
+  it('closes no part once a stop has closed some of it in between', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.09');
+    await looks();
+    trader.holds('BTC', '0.05');
+    const triesOf = w.first.store.triesOf.bind(w.first.store);
+    vi.spyOn(w.first.store, 'triesOf').mockImplementationOnce(async (...of) => {
+      await w.atTheExchange(w.byHand('sell', '0.03', { reduceOnly: true }), run.subAccount);
+      return triesOf(...of);
+    });
+    expect((await looks()).held).toEqual({ BTC: '0.06' });
+    expect((await looks(2)).held).toEqual({ BTC: '0.05' });
+  });
+
   // Catches: an entry that filled while its stop was refused, and that stands without one until somebody looks again.
   it('closes at once what the exchange filled without taking its stop', async () => {
-    const { w, trader, run } = await follows({ stop: '0.7777' });
+    const { w, trader, run } = await follows();
     trader.holds('BTC', '0.03');
-    // The stop is just inside of what the exchange takes when the order is made ready, and just outside when it arrives.
+    // The exchange takes the trade and refuses the stop that came with it.
     w.wire.submit = async ({ intent }, forward) => {
-      if (intent.kind === 'place_orders') w.price(10_010, 'BTC');
-      return forward();
+      const outcome = await forward();
+      if (intent.kind !== 'place_orders' || !outcome.definite || !outcome.accepted) return outcome;
+      const [entry, stop] = [outcome.legs?.[0], intent.orders[1]];
+      if (!entry || !stop) throw new Error('it was sent without a stop');
+      await w.atTheExchange({ kind: 'cancel_order', symbol: stop.symbol, clientOrderKey: stop.clientOrderKey }, run.subAccount);
+      const refusal = { venueId: 'practice', code: 'venue_rejected' as const, detail: 'TEST: no stop' };
+      return { ...outcome, legs: [entry, { definite: true, accepted: false, refusal, asOf: outcome.asOf }] };
     };
     w.wait(3_000);
     await w.first.runs.tick();
@@ -608,6 +657,20 @@ describe('a run that follows a trader', () => {
     trader.holds('BTC', '0.03');
     await looks();
     trader.state.isSilent = true;
+    for (const minute of [1, 2, 3, 4]) {
+      const { held } = await looks(20, w.process());
+      expect({ minute, held }).toEqual({ minute, held: { BTC: '0.03' } });
+    }
+    expect((await looks(25, w.process())).held).toEqual({});
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'trader_unread' });
+  });
+
+  // Catches: the same while somebody answers, but always with the same old reading: after a restart that isn't news either.
+  it('counts the five minutes on through restarts also while only the same old answer comes', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.03');
+    await looks(2);
+    trader.state.asOf = w.now();
     for (const minute of [1, 2, 3, 4]) {
       const { held } = await looks(20, w.process());
       expect({ minute, held }).toEqual({ minute, held: { BTC: '0.03' } });

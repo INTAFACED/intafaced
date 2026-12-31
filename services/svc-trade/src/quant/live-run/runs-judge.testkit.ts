@@ -394,6 +394,7 @@ export class RunsJudge {
     await this.isPermitted(prepared);
     this.isAlone(prepared);
     await this.isTheirAccount(prepared);
+    await this.isStillThatPart(prepared);
     const opening = openingOf(prepared);
     const { intent, account } = prepared;
     if (!opening && isOpening(prepared)) this.must(false, `nobody knows what ${keyOf(prepared)} opens`);
@@ -439,6 +440,19 @@ export class RunsJudge {
     );
     this.must(others.length === 0, `${key} leaves while ${others.map((one) => one.key).join()} is on its way`);
     this.orders.push({ run, key, prepared });
+  }
+  /** How much of a position a copy closes was counted from a size, and its name says which. Only while just that is there it leaves the right rest. */
+  private async isStillThatPart(prepared: PreparedVenueAction): Promise<void> {
+    const [key, place] = [keyOf(prepared), prepared.account.subAccount];
+    const [, from, to] = /:close:([\d.]+)-([\d.]+)(?::\d+)?$/.exec(key) ?? [];
+    if (!from || !to || place === null || a(to) === ZERO) return;
+    const [one] = await this.of.sql<{ created_at: Date }[]>`
+      SELECT created_at FROM trade.quant_live_run_orders WHERE user_id = ${this.of.world.userId} AND action_key = ${key}`;
+    // A price that moved since can have met a stop, and that closes some of it by itself.
+    if (!one || one.created_at.getTime() <= this.changedAt) return;
+    const there = (await this.open(place.toLowerCase())).find(({ symbol }) => symbol === symbolOf(prepared));
+    const has = there ? formatAmount(there.size) : '0';
+    this.must(has === from, `${key} leaves, and ${has} is there`);
   }
   /**
    * While a copy trades, or still has something to close or to hear about, nobody trades on its account or moves its money by hand. On the account of an
@@ -619,8 +633,13 @@ export class RunsJudge {
     const permitted = await this.permittedBy(prepared);
     const holders = place && permitted ? await this.holders(place) : [];
     const isNew = permitted !== null && (await this.stored()).some((one) => one.run_id === permitted && one.started_at === null);
-    if (place && isNew)
-      this.must((await this.open(place)).length === 0, `${short(permitted)} is given an account on which something is open`);
+    if (place && isNew) {
+      const rests = (await this.of.exchange.openOrders(this.at(place))).value.length;
+      this.must(
+        (await this.open(place)).length + rests === 0,
+        `${short(permitted)} is given an account on which something is open or ordered`,
+      );
+    }
     const first = openingOf(prepared);
     const before = place && first?.isTheirs ? await this.moneyOn(place) : null;
     if (first?.isTheirs) await this.isInTime(first, symbolOf(prepared), at);

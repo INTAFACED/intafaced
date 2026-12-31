@@ -6,7 +6,7 @@ import { add, sign } from '../../base/dec.ts';
 import type { Dec } from '../../plug';
 import type { AloneActs, AloneNow, AlonePays, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
 import { tradePercent } from '../trade-percent';
-import { at, atOf, coinOf, holdsOf, isByItself, isUnread, limitsOf, madeOf, permissionOf, worthOf, type RunView } from './run';
+import { at, atOf, coinOf, holdsOf, isByItself, isLeaving, isUnread, limitsOf, madeOf, permissionOf, worthOf, type RunView } from './run';
 
 type NowView = z.output<(typeof STRATEGY_RUNS_NOW)['output']>;
 export type ResultView = z.output<(typeof STRATEGY_RUNS_RESULT)['output']>;
@@ -22,7 +22,7 @@ export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
         candleMs: r.intervalMs,
         state: r.state,
         closing: r.isClosing,
-        leaving: r.state === 'over' && r.isOnItsWay,
+        leaving: isLeaving(r),
         holds: holdsOf(r),
         each: r.orderValue,
         stop: r.stopPercent,
@@ -32,11 +32,13 @@ export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
         inAll: r.made?.total ?? r.madeInAll ?? null,
         worth: worthOf(r),
         permission: permissionOf(r),
+        ends: atOf(r.endsAt ?? null),
         needsThem: r.needsThem === true,
         unread: isUnread(r, all),
         began: atOf(r.startedAt),
         ended: atOf(r.stoppedAt),
         why: r.ended?.words ?? null,
+        ...(r.left && { left: { arrives: r.left.arrives, permission: r.left.permission } }),
         ownLimit: r.ended?.why === 'person_daily_loss',
         byItself: isByItself(r),
         signals: r.signals.map((one) => ({
@@ -104,7 +106,7 @@ export function moneyOf(runs: readonly RunView[]): { readonly worth: Dec | null;
   for (const one of runs) if (!knows(newest.get(one.account)) && (knows(one) || !newest.has(one.account))) newest.set(one.account, one);
   // One that waits for its last signature can have its money already, so what can't be read of it isn't nothing either.
   const all = [...newest.values()]
-      .map((one) => ({ worth: worthOf(one), trades: one.trades, waits: one.state === 'waiting' }))
+      .map((one) => ({ worth: worthOf(one), trades: one.trades && !one.left, waits: one.state === 'waiting' }))
       .filter((one) => !one.waits || one.worth === null || sign(one.worth) !== 0),
     worths = all.flatMap((one) => (one.worth === null ? [] : [one.worth]));
   if (worths.length === all.length && worths.every((one) => sign(one) === 0)) return null;

@@ -2,7 +2,7 @@ import { abs, compare, formatAmount, isNegative, sub, ZERO, type Amount } from '
 import type { UserVenueMarket, UserVenuePosition } from '@intafaced/venue-contracts';
 import { openedFor, type CopyMoney } from './copy-money.js';
 import { allowsMarket, EVERY_MARKET, type RunLimits } from './run-limits.js';
-import { copyOrderKey, type SignalStore, type TraderTerms } from './signal-store.js';
+import { copyOrderKey, type Look, type OrdersSeen, type SignalStore, type TraderTerms } from './signal-store.js';
 import type { LiveRunEndReason, LiveRunRecord } from './store.js';
 import { fitting, OPENS_BY_MS, stepWords, traderSteps, type TraderStep, type TraderWants } from './trader-runs.js';
 import { ANSWERS_WITHIN_MS, type AskTrader } from './trader-wants.js';
@@ -60,15 +60,19 @@ interface Question {
 
 /** What a run lets this do. Every order goes the way of every other order of a run, with the same limits and the same stop. */
 export interface CopyHands {
-  /** Everything the run holds, once no order of its own is on its way. */
-  readonly open: () => Promise<readonly UserVenuePosition[]>;
+  /** Everything the run holds, and which of its orders that already shows. */
+  readonly look: () => Promise<Look>;
   readonly markets: () => Promise<readonly UserVenueMarket[]>;
   readonly priceOf: (symbol: string) => Promise<Amount | null>;
   readonly limits: () => Promise<RunLimits>;
   /** `left`: what new stops may still lose. Null: one of the limits can't be read, and then only ways out go on. */
   readonly room: () => Promise<{ readonly worth: Amount; readonly left: Amount | null } & Pick<CopyMoney, 'own' | 'stays'>>;
-  /** `size`: how much of the position goes, counted from the size it had when that was decided. */
-  readonly closes: (position: UserVenuePosition, size: Amount, actionKey: string) => Promise<void>;
+  /** `size`: how much of the position goes, counted from the size it had when that was decided. `seen`: of the look that saw it. */
+  readonly closes: (
+    position: UserVenuePosition,
+    part: { readonly size: Amount; readonly seen: OrdersSeen },
+    actionKey: string,
+  ) => Promise<void>;
   /** `has`: what it held there when this was decided. Null: the run may open nothing right now. */
   readonly opens: ((step: Opens, actionKey: string, has: Amount) => Promise<CopyOpened>) | null;
   readonly ends: (why: Ends | LiveRunEndReason) => Promise<unknown>;
@@ -141,19 +145,19 @@ export class TraderCopy {
   }
 
   async step(r: LiveRunRecord, terms: TraderTerms, hands: CopyHands): Promise<void> {
-    let open = await hands.open();
-    this.finds(r, open, null);
-    await this.ask(r, terms, { open, hands });
+    let look = await hands.look();
+    this.finds(r, look.open, null);
+    await this.ask(r, terms, { open: look.open, hands });
     for (let sent = 0; sent < ORDERS_AT_ONCE; sent += 1) {
-      const steps = await this.steps(r, terms, { open, hands });
+      const steps = await this.steps(r, terms, { open: look.open, hands });
       for (const step of steps) if (step.does === 'skip') await this.note(r, step, { isSent: false, why: step.why, hands });
       const step = steps.find((one) => one.does !== 'skip' && (one.does !== 'open' || hands.opens !== null));
       if (!step || step.does === 'skip') return;
       if (step.does === 'end' && step.why === 'trader_unread' && this.waitsForFirst(r)) return;
       if (step.does === 'end') return void (await hands.ends(step));
-      if (!(await this.does(r, step, { open, hands }))) return;
-      open = await hands.open();
-      this.finds(r, open, step);
+      if (!(await this.does(r, step, { look, hands }))) return;
+      look = await hands.look();
+      this.finds(r, look.open, step);
     }
   }
 
@@ -177,7 +181,7 @@ export class TraderCopy {
   private async does(
     r: LiveRunRecord,
     step: Orders,
-    { open, hands }: { readonly open: readonly UserVenuePosition[]; readonly hands: CopyHands },
+    { look: { open, seen }, hands }: { readonly look: Look; readonly hands: CopyHands },
   ): Promise<boolean> {
     const { id, symbol } = step;
     const has = heldIn(open).get(symbol) ?? ZERO;
@@ -185,8 +189,8 @@ export class TraderCopy {
       const position = open.find((one) => one.symbol === step.symbol);
       if (!position) return false;
       const sizes = `${formatAmount(position.size)}-${formatAmount(sub(position.size, step.size))}`;
-      await hands.closes(position, step.size, copyOrderKey(r.runId, id, { symbol, step: 'close', sizes }));
-      const now = (await hands.open()).find((one) => one.symbol === step.symbol);
+      await hands.closes(position, { size: step.size, seen }, copyOrderKey(r.runId, id, { symbol, step: 'close', sizes }));
+      const now = (await hands.look()).open.find((one) => one.symbol === step.symbol);
       const isDone = now?.size !== position.size;
       if (isDone) await hands.log('copied', stepWords(step));
       return isDone;
@@ -277,7 +281,9 @@ export class TraderCopy {
         if (question.isPast) return;
         const says = fitting(inSymbols(answer), { followId, held });
         if (!says) throw new Unreadable('the answer about the trader leaves out something that is held');
-        if (says.asOfMs > (this.told.get(r.runId)?.says.asOfMs ?? 0)) this.unseen.delete(r.runId);
+        // After a restart what another process wrote down counts too: the same old answer once more is no sign of them.
+        const known = Math.max(this.told.get(r.runId)?.says.asOfMs ?? 0, this.written.get(r.runId) ?? 0);
+        if (says.asOfMs > known) this.unseen.delete(r.runId);
         this.told.set(r.runId, { says, to: question });
         hands.answers();
         await this.writes(r, { isExact: false });

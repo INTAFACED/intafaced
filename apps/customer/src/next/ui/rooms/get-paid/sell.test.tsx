@@ -83,3 +83,16 @@ it('another letter, and what was pressed no longer holds', async () => {
   expect(host.textContent).toContain('Which is the price?');
   close();
 });
+
+// Catches: a promise of free days that stands in the name only, and a link that charges everybody at once.
+it('free days that are written into the line are really given, and said before the link is made', async () => {
+  const { host, make, type, send, close } = draw();
+  type('Trading group 50 a month, 7 days free');
+  expect(host.querySelector('.gr-said b')!.textContent).toBe('Trading group');
+  expect(host.querySelector('.gr-said small')!.textContent).toBe('The first 7 days free, then $50 a month from each, until they stop');
+  await send();
+  expect(make).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ title: 'Trading group', amount: '50', kind: 'member', every: 'month', freeDays: 7 }),
+  );
+  close();
+});

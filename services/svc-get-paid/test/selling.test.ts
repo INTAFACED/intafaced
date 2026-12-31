@@ -47,6 +47,33 @@ describe('one link, once', () => {
     expect((await morning(maya)).came[0]?.final).toBe(true);
   });
 
+  // Catches: one of the two reads only an address in what moved, a stranger learns what somebody bought, or a give-back reads as a sale.
+  it('both say the same of the same transaction, and nobody else hears of it', async () => {
+    const [maya, sam, eve] = await Promise.all([w.person('maya'), w.person('sam', 100), w.person('eve')]);
+    const offer = await w.offer(maya, { amount: '5' });
+    const moved = async (who: Human) => (await w.ok(who, call.MOVED_READ)).moved;
+    const id = await w.buy(sam, offer.code);
+    expect([await moved(maya), await moved(sam)]).toEqual([[], []]);
+    await w.until('it to arrive', sam, id, (p) => p.state === 'on');
+    const hash = (await morning(maya)).came[0]?.transaction?.hash;
+    expect(await moved(maya)).toEqual([{ hash, did: 'sold', who: '@sam', for: 'One hour' }]);
+    expect(await moved(sam)).toEqual([{ hash, did: 'bought', who: '@maya', for: 'One hour' }]);
+
+    await w.finish();
+    await back(maya, (await morning(maya)).came[0]?.id ?? '', '2');
+    await until('it to go back', () => moved(sam), { good: (all) => all.length === 2 });
+    expect((await moved(maya)).map((one) => [one.did, one.who])).toEqual([
+      ['gave_back', '@sam'],
+      ['sold', '@sam'],
+    ]);
+    expect((await moved(sam)).map((one) => [one.did, one.who])).toEqual([
+      ['got_back', '@maya'],
+      ['bought', '@maya'],
+    ]);
+    expect(await moved(eve)).toEqual([]);
+    expect(await w.no(null, call.MOVED_READ)).toMatch(/^401 /);
+  });
+
   it('whoever has somebody else’s number finds nothing there, whatever they ask', async () => {
     const [maya, eve] = await Promise.all([w.person('maya'), w.person('eve', 100)]);
     const offer = await w.offer(maya);

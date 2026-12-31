@@ -34,6 +34,10 @@ export interface AccountUse {
   readonly is: 'run' | 'move' | 'permission' | 'start';
   /** The run, the key of the move or of the permission, or the run that is being started. */
   readonly who: string;
+  /** Of a run: it waits for a signature, it trades, or it is stopped and has something left to close or to hear about. Null for everything else. */
+  readonly stage: 'starts' | 'trades' | 'ends' | null;
+  /** Of a run: it copies a trader. */
+  readonly isCopy?: boolean;
 }
 
 /** Money on its way, and no order that closes. An order that closes takes no money along, so it needn't wait for that. */
@@ -52,50 +56,63 @@ export class AccountInUse extends Error {
   }
 }
 
-const UseRow = z.object({ sub_account: z.string(), is: z.enum(['run', 'move', 'permission', 'start']), who: z.string() });
+const UseRow = z.object({
+  sub_account: z.string(),
+  is: z.enum(['run', 'move', 'permission', 'start']),
+  who: z.string(),
+  stage: z.enum(['starts', 'trades', 'ends']).nullable(),
+  is_copy: z.boolean(),
+});
 
 /** Of a run `s` with its record `r`: it trades, waits for a signature, or has something left to close or to hear about. */
 export const mayStillSend = (db: Db) => db`(r.state IN ('signing', 'running', 'unknown') OR s.wants_flat OR EXISTS (
   SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))`;
 
 /**
- * The one place that says whether an account may be given to a run, get money, or be emptied: only while nothing in this list is somebody else's.
+ * The one place that says whether an account may be given to a run, get money, be emptied, or be traded on by hand: only while nothing in this list is
+ * somebody else's.
  * It reads what really stands. A move that was signed and has no definite answer owns its account, whoever asks and whatever became of its run, and
  * nothing but that answer frees it (`UserVenueDoor.answerOfMove`). So a move that was signed needs no note of its own that somebody could delete.
  */
 export async function usesOf(
   db: Db,
-  where: { readonly venueId: string } & ({ readonly subAccount: string } | { readonly userId: string }),
+  where: { readonly venueId: string; /** Left out: every kind of use. */ readonly only?: readonly AccountUse['is'][] } & (
+    { readonly subAccount: string } | { readonly userId: string }
+  ),
   at: Date,
 ): Promise<readonly AccountUse[]> {
-  const { venueId } = where;
+  const { venueId, only = ['run', 'move', 'permission', 'start'] } = where;
   const [one, person] = 'subAccount' in where ? [where.subAccount.toLowerCase(), null] : [null, where.userId];
   const there = `${venueId}:`.toLowerCase();
-  const rows = await db`
-        SELECT lower(r.sub_account) AS sub_account, 'run' AS is, r.run_id::text AS who
+  const parts: Record<AccountUse['is'], () => ReturnType<Sql>> = {
+    run: () => db`
+        SELECT lower(r.sub_account) AS sub_account, 'run' AS is, r.run_id::text AS who,
+          CASE WHEN r.state = 'signing' THEN 'starts' WHEN r.state IN ('running', 'unknown') THEN 'trades' ELSE 'ends' END AS stage, s.source = 'trader' AS is_copy
         FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
-        WHERE r.venue_id = ${venueId} AND ${one === null ? db`r.user_id = ${person}` : db`lower(r.sub_account) = ${one}`} AND ${mayStillSend(db)}
-        UNION ALL
-        SELECT lower(prepared #>> '{intent,subAccount}'), 'move', business_key FROM trade.user_venue_actions
+        WHERE r.venue_id = ${venueId} AND ${one === null ? db`r.user_id = ${person}` : db`lower(r.sub_account) = ${one}`} AND ${mayStillSend(db)}`,
+    move: () => db`
+        SELECT lower(prepared #>> '{intent,subAccount}') AS sub_account, 'move' AS is, business_key AS who, NULL AS stage, false AS is_copy FROM trade.user_venue_actions
         WHERE kind = 'sub_account_transfer' AND venue_id = ${venueId} AND ${one === null ? db`user_id = ${person}` : db`lower(prepared #>> '{intent,subAccount}') = ${one}`}
           AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'
         UNION ALL
-        SELECT lower(prepared #>> '{account,subAccount}'), 'move', business_key FROM trade.user_venue_actions
+        SELECT lower(prepared #>> '{account,subAccount}'), 'move', business_key, NULL, false FROM trade.user_venue_actions
         WHERE kind = 'place_order' AND starts_with(business_key, 'run-close:') AND venue_id = ${venueId}
           AND ${one === null ? db`user_id = ${person}` : db`lower(prepared #>> '{account,subAccount}') = ${one}`}
-          AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'
-        UNION ALL
-        SELECT lower(prepared #>> '{account,subAccount}'), 'permission', business_key FROM trade.user_venue_actions
+          AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'`,
+    permission: () => db`
+        SELECT lower(prepared #>> '{account,subAccount}') AS sub_account, 'permission' AS is, business_key AS who, NULL AS stage, false AS is_copy FROM trade.user_venue_actions
         WHERE kind = 'approve_agent' AND starts_with(business_key, ${PERMISSION_PREFIX}) AND venue_id = ${venueId}
           AND ${one === null ? db`user_id = ${person}` : db`lower(prepared #>> '{account,subAccount}') = ${one}`}
-          AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'
-        UNION ALL
-        SELECT substr(account, length(${there}) + 1), 'start', taken_by FROM trade.quant_account_holds
+          AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'`,
+    start: () => db`
+        SELECT substr(account, length(${there}) + 1) AS sub_account, 'start' AS is, taken_by AS who, NULL AS stage, false AS is_copy FROM trade.quant_account_holds
         WHERE starts_with(account, ${there}) AND ${one === null ? db`user_id = ${person}` : db`account = ${there + one}`}
-          AND NOT moves_money AND since >= ${new Date(at.getTime() - GIVEN_FOR_MS)}`;
+          AND NOT moves_money AND since >= ${new Date(at.getTime() - GIVEN_FOR_MS)}`,
+  };
+  const rows = await db`${only.map((is) => parts[is]()).reduce((all, part) => db`${all} UNION ALL ${part}`)}`;
   return UseRow.array()
     .parse(rows)
-    .map(({ sub_account: subAccount, is, who }) => ({ subAccount, is, who }));
+    .map(({ sub_account: subAccount, is_copy, ...use }) => ({ subAccount, ...use, ...(is_copy && { isCopy: true }) }));
 }
 
 /** Money that was signed to or from an account. `at`: when the exchange last said something about it, or when it was signed, by our clock. */
@@ -130,6 +147,7 @@ export async function aloneWith(tx: TransactionSql, account: AccountBeside): Pro
 }
 
 interface Signing {
+  readonly userId: string;
   readonly businessKey: string;
   readonly prepared: PreparedVenueAction;
   readonly createdAt: Date;
@@ -219,16 +237,48 @@ export const COPY_HAS_IT =
   'a copied trader trades with this account, so nothing was sent. Stop the copy, and all of it is yours to trade or to take out again';
 export const IDEA_HAS_IT =
   'an idea trades with this account, so nothing was sent. Stop the idea, and all of it is yours to trade or to take out at once';
+/** Until it trades money may still come or go, and whatever they laid there before can be taken back: the start itself says that it wants none of it. */
+const UNTIL_IT_TRADES: ReadonlySet<VenueIntentKind> = new Set(['sub_account_transfer', 'cancel_order', 'cancel_orders']);
+export const START_HAS_IT =
+  'something that trades by itself is being started with this account just now, so nothing was sent. Take that start back, or ask again in a moment';
+/**
+ * A copied trader keeps its account until nothing of it is open or on its way: what it closes is counted from what it opened. Nothing else that sends by
+ * itself gets in either.
+ */
+const keepsOut = ({ is, stage, isCopy }: AccountUse, { kind, isByHand }: { kind: VenueIntentKind; isByHand: boolean }): boolean => {
+  const isTakenBack = kind === 'cancel_order' || kind === 'cancel_orders';
+  if (isCopy) return stage !== 'starts' || !isTakenBack;
+  if (!isByHand) return false;
+  return stage === 'trades' || (!UNTIL_IT_TRADES.has(kind) && (is === 'start' || stage === 'starts'));
+};
 async function assertNothingTradesOn(
   tx: TransactionSql,
-  { venueId, subAccount }: AccountBeside,
-  { kind, isByHand }: { readonly kind: VenueIntentKind; readonly isByHand: boolean },
+  account: AccountBeside,
+  { at, ...asked }: { readonly kind: VenueIntentKind; readonly isByHand: boolean; readonly at: Date },
 ): Promise<void> {
-  const [one] = await tx<{ run_id: string; is_copy: boolean }[]>`
-    SELECT r.run_id::text, s.source = 'trader' AS is_copy FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
-    WHERE r.venue_id = ${venueId} AND lower(r.sub_account) = ${subAccount.toLowerCase()} AND CASE WHEN s.source = 'trader' THEN ${mayStillSend(tx)}
-      ELSE ${isByHand} AND (r.state IN ('running', 'unknown') OR (r.state = 'signing' AND ${kind !== 'sub_account_transfer'})) END LIMIT 1`;
-  if (one) throw new AccountInUse({ subAccount, is: 'run', who: one.run_id }, one.is_copy ? COPY_HAS_IT : IDEA_HAS_IT);
+  const one = (await usesOf(tx, { ...account, only: ['run', 'start'] }, at)).find((use) => keepsOut(use, asked));
+  if (one) throw new AccountInUse(one, one.is === 'start' ? START_HAS_IT : one.isCopy ? COPY_HAS_IT : IDEA_HAS_IT);
+}
+
+/** An order can be on its way for this long after somebody signed for it. Later nobody sends it any more. */
+const ORDER_ARRIVES_WITHIN_MS = 2 * 60_000;
+
+/**
+ * Whether somebody signed for something on an account that can still open or lay an order there, and nobody knows yet what became of it. From the
+ * moment a start stands nothing like that is signed any more, so whoever asks after that and then looks at the exchange sees all there is.
+ */
+export async function isTradedByHand(
+  db: Db,
+  { userId, venueId, subAccount }: AccountBeside & { readonly userId: string },
+  at: Date,
+): Promise<boolean> {
+  const rows = await db`
+    SELECT 1 FROM trade.user_venue_actions
+    WHERE user_id = ${userId} AND signature IS NOT NULL AND signed_at > ${new Date(at.getTime() - ORDER_ARRIVES_WITHIN_MS)}
+      AND kind IN ('place_order', 'place_orders', 'amend_order', 'replace_order', 'move_trigger', 'move_position') AND venue_id = ${venueId}
+      AND lower(coalesce(prepared #>> '{intent,subAccount}', prepared #>> '{account,subAccount}')) = ${subAccount.toLowerCase()}
+      AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true' LIMIT 1`;
+  return rows.length > 0;
 }
 
 const sameAccount = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase();
@@ -252,7 +302,7 @@ export async function assertMayTouch(
   if (ofRun === null && LEFT_TO_WHAT_TRADES.has(intent.kind)) {
     await aloneWith(tx, account);
     // What signs by itself is held back below, and beside an idea it may take back what it laid itself.
-    await assertNothingTradesOn(tx, account, { kind: intent.kind, isByHand: sentBy === null });
+    await assertNothingTradesOn(tx, account, { kind: intent.kind, isByHand: sentBy === null, at });
   }
   const reason = HARMLESS[intent.kind];
   if (ofRun === null && (typeof reason === 'string' ? reason : (reason?.(signing, sentBy) ?? null)) !== null) return;
@@ -271,18 +321,22 @@ export async function assertMayTouch(
       'something else was signed for that account since this was made ready, so nothing was sent. Ask for it again',
     );
   if (run === null || (only !== 'gets' && only !== 'trades')) return;
-  // A run of saved orders has its account by other means.
+  // Whoever ends a run changes this row. So either the end stands here already and nothing is signed, or it waits until the signature is stored, and
+  // whoever looks at the ended run finds it (`startsLeft`).
   const [its] = StandRow.array().parse(
     await tx`
-      SELECT r.state, r.sub_account, s.wants_flat, r.stopped_at FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
-      WHERE s.run_id::text = ${run} FOR SHARE OF r`,
+      SELECT r.state, r.sub_account, coalesce(s.wants_flat, false) AS wants_flat, r.stopped_at, s.run_id IS NOT NULL AS trades_on_signals
+      FROM trade.quant_live_runs r LEFT JOIN trade.quant_signal_runs s USING (user_id, run_id)
+      WHERE r.user_id = ${signing.userId} AND r.run_id::text = ${run} FOR SHARE OF r`,
   );
   if (!its) return;
-  const isThere = only === 'gets' ? uses.length > 0 : mayGetPermission(its, signing.createdAt);
+  const isThere = only === 'gets' ? its.state === 'signing' : mayGetPermission(its, signing.createdAt);
   if (!isThere || !sameAccount(its.sub_account, subAccount)) throw new AccountInUse(null);
+  // A run of saved orders has its account by other means.
+  if (!its.trades_on_signals) return;
   if (only === 'trades' && RENEWS.test(key)) return;
   const newer = await movedSince(tx, signing, { account, movesSeen });
-  if (newer) throw new AccountInUse({ subAccount, is: 'move', who: newer });
+  if (newer) throw new AccountInUse({ subAccount, is: 'move', who: newer, stage: null });
 }
 
 const RENEWS = /:approve:\d+$/;
@@ -317,7 +371,13 @@ async function isPassedBy(
   return rows.length > 0;
 }
 
-const StandRow = z.object({ state: z.string(), sub_account: z.string(), wants_flat: z.boolean(), stopped_at: z.date().nullable() });
+const StandRow = z.object({
+  state: z.string(),
+  sub_account: z.string(),
+  wants_flat: z.boolean(),
+  stopped_at: z.date().nullable(),
+  trades_on_signals: z.boolean(),
+});
 const CAN_TRADE: ReadonlySet<string> = new Set(['signing', 'running', 'unknown']);
 /** One that was stopped gets no permission, but for one that was asked for after that, to close what its person told it to close. */
 const mayGetPermission = (its: z.output<typeof StandRow>, askedAt: Date): boolean =>

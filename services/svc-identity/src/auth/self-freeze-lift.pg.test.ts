@@ -195,6 +195,9 @@ if (!(await postgresAvailable(TEST_URL))) {
         expect(await live()).toEqual({ sessions: 1, keys: 1 });
         await lift.lift(who.userId);
         expect(await live()).toEqual({ sessions: 0, keys: 0 });
+        // Catches: "the account was frozen" on the device whose owner has just opened it again.
+        const told = await db.sql`SELECT id FROM sessions WHERE user_id = ${who.userId} AND ended_by_freeze`;
+        expect(told).toHaveLength(0);
       }
     });
 

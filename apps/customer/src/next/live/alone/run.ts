@@ -35,6 +35,8 @@ export const limitsOf = ({ limits }: RunView): AloneRun['limits'] => ({
   day: limits.dailyLoss,
   total: limits.totalLoss,
 });
+/** An order that had left before the end has no answer yet. One that never traded sent none: `left` says what still comes of it. */
+export const isLeaving = (r: RunView): boolean => r.state === 'over' && r.isOnItsWay && !r.left;
 export const isByItself = (r: RunView): boolean => r.state === 'over' && r.ended !== null && !BY_THEM.has(r.ended.why);
 /** What a run is beside the trades of the account, an idea or a copy. */
 export const alsoRunOf = (r: RunView, all: readonly RunView[]): AlsoRun => ({
@@ -43,7 +45,7 @@ export const alsoRunOf = (r: RunView, all: readonly RunView[]): AlsoRun => ({
   ...(r.source === 'trader' || r.symbol === null ? { coin: null, what: 'copy' as const } : { coin: coinOf(r.symbol) }),
   state: r.state,
   closing: r.isClosing,
-  leaving: r.state === 'over' && r.isOnItsWay,
+  leaving: isLeaving(r),
   holds: holdsOf(r),
   limits: limitsOf(r),
   made: madeOf(r),

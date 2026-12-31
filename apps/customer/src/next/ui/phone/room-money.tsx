@@ -528,7 +528,7 @@ export function MoneyRoom(): JSX.Element {
   const left = useAllLeaves(),
     byName = useByName(places.find((p) => p.where === 'wallet' && !p.aside)),
     /** Nothing can go anywhere, and there is money to pay somebody with: then that is what the figure says. */ onlyByName =
-      byName && left?.now && cmp(left.amount, '0') <= 0 ? byName.amount : null,
+      byName && left?.now && cmp(left.amount, '0') <= 0 ? (left.kept?.left ?? byName.amount) : null,
     /** Beside a borrowed account their own wallet is in no sum. */ says = places
       .filter((p) => !p.aside)
       .map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount, worth: freePart(p) })),
@@ -540,7 +540,7 @@ export function MoneyRoom(): JSX.Element {
         .filter((p) => !p.aside && p.read !== 'unknown')
         .flatMap((p) =>
           (byName && p.where === 'wallet' ? byName.stuck : p.stuck)
-            .filter((x) => x.why !== 'check' && cmp(x.amount, '0.01') >= 0)
+            .filter((x) => x.why === 'loan' || (x.why !== 'check' && cmp(x.amount, '0.01') >= 0))
             .map((x) => {
               const name = heldName(p, x);
               return { id: `${p.where}-${x.why}-${x.words}`, amount: x.amount, words: name ? lower(name) : HELD_IN[p.where] };
@@ -584,6 +584,8 @@ export function MoneyRoom(): JSX.Element {
       >
         {lost ? (
           <span>It can’t be read right now</span>
+        ) : left?.kept ? (
+          <span className="kept">{left.kept.words}</span>
         ) : ready.length || byName || held.length || unread.length || unsaid.length ? (
           <>
             {ready.map((x) => (

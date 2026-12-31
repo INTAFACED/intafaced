@@ -50,7 +50,9 @@ import {
 import {
   signalOrderKey,
   type IdeaTerms,
+  type Look,
   type NewOrder,
+  type OrdersSeen,
   type PersonKey,
   type RunKey,
   type RunSignal,
@@ -307,10 +309,11 @@ export class SignalRuns {
       const venue = await this.deps.door.venue();
       const settled = await this.settledEarlier(r, hands);
       const { isSettled } = settled;
-      const open = await this.openOf(venue, r);
+      const look = await this.lookAt(venue, r);
+      const { open } = look;
       await this.deps.runs.beat(r.userId, r.runId, now, { ticks: r.strategyState.ticks + 1 });
       // It can neither open nor close. What is open keeps its stop, and whatever its limits say is done as soon as it has a permission again.
-      if (!holdsPermission(r, now)) return void (await this.waitsForPermission(r, terms, { venue, open, hands }));
+      if (!holdsPermission(r, now)) return void (await this.waitsForPermission(r, terms, { venue, look, hands }));
       // What closes goes on also while the figures of the day can't be read. What opens reads them itself, or doesn't open.
       const watched = await this.watch(r, terms, { venue, isSettled, began: now });
       mayAsk = isSettled;
@@ -319,7 +322,7 @@ export class SignalRuns {
       else if (isSettled && terms.source !== 'trader') {
         // Before anything of this look trades, so that the answer is about what was held when the candle closed.
         await this.ask(r, terms, open);
-        await this.follow(r, terms, { venue, open, hands });
+        await this.follow(r, terms, { venue, look, hands });
       }
       const error = settled.error ?? watched.error;
       if (error !== null) throw error;
@@ -336,7 +339,7 @@ export class SignalRuns {
   private async waitsForPermission(
     r: LiveRunRecord,
     terms: SignalTerms,
-    at: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
+    at: { venue: UserVenue; look: Look; hands: RunHands },
   ): Promise<void> {
     // Of a trader nothing is asked meanwhile. What they opened is too old once it goes on, and what they closed is closed then.
     if (terms.source !== 'trader') {
@@ -747,11 +750,7 @@ export class SignalRuns {
 
   // What a signal asks for
 
-  private async follow(
-    r: LiveRunRecord,
-    terms: IdeaTerms,
-    at: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
-  ): Promise<void> {
+  private async follow(r: LiveRunRecord, terms: IdeaTerms, at: { venue: UserVenue; look: Look; hands: RunHands }): Promise<void> {
     await this.store.answerSignals(r, { at: this.deps.now(), isOver: false });
     const signal = await this.store.nextSignal(r);
     if (!signal) return;
@@ -766,7 +765,7 @@ export class SignalRuns {
   private async act(
     r: LiveRunRecord,
     { terms, signal }: { terms: IdeaTerms; signal: RunSignal & { readonly isOvertaken: boolean } },
-    { venue, open, hands }: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
+    { venue, look, hands }: { venue: UserVenue; look: Look; hands: RunHands },
   ): Promise<string | null> {
     const earlier = await this.store.order(r, signalOrderKey(r.runId, signal.candle, 'open'));
     if (earlier)
@@ -776,7 +775,7 @@ export class SignalRuns {
           ? 'opened'
           : 'not opened: its order was taken back or refused';
     if (signal.isOvertaken) return 'not opened: a way out came in after it';
-    const held = open.find((one) => one.symbol === terms.symbol);
+    const held = look.open.find((one) => one.symbol === terms.symbol);
     if ((held?.side ?? 'flat') === signal.target) return held ? 'held' : 'flat';
     if (!holdsPermission(r, this.deps.now())) return null;
     if (held) {
@@ -784,7 +783,7 @@ export class SignalRuns {
       // An alert can be held back on its way. One that is too old to open says nothing about now, unless it only wants out or already began.
       if (terms.source === 'alert' && signal.target !== 'flat' && this.isLate(terms, signal) && !(await this.store.order(r, key)))
         return 'not opened: too long after the alert, so what is open stays open';
-      await this.close(r, held, { venue, hands, key, kind: 'strategy' });
+      await this.close(r, held, { venue, hands, key, kind: 'strategy', seen: look.seen });
       if ((await this.openOf(venue, r)).some((one) => one.symbol === terms.symbol)) return null;
       if (signal.target === 'flat') return 'closed';
     }
@@ -840,7 +839,7 @@ export class SignalRuns {
       return held.limits;
     };
     return {
-      open: () => this.openOf(venue, r),
+      look: () => this.lookAt(venue, r),
       markets: async () => (await venue.markets(accountOf(r))).value,
       priceOf: (symbol) => this.midOf(venue, symbol),
       limits,
@@ -852,7 +851,7 @@ export class SignalRuns {
         );
         return { worth, own, stays, left: await this.roomOf(venue, r, terms).catch(() => null) };
       },
-      closes: (position, size, key) => this.close(r, position, { venue, hands, key, kind: 'strategy', size }),
+      closes: (position, part, key) => this.close(r, position, { venue, hands, key, kind: 'strategy', ...part }),
       opens:
         hands.mayOpen && this.deps.isOn
           ? ({ symbol, side, size, untilMs }, actionKey, from) => {
@@ -1269,15 +1268,24 @@ export class SignalRuns {
       key,
       kind,
       size = position.size,
-    }: { venue: UserVenue; hands: RunHands; key: string; kind: 'strategy' | 'liquidate'; /** Left out: all of it. */ size?: Amount },
+      seen,
+    }: {
+      venue: UserVenue;
+      hands: RunHands;
+      key: string;
+      kind: 'strategy' | 'liquidate';
+      /** Left out: all of it. */ size?: Amount;
+      /** Of the look that saw this position. */ seen: OrdersSeen;
+    },
   ): Promise<void> {
     const tries = await this.store.triesOf(r, key);
     const last = tries.at(-1);
     if (last && last.settledAt === null) return;
     const now = this.deps.now();
     if (last && now.getTime() - last.createdAt.getTime() < Math.min(FIRST_PAUSE_MS * 2 ** (tries.length - 1), LONGEST_PAUSE_MS)) return;
-    // Another process may have closed this part since the position was read, and then a second try would close as much once more.
-    if (last && size !== position.size) {
+    // How much of it goes was counted from the size it had then. A stop can have gone off since, and that is no order of this run.
+    const isPart = size !== position.size;
+    if (isPart) {
       const there = (await this.openOf(venue, r)).find((one) => one.symbol === position.symbol);
       if (there?.side !== position.side || there.size !== position.size) return;
     }
@@ -1299,7 +1307,9 @@ export class SignalRuns {
         createdAt: now,
       },
       personOf(r),
+      { seen, isPart },
     );
+    // Something else of this run went out there meanwhile. The next look sees what is open by then.
     if (admitted.is !== 'admitted') return;
     const sent = await this.send(r, admitted.order, { hands, intent: closingOrder(admitted.order) });
     if (sent.is === 'refused' && this.trouble.get(r.runId) !== sent.why) {
@@ -1347,8 +1357,8 @@ export class SignalRuns {
         if (error !== null) throw error;
         return;
       }
-      const open = await this.openOf(venue, r);
-      for (const one of open) await this.close(r, one, { venue, hands, key: `${endKey(r.runId)}:${one.symbol}`, kind: 'liquidate' });
+      const { open, seen } = await this.lookAt(venue, r);
+      for (const one of open) await this.close(r, one, { venue, hands, key: `${endKey(r.runId)}:${one.symbol}`, kind: 'liquidate', seen });
       if (error !== null) throw error;
       // Noted in the look that closed the last of it: until then its person could still be asked for a permission that closes nothing.
       const isDone = open.length === 0 || ((await this.openOf(venue, r)).length === 0 && (await this.store.unsettled(r)).length === 0);
@@ -1372,6 +1382,12 @@ export class SignalRuns {
   }
 
   // Reading
+
+  /** What is open, and which orders of this run that look already knows. Those are read first, so whatever goes out later isn't taken for seen. */
+  private async lookAt(venue: UserVenue, r: LiveRunRecord): Promise<Look> {
+    const seen = await this.store.ordersSeen(r);
+    return { seen, open: await this.openOf(venue, r) };
+  }
 
   private async openOf(venue: UserVenue, r: LiveRunRecord): Promise<readonly UserVenuePosition[]> {
     return (await venue.positions(accountOf(r))).value.filter((one) => compare(one.size, ZERO) > 0);

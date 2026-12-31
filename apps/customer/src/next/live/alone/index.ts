@@ -20,7 +20,7 @@ import type { z } from 'zod';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Dec, Known, Refused } from '../../plug';
-import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneTell } from '../../plug/alone';
+import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneTell, PermissionNow } from '../../plug/alone';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { AWAY, isLost, isSaid, OFF_HERE, OTHER, SILENT, wordsAtStart, wordsOf, type Failure } from './said';
@@ -430,6 +430,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
   }
   async function bringBack(id: string, closes = false): ReturnType<AlonePart['bringBack']> {
     let moved: Dec | null = null;
+    let permission: PermissionNow | undefined;
     const closed = new Set<string>();
     /** What it holds there, as our list says it: what the wallet signs is held against that. Right after a stop the list can lack it for a moment. */
     const heldBy = async (run: Listed, symbol: string) => {
@@ -463,7 +464,16 @@ export function createAlone(deps: AloneDeps): AlonePart {
       {
         no: (answer) =>
           isSettling(answer) ? 'What it sent last is still being settled, so nothing was signed. Press again in a moment.' : null,
-        next: async (run, { amount, sign, closing }) => {
+        next: async (run, { amount, sign, closing, takesBack, permission: stands }) => {
+          if (sign && takesBack) {
+            permission = 'gone';
+            return {
+              sign,
+              allowed: { step: 'take_back', account: run.account, agent: takesBack.agent },
+              so: `${moved === null ? '' : 'its money is back, and '}the permission stays at the exchange, where nothing uses it`,
+            };
+          }
+          if (stands) permission = stands;
           if (sign && closing) {
             const held = await heldBy(run, closing.symbol);
             closed.add(sign.actionKey);
@@ -485,7 +495,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         },
       },
     );
-    return done.ok ? { ok: true, amount: moved } : done;
+    return done.ok ? { ok: true, amount: moved, ...(permission && { permission }) } : done;
   }
   const renew = (id: string): Promise<AloneAnswer> =>
     settle(id, (_, with_) => api().call(STRATEGY_RUNS_RENEW, { runId: id, signed: with_ }), {

@@ -77,6 +77,8 @@ export const saysYesTo = (yes: { readonly verdict: string; readonly terms: Shown
 /** The terms as the money, the stop and the limits of a run. What it may lose in all it may also lose in one day: the terms know only one. */
 export function runOfTerms(shown: Shown, { maxOrder }: Pick<RunLimits, 'maxOrder'>) {
   const terms = termsSchema.parse(shown.terms);
+  if (!keepsToItsOwn(terms))
+    throw new Error('these terms trade with borrowed money, or with a stop farther away than the exchange lets it be');
   const money = parseAmount(terms.money);
   const mostLoss = formatAmount(mul(money, parseAmount(terms.mostLoss), 'floor'));
   return {

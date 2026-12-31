@@ -26,6 +26,7 @@ const PARTS = {
   '../copy/words': () => import('../copy/words'),
   '../moves/sending': () => import('../moves/sending'),
   '../rest': () => import('../rest'),
+  '../rooms/savings': () => import('../rooms/savings'),
   '../say/whole': () => import('../say/whole'),
   '../../base/aside': () => import('../../base/aside'),
   '../../base/bare-trades': () => import('../../base/bare-trades'),

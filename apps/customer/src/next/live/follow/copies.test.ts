@@ -249,6 +249,8 @@ it('starts none beside another copy of the same trader', async () => {
     [{ state: 'over', trades: false, open: [], isOnItsWay: true }, 'still holds something'],
     // Its person stopped it and kept what it held.
     [{ state: 'over', trades: false }, 'still holds something'],
+    // It is over, and what it still holds can't be read right now.
+    [{ state: 'over', trades: false, open: null }, 'still holds something'],
     [null, 'Nobody can say right now whether you follow them already'],
   ] as const) {
     say(now);

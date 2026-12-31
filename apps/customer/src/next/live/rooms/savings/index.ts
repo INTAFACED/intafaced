@@ -58,9 +58,13 @@ export function createSavings(deps: RoomDeps): SavingsPart {
         const signatures = await signAll(toSign, mine);
         if ('refused' in signatures) return signatures;
         const user = userId.read();
-        if (user !== null) maybeSavings(user);
-        const answer = await sure(() => call(overviewSchema, `/v1/plans/${id}/sign`, { signatures }));
-        return answer.ok ? null : refusalOf(answer);
+        const over = user === null ? null : maybeSavings(user, plan);
+        try {
+          const answer = await sure(() => call(overviewSchema, `/v1/plans/${id}/sign`, { signatures }));
+          return answer.ok ? null : refusalOf(answer);
+        } finally {
+          over?.();
+        }
       }),
     off: () =>
       during(async ({ person, mine }) => {
