@@ -1,14 +1,12 @@
 const a=t.timedA,p=a.page,cdp=await p.context().newCDPSession(p);
-await p.evaluate(()=>{window.phoneStates=[document.visibilityState];document.addEventListener('visibilitychange',()=>window.phoneStates.push(document.visibilityState))});
-const expose=async key=>print('RESULT',key,await p.evaluate(()=>({states:window.phoneStates,seen:document.visibilityState,focused:document.hasFocus()})));
-await expose('initial');
-await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:false});
-const tab=await a.ctx.newPage();
-await tab.bringToFront();await tab.waitForTimeout(600);
-await expose('next tab');
-await cdp.send('Page.setWebLifecycleState',{state:'frozen'});
-await tab.waitForTimeout(700);
-await cdp.send('Page.setWebLifecycleState',{state:'active'});
-await expose('after freeze');
-await p.bringToFront();await p.waitForTimeout(350);await expose('back');
-await tab.close();await cdp.detach();
+const mark=()=>p.evaluate(()=>{window.states=[document.visibilityState];for(const e of ['freeze','resume','visibilitychange','blur','focus'])document.addEventListener(e,()=>window.states.push([e,document.visibilityState]));window.beats=0;window.clock=setInterval(()=>window.beats++,100);});
+const evidence=async phase=>print('RESULT '+phase,await p.evaluate(()=>{clearInterval(window.clock);return {states:window.states,beats:window.beats}}));
+let w;
+try{w=await cdp.send('Browser.getWindowForTarget');await mark();try{await cdp.send('Browser.setWindowBounds',{windowId:w.windowId,bounds:{windowState:'minimized'}});await new Promise(r=>setTimeout(r,1800));}finally{await cdp.send('Browser.setWindowBounds',{windowId:w.windowId,bounds:{windowState:'normal'}});}await evidence('minimize');}catch{print('RESULT minimize not supported');}
+await mark();
+try{await cdp.send('Page.setWebLifecycleState',{state:'frozen'});await new Promise(r=>setTimeout(r,2000));}
+finally{await cdp.send('Page.setWebLifecycleState',{state:'active'});}
+await evidence('freeze');
+try{await mark();await cdp.send('Emulation.setPageVisibilityOverride',{visibilityState:'hidden'});await new Promise(r=>setTimeout(r,950));await cdp.send('Emulation.setPageVisibilityOverride',{visibilityState:'visible'});await evidence('visibility');}
+catch{print('RESULT visibility not supported');await evidence('end');}
+await cdp.detach();
