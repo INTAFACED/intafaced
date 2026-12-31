@@ -17,8 +17,10 @@ const weekly = await pick('Every week');
 await t.go('/money');
 await page.getByRole('button', { name: 'Your account' }).click();
 await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'Sign out', exact: true }).last().click();
-await page.waitForTimeout(5000);
+const outs = page.getByRole('button', { name: /Sign out/ });
+const press = async () => { for (const b of await outs.all()) { const r = await b.boundingBox(); if (r && r.x > 1000) { await b.click(); return true; } } return false; };
+if (!(await press())) { await outs.last().click(); await page.waitForTimeout(2000); await press(); }
+await page.waitForTimeout(6000);
 await t.snap('signed-out-2');
 const gone = (await page.locator('body').innerText()).slice(0, 300);
 t = await home();
