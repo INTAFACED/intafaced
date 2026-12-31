@@ -18,6 +18,32 @@ test('a step leaves this computer only when it holds nothing private', () => {
   assert.equal(toSend(`await page.screenshot({ path: '${os.homedir()}/a.png' })`), "await page.screenshot({ path: '/tmp/home/a.png' })");
 });
 
+test('public step output hides every temporary tester, even after a retry, without losing contract addresses', () => {
+  const wallets = new Set();
+  const { print, said } = teller(wallets);
+  const first = '0x' + 'ab'.repeat(20);
+  const second = '0x' + 'cd'.repeat(20);
+  const contract = '0x' + 'ef'.repeat(20);
+  wallets.add(first);
+  print('error ' + first);
+  wallets.add(second);
+  print({ owner: second.toUpperCase(), token: contract, previous: first });
+  assert.equal(said(), `error [tester]\n{"owner":"[tester]","token":"${contract}","previous":"[tester]"}\n`);
+});
+
+test('the printed screen hides the three abbreviated forms of the tester, not other addresses', () => {
+  const owner = '0x' + 'ab'.repeat(20);
+  const { print, said } = teller(new Set([owner]));
+  for (const [left, right] of [
+    [6, 4],
+    [8, 6],
+    [10, 6],
+  ]) {
+    print({ shown: owner.slice(0, left).toUpperCase() + '…' + owner.slice(-right), other: '0xabcd…1234' });
+  }
+  assert.equal(said(), '{"shown":"[tester]","other":"0xabcd…1234"}\n'.repeat(3));
+});
+
 // A request that fails tells its headers in its message, and what a walk says is public. The tokens here are made up.
 test('an error in a walk never says a header or a token, whole or cut off', () => {
   const part = (text) => Buffer.from(text).toString('base64url');
@@ -60,6 +86,74 @@ test('an error in a walk never says a header or a token, whole or cut off', () =
     'New password: type it twice',
   ])
     assert.equal(unspoken(usual), usual);
+});
+
+// The same headers and cookies as a step has them in hand. Every value here is made up.
+test('a walk never says the value of a cookie or a header it prints as data, whole, nested or cut off', () => {
+  const made = 'madeUpOpaqueValue0123456789';
+  const forms = [
+    { cookie: `session=${made}; quoted="${made}"; last=${made}` },
+    { 'set-cookie': `session=${made}; Path=/` },
+    { 'set-cookie': [`session=${made}; Path=/`, `other=${made}`, `ends=${made}\\`] },
+    { authorization: `Basic ${made}` },
+    { 'Proxy-Authorization': `Digest username="${made}", response="${made}"` },
+    [{ name: 'session', value: made }],
+    [{ name: 'ifc_rt', value: made, domain: 'app.local-test.invalid', path: '/' }],
+    [{ name: 'ifc_rt', value: '48213', domain: 'app.local-test.invalid', path: '/' }],
+    [{ name: 'Cookie', value: `ifc_rt=${made}` }],
+    [{ name: 'set-cookie', value: `session=${made}; Path=/` }],
+    [{ name: 'authorization', value: `Basic ${made}` }],
+    [['cookie', `session=${made}`]],
+  ];
+  const quiet = (text, of) => {
+    for (const piece of [made.slice(0, 4), '48213', made.slice(-4)]) assert.ok(!text.includes(piece), `${of}\n${text}`);
+    assert.ok(text.includes('(left out)'), `${of}\n${text}`);
+  };
+  for (const form of forms) {
+    const beside = Array.isArray(form) ? [...form, { name: 'accept', value: '*/*' }] : { ...form, accept: '*/*' };
+    const json = JSON.stringify(beside);
+    const { print, said } = teller();
+    print(beside);
+    print(json);
+    print(JSON.stringify(beside, null, 2));
+    print('it had', { seen: beside, after: 'still said' });
+    print({ seen: json, after: 'still said' });
+    print({ seen: JSON.stringify({ deeper: JSON.stringify(beside, null, 2) }), after: 'still said' });
+    quiet(said(), json);
+    // Only the value goes: what stands beside and after it is still said, and the first line is still JSON.
+    assert.equal(said().match(/\*\/\*/g).length, 6, said());
+    assert.equal(said().match(/still said/g).length, 3, said());
+    assert.deepEqual(Object.keys(JSON.parse(said().split('\n')[0])), Object.keys(beside));
+    quiet(why(new Error(`refused: ${json}`)), json);
+    // Cut anywhere inside the value, alone and inside something else.
+    for (let cut = json.search(/madeUp|48213/) + 4; cut < json.search(/\*\/\*/); cut += 3) {
+      const { print, said } = teller();
+      print(json.slice(0, cut));
+      print({ seen: json.slice(0, cut), after: 'still said' });
+      print({ seen: JSON.stringify({ deeper: json }).slice(0, cut + 20) });
+      quiet(said(), `${cut}: ${json}`);
+    }
+  }
+  quiet(unspoken(`{ 'set-cookie': 'session=${made}', cookies: [ { name: 'ifc_rt', value: '${made}' } ] }`), 'as node shows it');
+  // What walks print all day stays as it is.
+  for (const usual of [
+    { accept: '*/*', 'content-type': 'application/json', 'x-request-id': '7f3a' },
+    [
+      { name: 'content-type', value: 'application/json; charset=utf-8' },
+      { name: 'size', value: '0.0125' },
+      { name: 'coin', value: 'Bitcoin', seen: true },
+      { name: 'Take profit', value: '$71,250.50' },
+      { name: 'note', value: 'nothing of yours is open' },
+      { name: 'wallet', value: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238' },
+      { name: 'value', type: 'uint256' },
+    ],
+    { cookie: '', cookies: 2, signedIn: true, buttons: ['Accept cookies', 'Decline'] },
+  ]) {
+    const { print, said } = teller();
+    print(usual);
+    print({ seen: JSON.stringify(usual, null, 2) });
+    assert.equal(said(), `${JSON.stringify(usual)}\n${JSON.stringify({ seen: JSON.stringify(usual, null, 2) })}\n`);
+  }
 });
 
 test('no step opens the beta or another room of our box', () => {

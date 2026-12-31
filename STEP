@@ -1,5 +1,0 @@
-globalThis.P = print;
-globalThis.said = async (pg) => flat(await pg.locator('.lab-answer').first().innerText());
-for (const w of ["Buy HYPE when it falls 5% in a day, sell when it's up 3%, stop at 4%", 'Short HYPE on the 1 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%']) try {
-  await idea(page, w); P(w.slice(0, 50) + ' => ' + (await said(page)));
-} catch (e) { P('FAILED ' + w.slice(0, 40) + String(e).slice(0, 80) + flat(await page.locator('main.lab').innerText()).slice(-700)); }
