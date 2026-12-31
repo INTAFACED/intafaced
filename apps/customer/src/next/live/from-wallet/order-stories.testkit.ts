@@ -531,6 +531,8 @@ const DENIES = /nothing (?:more )?(?:was (?:ordered|sent)|left|of this one left)
 const ORDERS_ONLY = /nothing was ordered|nothing of this one left/i;
 /** They may still know that something else went before. */
 const NO_MORE = /nothing more was (?:ordered|sent)/i;
+/** Another tab may be at it too, so it speaks of this page alone, and of the time since they went on with it here. */
+const THIS_PAGE = /this page (?:ordered|sent) nothing more/i;
 /** These send nobody to order again: they say where to look first. */
 const LOOKS_FIRST: readonly string[] = [
   'next.busy',
@@ -664,6 +666,14 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
         `${page.name} hears of ${short(press)}: ${said.ok ? 'yes' : 'no'}${said.code ? ` ${said.code}` : ''} ${said.words.slice(0, 160)}`,
       );
       if (said.ok && !said.words && said.id) accepted.push({ press, id: said.id });
+      if (!said.ok && page.user.read() === run.visit && THIS_PAGE.test(said.words)) {
+        const its = sent.filter((one) => one.press === press && one.page === page && one.at >= run.began);
+        // The next step begins only once a permission is in a block, and "more" is said of what came after that one.
+        const one = its.find((x) => x.places !== null || (canLand(x) && !works(x.hash)));
+        if (one) wrong('told nothing', `${short(press)} hears “${said.words}”, and this very page sent its transaction ${one.nonce}`);
+        if (posted.some((x) => x.press === press && x.page === page && x.at >= run.began))
+          wrong('told nothing', `${short(press)} hears “${said.words}”, and our service has the order from this very page`);
+      }
       if (said.ok || page.user.read() !== run.visit || LOOKS_FIRST.includes(said.code ?? '') || !DENIES.test(said.words)) return;
       // What another device sent nobody can know here. They see it there, and the words speak of what happened here.
       const near = sent.filter((one) => one.press === press && one.page.device === page.device);
