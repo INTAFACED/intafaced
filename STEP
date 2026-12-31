@@ -1,9 +1,9 @@
-const href = kit.phone().filter((x) => x.kind === 'trade.wait.ready').at(-1).href, base = 'https://app.local-test.invalid', n = kit.phone().length;
-await page.goto(base + href); const two = await page.context().newPage(); await two.goto(base + href); await page.waitForTimeout(9000);
-const review = async (p, name) => { let d = p.locator('dialog[open]').last(); if (!(await d.isVisible().catch(() => false))) { await p.locator('.waitGo').first().click({ timeout: 8000 }).catch((e) => print(name + ' ' + e.message.slice(0, 100))); await p.waitForTimeout(3000); } d = p.locator('dialog[open]').last(); print(name + ': ' + (await d.innerText().catch(() => 'no review')).replace(/\s+/g, ' ').slice(0, 420)); return d.getByRole('button', { name: /^Confirm/ }); };
-const a = await review(page, 'one'), b = await review(two, 'two'); await t.snap('f-review');
-await Promise.all([a.click({ timeout: 8000 }).catch((e) => print('one ' + e.message.slice(0, 160))), b.click({ timeout: 8000 }).catch((e) => print('two ' + e.message.slice(0, 160)))]);
-await page.waitForTimeout(9000);
-for (const [p, name] of [[page, 'one'], [two, 'two']]) print(name + ' after: ' + (await p.locator('dialog[open], .receipt, [class*=eceipt]').last().innerText().catch(() => 'nothing')).replace(/\s+/g, ' ').slice(0, 330));
-print('exchange: ' + (await kit.bookLine(await kit.venueBook(user)))); print(JSON.stringify((await kit.venueBook(user)).orders.map((o) => ({ ...o })), (k, v) => (typeof v === 'bigint' ? String(v) : v)).slice(0, 700)); await t.snap('f-sent');
-print(JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title, x.body.replace(/^TEST.*?sent\. /, '')]))); await two.close();
+const n = kit.phone().length;
+await page.getByRole('button', { name: 'Review again' }).first().click({ timeout: 6000 }).catch((e) => print('again: ' + e.message.slice(0, 120))); await page.waitForTimeout(4000);
+print('again: ' + (await page.locator('dialog[open]').last().innerText().catch(() => 'closed')).replace(/\s+/g, ' ').slice(0, 300)); await t.snap('f-again');
+await page.reload(); await page.waitForTimeout(7000);
+await page.locator('[role=tab]').filter({ hasText: /Open orders/ }).first().click({ timeout: 5000 }).catch(() => print('no tab')); await page.waitForTimeout(1500);
+print('list: ' + (await page.locator('.openOrders tr').allInnerTexts()).join(' ## ').replace(/\s+/g, ' ')); print('ready: ' + (await page.locator('.waitReady').count()));
+await page.goto('about:blank');
+await kit.price('ETH', 3150); await page.waitForTimeout(190000); await kit.price('ETH', 3300); await page.waitForTimeout(150000);
+print('crossed again: ' + (await kit.bookLine(await kit.venueBook(user))) + ' · ' + JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title])));
