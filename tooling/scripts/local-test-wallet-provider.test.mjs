@@ -480,7 +480,9 @@ test('one that went in without a word is told of before the same is paid again, 
   assert.equal((await pay(0, 'aa')).status, 503);
   [isAway] = [false, line.does('yes'), line.mine()];
   assert.equal((await pay(1, 'bb')).status, 200, 'something else goes on');
-  assert.equal((await pay(2, 'aa')).body.error, 'already_waiting');
+  const told = await pay(2, 'aa');
+  assert.equal(told.body.error, 'already_waiting');
+  assert.ok(told.body.agoMs >= 0 && told.body.agoMs < 60_000, 'and when that was');
   assert.equal((await pay(2, 'aa')).status, 200);
   assert.equal(line.pool.size, 3);
 });
