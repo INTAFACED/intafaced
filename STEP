@@ -1,8 +1,9 @@
-t = await open('phone'); const p = t.page; const c = p.context();
-const say = async (n,k=1100) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
-await c.clearCookies(); await p.goto('/home').catch(()=>{}); await p.evaluate(()=>{localStorage.clear();sessionStorage.clear()}).catch(()=>{});
-await p.goto('/'); await kit.wait(3500); await say('01-stranger');
-await p.getByRole('button',{name:'Skip',exact:true}).last().click({timeout:4000}).catch(()=>print('no skip')); await kit.wait(1500); await say('02-after-skip');
-await p.goto('/register'); await kit.wait(1500); await say('03-register');
-const who = kit.freshTester(); globalThis.who2 = who;
-await kit.field(p,'Email').fill(who.email); await kit.btn(p,'Send me a code').click(); await kit.wait(2000); await say('04-code');
+t = await open('phone'); const p = t.page;
+const say = async (n,k=700) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
+const mail = /to ([^\s]+@[^\s]+?)\./.exec(await p.locator('body').innerText().then(x=>x.replace(/\n/g,' ')))?.[1] + (''), m = /(walk[^\s]+@local-test\.invalid)/.exec(await p.locator('body').innerText())[1];
+await kit.field(p,'The 6 digits').fill(await t.mailedCode(m,'signup-code')); await kit.wait(2000); await say('05-about-you');
+await kit.field(p,'Full name, as on your papers').fill('TEST Walk Person'); await kit.field(p,'Born: day month year').fill('01051990');
+for (const l of ['Nationality','Country you live in']) await kit.field(p,l).selectOption('DE');
+await p.getByRole('radio',{name:'No',exact:true}).check(); await kit.field(p,'Choose a password').fill('TEST-walk-9a-'+Math.random().toString(36).slice(2)+'X'); await kit.btn(p,'Open my account').click();
+await p.waitForURL(u=>!/register/.test(u.pathname),{timeout:20000}).catch(()=>print('still at the form')); await kit.wait(4000); await say('06-first-home',1800);
+print(String(await kit.pressable(p)).slice(0,1200));
