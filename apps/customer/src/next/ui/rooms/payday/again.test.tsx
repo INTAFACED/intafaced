@@ -55,7 +55,7 @@ it('offers it only for a bill that arrived', () => {
 async function draw(bank: Partial<BankPart>, of: BankHome = home) {
   const el = document.body.appendChild(document.createElement('div')),
     form = createRef<BillForm>(),
-    desk = { bank: bank as BankPart, home: of };
+    desk = { bank: bank as BankPart, home: of, open: true };
   await act(async () =>
     createRoot(el).render(
       <>

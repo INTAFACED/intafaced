@@ -27,6 +27,8 @@ export interface BankPlan extends BankPrice,Repeat {
  id:string;
  source:'new'|'bill';
  firstMs:string;
+ timeZone?:string;
+ nextMs?:string;
  /** The day printed on the invoice, independent of when the payment goes. */
  invoiceDueDay?:string;
  reference?:string;
@@ -38,6 +40,7 @@ export interface BankOrder extends BankPrice,Repeat {
  id:string;
  plan:string;
  dueMs:string;
+ monthly?:{day:string;timeZone:string;stopped:boolean;nextMs:string|null}|undefined;
  invoiceDueDay?:string|undefined;
  repeatedFrom?:string|undefined;
  billLabel?:string|undefined;
@@ -57,6 +60,7 @@ export interface Receiving {
  events:{id:string;cents:string;stage:'credited'|'recalled'|'missing'|'different'|'review'}[];
 }
 export interface BankHome {
+ monthlyBills?:boolean|undefined;
  receiving:Receiving|null;
  directory:(Destination&Pick<BankPayee,'name'|'currency'>)[];
  payees:BankPayee[];
@@ -71,5 +75,6 @@ receive():Promise<Receiving>;
  quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
  cancel(planId:string):Promise<BankOrder[]>;
+ skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;
  orders():Promise<BankOrder[]>;
 }

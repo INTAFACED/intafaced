@@ -9,6 +9,8 @@
 
 #[path = "automations_pay_yourself_db/bank.rs"]
 mod bank_receipts;
+#[path = "automations_pay_yourself_db/monthly.rs"]
+mod monthly;
 
 use crate::support;
 
