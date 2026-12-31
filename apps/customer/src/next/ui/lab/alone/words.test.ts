@@ -230,7 +230,9 @@ describe('its limits', () => {
       );
     expect(says({ bare: [] }, '40.009')).toBe('$40.00 can go to it now. Your open trades need the rest of your $4,104.00.');
     // Nothing is held back, or nobody can say: then nothing is blamed.
-    expect([says({}, null), says({ free: null }), says({ free: '0' }), says({}, '4104.001'), says({ open: 0 }, '40')]).toEqual(Array(5).fill(null));
+    expect([says({}, null), says({ free: null }), says({ free: '0' }), says({}, '4104.001'), says({ open: 0 }, '40')]).toEqual(
+      Array(5).fill(null),
+    );
 
     const room: Room = { ...ROOM, leaves: '0', held: says({}) };
     expect(haveWords(room)).toBe(room.held);

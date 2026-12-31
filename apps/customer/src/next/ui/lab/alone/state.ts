@@ -163,9 +163,7 @@ export function useAlone(plug: Plug) {
       held: heldWords(leaves, {
         free: account?.free ?? null,
         open: open?.length ?? 0,
-        bare: (open ?? [])
-          .filter((one) => coverOf(one).is === 'none')
-          .map(({ market, side }) => ({ name: baseOf(plug, market), side })),
+        bare: (open ?? []).filter((one) => coverOf(one).is === 'none').map(({ market, side }) => ({ name: baseOf(plug, market), side })),
         told,
       }),
       lies,
