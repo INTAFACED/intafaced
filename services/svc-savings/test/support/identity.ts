@@ -15,7 +15,7 @@ class Accounts extends Set<string> {
     return super.delete(userId);
   }
   override clear(): void {
-    for (const userId of [...this]) this.delete(userId);
+    this.forEach((userId) => this.delete(userId));
   }
 }
 
