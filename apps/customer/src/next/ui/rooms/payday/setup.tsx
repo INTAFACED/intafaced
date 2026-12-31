@@ -87,7 +87,7 @@ export function NextBill({ setup, day, ...choice }: Choice & { setup: Setup; day
             <Money n={sub(choice.rent, free)} /> short in free Spending.
           </>
         ) : (
-          <>Enough in free Spending now. Only a confirmed reserve protects it.</>
+          <>Enough in free Spending now. It’s safe for this bill once you set it aside.</>
         )}
       </p>
       {plan && plug.editPayday && plug.spend && plug.money && !same ? (

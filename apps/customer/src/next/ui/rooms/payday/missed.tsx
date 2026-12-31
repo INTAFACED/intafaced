@@ -112,7 +112,7 @@ export function MissedPayment({
                 {bill.leavesAt ? 'The wait for a new recipient still applies.' : ''}
               </>
             ) : (
-              'Cancel this payment and return any reserve to Spending?'
+              'Cancel this payment and return its money to Spending?'
             )}
           </p>
           <div className="pd-do">
