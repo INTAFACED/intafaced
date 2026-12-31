@@ -1,7 +1,10 @@
-await page.getByRole('tab',{name:'History'}).or(page.getByRole('button',{name:'History',exact:true})).first().click();
-await page.locator('.historyNav').first().waitFor({timeout:20000});
+await page.getByRole('tab',{name:'Closed trades'}).or(page.getByRole('button',{name:'Closed trades'})).first().click();
+await page.waitForTimeout(2000);
+await t.snap('closed');
+await page.getByRole('button',{name:'Play back a trade'}).first().click();
+await page.locator('.replay').first().waitFor({timeout:25000});
+const read=()=>page.evaluate(()=>{const e=document.querySelector('.replay'),s=getComputedStyle(e),i=e.querySelector('input[type=range]'),b=e.querySelector('b');return {pos:s.position,bottom:s.bottom,display:s.display,range:i&&getComputedStyle(i).width,b:b&&getComputedStyle(b).minWidth,text:e.innerText.replace(/\n+/g,' ')}});
+print(await read());
 await page.waitForTimeout(3000);
-const styles=()=>page.evaluate(()=>{const s=(q)=>{const e=document.querySelector(q);return e?getComputedStyle(e):null};return {nav:[s('.historyNav')?.display,s('.historyNav')?.height],table:s('.historyTable')?.maxHeight,first:getComputedStyle(document.querySelector('.historyTable td')||document.body,'::first-letter').textTransform,small:s('.historyEmpty > small')?.padding,tabs:[...document.querySelectorAll('.historyNav button')].map(b=>b.textContent.trim()),text:document.querySelector('.historyTable')?.innerText.slice(0,200)}});
-print(await styles());
-await t.snap('history');
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/play|replay|back/i.test((b.getAttribute('aria-label')||'')+b.textContent+b.title)).map(b=>[b.getAttribute('aria-label'),b.textContent.trim().slice(0,40),b.title])));
+await t.snap('replay');
+print(await read());
