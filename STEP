@@ -1,7 +1,7 @@
 page.setDefaultTimeout(5000);
 const state=()=>page.evaluate(()=>({order:document.querySelector('.ticket').dataset.market, charts:[...document.querySelectorAll('[data-box]')].filter(b=>b.querySelector('.chart')).map(b=>b.dataset.box+':'+b.querySelector('.chart').dataset.market)}));
-await page.getByRole('option',{name:/Top three charts/}).click(); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
 const dl=page.locator('dialog[open]');
-print('dialog', await dl.count()? (await dl.first().innerText()).replace(/\s+/g,' ').slice(0,600):null);
+print('dialog', await dl.count()? (await dl.first().innerText()).replace(/\s+/g,' ').slice(0,400):null);
 print('state', await state());
-await t.snap('after-top3');
+await t.snap('after-top3b');
