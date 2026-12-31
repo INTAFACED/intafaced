@@ -1,11 +1,8 @@
 let d=page.locator('dialog[open], [role=dialog]').last();
-if (!await d.isVisible().catch(()=>false) || !(await d.innerText()).includes('Order details')) {
-  await page.keyboard.press('Escape').catch(()=>{});
-  await page.getByRole('button',{name:/Review · long/}).click();
-  await page.waitForTimeout(1500);
-  d=page.locator('dialog[open], [role=dialog]').last();
-}
-await d.getByText('Order details').click();
-await page.waitForTimeout(800);
-await t.snap('07-review-details');
-return (await d.innerText()).replace(/\n+/g,' | ').slice(0,2000);
+const confirm = page.getByRole('button',{name:/Confirm buy/});
+if (!await confirm.isVisible().catch(()=>false)) { await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(1500); }
+await confirm.click();
+await page.waitForTimeout(8000);
+await t.snap('08-sent');
+const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+return {receipt: (await d.innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,1500), bottom: all.slice(all.indexOf('Positions |'), all.indexOf('Positions |')+900)};
