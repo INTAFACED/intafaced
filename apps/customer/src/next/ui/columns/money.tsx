@@ -2,12 +2,14 @@
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp } from '../../base/dec.ts';
+import { useFrozen } from '../../base/frozen.ts';
 import { toIdeaPage } from '../../base/lab-of.ts';
 import type { Change, Dec, Live, Range } from '../../plug.ts';
 import type { Also } from '../../plug/also.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Where } from '../../plug/money.ts';
 import { gapLine, inCents } from '../../base/total.ts';
+import { FROZEN } from '../pay/words.ts';
 import { Moves } from './below.tsx';
 import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
@@ -408,7 +410,8 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
     [to, set] = useState(''),
     name = !looksUpNames(plug) && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
     stays = staysHome(plug),
-    ok = to.trim().length > 10 && !name;
+    ok = to.trim().length > 10 && !name,
+    frozen = useFrozen(plug);
   return (
     <>
       <Head face={<Sign of="person" />} name={asset ? `Send ${asset}` : 'Send money'} sub="To somebody you know, or to an address" />
@@ -446,8 +449,8 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
         >
           Go on
         </Go>
-        {coins.length ? <Part name="You can send" a="" b="at most" /> : <NothingToSend />}
-        {coins.map((w) => (
+        {frozen ? <Words warn>{FROZEN}</Words> : coins.length ? <Part name="You can send" a="" b="at most" /> : <NothingToSend />}
+        {(frozen ? [] : coins).map((w) => (
           <Row
             key={w.id}
             id={`can:${w.id}`}

@@ -78,6 +78,7 @@ function trading(get: Get): Answer<Trading> {
     const separate = now.asset === 'USDC-PERP' && now.whole === undefined ? now.dexEquity : undefined;
     const extra = separate?.known ? separate.value.filter((one) => dec(one.equity) !== ZERO) : null;
     const other = otherSide(now, rows);
+    const owes = rows.find((one) => one.asset === now.asset)?.owed;
     const main = (symbol: string) => !separate || !symbol.includes(':');
     const [behind, waiting] = [
       held.filter((one) => main(one.symbol) && positive(liesBehind(one))),
@@ -105,6 +106,7 @@ function trading(get: Get): Answer<Trading> {
       leaves: account.withdrawable(get, now),
       because: becauseOf(now),
       ...(other ? { forCoins: other.all } : {}),
+      ...(owes ? { owed: owes } : {}),
       stays: stays(up),
       apart: has(vaults) ? vaults.value.filter((one) => positive(one.amount)) : vaults.missing === 'loading' ? [] : null,
       positions: behind.map((one): Kept => ({
@@ -363,7 +365,11 @@ function seenNow(get: Get): Answer<Seen> {
   );
   const moving = once(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
-  if (moving.apart && whole?.whose === whose && has(whole.seen) && has(seen)) return whole.seen;
+  if (moving.apart && has(seen)) {
+    if (whole?.whose === whose && has(whole.seen)) return whole.seen;
+    // A page that has just been opened has no sum from before, and none that is wrong for a moment.
+    return LOADING;
+  }
   whole = { whose, seen };
   return seen;
 }

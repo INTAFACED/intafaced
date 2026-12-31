@@ -268,14 +268,18 @@ it('says what is held by any part of the app, and how much of the day is left', 
   expect(await shop(tom, '8')).toMatchObject({ ok: true });
   expect(await w.ok(tom, call.OVERVIEW_READ)).toMatchObject({ held: '8', free: '2', day: { limited: false, left: null } });
   await say(tom, 'day', { day: '9' });
-  const began = Date.now();
   const { day, freeAt, standing } = await w.ok(tom, call.OVERVIEW_READ);
   // Of which moment that is, so that whoever has a later answer from somewhere else knows which one counts.
   expect(Date.parse(freeAt!)).toBeGreaterThanOrEqual(Date.parse(standing.asOf!) - 60_000);
   expect(day?.left).toBe('1');
-  expect(Math.abs(Date.parse(day?.frees[0]?.from ?? '') - began - 86_400_000)).toBeLessThan(300_000);
+  // It can still go for an hour, and counts for a day from then on.
+  expect(Math.abs(Date.parse(day?.frees[0]?.from ?? '') - Date.parse(standing.asOf!) - 90_000_000)).toBeLessThan(300_000);
   expect(await w.no(tom, call.PAYMENT_SIGN, await made(tom, { to: 'uma', amount: '1.000001' }))).toBe('409 personal_pay.over_day');
   expect(await w.balance(dan)).toBe(0n);
+  // Whoever stopped payments hears it before they fill a form in.
+  expect(day?.off).toBeUndefined();
+  await say(tom, 'off');
+  expect((await w.ok(tom, call.OVERVIEW_READ)).day?.off).toBe(true);
 });
 
 // Catches: a payment that stands still, or is signed and never sent, while svc-money is away.
@@ -319,6 +323,38 @@ it('what somebody said about their wallet holds for a friend as well, and the no
   await w.ok(joe, call.PAYMENT_SIGN, fits);
   await w.until('it to arrive', () => w.payment(joe, fits.at.id), 'arrived');
   expect(await w.balance(kim)).toBe(usd(10));
+});
+
+// Catches: a no that comes long after the press and that nobody ever hears of, so that a payment that never goes looks as if it were on its way.
+it('a no that comes late says why, and nothing goes until they sign again', async () => {
+  const [una, vic] = [await w.person('una', { dollars: 100 }), await w.person('vic')];
+  const all = await made(una, { to: 'vic', amount: '20' });
+  const { link, toSign } = await w.ok(una, call.LINKS_CREATE, {
+    body: { id: randomUUID(), claimKey: privateKeyToAccount(generatePrivateKey()).address, amount: '15', note: '', openForDays: 7 },
+  });
+  const byLink = { at: { code: link.code }, body: await w.sign(una, toSign) };
+  // The question never gets there, and before it is asked again they lower their limit.
+  line.isCut = /takes$/;
+  expect(await w.ok(una, call.PAYMENT_SIGN, all)).toMatchObject({ state: 'sending', waitsFor: 'service' });
+  await w.ok(una, call.LINK_SIGN, byLink);
+  expect(await w.ok(una, call.OUTCOME_READ, { at: all.at })).toMatchObject({ answer: 'not_certain_yet', refused: null });
+  await say(una, 'day', { day: '10' });
+  line.isCut = null;
+  const no = { answer: 'not_paid', final: false, refused: { code: 'personal_pay.over_day', words: expect.stringContaining('24 hours') } };
+  const become = (at: { id: string }) =>
+    until('the no', () => w.ok(una, call.OUTCOME_READ, { at }), { good: ({ answer }) => answer === 'not_paid' });
+  expect(await become(all.at)).toMatchObject({ what: 'payment', ...no });
+  expect(await become({ id: link.id })).toMatchObject({ what: 'link', ...no });
+  // Only whoever pays hears it.
+  expect(await w.ok(vic, call.OUTCOME_READ, { at: all.at })).toMatchObject({ what: null, refused: null });
+  await w.rounds(3);
+  expect(await w.balance(vic)).toBe(0n);
+  // The same signature is the same payment, and hears the same no at once, or goes.
+  expect(await w.no(una, call.PAYMENT_SIGN, all)).toBe('409 personal_pay.over_day');
+  await say(una, 'off');
+  expect(await w.no(una, call.PAYMENT_SIGN, all)).toBe('409 personal_pay.wallet_off');
+  expect(await w.ok(una, call.OUTCOME_READ, { at: all.at })).toMatchObject({ refused: { code: 'personal_pay.wallet_off' } });
+  expect(await purse(una)).toMatchObject({ promised: '0' });
 });
 
 // Catches: "there isn’t enough" about dollars that are kept for this very payment, a second promise beside the first.

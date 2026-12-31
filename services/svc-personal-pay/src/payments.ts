@@ -258,7 +258,7 @@ async function writeDown(
     for (const row of left) {
       const signature = good.get(row.id) ?? null;
       const [done] = await tx`
-        UPDATE payments SET ${no === null ? tx`signature = ${signature}` : tx`asked_signature = ${signature}, take_no = ${no}`}, signed_at = now()
+        UPDATE payments SET ${no === null ? tx`signature = ${signature}` : tx`asked_signature = ${signature}, take_no = ${no}`}, signed_at = now(), said_no = NULL
         WHERE id = ${row.id} AND NOT is_signed AND outcome IS NULL AND stop_asked_at IS NULL RETURNING id`;
       if (!done) throw takenBack();
       // Only now, when it is the person they know or they saw that it is another one.

@@ -14,12 +14,13 @@ const destination = z.object({
 const currency = z.enum(['EUR', 'GBP', 'USD', 'IDR']);
 const payee = destination.pick({ name: true, country: true }).extend({ id, currency, tail: z.string().length(4) });
 const price = z.object({ payee: id, minor: unit, currency, debit: unit, fee: z.literal('0') });
-const repeats = z.object({ cadence: z.enum(['once', 'weekly', 'monthly']), times: z.string().regex(/^(?:[1-9]|1[0-2])$/) });
+const repeats = z.object({ cadence: z.enum(['once', 'weekly', 'monthly']), times: z.string().regex(/^(?:[1-9]|1[0-2]|ongoing)$/) });
 const order = price.extend({
   ...repeats.shape,
   id,
   plan: id,
   dueMs: z.string(),
+  monthly: z.object({ day: z.string(), timeZone: z.string(), stopped: z.boolean(), nextMs: z.string().nullable() }).optional(),
   invoiceDueDay: z.iso.date().optional(),
   repeatedFrom: id.optional(),
   billLabel: z.string().optional(),
@@ -45,6 +46,13 @@ const order = price.extend({
     .regex(/^[1-9]\d*$/)
     .optional(),
   why: z.literal('day').optional(),
+  wait: z
+    .object({
+      reason: z.enum(['day', 'firstDay', 'turn', 'spending', 'frozen', 'bank', 'sent', 'checking']),
+      fromMs: z.string().optional(),
+      limit: z.enum(['1000', '5000']).optional(),
+    })
+    .optional(),
   pause: z.string().optional(),
   leavesMs: z.string().optional(),
 });
@@ -60,6 +68,7 @@ export const BANK_PAY_HOME = defineProcedure({
   name: 'bank.bankPay.home',
   path: 'bankPay.home',
   output: z.object({
+    monthlyBills: z.boolean().optional(),
     directory: z.array(destination.extend({ currency })),
     payees: z.array(payee),
     invoices: z.array(z.object({ plan: id, payee: id })).optional(),
@@ -122,7 +131,12 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
     billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),
     id,
-    firstMs: z.string().regex(/^[1-9]\d{0,12}$/),
+    timeZone: z.string().min(1).max(48).optional(),
+    nextMs: z
+      .string()
+      .regex(/^[1-9]\d{0,12}$/)
+      .optional(),
+    firstMs: z.string().regex(/^(?:now|[1-9]\d{0,12})$/),
   }),
   output: order,
   samples: [
@@ -148,10 +162,12 @@ export const BANK_PAY_CANCEL = defineProcedure({
   ...write,
   name: 'bank.bankPay.cancel',
   path: 'bankPay.cancel',
-  input: z.object({ id }),
+  input: z.union([z.strictObject({ id }), z.strictObject({ monthlyPlan: id, skip: id })]),
   output: z.array(order),
   samples: [
     { verdict: 'accept', input: { id: testId } },
+    { verdict: 'accept', input: { monthlyPlan: testId, skip: testId } },
+    { verdict: 'refuse', input: { id: testId, skip: testId } },
     { verdict: 'refuse', input: 42 },
   ],
 });

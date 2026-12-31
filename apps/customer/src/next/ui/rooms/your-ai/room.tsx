@@ -121,6 +121,7 @@ export function Accounts({ room }: { room: Room }): JSX.Element | null {
             (run.state !== 'over' ||
               run.closing ||
               run.leaving ||
+              run.left ||
               !run.holds ||
               run.holds.length ||
               run.unread ||
@@ -168,6 +169,13 @@ export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }):
   ) : null;
 }
 
+/** The two things no connection can do, in one place: they are read before it is connected and after. */
+const Never = (): JSX.Element => (
+  <>
+    <li className="not">Start, change or enlarge a run without your yes</li>
+    <li className="not">Pay, sign, or see anything else of your account</li>
+  </>
+);
 /** What a connection may do and what it can't, for how long, and the one press that ends it. */
 export function May({ inbox, job, room }: { inbox: AssistantInbox; job: AssistantJob; room: Room }): JSX.Element {
   const one = useOne(),
@@ -179,8 +187,7 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
       <ul>
         <li>Write down one idea, one run and one payment for you</li>
         <li>Read the figures you show it</li>
-        <li className="not">Start, change or enlarge a run without your yes</li>
-        <li className="not">Pay, sign, or see anything else of your account</li>
+        <Never />
       </ul>
       <p className="rk-note">
         {on ? `Connected until ${whenOf(job.until)}` : job.state === 'locked' ? 'Locked' : 'Not connected any more'}
@@ -215,12 +222,17 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
     </div>
   );
 }
-/** Once disconnected, nothing of an idea is kept. One that traded stays all the same, because it says how that ended. */
+/** Once disconnected, nothing of an idea is kept. One that was started stays all the same, because it says how that ended. */
 export const othersOf = (room: Pick<Room, 'jobs' | 'job' | 'now' | 'runOf'>): readonly AssistantJob[] =>
   room.jobs.filter(
     (one) =>
       one.id !== room.job?.id &&
-      (one.proposals.length || one.stopped || one.ownerSawStart || isOn(one, room.now) || mayTrade(room.runOf(one))),
+      (one.proposals.length ||
+        one.stopped ||
+        one.ownerSawStart ||
+        isOn(one, room.now) ||
+        mayTrade(room.runOf(one)) ||
+        room.runOf(one) === 'never'),
   );
 /** The jobs before this one, each a press. */
 export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.Element | null {
@@ -230,13 +242,13 @@ export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.
     <div className="ai-others">
       {others.slice(0, 12).map((job) => {
         const idea = ideaOf(job),
-          called = known(room.alone.runs)?.find((one) => one.id === job.id)?.name;
+          entry = known(room.alone.runs)?.find((one) => one.id === job.id);
         return (
           <button key={job.id} type="button" className="py-hit" onClick={() => to(job.id)}>
             <Letter of={idea?.market ?? 'A'} dim={!isOn(job, room.now)} />
             <span>
-              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (called ?? 'Without an idea')}</b>
-              <small>{lineOf(job, room.runOf(job), room.now)}</small>
+              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (entry?.name ?? 'Without an idea')}</b>
+              <small>{lineOf(job, room.runOf(job), room.now, entry?.worth ?? null, !!entry?.left?.arrives)}</small>
             </span>
             <Sign of="go" />
           </button>
@@ -273,20 +285,28 @@ export const Tell = ({ paying, on, runs }: { paying: boolean; on: boolean; runs:
 /** What it is, for whoever hasn't used it. */
 export function Why(): JSX.Element {
   return (
-    <ol className="ai-why">
-      <li>
-        <b>It writes an idea down</b>
-        <span>When to buy, when to sell, how much. Nothing trades by that.</span>
-      </li>
-      <li>
-        <b>You see it on real prices</b>
-        <span>Tested after every cost. The last days stay closed until you open them.</span>
-      </li>
-      <li>
-        <b>Your yes lets it trade</b>
-        <span>With an amount, limits and an end you agreed to. One press stops it.</span>
-      </li>
-    </ol>
+    <>
+      <ol className="ai-why">
+        <li>
+          <b>It writes an idea down</b>
+          <span>When to buy, when to sell, how much. Nothing trades by that.</span>
+        </li>
+        <li>
+          <b>You see it on real prices</b>
+          <span>Tested after every cost. The last days stay closed until you open them.</span>
+        </li>
+        <li>
+          <b>Your yes lets it trade</b>
+          <span>With an amount, limits and an end you agreed to. One press stops it.</span>
+        </li>
+      </ol>
+      <div className="ai-may ai-never">
+        <h3>What it can never do</h3>
+        <ul>
+          <Never />
+        </ul>
+      </div>
+    </>
   );
 }
 export function Outside({ door, children }: { door(): void; children?: ReactNode }): JSX.Element {

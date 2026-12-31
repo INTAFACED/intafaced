@@ -1,5 +1,5 @@
 import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
-import type { Room } from '@intafaced/money-contract';
+import type { Coin, Room } from '@intafaced/money-contract';
 import { savingsPlace } from '@intafaced/savings-pool';
 import {
   BaseError,
@@ -52,6 +52,12 @@ export type Fate =
   | { readonly is: 'moved'; readonly block: Block; readonly tx: Hex; readonly log: number; readonly units: bigint }
   | { readonly is: 'stopped'; readonly block: Block };
 
+/** So much left, and when, in seconds. */
+export interface Went {
+  readonly units: bigint;
+  readonly at: bigint;
+}
+
 const saidNothing = (err: unknown): boolean =>
   err instanceof BaseError && err.walk((one) => one instanceof ContractFunctionZeroDataError) !== null;
 
@@ -74,6 +80,9 @@ export class Network {
 
   /** Who takes the numbers of this part of the app. The transfer is the token's in any case. */
   private readonly keeper = (room: Room): Address => (room === 'save' ? this.savings : this.token);
+
+  /** Whether these are the dollars that are looked at here. What becomes of any others nobody here can see. */
+  readonly isOurs = ({ chainId, token }: Coin): boolean => chainId === this.chainId && token === this.token;
 
   static async open(at: Settings['network']): Promise<Network> {
     const chain = defineChain({
@@ -146,8 +155,20 @@ export class Network {
    * What became of a number that is taken as of this block: looked for from there backwards, because it is nearly always in the first page. The node that
    * shows the event can be on another branch than the one that knew the number, and there it can have had another end. So its block has to lie under ours.
    */
-  async fate(payment: Payment, at: Block): Promise<Fate> {
-    const { room, wallet, nonce, to, units } = payment;
+  async fate({ to, units, ...numbered }: Payment, at: Block): Promise<Fate> {
+    const { block, moved } = await this.tookIt(numbered, at);
+    // A wallet can sign the same number for something else. Only what was signed for this is this promise.
+    return moved !== null && lowerHex(moved.args.to) === to && units.includes(moved.args.value)
+      ? { is: 'moved', block, tx: lowerHex(moved.transactionHash), log: moved.logIndex, units: moved.args.value }
+      : { is: 'stopped', block };
+  }
+  /** What left with a number that is taken as of this block, to whomever, and when. */
+  async wentWith(numbered: Numbered, at: Block): Promise<Went> {
+    const { block, moved } = await this.tookIt(numbered, at);
+    return { units: moved?.args.value ?? 0n, at: block.time };
+  }
+  /** `moved` null: it was cancelled. */
+  private async tookIt({ room, wallet, nonce }: Numbered, at: Block) {
     const ofIt = { address: this.keeper(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
     let toBlock = at.number;
     for (let page = 0; page < MOST_PAGES; page++) {
@@ -165,8 +186,8 @@ export class Network {
       if (!(await this.under({ number: log.blockNumber, hash: log.blockHash }, at)))
         throw new Error('the block that shows it isn’t on the branch that was asked about');
       const block = await this.block({ blockHash: log.blockHash });
-      if (log.eventName === 'AuthorizationCanceled') return { is: 'stopped', block };
-      // A wallet can sign the same number for something else. Only what was signed for this, right after its number, is this promise.
+      if (log.eventName === 'AuthorizationCanceled') return { block, moved: null };
+      // The transfer that belongs to a number comes right after it.
       const moved = await this.client.getContractEvents({
         address: this.token,
         abi: TOKEN_ABI,
@@ -178,9 +199,7 @@ export class Network {
       const next = moved.find((m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1);
       // The token writes the two in one go, so a node that shows only the first hasn't got everything yet. That says nothing about where the money went.
       if (next === undefined) throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
-      return lowerHex(next.args.to) === to && units.includes(next.args.value)
-        ? { is: 'moved', block, tx: lowerHex(next.transactionHash), log: next.logIndex, units: next.args.value }
-        : { is: 'stopped', block };
+      return { block, moved: next };
     }
     throw new Error('the token has taken the number, and the block that shows it can’t be found');
   }
@@ -189,10 +208,10 @@ export class Network {
   private sent = async (wallet: Address, hash: Hex): Promise<bigint> =>
     BigInt(await this.client.getTransactionCount({ address: wallet, blockHash: hash, requireCanonical: true }));
   /**
-   * How many dollars left a wallet in its transaction of this number. Null: as of this block it has sent none under it yet. The very block where the count
+   * How many dollars left a wallet in its transaction of this number, and when. Null: as of this block it has sent none under it yet. The very block where the count
    * goes past the number is looked for, and there both sides of it are proven by hash, so a node that is behind can't make it a zero.
    */
-  async wentUnder({ wallet, number }: { wallet: Address; number: bigint }, after: bigint, at: Block): Promise<bigint | null> {
+  async wentUnder({ wallet, number }: { wallet: Address; number: bigint }, after: bigint, at: Block): Promise<Went | null> {
     if ((await this.sent(wallet, at.hash)) <= number) return null;
     let [low, high]: [bigint, BlockName] = [after, at];
     while (high.number - low > 1n) {
@@ -203,7 +222,7 @@ export class Network {
     }
     const block = await this.client.getBlock({ blockHash: high.hash });
     // It was gone before anybody asked for it here, so nothing that was asked for can go under it.
-    if ((await this.sent(wallet, block.parentHash)) > number) return 0n;
+    if ((await this.sent(wallet, block.parentHash)) > number) return { units: 0n, at: block.timestamp };
     const moved = await this.client.getContractEvents({
       address: this.token,
       abi: TOKEN_ABI,
@@ -218,6 +237,6 @@ export class Network {
         return lowerHex(from) === wallet && BigInt(nonce) === number ? one.args.value : 0n;
       }),
     );
-    return its.reduce((a, b) => a + b, 0n);
+    return { units: its.reduce((a, b) => a + b, 0n), at: block.timestamp };
   }
 }

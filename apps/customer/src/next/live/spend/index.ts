@@ -106,7 +106,9 @@ function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | nul
   if (now?.off) return place && ZERO;
   if (now?.saved) return dec(now.saved);
   if (now?.saved === null) return place && null;
-  return place && (now && now.most !== null && place.read !== 'unknown' ? ZERO : null);
+  // What they had when they last answered isn't gone because nobody says it now.
+  const isUnsaid = place?.read === 'unknown' || (place?.read === 'old' && (dec(place.value) ?? ZERO) > ZERO);
+  return place && (now && now.most !== null && !isUnsaid ? ZERO : null);
 }
 
 /**
@@ -151,10 +153,23 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
     ...(saved === undefined ? {} : { savings: saved }),
     ...(wallet ? { wallet: own === null ? null : { balance: own, promised: left === null || left > own ? ZERO : own - left } } : {}),
   });
-  // Up to so much of it goes to others before the limit for 24 hours says no: of Spending alone, or of everything together.
+  // Up to so much of it goes to others before the limit for 24 hours says no: of Spending alone, or of everything together. Somebody without Spending has
+  // one too, and hears of it from the wallet's own service. Whoever says less is right.
   const room = dec(spending?.day?.left),
-    out = room === null || now === null ? null : spending?.day?.everything ? now - room : (card ?? ZERO) - room;
-  const today = now !== null && out !== null && out >= CENT ? written(now - out) : null;
+    paid = dec(valueOf(pay)?.today?.left),
+    over = (of: Scaled, left: Scaled | null) => (left === null || left >= of ? ZERO : of - left),
+    beyond = now === null ? ZERO : now - (card ?? ZERO),
+    // A stop of their own holds the wallet and what comes back into it from the savings, and never Spending.
+    halted = valueOf(pay)?.stopped ? beyond : ZERO,
+    most = (one: Scaled, other: Scaled): Scaled => (one > other ? one : other),
+    // Where one limit counts everything, or there is no Spending, whatever holds most says how much stays. Where Spending has its own, each part keeps its own.
+    stays =
+      now === null
+        ? ZERO
+        : !spending || spending.day?.everything
+          ? most(most(over(now, room), over(now, paid)), halted)
+          : over(card ?? ZERO, room) + most(over(beyond, paid), halted);
+  const today = now !== null && stays >= CENT ? written(now - stays) : null;
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
   return now === null
@@ -162,6 +177,7 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
     : {
         now: written(now),
         ...(today === null ? {} : { today }),
+        ...(halted >= CENT ? { stopped: true as const } : {}),
         atShop: spending && card !== null ? written(room === null ? card : least(card, room)) : null,
         stillComing: written(stillComing),
         ...(own !== null && left !== null && promised > ZERO ? { promised: str(promised) } : {}),

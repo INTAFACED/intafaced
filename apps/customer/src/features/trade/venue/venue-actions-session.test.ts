@@ -5,6 +5,7 @@ import type { HeldKey } from '../../protocol/plain';
 import { createVenueActions, SESSION_KEY_GONE, type Acting, type VenueActions } from './send-action';
 import { planMemory } from './send-memory';
 import type { SessionSigning } from './session-signer';
+import type { OrderIntent } from '../venue-api';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const PRIVATE = `0x${'ab'.repeat(32)}` as const;
@@ -58,6 +59,7 @@ beforeEach(() => {
     sign,
     connect: async () => ({ ok: true }),
     session: () => session,
+    on: { venueId: 'practice', test: true },
     say: (words: string) => words,
   };
   actions = createVenueActions(() => acting, planMemory({ holds: () => true, wroteDown: () => true, words: '' }));
@@ -76,6 +78,100 @@ const order = (key: string) =>
     clientOrderKey: key,
     builderFee: null,
   }) as const;
+
+describe('a close that the wallet signs by itself', () => {
+  const close = (key: string, over: Partial<OrderIntent> = {}): OrderIntent => ({
+    ...order(key),
+    side: 'sell',
+    type: 'market',
+    timeInForce: 'IOC',
+    reduceOnly: true,
+    ...over,
+  });
+  const field = (names: string) => names.split(',').map((name) => ({ name, type: 'string' }));
+  /** What the practice exchange gives the wallet to sign for an order. `over`: what a service says that means something else. */
+  const asks = (intent: object, over: object = {}) => ({
+    domain: { name: 'INTAFACED Practice', version: '1', chainId: 421_614 },
+    types: { Action: field('venue,owner,subAccount,signer,signerRole,kind,payload,nonce') },
+    primaryType: 'Action',
+    message: {
+      venue: 'practice',
+      owner: OWNER,
+      subAccount: '',
+      signer: OWNER,
+      signerRole: 'owner',
+      kind: 'place_order',
+      payload: JSON.stringify({ ...intent, expiresAfter: '1798700000000', ...over }),
+      nonce: '7',
+    },
+  });
+  const gives = (over: object = {}) =>
+    venue.prepare.mockImplementationOnce(async (input) => {
+      const given = answer(input.intent.clientOrderKey ?? 'k', input.signer);
+      Object.assign(given.data.prepared, { venueId: 'practice', typedData: asks(input.intent, over) });
+      return given;
+    });
+  beforeEach(() => {
+    session = { tradesSignedBy: 'session_key', live: null, closesByWallet: true };
+  });
+
+  // Catches: somebody in a frozen account who is asked for a trading key that the freeze refuses them.
+  it('goes without any key, once, and a second try after a lost answer is the same signature', async () => {
+    gives();
+    venue.submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'lost' } as never);
+    expect(await actions.run(close('close:a'), { venueId: 'practice' })).toMatchObject({ kind: 'unknown' });
+    expect(venue.prepare.mock.calls[0]![0].signer).toEqual({ role: 'owner', address: OWNER });
+    gives();
+    await actions.resend(close('close:a'));
+    expect(venue.submit.mock.calls.map((one) => one[1])).toEqual([venue.submit.mock.calls[0]![1], venue.submit.mock.calls[0]![1]]);
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+  // Catches: a wallet that signs whatever our service hands it under the name of a close.
+  it.each([
+    ['may open a trade', { reduceOnly: false }],
+    ['is for more', { amount: '0.002' }],
+    ['is the other side', { side: 'buy' }],
+    ['is another market', { symbol: 'ETH-PERP' }],
+    ['may close at a worse price', { price: '1' }],
+    ['is another order', { clientOrderKey: 'close:else' }],
+  ])('isn’t signed when what comes back %s', async (_, over) => {
+    gives(over);
+    expect(await actions.run(close('close:b'), { venueId: 'practice' })).toMatchObject({ kind: 'refused' });
+    expect([sign.mock.calls.length, venue.submit.mock.calls.length]).toEqual([0, 0]);
+  });
+  // Catches: an order that somebody takes back in a frozen account and that stays, or one that goes with it although nobody named it.
+  it('and so does an order that is taken back, exactly the ones that were reviewed', async () => {
+    const one = { symbol: 'BTC-PERP', venueClientOrderId: `0x${'1'.repeat(32)}` };
+    const back = { kind: 'cancel_orders' as const, orders: [one] };
+    const gives = (orders: readonly object[]) =>
+      venue.prepare.mockImplementationOnce(async (input) => {
+        const given = answer('cancel:1', input.signer);
+        const typedData = asks({ ...back, orders });
+        Object.assign(typedData.message, { kind: 'cancel_orders' });
+        Object.assign(given.data.prepared, { venueId: 'practice', typedData });
+        return given;
+      });
+    gives([one, { ...one, venueClientOrderId: `0x${'2'.repeat(32)}` }]);
+    expect(await actions.run(back, { actionKey: 'cancel:1', venueId: 'practice' })).toMatchObject({ kind: 'refused' });
+    expect([sign.mock.calls.length, venue.submit.mock.calls.length]).toEqual([0, 0]);
+    gives([one]);
+    expect(await actions.run(back, { actionKey: 'cancel:2', venueId: 'practice' })).toMatchObject({ kind: 'outcome' });
+    expect(venue.prepare.mock.calls.at(-1)![0].signer).toEqual({ role: 'owner', address: OWNER });
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+  // Catches: an order that opens, or a stop, that goes out with the wallet's name because closes may.
+  it('is the only one: any other order still needs a trading key', async () => {
+    const trigger = { price: '900', source: 'mark', role: 'stop_loss' } as const;
+    for (const other of [
+      order('order:o'),
+      close('close:g', { timeInForce: 'GTC' }),
+      close('close:t', { trigger }),
+      close('o', { reduceOnly: false }),
+    ])
+      expect(await actions.run(other)).toMatchObject({ kind: 'refused' });
+    expect(venue.prepare).not.toHaveBeenCalled();
+  });
+});
 
 describe('the desk signs with a live trading session key', () => {
   it('an order is prepared for the key, signed by it here with no wallet prompt, and its bytes recover to the key', async () => {

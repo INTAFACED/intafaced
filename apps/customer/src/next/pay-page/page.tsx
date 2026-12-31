@@ -13,6 +13,8 @@ import {
   isShort,
   most,
   NEXT,
+  nextSays,
+  isChecking,
   paymentSays,
   PER,
   seatSays,
@@ -88,7 +90,10 @@ function FromDiscord(): JSX.Element {
 
 function ByLink(): JSX.Element {
   const p = usePayPage(codeOf(location.pathname)),
-    { page, nothing, unread, bought } = p.now,
+    { page: its, nothing, unread, bought } = p.now,
+    // What somebody bought says itself how much of it is free.
+    page =
+      its !== null && bought !== null && !['over', 'to_sign'].includes(bought.state) ? { ...its, freeDays: bought.freeDays ?? 0 } : its,
     [chat, open] = useState<string | null>(null),
     [picked, pick] = useState(AT_FIRST),
     months = page?.kind === 'member' ? Math.min(picked, page.months) : 1,
@@ -112,8 +117,8 @@ function ByLink(): JSX.Element {
     waited.current = waits;
   }, [waits]);
   useEffect(() => {
-    if (page) document.title = `${page.title}, ${sum(page.amount)}${page.every ? ` ${PER[page.every]}` : ''}`;
-  }, [page]);
+    if (its) document.title = `${its.title}, ${sum(its.amount)}${its.every ? ` ${PER[its.every]}` : ''}`;
+  }, [its]);
   return (
     <Pool calm={0.8}>
       <div ref={top} className="glass surfaceControls gp-page" data-rolls="">
@@ -424,11 +429,15 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       : bought.state === 'door'
         ? 'One step left'
         : bought.state === 'short'
-          ? 'This one isn’t paid'
+          ? asks === 'cheaper'
+            ? 'It costs less now'
+            : 'This one isn’t paid'
           : bought.state === 'ends'
             ? 'Stopped'
             : bought.state === 'paused'
-              ? 'Paused'
+              ? isChecking(bought)
+                ? 'Still being checked'
+                : 'Paused'
               : bought.state === 'going'
                 ? lacks
                   ? 'Not paid yet'
@@ -502,7 +511,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
         {bought.next ? (
           <li>
             <span>{when(bought.next.at, bought.every)}</span>
-            <small>Goes by itself</small>
+            <small>{nextSays(bought)}</small>
             <b>{sum(bought.next.amount)}</b>
           </li>
         ) : null}

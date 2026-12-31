@@ -1,6 +1,7 @@
 /** What a freeze stopped, what still runs and why, what the person has to decide, and what waits. It adds nothing up and guesses nothing: what couldn't be read is named. */
 import type { Dec, Known, Position } from '../../plug.ts';
 import { clockTime } from '../../../shared/time.ts';
+import { billGoes, missedBill, sameMiss, type BillLike } from '../../base/bill-goes.ts';
 import { coverOf } from '../../base/cover.ts';
 import { price } from '../../base/format.ts';
 import { stopNoun, stopNouns } from '../../base/stop-words.ts';
@@ -62,6 +63,8 @@ export interface LeftFrom {
   /** Of the wallet that is open. */ readonly orders?: Known<readonly WalletOrder[]> | undefined;
   readonly kept?: Known<readonly Account[]> | undefined;
   readonly savings?: Known<Pick<SavingsNow, 'state' | 'savings'>> | undefined;
+  /** What they borrowed on their coins, where they did. */
+  readonly loan?: Known<Dec> | undefined;
 }
 const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   card: 'your card purchases',
@@ -75,11 +78,13 @@ const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   orders: 'the orders from your wallet',
   kept: 'your protected money',
   savings: 'your savings',
+  loan: 'what you borrowed',
 };
 const LEAVES = ['withdraw', 'move', 'send'];
-const [CARD, SAVINGS, PAY, MONEY, HOME, LAB, ACTIVITY] = [
+const [CARD, SAVINGS, BORROW, PAY, MONEY, HOME, LAB, ACTIVITY] = [
   { room: 'more', part: 'card' },
   { room: 'more', part: 'savings' },
+  { room: 'more', part: 'borrow' },
   { room: 'more', part: 'pay' },
   { room: 'money' },
   { room: 'home' },
@@ -113,8 +118,6 @@ function tradeOf(p: Position): { readonly name: string; readonly more: string; r
     } as const;
   return { name, more: says[cover.is](), bare: cover.is !== 'whole' && cover.is !== 'fired' };
 }
-/** A bill that fell due while the account was frozen: from then on only the person says what becomes of it. */
-const isAsked = (pause: string | undefined): boolean => /^\d+$/.test(pause ?? '');
 
 /** What is true of a payment that has left, or may have. Null: it hasn't, or it is over. One that arrived stays here for as long as it isn't final: somebody who got in may have sent it a minute ago. */
 function leftSays(x: Pick<PayItem, 'state' | 'ends' | 'settles'>, frozen: boolean): string | null {
@@ -195,7 +198,7 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
   return out;
 }
 
-export function leftOf(from: LeftFrom, frozen: boolean): Left {
+export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Left {
   const runs: LeftLine[] = [],
     waits: LeftLine[] = [],
     decide: LeftLine[] = [],
@@ -264,22 +267,13 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
     },
     ofBills = new Set<string>();
   /** One bill or transfer of a day, the same for both. */
-  const dated = (b: {
-    id: string;
-    name: string;
-    due: number;
-    pause: string | undefined;
-    state: 'sent' | 'going' | 'stopping' | 'waits' | 'over';
-    held?: boolean | undefined;
-    stop: Stop | undefined;
-    missed?: Missed;
-  }): void => {
+  const dated = (b: { id: string; name: string; due: number; of: BillLike; stop: Stop | undefined; missed?: Missed | undefined }): void => {
     const it = { id: b.id, name: b.name, face: 'clock', at: MONEY } as const,
-      day = `Set for ${fullDay(b.due)}. `;
-    if (b.state === 'over') return;
-    if (b.state === 'sent') runs.push({ ...it, face: 'out', more: 'The bank has sent it already.' });
-    else if (b.state === 'going') runs.push({ ...it, face: 'out', more: 'It may have been paid already. The bank is checking.' });
-    else if (isAsked(b.pause))
+      goes = billGoes(b.of, today, frozen);
+    if (goes.is === 'over') return;
+    if (goes.is === 'sent') runs.push({ ...it, face: 'out', more: 'The bank has sent it already.' });
+    else if (goes.is === 'going') runs.push({ ...it, face: 'out', more: 'It may have been paid already. The bank is checking.' });
+    else if (goes.is === 'asks')
       decide.push({
         ...it,
         face: 'alarm',
@@ -287,43 +281,37 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
         ...(!frozen && b.missed && { missed: b.missed }),
       });
     else if (!frozen) return;
-    else if (b.state === 'stopping')
+    else if (goes.is === 'ending')
+      waits.push({ ...it, more: 'It won’t be paid. The money stays set aside until your account is open again.' });
+    else
       waits.push({
         ...it,
-        more: b.held
-          ? 'It won’t be paid. The money stays set aside until your account is open again.'
-          : 'You stopped it. Its money is on the way back to Spending.',
+        more:
+          b.due > today
+            ? `Set for ${fullDay(b.due)}. It isn’t paid while your account is frozen.`
+            : `It was due on ${fullDay(b.due)}. It isn’t paid while your account is frozen.`,
+        ...(b.stop && { stop: b.stop }),
       });
-    else waits.push({ ...it, more: `${day}It isn’t paid while your account is frozen.`, ...(b.stop && { stop: b.stop }) });
   };
   for (const b of of(from.bills)?.bills ?? []) {
     ofBills.add(b.id);
     const order = bank?.orders.find((o) => o.id === b.id),
       to = named(order?.payee),
-      { id, name, amount, dueAt, pause } = b;
+      { id, name, amount, dueAt } = b,
+      goes = billGoes(b, today),
+      missed = missedBill(b, b.bankRouted ? order?.payee : undefined);
     dated({
       id: `bill ${b.id}`,
-      name: `${short(b.amount)} for ${b.name}${to ? ` · to ${to}` : ''}`,
+      name: `${short(b.amount)} for ${b.name}${order?.monthly && !order.monthly.stopped ? ', every month' : ''}${to ? ` · to ${to}` : ''}`,
       due: Date.parse(b.dueAt),
-      pause: b.pause,
-      state:
-        b.stage === 'paid' || b.stage === 'cancelled'
-          ? 'over'
-          : b.stage === 'checking'
-            ? 'going'
-            : b.stage === 'cancelling'
-              ? 'stopping'
-              : 'waits',
-      held: b.releaseFrozen,
+      of: b,
       // One that goes through the bank is stopped there, by its plan.
       stop: !b.bankRouted
         ? { of: 'bill', edit: { kind: 'bill', action: 'cancel', id, name, amount, dueAt } }
         : order && { of: 'bank', plan: order.plan },
-      missed: {
-        bill: { kind: 'bill', id, name, amount, dueAt, pause, ...(b.bankRouted && order ? { account: order.payee } : {}) },
-        to: !b.bankRouted ? name : order?.pause === pause ? to : null,
-        later: !!b.leavesAt,
-      },
+      missed: missed
+        ? { bill: missed, to: !b.bankRouted ? name : sameMiss(b, order) ? to : null, later: goes.is === 'asks' && goes.later }
+        : undefined,
     });
   }
   // A bill that goes through the bank stands in both lists, under the same name.
@@ -334,17 +322,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       id: `bank ${o.id}`,
       name: `${short(div(o.debit, '100', 'half-up'))} to ${named(o.payee) ?? 'somebody we can’t name right now'}${often}${o.reference ? ` · ${o.reference}` : ''}`,
       due: Number(o.dueMs),
-      pause: o.pause,
-      state:
-        o.stage === 'waiting' || o.stage === 'reserved'
-          ? 'waits'
-          : o.stage === 'cancelling'
-            ? 'stopping'
-            : o.stage === 'accepted' || o.stage === 'on_way'
-              ? 'sent'
-              : o.stage === 'submitting' || o.stage === 'review'
-                ? 'going'
-                : 'over',
+      of: o,
       stop: { of: 'bank', plan: o.plan },
     });
   }
@@ -486,6 +464,15 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
           ? 'It’s off. Nothing goes in any more, and what is in it still comes back to your wallet by itself, as soon as the pool can pay.'
           : `It stays yours and goes on earning. Nothing goes in and nothing comes back by itself.${saved!.state === 'on' || saved!.state === 'starting' ? ' Switch savings off, and it comes back to your wallet.' : ''}`,
       at: SAVINGS,
+    });
+  const loan = of(from.loan);
+  if (loan !== null)
+    runs.push({
+      id: 'loan',
+      face: 'clock',
+      name: `${short(loan)} you borrowed on your coins`,
+      more: 'It goes on costing interest, and if the coins fall very far, the exchange still sells some of those behind it, or all if it must. You can pay it back at any time, also while your account is frozen.',
+      at: BORROW,
     });
   const all = Object.keys(NAMES) as (keyof LeftFrom)[];
   for (const key of all)

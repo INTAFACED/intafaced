@@ -1,3 +1,4 @@
+import { CashDay } from '../columns/cash-day-later.tsx';
 import { Win } from '../rooms/payday/win.tsx';
 /** What happened, line by line and day by day. A press opens a line where it stands, with everything that led to it. */
 import {
@@ -13,7 +14,7 @@ import {
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { byForce, dayResult, fillPrice } from '../../base/activity-amounts.ts';
+import { MADE_BY_TRADING, byForce, dayResult, fillPrice, isBesideCash, isUnderway } from '../../base/activity-amounts.ts';
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Known, Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
@@ -50,6 +51,7 @@ const wordsOf = (l: Line): ReactNode => {
     <>
       {w}
       {byForce(l)}
+      {isUnderway(l) ? <small>on its way</small> : null}
       {more || l.more ? (
         <small>
           {more
@@ -306,7 +308,10 @@ export function List({
               {showDay && d.missingFees ? (
                 <span>Fee unknown</span>
               ) : showDay && Number(d.booked) ? (
-                <span className={tone(d.cents)}>{cash(d.cents, true)}</span>
+                <span>
+                  {isBesideCash(g.rows.flatMap(({ line }) => line ?? [])) ? <small>{MADE_BY_TRADING}</small> : null}
+                  <b className={tone(d.cents)}>{cash(d.cents, true)}</b>
+                </span>
               ) : null}
             </h3>
           ) : null}
@@ -399,16 +404,24 @@ export function List({
                   {Number(sums.out) ? <b>{cash(sums.out, true)}</b> : null}
                 </>
               ) : (look.span || (text && !look.market)) && Number(made) ? (
-                // money that went out is no loss
-                <b className={text && Number(made) < 0 && !Number(sums.closed) && !Number(sums.funding) ? undefined : tone(made)}>
-                  {headed(made)}
-                </b>
+                <>
+                  {!text && look.kind === 'all' && isBesideCash(rows.flatMap(({ line }) => line ?? [])) ? <i>{MADE_BY_TRADING}</i> : null}
+                  {/* money that went out is no loss */}
+                  <b className={text && Number(made) < 0 && !Number(sums.closed) && !Number(sums.funding) ? undefined : tone(made)}>
+                    {headed(made)}
+                  </b>
+                </>
               ) : null}
             </>
           ) : null}
         </span>
       </header>
-      {!look.span && !look.market && !look.text && (look.kind === 'all' || look.kind === 'money') ? <Win /> : null}
+      {!look.span && !look.market && !look.text && (look.kind === 'all' || look.kind === 'money') ? (
+        <>
+          <CashDay />
+          <Win />
+        </>
+      ) : null}
       <div
         className="list a-lines"
         ref={box}
@@ -504,7 +517,9 @@ const OneRow = memo(function OneRow({
     sum: Dec | null = !l || l.what === 'funding' || l.what === 'trade' ? dayResult(result, alone) : result;
   const dollars = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l ? listed(l.what, sum, l.what !== 'transfer') : cash(sum, true),
     figure = (l ? inCoin(l) : null) ?? dollars,
-    colour = c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(l?.coin ?? sum);
+    // What hasn't arrived is neither won nor gone.
+    colour =
+      l?.state === 'on its way' ? 'dim' : c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(l?.coin ?? sum);
   return (
     <div className={`a-line${on ? ' open' : ''}${l?.state === 'failed' ? ' failed' : ''}`} data-unfolded={on || undefined}>
       <button
@@ -529,7 +544,7 @@ const OneRow = memo(function OneRow({
         {paid ? (
           <span className="n dim fee">{l!.fee === null ? 'fee not known' : !isZero(l!.fee) ? `${booked(l!.fee)} fee` : ''}</span>
         ) : (
-          <span className={`n ${colour}`}>{l?.state === 'on its way' ? 'on its way' : figure}</span>
+          <span className={`n ${colour}`}>{figure}</span>
         )}
         <span className="n far">{r.all && paidOn(r.all).times > 1 ? (loose ? day(r.at) : '') : loose ? when(r.at) : hour(r.at)}</span>
       </button>

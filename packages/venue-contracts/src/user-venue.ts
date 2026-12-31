@@ -1199,10 +1199,11 @@ export interface UserVenueDeparture {
  * Between the account and a sub-account of its owner, a vault, its owner's stake or what they lend and borrow at the exchange: it left or reached
  * the account, and nobody else got it or sent it. And between the account and the exchange itself: a `reward` that was claimed, an `airdrop` (what
  * a new coin gives out before anybody can trade it; `out`: what was put into one), what `opening` the account cost, and what an `auction` did.
+ * `interest`: what a loan cost in a day. It moved nothing, and is owed from then on (`debt`).
  */
 export interface UserVenueOwnMove {
   readonly moveId: string;
-  readonly with: 'sub_account' | 'vault' | 'staking' | 'lending' | 'loan' | 'reward' | 'airdrop' | 'opening' | 'auction';
+  readonly with: 'sub_account' | 'vault' | 'staking' | 'lending' | 'loan' | 'interest' | 'reward' | 'airdrop' | 'opening' | 'auction';
   /** `in`: it reached the account that was asked about. */
   readonly direction: 'in' | 'out';
   readonly asset: string;
@@ -1212,6 +1213,8 @@ export interface UserVenueOwnMove {
   readonly movedAt: Date;
   /** What the venue kept on top of `amount`, in `asset`. */
   readonly accountFee?: Amount;
+  /** What it added to the debt that the balances name (`owed`), or took off it, below zero, in the asset that is owed. */
+  readonly debt?: Amount;
 }
 
 /** A coin that can stand behind a loan. */
@@ -1225,6 +1228,10 @@ export interface UserVenueLoanCoin {
   readonly price: Amount | null;
   /** How much more can be borrowed with all that is free of it put behind. Null: not known without a price or this year's rate. */
   readonly room: Amount | null;
+  /** When the venue sells of it for the debt, it may pay so much less than its price, as a share of one. The most it can be. */
+  readonly soldBelow: Amount;
+  /** The venue sells of the coins once the debt is more than this share of their worth, each coin counted at its own. */
+  readonly sellsAt: Amount;
 }
 export interface UserVenueLoan {
   readonly asset: string;
@@ -1785,6 +1792,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * session, svc-trade src/venue/session-key.ts). A venue that declares none is read as `owner_wallet` (`tradesSignedByOf`).
    */
   readonly tradesSignedBy?: VenueTradeSigner;
+  /**
+   * External: That this venue also takes one order that only closes with the signature of the owner's wallet itself, in a domain a wallet signs in. So
+   * somebody whose keys have all ended, as in a frozen account, still closes a trade without giving a new one. A venue that declares none needs a key.
+   */
+  readonly ownerSignsCloses?: true;
   /**
    * External: Whether this venue takes an expiry inside the signed bytes of an order action, so it refuses one that arrives late
    * (Hyperliquid: `expiresAfter` on L1 actions). A venue that declares none may still apply late bytes until its nonce window ends.

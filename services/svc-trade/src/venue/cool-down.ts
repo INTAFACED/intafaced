@@ -12,7 +12,7 @@ import {
   type UserVenueFill,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
-import { changedBy, inForce } from './daily-loss-limit.js';
+import { changedBy, inForce, keyNeverLoosens } from './daily-loss-limit.js';
 import type { CoolDownKey, CoolDownRecord, CoolDownStore, CoolDownTerms } from './cool-down-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
@@ -50,6 +50,7 @@ function coolDownLoosens(from: CoolDownTerms | null, to: CoolDownTerms | null): 
 }
 
 const coolDownChanged = changedBy<CoolDownTerms>(coolDownLoosens);
+const keyNeverLoosensPause = keyNeverLoosens<CoolDownTerms>(coolDownLoosens);
 
 function losingClose(f: UserVenueFill): boolean {
   if (f.realisedPnl === null || (isZero(f.realisedPnl) && isZero(f.settlementAdjustment ?? ZERO))) return false;
@@ -144,7 +145,10 @@ export class VenueCoolDowns {
   private async change(principal: Principal, owner: string, to: CoolDownTerms | null): Promise<CoolDownView> {
     const { venue, account, key } = await this.key(principal, owner);
     const now = this.deps.now();
-    const saved = await this.deps.store.update(key, (current) => coolDownChanged(current ?? newRecord(key, now), to, now));
+    const saved = await this.deps.store.update(key, (current) => {
+      keyNeverLoosensPause(principal, current, { to, now });
+      return coolDownChanged(current ?? newRecord(key, now), to, now);
+    });
     return this.view(venue, account, inForce(saved, now));
   }
 

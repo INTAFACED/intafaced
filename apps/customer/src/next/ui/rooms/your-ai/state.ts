@@ -2,6 +2,7 @@
 import type { AssistantJob } from '../../../plug/person.ts';
 import type { AssistantRunState, TestIdea } from '../../../plug/rooms/ai.ts';
 import type { AloneRun } from '../../../plug/alone.ts';
+import type { Dec } from '../../../plug.ts';
 import type { LabResult } from '../../../plug/lab.ts';
 import { answerOf } from '../../lab/words.ts';
 import { abs, round, sign } from '../../../base/dec.ts';
@@ -17,12 +18,12 @@ export const paymentOf = (job: AssistantJob): Payment | undefined => job.proposa
 export const isOn = (job: AssistantJob, now: number): boolean => job.state === 'open' && Date.parse(job.until) > now;
 
 /** Something of it may still trade or hold something, or nobody can say that it doesn't. */
-export const mayTrade = (run: AssistantRunState): boolean => run !== 'not_started' && run !== 'closed';
+export const mayTrade = (run: AssistantRunState): boolean => run !== 'not_started' && run !== 'closed' && run !== 'never';
 
 /** The four steps of a job, in their order. The number is how many of them are behind it. */
 export const STEPS = ['Idea', 'First test', 'Closed days', 'Trades'] as const;
 export const behind = (test: { readonly first: boolean; readonly last: boolean }, run: AssistantRunState): number =>
-  run !== 'not_started' ? 4 : test.last ? 3 : test.first ? 2 : 1;
+  run !== 'not_started' && run !== 'never' ? 4 : test.last ? 3 : test.first ? 2 : 1;
 
 /** The days it is tested on, and those that stay closed until somebody opens them once. */
 export const daysOf = (idea: Pick<TestIdea, 'days'>): { readonly open: number; readonly closed: number } =>
@@ -43,10 +44,16 @@ export function backOf(idea: Pick<TestIdea, 'days'>, first: LabResult, last: Lab
         ? 'traded nothing'
         : `${way < 0 ? `lost ${sum(abs(net))}` : way > 0 ? `made ${sum(net)}` : 'made nothing'} in ${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}`;
     },
-    start = (last ?? first).trades === 0 ? 'It' : begins;
+    start = (last ?? first).trades === 0 ? 'It' : begins,
+    // The average above counts only what a rule closed (`testedOf`), the sum here all of it. Said, because whoever multiplies the two finds the gap.
+    cut = [last, first].filter((r) => r?.list.some((t) => t.ended === 'end')).length,
+    without =
+      cut === 0
+        ? ''
+        : ` Counted here, but not in the average above: the ${cut === 1 ? 'trade that was' : 'two trades that were'} still open at the end.`;
   return last
-    ? `Its test. ${start} ${made(last)} on the last ${dayWords(closed)}, and ${made(first)} on the first ${dayWords(open)}.`
-    : `Its test. ${start} ${made(first)} on the first ${dayWords(open)}.`;
+    ? `Its test. ${start} ${made(last)} on the last ${dayWords(closed)}, and ${made(first)} on the first ${dayWords(open)}.${without}`
+    : `Its test. ${start} ${made(first)} on the first ${dayWords(open)}.${without}`;
 }
 
 /** The rule in its parts, each a thing that happens. */
@@ -80,12 +87,23 @@ export const STOPPED: Record<Stop['reason'], string> = {
   end_time: 'its time was over',
 };
 
-/** One line for a job in the list, from what is known now. A review alone never says that something trades. */
-export function lineOf(job: AssistantJob, run: AssistantRunState, now: number): string {
+/** A start that ended before it could trade, and what lies in its account. An amount that can't be read is left out. */
+const neverOf = (worth: Dec | null): string =>
+  worth === null
+    ? 'Over. It never traded'
+    : sign(worth) > 0
+      ? `Over. It never traded, and ${short(worth)} is still in its account`
+      : 'Over. It never traded and holds no money';
+/**
+ * One line for a job in the list, from what is known now. A review alone never says that something trades. `worth`: what lies in its account, null while
+ * nobody can say. `arrives`: something they had signed for its start still can.
+ */
+export function lineOf(job: AssistantJob, run: AssistantRunState, now: number, worth: Dec | null = null, arrives = false): string {
   if (run === 'running') return 'Trades by itself';
   if (run === 'waiting') return 'Waits for your wallet';
   if (run === 'stopping') return 'Stopped, and still closing its trade';
   if (run === 'open') return 'Stopped, and a trade is still open';
+  if (run === 'never') return arrives ? 'Taken back, and what you signed has no answer yet' : neverOf(worth);
   if (run === 'closed') return 'Stopped, nothing is open';
   if (run === 'unknown') return 'Whether it trades can’t be read';
   if (job.state === 'locked') return 'Locked';

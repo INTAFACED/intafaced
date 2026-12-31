@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isIosNonStandalone, pushDeviceGuidance, unsubscribeDevice, type PushHost } from './push-device';
+import { unsubscribeDevice, type PushHost } from './push-device';
+import { isIosNonStandalone, pushDeviceGuidance } from './push-guidance';
 import { deviceAddress, extractVerifyCode, waitForVerifyCode } from './push-setup';
 
 const VAPID_KEY = Buffer.alloc(65, 7).toString('base64url');

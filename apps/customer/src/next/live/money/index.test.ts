@@ -1,4 +1,5 @@
 import { overviews } from '@intafaced/savings-contract/examples';
+import { planTypedData, savingsPlace } from '@intafaced/savings-pool';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { percent } from '../../base/format';
 import { buysWith } from '../../base/free-in';
@@ -3394,11 +3395,14 @@ describe('dollars in savings', () => {
   });
   const move = (way: string, state: string, amount = '800'): Row => ({ id: `m-${way}`, way, state, amount, at: new Date().toISOString() });
   const value = <T>(one: { read(): unknown }): T => (one.read() as { value: T }).value;
-  async function opens(first: Row, dollars: string) {
+  async function opens(first: Row, dollars: string, block?: string) {
     account('0xann', 'ann', '1000');
     const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
     w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
-    w.answers.set('wallet', lies(dollars));
+    w.answers.set(
+      'wallet',
+      block ? ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: dollars }], unread: [], block }) : lies(dollars),
+    );
     w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
     const said = w.store<unknown>(first);
     (await load('./savings')).joinsSavings({ runs: w.store(true), said } as never);
@@ -3505,6 +3509,42 @@ describe('dollars in savings', () => {
     wallet.set(lies('200'));
     expect(all()).toBe('2000');
   });
+  // Catches: the same for a page that never saw it on its way, because it was opened, or looked away, until it had landed.
+  it('counts a move once that took minutes, also when it is first heard of as landed', async () => {
+    const lay = (block: string, amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block });
+    const at = (block: string, row: ReturnType<typeof says>) => ({
+      ...row,
+      value: { ...row.value, asOf: { block, at: new Date().toISOString() } },
+    });
+    const { said, all, wallet } = await opens(at('10', says('0')), '1000');
+    wallet.set(lay('10', '1000'));
+    expect(all()).toBe('2000');
+    const late = {
+      ...move('in', 'arrived'),
+      at: new Date(Date.now() - 600_000).toISOString(),
+      transaction: { hash: '0xabc', url: null, block: '20' },
+    };
+    said.set(at('20', says('800', late)));
+    expect(all()).toBe('2000');
+    wallet.set(lay('20', '200'));
+    expect(all()).toBe('2000');
+  });
+  // Catches: $800 gone, or there twice, on a page that opens while the wallet was last read before the block the move landed in.
+  it.each([
+    ['in', '1000', '800', undefined, '200'],
+    ['out', '200', '0', '2000', '1000'],
+  ])('opens right after a move %s with a sum that is right, or with none yet', async (way, before, worth, first, after) => {
+    const lay = (block: string, amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block });
+    const row = says(worth, { ...move(way, 'arrived'), transaction: { hash: '0xabc', url: null, block: '20' } });
+    const { all, wallet, money } = await opens(
+      { ...row, value: { ...row.value, asOf: { block: '21', at: new Date().toISOString() } } },
+      before,
+      '19',
+    );
+    expect(way === 'in' ? money.have.read().is : all()).toBe(first ?? 'loading');
+    wallet.set(lay('21', after));
+    expect(all()).toBe('2000');
+  });
   // Catches: savings that nobody can read for a minute, shown as money that is gone.
   it('keeps them in the total while they can’t be read, and says so on a page that opens then', async () => {
     const { said, all, money } = await opens(says('800'), '200');
@@ -3540,13 +3580,141 @@ describe('dollars in savings', () => {
     const { said, all } = await opens({ ...says('0'), value: overviews.off }, '200');
     expect(all()).toBe('1200');
     const savings = await load('./savings');
-    if (where === 'here') savings.maybeSavings('ann');
+    if (where === 'here') savings.maybeSavings('ann', overviews.on.plan!);
     said.set({ is: 'loading' });
     expect(savings.inSavings((one) => one.read())).toMatchObject({ missing: 'loading' });
     said.set({ is: 'unknown', why: 'away' });
     expect(savings.inSavings((one) => one.read())).toMatchObject({ missing: 'unread' });
     said.set(says('800'));
     expect(all()).toBe('2000');
+  });
+  /** The room itself, with a service that takes the yes or doesn't, and reads that answer what the test says. */
+  async function switchesOn(before: Row = overviews.off) {
+    const token = '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+      person = '0x1111111111111111111111111111111111111111',
+      { address } = savingsPlace(token),
+      endsAt = Math.floor(Date.now() / 1_000) + 365 * 86_400,
+      plan = { keep: '200', most: '10000', until: new Date(endsAt * 1_000).toISOString() },
+      dollars = { chainId: 84532, token },
+      off = { ...before, dollars },
+      lost = { ok: false, reason: 'unreachable', message: '' };
+    const typedData = planTypedData(
+      { chainId: 84532, savings: address },
+      { person, runner: person, pool: person, keep: 200_000_000n, most: 10_000_000_000n, number: 1n, endsAt: BigInt(endsAt) },
+    );
+    account('0xann', 'ann', '1000');
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.answers.set('wallet', lies('1000'));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    /** What the service says now. The yes hangs until the test ends it. */
+    const service = { overview: { ok: true, data: off } as Row, ends: null as ((answer: Row) => void) | null };
+    const taken = vi.fn();
+    const api = {
+      scopedRest: (_: string, path: string) => {
+        if (path === '/v1/overview') return Promise.resolve(service.overview);
+        if (path === '/v1/plans') return Promise.resolve({ ok: true, data: { id: 'one', plan, toSign: [{ part: 'plan', typedData }] } });
+        taken();
+        return new Promise((done) => (service.ends = done));
+      },
+    };
+    const reading = w.store<Row>({ data: null, failure: null, at: 0 });
+    let ask: ((signal: AbortSignal) => Promise<Row>) | null = null;
+    /** One look, as the shared reads do it: what fails leaves the last answer where it is. */
+    const look = async () => {
+      const said = await ask!(new AbortController().signal);
+      reading.set(said.ok ? { data: said.data, failure: null, at: Date.now() } : { ...reading.read(), failure: said });
+    };
+    const money = await load('./index');
+    const deps = {
+      api: () => api,
+      userId: w.userId,
+      address: w.store(person),
+      sign: async () => ({ status: 'signed', signature: '0x1' }),
+      alone: async (_: string, work: () => Promise<unknown>) => ({ done: await work() }),
+      read: (_: string, load: typeof ask) => ((ask = load), reading),
+      again: () => undefined,
+      wait: async () => undefined,
+    } as never;
+    const room = (await load('../rooms/savings')).createSavings(deps);
+    (await load('./savings')).joinsSavings({ runs: w.store(true), said: room.now } as never);
+    /** $800 leaves the wallet for savings, and only the wallet is read. */
+    const goesIn = () => [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1].set(lies('200'));
+    /** The total, and which places it says it couldn't read. */
+    const shown = () => [value<{ everything?: string }>(money.drawnAccount).everything, ...value<Row[]>(money.gaps).map((one) => one.id)];
+    /** The sum of now, which the months and the lines are made from, and how the savings stand in their own row. */
+    const stands = () => [
+      value<{ everything: string | null }>(money.have).everything,
+      value<Row[]>(money.places).find((one) => one.where === 'savings')?.read,
+    ];
+    // Asked for once, as by a page that opens.
+    money.ownAccount.read();
+    await look();
+    const pressed = () => room.on({ keep: '200', most: '10000' });
+    const inside = { ...says('800').value, dollars, plan };
+    return { pressed, service, look, shown, stands, goesIn, taken, lost, on: { ...off, plan }, inside };
+  }
+  // Catches: $800 less than they have and not a word about it for half a minute, after they switched savings on and the savings stopped answering: what
+  // they said before that still counted. And under the right total a "You have now" that is $800 lower, beside savings of "$0.00".
+  it.each(['is lost', 'comes'])(
+    'leaves nothing out in silence from the yes until savings are read again, when its answer %s',
+    async (answer) => {
+      const { pressed, service, look, shown, stands, goesIn, taken, lost, on, inside } = await switchesOn();
+      expect(shown()).toEqual(['2000']);
+      const done = pressed();
+      await vi.waitFor(() => expect(taken).toHaveBeenCalled());
+      goesIn();
+      expect(shown()).toEqual(['2000']);
+      // A look that was asked before the service had the yes knows of no money either.
+      await look();
+      expect(shown()).toEqual(['2000']);
+      service.overview = lost;
+      await look();
+      expect(shown()).toEqual(['2000', 'savings']);
+      expect(stands()).toEqual([null, 'unknown']);
+      for (let tries = 1; tries <= (answer === 'comes' ? 1 : 4); tries += 1) {
+        await vi.waitFor(() => expect(taken).toHaveBeenCalledTimes(tries));
+        service.ends!(answer === 'comes' ? { ok: true, data: on } : lost);
+      }
+      await done;
+      await look();
+      expect(shown()).toEqual(['2000', 'savings']);
+      service.overview = { ok: true, data: inside };
+      await look();
+      expect(shown()).toEqual(['2000']);
+      expect(stands()).toEqual(['2000', 'known']);
+    },
+  );
+  // Catches: a total that waits for ever, or a word about savings, for somebody whose yes was turned down.
+  it('goes on with "there are none" once they say so after the yes was turned down', async () => {
+    const browser = browserKeeps();
+    const { pressed, service, look, shown, taken, lost } = await switchesOn();
+    const done = pressed();
+    await vi.waitFor(() => expect(taken).toHaveBeenCalled());
+    expect(browser['if.next.savings-at.ann']).toBe('true');
+    service.ends!({ ok: false, reason: 'error', code: 'savings.frozen', message: 'Your account is frozen.' });
+    await done;
+    await look();
+    await vi.waitFor(() => expect(browser['if.next.savings-at.ann']).toBe('[]'));
+    expect(shown()).toEqual(['2000']);
+    service.overview = lost;
+    await look();
+    expect(shown()).toEqual(['2000']);
+  });
+  // Catches: the same silence when they were read once more, just before the money went in.
+  it.each([
+    ['they are starting', { state: 'starting' }, true],
+    ['something is due to go in', { next: { amount: '800', from: new Date(Date.now() - 1_000).toISOString(), again: false } }, true],
+    ['nothing is due', { next: null }, false],
+    ['nobody switched them on', { state: 'off', plan: null }, false],
+  ])('when one look at them fails, says so only if money can have gone in since: %s', async (_when, last, tells) => {
+    const { service, look, shown, lost, on } = await switchesOn();
+    service.overview = { ok: true, data: { ...on, ...last } };
+    await look();
+    expect(shown()).toEqual(['2000']);
+    service.overview = lost;
+    await look();
+    expect(shown()).toEqual(tells ? ['2000', 'savings'] : ['2000']);
   });
   // Catches: $800 less than they have and not a word about it, after a sign-out while the savings are away: their service isn't in the list of rooms then.
   it.each([
@@ -3585,7 +3753,10 @@ describe('dollars in savings', () => {
     const { gaps } = await load('./index');
     const named = () => value<Row[]>(gaps).map((one) => one.id);
     expect(named()).toContain('savings');
+    // The list of rooms can't be read, so nobody can say whether they are down or were never here.
     away.set(null);
+    expect(named()).toContain('savings');
+    away.set(false);
     expect(named()).not.toContain('savings');
   });
   // Catches: "Your savings couldn't be read" at every visit of somebody who trades from a wallet of another app, and so can't have any.

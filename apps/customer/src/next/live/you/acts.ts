@@ -13,18 +13,21 @@ export function createActs({
   userId,
   changed,
   settings,
+  freezesHere,
   person,
 }: {
   readonly api: () => ApiClient;
   readonly userId: Store<string | null>;
   readonly changed: () => void;
   readonly settings: (change: Partial<Settings>) => Answer;
+  readonly freezesHere: (is: boolean) => void;
   readonly person: Whole;
 }): Acts {
   const { reads, walletOrder, endTrading } = person.behind;
   const orders = createOrders({
     api,
     settings,
+    freezesHere,
     userId: () => userId.read(),
     reads,
     changed,

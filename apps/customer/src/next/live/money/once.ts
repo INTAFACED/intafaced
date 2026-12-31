@@ -129,6 +129,13 @@ function heardAt(one: Known, block: number): void {
   if (one.landedBy !== null && one.landedBy <= one.before) one.landedBy = null;
 }
 
+/** Whether the wallet hasn't shown the block yet that this one landed in, so that only its other place has it. */
+function isAhead({ read, block, asset }: Way, places: readonly Lying[]): boolean {
+  const wallet = read && places.find(({ id }) => id === read.id);
+  if (!wallet || block === undefined) return false;
+  return !wallet.coins || !!wallet.unread?.includes(asset) || (wallet.block !== undefined && wallet.block < block);
+}
+
 /** Whether only one of trading's two reads has this move. */
 function isApart(one: Known, worth: Scaled | null, now: number): boolean {
   const { from, to, takes, amount } = one.way;
@@ -253,13 +260,13 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     known = new Map();
     for (const way of ways.value) {
       const had = before.get(way.id);
-      if (!had && way.there && opened) settled.add(way.id);
+      if (!had && way.there && opened && !isAhead(way, places)) settled.add(way.id);
       if (settled.has(way.id)) continue;
       const one = had ?? {
         way,
         first: now,
         toldAt: null,
-        left: opened && !way.unsaid,
+        left: opened && !way.unsaid && !way.there,
         landed: false,
         thereAt: null,
         worth: null,

@@ -31,7 +31,8 @@ export type Where = Holding['where'];
 
 /** Why some of the money in a place can't leave now. */
 export interface Stuck {
-  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'other';
+  /** `loan`: what they borrowed on their coins, below zero. It is in what may leave, and no money of theirs. */
+  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'loan' | 'other';
   /** "Behind your open positions". */
   words: string;
   amount: Dec; // in dollars
@@ -636,6 +637,8 @@ export interface Money {
   cut?: Live<boolean>;
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
+  /** Free USDC for the given UTC day. Its balance at midnight is read independently. */
+  cashDay?(day: string): Live<import('./cash-day.ts').CashDay>;
   statements: Live<readonly Statement[]>; // newest first
   /** A hidden Money room can draw months already loaded by another view without asking for the statement file. */
   preparedStatements?: Live<readonly Statement[]>;
