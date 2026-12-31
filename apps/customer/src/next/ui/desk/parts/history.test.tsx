@@ -684,3 +684,36 @@ test('a figure in Results opens exactly the trades it is made of, also those old
   expect(results()).toEqual(['+$10.00', '+$2.50']);
   expect(document.querySelector('.resultsPick small')?.textContent).toBe('2 trades +$12.50');
 });
+
+// Catches: a line that takes a cent from its neighbour to come to the sum above, and then differs from the very trades it opens.
+test('a line in Results is exactly what its own trades came to', async () => {
+  localStorage.clear();
+  const now = Date.now(),
+    ended = (id: string, market: string, result: string): Trade =>
+      partial<Trade>({ id, market, side: 'long', result, ended: 'by hand', openedAt: now - 60_000, closedAt: now - 1_000 }),
+    trades = known([
+      ended('a', 'BTC-PERP', '14.763'),
+      ended('b', 'BTC-PERP', '9.371'),
+      ended('c', 'ETH-PERP', '9.543'),
+      ended('d', 'SOL-PERP', '-9.118'),
+    ]),
+    plug = partial<Plug>({ who: IN, fills: known([]), events: known([]), trades, money: partial<Money>({ trades }) });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Results')!.click());
+  expect(document.querySelector('.resultsSums')?.textContent).toContain('+$24.56');
+  expect([...document.querySelectorAll('tbody tr')].map((row) => row.lastElementChild?.textContent).sort()).toEqual([
+    '+$24.13',
+    '+$9.54',
+    '−$9.12',
+  ]);
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="BTC: show 2 trades"]')!.click());
+  expect(document.querySelector('.resultsPick small')?.textContent).toBe('2 trades +$24.13');
+});

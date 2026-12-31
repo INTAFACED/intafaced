@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
 import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createTestWalletProvider, loadViemAccounts, serveTestWalletProvider } from './local-test-wallet-provider.mjs';
+import { asksFirst, createTestWalletProvider, loadViemAccounts, serveTestWalletProvider } from './local-test-wallet-provider.mjs';
 
 const ORIGIN = 'http://localhost:3210';
 const accounts = await loadViemAccounts();
@@ -152,6 +156,8 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_maxPriorityFeePerGas') return '0x1';
+    if (method === 'eth_getTransactionCount') return '0x0';
+    if (method === 'eth_getTransactionByHash') return { hash: params[0] };
     if (method === 'eth_sendRawTransaction') return (sentRaw.push(params[0]), `0x${'ab'.repeat(32)}`);
     throw new Error(`unexpected ${method}`);
   };
@@ -187,6 +193,81 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
   assert.equal(sentRaw.length, 1);
 });
 
+// Catches: a payment out of protected money by a wallet that signs and sends by itself, although its owner has frozen everything.
+test('a wallet asks before it sends anything to the protected account, and sends nothing without a clear yes', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wallet-asks-'));
+  const [chainRecord, KEEPER, secret] = [path.join(dir, 'chain.json'), `0x${'ac'.repeat(20)}`, 'a-secret-of-this-test-and-of-nothing-else'];
+  fs.writeFileSync(chainRecord, JSON.stringify({ accountKeeper: `0x${'AC'.repeat(20)}` }));
+  const asked = [];
+  let answer = [200, '{"held":null}'];
+  const service = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const part of req) body += part;
+    asked.push({ at: req.url, by: req.headers['x-intafaced-service'], ...JSON.parse(body) });
+    if (answer === null) return;
+    res.writeHead(answer[0]);
+    res.end(answer[1]);
+  });
+  await new Promise((done) => service.listen(0, '127.0.0.1', done));
+  const sentRaw = [];
+  const rpc = async (method, params) =>
+    method === 'eth_chainId'
+      ? '0x14a34'
+      : method === 'eth_sendRawTransaction'
+        ? (sentRaw.push(params[0]), `0x${'ab'.repeat(32)}`)
+        : '0xc350';
+  const url = `http://127.0.0.1:${service.address().port}`;
+  const provider = createTestWalletProvider({
+    origins: [ORIGIN],
+    accounts,
+    rpc,
+    noPasskey: true,
+    // Nothing is built where this runs. Whether the service takes the real signature is asked in its own `kept-back-door.test.ts`.
+    mayGo: asksFirst({ chainRecord, url, secret, timeoutMs: 2_000, signs: (by) => ({ 'x-intafaced-service': by }) }),
+  });
+  const { walletId, address } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p' }).body;
+  const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
+  let nonce = 0;
+  const send = (to, again = false) =>
+    provider.act('sendtx', {
+      walletId,
+      ticket,
+      payload: { transaction: { chainId: 84532, to, data: '0x1234', value: '0x0', nonce: again ? nonce : ++nonce } },
+    });
+  try {
+    assert.equal((await send(KEEPER)).status, 200);
+    const question = { at: '/internal/protected-account/kept-back', by: 'local-test-stack', userId: 'p', chainId: 84532, from: address };
+    assert.deepEqual(asked, [{ ...question, data: '0x1234' }]);
+    for (const no of [
+      [200, '{"held":"frozen"}'],
+      [200, '{"held":"unanswered"}'],
+      [200, '{}'],
+      [200, 'null'],
+      [500, '{"held":null}'],
+      null,
+    ]) {
+      answer = no;
+      assert.deepEqual(await send(KEEPER), { status: 409, body: { error: 'kept_back' } });
+    }
+    assert.equal(sentRaw.length, 1);
+    // Whatever goes anywhere else, such as money sent in, asks nobody.
+    assert.equal((await send(`0x${'d0'.repeat(20)}`)).status, 200);
+    assert.deepEqual([asked.length, sentRaw.length], [7, 2]);
+    // What was kept back stays away until somebody sends it again.
+    answer = [200, '{"held":null}'];
+    assert.equal((await send(KEEPER)).status, 200);
+    assert.equal(sentRaw.length, 3);
+    // One that is out already is only told again.
+    answer = [200, '{"held":"frozen"}'];
+    assert.equal((await send(KEEPER, true)).body.again, true);
+    assert.equal(sentRaw.length, 3);
+  } finally {
+    service.closeAllConnections();
+    service.close();
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
 test('the same number on another network is another transaction, and only a repeat on its own network is the first one', async () => {
   const sentTo = [];
   const node = (chain, hash) => async (method) => {
@@ -214,6 +295,74 @@ test('the same number on another network is another transaction, and only a repe
     ],
   );
   assert.deepEqual(sentTo, ['0xaa36a7', '0x14a34']);
+});
+
+/** A network with a waiting line, that can lose what it took. */
+function waitingLine() {
+  const pool = new Map();
+  let mined = 0;
+  const rpc = async (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
+    if (method === 'eth_getTransactionCount') return `0x${mined.toString(16)}`;
+    if (method === 'eth_getTransactionByHash') return pool.has(params[0]) ? { hash: params[0] } : null;
+    if (method !== 'eth_sendRawTransaction') return '0xc350';
+    await new Promise((resolve) => setImmediate(resolve));
+    const hash = `0x${createHash('sha256').update(params[0]).digest('hex')}`;
+    pool.set(hash, params[0]);
+    return hash;
+  };
+  return { pool, rpc, forget: (hash) => pool.delete(hash), mine: () => (mined += 1) };
+}
+const paying = (provider, walletId) => (nonce, to) => {
+  const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
+  const transaction = { chainId: 84532, to: `0x${to.repeat(20)}`, data: '0x', value: '0x1', nonce };
+  return provider.act('sendtx', { walletId, ticket, payload: { transaction } });
+};
+const walletAt = (how) => {
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, noPasskey: true, ...how });
+  const { walletId } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p' }).body;
+  return { provider, pay: paying(provider, walletId) };
+};
+
+// Catches: "sent" with the hash of somebody else's payment, and one that goes in twice because it waits under a later number too.
+test('a number is one payment, and the same payment never waits under two numbers', async () => {
+  const line = waitingLine();
+  const { provider, pay } = walletAt({ rpc: line.rpc });
+  // Two devices read the same number at the same moment.
+  const both = await Promise.all([pay(0, 'aa'), pay(0, 'bb')]);
+  assert.deepEqual(
+    both.map((one) => [one.status, one.body.error]),
+    [
+      [200, undefined],
+      [422, 'number_used'],
+    ],
+  );
+  const later = await pay(1, 'bb');
+  assert.equal(later.status, 200);
+  // The network lost the first one, and still has the second.
+  line.forget(both[0].body.hash);
+  assert.equal((await pay(0, 'bb')).body.error, 'already_waiting');
+  // Started again, it still knows.
+  const again = walletAt({ rpc: line.rpc, saved: JSON.parse(JSON.stringify(provider.snapshot())) });
+  assert.equal((await again.pay(0, 'bb')).body.error, 'already_waiting');
+  // Something else may take the free number, and what waits goes on.
+  const other = await again.pay(0, 'cc');
+  assert.deepEqual([other.status, other.body.again, line.pool.size], [200, false, 2]);
+  line.mine();
+  line.mine();
+  assert.equal((await again.pay(2, 'bb')).status, 200, 'paid once more because somebody asked for it');
+});
+
+// Catches: a wallet that says "sent" for good after the network lost its payments, and never sends anything again.
+test('what the network lost can be paid again under the same number', async () => {
+  const line = waitingLine();
+  const { pay } = walletAt({ rpc: line.rpc });
+  const [first, second] = [await pay(0, 'aa'), await pay(1, 'bb')];
+  line.forget(first.body.hash);
+  line.forget(second.body.hash);
+  const anew = await pay(0, 'bb');
+  assert.deepEqual([anew.status, anew.body.again, line.pool.size], [200, false, 1]);
+  assert.equal((await pay(0, 'bb')).body.again, true);
 });
 
 const transfer = (net) => ({ message: { hyperliquidChain: net } });

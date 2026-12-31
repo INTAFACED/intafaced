@@ -1,7 +1,7 @@
 /** Protected money as it is now: what is in it, what a stolen everyday wallet could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
-import { closedWords, protectedWords, restsWords } from '../../../base/protected-said.ts';
+import { closedWords, FROZEN_HOLDS, FROZEN_REACH, FROZEN_WORKS, protectedWords, restsWords } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -221,6 +221,19 @@ export function State({ go }: { go: Go }): JSX.Element | null {
   );
 }
 
+/** While they have frozen everything: what that does here, and what it can't. */
+function Frozen(): JSX.Element | null {
+  if (useKnown(usePlug().person?.standing)?.is !== 'frozen') return null;
+  return (
+    <div className="y-say" role="status">
+      <p>
+        {FROZEN_HOLDS} {FROZEN_WORKS}
+      </p>
+      <p>{FROZEN_REACH}</p>
+    </div>
+  );
+}
+
 const PARTS = ['Send in', 'Send back', 'A day out of it', 'Friends', 'Heir', 'Everyday wallet', 'Main key'] as const;
 export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go: Go }): JSX.Element {
   const part = usePlug().protected,
@@ -264,6 +277,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
     <div className="k-set" key={account.address}>
       <Which {...picked} />
       <Warnings account={account} phone={phone} go={go} />
+      <Frozen />
       <Unwarned account={account} />
       {account.key === null || account.key === 'other' ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />

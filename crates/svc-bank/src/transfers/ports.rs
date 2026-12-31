@@ -85,7 +85,53 @@ pub fn assert_holds_open(state: &LockState, action: &str) -> Result<(), Refusal>
     Ok(())
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pauses {
+    pub observed: i64,
+    pub periods: Vec<(i64, Option<i64>)>,
+}
+fn pause_dates(j: &Json, user: &str) -> Option<Pauses> {
+    if same_user(j, user) != Some(true) || !keys_are(j, &["userId", "observedMs", "intervals"]) {
+        return None;
+    }
+    let ms = |value: &Json| match value {
+        Json::String(v) => v
+            .parse::<i64>()
+            .ok()
+            .filter(|at| *at > 0 && *at <= 99_999_999_999_999 && at.to_string() == *v),
+        _ => None,
+    };
+    let observed = ms(j.get("observedMs")?)?;
+    let Json::Array(rows) = j.get("intervals")? else {
+        return None;
+    };
+    let mut periods = Vec::new();
+    let mut previous = 0;
+    for row in rows {
+        if !keys_are(row, &["sinceMs", "untilMs"]) {
+            return None;
+        }
+        let start = ms(row.get("sinceMs")?)?;
+        let end = match row.get("untilMs")? {
+            Json::Null => None,
+            x => Some(ms(x)?),
+        };
+        if start < previous
+            || start > observed
+            || end.is_some_and(|t| t < start || t > observed + 1)
+        {
+            return None;
+        }
+        previous = end.map_or(i64::MAX, |t| t - 1);
+        periods.push((start, end));
+    }
+    Some(Pauses { observed, periods })
+}
+
 pub trait SecurityLock: Send + Sync {
+    fn pauses(&self, _user: &str, _now: i64) -> Result<Pauses, Refusal> {
+        Err(lock_unavailable("Account pause dates are unavailable"))
+    }
     fn read(&self, user_id: &str) -> Result<LockState, Refusal>;
 }
 
@@ -174,7 +220,7 @@ impl IdentityHttp {
                 headers,
                 body: None,
                 timeout_ms: Some(FETCH_MS),
-                refuse_redirect: false,
+                refuse_redirect: path == "bank-freezes",
             })
             .map_err(|_| GetFailure::Request)?;
         if res.status == 404 {
@@ -372,6 +418,14 @@ fn datetime_or_null(j: &Json, key: &str) -> Option<Option<String>> {
 }
 
 impl SecurityLock for IdentityHttp {
+    fn pauses(&self, user: &str, now: i64) -> Result<Pauses, Refusal> {
+        self.get("bank-freezes", user)
+            .ok()
+            .flatten()
+            .and_then(|j| pause_dates(&j, user))
+            .filter(|p| p.observed.abs_diff(now) <= 10000)
+            .ok_or_else(|| lock_unavailable("Account pause dates are unavailable"))
+    }
     fn read(&self, user_id: &str) -> Result<LockState, Refusal> {
         let id = user_id.trim();
         if id.is_empty() {
@@ -603,6 +657,7 @@ pub struct MemoryIdentity {
     pub strict: bool,
     pub recipient_failure: Mutex<Option<RecipientUnavailable>>,
     pub locks: Mutex<BTreeMap<String, LockState>>,
+    pub pauses: Mutex<BTreeMap<String, Pauses>>,
     pub lock_failure: Mutex<Option<Refusal>>,
     pub handles: Mutex<BTreeMap<String, String>>,
     pub extras: Mutex<BTreeMap<String, Extras>>,
@@ -660,6 +715,15 @@ impl RecipientState for MemoryIdentity {
 }
 
 impl SecurityLock for MemoryIdentity {
+    fn pauses(&self, user: &str, now: i64) -> Result<Pauses, Refusal> {
+        let lock = SecurityLock::read(self, user)?;
+        let mut p = locked(&self.pauses).get(user).cloned().unwrap_or_default();
+        p.observed = now;
+        if lock.self_frozen && p.periods.last().is_none_or(|(_, end)| end.is_some()) {
+            p.periods.push((now, None));
+        }
+        Ok(p)
+    }
     fn read(&self, user_id: &str) -> Result<LockState, Refusal> {
         locked(&self.asked).push(user_id.to_owned());
         if let Some(f) = locked(&self.lock_failure).clone() {

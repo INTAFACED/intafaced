@@ -217,6 +217,7 @@ class Story {
       places,
       open: () => keeperClient(SERVICE_NODE),
       since: (chainId, account) => this.store.since(chainId, account),
+      whileFrozen: { heldFor: async () => null },
       vouches: this.vouches,
     });
     const now = () => this.warnings;
