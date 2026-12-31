@@ -1,3 +1,11 @@
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Add a passkey',exact:true}).first().click(); await page.waitForTimeout(4000); await t.snap('passkey-added');
-return (await page.evaluate(()=>document.body.innerText.slice(0,1200))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
+await page.getByRole('button',{name:'Make my passkey'}).click(); await page.waitForTimeout(5000);
+const s=await page.evaluate(()=>document.body.innerText);
+const i=s.indexOf('How you get in');
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Savings/}).click(); await page.waitForTimeout(3000);
+const k=page.getByRole('textbox').filter({visible:true}).last();
+await k.fill('1000'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Switch on'}).click(); await page.waitForTimeout(5000);
+await t.snap('savings-on-keep1000');
+const a=await page.evaluate(()=>document.body.innerText.slice(0,1500));
+return s.slice(i,i+300)+'\n====\n'+a;
