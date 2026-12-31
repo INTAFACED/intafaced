@@ -1,13 +1,5 @@
-await t.go('/money'); 
-await t.go('/get-paid').catch(e=>console.log('go', e.message.slice(0,500)));
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
+await t.go('/my/get-paid').catch(e=>console.log('go', e.message.slice(0,600)));
+await t.draws(30);
 await t.snap('getpaid-empty');
-const box = page.getByRole('textbox', { name: 'What you sell, and for how much' }).first();
-console.log('box', await box.count());
-const lines = ['2 a week coaching 50','Trading group 2026 50 a month','Signals 1.500','Call 2k','3 calls 120','Mentoring 95 dollars canadian','Course -40','Coaching 80/mo','Club 30 every 2 weeks','Club 500 a year','Sticker 12,50','Room 1,200.50','Lesson 50 euro','Plan 9.999 monthly'];
-for (const l of lines) {
-  await box.fill(l); await t.draws(10);
-  const txt = await box.evaluate(el => (el.closest('.gr-sell')||el.closest('form')||el.parentElement).innerText);
-  console.log(JSON.stringify(l), '->', txt.replace(/\n+/g,' | ').slice(0,300));
-}
-await box.fill('2 a week coaching 50'); await t.draws(20);
-await t.snap('getpaid-which');
+console.log(await kit.pressable(page));
