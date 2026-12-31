@@ -186,7 +186,8 @@ function readied(sight: Sight, { answer }: Judged, facts: Facts): Readied {
   for (const { what, market } of answer.why) {
     const open = facts.positions.find((one) => one.market === market);
     const words = BARE[what];
-    if (open === undefined || market === null) continue;
+    // The one order that waits in its market names that market a second time, and the trade is gone from the account only once.
+    if (open === undefined || market === null || settled.has(market)) continue;
     const coin = shortName(market);
     const apart = isApart(account, open);
     const amount = apart ? ZERO : mayLose(sight, facts, open);

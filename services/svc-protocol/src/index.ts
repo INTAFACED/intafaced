@@ -406,6 +406,7 @@ registerSigningDoor(app, {
     pays: whatLeaves({
       ...leaves,
       keeperOn: (chainId) => keepers.get(chainId),
+      tightens: protectedAccountUses.tightens,
     }),
   }),
 });

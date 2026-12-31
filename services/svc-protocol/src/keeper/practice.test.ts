@@ -89,6 +89,17 @@ describe('coins for the network’s fee on a practice network of ours', () => {
     await expect(practiceKeyFees({ node: real.url })('a', of)).rejects.toThrow('no practice network');
     expect(real.given).toEqual([]);
   });
+  // Catches: a few pages that ask for the same stop at once and use up what there is for the day.
+  it('gives a main key its coins once for however many ask at the same time', async () => {
+    const at = await node('anvil/v1.4.0', {});
+    const give = practiceKeyFees({ node: at.url });
+    const of = { chainId: 1, key: getAddress(ONE), costs: 1n };
+    expect(await Promise.all(Array.from({ length: 6 }, () => give('a', of)))).toEqual(Array(6).fill(ETH / 100n));
+    expect(at.given).toHaveLength(1);
+    expect(await give('a', { ...of, key: getAddress(TWO) })).toBe(ETH / 100n);
+    expect(await give('b', of)).toBe(ETH / 100n);
+    expect(at.given).toHaveLength(3);
+  });
   // Catches: this trying to make coins on a network that isn't ours.
   it('gives nothing on any other network, and doesn’t start with one', async () => {
     const at = await node('Geth/v1.14.0', {});

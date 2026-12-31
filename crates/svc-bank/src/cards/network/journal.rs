@@ -5,7 +5,7 @@ use super::{
 use crate::{
     cards::{Card, Deps, moves::Moves, room::at_a_shop},
     errors::Refusal,
-    partner::{CardStep, TestPartner, money_held_by},
+    partner::{CardStep, TestPartner},
     spaces::space::{pg, with},
 };
 use postgres::Row;
@@ -139,9 +139,16 @@ fn ordered(
                 || !card.simulated
                 || card.issuer != "card-sim"
                 || card.asset_id != "USDC"
-                || money_held_by(Some(partner), &card.user_id) != "partner"
             {
                 return Ok(false);
+            }
+            {
+                // The book restores who has Spending here. Check both under one lock.
+                let state = partner.lock();
+                state.sure()?;
+                if !state.holds_money_for(&card.user_id) {
+                    return Ok(false);
+                }
             }
             if let Some(event) = finish(
                 local,
