@@ -14,6 +14,7 @@ import { spelled } from '../spelling.js';
 import { asWritten, plainText } from './plain-text.js';
 import { Asked, Doubt, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
 import { FILLER, SIGNIFICANT, claims, speaksOfOthers } from './harmless.js';
+import { momentumWithoutLength } from './momentum.js';
 
 /**
  * Reads an idea the way people talk about one: the coin, the candles, the stop and the size wherever they stand, and around them who buys and
@@ -2265,7 +2266,7 @@ function readOnce(
     )
   )
     throw new Doubt('0%', 'a move of 0% is no move. Say by how much');
-  askedAtOnce(heard);
+  askedAtOnce(heard, text);
   // "Buy when it crosses above 9 or below the": the end was never said.
   const [, cut] = /(?:^| )((?:\S+ )?(?:and|or|when|if|the|an|than|of|but|unless|until)) (?:[.|])/.exec(s) ?? [];
   if (cut !== undefined) throw new Doubt(cut, 'a sentence stops in the middle. Say it to the end');
@@ -2511,32 +2512,8 @@ const TWO_HOURS = /\bat \d{1,2}(?: ,)? (?:and|or) (?:at )?\d{1,2}(?::\d\d)?(?! ?
 /** "The RSI crosses 30". */
 const WHICH_WAY =
   /\b(?:rsi|stochastic|stoch|mfi|cci)\b(?: (?:line|value|just))? (?:crosses|crossing|crossed) (?:the )?\d+(?! (?:up|down|from|to the|and (?:goes|moves|turns)))\b/;
-/** How a line gets somewhere, or stays there. */
-const GOES =
-  '(?:is|are|was|were|be|has|have|had|been|not|no longer|now|still|just|really|already|back|again|goes|went|gets|got|moves|moved|turns|turned|flips|flipped|becomes|became|crosses|crossed|crossing|rises|rose|rising|climbs|climbed|jumps|jumped|increases|increased|gains|gained|falls|fell|falling|drops|dropped|dips|dipped|sinks|slips|decreases|decreased|breaks|broke|breaks out|hits|hit|touches|touched|reaches|reached|makes|made|making|sets|closes|closed|stays|stayed|holds|remains|stands|sits|trades|bounces|equals|to|from|by|off|through)';
-/**
- * "Momentum is above 5", "momentum hits a 20 candle low": the change over how many candles? "Momentum" is also a word that changes nothing
- * ("a momentum strategy"), and left out here it would put the price in its place.
- */
-const NO_LENGTH = new RegExp(
-  [
-    String.raw`(?<!\b\d+ (?:(?:candle|minute|hour|day|week|month) )?(?:price )?|\b(?:rsi|macd|volume|my|your|his|her|our) )\b(?:momentum|mom|roc)`,
-    // Of what, or on which candles: "of SOL", "on the 4 hour chart".
-    String.raw`(?: (?:of|for|on|in) (?:(?:the|its|this) )*(?:coin_\w+|coin|price|market|(?:\d+ (?:minute|hour|day|week)|daily|hourly|weekly)(?: (?:chart|candle|timeframe))?))?`,
-    '(?:',
-    String.raw`(?: ${GOES})* (?:(?:above|below|over|under|beyond|between|higher than|lower than|greater than|more than|less than|at least|at most|exceeds|surpasses|loses|reclaims|[<>]=?|=) (?=[-\d$]|minus|zero|its|the|a|yesterday)\S+`,
-    String.raw`|(?:(?:at|near|a|an|its|the|new|fresh|\d+|candle|hour|day|week|month) )+(?:high|low|highest|lowest)\b)`,
-    String.raw`|(?: ${GOES})+ (?:(?:up |down |higher |lower )?(?:by )?(?:-|minus )?\d[\d.]*(?: %)?|positive|negative|up|down|rising|falling|higher|lower)(?= )`,
-    String.raw`|(?: of)(?: (?:more than|less than|at least|at most|over|under|above|below))? (?:-|minus )?\d[\d.]*(?: %)?(?! ?(?:[\d.]|%|candle|minute|hour|day|week|month|(?:in|over|within) (?:a|an|one|the|\d+) ))`,
-    ')',
-    String.raw`|\b(?:highest|lowest|high|low)(?: (?:value|point|level|reading))? of (?:the |its )?(?:momentum|roc)\b(?! (?:\( )?\d)`,
-    String.raw`|\b(?:above|below|over|under|more than|less than|at least|at most) (?:-|minus )?\d[\d.]* (?:% )?(?:of )?momentum(?= (?:[.,;|)]|and|or|then|stop|sell|buy)(?: |$))`,
-    // "When momentum: above 5", "at momentum 5". A title, as in "Momentum: buy SOL when ...", stands behind neither.
-    String.raw`|\b(?:when|if|once|whenever|and|or) (?:(?:the|its) )*(?:momentum|roc) : (?:above|below|over|under|[<>]=?) |\bat (?:(?:a|the) )?(?:momentum|roc) (?:-|minus )?\d`,
-  ].join(''),
-);
 /** What cannot be read one way, whatever else stands in the sentence. */
-function askedAtOnce(heard: string): void {
+function askedAtOnce(heard: string, typed: string): void {
   const [waits] = WAITS_AFTER.exec(heard) ?? [];
   if (waits !== undefined)
     throw new Asked(
@@ -2612,11 +2589,10 @@ function askedAtOnce(heard: string): void {
   if (twoHours !== undefined) throw new Asked(twoHours, 'say each time in full, as "at 9:00 UTC or at 15:00 UTC"');
   const [whichWay] = WHICH_WAY.exec(heard) ?? [];
   if (whichWay !== undefined) throw new Asked(whichWay, 'say from which side, as "crosses above 30" or "crosses below 30"');
-  // Only the word itself is quoted: "turns positive" stands here as "crosses above 0", which nobody typed.
-  const [howLong] = /\b(?:momentum|mom|roc)\b/.exec(NO_LENGTH.exec(heard)?.[0] ?? '') ?? [];
-  if (howLong !== undefined)
+  const howLong = momentumWithoutLength(heard);
+  if (howLong !== null)
     throw new Asked(
-      howLong,
+      howLong === 'roc' && !/\broc\b/i.test(typed) ? 'rate of change' : howLong,
       `this is how far the price has moved over so many candles. Say over how many, as "10 candle ${howLong === 'roc' ? 'ROC' : 'momentum'}"`,
     );
 }

@@ -2,6 +2,7 @@ import { ZONES, ZONE_NAMES } from '../../format/local-time.js';
 import { MONEY_EACH_TIME, filterLast, sameThing, settingFirst, fastAndSlow, itsOpen } from './shorthand.js';
 import { SCALE, formatAmount, parseAmount } from '@intafaced/money-math';
 import { unmarked, type CoinNames } from '../coins.js';
+import { momentumOverItsLength } from './momentum.js';
 
 /**
  * A person's text in the few forms the reader of everyday talk knows: small letters, one space between words, "4 hour" for "4h", "H4" and
@@ -1184,16 +1185,7 @@ export function plainText(text: string, names: CoinNames): string {
     /\b(volume (?:is |was )?(?:higher|greater|more|bigger|above|lower|less|smaller|below)(?: than)?) (?:yesterday|the day before)(?: volume)?(?= )/g,
     '$1 the previous day',
   );
-  // "Momentum over the last 10 days is above 5%", "momentum is above 5% over 10 days": over how long, wherever it is said.
-  s = s
-    .replace(
-      /\bmomentum (?:over|of|in|for|during) (?:(?:the|last|past|previous) )*(\d+) (candle|hour|day|week)(?= (?:is|was|has|goes|gets|turns|crosses|rises|falls|drops|hits|makes|reaches|stays|closes|above|below|over|under|[<>]=?)(?: |$))/g,
-      '$1 $2 momentum',
-    )
-    .replace(
-      /(?<!\b\d+ (?:(?:candle|minute|hour|day|week|month) )?(?:price )?)\bmomentum ((?:is )?(?:above|below|over|under|at least|at most|more than|less than|[<>]=?) (?:-|minus )?\d[\d.]*(?: %)?) (?:over|in|within|during) (?:(?:the|last|past|previous) )*(\d+|an?|one) (candle|hour|day|week)(?= (?:[.,;:|)]|and|or|then|buy|sell|short|exit|with|stop)(?: |$)|[.,;:|)]|$)/g,
-      (_, is: string, n: string, unit: string) => `${/^\d/.test(n) ? n : '1'} ${unit} momentum ${is}`,
-    );
+  s = momentumOverItsLength(s);
   s = s.replace(
     /\b(?:roc|momentum)(?: \( \d+ \))? (?:(?:(turns|goes|gets|flips|becomes)|is|stays) (?:(negative|below 0|red)|(?:positive|above 0|green)))(?= )/g,
     (all, ...[turns, below]: (string | undefined)[]) =>

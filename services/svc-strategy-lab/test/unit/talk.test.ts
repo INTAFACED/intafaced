@@ -404,6 +404,9 @@ describe('a sentence read wrongly is worse than one not read', () => {
       'momentum is above 5 and RSI is below 30',
       'RSI is below 30, sell when momentum is below 0',
       'daily momentum is above 5%',
+      'mom is above 5',
+      'momentum trades above 5',
+      'momentum is above 5, sell when 10 day momentum is below 0',
     ])('%s: asked over how many candles', (rule) => {
       const said = why(`Buy SOL when ${rule}, stop 3%`);
       expect(said).toContain('Say over how many, as "10 candle momentum"');
@@ -423,6 +426,9 @@ describe('a sentence read wrongly is worse than one not read', () => {
       ['10 candle momentum is above 5', 'is above 5'],
       ['momentum (10) is above 5', 'is above 5'],
       ['momentum over 10 candles is above 5%', 'is above 5'],
+      ['momentum on 10 candles is above 5', 'is above 5'],
+      ['momentum with a length of 10 is above 5', 'is above 5'],
+      ['mom(10) is above 5', 'is above 5'],
       ['momentum of the last 10 candles is above 5%', 'is above 5'],
       ['momentum is above 5% over the last 10 candles', 'is above 5'],
       // Once read as 10 green candles in a row.
@@ -437,6 +443,18 @@ describe('a sentence read wrongly is worse than one not read', () => {
         `Buy (go long) when the change of the close over 10 candles in percent ${is}.`,
       );
     });
+    it('named again without its length, it is the same one', () => {
+      const said = meaning('Buy SOL when 10 candle momentum is above 5, sell when momentum turns negative, stop 3%');
+      expect(said).toContain('Leave the long position when the change of the close over 10 candles in percent crosses below 0.');
+      // Two lengths were named, so it can be either.
+      expect(
+        why('Buy SOL when 10 candle momentum is above 5 and 20 candle momentum is above 5, sell when momentum is below 0, stop 3%'),
+      ).toContain('Say over how many');
+    });
+    it('the rate of change is asked about by the name they gave it', () => {
+      expect(why('Buy SOL when ROC is above 5, stop 3%')).toContain('"10 candle ROC"');
+      expect(() => words('Buy SOL when the rate of change is above 5, stop 3%')).toThrow(Refusal);
+    });
     it('"momentum is above 5% over a day" is the change of a day', () => {
       const said = meaning('Buy SOL when momentum is above 5% over 1 day, stop 3%');
       expect(meaning('Buy SOL when momentum is above 5% over a day, stop 3%')).toBe(said);
@@ -447,6 +465,8 @@ describe('a sentence read wrongly is worse than one not read', () => {
       ['Momentum: buy SOL when RSI crosses above 50, stop 3%', 'the RSI of the closing price over 14 candles crosses above 50'],
       ['Buy SOL on a momentum breakout above 150, stop 3%', 'the closing price crosses above 150'],
       ['Buy SOL with momentum when price is above 150, stop 3%', 'the closing price is above 150'],
+      ['Buy SOL on momentum at the 20 candle high, stop 3%', 'the closing price is above the highest high of the 20 candles before'],
+      ['Buy SOL when the RSI is above 50 so momentum is positive, stop 3%', 'the RSI of the closing price over 14 candles is above 50'],
       ['I like momentum, buy SOL when it is above 150, stop 3%', 'the closing price is above 150'],
       ['I trade momentum. Buy SOL when price is above 150, stop 3%', 'the closing price is above 150'],
     ])('beside a rule it still changes nothing: %s', (say, means) => expect(meaning(say)).toContain(`Buy (go long) when ${means}.`));
