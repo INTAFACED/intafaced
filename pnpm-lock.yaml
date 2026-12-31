@@ -1245,6 +1245,9 @@ importers:
       '@intafaced/market-reader':
         specifier: workspace:*
         version: link:../market-reader
+      '@intafaced/spendable':
+        specifier: workspace:*
+        version: link:../spendable
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../venue-contracts
