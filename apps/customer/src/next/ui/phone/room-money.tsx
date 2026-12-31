@@ -16,7 +16,7 @@ import { Beside } from '../columns/beside.tsx';
 import { Sign, cash, seenOf, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { NOT_SAID, freePart, heldName, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
-import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
+import { SOME, Unread, Why, useGap, useHad, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -562,13 +562,20 @@ export function MoneyRoom(): JSX.Element {
   const spend = useSpend(),
     all = useKnown(seenOf(plug).account)?.everything,
     allGap = useGap(plug.account),
+    had = useHad(),
     [whole, rest] = (all ? cash(all) : allGap).split('.');
   return (
     <div className="money">
       {spend ? <PhoneSpend said={spend} /> : null}
       <Lead
         small={!!spend}
-        label={spend ? 'Everything you have' : onlyByName ? 'Can be paid by name now' : (left?.label ?? 'Can leave now')}
+        label={
+          spend
+            ? (had ?? (silent.length ? SOME : 'Everything you have'))
+            : onlyByName
+              ? 'Can be paid by name now'
+              : (left?.label ?? 'Can leave now')
+        }
         figure={
           <>
             {spend ? whole : main}

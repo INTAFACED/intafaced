@@ -329,3 +329,24 @@ test('the wallet’s own page offers paying by name first and names the coin onl
   show(ways, <PlaceIs where="wallet" />);
   expect(box.textContent).toMatch(/Can leave now\$0\.00.*Waiting for the network’s fee.*Send to somebody/);
 });
+
+test('beside "You can spend", all they have has the same name and figure on both, also while a place isn’t read', () => {
+  const spends = (more: Partial<Has>): Plug => ({
+      ...plugOf({ places: [TRADING, WALLET], mayLeave: '9305.64', everything: '10001.64', ...more }),
+      spend: {
+        now: live({ now: '1236.56', card: null, parts: [{ pocket: 'wallet' as const, amount: '1236.56' }] }),
+        trading: loading,
+        mayLeave: () => false,
+      },
+    }),
+    both = (plug: Plug): string[] => {
+      show(plug, <LaptopMoney {...partial<RoomProps>({ trail: [] })} />);
+      const there = [...texts('.m-spend > h2, .m-spend > strong'), ...texts('.m-all > h2, .m-all > strong')];
+      show(plug, <PhoneMoney />);
+      expect([...texts('.ph-spend h1, .ph-spend strong'), ...texts('.lead-in.second > h2, .lead-in.second > strong')]).toEqual(there);
+      return there;
+    };
+  expect(both(spends({}))).toEqual(['You can spend', '$1,236.56', 'Everything you have', '$10,001.64']);
+  const gap = partial<Gap>({ id: 'trading', where: 'trading', words: 'TEST not read', asset: null, amount: null });
+  expect(both(spends({ places: [WALLET], everything: '1236.56', mayLeave: '1236.56', gaps: [gap] }))[2]).toBe('What could be read');
+});
