@@ -8,6 +8,7 @@ import { Hold } from '../../glass/hold.tsx';
 import { useAsked, useOne } from '../family.tsx';
 import { datesOf, readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
 import { billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillSeed } from './named-bill.ts';
+import { PaidBefore } from './paid-before.tsx';
 
 export const billTime = (n: number) => dayDate(n) + ', ' + clockTime(n);
 type Desk = { bank: BankPart; home: BankHome };
@@ -247,13 +248,27 @@ export function BillAccount({
     );
   return (
     <div className="pd-grid">
+      <PaidBefore
+        of={past.map((p) => ({ id: p.id, name: p.name, tail: p.tail, sure: !!fromPast(home, p) }))}
+        on={saved}
+        off={disabled || !!source.trim()}
+        pick={(id) => {
+          const old = past.find((p) => p.id === id),
+            to = old && fromPast(home, old);
+          pick(to ? old!.id : null);
+          edit({ ...fields, name: to?.name ?? '', account: to?.account ?? '', bank: to?.bank ?? '' });
+          act.hush();
+        }}
+      />
       <label>
         Bill name
         <input value={label} maxLength={60} disabled={disabled} onChange={(e) => name(e.target.value)} />
       </label>
-      <label className="wide">
-        Invoice text, if you have one
+      <label>
+        Invoice text
         <textarea
+          rows={1}
+          placeholder="Paste it here"
           value={source}
           maxLength={131072}
           spellCheck={false}
@@ -266,28 +281,6 @@ export function BillAccount({
           }}
         />
       </label>
-      {past.length ? (
-        <label>
-          Paid before
-          <select
-            value={saved ?? ''}
-            disabled={disabled || !!source.trim()}
-            onChange={(e) => {
-              const old = past.find((p) => p.id === e.target.value);
-              const to = old && fromPast(home, old);
-              pick(to ? old!.id : null);
-              edit({ ...fields, name: to?.name ?? '', account: to?.account ?? '', bank: to?.bank ?? '' });
-            }}
-          >
-            <option value="">Enter an account</option>
-            {past.map((p) => (
-              <option key={p.id} value={p.id} disabled={!fromPast(home, p)}>
-                {p.name} · •••• {p.tail}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
       {(
         [
           ['name', 'Recipient name'],
