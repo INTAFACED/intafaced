@@ -1,5 +1,1 @@
-await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(2500);
-await PG.locator('textarea').filter({visible:true}).first().fill('Buy ZEC when the 14 RSI is above 21. On the 1 minute chart. Stop at 0.4%. Take profit at 0.4%.'); await press(/Read it back/); await PG.getByRole('button',{name:/^Yes, test this/}).waitFor(); await press(/^Half$/); await kit.wait(400); await press(/^Yes, test this/);
-const s0=Date.now(); while(Date.now()-s0<22000 && !(await PG.getByRole('button',{name:/^Let it trade/}).filter({visible:true}).count())) await kit.wait(700);
-await PG.getByRole('button',{name:/^Let it trade/}).filter({visible:true}).first().click(); const x=await fill('10'); print('FORM', x.match(/You reached.{0,160}/)?.[0]);
-await PG.locator('form.alone-start').getByRole('button',{name:/^Let it trade$|^Start another one$/}).click(); const s1=Date.now(); let y=''; while(Date.now()-s1<18000){ await kit.wait(1000); y=await B(); if(/It trades by itself/.test(y)) break; } print('STARTED', new Date().toISOString(), PG.url(), y.slice(100,900)); await t.snap('next-started');
+const x=await B(); print(new Date().toISOString(), x.match(/It has (made|lost).{0,260}/)?.[0], '|', x.match(/What it did 0.{0,400}/)?.[0], '|', x.match(/What it left out.{0,300}/)?.[0]); await t.snap('next-still');
