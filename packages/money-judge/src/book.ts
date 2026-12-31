@@ -237,8 +237,11 @@ export class Book {
 
   /** Whether it has moved, or can: its time isn't over for good, and the token hasn't taken its number for something else. */
   canStill = (deal: Deal): boolean =>
-    this.moved(deal).length > 0 ||
-    (deal.validBefore > BigInt(secondOf(this.world.final)) && deal.numbers.every((n) => this.usdc.fate(deal.who.address, n) === null));
+    this.paidBy(deal) !== null || (!this.isPast(deal) && deal.numbers.every((n) => this.usdc.fate(deal.who.address, n) === null));
+  /** What it moved, if it did: of two amounts under one number only one goes. */
+  paidBy = (deal: Deal): bigint | null => this.moved(deal).find((m) => !this.elsewhere.has(m.tx))?.units ?? null;
+  /** Its time is over, and the network can't take that back. */
+  private isPast = (deal: Deal): boolean => deal.validBefore <= BigInt(secondOf(this.world.final));
   /** The block that somebody means who says "as of" this second: with replaced blocks there can be more than one. */
   blocksAt(second: number): Block[] {
     return [this.world.chain, ...this.world.left].flatMap((branch) => {
@@ -252,12 +255,16 @@ export class Book {
   /** What this person has promised and can still be taken, as this block knows it. A number that was put out of use since then promises nothing. */
   owes(who: Human, block: Block, among: readonly Deal[] = this.deals): bigint {
     const now = BigInt(secondOf(block));
-    return among
-      .filter((d) => d.who === who && d.yes && !d.letting && d.over === null && d.validAfter < now && d.validBefore > now)
-      .filter((d) =>
-        d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null && this.usdc.fate(who.address, n) !== 'cancelled'),
-      )
-      .reduce((sum, d) => sum + d.units, 0n);
+    return (
+      among
+        .filter((d) => d.who === who && d.yes && !d.letting && d.over === null && d.validAfter < now && d.validBefore > now)
+        // Whoever says "as of" an earlier block can know by now that this one never goes any more.
+        .filter((d) => !this.isPast(d))
+        .filter((d) =>
+          d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null && this.usdc.fate(who.address, n) !== 'cancelled'),
+        )
+        .reduce((sum, d) => sum + d.units, 0n)
+    );
   }
 
   /**

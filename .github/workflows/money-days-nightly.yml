@@ -115,7 +115,7 @@ jobs:
             'known faults') play=("${bank[@]}" --scenes all) ;;
             planted) of=wallet-promises; n=$(( PART - 10 )); all=6
               if [ "$n" -gt 6 ]; then of=people-pay; n=$(( n - 6 )); all=2; fi
-              play=(node dist/plants.js --of "$of" --part "$n/$all" --days 40) ;;
+              play=(node dist/plants.js --of "$of" --part "$n/$all" --days 150) ;;
           esac
           code=0; timeout 1300 "${play[@]}" > "$RUNNER_TEMP/said.txt" 2>&1 || code=$?
           grep -E '^([0-9]+ days|caught|MISSED)' "$RUNNER_TEMP/said.txt" | cut -c1-120 || true

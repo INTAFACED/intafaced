@@ -63,6 +63,8 @@ interface Order {
   sent: boolean;
   /** It is said to have moved for good. */
   final: boolean;
+  /** Its key was asked for something else, and that can still be on its way. */
+  tried: boolean;
   /** The part of the app has let it go, or somebody stopped it: it is never sent any more. */
   dropped: boolean;
 }
@@ -152,7 +154,7 @@ export class WalletPromises implements Part {
         weight: 6,
         does: some(
           (o) => this.letGo(o),
-          (o) => open(o) && !o.sent && o.under === 0,
+          (o) => open(o) && !o.sent && !o.tried && o.under === 0,
         ),
       },
       {
@@ -242,7 +244,21 @@ export class WalletPromises implements Part {
       what: { kind: gives === null ? 'person' : 'refund', title: name, payee: to.key },
       refunds: gives?.key ?? null,
     };
-    return { room, key, deal, to, terms, asked: [units], gives, first: null, under: 0, sent: false, final: false, dropped: false };
+    return {
+      room,
+      key,
+      deal,
+      to,
+      terms,
+      asked: [units],
+      gives,
+      first: null,
+      under: 0,
+      sent: false,
+      final: false,
+      tried: false,
+      dropped: false,
+    };
   }
   /** Somebody pays somebody, at once or on later days, in either part of the app. */
   private pays(carried = false): Promise<unknown> {
@@ -333,7 +349,8 @@ export class WalletPromises implements Part {
     const last = all.every((o) => !o.deal.yes && o.under === 0);
     if (last) for (const o of all) o.deal.no = heard.code;
     // Two amounts at once: the lower one came first, and then the other is more than was agreed to.
-    const lower = units !== undefined && all.some((o) => o.asked.some((other) => other < units));
+    // What began anew has only the amount of then.
+    const lower = all.some((o) => o.asked.some((other) => (units === undefined ? o.deal.letting && other !== o.asked[0] : other < units)));
     if (heard.code === 'money.key_used' && lower) return;
     this.noIsRight(all, heard.code, at);
   }
@@ -418,7 +435,7 @@ export class WalletPromises implements Part {
       const back = this.orders.filter(
         (o) => o.gives === paid && o.deal.yes && !o.deal.letting && o.deal.over === null && this.book.canStill(o.deal),
       );
-      const sum = back.reduce((n, o) => n + o.deal.units, 0n);
+      const sum = back.reduce((n, o) => n + (this.book.paidBy(o.deal) ?? o.deal.units), 0n);
       this.book.must('2 as signed', sum <= deal.units, () => `${usd(sum)} of ${deal.name} is given back, and it was ${usd(deal.units)}`);
     }
   }
@@ -547,6 +564,7 @@ export class WalletPromises implements Part {
 
   /** The same key for something else, or the same number for another key, in either part of the app: never a yes. */
   private async otherTerms(o: Order): Promise<void> {
+    o.tried = true;
     const { dice, people } = this.town;
     const other = dice.one(people.all.filter((h) => h !== o.to && h !== o.deal.who));
     const [room, terms, what] = dice.one([

@@ -41,8 +41,8 @@ const PEOPLE_PAY: readonly Plant[] = [
   {
     name: 'what nobody could read counts as nothing',
     file: 'views.js',
-    from: '.catch(() => null), tooLong',
-    by: '.catch(() => 0n), tooLong',
+    from: 'network.balance(wallet, head.block).catch(() => null)',
+    by: 'network.balance(wallet, head.block).catch(() => 0n)',
   },
   { name: 'free forgets what is promised', file: 'views.js', from: 'has < held ? 0n : has - held', by: 'has' },
   {
