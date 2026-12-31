@@ -186,9 +186,8 @@ export function usePlan(m: Market, seat: Seat = '') {
     kind === 'market' &&
     when === null &&
     !reduce &&
-    unit !== 'risk' &&
-    unit !== 'loss';
-  const spread = canSpread ? schedule : null;
+    !p.borrowed;
+  const spread = canSpread && unit !== 'risk' && unit !== 'loss' ? schedule : null;
   const byLoss = unit === 'loss';
   const leaveLoss = () => {
     if (!byLoss) return;
@@ -782,6 +781,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     offerLoss: preference.enabled && !ladder && when == null,
     chooseUnit: (next: typeof unit) => {
       unitTo(next);
+      if (next === 'loss' || next === 'risk') scheduleTo(null);
       if (next !== 'free') preference.remember(next);
       if (next === 'loss' && !protect) stopTo(null);
     },
