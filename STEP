@@ -1,5 +1,5 @@
-await kit.price('ETH', 3000);
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(5000);
-await t.ask('take margin out of ETH'); await page.waitForTimeout(1500);
-await t.snap('glass-ask');
-print((await page.locator('[role=option]').allInnerTexts()).slice(0,8));
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+await t.snap('glass-margin');
+print((await page.locator('body').innerText()).slice(0,900));
+print(await page.locator('input').evaluateAll(n=>n.filter(x=>x.offsetParent).map(x=>`${x.getAttribute('aria-label')}|${x.value}|${x.placeholder}`)));
+print(await page.getByRole('button').evaluateAll(n=>n.map(x=>x.textContent.trim()).filter(x=>x&&x.length<30&&/%|most|review|take|add/i.test(x))));
