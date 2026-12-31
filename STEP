@@ -1,5 +1,10 @@
-t = await home('phone');
-await t.ask('add ema 200'); await t.snap('p-ema');
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.ask('highest funding'); await t.snap('p-funding');
-return 'ok';
+t = await home('phone');
+await t.ask('add ema 200');
+const txt = await page.locator('body').innerText();
+const hit = txt.match(/.*desk.*/gi);
+const loc = page.getByText('That is on the desk', {exact:false});
+const n = await loc.count();
+const box = n ? await loc.first().boundingBox() : null;
+const vis = n ? await loc.first().isVisible() : false;
+return {hit, n, box, vis, vp: page.viewportSize()};
