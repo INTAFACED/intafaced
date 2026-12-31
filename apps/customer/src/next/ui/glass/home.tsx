@@ -1,4 +1,4 @@
-import { useHomeDollars, type SpendingRow } from '../columns/home-dollars.ts';
+import { useHomeDollars } from '../columns/home-dollars.ts';
 import { usePay } from '../pay/here.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { dayIn } from '../../base/day.ts';
@@ -478,9 +478,18 @@ function GlassBody({
               {coins.map((h) => (
                 <Have key={h.asset} asset={h.asset} name={h.name ?? h.asset} />
               ))}
-              {dollars.map((h) => (
-                <Cash key={h.part?.name ?? h.where} where={h.where} part={h.part} />
-              ))}
+              {dollars.map((h) =>
+                h.part ? (
+                  <Item key={h.part.name} to={placePage(h.where)} className="have">
+                    <Face of="USDC" />
+                    <span className="name">{h.part.name}</span>
+                    <span className="n">{cash(h.part.amount)}</span>
+                    <span className="n far" />
+                  </Item>
+                ) : (
+                  <Cash key={h.where} where={h.where} />
+                ),
+              )}
               {coins.length || dollars.length ? null : (
                 <Why
                   what={holdingsTitle}
@@ -1219,21 +1228,21 @@ export const Have = memo(function Have({ asset, name }: { asset: string; name: s
     </Item>
   );
 });
-function Cash({ where, part }: { where: Holding['where']; part: SpendingRow | undefined }): JSX.Element {
+function Cash({ where }: { where: Holding['where'] }): JSX.Element {
   const scenario = useScenario();
   const plug = usePlug(),
     k = usePart(seenOf(plug).holdings, (h) => {
       const x = h.find((y) => y.asset === 'USDC' && y.where === where && !y.onItsWay);
       return (x && inCents(x)) ?? '';
     }),
-    has = part?.amount ?? ('value' in k ? k.value : ''),
+    has = 'value' in k ? k.value : '',
     then = useWould((t) => t.cash.get(where)),
     /** Where the dollars of an account lie that is only read is no page of anybody here. */ read = !!useReading()?.snapshot;
   return (
     <Item to={read ? undefined : placePage(where)} className={`have${then ? ' would' : ''}`}>
       <Face of="USDC" />
       <span className="name">
-        {part?.name ?? PLACE[where]}
+        {PLACE[where]}
         {then && has ? (
           <small>
             <i>{cash(has)}</i>

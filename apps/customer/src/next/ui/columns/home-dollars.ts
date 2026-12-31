@@ -7,7 +7,7 @@ import type { Dec, Holding, Plug } from '../../plug.ts';
 import { useWould } from '../glass/would.ts';
 import { useAt } from './times.tsx';
 
-export type SpendingRow = { name: 'Dollars to spend' | 'Set aside'; amount: Dec };
+type SpendingRow = { name: 'Dollars to spend' | 'Set aside'; amount: Dec };
 type Dollar = { where: Holding['where']; part?: SpendingRow };
 
 /** The same cents as Pay. If either side is missing or they disagree, name only what is owned. */

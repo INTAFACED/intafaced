@@ -25,7 +25,8 @@ it('only free Spending can be spent, even when the owned total never changes', (
     ],
   });
   const now = cell(fresh(pay('151')));
-  const plug = { holdings: held, spend: { now } as SpendPart } as Plug;
+  const partial = <T,>(some: Partial<T>): T => some as T;
+  const plug = partial<Plug>({ holdings: held, spend: partial<SpendPart>({ now }) });
   let shown: ReturnType<typeof useHomeDollars> = [];
   function Probe() {
     shown = useHomeDollars(plug, rows, true);

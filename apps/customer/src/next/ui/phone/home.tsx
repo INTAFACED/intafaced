@@ -1,4 +1,4 @@
-import { useHomeDollars, type SpendingRow } from '../columns/home-dollars.ts';
+import { useHomeDollars } from '../columns/home-dollars.ts';
 import { SpreadRows } from '../columns/spread';
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { calls } from '../../base/calls.ts';
@@ -623,9 +623,20 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!scenario && coins.length > FIRST ? (
             <Others of={coins.slice(FIRST).map((h) => [h.asset, h.name ?? h.asset] as const)} open={all} turn={() => show(!all)} />
           ) : null}
-          {dollars.map((h) => (
-            <Have key={h.part?.name ?? h.where} asset="USDC" where={h.where} name={h.part?.name ?? PLACE[h.where]} part={h.part} />
-          ))}
+          {dollars.map((h) =>
+            h.part ? (
+              <Line
+                key={h.part.name}
+                className="thin"
+                to={placePage(h.where)}
+                face={<Face of="USDC" />}
+                name={h.part.name}
+                b={cash(h.part.amount)}
+              />
+            ) : (
+              <Have key={'USDC' + h.where} asset="USDC" where={h.where} name={PLACE[h.where]} />
+            ),
+          )}
           {reading?.snapshot ? null : <Beside press={() => open({ k: 'money' })} />}
         </Pane>
       ) : null}
@@ -1080,17 +1091,7 @@ export const Tube = memo(function Tube(): JSX.Element {
   );
 });
 
-const Have = memo(function Have({
-  asset,
-  where,
-  name,
-  part,
-}: {
-  asset: string;
-  where: Holding['where'] | null;
-  name: string;
-  part?: SpendingRow | undefined;
-}): JSX.Element {
+const Have = memo(function Have({ asset, where, name }: { asset: string; where: Holding['where'] | null; name: string }): JSX.Element {
   const reading = useReading();
   const plug = usePlug(),
     lies = (x: Holding): boolean => !x.aside && x.asset === asset && (!where || x.where === where) && !(asset === 'USDC' && x.onItsWay),
@@ -1108,7 +1109,7 @@ const Have = memo(function Have({
     market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
-  const worth = part?.amount ?? (all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null),
+  const worth = all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null,
     day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
   const scenario = useScenario(),
     projected = scenario?.result?.coins.get(asset);
