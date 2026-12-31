@@ -31,7 +31,7 @@ export type Where = Holding['where'];
 
 /** Why some of the money in a place can't leave now. */
 export interface Stuck {
-  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'other';
+  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'other';
   /** "Behind your open positions". */
   words: string;
   amount: Dec; // in dollars
@@ -39,6 +39,8 @@ export interface Stuck {
   until: Time | null;
   /** The same amount, thing by thing, the largest first: each position, each order, each coin. They add up to `amount`. */
   parts?: readonly StuckPart[];
+  /** Of `bills`: the one that is due first. The others are in `parts`. */
+  bill?: { name: string; due: Time };
 }
 export interface StuckPart {
   id: string;
@@ -360,6 +362,14 @@ export interface Day {
 
 // ---------------------------------------------------------------- what happened
 
+export interface TradeOnPaper extends Trade {
+  readonly setup?: string | null;
+  readonly note: string;
+  /** See `plug/measured.ts`. */
+  readonly risk?: Dec | null;
+  readonly against: Dec | null;
+  readonly favour: Dec | null;
+}
 export interface ActivityAsk {
   from?: Time;
   to?: Time;
@@ -603,7 +613,12 @@ export interface Money {
   years?: Live<readonly Year[]>;
   /** A statement or an activity list as a file for the person. */
   file(
-    of: { statement: string } | { year: string } | { activity: ActivityAsk },
+    of:
+      | { statement: string }
+      | { year: string }
+      | { activity: ActivityAsk }
+      /** These closed trades and no others, with what the person wrote on them. `gaps`: what the list on their screen leaves out, in its own words. */
+      | { trades: readonly TradeOnPaper[]; gaps: readonly string[] },
   ): Promise<{ name: string; type: string; text: string } | Refused>;
   fees: Live<Fees>;
 

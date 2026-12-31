@@ -14,14 +14,14 @@ import {
   type LocalPostgres,
   type Patience,
 } from '@intafaced/feature-test-kit';
-import { toUnits } from '@intafaced/money-contract';
+import { toAmount as amountOf, toUnits } from '@intafaced/money-contract';
 import * as call from '@intafaced/savings-contract';
 import type { Fill, Overview, SignPart, ToSign } from '@intafaced/savings-contract';
 import postgres from 'postgres';
 import { encodeFunctionData, parseAbi, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
-import type { PersonRow } from '../../src/db.js';
+import { transact, type MoveRow, type PersonRow } from '../../src/db.js';
 import { readSettings } from '../../src/env.js';
 import { fill } from '../../src/fills.js';
 import { pictureOf } from '../../src/holding.js';
@@ -29,6 +29,7 @@ import { level, write } from '../../src/moves.js';
 import type { StopPoint } from '../../src/sender.js';
 import { build, type Running } from '../../src/server.js';
 import { startChain, USD, type Chain } from './chain.js';
+import { PretendIdentity } from './identity.js';
 import { Money } from './money.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
@@ -69,6 +70,7 @@ export class World {
     private readonly postgres: LocalPostgres,
     private readonly wallets: Server,
     readonly money: Money,
+    readonly identity: PretendIdentity,
     readonly door: PretendFrontDoor,
     readonly env: Record<string, string>,
   ) {}
@@ -85,8 +87,9 @@ export class World {
     if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
     const door = pretendFrontDoor();
     const money = await Money.on(moneyDatabase, { url: chain.url, token: USD }, door);
+    const identity = await new PretendIdentity(money.secret).start();
     const wallets = createServer();
-    const world = new World(chain, server, wallets, money, door, {
+    const world = new World(chain, server, wallets, money, identity, door, {
       APP_ENV: 'test',
       NODE_ENV: 'test',
       LOG_LEVEL: process.env.SAVINGS_TEST_LOG ?? 'fatal',
@@ -101,6 +104,7 @@ export class World {
       SAVINGS_SETTLE_SECONDS: '1',
       PROTOCOL_URL: `http://127.0.0.1:${walletsPort}`,
       ...money.settings,
+      ...identity.settings,
       ...door.settings,
       ...more,
     });
@@ -184,6 +188,7 @@ export class World {
       server.close();
       server.closeAllConnections();
     }
+    this.identity.stop();
     await this.money.kill();
     this.chain.stop();
     await this.postgres.stop();
@@ -302,6 +307,35 @@ export class World {
     await fill(app, { id: who.id, said: {} }, { id, need });
     return this.fill(who, need, { id });
   }
+  /** A move into savings that the network's clock overtakes before it is sent, so the network refuses it. */
+  async goesInTooLate(who: Human, into: bigint): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+    // Its time is one second after the last block, and that second has to be over: the network goes by this machine's clock.
+    const picture = await until('the last block to be a while ago', async () => (row === undefined ? null : pictureOf(app, row)), {
+      good: (seen) => seen !== null && Date.now() / 1_000 > Number(seen.head.newest.time) + 3,
+    });
+    if (picture === null) throw new Error('nobody is there');
+    // At once: nobody may see it with the time that it would have had.
+    await transact(app.sql, async (tx) => {
+      const id = await write(app, tx, { picture, move: { way: 'in', because: 'level', units: into } });
+      await tx`UPDATE moves SET before = ${picture.head.newest.time + 1n} WHERE id = ${id}`;
+    });
+  }
+  /** As if so many seconds had passed since everything that this person did and that was done for them. */
+  async waited(who: Human, seconds: number): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { sql } = this.running.app;
+    await sql`UPDATE moves SET created_at = created_at - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
+    await sql`UPDATE people SET over_since = over_since - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
+  }
+  /** Off, and signed, and everything is back. */
+  async switchOff(who: Human): Promise<Overview> {
+    const { toSign } = await this.ok(who, call.SAVINGS_OFF);
+    await this.ok(who, call.SAVINGS_OFF_SIGN, { body: { signature: (await this.signed(who, toSign))[0]?.signature } });
+    return this.look(who, 'it to be off', (seen) => seen.state === 'off' && !seen.canSignStop);
+  }
   /** Looks after this person's level as often as it takes to begin a wait and to end it. Whatever could move by itself has moved after that. */
   async rounds(who: Human): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
@@ -312,6 +346,16 @@ export class World {
       await level(app, row);
     }
     await this.look(who, 'nothing to be on its way', (seen) => !seen.moves.some((move) => move.state === 'sending'));
+  }
+  /** Their wallet is emptied down to nothing, by a payment. */
+  async empties(who: Human): Promise<void> {
+    if (!(await this.pay(who, amountOf(await this.has(who))))) throw new Error('the payment was refused');
+  }
+  /** What stands in our own table about their moves, the oldest first. */
+  async moves(who: Human): Promise<Pick<MoveRow, 'way' | 'over' | 'sent_tx'>[]> {
+    if (this.running === null) throw new Error('nothing runs');
+    const rows = await this.running.app.sql<MoveRow[]>`SELECT way, over, sent_tx FROM moves WHERE user_id = ${who.id} ORDER BY created_at`;
+    return rows.map(({ way, over, sent_tx }) => ({ way, over, sent_tx }));
   }
   practice = (who: Human, what: 'month' | 'dry' | 'calm' | 'loss'): Promise<Overview> => this.ok(who, call.SAVINGS_TRY, { body: { what } });
 

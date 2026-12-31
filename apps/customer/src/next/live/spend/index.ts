@@ -22,6 +22,8 @@ export interface SpendDeps {
   /** Who is signed in with an account of their own that can be traded from here. Null: a visitor, or somebody who looks at another account. */
   readonly mine: Store<string | null>;
   readonly pay: Live<PayNow>;
+  /** Whether payments from the wallet are signed here at all. Left out: they aren't, so nothing of it can be promised. */
+  readonly signs?: Live<boolean>;
   readonly plan: Live<PaydayPlan>;
   readonly have: Live<Have>;
   readonly ways: Live<readonly Way[]>;
@@ -59,6 +61,22 @@ function inWallet(place: Place, holdings: Have['holdings'], pay: Known<PayNow>):
     noFee: lacking > byName ? lacking - byName : ZERO,
   };
 }
+/**
+ * What of the wallet's own dollars isn't signed away: for a link nobody collected yet, a payment that repeats and is due, a membership. The network
+ * doesn't show those, and the service that keeps them says what is left. Null: nobody can say it right now.
+ */
+function notPromised(pay: Known<PayNow>): Scaled | null {
+  const now = pay.is === 'old' && Date.now() - pay.at >= LATE_MS ? null : valueOf(pay);
+  const most = dec(now?.most);
+  return now && most !== null ? most - (dec(now.saved) ?? ZERO) : null;
+}
+/** What of Spending a payment takes: the one dollar that the bank pays with. Another one lies there too, and buys nothing before it is changed. */
+function inSpending(place: Place, holdings: Have['holdings']): Scaled {
+  const others = holdings
+    .filter((one) => one.where === 'spending' && !one.onItsWay && coinName(one.asset) !== 'USDC')
+    .reduce((sum, { value }) => sum + (dec(value) ?? ZERO), ZERO);
+  return (dec(place.mayLeave) ?? ZERO) - others;
+}
 
 /**
  * What a payment by name brings back from the savings by itself, as its own service says it. Null: nobody can say right now. Undefined: they have none, or
@@ -72,8 +90,13 @@ function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | nul
   return place && (now && now.most !== null && place.read !== 'unknown' ? ZERO : null);
 }
 
-/** What the bank has already laid aside for bills. It isn't in what may leave Spending any more. */
-export function billsOf(plan: Known<PaydayPlan>): SpendNow['bills'] {
+/**
+ * What the bank has already laid aside for bills. It isn't in what may leave Spending any more. The bank's own pots say it for every bill, also for one
+ * that goes out by a bank within a day. Where they say nothing, the plan does.
+ */
+export function billsOf(plan: Known<PaydayPlan>, places: Have['places'] = []): SpendNow['bills'] {
+  const pots = places.find((one) => one.where === 'spending' && !one.aside)?.stuck.find(({ why }) => why === 'bills');
+  if (pots?.bill) return { amount: pots.amount, many: pots.parts?.length ?? 1, ...pots.bill };
   const there = (valueOf(plan)?.bills ?? []).filter(({ stage }) => stage === 'reserved' || stage === 'cancelling');
   const amount = there.reduce((sum, one) => sum + (dec(one.amount) ?? ZERO), ZERO);
   return amount > ZERO ? { amount: str(amount), many: there.length, name: there[0]!.name, due: Date.parse(there[0]!.dueAt) } : null;
@@ -84,6 +107,7 @@ export function pocketsOf(
   { places, holdings }: Pick<Have, 'places' | 'holdings'>,
   pay: Known<PayNow>,
   bills: SpendNow['bills'] = null,
+  signs = false,
 ): SpendNow | null {
   // Where what may leave couldn't be read, all of it waits for that check: its zero is no figure.
   const silent = (one: Place): boolean =>
@@ -93,13 +117,14 @@ export function pocketsOf(
   const stillComing = holdings
     .filter((one) => (one.where === 'wallet' || one.where === 'spending') && one.onItsWay && isDollar(one.asset))
     .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
-  const own = wallet && !silent(wallet) ? inWallet(wallet, holdings, pay) : null;
   const saved = fromSavings(at('savings'), pay);
+  const left = notPromised(pay);
+  const own = !wallet || silent(wallet) || (left === null && signs) ? null : inWallet(wallet, holdings, pay);
   const { now, card, parts } = spendable({
     // What waits for a shop or a check already stands apart from what may leave.
-    spending: !spending || silent(spending) ? null : { balance: dec(spending.mayLeave) ?? ZERO, held: ZERO, bills: ZERO },
+    spending: !spending || silent(spending) ? null : { balance: inSpending(spending, holdings), held: ZERO, bills: ZERO },
     ...(saved === undefined ? {} : { savings: saved }),
-    ...(wallet ? { wallet: own && { balance: own.goes, promised: ZERO } } : {}),
+    ...(wallet ? { wallet: own && { balance: own.goes, promised: left === null || left > own.goes ? ZERO : own.goes - left } } : {}),
   });
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
@@ -140,6 +165,7 @@ const UNREAD: FromTrading = { most: null, arrives: null, fee: null, to: null, he
 export function createSpend({
   mine,
   pay,
+  signs,
   plan,
   have,
   ways,
@@ -184,7 +210,10 @@ export function createSpend({
       const all = get(have);
       if (!('value' in all)) return all;
       if (all.value.copied) return NOBODY;
-      const value = pocketsOf(all.value, get(pay), billsOf(get(plan)));
+      const [paying, signing] = [get(pay), signs !== undefined && valueOf(get(signs)) === true];
+      // The wallet alone would be said for a moment with what is promised in it.
+      if (signing && paying.is === 'loading') return { is: 'loading' };
+      const value = pocketsOf(all.value, paying, billsOf(get(plan), all.value.places), signing);
       return value ? { ...all, value } : { is: 'unknown', why: 'What you can spend can’t be read right now.' };
     }),
     trading,

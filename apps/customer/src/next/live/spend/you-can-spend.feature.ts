@@ -7,6 +7,7 @@ export default {
   never: [
     'It is asked again when the payment is made, even if the figure looks the same.',
     'What can’t be read makes it smaller or unknown, never larger.',
+    'What is signed away in a link or a due payment is never in it.',
   ],
   reads: ['balance', 'position', 'protection', 'order', 'price'],
   changes: ['spendable'],

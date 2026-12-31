@@ -3,8 +3,9 @@ import { NOT_YET } from '../../base/known';
 import type { CopyNow } from '../../plug/copy';
 import type { Wallets } from '../../plug/person';
 import type { RunsNow } from '../../plug/runs';
+import type { TargetField } from '../../base/targets';
 import type { TicketUnit } from '../../base/use-loss-unit';
-import type { Dec, Draft, MarketId, Side } from '../../plug';
+import type { Dec, Draft, MarketId, Side, Trail } from '../../plug';
 import { useDeskEvents, useFeed, usePlug, val, type DeskEventState } from './core';
 
 /** What a hand put into the ticket of one market. No price that was only proposed, no answer of a review and nothing that could send it. */
@@ -17,8 +18,12 @@ export interface Typed {
   readonly unit: TicketUnit | 'free' | null;
   readonly limit: Dec | null;
   readonly stop: Dec | null;
+  /** The stop follows the price, this far behind it. */
+  readonly trail?: Trail | null;
   readonly target: Dec | null;
   readonly targetEnabled: boolean;
+  /** Several targets, each with its percent of the trade. */
+  readonly targets?: readonly TargetField[];
   readonly when: string | null;
   readonly lasts: 'rests' | 'maker only' | 'now or never' | 'time';
   readonly expiry: string;

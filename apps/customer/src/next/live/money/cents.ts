@@ -96,13 +96,16 @@ function writtenOf({ holdings, places }: Written): Written {
     const around = sub(whole, coins);
     // beside something that can leave, what reads as $0.00 gets no cent: it would come and go as money that is held
     const takes = held.map((one) => leaves === ZERO || cents(exact(one.amount)) !== ZERO);
-    const kept = shared(
+    // a bill and a payment by card have an amount that somebody agreed to: another line takes the cent, or none does
+    const own = held.map((one) => (one.why === 'bills' || one.why === 'card' ? cents(exact(one.amount)) : null));
+    const others = shared(
       held.map((one, i) => ({
-        of: takes[i] ? exact(one.amount) : ZERO,
+        of: takes[i] && own[i] === null ? exact(one.amount) : ZERO,
         last: cents(exact(one.amount)) === ZERO ? 3 : one.why === 'other' ? 0 : 1,
       })),
-      sub(around, down),
+      sub(sub(around, down), sumOf(own.map((one) => one ?? ZERO))),
     );
+    const kept = others.map((one, i) => own[i] ?? one);
     // Nothing here could give the cent that the place itself was rounded by. Where nothing could take one, it is in the sum alone.
     const over = sub(add(down, sumOf(kept)), around);
     const may = over > ZERO && down > ZERO ? (over < down ? sub(down, over) : ZERO) : down;

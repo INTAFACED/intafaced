@@ -1,4 +1,5 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
+import { pulledTo, trailShown } from '../../../base/trail.ts';
 import { alertStateShort, isOpen } from '../../../base/alerts.ts';
 import { madeInCents } from '../../../base/total.ts';
 import type { Alert } from '../../../plug/markets.ts';
@@ -114,10 +115,14 @@ export function marksOf(m: Mine): Mark[] {
         kind: g.kind,
         value: g.trigger,
         name,
-        ...(whole || g.state !== 'armed' ? {} : { extra: m.share(div(covers, p.size, 'floor')) }),
+        ...(!whole && g.state === 'armed'
+          ? { extra: m.share(div(covers, p.size, 'floor')) }
+          : g.trail
+            ? { extra: `trails ${trailShown(g.trail)}` }
+            : {}),
         ink: g.state === 'lost' ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
         firm: sure && g.state === 'armed', // a moved stop takes the place of every other, whichever of them was pulled
-        drag: sure && (only || g.kind === 'stop') && g.state === 'armed',
+        drag: sure && (only || g.kind === 'stop' || alike.length === 1) && g.state === 'armed',
       });
     }
     for (const kind of ['stop', 'target'] as const) {
@@ -130,7 +135,7 @@ export function marksOf(m: Mine): Mark[] {
         kind,
         value: e.trigger,
         name: (kind === 'stop' ? 'Stop' : 'Target') + (sure ? '' : '?'),
-        ...(e.covers ? { extra: m.share(e.covers) } : {}),
+        ...(e.covers ? { extra: m.share(e.covers) } : e.trail ? { extra: `trails ${trailShown(e.trail)}` } : {}),
         ink: kind === 'stop' ? 'warn' : 'up',
         firm: sure,
         drag: sure,
@@ -192,16 +197,31 @@ export function marksOf(m: Mine): Mark[] {
     const stands = (kind: 'stop' | 'target', at: Dec) => p?.[kind] && cmp(p[kind].trigger, at) === 0;
     if (h.draft.stop !== 'none' && !stands('stop', h.draft.stop))
       out.push({ key: 'draft-stop', kind: 'draft stop', value: h.draft.stop, name: 'Stop', ink: 'warn', firm: false, drag: true });
-    if (h.draft.target !== 'none' && !stands('target', h.draft.target))
+    if (h.draft.target !== 'none' && !stands('target', h.draft.target)) {
+      const parts = h.preview.targets ?? [];
       out.push({
         key: 'draft-target',
         kind: 'draft target',
         value: h.draft.target,
         name: 'Target',
+        ...(parts[0] ? { extra: m.size(parts[0].size) } : {}),
         ink: 'up',
         firm: false,
         drag: true,
       });
+      // The one the price meets first is pulled here; the others are typed.
+      for (const [i, one] of parts.slice(1).entries())
+        out.push({
+          key: `draft-target-${i + 2}`,
+          kind: 'draft target',
+          value: one.at,
+          name: `Target ${i + 2}`,
+          extra: m.size(one.size),
+          ink: 'up',
+          firm: false,
+          drag: false,
+        });
+    }
   }
   for (const a of m.alerts) {
     if (a.state === 'ended') continue;
@@ -274,8 +294,12 @@ export function asks(mark: Mark, to: Dec, p: Position | undefined, now: Dec): Dr
   if (mark.kind === 'order' && mark.id) return { do: 'change order', orderId: mark.id, price: to };
   if (!p) return null;
   const kind = mark.kind === 'entry' ? exitAt(p, to, now) : mark.kind;
-  if (kind === 'stop') return { do: 'protect', market: p.market, stop: to, target: 'keep' };
-  if (kind === 'target') return { do: 'protect', market: p.market, stop: 'keep', target: to };
+  // Of several targets only the one in the hand moves, and one for a part goes on closing that part.
+  const armed = p.guards?.filter((g) => g.kind === 'target' && g.state === 'armed') ?? [],
+    own = armed.length > 1 || armed.some((g) => cmp(g.covers, p.size) < 0),
+    of = kind === 'target' && mark.kind === 'target' && own && mark.id ? { of: mark.id } : {};
+  if (kind === 'stop') return pulledTo({ ...p, mark: now }, to);
+  if (kind === 'target') return { do: 'protect', market: p.market, stop: 'keep', target: to, ...of };
   return null;
 }
 /** Pulled out of the entry: on the losing side of the price now it is a stop, on the other side a target. */

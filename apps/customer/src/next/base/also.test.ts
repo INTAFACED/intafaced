@@ -1,12 +1,11 @@
 /** TEST figures. What goes on beside the account, and the verdict with it. */
 import { expect, it } from 'vitest';
-import { walkBeside } from '../live/also';
 import type { Known } from '../plug';
 import type { AloneRun } from '../plug/alone';
 import type { WalletOrder } from '../plug/from-wallet';
 import type { PayItem } from '../plug/pay';
 import type { Walk } from '../plug/waits';
-import { alsoOf, alsoWords, bareIdea, ideasMost } from './also';
+import { alsoOf, alsoWords, bareIdea, ideasMost, walkBeside } from './also';
 import { answerQuestion, sentence, type Question } from './command/questions';
 
 const read = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
@@ -28,11 +27,13 @@ const GO: Walk = { is: 'go', words: 'You can go', line: 'Your auto-sell is hit f
 it('says what an idea can still lose before it stops itself, and never less than it can', () => {
   expect(most({})).toBe('10');
   expect(most({ made: { today: '-4', total: '-4', worth: '496', at: 1 } })).toBe('6');
-  // a gain of today is no room for a larger loss, and the limit for all of it can be the nearer one
-  expect(most({ made: { today: '7', total: '7', worth: '507', at: 1 } })).toBe('10');
+  // Catches: "can lose about $10" of one that won $7 today: it stops itself at $10 below where the day began, so $17 from now (31 Dec 2026).
+  expect(most({ made: { today: '7', total: '7', worth: '507', at: 1 } })).toBe('17');
+  // The limit for all of it can be the nearer one.
   expect(most({ made: { today: '0', total: '-17', worth: '483', at: 1 } })).toBe('3');
   expect(most({ made: { today: '-12', total: '-12', worth: '488', at: 1 } })).toBe('0');
-  expect(most({ made: null })).toBe('10');
+  // Nobody knows what it won, so nobody knows how much of that can go.
+  expect(most({ made: null })).toBe(null);
 });
 it('counts one that is over by its stop, and says nothing where nothing protects what it holds', () => {
   const held = { side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '2.5' } } as const;
@@ -86,7 +87,12 @@ it('counts one whose permission ended by its stop, because it can’t stop itsel
   const held = { side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '12.5' } } as const;
   expect(most({ permission, holds: [held] })).toBe('12.5');
   expect(most({ permission, holds: [{ ...held, stop: null }] })).toBe(null);
-  expect(most({ permission: { ...permission, over: false }, holds: [held] })).toBe('10');
+  // Catches: "can lose about $10" of one whose stop lies $12.50 away: its limit closes it only while our service reaches the exchange.
+  expect(most({ permission: { ...permission, over: false }, holds: [held] })).toBe('12.5');
+  expect(most({ holds: [{ ...held, stop: { at: '9', loss: '4' } }] })).toBe('10');
+  // What nothing protects, and what nobody can read, has no most, also while it trades.
+  expect(most({ holds: [held, { ...held, stop: null }] })).toBe(null);
+  expect(most({ holds: null })).toBe(null);
 });
 // Catches: "You can go" beside an idea whose trade nothing protects, or that nobody could read.
 it('gives no all-clear past an idea that is bare, unread or still on its way', () => {

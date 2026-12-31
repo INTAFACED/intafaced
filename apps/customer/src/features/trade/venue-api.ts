@@ -128,7 +128,7 @@ export interface OrderIntent {
   label?: string | null;
   clientOrderKey: string;
   parentClientOrderKey?: string;
-  trigger?: { price: string; source: 'mark'; role: 'stop_loss' | 'take_profit' };
+  trigger?: { price: string; source: 'mark'; role: 'stop_loss' | 'take_profit'; trail?: { by: 'price' | 'percent'; retracement: string } };
   builderFee: null;
 }
 export type VenueIntent =

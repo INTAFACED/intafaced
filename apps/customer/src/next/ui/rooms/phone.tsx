@@ -11,9 +11,12 @@ import './rooms.css';
 
 /** `card: screen(() => import('./card/phone.tsx').then((m) => m.CardPhone)),` */
 const SCREENS: Screens = {
+  till: screen(() => import('./till/phone.tsx').then((m) => m.Till)),
   pay: screen(() => import('./pay/phone.tsx').then((m) => m.PayPhone)),
   savings: screen(() => import('./savings/phone.tsx').then((m) => m.SavingsPhone)),
   card: screen(() => import('./card/phone.tsx').then((m) => m.CardPhone)),
+  'get-paid': screen(() => import('./get-paid/phone.tsx').then((m) => m.GetPaidPhone)),
+  ai: screen(() => import('./your-ai/phone.tsx').then((m) => m.YourAIPhone)),
 };
 
 export function Rooms(props: RoomsProps): JSX.Element {
@@ -35,7 +38,7 @@ export function Rooms(props: RoomsProps): JSX.Element {
         <button type="button" className="back-to" onClick={back}>
           ← Back
         </button>
-        <h1>{room ? room.title : EVERYTHING_TITLE}</h1>
+        <h1>{at?.startsWith('till/pay/') ? 'Pay' : room ? room.title : EVERYTHING_TITLE}</h1>
       </header>
       {room ? inside : <Everything {...props} />}
     </main>

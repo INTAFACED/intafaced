@@ -100,6 +100,36 @@ describe('what can be paid with now', () => {
     expect(at([wallet, place('savings', '0', { read: 'unknown' })], pays('100'))).toMatchObject(unread);
     expect(at([wallet], pays('100')).parts).toHaveLength(1);
   });
+  // Catches: $80 signed away in a link still counted as money to spend, and $200 of another coin promised at a shop (red team, 31 Dec 2026).
+  it('leaves out what is promised already, and a coin in Spending that nothing is paid with', () => {
+    const places = [place('spending', '250'), place('wallet', '100')];
+    const holdings = [
+      coin('USDC', '50', { where: 'spending', value: '50' }),
+      coin('USDT', '200', { where: 'spending', value: '200' }),
+      coin('USDC', '100'),
+    ];
+    expect(pocketsOf({ places, holdings }, pays('20'), null, true)).toMatchObject({
+      now: '70',
+      atShop: '50',
+      parts: [
+        { pocket: 'spending', amount: '50' },
+        { pocket: 'wallet', amount: '20' },
+      ],
+    });
+    // the service is a block behind the wallet: never more than what is there
+    expect(pocketsOf({ places, holdings }, pays('900'), null, true)?.now).toBe('150');
+    // nobody can say what is promised: the wallet is named as unread, and nothing of it counts
+    for (const pay of [known(partial<PayNow>({ most: null, chainId: 1, off: null, links: true })), { is: 'unknown', why: '' } as const])
+      expect(pocketsOf({ places, holdings }, pay, null, true)).toMatchObject({
+        now: '50',
+        parts: [{}, { pocket: 'wallet', amount: null }],
+      });
+  });
+  it('waits for what is promised before it says a first figure, where payments are signed here', () => {
+    expect(part().now.read()).toMatchObject({ value: { now: '100' } });
+    expect(part({ signs: still(known(true)) }).now.read()).toEqual({ is: 'loading' });
+    expect(part({ signs: still(known(true)), pay: still(pays('30')) }).now.read()).toMatchObject({ value: { now: '30' } });
+  });
   it('names what the bank laid aside for bills, and only that', () => {
     const bill = (stage: DueBill['stage'], amount: string): DueBill =>
       partial<DueBill>({ stage, amount, name: `TEST ${stage}`, dueAt: '2027-01-01T00:00:00.000Z' });
@@ -107,6 +137,27 @@ describe('what can be paid with now', () => {
     expect(billsOf(plan)).toEqual({ amount: '900.5', many: 1, name: 'TEST reserved', due: Date.UTC(2027, 0, 1) });
     expect(billsOf(known(partial<PaydayPlan>({ bills: [bill('waiting', '70')] })))).toBeNull();
     expect(billsOf({ is: 'loading' })).toBeNull();
+    // The bank's own pots know every bill, also one the plan still calls something else (31 Dec 2026: $800 for the rent, and Pay said nothing of it).
+    const pots = (many: number) => [
+      place('spending', '100', {
+        value: '900',
+        stuck: [
+          {
+            why: 'bills',
+            words: '',
+            amount: '800',
+            until: null,
+            bill: { name: 'Rent', due: 5 },
+            ...(many > 1
+              ? { parts: Array.from({ length: many }, (_, i) => ({ id: `${i}`, words: '', market: null, amount: '1', free: null })) }
+              : {}),
+          },
+        ],
+      }),
+    ];
+    expect(billsOf({ is: 'loading' }, pots(1))).toEqual({ amount: '800', many: 1, name: 'Rent', due: 5 });
+    expect(billsOf(plan, pots(3))).toMatchObject({ amount: '800', many: 3 });
+    expect(billsOf(plan, [place('spending', '100')])).toMatchObject({ amount: '900.5' });
     const places = [place('spending', '100')];
     expect(pocketsOf({ places, holdings: [] }, NO_PAY, billsOf(plan))).toMatchObject({ now: '100', bills: { amount: '900.5' } });
   });

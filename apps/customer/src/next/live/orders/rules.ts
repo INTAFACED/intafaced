@@ -34,13 +34,15 @@ import {
   type VenueOrder,
   type VenuePosition,
 } from '../../../features/trade/plain';
-import type { Draft, Preview, Problem, Short } from '../../plug';
+import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
 import { bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
+import { aimsOf, allOf, inParts, partsOf, sharesWrong, tooSmallFor, type Aimed } from './targets';
+import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
@@ -358,11 +360,14 @@ function mostThatFits(draft: Open, f: Facts): { steps: bigint; step: Scaled; non
 }
 
 /** The stop that the price meets first on the position an order adds to, and whether the stops there are for all of it. */
-function oldStop(draft: Pick<Open, 'side'>, f: Facts): { readonly at: string; readonly was: 'all' | 'part' } | null {
+function oldStop(
+  draft: Pick<Open, 'side'>,
+  f: Facts,
+): { readonly at: string; readonly was: 'all' | 'part'; readonly trail: Trail | null } | null {
   const held = positionIn(f);
   if (!held || held.side !== draft.side) return null;
   const { parts, bare } = standing(held, f.orders, 'stop_loss');
-  return parts[0] ? { at: canonical(parts[0].at), was: bare > ZERO ? 'part' : 'all' } : null;
+  return parts[0] ? { at: canonical(parts[0].at), was: bare > ZERO ? 'part' : 'all', trail: trailOf(parts[0].order) } : null;
 }
 
 /**
@@ -370,17 +375,35 @@ function oldStop(draft: Pick<Open, 'side'>, f: Facts): { readonly at: string; re
  *
  * A stop keeps the size it was placed with, so what an order adds has none. With `cover` the order is judged both ways, and the old stop
  * goes along as a stop of the order's own: signed together, so the added part is never open without it. Where nobody chose it and it can't
- * stand there, the order stays as it was written, and the reason is said.
+ * stand there, the order stays as it was written, and the reason is said. Where the old stop follows the price, the added part gets one that follows too.
  */
-export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+export function judgeOpen(asked: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+  const { trail } = asked;
+  if (!trail) return judgeStill(asked, f, depth);
+  // Until it fills, a limit order has seen no other price than its own. The exchange starts there too, or at the price of now where that is less good.
+  const mark = f.market.mark.known ? f.market.mark.value : null;
+  const [own, now] = [dec(asked.kind === 'limit' ? asked.price : null), dec(mark)];
+  const from = own === null || own <= ZERO || now === null ? mark : str((asked.side === 'long') === own < now ? own : now);
+  const begins = beginTrail(trail, asked.side, from, f);
+  const { cover: _with, ...alone } = asked;
+  const judged = judgeAmount({ ...alone, stop: begins.ok ? begins.at : 'none' }, f, depth);
+  if (begins.ok) return { ...judged, preview: { ...judged.preview, trail } };
+  const problems: Found[] = [{ field: 'stop', code: begins.code, words: begins.words, weight: 'stops' }, ...judged.problems];
+  return { problems, order: null, preview: { ...judged.preview, problems } };
+}
+
+function judgeStill(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   return withOldStop(draft, f, {
-    judge: (stop) => judgeAmount({ ...draft, stop }, f, depth),
+    judge: (stop, trail) => {
+      const { cover: _with, ...alone } = draft;
+      return trail ? judgeOpen({ ...alone, stop, trail }, f, depth) : judgeAmount({ ...draft, stop }, f, depth);
+    },
     say: (order, says) => ({ ...order, ending: (end) => says(order.ending(end)) }),
     fills: 'this order fills',
   });
 }
 
-/** The same for whatever adds: one order, or several in one press (`ladder.ts`). `judge`: all of it with this stop. */
+/** The same for whatever adds: one order, or several in one press (`ladder.ts`). `judge`: all of it with this stop, `trail` where it follows the price. */
 export function withOldStop<T>(
   draft: Pick<Open, 'side' | 'stop' | 'cover'>,
   f: Facts,
@@ -388,8 +411,11 @@ export function withOldStop<T>(
     judge,
     say: tells,
     fills,
+    follows = true,
   }: {
-    readonly judge: (stop: Open['stop']) => Judged<T>;
+    readonly judge: (stop: Open['stop'], trail?: Trail) => Judged<T>;
+    /** Whether a stop that goes out with it can follow the price. */
+    readonly follows?: boolean;
     readonly say: (order: T, says: (preview: Preview) => Preview) => T;
     readonly fills: string;
   },
@@ -398,7 +424,9 @@ export function withOldStop<T>(
   const own = draft.stop !== 'none';
   if (!old || (own && dec(draft.stop) !== dec(old.at))) return judge(draft.stop);
   const bare = judge('none');
-  const along = judge(old.at);
+  // A price that somebody wrote stays the price they wrote.
+  const trail = !own && follows ? old.trail : null;
+  const along = trail ? judge(old.at, trail) : judge(old.at);
   const { stops } = bare.preview;
   // An old stop that is for more than is open covers what comes back too.
   if (stops && stops.covers === stops.of) return own ? along : bare;
@@ -413,7 +441,9 @@ export function withOldStop<T>(
     taken || !hinder
       ? {}
       : { why: hinder.code === WRONG_SIDE ? `Your stop at ${shown(old.at)} would fire before ${fills}.` : hinder.words };
-  const say = (preview: Preview): Preview => ({ ...preview, cover: { stop: old.at, adds, was: old.was, taken, ...why } });
+  const moves = trail ? { trail } : old.trail ? { still: true as const } : {};
+  const stop = (trail && along.preview.ownAt?.stop) || old.at;
+  const say = (preview: Preview): Preview => ({ ...preview, cover: { stop, adds, was: old.was, taken, ...why, ...moves } });
   const { order } = judged;
   return {
     ...judged,
@@ -524,7 +554,6 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const builderBps = status.builder?.feeBps ?? null;
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const stop = draft.stop === 'none' ? null : draft.stop;
-  const target = draft.target === 'none' ? null : draft.target;
   const buffered = draft.size.in === 'risk' ? draft.size.atReach : undefined;
   const lossUnit = buffered !== undefined;
   // Use the very same worst fill we report in Review. Only the sizing price moves, never the trigger.
@@ -630,25 +659,28 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   if (passed) problems.push({ field: 'price', code: PASSED, words: passed, weight: 'warns' });
   const against = rests ? price : mark;
   const exits: ExitLeg[] = [];
-  for (const [kind, at] of [
-    ['stop_loss', stop],
-    ['take_profit', target],
-  ] as const) {
-    if (at === null) continue;
+  const aims = aimsOf(draft);
+  const shares = sharesWrong(aims, status.severalTargets === true);
+  if (shares) stops('target', shares.code, shares.words);
+  for (const [kind, at, name] of [
+    ...(stop === null ? [] : [['stop_loss', stop, 'the stop'] as const]),
+    ...aims.map((one) => ['take_profit', one.at, one.name] as const),
+  ]) {
     const field = kind === 'stop_loss' ? 'stop' : 'target';
-    const name = kind === 'stop_loss' ? 'stop' : 'target';
-    if (!above(at)) stops(field, `trade.exit.not_number`, `Set the ${name} as a price above zero, or say you want none.`);
+    if (!above(at)) stops(field, `trade.exit.not_number`, `Set ${name} as a price above zero, or say you want none.`);
     else if (!onStep(at, priceStepOf(market, at)))
       stops(field, 'trade.exit.off_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, at))}.`);
     else if (against === null)
-      stops(field, 'trade.no_reference_price', `The price of ${coin} isn't known right now, so a ${name} can't be checked.`);
+      stops(field, 'trade.no_reference_price', `The price of ${coin} isn't known right now, so a ${field} can't be checked.`);
     else if (exitWrongSide(side, kind, at, against))
       stops(
         field,
         WRONG_SIDE,
-        `For a ${draft.side}, the ${kind === 'stop_loss' ? stopNoun(draft.side) : name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
+        `For a ${draft.side}, ${kind === 'stop_loss' ? `the ${stopNoun(draft.side)}` : name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
       );
-    else exits.push([kind, canonical(at)]);
+    else {
+      exits.push(legWith(kind, at, kind === 'stop_loss' ? draft.trail : undefined));
+    }
   }
   if (exits.length > 0 && !signsExitsWithEntry({ status, market }, false, exits))
     stops(
@@ -743,7 +775,22 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const exitAt = (kind: ExitLeg[0]) => exits.find(([one]) => one === kind)?.[1] ?? null;
   const resultAt = (at: string | null) => (at === null ? null : exitResultAt(at, basis));
   const atStop = resultAt(exitAt('stop_loss'));
-  const atTarget = resultAt(exitAt('take_profit'));
+  // Each target closes its own part. Where they leave some of it open, no one figure says what this order makes at its targets.
+  const parts = partsOf(aims, size, lot);
+  const small = shares ? null : tooSmallFor(aims, parts, { least: minNotional, coin });
+  if (small) stops('target', small.code, small.words);
+  const several = inParts(aims);
+  const aimed =
+    exits.filter(([kind]) => kind === 'take_profit').length === aims.length ? aims.map(({ at }, i) => ({ at, size: parts[i]! })) : [];
+  const closesAll = aimed.length > 0 && allOf(parts, size);
+  const madeAt = (entry: string) => aimed.map((one) => exitResultAt(one.at, { ...basis, entry, size: one.size }));
+  const added = (made: readonly ReturnType<typeof resultAt>[]): ReturnType<typeof resultAt> => {
+    const [one] = made;
+    if (!one || !closesAll || made.some((each) => each?.money == null)) return null;
+    return { ...one, money: sumDecimals(made.map((each) => each!.money!)), afterFees: made.every((each) => each!.afterFees) };
+  };
+  const eachTarget = madeAt(price);
+  const atTarget = added(eachTarget);
   /** What this order alone makes there, both of its fees paid. Without a rate that isn't known. */
   const own = (one: ReturnType<typeof resultAt>) => (one?.afterFees ? one.money : null);
   const bare = (one: ReturnType<typeof resultAt>) => (one && !one.afterFees ? one.money : null);
@@ -751,8 +798,9 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   /** With what is held already, each part closed where it is guarded, up to the end that is forced on it. */
   const grown = (role: ExitLeg[0], end: string | null): Grown | null => {
     if (held?.side !== draft.side) return null;
-    const mine = exitAt(role);
-    const exits = [...exitsOn(held, f.orders, role), ...(mine === null ? [] : [{ trigger: { price: mine }, remaining: size! }])];
+    const stopped = exitAt('stop_loss');
+    const mine = role === 'take_profit' ? aimed : stopped === null ? [] : [{ at: stopped, size: size! }];
+    const exits = [...exitsOn(held, f.orders, role), ...mine.map((one) => ({ trigger: { price: one.at }, remaining: one.size }))];
     return onceAdded(held, { parts: [{ size: size!, price: price! }], inBps: basis.entryFeeBps }, exits, role, f, end);
   };
   const targets = grown('take_profit', null);
@@ -775,11 +823,12 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   }
   const filled = draft.kind === 'market' ? taken(depth, side, size) : null;
   const likely = filled?.average ?? fillAt ?? price;
-  const ifThere = (kind: ExitLeg[0]) => {
-    const at = exitAt(kind);
-    return at === null ? null : own(exitResultAt(at, { ...basis, entry: likely }));
+  const stopThere = exitAt('stop_loss');
+  const ifThere = {
+    ifStop: stopThere === null ? null : own(exitResultAt(stopThere, { ...basis, entry: likely })),
+    ifTarget: own(added(madeAt(likely))),
   };
-  const parts = figures?.venueFee && (builderBps === null || figures.builderFee) ? figures : null;
+  const feeParts = figures?.venueFee && (builderBps === null || figures.builderFee) ? figures : null;
   const plain: Preview = {
     ...preview,
     effect: held ? 'adds' : 'opens',
@@ -789,17 +838,18 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...waitsOnce(draft, f),
     ...(rests ? sharesOf(set, side, figures?.margin ?? null) : {}),
     price: likely,
-    ...(draft.kind === 'market' ? { filled: { ifStop: ifThere('stop_loss'), ifTarget: ifThere('take_profit') } } : {}),
+    ...(draft.kind === 'market' ? { filled: ifThere } : {}),
     slippage: filled?.slippage ?? null,
     worst: draft.kind === 'market' ? price : null,
     fee,
-    ...(parts?.venueFee ? { feeParts: { venue: parts.venueFee.amount, platform: parts.builderFee?.amount ?? '0' } } : {}),
+    ...(feeParts?.venueFee ? { feeParts: { venue: feeParts.venueFee.amount, platform: feeParts.builderFee?.amount ?? '0' } } : {}),
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
     ifTarget: held ? decOrNull(targets?.whole ?? null) : own(atTarget),
     ...(unpaid && (unpaid.stop ?? unpaid.target) !== null ? { bare: unpaid } : {}),
     ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
+    ...(several && aimed.length > 0 ? { targets: aimed.map((one, i) => ({ ...one, makes: own(eachTarget[i] ?? null) })) } : {}),
     ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     after: afterOpen(set, {
       side,
@@ -846,7 +896,11 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   };
   const known = missing ? withEnd(null, false) : withEnd(liquidation, never);
   const ending = (end: string | null) => withEnd(end, end === null);
-  const order: OpenOrder = { side, type: draft.kind, size, price, exits, rests, atStop, ending, ...(lossEntry ? { lossEntry } : {}) };
+  const legs = exits.map((leg): ExitLeg => {
+    const at = leg[0] === 'take_profit' && several ? aimed.findIndex((one) => canonical(one.at) === leg[1]) : -1;
+    return at < 0 || aimed[at]!.size === canonical(size!) ? leg : [leg[0], leg[1], undefined, aimed[at]!.size];
+  });
+  const order: OpenOrder = { side, type: draft.kind, size, price, exits: legs, rests, atStop, ending, ...(lossEntry ? { lossEntry } : {}) };
   const found = known.problems as readonly Found[];
   return { problems: found, order: found.some((one) => one.weight === 'stops') ? null : order, preview: known };
 }
@@ -993,7 +1047,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   ] as const) {
     if (wanted === undefined || whole) continue;
     const placed = wanted === 'entry' ? evenOf(position, f, first) : { ok: true as const, at: wanted };
-    const change = placed.ok ? exitFor(position, f, role, placed.at) : placed;
+    const change = placed.ok ? exitFor(position, f, role, { at: placed.at }) : placed;
     if (!change.ok) stops(field, change.code, change.words);
     else {
       to[role] = canonical((placed as { at: string }).at);
@@ -1187,7 +1241,16 @@ function afterClose(
 }
 
 export type ExitChange =
-  | { readonly kind: 'place'; readonly role: ExitLeg[0]; readonly at: string }
+  /** `replaces`: the old one, which goes once this one stands. `trail`: it follows the price from there. */
+  | {
+      readonly kind: 'place';
+      readonly role: ExitLeg[0];
+      readonly at: string;
+      readonly trail?: Trail;
+      readonly replaces?: string;
+      /** Absent: all that is open. */
+      readonly size?: string;
+    }
   | { readonly kind: 'move'; readonly order: VenueOrder; readonly role: ExitLeg[0]; readonly at: string }
   | { readonly kind: 'drop'; readonly order: VenueOrder; readonly role: ExitLeg[0] };
 export interface ProtectOrder {
@@ -1388,7 +1451,15 @@ export function evenOf(position: VenuePosition, f: Facts, first?: First): Placed
 }
 
 /** One stop or target for the whole position at this price: what has to change for it, or why it can't stand there. */
-function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: string): Placed<{ readonly changes: ExitChange[] }> {
+interface WantedExit {
+  readonly at: string;
+  readonly trail?: Trail | undefined;
+  /** Only this one of several. */
+  readonly of?: string | undefined;
+}
+type Changes = Placed<{ readonly changes: ExitChange[] }>;
+/** Why a stop or a target of this position can't stand at this price. Null: it can. */
+function exitWrong(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: string): Extract<Changes, { ok: false }> | null {
   const { market } = f;
   const coin = coinOf(market.symbol);
   const name = role === 'stop_loss' ? 'stop' : 'target';
@@ -1403,19 +1474,78 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: st
   if (exitWrongSide(entry, role, wanted, mark)) return no(WRONG_SIDE, `The ${name} would fire at once: the price is ${shown(mark)} now.`);
   if (role === 'stop_loss' && stopPastLiquidation({ side: entry, stop: wanted, liquidation, reduceOnly: false }))
     return no(PAST_END, pastEnd(liquidation ?? ''));
+  return null;
+}
+const nameIs = (order: VenueOrder, id: string): boolean => order.venueClientOrderId === id || order.venueOrderId === id;
+
+function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], { at: wanted, trail, of }: WantedExit): Changes {
+  const wrong = exitWrong(position, f, role, wanted);
+  if (wrong) return wrong;
   const at = canonical(wanted);
   const now = exitsOn(position, f.orders, role);
   // One that is for all of it is moved, also when a part has closed since: only one for the whole position may rest at a time.
-  const all = now.filter((one) => compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0);
-  const whole = all.find((one) => canonical(one.trigger!.price) === at) ?? all[0];
-  const others = now.filter((one) => one !== whole).map((order) => ({ kind: 'drop', order, role }) as const);
-  if (whole)
-    return {
-      ok: true,
-      changes: [...(canonical(whole.trigger!.price) === at ? [] : [{ kind: 'move', order: whole, role, at } as const]), ...others],
-    };
+  const all =
+    of === undefined
+      ? now.filter((one) => compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0)
+      : now.filter((one) => nameIs(one, of));
+  if (of !== undefined && all.length === 0)
+    return { ok: false, code: 'next.no_such_order', words: `That ${role === 'stop_loss' ? 'stop' : 'target'} is no longer there.` };
+  const there = (one: VenueOrder) => sameTrail(trailOf(one), trail) && (trail !== undefined || canonical(one.trigger!.price) === at);
+  const whole = all.find(there) ?? all[0];
+  const others = of === undefined ? now.filter((one) => one !== whole).map((order) => ({ kind: 'drop', order, role }) as const) : [];
+  const part =
+    whole && of !== undefined && compare(dec(whole.remaining) ?? ZERO, dec(position.size) ?? ZERO) < 0 ? { size: whole.remaining } : {};
+  if (whole && there(whole)) return { ok: true, changes: others };
+  // One that follows the price isn't moved by us, and none is made to follow where it stands: the new one takes its place, and then the old one goes.
+  if (whole && (trail || trailOf(whole))) {
+    const replaces = whole.venueClientOrderId;
+    const place = { kind: 'place', role, at, ...part, ...(trail ? { trail } : {}), ...(replaces ? { replaces } : {}) } as const;
+    return { ok: true, changes: [place, { kind: 'drop', order: whole, role }, ...others] };
+  }
+  if (whole) return { ok: true, changes: [{ kind: 'move', order: whole, role, at }, ...others] };
   // The new one stands before an old one goes, so the position is never without.
-  return { ok: true, changes: [{ kind: 'place', role, at }, ...others] };
+  return { ok: true, changes: [{ kind: 'place', role, at, ...(trail ? { trail } : {}) }, ...others] };
+}
+
+/**
+ * Several targets on what is open now, or one for a part. One that stands there already for as much stays, one for as much elsewhere is moved, and only what
+ * then still lacks is new. An old one goes after the new ones stand.
+ */
+function targetsFor(position: VenuePosition, f: Facts, aims: readonly Aimed[]): Changes {
+  const { market, status } = f;
+  const parts = partsOf(aims, position.size, market.lotSize);
+  const wrong =
+    sharesWrong(aims, status.severalTargets === true) ??
+    aims.map((one) => exitWrong(position, f, 'take_profit', one.at)).find((one) => one !== null) ??
+    tooSmallFor(aims, parts, { least: market.minOrderNotional ?? null, coin: coinOf(market.symbol) });
+  if (wrong) return { ok: false, code: wrong.code, words: wrong.words };
+  const role = 'take_profit';
+  const old = [...exitsOn(position, f.orders, role)];
+  const take = (fits: (one: VenueOrder) => boolean): VenueOrder | null => {
+    const at = old.findIndex(fits);
+    return at < 0 ? null : old.splice(at, 1)[0]!;
+  };
+  const wanted = aims.map((one, i) => ({ at: canonical(one.at), size: parts[i]! }));
+  const asMuch = (one: VenueOrder, size: string) => compare(dec(one.remaining) ?? ZERO, dec(size)!) === 0;
+  const lacks = wanted.filter((one) => !take((there) => asMuch(there, one.size) && canonical(there.trigger!.price) === one.at));
+  const changes = lacks.map((one): ExitChange => {
+    const order = take((there) => asMuch(there, one.size) && there.venueClientOrderId !== null);
+    return order ? { kind: 'move', order, role, at: one.at } : { kind: 'place', role, ...one };
+  });
+  return { ok: true, changes: [...changes, ...old.map((order) => ({ kind: 'drop', order, role }) as const)] };
+}
+
+/** What stands once these changes are in, in the order the price meets it. */
+function afterwards(position: VenuePosition, f: Facts, role: ExitLeg[0], changes: readonly ExitChange[]) {
+  const mine = changes.filter((one) => one.role === role);
+  const gone = mine.flatMap((one) => (one.kind === 'place' ? [] : [one.order]));
+  const come = mine.flatMap((one): Closing[] =>
+    one.kind === 'drop'
+      ? []
+      : [{ trigger: { price: one.at }, remaining: one.kind === 'move' ? one.order.remaining : (one.size ?? position.size) }],
+  );
+  const stay = exitsOn(position, f.orders, role).filter((one) => !gone.includes(one));
+  return metFirst(position, [...stay, ...come], role === 'stop_loss' ? 'stop' : 'target', role === 'stop_loss' ? endOf(position) : null);
 }
 
 /** From the price of now to there, of what makes this much from its entry. It needs nothing of how the trade began, so a copied one has it too. */
@@ -1447,7 +1577,9 @@ function stoodAt(position: VenuePosition, f: Facts, whole: (makes: Scaled | null
   return { stood: { stop: one.at, makes: whole(guardedAt(position, f, 'stop_loss')) } };
 }
 
-export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
+export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
+  // Whatever is written beside a trail, the stop changes, and where it begins is worked out below.
+  const draft: Protect = asked.trail ? { ...asked, stop: '0' } : asked;
   const { market } = f;
   const coin = coinOf(market.symbol);
   const problems: Found[] = [];
@@ -1461,18 +1593,30 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   const changes: ExitChange[] = [];
   /** The stop in a price, also when it was asked for as "entry". */
   let stopAt = draft.stop;
+  const aims = draft.targets?.length ? aimsOf({ target: 'none', targets: draft.targets, side: position.side }) : [];
+  const several = inParts(aims);
+  const wantedTarget = aims[0]?.at ?? draft.target;
   for (const [role, field, wanted] of [
     ['stop_loss', 'stop', draft.stop],
-    ['take_profit', 'target', draft.target],
+    ['take_profit', 'target', wantedTarget],
   ] as const) {
     if (wanted === 'keep') continue;
     if (wanted === 'none') {
       changes.push(...exitsOn(position, f.orders, role).map((order) => ({ kind: 'drop', order, role }) as const));
       continue;
     }
-    const placed = wanted === 'entry' ? evenOf(position, f) : { ok: true as const, at: wanted };
-    if (placed.ok && wanted === 'entry') stopAt = placed.at;
-    const change = placed.ok ? exitFor(position, f, role, placed.at) : placed;
+    const trail = role === 'stop_loss' ? draft.trail : undefined;
+    const placed = trail
+      ? beginTrail(trail, position.side, mark, f)
+      : wanted === 'entry'
+        ? evenOf(position, f)
+        : { ok: true as const, at: wanted };
+    if (placed.ok && (trail || wanted === 'entry')) stopAt = placed.at;
+    const change = !placed.ok
+      ? placed
+      : role === 'take_profit' && several
+        ? targetsFor(position, f, aims)
+        : exitFor(position, f, role, { at: placed.at, trail, of: draft.of });
     if (change.ok) changes.push(...change.changes);
     else problems.push({ field, code: change.code, words: change.words, weight: 'stops' });
     if (change.ok && draft.nearer && role === 'stop_loss') {
@@ -1493,10 +1637,21 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
     // A price that is refused stands nowhere, and one that is there already isn't a change.
     if (problems.some((one) => one.field === (role === 'stop_loss' ? 'stop' : 'target') && one.code !== 'next.no_change'))
       return { at: kept, makes: null };
+    if (draft.of !== undefined || (several && role === 'take_profit')) {
+      const { parts, bare } = afterwards(position, f, role, changes);
+      return {
+        at: parts[0]?.at ?? null,
+        makes: bps === null || bare > ZERO ? null : sumOf(parts.map((one) => leaves(position, one.size, one.at, bps))),
+      };
+    }
     return { at: canonical(wanted), makes: bps === null ? null : leaves(position, position.size, wanted, bps) };
   };
   const stop = there('stop_loss', stopAt, now.stop);
-  const target = there('take_profit', draft.target, now.target);
+  const target = there('take_profit', wantedTarget, now.target);
+  const each =
+    problems.length > 0 || !(several || (draft.of !== undefined && wantedTarget !== 'keep'))
+      ? []
+      : afterwards(position, f, 'take_profit', changes).parts;
   const whole = (makes: Scaled | null) => (makes === null || !sum ? null : str(add(dec(sum.net)!, makes)));
   const reach = draft.stop === 'keep' || !stop.at || stop.makes === null ? null : reachOf(closingSide(position.side), stop.at, f);
   const atReach = reach === null || bps === null ? null : leaves(position, position.size, reach, bps);
@@ -1504,7 +1659,7 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   /** Counted from now like the stop itself. */
   const makesThere = ahead(atReach);
   /** The one exit that is asked for, by itself. */
-  const asked = draft.target === 'keep' ? stop.makes : draft.stop === 'keep' ? target.makes : null;
+  const only = wantedTarget === 'keep' ? stop.makes : draft.stop === 'keep' ? target.makes : null;
   return {
     problems,
     order: problems.length > 0 ? null : { position, changes },
@@ -1517,13 +1672,17 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       size: position.size,
       value: valueOf(position.size, mark),
       exits: { stop: stop.at, target: target.at },
+      ...(each.length > 0
+        ? { targets: each.map(({ at, size }) => ({ at, size, makes: bps === null ? null : str(leaves(position, size, at, bps)) })) }
+        : {}),
+      ...(draft.trail && stop.at !== null && draft.stop !== 'keep' ? { trail: draft.trail } : {}),
       ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),
       aheadIfStop: ahead(stop.makes),
       aheadIfTarget: ahead(target.makes),
       ...reaches(position.side === 'long' ? 'buy' : 'sell', reach, makesThere, endOf(position)),
-      ...(asked !== null && sum ? { fromEntry: str(sub(asked, dec(sum.carried)!)) } : {}),
+      ...(only !== null && sum ? { fromEntry: str(sub(only, dec(sum.carried)!)) } : {}),
       ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes), carriedByRest: sum.carried } : {}),
     },
   };

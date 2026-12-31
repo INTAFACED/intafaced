@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { NOTICE_CATEGORY_ID, STATUS_COMPONENTS_MAX } from './status-page.js';
 import { WAIT_ANSWERED, WAIT_ANSWERS, WAIT_MOVED, waitDraftSchema } from './alert-wait.js';
+import { watchSchema } from './alert-watch.js';
 import { alertMarketSchema } from './notify-room.js';
 import {
   ALERT_CONDITIONS,
@@ -472,6 +473,40 @@ export const NOTIFY_CREATE_WAIT = defineProcedure({
   ],
 });
 
+/** An alert on a study of the chart, a drawn line, funding, open interest or the move of a day. */
+export const NOTIFY_CREATE_WATCH = defineProcedure({
+  ...base,
+  name: 'notify.notify.createWatch',
+  kind: 'mutation',
+  path: 'notify.createWatch',
+  access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
+  refusals: {},
+  input: z.object({
+    symbol: z.string().min(1).max(64),
+    watch: watchSchema,
+    frequency: alertExtras.frequency,
+    message: alertExtras.message,
+    expiresAt: alertExtras.expiresAt,
+  }),
+  output: z.object({ alert: priceAlertOutput }),
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        symbol: 'ETH-PERP',
+        watch: {
+          what: { is: 'study', id: 'rsi', set: [14], line: 0 },
+          way: 'below',
+          than: { is: 'level', value: '30' },
+          frame: '1h',
+          on: 'close',
+        },
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
 export const NOTIFY_ANSWER_WAIT = defineProcedure({
   ...base,
   name: 'notify.notify.answerWait',
@@ -560,6 +595,7 @@ export const NOTIFY_UPDATE_ALERT = defineProcedure({
     extras: alertExtras.extras,
     frequency: alertExtras.frequency,
     source: alertExtras.source,
+    watch: watchSchema.optional(),
   }),
   output: z.object({ alert: priceAlertOutput }),
   samples: [

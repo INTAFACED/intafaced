@@ -65,7 +65,7 @@ export const SIGN: Record<Where, string> = {
   trading: 'chart',
   wallet: 'wallet',
   spending: 'card',
-  savings: 'line',
+  savings: 'grows',
   protected: 'shield',
   ideas: 'find',
   orders: 'clock',

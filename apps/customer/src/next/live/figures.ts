@@ -4,6 +4,7 @@ import { restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { isOwnExit, openedOnTheWay, wholeOnTheWay, type PathResult } from '../../features/trade/screen/futures/pointed-path';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { metFirst } from './orders/guards';
+import { sameTrail, trailOf } from './orders/trail';
 import { leaves, type SoFar } from './orders/so-far';
 import type { Book, Dec, Exit, Level, MarketId, Position, Time, WhatIf } from '../plug';
 
@@ -239,6 +240,9 @@ export function exitTold(
   // One that comes too late is still there: it is shown, and closes nothing.
   const first = parts[0] ?? metFirst(position, all, kind, null).parts[0];
   if (!first) return null;
+  // Said of all of them, so only where they all follow alike.
+  const follows = trailOf(first.order);
+  const trail = follows && parts.every((one) => sameTrail(trailOf(one.order), follows)) ? follows : null;
   const size = dec(position.size) ?? ZERO;
   const entry = dec(position.entryPrice) ?? ZERO;
   const makes = bare > ZERO || bps === null ? null : sumOf(parts.map((one) => leaves(position, one.size, one.at, bps)));
@@ -249,6 +253,7 @@ export function exitTold(
   return {
     orderId: first.order.venueClientOrderId ?? first.order.venueOrderId ?? '',
     trigger: first.at,
+    ...(trail ? { trail } : {}),
     result: makes === null || !sum ? null : str(add(dec(sum.net)!, makes)),
     open: str(position.side === 'long' ? moved : -moved),
     ...(makes !== null && sum?.parted ? { rest: str(makes) } : {}),

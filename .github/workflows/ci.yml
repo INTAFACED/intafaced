@@ -470,16 +470,17 @@ jobs:
             services) others=('--filter=!./packages/*' '--filter=!./tooling/*' '--filter=!./apps/*') ;;
             apps) others=('--filter=!./packages/*' '--filter=!./tooling/*' '--filter=!./services/*') ;;
           esac
+          # Never through `pnpm turbo`: it makes every build beside it check, and rewrite, pnpm's one state file, and one read it half-written (#21199).
           {
           if [ "$FULL" = true ]; then
-            pnpm turbo run build typecheck "${others[@]}"
+            node_modules/.bin/turbo run build typecheck "${others[@]}"
           elif [ "$AFFECTED" = true ]; then
             build_filters=()
             while IFS= read -r f; do build_filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --build-filters)
             tc_filters=()
             while IFS= read -r f; do tc_filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --filters)
             if [ "${build_filters[*]}" = "${tc_filters[*]}" ]; then
-              pnpm turbo run build typecheck "${tc_filters[@]}" "${others[@]}"
+              node_modules/.bin/turbo run build typecheck "${tc_filters[@]}" "${others[@]}"
             else
               changed_dirs=""
               if [ -n "$MAIN_BASE" ]; then
@@ -499,11 +500,11 @@ jobs:
                 fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
-              [ "$PART" = packages ] && [ ${#extra[@]} -gt 0 ] && TYPES_CHECKED_APART= pnpm turbo run build "${extra[@]}"
-              pnpm turbo run build typecheck "${tc_filters[@]}" "${others[@]}"
+              [ "$PART" = packages ] && [ ${#extra[@]} -gt 0 ] && TYPES_CHECKED_APART= node_modules/.bin/turbo run build "${extra[@]}"
+              node_modules/.bin/turbo run build typecheck "${tc_filters[@]}" "${others[@]}"
             fi
           else echo "docs only: nothing to build or typecheck"; fi
-          if [ "$EVENT" = push ] && [ "$FULL" != true ]; then pnpm turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer "${others[@]}"; fi
+          if [ "$EVENT" = push ] && [ "$FULL" != true ]; then node_modules/.bin/turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer "${others[@]}"; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
       - name: Keep only this run's cache entries
         id: turbo-prune
@@ -695,7 +696,7 @@ jobs:
               ' "$RUNNER_TEMP/filters.txt"
             )
           fi
-          pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
+          node_modules/.bin/turbo run build "${filters[@]}" '--filter=!./apps/*'
           echo "only=$only" >> "$GITHUB_OUTPUT"
       - name: Run pnpm test --continue
         id: test
