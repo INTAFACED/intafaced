@@ -4,12 +4,14 @@
  * "nothing is open", "you can go" and an amount somebody can lose are only said by an answer of now. TEST figures.
  */
 import './ui/desk/no-owner-stacks.testkit.ts';
-import { act } from 'react';
+import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { alsoNow, alsoOf, walkBeside } from './base/also';
 import { holdsNone } from './base/also-said';
 import { Command } from './base/command';
+import { morningOf } from './base/command/morning';
+import type { Seen } from './base/command/rows';
 import type { Account, Exit, Known, Live, Plug, Position, Quote } from './plug';
 import type { AloneRun } from './plug/alone';
 import type { Also, AlsoRun } from './plug/also';
@@ -20,7 +22,10 @@ import type { NextDoor } from './plug/next-door';
 import type { PayItem } from './plug/pay';
 import type { Leaving, Walk } from './plug/waits';
 import { aloneBut, aloneTitle, useAlone, useSafeNote } from './ui/columns/alone';
+import { HouseIs, type House } from './ui/columns/kit';
+import { Trades } from './ui/columns/mine';
 import { asked } from './ui/glass/asked';
+import { Door } from './ui/glass/door';
 import { formsOf } from './ui/glass/stage-ask';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -254,6 +259,13 @@ const GLASS = [
   'when is the next funding',
   'what is my leverage',
   'what needs me',
+  'my open trades',
+  'show my open positions',
+  'my losing trades',
+  'my winning trades',
+  'my worst trade',
+  'my pnl',
+  'how are my trades doing',
 ] as const;
 const LINE = [
   'am i safe',
@@ -290,10 +302,22 @@ function everywhere(also: Known<Also>, positions: readonly Position[] = []): Rec
   act(() => root.render(<Home plug={plug} trades={positions.length > 0} />));
   out['Home'] = card.textContent ?? '';
   act(() => root.unmount());
+  const other = createRoot(card);
+  const shows = (what: JSX.Element): string => {
+    act(() => other.render(<HouseIs.Provider value={partial<House>({ plug })}>{what}</HouseIs.Provider>));
+    return card.textContent ?? '';
+  };
+  out['the list of trades'] = shows(<Trades />);
+  shows(<Door plug={plug} go={() => undefined} near={() => undefined} />);
+  act(() => card.querySelector('button')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+  out['the way to the desk'] = card.textContent ?? '';
+  act(() => other.unmount());
+  const morning = morningOf(partial<Seen>({ plug, here: null, now: () => 1, places: () => [], volume: new Map() }), []).lines[0];
+  out['the morning'] = [morning?.title, morning?.note].join(' | ');
   return out;
 }
 const NONE =
-    /Nothing of yours is open|Nothing is invested|Nothing is open|You have no open trades?(?: or orders)?(?!s| or| of your own)|nothing can be liquidated/i,
+    /Nothing of yours is open|You have no (?:losing|winning) trade(?! of your own)|No trade is open|No open trades$|Nothing is invested|Nothing is open|You have no open trades?(?: or orders)?(?!s| or| of your own)|nothing can be liquidated/i,
   LEAVE = /You can go|You can leave it alone|Nothing (?:of yours )?needs you now|Only what your auto|^Yes\b/,
   AMOUNT = /can lose about \$([\d.,]+)(?!.*(?:without (?:your|what)|not counted|isn’t known))/i;
 
@@ -334,10 +358,22 @@ it('says each of them where it is so', () => {
     'which trade is in trouble?': 'You have no open trades.',
     'how close am i to liquidation?': 'You have no open trades.',
     Home: 'Nothing needs you now: ',
+    'my open trades': 'You have no open trade',
+    'my losing trades': 'You have no losing trade',
+    'the list of trades': expect.stringContaining('No trade is open.'),
+    'the way to the desk': expect.stringMatching(/No open trades$/),
+    'the morning': 'Nothing is open from before | ',
   });
   for (const kind of ['idea', 'copied trader'] as const)
     expect(everywhere(runs(known([sort(run({ holds: [held] }), kind)])))['how much can i lose']).toMatch(
       new RegExp(`^From now, your ${kind} can lose about \\$${kind === 'idea' ? 10 : 20}\\.00 today`),
     );
+  // Catches: "You have no open trade" beside an idea that holds one, and while nobody can say whether one does (beta, 1 Jan 2027).
+  const beside = everywhere(runs(known([sort(run({ holds: [held] }), 'idea')])));
+  expect(beside['my open trades']).toBe('You have no open trade of your own | Your idea on BTC holds 0.03 BTC long');
+  expect(beside['the list of trades']).toContain('No trade of your own is open. Your idea holds 0.03 BTC bought.');
+  expect(everywhere(runs(UNKNOWN))['my open trades']).toBe(
+    'You have no open trade of your own | What your ideas trade can’t be read right now.',
+  );
   expect(everywhere(NONE_NOW, [trade])['Home']).toContain('You can leave it alone');
 });

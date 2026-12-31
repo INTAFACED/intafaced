@@ -11,6 +11,7 @@ import {
   promiseOf,
   purseOf,
   receiptOf,
+  settledOf,
   takeElsewhere,
   unseenPurse,
   wardOf,
@@ -378,13 +379,18 @@ export class MemoryMoney {
         const one = this.at(room, key);
         return this.answered(one ? promiseOf(one, this.time) : null);
       },
-      purse: async ({ userId, wallet }): Promise<Purse> => {
+      purse: async ({ userId, wallet, numbers }): Promise<Purse> => {
         if (!this.isTheirs({ userId, wallet })) throw new Error('money.other_owner');
         const held = [...this.held.values()].some((one) => one.wallet === wallet);
         const { said, counted, limit } = this.day(userId);
         const day = { ...leftIn(limit, counted, this.ms), ...(said.offSince !== null && { off: true }) };
         const mine = this.all().filter((one) => one.wallet === wallet);
-        return this.sees && !held ? purseOf(mine, this.seen(wallet), day) : unseenPurse(day);
+        if (!this.sees || held) return unseenPurse(day);
+        const gone = (number: string): boolean => this.used.has(`${wallet} ${number}`);
+        return {
+          ...purseOf(mine, this.seen(wallet), day),
+          ...(numbers !== undefined && { settled: settledOf(numbers, { gone, kept: mine, now: this.time }) }),
+        };
       },
     };
   }

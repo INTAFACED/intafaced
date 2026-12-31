@@ -10,6 +10,8 @@ export const addressSchema = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'not an add
 export const signatureSchema = z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'not a signature');
 /** Made by the app before anything is sent, so a lost answer is asked about under the same id and never repeated. */
 export const idSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, 'not an id');
+/** The number of a payment at the dollars. */
+export const numberSchema = z.string().regex(/^0x[0-9a-f]{64}$/, 'not a payment number in small letters');
 export const instantSchema = z.string().datetime();
 
 /** What the wallet signs (EIP-712), as `eth_signTypedData_v4` takes it. */
@@ -145,7 +147,8 @@ export const overviewSchema = z.object({
   coming: sumSchema.nullish(),
   /**
    * What other payments still need, of `free` and of what is coming out of savings together: those that wait for money from savings, and for two minutes
-   * those that were told it is there and haven't paid. It can be more than `free`. Another payment has only what is left. Null: nobody can say right now.
+   * from then on those whose money is there and that haven't paid. Each counts in full until its own number is laid aside or gone. It can be more than
+   * `free`. Another payment has only what is left. Null: nobody can say right now.
    */
   spokenFor: sumSchema.nullable(),
   /** Null: nobody can say right now. That is never the same as nothing. */
@@ -183,7 +186,8 @@ export type Overview = z.infer<typeof overviewSchema>;
  * - `enough`: the wallet has it already. Nothing moved.
  * - `coming`: on its way.
  * - `there`: in the wallet. Pay now.
- * - `not_there`: it didn't come and won't under this id. `why` says what stood in its way. Nothing was lost.
+ * - `not_there`: it didn't come and won't under this id. `why` says what stood in its way. Nothing was lost. Said for good: if it lands after all, it lies in
+ *   the wallet for whatever they like.
  */
 export const fillSchema = z.object({
   id: idSchema,

@@ -4,6 +4,7 @@ import { sees } from './app.js';
 import { countedTo, flowsOf, lostAt, type Flows } from './book.js';
 import { movesWhere, planNow, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { nobodyThere, type Head, type PoolNow, type Position } from './network.js';
+import { kept, type Settled } from './spoken.js';
 
 /** All we know about one person's savings. What the network says is of one block, the same that our own books were read up to. */
 export interface Picture {
@@ -114,17 +115,19 @@ export const isSame = ({ going, left }: Picture, open: readonly MoveRow[]): bool
 const sum = (moves: readonly MoveRow[], way: 'in' | 'out'): bigint =>
   moves.filter((move) => move.way === way).reduce((all, move) => all + BigInt(move.units), 0n);
 export const comingOut = ({ going }: Picture): bigint => sum(going, 'out');
-export const goingIn = ({ going, left }: Picture): bigint => sum([...going, ...left], 'in');
+/** Given up, and the network could still take it. */
+export const mayCome = ({ left }: Picture): readonly MoveRow[] => left.filter((move) => move.dead_at === null);
+export const goingIn = (picture: Picture): bigint => sum([...picture.going, ...mayCome(picture)], 'in');
 /** Decided, and nobody who keeps the promises knows of it yet: what the wallet has free still counts it. */
 export const unpromised = ({ going }: Picture): bigint =>
   sum(
     going.filter((move) => move.promised_at === null),
     'in',
   );
-/** What can still be asked of the pool this second, without what is on its way out already. */
-export function canLeave(app: App, picture: Picture): bigint {
+/** What can still be asked of the pool this second, without what is on its way out already, nor what these take that were given up and could still come. */
+export function canLeave(app: App, picture: Picture, late: readonly MoveRow[]): bigint {
   if (!canBring(app, picture)) return 0n;
-  const left = picture.position.pays - comingOut(picture);
+  const left = picture.position.pays - comingOut(picture) - sum(late, 'out');
   return left > 0n ? left : 0n;
 }
 
@@ -135,14 +138,19 @@ export interface Purse {
   readonly free: bigint;
   /** By which second of the network. */
   readonly at: bigint;
+  /** Of the payments that money came out of savings for, those that it needn't be kept for any more. */
+  readonly settled: Settled;
 }
+const AT_MOST = 100;
 /** Null: nobody can say right now. */
 export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow): Promise<Purse | null> {
   try {
-    const { has, promised, asOf } = await app.money.purse({ userId, wallet });
-    return has === null || promised === null || asOf === null
-      ? null
-      : { has: toUnits(has), free: toUnits(has) - toUnits(promised), at: BigInt(Date.parse(asOf) / 1_000) };
+    const pays = new Set((await kept(app, app.sql, userId)).flatMap((one) => one.pays ?? []));
+    // The newest ones, if somebody asked for more than one question holds. What isn't asked about counts as unpaid.
+    const numbers = [...pays].slice(-AT_MOST);
+    const { has, promised, asOf, settled } = await app.money.purse({ userId, wallet, ...(numbers.length > 0 && { numbers }) });
+    if (has === null || promised === null || asOf === null) return null;
+    return { has: toUnits(has), free: toUnits(has) - toUnits(promised), at: BigInt(Date.parse(asOf) / 1_000), settled: new Set(settled) };
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
     app.log.warn({ err: err.message }, 'what is promised out of a wallet could not be asked');

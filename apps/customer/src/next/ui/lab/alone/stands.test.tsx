@@ -240,6 +240,21 @@ it('names what still arrives for a start that was taken back, and what stands th
   expect((await says({ arrives: null, permission: true })).press).toEqual(['Take its permission back']);
 });
 
+// Catches: "Everything is off", or "One thing still trades by itself", over a start that never traded and whose money nobody can look at right now.
+it('says of a start that was taken back only that what is left of it can’t be read', async () => {
+  const unread = ['What is left of a start you took back'];
+  await show(<All now={known({ ...NOW, off: false, tradesNothing: false, acts: [idea('unread')], unread })} runs={[]} />);
+  expect(box.textContent).toContain('Not everything can be checked right now.');
+  expect(box.textContent).toContain('never traded, and what is left of it can’t be read right now');
+  expect(box.textContent).not.toMatch(/Everything is off|may still trade|still trades/);
+  expect(buttons()).toEqual([]);
+  // Beside something that couldn't be read either, the press stays.
+  const two = [...unread, 'Repeated buys'];
+  await show(<All now={known({ ...NOW, off: false, tradesNothing: false, acts: [idea('unread')], unread: two })} runs={[]} />);
+  expect(box.textContent).toContain('Something of yours may still trade where nothing could be read.');
+  expect(buttons()).toContain('Stop everything and close');
+});
+
 // Catches: "It trades by itself" over an idea whose permission ended after 90 days, which opens and closes nothing, and no way to let it go on.
 it('says when its permission ends, and lets it go on from two weeks before that', async () => {
   const until = Date.parse('2026-03-31T00:00:00.000Z'),

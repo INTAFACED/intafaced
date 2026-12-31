@@ -83,10 +83,14 @@ export interface MoveRow {
   readonly promised_at: Date | null;
   readonly sent_at: Date | null;
   readonly sent_tx: Hex | null;
+  /** The highest number that it went out with in our own name. */
+  readonly sent_nonce: bigint | null;
   readonly problem: string | null;
   readonly over: 'pool_short' | 'ran_out' | 'wallet_off' | 'frozen' | null;
   /** The network has had it, and could still take it. It isn't sent again. */
   readonly gave_up: 'pool_short' | 'ran_out' | 'frozen' | null;
+  /** Given up, and the network is past `sent_nonce` without it: it can't happen any more. */
+  readonly dead_at: Date | null;
   readonly fee_wei: string | null;
   /** From `runs`: what became of it. Null: nothing yet. */
   readonly run_units: string | null;

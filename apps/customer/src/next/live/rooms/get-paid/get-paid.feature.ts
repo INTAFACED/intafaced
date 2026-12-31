@@ -7,6 +7,7 @@ export default {
   never: [
     'The payer signs exactly the amounts and days they read.',
     'The money goes straight from payer to seller, never through us.',
+    'What falls due while an account is frozen is never paid by itself later.',
     'A payment is known before it is signed, so it can’t be made twice.',
   ],
   rooms: ['my/get-paid'],
@@ -30,6 +31,8 @@ export default {
     'services/svc-get-paid/test/discord.test.ts',
     'services/svc-get-paid/test/promises.test.ts',
     'services/svc-get-paid/test/beside.test.ts',
+    'services/svc-get-paid/test/freeze.test.ts',
+    'services/svc-get-paid/test/free.test.ts',
     'services/svc-get-paid/test/address.test.ts',
     'services/svc-get-paid/test/trading.test.ts',
   ],

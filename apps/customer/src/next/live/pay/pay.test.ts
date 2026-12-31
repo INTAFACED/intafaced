@@ -214,7 +214,9 @@ describe('a payment that savings help with', () => {
     });
     expect(s.calls.find((c) => c.path === '/v1/sends')?.body).toMatchObject({ savingsFirst: true });
     expect((await s.pay.send(r, [])).result).toBe('accepted');
-    expect(asked(s)).toMatchObject([{ body: { need: '20' } }]);
+    // With the number that is signed right after, so that the service knows when that payment has gone.
+    const { nonce } = toSign(1).typedData.message;
+    expect(asked(s)).toMatchObject([{ body: { need: '20', pays: nonce } }]);
     expect(s.calls.findIndex((c) => c.path === '/v1/fills')).toBeLessThan(s.calls.findIndex((c) => c.path.endsWith('/sign')));
   });
   it('sends nothing when they can’t pay out', async () => {

@@ -827,21 +827,18 @@ function lists(plug: Plug, t: string): Asked | null {
     if (unsure) return unsure;
     // What a trade made when it was read last stands with its time, and never as what it makes now.
     const at = oldSince(plug.positions),
+      none = of.length ? null : noOpen(plug, undefined, down ? 'losing' : up ? 'winning' : 'open'),
       sum = `${some(of.length, down ? 'losing trade' : up ? 'winning trade' : 'open trade')}, ${usd(v)} together`;
     return say(
-      of.length
-        ? at === null
-          ? sum
-          : `${hadWords(at, 'Your trades')}: ${sum}`
-        : `You have no ${down ? 'losing' : up ? 'winning' : 'open'} trade`,
+      of.length ? (at === null ? sum : `${hadWords(at, 'Your trades')}: ${sum}`) : none!.title,
       upTo(
         MOST,
         of,
         (p) => gain(`${b(p.market)} ${p.side} ${p.leverage}×`, madeInCents(p)),
         (more, rest) => gain(`${more} trades`, tot(rest.map(madeInCents))),
-      ),
+      ).concat(none?.lines ?? []),
       ['What comes next', { k: 'next' }],
-      at === null ? undefined : 'What they make or lose now can’t be confirmed. We keep checking.',
+      none ? none.foot : at === null ? undefined : 'What they make or lose now can’t be confirmed. We keep checking.',
     );
   }
   if (/\borders?\b/.test(t) && !/\b(refus\w*|fail\w*|reject\w*|cancel\w*|why|not)\b/.test(t)) {
@@ -1176,6 +1173,7 @@ const uncapital = (words: string): string => words.charAt(0).toLowerCase() + wor
 function noOpen(
   plug: Plug,
   a?: Asset,
+  kind: 'open' | 'losing' | 'winning' = 'open',
 ): { readonly none: boolean; readonly title: string; readonly lines: readonly Line[]; readonly foot: string } {
   const also = alsoIn(plug),
     coin = coinAt(a),
@@ -1184,7 +1182,7 @@ function noOpen(
   const none = holdsNone(also, coin);
   return {
     none,
-    title: `You have no open trade${none ? '' : ' of your own'}${where}`,
+    title: `You have no ${kind} trade${none ? '' : ' of your own'}${where}`,
     lines: of.map((one) => says(ideaOf(of, one), holdsNow(one))),
     foot: doubtsOf(also).join(' '),
   };

@@ -2,7 +2,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { PROTOCOL_EMBEDDED_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
-import { fieldOf, lowerHex, person, Refusal, signedInReader } from '@intafaced/feature-kit';
+import { fieldOf, lowerHex, person, Refusal, signedInReader, type Pause } from '@intafaced/feature-kit';
 import { BUYER_KEY_HEADER, buyerKeySchema } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { z } from 'zod';
@@ -132,8 +132,10 @@ export async function inTheirAccount({ sql, promises }: Pick<App, 'sql' | 'promi
 }
 /** Whoever froze everything of theirs signs nothing new away, so nothing of it goes by itself once they have thawed it. */
 export async function notFrozen({ freeze }: Pick<App, 'freeze'>, accounts: readonly string[]): Promise<void> {
-  const frozen = await Promise.all(accounts.map((id) => freeze.frozen(id))).catch(() => {
+  const pauses = await Promise.all(accounts.map((id) => freeze.paused(id))).catch(() => {
     throw unseen();
   });
-  if (frozen.includes(true)) throw new Refusal('get_paid.frozen', 'Your account is frozen, so nothing was sent.');
+  if (pauses.some(({ now }) => now)) throw new Refusal('get_paid.frozen', 'Your account is frozen, so nothing was sent.');
 }
+/** What fell due in a freeze, or before one ended, never goes by itself afterwards: whoever got in may have signed it. */
+export const isOverdue = ({ now, changedAt }: Pause, due: Date): boolean => now || (changedAt !== null && changedAt >= due);

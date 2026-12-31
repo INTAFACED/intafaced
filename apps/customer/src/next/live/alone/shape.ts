@@ -92,6 +92,7 @@ export const UNREAD = {
   armed_entry: 'Coin buys that wait for a price',
   payment: 'Payments that repeat',
   signed: 'Payments signed for later',
+  start_left: 'What is left of a start you took back',
 } as const;
 /** The service's own names, where they aren't ours. */
 const CALLED: Readonly<Record<string, string>> = { ...UNREAD, wallet_orders: UNREAD.wallets };
@@ -158,9 +159,11 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
               ? 'needs'
               : r.isClosing
                 ? 'closing'
-                : r.isCertain
-                  ? 'off'
-                  : 'unsure',
+                : r.left && (r.left.money === null || r.left.permission === null)
+                  ? 'unread'
+                  : r.isCertain
+                    ? 'off'
+                    : 'unsure',
         wallet: null,
       });
     for (const o of ours.others)

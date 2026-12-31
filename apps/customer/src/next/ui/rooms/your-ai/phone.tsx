@@ -107,7 +107,7 @@ function Job({
 }): JSX.Element {
   const { lab, alone } = plug,
     tests = useTests(job),
-    { idea, limits, payment, asks, shut, again } = whatOf(room, job, tests.first);
+    { idea, limits, payment, asks, shut, again, refused: turnedDown } = whatOf(room, job, tests.first);
   return (
     <div className="aip">
       <Pane className="ai-main" label="Its idea">
@@ -130,7 +130,12 @@ function Job({
       ) : null}
       {idea && limits && asks && lab && alone ? (
         <Part name="It asks to trade by itself">
-          <AsksToRun {...{ job, inbox, lab, alone, idea, limits, again, hold }} testId={tests.first} key={`${tests.first} ${tests.last}`} />
+          <AsksToRun
+            {...{ job, inbox, lab, alone, idea, limits, again, hold }}
+            refused={turnedDown}
+            testId={tests.first}
+            key={`${tests.first} ${tests.last}`}
+          />
         </Part>
       ) : null}
       {idea && limits && shut ? (

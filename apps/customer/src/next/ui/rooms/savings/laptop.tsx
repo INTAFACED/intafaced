@@ -4,7 +4,7 @@ import type { SavingsPart } from '../../../plug/rooms/savings.ts';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { BadDay, Level, Moves, State, Tells, There, useSavings } from './parts.tsx';
+import { BadDay, isAsking, Level, Moves, State, Tells, There, useSavings } from './parts.tsx';
 
 export function Savings({ engine, door }: ScreenProps<SavingsPart>): JSX.Element {
   const is = useSavings(engine),
@@ -35,7 +35,7 @@ export function Savings({ engine, door }: ScreenProps<SavingsPart>): JSX.Element
       <Pane className="sv-main" label="Savings">
         {never ? <Tells /> : <There is={is} now={now} old={is.old} />}
         <State now={now} />
-        {now.state === 'stopping' ? null : <Level key={now.plan?.keep ?? 'off'} is={is} engine={engine} now={now} />}
+        {isAsking(now) ? <Level key={now.plan?.keep ?? 'off'} is={is} engine={engine} now={now} /> : null}
         {never && is.bad ? (
           <p className="rk-warn" role="alert">
             {is.bad}

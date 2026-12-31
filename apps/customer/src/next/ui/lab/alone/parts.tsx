@@ -46,6 +46,7 @@ import {
   namedOf,
   noLane,
   onlyLeaving,
+  onlyLeftUnread,
   openWords,
   paceOf,
   paySays,
@@ -1074,15 +1075,17 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
                     : 'Whether a payment of yours repeats can’t be checked right now.'
                 : pressed && !busy && !may && now.wallets.length
                   ? 'What we can stop is stopped. The rest is in your own wallet, and only that wallet can end it.'
-                  : now.unread.length
-                    ? 'Something of yours may still trade where nothing could be read. We keep asking.'
-                    : leaving
-                      ? leaving.says
-                      : may
-                        ? 'One press stops all that we can stop. It ends for good and doesn’t come back by itself.'
-                        : now.wallets.length
-                          ? 'It is in your own wallet, so only that wallet can end it.'
-                          : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
+                  : onlyLeftUnread(now)
+                    ? 'It never traded. What still lies there, and whether the exchange still lists its permission, can’t be read right now. We keep asking.'
+                    : now.unread.length
+                      ? 'Something of yours may still trade where nothing could be read. We keep asking.'
+                      : leaving
+                        ? leaving.says
+                        : may
+                          ? 'One press stops all that we can stop. It ends for good and doesn’t come back by itself.'
+                          : now.wallets.length
+                            ? 'It is in your own wallet, so only that wallet can end it.'
+                            : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
         </p>
         {now.hasAssistantAccess ? (
           <p>Stop everything also disconnects Your AI and cancels open invitations. A connection alone can’t trade.</p>

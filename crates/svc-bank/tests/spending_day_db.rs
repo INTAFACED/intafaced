@@ -233,3 +233,89 @@ fn the_owner_can_match_a_deposit_and_a_move_home_and_a_released_bank_payment() {
     assert_eq!(text(rows[3].get("ref").unwrap(), "id"), id);
     assert!(lines(&day, "fromAside").is_empty());
 }
+
+#[test]
+fn a_closed_bank_confirms_absence_only_for_a_valid_day() {
+    let Some(k) = with_clock(
+        Opts {
+            partner: None,
+            ..Opts::default()
+        },
+        Default::default(),
+        now,
+    ) else {
+        return;
+    };
+    assert_eq!(
+        read(&k, HOLDER, "1970-01-01"),
+        Json::obj([("held", Json::Bool(false)), ("noAccount", Json::Bool(true))])
+    );
+    let ask = |date: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "spendingDay",
+            &Json::obj([("day", Json::str(date))]),
+        )
+    };
+    for date in ["1970-01-07", "1970-02-30"] {
+        assert_eq!(ask(date).0, 400);
+    }
+    // The installation used to offer Spending. Only its former customer has an unprovable statement.
+    k.db.client().execute(
+        "INSERT INTO bank.partner_moves(seq,key,id,kind,from_user,to_user,asset,amount,moved_at_ms)
+         VALUES(1,'first','first','fund','source',$1,'USDC',10,1)",
+        &[&HOLDER],
+    ).unwrap();
+    assert_eq!(ask("1970-01-01").0, 503);
+    assert_eq!(
+        read(&k, OTHER, "1970-01-01").get("noAccount"),
+        Some(&Json::Bool(true))
+    );
+}
+
+#[test]
+fn only_a_known_absence_counts_as_no_spending_account() {
+    let Some(k) = with_clock(
+        Opts {
+            partner: Some(crate::support::partner_of(&[OTHER])),
+            ..Opts::default()
+        },
+        Default::default(),
+        now,
+    ) else {
+        return;
+    };
+    let ask = || {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "spendingDay",
+            &Json::obj([("day", Json::str("1970-01-01"))]),
+        )
+    };
+    assert_eq!(
+        ask().ok(),
+        Json::obj([("held", Json::Bool(false)), ("noAccount", Json::Bool(true))])
+    );
+    let other = read(&k, OTHER, "1970-01-01");
+    assert_eq!(other.get("held"), Some(&Json::Bool(true)));
+    assert_eq!(balances(&other), ["0"; 4]);
+    let p = k.money().0;
+    crate::support::switch(p, HOLDER, |s| s.down = true);
+    assert_eq!(ask().0, 503);
+    crate::support::switch(p, HOLDER, |s| {
+        s.down = false;
+        s.figures = "stale".into()
+    });
+    assert_eq!(ask().0, 503);
+    crate::support::switch(p, HOLDER, |s| s.figures = "live".into());
+    // Even an empty account is evidence that the switch and the book disagree.
+    p.lock()
+        .book
+        .add(&AccountRef::main(HOLDER, "USDC"), amt("0"))
+        .unwrap();
+    assert_eq!(ask().0, 503);
+}
