@@ -1,19 +1,16 @@
 t = await home('phone'); await t.go('/lab').catch(()=>{});
-const S=["buy arb if it is down more than 3% at 8 in the morning, stop 3%", "buy arb at 8am if it is down more than 3%, stop 3%", "buy sui when it had 2 green candles after 3 red ones, stop 3%", "buy sol when it is up more than 2% in the first hour of the day, stop 2%", "buy btc when it closes above yesterday's high, sell at midnight, stop 2%", "buy sol if it's the third red day, sell on the next green day, stop 6%", "buy sol monday to friday at 1pm, close at 8pm, stop 2%", "buy sol on tuesdays and thursdays at 14:00 utc, sell 6 hours later, stop 3%", "buy sol monday morning at 9:30, stop 3%, sell after 2 hours", "short xrp for 24 hours whenever it rallies 8% in a day, stop 5%", "buy bitcoin after a flash crash of 5% in 15 minutes, stop 3%", "buy eth when it goes from red to green on the day, stop 2%", "buy btc when volume is 50% higher than normal, stop 2%", "buy avax if the drop from yesterday's high is more than 7%, stop 4%", "buy bnb if it's 3% under its open today, sell at the close of the day, stop 3%", "buy bnb when it's 3% below today's open, stop 3%", "buy bnb when it's 3% below its open, stop 3%", "buy bnb when the 1 hour candle is 3% below its open, stop 3%", "buy sol if it drops 2% right after midnight, stop 2%", "buy btc with a third of my money when it falls 10% in a week, stop 15%", "buy sol if it's green 3 days straight, stop 6%", "buy btc for 100 dollars every day at noon, sell a week later, stop 20%"]; const out=[];
-const pg = () => t.page || page;
-for (let i=0;i<S.length;i++){
-  const p = pg();
+const run = async (p, words, name) => {
   const no = p.getByRole('button',{name:'No, change the words'});
   if (await no.count()) await no.first().click();
-  const box = p.getByRole('textbox',{name:/Your idea/});
-  await box.fill(S[i]);
+  await p.getByRole('textbox',{name:/Your idea/}).fill(words);
   await p.getByRole('button',{name:'Read it back to me'}).click();
-  await p.waitForTimeout(3500);
+  await p.getByRole('button',{name:'Yes, test this'}).click();
+  const t0 = Date.now();
+  await p.waitForFunction(() => /after every cost|would have|You would|final check/i.test(document.body.innerText) && !/Testing|Fetching|Getting past prices/i.test(document.body.innerText), null, {timeout: 150000}).catch(()=>{});
+  await p.waitForTimeout(4000);
   let x = await p.locator('body').innerText();
-  const a = x.indexOf('Your idea, in your own words'); if (a>=0) x=x.slice(a+40);
-  for (const stop of ['\nWith what\n','\nOr begin with one','\nBitcoin, day by day']) { const b=x.indexOf(stop); if(b>=0) x=x.slice(0,b); }
-  out.push('#'+i+' '+S[i]+' => '+x.replace(/\n+/g,' | '));
-  if ([0,4,19].includes(i)) await t.snap('p'+i);
-}
-return out.join('\n');
-
+  await t.snap(name);
+  return words + ' (' + Math.round((Date.now()-t0)/1000) + 's) => ' + x.slice(0,3000).replace(/\n+/g,' | ');
+};
+const A = await run(t.page || page, 'buy btc for 100 dollars every day at noon, sell a week later, stop 20%', 'yes-money');
+return A;
