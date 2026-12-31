@@ -1,0 +1,7 @@
+await t.go('/desk');
+print(await t.long('BTC', 600, { limit: 59990, stop: false }));
+print(await t.long('BTC', 900, { limit: 59990, stop: false }));
+await t.go('/desk');
+await page.waitForTimeout(3000);
+print(await page.evaluate(() => [...document.querySelectorAll('.depth .level')].map((r) => r.dataset.price + ' ' + r.className + ' ' + (r.parentElement.className)).slice(0, 60)));
+await t.snap('book');
