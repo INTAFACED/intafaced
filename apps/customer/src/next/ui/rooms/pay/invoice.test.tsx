@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { partial } from '@intafaced/service-kit/testing';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { BankHome, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
@@ -17,6 +18,8 @@ vi.mock('../../glass/hold.tsx', () => ({
   ),
 }));
 
+/** A house where nothing is known of the account yet. */
+const bare = partial<House['plug']>({ account: still({ is: 'loading' }), positions: still({ is: 'loading' }) });
 const directory: BankHome['directory'] = [
   { name: 'Test Apartment', account: '0000000001', country: 'US', bank: '000000000', currency: 'USD' },
 ];
@@ -51,7 +54,7 @@ it.each(['directory', 'history'])('a direct invoice link waits for the bank %s a
   const show = async (id: string) =>
     act(async () =>
       root.render(
-        <HouseIs.Provider value={{ plug: { account: still({ is: 'loading' }), positions: still({ is: 'loading' }) } } as unknown as House}>
+        <HouseIs.Provider value={{ plug: bare } as House}>
           <Invoice id={id} engine={{ bank } as PayPart} back={() => undefined} />
         </HouseIs.Provider>,
       ),
@@ -113,7 +116,7 @@ it.each(['now', 'later'])('keeps the review after a refused invoice for %s witho
   try {
     await act(async () =>
       root.render(
-        <HouseIs.Provider value={{ plug: { account: still({ is: 'loading' }), positions: still({ is: 'loading' }) } } as unknown as House}>
+        <HouseIs.Provider value={{ plug: bare } as House}>
           <Invoice id="new" engine={{ bank } as PayPart} back={() => undefined} />
         </HouseIs.Provider>,
       ),
@@ -181,11 +184,10 @@ it('names no day for a payment that was missed in a freeze', async () => {
         receiving: null,
         orders: [{ ...order, pause }],
       },
-      bank = { home: async () => home } as unknown as BankPart,
-      plug = { account: still({ is: 'loading' }), positions: still({ is: 'loading' }) } as unknown as House['plug'];
+      bank: Partial<BankPart> = { home: async () => home };
     await act(async () =>
       root.render(
-        <HouseIs.Provider value={{ plug } as House}>
+        <HouseIs.Provider value={{ plug: bare } as House}>
           <Invoice engine={{ bank } as PayPart} id="one" back={() => {}} />
         </HouseIs.Provider>,
       ),
