@@ -708,7 +708,8 @@ function Confirm({
               {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">{reviewNoStop}</span>}
             </Pair>
             {left.stop && since('stop')}
-            {left.target && (
+            {v.targets && <TargetResults list={v.targets} m={m} />}
+            {left.target && !v.targets && (
               <Pair name={'Target ' + price(left.target) + told('target', ' · est.')}>
                 <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
               </Pair>
@@ -751,7 +752,7 @@ function Confirm({
         {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin && add(v.margin, v.waits ?? '0'), true)}</Pair>}
       </div>
       {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
-      <Affords plug={p} draft={d} v={v} still={busy} />
+      <Affords plug={p} draft={d} v={v} still={busy} beside={hurts} />
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
         <summary>Order details</summary>

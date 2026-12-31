@@ -3,9 +3,12 @@ import { expect, it } from 'vitest';
 import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import type { HurtAccount } from '../../features/trade/risk/hurt';
 import type { VenuePosition } from '../../features/trade/venue-api';
-import { mul } from '../base/dec';
-import type { Account, Dec, Holding, Live, Market, Order, Owned, Plug, Position, Quote } from '../plug';
-import { ifAll, ifEach, readNow } from '../ui/sheet/rows';
+import { add, mul } from '../base/dec';
+import type { Account, Dec, Holding, Known, Live, Market, Order, Owned, Plug, Position, Quote } from '../plug';
+import { alsoOf } from '../base/also';
+import type { Also } from '../plug/also';
+import type { AloneRun } from '../plug/alone';
+import { countedOf, ifAll, ifEach, projectAll, readNow, uncountedWords } from '../ui/sheet/rows';
 import { whatIf } from './act';
 
 const partial = <T>(some: Partial<T>): T => some as T;
@@ -115,4 +118,29 @@ it('says the same fifty figures as before, with trades, a stop, a target, owned 
   expect(all[0]!.ends.map((x) => x.ends)).toEqual(['stop', 'target', null]);
   expect(all[0]!.opened.map((x) => x.market)).toEqual(['SOL-PERP']);
   expect(all[0]!.own.map((x) => x.asset)).toEqual(['XRP', 'LINK']);
+});
+
+// Catches: a total that counts the money of an idea, beside a fall that leaves out what the idea would lose (beta, 31 Dec 2026).
+it('counts what an idea holds at each of those prices, and says nothing while that isn’t known', () => {
+  const holds: AloneRun['holds'] = [{ side: 'long', size: '0.1', coin: 'BTC', stop: { at: '47000', loss: '240' } }];
+  const withIdea = (runs: Known<readonly AloneRun[]>): Plug => ({ ...plug, also: live<Also>(alsoOf({ runs })) });
+  const idea = withIdea({ is: 'known', at: 0, value: [partial<AloneRun>({ id: 'i', coin: 'BTC', state: 'running', holds, made: null })] });
+  const n = readNow(idea);
+  expect(countedOf(idea)).toBe('all');
+  for (const [move, makes] of [
+    ['-0.2', '-240'],
+    ['-0.01', '-49.3573'],
+    ['0.2', '987.146'],
+  ] as const) {
+    const [before, now] = [projectAll(plug, n, move), projectAll(idea, n, move)];
+    expect(now.byIdeas).toBe(makes);
+    expect(now.change).toBe(add(before.change!, makes));
+    // Of the account's own trades and coins nothing else is said than before.
+    expect([now.trades, now.coins, now.ends]).toEqual([before.trades, before.coins, before.ends]);
+  }
+  expect(projectAll(idea, n, '-0.2', { symbol: 'ETH', markets: ['ETH-PERP'] }).byIdeas).toBe('0');
+  expect(countedOf(withIdea({ is: 'loading' }))).toBe('reading');
+  const dark = withIdea({ is: 'unknown', why: '' });
+  expect(countedOf(dark)).toBe('unread');
+  expect(uncountedWords(dark)).toBe('What your ideas hold can’t be read right now, so this isn’t known.');
 });

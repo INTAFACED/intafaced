@@ -35,6 +35,7 @@ import {
   useDoor,
   useHeld,
   useKnown,
+  useDraftMarket,
   useMarket,
   usePlug,
   useStep,
@@ -277,8 +278,9 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     first = useStep('wallet');
   useGoing(state === 'checking' || state === 'sending');
   const market = 'market' in draft && draft.market ? draft.market : null,
-    m = useMarket(market),
-    b = market ? baseOf(plug, market) : '',
+    about = useDraftMarket(draft),
+    m = useMarket(about),
+    b = about ? baseOf(plug, about) : '',
     {
       r,
       old,
@@ -361,7 +363,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             take={state === 'read' ? cutTo : undefined}
           />
         ) : null}
-        <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} className="say-so" />
+        <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} className="say-so" />
       </Lead>
       {v && draft.do !== 'cancel' ? (
         <Ends
@@ -705,8 +707,9 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
   const plug = usePlug(),
     /** When it was sent, also where this page is opened again. */ [at] = useState(() => clock(since)),
     market = 'market' in draft && draft.market ? draft.market : null,
-    m = useMarket(market),
-    b = market ? baseOf(plug, market) : '',
+    about = useDraftMarket(draft),
+    m = useMarket(about),
+    b = about ? baseOf(plug, about) : '',
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
     held = useHeld(market ?? ''),
     coin = market ? coinOf(plug, market) : null,

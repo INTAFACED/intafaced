@@ -4219,6 +4219,7 @@
         ["reference", 505],
         ["previousPayment", 480],
         ["previousInvoice", 505],
+        ["invoiceDueDay", 505],
         ["billLabel", 507]
       ]
     },

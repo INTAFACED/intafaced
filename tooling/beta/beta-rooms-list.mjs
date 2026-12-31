@@ -265,14 +265,17 @@ const EVERY_ROOM = [
       MONEY_RPC_URL: here(chain.gate),
       MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
       // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
-      MONEY_ROOMS: 'people-pay,save',
+      MONEY_ROOMS: 'people-pay,get-paid,save',
       // Whether somebody has frozen everything of theirs.
       IDENTITY_URL: here(stack.identity),
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
       MONEY_DAY_MOST: '1000',
       MONEY_BILLS_MOST: '5000',
+      // Where svc-notify hears that money came, or that somebody loosened a limit.
+      NATS_URL: `nats://127.0.0.1:${stack.nats}`,
+      NATS_STREAM_PREFIX: 'LOCAL_TEST',
     },
-    hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', save: 'savings' } },
+    hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', 'get-paid': 'get-paid', save: 'savings' } },
   },
   {
     name: 'savings',
@@ -316,9 +319,14 @@ const EVERY_ROOM = [
     settings: {
       GET_PAID_PRACTICE: 'on',
       GET_PAID_COIN: 'USDC',
+      GET_PAID_MONEY_URL: here(4062),
+      // What a leader made with the wallet they trade with, for whoever looks at their page.
+      GET_PAID_RECORD_URL: here(6230),
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
+    // As people-pay: whether a dollar is promised already by another part of the app.
+    asks: { GET_PAID_MONEY_URL: 'money', GET_PAID_RECORD_URL: 'record' },
     // svc-identity says for this word whether somebody has frozen everything of theirs.
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // The chat with the doorman in it, and the made-up people who buy.
@@ -336,6 +344,9 @@ const EVERY_ROOM = [
         GET_PAID_TOWN_URL: here(6264),
         GET_PAID_TELEGRAM_API: `${here(6264)}/telegram`,
         GET_PAID_TELEGRAM_LINK: `${here(6264)}/telegram`,
+        GET_PAID_DISCORD_API: `${here(6264)}/discord/api`,
+        GET_PAID_DISCORD_LINK: `${here(6264)}/discord`,
+        GET_PAID_DISCORD_BACK: here(6264),
       },
     },
   },

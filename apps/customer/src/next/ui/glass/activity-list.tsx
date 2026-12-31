@@ -1,3 +1,4 @@
+import { Win } from '../rooms/payday/win.tsx';
 /** What happened, line by line and day by day. A press opens a line where it stands, with everything that led to it. */
 import {
   memo,
@@ -407,6 +408,7 @@ export function List({
           ) : null}
         </span>
       </header>
+      {!look.span && !look.market && !look.text && (look.kind === 'all' || look.kind === 'money') ? <Win /> : null}
       <div
         className="list a-lines"
         ref={box}
@@ -423,7 +425,7 @@ export function List({
       >
         {daysOf()}
         {a ? null : <Why what="What happened" of={[live]} />}
-        {a && !rows.length && !a.coming?.length ? (
+        {a && !rows.length && !a.coming?.length && (narrowed || !a.unconnected) ? (
           <p className="words a-none">
             {narrowed
               ? 'Nothing fits. Try fewer words, or “Show all”.'

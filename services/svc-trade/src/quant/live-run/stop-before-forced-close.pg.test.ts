@@ -44,7 +44,7 @@ describe('a stop is met before the exchange closes by force', () => {
     const w = world(market);
     const run = await w.start({ signal: { stopPercent: '8' }, limits: wideRoom });
     if (byHand !== null)
-      await w.press({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: byHand, marginMode: 'isolated' }, run.subAccount);
+      await w.atTheExchange({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: byHand, marginMode: 'isolated' }, run.subAccount);
     await w.signal(run, 'long');
     await w.first.runs.tick();
     expect((await w.look(run.subAccount)).positions).toEqual([]);
@@ -63,7 +63,7 @@ describe('a stop is met before the exchange closes by force', () => {
       if (widest === null) throw new Error('it says that the whole account stands behind it');
       expect(widest > 0n).toBe(true);
       const run = await w.start({ signal: { stopPercent: formatAmount(widest) }, limits: wideRoom });
-      await w.press(
+      await w.atTheExchange(
         { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: maxLeverage * 10_000, marginMode: 'isolated' },
         run.subAccount,
       );

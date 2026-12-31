@@ -27,6 +27,7 @@ import { TOKEN_ABI } from '../../src/network.js';
 import { build, type Running } from '../../src/server.js';
 import { newKey, signWith } from '../practice-town/people.js';
 import { startChain, USD, type Chain } from './chain.js';
+import { Money } from './money.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
@@ -78,9 +79,12 @@ export class World {
   readonly cleared = new Map<string, number>();
   /** Nobody says whether anybody has. */
   silent = false;
+  /** Nobody says whose a wallet is. */
+  unowned = false;
   running: Running | null = null;
   url = '';
   private count = 0;
+  money: Money | null = null;
   private town: ChildProcess | null = null;
   private apart: ChildProcess | null = null;
   /** Everything that the service as a program of its own has written. */
@@ -138,6 +142,9 @@ export class World {
       GET_PAID_RETRY_SECONDS: '1',
       GET_PAID_TELEGRAM_API: `${chat}/telegram`,
       GET_PAID_TELEGRAM_LINK: `${chat}/telegram`,
+      GET_PAID_DISCORD_API: `${chat}/discord/api`,
+      GET_PAID_DISCORD_LINK: `${chat}/discord`,
+      GET_PAID_DISCORD_BACK: chat,
       GET_PAID_TOWN_URL: chat,
       IDENTITY_URL: at,
       PROTOCOL_URL: at,
@@ -148,6 +155,18 @@ export class World {
     await new Promise<void>((ready) => who.listen(whoPort, '127.0.0.1', ready));
     if (town) await world.startTown();
     return world;
+  }
+
+  /** From the next start on it promises what our own people sign at svc-money. */
+  async withMoney(): Promise<Money> {
+    this.money = await Money.on(await this.postgres.database('money_test'), {
+      network: { url: this.chain.url, token: USD },
+      identity: this.env.IDENTITY_URL ?? '',
+      secret: this.env.INTERNAL_SERVICE_SECRET ?? '',
+      front: this.door.settings,
+    });
+    Object.assign(this.env, this.money.settings);
+    return this.money;
   }
 
   async startTown(): Promise<void> {
@@ -197,6 +216,11 @@ export class World {
     this.who.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '')?.[1];
+      if (owned !== undefined) {
+        const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);
+        return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners }));
+      }
       const freeze = /^\/internal\/self-freeze\/(.+)$/.exec(req.url ?? '')?.[1];
       if (freeze !== undefined) {
         const asks = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', {
@@ -204,7 +228,7 @@ export class World {
           mode: 'require',
         });
         if (this.silent) return void req.socket.destroy();
-        if (asks.service !== 'svc-get-paid') return void say(401, { code: 'identity.unauthenticated' });
+        if (asks.service !== 'svc-get-paid' && asks.service !== 'svc-money') return void say(401, { code: 'identity.unauthenticated' });
         const theirs = [...this.people.values()].find((p) => p.id === freeze);
         if (theirs === undefined) return void say(404, { code: 'identity.account_not_found' });
         const frozen = this.frozen.has(freeze);
@@ -279,6 +303,7 @@ export class World {
     await this.killApart();
     await this.running?.close();
     await this.stopTown();
+    await this.money?.kill();
     this.who.close();
     this.who.closeAllConnections();
     this.chain.stop();
@@ -359,10 +384,15 @@ export class World {
     return this.ok(leader, call.OFFERS_CREATE, { body: { id: randomUUID(), title: 'One hour', amount: '50', kind: 'once', ...more } });
   }
   /** A group with the doorman in it, and a membership for it. */
-  async club(leader: Human, more: Record<string, unknown> = {}): Promise<{ offer: call.Offer; group: call.Group; leaderIn: string }> {
-    const waits = await this.ok(leader, call.GROUPS_CREATE, { body: { id: randomUUID(), chat: 'telegram' } });
+  async club(
+    leader: Human,
+    more: Record<string, unknown> = {},
+    chat: call.Chat = 'telegram',
+  ): Promise<{ offer: call.Offer; group: call.Group; leaderIn: string }> {
+    const waits = await this.ok(leader, call.GROUPS_CREATE, { body: { id: randomUUID(), chat } });
     const leaderIn = newKey();
-    await this.chat(leaderIn, waits.door ?? '', 'open');
+    if (chat === 'discord') await this.sayYes(leaderIn, waits.door ?? '', leader);
+    else await this.chat(leaderIn, waits.door ?? '', 'open');
     const group = await until('the doorman to stand at the door', () => this.ok(leader, call.GROUP_READ, { params: { id: waits.id } }), {
       good: (g) => g.state === 'ready',
     });
@@ -374,6 +404,12 @@ export class World {
   }
   chat(account: string, door: string, what: string): Promise<call.PracticeChat> {
     return this.ok(null, call.PRACTICE_CHAT, { body: { door, account, do: what } });
+  }
+  /** Opens a door of Discord, says yes there and comes back to our page. `leader`: signed in, to let the bot into a server. */
+  async sayYes(account: string, door: string, leader?: Human): Promise<call.Arrived> {
+    const { back } = await this.chat(account, door, 'open');
+    if (back === null) throw new Error('Discord sent nobody back');
+    return this.ok(leader ?? null, leader ? call.GROUP_ARRIVE : call.OPEN_ARRIVE, { body: back });
   }
   async buy(
     who: Human | Stranger,

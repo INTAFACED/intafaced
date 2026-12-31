@@ -91,6 +91,7 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'alert.price.crossed': 'choice',
   'alert.funding.crossed': 'choice',
   'alert.watch.crossed': 'choice',
+  'alert.scan.matched': 'choice',
 };
 
 export const isPushAllowedKind = (kind: string): boolean => Object.hasOwn(PHONE_KINDS, kind);

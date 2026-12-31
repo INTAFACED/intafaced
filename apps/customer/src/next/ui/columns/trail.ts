@@ -8,6 +8,7 @@ import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';
 import { isDec, plain as bare } from '../../base/dec.ts';
 import { oldSince, readAt } from '../../base/old.ts';
+import { isReady, orderMarket, upFirst } from '../../base/wait-lines.ts';
 import { leftFor, nameHeld, nameTold } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Room, Visit } from '../../base/house.ts';
@@ -45,6 +46,8 @@ export interface Compared {
   words: string;
   before: readonly Page[];
 }
+/** A payment whose money has to come over first: its form as it was filled in, or its review. */
+export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft };
 export type Page =
   | { k: 'home' }
   | { k: 'worth' }
@@ -62,7 +65,7 @@ export type Page =
   /** `asked`: the comparison it was chosen from, and what lay open before that. Going back from the coin leads there again. */
   | { k: 'coin'; id: string; asked?: Compared }
   | { k: 'order'; id: string }
-  | { k: 'move'; id: string }
+  | { k: 'move'; id: string; pays?: Paying }
   | { k: 'line'; id: string }
   | {
       k: 'swap';
@@ -121,10 +124,10 @@ export type Page =
     }
   /** Money that came as a link. */
   | { k: 'collect' }
-  | { k: 'shift'; from: Where; to: Where; amount?: string }
+  | { k: 'shift'; from: Where; to: Where; amount?: string; pays?: Paying }
   /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
   | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
-  | { k: 'suremoney'; draft: MoneyDraft }
+  | { k: 'suremoney'; draft: MoneyDraft; pays?: Paying }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
   /** `since`: when it was sent. What became of it later is told from then on. `heard`: when its answer came. Only what was read after that can know of it. */
@@ -214,6 +217,10 @@ export function houseRoom(p: {
 
 export const known = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
 export const keyOf = (p: Page): string => JSON.stringify(p);
+/** The payment this money is brought over for. Null: it moves for itself. */
+export const paysOf = (p: Page | undefined): Paying | null => (p && 'pays' in p ? (p.pays ?? null) : null);
+/** The pages of a move know the payment they are for, each from the one before it. So another move, or one from Activity, never leads to a payment. */
+export const broughtFor = (page: Page, pays: Paying): Page => (page.k === 'shift' || page.k === 'move' ? { ...page, pays } : page);
 
 export const baseOf = (plug: Plug, m: MarketId): string =>
   known(plug.markets.read())?.find((x) => x.id === m)?.base ?? m.replace(/^.*:/, '').replace(/-.*$/, '');
@@ -275,6 +282,8 @@ const ACTS: Readonly<Record<string, Act>> = {
   compromised: { do: 'someone got in' },
   codes: { do: 'new recovery codes' },
   dollars: { do: 'dollars' },
+  freeze: { do: 'freeze' },
+  others: { do: 'sign out the others' },
 };
 /** The sentence for an address that leads nowhere. */
 export const nowherePage = (x: Nowhere): Page => ({ k: 'told', good: true, ...x });
@@ -378,10 +387,22 @@ function sent(plug: Plug): Need[] {
     ),
   ];
 }
+/** What they asked for happened, and their order waits for their yes. It never sends itself, so nothing else may hide it. */
+const asksNow = (plug: Plug): Need[] =>
+  (known(plug.waits?.read() ?? NEVER) ?? []).filter(isReady).map((w) => ({
+    id: `need:wait:${w.id}`,
+    market: orderMarket(w),
+    words: `${baseOf(plug, orderMarket(w))}: your order is ready`,
+    cost: null,
+    says: upFirst(w.act),
+    act: 'Review',
+    page: { k: 'sure', draft: w.draft! },
+  }));
+export const isAsked = (n: Need): boolean => n.page.k === 'sure' && !!n.page.draft.wait;
 /** News of an order whose fate they don't know. It stands before every other sentence, or they may send it again. */
 export const isLost = (n: Need): boolean => n.page.k === 'lost';
-/** An unanswered order, a transfer waiting on the person's code or signature, or an order of their own wallet that can't trade: none is spoken by Home's one sentence, so none may be hidden under it. */
-export const isStanding = (n: Need): boolean => n.page.k === 'lost' || n.page.k === 'move' || n.page.k === 'fromwallet';
+/** An unanswered order, a transfer waiting on the person's code or signature, an order that asks for their yes, or an order of their own wallet that can't trade: none is spoken by Home's one sentence, so none may be hidden under it. */
+export const isStanding = (n: Need): boolean => n.page.k === 'lost' || n.page.k === 'move' || n.page.k === 'fromwallet' || isAsked(n);
 /** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {
@@ -405,7 +426,11 @@ export const received = (plug: Plug): Need[] =>
   });
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
-export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
+export const needs = (plug: Plug, spoken?: string | null): Need[] => [
+  ...sent(plug),
+  ...asksNow(plug),
+  ...repairs(plug).filter((n) => n.id !== spoken),
+];
 /**
  * What else waits for them, under a receipt or a review. `but`: the market it is about. `ended`: the market of a trade that the receipt says is closed. What
  * is known of the dangers may be from before the press, and those went with the trade; an order without an answer stays.

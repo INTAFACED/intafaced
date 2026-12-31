@@ -101,6 +101,15 @@ describe('one sound node', () => {
     expect(await says(good)).toContain('Blacklistable: account is blacklisted');
   });
 
+  // Catches: money from outside that counts twice after a payment was turned down in its block, because such a block shares its state with the one before.
+  it('gives money once, whatever the blocks before did', async () => {
+    const { world, usdc } = network();
+    await world.blocks(1);
+    usdc.pay(SHOP, anna.address, 5n);
+    await world.blocks(2);
+    usdc.give(anna.address, 7n);
+    expect(usdc.units(anna.address)).toBe(100_000_007n);
+  });
   it('takes a transaction that was really signed, and says no as a node does', async () => {
     const { world, client } = network();
     const send = (nonce: number, fee: bigint) =>

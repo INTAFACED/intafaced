@@ -136,6 +136,30 @@ test('a trade with margin of its own can lose that margin and holds back nothing
   expect(usd(answer.amount)).toBeCloseTo(10_000 - 60.05, 1);
 });
 
+// Catches: the margin of such a trade taken off twice, because the one order that waits in its market names that market a second time.
+test.each([1, -1])('a trade with margin of its own is held back once, also while an order waits in its market (way %s)', (way) => {
+  const made = { ...small, trades: [{ ...small.trades[0]!, way, entry: 50_864, leverage: 10 }] };
+  const forcedClose = parseAmount(way === 1 ? '46358' : '55260');
+  const most = (orders: readonly PublicOrder[]) => {
+    const sight = lookAt(made, orders);
+    const [place] = sight.account.places;
+    const positions = place!.positions.map((p) => ({ ...p, marginOwn: true, margin: parseAmount('59.6'), forcedClose }));
+    const own: Sight = { ...sight, account: { ...sight.account, places: [{ ...place!, positions }] } };
+    const { amount, kept } = leaves(own, ALL);
+    expect(mayLeave(own, ALL, amount!)).toBe(true);
+    expect(mayLeave(own, ALL, amount! + CENT)).toBe(false);
+    return { amount: amount!, behind: kept.map((one) => one.amount) };
+  };
+  const inIt = waits({ coin: 'BTC', size: parseAmount('0.005'), price: parseAmount('40000') });
+  // Without a stop, and with one for all of it.
+  for (const orders of [[], sightOf(made).account.orders]) {
+    const { amount, behind } = most([...orders, inIt]);
+    expect(behind).toHaveLength(1);
+    expect(amount + behind[0]!).toBe(parseAmount('9940.4'));
+  }
+  expect(most([])).toEqual({ amount: parseAmount('9940.4'), behind: [] });
+});
+
 test('an order that would make an open trade larger also holds back the margin the larger one needs', () => {
   const sight = lookAt(small, [
     ...sightOf(small).account.orders,

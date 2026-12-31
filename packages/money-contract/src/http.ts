@@ -3,12 +3,14 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import type { ServiceName } from '@intafaced/contracts/service-keys';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { z } from 'zod';
-import { MoneyUnanswered, TAKE_NOS, type DayDoor, type MoneyDoor, type TakeNo } from './door.js';
+import { MoneyUnanswered, TAKE_NOS, type DayDoor, type LeavesDoor, type MoneyDoor, type TakeNo } from './door.js';
 import {
   MONEY_CARRY,
   MONEY_DAY_BACK,
   MONEY_DAY_READ,
   MONEY_DAY_TAKE,
+  MONEY_LEAVES,
+  MONEY_LET_GO,
   MONEY_PROMISE_READ,
   MONEY_PURSE,
   MONEY_TAKE,
@@ -75,6 +77,12 @@ export function dayDoor(at: Omit<MoneyAddress, 'service'>): DayDoor {
   };
 }
 
+/** `LeavesDoor` over the network. */
+export function leavesDoor(at: Omit<MoneyAddress, 'service'>): LeavesDoor {
+  const ask = asker({ ...at, service: 'svc-protocol' });
+  return { ask: (what) => ask(MONEY_LEAVES, what) };
+}
+
 /** `MoneyDoor` over the network. Only a no that the service said by name is a no: whatever else happens, nobody knows, and the same call asks again. */
 export function moneyDoor(at: MoneyAddress): MoneyDoor {
   const ask = asker(at);
@@ -98,6 +106,7 @@ export function moneyDoor(at: MoneyAddress): MoneyDoor {
     },
     carry: async (what) => (await ask(MONEY_CARRY, what)).held,
     read: (whose) => orNull(ask(MONEY_PROMISE_READ, whose)),
+    letGo: (whose) => orNull(ask(MONEY_LET_GO, whose)),
     purse: (whose) => ask(MONEY_PURSE, whose),
   };
 }

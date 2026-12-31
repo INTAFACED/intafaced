@@ -46,6 +46,7 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
     takesIn: (account) => work((now) => now.takesIn(account)),
     follow: (address) => work((now) => now.follow(address)),
     warn: (address) => work((now) => now.warn(address)),
+    drop: (address) => work((now) => now.drop(address)),
     help: (address, name) => work((now) => now.help(address, name)),
     ask: (account, old) => work((now) => now.ask(account, old)),
     vouch: (seen) => outcome((now) => now.vouch(seen)),

@@ -108,17 +108,27 @@ export function createAlone(deps: AloneDeps): AlonePart {
     deps.read(key(user, 'now'), (signal) => api().call(STRATEGY_RUNS_NOW, {}, { signal }), RUNS_MS, RETRY_MS),
   );
   const listRead = perKey((user) =>
+    deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), RUNS_MS, RETRY_MS),
+  );
+  /**
+   * Whether a start that waits here still can go on. It has a name of its own: the total on every page asks for the same list, whoever asks for one
+   * first brings its reader, and then nothing would look after these.
+   */
+  const waitingRead = perKey((user) =>
     deps.read(
-      key(user, 'runs'),
-      async (signal) => {
+      key(user, 'waiting'),
+      async (signal): Promise<ApiResult<{ readonly ended: number }>> => {
         // Read the tab's snapshot before the network request. A later write in a
         // different tab is delivered by its own storage event.
         deps.asks.look();
+        if (!asks().some((one) => one.assistant)) return { ok: true, data: { ended: 0 } };
         const runs = await api().call(STRATEGY_RUNS_LIST, {}, { signal });
-        if (!runs.ok || userId.read() !== user) return runs;
-        return (await clearEnded(runs.data.runs)).size > 0 ? api().call(STRATEGY_RUNS_LIST, {}, { signal }) : runs;
+        if (!runs.ok) return runs;
+        const ended = userId.read() === user ? (await clearEnded(runs.data.runs)).size : 0;
+        if (ended > 0) refresh();
+        return { ok: true, data: { ended } };
       },
-      RUNS_MS,
+      LOOK_MS,
       RETRY_MS,
     ),
   );
@@ -185,6 +195,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const ended = new Set<string>(),
       owner = userId.read(),
       stateOf = (ask: AloneAsk) => runs.find((run) => run.runId === ask.id)?.state;
+    // A prior stop may have succeeded despite its missing reply.
+    for (const ask of asks()) if (ask.assistant?.stopping && stateOf(ask) === 'over') drop(ask.id);
     const pending = asks().filter((one) => one.assistant && (stateOf(one) ?? 'waiting') === 'waiting');
     if (!owner || !pending.length) return ended;
     const inbox = await api()
@@ -192,16 +204,26 @@ export function createAlone(deps: AloneDeps): AlonePart {
       .catch(() => null);
     if (userId.read() !== owner || !inbox?.ok) return ended;
     for (const ask of pending) {
-      const job = inbox.data.jobs.find((one) => one.id === ask.id),
-        // Only the newest jobs are listed. Whether an older one still goes on is unknown, but nobody can go on with it here.
-        isOver = job ? job.state !== 'open' || !!job.stopped : false;
-      if (job && !isOver && Date.parse(ask.assistant!.until) > Date.now()) continue;
-      // Its money may lie in its account already. Ended, that can come back with one press, and until then "Take it back" stands beside it.
-      if (stateOf(ask) && job) {
-        const answer = await api().call(STRATEGY_RUNS_STOP, { runId: ask.id, positions: 'close' });
-        if (userId.read() !== owner) return ended;
-        if (answer.ok) ended.add(ask.id);
+      const job = inbox.data.jobs.find((one) => one.id === ask.id);
+      const stopping = ask.assistant?.stopping;
+      if (!stopping) {
+        // Absence from the recent page is not a decision about an older job.
+        if (!inbox.data.enabled || (!job && inbox.data.jobs.length >= 20)) continue;
+        if (job?.state === 'open' && !job.stopped && Date.parse(ask.assistant!.until) > Date.now()) continue;
       }
+      if (stateOf(ask) && (job || stopping)) {
+        // Remember the decision across a reload, even if the job later falls
+        // off the first page or the reply never reaches this browser.
+        deps.asks.look();
+        if (!asks().some((one) => one.id === ask.id)) continue;
+        if (!stopping) keep({ ...ask, assistant: { ...ask.assistant!, stopping: true } });
+        const answer = await api()
+          .call(STRATEGY_RUNS_STOP, { runId: ask.id, positions: 'close' })
+          .catch(() => null);
+        if (userId.read() !== owner) return ended;
+        if (!answer?.ok) continue;
+        ended.add(ask.id);
+      } else if (stopping) continue;
       drop(ask.id);
     }
     return ended;
@@ -252,7 +274,9 @@ export function createAlone(deps: AloneDeps): AlonePart {
   async function begin(ask: AloneAsk, tell: AloneTell): Promise<AloneStarted> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
-    let begun = asks().some((one) => one.id === ask.id);
+    const existing = asks().find((one) => one.id === ask.id);
+    if (existing?.assistant?.stopping) return no('Waiting for confirmation that this idea stopped.', true);
+    let begun = !!existing;
     if (user === null) return no('Sign in first.', begun);
     if (owner === null) return no('Open your wallet first.', begun);
     if (venue === null) return no('The exchange couldn’t be asked right now. Try again in a moment.', begun);
@@ -260,7 +284,10 @@ export function createAlone(deps: AloneDeps): AlonePart {
     // Another tab may have begun one for this test since this form was opened. Its number stays the only one, or its money would have no way on.
     deps.asks.look();
     if (!ask.assistant && (ask.id[14] === '8' || asks().some((one) => one.id === ask.id && one.assistant)))
-      return no('Continue in Your AI to keep the end time and limits you chose.', true);
+      return no(
+        'You chose the limits and end time in Your AI. If you can’t continue there, choose “Take it back” beside the test in Lab.',
+        true,
+      );
     const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
     // That they want another one beside those that stand was said with the first press, and it goes for the whole start.
     const beside = ask.beside ?? asks().find((one) => one.id === ask.id)?.beside ?? [],
@@ -599,11 +626,12 @@ export function createAlone(deps: AloneDeps): AlonePart {
         at: Math.min(has(ours) ? ours.at : Date.now(), has(theirs) ? theirs.at : Date.now()),
       };
     }),
-    runs: mine((get, user) =>
-      map(kept(get(listRead(user))), ({ runs }) =>
+    runs: mine((get, user) => {
+      get(waitingRead(user));
+      return map(kept(get(listRead(user))), ({ runs }) =>
         runs.map((one) => runOf(one, runs)).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
-      ),
-    ),
+      );
+    }),
     money: live(
       (get) => get(userId) ?? '',
       (get) => {

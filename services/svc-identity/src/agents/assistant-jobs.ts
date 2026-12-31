@@ -75,9 +75,9 @@ function withCurrentExposure(job: AssistantJob, now: number): AssistantJob {
 }
 function ownerView(row: Row, version: string | null, now: number): AssistantJob {
   const job = view(row, version, now);
-  // Only the signed-in owner keeps the stop receipt after a disconnect or expiry.
-  if (version === row.control_version && (job.state === 'ended' || job.state === 'expired') && row.run_stopped)
-    return withCurrentExposure(assistantJob.parse({ ...job, stopped: row.run_stopped }), now);
+  // An access change can end the connection, but the owner still needs the
+  // stop receipt. view() has already removed everything the job could use.
+  if (job.state !== 'open' && row.run_stopped) return withCurrentExposure(assistantJob.parse({ ...job, stopped: row.run_stopped }), now);
   return job.state === 'open' && row.owner_checks ? assistantJob.parse({ ...job, checked: row.owner_checks }) : job;
 }
 /** The account's version while it may act, or null. */

@@ -1,7 +1,8 @@
 import { PassRow } from './shop-pass.tsx';
 /** Card on the laptop: the card with what it can spend, what was bought, and what it may do, beside each other. */
-import { useSyncExternalStore, type JSX } from 'react';
+import { useContext, useSyncExternalStore, type JSX } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
+import { HouseIs } from '../../columns/kit.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
@@ -36,6 +37,7 @@ export function Card(props: ScreenProps<CardPart>): JSX.Element {
 }
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const now = useCards(engine, at, to),
+    { open } = useContext(HouseIs),
     lost = lostOf(at, now),
     making = now.makes !== false && (at === 'new' || at.startsWith('new/') || !!lost),
     form = useDraft(at, lost),
@@ -99,7 +101,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
       {fresh ? null : (
         <Pane className="cd-bought" label="Purchases">
           <Title>Purchases</Title>
-          <Refused now={now} />
+          <Refused now={now} goes={(page) => open('home', 0, page.k, page)} />
           {bought.length ? <Purchases key={now.card.id} now={now} to={to} /> : <NoneYet now={now} engine={engine} />}
           <PassRow now={now} engine={engine} />
         </Pane>

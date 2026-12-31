@@ -425,6 +425,7 @@ export class MemoryChain {
         sold: sellAmount,
         bought: buyAmount,
         uid,
+        time: now,
       });
     }).ok;
 
@@ -439,7 +440,7 @@ export class MemoryChain {
       this.spend(s, sellToken, owner, COW.vaultRelayer.address, COW.settlement.address, sold);
       s.balances.set(`${buyToken}:${lower(order.receiver)}`, this.balanceIn(s, buyToken, order.receiver) + bought);
       s.filled.set(uid, sold);
-      tell({ kind: 'trade', owner: lower(owner), sellToken, buyToken, sold, bought, uid });
+      tell({ kind: 'trade', owner: lower(owner), sellToken, buyToken, sold, bought, uid, time: now });
     }).ok;
 
   // ------------------------------------------------------------------ the rule contracts: our two, and CoW's own for stops

@@ -283,6 +283,15 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  & .scanList .tool[aria-pressed='true'] {
+    color: var(--fg);
+    background: var(--edge);
+  }
+  & .scanPop > small[role='status'] {
+    display: block;
+    padding: 2px 8px 6px;
+    white-space: normal;
+  }
   & .scanStart {
     display: flex;
     flex-wrap: wrap;

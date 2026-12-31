@@ -141,7 +141,7 @@ export function saidOf(card: PocketCard, report: CardReport | undefined, lost: b
     };
   if (report.spending === null) return { figure: '–', under: 'What this card can pay with can’t be read right now. We keep asking.' };
   if (card.status === 'frozen')
-    return { figure: canUse('0'), under: `Frozen, so nothing goes. ${canUse(report.spending)} waits in Spending.` };
+    return { figure: canUse('0'), under: `Frozen: no new purchases. ${canUse(report.spending)} waits in Spending.` };
   if (card.status !== 'active') return { figure: canUse('0'), under: 'This card doesn’t pay any more.' };
   if (isZero(report.spending)) return { figure: canUse('0'), under: 'Spending is empty, so this card can’t pay yet.' };
   // Money is there, and none of it can go: then none of it can be spent.

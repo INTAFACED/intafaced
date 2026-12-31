@@ -1104,6 +1104,10 @@
     border-top: 1px solid var(--hair);
   }
 }
+/* What is said under the table begins where its rows do. */
+.glass .lab .lab-versus ~ .words {
+  margin-inline: 8px;
+}
 :is(.glass, .ph) .lab-else {
   list-style: none;
   & .name {

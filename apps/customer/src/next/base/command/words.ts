@@ -1,5 +1,5 @@
 /** A draft in a few words, as a row and as what it means. */
-import type { Dec, Draft, Market, MarketId, Outcome, Size, Trail } from '../../plug.ts';
+import type { Aim, Dec, Draft, Market, MarketId, Outcome, Size, Trail } from '../../plug.ts';
 import { abs, cmp, isDec, mul, plain as short, round, sign } from '../dec.ts';
 import { assertNever } from '../exhaustive.ts';
 import { percent, price, size } from '../format.ts';
@@ -39,6 +39,9 @@ export function moveTitle(d: Extract<Draft, { do: 'move orders' }>, name: string
   return `Move the ${name} ${which} ${sign(d.by.amount) > 0 ? 'up' : 'down'}`;
 }
 
+/** "50% at 60,000, 50% at 65,000". */
+export const aimWords = (aims: readonly Aim[], at: (p: Dec) => string): string =>
+  aims.map((x) => `${percent(x.share, { plus: false, places: 0 })} at ${at(x.at)}`).join(', ');
 /** A stop that follows the price says by how much, beside where it begins. */
 const behind = (trail: Trail | undefined): string =>
   trail ? `, follows ${trail.by === 'percent' ? `${short(trail.away)}%` : `$${comma(trail.away)}`} behind` : '';
@@ -54,7 +57,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         note: [
           d.spread ? 'in pieces' : d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}${behind(d.trail)}`,
-          d.target !== 'none' && `target ${at(d.target)}`,
+          d.targets ? `targets ${aimWords(d.targets, at)}` : d.target !== 'none' && `target ${at(d.target)}`,
           d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
@@ -119,7 +122,9 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         note: [
           d.stop !== 'keep' &&
             (d.stop === 'none' ? 'no stop' : d.stop === 'entry' ? 'stop to entry' : `stop ${at(d.stop)}${behind(d.trail)}`),
-          d.target !== 'keep' && (d.target === 'none' ? 'no target' : `target ${at(d.target)}`),
+          d.targets
+            ? `targets ${aimWords(d.targets, at)}`
+            : d.target !== 'keep' && (d.target === 'none' ? 'no target' : `target ${at(d.target)}`),
         ]
           .filter(Boolean)
           .join(' · '),

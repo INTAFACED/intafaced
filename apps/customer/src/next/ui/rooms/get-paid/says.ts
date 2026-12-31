@@ -1,6 +1,6 @@
 /** The words of the Get paid room, for whoever sells. */
-import { add } from '../../../base/dec.ts';
-import type { Ahead, Member, Morning, Offer, Purchase } from '../../../plug/rooms/get-paid.ts';
+import { add, cmp, sub } from '../../../base/dec.ts';
+import type { Ahead, Came, Member, Morning, Offer, Purchase } from '../../../plug/rooms/get-paid.ts';
 import { dayOf, paymentSays, sum, when } from '../../../get-paid/words.ts';
 
 export const timeOf = (at: string): string => when(at);
@@ -17,6 +17,32 @@ export function arrives({ amount, count, certainIn }: NonNullable<Morning['comin
     certainIn !== null && certainIn > 0 ? `The newest is certain in about ${about(certainIn)}.` : null,
   ].filter(Boolean);
   return said.length > 0 ? said.join(' ') : null;
+}
+/** Before they give some of it back: what stays, and when the rest leaves. Until then it is theirs to keep there, because nobody holds it for them. */
+export function leavesSays({ left, final }: Pick<Came, 'left' | 'final'>, amount: string): string {
+  const part = cmp(amount, left) < 0;
+  const what = part ? `${sum(sub(left, amount))} of it stays with you. The rest` : 'It';
+  return `${what} ${final ? 'leaves your wallet at once.' : 'leaves your wallet once this payment is certain. Keep it there until then.'}`;
+}
+/** They have given it back, and it hasn't left yet: whoever spends it meanwhile keeps the other one waiting. */
+export function keepSays({ backComing, final, wallet }: Pick<Came, 'backComing' | 'final' | 'wallet'>): string | null {
+  if (wallet === null || backComing === '0') return null;
+  return `${final ? 'It is about to leave' : 'It leaves once this payment is certain, in a few minutes'}. Keep ${sum(backComing)} in your wallet until then.`;
+}
+/** What came, what of it was given back, and where the rest lies: a card pays into Spending, everything else into the wallet. */
+export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>): string {
+  // The sum itself stands above it, so it is taken apart only when it lies in two places.
+  const lies =
+    wallet !== '0' && spending !== '0'
+      ? `${sum(wallet)} is in your wallet, ${sum(spending)} in Spending.`
+      : wallet !== '0'
+        ? 'It is in your wallet.'
+        : spending !== '0'
+          ? 'It is in Spending.'
+          : null;
+  return [back === '0' ? null : `${sum(got)} came in, and ${got === back ? 'all of it' : sum(back)} was given back.`, lies]
+    .filter(Boolean)
+    .join(' ');
 }
 /** By the days of wherever this person is. */
 export function byDay({ days }: Pick<Ahead, 'days'>): { day: string; amount: string; count: number }[] {
@@ -37,6 +63,8 @@ export function stateOf(p: Purchase): string {
   switch (p.state) {
     case 'to_sign':
       return 'Not signed yet';
+    case 'to_fund':
+      return 'Waits for your money';
     case 'door':
       return 'Signed. Open the chat to get in';
     case 'going':
@@ -45,6 +73,8 @@ export function stateOf(p: Purchase): string {
       return p.kind === 'member' && until ? `Paid until ${until}` : 'Paid';
     case 'short':
       return 'This one isn’t paid';
+    case 'paused':
+      return 'Paused. Nothing is charged';
     case 'ends':
       return `Stopped. In until ${until ?? 'now'}`;
     case 'over':
@@ -57,7 +87,10 @@ export function stateOf(p: Purchase): string {
 export function memberSays(m: Member, every: Purchase['every']): string {
   const until = m.paidUntil === null ? null : when(m.paidUntil, every),
     last = m.payments.at(-1);
-  if (m.invite !== null) return until === null ? 'Hasn’t opened their link' : `Paid elsewhere until ${until}. Hasn’t opened their link`;
+  if (m.invite !== null) {
+    if (m.state === 'over') return 'Their time is over, and they haven’t signed. Their link still works';
+    return until === null ? 'Hasn’t signed yet' : `Paid you until ${until}. Hasn’t signed yet`;
+  }
   if (m.state === 'over') return 'Left';
   if (m.state === 'ends') return `Stopped, in until ${until ?? 'now'}`;
   if (m.state === 'short') return `Hasn’t paid this one${m.outAt ? `, out by ${when(m.outAt, every)}` : ''}`;

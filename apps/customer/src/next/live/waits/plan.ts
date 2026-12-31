@@ -13,6 +13,7 @@ export interface Held {
 }
 
 export const no = (refused: string, words: string): Refused => ({ refused: `next.wait_${refused}`, words });
+export const KEPT = no('kept', 'That wasn’t saved, so it may still wait. Try again.');
 const HUNDRED = dec('100')!;
 const ONE = dec('1')!;
 

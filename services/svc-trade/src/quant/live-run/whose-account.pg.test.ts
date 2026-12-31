@@ -3,8 +3,11 @@ import Fastify from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import type { TestDatabase } from '@intafaced/db';
+import { parseAmount as a, sub } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
+import { subAccountTransferAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { IDEA_HAS_IT } from '../../venue/account-use.js';
 import { UserVenueDoorError } from '../../venue/user-venue-door.js';
 import { attachLiveRunRoutes } from './rest.js';
 import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
@@ -157,6 +160,93 @@ describe('whose account a strategy may use', () => {
     await expect(w.first.runs.start(w.person, {}, first, 'DE')).rejects.toMatchObject({ code: 'quant.signal_account_in_use' });
     expect((await w.state({ userId: w.userId, runId: first.runId }))?.state).toBe('abandoned');
     expect((await w.state(await w.begin(second)))?.state).toBe('running');
+  });
+
+  describe('while an idea trades', () => {
+    const HELD = { code: 'trade.venue_account_in_use', status: 409, message: IDEA_HAS_IT };
+    const moved = (subAccount: string, direction: 'into_sub_account' | 'out_of_sub_account'): VenueIntent => ({
+      kind: 'sub_account_transfer',
+      subAccount,
+      direction,
+      asset: subAccountTransferAssetOf({}, 'USDC'),
+      amount: a('10'),
+      moveKey: `own:move:${randomUUID()}`,
+    });
+    const saidTo = async (press: Promise<unknown>) =>
+      press.then(
+        () => 'taken',
+        ({ code, status, message }: UserVenueDoorError) => ({ code, status, message }),
+      );
+    /** One that holds something with its stop, and all that a person can press there by hand. */
+    const holding = async () => {
+      const w = world();
+      const run = await w.start();
+      const { subAccount } = run;
+      await w.signal(run, 'long');
+      await w.first.runs.tick();
+      const clientOrderKey = `${(await w.first.store.ordersOf(run))[0]?.actionKey}:stop_loss`;
+      const size = (await w.look(subAccount)).positions[0]!.size;
+      const hands: Record<string, () => Promise<unknown>> = {
+        'buys more': () => w.press(w.byHand('buy', '0.001'), subAccount),
+        'closes it': () => w.press(w.byHand('sell', size, { reduceOnly: true }), subAccount),
+        'takes the stop away': async () => {
+          const { prepared, actionKey } = await w.first.door.prepare(w.person, {
+            owner: w.owner,
+            subAccount,
+            signer: { role: 'owner', address: w.owner },
+            actionKey: `test:cancel:${run.runId}`,
+            intent: { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey },
+            removesStop: true,
+          });
+          await w.first.door.submit(w.person, actionKey, await w.sign(prepared));
+        },
+        'borrows more': () =>
+          w.press({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'isolated' }, subAccount),
+        'adds money': () => w.press(moved(subAccount, 'into_sub_account')),
+        'takes money out': () => w.press(moved(subAccount, 'out_of_sub_account')),
+      };
+      return { w, run, subAccount, hands };
+    };
+
+    // Catches: an order, a stop taken away or money that came or went by hand, which makes wrong what an idea may still hold and lose.
+    it('nobody trades there by hand and no money comes or goes, and the answer says how to get at it', async () => {
+      const { w, run, subAccount, hands } = await holding();
+      const before = await w.look(subAccount);
+      for (const press of Object.values(hands)) expect(await saidTo(press())).toEqual(HELD);
+      const after = await w.look(subAccount);
+      expect([after.positions, after.stops, after.equity]).toEqual([before.positions, before.stops, before.equity]);
+      expect((await w.state(run))?.state).toBe('running');
+      // Their own account isn't held back by it, nor is a permission that they take away.
+      await w.press(w.byHand('buy', '0.001'));
+      const [agent] = (await w.venue.agents({ ...w.main, subAccount })).value;
+      await w.press({ kind: 'revoke_agent', agentAddress: agent!.address }, subAccount);
+    });
+
+    // Catches: money that nobody can reach because our service is slow, or down, after its person stopped the idea.
+    it.each(['closes it', 'takes money out'])(
+      'it is all theirs with the one press that stops it, before we did anything else: $0',
+      async (what) => {
+        const { w, run, subAccount, hands } = await holding();
+        expect(await saidTo(hands[what]!())).toEqual(HELD);
+        const { equity } = await w.look(subAccount);
+        // Nobody looks after the press: what it holds is still open.
+        await w.first.runs.all(w.person, { closes: true }, run.runId);
+        expect((await w.look(subAccount)).positions).toHaveLength(1);
+        await hands[what]!();
+        const after = await w.look(subAccount);
+        if (what === 'closes it') expect(after.positions).toEqual([]);
+        else expect(after.equity).toBe(sub(equity, a('10')));
+      },
+    );
+
+    // Catches: an order laid there while its start is still being signed, which the idea would then find beside its own.
+    it('nobody lays an order there between the first signature of a start and the last one', async () => {
+      const w = world();
+      const subAccount = await w.account('1000');
+      await w.first.runs.start(w.person, {}, w.asked(subAccount), 'DE');
+      expect(await saidTo(w.press(w.byHand('buy', '0.001'), subAccount))).toEqual(HELD);
+      await w.press(moved(subAccount, 'out_of_sub_account'));
+    });
   });
 
   it('starts a run on signals through its own door alone', async () => {

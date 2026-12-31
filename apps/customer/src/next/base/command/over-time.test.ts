@@ -47,11 +47,18 @@ it.each([
   ['short eth $900 twap over 45 min', 'short eth $900', 45],
   ['spread buy btc $5000 over half an hour', 'buy btc $5000', 30],
   ['long btc $5000 twap', 'long btc $5000', null],
+  ['30m twap long btc $5000 stop 59500', 'long btc $5000 stop 59500', 30],
+  ['a 1 hour twap buy btc $5000', 'buy btc $5000', 60],
+  ['long btc $5000 45 min twap', 'long btc $5000', 45],
 ])('“%s”', (line, stem, minutes) => expect(overTime(line)).toMatchObject({ stem, minutes }));
-it.each(['how did btc do over 30 minutes', 'long btc 5000 stop 2%', 'fees over 30 days', 'buy btc 1h', 'btc over 60000'])(
-  '“%s” is something else',
-  (line) => expect(overTime(line)).toBeNull(),
-);
+it.each([
+  '30m twap long btc $5000 over 45 min',
+  'how did btc do over 30 minutes',
+  'long btc 5000 stop 2%',
+  'fees over 30 days',
+  'buy btc 1h',
+  'btc over 60000',
+])('“%s” is something else', (line) => expect(overTime(line)).toBeNull());
 it('makes the trade in pieces, with nothing beside it', () => {
   const { asked, said } = read('buy $250000 BTC over 30 minutes');
   expect(asked).toEqual(['long $250000 btc no stop']);
@@ -61,6 +68,7 @@ it.each([
   'long btc $250000 stop 59500 over 30 minutes',
   'long btc $250000 over 30 minutes stop at 59500',
   'buy $250000 btc sl 59500 twap 30m',
+  '30m twap long btc $250000 stop 59500',
 ])('keeps the stop of “%s”', (line) => {
   const { asked, said } = read(line, seen(), { ...OPEN, stop: '59500' });
   expect(asked[0]).toMatch(/^long .*59500/);

@@ -8,12 +8,11 @@
  */
 import type { KeptMonth, KeptMonths, MonthsOpening } from '@intafaced/contracts/trade-kept-months-procedures';
 import { add, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
-import { utcDay } from '../../../shared/time';
+import { dayDate, utcDay } from '../../../shared/time';
 import { everywhere } from '../../base/locale';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
-import { perObject } from '../store';
-import { changeOf, inCents, type Made, type Moment, type Past } from './past';
+import { changeOf, inCents, type Moment, type Past } from './past';
 
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MINUTE = 60_000;
@@ -74,29 +73,7 @@ function told({ id, note, from, to, apart, corrected, coins, made: _m, prices, .
   };
 }
 
-/** What the figures of the moments that are kept were counted with. */
-export interface Pins {
-  /** What trading had made until then, on the exchange's own scale. */
-  readonly made: ReadonlyMap<Time, Scaled>;
-  readonly price: (asset: string, at: Time) => Scaled | null;
-}
-export const NO_PINS: Pins = { made: new Map(), price: () => null };
-export const pinsOf = perObject(({ opening, months }: KeptMonths): Pins => {
-  const [made, prices] = [new Map<Time, Scaled>(), new Map<string, Scaled>()];
-  for (const one of [...(opening ? [{ ...opening, to: opening.at }] : []), ...months]) {
-    const at = Date.parse(one.to);
-    made.set(at, dec(one.made)!);
-    for (const { asset, price } of one.prices) prices.set(`${at} ${asset}`, dec(price)!);
-  }
-  return { made, price: (asset, at) => prices.get(`${at} ${asset}`) ?? null };
-});
-/** The moments that months begin and end with are there for good, also when the exchange's own record has none near them any more. */
-export const pinnedIn = (made: readonly Made[], { made: pinned }: Pins, end: Scaled): readonly Made[] =>
-  pinned.size === 0
-    ? made
-    : [...made.filter((one) => !pinned.has(one.at)), ...[...pinned].map(([at, was]) => ({ at, until: sub(end, was) }))].sort(
-        (a, b) => a.at - b.at,
-      );
+export { pinsOf, pinnedIn } from './months-shared';
 
 export interface Months {
   /** The newest first. */
@@ -139,6 +116,21 @@ function unknownEdges(begins: Edge | null, ends: Edge | null): readonly string[]
     .join(' and ');
   return [`What you had at the first hour of ${unknown} isn’t known, so it ${goes}.`];
 }
+/**
+ * What a month says of the network fees in it that nobody can say. They are missing in its lines, so what lay there when it began is counted too low by
+ * them, and the kept sum it begins with isn't: the correction takes them up.
+ */
+function unsaidFees(at: readonly Time[], from: Time, corrected: Scaled): readonly string[] {
+  if (at.length === 0) return [];
+  const one = at.length === 1;
+  const days = [...new Set([...at].sort((a, b) => a - b).map((time) => dayDate(time, 'UTC')))];
+  const when = days.length > 2 ? `between ${days[0]} and ${days.at(-1)}` : `of ${days.join(' and ')}`;
+  const said = one ? `Fees is without the unknown network fee ${when}.` : `Fees is without ${at.length} unknown network fees ${when}.`;
+  if (corrected === ZERO) return [said];
+  return [
+    `${said} The correction has ${one ? 'it' : 'them'} in it, and whatever else of the time before ${everywhere(from)} was found only later.`,
+  ];
+}
 export function monthsOf(past: Past, kept: KeptMonths): Months {
   const { moments, stopped, note, partial } = past;
   const [first, now] = [moments[0], moments.at(-1)];
@@ -176,8 +168,10 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
     }
     const { end, rounding, ...lines } = countedIn(a, b, { start, corrected });
     const opens = a.t === Date.parse(opening.at);
+    const unsaid = (past.feesUnsaid ?? []).filter((one) => one > a!.t && one <= b.t);
     const words = [
-      ...(corrected === ZERO
+      ...unsaidFees(unsaid, a.t, corrected),
+      ...(corrected === ZERO || unsaid.length > 0
         ? []
         : [`The correction is of the time before ${everywhere(a.t)} and was found only later: what is over stays as it was told.`]),
       ...(opens && stopped !== null ? [stopped] : []),

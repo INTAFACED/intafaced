@@ -1,10 +1,10 @@
-import type { SavingsPlan, ToSign } from '@intafaced/savings-contract';
+import type { Overview, SavingsPlan, ToSign } from '@intafaced/savings-contract';
 import { fills, overviews } from '@intafaced/savings-contract/examples';
 import { permitTypedData, planTypedData, savingsPlace, stopTypedData } from '@intafaced/savings-pool';
 import { describe, expect, it } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import { wrongPlan, wrongStop } from './may-sign';
-import { asksSavings } from './reading';
+import { asksSavings, since } from './reading';
 
 const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
   ME = '0x1111111111111111111111111111111111111111',
@@ -86,6 +86,8 @@ describe('what the wallet may be asked for', () => {
   });
 });
 
+const saved = overviews.on.savings!,
+  free200 = overviews.on.free!;
 const partial = <T>(some: Partial<T>): T => some as T;
 type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
 /** The service, answering in this order. */
@@ -128,14 +130,83 @@ describe('money that comes back for a payment', () => {
   });
   it('counts only what can leave this second, and nothing that is old or unread', () => {
     const { savings } = service();
-    expect(savings.canCome(overviews.on)).toBe(overviews.on.savings?.canLeaveNow);
-    expect(savings.canCome(overviews.short)).toBe('120.5');
-    expect(savings.canCome(overviews.unseen)).toBeNull();
+    const come = (data: Overview | null, mine: string = free200) => savings.canCome({ data, failure: null }, mine);
+    expect(come(overviews.on)).toBe(saved.canLeaveNow);
+    expect(come(overviews.short)).toBe('120.5');
+    expect(come(overviews.unseen)).toBeNull();
     const old = { block: '1', at: new Date(Date.now() - 120_000).toISOString() };
-    expect(savings.canCome({ ...overviews.on, asOf: old })).toBeNull();
+    expect(come({ ...overviews.on, asOf: old })).toBeNull();
     // Catches: "nothing can come" and "nobody can say" told alike, so that $0 stood where nobody had read it.
-    expect(savings.canCome({ ...overviews.on, savings: { ...overviews.on.savings!, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
-    expect(savings.canCome({ ...overviews.on, wallet: false, savings: null, asOf: null })).toBe('0');
-    expect(savings.canCome(null)).toBeNull();
+    expect(come({ ...overviews.on, savings: { ...saved, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
+    expect(come({ ...overviews.on, wallet: false, savings: null, asOf: null })).toBe('0');
+    expect(come(null)).toBeNull();
+    // Catches: a figure that still counts on savings which stopped answering, and one that jumps because a single look got lost.
+    const failure = { ok: false, reason: 'unreachable', message: '' } as const,
+      since = (ms: number) => ({ ...overviews.on, asOf: { block: '1', at: new Date(Date.now() - ms).toISOString() } });
+    expect(savings.canCome({ data: since(20_000), failure }, free200)).toBeNull();
+    expect(savings.canCome({ data: since(6_000), failure }, free200)).toBe(saved.canLeaveNow);
+    expect(come({ ...overviews.on, free: null })).toBeNull();
+  });
+  // Catches: $150 too much in all for a second on the device that pays: its wallet shows what came before the savings are read again.
+  it('is out of the savings as soon as this device hears that it landed, once', () => {
+    const out = (state: 'sending' | 'arrived', block: string | null): Overview['moves'][number] => ({
+      ...overviews.on.moves[0]!,
+      id: 'back',
+      way: 'out',
+      state,
+      amount: '150',
+      transaction: block === null ? null : { hash: `0x${'a'.repeat(64)}`, url: null, block },
+    });
+    const at = (block: string, worth: string, canLeaveNow: string, ...moves: Overview['moves']): Overview => ({
+      ...overviews.on,
+      asOf: { block, at: new Date().toISOString() },
+      savings: { ...saved, worth, canLeaveNow },
+      moves,
+    });
+    const of = ({ asOf, savings, moves }: Overview) => [asOf?.block, savings?.worth, savings?.canLeaveNow, moves.map((one) => one.state)];
+    const landed = out('arrived', '11'),
+      then = ['11', '249', '249', ['arrived']];
+    expect(of(since(at('10', '399', '399'), landed))).toEqual(then);
+    expect(of(since(at('10', '399', '249', out('sending', null)), landed))).toEqual(then);
+    // Read at that block, or before anything is known of it.
+    expect(of(since(at('11', '249', '249', landed), landed))).toEqual(then);
+    const before = at('10', '399', '249', out('sending', null));
+    expect(since(before, out('sending', null))).toBe(before);
+    expect(since(before, undefined)).toBe(before);
+  });
+  // Catches: $900 to spend on $600, because $300 had just moved and stood in both answers (red team, 31 Dec 2026).
+  it('counts money that moves between the wallet and savings once, whichever of the two is read first', () => {
+    const { savings } = service();
+    const at = (free: string, canLeaveNow: string): Overview => ({
+      ...overviews.on,
+      free,
+      savings: { ...saved, canLeaveNow },
+    });
+    const both = (mine: string, one: Overview): number => Number(mine) + Number(savings.canCome({ data: one, failure: null }, mine));
+    const [before, after] = [at('100', '500'), at('400', '200')];
+    expect([both('100', before), both('400', before), both('400', after), both('100', after)]).toEqual([600, 600, 600, 300]);
+    // Read before it came back, the wallet's figure lacks it. A later answer of the savings says how much, and an earlier one nothing.
+    const [then, late] = ['2026-12-31T10:00:00.000Z', '2026-12-31T10:00:04.000Z'],
+      later: Overview & { asOf: { block: string; at: string } } = { ...after, asOf: { block: '2', at: late }, freeAt: undefined };
+    const rise = (one: Overview | null, free: string | null, freeAt: string | null) => savings.cameSince(one, { free, freeAt });
+    expect(rise(later, '100', then)).toBe('300');
+    // Its own figure of the wallet can be of a later moment than the rest, and that moment counts.
+    expect(rise({ ...later, asOf: { block: '1', at: then }, freeAt: late }, '100', then)).toBe('300');
+    expect(rise({ ...later, freeAt: then }, '100', then)).toBe('0');
+    expect([
+      rise(later, '100', later.asOf.at),
+      rise({ ...later, asOf: { block: '1', at: '2026-12-31T09:59:58.000Z' } }, '100', then),
+      rise(later, '500', then),
+      rise(later, '100', null),
+      rise(later, null, then),
+      rise({ ...later, free: null }, '100', then),
+      rise({ ...later, asOf: null }, '100', then),
+      rise(null, '100', then),
+    ]).toEqual(Array(8).fill('0'));
+    // The other way round, into savings.
+    expect([both('400', after), both('100', before), both('400', before)]).toEqual([600, 600, 600]);
+    // They paid it all a moment ago: what is left in savings stays theirs to pay with, and nothing is below zero.
+    expect(both('0', before)).toBe(500);
+    expect(both('900', before)).toBe(900);
   });
 });

@@ -7,22 +7,30 @@ import {
   BACKS_CREATE,
   BACK_SIGN,
   BUYS_CREATE,
+  BUY_DOOR,
   BUY_SIGN,
   BUY_STAY,
   BUY_STOP,
   BUY_STOP_SIGN,
   BUY_WORDS,
+  GROUP_ARRIVE,
   GROUPS_CREATE,
   MORNING_READ,
   MEMBERS_BRING,
   OFFERS_CREATE,
   MEMBERS_READ,
+  MEMBER_INVITE,
   OFFER_CHANGE,
   PAGE_READ,
+  OPEN_ARRIVE,
   PRACTICE_CHAT,
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
   SALE_READ,
+  TRADING_HIDE,
+  TRADING_SHOW,
+  tradingData,
+  type Came,
   type Member,
   type Morning,
   type Offer,
@@ -32,14 +40,16 @@ import {
   type ToSign,
 } from '@intafaced/get-paid-contract';
 import type { HttpTransport, ProcedureRecord } from '@intafaced/contracts/procedure';
+import { openSchema } from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
-import { isAhead, isBought } from '../../../get-paid/words';
+import { INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
 import { cell } from '../../cell';
+import { wardSays } from '../../pay/limit-says';
 import { said } from '../../orders/words';
 import type { Reading } from '../../services';
 import { live, LOADING, perKey, type Answer, type Get, type Store } from '../../store';
@@ -52,7 +62,8 @@ const MODULE = 'get-paid',
   AWAY_MS = 20_000,
   /** The network needs a moment after a press, so it is read again then and not at its next turn. */
   AFTER_MS = [700, 2_000],
-  TRIES_MS = [800, 2_500];
+  TRIES_MS = [800, 2_500],
+  MOST_AGAIN = 20;
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 const NO_WALLET = no('next.no_wallet', 'Open your wallet first. Nothing was signed.');
@@ -180,6 +191,13 @@ export function createGetPaid(
     return userId.read() === user ? done : OTHER;
   }
 
+  /** Why nothing of it may leave their wallet now, before it is asked for its yes. `much` null: no limit counts it. The service has the last word. */
+  const ward = async (much: string | null): Promise<Refused | null> => {
+    const now = await deps.api().scopedRest('money', '/v1/open', openSchema),
+      why = now.ok ? wardSays(now.data.ward, much) : null;
+    return why === null ? null : no('next.ward', why);
+  };
+
   // ---- whoever buys
   const freshPage = async (code: string): Promise<Done<Page>> => sure(PAGE_READ, { code });
   /** What it says is signed is what the person read, or nothing is signed. */
@@ -198,6 +216,10 @@ export function createGetPaid(
   }): Promise<Done<Purchase>> => {
     const wrong = await wrongToBuy(toSign, purchase, read);
     if (wrong !== null) return no('next.differs', wrong);
+    const [first] = purchase.payments,
+      isNow = first !== undefined && toSign.some(({ id }) => id === first.id) && Date.parse(first.startsAt) <= Date.now() + 60_000,
+      kept = await ward(isNow ? purchase.amount : null);
+    if (kept !== null) return kept;
     const signatures = await signAll(toSign, user, wallet);
     if ('refused' in signatures) return signatures;
     does('Sending it');
@@ -206,11 +228,23 @@ export function createGetPaid(
     if ('done' in done) deps.moved();
     return done;
   };
-  const buy: GetPaidPart['buy'] = (page, { months, opened, invite }) =>
+  const create = async (user: string, { code }: Page, { opened, invite }: { opened: number; invite?: string | undefined }) => {
+    const id = await idOf(user, 'buy', code, opened),
+      made = await sure(BUYS_CREATE, { code }, { id, ...(invite === undefined ? {} : { invite }) });
+    return invite !== undefined && 'refused' in made && made.refused === 'get_paid.not_found' ? no(made.refused, INVITE_USED) : made;
+  };
+  const place: GetPaidPart['place'] = (page, how) =>
+    act('Looking for your place', (user) =>
+      withWallet(async () => {
+        const made = await create(user, page, how);
+        return 'done' in made ? { done: made.done.purchase } : made;
+      }),
+    );
+  const buy: GetPaidPart['buy'] = (page, { months, opened, ...kept }) =>
     act('Getting it ready', (user) =>
       withWallet(async (wallet) => {
-        const id = await idOf(user, 'buy', page.code, opened),
-          made = await sure(BUYS_CREATE, { code: page.code }, { id, ...(invite === undefined ? {} : { invite }) });
+        const { invite } = kept,
+          made = await create(user, page, { opened, invite });
         if (!('done' in made)) return made;
         const { purchase } = made.done;
         // It was pressed before, and only the answer got lost.
@@ -231,7 +265,7 @@ export function createGetPaid(
             every: page.every,
             network: page.network,
             freeDays: page.freeDays,
-            invited: invite !== undefined,
+            ...(kept.invite === undefined ? {} : { begins: kept.begins }),
           },
         });
       }),
@@ -281,9 +315,10 @@ export function createGetPaid(
       const { toSign } = words.done;
       if (toSign.length === 0) return { done: mine(purchase.id) };
       const done = await withWallet(async (wallet) => {
-        const read = await readOf(purchase, wallet);
-        if (!('done' in read)) return read;
-        const wrong = await wrongToStop(toSign, purchase, read.done);
+        // Taking back asks nothing of the seller's page: whatever became of that, a stop is a stop.
+        const now = morning.read();
+        if (!('value' in now)) return no('next.unread', AWAY);
+        const wrong = await wrongToStop(toSign, purchase, { wallet, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
         const signatures = await signAll(toSign, user, wallet);
         return 'refused' in signatures ? signatures : sure(BUY_STOP_SIGN, { id: purchase.id }, { signatures });
@@ -315,6 +350,12 @@ export function createGetPaid(
       look();
       return done;
     });
+  const arrive: GetPaidPart['arrive'] = (chat, back) =>
+    act('Calling the bot', async () => {
+      const done = await sure(GROUP_ARRIVE, {}, { chat, ...back });
+      look();
+      return done;
+    });
   const bring: GetPaidPart['bring'] = (offer, people) =>
     act('Bringing them in', async () => {
       const done = await sure(
@@ -325,20 +366,65 @@ export function createGetPaid(
       look(`members:${offer}`);
       return 'done' in done ? { done: done.done.members } : done;
     });
-  const giveBack: GetPaidPart['giveBack'] = (payment, amount, opened) =>
+  const inviteAgain: GetPaidPart['inviteAgain'] = (offer, member) =>
+    act('Making a new link', async () => {
+      const done = await sure(MEMBER_INVITE, { id: member });
+      look(`members:${offer}`);
+      return 'done' in done ? { done: done.done.members } : done;
+    });
+  const showTrading: GetPaidPart['showTrading'] = () =>
+    act('Getting it ready', (user) =>
+      withWallet(async (wallet) => {
+        const now = morning.read(),
+          leader = 'value' in now ? now.value.trading?.leader : null;
+        if (!('value' in now) || !leader) return no('next.unread', AWAY);
+        const at = Math.floor(Date.now() / 1000),
+          signatures = await signAll(
+            [{ id: 'trading', typedData: tradingData({ wallet, leader, at, network: now.value.network }) }],
+            user,
+            wallet,
+          );
+        if ('refused' in signatures) return signatures;
+        const done = await sure(TRADING_SHOW, {}, { wallet, at, signature: signatures[0]?.signature });
+        look();
+        return done;
+      }),
+    );
+  const hideTrading: GetPaidPart['hideTrading'] = () =>
+    act('Taking it off', async () => {
+      const done = await sure(TRADING_HIDE, {});
+      look();
+      return done;
+    });
+  /** One that nobody signed in time is over, and the next one of the same amount has the next number. On two devices it is the same one. */
+  const backFor = async (user: string, { id: payment, left, backComing }: Came, amount: string) => {
+    for (let again = 0; ; again++) {
+      const id = await idOf(user, 'back', payment, amount, left, backComing, again),
+        made = await sure(BACKS_CREATE, { id: payment }, { id, amount, left });
+      if (!('done' in made) || again === MOST_AGAIN) return made;
+      const { back, toSign } = made.done,
+        until = Number(toSign[0]?.typedData.message['validBefore'] ?? Infinity) * 1000;
+      if (back.state !== 'missed' && back.state !== 'stopped' && until > Date.now()) return made;
+    }
+  };
+  const giveBack: GetPaidPart['giveBack'] = (payment, amount) =>
     act('Getting it ready', (user) =>
       withWallet(async (wallet) => {
         const to = payment.wallet;
         if (to === null) return no('next.by_card', 'This was paid by card. Give it back at the till.');
-        const id = await idOf(user, 'back', payment.id, amount, opened),
-          made = await sure(BACKS_CREATE, { id: payment.id }, { id, amount });
-        if (!('done' in made)) return made;
+        const made = await backFor(user, payment, amount);
+        if (!('done' in made)) {
+          lookSoon(`sale:${payment.code}`);
+          return made;
+        }
         const { back, toSign } = made.done;
         if (toSign.length === 0) return { done: back };
         const now = morning.read();
         if (!('value' in now)) return no('next.unread', AWAY);
         const wrong = await wrongToGiveBack(toSign, { wallet: to }, { wallet, amount, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
+        const kept = await ward(null);
+        if (kept !== null) return kept;
         const signatures = await signAll(toSign, user, wallet);
         if ('refused' in signatures) return signatures;
         does('Sending it back');
@@ -366,6 +452,7 @@ export function createGetPaid(
 
   return {
     user: userId,
+    wallet: deps.address,
     morning,
     members: membersOf,
     sale: saleOf,
@@ -376,8 +463,13 @@ export function createGetPaid(
     make,
     change,
     connect,
+    arrive,
     bring,
+    inviteAgain,
+    showTrading,
+    hideTrading,
     giveBack,
+    place,
     buy,
     renew,
     stop,
@@ -387,12 +479,28 @@ export function createGetPaid(
         look();
         return done;
       }),
+    newDoor: (purchase) =>
+      act('One moment', async () => {
+        const done = await sure(BUY_DOOR, { id: purchase.id });
+        look();
+        return done;
+      }),
     practice: {
       chat: (door, what) =>
         signedInAs(async (user) => {
-          const done = await sure(PRACTICE_CHAT, {}, { door, account: await accountOf(user), do: what });
-          if (what !== 'look') lookSoon();
-          return done;
+          const [account, looks] = [await accountOf(user), (): void => void (what !== 'look' && lookSoon())];
+          const done = await sure(PRACTICE_CHAT, {}, { door, account, do: what });
+          if (!('done' in done) || done.done.back === null) return (looks(), done);
+          // As if the chat had opened our page again: a leader's link lets the bot in, and any other is somebody coming in.
+          const came = await sure(
+            new URL(door).searchParams.get('scope')?.split(' ').includes('bot') ? GROUP_ARRIVE : OPEN_ARRIVE,
+            {},
+            done.done.back,
+          );
+          looks();
+          if (!('done' in came)) return came;
+          const now = await sure(PRACTICE_CHAT, {}, { door, account, do: 'look' });
+          return 'done' in now ? { done: { ...now.done, says: came.done.says } } : now;
         }),
       people: (offer) =>
         signedInAs(async () => {

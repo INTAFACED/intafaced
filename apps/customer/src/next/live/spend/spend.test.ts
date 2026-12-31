@@ -63,6 +63,27 @@ describe('what can be paid with now', () => {
     expect(said?.now).toBe('100');
     expect(said?.stillComing).toBe('40');
   });
+  // Catches: $359 to spend instead of $429 for six seconds: the $70 that savings brought back was in neither, until the wallet was read again.
+  it('counts what savings brought back as soon as the service that pays has it, and once', () => {
+    const at = (wallet: string, pay: Partial<PayNow>, refill?: string) => {
+      const said = pocketsOf(
+        {
+          places: [place('wallet', wallet), place('savings', '0')],
+          holdings: [coin('USDC', wallet), ...(refill ? [coin('USDC', refill, { onItsWay: true })] : [])],
+          ...(refill ? { refill } : {}),
+        },
+        known({ ...PAID, ...pay }),
+      );
+      return [said?.now, said?.stillComing];
+    };
+    expect(at('30', { most: '429', saved: '329' }, '70')).toEqual(['429', '0']);
+    expect(at('100', { most: '429', saved: '329' })).toEqual(['429', '0']);
+    // The service that pays doesn't have it yet, or something is signed away.
+    expect(at('30', { most: '359', saved: '329' }, '70')).toEqual(['359', '70']);
+    expect(at('30', { most: '409', saved: '329' }, '70')).toEqual(['409', '20']);
+    // Nobody says that it came from there, so the lower one counts.
+    expect(at('30', { most: '429', saved: '329' })).toEqual(['359', '0']);
+  });
   it('counts dollars without the network’s coin only as far as a payment by name goes', () => {
     const at = (pay: Known<PayNow>) =>
       pocketsOf({ places: [place('wallet', '0', { value: '200', stuck: lacking('200') })], holdings: [coin('USDC', '200')] }, pay)?.now;
@@ -128,6 +149,24 @@ describe('what can be paid with now', () => {
       });
   });
   // Catches: $200 in another coin gone from the figure without a word, or counted as if a payment by name could take it.
+  it('says what the limit for 24 hours lets go of it, of Spending alone or of everything together', () => {
+    const holdings = [coin('USDC', '300')];
+    const at = (day?: Place['day'], spending = '1761') =>
+      pocketsOf({ places: [{ ...place('spending', spending), ...(day ? { day } : {}) }, place('wallet', '300')], holdings }, NO_PAY)!;
+    expect(at()).toMatchObject({ now: '2061', atShop: '1761' });
+    expect(at()).not.toHaveProperty('today');
+    expect(at({ left: '40', everything: false })).toMatchObject({ now: '2061', today: '340', atShop: '40' });
+    expect(at({ left: '40', everything: true })).toMatchObject({ now: '2061', today: '40', atShop: '40' });
+    expect(at({ left: '0', everything: true })).toMatchObject({ now: '2061', today: '0', atShop: '0' });
+    // Enough room for all of it: nothing is said, also where only the wallet is larger.
+    for (const day of [
+      { left: '1761', everything: false },
+      { left: '2061', everything: true },
+    ] as const)
+      expect(at(day)).not.toHaveProperty('today');
+    // Down to a cent, so what is written goes through.
+    expect(at({ left: '40.009', everything: true }).today).toBe('40');
+  });
   it('names dollars that a payment by name can’t take, and counts only the others', () => {
     const places = [place('wallet', '300')];
     const holdings = [coin('USDC', '100', { value: '100' }), coin('USDT', '200', { value: '200' })];

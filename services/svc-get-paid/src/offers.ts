@@ -7,7 +7,7 @@ import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { walletOf, type Who } from './people.js';
 import { oneAtATime } from './purse.js';
-import { isOnlyOnce, wholes, type GroupRow, type OfferRow } from './rows.js';
+import { isOnlyOnce, isUnsigned, unfunded, wholes, type GroupRow, type OfferRow } from './rows.js';
 import { cameOf, cameTo, groupOf, memberOf, offerViews } from './views.js';
 
 const MOST_OFFERS = 200;
@@ -60,7 +60,8 @@ interface OfferInput {
   readonly shop?: string | undefined;
 }
 export async function createOffer(app: App, who: Who, input: OfferInput): Promise<Offer> {
-  const me = await walletOf(app, who);
+  // This is where the money goes for as long as the link stands, so nothing that was true a moment ago will do.
+  const me = await walletOf(app, who, true);
   const units = positive(input.amount);
   const { id, ...rest } = input;
   const hash = hashOf(['offer', rest]);
@@ -106,7 +107,7 @@ export async function changeOffer(app: App, who: Who, { id, change }: { id: stri
       if (offer.kind !== 'member') throw over('Only a membership has a group.');
       const group = await myGroup(tx, who, change.group);
       // Whoever sits in the old group would be charged for a new one that they never opened.
-      const [taken] = await tx`SELECT 1 FROM members WHERE offer_id = ${offer.id} AND buyer IS NOT NULL LIMIT 1`;
+      const [taken] = await tx`SELECT 1 FROM members m WHERE offer_id = ${offer.id} AND buyer IS NOT NULL AND NOT ${unfunded(tx)} LIMIT 1`;
       if (taken && offer.group_id !== null && offer.group_id !== group.id)
         throw over('It has members already. Make a new link for the other group.');
       await tx`UPDATE offers SET group_id = ${group.id} WHERE id = ${offer.id}`;
@@ -119,7 +120,7 @@ export async function changeOffer(app: App, who: Who, { id, change }: { id: stri
 export async function readSale(app: App, who: Who, code: string): Promise<Sale> {
   const [offer] = await app.sql<OfferRow[]>`SELECT * FROM offers WHERE code = ${code} AND owner = ${who.id}`;
   if (!offer) throw notFound();
-  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id}`, 5_000);
+  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)}`, 5_000);
   const [view] = await offerViews(app, [offer], all);
   if (!view) throw notFound();
   return { offer: view, came: all.flatMap((w) => cameTo(w).map((line) => cameOf(app, line))) };
@@ -127,7 +128,7 @@ export async function readSale(app: App, who: Who, code: string): Promise<Sale> 
 
 export async function membersOf(app: App, who: Who, id: string): Promise<{ members: Member[] }> {
   const offer = await myOffer(app.sql, who, id);
-  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id}`, 2_000);
+  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)}`, 2_000);
   // Somebody who only looked at what to sign is nobody's member yet.
   return { members: all.map((w) => memberOf(app, w)).filter((m) => m.brought || m.state !== 'to_sign') };
 }
@@ -142,14 +143,47 @@ export async function bring(
     await oneAtATime(tx, `offer:${offer.id}`);
     for (const { name, paidUntil } of people) {
       const until = BigInt(Math.floor(Date.parse(paidUntil) / 1000));
-      // Until they have opened their link the day can still be put right. Afterwards it is what they agreed to.
-      await tx`
+      // Until they have signed the day can still be put right. What somebody has opened by then was made out for the old day, so they open it again.
+      const [put] = await tx<{ id: string }[]>`
         INSERT INTO members (id, given, offer_id, name, free_until, brought, invite, door, request_hash)
         VALUES (${idFrom(offer.id, `brought:${name.toLowerCase()}`)}, ${randomUUID()}, ${offer.id}, ${name}, ${until}, true, ${newCode()}, ${newCode()}, '')
-        ON CONFLICT (offer_id, lower(name)) WHERE brought DO UPDATE SET free_until = excluded.free_until WHERE members.buyer IS NULL`;
+        ON CONFLICT (offer_id, lower(name)) WHERE brought DO UPDATE SET free_until = excluded.free_until, buyer = NULL, user_id = NULL, wallet = NULL
+          WHERE members.free_until <> excluded.free_until AND NOT EXISTS (
+            SELECT 1 FROM payments p WHERE p.member_id = members.id AND (p.signature IS NOT NULL OR p.seen IS NOT NULL OR p.outcome = 'paid'))
+        RETURNING id`;
+      if (put) await tx`DELETE FROM payments WHERE member_id = ${put.id}`;
     }
   });
   return membersOf(app, who, id);
+}
+
+/**
+ * A new link for somebody whom the leader brought along, because another person came by the old one. Whoever that was is out and is never charged, and the
+ * place waits for the right one again. Not once it was paid for: then it is the place of whoever paid.
+ */
+export async function inviteAgain(app: App, who: Who, id: string): Promise<{ members: Member[] }> {
+  const offer = await transact(app.sql, async (tx) => {
+    const [first] = await wholes(tx, tx`m.id::text = ${id} AND o.owner = ${who.id} AND m.brought`, 1);
+    if (!first) throw notFound();
+    await oneAtATime(tx, `offer:${first.offer.id}`);
+    await tx`SELECT 1 FROM members WHERE id = ${first.member.id} FOR UPDATE`;
+    const [now] = await wholes(tx, tx`m.id = ${first.member.id} AND m.brought`, 1);
+    if (!now) throw notFound();
+    const { member } = now;
+    if (now.payments.some((p) => p.seen === 'paid' || p.outcome === 'paid')) throw over('Somebody has paid for this place already.');
+    if (isUnsigned(now)) {
+      await tx`UPDATE members SET invite = ${newCode()}, buyer = NULL, user_id = NULL, wallet = NULL, given = ${randomUUID()} WHERE id = ${member.id}`;
+      await tx`DELETE FROM payments WHERE member_id = ${member.id}`;
+      return first.offer;
+    }
+    await tx`UPDATE members SET brought = false, invite = NULL, free_until = 0, stop_asked_at = coalesce(stop_asked_at, now()) WHERE id = ${member.id}`;
+    await tx`UPDATE payments SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE member_id = ${member.id} AND kind = 'pay' AND outcome IS NULL AND seen IS NULL`;
+    await tx`
+      INSERT INTO members (id, given, offer_id, name, free_until, brought, invite, door, request_hash)
+      VALUES (${idFrom(member.id, 'again')}, ${randomUUID()}, ${first.offer.id}, ${member.name}, ${member.free_until}, true, ${newCode()}, ${newCode()}, '')`;
+    return first.offer;
+  });
+  return membersOf(app, who, offer.given);
 }
 
 export async function createGroup(app: App, who: Who, { id, chat }: { id: string; chat: Group['chat'] }): Promise<Group> {

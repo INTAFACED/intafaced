@@ -1,6 +1,7 @@
 /** What sends at one press, and what is drawn around it. The switch, and what the desk asks here, stand in `one-click.tsx`. */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent, type RefObject } from 'react';
 import type { Stored } from '../../base/kept';
+import { answersTo } from '../../base/answer-to';
 import { AT_ONCE_MOST } from '../../base/at-once';
 import { crosses, REVIEWED_INSTEAD, reviewedFirst, type ReviewedFor } from '../../base/at-once-asks';
 import { cmp, sub } from '../../base/dec';
@@ -8,10 +9,11 @@ import { dollars } from '../../base/dollars';
 import { beginReview, takeReview } from '../../base/warm-review';
 import type { Dec, Draft, Market, Outcome, Plug, Preview, Refused, Reviewed } from '../../plug';
 import { Card } from './card';
-import { cash, price as shown, units, useAccountScope, usePlug, useShell } from './core';
+import { cash, price as shown, units, useAccountScope, useFeed, usePlug, useShell, val } from './core';
 import { AGREED, trades, useOneClick } from './one-click-on';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { asMeant, type Plan } from './parts/plan';
+import { toldOf } from './told';
 import './one-click.css';
 
 /** The second click of a double click, and a hand that slips: so long after a press another one is the same press. */
@@ -62,6 +64,8 @@ interface Said {
   readonly words: string;
   /** Still on its way: it can be stopped or taken back. `placed`: it rests. `done`: nothing is left to do. `no`: read it. */
   readonly is: 'going' | 'placed' | 'done' | 'no';
+  /** Nobody knows yet what became of it: the names under which the answer comes. */
+  readonly waits?: readonly string[];
   back?(): void;
 }
 
@@ -118,9 +122,11 @@ export function OneClickSetting() {
   if (!offered) return null;
   return (
     <div className="facts ticketPreferences">
-      <button type="button" onClick={() => popup('oneClick')}>
-        One-click trading: {on ? 'on' : 'off'}
-      </button>
+      <div className="spread">
+        <button type="button" className="minor" onClick={() => popup('oneClick')}>
+          One-click trading: {on ? 'on' : 'off'}
+        </button>
+      </div>
       <small>{on ? `One press sends a limit order up to ${MOST}.` : 'Every order opens its review.'}</small>
     </div>
   );
@@ -257,12 +263,12 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
   let left = false,
     back = false;
   /** Taking one back can end after the next press: then only what went wrong still takes that one's line. */
-  const say = (is: Said['is'], words: string, more: Pick<Said, 'back'> = {}) => {
+  const say = (is: Said['is'], words: string, more: Pick<Said, 'back' | 'waits'> = {}) => {
     if (is === 'no' || (desk.said()?.press ?? 0) <= id) desk.say({ press: id, scope, is, words, ...more });
   };
-  const no = (words: string) => {
+  const no = (words: string, waits?: readonly string[]) => {
     if (hands.sounds) chime('refused');
-    say('no', words);
+    say('no', words, { waits });
   };
   const stop = () => {
     back = true;
@@ -295,7 +301,7 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
       if (back) return takes();
       return say('placed', words, { back: takes });
     }
-    if (answer.result === 'unanswered') return no(answer.words);
+    if (answer.result === 'unanswered') return no(answer.words, answer.presses);
     if (answer.code === 'next.stopped') return gone();
     if (REVIEWED_INSTEAD.has(answer.code)) {
       desk.say(null);
@@ -520,13 +526,19 @@ function Said() {
   const p = usePlug(),
     desk = deskOf(p),
     scope = useAccountScope(),
-    said = useSyncExternalStore(desk.watch, desk.said);
+    said = useSyncExternalStore(desk.watch, desk.said),
+    told = val(useFeed(toldOf(p)));
+  // The answer came after all. The desk says what became of it in a line of its own, so this one no longer asks for it.
+  const answered = said?.scope === scope && !!answersTo(said.waits, told);
+  useEffect(() => {
+    if (answered && desk.said() === said) desk.say(null);
+  }, [desk, said, answered]);
   useEffect(() => {
     if (!said || said.is === 'going' || said.is === 'no') return;
     const t = setTimeout(() => desk.said() === said && desk.say(null), said.is === 'placed' ? STAYS_MS : 5_000);
     return () => clearTimeout(t);
   }, [desk, said]);
-  if (!said || said.scope !== scope) return null;
+  if (!said || said.scope !== scope || answered) return null;
   return (
     <div
       role={said.is === 'no' ? 'alert' : 'status'}

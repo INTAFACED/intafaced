@@ -445,6 +445,7 @@ async function main() {
       rpcUrl: chain?.rpcUrl ?? null,
       stateFile: path.join(stateDir, 'test-wallet-provider.json'),
       noPasskey: true,
+      asks: { url: urlOf('protocol'), secret: JSON.parse(fs.readFileSync(path.join(stateDir, 'secrets.json'), 'utf8')).internal },
     });
     return;
   }

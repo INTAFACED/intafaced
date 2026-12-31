@@ -45,6 +45,8 @@ import {
 import { isUnread, sells, staysInWallet } from '../columns/can.ts';
 import { useIdeasAt } from '../columns/ideas-at.ts';
 import { LateHere } from '../columns/late-here.tsx';
+import { ReadyHere } from '../columns/ready-here.tsx';
+import { ScanHere } from '../columns/scan-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
 import { useNearest } from '../columns/nearest.ts';
 import { coinRisks, known, placePage, type Page, leadsTo } from '../columns/trail.ts';
@@ -136,6 +138,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       </nav>
       <div className="own">
         <LateHere markets={a.markets} />
+        <ScanHere markets={a.markets} />
+        <ReadyHere markets={a.markets} review={(draft) => go({ k: 'sure', draft })} />
         <Risk a={a} primary={p?.market} />
         {!mine.length && !p && !stranger ? (
           <Why

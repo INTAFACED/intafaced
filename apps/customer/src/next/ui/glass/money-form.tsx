@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from '
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
 import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
+import { useFrozen } from '../../base/frozen.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
@@ -40,8 +41,8 @@ import { NO_WAY_IN } from '../columns/money.tsx';
 import { BEGIN, useBegin } from '../you/begin-way.ts';
 import { Anew, useReview } from '../columns/sure.tsx';
 import { dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
-import { known, type Page } from '../columns/trail.ts';
-import type { PayAsked } from '../pay/form.ts';
+import { keyOf, known, paysOf, type Page, type Paying } from '../columns/trail.ts';
+import { askedOf, type PayAsked } from '../pay/form.ts';
 import { usePay } from '../pay/here.ts';
 import { GlassPay } from '../pay/glass.tsx';
 import { Hold } from './hold.tsx';
@@ -129,6 +130,11 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
     if (page?.k === 'add') set({ mode: 'add' });
     if (page?.k === 'people') set({ mode: 'send', outside: true, asset: page.asset ?? 'USDC', who: null, text: page.amount ?? '' });
     if (page?.k === 'pay') set({ mode: 'send', outside: false, asked: page, paying: null, text: '' });
+    // Back from a move to the review of a payment: under it stands its form again, for whoever wants to change it.
+    if (page?.k === 'surepay' && page.draft.do !== 'answer' && paysOf(before))
+      set({ mode: 'send', outside: false, asked: askedOf(page.draft), paying: null, text: '' });
+    // It was sent. The next payment is another one, also to the same person.
+    if (page?.k === 'paid' && before?.k === 'surepay' && before.draft.do !== 'answer') set({ asked: null, paying: null });
     if (page?.k === 'send')
       set({
         mode: 'send',
@@ -426,7 +432,17 @@ function Bright({
   );
 }
 
-export function Form({ t, set, unsure }: { t: Till; set: Set; unsure?: boolean }): JSX.Element {
+export function Form({
+  t,
+  set,
+  unsure,
+  pays = null,
+}: {
+  t: Till;
+  set: Set;
+  unsure?: boolean;
+  /** The payment this money is brought over for. */ pays?: Paying | null;
+}): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     pay = usePay();
@@ -434,7 +450,9 @@ export function Form({ t, set, unsure }: { t: Till; set: Set; unsure?: boolean }
   useLive(plug.holdings);
   useLive(plug.account);
   const go = (d: MoneyDraft | null, ok: boolean): void => {
-    if (d && ok) open('go', { k: 'suremoney', draft: d }, true);
+    // Only what comes to the wallet can be paid with.
+    const on = pays && d?.do === 'move' && d.to === 'wallet' ? { pays } : {};
+    if (d && ok) open('go', { k: 'suremoney', draft: d, ...on }, true);
   };
   // It opened on "Withdraw" and slid over to "Add money" once the empty wallet was read. A slow answer never keeps the form away.
   const [holds, letGo] = useState(true);
@@ -461,7 +479,9 @@ export function Form({ t, set, unsure }: { t: Till; set: Set; unsure?: boolean }
           ['add', 'Add money'],
         ]}
         on={t.mode}
-        set={(mode) => set({ mode, text: '', asked: null, paying: null, outside: false })}
+        set={(mode) =>
+          mode === 'send' && pays?.k === 'pay' ? open('', pays) : set({ mode, text: '', asked: null, paying: null, outside: false })
+        }
         label="What you want to do"
       />
       <div className="m-inside" key={t.mode}>
@@ -496,6 +516,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     ok = !!d && bad?.weight !== 'stops' && !way?.off,
     places = useKnown(money.places) ?? [],
     m = useMarket(v?.risk?.market),
+    frozen = useFrozen(plug),
     safeOn = oneLineOn() && Boolean(plug.safeMoney);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn && d && ok ? plug.safeMoney!.checkMove(d) : null;
@@ -524,7 +545,17 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
           ))}
         </div>
         <small>
-          {side === 'from' ? (most ? `${gets(most)} can go` : '') : p ? (p.read === 'unknown' ? 'Not read' : cash(p.value)) : ''}
+          {side === 'from'
+            ? most
+              ? frozen
+                ? `${gets(most)}, frozen`
+                : `${gets(most)} can go`
+              : ''
+            : p
+              ? p.read === 'unknown'
+                ? 'Not read'
+                : cash(p.value)
+              : ''}
         </small>
       </div>
     );
@@ -927,12 +958,12 @@ function CopyBig({ text }: { text: string }): JSX.Element {
  * The review. The same rules as everywhere: read once, the last four of a new address typed and every named risk accepted where the engine asks
  * for them, then held until it fills. It goes out once; a lost answer is looked up and never sent again.
  */
-export const Review = (p: { draft: MoneyDraft; leave?: () => void }): JSX.Element => (
+export const Review = (p: { draft: MoneyDraft; leave?: () => void; pays?: Paying | null }): JSX.Element => (
   <Anew>
     <Transfer {...p} />
   </Anew>
 );
-function Transfer({ draft, leave }: { draft: MoneyDraft; leave?: () => void }): JSX.Element {
+function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => void; pays?: Paying | null }): JSX.Element {
   const plug = usePlug(),
     wallet = useStep('wallet'),
     money = plug.money!,
@@ -983,7 +1014,7 @@ function Transfer({ draft, leave }: { draft: MoneyDraft; leave?: () => void }): 
               : `${isOut(draft) ? 'Withdraw' : 'Move'} ${typed(v?.amount)}`,
           ...backOf(money, o.move, draft),
         });
-        void sign(money, o.move).finally(() => open('done', { k: 'move', id: o.move }, true));
+        void sign(money, o.move).finally(() => open('done', { k: 'move', id: o.move, ...(pays ? { pays } : {}) }, true));
       },
       () => {
         turn('sent');
@@ -1232,6 +1263,16 @@ export function Waits({ m }: { m: Move }): JSX.Element {
       </p>
     </div>
   );
+}
+/** What a payment waited for has arrived: the payment stands there again by itself. */
+export function useCameFor(page: Page | undefined, goOn: () => void): void {
+  const { money } = usePlug(),
+    pays = page?.k === 'move' && !!page.pays,
+    moved = useKnown(pays ? money?.move(page.id) : undefined),
+    here = pays && moved?.state === 'arrived' ? keyOf(page) : null;
+  useOn([here], () => {
+    if (here !== null) goOn();
+  });
 }
 /** One move, from its first second to its last. */
 export function MoveCard({ id }: { id: string }): JSX.Element {

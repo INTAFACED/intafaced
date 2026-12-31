@@ -928,3 +928,9 @@
 .sh .pay-form .pay-code {
   margin: 13px 11px 0;
 }
+/* The way back to a payment whose money was brought over: always in sight, however long the steps above it are. */
+.ph .pay-on {
+  position: sticky;
+  bottom: 0;
+  padding: 10px var(--pad) 6px;
+}

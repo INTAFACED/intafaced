@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import './chat.css';
 
 type Do = 'look' | 'open' | 'open_channel' | 'join' | 'leave' | 'remove_doorman' | 'let_doorman_back' | 'slow' | 'wait' | 'lost' | 'well';
-export type ChatCall = (what: Do) => Promise<PracticeChat | { readonly no: string }>;
+/** `says`: what our own page tells whoever a chat has sent back to it. */
+export type ChatCall = (what: Do) => Promise<(PracticeChat & { readonly says?: string }) | { readonly no: string }>;
 const LINK = /https?:\/\/\S+/;
 const LOOKS_MS = 1_200;
 
@@ -21,6 +22,7 @@ export function ChatWindow({
 }): JSX.Element {
   const [chat, show] = useState<PracticeChat | null>(null),
     [no, refuse] = useState<string | null>(null),
+    [came, tell] = useState<string | null>(null),
     [busy, wait] = useState(true),
     calls = useRef(call);
   calls.current = call;
@@ -30,6 +32,7 @@ export function ChatWindow({
     else {
       refuse(null);
       show(said);
+      if (said.says !== undefined) tell(said.says);
     }
   }, []);
   useEffect(() => {
@@ -52,7 +55,8 @@ export function ChatWindow({
     wait(false);
     moved();
   };
-  const me = chat?.people.find((p) => p.me)?.is,
+  const inDiscord = chat?.chat === 'discord',
+    me = chat?.people.find((p) => p.me)?.is,
     runs = me === 'owner',
     away = chat?.faults.noRights ?? false,
     inside = chat?.people.filter((p) => p.is !== 'out' && p.is !== 'asking') ?? [],
@@ -80,7 +84,13 @@ export function ChatWindow({
               )}
           </p>
         ))}
-        {chat && chat.said.length === 0 ? <p className="dim">The bot is reading.</p> : null}
+        {came !== null ? (
+          <p>
+            <small>INTAFACED</small>
+            <span>{came}</span>
+          </p>
+        ) : null}
+        {chat && chat.said.length === 0 && !inDiscord ? <p className="dim">The bot is reading.</p> : null}
         {no ? (
           <p role="alert" className="warn">
             {no}
@@ -100,11 +110,16 @@ export function ChatWindow({
       <footer>
         {me === 'member' ? (
           <button type="button" className="press quiet" disabled={busy} onClick={press('leave')}>
-            Leave the group
+            {inDiscord ? 'Leave the server' : 'Leave the group'}
           </button>
         ) : runs ? (
           <>
-            <button type="button" className="press quiet" disabled={busy} onClick={press(away ? 'let_doorman_back' : 'remove_doorman')}>
+            <button
+              type="button"
+              className="press quiet"
+              disabled={busy}
+              onClick={press(!away ? 'remove_doorman' : inDiscord ? 'open' : 'let_doorman_back')}
+            >
               {away ? 'Let the bot back in' : 'Take the bot out'}
             </button>
             <button
@@ -117,6 +132,10 @@ export function ChatWindow({
               {chat?.faults.lost ? 'Mend the line' : 'Cut the line'}
             </button>
           </>
+        ) : inDiscord ? (
+          <button type="button" className="press" disabled={busy} onClick={press('open')}>
+            Say yes in Discord
+          </button>
         ) : lastLink >= 0 ? (
           <button type="button" className="press" disabled={busy || me === 'asking'} onClick={press('join')}>
             {me === 'asking' ? 'You asked. The bot opens' : 'Ask to join'}

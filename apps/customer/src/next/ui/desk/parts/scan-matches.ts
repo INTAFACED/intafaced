@@ -6,7 +6,7 @@ import { charts as chartIds } from '../boxes/desks';
 import type { Store } from '../boxes/store';
 import { nameOf } from '../chart/studies';
 import { settingsHere } from './scan-charts';
-import { scannerFeed } from './scanner-feed';
+import { rsisOf, scannerFeed } from './scanner-feed';
 import { BTC, rowsOf } from './scanner-rules';
 import { HOW, matchOf, matching, scanPool, type Scan } from './scans';
 
@@ -33,6 +33,7 @@ export function scanSample(p: Plug, { set }: Scan, limit = Infinity) {
       markets,
       quotes,
       days: days ?? {},
+      rsis: rsisOf(p),
       now,
       span,
       exactListings: !!mine,

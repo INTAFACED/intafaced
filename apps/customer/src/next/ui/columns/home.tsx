@@ -17,6 +17,7 @@ import { add, apportion, cmp, isZero, mul, neg, toPixel } from '../../base/dec.t
 import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { orderMarket, waitLines } from '../../base/wait-lines.ts';
 import type { Danger, Dec, Holding, Known, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
 import {
   Away,
@@ -97,6 +98,7 @@ function useOtherLines(plug: Plug): void {
   usePart(plug.daily?.alerts ?? (NONE as never), (alerts: Alerts) =>
     JSON.stringify(alerts.list.map((a) => [a.id, a.market, a.state, a.price, a.on?.says, a.why])),
   );
+  usePart(plug.waits ?? (NONE as never), waitLines);
   usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
   usePart(plug.fromWallet?.items ?? (NONE as never), (all: readonly WalletOrder[]) =>
     JSON.stringify(all.filter((x) => x.stuck || waitsWell(x)).map((x) => [x.id, x.state, x.stuck?.is, x.price, x.times?.next])),
@@ -154,6 +156,7 @@ export function waitingFor(plug: Plug, timed = false) {
   const of: Live<unknown>[] = [plug.positions, plug.orders];
   if (plug.owned) of.push(plug.owned);
   if (plug.daily?.alerts) of.push(plug.daily.alerts);
+  if (plug.waits) of.push(plug.waits);
   if (timed && plug.money?.moves) of.push(plug.money.moves);
   if (plug.owned && plug.money?.gaps) of.push(plug.money.gaps);
   if (plug.fromWallet && known(plug.fromWallet.here.read())) of.push(plug.fromWallet.items);
@@ -280,6 +283,23 @@ export function soon(plug: Plug): Soon[] {
         ...(a.on ? {} : { at: a.price }),
         brings: null,
       });
+  // An order that waits for the market asks when it happens. One that is ready stands among what needs them.
+  for (const w of known(plug.waits?.read()) ?? [])
+    if (w.state === 'waiting' && w.draft) {
+      const level = w.when.is === 'watch' ? null : w.when.price;
+      out.push({
+        id: `wait:${w.id}`,
+        near: level ? far(w.market, level) : 8,
+        market: w.market,
+        face: face(orderMarket(w)),
+        // In a row there is room for what, and its coin's page says how much.
+        name: `Asks you: ${w.act.split(',')[0]}`,
+        more: `When ${w.words}`,
+        page: coinOf(plug, orderMarket(w)),
+        ...(level ? { at: level } : {}),
+        brings: null,
+      });
+    }
   // What the person's own wallet waits with stands among the others: by its price, or by the time of its next one.
   const assets = known(plug.daily?.assets.read());
   for (const x of known(plug.fromWallet?.items.read()) ?? []) {
@@ -589,10 +609,15 @@ export function swapOf(plug: Plug, x: Moved): Swap | null {
     came: x.arrives ? arrived(x.arrives) : null,
   };
 }
-/** The same in one line, what went and what came after the fee, in no colour, because it is never a win or a loss: "$474.15 → 0.009993 BTC". */
+/**
+ * The same in one line, what went and what came after the fee, in no colour, because it is never a win or a loss: "$474.15 → 0.009993 BTC". A network
+ * counts a coin in up to 18 digits. They would push its name off the line, so a long amount ends in "…" here, and its page has all of it.
+ */
 export function swapped(plug: Plug, x: Moved): string | null {
   const s = swapOf(plug, x);
-  return s?.came ? `${s.bought ? cash(s.usd) : s.coin} → ${s.came}` : null;
+  if (!s?.came || !x.arrives) return null;
+  const { amount, asset } = x.arrives;
+  return `${s.bought ? cash(s.usd) : s.coin} → ${s.bought ? `${many(amount, 8)} ${asset}` : s.came}`;
 }
 /** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
 export function Made({

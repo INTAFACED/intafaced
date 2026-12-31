@@ -1,3 +1,4 @@
+import { Win } from '../rooms/payday/win.tsx';
 /**
  * Money: where it lies and how it flows. The picture stays all the time; the form beside it is always ready, and what is typed there is poured in
  * the picture at once. Money that waits for the person stands above the form and is answered there.
@@ -6,6 +7,7 @@ import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
+import { useFrozen } from '../../base/frozen.ts';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Dec, Live } from '../../plug.ts';
@@ -16,8 +18,21 @@ import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../column
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
-import { keyOf, known, placePage, type Page } from '../columns/trail.ts';
-import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, paysPeople, planOf, useTill, type Till } from './money-form.tsx';
+import { keyOf, known, paysOf, placePage, type Page } from '../columns/trail.ts';
+import {
+  Form,
+  MoveCard,
+  NAME,
+  Review,
+  Waits,
+  draftOf,
+  isEmpty,
+  paysPeople,
+  planOf,
+  useCameFor,
+  useTill,
+  type Till,
+} from './money-form.tsx';
 import { Payday } from '../rooms/payday/index.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
@@ -28,6 +43,7 @@ import { usePayItem } from '../pay/acts.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
 import { Pane } from './pool.tsx';
+import { TO_PAYMENT } from './stage-money.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useWould } from './would.ts';
 import './money.css';
@@ -65,7 +81,7 @@ function useMedia(m: MediaQueryList): boolean {
 }
 const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: null, from: null };
 
-export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
+export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element {
   const house = useContext(HouseIs),
     plug = usePlug(),
     last = trail.at(-1),
@@ -84,11 +100,13 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     () => ({
       ...house,
       open: (lane, at, id, page, walk) => {
-        house.open(page && !BESIDE.has(page.k) ? 'home' : lane, at, id, page, walk);
+        // The move that stands open already, pressed in the list above it, stays the one for its payment.
+        const same = page?.k === 'move' && side?.k === 'move' && page.id === side.id;
+        house.open(page && !BESIDE.has(page.k) ? 'home' : lane, at, id, same ? side : page, walk);
         if (page && (FILLS.has(page.k) || keyOf(page) === now)) requestAnimationFrame(() => answer(hand.current));
       },
     }),
-    [house, now],
+    [house, now, side],
   );
   const col = useMemo<Col>(() => ({ ...HOME, ...(trail.length ? { lane: 'stage', at: trail.length - 1 } : {}) }), [trail.length]),
     typed = useWould((x) => x.money),
@@ -102,9 +120,12 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const wide = useMedia(WIDE),
     vast = useMedia(VAST),
     /** Three months side by side fill the widest screen. With fewer, the years stand beside them. */
-    months = useKnown(plug.money?.statements)?.length ?? 0,
+    months = useKnown(ahead ? plug.money?.preparedStatements : plug.money?.statements)?.length ?? 0,
     /** Nothing of theirs has moved yet. */
     quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0;
+  const pays = paysOf(side),
+    leave = (): void => (pays ? inner.open('home', 0, '', pays) : trail.length > 1 ? back(trail.length - 2) : shut());
+  useCameFor(side, leave);
   const form = !side || FILLS.has(side.k),
     pay = usePay(),
     people = form && !!pay && paysPeople(plug, t),
@@ -130,12 +151,12 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
         {vast ? (
           <div className="m-under">
             {quiet ? <Lately /> : null}
-            <Months each />
+            <Months each ahead={!!ahead} />
             {months < 3 ? <Years /> : null}
           </div>
         ) : (
           <>
-            <Months taxes={!wide} />
+            <Months taxes={!wide} ahead={!!ahead} />
             {wide ? <Years /> : null}
           </>
         )}
@@ -148,10 +169,10 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
             </Pane>
           ) : null}
           <Pane className="m-hand" edge={20} label="Move, send, add">
-            {side && !form ? (
-              <button type="button" className="m-back" onClick={() => (trail.length > 1 ? back(trail.length - 2) : shut())}>
+            {side && (!form || pays) ? (
+              <button type="button" className="m-back" onClick={leave}>
                 <Sign of="go" />
-                {trail.length > 1 ? titleOf(plug, trail.at(-2)!) : 'Back'}
+                {pays ? TO_PAYMENT : trail.length > 1 ? titleOf(plug, trail.at(-2)!) : 'Back'}
               </button>
             ) : null}
             <div className="m-scroll" ref={hand} key={form || under ? 'form' : keyOf(side!)}>
@@ -162,18 +183,24 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
                       {away ? (
                         <Doors />
                       ) : (
-                        <Form t={t} set={set} unsure={fresh && (empty === true || places.is === 'loading' || gaps.is === 'loading')} />
+                        <Form
+                          t={t}
+                          set={set}
+                          pays={pays}
+                          unsure={fresh && (empty === true || places.is === 'loading' || gaps.is === 'loading')}
+                        />
                       )}
                     </ColIs.Provider>
                   </div>
                 ) : null}
-                {form ? null : <Beside page={side!} col={col} leave={() => (trail.length > 1 ? back(trail.length - 2) : shut())} />}
+                {form ? null : <Beside page={side!} col={col} leave={leave} />}
               </Guard>
             </div>
           </Pane>
           {pay && form ? <BetweenYou mine={!people} /> : null}
           {form ? <GlassFromWallet /> : null}
-          {form ? <Payday /> : null}
+          {form ? <Payday on={Pane} /> : null}
+          {form ? <Win /> : null}
           {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (
@@ -234,7 +261,7 @@ function Beside({ page, col, leave }: { page: Page; col: Col; leave?: () => void
   if (page.k === 'suremoney')
     return (
       <ColIs.Provider value={HOME}>
-        <Review draft={page.draft} leave={leave} />
+        <Review draft={page.draft} leave={leave} pays={page.pays ?? null} />
       </ColIs.Provider>
     );
   if (page.k === 'surepay' || page.k === 'paid')
@@ -300,6 +327,7 @@ function useSlices(): readonly Slice[] {
     moves = useKnown(plug.money?.moves) ?? [],
     gaps = useKnown(plug.money?.gaps) ?? [],
     byName = useByName(places.find((p) => p.where === 'wallet')),
+    frozen = useFrozen(plug),
     /** While a place or a price is missing there is no sum for the parts to come to. */ even =
       places.every((p) => p.aside || p.read !== 'unknown') && pricesRead(gaps),
     all: Slice[] = [];
@@ -311,7 +339,7 @@ function useSlices(): readonly Slice[] {
       amount: worth,
       ...(worth === p.mayLeave ? {} : { leaves: p.mayLeave }),
       is: 'free',
-      ...(leavesOf(p, gaps).now ? {} : { was: true as const }),
+      ...(leavesOf(p, gaps).now && !frozen ? {} : { was: true as const }),
       ...(p.aside ? { aside: p.aside } : {}),
       to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : placePage(p.where),
     });

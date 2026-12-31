@@ -5,7 +5,7 @@ use super::{
 use crate::{
     cards::{Card, Deps, moves::Moves, room::at_a_shop},
     errors::Refusal,
-    partner::{CardStep, TestPartner, money_held_by},
+    partner::{CardStep, TestPartner},
     spaces::space::{pg, with},
 };
 use postgres::Row;
@@ -126,6 +126,9 @@ pub(crate) use retire::run as recover;
 // A saved hold needs an account decision taken *after* its posting. Leave
 // the card lock to get it. On return only the same pending event can use it.
 // Another delivery may already have finished the event in the meantime.
+// Several shops can ask one card at once, and each turn then finishes somebody
+// else's event first. So turns end by the clock, not after a few of them.
+const TURNS: std::time::Duration = std::time::Duration::from_secs(2);
 fn ordered(
     d: &Deps<'_>,
     id: &str,
@@ -134,8 +137,11 @@ fn ordered(
     prepare: impl Fn(&Deps<'_>, &Card) -> Result<bool, Refusal>,
 ) -> Result<bool, Refusal> {
     let mut prior = crate::cards::read_card(d, id)?;
-    let mut confirming = false;
-    for _ in 0..4 {
+    let mut confirming: Option<String> = None;
+    let started = std::time::Instant::now();
+    let mut turns = 0_u32;
+    while turns < 4 || started.elapsed() < TURNS {
+        turns = turns.saturating_add(1);
         let mut pending = None;
         let ready = d.with_card_lock(&prior, |local| {
             let card = crate::cards::read_card(local, id)?;
@@ -143,34 +149,56 @@ fn ordered(
                 || !card.simulated
                 || card.issuer != "card-sim"
                 || card.asset_id != "USDC"
-                || money_held_by(Some(partner), &card.user_id) != "partner"
             {
                 return Ok(false);
             }
-            let first = finish(local, &card, partner, incoming, confirming, card != prior)?;
+            {
+                // The book restores who has Spending here. Check both under one lock.
+                let state = partner.lock();
+                state.sure()?;
+                if !state.holds_money_for(&card.user_id) {
+                    return Ok(false);
+                }
+            }
+            let first = finish(
+                local,
+                &card,
+                partner,
+                incoming,
+                confirming.as_deref(),
+                card != prior,
+            )?;
             let state = if first == Progress::Done {
                 if !prepare(local, &card)? {
                     return Ok(false);
                 }
-                finish(local, &card, partner, incoming, false, false)?
+                finish(local, &card, partner, incoming, None, false)?
             } else {
                 first
             };
             match state {
                 Progress::Done => Ok(true),
                 Progress::Wait if incoming.is_none() => Ok(false),
+                Progress::Wait if incoming.is_some_and(|e| matches!(e.event, Notice::Ask(_))) => {
+                    pending = Some((card, None));
+                    Ok(false)
+                }
                 Progress::Wait => Err(crate::partner::partner_down()),
-                Progress::Observe => {
-                    pending = Some(card);
+                Progress::Observe(event) => {
+                    pending = Some((card, Some(event)));
                     Ok(false)
                 }
             }
         })?;
-        let Some(card) = pending else {
+        let Some((card, event)) = pending else {
             return Ok(ready);
         };
         prior = card;
-        confirming = true;
+        confirming = event;
+        if confirming.is_none() {
+            // Another shop owns the pending answer. Give it the card lock before asking again.
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
     Err(crate::partner::partner_down())
 }
@@ -179,7 +207,7 @@ fn ordered(
 enum Progress {
     Done,
     Wait,
-    Observe,
+    Observe(String),
 }
 
 fn finish(
@@ -187,7 +215,7 @@ fn finish(
     card: &Card,
     partner: &TestPartner,
     incoming: Option<&Event<'_>>,
-    confirming: bool,
+    confirming: Option<&str>,
     changed: bool,
 ) -> Result<Progress, Refusal> {
     let row = with(d.store(), |c| {
@@ -302,8 +330,8 @@ fn finish(
     // A reservation is not the approval. Only a completed ask can be read
     // back as a yes. Once that answer is saved, later settlement is unchanged.
     if row.get::<_, i64>(1) > 0 {
-        if ask.is_some() && !confirming {
-            return Ok(Progress::Observe);
+        if ask.is_some() && confirming != Some(id.as_str()) {
+            return Ok(Progress::Observe(id));
         }
         let reason = if let Some(e) = ask {
             let security = crate::transfers::ports::assert_security_lock_open(
@@ -339,7 +367,7 @@ fn finish(
                 .map(|_| ())
                 .map_err(|e| pg(&e))
             })?;
-            return finish(d, card, partner, incoming, false, false);
+            return finish(d, card, partner, incoming, None, false);
         }
     }
     with(d.store(), |c| {

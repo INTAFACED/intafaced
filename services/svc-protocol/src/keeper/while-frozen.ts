@@ -1,4 +1,11 @@
-import { freezeReader, FreezeUnanswered, type FreezeReader } from '@intafaced/feature-kit';
+import {
+  freezeReader,
+  FreezeUnanswered,
+  signInReader,
+  type FreezeReader,
+  type PauseReader,
+  type SignInReader,
+} from '@intafaced/feature-kit';
 import { decodeFunctionData, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -39,13 +46,15 @@ export function freezeFromSetting({
   readonly url: string | undefined;
   readonly secret: string | undefined;
   readonly s2s?: Parameters<typeof freezeReader>[0]['s2s'];
-}): FreezeReader {
-  if (url && secret) return freezeReader({ url, secret, s2s, service: 'svc-protocol', timeoutMs: 2_000 });
+}): FreezeReader & PauseReader & SignInReader {
+  const at = { url: url ?? '', secret: secret ?? '', s2s, service: 'svc-protocol', timeoutMs: 2_000 } as const;
+  if (url && secret) return { ...freezeReader(at), ...signInReader(at) };
   if (needed)
     throw new Error(
       'protocol.identity_unset: with PROTOCOL_ACCOUNT_KEEPERS set IDENTITY_URL and INTERNAL_SERVICE_SECRET too, or nobody could say whether an account is frozen',
     );
-  return { frozen: () => Promise.reject(new FreezeUnanswered('svc-identity is not set')) };
+  const nobody = () => Promise.reject(new FreezeUnanswered('svc-identity is not set'));
+  return { frozen: nobody, paused: nobody, signInOf: nobody };
 }
 
 /** They take nothing out and loosen nothing, or they are what friends and an heir do from their own side. */
@@ -69,6 +78,10 @@ const read = (data: Hex): { readonly name: string; readonly args: unknown } | nu
     return null;
   }
 };
+
+/** Asked of nobody. No everyday wallet at all is what somebody does whose wallet was stolen. */
+const goesAtOnce = ({ name, args }: { readonly name: string; readonly args: unknown }): boolean =>
+  ALWAYS.has(name) || (name === 'setDaily' && daily.safeParse(args).data?.[1] === zeroAddress);
 
 /**
  * While somebody has frozen their account, nothing of ours hands in a call that takes money out of their protected account or loosens it. Asked right
@@ -95,6 +108,12 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
     }
   }
 
+  /** It takes nothing out and loosens nothing. */
+  async function protects(at: Keeper, data: Hex): Promise<boolean> {
+    const what = read(data);
+    return what !== null && (goesAtOnce(what) || (await tightens(at, what)));
+  }
+
   async function holds(people: readonly string[]): Promise<Held | null> {
     const said = await Promise.all(
       [...new Set(people.map((one) => one.toLowerCase()))].map((one) =>
@@ -115,12 +134,13 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
   }
 
   return {
+    protects,
+    /** Whether the wallet of this person gives nothing away now. When nobody can say it, that holds too. */
+    isHeld: async (person: string): Promise<boolean> => (await holds([person])) !== null,
     /** Null: it may go. `onlyOf`: asked of this person alone, for whoever only tries a call and has shown no key for it. */
     async heldFor(at: Keeper & { readonly chainId: number }, call: Call, onlyOf?: string): Promise<Held | null> {
       const what = read(call.data);
-      if (what && ALWAYS.has(what.name)) return null;
-      // No everyday wallet at all is what somebody does whose wallet was stolen.
-      if (what?.name === 'setDaily' && daily.safeParse(what.args).data?.[1] === zeroAddress) return null;
+      if (what && goesAtOnce(what)) return null;
       let held: Held | null;
       try {
         held = await holds(onlyOf === undefined ? await everybody(at, call, what?.args) : [onlyOf]);

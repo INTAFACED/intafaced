@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_LINE_STEP_MS, decodeCompactDayLine } from '@intafaced/contracts/trade-day-lines-procedures';
 import { decodeCompactMarketDays } from '@intafaced/contracts/trade-market-days-procedures';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { rsi } from '@intafaced/conditions';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
-import { VenueDayLines, type DayLineStore } from './venue-day-lines.js';
+import { hourlyRsiOf, VenueDayLines, type DayLineStore } from './venue-day-lines.js';
 
 const HOUR = 3_600_000;
 const HALF = HOUR / 2;
@@ -560,4 +561,52 @@ it.each(['a stale line', 'a late opening trade'])('picks up a quiet market with 
     expect(market.asked.some((r) => r.symbol === symbols.at(-2))).toBe(false);
   }
   expect(Date.parse((await store.all('v')).get(last)!.openAt.at(-1)!)).toBe(hour);
+});
+
+describe('the RSI of the last closed hour', () => {
+  /** A walk of half hours, the last of them the running one. */
+  const walk = (end: number, hours: number) => {
+    let price = 3_000,
+      seed = 4_242;
+    return Array.from({ length: hours * 2 + 1 }, (_, i) => {
+      seed = (seed * 16_807) % 2_147_483_647;
+      price *= 1 + (seed / 2_147_483_647 - 0.5) / 60;
+      const at = parseAmount(price.toFixed(4));
+      return { openAt: new Date(end - (hours * 2 - i) * HALF), openPrice: at, highPrice: at, lowPrice: at, closePrice: at, baseVolume: 1n };
+    });
+  };
+  const end = Date.parse('2026-12-24T10:00:00Z');
+
+  // Catches: the scanner finding a market below 30 whose chart and alert stand at 34, because it counted from one day.
+  it('is the number the chart shows over a month of hours, from the week we read', () => {
+    const month = walk(end, 720);
+    const closes = month
+      .filter((c) => c.openAt.getTime() < end && c.openAt.getTime() % HOUR === HALF)
+      .map((c) => Number(formatAmount(c.closePrice)));
+    const chart = rsi(Float64Array.from(closes), 14).at(-1)!;
+    const week = hourlyRsiOf(month.slice(-2 * 171), end + 20 * 60_000)!;
+    expect(week.closedAt).toBe('2026-12-24T10:00:00.000Z');
+    expect(week.rsi).toBeCloseTo(chart, 2);
+    expect(Math.abs(hourlyRsiOf(month.slice(-49), end + 20 * 60_000)!.rsi - chart)).toBeGreaterThan(0.1);
+  });
+
+  // Catches: a running hour taken for a closed one, a young market given a number, and an hour nobody traded in passed off as the last.
+  it('says nothing until a candle proves the hour is over, or without enough hours', () => {
+    const line = walk(end, 40);
+    expect(hourlyRsiOf(line.slice(0, -1), end + 60_000)).toBeUndefined();
+    expect(hourlyRsiOf(walk(end, 14), end + 60_000)).toBeUndefined();
+    expect(hourlyRsiOf(walk(end, 15), end + 60_000)).toBeDefined();
+    expect(hourlyRsiOf([...line.slice(0, -3), ...line.slice(-1)], end + 60_000)).toBeUndefined();
+  });
+
+  it('is told for the hour that closed last and for no other, and never inside the line itself', async () => {
+    const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
+    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now), paceMs: 12_000 });
+    await ticks(lines, 1);
+    // Its price only rises.
+    expect(await lines.hourlyRsi()).toEqual({ kept: true, markets: { 'BTC-PERP': { closedAt: '2026-12-24T10:00:00.000Z', rsi: 100 } } });
+    expect(Object.keys((await lines.answer('30m')).lines['BTC-PERP']!)).not.toContain('hourly');
+    market.now += HOUR;
+    expect((await lines.hourlyRsi()).markets).toEqual({});
+  });
 });

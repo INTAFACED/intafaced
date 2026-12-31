@@ -9,7 +9,23 @@ import type { ScreenProps } from '../screen.ts';
 import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx';
 import { Connect } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
-import { May, NEW, Others, Outside, Runs, Stops, Tell, Why, othersOf, said, useRoom, useSignedIn, whatOf, type Room } from './room.tsx';
+import {
+  Accounts,
+  May,
+  NEW,
+  Others,
+  Outside,
+  Runs,
+  Stops,
+  Tell,
+  Why,
+  othersOf,
+  said,
+  useRoom,
+  useSignedIn,
+  whatOf,
+  type Room,
+} from './room.tsx';
 import { isOn } from './state.ts';
 import '../../lab/lab.css';
 import '../../lab/alone/alone.css';
@@ -40,6 +56,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
     return (
       <div className="ai first">
         <Pane className="ai-main" label="Your AI">
+          <Accounts room={room} />
           <h2 className="ai-says">Let your AI find the idea. You decide if it trades.</h2>
           <Why />
           <p className="rk-note" role="status">
@@ -52,6 +69,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
     return (
       <div className="ai first">
         <Pane className="ai-main" label="Your AI">
+          <Accounts room={room} />
           <h2 className="ai-says">{at === NEW ? 'Connect another one' : 'Let your AI find the idea. You decide if it trades.'}</h2>
           <Connect inbox={inbox} engine={engine} done={() => to('')} />
           {at === NEW ? null : <Why />}
@@ -78,6 +96,7 @@ function Job({ plug, engine, to, room, inbox, job }: Props): JSX.Element {
   return (
     <div className={idea ? 'ai' : 'ai calm'}>
       <Pane className="ai-main" label={idea ? 'Its idea' : 'What to tell it'}>
+        <Accounts room={room} />
         {lab ? <Runs room={room} job={job} lab={lab} phone={false} /> : null}
         {idea && lab ? (
           <Idea engine={engine} inbox={inbox} job={job} lab={lab} run={room.run} phone={false} idea={idea} tests={tests} />

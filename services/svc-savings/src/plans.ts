@@ -7,6 +7,7 @@ import type { App } from './app.js';
 import { onePersonAtATime, planNow, planOf, transact, type PlanRow } from './db.js';
 import { unseen } from './fills.js';
 import { heldFor } from './held.js';
+import { letAllGo, nowBy, stopIns } from './moves.js';
 import { pictureOf } from './holding.js';
 import { signedBy } from './network.js';
 import type { Who } from './people.js';
@@ -60,7 +61,8 @@ export async function words(
   const nonces = await network.permitNonces(person.pool, person.wallet).catch(() => {
     throw unseen();
   });
-  const now = picture.head.newest.time;
+  // The network's last block can be a while ago, and what is counted from there can be over before it is handed in.
+  const now = nowBy(picture.head);
   const row = await transact(sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
     const [last] = await tx<{ number: bigint | null }[]>`SELECT max(number) AS number FROM plans WHERE user_id = ${person.user_id}`;
@@ -103,15 +105,21 @@ export async function sign(
   if (signature === undefined) throw wrong();
   // The same signature again is the same yes, also after they have switched it off since: that stays as it is.
   if (row.signature === null) {
-    if ((await heldFor(app, person.user_id)) === 'frozen') throw frozen();
-    await transact(sql, async (tx) => {
+    const held = await heldFor(app, person.user_id);
+    if (held === 'frozen') throw frozen();
+    if (held !== null)
+      throw unseen('Nobody can say right now whether your account is frozen, so nothing was switched on. Try again in a moment.');
+    const stopped = await transact(sql, async (tx) => {
       await onePersonAtATime(tx, person.user_id);
       const now = await planNow(tx, person.user_id);
       if (row.runner !== app.runner || (now !== undefined && now.number > row.number)) throw over();
       await tx`UPDATE plans SET signature = ${signature}, signed_at = now(), for_dollars = ${given.get('dollars') ?? null}, for_shares = ${given.get('shares') ?? null}
         WHERE id = ${row.id} AND signature IS NULL`;
       await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
+      // It was decided by what they had wanted before.
+      return stopIns(tx, person.user_id);
     });
+    await letAllGo(app, stopped);
   }
   app.hurry();
   return overviewOf(app, person);
@@ -124,13 +132,14 @@ const notOn = () => new Refusal('savings.not_on', 'Your savings aren’t on.');
 /** Off at once. What is inside comes back by itself, and what they sign afterwards holds even without us. */
 export async function off(app: App, who: Who): Promise<{ toSign: ToSign[]; overview: Overview }> {
   const person = await app.people.me(who);
-  const row = await transact(app.sql, async (tx) => {
+  const { row, stopped } = await transact(app.sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
     const now = await planNow(tx, person.user_id);
     if (now === undefined) throw notOn();
     await tx`UPDATE plans SET off_at = now() WHERE user_id = ${person.user_id} AND signature IS NOT NULL AND off_at IS NULL`;
-    return now;
+    return { row: now, stopped: await stopIns(tx, person.user_id) };
   });
+  await letAllGo(app, stopped);
   app.hurry();
   return { toSign: stopWords(app, row), overview: await overviewOf(app, person) };
 }

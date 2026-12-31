@@ -1,6 +1,6 @@
 /** What the ideas of somebody do with one coin, for its page on the computer and on the phone. */
 import { useContext } from 'react';
-import { ideasAt, type IdeaHere } from '../../base/also.ts';
+import { ideasAt, type IdeaHere } from '../../base/also-said.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { MarketId } from '../../plug.ts';

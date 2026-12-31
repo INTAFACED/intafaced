@@ -38,6 +38,7 @@ export interface PersonRow {
   readonly wallet: Address;
   readonly pool: Address;
   readonly over_since: Date | null;
+  readonly held_at: Date | null;
   readonly day: 'calm' | 'dry';
   readonly to_do: 'month' | 'loss' | null;
   readonly made: boolean;
@@ -74,6 +75,8 @@ export interface MoveRow {
   readonly everything: boolean;
   readonly because: 'level' | 'payment' | 'off';
   readonly units: string;
+  /** What has to come out at least. */
+  readonly least: string;
   readonly run: Hex;
   readonly before: bigint;
   readonly created_at: Date;
@@ -82,10 +85,14 @@ export interface MoveRow {
   readonly sent_tx: Hex | null;
   readonly problem: string | null;
   readonly over: 'pool_short' | 'ran_out' | 'wallet_off' | 'frozen' | null;
+  /** The network has had it, and could still take it. It isn't sent again. */
+  readonly gave_up: 'pool_short' | 'ran_out' | 'frozen' | null;
   readonly fee_wei: string | null;
   /** From `runs`: what became of it. Null: nothing yet. */
   readonly run_units: string | null;
   readonly run_tx: Hex | null;
+  /** What it was sent for: one that was given up can still land, under the number of the next. Null: nothing landed, or nobody knows. */
+  readonly run_because: MoveRow['because'] | null;
   readonly run_block: bigint | null;
 }
 export interface CountedRow {
@@ -108,7 +115,8 @@ export const planOf = (row: PlanRow): Plan => ({
 });
 /** With what became of each. */
 export const movesWhere = (db: Db, where: postgres.PendingQuery<postgres.Row[]>) => db<MoveRow[]>`
-  SELECT m.*, r.units AS run_units, r.tx AS run_tx, r.block AS run_block
+  SELECT m.*, r.units AS run_units, r.tx AS run_tx, r.block AS run_block, (
+    SELECT o.because FROM moves o WHERE o.user_id = m.user_id AND o.sent_tx = r.tx ORDER BY o.created_at LIMIT 1) AS run_because
   FROM moves m LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way ${where}`;
 /** The plan that counts: of all that they signed, the one with the highest number. */
 export async function planNow(db: Db, userId: string): Promise<PlanRow | undefined> {

@@ -67,10 +67,12 @@ export class People {
       .sql`INSERT INTO people (user_id, handle, wallet) VALUES (${user_id}, ${handle}, ${wallet}) ON CONFLICT (user_id) DO NOTHING`;
     this.at.set(user_id, Infinity);
   }
-  async me(who: Who): Promise<Row> {
+  /** `now`: nothing but what is true at this moment will do. */
+  async me(who: Who, now = false): Promise<Row> {
     const { app, at } = this;
     const [known] = await app.sql<Row[]>`SELECT user_id, handle, wallet FROM people WHERE user_id = ${who.id}`;
-    if (known?.wallet && Date.now() - (at.get(who.id) ?? 0) < FRESH_MS) return known;
+    // Somebody made up is never asked about.
+    if (known?.wallet && (at.get(who.id) === Infinity || !now) && Date.now() - (at.get(who.id) ?? 0) < FRESH_MS) return known;
     try {
       const { handle, wallet } = await app.directory.me(who);
       const [row] = await app.sql<Row[]>`
@@ -79,16 +81,17 @@ export class People {
         RETURNING user_id, handle, wallet`;
       if (at.size > 10_000) at.clear();
       at.set(who.id, Date.now());
-      if (row) return row;
+      // A wallet that they had before is good enough to show, and never to be paid into.
+      if (row) return now ? { ...row, wallet } : row;
     } catch (err) {
       app.log.warn({ err }, 'who somebody is could not be asked');
     }
-    if (known) return known;
+    if (known && !now) return known;
     throw new Refusal('get_paid.names_unavailable', 'We can’t look you up right now. Try again in a moment.');
   }
 }
-export async function walletOf(app: App, who: Who): Promise<Row & { wallet: Address }> {
-  const me = await app.people.me(who);
+export async function walletOf(app: App, who: Who, now = false): Promise<Row & { wallet: Address }> {
+  const me = await app.people.me(who, now);
   if (me.wallet === null) throw new Refusal('get_paid.no_wallet', 'Make your wallet first.');
   return { ...me, wallet: me.wallet };
 }
@@ -105,11 +108,17 @@ export function strangerOf(headers: IncomingHttpHeaders): Buyer {
   return { of: keyHash(key.data), userId: null };
 }
 
-/** Whoever froze everything of theirs signs nothing new away, so nothing of it goes by itself once they have thawed it. */
-export async function notFrozen({ freeze }: Pick<App, 'freeze'>, userId: string | null): Promise<void> {
-  if (userId === null) return;
-  const frozen = await freeze.frozen(userId).catch(() => {
-    throw new Refusal('get_paid.account_unseen', 'We can’t check your account right now. Nothing was sent. Try again in a moment.');
+const unseen = () =>
+  new Refusal('get_paid.account_unseen', 'We can’t check your account right now. Nothing was sent. Try again in a moment.');
+/** The accounts that this wallet belongs to, of whoever pays without having signed in. None: whoever holds it has none here. */
+export const ownersOf = ({ wallets }: Pick<App, 'wallets'>, wallet: Address): Promise<readonly string[]> =>
+  wallets.ownersOf(wallet).catch(() => {
+    throw unseen();
   });
-  if (frozen) throw new Refusal('get_paid.frozen', 'Your account is frozen, so nothing was sent.');
+/** Whoever froze everything of theirs signs nothing new away, so nothing of it goes by itself once they have thawed it. */
+export async function notFrozen({ freeze }: Pick<App, 'freeze'>, accounts: readonly string[]): Promise<void> {
+  const frozen = await Promise.all(accounts.map((id) => freeze.frozen(id))).catch(() => {
+    throw unseen();
+  });
+  if (frozen.includes(true)) throw new Refusal('get_paid.frozen', 'Your account is frozen, so nothing was sent.');
 }

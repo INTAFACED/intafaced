@@ -10,6 +10,11 @@ use crate::partner::{TestPartner, door::OVER_THE_DAY};
 
 const CENT: i128 = 10_000_000_000_000_000;
 
+/// What of it a purchase can take: whole cents, and never less than nothing.
+pub(crate) fn in_cents(a: Amount) -> Amount {
+    Amount::from_scaled(a.max(Amount::ZERO).scaled() / CENT * CENT)
+}
+
 /// The rules a purchase has to pass: up to how much each lets through, and what it says above that.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Room(Vec<(Amount, &'static str)>);
@@ -25,10 +30,9 @@ impl Room {
 
     /// The most that passes them all, in whole cents, and the rule that a cent more would meet.
     pub(crate) fn most(&self) -> (Amount, &'static str) {
-        let whole = |a: Amount| Amount::from_scaled(a.max(Amount::ZERO).scaled() / CENT * CENT);
         self.0
             .iter()
-            .map(|(up_to, code)| (whole(*up_to), *code))
+            .map(|(up_to, code)| (in_cents(*up_to), *code))
             .reduce(|least, next| if next.0 < least.0 { next } else { least })
             .unwrap_or((Amount::ZERO, "bank.card_not_active"))
     }

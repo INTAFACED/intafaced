@@ -15,11 +15,19 @@ export interface Paying {
   readonly validAfter: bigint;
   readonly validBefore: bigint;
   readonly signed: boolean;
+  /** Nobody has said yet whether its wallet can promise it: what is only asked for lets nobody in and is never sent. */
+  readonly asks: boolean;
   readonly stopAsked: boolean;
   readonly dead: boolean;
   readonly shortSince: bigint | null;
   /** Whoever pays has frozen everything, or nobody could say whether they have. */
   readonly paused: boolean;
+  /** Nothing of theirs has held it back so far: the wallet had enough and nobody froze it. */
+  readonly willing: boolean;
+  /** We have handed it to the network at least once, so it can still arrive. */
+  readonly wasSent: boolean;
+  /** Its time ran out through no fault of theirs, and that is written down: the time it was for costs nothing. */
+  readonly excused: boolean;
   readonly seen: 'paid' | 'stopped' | null;
   readonly outcome: 'paid' | 'stopped' | 'missed' | null;
 }
@@ -32,6 +40,8 @@ export interface Case {
   /** Null: there is no group. False: the doorman can't work there. */
   readonly door: boolean | null;
   readonly seat: SeatIs;
+  /** The chat has said so a moment ago. False: it hasn't answered for a while, so nobody is charged for standing there. */
+  readonly seatSeen: boolean;
   /** Since when they are where they are. */
   readonly seatAt: bigint | null;
   /** Until when it costs nothing. */
@@ -39,6 +49,8 @@ export interface Case {
   readonly stopAsked: boolean;
   /** In order. */
   readonly payments: readonly Paying[];
+  /** The money has still to come to an address of its own, and this is how long it is waited for. Null: whoever pays has it already. */
+  readonly waitsUntil: bigint | null;
   /** So long after the paid time somebody stays, and so long a payment for the next one can still go. */
   readonly grace: bigint;
   /** So long somebody may be in while a wallet that was emptied can't pay for the first time. */
@@ -57,6 +69,8 @@ export interface Verdict {
   readonly held: ReadonlyMap<string, Why>;
   /** Will never be sent any more: whoever it was for has been put out. */
   readonly dies: ReadonlySet<string>;
+  /** Of those: the ones whose time is theirs all the same, because it was us who didn't send them. */
+  readonly excuses: ReadonlySet<string>;
   /** The next one that goes by itself. */
   readonly next: Paying | null;
   /** Signed for a day still to come, with what would hold it back if that day were now. Null: nothing would. */
@@ -64,15 +78,40 @@ export interface Verdict {
   readonly state: Purchase['state'];
 }
 
-export const landed = (p: Paying): boolean => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid');
+/** It came, and whoever paid had said yes to it here. What somebody sends by themselves buys nothing: nobody has let them have it at that price. */
+export const landed = (p: Paying): boolean => p.signed && (p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid'));
 /** Signed, and we may still send it one day. */
 const alive = (p: Paying): boolean => p.signed && !p.stopAsked && !p.dead && p.outcome === null && p.seen === null;
 
 export function judge(c: Case): Verdict {
   const { payments, now } = c;
+  const member = c.kind === 'member';
   const paid = payments.filter(landed);
-  const ends = paid.flatMap((p) => p.covers?.until ?? []);
-  const last = ends.reduce((a, b) => (a > b ? a : b), c.freeUntil);
+  // Nobody is in for having opened a link. Whoever was brought along, or has free days, begins with their yes.
+  const freeUntil = payments.some((p) => p.signed && !p.asks) ? c.freeUntil : 0n;
+  /** They had said yes and stood in the group, and nothing of theirs held it back. That it wasn't sent in time is ours, and nobody is put out for it. */
+  const isExcused = (p: Paying): boolean =>
+    p.excused ||
+    (now !== null &&
+      member &&
+      p.covers !== null &&
+      (paid.length > 0 || freeUntil > 0n) &&
+      p.signed &&
+      !p.stopAsked &&
+      !c.stopAsked &&
+      !p.dead &&
+      p.seen === null &&
+      (p.outcome === null || p.outcome === 'missed') &&
+      now >= p.validBefore &&
+      p.willing &&
+      p.shortSince === null &&
+      p.units <= c.units &&
+      c.offer !== 'ended' &&
+      (c.door === null || c.seat === 'in'));
+  const excused = payments.filter(isExcused);
+  /** Time that is theirs. */
+  const had = [...paid, ...excused].flatMap((p) => p.covers ?? []);
+  const last = had.reduce((a, { until }) => (a > until ? a : until), freeUntil);
   const paidUntil = last > 0n ? last : null;
   if (now === null)
     return {
@@ -82,19 +121,22 @@ export function judge(c: Case): Verdict {
       send: new Set(),
       held: new Map(),
       dies: new Set(),
+      excuses: new Set(),
       next: null,
       later: new Map(),
       state: 'unclear',
     };
 
+  if (c.waitsUntil !== null && paid.length === 0) return waiting(c.waitsUntil, now);
+
   // The first payment is a promise while its time lasts: it is taken once they are in. Only the very first can be one: whoever never came or never had
   // the money isn't let in, and charged, by a later month that they signed at the same time.
+  // Without free days it was made out for now. Where that still seems to lie ahead, another service of ours was some seconds faster.
   const [first] = payments;
-  const isNew = paid.length === 0 && c.freeUntil <= now;
-  const promise = isNew && first && alive(first) && first.validAfter < now && now < first.validBefore ? first : undefined;
+  const isNew = paid.length + excused.length === 0 && freeUntil <= now;
+  const promise = isNew && first && alive(first) && !first.asks && now < first.validBefore ? first : undefined;
   const never = isNew && first !== undefined && first.signed && promise === undefined && first.validAfter < now;
   const cheated = promise?.shortSince != null && now >= promise.shortSince + c.trust;
-  const member = c.kind === 'member';
   const over = c.offer === 'ended';
 
   const stays: bigint[] = [];
@@ -109,46 +151,72 @@ export function judge(c: Case): Verdict {
   const held = new Map<string, Why>();
   const dies = new Set<string>();
   const later = new Map<string, Why | null>();
-  const whyNot = (p: Paying): Why | null => {
+  const whyNot = (p: Paying, isDue: boolean): Why | null => {
     if (!member) return null;
     if (p.units > c.units) return 'price';
     if (c.door === null) return null;
-    if (!c.door) return 'door';
+    if (!c.door || (isDue && c.seat === 'in' && !c.seatSeen)) return 'door';
     return c.seat === 'in' ? null : c.seat === 'left' ? 'left' : 'seat';
   };
   for (const p of payments) {
     if (!alive(p)) continue;
-    // One month is paid once. After one of them came in, whatever else covers the same time isn't sent.
-    const { covers } = p;
-    const isPaid = covers !== null && paid.some((q) => q.covers !== null && q.covers.from < covers.until && covers.from < q.covers.until);
-    if (p.validAfter >= now) {
-      if (!isPaid && !over && !c.stopAsked) later.set(p.id, whyNot(p));
+    if (p.asks && now < p.validBefore && !over && !c.stopAsked) {
+      held.set(p.id, 'paused');
       continue;
     }
-    // Its time is over, or whoever it was for is out: nobody is charged for a door that is shut to them, not even when they have money again.
-    if (now >= p.validBefore || over || (member && !mayBeIn) || isPaid) {
+    // One month is paid once. After one of them came in, whatever else covers the same time isn't sent.
+    const { covers } = p;
+    const isPaid = covers !== null && !isExcused(p) && had.some((q) => q.from < covers.until && covers.from < q.until);
+    if (p.validAfter >= now) {
+      if (!isPaid && !over && !c.stopAsked) later.set(p.id, whyNot(p, false));
+      continue;
+    }
+    // Its time is over, or whoever it was for is out: nobody is charged for a door that is shut to them, not even when they have money again. Nor is one
+    // sent again that had arrived when they said stop, and that the network has taken back since.
+    if (now >= p.validBefore || over || c.stopAsked || (member && !mayBeIn) || isPaid) {
       dies.add(p.id);
       continue;
     }
-    const why = whyNot(p);
+    const why = whyNot(p, true);
     if (why === null) send.add(p.id);
     else held.set(p.id, why);
   }
 
   const next = over || c.stopAsked || never ? null : (payments.find((p) => alive(p) && !dies.has(p.id) && p.validAfter >= now) ?? null);
-  return { paidUntil, inUntil, mayBeIn, send, held, dies, next, later, state: stateOf(now) };
+  const excuses = new Set(excused.flatMap((p) => (p.excused ? [] : [p.id])));
+  return { paidUntil, inUntil, mayBeIn, send, held, dies, excuses, next, later, state: stateOf(now) };
 
+  /** Signed for an empty address. Nobody is in for it, nothing of it is sent, and when nothing comes it was never anything. */
+  function waiting(until: bigint, at: bigint): Verdict {
+    const [one] = payments;
+    const goes = one !== undefined && at < until && c.offer !== 'ended' && !c.stopAsked;
+    const waits = goes && alive(one);
+    const isOpen = goes && !one.signed && one.outcome === null;
+    return {
+      paidUntil: null,
+      inUntil: null,
+      mayBeIn: false,
+      send: new Set(),
+      held: new Map(waits ? [[one.id, member && one.units > c.units ? ('price' as const) : ('funds' as const)]] : []),
+      dies: new Set(waits ? [] : payments.filter(alive).map((p) => p.id)),
+      excuses: new Set(),
+      next: null,
+      later: new Map(),
+      state: waits ? 'to_fund' : isOpen ? 'to_sign' : 'over',
+    };
+  }
   function stateOf(at: bigint): Purchase['state'] {
     const signed = payments.some((p) => p.signed || p.seen !== null || p.outcome !== null);
-    if (!signed && c.freeUntil <= at)
-      return first === undefined || (first.outcome === null && at < first.validBefore && !over) ? 'to_sign' : 'over';
-    if (!member) return paid.length > 0 ? 'on' : payments.some((p) => send.has(p.id)) ? 'going' : 'over';
+    if (!signed) return first === undefined || (first.outcome === null && at < first.validBefore && !over) ? 'to_sign' : 'over';
+    if (paid.length === 0 && first?.asks && held.has(first.id)) return 'paused';
+    const due = payments.find((p) => send.has(p.id));
+    if (!member) return paid.length > 0 ? 'on' : due === undefined ? 'over' : due.paused ? 'paused' : 'going';
     if (paidUntil !== null && paidUntil > at) return c.stopAsked || over ? 'ends' : 'on';
-    if (promise && mayBeIn) return held.has(promise.id) ? 'door' : 'going';
-    // Between two months the next one is on its way, and only a wallet that is short or a payment kept back makes it late.
+    if (promise && mayBeIn) return held.has(promise.id) ? 'door' : promise.paused ? 'paused' : 'going';
+    // Between two months the next one is on its way. What we keep back ourselves, or what a freeze keeps back, is never called a wallet that is short.
     if (mayBeIn) {
-      const due = payments.find((p) => send.has(p.id));
-      return due && due.shortSince === null && !due.paused ? 'going' : 'short';
+      if (due) return due.paused ? 'paused' : due.shortSince === null ? 'going' : 'short';
+      return payments.some((p) => held.get(p.id) === 'door') ? 'paused' : 'short';
     }
     return 'over';
   }
@@ -157,16 +225,22 @@ export function judge(c: Case): Verdict {
 /** What one payment is, for whoever may see it. */
 export function stateOfPayment(
   p: Paying,
-  { verdict, now, sends }: { verdict: Pick<Verdict, 'held' | 'dies' | 'send'>; now: bigint | null; sends: boolean },
+  { verdict, now, sends }: { verdict: Pick<Verdict, 'held' | 'dies' | 'excuses' | 'send'>; now: bigint | null; sends: boolean },
 ): { readonly state: PaymentState; readonly why: Why | null } {
   const say = (state: PaymentState, why: Why | null = null) => ({ state, why });
+  // Its time is over in the newest block. Until that block is there for good the network could still turn back to before it.
+  if (p.outcome !== 'paid' && p.seen === null && (p.excused || verdict.excuses.has(p.id)))
+    return say(p.outcome === null ? 'stopping' : 'missed', 'ours');
+  if ((p.outcome === 'paid' || p.seen === 'paid') && !p.signed) return say(p.outcome === 'paid' ? 'paid' : 'arrived', 'stray');
   if (p.outcome !== null) return say(p.outcome);
   // Nobody signed it, so there is nothing to take back, stopped or not.
   if (!p.signed && p.seen === null) return say('to_sign');
   if (now === null) return say('unclear');
   if (p.seen === 'paid') return say('arrived');
-  if (p.seen === 'stopped' || p.stopAsked || p.dead || verdict.dies.has(p.id)) return say('stopping');
-  if (p.validAfter >= now) return say('planned');
+  if (p.seen === 'stopped') return say('stopping');
+  if (p.stopAsked || p.dead || verdict.dies.has(p.id)) return say('stopping', p.wasSent ? 'sent' : null);
+  // Signed for later isn't agreed to yet either, and then it may never go.
+  if (p.validAfter >= now) return say('planned', p.asks ? 'paused' : null);
   const why = verdict.held.get(p.id);
   if (why !== undefined) return say('held', why);
   if (p.paused) return say('held', 'paused');

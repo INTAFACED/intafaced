@@ -3,11 +3,12 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { PracticeChat } from '@intafaced/get-paid-contract';
 import { until } from '@intafaced/feature-test-kit';
 import { z } from 'zod';
+import { keptDiscord, PretendDiscord, type Guild, type Person } from './discord.js';
 import { linkIn, People } from './people.js';
 import { keptTelegram, LostAnswer, PretendTelegram, type Chat, type User } from './telegram.js';
 
 /**
- * The town in which people practise getting paid: a chat like Telegram with a doorman in it, and made-up people who buy. It is a program of its own on
+ * The town in which people practise getting paid: chats like Telegram and Discord with a doorman in them, and made-up people who buy. It is a program of its own on
  * this machine, and the service talks to it as it would to the real chat, by the same calls. Another address and another key, and it is the real one.
  * tooling/beta/beta-rooms.mjs runs it beside the service. It says READY with the moment it first began.
  *
@@ -21,7 +22,14 @@ if (!Number.isInteger(port) || port <= 0 || service === '' || file === '')
   throw new Error('TOWN_PORT, TOWN_SERVICE and TOWN_KEEP have to be set');
 const here = `http://127.0.0.1:${port}`;
 
-const keptSchema = z.object({ epoch: z.string(), telegram: keptTelegram, accounts: z.array(z.tuple([z.string(), z.number()])) });
+const keptSchema = z.object({
+  epoch: z.string(),
+  telegram: keptTelegram,
+  accounts: z.array(z.tuple([z.string(), z.number()])),
+  /** Not in what was kept before there was one. */
+  discord: keptDiscord.optional(),
+  inDiscord: z.array(z.tuple([z.string(), z.string()])).default([]),
+});
 function kept(): z.infer<typeof keptSchema> | null {
   if (!existsSync(file)) return null;
   try {
@@ -34,13 +42,21 @@ function kept(): z.infer<typeof keptSchema> | null {
 const before = kept();
 const epoch = before?.epoch ?? String(Date.now());
 const telegram = PretendTelegram.begin(`${here}/telegram`, before?.telegram);
-/** Which person of the chat a browser is. */
+const discord = PretendDiscord.begin(`${here}/discord`, before?.discord);
+/** Which person of each chat a browser is. */
 const accounts = new Map(before?.accounts ?? []);
-const people = new People(service, telegram, (words) => console.error(words));
+const inDiscord = new Map(before?.inDiscord ?? []);
+const people = new People(service, { telegram, discord }, (words) => console.error(words));
 
 let last = '';
 function keep(): void {
-  const now = JSON.stringify({ epoch, telegram: telegram.keep(), accounts: [...accounts] });
+  const now = JSON.stringify({
+    epoch,
+    telegram: telegram.keep(),
+    accounts: [...accounts],
+    discord: discord.keep(),
+    inDiscord: [...inDiscord],
+  });
   if (now === last) return;
   writeFileSync(`${file}.new`, now, { mode: 0o600 });
   chmodSync(`${file}.new`, 0o600);
@@ -59,7 +75,9 @@ function meOf(account: string): User {
   return user;
 }
 /** A browser opens a door. Null: it leads nowhere. */
-async function visit({ door, account, do: what }: z.infer<typeof chatAsk>): Promise<PracticeChat | null> {
+async function visit(ask: z.infer<typeof chatAsk>): Promise<PracticeChat | null> {
+  const { door, account, do: what } = ask;
+  if (door.startsWith(`${here}/discord/`) && URL.canParse(door)) return visitDiscord(ask);
   if (!door.startsWith(`${here}/telegram/`) || !URL.canParse(door)) return null;
   const me = meOf(account);
   const { searchParams } = new URL(door);
@@ -98,6 +116,57 @@ async function visit({ door, account, do: what }: z.infer<typeof chatAsk>): Prom
       lost: chat?.fault === 'lost',
       noRights: chat !== undefined && !telegram.isBotIn(chat),
     },
+    back: null,
+  };
+}
+/** Which server a door leads to is known only to the service, so somebody sees the one they came into last. */
+function visitDiscord({ door, account, do: what }: z.infer<typeof chatAsk>): PracticeChat | null {
+  const known = discord.keep().people.find((p) => p.id === inDiscord.get(account));
+  const me: Person = known ?? discord.person(`guest_${discord.keep().people.length + 1}`);
+  if (!known) inDiscord.set(account, me.id);
+  const yes = what === 'open' ? discord.sayYes(me, door) : null;
+  if (what === 'open' && yes === null) return null;
+  const leads = new URL(door).searchParams.get('scope')?.split(' ').includes('bot') ?? false;
+  const server: Guild | undefined = leads
+    ? discord.ownedBy(me)
+    : discord.keep().guilds.findLast((g) => g.members[me.id] !== undefined && g.owner_id !== me.id);
+  if (what === 'join') {
+    // By an invitation of anybody's, into the one they were in before.
+    const before = discord.keep().guilds.findLast((g) => g.joined[me.id] !== undefined && g.members[me.id] === undefined);
+    if (before) discord.comeIn(before, me.id);
+  }
+  if (server) {
+    if (what === 'leave') discord.leave(me, server);
+    if (server.owner_id === me.id) {
+      if (what === 'remove_doorman') discord.removeBot(server);
+      if (what === 'slow' || what === 'wait' || what === 'lost') discord.break(server, what);
+      if (what === 'well') discord.break(server, null);
+    }
+  }
+  const rooms = server?.rooms.find((r) => r.name === 'members')?.sees ?? [];
+  const isOf = (id: string) =>
+    id === server?.owner_id
+      ? 'owner'
+      : id === discord.bot.id
+        ? 'doorman'
+        : server?.members[id]?.some((r) => rooms.includes(r))
+          ? 'member'
+          : 'out';
+  return {
+    chat: 'discord',
+    title: server?.name ?? 'Discord',
+    people: Object.keys(server?.members ?? {}).map((id) => ({ name: discord.nameOf(id), is: isOf(id), me: id === me.id })),
+    said: discord
+      .toldTo(me.id)
+      .slice(-6)
+      .map((words) => ({ from: discord.bot.username, words })),
+    faults: {
+      slow: server?.fault === 'slow',
+      wait: server?.fault === 'wait',
+      lost: server?.fault === 'lost',
+      noRights: server !== undefined && !discord.isBotIn(server),
+    },
+    back: yes === null ? null : { chat: 'discord', code: yes.code, state: yes.state },
   };
 }
 /** The doorman answers in its own time. Nobody waits long for it. */
@@ -128,12 +197,13 @@ function peopleOf(chat: Chat, me: User): PracticeChat['people'] {
 }
 
 async function bodyOf(req: IncomingMessage): Promise<unknown> {
+  const isForm = req.headers['content-type'] === 'application/x-www-form-urlencoded';
   let text = '';
   for await (const part of req) {
     text += String(part);
     if (text.length > 64_000) throw new Error('too long');
   }
-  return text === '' ? {} : JSON.parse(text);
+  return text === '' ? {} : isForm ? Object.fromEntries(new URLSearchParams(text)) : JSON.parse(text);
 }
 const record = z.record(z.string(), z.unknown());
 
@@ -146,6 +216,19 @@ const server = createServer((req, res) => {
     const [, method] = /^\/telegram\/bot[^/]+\/(\w+)$/.exec(path) ?? [];
     if (method !== undefined) {
       const { status, body, afterMs = 0 } = await telegram.answer(method, record.parse(await bodyOf(req)));
+      return void setTimeout(() => say(status, body), afterMs);
+    }
+    if (path.startsWith('/discord/api/')) {
+      const {
+        status,
+        body,
+        afterMs = 0,
+      } = await discord.answer({
+        method: req.method ?? 'GET',
+        path: path.slice('/discord/api'.length),
+        authorization: req.headers.authorization ?? '',
+        body: record.parse(await bodyOf(req)),
+      });
       return void setTimeout(() => say(status, body), afterMs);
     }
     if (path === '/town/people') {

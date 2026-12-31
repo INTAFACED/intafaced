@@ -25,12 +25,13 @@ class TooLittle extends Refusal {
 /**
  * One person's payments, one at a time, each against what is really left. What the wallet has is asked of the network before the lock, at a block that is
  * written down with it, because the network can be slow. What is signed away is counted inside the lock, so the next one counts this one. The token itself
- * has the last word. Where other parts of the app pay from this wallet too, svc-money says what is free, and later it is asked for its yes.
+ * has the last word. Where other parts of the app pay from this wallet too, svc-money says what is free, and later it is asked for its yes. `kept`: so much
+ * of it svc-money keeps free for this very payment already.
  */
 export async function withMoney<T>(
   app: App,
   { id, wallet }: { id: string; wallet: Address },
-  work: (tx: Db, enough: (units: bigint) => Promise<void>) => Promise<T>,
+  work: (tx: Db, enough: (units: bigint, kept?: bigint) => Promise<void>) => Promise<T>,
 ): Promise<T> {
   seenNow(app);
   const { has, block } = await app.network.purse(wallet).catch(() => {
@@ -40,9 +41,9 @@ export async function withMoney<T>(
     const free = app.promises === null ? has : await app.promises.free({ id, wallet });
     return transact(app.sql, async (tx) => {
       await onePersonAtATime(tx, id);
-      return work(tx, async (units) => {
+      return work(tx, async (units, kept = 0n) => {
         const held = await heldBy(tx, id, { before: seenNow(app).time, wallet, after: block });
-        if (has - held < units || free < units) throw new TooLittle();
+        if (has - held < units || free + kept < units) throw new TooLittle();
       });
     });
   };

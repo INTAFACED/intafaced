@@ -11,6 +11,7 @@ import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueU
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { liveMarks } from '../../features/trade/venue/live-updates';
 import { asOfOf, clockOf, venueRead, type LiveRead, type Load } from '../../features/trade/venue/venue-reads';
+import { UNCONNECTED } from '../../shared/account-stands';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
@@ -257,7 +258,9 @@ const readWords = ({ code, message }: { code?: string; message: string }, why: s
  */
 export function answered<T>(one: Reading<{ value: T }>, why = 'It could not be read.'): Answer<T> {
   if (one.data) return { value: one.data.value, at: one.at, ...(one.failure || one.unsure ? { late: true } : {}) };
-  return one.failure && heldReadSeconds(one.failure) === null ? { missing: 'unread', why: readWords(one.failure, why) } : LOADING;
+  if (!one.failure || heldReadSeconds(one.failure) !== null) return LOADING;
+  const unread = { missing: 'unread', why: readWords(one.failure, why) } as const;
+  return one.failure.code === UNCONNECTED ? { ...unread, unconnected: true } : unread;
 }
 
 /** One of the app's shared sources (`data/poll.ts`). */

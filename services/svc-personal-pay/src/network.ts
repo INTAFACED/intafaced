@@ -20,6 +20,8 @@ import {
   http,
   parseAbi,
   parseEther,
+  TransactionNotFoundError,
+  TransactionReceiptNotFoundError,
   verifyTypedData,
   type Address,
   type Hex,
@@ -143,6 +145,23 @@ export class Network {
     return ((await this.client.getCode({ address: this.vault })) ?? '0x') !== '0x';
   }
   readonly vaultMaking = () => ({ to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) });
+
+  /** Whether something that we handed in can still do what it says: it waits for a block, or lies in one and worked. */
+  async isUnderWay(hash: Hex): Promise<boolean> {
+    try {
+      const [, receipt] = await Promise.all([
+        this.client.getTransaction({ hash }),
+        this.client.getTransactionReceipt({ hash }).catch((err: unknown) => {
+          if (err instanceof TransactionReceiptNotFoundError) return null;
+          throw err;
+        }),
+      ]);
+      return receipt?.status !== 'reverted';
+    } catch (err) {
+      if (err instanceof TransactionNotFoundError) return false;
+      throw err;
+    }
+  }
 
   /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
   async practise(relayer: Address): Promise<void> {

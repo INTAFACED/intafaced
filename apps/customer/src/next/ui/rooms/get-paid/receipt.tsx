@@ -1,19 +1,27 @@
 /** One payment that came in: what is certain about it, what can go back, and the way of the money to trading. */
 import { useState, type JSX } from 'react';
-import { cmp, sub } from '../../../base/dec.ts';
+import { cmp } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { sum } from '../../../get-paid/words.ts';
 import type { Came } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { Sum } from '../family.tsx';
 import { No, useGo, useHere } from './kit.tsx';
-import { timeOf } from './says.ts';
+import { keepSays, leavesSays, timeOf } from './says.ts';
 
 /** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
 export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet'>): boolean =>
   c.wallet !== null && c.final && c.back === '0' && c.backComing === '0';
-const whereIs = ({ wallet, final }: Came): string =>
-  wallet === null ? 'Paid by card.' : final ? 'In your wallet, for good.' : 'In your wallet. It is certain in a few minutes.';
+const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came): string =>
+  stray
+    ? `${from} sent this by themselves and never said yes to it here, so it bought nothing. If you don’t know what it is for, give it back.`
+    : back !== '0' || backComing !== '0'
+      ? `${sum(left)} of it stays in ${wallet === null ? 'Spending' : 'your wallet'}.`
+      : wallet === null
+        ? 'Paid by card, and in Spending.'
+        : final
+          ? 'In your wallet, for good.'
+          : 'In your wallet. It is certain in a few minutes.';
 
 export function Receipt({ code, id }: { code: string; id: string }): JSX.Element {
   const { engine, Box, to, trade } = useHere(),
@@ -37,6 +45,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
       </div>
     );
   const gone = came.left === '0' && came.backComing === '0';
+  const keep = keepSays(came);
   return (
     <div className="gr two">
       <div className="gr-col">
@@ -60,12 +69,13 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
                 {came.backAt ? `, ${timeOf(came.backAt)}` : ''}
               </Fact>
             ) : null}
-            {came.backComing !== '0' ? <Fact name="On its way back">{sum(came.backComing)}</Fact> : null}
+            {came.backComing !== '0' ? <Fact name={came.final ? 'On its way back' : 'Goes back'}>{sum(came.backComing)}</Fact> : null}
             {came.wallet === null ? null : <Fact name="From the wallet">{`${came.wallet.slice(0, 6)}…${came.wallet.slice(-4)}`}</Fact>}
             <Fact name="Receipt">
               <code>{came.id}</code>
             </Fact>
           </dl>
+          {keep === null ? null : <p className="rk-note">{keep}</p>}
           {came.transaction?.url ? (
             <a className="m-copy" href={came.transaction.url} target="_blank" rel="noreferrer">
               See it on the network
@@ -105,7 +115,6 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
   const { engine, Box, Hold } = useHere(),
     left = came.left,
     [on, open] = useState(false),
-    [opened, again] = useState(() => Date.now()),
     [text, type] = useState(left),
     { busy, no, run } = useGo(),
     valid = /^\d{1,12}(\.\d{1,6})?$/.test(text) && !/^0+(\.0+)?$/.test(text) && cmp(text, left) <= 0;
@@ -115,7 +124,7 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
       <Box title="Give it back">
         <div className="gr-in">
           <p className="rk-note">All of it or a part. It goes to the wallet it came from, and never to another one.</p>
-          <button type="button" className="press quiet" onClick={() => (type(left), again(Date.now()), open(true))}>
+          <button type="button" className="press quiet" onClick={() => (type(left), open(true))}>
             Give back
           </button>
         </div>
@@ -126,23 +135,12 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
       <div className="gr-in">
         <label className="rk-field">
           <span>$</span>
-          <input
-            value={text}
-            inputMode="decimal"
-            aria-label="How much goes back"
-            onChange={(e) => (type(e.target.value.trim()), again(Date.now()))}
-          />
+          <input value={text} inputMode="decimal" aria-label="How much goes back" onChange={(e) => type(e.target.value.trim())} />
         </label>
         <p className={valid || text === '' ? 'rk-note' : 'rk-warn'}>
-          {!valid && text !== ''
-            ? `At most ${sum(left)} can go back.`
-            : valid && cmp(text, left) < 0
-              ? `${sum(sub(left, text))} of it stays with you.`
-              : came.final
-                ? 'It leaves your wallet at once.'
-                : 'It leaves your wallet as soon as the payment is certain.'}
+          {!valid && text !== '' ? `At most ${sum(left)} can go back.` : leavesSays(came, valid ? text : left)}
         </p>
-        <Hold off={!valid || busy} go={() => void run(() => engine.giveBack(came, text, opened)).then((done) => done && open(false))}>
+        <Hold off={!valid || busy} go={() => void run(() => engine.giveBack(came, text)).then((done) => done && open(false))}>
           {busy ? 'One moment' : valid ? `Hold to give back ${sum(text)}` : 'How much?'}
         </Hold>
         <button type="button" className="press quiet" onClick={() => open(false)}>

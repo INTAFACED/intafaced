@@ -263,6 +263,7 @@ const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
   '/arrivals',
   '/departures',
   '/own-moves',
+  '/loan',
   '/builder-fee-approval',
   '/fee-status',
   '/builder-totals',

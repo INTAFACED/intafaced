@@ -69,6 +69,7 @@ export interface Spending {
   readonly stays?: boolean;
   /** What of the coins the person set aside for a bill, or paid with by card before the shop collected it. No partner keeps that back. */
   readonly aside?: readonly Aside[];
+  readonly day?: Place['day'];
 }
 export interface Aside {
   readonly id: string;
@@ -80,6 +81,7 @@ export interface Aside {
 /** Money between two of the person's own places: it left one and hasn't reached the other. */
 export interface Between {
   readonly id: string;
+  readonly from?: Where;
   readonly to: Where;
   readonly asset: string;
   readonly amount: Dec;
@@ -115,6 +117,8 @@ export interface Have {
   readonly gaps: readonly Gap[];
   /** The moves between two places that the new one doesn't show yet, by the id of each. */
   readonly flying: readonly string[];
+  /** Out of the savings and in the wallet, which was last read before that: it is among what is on its way, and can be paid with. Left out: nothing is. */
+  readonly refill?: Dec;
   readonly copied: boolean;
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
@@ -278,6 +282,7 @@ export function haveOf(seen: Seen, now: number): Have {
     at: number,
     on?: readonly string[],
     because?: readonly Because[],
+    day?: Place['day'],
   ) => {
     const shown = stuck.filter((one) => positive(one.amount));
     const held = sumOf(shown.map((one) => dec(one.amount) ?? ZERO));
@@ -294,6 +299,7 @@ export function haveOf(seen: Seen, now: number): Have {
       at,
       ...(on ? { on } : {}),
       ...(because?.length ? { because } : {}),
+      ...(day ? { day } : {}),
       ...aside(where),
     });
   };
@@ -364,7 +370,18 @@ export function haveOf(seen: Seen, now: number): Have {
       own.stays ? undefined : own.because,
     );
   } else {
-    if (seen.trading.missing === 'unread') gap('trading', 'trading', 'Your trading account couldn’t be read');
+    if (seen.trading.missing === 'unread')
+      if (seen.trading.unconnected)
+        gaps.push({
+          id: 'trading',
+          where: 'trading',
+          words: 'This wallet isn’t connected for trading, so its trading account can’t be seen here',
+          asset: null,
+          amount: null,
+          since: now,
+          unconnected: true,
+        });
+      else gap('trading', 'trading', 'Your trading account couldn’t be read');
     place('trading', keeper, seen.address, ZERO, [], 'unknown', now);
   }
 
@@ -442,6 +459,9 @@ export function haveOf(seen: Seen, now: number): Have {
         stuck.why === 'other' && !own.stays ? setAside(own.aside ?? [], stuck, (coin) => worth('spending', coin).value) : [stuck],
         late ? 'old' : 'known',
         at,
+        undefined,
+        undefined,
+        own.day,
       );
     } else {
       if (seen.spending.missing === 'unread') gap('spending', 'spending', 'Spending couldn’t be read');
@@ -531,5 +551,16 @@ export function haveOf(seen: Seen, now: number): Have {
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
   const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
+  const refill = has(seen.between)
+    ? sumOf(seen.between.value.flatMap(({ from, to, amount }) => (from === 'savings' && to === 'wallet' ? (dec(amount) ?? []) : [])))
+    : ZERO;
+  return {
+    holdings,
+    places,
+    gaps,
+    flying: seen.between.flying ?? [],
+    ...(refill > ZERO ? { refill: str(refill) } : {}),
+    copied,
+    everything: incomplete || nobody ? null : str(sum),
+  };
 }

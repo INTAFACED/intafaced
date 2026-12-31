@@ -3,7 +3,7 @@ import { useMemo, useState, type JSX } from 'react';
 import { ChatWindow } from '../../../get-paid/chat.tsx';
 import { CHAT, PER, sum, when } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { Group, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
+import type { Chat, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
@@ -46,7 +46,11 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
         {member ? <Members offer={o} /> : null}
         {came.length > 0 || !member ? (
           <Box title="What came in since yesterday" className="gr-list">
-            {came.length === 0 ? <p className="rk-note">Nobody has paid yet. It stands here seconds after somebody does.</p> : null}
+            {came.length > 0 ? null : o.got === '0' ? (
+              <p className="rk-note">Nobody has paid yet. It stands here seconds after somebody does.</p>
+            ) : (
+              <p className="rk-note">Nothing since yesterday. {sum(o.got)} came before that.</p>
+            )}
             {came.map((c) => (
               <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
@@ -54,14 +58,17 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
         ) : null}
       </div>
       <div className="gr-col">
-        {member && o.state !== 'ended' ? <TheGroup offer={o} groups={morning.groups} practice={morning.practice} /> : null}
+        {member && o.state !== 'ended' ? (
+          <TheGroup offer={o} groups={morning.groups} chats={morning.chats} practice={morning.practice} />
+        ) : null}
         {member && o.state !== 'ended' ? <Bring offer={o} /> : null}
         {o.state !== 'ended' ? <Change offer={o} /> : null}
       </div>
     </div>
   );
 }
-function Link({ url }: { url: string }): JSX.Element {
+/** The link, as a code to scan and to copy. */
+export function Link({ url }: { url: string }): JSX.Element {
   const rows = useMemo(() => squareCode(url), [url]);
   return (
     <div className="gr-link">
@@ -116,6 +123,8 @@ function People({ offer }: { offer: Offer }): JSX.Element {
 function Members({ offer }: { offer: Offer }): JSX.Element {
   const { engine, Box } = useHere(),
     now = useLive(engine.members(offer.id)),
+    { busy, no, run } = useGo(),
+    [sure, ask] = useState<string | null>(null),
     all = known(now);
   return (
     <Box
@@ -136,22 +145,48 @@ function Members({ offer }: { offer: Offer }): JSX.Element {
               <b className={over ? 'dim' : ''}>{m.name}</b>
               <small>{memberSays(m, offer.every)}</small>
             </span>
-            {m.invite === null ? null : <Copy of={engine.urlOf(offer.code, m.invite)} words="Their link" />}
+            {m.invite !== null ? (
+              <Copy of={engine.urlOf(offer.code, m.invite)} words="Their link" />
+            ) : m.brought && !over && sure !== m.id && !m.payments.some((p) => p.state === 'arrived' || p.state === 'paid') ? (
+              <button type="button" className="m-copy" disabled={busy} onClick={() => ask(m.id)}>
+                Not them?
+              </button>
+            ) : null}
+            {sure === m.id ? (
+              <span className="gr-sure">
+                <small>
+                  Somebody else signed with the link of {m.name}? A new link puts them out, and {m.name} comes by it.
+                </small>
+                <button type="button" className="press quiet" onClick={() => ask(null)}>
+                  Leave it
+                </button>
+                <button
+                  type="button"
+                  className="press"
+                  disabled={busy}
+                  onClick={() => void run(() => engine.inviteAgain(offer.id, m.id)).then(() => ask(null))}
+                >
+                  {busy ? 'One moment' : 'New link'}
+                </button>
+              </span>
+            ) : null}
           </div>
         );
       })}
+      <No words={no} />
     </Box>
   );
 }
-function TheGroup({ offer, groups, practice }: { offer: Offer; groups: readonly Group[]; practice: boolean }): JSX.Element {
+type GroupProps = { offer: Offer } & Pick<Morning, 'groups' | 'chats' | 'practice'>;
+function TheGroup({ offer, groups, chats, practice }: GroupProps): JSX.Element {
   const { engine, Box } = useHere(),
     { busy, no, run } = useGo(),
     [opened] = useState(() => Date.now()),
     [chat, enter] = useState<string | null>(null),
     group = offer.group,
     ready = groups.filter((g) => g.state === 'ready'),
-    connect = async (): Promise<void> => {
-      const made = await run(() => engine.connect('telegram', opened));
+    connect = async (to: Chat): Promise<void> => {
+      const made = await run(() => engine.connect(to, opened));
       if (made) await run(() => engine.change(offer.id, { group: made.id }));
     };
   if (chat !== null)
@@ -173,8 +208,8 @@ function TheGroup({ offer, groups, practice }: { offer: Offer; groups: readonly 
         {group === null ? (
           <>
             <p className="rk-note">
-              Our bot lets whoever paid into your Telegram group, and takes them out when their time is over. Nobody is charged before they
-              are in.
+              Our bot lets whoever paid into your Telegram group or your Discord server, and shuts it to them when their time is over.
+              Nobody is charged before they are in.
             </p>
             {ready.map((g) => (
               <button
@@ -187,9 +222,11 @@ function TheGroup({ offer, groups, practice }: { offer: Offer; groups: readonly 
                 {g.title ?? 'Your group'}
               </button>
             ))}
-            <button type="button" className="press quiet" disabled={busy} onClick={() => void connect()}>
-              {busy ? 'One moment' : ready.length > 0 ? 'Another group' : 'Connect a group'}
-            </button>
+            {chats.map((c) => (
+              <button key={c} type="button" className="press quiet" disabled={busy} onClick={() => void connect(c)}>
+                {busy ? 'One moment' : ready.length > 0 ? `Another one in ${CHAT[c]}` : `Connect ${CHAT[c]}`}
+              </button>
+            ))}
           </>
         ) : (
           <>
@@ -198,12 +235,16 @@ function TheGroup({ offer, groups, practice }: { offer: Offer; groups: readonly 
             </p>
             <p className={group.state === 'trouble' ? 'rk-warn' : 'rk-note'}>
               {group.state === 'ready'
-                ? 'Our bot is in and keeps the door.'
+                ? group.chat === 'discord'
+                  ? 'Our bot is in and keeps the door. Whoever pays gets the role Members, which opens the room #members. Let it open any other room you like.'
+                  : 'Our bot is in and keeps the door.'
                 : group.state === 'trouble'
                   ? `${group.says ?? 'Our bot can’t work there.'} Nobody is charged meanwhile.`
-                  : 'One step left: add our bot to your group, and allow it to invite and remove people.'}
+                  : group.chat === 'discord'
+                    ? 'One step left: add our bot to your server. It makes a role and a room for your members.'
+                    : 'One step left: add our bot to your group, and allow it to invite and remove people.'}
             </p>
-            {group.door !== null && group.state === 'waits' ? (
+            {group.door !== null ? (
               <button
                 type="button"
                 className="press"
@@ -226,8 +267,8 @@ function broughtBy(text: string): { people: { name: string; paidUntil: number }[
   for (const line of text.split('\n').map((l) => l.trim())) {
     if (line === '') continue;
     const [, name = '', year, month, day] = /^(.+?)[\s,;]+(\d{4})-(\d{2})-(\d{2})$/.exec(line) ?? [],
-      // Until that day is over, where the leader lives.
-      until = new Date(Number(year), Number(month) - 1, Number(day) + 1).getTime();
+      // Until that day is over, where the leader lives. Its last second, so that it reads as the day they typed.
+      until = new Date(Number(year), Number(month) - 1, Number(day) + 1).getTime() - 1000;
     if (name === '' || !Number.isFinite(until) || new Date(until - DAY / 2).getDate() !== Number(day)) return { people, bad: line };
     people.push({ name, paidUntil: until });
   }
@@ -244,7 +285,8 @@ function Bring({ offer }: { offer: Offer }): JSX.Element {
       <Box title="Members you have already">
         <div className="gr-in">
           <p className="rk-note">
-            Bring them along. They are in until the day they paid you for, and pay here from then on, once they said yes.
+            Bring them along. Each gets a link of their own. Once they have signed they are in until the day they paid you for, and pay here
+            from then on.
           </p>
           <button type="button" className="press quiet" onClick={() => open(true)}>
             Bring them

@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import type { Wait, When } from '../../../plug/waits';
 import { countdown } from '../../../base/format';
 import { base, makes, clock, day, Icon, price, tone, Tool, units, useDeskEvents, useMarket, useNow, usePlug, useShell } from '../core';
+import { isReady } from '../../../base/wait-lines.ts';
 import { composing, ENTER } from '../../../base/keys.ts';
 import './waits.css';
 
@@ -82,12 +83,12 @@ export function WaitRow({ wait: w }: { wait: Wait }) {
       <td>{!w.draft || unread ? '–' : out ? 'Yes' : 'No'}</td>
       <td>{clock(w.at)}</td>
       <td>
-        {ready && w.draft ? (
+        {isReady(w) ? (
           <button className="waitGo" onClick={() => review(w.draft!)}>
             Review
           </button>
         ) : (
-          <span className="waitMode">{w.mode === 'send' ? 'Sends itself' : w.draft ? 'Asks you' : ''}</span>
+          <span className="waitMode">{w.mode === 'send' ? 'Sends itself' : ready ? 'Another wallet' : w.draft ? 'Asks you' : ''}</span>
         )}
         <Tool name="close" label={ready ? 'Let it pass' : 'Take away'} click={drop} />
       </td>

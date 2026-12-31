@@ -461,16 +461,18 @@ test('a room gets the one word it shares with whom it speaks to, and no other wo
 test('what a room asks of another one is blank where that one waits, and its address where it runs', () => {
   const real = roomsIn(everyService());
   const paths = roomPaths(folder('asks'));
-  const asked = (rooms) =>
+  const asked = (rooms, name = 'people-pay', setting = 'PERSONAL_PAY_MONEY_URL') =>
     envOf(
-      rooms.find((one) => one.name === 'people-pay'),
+      rooms.find((one) => one.name === name),
       { paths, dbPort: 18460, env: {} },
-    ).PERSONAL_PAY_MONEY_URL;
+    )[setting];
   assert.equal(asked(onBeta(real)), '');
   assert.equal(asked(onBeta(real.filter((one) => one.name !== 'money'))), '');
   const money = real.find((one) => one.name === 'money');
   for (const rooms of [real, onBeta(real.map((one) => ({ ...one, waitsOnBeta: undefined })))])
-    assert.equal(asked(rooms), `http://127.0.0.1:${money.port}`);
+    for (const who of [[], ['get-paid', 'GET_PAID_MONEY_URL']]) assert.equal(asked(rooms, ...who), `http://127.0.0.1:${money.port}`);
+  const alone = onBeta(real.map((one) => (one.name === 'get-paid' ? { ...one, waitsOnBeta: undefined } : one)));
+  assert.equal(asked(alone, 'get-paid', 'GET_PAID_MONEY_URL'), '', 'Get paid can open before it');
 });
 
 // Catches: everybody's payments refused because a part of the app that isn't running was expected to say first what it had promised.
@@ -478,9 +480,10 @@ test('the keeper of promises waits only for those that run beside it', () => {
   const real = roomsIn(everyService());
   const heard = (rooms) => rooms.find((one) => one.name === 'money').settings.MONEY_ROOMS;
   const opened = (...names) => onBeta(real.map((one) => (names.includes(one.name) ? { ...one, waitsOnBeta: undefined } : one)));
-  assert.equal(heard(real), 'people-pay,save');
+  assert.equal(heard(real), 'people-pay,get-paid,save');
   assert.equal(heard(opened('money')), 'people-pay');
   assert.equal(heard(opened('money', 'savings')), 'people-pay,save');
+  assert.equal(heard(opened('money', 'get-paid')), 'people-pay,get-paid');
 });
 
 // Catches: practice that reaches a real network, a room that practises without the word that makes it the beta, a pretend network that lives on
@@ -677,10 +680,12 @@ test('the names, ports and roles of the rooms are their own', () => {
   const all = roomsIn(everyService());
   assert.ok(all.length >= 7);
   for (const of of [(r) => r.schema, (r) => r.service, (r) => r.name]) assert.equal(new Set(all.map(of)).size, all.length);
-  // A page under a name of its own, or without one: asked by the app's front door, by other rooms, or by both.
+  // A page under a name of its own, which other rooms may ask too, or without one: asked by the app's front door, by other rooms, or by both.
   const byRooms = (r) => all.some(({ asks = {} }) => Object.values(asks).includes(r.name));
   for (const r of all) {
-    assert.equal([r.host, r.listen, r.door].every(Boolean), !r.edge && !byRooms(r), r.name);
+    const page = [r.host, r.listen, r.door];
+    assert.equal(page.some(Boolean), page.every(Boolean), `${r.name}: all of a page or nothing of one`);
+    assert.equal(page.every(Boolean), !r.edge && (Boolean(r.host) || !byRooms(r)), r.name);
   }
   assert.equal(new Set(all.map((r) => r.host ?? r.edge ?? r.name)).size, all.length);
   const ports = [

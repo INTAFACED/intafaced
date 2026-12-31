@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import type { SignInState } from '@intafaced/contracts/identity';
 import { apiKeyExpired } from './expire-api-key.js';
 
 export type ApiKeyOwnershipSnapshot = {
@@ -78,5 +79,19 @@ export class PlaceDoor {
     if (!row) return null;
     const expired = row.expires_at != null && row.expires_at.getTime() <= Date.now();
     return { id: row.id, userId: row.user_id, revoked: row.revoked || expired };
+  }
+
+  /** The sign-in that this session belongs to. Open as long as one of its sessions is, since each renewal of the tokens ends one and begins the next. */
+  async signInOf(sessionId: string): Promise<SignInState | null> {
+    const [row] = await this.sql<Array<{ user_id: string; is_open: boolean; since: Date }>>`
+      SELECT mine.user_id,
+             bool_or(each.revoked = false AND (each.expires_at IS NULL OR each.expires_at > now())) AS is_open,
+             min(each.created_at) AS since
+        FROM sessions mine
+        JOIN sessions each ON each.user_id = mine.user_id AND each.family_id = mine.family_id
+       WHERE mine.id = ${sessionId}
+       GROUP BY mine.user_id
+    `;
+    return row ? { userId: row.user_id, isOpen: row.is_open, since: row.since.toISOString() } : null;
   }
 }

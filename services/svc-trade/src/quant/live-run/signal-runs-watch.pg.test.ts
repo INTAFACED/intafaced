@@ -105,15 +105,7 @@ describe('what ends a strategy is looked at every time', () => {
     };
     const withoutItsStop = async (w: SignalWorld, run: Run) => {
       const clientOrderKey = `${(await w.first.store.ordersOf(run))[0]?.actionKey}:stop_loss`;
-      const { prepared, actionKey } = await w.first.door.prepare(w.person, {
-        owner: w.owner,
-        subAccount: run.subAccount,
-        signer: { role: 'owner', address: w.owner },
-        actionKey: `test:cancel:${run.runId}`,
-        intent: { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey },
-        removesStop: true,
-      });
-      await w.first.door.submit(w.person, actionKey, await w.sign(prepared));
+      await w.atTheExchange({ kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey }, run.subAccount);
     };
 
     // Catches: one figure that is missing, and with it every other reason to stop goes unseen.

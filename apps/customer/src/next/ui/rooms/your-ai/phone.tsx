@@ -8,7 +8,23 @@ import type { ScreenProps } from '../screen.ts';
 import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx';
 import { Connect } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
-import { May, NEW, Others, Outside, Runs, Stops, Tell, Why, othersOf, said, useRoom, useSignedIn, whatOf, type Room } from './room.tsx';
+import {
+  Accounts,
+  May,
+  NEW,
+  Others,
+  Outside,
+  Runs,
+  Stops,
+  Tell,
+  Why,
+  othersOf,
+  said,
+  useRoom,
+  useSignedIn,
+  whatOf,
+  type Room,
+} from './room.tsx';
 import { isOn } from './state.ts';
 import '../../lab/lab.css';
 import '../../lab/alone/alone.css';
@@ -45,6 +61,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
     return (
       <div className="aip">
         <Pane className="ai-main" label="Your AI">
+          <Accounts room={room} />
           <h2 className="ai-says">{at === NEW ? 'Connect another one' : 'Let your AI find the idea. You decide if it trades.'}</h2>
           {words || !inbox ? (
             <p className="rk-note" role="status">
@@ -82,6 +99,7 @@ function Job({
   return (
     <div className="aip">
       <Pane className="ai-main" label="Its idea">
+        <Accounts room={room} />
         {lab ? <Runs room={room} job={job} lab={lab} phone /> : null}
         <Stops alone={room.alone} entry={room.entry} />
         {idea && lab ? (

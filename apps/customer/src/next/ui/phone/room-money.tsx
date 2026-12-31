@@ -1,3 +1,4 @@
+import { Win } from '../rooms/payday/win.tsx';
 import { Payday, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { useContext, useState, type JSX } from 'react';
@@ -697,7 +698,8 @@ export function MoneyRoom(): JSX.Element {
         </Pane>
       ) : null}
       <PhoneFromWallet />
-      <Payday inline />
+      <Payday inline on={Pane} />
+      <Win open={(id) => open({ k: 'move', id }, -1)} />
       <PhoneBills />
       {parts.length > 1 ? (
         <Pane className="made" label="What it is made of">

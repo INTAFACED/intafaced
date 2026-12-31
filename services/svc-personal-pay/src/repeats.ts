@@ -88,7 +88,7 @@ export async function createRepeat(
     });
   }
   const { repeat, payments } = await mineWith(app, who, input.id);
-  const unsigned = payments.filter((p) => !p.is_signed && p.outcome === null);
+  const unsigned = payments.filter((p) => !p.is_signed && p.held_at === null && p.outcome === null);
   await lookedAt(app, unsigned, input.sawChange);
   const [first] = payments;
   if (!first) throw new Error('a repeat without payments');
@@ -101,7 +101,8 @@ export async function createRepeat(
 
 export async function signRepeat(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Repeat> {
   const { payments } = await mineWith(app, who, id);
-  await takeSignatures(app, who, { rows: payments, signatures });
+  // One that a freeze kept back is paid by itself, with a new yes.
+  await takeSignatures(app, who, { rows: payments.filter((p) => p.held_at === null), signatures });
   return readRepeat(app, who, id);
 }
 export async function repeatStopWords(app: App, who: Who, id: string): Promise<{ toSign: ToSign[] }> {

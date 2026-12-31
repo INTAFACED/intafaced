@@ -5,14 +5,17 @@ import { lowerHex, Refusal, writtenCalls, type Serve } from '@intafaced/feature-
 import * as call from '@intafaced/get-paid-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from './app.js';
+import type { Doorman } from './doorman.js';
 import type { Example } from './example.js';
 import * as backs from './backs.js';
+import * as address from './address.js';
 import * as buys from './buys.js';
 import * as cards from './cards.js';
 import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import type { Practice } from './practice.js';
 import type { GroupRow, OfferRow } from './rows.js';
+import type { Trading } from './trading.js';
 import { inTurn } from './turns.js';
 import { morningOf, pageOf, purchaseOf } from './views.js';
 
@@ -23,7 +26,11 @@ const LONGEST_MS = 366 * DAY_MS;
  * What isn't somebody's own is not found, whatever it is. A refusal is only for what is certain: whoever reads that nothing was sent pays again. What
  * broke in the middle is `get_paid.internal`, and then the purchase itself says what became of it.
  */
-export function registerRoutes(server: FastifyInstance, app: App, example: Pick<Example, 'looked'>): void {
+export function registerRoutes(
+  server: FastifyInstance,
+  app: App,
+  { example, arrive }: { example: Pick<Example, 'looked'>; arrive: Doorman['arrive'] },
+): void {
   const { who, settings } = app;
   retainRawBody(server);
   const written = writtenCalls(server, 'get_paid');
@@ -61,14 +68,23 @@ export function registerRoutes(server: FastifyInstance, app: App, example: Pick<
     const now = Date.now();
     return morningOf(app, me.id, new Date(Number.isFinite(asked) ? Math.min(now, Math.max(now - LONGEST_MS, asked)) : now - DAY_MS));
   });
+  const trading = (): Trading => {
+    if (app.trading === null) throw new Refusal('get_paid.trading_unset', 'Trading records can’t be read here right now.');
+    return app.trading;
+  };
+  serve(call.TRADING_SHOW, ({ req, input }) => trading().show(app, who(req.headers), { ...input, wallet: lowerHex(input.wallet) }));
+  serve(call.TRADING_HIDE, ({ req }) => trading().hide(who(req.headers).id));
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
   serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), { id: idOf(params), change: input }));
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));
   serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
+  serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
   serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.GROUPS_CREATE, ({ req, input }) => offers.createGroup(app, who(req.headers), input));
+  serve(call.GROUP_ARRIVE, ({ req, input }) => arrive(input.chat, { ...input, owner: who(req.headers).id }));
+  serve(call.OPEN_ARRIVE, ({ input }) => arrive(input.chat, { ...input, owner: null }));
   serve(call.GROUP_READ, ({ req, params }) => offers.readGroup(app, who(req.headers), idOf(params)));
 
   serve(call.PAGE_READ, async ({ params }) => {
@@ -110,6 +126,10 @@ export function registerRoutes(server: FastifyInstance, app: App, example: Pick<
   serve(call.OPEN_BUY_STOP_SIGN, ({ req, params, input }) => buys.stopSigned(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.BUY_STAY, ({ req, params }) => buys.stay(app, mine(req), idOf(params)));
   serve(call.OPEN_BUY_STAY, ({ req, params }) => buys.stay(app, theirs(req), idOf(params)));
+  serve(call.BUY_DOOR, ({ req, params }) => buys.newDoor(app, mine(req), idOf(params)));
+  serve(call.OPEN_REST_CREATE, ({ req, params, input }) => address.createRest(app, theirs(req), { ...input, purchase: idOf(params) }));
+  serve(call.OPEN_REST_SIGN, ({ req, params, input }) => address.signRest(app, theirs(req), { id: idOf(params), ...input }));
+  serve(call.OPEN_BUY_DOOR, ({ req, params }) => buys.newDoor(app, theirs(req), idOf(params)));
 
   const { serviceVerifier: verifier, s2sMode: mode } = s2sFromEnv(settings, 'svc-get-paid');
   /** Whose signature it is, and never what the call says. */

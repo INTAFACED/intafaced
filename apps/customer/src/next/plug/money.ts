@@ -82,6 +82,8 @@ export interface Place {
   stuck: readonly Stuck[];
   /** Of the trading account: why less may leave than lies free, the largest first. Missing: nothing more is kept back, or its exchange doesn't say. */
   because?: readonly Because[];
+  /** Of Spending: what may still go to others now by the limit for 24 hours. `everything`: what leaves the wallet counts too. Missing: nobody said it. */
+  day?: { readonly left: Dec; readonly everything: boolean };
   /** `unknown`: it couldn't be read, or what could be holds nothing. Its figures are then zero with a line in `gaps`: never show them alone. */
   read: 'known' | 'old' | 'unknown';
   at: Time;
@@ -103,6 +105,8 @@ export interface Gap {
   since: Time;
   /** It lies beside a copied account, so the total is whole without it. */
   aside?: true;
+  /** The wallet was never connected for trading. Asking again changes nothing: only the person can. */
+  unconnected?: true;
 }
 
 /**
@@ -295,6 +299,8 @@ export interface Move {
   returned?: true;
   /** So much of `amount` is held or set aside where it comes from, and still counts there. */
   waits?: string;
+  /** The payday it carries out, by the key of its week (`PaydayPlan.moves`). Missing: no payday, or it was sent on another device. */
+  payday?: string;
   /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
   elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */
@@ -467,6 +473,8 @@ export interface Activity {
   gaps: readonly string[];
   /** What is still being asked for, by name. Every line here is right, and some may still come. Left out: nothing. */
   coming?: readonly string[];
+  /** The wallet isn't connected for trading: what its trading account did is not here, and `gaps` says so. No lines then don't mean that nothing happened. */
+  unconnected?: true;
   more: boolean;
 }
 /** The whole page of what happened, from one reading, so that its days, weeks, trades and lines say the same. */
@@ -484,7 +492,8 @@ export interface Drawn {
   gaps: readonly string[];
 }
 /**
- * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `rounding` + `corrected` = `end`.
+ * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `rounding` + `corrected` + `unlisted` =
+ * `end`.
  * What came in, went out or was paid is always what it was: the cents that rounding leaves over are never put on it. It begins at midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
  * One that is over never changes.
  */
@@ -508,6 +517,8 @@ export interface Statement {
   rounding?: Dec;
   /** What a later count found of the time before `from`. Left out: nothing. */
   corrected?: Dec;
+  /** What lies there already, or is gone, and stands in no list yet, as for some seconds after a payment. Only in the month that runs. Left out: nothing. */
+  unlisted?: Dec;
   end: Dec;
   /** What a reader has to know about these sums, such as a place they leave out. */
   note?: string;
@@ -626,6 +637,8 @@ export interface Money {
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   statements: Live<readonly Statement[]>; // newest first
+  /** A hidden Money room can draw months already loaded by another view without asking for the statement file. */
+  preparedStatements?: Live<readonly Statement[]>;
   /** The same for whole calendar years, for a tax form. Its file has every closed trade of the year. */
   years?: Live<readonly Year[]>;
   /** A statement or an activity list as a file for the person. */

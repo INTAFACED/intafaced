@@ -2,7 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import type { ModuleId } from '@intafaced/config';
 import { UPSTREAMS, resolveUpstreamBase } from './routes.js';
 
-/** Which rooms beside the app run now. A screen offers a room only while it stands in this list. */
+/**
+ * Which rooms beside the app run now. A screen offers a room only while it stands in this list. `away` names the services set up here that don't answer or
+ * are switched off: somebody's money can lie there, and a total without it has to say so.
+ */
 export const ROOMS_PATH = '/api/rooms' as const;
 
 /** A room with a page of its own, `page`, for people. `asks` is where this door hears whether it runs, and leaves this machine never. */
@@ -105,9 +108,9 @@ export function registerRoomsDoor(app: FastifyInstance, { pages, envLookup, appE
       if ('base' in at) all.push({ name: upstream.prefix.slice('/api/'.length), module: upstream.module, asks: at.base });
     }
     const up = await Promise.all(all.map((room) => running(room.asks)));
-    const rooms = all
-      .filter((room, i) => up[i] && !(room.module && isKilled(room.module)))
-      .map(({ name, page }) => (page ? { name, page } : { name }));
-    return reply.header('cache-control', 'no-store').send({ rooms });
+    const isOpen = (room: (typeof all)[number], i: number) => up[i] && !(room.module && isKilled(room.module));
+    const rooms = all.filter(isOpen).map(({ name, page }) => (page ? { name, page } : { name }));
+    const away = all.filter((room, i) => !room.page && !isOpen(room, i)).map(({ name }) => name);
+    return reply.header('cache-control', 'no-store').send({ rooms, away });
   });
 }

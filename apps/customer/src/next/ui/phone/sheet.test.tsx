@@ -147,6 +147,7 @@ it('opens a move with the amount that was said', () => {
       who: live({} as Who),
       account: live({} as Account),
       holdings: live([]),
+      positions: live([]),
       markets: live([]),
     },
     box = document.body.appendChild(document.createElement('div')),

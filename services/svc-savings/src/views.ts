@@ -4,27 +4,40 @@ import { formatEther } from 'viem';
 import type { App } from './app.js';
 import { movesWhere, planNow, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { countedTo } from './book.js';
+import type { Head } from './network.js';
 import { firstFrom, goesInFrom, isHeld, lastOf, type Last } from './moves.js';
 import { heldFor } from './held.js';
-import { canBring, canLeave, canPut, comingOut, hasEnded, pictureOf, purseOf, type Picture, type Purse } from './holding.js';
+import { canBring, canLeave, canPut, comingOut, countedOnce, hasEnded, pictureOf, purseOf, type Picture, type Purse } from './holding.js';
 import { planView } from './plans.js';
 import { keepFor } from './spent.js';
+import { spokenFor } from './spoken.js';
 
 const gain = (units: bigint): string => (units < 0n ? `-${toAmount(-units)}` : toAmount(units));
 
-export function moveView(app: App, move: MoveRow, final: bigint): Move {
+export function moveView(app: App, move: MoveRow, head: Head | null): Move {
+  const final = head?.final.number ?? -1n;
   const [landed, isFinal] = [move.run_block !== null, move.run_block !== null && move.run_block <= final];
   const { explorer } = app.network.at;
+  // Held while the network had it already: it can still take it, and mostly does.
+  const canLand = move.because === 'level' && move.gave_up !== 'pool_short' && (head === null || head.newest.time < move.before);
+  const whyNot = move.over ?? (canLand ? null : move.gave_up);
   return {
     id: move.id,
     way: move.way,
-    because: move.because,
-    state: landed ? (isFinal ? 'done' : 'arrived') : move.over === null ? 'sending' : 'not_done',
+    because: move.run_because ?? move.because,
+    state: landed ? (isFinal ? 'done' : 'arrived') : whyNot === null ? 'sending' : 'not_done',
     final: isFinal || (!landed && move.over !== null),
     amount: toAmount(BigInt(move.run_units ?? move.units)),
-    why: landed ? null : move.over,
+    why: landed ? null : whyNot,
     fee: move.fee_wei === null ? null : { amount: formatEther(BigInt(move.fee_wei)), coin: 'ETH' },
-    transaction: move.run_tx === null ? null : { hash: move.run_tx, url: explorer === null ? null : `${explorer}/tx/${move.run_tx}` },
+    transaction:
+      move.run_tx === null
+        ? null
+        : {
+            hash: move.run_tx,
+            url: explorer === null ? null : `${explorer}/tx/${move.run_tx}`,
+            block: move.run_block === null ? null : String(move.run_block),
+          },
     at: move.created_at.toISOString(),
   };
 }
@@ -34,8 +47,8 @@ const CENT = 10_000n;
 function earned({ position, flows }: Picture): bigint | null {
   // Our own books and the pool don't agree: then nobody can say.
   if (flows.shares !== position.shares) return null;
-  const size = flows.byHand < 0n ? -flows.byHand : flows.byHand;
-  if (size > 0n && (position.shares === 0n || (size * position.worth) / position.shares > CENT)) return null;
+  const { byHand } = flows;
+  if (byHand > 0n && (position.shares === 0n || (byHand * position.worth) / position.shares > CENT)) return null;
   return position.worth + flows.takenOut - flows.putIn;
 }
 function holdingOf(app: App, picture: Picture): Holding {
@@ -92,6 +105,9 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       plan: null,
       canSignStop: false,
       free: null,
+      freeAt: null,
+      coming: null,
+      spokenFor: null,
       savings: null,
       rate: null,
       next: null,
@@ -99,7 +115,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       held: null,
       moves: [],
     };
-  const [picture, purse, plan, rows, counted, held] = await Promise.all([
+  const [picture, first, plan, rows, counted, held] = await Promise.all([
     pictureOf(app, person),
     purseOf(app, person),
     planNow(sql, person.user_id),
@@ -107,24 +123,33 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
     countedTo(sql),
     heldFor(app, person.user_id),
   ]);
+  const { purse, coming } = picture === null ? { purse: first, coming: null } : await countedOnce(app, picture, first);
   const shown = {
     ...base,
     plan: plan === undefined || plan.off_at !== null ? null : planView(plan),
-    free: purse === null ? null : toAmount(purse.free),
+    free: purse === null ? null : toAmount(purse.free > 0n ? purse.free : 0n),
+    freeAt: purse === null ? null : toInstant(purse.at),
+    coming: coming === null ? null : toAmount(coming),
     walletOff: plan !== undefined && plan.off_at === null && rows.find((row) => row.way === 'in')?.over === 'wallet_off',
     held,
     // What was turned down before anything was sent is tried again, and is nothing that happened.
     moves: rows
       .filter((row) => row.way === 'out' || row.over === null || row.sent_tx !== null || row.run_block !== null)
       .slice(0, 50)
-      .map((row) => moveView(app, row, counted?.final.number ?? -1n)),
+      .map((row) => moveView(app, row, counted)),
   };
   if (picture === null)
-    return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, savings: null, rate: null, next: null };
+    return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, spokenFor: null, savings: null, rate: null, next: null };
   const { head, pool } = picture;
   const state = stateOf(app, picture);
   const isOn = state === 'on' || state === 'starting';
-  const [keep, last] = await Promise.all([isOn ? null : keepFor(app, person, head), lastOf(sql, picture.person, picture.plan)]);
+  // Their moves were read a moment before or after the rest. One of them that is on its way here is never told as still to come too.
+  const isMoving = shown.moves.some((move) => move.state === 'sending');
+  const [keep, last, spoken] = await Promise.all([
+    isOn ? null : keepFor(app, person, head),
+    lastOf(sql, picture.person, picture.plan),
+    purse === null ? null : spokenFor(app, picture, purse),
+  ]);
   return {
     ...shown,
     offers: {
@@ -135,18 +160,19 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
     asOf: { block: head.newest.number.toString(), at: toInstant(head.newest.time) },
     state,
     canSignStop: plan !== undefined && plan.off_at !== null && plan.stop_signature === null && plan.number >= picture.lowest,
+    spokenFor: spoken,
     savings: holdingOf(app, picture),
     rate:
       pool === null
         ? null
         : { percent: percent(pool.rate), paidBy: 'practice', poolHas: toAmount(pool.has), poolLent: toAmount(pool.lent) },
-    next: state === 'on' && purse !== null && held === null ? nextOf(app, picture, { purse, last }) : null,
+    next: state === 'on' && purse !== null && held === null && !isMoving ? nextOf(app, picture, { purse, last }) : null,
   };
 }
 /** What goes in by itself next, if nothing changes, and from when on. */
 function nextOf(app: App, picture: Picture, { purse, last }: { purse: Purse; last: Last }): Overview['next'] {
   const { person, plan, position, going } = picture;
-  const from = plan && going.length === 0 ? goesInFrom(app, { since: person.over_since, plan, last }) : null;
+  const from = plan && going.length === 0 ? goesInFrom(app, { person, plan, last }) : null;
   if (plan === undefined || from === null) return null;
   const keep = BigInt(plan.keep);
   const [over, room] = [purse.free - keep, BigInt(plan.most) - position.worth];

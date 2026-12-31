@@ -12,7 +12,11 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
 /** What a wallet's owner may do without a passkey. Taking the key out and adding a passkey still ask for one. */
 const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'sendtx']);
-const TICKET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** These ask for both: the passkey, and somebody who is signed in. */
+const SIGNED_IN_TOO = new Set(['export', 'recovery']);
+/** The page asks for a ticket right before each act. */
+const TICKET_TTL_MS = 60_000;
+const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const RPC_READS = new Set([
   'eth_chainId',
   'eth_blockNumber',
@@ -71,7 +75,7 @@ export function createTestWalletProvider({
   saved = null,
   onChange = () => {},
   noPasskey = false,
-  mayGo = async () => true,
+  staysHere = async () => null,
 }) {
   const ticketKey = saved?.ticketKey ?? random(32).toString('hex');
   const allowed = new Set(origins);
@@ -79,6 +83,8 @@ export function createTestWalletProvider({
   const wallets = new Map();
   const byOwner = new Map();
   const challenges = new Map();
+  /** Tickets that did their one act, until they would have ended anyway. */
+  const used = new Map();
   /**
    * By wallet and network, what was signed to be handed in: under which number, what it says, its hash and the thing itself. It is written down before it
    * goes out, because the network goes on when this one starts again. `isOpen`: nobody knows whether the node got it, last asked `at`. `isOver`: it can't go in
@@ -132,22 +138,43 @@ export function createTestWalletProvider({
 
   const sealed = (body) => createHmac('sha256', ticketKey).update(body).digest('hex');
 
-  /** svc-protocol asks for it on behalf of the signed-in owner. It stands for a passkey at this TEST provider and nowhere else. */
-  function ticketFor({ walletId, ownerRef } = {}) {
+  /**
+   * svc-protocol asks for it on behalf of the signed-in owner, for one act and exactly what it says, once. Whoever else gets hold of it can do nothing but that
+   * very thing with it. It stands for a passkey at this TEST provider and nowhere else.
+   */
+  function ticketFor({ walletId, ownerRef, sessionId, act, hash } = {}) {
     const w = wallets.get(walletId);
-    if (!noPasskey || !w || w.ownerRef !== ownerRef) return { status: 404, body: { error: 'not_found' } };
-    const body = `${walletId}.${now() + TICKET_TTL_MS}`;
+    if (!w || w.ownerRef !== ownerRef || !(SIGNED_IN_TOO.has(act) || (noPasskey && TICKET_ACTIONS.has(act))))
+      return { status: 404, body: { error: 'not_found' } };
+    if (typeof sessionId !== 'string' || !SESSION.test(sessionId) || !isB64url(hash, 64))
+      return { status: 400, body: { error: 'bad_request' } };
+    const body = [walletId, now(), sessionId, act, hash, random(9).toString('hex')].join('.');
     return { status: 200, body: { ticket: `${body}.${sealed(body)}` } };
   }
 
   function checkTicket({ walletId, action, payload, ticket }) {
-    const [forWallet, until, seal] = String(ticket).split('.');
-    const made = Buffer.from(sealed(`${forWallet}.${until}`));
-    const given = Buffer.from(seal ?? '');
-    if (!noPasskey || !TICKET_ACTIONS.has(action) || !wallets.has(walletId) || forWallet !== walletId) return 'ticket_invalid';
-    if (given.length !== made.length || !timingSafeEqual(given, made) || !(Number(until) > now())) return 'ticket_invalid';
+    if (!noPasskey && TICKET_ACTIONS.has(action)) return 'ticket_invalid';
+    const all = String(ticket);
+    const [forWallet, at, , act, hash] = all.split('.');
+    const made = Buffer.from(sealed(all.slice(0, all.lastIndexOf('.'))));
+    const given = Buffer.from(all.slice(all.lastIndexOf('.') + 1));
+    if (given.length !== made.length || !timingSafeEqual(given, made)) return 'ticket_invalid';
+    if (forWallet !== walletId || !wallets.has(walletId) || act !== action || hash !== payloadHash(action, payload))
+      return 'ticket_invalid';
+    for (const [one, end] of used) if (end <= now()) used.delete(one);
+    if (Number(at) + TICKET_TTL_MS <= now() || used.has(all)) return 'ticket_invalid';
+    used.set(all, Number(at) + TICKET_TTL_MS);
     return namesMainnet(payload?.typedData) ? 'mainnet_refused' : null;
   }
+  const givenTo = (ticket) => {
+    if (ticket === undefined) return null;
+    const [, at, sessionId] = String(ticket).split('.');
+    return { at: Number(at), sessionId };
+  };
+
+  /** Why this isn't signed, asked right before it would be. Null: it may be. Nobody could say it: it isn't. */
+  const heldNow = (w, ticket, act) => staysHere({ userId: w.ownerRef, ticket: givenTo(ticket), act }).catch(() => 'unanswered');
+  const kept = (why) => ({ status: 409, body: { error: 'kept_back', why } });
 
   /** External: the venue's own words for its real network, in what a wallet signs and in what a trading key signs. */
   const namesMainnet = (typed) =>
@@ -211,12 +238,25 @@ export function createTestWalletProvider({
 
   async function act(action, body) {
     const { walletId, payload } = body ?? {};
+    const isBoth = SIGNED_IN_TOO.has(action);
     const refused =
-      body?.ticket === undefined
+      (isBoth || body?.ticket === undefined
         ? checkAssertion({ walletId, action, payload, challenge: body?.challenge, assertion: body?.assertion })
-        : checkTicket({ walletId, action, payload, ticket: body.ticket });
+        : null) ?? (isBoth || body?.ticket !== undefined ? checkTicket({ walletId, action, payload, ticket: body?.ticket }) : null);
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
+    if (action === 'sendtx') return sendTransaction(w, payload, body.ticket);
+    const { primaryType, types, message } = payload?.typedData ?? {};
+    const held = await heldNow(
+      w,
+      body.ticket,
+      action === 'sign'
+        ? { is: 'message' }
+        : action === 'signtyped'
+          ? { is: 'typed', from: w.address, primaryType, types, message }
+          : { is: 'key' },
+    );
+    if (held !== null) return kept(held);
     if (action === 'sign') {
       if (typeof payload?.message !== 'string' || payload.message.length > 10_000) return { status: 400, body: { error: 'bad_request' } };
       const signature = await accounts.privateKeyToAccount(w.privateKey).signMessage({ message: payload.message });
@@ -246,7 +286,6 @@ export function createTestWalletProvider({
       }
       return { status: 200, body: { signature, address: w.address } };
     }
-    if (action === 'sendtx') return sendTransaction(w, payload);
     if (action === 'export') {
       if (w.exportedAt !== null) return spent(w);
       w.exportedAt = now();
@@ -260,7 +299,7 @@ export function createTestWalletProvider({
     return { status: 200, body: { added: true, passkeys: w.passkeys.size } };
   }
 
-  async function sendTransaction(w, payload) {
+  async function sendTransaction(w, payload, ticket) {
     const tx = payload?.transaction;
     const hex = (v) => typeof v === 'string' && /^0x[0-9a-fA-F]*$/.test(v);
     if (
@@ -281,7 +320,7 @@ export function createTestWalletProvider({
     // Each network counts a wallet's transactions from zero, so the same number on another one is another transaction.
     const key = `${w.walletId}:${tx.chainId}`;
     // One at a time, so that two devices never get the same number for two payments.
-    const turn = (turns.get(key) ?? Promise.resolve()).then(() => sendInTurn(w, tx, { key, rpc }));
+    const turn = (turns.get(key) ?? Promise.resolve()).then(() => sendInTurn(w, tx, { key, rpc, ticket }));
     turns.set(key, turn);
     return turn.finally(() => turns.get(key) === turn && turns.delete(key));
   }
@@ -290,9 +329,14 @@ export function createTestWalletProvider({
    * What the network has counts, under every number, and so does what was handed in without an answer. What the node had and lost is over: nobody else holds a
    * copy of it. As long as something of this payment may be on its way, nobody hears that nothing was sent, and the same goes under no other number.
    */
-  async function sendInTurn(w, tx, { key, rpc }) {
+  async function sendInTurn(w, tx, { key, rpc, ticket }) {
     const says = b64url(sha256([tx.to, tx.data, BigInt(tx.value === '0x' ? '0x0' : tx.value)].join('|').toLowerCase()));
     const refused = (error, detail = error) => ({ status: 422, body: { error, detail } });
+    /** How long ago that one was signed goes along, so that whoever wants it once more knows of which one they are asked. */
+    const wentBefore = (one, detail) => ({
+      status: 422,
+      body: { error: 'already_waiting', detail, ...(one.signedAt === undefined ? {} : { agoMs: now() - one.signedAt }) },
+    });
     const wordsOf = (err) => String(err instanceof Error ? err.message : err).slice(0, 300);
     const list = () => sent.get(key) ?? [];
     const write = (next) => {
@@ -316,7 +360,12 @@ export function createTestWalletProvider({
     };
     let lastNo = '';
     // Frozen since, or nobody could say: then nothing goes out, also not once more.
-    const mayGoOut = () => mayGo({ userId: w.ownerRef, chainId: tx.chainId, from: w.address, to: tx.to, data: tx.data }).catch(() => false);
+    let why = null;
+    const mayGoOut = async () => {
+      const { chainId, to, data } = tx;
+      why = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: tx.value, data, nonce: tx.nonce });
+      return why === null;
+    };
     /** 'out': the node has it. 'no': it doesn't, and as it is signed it never will. 'open': nobody can say. */
     const handIn = async (one, isFirst = false) => {
       try {
@@ -333,14 +382,19 @@ export function createTestWalletProvider({
         return 'open';
       }
     };
-    const keptBack = { status: 409, body: { error: 'kept_back' } };
     const unknown = { status: 503, body: { error: 'not_known' } };
     const asks = async () => {
       const [price, tip] = [BigInt(await rpc('eth_gasPrice', [])), BigInt(await rpc('eth_maxPriorityFeePerGas', []))];
       return { each: price + tip, tip };
     };
-    /** Signs it for these fees, writes it down and hands it in. */
-    const signs = async (gas, { each, tip }) => {
+    /**
+     * Signs it for these fees, writes it down and hands it in. What goes into a block before this one can make the same call dearer than it was when the
+     * network was asked, and with too little gas it is undone. So it takes half as much again, as far as the wallet can promise that. Unused gas costs nothing.
+     */
+    const signs = async (needs, { each, tip }) => {
+      const has = BigInt(await rpc('eth_getBalance', [w.address, 'latest']));
+      const more = (needs * 3n) / 2n;
+      const gas = has - BigInt(tx.value) < more * each ? needs : more;
       const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
         type: 'eip1559',
         chainId: tx.chainId,
@@ -353,7 +407,18 @@ export function createTestWalletProvider({
         maxPriorityFeePerGas: tip,
       });
       const hash = accounts.keccak256(raw);
-      const one = { nonce: tx.nonce, says, hash, raw, each: String(each), tip: String(tip), isOpen: true, at: now(), isUntold: true };
+      const one = {
+        nonce: tx.nonce,
+        says,
+        hash,
+        raw,
+        each: String(each),
+        tip: String(tip),
+        isOpen: true,
+        at: now(),
+        signedAt: now(),
+        isUntold: true,
+      };
       write([...list(), one]);
       return { one, said: await handIn(one, true) };
     };
@@ -380,7 +445,7 @@ export function createTestWalletProvider({
       };
       const gas = BigInt(await rpc('eth_estimateGas', [{ from: w.address, to: tx.to, data: tx.data, value: tx.value }, 'latest']));
       for (let i = 0; i < 8; i += 1) {
-        if ((await mayGoOut()) !== true) return keptBack;
+        if (!(await mayGoOut())) return kept(why);
         const { one, said } = await signs(gas, fees);
         if (said === 'open') return unknown;
         if (said === 'out') {
@@ -413,21 +478,21 @@ export function createTestWalletProvider({
         if (await isKnown(one)) {
           // Also when it is in a block by now: they hear of it before they pay it once more.
           change(one, { isOpen: false, isOver: false, isUntold: false });
-          return refused('already_waiting', 'the same payment went out before');
+          return wentBefore(one, 'the same payment went out before');
         }
         if (isPast) ends(one);
         if (isPast || !one.isOpen) continue;
         // Nobody knows where that one is. So that very one goes in again, and never a second one beside it.
         const others = list().filter((other) => other.nonce === one.nonce && other.hash !== one.hash && !other.isOver);
         const isTaken = (await Promise.all(others.map(isKnown))).includes(true);
-        const said = isTaken ? (isLate(one) ? 'no' : 'open') : (await mayGoOut()) === true ? await handIn(one) : 'open';
+        const said = isTaken ? (isLate(one) ? 'no' : 'open') : (await mayGoOut()) ? await handIn(one) : 'open';
         if (said === 'out') change(one, { isOpen: false, isUntold: false });
-        if (said !== 'no') return refused('already_waiting', 'the same payment may be on its way');
+        if (said !== 'no') return wentBefore(one, 'the same payment may be on its way');
         ends(one);
       }
       // Under one number only one can ever go in. So the very same one goes in again, and once that can't, another one may be signed for it.
       for (const one of tx.nonce < mined ? [] : those.filter((each) => each.says === says && each.raw)) {
-        if ((await mayGoOut()) !== true) return one.isOpen ? unknown : keptBack;
+        if (!(await mayGoOut())) return one.isOpen ? unknown : kept(why);
         const said = await handIn(one);
         if (said === 'out') return wentOut(one, false);
         if (said === 'open') return unknown;
@@ -437,7 +502,7 @@ export function createTestWalletProvider({
       const gas = BigInt(await rpc('eth_estimateGas', [call]));
       const fees = await asks();
       // The last thing before it is signed and sent. No answer is a no, and nothing went out.
-      if ((await mayGoOut()) !== true) return keptBack;
+      if (!(await mayGoOut())) return kept(why);
       const { one, said } = await signs(gas, fees);
       if (said === 'out') return wentOut(one, false);
       if (said === 'open') return unknown;
@@ -538,24 +603,23 @@ export function walletNodeUrls(raw) {
 }
 
 /**
- * What goes to the protected account of this stack is asked about at svc-protocol first: it stays here while its person has frozen their account, or while
- * nobody can say whether they have. Which contract that is stands in the record of the stack's chain, read each time because a new chain has a new one.
+ * Whatever this wallet is asked to sign, svc-protocol is asked about first: nothing leaves it while its person's account is paused, or while nobody can
+ * say whether it is.
  */
-export function asksFirst({ chainRecord, url, secret, timeoutMs = 6_000, signs = null }) {
-  return async ({ userId, chainId, from, to, data }) => {
-    const { accountKeeper } = fs.existsSync(chainRecord) ? JSON.parse(fs.readFileSync(chainRecord, 'utf8')) : {};
-    if (!accountKeeper || accountKeeper.toLowerCase() !== to.toLowerCase()) return true;
+export function asksFirst({ url, secret, timeoutMs = 6_000, signs = null }) {
+  return async (what) => {
     signs ??= (await import(pathToFileURL(path.join(REPO, 'packages', 'contracts', 'dist', 'service-auth.js')).href))
       .serviceAuthHeadersForBody;
-    const body = JSON.stringify({ userId, chainId, from, data });
-    const res = await fetch(`${url}/internal/protected-account/kept-back`, {
+    const body = JSON.stringify(what);
+    const res = await fetch(`${url}/internal/embedded-wallet/stays-here`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...signs('local-test-stack', secret, body) },
       body,
       redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
-    return res.status === 200 && (await res.json())?.held === null;
+    const held = res.status === 200 ? (await res.json())?.held : undefined;
+    return held === null || typeof held === 'string' ? held : 'unanswered';
   };
 }
 
@@ -587,7 +651,7 @@ export async function serveTestWalletProvider({
     nodes: Object.fromEntries(Object.entries(rpcUrls).map(([id, url]) => [id, chainRpc(url)])),
     saved,
     noPasskey,
-    ...(asks ? { mayGo: asksFirst(asks) } : {}),
+    ...(asks ? { staysHere: asksFirst(asks) } : {}),
     onChange: keep,
   });
   // A page that is open keeps its ticket through a restart.

@@ -28,6 +28,8 @@ export interface Also {
   readonly ended: readonly EndedIdea[];
   /** Their ideas couldn't be read, so one may trade, or have ended, without anybody saying so. */
   readonly ideasUnread: boolean;
+  /** Whether what all of their ideas hold is known as it is now. Only then can a sum of everything that moves be made. */
+  readonly ideasRead: 'all' | 'reading' | 'unread';
   readonly orders: readonly WalletOrder[];
   readonly pays: readonly PayItem[];
   /** What couldn't be read, as a sentence begins with it: "What your ideas trade". */

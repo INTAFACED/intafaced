@@ -41,6 +41,14 @@ export interface PaydayPlan {
     nextRunAt: string;
     rewardedHigh?: Dec | undefined;
   };
+  /** Already in the bank's summary. Only a confirmed credit proves when the dollars could be spent. */
+  readonly credits?: readonly {
+    txHash: string;
+    amount: Dec;
+    status: 'available' | 'pending';
+    held: boolean;
+    availableAt: string | null;
+  }[];
   readonly moves: readonly {
     moveKey: string;
     owner: string | null;
@@ -48,6 +56,8 @@ export interface PaydayPlan {
     source: string;
     status: string;
     venueNonce: string | null;
+    windowFrom?: string | null;
+    windowTo?: string | null;
   }[];
   readonly bills?: readonly DueBill[] | undefined;
 }

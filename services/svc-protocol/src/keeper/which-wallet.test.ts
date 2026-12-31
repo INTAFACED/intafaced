@@ -24,15 +24,21 @@ const [main, made, brought, bens] = [key('1'), key('2'), key('3'), key('4')];
 let log: string[];
 let open: readonly Lets[];
 let away: 'nothing' | 'our wallets' | 'the network';
-let account: { owner: Address; next: Address; byGuardians: boolean; heir: Address };
+/** The network's time. A claim of the friends stands until 1000. */
+let now: bigint;
+let account: { owner: Address; next: Address; byGuardians: boolean; frozenUntil: number; heir: Address };
 beforeEach(() => {
-  [log, open, away] = [[], OPEN_NOW, 'nothing'];
-  account = { owner: key('9').address, next: zeroAddress, byGuardians: false, heir: zeroAddress };
+  [log, open, away, now] = [[], OPEN_NOW, 'nothing', 999n];
+  account = { owner: key('9').address, next: zeroAddress, byGuardians: false, frozenUntil: 1000, heir: zeroAddress };
 });
 const client = Object.assign(keeperClient('http://127.0.0.1:1'), {
   readContract: async () => {
     if (away === 'the network') throw new Error('the node is away');
     return account;
+  },
+  getBlock: async () => {
+    if (away === 'the network') throw new Error('the node is away');
+    return { timestamp: now };
   },
   call: async () => ({}),
   estimateGas: async () => 100n,
@@ -66,7 +72,8 @@ const use = () =>
     open: () => client,
     since: async () => null,
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
-    whileFrozen: { heldFor: async () => null },
+    whileFrozen: { heldFor: async () => null, isHeld: async () => false, protects: async () => false },
+    paysNobody: async () => false,
     whichWallet: whichWallet({
       open,
       made: wallets({ [ANNA]: [made.address], [BEN]: [bens.address] }),
@@ -200,6 +207,31 @@ describe('which wallet a protected account can go with', () => {
     expect(await doors(takes, main)).toBe('goes');
     account = { ...account, byGuardians: false };
     expect(await doors(takes, main)).toBe('heir');
+  });
+
+  // Catches: a wallet somebody brought that gets the account as its heir, because friends named it once and never finished that (1 Jan 2027).
+  it('knows a claim that ran out: from then on whoever takes it takes it as the heir', async () => {
+    const takes = call('take', SAFE, start(zeroAddress));
+    const stranger = key('5');
+    account = { ...account, heir: stranger.address, next: stranger.address, byGuardians: true };
+    expect(await doors(takes, stranger)).toBe('goes');
+    now = 1000n;
+    expect(await doors(takes, stranger)).toBe('brought wallet');
+    open = [];
+    expect(await doors(takes, stranger)).toBe('heir');
+  });
+
+  // Catches: a wallet that can't send, or whose stop waits behind what hangs in it, and that becomes the owner because friends named it (1 Jan 2027).
+  it('takes no wallet that they brought for a new main key, also where friends named it', async () => {
+    const takes = call('take', SAFE, start(zeroAddress));
+    for (const [wallet, says] of [
+      [made, 'goes'],
+      [brought, 'brought wallet'],
+      [main, 'goes'],
+    ] as const) {
+      account = { ...account, next: wallet.address, byGuardians: true };
+      expect(await doors(takes, wallet)).toBe(says);
+    }
   });
 
   // Catches: an answer that is missing and counts as a yes.

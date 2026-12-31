@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { judge, landed, type Case, type Paying, type SeatIs } from '../src/judge.js';
+import { judge, landed, stateOfPayment, type Case, type Paying, type SeatIs } from '../src/judge.js';
 import { LASTS, monthsFrom } from '../src/months.js';
 
 /** The same numbers every time, so whatever goes wrong goes wrong again. */
@@ -25,6 +25,7 @@ interface World {
   units: bigint;
   door: boolean | null;
   seat: SeatIs;
+  seatSeen: boolean;
   has: bigint;
   stopAsked: boolean;
   offer: Case['offer'];
@@ -40,12 +41,18 @@ function live(seed: number): readonly Taken[] {
   const group = chance(0.8);
   const signed = 1 + to(6);
   const freeUntil = chance(0.2) ? START + BigInt(1 + to(9)) * 86_400n : 0n;
+  // Every fourth pays from an exchange: the money comes later, or it never does.
+  const waitsUntil = freeUntil === 0n && seed % 4 === 0 ? START + BigInt(1 + to(3)) * 86_400n : null;
+  let funded = waitsUntil === null;
+  // Every fifth has to be agreed to first, and that can take a while or end with a no.
+  const asks = waitsUntil === null && seed % 5 === 0;
   const months = monthsFrom(freeUntil > 0n ? freeUntil : START, every, { count: 6, first: freeUntil === 0n });
   const w: World = {
     now: START + 1n,
     units: PRICE,
     door: group ? true : null,
     seat: 'none',
+    seatSeen: true,
     has: PRICE * BigInt(to(8)),
     stopAsked: false,
     offer: 'open',
@@ -55,12 +62,16 @@ function live(seed: number): readonly Taken[] {
       units: PRICE,
       covers: { from: m.from, until: m.until },
       validAfter: m.validAfter,
-      validBefore: m.validBefore,
+      validBefore: m.validBefore + (i === 0 && waitsUntil !== null ? waitsUntil - START : 0n),
       signed: i < signed,
+      asks: false,
       stopAsked: false,
       dead: false,
       shortSince: null,
       paused: false,
+      willing: true,
+      wasSent: false,
+      excused: false,
       seen: null,
       outcome: null,
     })),
@@ -76,6 +87,10 @@ function live(seed: number): readonly Taken[] {
     if (chance(0.1)) w.has = PRICE * BigInt(to(8));
     if (chance(0.02)) w.units = chance(0.4) ? PRICE / 2n : PRICE * 2n;
     if (group && chance(0.1)) w.door = chance(0.75);
+    // The chat has just answered, or not for a while.
+    w.seatSeen = chance(0.9);
+    // Somebody sends one by themselves that nobody signed here.
+    if (chance(0.02)) w.payments = w.payments.map((p) => (!p.signed && p.outcome === null && chance(0.3) ? { ...p, outcome: 'paid' } : p));
     if (chance(0.01)) w.offer = chance(0.5) ? 'closed' : 'ended';
     if (group && chance(0.35)) w.seat = w.seat === 'in' ? (chance(0.1) ? 'left' : 'in') : 'asked';
     if (chance(0.01)) {
@@ -85,15 +100,39 @@ function live(seed: number): readonly Taken[] {
     // The network takes back its newest block.
     if (chance(0.04)) w.payments = w.payments.map((p) => (p.outcome === null && p.seen === 'paid' ? { ...p, seen: null } : p));
 
-    const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, grace, trust };
+    if (!funded && waitsUntil !== null && w.has >= PRICE && w.now < waitsUntil && !w.stopAsked && w.offer !== 'ended' && chance(0.5)) {
+      funded = true;
+      const late = w.now - START;
+      w.payments = w.payments.map((p) => ({ ...p, covers: { from: p.covers!.from + late, until: p.covers!.until + late } }));
+    }
+    if (asks) {
+      if (step === 0) w.payments = w.payments.map((p) => ({ ...p, asks: p.signed }));
+      else if (chance(0.3)) w.payments = w.payments.map((p) => ({ ...p, asks: false }));
+      else if (chance(0.05)) w.payments = w.payments.map((p) => (p.asks ? { ...p, asks: false, signed: false } : p));
+    }
+    const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, waitsUntil: funded ? null : waitsUntil, grace, trust };
     const v = judge(it);
-    const known = w.payments.filter(landed);
+    if (it.waitsUntil !== null && !w.payments.some(landed)) {
+      must(v.send.size === 0 && !v.mayBeIn && v.excuses.size === 0, `seed ${seed}: something for an empty address`);
+      must(
+        v.state === (w.now < it.waitsUntil && !w.stopAsked && w.offer !== 'ended' && !w.payments[0]!.dead ? 'to_fund' : 'over'),
+        `seed ${seed}: ${v.state}`,
+      );
+    }
+    for (const id of v.excuses) {
+      const p = w.payments.find((x) => x.id === id)!;
+      const ours = p.signed && p.willing && !p.stopAsked && !w.stopAsked && w.now >= p.validBefore && (!group || w.seat === 'in');
+      must(ours && p.units <= w.units && !v.send.has(id), `seed ${seed}, step ${step}, payment ${id}: free for no reason`);
+    }
+    if (w.payments[0]!.asks && !w.payments.some(landed) && !w.payments.some((p) => p.excused || v.excuses.has(p.id)))
+      must(!v.mayBeIn && v.state !== 'going' && v.state !== 'on', `seed ${seed}: in, or paid, before anybody agreed to it`);
+    const known = w.payments.filter((p) => landed(p) || p.excused || v.excuses.has(p.id));
     const paid = known.flatMap((p) => p.covers ?? []);
 
     // Nobody who has paid stands outside, and nobody stays in for longer than the grace.
     if (paid.some((c) => c.from <= w.now && w.now < c.until)) must(v.mayBeIn, `seed ${seed}: paid and locked out`);
     const latest = paid.reduce((a, c) => (c.until > a ? c.until : a), freeUntil);
-    const promised = known.length === 0 && w.now < START + hold + trust;
+    const promised = known.length === 0 && w.now < START + hold + trust + (waitsUntil === null ? 0n : waitsUntil - START);
     if (w.now >= latest + grace && !promised && freeUntil === 0n) must(!v.mayBeIn, `seed ${seed}: in for nothing`);
 
     for (const id of v.send) {
@@ -101,9 +140,10 @@ function live(seed: number): readonly Taken[] {
       const says = `seed ${seed}, step ${step}, payment ${id}`;
       must(p.signed && !p.dead && !p.stopAsked && p.seen === null && p.outcome === null, says);
       must(p.validAfter < w.now && w.now < p.validBefore, says);
+      must(!p.asks, `${says}: nobody has agreed to it`);
       must(p.units <= w.units, `${says}: more than it costs`);
       must(v.mayBeIn && !v.dies.has(id) && !v.held.has(id), says);
-      must(!group || (w.seat === 'in' && w.door === true), `${says}: charged outside`);
+      must(!group || (w.seat === 'in' && w.door === true && w.seatSeen), `${says}: charged outside`);
       must(!paid.some((c) => c.from < p.covers!.until && p.covers!.from < c.until), `${says}: the same month twice`);
     }
     // While the network can't be seen, nothing is sent, nothing dies and nobody is judged.
@@ -111,6 +151,7 @@ function live(seed: number): readonly Taken[] {
     must(blind.send.size + blind.dies.size === 0 && !blind.mayBeIn && blind.state === 'unclear', `seed ${seed}: judged blind`);
 
     // The service writes down what it was told before anything else.
+    w.payments = w.payments.map((p) => (v.excuses.has(p.id) ? { ...p, excused: true } : p));
     w.payments = w.payments.map((p) => (v.dies.has(p.id) ? { ...p, dead: true } : p));
     if (!v.mayBeIn && w.seat === 'in') w.seat = 'out';
     else if (v.mayBeIn && w.seat === 'asked' && w.door === true) w.seat = 'in';
@@ -118,7 +159,7 @@ function live(seed: number): readonly Taken[] {
       if (chance(0.3)) continue; // it got lost, or the service was killed
       w.payments = w.payments.map((p) => {
         if (p.id !== id) return p;
-        if (w.has < p.units) return { ...p, shortSince: p.shortSince ?? w.now };
+        if (w.has < p.units) return { ...p, shortSince: p.shortSince ?? w.now, willing: false };
         w.has -= p.units;
         taken.push({ n: p.n, at: w.now });
         return { ...p, seen: 'paid', outcome: chance(0.7) ? 'paid' : null, shortSince: null };
@@ -137,36 +178,62 @@ it('ten thousand histories with empty wallets, lost answers, blocks that are tak
   expect(charged).toBeGreaterThan(5_000);
 });
 
+const [WEEK] = monthsFrom(START, 'week', { count: 1, first: true });
+const PAY: Paying = {
+  id: '1',
+  n: 1,
+  units: PRICE,
+  covers: { from: WEEK!.from, until: WEEK!.until },
+  validAfter: WEEK!.validAfter,
+  validBefore: WEEK!.validBefore,
+  signed: true,
+  asks: false,
+  stopAsked: false,
+  dead: false,
+  shortSince: null,
+  paused: false,
+  willing: true,
+  wasSent: false,
+  excused: false,
+  seen: null,
+  outcome: null,
+};
+const CASE: Case = {
+  kind: 'member',
+  units: PRICE,
+  offer: 'open',
+  door: true,
+  seat: 'in',
+  seatSeen: true,
+  seatAt: null,
+  freeUntil: 0n,
+  waitsUntil: null,
+  stopAsked: false,
+  payments: [PAY],
+  grace: 86_400n,
+  trust: 180n,
+  now: START + 5n,
+};
 it('a payment that is dead is never sent again, however much money comes', () => {
-  const [month] = monthsFrom(START, 'week', { count: 1, first: true });
-  const dead: Paying = {
-    id: '1',
-    n: 1,
-    units: PRICE,
-    covers: { from: month!.from, until: month!.until },
-    validAfter: month!.validAfter,
-    validBefore: month!.validBefore,
-    signed: true,
-    stopAsked: false,
-    dead: true,
-    shortSince: null,
-    paused: false,
-    seen: null,
-    outcome: null,
-  };
-  const v = judge({
-    kind: 'member',
-    units: PRICE,
-    offer: 'open',
-    door: true,
-    seat: 'in',
-    seatAt: null,
-    freeUntil: 0n,
-    stopAsked: false,
-    payments: [dead],
-    grace: 86_400n,
-    trust: 180n,
-    now: START + 5n,
-  });
+  expect([...judge(CASE).send]).toEqual(['1']);
+  const v = judge({ ...CASE, payments: [{ ...PAY, dead: true }] });
   expect([v.send.size, v.mayBeIn, v.state]).toEqual([0, false, 'over']);
 });
+it.each(['once', 'member'] as const)(
+  '%s: what had arrived before they said stop isn’t sent again once the network takes it back',
+  (kind) => {
+    const it: Case = {
+      ...CASE,
+      kind,
+      door: null,
+      seat: 'none',
+      stopAsked: true,
+      payments: [{ ...PAY, wasSent: true, covers: kind === 'once' ? null : PAY.covers }],
+    };
+    const v = judge(it);
+    expect([v.send.size, [...v.dies], v.state]).toEqual([0, ['1'], 'over']);
+    // Its own transaction can still come back, and then it counts.
+    expect(stateOfPayment(it.payments[0]!, { verdict: v, now: it.now, sends: true })).toEqual({ state: 'stopping', why: 'sent' });
+    expect(judge({ ...it, payments: [{ ...it.payments[0]!, seen: 'paid' }] }).state).toBe(kind === 'once' ? 'on' : 'ends');
+  },
+);
