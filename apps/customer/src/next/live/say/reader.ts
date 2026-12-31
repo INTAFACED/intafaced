@@ -420,7 +420,16 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
     const said = saySingle(s, look, every, line, here0, how0);
     return said.meant === undefined ? { ...said, meant: line } : said;
   }
-  const several = ladderLine(look, (w) => called(w, names(every)) ?? [], line, how0.pasted ? null : here0);
+  const several = ladderLine(
+    look,
+    (w) => called(w, names(every)) ?? [],
+    line,
+    how0.pasted ? null : here0,
+    (id) => {
+      const dir = posOf(s, id)?.dir;
+      return dir === undefined ? null : dir === 1 ? 'long' : 'short';
+    },
+  );
   if (several) return several;
   const all = meantIn(every, line);
   const trimmed = line.trim();

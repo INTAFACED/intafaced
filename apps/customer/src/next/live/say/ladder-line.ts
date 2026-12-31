@@ -12,7 +12,7 @@ const ORDERS = String.raw`(?:limit\s+)?(?:orders?|buys?|sells?|bids?|asks?|entri
   N = String.raw`\$?\d[\d.,]*k?`;
 /** The spread of a market and the scale of a chart are other things. */
 export const LADDER = new RegExp(
-  String.raw`^(?:please\s+)?(?:ladder\b|(?:scale|layer)\s+in(?:to)?\b|(?:scale|layer|dca|average|spread)\b.*\d\s+${ORDERS}\b)`,
+  String.raw`^(?:please\s+)?(?:(?:long|short|buy|sell)\s+)?(?:ladder\b|(?:scale|layer)\s+in(?:to)?\b|(?:scale|layer|dca|average|spread)\b.*\d\s+${ORDERS}\b)`,
   'i',
 );
 const WORDS: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -20,7 +20,14 @@ const FILLER =
   /^(?:please|scale|ladder|layer|dca|average|spread|in|into|out|up|down|a|an|the|my|me|of|with|using|over|across|on|long|short|buy|sell|worth|usdc?|dollars?|bucks|and|for|it|at|orders?|limit)$/i;
 
 /** Null: these are other words. */
-export function ladderLine(look: Look, coin: (word: string) => readonly Market[], line: string, here: MarketId | null): Said | null {
+export function ladderLine(
+  look: Look,
+  coin: (word: string) => readonly Market[],
+  line: string,
+  here: MarketId | null,
+  /** The way of the trade that is open in it. */
+  open: (market: MarketId) => 'long' | 'short' | null,
+): Said | null {
   if (!LADDER.test(line.trim()) || /\bout\b/i.test(line)) return null;
   let left = ` ${line.trim()} `;
   const take = (re: RegExp): RegExpExecArray | null => {
@@ -35,7 +42,7 @@ export function ladderLine(look: Look, coin: (word: string) => readonly Market[]
     band =
       take(new RegExp(String.raw`\s(?:from|between)\s+(${N})\s+(?:to|and|down to|up to)\s+(${N})(?=\s)`, 'i')) ??
       take(new RegExp(String.raw`\s(${N})\s*(?:to|-|–)\s*(${N})(?=\s)`, 'i')),
-    side = /\b(?:short|sell)\b/i.test(left) ? 'short' : 'long',
+    told = /\b(?:short|sell)\b/i.test(left) ? 'short' : /\b(?:long|buy)\b/i.test(left) ? 'long' : null,
     size = take(new RegExp(String.raw`\s(${N})(?:\s*(?:usdc?|dollars?|bucks|worth))?(?=\s)`, 'i')),
     rest = left.split(/\s+/).filter((w) => w && !FILLER.test(w)),
     named = rest.flatMap((w) => coin(w.toLowerCase()).filter((m) => m.kind === 'perp')),
@@ -53,6 +60,9 @@ export function ladderLine(look: Look, coin: (word: string) => readonly Market[]
   if (!m || m.kind !== 'perp') return ask('market', 'Which market?', ...(rest.length ? [] : [`${typed} btc`]));
   const mark = look.mark(m.id);
   if (mark === null) return ask('market', `No price for ${m.base} yet.`);
+  // Who scales into something wants more of what is open, or to have it. A ladder can be meant either way, and that is never guessed.
+  const side = told ?? open(m.id) ?? (/\b(?:into|in|dca|average)\b/i.test(typed.split(/\s+/).slice(0, 2).join(' ')) ? 'long' : null);
+  if (!side) return ask('market', 'Buy or sell?', `buy ${typed}`, `sell ${typed}`);
   const near = (percent: bigint): string => num(toStep(m, mul(mark, div((100n + percent) * ONE, 100n * ONE)))).replace(/,/g, ''),
     way = side === 'long' ? -1n : 1n;
   if (!many) return ask('size', 'How many orders, from 2 to 10?', `${typed} 3 orders`);
