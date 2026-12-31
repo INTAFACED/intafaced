@@ -17,8 +17,10 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
+  READ_AT_START,
   ASK_POLL_MS,
   bringBack,
   DIED_POLL_MS,
@@ -1284,4 +1286,11 @@ test('ensurePushGateway and stopPushGateway store argv so real processRecordMatc
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+// Catches: a part switched on for the beta in main, while the copy that runs since yesterday goes on with the list it read when it started.
+test('a change of the list of parts brings the new copy up, so what it switches on is really started', () => {
+  const list = fileURLToPath(new URL('./beta-rooms-list.mjs', import.meta.url));
+  assert.ok(READ_AT_START.includes(list));
+  for (const file of READ_AT_START) assert.ok(fs.existsSync(file), `${file} is there to be compared`);
 });
