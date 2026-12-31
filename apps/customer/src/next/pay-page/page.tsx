@@ -76,7 +76,13 @@ export function PayPage(): JSX.Element {
               )}
             </Pane>
             {page.shut !== null && bought === null ? null : (
-              <Steps page={page} bought={member ? bought : null} months={months} place={p.now.place?.purchase ?? null} />
+              <Steps
+                page={page}
+                bought={member ? bought : null}
+                months={months}
+                place={p.now.place?.purchase ?? null}
+                invited={p.now.invited}
+              />
             )}
           </main>
         )}
@@ -521,11 +527,12 @@ interface Step {
   readonly is: 'done' | 'soon' | 'now' | 'later';
 }
 /** The same few steps before and after: first what will happen, then how far it is. */
-function stepsOf(page: Sold, { bought, months, place }: StepsProps): readonly Step[] {
+function stepsOf(page: Sold, { bought, months, place, invited }: StepsProps): readonly Step[] {
   const name = who(page.leader.handle),
     price = sum(bought?.amount ?? page.amount),
     first = bought?.payments[0],
-    day = place?.payments[0]?.startsAt,
+    day = (bought ?? place)?.payments[0]?.startsAt,
+    onDay = day !== undefined && Date.parse(day) > Date.now(),
     arrived = first !== undefined && (first.state === 'arrived' || first.state === 'paid'),
     isIn = bought?.seat?.state === 'in' || (bought !== null && bought.seat === null),
     at = (done: boolean, ready: boolean): Step['is'] => (done ? 'done' : bought !== null && ready ? 'now' : 'later'),
@@ -543,14 +550,16 @@ function stepsOf(page: Sold, { bought, months, place }: StepsProps): readonly St
       says:
         arrived && first
           ? `${paymentSays(first)}, ${when(first.startsAt, page.every)}.`
-          : day !== undefined && Date.parse(day) > Date.now()
+          : onDay
             ? `On ${when(day, page.every)}, by itself.`
-            : page.group && !free
-              ? 'The moment you are in, and never before.'
-              : free
-                ? 'After the free days, by itself.'
-                : 'You both see it within seconds.',
-      is: arrived && first?.state !== 'paid' ? 'soon' : at(arrived, page.group === null || isIn),
+            : invited && day === undefined
+              ? 'On the day until which you have paid, and nothing before it.'
+              : page.group && !free
+                ? 'The moment you are in, and never before.'
+                : free
+                  ? 'After the free days, by itself.'
+                  : 'You both see it within seconds.',
+      is: arrived && first?.state !== 'paid' ? 'soon' : at(arrived, !onDay && (page.group === null || isIn)),
     };
   if (page.kind !== 'member' || page.every === null) return [signed, paid];
   const joins: Step[] = page.group
@@ -569,7 +578,10 @@ function stepsOf(page: Sold, { bought, months, place }: StepsProps): readonly St
     ...joins,
     paid,
     {
-      name: bought?.next ? `${sum(bought.next.amount)} on ${when(bought.next.at, page.every)}` : `${price} for ${NEXT[page.every]}`,
+      name:
+        bought?.next && bought.next.at !== day
+          ? `${sum(bought.next.amount)} on ${when(bought.next.at, page.every)}`
+          : `${price} for ${NEXT[page.every]}`,
       says: 'By itself, and never more than you signed. If your wallet is short you are told, and you stay in for a while.',
       is: 'later',
     },
@@ -587,6 +599,8 @@ interface StepsProps {
   readonly months: number;
   /** The place that is kept for them, as they read it before they sign. */
   readonly place: Purchase | null;
+  /** They came by a link of their own, and which day it is stands in that place. */
+  readonly invited: boolean;
 }
 const Steps = ({ page, ...how }: StepsProps & { page: Sold }): JSX.Element => (
   <Pane className="gp-steps" r={12}>

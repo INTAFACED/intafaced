@@ -337,6 +337,8 @@ test.each([
   expect(location.pathname + location.search).toBe(`/pay/${CODE}?a=1`);
   await sees(() => expect(at.textContent).toContain('@maya has brought you along.'));
   expect(at.textContent).not.toContain('Free at first');
+  expect(at.textContent).toContain('On the day until which you have paid, and nothing before it.');
+  expect(at.textContent).not.toContain('The moment you are in');
   expect(calls).toHaveLength(0);
   await press(at, 'Use a wallet made here, with $600 in it');
   if (used) {
@@ -353,6 +355,8 @@ test.each([
   await press(at, 'Sign and join');
   await sees(() => expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]));
   await sees(() => expect(inviteFor(CODE)).toBeUndefined());
+  // Signed, and still no word of money that leaves today.
+  expect(at.textContent).not.toContain('The moment you are in');
 });
 
 // Catches: a wallet that signs a price, or a month, that the page never showed.

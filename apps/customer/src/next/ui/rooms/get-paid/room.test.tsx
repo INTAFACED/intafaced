@@ -50,6 +50,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       done: partial<Purchase>({ id: 'p1', amount: '50', seat: null, payments: [partial<Payment>({ state: 'to_sign', startsAt: begins })] }),
     })),
     inviteAgain = vi.fn<GetPaidPart['inviteAgain']>(async () => ({ done: [] })),
+    bring = vi.fn<GetPaidPart['bring']>(async () => ({ done: [] })),
     make = vi.fn<GetPaidPart['make']>(async () => ({ done: partial<Offer>({ id: 'o9' }) })),
     chat = vi.fn<GetPaidPart['practice']['chat']>(async () => ({ done: partial<PracticeChat>({}) })),
     engine = partial<GetPaidPart>({
@@ -78,6 +79,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       buy,
       place,
       inviteAgain,
+      bring,
       make,
       connect: async () => ({ done: partial<Group>({ id: 'g1', door: 'https://chat.test/door' }) }),
       practice: partial<GetPaidPart['practice']>({ chat }),
@@ -107,7 +109,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       />,
     ),
   );
-  return { host, buy, place, inviteAgain, to, make, chat, close: () => act(() => root.unmount()) };
+  return { host, buy, place, inviteAgain, bring, to, make, chat, close: () => act(() => root.unmount()) };
 }
 
 // Catches: the place of somebody, passed on with the address, and a payment on a day that nobody read.
@@ -163,6 +165,32 @@ it('a leader makes a new link for a member when somebody else signed with the ol
   expect(inviteAgain).not.toHaveBeenCalled();
   await act(async () => button('New link')[0]?.click());
   expect(inviteAgain).toHaveBeenCalledWith('o1', 'm1');
+  close();
+});
+// Catches: a day that a leader typed, told back to them and to their member as the day after it.
+it('whoever is brought along has paid until the day that was typed', async () => {
+  const offer = partial<Offer>({
+    id: 'o1',
+    code: CODE,
+    kind: 'member',
+    title: 'Calls',
+    amount: '50',
+    every: 'month',
+    state: 'open',
+    group: null,
+  });
+  const { host, bring, close } = draw('link-o1', 'maya', { offers: [{ ...offer, got: '0', createdAt: begins }] });
+  const press = async (words: string) =>
+    act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === words)?.click());
+  await press('Bring them');
+  const box = host.querySelector('textarea');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box, '@tom 2027-01-14');
+    box?.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await press('Bring 1 member');
+  const until = new Date(bring.mock.calls[0]?.[1][0]?.paidUntil ?? 0);
+  expect([until.getFullYear(), until.getMonth(), until.getDate(), until.getHours()]).toEqual([2027, 0, 14, 23]);
   close();
 });
 // Catches: a stop that is told as done while a payment can still arrive, and a wallet called empty that is frozen.

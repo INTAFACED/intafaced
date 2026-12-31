@@ -257,8 +257,8 @@ function broughtBy(text: string): { people: { name: string; paidUntil: number }[
   for (const line of text.split('\n').map((l) => l.trim())) {
     if (line === '') continue;
     const [, name = '', year, month, day] = /^(.+?)[\s,;]+(\d{4})-(\d{2})-(\d{2})$/.exec(line) ?? [],
-      // Until that day is over, where the leader lives.
-      until = new Date(Number(year), Number(month) - 1, Number(day) + 1).getTime();
+      // Until that day is over, where the leader lives. Its last second, so that it reads as the day they typed.
+      until = new Date(Number(year), Number(month) - 1, Number(day) + 1).getTime() - 1000;
     if (name === '' || !Number.isFinite(until) || new Date(until - DAY / 2).getDate() !== Number(day)) return { people, bad: line };
     people.push({ name, paidUntil: until });
   }
