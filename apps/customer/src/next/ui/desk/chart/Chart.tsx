@@ -51,7 +51,7 @@ import { later } from '../../columns/later';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
-import { heard, NONE, saved, SHAPES, type Drawing, type Drawings, type Shape } from './drawings';
+import { NONE, openKept, SHAPES, together, type Drawing, type Drawings, type Shape, type Shelf } from './drawings';
 import { Slot } from './loop';
 import { timesRisk, type Mark } from './marks';
 import { several } from '../protection';
@@ -216,21 +216,9 @@ export const chartPart: Part<ChartChoice> = {
 
 /** What is drawn on a market, by everybody's charts of it and in every tab of this browser. */
 function useDrawings(market: MarketId) {
-  const shelf: Live<Drawings> & { set(next: Drawings): unknown; look?(): void } = useShelf('drawings:' + market, NONE),
-    drawings = val(useFeed(shelf)) ?? NONE;
-  const { latest, keep } = useMemo(() => {
-    const read = () => val(shelf.read()) ?? NONE,
-      keep = (next: Drawings) => saved(next, shelf.set(next) !== false);
-    const latest = () => {
-      const was = read();
-      shelf.look?.();
-      const is = read(),
-        now = was === is ? is : heard(was, is);
-      if (now !== is) keep(now);
-      return now;
-    };
-    return { latest, keep };
-  }, [shelf]);
+  const shelf: Live<Drawings> & Shelf = useShelf('drawings:' + market, NONE),
+    drawings = openKept(val(useFeed(shelf)) ?? NONE).list,
+    { latest, keep } = useMemo(() => together(shelf), [shelf]);
   useEffect(() => {
     latest();
     window.addEventListener('storage', latest);
