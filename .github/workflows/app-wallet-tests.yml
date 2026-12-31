@@ -35,7 +35,7 @@ jobs:
       - if: matrix.part == 'sender'
         run: cd apps/customer && npx vitest run src/features/protocol/embedded-wallet --exclude '**/owner-stories.test.ts'
       - if: matrix.part == 'stories'
-        run: cd apps/customer && npx vitest run src/features/protocol/embedded-wallet/owner-stories.test.ts
+        run: cd apps/customer && npx vitest run src/features/protocol/embedded-wallet/owner-stories.test.ts src/next/live/from-wallet/order-stories.test.ts
       - if: matrix.part == 'others'
         run: cd apps/customer && npx vitest run src/features/protocol --exclude '**/embedded-wallet/**'
       - if: matrix.part == 'screens'

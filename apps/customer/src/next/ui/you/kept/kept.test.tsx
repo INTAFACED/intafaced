@@ -10,6 +10,8 @@ import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptRoom, KeptSheet, KeptTrouble, State } from './index.tsx';
 import { Order } from './order.tsx';
 import { SendIn } from './send-in.tsx';
+import { AccountRoom } from '../room.tsx';
+import { AccountSheet } from '../sheet.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
 import { endsOf, linkHelp, linkTo, proposed, requestOf } from './ends.ts';
@@ -1296,4 +1298,37 @@ describe('dollars from the wallet into the account', () => {
     expect(document.body.textContent).toContain(words);
     expect(document.body.textContent).not.toContain('protected');
   });
+});
+
+// Catches: "The network can’t be read right now" on the phone and "This can’t be done here" on the laptop, where protected money is switched off
+// (31 Dec 2026), and a word about the network while it is only still being read.
+it.each(['phone', 'laptop'])('says the reason it was given in place of the page, on the %s', async (on) => {
+  const draw = async (part: Partial<Protected>, what: 'protect' | 'key lost' | 'help friend'): Promise<string> => {
+    const act_ = { do: what } as const,
+      plug = partial<Plug>({
+        protected: partial<Protected>({ offer: still({ is: 'loading' }), accounts: still({ is: 'loading' }), ...part }),
+      });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          {on === 'phone' ? (
+            <AccountSheet act={act_} at={0} />
+          ) : (
+            <AccountRoom trail={[{ k: 'account', act: act_ }]} back={vi.fn()} shut={vi.fn()} />
+          )}
+        </HouseIs.Provider>,
+      ),
+    );
+    return (on === 'phone' ? document.body : document.querySelector('.y-hand')!).textContent ?? '';
+  };
+  for (const what of ['protect', 'key lost', 'help friend'] as const) {
+    const off = await draw({ here: is(false), shut: is('It isn’t switched on here yet.') }, what);
+    expect(off, what).toContain('It isn’t switched on here yet.');
+    expect(off, what).not.toMatch(/network|can’t be done here/);
+    const reading = await draw({ here: still({ is: 'loading' }), shut: still({ is: 'loading' }) }, what);
+    expect(reading, what).toContain('Reading protected money…');
+  }
+  expect(await draw({ here: still({ is: 'unknown', why: 'It can’t be read right now.' }) }, 'protect')).toContain(
+    'It can’t be read right now.',
+  );
 });
