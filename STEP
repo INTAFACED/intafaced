@@ -1,2 +1,6 @@
-await t.snap('idea-full');
-print((await page.locator('body').innerText()));
+await page.getByRole('button',{name:'Change it'}).click();
+await page.waitForTimeout(2000);
+await t.snap('idea-1-change');
+const body = await page.locator('body').innerText(); const a = body.indexOf('Your idea, in');
+print(body.slice(a, a+900));
+print(await page.locator('textarea, input[type=text], input:not([type])').evaluateAll(n=>n.filter(x=>x.offsetParent && !/Search|address|Filter/.test(x.getAttribute('aria-label')||'')).map(x=>({tag:x.tagName,label:x.getAttribute('aria-label'),ph:x.placeholder,val:x.value}))));
