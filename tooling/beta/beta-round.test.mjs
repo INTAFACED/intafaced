@@ -947,9 +947,9 @@ test('asking about several versions at once still finds the try that failed, and
   );
 });
 
-// Catches: a beta that restarts its services under whoever is clicking after every merge, one that holds back a change of the
+// Catches: a beta that restarts its services under whoever is trading there after every merge, one that holds back a change of the
 // screens alone with them, and an ask for a move that waits all the same.
-test('services restart at most once in 5 minutes, a change of the screens alone goes at once, and an ask takes the rest', async () => {
+test('services restart at four hours of the day, a change of the screens alone goes at once, and an ask takes the rest', async () => {
   const paths = home();
   const at = Date.parse('2026-11-23T09:00:00Z');
   const minutes = (n) => at + n * 60_000;
@@ -977,9 +977,9 @@ test('services restart at most once in 5 minutes, a change of the screens alone 
     'tooling/scripts/a.mjs',
   ]) {
     changed[THIRD] = [...changed[NEW], file];
-    assert.deepEqual(await takes(minutes(4)), [NEW, THIRD], file);
+    assert.deepEqual(await takes(minutes(299)), [NEW, THIRD], file);
   }
-  assert.deepEqual(await takes(minutes(5)), [THIRD, null], 'the services have run long enough');
+  assert.deepEqual(await takes(minutes(300)), [THIRD, null], 'the next hour of an update');
   assert.deepEqual(await takes(minutes(1), { asked: true }), [THIRD, null], '`move`');
   askMove(paths, { sha: NEW });
   fs.rmSync(paths.moveNow);
@@ -996,14 +996,19 @@ test('services restart at most once in 5 minutes, a change of the screens alone 
     return { end, served: JSON.parse(fs.readFileSync(paths.served, 'utf8')) };
   };
   const shut = await recorded(true);
-  const until = Date.parse(shut.served.restartedAt) + host.SERVICES_REST_MS;
+  const until = host.nextUpdate(shut.served.restartedAt);
   assert.deepEqual(shut.end.rests, { sha: THIRD, until: new Date(until).toISOString() });
   assert.equal(host.nextRoundIn(shut.end, 30, until - 60_000), 60_000, 'the round that takes it starts when the rest ends');
   assert.equal((await recorded(false)).served.restartedAt, undefined, 'files swapped under the services are no restart');
+  const next = (time) => new Date(host.nextUpdate(time)).toISOString();
+  assert.equal(next('2026-11-23T09:02:00Z'), '2026-11-23T14:00:00.000Z');
+  assert.equal(next('2026-11-23T08:30:00Z'), '2026-11-23T14:00:00.000Z', 'no second restart within the hour after somebody asked');
+  assert.equal(next('2026-11-30T23:05:00Z'), '2026-12-01T04:00:00.000Z', 'over midnight');
+  assert.equal(host.nextUpdate(undefined), null, 'a beta that never restarted takes what is there');
 });
 
 // Catches: the rest of the services taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
-// version that broke testers or never came up, every 5 minutes.
+// version that broke testers or never came up, after every rest.
 test('a version testers were taken off, or that never came up, stays away through the rest and after it', async () => {
   for (const broke of ['held', 'refused']) {
     const paths = home();
@@ -1031,9 +1036,9 @@ test('a version testers were taken off, or that never came up, stays away throug
     const away = ['up', OLD, NEW, null];
     assert.deepEqual(await at(0, start, broke === 'held' ? {} : { checkFor: (sha) => (sha === NEW ? fails : PASS) }), away, broke);
     assert.deepEqual(await at(5, OLD), away, `${broke}, while the services rest`);
-    assert.deepEqual(await at(30, OLD), away, `${broke}, after it`);
+    assert.deepEqual(await at(301, OLD), away, `${broke}, after it`);
     passed.unshift([30, THIRD, 'success']);
-    assert.deepEqual(await at(60, OLD), ['up', THIRD, null, null], 'main moved past it');
+    assert.deepEqual(await at(302, OLD), ['up', THIRD, null, null], 'main moved past it');
   }
 });
 

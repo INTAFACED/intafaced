@@ -72,6 +72,7 @@ import { labWants } from './quant/live-run/lab-wants.js';
 import { registerAlertDoor } from './quant/live-run/alerts.js';
 import { otherSenders } from './quant/live-run/other-senders.js';
 import { asksStill } from './quant/live-run/still-acts.js';
+import { observePositions } from './quant/live-run/assistant-positions.js';
 import { busRunEnded, keepTelling, tellEnded } from './quant/live-run/run-ended-notice.js';
 import { busPermissionEnds, tellPermissionEnds } from './quant/live-run/run-permission-notice.js';
 import { StrategyDoor } from './quant/live-run/strategy-door.js';
@@ -624,6 +625,15 @@ const liveRuns = userVenue
       now: () => new Date(),
     })
   : null;
+if (strategyRuns && isExplicitDevOrTest(process.env.APP_ENV))
+  keepTelling(() =>
+    observePositions(sql, strategyRuns, {
+      now: () => new Date(),
+      tell: async (seen) => {
+        await bus.publish('assistantRunObserved', seen, { idempotencyKey: 'assistant-position:' + seen.runId + ':' + seen.exposure.at });
+      },
+    }),
+  );
 if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus, strategyRuns), () => new Date()));
 if (strategyRuns) keepTelling(() => tellPermissionEnds(sql, busPermissionEnds(bus), () => new Date()));
 await userVenueWiring.startAtBoot();

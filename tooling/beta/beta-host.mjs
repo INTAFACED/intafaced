@@ -1216,13 +1216,22 @@ export function restartsNothing(gitWith, checkout, from, to) {
   return diff.status === 0 && files.every((file) => NOT_SERVED.test(file) || SITES.test(file));
 }
 
-export const SERVICES_REST_MS = 5 * 60_000;
+/** The hours (UTC) at which the services take what main gathered, so that whoever trades on the beta isn't interrupted by every merge. */
+export const UPDATE_HOURS = [4, 9, 14, 23];
+const HOUR_MS = 60 * 60_000;
+/** The first of those hours that comes an hour or more after a restart. */
+export function nextUpdate(restartedAt) {
+  const from = new Date(Date.parse(restartedAt) + HOUR_MS);
+  if (Number.isNaN(from.getTime())) return null;
+  const at = (day, hour) => Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate() + day, hour);
+  return [0, 1].flatMap((day) => UPDATE_HOURS.map((hour) => at(day, hour))).find((time) => time >= from.getTime());
+}
 /** When the services may restart again, after a move that shut the door on whoever was clicking; null when they may now. */
 const restsUntil = (paths, now) => {
-  const until = Date.parse(readJson(paths.served, {})?.restartedAt ?? '') + SERVICES_REST_MS;
+  const until = nextUpdate(readJson(paths.served, {})?.restartedAt);
   return readJson(paths.status, {})?.state === 'up' && until > now ? until : null;
 };
-/** Whether the beta may leave `from` for a version now. Services restart at most once in that time, unless somebody asked. */
+/** Whether the beta may leave `from` for a version now. Services restart at the next of those hours, unless somebody asked. */
 export function mayTake(paths, from, { gitWith = git, now = Date.now(), asked = fs.existsSync(paths.moveNow) } = {}) {
   if (asked || !restsUntil(paths, now)) return () => true;
   const wanted = readJson(paths.wanted, null)?.sha;
@@ -1521,9 +1530,7 @@ export async function round(paths = betaPaths(), io = {}) {
     const wanted = readJson(paths.wanted, null)?.sha;
     if (wanted && good && git(paths.checkout, 'merge-base', '--is-ancestor', wanted, good).status === 0) fs.rmSync(paths.wanted);
     const until =
-      restartedAt && proven.waits && !held && proven.waits !== refused?.sha
-        ? new Date(Date.parse(restartedAt) + SERVICES_REST_MS).toISOString()
-        : null;
+      restartedAt && proven.waits && !held && proven.waits !== refused?.sha ? new Date(nextUpdate(restartedAt)).toISOString() : null;
     const started = underway ? Date.parse(underway.since) : NaN;
     const took = status.state === 'up' && Number.isFinite(started) ? Math.max(1, Math.round((now() - started) / 1000)) : prev.took;
     return finish(paths, {
@@ -2657,6 +2664,7 @@ async function main(argv) {
     if (rest[0]) git(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
     const sha = rest[0] ? mainCommit(paths, rest[0]) : null;
     askMove(paths, { sha });
+    log(paths, `move: asked for ${sha ? sha.slice(0, 9) : 'the newest version'}`);
     const first = sha ? `, and takes the first version with ${sha.slice(0, 9)} as soon as it passed, whatever restarts` : '';
     console.log(`asked: the supervisor looks at main within 15 seconds${first}, and ends a hold; status: beta-host.mjs status`);
     return;

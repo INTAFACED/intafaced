@@ -196,7 +196,7 @@ export class SignalRuns {
   async exposureAtStop(userId: string, runId: string): Promise<'closed' | 'closing' | 'unknown'> {
     const run = await this.deps.runs.find(userId, runId);
     if (!run || run.state !== 'stopped' || !run.stoppedAt || !(await this.store.stillOwnsAccount(run))) return 'unknown';
-    const terms = await this.store.terms(run);
+    if ((await this.store.unsettled(run)).some((order) => !order.reduceOnly)) return 'unknown';
     const account = accountOf(run),
       venue = await this.deps.door.venue();
     const [orders, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
@@ -206,10 +206,14 @@ export class SignalRuns {
       if (!Number.isFinite(at) || at < run.stoppedAt.getTime() || at > now || now - at > 5000) return 'unknown';
     }
     if (!(await this.store.stillOwnsAccount(run))) return 'unknown';
-    if (positions.value.some((p) => compare(p.size, ZERO) !== 0))
-      return terms?.wantsFlat && holdsPermission(run, this.deps.now()) ? 'closing' : 'unknown';
+    const pending = await this.store.unsettled(run);
+    if (pending.some((order) => !order.reduceOnly)) return 'unknown';
+    if (positions.value.some((p) => compare(p.size, ZERO) !== 0)) {
+      const [terms, latest] = await Promise.all([this.store.terms(run), this.deps.runs.find(userId, runId)]);
+      return terms?.wantsFlat && latest && holdsPermission(latest, this.deps.now()) ? 'closing' : 'unknown';
+    }
     // An order without an answer may still open something, and nobody knows yet whether it did.
-    return orders.value.length || (await this.store.unsettled(run)).length ? 'unknown' : 'closed';
+    return orders.value.length || pending.length ? 'unknown' : 'closed';
   }
 
   /** One look at a run, and what follows from it. */

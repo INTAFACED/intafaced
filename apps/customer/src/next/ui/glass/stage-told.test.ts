@@ -534,6 +534,12 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     expect(lose?.title).toBe('From now, your trade and your idea can lose about $1,010.00 today');
     expect(lose?.lines.map(({ words, text }) => `${words} ${text}`)).toContain('Your idea on ETH, until it stops itself −$10.00');
     expect(title({ ...also({ ideas }), positions: live([]) }, risk)).toBe('From now, your idea can lose about $10.00 today');
+    // Catches: "until it stops itself" and "trade by themselves" about an idea that is stopped.
+    const held = [{ side: 'long', size: '0.03', coin: 'ETH', stop: { at: '1400', loss: '10' } }] as const;
+    const stopped = [{ run: { ...run, state: 'over', needsThem: true, holds: held } as AloneRun, most: '10' }];
+    const said = (words: string) => asked(also({ ideas: stopped }), words, false)!.lines.map((l) => `${l.words} | ${l.text}`);
+    expect(said(risk)).toContain('Your idea on ETH, to its auto-sell | −$10.00');
+    expect(said('what do i have open')).toContain('Your idea on ETH | stopped, holds 0.03 ETH long');
     // Catches: "$24.91" over lines of $14.93 and $9.97 (main, 31 Dec 2026).
     const thirds = ['r1', 'r2'].map((id) => ({ run: { ...run, id }, most: '3.334' }));
     expect(title(also({ ideas: thirds }), risk)).toBe('From now, your trade and your 2 ideas can lose about $1,006.66 today');
