@@ -1,9 +1,14 @@
 globalThis.P = print;
 {
-globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
-
-}
-{
-await freeze(O, "l0");
+/* The main key is lost: a new phone, two friends, and the account is theirs again. */
+const st = (await O.keep()).state; st.cookies = st.cookies.filter(c=>c.name!=='ifc_rt'); st.origins = [];
+globalThis.N = await kit.openTester({ size:'phone', state: st, credentials: [], shotName:(x)=>`newphone-${x}.webp` }); N.address = O.address; await N.page.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; }); P('in', await kit.comeIn(N, O.who));
+const r = N.page; await mine(r); await k(r).locator('button',{hasText:'I lost my main key'}).last().click(); await r.waitForTimeout(5000); P('LOST', await say(r, 600)); await N.snap('l1-lost');
+await k(r).getByRole('button',{name:'Make a new main key'}).click(); await r.waitForTimeout(8000); P('NEW KEY', await say(r, 500)); 
+await k(r).getByRole('button',{name:/Send my link/}).click(); await r.waitForTimeout(1500); globalThis.link = await r.evaluate(()=>window.__links[0]);
+const give = async (t) => { const f = t.page; await f.goto(link); await f.waitForTimeout(8000); await f.getByRole('button',{name:/I heard them read/}).last().click(); await f.waitForTimeout(3500); const h = f.getByRole('button',{name:/^Hold/}).last(); if (await h.count()) { await hold(f, f, /^Hold/); await f.waitForTimeout(9000); } P('FRIEND', await fs(t, 500)); };
+await give(F1); await give(F2); await r.waitForTimeout(4000);
+await k(r).getByRole('button',{name:'Hand it in'}).last().click(); await r.waitForTimeout(8000); await hold(r, k(r), /Hold to hand it in/); await r.waitForTimeout(16000); P('HANDED IN', await say(r, 500)); await N.snap('l2-waits'); globalThis.tR = Date.now();
+await mine(O.page); P('OLD PHONE', await say(O.page,300));
 
 }
