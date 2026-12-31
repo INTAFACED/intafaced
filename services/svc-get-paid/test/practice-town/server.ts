@@ -130,6 +130,11 @@ function visitDiscord({ door, account, do: what }: z.infer<typeof chatAsk>): Pra
   const server: Guild | undefined = leads
     ? discord.ownedBy(me)
     : discord.keep().guilds.findLast((g) => g.members[me.id] !== undefined && g.owner_id !== me.id);
+  if (what === 'join') {
+    // By an invitation of anybody's, into the one they were in before.
+    const before = discord.keep().guilds.findLast((g) => g.joined[me.id] !== undefined && g.members[me.id] === undefined);
+    if (before) discord.comeIn(before, me.id);
+  }
   if (server) {
     if (what === 'leave') discord.leave(me, server);
     if (server.owner_id === me.id) {

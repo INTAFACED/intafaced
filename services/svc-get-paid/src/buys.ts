@@ -223,7 +223,7 @@ async function seated(
     await tx`SELECT 1 FROM members WHERE offer_id = ${offer.id} AND invite = ${asked.invite} FOR UPDATE`;
     const [theirs] = await tx<MemberRow[]>`
       UPDATE members SET given = ${asked.id}, buyer = ${buyer.of}, user_id = ${buyer.userId}, wallet = ${asked.wallet}, request_hash = ${hash},
-        door = ${newCode()}, account = NULL, seat = 'none', seat_at = NULL, chat_asked_at = NULL, stop_asked_at = NULL
+        door = ${newCode()}, account = NULL, seat = 'none', seat_at = NULL, chat_asked_at = NULL, seen_in_at = NULL, stop_asked_at = NULL
       WHERE offer_id = ${offer.id} AND invite = ${asked.invite} AND NOT EXISTS (
         SELECT 1 FROM payments p WHERE p.member_id = members.id AND (p.signature IS NOT NULL OR p.seen IS NOT NULL OR p.outcome = 'paid'))
       RETURNING *`;
@@ -401,7 +401,7 @@ export async function newDoor(app: App, buyer: Buyer, id: string): Promise<Purch
   const { member: m } = await whole(app, buyer, id);
   if (m.stop_asked_at !== null) throw over('You have stopped this one. Open the link again to come back.');
   const [done] = await app.sql`
-    UPDATE members SET account = NULL, door = ${newCode()}, seat = 'none', seat_at = NULL, chat_asked_at = NULL
+    UPDATE members SET account = NULL, door = ${newCode()}, seat = 'none', seat_at = NULL, chat_asked_at = NULL, seen_in_at = NULL
     WHERE id = ${m.id} AND seat IN ('none', 'asked', 'out', 'left') RETURNING id`;
   if (!done)
     throw over(
