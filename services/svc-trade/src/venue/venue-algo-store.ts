@@ -12,6 +12,9 @@ export interface VenueAlgoOrder {
   readonly owner: string;
   readonly clientKey: string;
   readonly kind: 'twap';
+  readonly spreadBps?: number;
+  readonly varySize?: boolean;
+  readonly paused?: boolean;
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
   readonly totalQty: Amount;
@@ -33,6 +36,7 @@ export interface VenueAlgoOrder {
 }
 
 export interface VenueAlgoChange {
+  readonly paused?: boolean;
   readonly status?: VenueAlgoStatus;
   readonly totalQty?: Amount;
   readonly plan?: readonly Amount[];
@@ -55,6 +59,7 @@ export interface VenueAlgoStore {
 function applied(row: VenueAlgoOrder, change: VenueAlgoChange, at: Date): VenueAlgoOrder {
   return {
     ...row,
+    paused: change.paused ?? row.paused ?? false,
     status: change.status ?? row.status,
     totalQty: change.totalQty ?? row.totalQty,
     plan: change.plan ?? row.plan,
@@ -105,6 +110,9 @@ const Row = z.object({
   owner: z.string(),
   client_key: z.string(),
   kind: z.literal('twap'),
+  spread_bps: z.number().int().nullable(),
+  vary_size: z.boolean(),
+  paused: z.boolean(),
   symbol: z.string(),
   side: z.enum(['buy', 'sell']),
   total_qty: z.string(),
@@ -138,6 +146,7 @@ function fromRow(r: Row): VenueAlgoOrder {
     owner: r.owner,
     clientKey: r.client_key,
     kind: r.kind,
+    ...(r.spread_bps === null ? {} : { spreadBps: r.spread_bps, varySize: r.vary_size, paused: r.paused }),
     symbol: r.symbol,
     side: r.side,
     totalQty: parseAmount(r.total_qty),
@@ -166,11 +175,11 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
     await this.sql`
       INSERT INTO trade.user_venue_algo_orders
         (id, user_id, venue_id, owner, client_key, kind, symbol, side, total_qty, duration_ms, slice_interval_ms, lot_size,
-         plan, next_slice, limit_price, trigger_price, trigger_above, triggered_at, agent_address, region, status, created_at, updated_at)
+         plan, next_slice, limit_price, trigger_price, trigger_above, triggered_at, agent_address, region, status, created_at, updated_at, spread_bps, vary_size)
       VALUES (${p.id}, ${p.userId}, ${p.venueId}, ${p.owner}, ${p.clientKey}, ${p.kind}, ${p.symbol}, ${p.side},
         ${formatAmount(p.totalQty)}, ${p.durationMs}, ${p.sliceIntervalMs}, ${formatAmount(p.lotSize)},
         ${this.sql.json(p.plan.map((q) => formatAmount(q)))}, ${p.nextSlice}, ${fmt(p.limitPrice)}, ${fmt(p.triggerPrice)},
-        ${p.triggerAbove}, ${p.triggeredAt}, ${p.agentAddress}, ${p.region}, ${p.status}, ${p.createdAt}, ${p.updatedAt})
+        ${p.triggerAbove}, ${p.triggeredAt}, ${p.agentAddress}, ${p.region}, ${p.status}, ${p.createdAt}, ${p.updatedAt}, ${p.spreadBps ?? null}, ${p.varySize ?? false})
       ON CONFLICT DO NOTHING`;
     const rows = rowsOf(
       await this
@@ -211,7 +220,7 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
     const rows = rowsOf(
       await this.sql`
       UPDATE trade.user_venue_algo_orders
-      SET status = ${next.status}, total_qty = ${formatAmount(next.totalQty)},
+      SET status = ${next.status}, paused = ${next.paused ?? false}, total_qty = ${formatAmount(next.totalQty)},
           plan = ${this.sql.json(next.plan.map((q) => formatAmount(q)))}, next_slice = ${next.nextSlice},
           trigger_price = ${fmt(next.triggerPrice)}, trigger_above = ${next.triggerAbove}, triggered_at = ${next.triggeredAt}, failure = ${next.failure},
           updated_at = GREATEST(${at}, updated_at + interval '1 millisecond')
