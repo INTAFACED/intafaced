@@ -169,6 +169,20 @@ describe('a member', () => {
     expect(await w.balance(sam)).toBe(usd(450));
   });
 
+  // Catches: a buyer who is told that nothing was signed, because the answer to a yes that was heard got lost.
+  it('the same yes a second time changes nothing, and signs no month that wasn’t in it', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const sam = await w.stranger(500);
+    const id = randomUUID();
+    const body = { id, wallet: sam.wallet.address };
+    const { toSign } = await w.ok(sam, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
+    await w.sign(sam, id, toSign.slice(0, 2));
+    await w.sign(sam, id, toSign.slice(0, 2));
+    const { payments } = await w.read(sam, id);
+    expect(payments.filter((p) => p.state !== 'to_sign').map((p) => p.n)).toEqual([1, 2]);
+  });
+
   it('on another device the wallet opens it again and stops it, and nobody else can', async () => {
     const maya = await w.person('maya');
     const offer = await w.offer(maya, { kind: 'member', every: 'week' });

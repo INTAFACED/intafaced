@@ -179,7 +179,7 @@ const press = async (at: HTMLElement, words: string) => {
 
 // Catches: somebody who paid, closed the page and can never stop it, because nobody told them what to keep.
 test('right after paying it asks once to keep the private link, and the link is the one that opens it', async () => {
-  const copied = vi.fn(async (_: string) => undefined);
+  const copied = vi.fn(async () => undefined);
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: copied }, configurable: true });
   rememberBought(CODE, { id: ID, key: KEY });
   const at = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
@@ -212,6 +212,77 @@ test('when the answer to that is lost, whichever of the two keys holds opens it'
   const at = await open(`/pay/${CODE}`, { page: page() });
   await act(async () => void (await vi.waitFor(() => expect(boughtHere(CODE)).toEqual({ id: ID, key: next }))));
   expect(button(at, 'Stop')).toBeUndefined();
+});
+
+/** Three months for this wallet, ready to be signed. */
+async function toSign(wallet: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const fields = { from: 'address', to: 'address', value: 'uint256', validAfter: 'uint256', validBefore: 'uint256', nonce: 'bytes32' };
+  return Promise.all(
+    [0, 1, 2].map(async (i) => {
+      const [id, at] = [ID.replace(/.$/, String(i + 1)), now + i * 30 * 86_400];
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:number:${id}`));
+      const pays = payment({ id, n: i + 1, state: 'to_sign', startsAt: new Date(at * 1000).toISOString() });
+      pays.payBefore = new Date((at + (i === 0 ? 3_600 : 3 * 86_400)) * 1000).toISOString();
+      const typedData = {
+        domain: { name: 'USD Coin', version: '2', chainId: 84532, verifyingContract: WALLET },
+        primaryType: 'TransferWithAuthorization',
+        types: { TransferWithAuthorization: Object.entries(fields).map(([name, type]) => ({ name, type })) },
+        message: {
+          from: wallet,
+          to: WALLET,
+          value: '50000000',
+          validAfter: String(at - 1),
+          validBefore: String(Date.parse(pays.payBefore) / 1000),
+          nonce: `0x${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')}`,
+        },
+      };
+      return { pays, sign: { id, typedData } };
+    }),
+  );
+}
+
+// Catches: a second purchase, or more months than the page said, for whoever presses again because the answer to the first press got lost.
+test('pressed again after a lost answer it finds what was signed, and signs nothing more', async () => {
+  const calls: { path: string; body: { id?: string; signatures?: unknown[] } }[] = [];
+  const month = page({ every: 'month' });
+  let wallet = '',
+    signed = false;
+  const unanswered = () => new Response(JSON.stringify({ code: 'edge.unanswered', message: 'It may have gone through.' }), { status: 502 });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { method, body = '{}' }: { method: string; body?: string }) => {
+      const says = JSON.parse(body);
+      if (method === 'POST') calls.push({ path, body: says });
+      if (path.endsWith('/sign')) signed = true;
+      if (path.includes('/open/buys/')) return unanswered();
+      if (method === 'GET') return new Response(JSON.stringify(month));
+      wallet = says.wallet;
+      const all = await toSign(wallet);
+      const payments = all.map(({ pays }) => (signed ? { ...pays, state: 'planned' } : pays));
+      const purchased = purchase({ id: says.id ?? ID, every: 'month', state: signed ? 'on' : 'to_sign', payments });
+      return new Response(
+        JSON.stringify(path.endsWith('/buys') ? { purchase: purchased, toSign: all.map((a) => a.sign) } : { has: '600' }),
+      );
+    }),
+  );
+  history.replaceState(null, '', `/pay/${CODE}`);
+  const at = document.createElement('div');
+  document.body.append(at);
+  root = createRoot(at);
+  await act(async () => root?.render(<PayPage />));
+  await press(at, 'Use a wallet made here, with $600 in it');
+  const pays = () => button(at, 'Sign and join');
+  for (const times of [1, 2]) {
+    await act(async () => void (await vi.waitFor(() => expect(pays()?.disabled).toBe(false))));
+    await act(async () => pays()?.click());
+    await act(async () => void (await vi.waitFor(() => expect(calls.filter((c) => c.path.endsWith('/buys'))).toHaveLength(times))));
+  }
+  await act(async () => void (await vi.waitFor(() => expect(pays()).toBeUndefined())));
+  const [made, again] = calls.filter((c) => c.path.endsWith('/buys'));
+  expect(again?.body.id).toBe(made?.body.id);
+  expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]);
+  expect(boughtHere(CODE)?.id).toBe(made?.body.id);
 });
 
 test('a page for real money makes no wallet of its own', async () => {

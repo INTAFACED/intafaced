@@ -281,8 +281,9 @@ function fromTheFirst(rows: readonly PaymentRow[], signatures: readonly Signed[]
 export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
   const before = await whole(app, buyer, id);
   const rows = toSignOf(before);
-  // Signed already: the same press again.
-  if (rows.length === 0) return purchaseOf(app, before);
+  // Signed already: the same press again. The later months that nobody has signed yet have nothing to do with it.
+  const has = (s: Signed) => before.payments.some((p) => p.id === s.id && p.signature !== null) && !rows.some((p) => p.id === s.id);
+  if (rows.length === 0 || (signatures.length > 0 && signatures.every(has))) return purchaseOf(app, before);
   await keepUp(app);
   const { time } = seenNow(app);
   if (!member(before)) throw over('This one is over. Nothing was signed away.');

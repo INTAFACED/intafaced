@@ -35,6 +35,7 @@ import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
+import { isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
 import { cell } from '../../cell';
@@ -211,7 +212,7 @@ export function createGetPaid(
         if (!('done' in made)) return made;
         const { purchase } = made.done;
         // It was pressed before, and only the answer got lost.
-        if (purchase.state !== 'to_sign') return { done: purchase };
+        if (isBought(purchase) || purchase.state === 'over') return { done: purchase };
         if (purchase.amount !== page.amount) {
           deps.again(keyOf('', `page:${page.code}`));
           return no('next.price_changed', 'The price has just changed. Look at it again. Nothing was signed.');
@@ -251,6 +252,10 @@ export function createGetPaid(
         if (now.amount !== purchase.amount) {
           look();
           return no('next.price_changed', 'The price has just changed. Look at it again. Nothing was signed.');
+        }
+        if (isAhead(now, purchase)) {
+          look();
+          return { done: now };
         }
         const read = await readOf(now, wallet);
         if (!('done' in read)) return read;

@@ -96,7 +96,10 @@ export type Answer<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly words: string; readonly lost: boolean };
 const LOST = 'We couldn’t reach INTAFACED. Try again in a moment.';
 
-/** `lost`: nobody knows whether it was done. The same call again finds out, because every one of them can be made twice. */
+/**
+ * `lost`: nobody knows whether it was done. The same call again finds out, because every one of them can be made twice. Something on the way that got no
+ * answer has words for it too, so only a no of the service itself, or one that says it wasn't sent, is a no.
+ */
 export async function ask<T>(
   record: ProcedureRecord & { readonly output: z.ZodType<T> },
   { params = {}, body, key }: { params?: Record<string, string>; body?: unknown; key?: string } = {},
@@ -117,13 +120,18 @@ export async function ask<T>(
     const json: unknown = await answer.json();
     if (answer.ok) return { ok: true, value: record.output.parse(json) };
     const said = saidIn(json);
-    return { ok: false, code: said.code, words: said.words ?? LOST, lost: answer.status >= 500 && said.words === null };
+    const lost = answer.status >= 500 && !said.unsent && !said.code.startsWith('get_paid.');
+    return { ok: false, code: said.code, words: lost ? LOST : (said.words ?? LOST), lost };
   } catch {
     return { ok: false, code: 'next.lost', words: LOST, lost: true };
   }
 }
-function saidIn(json: unknown): { code: string; words: string | null } {
+function saidIn(json: unknown): { code: string; words: string | null; unsent: boolean } {
   const of = (at: unknown, name: string): unknown => (typeof at === 'object' && at !== null ? Reflect.get(at, name) : undefined);
   const [code, words] = [of(json, 'code') ?? of(of(json, 'error'), 'code'), of(of(json, 'error'), 'message') ?? of(json, 'message')];
-  return { code: typeof code === 'string' ? code : 'next.lost', words: typeof words === 'string' ? words : null };
+  return {
+    code: typeof code === 'string' ? code : 'next.lost',
+    words: typeof words === 'string' ? words : null,
+    unsent: of(json, 'sent') === false,
+  };
 }
