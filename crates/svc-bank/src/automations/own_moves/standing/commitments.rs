@@ -5,6 +5,7 @@ use crate::automations::own_moves::partner_chain_out_account;
 use crate::cards::network::backing;
 use crate::cards::reads::{self, CardHoldBook, Hold, book_id};
 use crate::errors::Refusal;
+use crate::partner::door::set_aside_for;
 use crate::partner::{AccountRef, Book, Funding, State, card_holds_account, pay_in::ASSET};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -122,13 +123,13 @@ pub(super) fn restore(
             return Err(not_yet());
         };
         // Use today's bill book even when the snapshot predates a reservation, release or payment.
-        if text(id)?.starts_with("bill:") {
-            continue;
-        }
         let account = AccountRef {
             space_id: Some(text(id)?.to_owned()),
             ..main.clone()
         };
+        if set_aside_for(&account).is_some() {
+            continue;
+        }
         let value = amount(value)?;
         if account.key() == main.key()
             || state.book.amount(&account) != Amount::ZERO

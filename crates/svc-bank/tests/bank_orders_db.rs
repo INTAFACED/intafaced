@@ -322,7 +322,6 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
                 ("firstMs", Json::str(first.to_string())),
             ]),
         )
-        .ok()
     };
     let leaves = |order: &Json| text(order, "leavesMs").parse::<i64>().unwrap();
     let moved_id = uuid();
@@ -330,18 +329,43 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     let debit: i64 = quote("96000").parse().unwrap();
     assert!(debit > 100_000 && debit < 200_000);
     k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,set_up_at) VALUES ($1::text::uuid,$2,'Old rent',$4::bigint::numeric/100,timestamptz 'epoch'+$3::bigint * interval '1 millisecond','waiting',now(),now()-interval '3 days')",&[&moved_id,&HOLDER,&due,&debit]).unwrap();
-    let moved = large("bill", &moved_id, due, "96000");
+    let moved = large("bill", &moved_id, due, "96000").ok();
     assert_eq!(text(&moved, "stage"), "reserved");
     assert!((due + 86_399_000..due + 86_460_000).contains(&leaves(&moved)));
     let told = k.bus.sent();
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].0, "intafaced.bank.new_payee_bill.created");
-    // Two halves to them: the first goes, the second waits its day.
-    let first = large("new", &uuid(), k.door.now().0, "64000");
+    // Two transfers for now share the day with the card and every other way out: the first goes, the second is refused and stays theirs.
+    let first = large("new", &uuid(), k.door.now().0, "64000").ok();
     assert_eq!(text(&first, "stage"), "accepted");
-    let second = large("new", &uuid(), k.door.now().0, "64000");
+    let free = k.money().holds(HOLDER, None, "USDC");
+    let over = uuid();
+    let refused = large("new", &over, k.door.now().0, "64000");
+    assert_eq!(
+        refused.code(),
+        "bank.personal_transfer_daily_limit_exceeded"
+    );
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), free);
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), free);
+    let left: i64 = k
+        .door
+        .partner()
+        .partner
+        .as_ref()
+        .unwrap()
+        .lock()
+        .limits(HOLDER, "USDC", k.door.now())
+        .map(|l| {
+            (l.used_today.scaled() / 10_000_000_000_000_000)
+                .try_into()
+                .unwrap()
+        })
+        .unwrap();
+    assert_eq!(left, quote("64000").parse::<i64>().unwrap());
+    // One that is kept for the day after tomorrow is a bill, and the first money to somebody new waits.
+    let second = large("new", &uuid(), k.door.now().0 + 2 * 86_400_000, "64000").ok();
     assert_eq!(text(&second, "stage"), "reserved");
-    assert!(leaves(&second) > k.door.now().0 + 86_000_000);
     // A day after it was set up it goes.
     k.db.client()
         .execute(
