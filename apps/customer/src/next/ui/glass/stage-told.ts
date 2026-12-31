@@ -1071,10 +1071,10 @@ function safeIn(plug: Plug): { readonly short: string | null; readonly unread: s
 /** The ideas that ended by themselves, as long as Home speaks of them: their money waits there for one press. Null: there is none. */
 function endedIn(plug: Plug): string | null {
   const also = alsoIn(plug),
-    all = also ? endedNow(also, known(plug.alone?.settled?.read()) ?? []) : [];
-  if (all.length > 1) return `${all.length} of your ideas ended by themselves. Home shows what waits in their accounts.`;
-  if (!all[0]) return null;
-  const { name, coin, ...one } = all[0],
+    gone = also ? endedNow(also, known(plug.alone?.settled?.read()) ?? []) : [];
+  if (gone.length > 1) return `${gone.length} of your ideas ended by themselves. Home shows what waits in their accounts.`;
+  if (!gone[0]) return null;
+  const { name, coin, ...one } = gone[0],
     lies = liesIn(one);
   return `“${name}” on ${coin} ended by itself. ${lies === null ? 'What waits in its account can’t be read right now.' : `${cash(lies)} waits in its account.`}`;
 }
