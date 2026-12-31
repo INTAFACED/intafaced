@@ -1,1 +1,2 @@
-console.log(page.url())
+process.stdout.write('OUT ' + page.url() + '\n');
+return page.url();
