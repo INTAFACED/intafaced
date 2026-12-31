@@ -1,5 +1,0 @@
-const seen = [];
-page.on('response', async (r) => { const u = r.url(); if (/embeddedWallet|__test-wallet|\/rpc/.test(u)) seen.push(u.split('/').slice(-2).join('/').slice(0, 220) + ' ' + r.status() + ' ' + (r.request().postData() || '').slice(0, 200) + ' => ' + (await r.text().catch(() => '?')).slice(0, 260)); });
-await page.goto(page.url()); await new Promise((r) => setTimeout(r, 9000));
-await t.go('/money'); await new Promise((r) => setTimeout(r, 4000));
-print(seen.slice(0, 14).join('\n'));
