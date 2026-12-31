@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
@@ -82,6 +82,10 @@ it('reads both positions and orders again before reporting that the practice acc
   if (!running) throw new Error('expected a running strategy');
   await w.first.signals.stop(running, 'end_time', true);
   expect(await w.first.signals.exposureAtStop(run.userId, run.runId)).toBe('closing');
+  const opening = (await w.first.store.ordersOf(run)).find((order) => !order.reduceOnly);
+  if (!opening) throw new Error('expected an entry');
+  vi.spyOn(w.first.store, 'unsettled').mockResolvedValueOnce([opening]);
+  expect(await w.first.signals.exposureAtStop(run.userId, run.runId)).toBe('unknown');
   for (let i = 0; i < 3; i++) await w.first.runs.tick();
   expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [] });
   expect(await w.first.signals.exposureAtStop(run.userId, run.runId)).toBe('closed');
