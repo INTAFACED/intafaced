@@ -1,3 +1,5 @@
-await t.draws(150); await page.waitForTimeout(3000);
-await t.snap('getpaid-room');
-print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/https?:\/\/\S{20,}|0x[0-9a-fA-F…\.]{4,}/g,'…').slice(0,800));
+await page.getByText('Something else to sell?').first().click(); await t.draws(60);
+const tb = page.locator('input[type=text]:visible, textarea:visible').last();
+await tb.fill('Invoice Sam 3 for logo'); await t.draws(60);
+await t.snap('invoice');
+print(JSON.stringify(await page.locator('button:visible').allInnerTexts()).replace(/\\n/g,' ').slice(-500));
