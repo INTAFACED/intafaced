@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
-await page.waitForTimeout(3000);
-await t.snap('desk');
-return page.url();
+const rail = page.locator('aside, section').filter({hasText:'Review · long'}).last();
+await page.getByText('Details',{exact:true}).first().click();
+await page.waitForTimeout(800);
+await t.snap('desk-details-empty');
+const b = await page.locator('body').innerText();
+return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage'));
