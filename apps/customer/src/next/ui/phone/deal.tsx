@@ -1,5 +1,5 @@
 /** One trade on the phone: its picture, what it made, what is protected, and every step of it. */
-import type { JSX } from 'react';
+import { Suspense, lazy, type JSX } from 'react';
 import { coverAll } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
 import { stopAction, stopNoun } from '../../base/stop-words.ts';
@@ -18,6 +18,7 @@ import { DealChart } from '../glass/deal-chart.tsx';
 import { Steps } from '../glass/stage-deal.tsx';
 import { useOpens } from './opens.ts';
 
+const PayMyself = lazy(() => import('../rooms/payday/win-row.tsx'));
 const HIGH = Math.round(Math.max(210, Math.min(290, innerHeight * 0.28)));
 export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.Element {
   const plug = usePlug(),
@@ -85,6 +86,20 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
                   </Fact>
                 ))}
               </>
+            ) : null}
+            {d.is === 'closed' ? (
+              <Suspense fallback={null}>
+                <PayMyself
+                  of={d}
+                  draw={(row, friday) => (
+                    <>
+                      <Part name="Pay yourself" />
+                      <Row id="pay-myself" {...row} />
+                      {friday ? <Words>{friday}</Words> : null}
+                    </>
+                  )}
+                />
+              </Suspense>
             ) : null}
             {reach.length ? (
               <>
