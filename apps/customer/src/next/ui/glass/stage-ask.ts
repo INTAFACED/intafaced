@@ -2,7 +2,7 @@
  * A sentence that says what to do and leaves something out: "buy btc", "send", "short eth 500". The line at the top opens the form where the rest is
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
-import { notYet } from '../../base/command/not-yet.ts';
+import { followsMore, notYet } from '../../base/command/not-yet.ts';
 import { EVERY, listOf, short as briefly } from '../pay/words.ts';
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
 import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
@@ -330,7 +330,11 @@ function payOf(plug: Plug, words: string): Opens | null {
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // "Tell me when ETH's RSI is below 30" is no alert at a price of 30.
-  if (/^(?:(?:set|add|make) (?:an? )?)?(?:alert|alarm|tell|notify|ping|wake|remind|let)\b/i.test(words.trim()) && notYet(words)) return [];
+  if (
+    /^(?:(?:set|add|make) (?:an? )?)?(?:alert|alarm|tell|notify|ping|wake|remind|let)\b/i.test(words.trim()) &&
+    (notYet(words) || followsMore(words))
+  )
+    return [];
   // The line says that there are none. "Longs" is no market to look for.
   if (
     /^(?:close|exit) (?:all |every )?(?:of )?(?:my |the )?(?:longs|shorts)\b/i.test(words.trim()) &&

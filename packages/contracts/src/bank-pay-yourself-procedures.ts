@@ -11,7 +11,7 @@ export const moveView = z.object({
   source: z.enum(['manual', 'rule']),
   assetId: assetIdSchema,
   amount: z.string(),
-  status: z.enum(['prepared', 'sent']),
+  status: z.enum(['prepared', 'sent', 'skipped']),
   owner: z.string().nullable(),
   venueNonce: z.string().nullable(),
   windowFrom: z.string().nullable(),
@@ -48,6 +48,7 @@ export const ruleView = z.object({
 });
 
 const datedBill = z.object({
+  pause: z.string().optional(),
   bankRouted: z.boolean().optional(),
   releaseFrozen: z.boolean().optional(),
   id: z.string(),
@@ -128,6 +129,7 @@ export const BANK_PAY_YOURSELF_SET_RULE = defineProcedure({
     .object({
       weekday: z.enum(WEEKDAYS),
       cap: amountString,
+      skip: z.string().min(8).max(160).optional(),
       earnings: z.enum(['fixed', 'share', 'paused']).optional(),
       owner: z
         .string()
@@ -150,7 +152,9 @@ export const BANK_PAY_YOURSELF_BILL = defineProcedure({
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
   input: z
     .object({
-      action: z.enum(['reserve', 'cancel']),
+      action: z.enum(['reserve', 'cancel', 'resume', 'release']),
+      pause: z.string().min(1).max(40).optional(),
+      account: z.string().min(1).max(36).optional(),
       id: z.string().min(1).max(36),
       name: z.string().min(1).max(60),
       amount: amountString,

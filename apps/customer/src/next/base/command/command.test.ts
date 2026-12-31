@@ -571,6 +571,7 @@ it('says before a rule is set that nothing is sent without a yes', () => {
       ...plug,
       waits: {
         ...live([]),
+        then: () => null,
         look: () => ({
           ask: {
             line: '',

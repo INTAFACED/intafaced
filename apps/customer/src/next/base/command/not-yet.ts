@@ -22,9 +22,9 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
     'depth trade flow',
   ],
   [
-    /\b(?:alert|alarm|notify me|ping me|wake me|(?:tell me|let me know) (?:when|once|if|as soon as))\b.*\b(?:rsi|macd|ema|sma|vwap|bollinger|funding|oi|open interest|volume|trend ?line)\b/,
-    'Alerts follow prices here, not indicators yet',
-    ['alert {coin} '],
+    /\b(?:alert|alarm|notify me|ping me|wake me|(?:tell me|let me know) (?:when|once|if|as soon as))\b.*\bvolume\b/,
+    'Alerts don’t follow volume yet',
+    ['alert {coin} rsi below 30'],
     'scanner technicals',
   ],
   [
@@ -47,6 +47,9 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
   ],
   [/\bheat ?map\b|\bliquidation map\b/, 'No heat map here', [], 'volume by price depth'],
 ];
+/** An alert on something else than a price. The line itself is one (`base/conditions.ts`), so no form makes a price of its number. */
+export const followsMore = (text: string): boolean =>
+  /\b(?:rsi|macd|[esw]ma|vwap|bollinger|atr|adx|stoch\w*|funding|oi|open interest)\b/i.test(text);
 export function notYet(text: string): NotYet | null {
   const t = text.trim().toLowerCase();
   if (t.length < 4) return null;

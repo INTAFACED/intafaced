@@ -65,7 +65,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['stop loss 95', /^Trade: Protect ETH · stop 95\.00 · only open position/],
     ['stop on everything 5%', /^Trade: Protect ETH · stop 95\.00/],
     ['what if btc drops 10%', /^Answer: ?−\$100\.00/],
-    ['alert me when eth rsi below 30', /^Alerts follow prices here, not indicators yet: alert eth/],
+    ['alert me when eth rsi below 30', /^Waits for the market: When ETH RSI 14 goes below 30 on the 1h close, tell me/],
     ['alert btc 110', /^Do: Tell me when BTC rises to 110\.00/],
     ['am i safe', /Nothing of yours needs you now/],
     ['remove my stop', /^Trade: Protect ETH · no stop · only open position/],

@@ -89,6 +89,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
         ? {
             PROTOCOL_ACCOUNT_KEEPERS: JSON.stringify({ [TEST_CHAIN_ID]: chain.accountKeeper }),
             PROTOCOL_ACCOUNT_KEEPER_PRACTICE: 'on',
+            // Whether somebody has frozen their account, asked right before anything goes to it.
+            IDENTITY_URL: urlOf('identity'),
           }
         : {}),
       ...(chain?.accountFactory && chain?.accountImplementation

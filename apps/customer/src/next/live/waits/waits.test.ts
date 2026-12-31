@@ -324,6 +324,18 @@ describe('what the service is asked to keep', () => {
     });
   });
 
+  // Catches: part of an open trade closed by a sentence that opens a new one, because the end of it says "if it drops" (seen on 31 Dec 2026).
+  it('keeps nothing waiting for a trade that opens now and says where it ends', () => {
+    const { waits } = world().page();
+    for (const line of [
+      'put 200 bucks on btc going up and get me out if it drops 3 percent',
+      'bet 200 dollars on btc going down, get me out if it goes above 48000',
+      'buy 200 dollars of btc and sell when it hits 50000',
+    ])
+      expect(waits.look(line, 'BTC-PERP'), line).toBeNull();
+    expect(waits.look('close half my btc if it drops to 44000', 'BTC-PERP')?.problem).toBeNull();
+  });
+
   it('asks when a number could be the price as well as the distance', () => {
     expect(world().page().waits.look('if btc drops 20000, close half', 'BTC-PERP')).toMatchObject({
       ask: null,
