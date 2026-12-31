@@ -1,4 +1,4 @@
 const q = globalThis.buyer;
-await q.getByRole('button',{name:'Stop',exact:true}).dispatchEvent('click'); await q.waitForTimeout(8000);
-print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(150,1100));
+await q.getByRole('button',{name:'Stop it'}).dispatchEvent('click'); await q.waitForTimeout(20000);
+print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(150,900));
 print(JSON.stringify(await q.locator('button:visible, input:visible').evaluateAll(e=>e.map(b=>(b.getAttribute('aria-label')||b.textContent||b.type)))));
