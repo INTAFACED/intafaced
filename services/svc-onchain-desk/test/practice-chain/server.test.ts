@@ -9,6 +9,7 @@ import { size, toHex } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { chainClient, localAccount, USDC, WETH } from '../support/local-chain.js';
 import { FEED_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
+import { FINAL_AFTER } from './pace.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const wallet = localAccount(5).address;
@@ -127,7 +128,8 @@ it('still knows after a cut what stood at the final block, and what was done bef
 
   await start({ everyMs: 5 });
   const is = await atFinal();
-  expect(is.number).toBeGreaterThanOrEqual(was.number);
+  // The empty blocks after that one may be lost with a cut, so it counts from there and not from the last block that was made.
+  expect(is.number).toBeGreaterThanOrEqual(done - BigInt(FINAL_AFTER));
   expect(is.balance).toBe(before);
   await goesOnTo(done);
   expect((await atFinal()).balance).toBe(before + 7n);
