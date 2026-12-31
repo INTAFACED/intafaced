@@ -1,8 +1,8 @@
 const out = [];
-const panel = async (label) => { await page.waitForTimeout(3500); await t.snap(label); out.push(label + ' :: ' + page.url() + '\n' + (await page.locator('body').innerText()).slice(0, 2600)); };
-await page.getByText('What your wins can pay for').click(); await panel('gh-wins-pay');
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByText('Pay somebody', { exact: true }).click(); await panel('gh-pay-somebody');
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByText('Spending', { exact: true }).first().click(); await panel('gh-spending');
+const panel = async (label) => { await page.waitForTimeout(3500); await t.snap(label); const x = await page.locator('body').innerText(); out.push(label + ' :: ' + x.slice(x.indexOf('Month by month'))); };
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByText('Get paid', { exact: true }).first().click(); await panel('gh-get-paid');
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByText('What your wins can pay for').click(); await page.waitForTimeout(1500);
+await page.getByText('Try an example').click(); await panel('gh-wins-example');
 return out.join('\n=====\n');
