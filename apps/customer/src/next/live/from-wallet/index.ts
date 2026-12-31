@@ -307,7 +307,8 @@ const REFUSED =
   'It went to nobody, and your money is still in your wallet. You did sign it, though. To be certain that nobody can use it before its time is over, rule it out.';
 const RULED_OUT = 'It can’t trade any more, whoever has it.';
 /** What came before this one went out and cost its fee, so of this one alone it is true that nothing was sent. */
-const nothingMore = (why: Refused): Refused => no(why.refused, why.words.replace(/\b(N|n)othing was sent\b/, '$1othing more was sent'));
+const nothingMore = (why: Refused): Refused =>
+  no(why.refused, why.words.replace(/\b(N|n)othing was (sent|ordered)\b/, '$1othing more was $2'));
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 const refuse = (x: Refused, item?: string): WalletOutcome => ({
   result: 'refused',
@@ -1565,7 +1566,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
             void putsAway(wallet, g.id);
           }
           if (why === JUST_CAME) again();
-          return refuse(g.steps.some((x) => x.done) ? nothingMore(why) : why, out ? g.id : undefined);
+          return refuse(g.resumed || g.steps.some((x) => x.done) ? nothingMore(why) : why, out ? g.id : undefined);
         }
       }
       if (!g.order) {
