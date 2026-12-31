@@ -1,2 +1,2 @@
-const p=b.page; const h=p.getByRole('button',{name:/^Hold to/}); await h.scrollIntoViewIfNeeded(); const x=await h.boundingBox(); await p.mouse.move(x.x+x.width/2,x.y+x.height/2); await p.mouse.down(); await kit.wait(2500); await p.mouse.up(); await kit.wait(6000);
-print('SIGNED',(await p.locator('body').innerText()).slice(0,1500)); print(await kit.pressable(p)); await b.snap('invited-signed');
+const p=b.page; await p.getByRole('button',{name:'Sign and join'}).click(); await kit.wait(6000);
+print('SIGNED',(await p.locator('body').innerText()).slice(0,1700)); print(await kit.pressable(p)); await b.snap('invited-signed');
