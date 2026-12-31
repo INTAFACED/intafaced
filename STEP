@@ -1,10 +1,1 @@
-await page.getByRole('button', { name: 'Passkey', exact: true }).click();
-await page.waitForTimeout(2500);
-let s = await page.locator('body').innerText();
-const go = page.getByRole('button', { name: /passkey/i });
-const names = await go.allInnerTexts();
-if (names.length > 1) await go.last().click();
-await page.waitForTimeout(7000);
-s = await page.locator('body').innerText();
-await t.snap('signed-in-frozen');
-return JSON.stringify(names) + '\n' + page.url() + '\n' + s.slice(0,2000) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,800);
+return JSON.stringify({kit:Object.keys(kit), t:Object.keys(t), ctx: Object.keys(globalThis).filter(k=>/mail|email|tester|who/i.test(k))});
