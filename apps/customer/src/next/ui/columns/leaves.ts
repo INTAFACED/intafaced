@@ -5,7 +5,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { placeShares } from '../../base/total.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec } from '../../plug.ts';
+import type { Dec, Known, Plug } from '../../plug.ts';
 import type { Gap, Place } from '../../plug/money.ts';
 import type { PayNow } from '../../plug/pay.ts';
 import { useKnown, usePlug } from './kit.tsx';
@@ -57,29 +57,45 @@ export function useByName(p: Place | undefined): ByName | null {
     now = useLive<PayNow>(pay?.now ?? NOT_YET);
   return p && here ? byNameIn(p, now) : null;
 }
-/** The same for all places together. Null: nobody has said it yet. */
-export function useAllLeaves(): { label: string; amount: Dec; now: boolean } | null {
+/**
+ * What holds so much back from everybody else: their limit for 24 hours, or that they stopped payments, in the words Pay says it in. Between their own places
+ * it moves all the same, so a figure over it says that and not that it can leave. Null: nothing does.
+ */
+export function keptFrom(pay: Known<PayNow> | undefined, amount: Dec | null): { left: Dec; words: string } | null {
+  const keeps = pay && 'value' in pay ? pay.value.keeps : undefined;
+  return keeps && amount !== null && cmp(keeps.left, amount) < 0 ? keeps : null;
+}
+const usePayNow = (plug: Plug): Known<PayNow> => useLive<PayNow>(plug.pay?.now ?? NOT_YET);
+/** The same for all places together. Null: nobody has said it yet. `kept`: it can move between their own places, and only so much of it can go to others. */
+export function useAllLeaves(): { label: string; amount: Dec; now: boolean; kept?: { left: Dec; words: string } } | null {
   const plug = usePlug(),
     all = plug.money?.mayLeave,
     frozen = useFrozen(plug),
     amount = useKnown(all),
     silent = useUnread().length > 0,
+    pay = usePayNow(plug),
+    byName = useByName(useKnown(plug.money?.places)?.find((p) => p.where === 'wallet' && !p.aside)),
     told = all?.read();
   if (amount === null || !told) return null;
   if (frozen) return { label: 'Can leave once your account is open', amount, now: false };
+  const kept = keptFrom(pay, add(amount, byName?.amount ?? '0'));
   return told.is === 'old' && (silent || Date.now() - told.at >= LATE_MS)
     ? { label: hadWords(told.at, 'Could leave'), amount, now: false }
-    : { label: 'Can leave now', amount, now: true };
+    : kept
+      ? { label: 'Can move between your own places', amount, now: true, kept }
+      : { label: 'Can leave now', amount, now: true };
 }
 /** The same for a card, or null while its place isn't there yet. */
 export function useLeaves(p: Place | undefined): ReturnType<typeof leavesOf> | null {
   const plug = usePlug(),
     gaps = useKnown(plug.money?.gaps) ?? [],
+    pay = usePayNow(plug),
     frozen = useFrozen(plug);
   if (!p) return null;
   const may = leavesOf(p, gaps);
   // Their own freeze holds all of it, however fresh the figure is.
-  return frozen && may.now ? { ...may, label: 'Could leave', now: false } : may;
+  if (frozen && may.now) return { ...may, label: 'Could leave', now: false };
+  return may.now && !p.aside && keptFrom(pay, may.amount) ? { ...may, label: 'Can move now' } : may;
 }
 
 /** A cached row can still be read even when the whole is uncertain. */

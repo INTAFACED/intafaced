@@ -33,6 +33,7 @@ import { cell } from '../cell';
 import { keeper } from '../kept';
 import { read, type Reading } from '../services';
 import { derive, type Store } from '../store';
+import { STOPPED } from './limit-says';
 import { createPay, idOf, type PayDeps, type Waiting } from './index';
 import { itemsOf, peopleOf } from './items';
 import { cameLink, forgetLink, letLinkGo, linkUrl, readLink, watchPayLinks } from './link';
@@ -78,6 +79,7 @@ function stand(
   fresh: SavingsNow | null = null,
 ) {
   const calls: Call[] = [],
+    /** What the room that stops payments has read. */ ward = box<{ ward: { offSince: string | null } } | null>(null),
     user = box<string | null>('sam'),
     list = box<Overview | null>(first),
     sign = vi.fn(async (): Promise<SignResult> => ({ status: 'signed', signature: SIG })),
@@ -141,6 +143,7 @@ function stand(
           const now = get(one);
           return { data: now?.ok ? now.data : null, failure: now && !now.ok ? now : null, at: Date.now() };
         }
+        if (key === 'next-money-open:sam') return { data: get(ward), failure: null, at: Date.now() };
         if (key === 'next-savings:sam') return { data: get(saved), failure: null, at: Date.now() };
         const data = key === 'next-people-pay:sam' ? get(list) : key.startsWith('next-people-pay-link:') ? get(came) : null;
         return { data, failure: null, at: 1 };
@@ -154,7 +157,25 @@ function stand(
     saves,
     wait: async () => undefined,
   };
-  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved, address, linkReads, saves, saved };
+  return {
+    pay: createPay(deps),
+    calls,
+    user,
+    list,
+    sign,
+    secrets,
+    waits,
+    made,
+    runs,
+    one,
+    came,
+    moved,
+    address,
+    linkReads,
+    saves,
+    saved,
+    ward,
+  };
 }
 const draftTo = { handle: 'nina', was: null, lastPaid: null };
 const draft = (more: Partial<Extract<PayDraft, { do: 'pay' }>> = {}): PayDraft => ({
@@ -624,6 +645,26 @@ describe('paying somebody', () => {
       expect(words('5000')).toEqual([]);
       expect(known(s.pay.now.read()).today).toBeUndefined();
     }
+  });
+
+  // Catches: "$9,014.90 of it can leave now" beside "Your limit lets nothing more go now", and a stop that Pay learns of only once somebody has signed.
+  it('says the limit or a stop to every screen in one set of words, and asks for a stop only where a day is counted', async () => {
+    const s = stand(),
+      day = { limited: true, left: '0', frees: [{ from: new Date(Date.now() + 90 * 60_000).toISOString(), amount: '700' }] },
+      now = () => known(s.pay.now.read()),
+      stop = { ward: { offSince: new Date().toISOString() } };
+    s.ward.set(stop);
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day: null });
+    expect(now()).toMatchObject({ off: null });
+    expect(now().keeps).toBeUndefined();
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day });
+    expect(now()).toMatchObject({ off: STOPPED, keeps: { left: '0', words: STOPPED } });
+    expect(s.pay.look(draft({ amount: '1' }))[0]).toEqual({ field: 'account', words: STOPPED, weight: 'stops' });
+    s.ward.set({ ward: { offSince: null } });
+    expect(now()).toMatchObject({ off: null, keeps: { left: '0', words: s.pay.look(draft({ amount: '1' }))[0]!.words } });
+    // Nobody could say it: then the limit is all there is to say.
+    s.ward.set(null);
+    expect(now().keeps?.words).toMatch(/^Your limit lets nothing more go now\./);
   });
 
   // Catches: a payment taken off twice, or not at all, because the wallet and what is signed away were read at two moments (#20440).
