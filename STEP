@@ -1,5 +1,5 @@
-globalThis.str=o=>JSON.stringify(o,(k,v)=>typeof v==='bigint'?String(v):v);
-globalThis.brief=async()=>{const s=(await W.tool('/standing',{owner:me.id})).body; return str({at:new Date().toISOString().slice(5,19),free:s.free,seen:s.seen,bills:s.commitments.spaces.map(x=>x[1]),cards:s.commitments.cards.map(x=>x[1]),wallet:await W.onChain(me.address),friend:await W.onChain(w.friend.address)});};
-await kit.clock('2027-01-07T14:00:00Z'); await kit.wait(12000); print('FROZEN 7 JAN',await brief());
-await page.goto('/uc/account'); await t.settle(); await kit.wait(2500); if(/login/.test(page.url())){ await home().catch(()=>{}); await page.goto('/uc/account'); await t.settle(); await kit.wait(2500);} print(page.url());
-await page.getByRole('button',{name:'Open it again',exact:true}).first().click(); await kit.wait(2500); print('OPEN FORM',(await body()).match(/What happened Open it again.{0,900}/)?.[0]??(await body()).slice(-700)); await t.snap('i1-open-form'); print((await kit.pressable(page)).slice(-500));
+await page.getByRole('button',{name:'Open it',exact:true}).click(); await kit.wait(4000); print('AFTER',(await body()).slice(0,1500)); await t.snap('i2-opened');
+print('T+4',await brief()); for(let i=0;i<4;i++){await kit.wait(11000); print(await brief());}
+print('ACCOUNT',((await look('/uc/account','i3-account',3000))).slice(60,1300));
+print('PAY',(await look('/my/pay','i4-pay',3000)).slice(60,1300));
+await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500); print('SHEET',(await kit.squash(page.getByRole('dialog').last())).slice(0,1100)); await t.snap('i5-bills');
