@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import { dayDate, dayHeading, clockTime } from '../../../../shared/time.ts';
-import { abs, cmp, round } from '../../../base/dec.ts';
+import { abs, cmp, round, sub } from '../../../base/dec.ts';
 import type { replayPay } from '../../../base/payday.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Dec, Time } from '../../../plug.ts';
@@ -50,6 +50,9 @@ function Dollars({ n }: { n: Dec }): JSX.Element {
 export function Answer({ name, result: r, outside }: { name: string; result: Replay; outside: boolean }): JSX.Element {
   const balance = r.after?.withPay ?? r.ifDueNow?.withPay ?? r.charges.at(-1)!.withPay;
   const short = cmp(balance, '0') < 0;
+  const atBill = r.after ?? r.charges.at(-1);
+  const onTime = atBill ? sub(atBill.withPay, atBill.without) : r.paid;
+  const later = sub(r.paid, onTime);
   const lost = cmp(r.net, '0') < 0;
   const who = outside ? 'they' : 'you';
   return (
@@ -78,7 +81,11 @@ export function Answer({ name, result: r, outside }: { name: string; result: Rep
             {lost ? 'lost' : 'gained'} <Dollars n={abs(r.net)} />
           </>
         )}
-        {r.paydays ? (
+        {atBill && cmp(later, '0') > 0 ? (
+          <>
+            . By {dayHeading(atBill.at, 'UTC')}, paydays would have added <Dollars n={onTime} />. Another <Dollars n={later} /> came later.
+          </>
+        ) : r.paydays ? (
           <>
             {' '}
             and could have set aside <Dollars n={r.paid} /> in {r.paydays} {r.paydays === 1 ? 'payday' : 'paydays'}.

@@ -113,6 +113,7 @@ it('offers an example without trades and answers a short public history before t
     expect(el.textContent).toContain('You haven’t closed a trade yet');
     await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Try an example')!.click());
     expect(el.textContent).toContain('made-up trades');
+    expect(el.textContent).toContain('By 1 December, paydays would have added $600. Another $375 came later.');
     expect(el.querySelector('.pd-verdict')).not.toBeNull();
     await act(async () => el.querySelectorAll<HTMLButtonElement>('nav button')[1]!.click());
     const address = el.querySelector('form input')!;

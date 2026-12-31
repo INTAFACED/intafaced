@@ -165,13 +165,13 @@ function Sample({ words }: { words: string }): JSX.Element {
   });
   return (
     <>
-      <p role="status">{words}</p>
+      {!show ? <p role="status">{words}</p> : null}
       <button type="button" onClick={() => set(!show)}>
         {show ? 'Close example' : 'Try an example'}
       </button>
       {show ? (
         <>
-          <p>Example · made-up trades and cash. Nothing moves.</p>
+          <p>Example · made-up trades and cash</p>
           <Plan past={{ from: today - 42 * DAY, trades, open: [], fills: [], withdrawals: [] }} outside={false} sample />
         </>
       ) : null}
@@ -192,6 +192,11 @@ function Plan({
   gaps?: readonly string[];
   missingMoves?: boolean;
 }): JSX.Element {
+  const costField = useRef<HTMLLabelElement>(null);
+  useEffect(() => {
+    // The phone opens inline near the foot of Money. Bring the answer above the fixed navigation once.
+    costField.current?.closest('.pd-inline')?.scrollIntoView({ block: 'start' });
+  }, []);
   const ways = useLive(usePlug().money?.ways ?? NOT_YET);
   const observed =
     ways.is === 'known' ? ways.value.find((w) => w.from === 'trading' && w.to === 'spending' && w.asset === 'USDC')?.fee : null;
@@ -242,7 +247,7 @@ function Plan({
       ) : (
         <p role="alert">Check the bill, day (1–31), starting cash, fee and payday. A share can’t exceed 100%.</p>
       )}
-      <label className="pd-cost">
+      <label className="pd-cost" ref={costField}>
         What does your month cost?
         <span>
           <span aria-hidden="true">$</span>

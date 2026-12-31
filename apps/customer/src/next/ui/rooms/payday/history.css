@@ -116,6 +116,9 @@
   font-size: 13px;
 }
 
+.pd-inline {
+  scroll-margin-top: 56px;
+}
 .pd-inline .pd-sheet {
   width: 100%;
   max-height: none;
