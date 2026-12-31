@@ -1,0 +1,7 @@
+print(await t.long('BTC', 3000));
+print(await t.out(500));
+await page.waitForTimeout(15000);
+await t.go('/money');
+await page.waitForTimeout(4000);
+print(await page.locator('.m-total').innerText());
+print(await t.both('/money'));
