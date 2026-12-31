@@ -1,8 +1,6 @@
-const L = t.page; await L.bringToFront(); await t.go('/money'); await L.waitForTimeout(3000);
-await L.getByRole('button',{name:/^Get paid/}).first().click(); await L.waitForTimeout(4000);
-let x = await L.locator('body').innerText(); print('TOP:', x.slice(x.indexOf('Desk'), x.indexOf('Desk')+200).replace(/\n+/g,' / '));
-if (!(await L.getByRole('button',{name:'Not them?'}).count())) { await L.getByRole('button',{name:/Example group/}).last().click(); await L.waitForTimeout(3000); }
-await L.getByRole('button',{name:'Not them?'}).first().click(); await L.waitForTimeout(1000);
-await L.getByRole('button',{name:'New link'}).click(); await L.waitForTimeout(8000);
-x = await L.locator('body').innerText(); print('LAPTOP NEW LINK:', x.slice(x.indexOf('Members'), x.indexOf('Members')+350).replace(/\n+/g,' / '));
-await t.snap('laptop-new-link');
+const L = t.page; await L.bringToFront();
+await L.getByRole('button',{name:'Another price'}).click(); await L.waitForTimeout(2000);
+let x = await L.locator('body').innerText(); let i = x.indexOf('Change it'); print('PRICE FORM:', x.slice(i, i+350).replace(/\n+/g,' / '));
+print('inputs', JSON.stringify(await L.locator('input:visible').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.value]))));
+const inp = L.locator('input:visible').last(); await inp.fill('60'); await L.waitForTimeout(800);
+print('BUTTONS', await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).filter(s=>!/\+\$/.test(s)).join(' | ').slice(-300)));
