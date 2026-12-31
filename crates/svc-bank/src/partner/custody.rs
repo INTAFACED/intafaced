@@ -2,7 +2,7 @@ use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::time::Instant;
 
-use super::door::{Allowance, Way, way};
+use super::door::{Allowance, Way, fits_a_day, way};
 use super::{
     AccountRef, Balance, CardStep, Move, MoveRequest, MovesQuery, PARTNER_ID, Payment,
     PaymentRequest, TestPartner, refuse,
@@ -238,6 +238,7 @@ impl Held<'_> {
         let mut bank = self.partner.lock();
         bank.free_now(from, now).is_ok_and(|free| free >= amount)
             && bank.within_today(from, amount, now).is_err()
+            && fits_a_day(&from.asset_id, amount).is_ok()
     }
 
     /// What a card may take this moment, or `None` when nobody knows.
