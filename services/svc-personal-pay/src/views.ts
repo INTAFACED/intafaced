@@ -5,7 +5,7 @@ import { sees } from './app.js';
 import type { Db } from './db.js';
 import { sumOf, toAmount } from './money.js';
 import { otherPerson } from './people.js';
-import { linkRowId, linksWhere, paymentId, paymentsWhere, type LinkRow, type LinkView, type PaymentView } from './rows.js';
+import { linkRowId, linksWhere, paymentId, paymentsWhere, type LinkRow, type LinkView, type PaymentRow, type PaymentView } from './rows.js';
 
 const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000).toISOString();
 export const DAY_MS = 86_400_000;
@@ -24,19 +24,17 @@ const personOf = (now: string | null, then: string, me: boolean): Person => ({
 /** What the network says goes first. Only `outcome` is for good; until then nothing here says that something is over. */
 export function stateOf(app: App, p: PaymentView): PaymentState {
   if (p.outcome !== null) return p.outcome;
-  if (p.signature === null && p.seen === null) return p.kind === 'ask' || p.kind === 'share' ? 'asked' : 'to_sign';
+  if (!p.is_signed && p.seen === null) return p.kind === 'ask' || p.kind === 'share' ? 'asked' : 'to_sign';
   if (!sees(app)) return 'unclear';
   if (p.seen === 'paid') return 'arrived';
   if (p.seen === 'stopped' || p.stop_asked_at !== null) return 'stopping';
   return p.valid_after >= (app.head?.time ?? 0n) ? 'planned' : 'sending';
 }
 export const nextReminder = (p: PaymentView): Date | null =>
-  p.outcome !== null || p.signature !== null || p.reminders >= MOST_REMINDERS
-    ? null
-    : new Date((p.reminded_at ?? p.created_at).getTime() + DAY_MS);
+  p.outcome !== null || p.is_signed || p.reminders >= MOST_REMINDERS ? null : new Date((p.reminded_at ?? p.created_at).getTime() + DAY_MS);
 
-const waiting = (problem: string | null, app: App): Payment['waitsFor'] =>
-  problem === 'money' ? 'money' : problem !== null || app.sends !== 'on' ? 'service' : null;
+const waiting = ({ problem, asked_signature }: Pick<PaymentRow, 'problem' | 'asked_signature'>, app: App): Payment['waitsFor'] =>
+  problem === 'money' ? 'money' : problem !== null || asked_signature !== null || app.sends !== 'on' ? 'service' : null;
 
 export function paymentOf(app: App, p: PaymentView, me: string): Payment {
   const state = stateOf(app, p);
@@ -58,7 +56,7 @@ export function paymentOf(app: App, p: PaymentView, me: string): Payment {
     to: personOf(p.to_now, p.to_handle, p.to_user === me),
     changed: pays && (state === 'to_sign' || state === 'asked') ? otherPerson(p.to_user, p.others) : null,
     // That somebody hasn't enough is theirs alone.
-    waitsFor: pays && (state === 'sending' || state === 'stopping') ? waiting(p.problem, app) : null,
+    waitsFor: pays && (state === 'sending' || state === 'stopping') ? waiting(p, app) : null,
     reminders: asked ? { count: p.reminders, nextAt: pays ? null : (nextAt?.toISOString() ?? null) } : null,
     bill: p.bill_given !== null && p.bill_title !== null ? { id: p.bill_given, title: p.bill_title } : null,
     // Whoever is paid sees the payment, and not how often more of them were promised.
@@ -108,7 +106,7 @@ export function repeatOf(app: App, repeat: RepeatRow, rows: readonly PaymentView
   const payments = [...rows].sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
   const [first] = payments;
   if (!first) throw new Error('a repeat without payments');
-  const [over, signed] = [payments.every((p) => p.outcome !== null), payments.some((p) => p.signature !== null || p.seen !== null)];
+  const [over, signed] = [payments.every((p) => p.outcome !== null), payments.some((p) => p.is_signed || p.seen !== null)];
   const state: Repeat['state'] = over
     ? repeat.stop_asked_at !== null
       ? 'stopped'
@@ -158,7 +156,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
   const back = goesBack(l, app.head?.time ?? 0n);
   const state: Link['state'] =
     l.outcome ??
-    (l.signature === null && l.seen === null
+    (!l.is_signed && l.seen === null
       ? 'to_sign'
       : !sees(app)
         ? 'unclear'
@@ -186,7 +184,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
         : null,
     collectedAt: knows && !back && l.seen === 'collected' ? (l.collected_at?.toISOString() ?? null) : null,
     claimKey: mine ? l.claim_key : null,
-    waitsFor: mine && (state === 'sending' || state === 'leaving') ? waiting(l.problem, app) : null,
+    waitsFor: mine && (state === 'sending' || state === 'leaving') ? waiting(l, app) : null,
     openUntil: iso(l.expires),
     // It leads to the wallets of both.
     transaction: knows ? transactionOf(app, l.seen_tx) : null,
@@ -215,42 +213,48 @@ export async function heldBy(
   const from = wallet === undefined ? db`` : db`AND from_wallet = ${wallet}`;
   const later = (seen: string) => (after === undefined ? db`` : db`OR (seen = ${seen} AND seen_block > ${after})`);
   const [row] = await db<{ units: string }[]>`
-    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND signature IS NOT NULL
+    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND is_signed
         AND ((outcome IS NULL AND seen IS NULL) ${later('paid')}) ${from} ${before === null ? db`` : db`AND valid_after < ${before}`})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND signature IS NOT NULL
+      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND is_signed
         AND ((outcome IS NULL AND seen IS NULL) ${later('open')}) ${from}))::text AS units`;
   return BigInt(row?.units ?? '0');
 }
 
 /** For so long an overview waits for the network. Whoever looks at their payments isn't kept waiting for one figure. */
 const LOOKS_MS = 2_000;
+type Left = Pick<Overview, 'free' | 'held' | 'day'>;
 /**
- * What this wallet can pay with. What it has and what is signed away are both of the newest block that we have read, so a payment is in one of the two and
- * never in both. `null`: nobody can say right now.
+ * What this wallet can pay with, and what is signed away of it. What it has and what is signed away are both of the newest block that we have read, so a
+ * payment is in one of the two and never in both. `free` null: nobody can say right now.
  */
-async function freeOf({ sql, network, head, promises }: App, me: string, wallet: Address | null): Promise<bigint | null> {
-  if (head === null || wallet === null) return null;
+async function leftOf(app: App, me: string, wallet: Address | null): Promise<Left> {
+  const { sql, network, head, promises } = app;
+  const held = toAmount(await heldBy(sql, me, { before: head?.time ?? null }));
+  if (!sees(app) || head === null || wallet === null) return { free: null, held, day: null };
   const tooLong = new Promise<null>((give) => void setTimeout(give, LOOKS_MS, null).unref());
-  // Another part of the app may have promised something of it as well, and only svc-money knows that.
-  if (promises !== null) return Promise.race([promises.free({ id: me, wallet }).catch(() => null), tooLong]);
-  const [has, held] = await Promise.all([
+  if (promises !== null) {
+    // Another part of the app may have promised something of it as well, and only svc-money knows that.
+    const purse = await Promise.race([promises.purse({ id: me, wallet }).catch(() => null), tooLong]);
+    if (purse === null) return { free: null, held, day: null };
+    return { free: purse.free, held: purse.promised ?? held, day: purse.day };
+  }
+  const [has, going] = await Promise.all([
     Promise.race([network.balance(wallet, head.block).catch(() => null), tooLong]),
     heldBy(sql, me, { before: head.time, wallet, after: head.block }),
   ]);
-  return has === null ? null : has < held ? 0n : has - held;
+  return { free: has === null ? null : toAmount(has < going ? 0n : has - going), held, day: null };
 }
 
 export async function overviewOf(app: App, me: string, wallet: Address | null): Promise<Overview> {
   const { sql, network, head } = app;
-  const [mine, theirs, bills, repeats, links, held, free] = await Promise.all([
+  const [mine, theirs, bills, repeats, links, left] = await Promise.all([
     paymentsWhere(sql, sql`p.from_user = ${me} AND (p.kind <> 'repeat' OR p.outcome IS NOT NULL OR p.seen IS NOT NULL)`),
     paymentsWhere(sql, sql`p.to_user = ${me}`),
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
     sql<RepeatRow[]>`SELECT * FROM repeats WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
     // Where the money went, and only until that is known where it was to go: two can sign for one link, and one gets it.
     linksWhere(sql, wallet === null ? sql`l.owner = ${me}` : sql`l.owner = ${me} OR coalesce(l.seen_to, l.collect_to) = ${wallet}`),
-    heldBy(sql, me, { before: head?.time ?? null }),
-    sees(app) ? freeOf(app, me, wallet) : null,
+    leftOf(app, me, wallet),
   ]);
   const [shares, times] = await Promise.all([
     bills.length === 0 ? [] : paymentsWhere(sql, sql`p.bill_id IN ${sql(bills.map((b) => b.id))}`, 1_000),
@@ -259,7 +263,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
   const view = (rows: readonly PaymentView[]) => rows.map((p) => paymentOf(app, p, me));
   const asks = (p: PaymentView) => p.kind === 'ask' || p.kind === 'share';
   /** Asked for, and neither signed nor paid. */
-  const open = (p: PaymentView) => asks(p) && p.signature === null && p.seen === null;
+  const open = (p: PaymentView) => asks(p) && !p.is_signed && p.seen === null;
   // What a repeat will pay some day is nothing that whoever is paid can count on, so it isn't shown before it is there.
   const came = theirs.filter((p) => !asks(p) && (p.seen === 'paid' || p.outcome === 'paid'));
   return {
@@ -293,7 +297,6 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
       ),
     ),
     links: links.map((l) => linkOf(app, l, me)).filter((l) => l.from.me || l.collectedBy !== null),
-    held: toAmount(held),
-    free: free === null ? null : toAmount(free),
+    ...left,
   };
 }
