@@ -11,19 +11,38 @@ import { Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import type { TradeThen } from './would.ts';
 
-const fitsCallbacks = new WeakMap<Element, () => void>();
-let sharedFitsObserver: ResizeObserver | null = null;
-function watchFits(el: Element, cb: () => void): () => void {
-  if (!sharedFitsObserver) {
-    sharedFitsObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) fitsCallbacks.get(entry.target)?.();
-    });
+type Read = () => (() => void) | undefined;
+const rooms = new WeakMap<Window, { reads: Map<Element, Read>; o: ResizeObserver }>();
+/**
+ * Asks for sizes once the page is laid out and before it is painted, where they cost no layout of their own. Whatever a window has to ask in one picture
+ * is asked first and drawn after that, all at once: a switch that drew itself before the next one asked had the page laid out again for each of them.
+ */
+function measured(els: Iterable<Element>, read: Read): () => void {
+  const mine = [...els],
+    own = mine[0]!.ownerDocument.defaultView ?? window;
+  let room = rooms.get(own);
+  if (!room) {
+    const reads = new Map<Element, Read>(),
+      o = new own.ResizeObserver((told) => {
+        const due = new Set(told.map((e) => reads.get(e.target))),
+          draws = [...due].flatMap((ask) => ask?.() ?? []);
+        if (draws.length) flushSync(() => draws.forEach((draw) => draw()));
+      });
+    rooms.set(own, (room = { reads, o }));
   }
-  fitsCallbacks.set(el, cb);
-  sharedFitsObserver.observe(el);
+  const { reads, o } = room;
+  for (const el of mine) {
+    reads.set(el, read);
+    o.observe(el);
+  }
   return () => {
-    fitsCallbacks.delete(el);
-    sharedFitsObserver?.unobserve(el);
+    for (const el of mine) {
+      reads.delete(el);
+      o.unobserve(el);
+    }
+    if (reads.size) return;
+    o.disconnect();
+    if (rooms.get(own)?.o === o) rooms.delete(own);
   };
 }
 
@@ -44,25 +63,23 @@ export function Fits({
     same = of === short,
     /** 0: whole. 1: the short form. 2: the least. */ [tight, put] = useState<0 | 1 | 2>(0),
     shorter = least !== undefined && least !== short;
+  const lies = useRef(tight),
+    some = !same && tight > 0;
   useLayoutEffect(() => {
     if (same) {
-      put(0);
+      put((lies.current = 0));
       return;
     }
     const el = box.current!;
-    const child = el.firstElementChild as HTMLElement;
-    const read = (): void => {
-      const second = el.children[1] as HTMLElement | undefined;
-      put(child.offsetWidth <= el.clientWidth ? 0 : shorter && second && second.offsetWidth > el.clientWidth ? 2 : 1);
+    const read = (): (() => void) | undefined => {
+      const [whole, second] = el.children as unknown as HTMLElement[],
+        to = whole!.offsetWidth <= el.clientWidth ? 0 : shorter && second && second.offsetWidth > el.clientWidth ? 2 : 1;
+      return to === lies.current ? undefined : () => put((lies.current = to));
     };
-    read();
-    const stopBox = watchFits(el, read);
-    const stopChild = watchFits(child, read);
-    return () => {
-      stopBox();
-      stopChild();
-    };
-  }, [same, shorter, tight]);
+    // The short form has just come and the page may be painted next: whether it is cut too can't wait for the observer.
+    if (some && shorter) read()?.();
+    return measured([el, ...[...el.children].slice(0, 2)], read);
+  }, [same, shorter, some]);
   return (
     <span className={`fits${!same && tight ? ' tight' : ''}`} ref={box} title={!same && tight ? of : undefined}>
       <span>{of}</span>
@@ -117,23 +134,21 @@ export function Lens<T extends string>({
       last.current(k);
     });
   };
-  // The observer is told once by itself, after the page was laid out and before it is painted: asked there, the place costs no layout of its own, and the plate lies right in that very picture.
+  const names = of.map(([k]) => k).join('\n');
+  // The observer is told once by itself, after the page was laid out and before it is painted: asked there, the place costs no layout of its own, and the plate lies right in that very picture. Each choice is watched too: other words, or letters that came late, move the plate in a switch that stays as wide as it was.
   useLayoutEffect(() => {
-    const b = box.current!,
-      o = new (b.ownerDocument.defaultView ?? window).ResizeObserver(() => {
-        const el = b.querySelector<HTMLElement>('[aria-selected=true]'),
-          B = b.getBoundingClientRect(),
-          k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
-          r = el?.getBoundingClientRect(),
-          to = r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null,
-          is = lies.current;
-        if (is === to || (is && to && is.x === to.x && is.y === to.y && is.w === to.w && is.h === to.h)) return;
-        lies.current = to;
-        flushSync(() => put(to));
-      });
-    o.observe(b);
-    return () => o.disconnect();
-  }, [on, of.length]);
+    const b = box.current!;
+    return measured([b, ...b.querySelectorAll('[role=tab]')], () => {
+      const el = b.querySelector<HTMLElement>('[aria-selected=true]'),
+        B = b.getBoundingClientRect(),
+        k = B.width / (parseFloat(getComputedStyle(b).width) || B.width) || 1,
+        r = el?.getBoundingClientRect(),
+        to = r ? { x: (r.x - B.x) / k, y: (r.y - B.y) / k, w: r.width / k, h: r.height / k } : null,
+        is = lies.current;
+      if (is === to || (is && to && is.x === to.x && is.y === to.y && is.w === to.w && is.h === to.h)) return undefined;
+      return () => put((lies.current = to));
+    });
+  }, [on, names]);
   const first = was.current === null;
   if (at) was.current = 1;
   return (
