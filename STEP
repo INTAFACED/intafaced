@@ -1,3 +1,2 @@
-await page.waitForTimeout(3000); await t.snap('money-savings-in');
-await page.getByRole('button', { name: /^Savings/ }).click(); await page.waitForTimeout(3000); await t.snap('savings-on');
+await page.getByRole('button', { name: /^Savings \$/ }).click(); await page.waitForTimeout(3000); await t.snap('savings-on');
 return await page.evaluate(()=>document.body.innerText.slice(0,2000));
