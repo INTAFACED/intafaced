@@ -199,25 +199,33 @@ it('asks nobody about money that stays their own, nor about what pays nobody', a
 });
 
 // Catches: somebody's own savings held back by the limit on what they pay, and a stranger's account taken for theirs.
-it('asks nobody about coins that go from the wallet into their own protected account, and about everything else that goes there', async () => {
+it('counts no coins that go from the wallet into their own protected account, and everything else that goes there', async () => {
   const own_ = `0x${'5a'.repeat(20)}`;
   const isOwn = vi.fn(
     async (userId: string, at: { chainId: number; to: string }) => userId === ME && at.chainId === 84_532 && at.to === own_,
   );
   const to = whatLeaves({ door: { ask }, dollars, own, ownAccount: isOwn });
-  ask.mockRejectedValue(new Error('no answer'));
-  for (const act of [goes({ data: transfer(own_, 2_000_000_000n) }), goes({ to: OTHER_COIN, data: transfer(own_, 5n) })])
+  for (const act of [goes({ data: transfer(own_, 2_000_000_000n) }), goes({ to: OTHER_COIN, data: transfer(own_, 5n) })]) {
     expect(await to(ME, act)).toBeNull();
-  expect(ask).not.toHaveBeenCalled();
-  for (const act of [
-    goes({ data: transfer(SHOP, 5n) }),
-    goes({ chainId: 421_614, data: transfer(own_, 5n) }),
-    // Beside the network's own coin anything can be written, and out of trading nobody knows on which network it arrives.
-    goes({ to: own_, value: '0x1' }),
-    exchange('Withdraw', { destination: own_, amount: '5', time: 1 }),
-  ])
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+    // While payments are stopped it waits like them.
+    ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect(await to(ME, act)).toBe('off');
+    ask.mockRejectedValueOnce(new Error('no answer'));
     expect(await to(ME, act)).toBe('limit unanswered');
-  expect(await to(ME.replace(/4/g, '5'), goes({ data: transfer(own_, 5n) }))).toBe('limit unanswered');
+  }
+  const OTHERS = ME.replace(/4/g, '5');
+  for (const [who, act] of [
+    [ME, goes({ data: transfer(SHOP, 5n) })],
+    [ME, goes({ chainId: 421_614, data: transfer(own_, 5n) })],
+    // Beside the network's own coin anything can be written, and out of trading nobody knows on which network it arrives.
+    [ME, goes({ to: own_, value: '0x1' })],
+    [ME, exchange('Withdraw', { destination: own_, amount: '5', time: 1 })],
+    [OTHERS, goes({ data: transfer(own_, 5n) })],
+  ] as const) {
+    await to(who, act);
+    expect(ask).toHaveBeenLastCalledWith({ userId: who, send: expect.objectContaining({ from: expect.any(String) }) });
+  }
 });
 
 // Catches: a way round "stop payments" through protected money, and a stop there that waits for an answer.

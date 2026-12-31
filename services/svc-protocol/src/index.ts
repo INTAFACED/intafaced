@@ -43,7 +43,7 @@ import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
 import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
 import { keeperClient } from './keeper/look.js';
-import { ownAccount, postgresKeysShown } from './keeper/own-account.js';
+import { ownAccount, postgresOwnAccounts } from './keeper/own-account.js';
 import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
 import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
@@ -74,7 +74,6 @@ for (const tableName of [
   'second_wallets',
   'test_gifts',
   'followed_accounts',
-  'shown_keys',
   'recovery_signatures',
 ]) {
   const [table] = await db.sql<Array<{ exists: boolean }>>`
@@ -157,6 +156,7 @@ const keeperNode = (chainId: number): string => {
   return url;
 };
 const followStore = postgresFollowStore(db.sql);
+const ownAccounts = postgresOwnAccounts(db.sql);
 const pauses = freezeFromSetting({
   needed: keepers.size > 0 || embeddedWalletSetting.kind === 'ready',
   url: env.IDENTITY_URL,
@@ -171,7 +171,7 @@ const leaves = {
     s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
   }),
   ownAccount: ownAccount({
-    shown: postgresKeysShown(db.sql),
+    keyOf: (at) => ownAccounts.keyOf(at),
     at: (chainId) => {
       const keeper = keepers.get(chainId);
       return keeper ? { client: keeperClient(keeperNode(chainId)), keeper } : null;
@@ -212,6 +212,7 @@ const protectedAccountWarnings = new ProtectedAccountWarnings({
   },
   onError: (err, chainId) => app.log.warn({ err, chainId }, 'protected account warnings: the chain could not be read, asked again'),
   behind: 3n,
+  own: ownAccounts,
 });
 const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
 const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);

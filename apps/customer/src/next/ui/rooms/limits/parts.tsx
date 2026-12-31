@@ -60,8 +60,8 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
         we made for you, also from trading. Not counted yet: other coins, and what a wallet you brought yourself sends to an address.
       </p>
       <p className="rk-note">
-        What stays yours isn’t counted: money for trading, for Spending, and for your protected money once we have known its main key for 24
-        hours. What protected money pays out has the limit you gave it there.
+        What stays yours isn’t counted: money for trading, for Spending, and for your protected money 24 hours after we told you it counts
+        as yours. What protected money pays out has the limit you gave it there.
       </p>
     </>
   );

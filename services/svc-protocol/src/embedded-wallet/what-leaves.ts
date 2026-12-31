@@ -169,10 +169,11 @@ export function whatLeaves(deps: {
     if (door === null) return null;
     const pays =
       act.is === 'transaction' ? paidByTransaction(act, keeperOn?.(act.chainId)) : act.is === 'typed' ? paidBySignature(act) : null;
-    if (pays === null || (pays !== 'lets fetch' && (staysTheirs(userId, pays) || (await protects(userId, pays))))) return null;
+    if (pays === null || (pays !== 'lets fetch' && staysTheirs(userId, pays))) return null;
     try {
       const send =
-        pays === 'lets fetch' || pays.uncounted
+        // What goes into their own protected account counts for nothing, and waits while payments are stopped.
+        pays === 'lets fetch' || pays.uncounted || (await protects(userId, pays))
           ? null
           : {
               from: pays.from,

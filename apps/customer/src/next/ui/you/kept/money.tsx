@@ -12,7 +12,7 @@ import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
 import { FindKey, MainKey, TakeBack, TakeOver } from './main-key.tsx';
-import { Unwarned } from './unwarned.tsx';
+import { NotMine, Unwarned } from './unwarned.tsx';
 import { CantSend, Friends, NotCovered, NotYet, Square } from './protect.tsx';
 import { at, claimAgainst, Letters, sum } from './rescue.tsx';
 import { calledOf, deedWords, named, short } from './said.ts';
@@ -357,6 +357,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
           <span>Somebody else has it</span>
         </button>
       </div>
+      <NotMine account={account} />
       {account.key === null || account.key === 'other' ? null : (
         <>
           <p className="y-say">Is another account of yours missing here? Its main key brings it back.</p>

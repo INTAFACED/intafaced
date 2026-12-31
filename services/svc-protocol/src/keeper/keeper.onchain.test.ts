@@ -229,7 +229,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
 
   /** Whether money sent there stays with whoever showed this key. */
   const staysWith = (key: PrivateKeyAccount, to: Address) =>
-    ownAccount({ shown: async () => [key.address.toLowerCase()], at: () => ({ client: keeperClient(rpcUrl), keeper }) })(ALICE, {
+    ownAccount({ keyOf: async () => key.address.toLowerCase(), at: () => ({ client: keeperClient(rpcUrl), keeper }) })(ALICE, {
       chainId: chain.id,
       to: to.toLowerCase(),
     });
@@ -388,6 +388,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       onError: (err) => {
         throw err;
       },
+      own: null,
     });
     await warnings.follow(ALICE, { chainId: chain.id, account: safe });
     // What ends somebody's part in it is read too, though nothing is said of it.
@@ -665,6 +666,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       onError: (err) => {
         throw err;
       },
+      own: null,
     });
     await warnings.tick();
     expect(said.slice(-4)).toEqual(['claim_stopped', 'owner_overruled', 'claim_stopped', 'daily_changed']);

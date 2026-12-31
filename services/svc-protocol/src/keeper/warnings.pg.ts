@@ -30,9 +30,6 @@ export function postgresFollowStore(sql: Sql): FollowStore {
       WHERE (SELECT count(*) FROM protocol.followed_accounts WHERE user_id = ${userId}) < ${most}
       ON CONFLICT DO NOTHING`;
       if (key !== null) {
-        // Shown again it is as old as it was.
-        await sql`
-        INSERT INTO protocol.shown_keys (user_id, chain_id, key) VALUES (${userId}, ${chainId}, ${key.toLowerCase()}) ON CONFLICT DO NOTHING`;
         // The newest few: every one was theirs once, and a claim for a new key can still end with the old one.
         await sql`
         UPDATE protocol.followed_accounts SET keys = (array_append(array_remove(keys, ${key}::text), ${key}::text))[greatest(cardinality(array_remove(keys, ${key}::text)) - 3, 1):]
