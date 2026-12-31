@@ -188,10 +188,11 @@ if (await postgresAvailable(url)) {
     };
     await local.stopped({ ...event, userId: b.id });
     expect(await local.review(a.id, id)).toEqual(review);
-    await local.stopped(event);
+    const exposure = { at: endedAt, state: 'closed' } as const;
+    await local.stopped({ ...event, exposure });
     await local.stopped({ ...event, reason: 'strategy_failed' });
     const status = await local.ask(proof({ tool: 'watch' }));
-    expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss' } } });
+    expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss', exposure } } });
     expect(JSON.stringify(status)).not.toContain(hostile);
     expect(await local.review(a.id, id)).toBeNull();
     await local.decide(a.id, { action: 'stop' });

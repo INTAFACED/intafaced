@@ -189,6 +189,27 @@ export class SignalRuns {
     return this.deps.largestOrder;
   }
 
+  /** A stop is not a receipt for the closing order. Read the practice account again, including orders even if there is no position. */
+  async exposureAtStop(userId: string, runId: string): Promise<'closed' | 'closing' | 'unknown'> {
+    const run = await this.deps.runs.find(userId, runId);
+    if (!run || run.state !== 'stopped' || !run.stoppedAt || !(await this.store.stillOwnsAccount(run))) return 'unknown';
+    const terms = await this.store.terms(run);
+    const remaining = () => (terms?.wantsFlat && holdsPermission(run, this.deps.now()) ? ('closing' as const) : ('unknown' as const));
+    if ((await this.store.unsettled(run)).length) return remaining();
+    const account = accountOf(run),
+      venue = await this.deps.door.venue();
+    const [orders, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
+    const now = this.deps.now().getTime();
+    for (const observation of [orders, positions]) {
+      const at = (observation.reportedAt ?? observation.asOf).getTime();
+      if (!Number.isFinite(at) || at < run.stoppedAt.getTime() || at > now || now - at > 5000) return 'unknown';
+    }
+    if (!(await this.store.stillOwnsAccount(run))) return 'unknown';
+    if (orders.value.length || positions.value.some((p) => compare(p.size, ZERO) !== 0) || (await this.store.unsettled(run)).length)
+      return remaining();
+    return 'closed';
+  }
+
   /** One look at a run, and what follows from it. */
   async step(r: LiveRunRecord, hands: RunHands): Promise<void> {
     const terms = await this.store.terms(r);

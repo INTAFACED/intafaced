@@ -27,9 +27,21 @@ const EndedRow = z.object({
 });
 
 export const busRunEnded =
-  (bus: Pick<EventBus, 'publish'>) =>
+  (bus: Pick<EventBus, 'publish'>, runs?: { exposureAtStop(userId: string, runId: string): Promise<'closed' | 'closing' | 'unknown'> }) =>
   async (notice: Notice): Promise<void> => {
-    await bus.publish('strategyRunEnded', notice, { idempotencyKey: notice.endKey });
+    let report = notice;
+    if (runs && notice.runId[14] === '8') {
+      // A missing account read must never suppress the stop warning.
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<'unknown'>((resolve) => {
+        timer = setTimeout(() => resolve('unknown'), 2000);
+      });
+      const state = await Promise.race([runs.exposureAtStop(notice.userId, notice.runId), late])
+        .catch(() => 'unknown' as const)
+        .finally(() => clearTimeout(timer));
+      report = { ...notice, exposure: { at: new Date().toISOString(), state } };
+    }
+    await bus.publish('strategyRunEnded', report, { idempotencyKey: notice.endKey });
   };
 
 /** Told before it is written down as told. A stop in between tells it again under the same key, and the person still reads it once. */
