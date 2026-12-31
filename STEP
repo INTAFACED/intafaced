@@ -1,7 +1,11 @@
+await page.locator('.gr-ideas button', { hasText: 'One hour with me' }).click();
+await page.waitForTimeout(1500);
 const val = await page.locator('.gr-sell input').inputValue();
-const links = await page.locator('button.gr-row', { hasText: 'a month' }).count();
+const focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+const links = await page.locator('.gr-list button.gr-row', { hasText: 'member' }).count();
 const under = await page.locator('.gr-sell').innerText();
+await t.snap('gp-idea');
 await page.locator('.gr-sell input').fill('');
-await page.getByRole('button', { name: /^M Morning calls 1 member/ }).click();
+await page.locator('.gr-list button.gr-row', { hasText: '1 member' }).click();
 await page.waitForTimeout(3000);
-return { val, links, under, offer: (await page.locator('.gr').first().innerText()).slice(0,900), btns: JSON.stringify(await kit.pressable(page)).slice(-500) };
+return { val, focus, links, under, offer: (await page.locator('.gr').first().innerText()).slice(0,900), btns: JSON.stringify(await kit.pressable(page)).slice(-500) };
