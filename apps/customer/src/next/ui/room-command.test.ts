@@ -612,3 +612,27 @@ it.each([false, true])('keeps Protected money distinct from protective stops whi
   expect(c.read().rows[0]).toMatchObject({ id: 'place:kept' });
   c.close();
 });
+
+// Catches: a later room that Search doesn't know, offers while its service is off, or opens at the wrong address.
+it.each([false, true])('finds a later room by what people call it, and the page with everything (phone: %s)', (phone) => {
+  const room = { name: 'card', title: 'Card', called: ['my card', 'debit card'], also: 'visa tap spend', tells: 'Pay anywhere.', sign: 'card', under: 'pay' } as const,
+    more = (rooms: Live<readonly (typeof room)[]>) => ({ more: { rooms, goes: live([]), part: () => Promise.reject(new Error('Search asked for a room')) } });
+  const { c, visit } = boxOf('person', phone, more(live([room])));
+  for (const words of ['card', 'debit card', 'visa']) {
+    c.type(words);
+    expect(c.read().rows.some((r) => r.id === 'place:my-card')).toBe(true);
+  }
+  c.type('debit card');
+  expect(c.read().rows[0]).toMatchObject({ id: 'place:my-card', title: 'Card' });
+  c.run(c.read().rows[0]);
+  expect(visit.mock.calls.at(-1)![0]).toEqual({ room: 'more', part: 'card' });
+  c.open();
+  c.type('everything you can do');
+  c.run(c.read().rows[0]);
+  expect(visit.mock.calls.at(-1)![0]).toEqual({ room: 'more' });
+  c.close();
+  const off = boxOf('person', phone, more(live([])));
+  off.c.type('debit card');
+  expect(off.c.read().rows.some((r) => r.id === 'place:my-card')).toBe(false);
+  off.c.close();
+});

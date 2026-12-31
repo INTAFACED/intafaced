@@ -158,7 +158,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
     [room, walk] = useState<PhoneRoom>(begun.room),
     [part, turn] = useState<TenPart>(begun.part ?? ''),
-    [way, lead] = useState<Way>(begun.way ?? ['']),
+    [walked, lead] = useState<Way>(begun.way ?? ['']),
     /** Which recorded trade. */ hour = useRef(recordedOnPhone() ? recordedAt() : null),
     box = useRef<HTMLDivElement>(null),
     scene = useRef<HTMLDivElement>(null);
@@ -226,10 +226,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     laid: Over | null = !top ? null : top.k === 'coin' || top.k === 'account' ? top : dealOfPage(top),
     which = JSON.stringify(laid),
     first = begun.first,
-    deep = live.length + (room === first ? 0 : 1) + (room === 'ten' && part ? 1 : room === 'more' ? way.length - 1 : 0),
+    deep = live.length + (room === first ? 0 : 1) + (room === 'ten' && part ? 1 : room === 'more' ? walked.length - 1 : 0),
     steps = useRef({ have: begun.have, want: deep, busy: false, begun: false, under }),
-    stands = useRef({ room, over: laid, part, way });
-  stands.current = { room, over: laid, part, way };
+    stands = useRef({ room, over: laid, part, walked });
+  stands.current = { room, over: laid, part, walked };
   const even = useCallback((): void => {
     const h = steps.current;
     if (h.busy) return;
@@ -238,10 +238,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       history.go(h.want - h.have);
       return;
     }
-    const { room, over, part, way } = stands.current;
+    const { room, over, part, walked } = stands.current;
     const put = (phone: number, room: PhoneRoom, over: Over | null, on: boolean, part: TenPart = ''): void => {
       // The step they came in by has only the beginning of the way, and each one after it a part more.
-      const been = room === 'more' ? way.slice(0, Math.max(1, phone + (first === 'more' ? 1 : 0))) : null,
+      const been = room === 'more' ? walked.slice(0, Math.max(1, phone + (first === 'more' ? 1 : 0))) : null,
         step: Step = { phone, first, room, over, ...(room === 'ten' && part ? { part } : {}), ...(been ? { way: been } : {}) },
         url = href?.(
           over?.k === 'coin'
@@ -275,7 +275,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     h.begun = true;
     h.want = deep;
     even();
-  }, [deep, room, part, way, which, even, under]);
+  }, [deep, room, part, walked, which, even, under]);
   useEffect(() => {
     const pop = (e: PopStateEvent): void => {
       const to = stepAt(e.state),
@@ -577,9 +577,9 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                         <MoreRooms
                           key={scope}
                           plug={plug}
-                          at={r === room ? way.at(-1)! : null}
+                          at={r === room ? walked.at(-1)! : null}
                           to={(p) => visit('more', p)}
-                          back={() => (way.length > 1 ? visit('more', way.at(-2)) : visit('home'))}
+                          back={() => (walked.length > 1 ? visit('more', walked.at(-2)) : visit('home'))}
                           door={() => leave?.({ room: 'door' })}
                         />
                       ) : r === 'ten' ? (
