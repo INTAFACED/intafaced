@@ -1,7 +1,5 @@
 const b = globalThis.b, p = b.page;
-const [popup] = await Promise.all([p.context().waitForEvent('page',{timeout:8000}).catch(()=>null), p.getByRole('button',{name:'Open Telegram'}).click()]);
-await p.waitForTimeout(5000);
-const q = popup ?? p;
-await q.waitForTimeout(3000);
-const txt=(await q.locator('body').innerText()).replace(/\n+/g,' / ');
-return q.url()+' | '+txt.slice(0,900)+'\n'+(await kit.pressable(q)).slice(0,900);
+await p.getByRole('button',{name:'Ask to join'}).click(); await p.waitForTimeout(25000);
+await b.snap('b-joined');
+const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
+return new Date().toISOString()+' '+txt.slice(100,1200)+'\n'+(await kit.pressable(p)).slice(0,900);
