@@ -5,7 +5,7 @@ import type { App } from './app.js';
 import { movesWhere, planNow, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { countedTo } from './book.js';
 import { firstFrom, goesInFrom, isHeld, lastOf, type Last } from './moves.js';
-import { canBring, canLeave, canPut, comingOut, freeOf, hasEnded, pictureOf, type Picture } from './holding.js';
+import { canBring, canLeave, canPut, comingOut, hasEnded, pictureOf, purseOf, type Picture, type Purse } from './holding.js';
 import { planView } from './plans.js';
 import { keepFor } from './spent.js';
 
@@ -96,9 +96,9 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       walletOff: false,
       moves: [],
     };
-  const [picture, free, plan, rows, counted] = await Promise.all([
+  const [picture, purse, plan, rows, counted] = await Promise.all([
     pictureOf(app, person),
-    freeOf(app, person),
+    purseOf(app, person),
     planNow(sql, person.user_id),
     movesWhere(sql, sql`WHERE m.user_id = ${person.user_id} ORDER BY m.created_at DESC LIMIT 100`),
     countedTo(sql),
@@ -106,7 +106,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
   const shown = {
     ...base,
     plan: plan === undefined || plan.off_at !== null ? null : planView(plan),
-    free: free === null ? null : toAmount(free),
+    free: purse === null ? null : toAmount(purse.free),
     walletOff: plan !== undefined && plan.off_at === null && rows.find((row) => row.way === 'in')?.over === 'wallet_off',
     // What was turned down before anything was sent is tried again, and is nothing that happened.
     moves: rows
@@ -135,19 +135,20 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       pool === null
         ? null
         : { percent: percent(pool.rate), paidBy: 'practice', poolHas: toAmount(pool.has), poolLent: toAmount(pool.lent) },
-    next: state === 'on' && free !== null ? nextOf(app, picture, { free, last }) : null,
+    next: state === 'on' && purse !== null ? nextOf(app, picture, { purse, last }) : null,
   };
 }
 /** What goes in by itself next, if nothing changes, and from when on. */
-function nextOf(app: App, picture: Picture, { free, last }: { free: bigint; last: Last }): Overview['next'] {
+function nextOf(app: App, picture: Picture, { purse, last }: { purse: Purse; last: Last }): Overview['next'] {
   const { person, plan, position, going } = picture;
   const from = plan && going.length === 0 ? goesInFrom(app, { since: person.over_since, plan, last }) : null;
   if (plan === undefined || from === null) return null;
-  const [over, room] = [free - BigInt(plan.keep), BigInt(plan.most) - position.worth];
+  const keep = BigInt(plan.keep);
+  const [over, room] = [purse.free - keep, BigInt(plan.most) - position.worth];
   const units = over < room ? over : room;
   const next = { from: from.toISOString(), again: last.tries > 0 };
   if (units >= app.settings.least) return { amount: toAmount(units), ...next };
-  return last.missed !== null && isHeld(last, { over, least: app.settings.least })
+  return last.missed !== null && isHeld(last, { lies: purse.has - keep, least: app.settings.least })
     ? { amount: toAmount(BigInt(last.missed.units)), ...next }
     : null;
 }

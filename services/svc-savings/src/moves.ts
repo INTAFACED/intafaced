@@ -3,7 +3,7 @@ import { MoneyUnanswered, toAmount, toInstant, type Terms } from '@intafaced/mon
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import type { App } from './app.js';
 import { onePersonAtATime, transact, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
-import { canLeave, canPut, freeOf, openMoves, pictureOf, type Picture } from './holding.js';
+import { canLeave, canPut, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
 
 const runOf = (id: string): Hex => keccak256(toHex(`intafaced/savings/run/${id}`));
 const keyOf = (id: string): string => `save:${id}`;
@@ -165,11 +165,11 @@ const HELD_S = 15,
   /** So long at most what was missed counts as the reason why the wallet has less free. */
   HELD_AT_MOST_S = 1_800;
 /**
- * The wallet has less free because of what is still promised for a move that never went out. `over`: what is free above their level now. When that is
- * too little also with what is held, they spent it, and nothing of it waits any more.
+ * The wallet has less free because of what is still promised for a move that never went out. `lies`: what lies in it above their level, promised or
+ * not. When that is too little, they spent it, and nothing of it waits any more.
  */
-export const isHeld = ({ missed }: Last, { over, least }: { over: bigint; least: bigint }): boolean =>
-  missed?.promised_at != null && over + BigInt(missed.units) >= least && Date.now() < (Number(missed.before) + HELD_AT_MOST_S) * 1_000;
+export const isHeld = ({ missed }: Last, { lies, least }: { lies: bigint; least: bigint }): boolean =>
+  missed?.promised_at != null && lies >= least && Date.now() < (Number(missed.before) + HELD_AT_MOST_S) * 1_000;
 
 const secondsSince = (at: Date | null | undefined): number => (at == null ? Infinity : (Date.now() - at.getTime()) / 1000);
 
@@ -188,8 +188,9 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
     return pays > 0n && rested && (pays >= settings.least || pays === position.worth)
       ? { move: { way: 'out', because: 'off', units: pays, everything: true } }
       : null;
-  const free = await freeOf(app, person);
-  if (free === null) return null;
+  const purse = await purseOf(app, person);
+  if (purse === null) return null;
+  const { has, free } = purse;
   const [keep, most] = [BigInt(plan.keep), BigInt(plan.most)];
   // Only once it is well below, so that no small payment brings a move of its own.
   if (free * 2n < keep && rested) {
@@ -201,7 +202,7 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   const room = most - position.worth - position.worth / 1_000n;
   const units = free - keep < room ? free - keep : room;
   if (units < settings.least)
-    return person.over_since === null || isHeld(last, { over: free - keep, least: settings.least }) ? null : { over: 'no' };
+    return person.over_since === null || isHeld(last, { lies: has - keep, least: settings.least }) ? null : { over: 'no' };
   if (person.over_since === null) return { over: 'since' };
   const from = goesInFrom(app, { since: person.over_since, plan, last });
   return from !== null && from.getTime() <= Date.now() ? { move: { way: 'in', because: 'level', units } } : null;
