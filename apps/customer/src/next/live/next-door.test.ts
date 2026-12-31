@@ -41,6 +41,10 @@ it('says which rooms belong here and don’t answer, and nothing while the list 
     expect(awayNextDoor.read()).toBeNull();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(awayNextDoor.read()).toEqual(['savings']);
+    // Catches: a gap for a room that was never here, or none for one that was, because one look at the list got lost.
+    answers.mockRejectedValue(new Error('no answer'));
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(awayNextDoor.read()).toEqual(['lab', 'savings']);
   } finally {
     stop();
     vi.unstubAllGlobals();

@@ -1,5 +1,5 @@
 import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
-import type { Room } from '@intafaced/money-contract';
+import type { Coin, Room } from '@intafaced/money-contract';
 import { savingsPlace } from '@intafaced/savings-pool';
 import {
   BaseError,
@@ -80,6 +80,9 @@ export class Network {
 
   /** Who takes the numbers of this part of the app. The transfer is the token's in any case. */
   private readonly keeper = (room: Room): Address => (room === 'save' ? this.savings : this.token);
+
+  /** Whether these are the dollars that are looked at here. What becomes of any others nobody here can see. */
+  readonly isOurs = ({ chainId, token }: Coin): boolean => chainId === this.chainId && token === this.token;
 
   static async open(at: Settings['network']): Promise<Network> {
     const chain = defineChain({

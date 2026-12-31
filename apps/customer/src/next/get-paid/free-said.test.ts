@@ -19,7 +19,19 @@ it.each([
   ['Calls 50 a month, first week free', 'Calls', 7],
   ['Calls 50 a month, two weeks free', 'Calls', 14],
   ['Calls 50 a month, first month free', 'Calls', 30],
+  ['Trading group 50 a month 7d free', 'Trading group', 7],
+  ['Trading group 50 a month, 1wk free', 'Trading group', 7],
+  ['Trading group 50 a month, 2 wks free', 'Trading group', 14],
+  ['Trading group 50 a month, 1 mo free', 'Trading group', 30],
+  ['Trading group 50 a month, seven day trial', 'Trading group', 7],
+  ['Trading group 50 a month, twenty-one day trial', 'Trading group', 21],
+  ['Trading group 50 a month, trial for 7 days', 'Trading group', 7],
+  ['Trading group 50 a month, trial: 7 days', 'Trading group', 7],
+  ['Trading group 50 a month, free 7 day trial', 'Trading group', 7],
+  ['Trading group 50 a month, a fortnight free', 'Trading group', 14],
+  ['Trading group 7 days free - 50 a month', 'Trading group', 7],
   ['Trading group 50 a month', 'Trading group', 0],
+  ['Trial lawyers 50 a month', 'Trial lawyers', 0],
   ['Freedom fund letters 50 a month', 'Freedom fund letters', 0],
   ['Ad-free charts 50 a month', 'Ad-free charts', 0],
 ])('%s', (line, title, days) => expect(read(line)).toEqual([title, '50', days, null]));
@@ -29,6 +41,16 @@ it('what can’t be kept isn’t offered: too long, unclear, or on something tha
   expect(read('Calls 50 a month, free trial')[3]).toContain('How long is it free?');
   expect(read('Course 100, 7 days free')[3]).toBe('Free days need a price by the month or by the week.');
   expect(freeSaid('Calls 50 a month, 0 days free', sellSaid).no).not.toBeNull();
+  // Two of them, a range, or something behind it: nobody knows what is promised.
+  for (const more of [
+    '7 days free, 14 days free',
+    '7 days free 14 days free',
+    '7-14 days free',
+    '7 days trial, 3 days free',
+    'one free month',
+    'trial',
+  ])
+    expect([more, read(`Calls 50 a month, ${more}`).slice(2)]).toEqual([more, [0, expect.stringContaining('How long is it free?')]]);
   // What only sounds like it stays a name.
   expect(read('10 days free diving camp $500').slice(2)).toEqual([0, sellSaid('10 days free diving camp $500').no]);
 });

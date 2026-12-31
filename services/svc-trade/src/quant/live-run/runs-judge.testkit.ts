@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import { add, compare, formatAmount, isNegative, min, mul, parseAmount as a, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { PreparedVenueAction, UserVenuePosition } from '@intafaced/venue-contracts';
+import { venueClientOrderId, type PreparedVenueAction, type UserVenuePosition } from '@intafaced/venue-contracts';
 import type { SignalWorld } from './signal-runs.testkit.js';
 import type { TraderWants } from './trader-runs.js';
 
@@ -185,6 +185,8 @@ export class RunsJudge {
   /** By account and market: where the farthest stop of what is open there last stood. */
   private readonly guards = new Map<string, { readonly isLong: boolean; readonly stop: Amount }>();
   private readonly forced = new Set<string>();
+  /** Orders that the person laid with their own hand on an account beside their own. What those made before the first idea began there is no idea's. */
+  private readonly hands = new Set<string>();
   private madeBefore = new Map<string, Amount>();
   private night: Night | null = null;
   private reachedOn = 0;
@@ -247,13 +249,38 @@ export class RunsJudge {
     const { equity, withdrawable } = (await this.of.exchange.accountSummary(this.at(subAccount))).value;
     return withdrawable !== undefined && compare(withdrawable, equity) < 0 ? withdrawable : equity;
   }
-  /** What an account made since it was opened. */
+  /** What an account made since it was opened, whoever traded there. */
   async made(subAccount: string | null): Promise<Amount> {
     const [worth, given] = [await this.equity(subAccount), await this.moved(subAccount)];
     return sub(sub(worth, given), subAccount === null ? a('10000') : ZERO);
   }
   private async today(subAccount: string | null): Promise<Amount> {
     return sub(await this.made(subAccount), this.madeBefore.get(subAccount ?? '') ?? ZERO);
+  }
+
+  /** They lay this order with their own hand on an account beside their own. */
+  handLays(clientOrderKey: string): void {
+    this.hands.add(venueClientOrderId('practice', clientOrderKey));
+  }
+  isByHand(venueClientOrderId: string | null): boolean {
+    return venueClientOrderId !== null && this.hands.has(venueClientOrderId);
+  }
+  private async tradesByHand(subAccount: string | null) {
+    if (this.hands.size === 0) return [];
+    return (await this.of.exchange.fills(this.at(subAccount), new Date(0))).value.filter((one) => this.isByHand(one.venueClientOrderId));
+  }
+  /** How much of what is open there their own hand opened and hasn't closed. */
+  async heldByHand(subAccount: string | null): Promise<Amount> {
+    const trades = await this.tradesByHand(subAccount);
+    return trades.reduce((sum, one) => (one.side === 'buy' ? add(sum, one.amount) : sub(sum, one.amount)), ZERO);
+  }
+  /** What their own hand made there until then, with the fees. All of it is closed again by now. */
+  private async madeByHand(subAccount: string, until: number): Promise<Amount> {
+    const trades = (await this.tradesByHand(subAccount)).filter(({ filledAt }) => filledAt.getTime() <= until);
+    return trades.reduce((sum, one) => {
+      const money = mul(one.price, one.amount);
+      return sub(one.side === 'buy' ? sub(sum, money) : add(sum, money), add(one.venueFee, one.builderFee));
+    }, ZERO);
   }
   /** The day of one idea: of its account, and on the day it began only what it made itself. */
   async todayOf(run: string, place: string): Promise<Amount> {
@@ -973,9 +1000,20 @@ export class RunsJudge {
     }
   }
 
-  /** All that an account made was made by the ideas that had it, each its own part, whoever asks and in whatever order. */
+  /**
+   * All that an account made since the first idea began there was made by the ideas that had it, each its own part, whoever asks and in whatever order.
+   * What their person does there by hand after that counts for the idea that had it last.
+   */
   async parts(place: string, said: readonly { readonly run: string; readonly made: Amount }[]): Promise<void> {
-    const [sum, made] = [said.reduce((all, one) => add(all, one.made), ZERO), await this.made(place)];
+    // Also one whose person never heard that it began, because their account was frozen in that moment.
+    const started = (await this.stored())
+      .filter(({ run_id }) => said.some(({ run }) => run === run_id))
+      .flatMap((one) => one.started_at ?? []);
+    const first = Math.min(...started.map((at) => at.getTime()), Infinity);
+    const [sum, made] = [
+      said.reduce((all, one) => add(all, one.made), ZERO),
+      sub(await this.made(place), await this.madeByHand(place, first)),
+    ];
     const apart = compare(sum, made) > 0 ? sub(sum, made) : sub(made, sum);
     const each = said.map((one) => `${short(one.run)} ${formatAmount(one.made)}`).join(', ');
     this.must(

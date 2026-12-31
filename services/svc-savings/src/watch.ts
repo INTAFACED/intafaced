@@ -3,8 +3,7 @@ import { allowCall, bringAllCall, bringBackCall, putInCall, stopCall } from '@in
 import type { App } from './app.js';
 import { count, countedTo } from './book.js';
 import { movesWhere, planOf, type MoveRow, type PersonRow, type PlanRow } from './db.js';
-import { heldFor } from './held.js';
-import { carry, hold, letGo, level, promise, waitsAnew } from './moves.js';
+import { carry, hold, letGo, level, promise, stillFor } from './moves.js';
 import type { Head } from './network.js';
 import type { Practice } from './practice.js';
 import { inTurn, type Sender, type Still } from './sender.js';
@@ -232,15 +231,11 @@ export class Watch {
     for (const move of ins ?? []) if ((await this.may(move)) && (await promise(app, move))) await this.sendMove(move, still);
   }
 
-  private async isOpen(userId: string): Promise<boolean> {
-    const held = await heldFor(this.app, userId);
-    if (held !== null) await waitsAnew(this.app.sql, userId);
-    return held === null;
-  }
+  private isOpen = async (userId: string): Promise<boolean> => (await stillFor(this.app, userId)) === null;
   /** Whether it may go. One that is held now never goes, also not once they aren't held any more. */
   private async may(move: MoveRow): Promise<boolean> {
     if (move.because !== 'level') return true;
-    const held = await heldFor(this.app, move.user_id);
+    const held = await stillFor(this.app, move.user_id, move.created_at);
     if (held !== null) await hold(this.app, move, held);
     return held === null;
   }
@@ -277,7 +272,7 @@ export class Watch {
         // A freeze that comes later than this finds it handed to the network, or as good as: nothing lies between the answer and the sending.
         last: async () => {
           if (move.because !== 'level') return true;
-          const held = await heldFor(this.app, move.user_id);
+          const held = await stillFor(this.app, move.user_id, move.created_at);
           if (held === null) return true;
           await sql`UPDATE moves SET sent_tx = ${move.sent_tx}, sent_at = ${move.sent_at} WHERE id = ${move.id}`;
           await hold(this.app, move, held);
