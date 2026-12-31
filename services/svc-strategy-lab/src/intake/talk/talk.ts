@@ -2655,12 +2655,9 @@ export function heldAgainst(
     const isOfPrice = new RegExp(`"a":${price},"b":${level}|"fn":"cross\\w+","args":\\[${price},${level}`).test(all);
     if (isOfPrice || (!isBesideRsi && all.includes(`"b":{"num":"${n}"}`)))
       guessed(
-        new Unclear(
-          `the ${n}`,
-          `say whether ${n} is a price, as "${n} dollars", or an average, as "${n} EMA"`,
-          false,
-          `“The ${n}” can be a price or an average. Here it is a price of $${n}.`,
-        ),
+        new Unclear(`the ${n}`, `say whether ${n} is a price, as "${n} dollars", or an average, as "${n} EMA"`, {
+          guess: `“The ${n}” can be a price or an average. Here it is a price of $${n}.`,
+        }),
       );
   }
   // A way out that is there the moment one gets in was meant for something else.
@@ -2704,8 +2701,11 @@ export function heldAgainst(
       new Unclear(
         '',
         'it is not clear whether the last rule is about both ways in. Give it a sentence of its own, as "Only when the ADX is above 25."',
-        false,
-        isOfBoth ? null : 'You may mean the last rule for both ways in. Here it is only about going short, and it buys without it.',
+        {
+          guess: isOfBoth
+            ? null
+            : 'You may mean the last rule for both ways in. Here it is only about going short, and it buys without it.',
+        },
       ),
     );
   }
@@ -2750,8 +2750,7 @@ export function heldAgainst(
       new Unclear(
         '',
         'it is not clear whether the time and the rule both have to be so. Say "sell after 3 days, or when the RSI is above 50"',
-        false,
-        eitherEnds(time, { rules, settings }),
+        { guess: eitherEnds(time, { rules, settings }) },
       ),
     );
   if (
@@ -2771,12 +2770,11 @@ export function heldAgainst(
       : /\bfails? at\b/.test(s)
   )
     guessed(
-      new Unclear(
-        '',
-        'say from which side it comes, as "when it falls below the 50 EMA"',
-        false,
-        isShort ? 'You may mean that the price comes up to that line. Here it sells short once the price has come down to it.' : null,
-      ),
+      new Unclear('', 'say from which side it comes, as "when it falls below the 50 EMA"', {
+        guess: isShort
+          ? 'You may mean that the price comes up to that line. Here it sells short once the price has come down to it.'
+          : null,
+      }),
     );
   if (/\b(?:target|profit|tp)\b[^.;|]* % (?:, )?(?:and )?then (?:i |we )?(?:start )?trail/.test(s))
     throw new Unclear(
