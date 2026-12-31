@@ -1,3 +1,12 @@
-const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { faults } = await live({ t, kit, print, ...{"goes":"well","bad":"all"} });
-if (faults.length) throw new Error(`${faults.length} things don't hold`);
+await kit.go(page, '/lab');
+for (const text of ['Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below, stop 5%', 'Buy BTC when it closes above the 50 EMA and above the 20 SMA, sell when it closes below, stop 5%', 'Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below the 50 EMA, stop 5%']) {
+  await kit.go(page, '/lab');
+  const box = page.locator('textarea').first();
+  await box.waitFor({ timeout: 30000 });
+  await box.fill(text);
+  await box.press('Enter');
+  await page.waitForTimeout(6000);
+  print('--- ' + text);
+  print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
+  await t.shot?.('idea');
+}
