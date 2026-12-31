@@ -56,7 +56,9 @@ const asked = async (url, options) => {
 const json = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 /* ---- the two pretend firms beside the bank, and the bank with them ---- */
-const rails = {};
+// The firms and the bank outlive the step that started them.
+const runs = (globalThis.lifeRuns ??= { bank: null });
+const rails = (runs.rails ??= {});
 const keyFile = (name) => {
   const file = path.join(STATE, 'data', `life-${name}.key`);
   if (!existsSync(file)) writeFileSync(file, randomBytes(32), { mode: 0o600 });
@@ -103,10 +105,9 @@ export const tell = (name, words) =>
     rails[name].send(words);
   });
 
-let bank = null;
 /** The bank stops where it stands and starts again with what it wrote down. */
 export async function restartBank({ how = 'SIGKILL' } = {}) {
-  if (!bank) {
+  if (!runs.bank) {
     // Whoever started it: the stack, or this world a step ago.
     const pid = Number(execFileSync('pgrep', ['-f', 'crates/svc-bank/dist/svc-bank'], { encoding: 'utf8' }).trim().split('\n').at(-1));
     const env = Object.fromEntries(
@@ -117,8 +118,9 @@ export async function restartBank({ how = 'SIGKILL' } = {}) {
     );
     // With its rails the bank takes a transfer only where nobody but its own tools could write into the partner's book.
     delete env.BANK_TEST_PARTNER_WRITES;
-    bank = { pid, env: { ...env, ...railEnv() }, command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] };
+    runs.bank = { pid, env: { ...env, ...railEnv() }, command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] };
   }
+  const { bank } = runs;
   const began = Date.now();
   try {
     process.kill(bank.pid, how);
@@ -210,9 +212,8 @@ export async function transferBank(query = { op: 'statement' }) {
 }
 
 /* ---- the person, as the app asks for them ---- */
-export function person(t, name) {
-  let bearer = null;
-  let id = null;
+export function person(t, name, kept = {}) {
+  let { bearer = null, id = null } = kept;
   t.page.on('request', (r) => {
     const now = r.headers().authorization;
     if (!now || now === bearer) return;
@@ -239,6 +240,7 @@ export function person(t, name) {
   return {
     t,
     name,
+    keep: () => ({ bearer, id }),
     get id() {
       return id;
     },
