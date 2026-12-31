@@ -1,4 +1,10 @@
 const p = await home('phone');
-const b = await p.page.evaluate(() => [location.pathname, ...[...document.querySelectorAll('button')].filter((x) => x.checkVisibility?.()).map((b) => (b.getAttribute('aria-label') || b.innerText || '').replace(/\n/g, ' ').slice(0, 30)).filter(Boolean)]);
-await p.snap('phone-now');
-return b.slice(0, 60);
+const seen = () => p.page.evaluate(() => [location.pathname, ...[...document.querySelectorAll('button, input, select')].filter((x) => x.checkVisibility?.()).map((b) => (b.getAttribute('aria-label') || b.innerText || b.value || '').replace(/\n/g, ' ').slice(0, 34)).filter(Boolean)]);
+await p.page.getByRole('button', { name: /^Ethereum/ }).first().click();
+await p.page.waitForTimeout(1500);
+const one = await seen();
+const a = p.page.getByRole('button', { name: /alert/i });
+const n = await a.count();
+if (n) { await a.first().click(); await p.page.waitForTimeout(1500); }
+await p.snap('phone-alert');
+return { one: one.slice(0, 50), n, two: (await seen()).slice(0, 60) };
