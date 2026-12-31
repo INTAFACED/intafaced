@@ -1,6 +1,2 @@
-await t.go('/money'); await page.waitForTimeout(1500);
-let out; try { out = await t.out(500); } catch(e) { out = 'out failed: '+e.message.slice(0,600); }
-await t.go('/money'); await page.waitForTimeout(3000);
-const b = await page.locator('body').innerText();
-const i = b.indexOf('Pay yourself');
-return JSON.stringify(out)+'\n'+b.slice(0,900)+'\n---\n'+b.slice(i,i+600);
+await page.getByRole('button',{name:/What your wins can pay for/}).first().click(); await page.waitForTimeout(4000); await t.snap('payyourself');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1800);
