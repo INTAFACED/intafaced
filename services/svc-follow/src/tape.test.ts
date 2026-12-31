@@ -22,6 +22,7 @@ const reading = (fills: AccountReading['fills'], open: AccountReading['open'] = 
   knownFromMs: null,
   role: 'account',
   others: 0,
+  elsewhere: [],
   fills,
   open,
   openAtMs: UNTIL,

@@ -795,6 +795,8 @@ it('somebody follows only by a yes to exactly what they were shown', async () =>
   const soFar = { from, madeSince: from, trades: 5 * 301, markets: 1, lastTradeAt: null, trader };
   expect(Follows.cannot({ ...shown, soFar })).toContain('too late');
   expect(Follows.cannot({ ...shown, answer: shown.answer && { ...shown.answer, cannot: 'vault' } })).not.toBeNull();
+  // Under "You can’t follow them" stands no button that starts a copy.
+  expect(Follows.cannot({ ...shown, answer: shown.answer && { ...shown.answer, cannot: 'not_here' } })).toContain('can’t be traded here');
   // Nobody else finds out that it exists, and a run of somebody else can't be fed by it.
   expect(await ask('boris', 'GET', `/v1/follows/${id}`)).toMatchObject({ status: 404, body: { code: 'follow.follow_not_found' } });
   expect((await ask('anna', 'GET', `/v1/follows/${id}`)).body).toEqual(made.body);

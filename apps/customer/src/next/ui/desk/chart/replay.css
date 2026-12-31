@@ -1,0 +1,5 @@
+.summit {
+  & .replay{position:absolute;left:50%;bottom:38px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:9px;padding:5px 6px 5px 12px;white-space:nowrap;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow);font-size:var(--sm)}
+  & .replay b{font-size:var(--body);min-width:58px;text-align:right}
+  & .replay input[type=range]{width:120px;height:14px;accent-color:var(--accent)}
+}

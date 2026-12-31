@@ -288,6 +288,11 @@ export class AddressReader {
     return this.parsed(this.ask({ of: 'others', address }, turn, opts), read.subAccountsOf);
   }
 
+  /** Which of those hold any money, the one with the most of it first. */
+  othersWithMoney(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<readonly string[]> {
+    return this.parsed(this.ask({ of: 'others', address }, turn, opts), read.fundedOf);
+  }
+
   /** What the account traded on each of the last days, for the fee it pays. */
   volume(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<ReadonlyMap<string, Amount>> {
     return this.parsed(this.ask({ of: 'volume', address }, turn, opts), read.volumeOf);

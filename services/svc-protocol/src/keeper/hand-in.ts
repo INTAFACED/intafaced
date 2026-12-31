@@ -133,13 +133,17 @@ export async function handIn(client: KeeperClient, raw: Hex): Promise<{ hash: He
   }
 }
 
+/** So many blocks lie on one that isn't replaced any more. */
+const DEEP = 3n;
+/** `failed` only once no block can change it: whoever hears it may do the same thing again. */
 export async function landed(client: KeeperClient, hash: Hex): Promise<'unseen' | 'waiting' | 'done' | 'failed'> {
   const missing = (err: unknown): null => {
     if (err instanceof BaseError && err.name.endsWith('NotFoundError')) return null;
     throw err;
   };
   const receipt = await client.getTransactionReceipt({ hash }).catch(missing);
-  if (receipt) return receipt.status === 'success' ? 'done' : 'failed';
+  if (receipt?.status === 'success') return 'done';
+  if (receipt) return (await client.getBlockNumber({ cacheTime: 0 })) - receipt.blockNumber >= DEEP ? 'failed' : 'waiting';
   return (await client.getTransaction({ hash }).catch(missing)) ? 'waiting' : 'unseen';
 }
 

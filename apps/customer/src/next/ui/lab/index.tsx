@@ -54,6 +54,7 @@ import {
   RunHead,
   RunSaid,
   RunTrades,
+  Unexplained,
   Start,
   StopIt,
 } from './alone/parts.tsx';
@@ -193,6 +194,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         </Title>
         <div className="list">
           <RunTrades result={result} isOver={run?.state === 'over'} />
+          <Unexplained result={result} />
         </div>
       </Pane>
       <Pane className="lab-other">

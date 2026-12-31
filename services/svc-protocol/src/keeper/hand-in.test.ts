@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keccak256, RpcRequestError } from 'viem';
-import { checkCall, handIn, handInLimit } from './hand-in.js';
+import { checkCall, handIn, handInLimit, landed } from './hand-in.js';
 import { askOf, keeperClient, standsNeeded, stillAsked, type KeeperEvent } from './look.js';
 
 describe('how much one person may hand in', () => {
@@ -56,6 +56,23 @@ describe('what became of a transaction that was handed in', () => {
       sendRawTransaction: () => Promise.reject(new RpcRequestError({ body: {}, url: 'http://node', error: { code, message } })),
     });
   };
+  // Catches: "the network turned it down" about one whose block is replaced a moment later, and that then goes in.
+  it('has failed only once no block can change it', async () => {
+    const at = (head: bigint, status: 'success' | 'reverted') =>
+      landed(
+        Object.assign(keeperClient('http://127.0.0.1:1'), {
+          getTransactionReceipt: () => Promise.resolve({ status, blockNumber: 100n }),
+          getBlockNumber: () => Promise.resolve(head),
+        }),
+        raw,
+      );
+    expect(await Promise.all([at(100n, 'reverted'), at(102n, 'reverted'), at(103n, 'reverted'), at(100n, 'success')])).toEqual([
+      'waiting',
+      'waiting',
+      'failed',
+      'done',
+    ]);
+  });
   // Catches: a node that is only busy or behind counting as a no, after which the same payment is made a second time.
   it('is a no only where the node says that this transaction can’t go', async () => {
     for (const [code, message] of [

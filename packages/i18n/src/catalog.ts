@@ -246,6 +246,9 @@ export const en = {
   'notify.protocol.protected_account.unfollowed.title': 'Warnings about an account are off',
   'notify.protocol.protected_account.unfollowed.body':
     'You no longer get warnings about protected account {account}. If you didn’t switch them off, somebody else is in your INTAFACED account: change your password and switch the warnings on again.',
+  'notify.protocol.protected_account.left_out.title': 'An account doesn’t name you any more',
+  'notify.protocol.protected_account.left_out.body':
+    'Protected account {account} names no key and no wallet of yours that we know, so you get no more warnings about it. If it isn’t yours, there is nothing to do. If it is, open it and switch them on again.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',

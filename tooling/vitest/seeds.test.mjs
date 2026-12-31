@@ -25,6 +25,21 @@ test('new stories where their code changed, or where nobody can say, and the sam
   );
 });
 
+// Catches a replay silently testing no stories or the same invalid seed over and over.
+test('one batch plays the same stories as separate replays and rejects invalid input', () => {
+  const replay = (from, count) => storySeeds({ ...stories, from, count }, () => assert.fail('explicit seeds do not need Git'));
+  const singles = Array.from({ length: 8 }, (_, i) => replay(String(100 + i), 1)[0]);
+  assert.deepEqual(replay('100', 8), singles);
+  assert.deepEqual(replay('0', 2), [0, 1]);
+  assert.deepEqual(replay('79999010000', 2), [79999010000, 79999010001]);
+  for (const from of ['100..107', '1,2', ' ', 'NaN', 'Infinity', '3.5', '9007199254740992']) assert.throws(() => replay(from, 1), /SEED/);
+  assert.throws(() => replay(String(Number.MAX_SAFE_INTEGER), 2), /SEED/);
+  for (const count of [0, -1, 0.5, NaN, Infinity]) {
+    assert.throws(() => replay('1', count), /count/);
+    assert.throws(() => storySeeds({ ...stories, count }, () => false), /count/);
+  }
+});
+
 // Catches: a change that isn't seen because it isn't committed yet, or stands in another commit than the last one.
 test('sees a change beside main, and says when it cannot', () => {
   const root = mkdtempSync(join(tmpdir(), 'seeds-'));

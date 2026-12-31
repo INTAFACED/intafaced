@@ -11,6 +11,20 @@ export interface Later<T> {
   live<U>(pick: (part: T) => Live<U>): Live<U>;
 }
 
+const RELOAD = 'Reload the page and try again.';
+const LOST = { ok: false, words: `A part of the app didn’t load. ${RELOAD}` } as const;
+/** The same for a press that would have sent something. */
+export const UNSENT = { refused: 'next.not_loaded', words: `A part of the app didn’t load, so nothing was sent. ${RELOAD}` } as const;
+/** One question to a part, which is fetched for it. A part that doesn't come is an answer too. */
+export function asks<T>(part: Later<T>): <U>(work: (now: T) => Promise<U>) => Promise<U | typeof LOST>;
+export function asks<T, L>(part: Later<T>, lost: L): <U>(work: (now: T) => Promise<U>) => Promise<U | L>;
+export function asks<T>(part: Later<T>, lost: unknown = LOST) {
+  return async (work: (now: T) => Promise<unknown>): Promise<unknown> => {
+    const now = part.here() ?? (await part.get().catch(() => null));
+    return now ? work(now) : lost;
+  };
+}
+
 export function later<T>(load: () => Promise<T>): Later<T> {
   let part: { readonly is: T } | null = null;
   let coming: Promise<T> | null = null;

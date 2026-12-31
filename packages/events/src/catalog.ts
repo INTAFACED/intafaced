@@ -520,6 +520,7 @@ export const PROTECTED_ACCOUNT_WARNINGS = [
   'heir_waits',
   'silence',
   'unfollowed',
+  'left_out',
 ] as const;
 
 export const protocolProtectedAccountWarned = defineEvent(

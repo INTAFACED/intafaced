@@ -1,5 +1,6 @@
 /** Drawings: where they stand (a time and a price, so they are the same on every interval), what they look like, how they are grabbed. */
-import type { Time } from '../../../plug.ts';
+import { sameValue } from '../../../base/known.ts';
+import type { Known, Time } from '../../../plug.ts';
 
 export type Shape = 'line' | 'ray' | 'level' | 'channel' | 'box' | 'fib' | 'measure' | 'text' | 'long' | 'short';
 export interface Spot {
@@ -142,35 +143,182 @@ export function planned(shape: 'long' | 'short', at: Spot, part: number, reach: 
   const way = shape === 'long' ? 1 : -1;
   return [at, { t: at.t + reach, p: snap(at.p - way * part) }, { t: at.t + reach, p: snap(at.p + 2 * way * part) }];
 }
-type Drawn = readonly Drawing[];
+/** A name nothing else has. Never made from the time: two tabs can ask in the same moment, and some browsers tell the time in steps of 100 ms. */
+export const newId = (): string => 'd' + crypto.getRandomValues(new Uint32Array(2)).join('-');
+
+export type Drawings = readonly Drawing[];
+export const NONE: Drawings = [];
+/** One drawing before and after a hand: without `was` it was drawn, without `is` it was removed. `n`: its place in the list. */
+interface Change {
+  n: number;
+  was: Drawing | undefined;
+  is: Drawing | undefined;
+}
+type Step = readonly Change[];
 interface Steps {
-  readonly back: Drawn[];
-  ahead: Drawn[];
+  readonly back: Step[];
+  ahead: Step[];
+}
+const has = (all: Drawings, id: string): Drawing | undefined => all.find((d) => d.id === id);
+const between = (a: Drawings, b: Drawings): Step => [
+  ...a.flatMap((was, n) => (has(b, was.id) ? [] : [{ n, was, is: undefined }])),
+  ...b.flatMap((is, n) => {
+    const was = has(a, is.id);
+    return sameValue(was, is) ? [] : [{ n, was, is }];
+  }),
+];
+const turned = (step: Step): Step => step.map(({ n, was, is }) => ({ n, was: is, is: was }));
+/** The step done to a list that may have changed since. What is gone from it stays gone, and of a drawing only what the step changed. `to`: nothing to do. */
+function done(step: Step, to: Drawings): Drawings {
+  const all = [...to];
+  for (const { n, was, is } of step) {
+    const i = all.findIndex((d) => d.id === (is ?? was)?.id),
+      now = all[i];
+    if (!is) {
+      if (now) all.splice(i, 1);
+    } else if (!was) {
+      if (!now) all.splice(n, 0, is);
+    } else if (now) {
+      const keys = (['at', 'ink', 'words', 'locked'] as const).filter((k) => !sameValue(was[k], is[k]));
+      all[i] = Object.assign({ ...now }, ...keys.map((k) => ({ [k]: is[k] }))) as Drawing;
+    }
+  }
+  return between(to, all).length ? all : to;
 }
 /**
  * Undo and redo for what is drawn. The steps belong to the list that stands now, which every chart of a market shares, and to no chart. So they go on
- * in whichever chart is pressed, and never reach another market, another person, or a list that changed without them.
+ * in whichever chart is pressed, and never reach another market or another person. A step is what one hand here changed, so what another tab drew stays.
  */
-const stepsOf = new WeakMap<Drawn, Steps>();
-function goesOn(steps: Steps, from: Drawn, to: Drawn): void {
+const stepsOf = new WeakMap<Drawings, Steps>();
+function goesOn(steps: Steps, from: Drawings, to: Drawings): Drawings {
   stepsOf.delete(from);
   stepsOf.set(to, steps);
+  return to;
 }
 /** `after` has to be a list of its own: an empty one that several markets start from would share their steps. */
-export function did(before: Drawn, after: Drawn): void {
+export function did(before: Drawings, after: Drawings): void {
   const steps = stepsOf.get(before) ?? { back: [], ahead: [] };
-  steps.back.push(before);
+  steps.back.push(between(before, after));
   if (steps.back.length > 100) steps.back.shift();
   steps.ahead = [];
   goesOn(steps, before, after);
 }
-/** The list one step back, or one ahead. Undefined: there is none. */
-export function stepFrom(now: Drawn, way: 'back' | 'ahead'): Drawn | undefined {
+/** The list one step back, or one ahead. Undefined: there is none. A step on what another tab removed since is passed over. */
+export function stepFrom(now: Drawings, way: 'back' | 'ahead'): Drawings | undefined {
   const steps = stepsOf.get(now),
-    to = steps?.[way].pop();
-  if (!steps || !to) return undefined;
-  steps[way === 'back' ? 'ahead' : 'back'].push(now);
-  const list = [...to];
-  goesOn(steps, now, list);
-  return list;
+    back = way === 'back';
+  if (!steps?.[way].length) return undefined;
+  for (let step = steps[way].pop(); step; step = steps[way].pop()) {
+    const next = done(back ? turned(step) : step, now);
+    if (next === now) continue;
+    const made = between(now, next);
+    steps[back ? 'ahead' : 'back'].push(back ? turned(made) : made);
+    return goesOn(steps, now, next);
+  }
+  return now;
+}
+
+/** A change: the name of the tab where it was made, and which one it was there. */
+type Mark = readonly [tab: string, n: number];
+/** What whoever saved a list had seen of each tab, and for each drawing the change that drew it and the last one made to it. */
+interface Told {
+  readonly seen: Readonly<Record<string, number>>;
+  readonly by: Readonly<Record<string, readonly [drawn: Mark, last: Mark]>>;
+}
+interface Open extends Told {
+  readonly list: Drawings;
+}
+/**
+ * What the browser holds. The last entry is no drawing, it is what `Told` says. So two saves that didn't know of each other are joined exactly, whichever
+ * page does it and however late: a drawing that is missing in one of them was removed there if that one had seen it, and else it wasn't known there. It
+ * stands in the list and not beside it, because two saves could mix. A page from before keeps it as a line far away.
+ */
+type Kept = Drawing & { readonly told?: Told };
+const opened = new WeakMap<readonly Kept[], Open>();
+export function openKept(kept: readonly Kept[]): Open {
+  const known = opened.get(kept),
+    told = known ? undefined : kept.findLast((d) => d.told)?.told,
+    one = known ?? { list: told ? kept.filter((d) => !d.told) : kept, seen: told?.seen ?? {}, by: told?.by ?? {} };
+  if (!known) opened.set(kept, one);
+  return one;
+}
+const saw = ({ seen }: Told, [tab, n]: Mark): boolean => (seen[tab] ?? 0) >= n;
+/** Both, as if whoever saved each had known the other. `b` itself where it knew all of `a`. */
+function joined(a: Open, b: Open): Open {
+  const marks = Object.entries(a.seen);
+  if (marks.every((one) => saw(b, one))) return b;
+  const by: Record<string, readonly [Mark, Mark]> = {},
+    seen = { ...b.seen };
+  for (const [tab, n] of marks) seen[tab] = Math.max(n, seen[tab] ?? 0);
+  const list = b.list.flatMap((d) => {
+    const [mine, my, its] = [has(a.list, d.id), a.by[d.id], b.by[d.id]];
+    if (!mine && its && saw(a, its[0])) return [];
+    // Changed in both without knowing: every page has to choose the same one.
+    const keeps = mine && my && its && !saw(b, my[1]) && (saw(a, its[1]) || `${my[1]}` > `${its[1]}`),
+      mark = keeps ? my : its;
+    if (mark) by[d.id] = mark;
+    return [keeps ? mine : d];
+  });
+  a.list.forEach((d, n) => {
+    const my = a.by[d.id];
+    if (!my || has(b.list, d.id) || saw(b, my[0])) return;
+    by[d.id] = my;
+    list.splice(n, 0, d);
+  });
+  return { list, seen, by };
+}
+const FAR: Spot = { t: 0, p: 1 };
+/** Where they are kept. `look` takes in what the browser has by now, and gives back what the event says was saved, if that was here. */
+export interface Shelf {
+  read(): Known<Drawings>;
+  set(next: Drawings): void;
+  look?(told?: StorageEvent): unknown;
+}
+const names = new WeakMap<Shelf, { me: string; n: number }>();
+/** One market's drawings for every chart of this page, together with what the other tabs of this browser do to them. */
+export function together(shelf: Shelf) {
+  const tab = names.get(shelf) ?? { me: newId(), n: 0 },
+    now = (): readonly Kept[] => {
+      const is = shelf.read();
+      return 'value' in is ? is.value : NONE;
+    };
+  names.set(shelf, tab);
+  const save = (one: Open): void => {
+    const { list, seen, by } = one,
+      kept: Kept[] = [...list, { id: 'told', shape: 'line', at: [FAR, FAR], told: { seen, by } }];
+    opened.set(kept, one);
+    shelf.set(kept);
+  };
+  return {
+    /** A hand here made this of what stood. */
+    keep(list: Drawings): void {
+      const was = openKept(now()),
+        mark: Mark = [tab.me, ++tab.n],
+        others = Object.entries(was.seen).filter(([name]) => name !== tab.me);
+      save({
+        list,
+        seen: Object.fromEntries([...others.slice(-99), mark]),
+        by: Object.fromEntries(
+          list.flatMap((d) => {
+            const before = has(was.list, d.id),
+              its = was.by[d.id];
+            return before && sameValue(before, d) ? (its ? [[d.id, its]] : []) : [[d.id, [(before && its?.[0]) ?? mark, mark]]];
+          }),
+        ),
+      });
+    },
+    /** What stands by now, with what the event says too: this page may have written over it without knowing, and its tab may be closed. */
+    latest(e?: StorageEvent): Drawings {
+      const was = openKept(now()),
+        told = shelf.look?.(e) as readonly Kept[] | undefined,
+        kept = now(),
+        is = openKept(kept);
+      let next = kept === NONE ? is : joined(was, is);
+      if (told) next = joined(openKept(told), next);
+      const steps = stepsOf.get(was.list);
+      if (steps && next.list !== NONE) goesOn(steps, was.list, next.list);
+      if (next !== is) save(next);
+      return next.list;
+    },
+  };
 }

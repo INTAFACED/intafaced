@@ -19,7 +19,13 @@ export function changedSinceMain(paths, { root = process.cwd(), ci = Boolean(pro
  */
 export function storySeeds({ count, failed, about, from }, changed = changedSinceMain) {
   const next = (start) => Array.from({ length: count }, (_, i) => start + i);
-  if (from !== undefined && from !== '') return next(Number(from));
+  if (!Number.isSafeInteger(count) || count < 1) throw new Error('Story count must be a positive integer. Check RUNS or ROUNDS.');
+  if (from !== undefined && from !== '') {
+    const start = Number(from);
+    if (!/^[+-]?\d+$/.test(String(from).trim()) || !Number.isSafeInteger(start) || !Number.isSafeInteger(start + (count - 1)))
+      throw new Error('SEED must start a range of safe integers. For 100 through 107 use SEED=100 RUNS=8 (ROUNDS=8 for the app).');
+    return next(start);
+  }
   // Where nobody can say, they are new ones: that is never less than before.
   const start = changed(about) === false ? 1 : 1_000_000 + Math.floor(Math.random() * 1e9);
   return [...new Set([...failed, ...next(start)])];

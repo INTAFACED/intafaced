@@ -440,12 +440,17 @@ export class VenueDayLines implements DayLinesReader {
     return past ? Date.parse(past.firstDay) + past.close.length * DAY_MS : 0;
   }
 
-  /** Those never read come first, the most traded of them before the others. */
+  /**
+   * Those never read come first, the most traded of them before the others. A market whose line hasn't come past midnight yet has no answer for the day
+   * that ended either: after a start at night asking for it held up the lines of all the others.
+   */
   private nextDaysOf(symbols: readonly string[], now: number): string | null {
     const today = Math.floor(now / DAY_MS) * DAY_MS;
-    const due = symbols.filter(
-      (symbol) => this.lines.has(symbol) && this.endOfDays(symbol) < today && now - (this.triedDays.get(symbol) ?? 0) >= RETRY_DAYS_MS,
-    );
+    const due = symbols.filter((symbol) => {
+      const line = this.lines.get(symbol);
+      if (!line || readAtMsOf(line) < today) return false;
+      return this.endOfDays(symbol) < today && now - (this.triedDays.get(symbol) ?? 0) >= RETRY_DAYS_MS;
+    });
     return due.find((symbol) => this.endOfDays(symbol) === 0) ?? due[0] ?? null;
   }
 

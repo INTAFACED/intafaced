@@ -133,6 +133,7 @@ export function trader(habit: Habit): Past {
       knownFromMs: knownFrom,
       role: 'account',
       others: 0,
+      elsewhere: [],
       fills: known(fills),
       open: held,
       openAtMs: UNTIL,

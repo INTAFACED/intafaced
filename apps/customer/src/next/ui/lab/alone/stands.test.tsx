@@ -8,7 +8,7 @@ import type { Known, Plug, Who } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import type { Lab } from '../state.ts';
-import { AloneList, Everything, RunHead, Start, StopIt } from './parts.tsx';
+import { AloneList, Everything, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
 import { useAlone } from './state.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -221,6 +221,33 @@ it('says what an older one made from its own trades', async () => {
   // Its own account can't be read, so what stands there may differ from its trades.
   expect(await head({ ...old, unread: true })).toBe('What it made can’t be read right now.');
   expect(await head({ ...old, state: 'running' })).toBe('What it made can’t be read right now.');
+});
+
+// Catches: a trade that lost $20.68 by its prices beside an idea that lost $14.96, and nobody says that the exchange covered the rest.
+it('says what the exchange covered or kept when it closed a trade by force, and what no trade explains', async () => {
+  const trade = { n: 1, side: 'long' as const, inAt: 1, outAt: 2, net: '-14.9649', percent: '-1.5' },
+    of = async (more: Partial<AloneResult>): Promise<string> => {
+      const result = partial<AloneResult>({ money: '1000', net: '-14.9649', until: 2, trades: [trade], ...more });
+      await show(
+        <>
+          <RunTrades result={result} isOver />
+          <Unexplained result={result} />
+        </>,
+      );
+      return box.textContent!;
+    };
+  expect(await of({ trades: [{ ...trade, settled: '5.715826' }] })).toContain(
+    'The exchange closed it by force and covered $5.72 of the loss.',
+  );
+  expect(await of({ trades: [{ ...trade, settled: '-1.2' }] })).toContain(
+    'The exchange closed it by force and kept the last $1.20 that stood behind it.',
+  );
+  const whole = await of({});
+  expect(whole).not.toContain('by force');
+  expect(whole).not.toContain('Its account');
+  expect(await of({ unexplained: '0.000000000000000003' })).toBe(whole);
+  expect(await of({ unexplained: '-0.35' })).toContain('Its account made $0.35 less than its trades and what is open now come to.');
+  expect(await of({ unexplained: '2' })).toContain('Its account made $2.00 more than');
 });
 
 const TEST = partial<LabTest>({

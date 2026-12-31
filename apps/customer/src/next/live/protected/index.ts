@@ -56,6 +56,8 @@ import {
   MOVED_ON,
   NOT_SHOWN,
   ONLY_SIGNS,
+  BEGINS_LATER,
+  NOT_KNOWN,
   NOT_EVERYDAY,
   DEARER,
   OTHER_NAME,
@@ -299,6 +301,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   });
   /** This person's wallets, also while they aren't open. */
   const wallets = (get: Get): readonly (string | null)[] => [get(wallet), get(deps.everyday)];
+  /**
+   * The one rule for everything that begins: only with the everyday wallet, open here, and only while it sends. Whoever began with one that signs and
+   * nothing more has money in there and no way to it. One that isn't open can't be asked, and nobody guesses. Null: it can begin.
+   */
+  const notYet = (get: Get): Refused | null => {
+    const open = get(wallet);
+    return open === null || !same(open, get(deps.everyday)) ? NOT_KNOWN : get(deps.sends) ? null : BEGINS_LATER;
+  };
   /** What shows the main key on this device to our service. Null: it hasn't signed that for whoever is signed in and this contract. */
   const shownHere = (get: Get): KeyShown | null => {
     const [one, at] = [valueOf(get(deps.shown)), get(place)],
@@ -368,9 +378,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       addresses = [...new Map([...own.value, ...follows.map((one) => one.account), ...said(get)].map((one) => [low(one), one])).values()];
     const network = networkLabel(chainId).name,
       young = valueOf(get(newest)),
-      isUnwarned = ({ key, address, everyday }: Account): boolean =>
+      // With the main key here the service has to know that very key. By an older one it warns them only until it sees that the account names it no more.
+      isUnwarned = ({ key, address, owner, everyday }: Account): boolean =>
         ((key !== null && key !== 'other') || wallets(get).some((x) => same(everyday, x))) &&
-        !follows.some((x) => same(x.account, address)) &&
+        !follows.some((x) => same(x.account, address) && (key !== 'main' || x.keys.some((one) => same(one, owner)))) &&
         !(young?.user === user && (young.account === null || same(young.account, address)));
     return map(
       all(
@@ -439,7 +450,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       [at, shown, now] = [place.read(), shownHere(get), every.read()];
     if (!shown || !has(at) || !at.value) return false;
     if (has(now) && oneOf(now.value, account)?.keys.some((one) => same(one, shown.key))) return true;
-    return (await api().follow({ chainId: at.value.chainId, account, shown })).ok;
+    const user = userId.read(),
+      took = (await api().follow({ chainId: at.value.chainId, account, shown })).ok;
+    if (took && user !== null && userId.read() === user) justTook(user, account, shown.key);
+    return took;
   }
   /**
    * Follows an account that names the wallet which is open here. A wallet that somebody only connected in this browser is unknown to our service, so it
@@ -886,11 +900,32 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
   }
 
+  /**
+   * What would be a way in without a way out: a new account, one that an heir owns with that very wallet, and a wallet that is named for every day. The one
+   * that is open here and owns the account names another one, which it can't be itself. The way back into an account that stands is none of it: money is in
+   * there and somebody else may be after it, so it goes on with what the main key has for the fee.
+   */
+  const begins = (order: ProtectedOrder): boolean => {
+    switch (order.do) {
+      case 'protect':
+      case 'inherit':
+        return true;
+      case 'take':
+        return order.as === 'heir' || order.everyday !== null;
+      case 'everyday':
+        return order.wallet !== null && accountIn(order)?.key !== 'wallet';
+      default:
+        return false;
+    }
+  };
+
   async function review(order: ProtectedOrder): Promise<ProtectedReviewed | Refused> {
     const user = userId.read(),
       at = place.read();
     if (user === null) return OTHER;
     if (!has(at) || !at.value) return UNREAD;
+    const later = begins(order) ? notYet((one) => one.read()) : null;
+    if (later) return later;
     const ready = at.value,
       get: Get = (one) => one.read(),
       key = here(get);
@@ -957,7 +992,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (gift > 0n && !gives())
       return no(
         'protected.no_fee',
-        `The main key has nothing to pay the network with. ${wallet.read() === null ? 'Open your everyday wallet here' : 'Your wallet can’t send yet: connect another one that can'}, or send ${ofUnits(gift, 18)} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
+        `The main key has nothing to pay the network with. ${wallet.read() === null ? 'Open your everyday wallet here, or send' : 'Your wallet can’t send yet. Send'} ${round(ofUnits(gift, 18), 4, 'ceil')} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
       );
     sealed.set(reviewed, {
       order,
@@ -1046,6 +1081,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       gone = () => userId.read() !== s.user;
     if (gone()) return refuse(OTHER);
     if (Date.now() > reviewed.until) return refuse(LATE);
+    const later = begins(order) ? notYet((one) => one.read()) : null;
+    if (later) return refuse(later);
     // The page names what waits as it reads now. What is signed is what it was when it was looked at.
     if (order.do === 'finish') {
       const own = mine.read(),
@@ -1098,15 +1135,20 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     return heard(DONE[order.do]);
   }
   /** Our service has just taken it. Until its list says so too nobody reads that it isn't watched, and from then on the list alone counts. */
-  async function untilListed(user: string, account: string): Promise<void> {
+  async function untilListed(user: string, account: string, key: string | null): Promise<void> {
     const list = deps.read(followedKey(user), (signal) => api().followed(signal), FOLLOWED_MS);
     for (let n = 0; n < 8; n += 1) {
-      if (list.read().data?.accounts.some((one) => same(one.account, account))) break;
+      const row = list.read().data?.accounts.find((one) => same(one.account, account));
+      if (row && (key === null || row.keys.some((one) => same(one, key)))) break;
       await wait(STEP_MS);
     }
     const now = valueOf(newest.read());
     if (now?.user === user && same(now.account, account)) newest.set({ is: 'known', value: null, at: 0 });
   }
+  const justTook = (user: string, account: string, key: string | null): void => {
+    newest.set({ is: 'known', value: { user, account }, at: 0 });
+    void untilListed(user, account, key);
+  };
   /** What stays with the person, and that they are warned from the first minute. False: our service doesn't watch the account for them. */
   async function after(order: ProtectedOrder, s: Sealed): Promise<boolean> {
     const gone = () => userId.read() !== s.user;
@@ -1136,8 +1178,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       const now = await api().held(chainId, s.from),
         account = now.ok ? now.data.accounts[0] : undefined;
       if (account && (await api().follow({ chainId, account, shown })).ok) {
-        newest.set({ is: 'known', value: { user: s.user, account }, at: 0 });
-        void untilListed(s.user, account);
+        justTook(s.user, account, shown?.key ?? null);
         return true;
       }
       await wait(STEP_MS);
@@ -1238,6 +1279,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           everyday,
           everydayHere: same(everyday, get(wallet)),
           ...(get(wallet) !== null && !get(deps.sends) ? { onlySigns: true as const } : {}),
+          ...((later) => (later ? { notYet: later } : {}))(notYet(get)),
           device: canHoldMainKey() ? 'can hold it' : 'can’t',
           byName: get(deps.byName),
         },
@@ -1333,6 +1375,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       const [at, user, get] = [place.read(), userId.read(), ((one) => one.read()) as Get];
       if (user === null) return OTHER;
       if (!has(at) || !at.value) return UNREAD;
+      const later = notYet(get);
+      if (later) return later;
       const { chainId } = at.value,
         now = await api().look({ chainId, account: address, tokens: [] });
       if (userId.read() !== user) return OTHER;
@@ -1405,6 +1449,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           'protected.not_named',
           `This account doesn’t name your wallet ${all[0]}. Tell your friend: on the bad day they would count on a wallet that isn’t yours.`,
         );
+      // A friend only signs. An heir has to ask for it and take it, so they learn now that they couldn't, while their friend can still name another.
+      const later = state.guardians.some((one) => all.some((x) => same(one, x))) ? null : notYet((one) => one.read());
+      if (later) return later;
       const kept = await followAs(user, at.value, to.address);
       if (userId.read() !== user) return OTHER;
       if (!kept.ok) return kept.code === 'protocol.protected_account_not_in_it' ? NOT_SHOWN : refusalOf(kept);
