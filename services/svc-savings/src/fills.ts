@@ -168,6 +168,8 @@ async function decide(app: App, person: PersonRow, { given, need, pays }: Asked)
   if (its !== all && pays !== null && (await wereFor(app.sql, late, pays))) return 'again';
   const [enough] = outs.filter((move) => spare(move) >= share);
   if (enough !== undefined) return inTurn((tx) => put(tx, { move: enough.id, share, least: BigInt(enough.units) - spare(enough) + share }));
+  // It brings too little now, because they need more or have less than they did. Once it is there only the rest follows it: never both beside each other.
+  if (pays !== null && (await wereFor(app.sql, outs, pays))) return 'again';
   // Neither of them is enough alone. Once what is coming is there, the rest can follow it.
   if (share > can && share <= can + spares) return 'again';
   if (position.worth - out + goingIn(picture) + spares < share)

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { beginOf, Line } from './support/line.js';
+import { beginOf, Line, only } from './support/line.js';
 import { units, until, usd, World, type Human, type Order } from './support/world.js';
 
 /**
@@ -124,6 +124,54 @@ it('asked for twice, by two windows with the same payment: it comes once', async
   for (const id of ids) expect(await became(dan, id)).toMatchObject({ state: 'there' });
   expect(await outs(dan)).toEqual([usd(400)]);
   expect(await w.pay(dan, '400', a)).toBe(true);
+});
+
+// Catches: a page that was loaded anew while the money is on its way, and that takes all of it out once more because there is less in the wallet by now, or
+// because the payment costs more.
+it.each([
+  ['the wallet has less than it did', { has: 200, first: '500', out: 300, spends: '200', later: '500', rest: 200 }],
+  ['it costs more', { has: 0, first: '500', out: 500, spends: null, later: '700', rest: 200 }],
+] as const)(
+  'asked for again while it is on its way, and %s: only the rest follows it',
+  async (_what, { has, first, out, spends, later, rest }) => {
+    const hal = await w.saver(1_000, '0');
+    if (has > 0) await w.chain.mint(hal.wallet.address, usd(has));
+    await w.look(hal, 'what they have to be seen', (seen) => seen.free === String(has));
+    const a = await w.order();
+    // Whoever gets no answer for long asks the network once more.
+    const stops = [1, 2].map(() => line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(hal, usd(out))));
+    await asks(hal, first, a);
+    await stops[0]?.here;
+    if (spends !== null) expect(await w.pay(hal, spends)).toBe(true);
+    await w.look(hal, 'what is left to be seen', (seen) => seen.free === '0');
+    expect(await w.no(hal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: later, pays: a.nonce } })).toBe('503 savings.unseen');
+    for (const stop of stops) stop.goOn();
+    await w.look(hal, 'the first of it to come', (seen) => seen.free === String(out));
+    expect(await became(hal, await asks(hal, later, a))).toMatchObject({ state: 'there', move: { amount: String(rest) } });
+    expect(await outs(hal)).toEqual([usd(rest), usd(out)]);
+    expect(await w.pay(hal, later, a)).toBe(true);
+    expect(await w.has(hal)).toBe(0n);
+  },
+);
+// Catches: money taken from under the first window, because the second one found enough in the wallet and that was long ago.
+it('asked for again when the wallet has enough by now: it is there at once, and kept until the first one has come as well', async () => {
+  const ida = await w.saver(1_000, '0');
+  const a = await w.order();
+  await w.chain.automine(false);
+  const first = await asks(ida, '500', a);
+  await isSent(ida);
+  await w.chain.forget();
+  await w.chain.automine(true);
+  await w.sendsAgainIn(ida, PAYING_S * 2);
+  await w.chain.mint(ida.wallet.address, usd(500));
+  await w.look(ida, 'the new money to be seen', (seen) => seen.free === '500');
+  expect(await w.ok(ida, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '500', pays: a.nonce } })).toMatchObject({ state: 'enough' });
+  const asked = Date.now();
+  await until('longer than it is kept', () => Date.now() - asked, { good: (ms) => ms > (PAYING_S + 1) * 1_000 });
+  expect(await w.see(ida)).toMatchObject({ free: '500', spokenFor: '500' });
+  expect(await became(ida, first)).toMatchObject({ state: 'there' });
+  expect(await outs(ida)).toEqual([usd(500)]);
+  expect(await w.pay(ida, '500', a)).toBe(true);
 });
 
 // Catches: another amount that comes out under the number of one that was given up: too little for the payment, or five times as much.
