@@ -11,7 +11,14 @@
   width: min(100%, 880px);
   max-height: 100%;
   overflow: hidden auto;
-  & > * {
+  & > h1 {
+    grid-column: 1 / -1;
+    padding: 4px 18px 0;
+    font-size: 17px;
+    font-weight: 620;
+    color: var(--w1);
+  }
+  & > :not(h1) {
     padding: 0 18px 18px;
   }
   & .title {

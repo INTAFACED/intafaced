@@ -81,10 +81,10 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
       </div>
       <p className="rk-note">
         {sign(ward.wentOut) > 0
-          ? `${cash(ward.wentOut)} of ${brief(ward.day)} went in the last 24 hours.`
+          ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first
-          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It' : `${cash(first.amount)} of it`} counts until ${said(first.from, now)}.`
+          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It' : `${cash(first.amount)} of it`} is free again ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.`
           : ''}
       </p>
     </div>
@@ -103,7 +103,11 @@ function Another({ ward, engine }: { ward: Ward; engine: LimitsPart }): JSX.Elem
     tooMuch = good && asked !== null && most !== null && cmp(asked, most) > 0,
     higher = good && (asked === null ? own !== null : own !== null && cmp(asked, own) > 0),
     same = good && (asked === null ? own === null : own !== null && cmp(asked, own) === 0),
-    top = most === null ? 'No limit' : `${brief(most)}, the most`;
+    top = most === null ? 'No limit' : `${brief(most)}, the most`,
+    waits = !!next && good && asked === next.day,
+    /** The one that was asked for says so on itself, so that nobody presses it twice. */
+    soon = (day: Dec | null, words: string): string =>
+      next?.day === day ? `${words}, from ${sameDay(next.from, now) ? hour(next.from) : 'tomorrow'}` : words;
   return (
     <div className="lm-set">
       {next ? (
@@ -123,7 +127,7 @@ function Another({ ward, engine }: { ward: Ward; engine: LimitsPart }): JSX.Elem
       ) : null}
       <Chips
         label="The most in 24 hours"
-        of={[...few.map((x) => [x, brief(x)] as const), ['none', top], ['other', 'Another']]}
+        of={[...few.map((x) => [x, soon(x, brief(x))] as const), ['none', soon(null, top)], ['other', 'Another']]}
         on={pick}
         set={(x) => {
           one.hush();
@@ -143,7 +147,7 @@ function Another({ ward, engine }: { ward: Ward; engine: LimitsPart }): JSX.Elem
         </label>
       ) : null}
       {tooMuch ? <p className="rk-note">{`${brief(most!)} a day is the most for everybody.`}</p> : null}
-      {same || !good || tooMuch ? null : (
+      {same || waits || !good || tooMuch ? null : (
         <>
           <button type="button" className="press" disabled={!!one.busy} onClick={() => void one.run('set', () => orSay(engine.day(asked)))}>
             {one.busy === 'set'
@@ -211,11 +215,11 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
   const { offSince } = ward.value;
   return (
     <>
-      {head(offSince === null ? 'Nothing new' : 'Your wallet pays nobody')}
+      {head(offSince === null ? 'Stop new payments' : 'Your wallet pays nobody')}
       <p className="rk-note">
         {offSince === null
-          ? 'With one press nobody can make a new payment from your wallet in this app, you included, until you turn it back on. What stands above can still go.'
-          : `Since ${said(offSince, Date.now())}. No new payment leaves your wallet in this app. What stands above can still go.`}
+          ? 'Nobody can send money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.'
+          : `Since ${said(offSince, Date.now())}. No new payment leaves your wallet in this app. What you signed before still goes.`}
       </p>
       <button
         type="button"
@@ -223,7 +227,7 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
         disabled={!!one.busy}
         onClick={() => void one.run('off', () => orSay(offSince === null ? engine.off() : engine.on()))}
       >
-        {one.busy ? 'One moment' : offSince === null ? 'Stop new payments' : 'Let payments go again'}
+        {one.busy ? 'One moment' : offSince === null ? 'Stop now' : 'Let payments go again'}
       </button>
       {one.bad ? (
         <p className="rk-warn" role="alert">

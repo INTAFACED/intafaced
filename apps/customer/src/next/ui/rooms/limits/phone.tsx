@@ -31,7 +31,7 @@ export function LimitsPhone({ engine, door }: ScreenProps<LimitsPart>): JSX.Elem
       <Pane className="lm-pane" label="What can still go">
         <Open engine={engine} head={head} />
       </Pane>
-      <Pane className="lm-pane" label="Nothing new">
+      <Pane className="lm-pane" label="Stop new payments">
         <Off engine={engine} head={head} />
       </Pane>
     </>

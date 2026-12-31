@@ -25,6 +25,7 @@ export function Limits({ engine, door }: ScreenProps<LimitsPart>): JSX.Element {
     );
   return (
     <div className="lm">
+      <h1>What can leave</h1>
       <Pane label="In one day">
         <Daily engine={engine} head={head} />
       </Pane>
