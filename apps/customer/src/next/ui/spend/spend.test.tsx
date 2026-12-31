@@ -116,6 +116,12 @@ it('says where the money is when nothing of it can be spent, and says so while t
   expect(text).toContain('Nothing to pay with outside trading yet');
   expect(text).toContain('Reading what trading can add…');
   expect(host.querySelector('button')).toBeNull();
+  // Whoever has dollars there reads what they wait for, and not that there is nothing.
+  const waits = draw(
+    known({ now: '0', atShop: null, stillComing: '0', noFee: '250.75', bills: null, parts: [{ pocket: 'wallet', amount: '0' }] }),
+  );
+  expect(waits).toContain('You can spend$0.00$250.75 in your wallet waits for the network’s fee');
+  expect(waits).not.toContain('Nothing to pay with');
 });
 it('never writes a sum that isn’t known, or an old one as if it were of now', () => {
   expect(draw({ is: 'loading' })).toContain('You can spend…');

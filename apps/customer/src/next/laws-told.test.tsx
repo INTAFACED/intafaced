@@ -6005,6 +6005,7 @@ Yesterday, #, no trade ended → −$0.28
 You can use # @ glass trade → $4,256.40 | $100 | $500 | $1,000 | $5,000 | $4,550.70
 You can use # @ phone swap → $4,256.40
 You can use # @ phone trade → $4,550.70 | $4,256.40
+You can spend → $0.00
 You can use # in trading → $4,256.40
 You earn when it falls → 151.30 | −3.07%
 You get @ glass swap → $249.85
@@ -6791,7 +6792,7 @@ phone there SOL 130 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0
 glass money → 7 7 6 3 5 3 6 8 7 6 4 7 15 3 3 9 3 12 12
 glass activity → 2 2 2 4 7 8 8 5 2 2 2 9 9 41 2 9 2 2 2
 glass markets → 3 3 1 0 5 5 7 4 1 0 3 1 1 5 3 0 1 1 1
-phone money → 2 2 2 1 2 1 1 2 2 1 1 2 8 2 1 5 0 6 6
+phone money → 2 2 2 1 2 1 1 2 2 1 1 2 8 2 1 4 0 6 6
 phone activity → 2 2 2 0 0 0 0 0 1 1 1 1 1 0 1 0 1 1 1
 phone markets → 2 2 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0
 glass worth → 1 1 1 1 1 0 3 3 1 1 1 1 9 1 1 4 1 7 7

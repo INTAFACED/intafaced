@@ -33,13 +33,14 @@ export interface FromSaid {
   /** The one stop that would let more come, and its review. */
   readonly free: { readonly words: string; readonly page: Page } | null;
 }
-function partsOf({ parts, stillComing, bills }: SpendNow): readonly string[] {
+function partsOf({ parts, stillComing, bills, noFee }: SpendNow): readonly string[] {
   const there = parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
     unread = parts.flatMap(({ pocket, amount }) => (amount === null ? [`${IN[pocket][1]} can’t be read right now`] : []));
   const only = there.length === 1 && !unread.length ? there[0]! : null;
   const aside = bills
     ? [`${cash(bills.amount)} is set aside for ${bills.many === 1 ? `${bills.name} on ${dayOf(bills.due)}` : `${bills.many} bills`}`]
     : [];
+  if (noFee) aside.push(`${cash(noFee)} in your wallet waits for the network’s fee`);
   const soon = cmp(stillComing, '0') > 0 ? [`${cash(stillComing)} is on its way`] : [];
   if (only) return [IN[only.pocket][0].replace(/^i/, 'I'), ...aside, ...soon];
   return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread, ...aside, ...soon];
