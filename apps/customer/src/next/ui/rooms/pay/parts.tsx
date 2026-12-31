@@ -7,7 +7,7 @@ import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
-import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
+import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { canStartInvoice, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, canUse, useAsked, fromMinor } from '../family.tsx';
@@ -26,7 +26,6 @@ export interface Begins {
   bring(page: Page): void;
 }
 /** Said instead of a figure that a freeze makes untrue. The card says the same. */
-const FROZEN = 'Your account is frozen, so nothing goes out.';
 /** The first figure of the room: all they can pay with, and what of it goes to a person. */
 export function Can(): JSX.Element {
   const plug = usePlug(),

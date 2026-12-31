@@ -13,6 +13,13 @@ import type { Between } from './have';
 export interface Way extends Between {
   /** The wallet and block where its own list records the debit. */
   readonly debit?: { readonly id: string; readonly block: number };
+  /**
+   * The place that isn't the wallet and this list were read together, at this block. `id`: the wallet it goes to or comes from, on that same network. So by the
+   * two blocks it is known which of the places has it, also where a payment and what came for it lie between two reads of the wallet, and nothing is seen to move.
+   */
+  readonly read?: { readonly id: string; readonly block: number };
+  /** The very block it is in, where its list says it. */
+  readonly block?: number;
   readonly from: Where;
   /** What its old place loses. What arrives (`amount`) can be less, by the fee. */
   readonly takes: Dec;
@@ -26,6 +33,8 @@ export interface Way extends Between {
 /** What lies in one place now. The wallet is one for each network, because one can be silent while the other answers. */
 export interface Lying {
   readonly block?: number;
+  /** Savings: the block they were read at, and the wallet that their money comes from and goes to. */
+  readonly read?: Way['read'];
   readonly id: string;
   readonly where: Where;
   /** Null: it didn't answer, and what it said before proves nothing now. */
@@ -69,6 +78,8 @@ const ASKS_MS = 5_000;
 const APART_MS = 4_000;
 
 interface Step {
+  readonly id: string;
+  readonly block: number | undefined;
   readonly where: Where;
   readonly asset: string;
   readonly up: boolean;
@@ -87,6 +98,11 @@ interface Known {
   /** What trading was worth before it moved there. Null: not looked at yet. */
   worth: Scaled | null;
   apartAt: number | null;
+  /** By the blocks its list was read at: the last one before it moved, and the first one with it. */
+  before: number | null;
+  landedBy: number | null;
+  /** Since when nobody can tell whether the wallet has it already. */
+  unsureAt: number | null;
   /** When its new place showed it while its old one still did. */
   twiceAt: number | null;
   /** Both of trading's reads have it, or nobody can tell any more. */
@@ -100,6 +116,18 @@ const isBy = (where: Where, step: Scaled, amount: Scaled): boolean => {
   const off = compare(step, amount) < 0 ? sub(amount, step) : sub(step, amount);
   return compare(times(off, FIFTY), amount) <= 0;
 };
+
+/** Its list was read at this block, and says whether it has moved. */
+function heardAt(one: Known, block: number): void {
+  if (one.way.there) {
+    one.landedBy = one.landedBy === null ? block : Math.min(one.landedBy, block);
+    if (one.before !== null && one.before >= one.landedBy) one.before = one.landedBy - 1;
+    return;
+  }
+  one.before = Math.max(one.before ?? block, block);
+  // The network took back the block it was in.
+  if (one.landedBy !== null && one.landedBy <= one.before) one.landedBy = null;
+}
 
 /** Whether only one of trading's two reads has this move. */
 function isApart(one: Known, worth: Scaled | null, now: number): boolean {
@@ -131,7 +159,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
   let opens: number | null = null;
 
   function look(places: readonly Lying[], now: number): void {
-    for (const { id, where, coins, unread = [] } of places) {
+    for (const { id, where, coins, block, unread = [] } of places) {
       if (coins === null) continue;
       const [was, is] = [lay.get(id), new Map<string, Scaled>()];
       for (const { asset, amount } of coins) is.set(asset, add(is.get(asset) ?? ZERO, dec(amount) ?? ZERO));
@@ -140,7 +168,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (!was) continue;
       for (const asset of new Set([...was.keys(), ...is.keys()])) {
         const by = sub(is.get(asset) ?? ZERO, was.get(asset) ?? ZERO);
-        if (by !== ZERO) steps.push({ where, asset, up: by > ZERO, at: now, rest: by > ZERO ? by : -by });
+        if (by !== ZERO) steps.push({ id, block, where, asset, up: by > ZERO, at: now, rest: by > ZERO ? by : -by });
       }
     }
     steps = steps.filter((one) => now - one.at < KEEP_MS);
@@ -159,6 +187,58 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     if (!step) return false;
     step.rest = compare(step.rest, amount) > 0 ? sub(step.rest, amount) : ZERO;
     return true;
+  }
+
+  /**
+   * The wallet has more than before, no list says why, and the savings were last read before that block. So it can have come from there and still be counted
+   * there. Their next answer is of that block or later, and says it.
+   */
+  const mayBeTheirs = (places: readonly Lying[], now: number): boolean =>
+    places.some(({ read, coins }) =>
+      steps.some(
+        (one) =>
+          read !== undefined &&
+          one.up &&
+          one.id === read.id &&
+          one.block !== undefined &&
+          one.block > read.block &&
+          now - one.at < AGAIN_MS.savings &&
+          one.rest > ZERO &&
+          coins?.some(({ asset, amount }) => asset === one.asset && compare(dec(amount) ?? ZERO, one.rest) >= 0),
+      ),
+    );
+
+  /**
+   * Where a move lies whose list and wallet both say their block. Its other place has it exactly when the list says so. `unsure`: the wallet's block is between
+   * the two that tell, or it has yet to show what the other place shows already. Null: these blocks can't tell, or not for so long that nothing waits for it.
+   */
+  function byBlock(one: Known, places: readonly Lying[], now: number): 'nothing' | 'flies' | 'here' | 'unsure' | null {
+    const { read, to, amount, asset, there, block } = one.way;
+    const wallet = read && places.find(({ id }) => id === read.id);
+    if (!wallet?.coins || wallet.block === undefined || wallet.unread?.includes(asset)) return null;
+    const into = to === 'wallet';
+    const has =
+      block !== undefined
+        ? wallet.block >= block
+        : one.landedBy !== null && wallet.block >= one.landedBy
+          ? true
+          : one.before !== null && wallet.block <= one.before
+            ? false
+            : null;
+    if (has === null || (there && !has && !into)) {
+      one.unsureAt ??= now;
+      return now - one.unsureAt < AGAIN_MS.wallet ? 'unsure' : null;
+    }
+    one.unsureAt = null;
+    if (!has) {
+      if (!there) return 'nothing';
+      one.left = true;
+      return 'flies';
+    }
+    // What explains this one explains no other.
+    if (!one.landed) moved(one, 'wallet', into, dec(amount) ?? ZERO);
+    one.left = one.landed = true;
+    return 'here';
   }
 
   return (whose, places, ways) => {
@@ -186,17 +266,27 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         apartAt: null,
         twiceAt: null,
         whole: false,
+        before: null,
+        landedBy: null,
+        unsureAt: null,
       };
       known.set(way.id, one);
       one.way = one.way.debit && !way.debit ? { ...way, debit: one.way.debit } : way;
       if (!way.there && !way.unsaid) one.toldAt ??= now;
       one.thereAt = way.there ? (one.thereAt ?? now) : null;
+      if (way.read) heardAt(one, way.read.block);
     }
     const worth = dec(places.find((one) => one.where === 'trading')?.worth ?? null);
     let apart = false;
     const flying: string[] = [];
     const counted = [...known.values()].filter((one) => {
       const { from, to, takes, amount } = one.way;
+      const told = byBlock(one, places, now);
+      if (told !== null) {
+        if (told === 'unsure') apart = true;
+        if (told !== 'here') flying.push(one.way.id);
+        return told === 'flies';
+      }
       const answers = places.some((place) => place.where === from && place.coins !== null);
       // its list says that it is there: it goes on counting as on its way until the new place was read after that
       const gone = one.thereAt === null ? 0 : now - one.thereAt;
@@ -244,9 +334,10 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (!one.landed && !over) flying.push(one.way.id);
       return one.left && !one.landed && !over;
     });
+    if (mayBeTheirs(places, now)) apart = true;
     return {
       ...ways,
-      value: counted.map(({ way: { id, to, asset, amount } }) => ({ id, to, asset, amount })),
+      value: counted.map(({ way: { id, from, to, asset, amount } }) => ({ id, from, to, asset, amount })),
       ...(apart ? { apart } : {}),
       flying,
     };

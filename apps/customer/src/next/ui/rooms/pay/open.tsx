@@ -110,14 +110,14 @@ export function OpenOnes({
               </div>
             );
           if (x.kind === 'repeat') {
-            const next = x.each?.find((e) => e.state === 'planned'),
+            const next = x.waits === 'frozen' ? undefined : x.each?.find((e) => e.state === 'planned'),
               gone = x.each?.filter((e) => e.state === 'arrived').length ?? 0;
             return (
               <div key={x.id}>
                 {head(
                   x,
                   capital(`${withOf(x)} gets ${short(x.amount)} ${x.every ? EVERY[x.every] : 'again and again'}`),
-                  [next ? `Next ${fullDay(next.at)}` : null, x.note].filter(Boolean).join(' · '),
+                  saysOf(x).under,
                   x.each?.length ? (
                     <strong className="py-of">
                       {gone} of {x.each.length}

@@ -752,7 +752,7 @@ function Confirm({
         {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin && add(v.margin, v.waits ?? '0'), true)}</Pair>}
       </div>
       {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
-      <Affords plug={p} draft={d} v={v} still={busy} />
+      <Affords plug={p} draft={d} v={v} still={busy} beside={hurts} />
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
         <summary>Order details</summary>

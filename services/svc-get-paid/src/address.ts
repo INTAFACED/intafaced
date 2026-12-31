@@ -16,7 +16,7 @@ import { DAY } from './months.js';
 import type { Head } from './network.js';
 import { positive } from './offers.js';
 import type { Buyer } from './people.js';
-import { freeAt, heldBy, lies, oneAtATime, seenNow } from './purse.js';
+import { freeAt, heldBy, lies, oneAtATime, seenNow, type At } from './purse.js';
 import { caseOf, isProven, isUnfunded, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
 import { purchaseOf } from './views.js';
@@ -48,7 +48,7 @@ export async function fund(app: App, id: string, { has, head, came }: { has: big
       // Somebody else was faster. What was sent stays theirs, and this never takes it.
       if (taken === 'paid') await noMore(tx, id);
       if (taken !== null) return;
-      if (has - (await heldBy(tx, wallet, { before: head.time, after: head.block })) < BigInt(first.units)) return;
+      if (has - (await heldBy(tx, wallet, { now: head.time, after: head.block })) < BigInt(first.units)) return;
     }
     const late = first.covers_from === null || first.covers_from > head.time ? 0n : head.time - first.covers_from;
     await tx`UPDATE members SET funded_at = now() WHERE id = ${id}`;
@@ -67,7 +67,6 @@ export async function letGo(app: App, id: string): Promise<void> {
 }
 const noMore = (db: Db, id: string) =>
   db`UPDATE payments SET dead_at = now() WHERE member_id = ${id} AND kind = 'pay' AND waits AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL`;
-type At = NonNullable<Awaited<ReturnType<typeof lies>>>;
 async function goes(db: Db, { wallet, units }: { wallet: Address; units: bigint }, at: At): Promise<void> {
   const free = await freeAt(db, wallet, at);
   if (units > free)

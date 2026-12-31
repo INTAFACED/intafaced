@@ -374,6 +374,12 @@ export class World {
     await sql`UPDATE moves SET created_at = created_at - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
     await sql`UPDATE people SET over_since = over_since - make_interval(secs => ${seconds}), held_at = held_at - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
   }
+  /** What is on its way for this person and in no block goes out once more only after so many seconds. */
+  async sendsAgainIn(who: Human, seconds: number): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { sql } = this.running.app;
+    await sql`UPDATE moves SET sent_at = now() + make_interval(secs => ${seconds}) WHERE user_id = ${who.id} AND over IS NULL AND sent_tx IS NOT NULL`;
+  }
   /** Off, and signed, and everything is back. */
   async switchOff(who: Human): Promise<Overview> {
     const { toSign } = await this.ok(who, call.SAVINGS_OFF);

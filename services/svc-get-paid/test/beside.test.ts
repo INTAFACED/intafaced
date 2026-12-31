@@ -143,6 +143,29 @@ it('a no that comes later throws the signature away, and the page says why', asy
   expect(await w.balance(maya)).toBe(usd(10));
 });
 
+// Catches: later months that read as settled, on the page of whoever signed them, before anybody has agreed to them.
+it('months that begin later say that they wait for a yes, and a no takes them all back', async () => {
+  const maya = await w.person('maya');
+  const { offer } = await w.club(maya, { every: 'week', amount: '10', freeDays: 1 });
+  const says = (p: call.Purchase) => [p.state, p.paidUntil !== null, ...new Set(p.payments.map((x) => `${x.state} ${x.why}`))];
+  const ivy = await w.person('ivy', 10);
+  const press = await signs(ivy, await opened(ivy, offer.code));
+  takes = 'gone';
+  expect(says(await w.ok(ivy, call.BUY_SIGN, press))).toEqual(['paused', false, 'planned paused']);
+  takes = 'heard';
+  expect(says(await w.until('the yes', ivy, press.params.id, (p) => p.state === 'on'))).toEqual(['on', true, 'planned null']);
+  // Somebody else has turned all payments off by the time that svc-money hears of it.
+  const gus = await w.person('gus', 10);
+  const other = await signs(gus, await opened(gus, offer.code));
+  takes = 'gone';
+  expect(says(await w.ok(gus, call.BUY_SIGN, other))).toEqual(['paused', false, 'planned paused']);
+  const headers = { ...w.door.says(gus.key), 'content-type': 'application/json' };
+  expect((await fetch(`${money.url}/v1/off`, { method: 'POST', headers, body: '{}' })).status).toBe(200);
+  takes = 'heard';
+  const after = await w.until('the no', gus, other.params.id, (p) => p.state === 'to_sign');
+  expect([after.refused, after.paidUntil]).toEqual([expect.stringContaining('stopped payments'), null]);
+});
+
 // Catches: one that somebody stopped before anybody agreed to it, and that goes once the answer comes.
 it('stopped while it still waits for its yes, it never goes', async () => {
   const maya = await w.person('maya');

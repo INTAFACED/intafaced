@@ -544,6 +544,8 @@ test('the address is shown only where it was made, and one that came by a link s
   const at = await open(`/pay/${CODE}`, { page: oneTime(), purchase: waits(address, { has: '42', misses: '8' }) });
   await sees(() => expect(at.textContent).toContain(address.toLowerCase()));
   expect(at.textContent).toContain('$8 is missing');
+  // What an exchange asks for next to it, and the sum is what is missing, not the price.
+  expect(at.querySelector('.gp-address dl')?.textContent).toContain('Amount8 USDC');
   await act(async () => root?.unmount());
 
   const link = privateLink(CODE, { id: ID, key: KEY }, addressKeys(CODE)[0]?.key);

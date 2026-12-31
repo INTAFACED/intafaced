@@ -695,6 +695,7 @@ export const pastFor = perKey((key) => {
         price: costs,
         paid,
         ...(paper ? { end } : {}),
+        ...(pinned ? { keptAt: [...pinned.made.keys()] } : {}),
       },
       way,
     );

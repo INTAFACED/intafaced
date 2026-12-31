@@ -95,7 +95,8 @@ function whyLess(
   const by = heldBackBy({ kept, reason });
   const shared = positions.filter(({ marginMode }) => marginMode !== 'isolated');
   if (amount === null || shared.length === 0) return by;
-  const rest = ((sub(idle, amount) + CENT - 1n) / CENT) * CENT;
+  // Exact, so that the sentence rounds what every screen rounds beside it ("Kept back"): once, half a cent up. Rounded before, it reads a cent more.
+  const rest = sub(idle, amount);
   const about = (
     of: readonly UserVenuePosition[],
     upTo: Amount | null,
