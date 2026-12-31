@@ -115,7 +115,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
   const shown = {
     ...base,
     plan: plan === undefined || plan.off_at !== null ? null : planView(plan),
-    free: purse === null ? null : toAmount(purse.free),
+    free: purse === null ? null : toAmount(purse.free > 0n ? purse.free : 0n),
     walletOff: plan !== undefined && plan.off_at === null && rows.find((row) => row.way === 'in')?.over === 'wallet_off',
     held,
     // What was turned down before anything was sent is tried again, and is nothing that happened.
