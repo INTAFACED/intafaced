@@ -66,7 +66,7 @@ CREATE TABLE savings.moves (
   sent_tx text,
   problem text,
   -- It didn't happen and never will.
-  over text CHECK (over IN ('pool_short', 'ran_out')),
+  over text CHECK (over IN ('pool_short', 'ran_out', 'wallet_off')),
   fee_wei numeric(38, 0),
   CHECK (sent_at IS NULL OR way = 'out' OR promised_at IS NOT NULL)
 );

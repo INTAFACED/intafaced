@@ -52,9 +52,10 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
       await sql`UPDATE moves SET promised_at = now() WHERE id = ${move.id}`;
       return true;
     }
-    // They have paid somebody meanwhile. The next look decides anew.
-    await sql`UPDATE moves SET over = 'ran_out' WHERE id = ${move.id} AND promised_at IS NULL`;
-    if (said.code !== 'money.not_enough') app.log.warn({ code: said.code, move: move.id }, 'a promise was refused');
+    // They have paid somebody meanwhile, or let nothing leave their wallet. The next look decides anew, after the same wait.
+    const isOff = said.code === 'money.off';
+    await sql`UPDATE moves SET over = ${isOff ? 'wallet_off' : 'ran_out'} WHERE id = ${move.id} AND promised_at IS NULL`;
+    if (!isOff && said.code !== 'money.not_enough') app.log.warn({ code: said.code, move: move.id }, 'a promise was refused');
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
     app.log.warn({ err: err.message }, 'a promise could not be asked for');

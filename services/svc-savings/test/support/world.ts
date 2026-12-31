@@ -59,7 +59,6 @@ async function itsOwn(url: string): Promise<string> {
 
 /** A real Postgres, a real chain, the real service and the real svc-money, and a stand-in for the one who knows whose wallet is whose. */
 export class World {
-  readonly door = pretendFrontDoor();
   readonly humans = new Map<string, Human & { hasWallet: boolean }>();
   running: Running | null = null;
   private count = 0;
@@ -69,6 +68,7 @@ export class World {
     private readonly postgres: LocalPostgres,
     private readonly wallets: Server,
     readonly money: Money,
+    readonly door: PretendFrontDoor,
     readonly env: Record<string, string>,
   ) {}
 
@@ -81,9 +81,10 @@ export class World {
       env: { ...process.env, DATABASE_URL: database },
     });
     if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
-    const money = await Money.on(moneyDatabase, { url: chain.url, token: USD });
+    const door = pretendFrontDoor();
+    const money = await Money.on(moneyDatabase, { url: chain.url, token: USD }, door);
     const wallets = createServer();
-    const world = new World(chain, server, wallets, money, {
+    const world = new World(chain, server, wallets, money, door, {
       APP_ENV: 'test',
       NODE_ENV: 'test',
       LOG_LEVEL: process.env.SAVINGS_TEST_LOG ?? 'fatal',
@@ -97,9 +98,9 @@ export class World {
       SAVINGS_SETTLE_SECONDS: '1',
       PROTOCOL_URL: `http://127.0.0.1:${walletsPort}`,
       ...money.settings,
+      ...door.settings,
       ...more,
     });
-    Object.assign(world.env, world.door.settings);
     world.answerForWallets();
     await new Promise<void>((ready) => wallets.listen(walletsPort, '127.0.0.1', ready));
     return world;
