@@ -1,5 +1,11 @@
-const q = globalThis.q; await q.bringToFront();
-await q.getByRole('button', { name: 'Stop', exact: true }).click({ force: true }); await q.waitForTimeout(3000);
-const ask = await q.locator('body').innerText();
-const bs = await q.getByRole('button').allInnerTexts();
-return { ask: ask.slice(ask.indexOf('Network fee'), ask.indexOf('What happens')), bs };
+const q = globalThis.q, m = globalThis.m; await q.bringToFront();
+await q.getByRole('button', { name: 'Stop it' }).click({ force: true }); await q.waitForTimeout(6000);
+const stopped = await q.locator('body').innerText();
+await kit.clock('2027-02-02T12:00:00Z');
+await q.waitForTimeout(25000);
+await q.reload(); await q.waitForTimeout(10000);
+const ended = await q.locator('body').innerText();
+await m.bringToFront(); await m.reload(); await m.waitForTimeout(10000);
+const other = await m.locator('body').innerText();
+const c = (s) => s.slice(s.indexOf('Network fee'), s.indexOf('What happens')).slice(0, 700);
+return { stopped: c(stopped), ended: c(ended), other: c(other) };
