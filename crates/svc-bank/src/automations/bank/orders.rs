@@ -149,6 +149,7 @@ impl Order {
                 d.store(),
                 &self.id,
                 dated::first_day(self.set_up.0, h),
+                h,
                 Instant(self.due),
                 d.now(),
             )?
