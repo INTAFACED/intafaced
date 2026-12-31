@@ -1,4 +1,6 @@
 await t.go('/money');
-await t.page.getByRole('button',{name:/Protect your money/}).first().click({timeout:15000}); await t.page.waitForTimeout(3000);
+const l = t.page.getByText('Protect your money').first();
+const info = await l.evaluate(e => { const a = e.closest('a,button,[role=tab]'); return a ? a.tagName + ' ' + (a.getAttribute('href')||'') : e.parentElement.outerHTML.slice(0,300) }, null, {timeout:8000});
+await l.click({timeout:8000}); await t.page.waitForTimeout(3000);
 await t.snap('protect');
-return t.page.url().replace(/^https?:\/\/[^/]+/,'') + ' ' + (await t.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800) + ' ### ' + (await t.page.getByRole('button').allInnerTexts()).join(' / ').slice(0,800);
+return info + ' @ ' + t.page.url().replace(/^https?:\/\/[^/]+/,'') + ' ' + (await t.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500);
