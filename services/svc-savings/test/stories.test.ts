@@ -275,7 +275,10 @@ class Story {
     const areBothThere = said.every((its) => its === 'there' || its === 'enough');
     for (const [i, need] of needs.entries()) {
       if (said[i] !== 'there' && said[i] !== 'enough') continue;
-      if (!(await this.pays(told, toAmount(need))) && areBothThere && (await same()))
+      if ((await this.pays(told, toAmount(need))) || !areBothThere || !(await same())) continue;
+      // The pool can have run dry since. Then there is enough for one of them, and whoever pays first has it.
+      const now = await this.knows(who);
+      if (units(now.free) + units(now.savings.canLeaveNow) >= need)
         this.bad(who, [`$${toAmount(need)} was said to be there for one of two payments, and it was refused`]);
     }
   }

@@ -140,7 +140,9 @@ export class Judge {
     // "And nobody even tries." Whoever hands something in has just heard that the account is open.
     const open = this.w.identity.saidOpen.filter((one) => one.userId === who.id);
     for (const one of this.line.handed.filter((x) => lowerHex(x.who) === lowerHex(who.wallet.address))) {
-      const isByItself = one.way === 'in' || byTx.get(lowerHex(one.tx))?.because === 'level';
+      // One that a payment had handed in and that landed late counts for what took over its number afterwards. Nobody had to ask for that one.
+      const move = byTx.get(lowerHex(one.tx));
+      const isByItself = one.way === 'in' || (move?.because === 'level' && Date.parse(move.at) <= one.at);
       if (isByItself && !open.some(({ at }) => at <= one.at && at > one.at - JUST_NOW_MS))
         wrong.push(`something was sent ${one.way} by itself, and nobody had just said that the account isn't frozen`);
     }
