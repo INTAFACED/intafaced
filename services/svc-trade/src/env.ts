@@ -102,6 +102,8 @@ const schema = serviceEnvSchema
       /** Where orders in a person's own wallet and payments between people are asked about when they stop everything. Blank: that service doesn't run beside this one. */
       TRADE_ONCHAIN_DESK_URL: z.union([z.literal(''), z.string().url()]).default(''),
       TRADE_PERSONAL_PAY_URL: z.union([z.literal(''), z.string().url()]).default(''),
+      /** Where every payment out of a person's wallet is promised, also those signed for later. */
+      TRADE_MONEY_URL: z.union([z.literal(''), z.string().url()]).default(''),
       IDENTITY_ADMISSION_SECRET: z.string().default(''),
 
       NOTIFY_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
