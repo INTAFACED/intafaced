@@ -1,4 +1,5 @@
 const p = await home('phone');
-const before = await p.page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.replace(/\n/g, ' ')).filter((x) => /RSI|alert/i.test(x)));
-print(await kit.price('ETH', '2900').catch((e) => String(e)));
-return { before, now: new Date().toISOString() };
+const now = await p.page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.replace(/\n/g, ' ')).filter((x) => /RSI|alert|rang/i.test(x)));
+await p.snap('phone-rang?');
+print(await kit.price('ETH', '3050').catch((e) => String(e)));
+return { now, at: new Date().toISOString() };
