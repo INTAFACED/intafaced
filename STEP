@@ -1,4 +1,4 @@
-const f = page.getByRole('form',{name:'Order for ETH-PERP',exact:true});
-print(await f.innerText());
-print(await f.locator('button, select').evaluateAll(n=>n.map(x=>`${x.tagName} "${x.textContent.trim().slice(0,60)}" ${x.getAttribute('aria-label')||''} ${x.title||''}`)));
-await t.snap('ticket');
+await page.locator('button').filter({hasText:/Cross\s*·\s*10×/}).filter({visible:true}).first().click(); await page.waitForTimeout(2000);
+await t.snap('mode-popup');
+print(await page.getByRole('dialog').allInnerTexts());
+print(await page.locator('select').evaluateAll(n=>n.map(x=>x.getAttribute('aria-label')+':'+[...x.options].map(o=>o.value).join(','))));
