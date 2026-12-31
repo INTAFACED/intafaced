@@ -1,1 +1,16 @@
-print(typeof who!=='undefined', typeof t.who, typeof globalThis.who, t.who?Object.keys(t.who):'' , Object.keys(kit.here).join());
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
+await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(1500);
+const f=page.getByRole('button',{name:/Others can find me by it/}); 
+if(await f.locator('.y-switch.on').count()===0){await f.click(); await kit.wait(1000);} print('findable',await f.locator('.y-switch.on').count());
+nm=(await page.locator('body').innerText()).match(/trader_\w+/)[0]; print('payee',nm);
+const q=p2.page; q.setDefaultTimeout(8000);
+await q.keyboard.press('Escape'); await q.goto('https://app.local-test.invalid/home'); await kit.wait(1000); await q.keyboard.press('Escape');
+print(await p2.out(300));
+globalThis.pay=async(every)=>{ const amt=q.getByRole('textbox',{name:/^They get/}); if(!(await kit.vis(amt))){ if(new URL(q.url()).pathname!=='/home') await q.goto('https://app.local-test.invalid/home'); await kit.wait(1500); if(!(await kit.vis(amt))) await q.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1200);}
+ await amt.fill('20'); const to=q.getByRole('textbox',{name:'To',exact:true});
+ if(await kit.vis(to)){ await to.fill(''); await to.pressSequentially(nm,{delay:15}); await kit.wait(1500); await to.press('Enter'); await kit.wait(1000);}
+ await q.getByRole('button',{name:every,exact:true}).click(); await kit.wait(600);
+ await q.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(2500); print(await kit.pressable(q)); };
+await pay('Every week'); await p2.snap('b1');
+await q.getByRole('button',{name:'Hold to pay'}).click({delay:1500}); await kit.wait(3000);
+globalThis.T0=Date.now(); print(new Date().toISOString()); print((await kit.pressable(q)).slice(0,300));
