@@ -1,8 +1,4 @@
-await kit.price('ETH', 1640); const p = await home('phone'); globalThis.P = p; const h = p.page; h.setDefaultTimeout(30000); await h.waitForTimeout(5000);
-const see = async (w) => { const b = await kit.venueBook(user); print(w, b.positions.map((p) => [p.symbol, p.side, p.size].join(' ')), b.orders.map((o) => [o.origin, o.amount, o.trigger?.price ?? o.price].join(' '))); };
-await h.locator('button:visible').filter({ hasText: /^Half$/ }).first().click(); await h.waitForTimeout(6000);
-print('SURE', (await h.locator('[role=dialog]:visible').last().innerText().catch(() => '')).slice(0, 900)); await p.snap('phone-half');
-const al = h.getByRole('button', { name: 'Allow trading' }); if (await al.count()) { await al.last().click(); await h.waitForTimeout(9000); }
-const b = h.locator('button:visible').filter({ hasText: /Hold/i }).last(); await kit.price('ETH', 1640);
-const x = await b.boundingBox(); await h.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await h.mouse.down(); await h.waitForTimeout(3000); await h.mouse.up(); await h.waitForTimeout(13000);
-print('DONE', (await h.locator('[role=dialog]:visible').last().innerText().catch(() => '')).slice(0, 700)); await see('book');
+const h = P.page; const see = async (w) => { const b = await kit.venueBook(user); print(w, b.positions.map((p) => [p.symbol, p.side, p.size].join(' ')), b.orders.map((o) => [o.origin, o.amount, o.trigger?.price ?? o.price].join(' '))); };
+await kit.price('ETH', 1706); await h.waitForTimeout(6000); await see('first target reached');
+const p = await home('phone'); globalThis.P = p; await p.page.waitForTimeout(6000); print((await p.page.locator('body').innerText()).slice(0, 700)); await p.snap('after-first');
+await kit.price('ETH', 1660); await p.page.waitForTimeout(6000); await see('back to 1,660');
