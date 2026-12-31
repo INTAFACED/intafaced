@@ -15,6 +15,9 @@ const HOME = { directory: [], payees: [{ id: 'p' }], orders: [{ id: 'o' }], rece
 // Catches: "couldn't check your bank payments" for somebody who can't have any, and "none" where the bank only didn't answer.
 it('tells "there is no bank here" apart from a bank that doesn’t answer', async () => {
   expect(await answering({ ok: true, data: HOME }).home()).toEqual(HOME);
+  const offline = { ...HOME, unavailable: true };
+  expect(await answering({ ok: true, data: offline }).home()).toEqual(offline);
+  expect(await answering({ ok: false, reason: 'not_supported', code: 'bank.partner_unavailable' }).home()).toBeNull();
   expect(await answering({ ok: false, reason: 'not_supported', code: 'NOT_IMPLEMENTED' }).home()).toMatchObject({ payees: [], orders: [] });
   for (const reason of ['unreachable', 'error', 'invalid_response']) expect(await answering({ ok: false, reason }).home()).toBeNull();
 });

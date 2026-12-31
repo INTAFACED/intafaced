@@ -26,6 +26,7 @@ impl Wiring {
 pub struct Deps<'a> {
     pub t: &'a crate::transfers::Deps<'a>,
     pub w: &'a Wiring,
+    pub transfer_bank: Option<&'a bank::Bank>,
 }
 
 impl Deps<'_> {

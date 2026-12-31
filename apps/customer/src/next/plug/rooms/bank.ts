@@ -57,6 +57,7 @@ export interface Receiving {
  events:{id:string;cents:string;stage:'credited'|'recalled'|'missing'|'different'|'review'}[];
 }
 export interface BankHome {
+ unavailable?:boolean|undefined;
  receiving:Receiving|null;
  directory:(Destination&Pick<BankPayee,'name'|'currency'>)[];
  payees:BankPayee[];
