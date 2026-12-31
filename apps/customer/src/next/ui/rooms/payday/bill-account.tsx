@@ -1,4 +1,4 @@
-import { useCallback, useState, type JSX } from 'react';
+import { useCallback, useImperativeHandle, useState, type JSX, type Ref } from 'react';
 import { shownZone, dayDate, dayIn, clockTime } from '../../../../shared/time.ts';
 import { cmp } from '../../../base/dec.ts';
 import type { BankHome, BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
@@ -7,7 +7,7 @@ import { usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { useAsked, useOne } from '../family.tsx';
 import { datesOf, readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
-import { billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillSeed } from './named-bill.ts';
+import { againOf, billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillAgain, type BillSeed } from './named-bill.ts';
 import { PaidBefore } from './paid-before.tsx';
 
 export const billTime = (n: number) => dayDate(n) + ', ' + clockTime(n);
@@ -26,9 +26,21 @@ export function useBankDesk() {
   );
 }
 type Review = Awaited<ReturnType<typeof prepareBill>>;
-export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Desk; refresh: () => Promise<void> }) {
+export function BankLine({
+  order,
+  desk,
+  refresh,
+  again,
+}: {
+  order: BankOrder;
+  desk: Desk;
+  refresh: () => Promise<void>;
+  /** Fills the form below with the same bill. It sets nothing aside. */
+  again?: { label: string; fill(bill: BillAgain): void } | undefined;
+}) {
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
-    dates = datesOf(order);
+    dates = datesOf(order),
+    next = again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
   return (
@@ -77,9 +89,19 @@ export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Des
           </button>
         )
       ) : null}
+      {next ? (
+        <button type="button" className="press quiet" onClick={() => again.fill(next)}>
+          Same again for {dayDate(next.day + 'T12:00:00Z', 'UTC')}
+        </button>
+      ) : null}
       {act.bad ? <p role="alert">{act.bad}</p> : null}
     </div>
   );
+}
+/** What the list above may do with the form: ask whether it still waits for the bank about a bill, and fill it in. */
+export interface BillForm {
+  held(): boolean;
+  fill(bill: BillAgain): void;
 }
 export function BillAccount({
   desk,
@@ -87,7 +109,9 @@ export function BillAccount({
   listed,
   blocked,
   refresh,
+  form,
 }: {
+  form?: Ref<BillForm> | undefined;
   desk: Desk;
   seed: BillSeed;
   listed: readonly { id: string }[];
@@ -118,6 +142,34 @@ export function BillAccount({
   const needsRepeat = !!similar && repeat !== repeatKey;
   const past = pastAccounts(home);
   const current = pending ? (home.orders.find((o) => o.id === pending.plan.id) ?? receipt) : null;
+  // A bill the bank hasn't answered for keeps its own number. Whoever empties the form then could set it aside a second time.
+  const held = !!act.busy || (!!pending && !current);
+  useImperativeHandle(form, () => ({
+    held: () => held,
+    fill(bill) {
+      if (held) return;
+      const old = past.find((p) => p.id === bill.payee),
+        to = old && fromPast(home, old);
+      keep(null);
+      show(null);
+      review(null);
+      consent(false);
+      allowRepeat('');
+      paste('');
+      name(bill.label);
+      pick(to ? old.id : null);
+      edit({
+        ...readInvoice(''),
+        name: to?.name ?? old?.name ?? '',
+        account: to?.account ?? '',
+        bank: to?.bank ?? '',
+        amount: bill.amount,
+        due: bill.day,
+      });
+      clock(bill.time);
+      act.hush();
+    },
+  }));
   const send = (job: Review) =>
     void act.run('schedule', async () => {
       if (disabled || (!pending && needsRepeat) || (job.changed && !confirmed)) return;

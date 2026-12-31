@@ -1,5 +1,6 @@
-import { clockTime, type Zone } from '../../../../shared/time.ts';
-import type { BankHome, BankPart, BankPayee, BankPlan } from '../../../plug/rooms/bank.ts';
+import { clockTime, dayIn, type Zone } from '../../../../shared/time.ts';
+import { fromMinor } from '../family.tsx';
+import type { BankHome, BankOrder, BankPart, BankPayee, BankPlan } from '../../../plug/rooms/bank.ts';
 import { clean, inspect, checkInvoice, roomFor, type InvoiceFields } from '../pay/received-invoice.ts';
 import { cmp } from '../../../base/dec.ts';
 
@@ -19,6 +20,36 @@ export function fromPast(home: BankHome, saved: BankPayee) {
     (d) => d.name === saved.name && d.country === saved.country && d.currency === saved.currency && clean(d.account).endsWith(saved.tail),
   );
   return candidates.length === 1 ? candidates[0] : null;
+}
+export interface BillAgain {
+  label: string;
+  payee: string;
+  /** With its currency, as the form takes it. */
+  amount: string;
+  day: string;
+  time: string;
+}
+/** The day of the month a paid bill had, in the first month that is still to come. A shorter month has its last day. */
+export function againOf(order: BankOrder, label: string, now: number, zone: Zone = 'UTC'): BillAgain | null {
+  const due = Number(order.dueMs);
+  if (order.stage !== 'arrived' || !Number.isSafeInteger(due)) return null;
+  const [year = NaN, month = NaN, date = NaN] = dayIn(due, zone).split('-').map(Number),
+    today = dayIn(now, zone);
+  for (let ahead = 1; ahead <= 24; ahead++) {
+    const last = new Date(Date.UTC(year, month + ahead, 0)).getUTCDate(),
+      at = new Date(Date.UTC(year, month - 1 + ahead, Math.min(date, last)));
+    if (Number.isNaN(at.getTime())) return null;
+    const day = at.toISOString().slice(0, 10);
+    if (day <= today) continue;
+    return {
+      label,
+      payee: order.payee,
+      amount: order.currency + ' ' + (order.currency === 'IDR' ? order.minor : fromMinor(order.minor)),
+      day,
+      time: clockTime(due, zone, { bare: true }),
+    };
+  }
+  return null;
 }
 export function namedReview(
   home: BankHome,
