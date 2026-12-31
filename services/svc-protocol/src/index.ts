@@ -37,7 +37,7 @@ import { registerTestGiftDoor } from './test-gift/door.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
-import { practiceDollars, practiceFees, practiceFromSetting } from './keeper/practice.js';
+import { practiceDollars, practiceFees, practiceFromSetting, practiceKeyFees } from './keeper/practice.js';
 import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
 import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
@@ -171,6 +171,7 @@ const protectedAccountUses = protectedAccountUse({
   }),
   whichWallet: whichWallet({ made: (userId) => testWallets(userId), all: (userId) => heldWallets(userId) }),
   sends: postgresSendNotes(db.sql),
+  feeWhileFrozen: async (userId, of) => (await keeperPractice?.keyFees(userId, of)) ?? null,
 });
 /** Every wallet this person is known to hold: the one we made for them, a second one, and each they connected with a signature. */
 const heldWallets = async (userId: string): Promise<string[]> => {
@@ -225,6 +226,7 @@ const practiceNode = keeperNodeOf([...keepers.keys()][0] ?? env.PROTOCOL_CHAIN_I
 const keeperPractice = practiceFromSetting(env.PROTOCOL_ACCOUNT_KEEPER_PRACTICE, practiceNode)
   ? {
       fees: practiceFees({ node: practiceNode, walletsOf: madeWallets }),
+      keyFees: practiceKeyFees({ node: practiceNode }),
       dollars: practiceDollars({ node: practiceNode, places: protectedAccountPlaces, walletsOf: madeWallets }),
     }
   : null;
