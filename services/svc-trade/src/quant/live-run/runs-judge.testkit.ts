@@ -85,6 +85,9 @@ export function openingOf(prepared: PreparedVenueAction): Opening | null {
 }
 /** Every opening has a name that is read here, or no rule would ever ask about it. */
 export const isOpening = (prepared: PreparedVenueAction): boolean => /^algo:order:.*:open$/.test(keyOf(prepared));
+/** The side of one order that can only make a position smaller. Null: it isn't one. */
+const takesOff = ({ intent }: PreparedVenueAction): 'buy' | 'sell' | null =>
+  intent.kind === 'place_order' && intent.reduceOnly ? intent.side : null;
 const symbolOf = ({ intent }: PreparedVenueAction): string =>
   intent.kind === 'place_orders' ? (intent.orders[0]?.symbol ?? '') : 'symbol' in intent ? intent.symbol : '';
 /** The person's own order that closes what an idea left behind. */
@@ -419,14 +422,19 @@ export class RunsJudge {
   /**
    * A run opens something only once every order before it has arrived or can't any more: until then nobody knows what it holds. A way out waits for no
    * opening, which can stay without an answer for a minute: it only takes off what is there, and what still comes in is closed after it. It waits for
-   * another way out of the same market, or both would close the same.
+   * another way out of the same market, or both would close the same. Only the last way out, of all that a stopped run holds, may leave beside a smaller one
+   * without an answer: both can only take off what is there, on the same side, and a stop that waits for that answer would leave the rest open meanwhile.
    */
   private isAlone(prepared: PreparedVenueAction): void {
     const [run, key] = [runOf(prepared), keyOf(prepared)];
     if (run === null) return;
     const isInItsWay = (one: PreparedVenueAction) => isOpening(prepared) || (!isOpening(one) && symbolOf(one) === symbolOf(prepared));
+    const isLast = (one: PreparedVenueAction) => keyOf(one).startsWith('algo:liquidate:');
+    const isBesideTheLast = (one: PreparedVenueAction) =>
+      isLast(prepared) && !isLast(one) && takesOff(one) !== null && takesOff(one) === takesOff(prepared);
     const others = this.orders.filter(
-      (one) => one.run === run && one.key !== key && isInItsWay(one.prepared) && this.of.mayArrive(one.prepared),
+      (one) =>
+        one.run === run && one.key !== key && isInItsWay(one.prepared) && !isBesideTheLast(one.prepared) && this.of.mayArrive(one.prepared),
     );
     this.must(others.length === 0, `${key} leaves while ${others.map((one) => one.key).join()} is on its way`);
     this.orders.push({ run, key, prepared });
