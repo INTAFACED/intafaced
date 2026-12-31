@@ -1,5 +1,10 @@
-await page.setViewportSize({width:1710,height:980});
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(7000);
-const n = page.getByRole('button',{name:/^\+ Note|^\+ ?Note$/}); print('note buttons', await n.count()); await t.snap('ticket');
-await n.first().click(); await page.waitForTimeout(1000); await t.snap('ticket-note');
-print(await page.locator('input,textarea').evaluateAll(xs=>xs.map(x=>x.placeholder||x.getAttribute('aria-label')).filter(Boolean)));
+const n = page.locator('.orderNote'); print('note buttons', await n.count(), await n.allInnerTexts()); await t.snap('ticket');
+await n.first().click(); await page.waitForTimeout(1500); await t.snap('ticket-note');
+await page.getByPlaceholder('Breakout, fade, news…').fill('Breakout'); await page.locator('.orderNoteWindow textarea').first().fill('Over the high, with volume');
+await page.getByRole('button',{name:/^Save( note)?$/}).first().click(); await page.waitForTimeout(3000); print('after', await n.allInnerTexts());
+await t.long('BTC', 800, {stop: 59000}); await page.waitForTimeout(2500); await t.close('BTC'); await page.waitForTimeout(2500);
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(6000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('note'); await page.waitForTimeout(1500); print((await page.getByRole('option').allInnerTexts()).slice(0,2)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'History',exact:true}).or(page.getByRole('tab',{name:'History',exact:true})).first().click();
+await page.getByText('Closed trades',{exact:true}).first().click(); await page.waitForTimeout(5000);
+print((await page.locator('.historyTable tbody tr').allInnerTexts()).map(x=>x.replace(/\s+/g,' '))); await t.snap('closed');
