@@ -1,2 +1,0 @@
-await home('phone').catch(()=>{}); const s=await open('phone'), q=s.page; await q.goto('/money'); await kit.wait(5000);
-await q.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await kit.wait(2500); print('PHONE FORM',(await kit.squash(q.locator('body'))).slice(-900)); await s.snap('form-frozen-phone');
