@@ -1,0 +1,5 @@
+print(await t.long('BTC', 1000, {stop:55000}));
+await page.goto(home_url());
+function home_url(){return page.url().replace(/(https:\/\/[^/]+).*/, '$1/')}
+await page.waitForTimeout(3000);
+print(await page.locator('.home .own').innerHTML());
