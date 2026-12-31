@@ -1,6 +1,7 @@
 /** What the screen asks before one press may send an order (`at-once.ts`). Everything else opens its review, as it does while the switch is off. */
-import type { Draft, Known, Preview, Quote } from '../plug.ts';
+import type { Dec, Draft, Known, Preview, Quote } from '../plug.ts';
 import { REVIEW_FIRST, small } from './at-once.ts';
+import { cmp, mul } from './dec.ts';
 
 /** So old a price may be, as in the review itself. */
 const FRESH_MS = 15_000;
@@ -20,10 +21,22 @@ export interface Pressed {
   readonly preview: Preview;
   /** The way it trades. Null: its position isn't known. */
   readonly side: 'buy' | 'sell' | null;
-  readonly quote: Known<Pick<Quote, 'bid'>>;
+  readonly quote: Known<Pick<Quote, 'bid' | 'ask'>>;
   readonly now: number;
   /** The leverage or the margin of this market is set first. */
   readonly sets: boolean;
+}
+/** So far past the best price a limit may stand and still go at one press. Further away it is more likely a slip than a hurry. */
+const PAST = { buy: '1.01', sell: '0.99' } as const;
+/** It trades at once instead of waiting. The line beside the key says so. */
+export function crosses(side: 'buy' | 'sell' | null, price: Dec | undefined, { bid, ask }: Pick<Quote, 'bid' | 'ask'>): boolean {
+  if (!price || side === null) return false;
+  return side === 'buy' ? ask !== null && cmp(price, ask) >= 0 : bid !== null && cmp(price, bid) <= 0;
+}
+function near(side: 'buy' | 'sell', price: Dec, { bid, ask }: Pick<Quote, 'bid' | 'ask'>): boolean {
+  return side === 'buy'
+    ? ask !== null && cmp(price, mul(ask, PAST.buy, 'floor')) <= 0
+    : bid !== null && cmp(price, mul(bid, PAST.sell, 'ceil')) >= 0;
 }
 /** Null: one press sends it. */
 export function reviewedFirst({ draft: d, preview: v, side, quote, now, sets }: Pressed): ReviewedFor | null {
@@ -37,16 +50,21 @@ export function reviewedFirst({ draft: d, preview: v, side, quote, now, sets }: 
   if (d.kind !== 'limit') return 'market';
   if (sets) return 'leverage';
   if (quote.is !== 'known' || now - quote.at > FRESH_MS) return 'price';
-  if (
-    v.problems.length > 0 ||
-    v.removes?.length ||
-    v.effect === 'turns' ||
-    v.impact?.status === 'danger' ||
-    !v.size ||
-    !d.price ||
-    side === null
-  )
+  const { value } = quote;
+  // Of all warnings only this one goes along: it trades at once, close to the price that stands in the book.
+  const told = v.problems.filter(
+    (one) =>
+      !(
+        d.do === 'open' &&
+        one.field === 'price' &&
+        one.weight === 'warns' &&
+        side &&
+        crosses(side, d.price, value) &&
+        near(side, d.price!, value)
+      ),
+  );
+  if (told.length > 0 || v.removes?.length || v.effect === 'turns' || v.impact?.status === 'danger' || !v.size || !d.price || side === null)
     return 'says';
-  if (side === 'sell' && quote.value.bid === null) return 'price';
-  return small(side, v.size, d.price, quote.value.bid) ? null : 'worth';
+  if (side === 'sell' && value.bid === null) return 'price';
+  return small(side, v.size, d.price, value.bid) ? null : 'worth';
 }

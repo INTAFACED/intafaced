@@ -247,7 +247,21 @@ describe('one-click trading', () => {
     await click(button('Take it back'));
     await later(10);
     expect(sent[1]!.draft).toEqual({ do: 'cancel', orders: ['a'], market: 'X-PERP' });
-    expect(said()).toContain('Taken back');
+    expect(said()).toBe('Taken back: what still waited of Buy 5 X at 97.00.');
+  });
+  // Catches: a trade that is open called undone, because only what still waited of its order was cancelled.
+  it('says what stays open when a part had filled', async () => {
+    answers = async (made, underway) => (
+      underway?.left(),
+      made.draft.do === 'cancel' ? rests : { result: 'accepted', filled: '2', price: '97', orders: ['a'], protected: false }
+    );
+    await ready();
+    await click(key());
+    await later(10);
+    expect(said()).toContain('Bought 2 X at 97.00. The rest waits: buy 3 X at 97.00');
+    await click(button('Take it back'));
+    await later(10);
+    expect(said()).toContain('2 X filled before and stays open.');
   });
 
   // Catches: a row sending at the ticket's price, or its stop staying where it was for another price.
@@ -263,6 +277,18 @@ describe('one-click trading', () => {
       { price: '98.00', stop: '96.04', side: 'long' },
     ]);
     expect(at).not.toHaveBeenCalled();
+  });
+  // Catches: a buy at the best ask going out without saying that it won't wait.
+  it('says that a row on the other side trades at once, and sends it', async () => {
+    await ready();
+    says = { problems: [{ field: 'price', weight: 'warns', words: 'TEST at once' }] };
+    await type('Limit price', '100.05');
+    await later(600);
+    expect(document.querySelector('.oneClick.book')!.textContent).toContain('trades at once');
+    await click(row('100.05'));
+    await later(100);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.draft).toMatchObject({ price: '100.05', stop: '98.05' });
   });
   it('keeps a stop that was typed, at every price', async () => {
     await ready();

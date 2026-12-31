@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent, type RefObject } from 'react';
 import type { Stored } from '../../base/kept';
 import { AT_ONCE_MOST } from '../../base/at-once';
-import { REVIEWED_INSTEAD, reviewedFirst, type ReviewedFor } from '../../base/at-once-asks';
+import { crosses, REVIEWED_INSTEAD, reviewedFirst, type ReviewedFor } from '../../base/at-once-asks';
 import { cmp, sub } from '../../base/dec';
 import { dollars } from '../../base/dollars';
 import { beginReview, takeReview } from '../../base/warm-review';
@@ -31,6 +31,8 @@ export interface Ready {
   readonly side: 'buy' | 'sell' | null;
   /** The stop that goes along, also the one of the trade it adds to. */
   readonly stop: Dec | null;
+  /** It trades at once instead of waiting. */
+  readonly crosses: boolean;
   /** Null: one press sends it. */
   readonly why: ReviewedFor | null;
 }
@@ -166,6 +168,8 @@ export const named = ({ draft: d, preview: v }: Ready, m: Market, at = false): s
   (at ? ' at ' + shown(d.price, m) : '');
 const exitsOf = ({ draft: d, stop }: Ready, m: Market): string =>
   d.do === 'close' ? '' : (stop ? 'stop ' + shown(stop, m) : 'no stop') + (d.target !== 'none' ? ' · target ' + shown(d.target, m) : '');
+/** What the press does beyond its size, before it: that it won't wait, and its exits. */
+const detail = (one: Ready, m: Market): string => [one.crosses ? 'trades at once' : '', exitsOf(one, m)].filter(Boolean).join(' · ');
 const WHY: Readonly<Record<ReviewedFor, string>> = {
   market: 'Market orders open their review',
   several: 'This order opens its review',
@@ -206,16 +210,24 @@ export function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready |
     sets =
       order.do === 'open' && !pos && (!setting || cmp(setting.leverage, t.lev) !== 0 || (t.mode !== null && setting.marginMode !== t.mode));
   const side = order.do === 'close' && !pos ? null : buys(order, pos) ? 'buy' : 'sell';
+  const quote = p.quote(m.id).read();
   const why = reviewedFirst({
     draft: order,
     preview,
     side,
-    quote: p.quote(m.id).read(),
+    quote,
     now: Date.now(),
     sets,
   });
   const stop = order.do === 'close' ? null : order.stop !== 'none' ? order.stop : preview.cover?.taken ? preview.cover.stop : null;
-  return { draft: order, preview, side, stop, why };
+  return {
+    draft: order,
+    preview,
+    side,
+    stop,
+    crosses: quote.is === 'known' && !(order.do === 'open' && order.lasts === 'maker only') && crosses(side, order.price, quote.value),
+    why,
+  };
 }
 
 /** One press, one order. False: this press isn't one that sends, and does what it does without the switch. */
@@ -279,7 +291,7 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
       const wrong = (answer.parts ?? []).filter((part) => part.state !== 'done');
       if (wrong.length > 0) return no([words, ...wrong.map((part) => part.words)].join(' '));
       if (rests === undefined) return say('done', words);
-      const takes = () => void takeBack(p, m, rests, what, hands, say);
+      const takes = () => void takeBack(p, m, { id: rests, what, filled: answer.filled }, hands, say);
       if (back) return takes();
       return say('placed', words, { back: takes });
     }
@@ -324,13 +336,13 @@ function took(one: Ready, m: Market, out: Extract<Outcome, { result: 'accepted' 
 async function takeBack(
   p: Plug,
   m: Market,
-  order: string,
-  what: string,
+  order: { readonly id: string; readonly what: string; readonly filled: Dec },
   hands: Hands,
   say: (is: Said['is'], words: string, more?: Pick<Said, 'back'>) => void,
 ): Promise<void> {
-  const draft: Draft = { do: 'cancel', orders: [order], market: m.id };
-  const again = { back: () => void takeBack(p, m, order, what, hands, say) };
+  const { id, what, filled } = order;
+  const draft: Draft = { do: 'cancel', orders: [id], market: m.id };
+  const again = { back: () => void takeBack(p, m, order, hands, say) };
   say('going', `${what}: taking it back…`);
   try {
     const read = await p.review(draft);
@@ -340,10 +352,17 @@ async function takeBack(
       return say('no', `Not taken back: ${read.words}`, again);
     }
     // It would take a stop off an open trade: that is a decision of its own.
-    if (read.preview.removes?.length) return hands.review(draft);
+    if (read.preview.removes?.length) {
+      deskOf(p).say(null);
+      return hands.review(draft);
+    }
     const answer = await p.send(read);
     const wrong = answer.result === 'accepted' ? (answer.parts ?? []).filter((part) => part.state !== 'done') : [];
-    if (answer.result === 'accepted' && wrong.length === 0) return say('done', `Taken back: ${what}.`);
+    if (answer.result === 'accepted' && wrong.length === 0) {
+      // More can have filled on the way, so it never says that all of it is undone.
+      const stays = cmp(filled, '0') > 0 ? ` ${units(filled)} ${m.base} filled before and stays open.` : '';
+      return say('done', `Taken back: what still waited of ${what}.${stays}`);
+    }
     if (answer.result === 'accepted') return say('no', wrong.map((part) => part.words).join(' '));
     say('no', answer.result === 'refused' ? `Not taken back: ${answer.words}` : answer.words, answer.result === 'refused' ? again : {});
   } catch {
@@ -406,7 +425,7 @@ export function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market
   return (
     <div className={'oneClick' + (goes ? ' goes' : '')} role="status">
       <b>1-click</b>
-      <span>{!own ? waits : own.why ? WHY[own.why] : [named(own, m, true), exitsOf(own, m)].filter(Boolean).join(' · ')}</span>
+      <span>{!own ? waits : own.why ? WHY[own.why] : [named(own, m, true), detail(own, m)].filter(Boolean).join(' · ')}</span>
       <button type="button" onClick={() => turnOff(shelf, tell)}>
         Turn off
       </button>
@@ -428,7 +447,7 @@ export function BookLine({ of: { ticket }, price, m }: { of: OneClickAt; price: 
           WHY[one.why]
         ) : (
           <>
-            <b className={tone(one)}>{named(one, m)}</b> {exitsOf(one, m)}
+            <b className={tone(one)}>{named(one, m)}</b> {detail(one, m)}
           </>
         )}
       </span>
@@ -446,7 +465,7 @@ export function ChartKey({ m, price }: { m: Market; price: Dec }) {
       <button type="button" onPointerEnter={() => warm(price)} onClick={(e) => take(price, e) || review(one.draft)}>
         <span className={tone(one)}>{named(one, m, true)}</span>
       </button>
-      <small>One press sends it · {exitsOf(one, m)}</small>
+      <small>One press sends it · {detail(one, m)}</small>
     </div>
   );
 }

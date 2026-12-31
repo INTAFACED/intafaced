@@ -8,8 +8,8 @@ const ONE = 10n ** 18n;
 const text = (units: bigint) => `${units / ONE}.${(units % ONE).toString().padStart(18, '0')}`;
 const units = (most: bigint) => fc.bigInt({ min: 1n, max: most * ONE });
 const NOW = 1_000_000;
-const quote = (bid: string | null, age = 0, is: 'known' | 'old' = 'known') =>
-  ({ is, value: { bid }, at: NOW - age }) as Known<Pick<Quote, 'bid'>>;
+const quote = (bid: string | null, age = 0, is: 'known' | 'old' = 'known', ask: string | null = null) =>
+  ({ is, value: { bid, ask }, at: NOW - age }) as Known<Pick<Quote, 'bid' | 'ask'>>;
 const plain = { do: 'open', market: 'X-PERP', side: 'long', kind: 'limit', price: '100', stop: 'none', target: 'none' } as const;
 const open = (over: object = {}) => ({ ...plain, size: { in: 'base', amount: '1' }, ...over }) as Draft;
 const seen = (over: Partial<Preview> = {}) => ({ problems: [], size: '1', effect: 'opens', ...over }) as Preview;
@@ -73,4 +73,20 @@ it.each([
 ] as const)('a %s of %s at %s with a bid of %s goes: %s', (side, size, price, bid, goes) => {
   expect(small(side, size, price, bid)).toBe(goes);
   if (goes) expect(Number(worthAtMost(side, size, price, bid))).toBeLessThanOrEqual(10_000);
+});
+
+// Catches: a press on the best price of the book answered with a review, or a slip far past it going out unread.
+it.each([
+  ['long', '100', true],
+  ['long', '101', true],
+  ['long', '101.01', false],
+  ['long', '99.99', false],
+  ['short', '99', true],
+  ['short', '98.01', true],
+  ['short', '98', false],
+] as const)('a %s at %s that is told to trade at once goes: %s', (side, price, goes) => {
+  const told = (field: 'price' | 'size') => seen({ problems: [{ field, words: 'TEST at once', weight: 'warns' }] });
+  const of = { draft: open({ side, price }), side: side === 'long' ? 'buy' : 'sell', quote: quote('99', 0, 'known', '100') } as const;
+  expect(asked({ ...of, preview: told('price') }) === null).toBe(goes);
+  expect(asked({ ...of, preview: told('size') })).toBe('says');
 });
