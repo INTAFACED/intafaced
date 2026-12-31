@@ -23,8 +23,10 @@ it('a later month says that it is still being checked until somebody has agreed 
   const agreed = { ...later, why: null };
   expect(paymentSays(later)).toBe('Still being checked. Nothing leaves before that');
   expect(paymentSays(agreed)).toBe('Signed for that day');
-  const next = (one: typeof later | typeof agreed) => nextSays({ payments: [one] });
+  const next = (one: typeof later | typeof agreed) => nextSays({ asks: null, payments: [one] });
   expect([next(later), next(agreed)]).toEqual([paymentSays(later), 'Goes by itself']);
+  // Nor one that they signed for more than it costs now.
+  expect(nextSays({ asks: 'cheaper', payments: [agreed] })).toBe('Goes once you have signed the lower price');
 });
 
 // Catches: somebody who signed more than it costs now, waits for a payment that never goes, and is put out.
