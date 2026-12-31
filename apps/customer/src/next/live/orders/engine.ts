@@ -1761,8 +1761,9 @@ export function createOrders(deps: OrdersDeps) {
     // What was asked for is the order. If that one was refused, what went before it is told, and never called an accepted order.
     const failedAll = main === null || (!!stopped && !ordered && steps.some((step) => step.do === 'order'));
     // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again. So did one that saw
-    // that nothing is open any more, and then the page has begun to read as well. Another wallet's account says nothing about this press.
-    const looks = failedAll || reads || emptied || acting().owner !== mine.owner ? null : look(market);
+    // that nothing is open any more, and then the page has begun to read as well. Another wallet's account says nothing about this press. And whoever pressed
+    // without a review hears the exchange's own answer the moment it is there.
+    const looks = failedAll || reads || emptied || way.atOnce || acting().owner !== mine.owner ? null : look(market);
     if (looks)
       await within(
         looks.catch(() => null),

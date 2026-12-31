@@ -13,7 +13,7 @@ import { HouseIs, type House } from './columns/kit.tsx';
 import { Activity } from './columns/lists.tsx';
 import { Answer } from './desk/Answer.tsx';
 import { Engine, Shell } from './desk/core.tsx';
-import { WaitRow } from './desk/waits/index.tsx';
+import { WaitRow } from './desk/waits/row.tsx';
 import { asked, useAskedTime } from './glass/asked.tsx';
 import { useKept } from './columns/kept.ts';
 import { List } from './glass/activity-list.tsx';
