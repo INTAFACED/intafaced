@@ -19,6 +19,7 @@ const live: Live = {
   prices: new Map([['ETH', $('100')]]),
   known: new Map([['a', 2]]),
   gaveUp: new Map([['BTC', 2]]),
+  unexplained: new Map([['SOL', 2]]),
 };
 
 it('reads back all it wrote down', () => {
