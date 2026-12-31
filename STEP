@@ -1,0 +1,16 @@
+print(await t.long('BTC', 1000));
+await page.getByRole('button',{name:/Open the desk/i}).first().click();
+await kit.wait(2500);
+const row = page.locator('tr[data-market="BTC-PERP"]').first();
+await row.hover();
+await t.snap('row');
+await row.getByRole('button',{name:/note/i}).click();
+await kit.wait(800);
+await page.getByLabel('Setup',{exact:true}).fill('Breakout');
+await page.getByLabel('Why this trade').fill('Third test of the high, volume picks up');
+await t.snap('note');
+await page.getByRole('button',{name:'Save',exact:true}).click();
+await kit.wait(1500);
+await t.snap('after');
+print(await row.innerText());
+print(await row.locator('.noteIcon').getAttribute('title'));
