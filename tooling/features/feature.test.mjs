@@ -55,6 +55,20 @@ test('an action and a room without a record fail', () => {
   assert.equal(wrong.filter((w) => w.includes('the room "attic" has no record')).length, 1);
 });
 
+test('a feature that moves money says what else has to agree, another one doesn’t, and a place there that is gone fails', () => {
+  const said = (name) =>
+    answer(
+      world,
+      world.features.find((f) => f.name === name),
+      'x',
+    );
+  assert.match(said('Card'), /MONEY THAT MOVES OR IS SPENT[^]*own\.ts#books: another account opened in between/);
+  assert.match(said('Card'), /READS spendable[^\n]*\n {2}worked out in: .*room\.rs#of_card/);
+  assert.doesNotMatch(said('Close a trade'), /MONEY THAT MOVES/);
+  const lost = 'services/svc-notify/src/events.ts';
+  assert.ok(check(planted({ gone: [lost] })).some((w) => w.includes(`money: ${lost} is gone`)));
+});
+
 test('a list that can’t be read any more fails instead of passing empty', () => {
   const wrong = check(planted({ edit: { [`${NEXT}/ui/desk/boxes/kinds.ts`]: (s) => s.replace('KINDS =', 'BOXES =') } }));
   assert.ok(wrong.some((w) => w.includes('only 0 panels could be read there')));

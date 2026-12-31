@@ -166,6 +166,10 @@ export async function load(root = HERE) {
   };
 }
 
+/** A place in a way in: its file, and what that file has to say about the new thing. */
+const both = (it) => (typeof it === 'string' ? [it, ''] : it);
+const places = (way) => way.touches.map(both).map(([ref, why]) => `  ${ref.replace(`${NEXT}/`, '')}${why ? `: ${why}` : ''}`);
+
 /** Null when the reference stands, else what is wrong with it. */
 export function wrongRef({ root, exists, read }, ref) {
   const [path, name] = String(ref).split('#');
@@ -224,7 +228,7 @@ export function check(world) {
   for (const [name, { places }] of Object.entries(states))
     for (const ref of places) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
   for (const [name, { touches }] of Object.entries(waysIn))
-    for (const ref of touches) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
+    for (const [ref] of touches.map(both)) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
 
   for (const l of LISTS) {
     const { one, least, from, has } = lists[l],
@@ -397,20 +401,24 @@ export function answer(world, f, sha) {
     const does = f.changes?.includes(s) ? 'CHANGES' : 'READS';
     out.push(`${does} ${s}: ${states[s].is}${states[s].never ? ` ${states[s].never}` : ''}`);
     if (does === 'CHANGES') out.push('  every place that has to agree:', ...states[s].places.map((x) => `    ${short(x)}`));
+    else out.push(`  worked out in: ${states[s].places.map(short).join(', ')}`);
   }
   const after = others(f.changes ?? [], 'reads'),
     before = others(f.reads ?? [], 'changes').filter((o) => !after.includes(o));
   if (after.length) out.push(`A CHANGE HERE REACHES: ${after.map((o) => o.name).join(', ')}`);
   if (before.length) out.push(`IT FOLLOWS: ${before.map((o) => o.name).join(', ')}`);
+  for (const way of Object.values(world.waysIn))
+    if (way.with?.some((s) => f.changes?.includes(s))) out.push(`${way.is.toUpperCase()} has to agree with these too`, ...places(way));
   list('PROOF THAT EXISTS (whether it ran on your commit is another question: node tooling/ci/journey-run.mjs)', f.proof);
+  out.push('IN A PLAN: name every file above that the change meets, with what changes there, or that it stays as it is and why.');
   return out.join('\n');
 }
 
 const wayWords = (name, way) =>
   [
     `${way.is.toUpperCase()} touches all of these (pnpm feature --new ${name})`,
-    ...way.touches.map((x) => `  ${short(x)}`),
-    '  its own <name>.feature.ts',
+    ...places(way),
+    ...(way.with ? [] : ['  its own <name>.feature.ts']),
   ].join('\n');
 
 function none(world, asked) {

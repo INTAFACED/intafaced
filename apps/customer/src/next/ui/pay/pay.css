@@ -890,6 +890,7 @@
     color: var(--w1);
     overflow-wrap: anywhere;
     user-select: text;
+    text-wrap: balance;
     &.long {
       font-size: 17px;
     }
@@ -907,7 +908,9 @@
     margin-top: 3px;
     & button {
       width: auto;
+      height: auto;
       min-height: 0;
+      margin: 0;
       padding: 8px 12px;
       font-size: 13px;
       line-height: 1.3;
