@@ -369,7 +369,9 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 heavy
                 rooms
                 label="Rooms"
-                on={ALONE.has(room) && room !== 'lab' ? 'home' : room}
+                on={
+                  room === 'more' && /^(card|pay|get-paid)\b/.test(part ?? '') ? 'money' : ALONE.has(room) && room !== 'lab' ? 'home' : room
+                }
                 set={visit}
                 near={near}
                 of={NAMES.map(
