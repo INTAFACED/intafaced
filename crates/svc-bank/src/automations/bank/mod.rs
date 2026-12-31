@@ -157,7 +157,7 @@ impl Bank {
         let cents = positive(debit)?;
         let now = d.now();
         let wait = new_payee::preview(
-            d.store(),
+            d,
             user,
             &token,
             service_kit::money::Amount::from_scaled(i128::from(cents) * orders::CENT),
