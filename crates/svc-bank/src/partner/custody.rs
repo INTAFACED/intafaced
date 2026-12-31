@@ -330,7 +330,7 @@ impl Held<'_> {
     pub fn on_cards(
         &self,
         user_id: &str,
-    ) -> Result<std::collections::BTreeMap<String, Amount>, Refusal> {
+    ) -> Result<std::collections::BTreeMap<String, service_kit::money::Amount>, Refusal> {
         self.partner.lock().on_cards(user_id)
     }
 
