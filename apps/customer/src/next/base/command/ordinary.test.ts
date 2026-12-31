@@ -13,8 +13,10 @@ it.each([
   ['I want to bet 100 dollars that bitcoin falls', 'short bitcoin $100'],
   ['i think sol is going to dump, short it with 200 bucks stop 5%', 'short sol $200 stop 5%'],
   ['eth goes up, put $100 on it', 'long eth $100'],
-  ['buy 2000 btc and get me out if it drops 3%', 'buy 2000 btc stop 3%'],
-  ['buy 2000 dollars of btc and get me out if it drops 3%', 'buy btc $2000 stop 3%'],
+  ['buy 2000 btc and get me out if it drops 3%', 'long 2000 btc stop 3%'],
+  ['buy 2000 dollars of btc and get me out if it drops 3%', 'long btc $2000 stop 3%'],
+  // The first words of somebody new (31 Dec 2026): the coin was offered "without the stop".
+  ['buy 200 of bitcoin and sell if it falls 3%', 'long bitcoin 200 stop 3%'],
   ['put 20 dollars in ether', 'buy ether $20'],
   ['put 100 in sol', 'buy sol 100'],
   ['long eth $200, sell it if it falls to 95', 'long eth $200 stop 95'],
@@ -30,7 +32,13 @@ it.each([
 it.each([
   ['put 200 bucks on eth and get me out if it drops 3 percent', /up or down/, ['long eth $200 stop 3%', 'short eth $200 target 3%']],
   ['bitcoin goes up, put 100 on it with 5x', /own money/, ['long bitcoin $500 5x', 'long bitcoin $100 5x']],
-  ['buy 200 dollars of eth and sell when it hits 110', /profit, or your stop/, ['buy eth $200 target 110', 'buy eth $200 stop 110']],
+  ['buy 200 dollars of eth and sell when it hits 110', /profit, or your stop/, ['long eth $200 target 110', 'long eth $200 stop 110']],
+  ['buy $200 of eth and sell at 110', /profit, or your stop/, ['long eth $200 target 110', 'long eth $200 stop 110']],
+  [
+    'buy 200 of btc and sell when it gets scary',
+    /When should it end/,
+    ['long btc 200 stop 2%', 'long btc 200 stop 5%', 'long btc 200 stop 10%'],
+  ],
   ['put 100 on sol with 5x', /up or down/, ['put 100 on sol going up 5x', 'put 100 on sol going down 5x']],
   ['put 100 on sol going up 5x', /own money/, ['long sol $500 5x', 'long sol $100 5x']],
   ['take some profit on eth', /How much/, ['close 25% eth', 'close half eth', 'close eth']],

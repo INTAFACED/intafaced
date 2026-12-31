@@ -1752,11 +1752,16 @@ export class UserVenueDoor {
     return bound;
   }
 
-  /** What one press sends without a review: one limit order that rests on no trigger, worth at most the largest instant order. */
-  private async assertInstantOrder(intent: PlaceUserOrderIntent | PlaceUserOrdersIntent, traderMaxQuote?: string | null): Promise<void> {
-    if (intent.kind !== 'place_order' || intent.type !== 'limit' || intent.trigger) {
+  /**
+   * What one press sends without a review: one limit order that rests on no trigger, worth at most the largest instant order. Its own stop and target may
+   * come signed with it (`assertTogetherIntent` holds them to that entry), because they can only close it.
+   */
+  private async assertInstantOrder(asked: PlaceUserOrderIntent | PlaceUserOrdersIntent, traderMaxQuote?: string | null): Promise<void> {
+    const group = asked.kind === 'place_orders' ? entryWithExitsOf(asked.orders) : null;
+    const intent = asked.kind === 'place_order' ? asked : group && !entryWithExitsProblem(group) ? group.entry : null;
+    if (!intent || intent.type !== 'limit' || intent.trigger) {
       throw new UserVenueDoorError(
-        'only one limit order at a time is sent without its review; review this one to place it. Nothing was prepared',
+        'only one limit order at a time, with its own stop and target, is sent without its review; review this one to place it. Nothing was prepared',
         'trade.instant_limit_only',
         422,
       );
@@ -3427,9 +3432,9 @@ export class UserVenueDoor {
     assertTradingLevel(principal, intent.kind);
     assertOwnWalletWithdrawal(principal, req.owner, intent);
     if (intent.kind === 'place_order') assertPlaceIntent(intent);
+    if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer, caller);
     if (req.instant === true && (intent.kind === 'place_order' || intent.kind === 'place_orders'))
       await this.assertInstantOrder(intent, req.instantMaxQuote);
-    if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer, caller);
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
@@ -4146,6 +4151,17 @@ export class UserVenueDoor {
         ? await this.deps.tradeLimit.admit({ ...ask, prefetched: prefetched?.tradeLimit })
         : [];
     return new RiskAdmitted([...daily, ...cooling, ...trades]);
+  }
+
+  /** What `prepare` asks of the person before a new order: whether their account is open, and their own rules. For a step that has to come before it. */
+  async assertAdmitsNew(
+    principal: Principal,
+    { owner, intent }: { readonly owner: string; readonly intent: VenueIntent },
+    caller?: DoorCaller,
+  ): Promise<void> {
+    const [venue, account] = await Promise.all([this.venue(), this.account(owner)]);
+    await this.assertIdentityAdmits(principal.userId, { account, intent });
+    await this.dailyLossAdmits({ principal, venue, account, intent, caller });
   }
 
   private async storedFees(principal: Principal, row: StoredVenueAction, intent: VenueIntent): Promise<VenueIntent> {

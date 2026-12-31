@@ -1,3 +1,4 @@
+import { SpreadRows, useSpreads } from '../../columns/spread';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Candle, Dec, Fill, Live, MarketId, Trade } from '../../../plug';
 import type { Before } from '../../../plug/copy';
@@ -107,10 +108,11 @@ interface TableOf<T> {
   /** The list begins at its top again when this changes. Left out: with every new `source`. */
   fresh?: string;
   above?: ReactNode;
+  omit?: (item: T) => boolean;
 }
-function Table<T>({ source, cols, empty, row, fresh, above }: TableOf<T>) {
+function Table<T>({ source, cols, empty, row, fresh, above, omit }: TableOf<T>) {
   const live = useFeed(source),
-    items = val(live),
+    items = omit ? val(live)?.filter((item) => !omit(item)) : val(live),
     begins = fresh ?? source,
     [limit, extend] = useState(HISTORY_PAGE);
   useEffect(() => {
@@ -506,6 +508,8 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
   const p = usePlug(),
     [tab, choose] = useState(orders && p.past ? 'Orders' : 'Fills');
   const guest = useGuest();
+  const spreads = useSpreads(p);
+  const children = new Set(val(spreads)?.flatMap((row) => row.childIds));
   if (guest && !p.borrowed)
     return (
       <div className="scroll historyTable" onClick={pressRow}>
@@ -527,7 +531,9 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
       {tab === 'Orders' && p.past ? (
         <Table
           source={p.past}
-          empty="No past orders"
+          above={<SpreadRows plug={p} history />}
+          omit={({ order }) => children.has(order.id)}
+          empty={children.size ? '' : 'No past orders'}
           cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Time']}
           row={({ order: r, ended, words: original, why: words = original, at }) => (
             <tr key={r.id + at} data-order-ref={r.venueId ?? r.id}>

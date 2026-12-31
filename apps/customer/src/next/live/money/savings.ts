@@ -11,8 +11,8 @@ import type { Way } from './once';
 import { createPlaceMemory } from './place-memory';
 
 interface Joined {
-  /** The front door says that savings run here. */
-  readonly runs: Store<boolean>;
+  /** The front door says that savings run here. Null: it hasn't said yet. */
+  readonly runs: Store<boolean | null>;
   /** Asking for it fetches the file that reads it. */
   readonly said: Live<Overview>;
 }
@@ -20,22 +20,37 @@ let joined: Joined | null = null;
 /** Said once, where the page is put together. */
 export const joinsSavings = (one: Joined | null): void => void (joined = one);
 
-/** Where the savings of this person lay when this browser last read them. Somebody without any must not wait for this read, nor hear that it failed. */
+/**
+ * Where the savings of this person lay when this browser last read them. Whoever had none doesn't hear that this read failed. Where it
+ * never read them nobody knows, and a total without them would be too low without a word.
+ */
 const memory = createPlaceMemory('savings-at');
 const AWAY = { missing: 'unread', why: 'Your savings can’t be read right now.' } as const;
 const OLD_MS = 45_000;
 /** So long after it moved, the other place can still be read as it was before. */
 const LATELY_MS = 2 * 60_000;
 const low = (one: string): string => one.toLowerCase();
-const isIn = ({ savings, moves }: Overview): boolean =>
-  (savings !== null && dec(savings.worth) !== ZERO) || moves.some((one) => one.state === 'sending' || one.state === 'arrived');
+/** Switched on counts too: what goes in a moment later would be missing on a page that opens then. */
+const isIn = ({ plan, savings, moves }: Overview): boolean =>
+  plan !== null ||
+  (savings !== null && dec(savings.worth) !== ZERO) ||
+  moves.some((one) => one.state === 'sending' || one.state === 'arrived');
+/** Whoever hears from the savings service says it here. What is no longer there needn't be waited for next time. */
+export function heardOfSavings(user: string, now: Overview): void {
+  // While the network can't be seen, nobody says that it is gone.
+  if (now.savings !== null || !now.wallet) memory.keep(user, now.wallet && isIn(now) ? now.at.map(low) : []);
+}
+
+/** Right before they are switched on: from here on "there are none" isn't known any more, also when the answer to that is lost. */
+export function maybeSavings(user: string): void {
+  if (memory.last(user)?.length === 0) memory.forget(user);
+}
 
 const reading: Store<Known<Overview> | null> = derive((get) => {
   const user = get(userId);
   if (user === null || !joined || !get(joined.runs)) return null;
   const now = get(joined.said);
-  // What is no longer there needn't be waited for next time. While the network can't be seen, nobody says that it is gone.
-  if (now.is === 'known' && now.value.savings !== null) memory.keep(user, isIn(now.value) ? now.value.at.map(low) : []);
+  if (now.is === 'known') heardOfSavings(user, now.value);
   return now;
 });
 
@@ -44,14 +59,18 @@ export interface InSavings {
 }
 /** Null: nobody needs to hear of them. Somebody who has none finds the way in here once they answer, with nothing in it. */
 export function inSavings(get: Get): Answer<InSavings> | null {
-  const [user, now] = [get(userId), get(reading)];
-  if (user === null) return null;
-  const had = (memory.last(user)?.length ?? 0) > 0;
-  if (now?.is === 'loading') return had ? LOADING : null;
-  if (!now || !('value' in now)) return had ? AWAY : null;
-  if (now.is === 'old' && Date.now() - now.at > OLD_MS) return had ? AWAY : null;
+  const user = get(userId);
+  if (user === null || !joined) return null;
+  const [runs, now, last] = [get(joined.runs), get(reading), memory.last(user)];
+  const hadNone = last === null ? runs === false : last.length === 0;
+  // "None" is from the last time, and since then they may have been switched on, here or on another device. So the total waits for the answer.
+  if (now?.is === 'loading') return LOADING;
+  if (runs === null) return hadNone ? null : LOADING;
+  const unread = hadNone ? null : AWAY;
+  if (!now || !('value' in now)) return unread;
+  if (now.is === 'old' && Date.now() - now.at > OLD_MS) return unread;
   const { savings } = now.value;
-  if (savings === null) return had ? AWAY : null;
+  if (savings === null) return unread;
   return { value: { worth: savings.worth }, at: now.at, ...(now.is === 'old' ? { late: true } : {}) };
 }
 /** For the list of what moved. While the savings don't answer, where they were last is enough to know that money went there. */

@@ -1,3 +1,4 @@
+import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
@@ -612,7 +613,7 @@ const savesNow = runsNow('savings'),
       asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
     ),
   );
-joinsSavings({ runs: savesNow, said: savingsNow.live((now) => now.said) });
+joinsSavings({ runs: derive((get) => (get(nextDoor).is === 'loading' ? null : get(savesNow))), said: savingsNow.live((now) => now.said) });
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
@@ -1173,6 +1174,7 @@ const rooms = later(async () => {
 });
 
 const plug: Plug = {
+  spreads,
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
     return practice() ? 'practice' : 'test';
@@ -1313,8 +1315,11 @@ const plug: Plug = {
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
     send(reviewed, underway) {
-      if (coinStops.made(reviewed)) return lastPicture.sends(() => coinStops.send(reviewed, underway));
-      const coin = coins.made(reviewed);
+      const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
+      // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
+      if (underway?.atOnce && (coinStop || coin))
+        return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
+      if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
       // A coin's own way out can't be stopped from here.
       if (coin) underway?.left();
       const sentFor = riskScope.read();

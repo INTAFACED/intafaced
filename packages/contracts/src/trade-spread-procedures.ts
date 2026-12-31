@@ -12,6 +12,7 @@ const start = z
     symbol: z.string().min(1).max(80),
     side: z.enum(['buy', 'sell']),
     totalQty: decimal,
+    stop: decimal.optional(),
     minutes: z.number().int().min(5).max(180),
     vary: z.boolean(),
     slipBps: z.number().int().min(1).max(300),
@@ -29,6 +30,8 @@ const spread = start.extend({
   endsAt: z.string().datetime().nullable(),
   pieces: z.number().int(),
   sent: z.number().int(),
+  endedAt: z.string().datetime().optional(),
+  stopEnded: z.boolean().optional(),
   filled: decimal,
   average: decimal.nullable(),
   fillIds: z.array(z.string()),
@@ -84,10 +87,14 @@ export const TRADE_SPREAD_CHANGE = defineProcedure({
   kind: 'mutation',
   access: { caller: 'person', scope: 'trade:write' },
   refusals,
-  input: z.object({ owner, id, action: z.enum(['pause', 'resume', 'stop']) }).strict(),
-  output: written,
+  input: z.union([
+    z.object({ owner, id, action: z.enum(['pause', 'resume', 'stop']) }).strict(),
+    z.object({ owner, clientAlgoId: start.shape.clientAlgoId, action: z.literal('settle') }).strict(),
+  ]),
+  output: z.object({ id: id.nullable() }),
   samples: [
     { verdict: 'accept', input: one },
+    { verdict: 'accept', input: { owner: account, clientAlgoId: example.clientAlgoId, action: 'settle' } },
     { verdict: 'refuse', input: { ...one, action: 'start' } },
   ],
 });

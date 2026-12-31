@@ -1892,7 +1892,7 @@ describe('several targets', () => {
     press1('+ Target');
     await write(field('Target price'), '104');
     press1('+ Another target');
-    expect([field('Target 1 price').value, field('Target 2 price').value]).toEqual(['104', '108']);
+    expect([field('Target 1').value, field('Target 2').value]).toEqual(['104', '108']);
     await send();
     expect(reviewed()).toMatchObject({
       target: '104',

@@ -1652,20 +1652,41 @@ body {
   gap: 0;
   padding: 10px 12px 9px;
   min-height: 0;
+  /* A name is never cut. Where even its shortest form has no room beside the change, first its sign steps aside, then the change goes under it. */
   & .t-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
+    justify-content: flex-end;
+    column-gap: 7px;
     font-size: 11px;
     line-height: 16px;
   }
+  /* Laid from its end with the name first, so that what has no room and falls out of its one line is the sign. Never narrower than the name's shortest form. */
+  & .t-name {
+    flex: 1 0 min-content;
+    display: flex;
+    flex-flow: row-reverse wrap;
+    column-gap: 7px;
+    height: 16px;
+    overflow: hidden;
+  }
   & .t-top b {
-    flex: 1;
+    order: -1;
+    flex: 1 0 auto;
     font-size: 12px;
     font-weight: 560;
     color: var(--w1);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    &::before {
+      content: attr(data-least);
+      display: block;
+      height: 0;
+      visibility: hidden;
+      white-space: nowrap;
+    }
+    & > .fits {
+      contain: inline-size;
+    }
   }
   & .t-top .face,
   & .t-top .coin {

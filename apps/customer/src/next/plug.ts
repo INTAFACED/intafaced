@@ -699,6 +699,7 @@ export interface Aim {
 export type Draft = /** `wait`: the waiting order it carries out. Once it went out, that one is over. */ { wait?: string } & (
   | {
       do: 'open';
+      spread?:SpreadTerms;
       market: MarketId;
       side: Side;
       size: Size;
@@ -914,8 +915,9 @@ export interface Preview {
   /** The stop and the target that stand on the position afterwards; null inside: there is none. Null: no position is left. `ifStop` and
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
-  /** Only with several targets, or one for a part: each with what it closes, the nearest first, and what that part alone makes there, fees paid. */
-  targets?: readonly { at: Dec; size: Dec; makes: Dec | null }[];
+  /** Only with several targets, or one for a part: each with what it closes, the nearest first, and what that part alone makes there, fees paid.
+   * `ahead`: counted from the price of now, as for a trade that is open. */
+  targets?: readonly { at: Dec; size: Dec; makes: Dec | null; ahead?: true }[];
   /** The stop follows the price: `exits.stop` is where it begins. */
   trail?: Trail;
   /**
@@ -1162,6 +1164,11 @@ export interface Underway {
   stop: AbortSignal;
   /** It is leaving now. It can't be taken back, and only its answer ends it. */
   left(): void;
+  /**
+   * Nobody read its review: one press with one-click trading on (`base/at-once.ts`). The engine and our service then take one limit order with its own
+   * stop and target, worth $10,000 at most, and answer anything else with a code of `REVIEWED_INSTEAD`. Nothing was sent then.
+   */
+  atOnce?: true;
 }
 
 /**
@@ -1255,7 +1262,11 @@ export interface OwnWallet {
   address(): Promise<string | null>;
 }
 
+export interface SpreadTerms {minutes:number; vary:boolean}
+export type Spread=import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
 export interface Plug {
+  /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
+  spreads?:{orders:Live<readonly Spread[]>; change(row:Spread,action:'stop'|'pause'|'resume'):Promise<boolean>};
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
   editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<import('./plug/payday.ts').PaydayReply>;
   payFills?: Live<readonly Fill[]>;

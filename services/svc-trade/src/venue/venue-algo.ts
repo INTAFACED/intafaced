@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { compare, formatAmount, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
-import { PRACTICE_VENUE_ID, type UserVenueFill } from '@intafaced/venue-contracts';
-import { PIECE_MS, spreadPlan, spreadProgress, venueAlgoKey } from './spread.js';
+import { stopWorstPrice } from './close-slippage.js';
+import { PRACTICE_VENUE_ID, venueClientOrderId, type UserVenueFill } from '@intafaced/venue-contracts';
+import { PIECE_MS, spreadPlan, spreadProgress, spreadStopKey, venueAlgoKey } from './spread.js';
 import type { PlaceUserOrderIntent, UserVenueAccount, UserVenueMarket } from '@intafaced/venue-contracts';
 import type { Switch } from './by-itself.js';
 import { planTwapSlices } from '../algo/schedule.js';
@@ -94,6 +95,7 @@ export interface VenueAlgoView {
 }
 
 export interface VenueAlgoDeps {
+  readonly closeSlippageBps?: number | null;
   readonly door: UserVenueDoor;
   readonly store: VenueAlgoStore;
   readonly agent: Pick<VenueSpotConditionals, 'agent' | 'sendAsAgent' | 'orderOf'> & {
@@ -152,11 +154,13 @@ export class VenueAlgoOrders {
     const account = await this.deps.door.account(req.owner);
     const { symbol, side, minutes, vary, slipBps, clientAlgoId: clientKey } = req;
     const totalQty = positive(req.totalQty, 'totalQty');
+    const trigger = req.stop === undefined ? undefined : positive(req.stop, 'stop');
     const durationMs = minutes * 60_000;
     const same = (row: VenueAlgoOrder) => {
       if (
         row.venueId !== venue.venue.id ||
         row.spreadBps !== slipBps ||
+        row.stop?.trigger !== trigger ||
         row.varySize !== vary ||
         row.totalQty !== totalQty ||
         row.side !== side ||
@@ -172,6 +176,24 @@ export class VenueAlgoOrders {
     const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol && m.kind === 'perpetual');
     if (!market) throw new TradeError('Choose a perpetual market.', 'trade.market_not_found');
     const plan = spreadPlan(market, totalQty, req);
+    if (trigger !== undefined) {
+      if (!market.mark.known || (side === 'buy' ? trigger >= market.mark.value : trigger <= market.mark.value))
+        throw new TradeError('The spread stop would already fire.', 'trade.algo_bad_state');
+      const [positions, orders] = await Promise.all([venue.positions(account), venue.openOrders(account)]);
+      if (positions.value.some((p) => p.symbol === symbol && p.size !== ZERO) || orders.value.some((o) => o.symbol === symbol))
+        throw new TradeError('A protected spread needs a market with no open position or orders.', 'trade.algo_bad_state');
+    }
+    const stop =
+      trigger === undefined
+        ? undefined
+        : {
+            trigger,
+            worst: stopWorstPrice(side === 'buy' ? 'sell' : 'buy', {
+              from: trigger,
+              tick: market.tickSize,
+              closeSlippageBps: this.deps.closeSlippageBps,
+            }),
+          };
     const paused = newBotPausedReason(await this.deps.pauses.snapshot(), 'twap', symbol);
     if (paused) throw new TradeError(paused, 'trade.bots_paused_by_platform');
     const agent = await this.deps.agent.agent(principal, account.owner);
@@ -198,6 +220,7 @@ export class VenueAlgoOrders {
         triggerAbove: null,
         triggeredAt: null,
         spreadBps: slipBps,
+        ...(stop ? { stop } : {}),
         varySize: vary,
         agentAddress: agent.agentAddress,
         region,
@@ -207,6 +230,11 @@ export class VenueAlgoOrders {
         updatedAt: now,
       }),
     );
+  }
+
+  async settleSpread(principal: Principal, owner: string, clientKey: string) {
+    await this.practice();
+    return this.deps.store.settleSpread(principal.userId, owner, clientKey);
   }
 
   async spreads(principal: Principal, owner: string) {
@@ -516,13 +544,15 @@ export class VenueAlgoOrders {
     }
   }
 
-  async applySelfFreeze(userId: string): Promise<void> {
+  /** Nothing more is sent from here on. The key they share with the stops of open trades ends once those are handed over. */
+  async applySelfFreeze(userId: string, stopsAreOver: Promise<unknown> = Promise.resolve()): Promise<void> {
     const rows = await this.deps.store.listForUser(userId);
     for (const row of rows) {
       if (row.status !== 'active' && row.status !== 'sending') continue;
       await this.cancelRow(row, 'account_frozen');
     }
     if (this.deps.agent.freezeOwners) {
+      await stopsAreOver;
       await this.deps.agent.freezeOwners(
         userId,
         rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
@@ -584,6 +614,16 @@ export class VenueAlgoOrders {
           continue;
         }
         const now = this.deps.now();
+        // Stop monitoring continues while paused. The venue rechecks in the same transaction as every fill.
+        if (row.stop && row.nextSlice > 0) {
+          const venue = await this.practice();
+          const account = await this.deps.door.account(row.owner);
+          const stop = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, spreadStopKey(row)))).value;
+          if (!stop || stop.status !== 'open' || stop.trigger?.state !== 'waiting' || stop.trigger.price !== row.stop.trigger) {
+            await this.deps.store.update(row, { status: 'cancelled', failure: 'stop-ended' }, now);
+            continue;
+          }
+        }
         if (row.triggerPrice !== null && row.triggeredAt === null) {
           if (!prices.has(row.symbol)) prices.set(row.symbol, await this.lastPrice(row.symbol));
           const last = prices.get(row.symbol) ?? null;
@@ -618,6 +658,17 @@ export class VenueAlgoOrders {
       timeInForce: 'IOC',
       reduceOnly: false,
       clientOrderKey: venueAlgoKey(claimed, index),
+      ...(claimed.stop
+        ? {
+            practiceSpreadStop: {
+              trigger: claimed.stop.trigger,
+              price: claimed.stop.worst,
+              key: spreadStopKey(claimed),
+              first: index === 0,
+              total: claimed.totalQty,
+            },
+          }
+        : {}),
       builderFee: null,
     };
     const isOn = async () => (await this.deps.store.get(claimed.userId, claimed.id))?.status === 'sending';

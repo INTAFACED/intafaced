@@ -20,6 +20,7 @@ const market = {
   kind: 'perpetual',
   mark: { known: true, value: a('50000') },
   lotSize: a('0.00001'),
+  tickSize: a('1'),
   minOrderNotional: a('10'),
 } as UserVenueMarket;
 const person = { userId: 'one', tier: 'basic' } as Principal;
@@ -39,6 +40,9 @@ function desk() {
   const fills: UserVenueFill[] = [];
   const venue = {
     venue: { id: PRACTICE_VENUE_ID, practice: true },
+    positions: async () => ({ value: [], venueId: PRACTICE_VENUE_ID, asOf: new Date(time) }),
+    openOrders: async () => ({ value: [], venueId: PRACTICE_VENUE_ID, asOf: new Date(time) }),
+    orderByClientId: vi.fn(async () => ({ value: null, venueId: PRACTICE_VENUE_ID, asOf: new Date(time) })),
     markets: async () => ({ value: [market], asOf: new Date(time), venueId: PRACTICE_VENUE_ID }),
     fills: async () => ({ value: fills, venueId: PRACTICE_VENUE_ID, asOf: new Date(time) }),
   };
@@ -49,6 +53,7 @@ function desk() {
     return { kind: 'done' as 'done' | 'pending', order: null };
   });
   const deps: VenueAlgoDeps = {
+    closeSlippageBps: 500,
     door: partial<VenueAlgoDeps['door']>({
       account: async () => ({ owner: order.owner, venueId: venue.venue.id, subAccount: null }),
       venue: async () =>
@@ -86,6 +91,17 @@ function desk() {
   };
 }
 describe('spreading a market order', () => {
+  it('answers a missing reply once and bars late starts only for that person and key', async () => {
+    const { engine, restart, store } = desk();
+    expect(await engine.settleSpread(person, order.owner, order.clientAlgoId)).toBeNull();
+    await expect(restart().startSpread(person, order, 'DE')).rejects.toThrow('never started');
+    expect(store.rows.size).toBe(0);
+    const next = { ...order, clientAlgoId: 'spread-2' };
+    const id = await engine.startSpread(person, next, 'DE');
+    expect(await restart().settleSpread(person, next.owner, next.clientAlgoId)).toBe(id);
+    expect(await engine.settleSpread({ ...person, userId: 'other' }, next.owner, next.clientAlgoId)).toBeNull();
+    expect(await engine.startSpread(person, next, 'DE')).toBe(id);
+  });
   it('keeps every lot, including an uneven remainder, and the minimum on every piece', () => {
     for (const vary of [true, false])
       for (const total of ['0.012', '0.01201', '5.00001']) {
@@ -163,4 +179,23 @@ describe('spreading a market order', () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect((await engine.spreads(person, order.owner)).orders[0]?.status).toBe('failed');
   });
+});
+
+it('fixes the guard once, and ends even a paused schedule if it has fired or disappeared', async () => {
+  const { engine, send, store, advance, restart } = desk();
+  const id = await engine.startSpread(person, { ...order, stop: '49000' }, 'DE');
+  await expect(engine.startSpread(person, { ...order, stop: '48000' }, 'DE')).rejects.toThrow();
+  await engine.tick();
+  expect(send.mock.calls[0]?.[1].practiceSpreadStop).toMatchObject({
+    first: true,
+    key: 'spread-stop:' + id,
+    total: a(order.totalQty),
+    trigger: a('49000'),
+  });
+  await engine.changeSpread(person, { owner: order.owner, id, action: 'pause' });
+  advance();
+  await restart().tick();
+  expect((await store.get(person.userId, id))?.status).toBe('cancelled');
+  expect((await engine.spreads(person, order.owner)).orders[0]).toMatchObject({ stopEnded: true, stop: '49000' });
+  expect(send).toHaveBeenCalledTimes(1);
 });

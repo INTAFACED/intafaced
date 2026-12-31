@@ -19,10 +19,14 @@ export async function countedTo(db: Db): Promise<Head | null> {
 /**
  * Writes down what our contract and the pools did since the last round. Everything after the last block that nothing can take back is thrown away and read
  * anew, so a block that the network takes back takes with it what it showed.
+ *
+ * What we know is read before the network is asked. So whoever finds it unchanged at the end has asked later than whoever wrote it, and our books never go
+ * back to an older look of another service of ours.
  */
-export async function count(app: App, head: Head): Promise<void> {
+export async function count(app: App): Promise<void> {
   const { sql, network, settings, log } = app;
   const known = await countedTo(sql);
+  const head = await network.head();
   let from = BigInt(settings.env.SAVINGS_FROM_BLOCK);
   let anew = false;
   if (known !== null) {
@@ -49,11 +53,7 @@ export async function count(app: App, head: Head): Promise<void> {
     await tx`SELECT pg_advisory_xact_lock(hashtextextended('savings:counting', 0))`;
     const now = await countedTo(tx);
     // Another service of ours was faster. What it wrote is as good.
-    if (
-      (now?.final.number ?? null) !== (known?.final.number ?? null) ||
-      (now !== null && known !== null && now.final.hash !== known.final.hash)
-    )
-      return;
+    if (now?.final.hash !== known?.final.hash || now?.newest.hash !== known?.newest.hash) return;
     for (const table of ['runs', 'flows', 'losses']) await tx`DELETE FROM ${tx(table)} WHERE block >= ${anew ? 0n : from}`;
     for (const one of all) {
       if (one.kind === 'run')
