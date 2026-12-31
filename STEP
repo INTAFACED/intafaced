@@ -8,6 +8,10 @@ await t.page.locator('button:not([inert] button):has-text("Nothing is protected 
 await t.page.waitForTimeout(5000);
 await t.page.locator('button:not([inert] button):has-text("Everyday wallet")').first().click();
 await t.page.locator('button:not([inert] button):has-text("Switch it off")').first().click();
+await t.page.waitForTimeout(2000);
+await hold(t.page,'Hold to switch it off');
+await t.page.waitForTimeout(20000);
+await t.snap('off-phone');
 await t.page.waitForTimeout(4000);
 out.push(await txt(t.page), await kit.pressable(t.page));
 return out.join('\n---\n');
