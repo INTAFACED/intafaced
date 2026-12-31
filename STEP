@@ -1,0 +1,4 @@
+await t.go('/money'); await page.waitForTimeout(4000);
+print((await page.locator('main').first().innerText()).slice(0,2500));
+await t.snap('money-laptop');
+print(await t.ask('what can i lose today'));
