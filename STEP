@@ -1,3 +1,0 @@
-try{
-const ask=async p=>{try{const d=await p.read('spendingDay',{day:new Date().toISOString().slice(0,10)});print('bank',d.held,d.opening,d.closing)}catch(e){print('not read',e.name,e.status??'')}};await ask(t.people.buyer);await ask(t.newPerson);print('no account',await t.words(t.newUser));await t.newUser.snap('no-spending',{scale:'css'})
-}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
