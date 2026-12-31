@@ -1,11 +1,9 @@
-const btn = (n) => page.getByRole('button', { name: n, exact: true });
-await page.getByLabel('Size', { exact: true }).first().fill('6000').catch(async () => { await page.locator('input:visible').first().fill('6000'); });
-await page.getByRole('button', { name: '+ Target' }).first().click();
+const p2 = page.getByLabel(/Target 2 price/).first(); await p2.fill('63600');
+const s = page.locator('input:visible');
+print(await s.evaluateAll((a) => a.map((i) => [i.getAttribute('aria-label') || i.closest('label')?.innerText || '', i.value])));
 await page.waitForTimeout(500);
-await page.getByRole('button', { name: /Another target/ }).first().click();
-await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /Another target/ }).first().click();
+await t.snap('desk-chart-marks');
+await page.getByRole('button', { name: /Review/ }).first().click();
 await page.waitForTimeout(1200);
-print(await page.locator('input:visible').evaluateAll((a) => a.map((i) => [i.ariaLabel || i.labels?.[0]?.innerText || '', i.value])));
-print((await page.locator('.ticket:visible, form:visible').first().innerText()).slice(0, 1500));
-await t.snap('desk-three');
+print((await page.getByRole('dialog').first().innerText()).slice(0, 2000));
+await t.snap('desk-review');
