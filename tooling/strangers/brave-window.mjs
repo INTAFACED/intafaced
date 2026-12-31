@@ -577,6 +577,31 @@ const quit = (b) => void b.send('Browser.close');
 const dead = (b) => kill(b, '/F');
 const watch = ['watchlist1'];
 /** `does` runs on the desk, `gone` names what somebody closed for good. */
+/** Turns the second chart to an hour, in a window of its own or where it stands. */
+const hour = async (b, own) => {
+  if (own) {
+    await b.run(watchWindows);
+    await menu(b, 'chart2', 'Own window');
+  }
+  // As many saves before it as with a window: Brave holds back what comes after the first.
+  else await menu(b, 'exposure1', 'Close');
+  await wait(1500);
+  const at = own ? 'window.own.win.document' : `document.querySelector('[data-box="chart2"]')`;
+  await b.run(`() => ${at}.querySelector('[aria-label="All intervals"]').click()`, true);
+  await wait(500);
+  const hit = await b.run(
+    `() => { const x = [...${own ? at : 'document'}.querySelectorAll('[popover]:popover-open button')].find((x) => /^1h\\b/.test(x.innerText.trim())); x?.click(); return !!x; }`,
+    true,
+  );
+  assert.ok(hit, 'no 1h for the chart');
+};
+/** What the page itself has kept of the second chart, whatever is on the disk by then. */
+const keptHour = () =>
+  Object.keys(localStorage)
+    .filter((k) => k.endsWith('desk:boxes'))
+    .map((k) =>
+      Object.values(JSON.parse(localStorage.getItem(k)).all.find((s) => s.id === 'pro')?.at ?? {}).map((d) => d.boxes.chart2?.chosen?.step),
+    );
 const REPAIR = {
   'crash while it is out': { does: (b) => menu(b, 'watchlist1', 'Own window'), end: dead },
   'crash 8 s after its window closed': {
@@ -623,24 +648,22 @@ const REPAIR = {
     back: ['watchlist1', 'exposure1'],
     end: dead,
   },
-  'chart changed inside its own window, crash': {
-    does: async (b) => {
-      await b.run(watchWindows);
-      await menu(b, 'chart2', 'Own window');
-      await wait(1500);
-      await b.run(() => window.own.win.document.querySelector('[aria-label="All intervals"]').click(), true);
-      await wait(500);
-      const hit = await b.run(() => {
-        const x = [...window.own.win.document.querySelectorAll('[popover]:popover-open button')].find((x) =>
-          /^1h\b/.test(x.innerText.trim()),
-        );
-        x?.click();
-        return !!x;
-      }, true);
-      assert.ok(hit, 'no 1h in the window of the chart');
-    },
+  // Brave writes late. The same change on the desk itself says what is Brave's and what is ours.
+  'chart changed inside its own window, crash': { does: (b) => hour(b, true), back: ['chart2'], step: '1h', end: dead },
+  'chart changed inside its own window, crash 90 s later': {
+    does: (b) => hour(b, true),
     back: ['chart2'],
     step: '1h',
+    later: 82000,
+    end: dead,
+  },
+  'chart changed at home, crash': { does: (b) => hour(b, false), back: ['chart2'], gone: ['exposure1'], step: '1h', end: dead },
+  'chart changed at home, crash 90 s later': {
+    does: (b) => hour(b, false),
+    back: ['chart2'],
+    gone: ['exposure1'],
+    step: '1h',
+    later: 82000,
     end: dead,
   },
   'typed size, order panel at home, crash': { typed: true, back: ['ticket1'], end: dead },
@@ -648,7 +671,7 @@ const REPAIR = {
 };
 const verdicts = [];
 async function repaired(way, arm, profile = own()) {
-  const { does, back = watch, gone = [], typed, step, end } = REPAIR[way];
+  const { does, back = watch, gone = [], typed, step, later = 0, end } = REPAIR[way];
   serve(arm);
   let b = await braveAt(profile, DESK);
   await until(b, ready);
@@ -662,8 +685,9 @@ async function repaired(way, arm, profile = own()) {
   }
   await does?.(b);
   // Brave writes what a page keeps to the disk a few seconds later.
-  await wait(8000);
-  const during = await b.run(boxesNow);
+  await wait(8000 + later);
+  const during = await b.run(boxesNow),
+    inPage = step ? await b.run(keptHour) : undefined;
   const orders = b.orders;
   if (end) {
     end(b);
@@ -681,7 +705,9 @@ async function repaired(way, arm, profile = own()) {
     risen = gone.filter((id) => after.boxes[id]),
     // Nothing else changed, or it was home again: every panel stands to the pixel where it stood.
     // Brave sometimes comes back a few points smaller after a crash, whatever was open. Then each panel may differ by as much.
-    slack = Math.max(...before.room.map((v, i) => Math.abs(v - after.room[i]))),
+    // One more for rounding each share of it.
+    less = Math.max(...before.room.map((v, i) => Math.abs(v - after.room[i]))),
+    slack = less && less + 1,
     moved = gone.length
       ? []
       : Object.keys(before.boxes).filter(
@@ -705,6 +731,7 @@ async function repaired(way, arm, profile = own()) {
     sent,
     rooms: [before.room, after.room],
     steps: [before.step, after.step],
+    inPage,
   };
   verdicts.push(line);
   report(good ? 'GOOD' : 'BAD', {
@@ -722,7 +749,8 @@ async function repaired(way, arm, profile = own()) {
   quit(b);
   await b.gone();
 }
-const names = Object.keys(REPAIR),
+const ONLY = /^chart changed/;
+const names = Object.keys(REPAIR).filter((way) => ONLY.test(way)),
   // Four machines for each on the new build, two for the four that matter on the old one.
   leftOver = async () => {
     if (!running) return;
@@ -730,7 +758,7 @@ const names = Object.keys(REPAIR),
     await running.gone();
   },
   jobs = names.map((way, i) => [way, 'candidate', [0, 1, 2, 3].map((k) => (i + k * 2 + (i > 7 ? 1 : 0)) % 8)]);
-for (const [i, way] of names.slice(0, 4).entries()) jobs.push([way, 'base', [(i + 3) % 8, (i + 7) % 8]]);
+for (const [i, way] of names.entries()) if (!ONLY.test(way)) jobs.push([way, 'base', [(i + 3) % 8, (i + 7) % 8]]);
 const plan = jobs.filter(([, , on]) => on.includes(MACHINE));
 for (const [way, arm] of MACHINE % 2 ? plan.reverse() : plan) await attempt(way, () => repaired(way, arm), leftOver);
 await attempt(
