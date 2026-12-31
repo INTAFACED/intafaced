@@ -1,3 +1,4 @@
-const p = await home('phone'); await p.go('/money');
-await p.page.getByRole('button',{name:/Protect your money/}).first().click(); await p.page.waitForTimeout(4000);
-return (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500) + ' ### ' + (await p.page.getByRole('button').allInnerTexts()).join(' / ').slice(0,1500);
+await t.go('/money');
+await t.page.getByRole('button',{name:/Protect your money/}).first().click({timeout:15000}); await t.page.waitForTimeout(3000);
+await t.snap('protect');
+return t.page.url().replace(/^https?:\/\/[^/]+/,'') + ' ' + (await t.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800) + ' ### ' + (await t.page.getByRole('button').allInnerTexts()).join(' / ').slice(0,800);
