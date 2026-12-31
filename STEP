@@ -1,8 +1,8 @@
-const see = () => page.evaluate(() => { const root = document.querySelector('[role=dialog]') ?? document.querySelector('.found'); return (root?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 330) + ' ## ' + [...document.querySelectorAll('[role=option]')].map((o) => o.textContent.slice(0, 50)).join(' | ').slice(0, 330); });
-const ask = async (r) => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.getByRole('combobox').first().fill(r); await page.waitForTimeout(1500); };
-for (const at of ['/home', '/desk']) {
-  await t.go(at); await page.waitForTimeout(2500);
-  for (const r of at === '/home' ? ['chain','put 200 bucks on eth going up and get me out if it drops 3 percent','I want to bet 100 dollars that bitcoin falls','bitcoin goes up, put 100 on it with 5x','can i afford another 1000 on btc','put 20 dollars in ether'] : ['chain','put 200 bucks on eth going up and get me out if it drops 3 percent','can i afford another 1000 on btc','take some profit on eth']) { await ask(r); print(at + ' ' + r + ' => ' + await see()); }
-  await t.snap('s' + at.slice(1));
-  await ask('chain'); const u = page.url(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('ENTER ' + u + ' -> ' + page.url() + ' :: ' + await see());
+const ask = async (r) => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.getByRole('combobox').first().fill(r); await page.waitForTimeout(1500); };
+for (const at of ['/home', '/trade']) {
+  await t.go(at); await page.waitForTimeout(3500); print(page.url());
+  await ask('zebra chain'); print(await page.getByText('Closest to that', { exact: true }).count() + ' ' + await page.getByRole('dialog', { name: 'Search and do anything' }).count());
+  print(await page.evaluate(() => [...document.querySelectorAll('[role=option]')].map((o) => o.textContent.slice(0, 60)).slice(0, 7).join(' | ')));
+  await t.snap('near' + at.slice(1));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('ENTER ' + page.url()); await t.snap('enter' + at.slice(1));
 }
