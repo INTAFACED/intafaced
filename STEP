@@ -1,4 +1,2 @@
-const events=[];
-const log=async resp=>{if(resp.url().includes('/api/lab/')){const j=await resp.json().catch(()=>null);events.push([resp.status(),resp.url().split('/api/lab/')[1].split('?')[0].replace(/[a-z0-9-]{12,}/g,'id'),j?.state,j?.code,j?.reason,j?.trades?.length,j?.data?.network,j?.tests?.map(k=>k.state)])}};
-page.on('response',log);await page.reload();await page.locator('.ai').first().waitFor({timeout:18000});await page.waitForTimeout(10500);page.off('response',log);
-print('lab',events.slice(0,23),'choices',await page.locator('.ai button').allTextContents());
+const lab=async path=>page.evaluate(async path=>{let r=await fetch('/api/lab/v1/'+path);if(!r.ok)return {status:r.status};const x=await r.json();return {status:r.status,ideas:x.ideas?.map(idea=>[idea.coin,idea.interval,idea.test?.state,idea.test?.from,idea.test?.to,idea.test?.trades?.length,idea.test?.testId!=null])}},path);
+print('lab read',await lab('ideas'),'owner actions',await page.locator('.ai button').allTextContents());
