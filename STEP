@@ -1,6 +1,8 @@
 const c=globalThis.c, p=c.page;
-await p.setViewportSize({width:390,height:844});
-await p.goto('https://app.local-test.invalid/my/get-paid/buy-pFEFqwWzCE6kS6yI'); await p.waitForTimeout(10000);
-await c.snap('c-receipt-phone');
+await p.getByRole('button',{name:'Sign the next ones'}).click(); await p.waitForTimeout(5000);
+const hold=p.getByRole('button',{name:/^Hold to/});
+if (await hold.count()) { await hold.first().hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(10000); }
+await c.snap('c-sign-frozen-phone');
 const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-return 'PHONE: '+txt.slice(0,900);
+const btn=await p.locator('button:visible').evaluateAll(els=>els.map(e=>e.innerText.replace(/\s+/g,' ')));
+return 'AFTER SIGN: '+txt.slice(0,900)+'\n'+btn.join(' | ').slice(0,400);
