@@ -30,8 +30,11 @@ export interface Went {
 /** What one person was promised by us, kept while their story goes on. */
 export interface Told {
   readonly who: Human;
-  /** Their account stands still from this block on. `may`: what was on its way in that very moment, which nobody can call back. */
-  readonly still: { from: bigint; to: bigint | null; may: ReadonlySet<string> }[];
+  /**
+   * Their account stands still from this moment and this block on. `may`: what was on its way then, which nobody can call back. What was handed in within the
+   * same breath had its yes from before, and the rule below asks for that.
+   */
+  readonly still: { at: number; from: bigint; to: bigint | null; may: ReadonlySet<string> }[];
   /** For each payment that money was to come out for: what was to bring it, one for each time they asked. `alone`: they did nothing else meanwhile. */
   readonly came: { readonly moves: Set<string>; readonly alone: boolean }[];
   /** Payments that were promised to somebody, by their number. */
@@ -110,12 +113,13 @@ export class Judge {
         wrong.push(`${one.units} came out of savings, and didn't reach their wallet`);
     }
     // "I froze it, so nothing moves by itself."
-    for (const { from, to, may } of told.still)
+    const handedBy = (tx: string, by: number) => this.line.handed.some((one) => lowerHex(one.tx) === tx && one.at <= by);
+    for (const { at, from, to, may } of told.still)
       for (const one of all) {
         if (one.block <= from || (to !== null && one.block > to)) continue;
         const move = byTx.get(one.tx);
         // One in a block that is newer than what the page saw is judged the next time.
-        if (move === undefined || move.because !== 'level' || may.has(move.id)) continue;
+        if (move === undefined || move.because !== 'level' || may.has(move.id) || handedBy(one.tx, at + JUST_NOW_MS)) continue;
         wrong.push(`${one.units} went ${one.way} by itself in block ${one.block}, and everything was frozen from block ${from} on`);
       }
     // "And nobody even tries." Whoever hands something in has just heard that the account is open.
@@ -137,10 +141,13 @@ export class Judge {
     const [, pool] = seen.at;
     if (pool === undefined) return [];
     const { address } = told.who.wallet;
-    const it = { address: lowerHex(pool), abi: PRACTICE_POOL_ABI, blockNumber } as const;
+    const block = await read.getBlock({ blockNumber }).catch(() => null);
+    // Blocks that were replaced meanwhile are of another story than the page's.
+    if (block === null || Number(block.timestamp) * 1_000 !== Date.parse(seen.asOf.at)) return [];
+    const it = { address: lowerHex(pool), abi: PRACTICE_POOL_ABI, blockHash: block.hash } as const;
     let is: { worth: bigint; pays: bigint };
     try {
-      if ((await read.getCode({ address: it.address, blockNumber })) === undefined) is = { worth: 0n, pays: 0n };
+      if ((await read.getCode({ address: it.address, blockHash: block.hash })) === undefined) is = { worth: 0n, pays: 0n };
       else {
         const shares = await read.readContract({ ...it, functionName: 'balanceOf', args: [address] });
         const [worth, pays] = await Promise.all([
@@ -155,9 +162,7 @@ export class Judge {
     }
     const { worth, canLeaveNow, earned, putIn, takenOut } = seen.savings;
     const all = await this.went(told, blockNumber);
-    // Blocks that were replaced meanwhile are of another story than the page's.
-    const { timestamp } = await read.getBlock({ blockNumber });
-    if (Number(timestamp) * 1_000 !== Date.parse(seen.asOf.at)) return [];
+    if ((await read.getBlock({ blockNumber })).hash !== block.hash) return [];
     const sum = (way: Went['way']) => all.filter((one) => one.way === way).reduce((total, one) => total + one.units, 0n);
     if (units(worth) !== is.worth) wrong.push(`the page says $${worth} in savings, and there is ${is.worth}`);
     if (units(canLeaveNow) > is.pays) wrong.push(`the page says that $${canLeaveNow} can come back, and the pool pays ${is.pays}`);

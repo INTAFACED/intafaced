@@ -286,13 +286,32 @@ class Story {
       return this.say(`${who.key} opens the account again in block ${number}`);
     }
     w.identity.frozen.add(who.id);
+    const at = Date.now();
     const seen = await this.sees(who);
     const may = new Set(seen.moves.filter((move) => move.state === 'sending').map((move) => move.id));
     const { number: from } = await w.chain.read.getBlock();
-    still.push({ from, to: null, may });
+    still.push({ at, from, to: null, may });
     this.say(`${who.key} freezes the account in block ${from}, ${may.size} on the way`);
   }
 
+  /** The worst moment for it: something is on its way, the network forgets it, and they freeze their account. */
+  private async freezesInBetween(told: Told): Promise<void> {
+    const { who } = told;
+    if (w.identity.frozen.has(who.id)) return this.freezes(told);
+    await this.alone(async () => {
+      await w.chain.mint(who.wallet.address, usd(300));
+      await w.chain.automine(false);
+      const isOnItsWay = async () => (await this.sees(who)).moves.some((move) => move.state === 'sending' && move.because === 'level');
+      const was = await until('something to go in', isOnItsWay, { good: (is) => is, seconds: 6 }).catch(() => false);
+      await looks(2);
+      await w.chain.forget();
+      this.say(`${who.key} gets 300, and ${was ? 'the network forgets what was on its way' : 'nothing goes in'}`);
+      await this.freezes(told);
+      await w.chain.automine(true);
+      await w.chain.mine(1);
+    });
+    await looks(80);
+  }
   /** What the network says of this person's money, while nothing changes under it. */
   private async judged(told: Told): Promise<void> {
     this.bad(told.who, await this.alone(async () => judge.always(told, await this.sees(told.who))));
@@ -317,7 +336,8 @@ class Story {
       else if (x < 0.43) await this.pays(told, toAmount(this.partOf((await this.knows(who)).free)));
       else if (x < 0.57) await this.paysFromBoth(told);
       else if (x < 0.71) await this.paysInTwoWindows(told);
-      else if (x < 0.81) await this.freezes(told);
+      else if (x < 0.77) await this.freezes(told);
+      else if (x < 0.81) await this.freezesInBetween(told);
       else if (x < 0.88) {
         const what = this.among(['month', 'dry', 'calm', 'loss'] as const);
         await this.asks(who, call.SAVINGS_TRY, { body: { what } });
