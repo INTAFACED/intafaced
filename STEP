@@ -1,8 +1,4 @@
-print('back at', new Date().toISOString());
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
-const rows = (await page.locator('body').innerText()); print(rows.slice(rows.indexOf('What moved lately'), rows.indexOf('What moved lately')+260).replace(/\n+/g,' / '));
-await page.getByRole('button',{name:/Moved to tradingFrom your wallet \$111/}).first().click(); await page.waitForTimeout(4000);
-await t.snap('l-late-receipt');
-const x = await page.locator('body').innerText(); const i = x.indexOf('Back'); print(x.slice(i, i+500).replace(/\n+/g,' / '));
-await t.go('/activity'); await page.waitForTimeout(5000); await t.snap('l-late-activity');
-const y = await page.locator('body').innerText(); print('ACTIVITY', y.slice(0,1500).replace(/\n+/g,' / '));
+t = await home('phone'); page = t.page;
+await t.go('/money'); await page.waitForTimeout(8000);
+await t.snap('p-money');
+const x = await page.locator('body').innerText(); print(x.slice(0,2200).replace(/\n+/g,' / '));
