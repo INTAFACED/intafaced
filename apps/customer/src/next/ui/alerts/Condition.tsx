@@ -148,7 +148,7 @@ function Then({ act, look, order }: { act: string; look: WaitLook | null; order:
     <>
       <input
         aria-label="The order"
-        placeholder="buy $500 stop 2%"
+        placeholder={look?.next[0] ?? 'What to do then'}
         autoComplete="off"
         spellCheck={false}
         maxLength={90}
