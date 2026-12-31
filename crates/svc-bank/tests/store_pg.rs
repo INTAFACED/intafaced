@@ -507,3 +507,35 @@ fn a_restart_returns_only_unwritten_daily_attempts_and_fences_late_writes() {
     assert!(book.write_claimed(2, &[entry("unsure")], &claims).is_err());
     assert_eq!(book.from(1).unwrap(), vec![entry("posted")]);
 }
+
+#[test]
+fn an_acknowledged_autocommit_survives_disconnect_before_returning_from_the_callback() {
+    use svc_bank::{locks::with_lock, spaces::space};
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let store = db.store();
+    let mut other = db.client();
+    let receipt = with_lock(&store, "payment", "autocommit", || {
+        space::with(&store, |c| {
+            let row = c.query_one(
+                "INSERT INTO bank.spaces (user_id,asset_id,name) VALUES ('ada','USDC','Travel') RETURNING pg_backend_pid(),id::text",
+                &[],
+            ).map_err(|e| space::pg(&e))?;
+            end_session(&mut other, row.get(0));
+            Ok(row.get::<_, String>(1))
+        })
+    }).unwrap();
+    let saved = with_lock(&store, "payment", "autocommit", || {
+        space::with(&store, |c| {
+            c.query_one(
+                "SELECT id::text FROM bank.spaces WHERE user_id='ada' AND name='Travel'",
+                &[],
+            )
+            .map(|r| r.get::<_, String>(0))
+            .map_err(|e| space::pg(&e))
+        })
+    })
+    .unwrap();
+    assert_eq!(saved, receipt);
+}

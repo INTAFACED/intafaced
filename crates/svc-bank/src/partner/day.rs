@@ -1088,4 +1088,42 @@ mod tests {
         assert_eq!(read(Ok((200, odd))), Err(Silent));
         assert_eq!(read(Err(())), Err(Silent));
     }
+    #[test]
+    fn a_late_answer_cannot_reopen_a_returned_attempt_or_shrink_a_return() {
+        let day = Day::new(Box::new(Arc::new(Count::default())));
+        let old = Told {
+            tries: 0,
+            attempt: 1,
+            counted: true,
+            back: Amount::ZERO,
+            at: T,
+        };
+        let undone = Told {
+            tries: 1,
+            attempt: 0,
+            counted: false,
+            ..old
+        };
+        day.keep("send", undone);
+        day.keep("send", old);
+        let kept = day.told("send").unwrap();
+        assert_eq!(kept.tries, 1);
+        assert!(!kept.counted);
+        let new = Told {
+            tries: 1,
+            attempt: 2,
+            counted: true,
+            ..old
+        };
+        day.keep("send", new);
+        day.keep(
+            "send",
+            Told {
+                back: amt("400"),
+                ..new
+            },
+        );
+        day.keep("send", new);
+        assert_eq!(day.told("send").unwrap().back, amt("400"));
+    }
 }
