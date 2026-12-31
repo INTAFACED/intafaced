@@ -1,4 +1,4 @@
-await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(12000); let x=await B(); print('LIST', x.slice(900,2600)); await t.snap('over-list2');
-await PG.getByText('Activity',{exact:true}).filter({visible:true}).first().click(); await kit.wait(4000); print('ACTIVITY', PG.url(), (await B()).slice(30,1500)); await t.snap('over-activity2');
-await PG.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(2500); print('ACCOUNT', (await PG.locator('[role=dialog],[role=menu]').filter({visible:true}).allInnerTexts()).map((x)=>x.replace(/\s+/g,' ').slice(0,1200))); await t.snap('over-account');
-print(await PG.evaluate(async()=>{ const u='/api/notify/trpc/notify.list?input='+encodeURIComponent(JSON.stringify({limit:20})); return u; }));
+let hd=null; PG.on('request',(r)=>{ const a=r.headers().authorization; if(a) hd=a; });
+await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3500);
+const n=await PG.evaluate(async(h)=>{ const r=await fetch('/api/notify/trpc/notify.list?input='+encodeURIComponent(JSON.stringify({limit:20})),{headers:h?{authorization:h}:{}}); return (await r.text()).slice(0,2500); },hd); print('MSG', n);
+await PG.locator('textarea').filter({visible:true}).first().fill('Buy ZEC when the 14 RSI is above 21. On the 1 minute chart. Stop at 0.4%. Take profit at 0.4%.'); await press(/Read it back/); await PG.getByRole('button',{name:/^Yes, test this/}).waitFor(); await press(/^Half$/); await kit.wait(400); await press(/^Yes, test this/); print('testing');
