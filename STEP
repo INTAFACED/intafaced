@@ -10,9 +10,4 @@ const startHere = async (p) => {
   await p.getByRole('button',{name:'Let it trade',exact:true}).click(); await p.waitForTimeout(12000);
 };
 const runText = async (p) => { const b = await p.locator('body').innerText(); const i = b.indexOf('Back'); return b.slice(i, i+650); };
-await t.go('/lab'); await page.waitForTimeout(3000);
-await page.getByRole('textbox').first().fill('Buy BTC on the 5 minute chart when the price is above 1000, sell when the price is below 500, stop at 5%');
-await page.getByRole('button',{name:'Read it back to me'}).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Yes, test this'}).first().click();
-await page.getByRole('button',{name:'Let it trade by itself'}).waitFor({timeout:420000});
-await startHere(page); print(await runText(page));
+await page.waitForTimeout(330000); print(await runText(page)); let b = await page.locator('body').innerText(); const i=b.indexOf('What it did\n0'); print(b.slice(i, i+500));
