@@ -1,22 +1,5 @@
 const W=(ms)=>page.waitForTimeout(ms), T=async(l)=>(await l.innerText()).replace(/\s+/g,' ');
 await page.goto('/money'); await t.settle();
-const pane=page.getByRole('region',{name:'Move, send, add',exact:true});
-await pane.getByRole('tab',{name:'Pay',exact:true}).click(); await W(400);
-const f2 = await kit.another(); await f2.page.goto('/money'); await f2.settle();
-const h=/You are @(\w+)/.exec(await T(f2.page.locator('body')))[1];
-const to=pane.getByPlaceholder('Their @handle'); await to.fill('@'+h); await to.press('Enter'); await W(2500);
-const hit=pane.locator('.pay-found button').first(); if(await hit.isVisible().catch(()=>false)) await hit.click();
-await pane.locator('input[inputmode=decimal]').first().fill('5'); 
-await pane.getByRole('button',{name:'Every week',exact:true}).click();
-for(let i=0;i<8;i++){const l=pane.getByRole('button',{name:'Once less'}); if(!(await l.isEnabled()))break; await l.click(); await W(100);}
-print(await T(pane)); 
-await pane.locator('button.m-go').first().click(); await W(2500);
-print('REVIEW '+await T(pane)); await t.snap('weekly-review');
-const hold=page.getByRole('button',{name:/^Hold to/}).last(); for(let i=0;i<30&&(await hold.getAttribute('aria-disabled'))==='true';i++) await W(500);
-await hold.click({delay:1500}); await W(9000);
-print('AFTER '+await T(page.locator('body')).then(s=>s.slice(0,200))+' … '+await T(pane)); await t.snap('weekly-done');
-await page.goto('/money'); await t.settle(); await pane.getByRole('tab',{name:'Pay',exact:true}).click(); await W(400);
-await pane.getByRole('button',{name:'By link',exact:true}).click(); await W(300);
-await pane.locator('input[inputmode=decimal]').first().fill('6'); await W(400);
-await pane.locator('button.m-go').first().click(); await W(2500);
-print('LINK '+await T(pane)); await hold.click({delay:1500}); await W(7000); print('LINK AFTER '+await T(pane)); await t.snap('link-done');
+await page.getByRole('button',{name:/^Ethereum/}).first().click(); await W(2500);
+print(page.url()+' '+(await T(page.locator('body'))).slice(0,2600)); await t.snap('eth');
+print(String(await kit.pressable(page)).slice(0,3000));
