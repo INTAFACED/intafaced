@@ -1,2 +1,0 @@
-const txt=(await page.locator('body').innerText()).replace(/\s+/g,' ').replace(/0x[0-9a-z]+|@[0-9a-z_.-]+/ig,'…');
-print('owner sees',txt.match(/.{0,30}Monthly study group.{0,220}/)?.[0],await page.getByRole('button',{name:/Hold to join/}).isEnabled(),txt.includes('Practice'));
