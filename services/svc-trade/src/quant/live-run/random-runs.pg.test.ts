@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import type { Sql } from 'postgres';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import { storySeeds } from '../../../../../tooling/vitest/seeds.mjs';
 import type { TestDatabase } from '@intafaced/db';
@@ -58,8 +58,11 @@ const ABOUT = [
   'services/svc-trade/drizzle',
   'packages/venue-practice',
 ];
-/** Told each time. Two for each of: "off" while one trades, a strategy that was never asked, and a day that is over and begins again. */
-const FAILED = [45, 93, 142, 190, 455, 479];
+/**
+ * Told each time. Two for each of: "off" while one trades, a strategy that was never asked, a day that is over and begins again, and a trade that is
+ * closed by force before its stop. The last one waited for ever for a process that it held up itself.
+ */
+const FAILED = [45, 93, 142, 190, 455, 479, 80_160_008, 80_160_060, 70_960_219];
 /** Three times as many: a few stories can by chance hold too little of one thing. A number says what happens only until the stories change. */
 const SEEDS = storySeeds({ count: 3 * RUNS, from: process.env.SEED, failed: FAILED, about: ABOUT });
 const STEPS = Number(process.env.STEPS ?? 35);
@@ -174,6 +177,14 @@ const ROOMY = {
   },
 } satisfies Partial<Asked>;
 
+/**
+ * Where only its own money stands behind a trade, and not all that lies on the account: in a market that knows nothing else, with this leverage at most,
+ * or in any market once its person set it so by hand.
+ */
+type Alone = 3 | 10 | 'by hand';
+/** In every fourth story, by its number: what the others tell stays as it was. */
+const aloneIn = (seed: number): Alone | null => (seed % 4 === 0 ? ([10, 3, 10, 'by hand'] as const)[(seed / 4) % 4]! : null);
+
 const movable = (value: Amount): Amount => value - (value % DUST);
 
 class Story {
@@ -207,7 +218,9 @@ class Story {
   /** The next opening, or the next move of money, leaves, and the exchange says nothing of it for a while. */
   private nextLate: 'opening' | 'move' | null = null;
   /** What our strategies said, on its way into the database. */
-  private readonly words: Promise<unknown>[] = [];
+  private readonly words: { readonly of: Process; readonly is: Promise<unknown> }[] = [];
+  /** A process that stands still in the middle of something: what it writes down is done only once it goes on. */
+  private standsStill: Process | null = null;
   private isLabDown = false;
   /** Several things happen at the same moment, so an answer can be older than what stands now. */
   private isBusy = false;
@@ -231,11 +244,13 @@ class Story {
     private readonly sql: Sql,
     private readonly r: Numbers,
     private first: number | null,
+    private readonly alone: Alone | null,
   ) {
     this.third = r.one(THIRD)!;
     this.coins = ['BTC', 'ETH', this.third];
     this.marks = new Map(this.coins.map((coin) => [coin, PRICES[coin]]));
     this.w = signalWorld(sql, {
+      market: typeof alone === 'number' ? { maxLeverage: alone, onlyIsolated: true } : {},
       at: r.is(0.5) ? '2026-12-30T23:40:00.000Z' : '2026-12-30T12:00:00.000Z',
       asks: async (question) => this.strategySays(question),
       coins: this.coins,
@@ -273,7 +288,7 @@ class Story {
     const put = on.store.putSignal.bind(on.store);
     on.store.putSignal = async (...word) => {
       const taken = put(...word);
-      this.words.push(taken.catch(() => undefined));
+      this.words.push({ of: on, is: taken.catch(() => undefined) });
       const is = await taken;
       const [{ runId }, { candle, target }] = word;
       if (is === 'new' && target === 'flat') await this.judge.wentFlat(runId, candle.getTime());
@@ -685,6 +700,14 @@ class Story {
     for (const answer of await Promise.all(isTwice ? [press(), press()] : [press()])) {
       if ('no' in answer) {
         if (answer.code === 'quant.run_not_signing') run.over ??= run.opened;
+        if (answer.code === 'quant.stop_too_wide') {
+          run.over ??= run.opened;
+          this.count('stop too wide');
+          this.must(
+            typeof this.alone === 'number' && sign === null,
+            `${short(asked.runId)} is told that its stop is too wide: ${answer.no}`,
+          );
+        }
         continue;
       }
       if (answer.is.run && answer.is.run.runId !== asked.runId) {
@@ -874,7 +897,7 @@ class Story {
     };
     const { on } = this;
     await this.asks(`by hand: ${direction} ${subAccount.slice(0, 6)}`, () => this.w.press(intent, null, on));
-    this.judge.changed();
+    this.judge.theirHand(subAccount);
     await this.pass(1);
   }
 
@@ -1003,7 +1026,10 @@ class Story {
       for (const arrives of this.answersLate.splice(0)) arrives();
       await on.runs.tick();
       if (this.isWordWaiting) await this.saysFreeze(on);
-      while (this.words.length > 0) await this.words.shift();
+      for (let next = 0; next >= 0;) {
+        next = this.words.findIndex((one) => one.of !== this.standsStill);
+        if (next >= 0) await this.words.splice(next, 1)[0]!.is;
+      }
     }
   }
 
@@ -1120,6 +1146,7 @@ class Story {
   private nextScene(): (() => Promise<void>) | undefined {
     if (this.deck.length === 0) {
       this.deck.push(...this.scenes);
+      if (this.alone !== null) this.deck.push(() => this.withoutTrouble(() => this.standsAlone()));
       // Each story begins with another one, so a few stories in a row hold them all.
       if (this.first !== null) {
         const [first] = this.deck.splice(this.first % this.deck.length, 1);
@@ -1162,18 +1189,21 @@ class Story {
     // An order is let through in a transaction. Whatever happens right before that is what its figures can't know.
     const [held, { on, isBusy }] = [new Pause(this.r.is(admits) ? 'transaction' : this.r.whole(1, most)), this];
     this.isBusy = true;
-    this.on = this.process({ death: held, ...(only && { only: () => this.numberOf(only) }) });
+    const other = this.process({ death: held, ...(only && { only: () => this.numberOf(only) }) });
+    this.on = other;
     // Whatever it begins with is asked of the process that is on right now.
-    const work = does(this.on);
+    const work = does(other);
     this.on = on;
     const isHeld = await held.stands(work);
     if (isHeld) this.say(`   (a process stands still before "${held.stoodAt}")`);
     if (isHeld) this.count('held up');
+    if (isHeld) this.standsStill = other;
     try {
       await others();
     } finally {
       if (isHeld) this.say('   (it goes on)');
       held.goOn();
+      this.standsStill = null;
       await work;
       this.isBusy = isBusy;
     }
@@ -1650,6 +1680,38 @@ class Story {
     await this.price(want === 'long' ? 0.05 : -0.05);
     if (run.over === null) await this.hears(run, want);
     await this.tick(2);
+  }
+
+  /** Only its own money stands behind a trade. Then the price goes almost as far as its stop, and up to there nothing may take it away. */
+  private async standsAlone() {
+    const { r, alone } = this;
+    const wide = r.one(['1', '2', '3', '5', '8', '12'])!;
+    const run = await this.startWhole({ ...ROOMY, stopPercent: wide });
+    if (run.key === null || run.over !== null) return;
+    const place = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)!.place;
+    if (alone === 'by hand') {
+      const leverageBps = r.one([40, 20, 10, 5])! * 10_000;
+      const intent = { kind: 'update_leverage' as const, symbol: 'BTC-PERP', leverageBps, marginMode: 'isolated' as const };
+      await this.asks(`by hand: ${leverageBps / 10_000}x alone on ${place.slice(0, 6)}`, () => this.w.press(intent, place, this.on));
+      this.judge.theirHand(place);
+      await this.pass(1);
+    }
+    const want = r.one(['long', 'short'] as const)!;
+    await this.hears(run, want);
+    await this.tick(2);
+    if (!(await this.holds(run))) return this.count('alone: opens nothing');
+    this.count('alone: opens');
+    const from = this.mark;
+    for (const share of [0.5, 0.85]) {
+      const to = from * (1 + ((want === 'long' ? -1 : 1) * share * Number(wide)) / 100);
+      await this.price(to / this.mark - 1);
+      this.must(
+        await this.holds(run),
+        `${short(run.asked.runId)} holds nothing any more at ${this.mark}, and its stop stands ${wide}% from ${from}`,
+      );
+      await this.judge.stands();
+    }
+    await this.tick();
   }
 
   /** What an idea left open they close with their own wallet, and not always with the first order they are shown. */
@@ -2198,11 +2260,22 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => db?.drop(), 30_000);
 
+/** A story takes seconds. One that isn't over after this long waits for something that never comes, and that is a fault like any other. */
+const ENDS_WITHIN_MS = 5 * MINUTE;
+async function endsInTime(story: Story, work: Promise<void>): Promise<void> {
+  let isOver = false;
+  const over = work.finally(() => (isOver = true));
+  over.catch(() => undefined);
+  const why = () => `it never ended. The last thing it told: ${story.log.at(-1)?.trim()}`;
+  await vi.waitFor(() => expect(isOver, why()).toBe(true), { timeout: ENDS_WITHIN_MS, interval: 20 });
+  await over;
+}
+
 /** One story, and with its fault everything that led to it. */
 async function tell(seed: number): Promise<ReadonlyMap<string, number>> {
-  const story = new Story(db.sql, numbers(seed), seed);
+  const story = new Story(db.sql, numbers(seed), seed, aloneIn(seed));
   try {
-    await story.go();
+    await endsInTime(story, story.go());
     if (process.env.TELL_ALL) appendFileSync(process.env.TELL_ALL, `seed ${seed}\n${story.log.join('\n')}\n\n`);
     return story.did;
   } catch (error) {

@@ -48,8 +48,11 @@ import { marketOf, parts, useBench, useDesk } from './boxes/Boxes';
 import { saveAs } from './boxes/keys';
 import { useCharts } from './boxes/DeskBar';
 import { charts, COUNTS } from './boxes/desks';
+import { useScanWatch } from './parts/scan-watch';
+import type { WatchSession } from './parts/watch-session';
+import { researchPlaces, watchAction } from './parts/research-commands';
 import { scanCharts } from './parts/scan-matches';
-import { scanPlaces, showScan, useScans } from './parts/scans';
+import { scanPlaces, showScan, useScans, type Scan } from './parts/scans';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
 import { useBeside, useDeskWords } from './boxes/words';
@@ -536,16 +539,24 @@ const ROOMS = [
   ['activity', 'Activity', ['profit'], 'history trades orders results journal pnl loss what happened'],
   ['account', 'Account', ['profile'], 'security devices password notices notifications settings'],
 ] as const;
+function ScanObserver({ alerts }: { alerts: WatchSession }) {
+  const watch = useScanWatch(usePlug(), useShell().tell);
+  useImperativeHandle(alerts.handle, () => watch, [watch]);
+  return null;
+}
+
 export function Commands({
   initial,
   reader,
   pasted,
   opening,
   chart,
+  alerts,
   dismiss,
 }: {
   initial: string;
   chart?: ReturnType<typeof searchChart>;
+  alerts?: WatchSession;
   /** The waiting field already opened the window. Route its Escape and outside press through this command. */
   dismiss?: { current: (() => void) | null };
   opening?: { current: { text: string; at: SearchSelection } | null };
@@ -556,7 +567,8 @@ export function Commands({
   const { store, hand } = useBench(),
     now = useDesk(),
     countCharts = useCharts(),
-    { newest, refresh } = useScans();
+    saved = useScans(),
+    { newest, refresh } = saved;
   const says = useDeskWords(),
     beside = useBeside();
   const places: Place[] = useMemo(() => {
@@ -729,6 +741,21 @@ export function Commands({
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
   }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market]);
+  useLayoutEffect(() => {
+    if (alerts && !alerts.handle.current) alerts.mount(<ScanObserver alerts={alerts} />);
+  }, [alerts]);
+  const watch = alerts && {
+    watching: (scan: Scan) => alerts.handle.current?.watching(scan) ?? false,
+    toggle: (scan: Scan) => alerts.handle.current?.toggle(scan),
+  };
+  const openScan = (scan: Scan) => {
+    // It may come from another tab, and the scanner has to know it by its name.
+    refresh();
+    const id = showScan(store, scan);
+    hand.go(id, true);
+    // On the scan's own name, so that a screen reader says which one stands there now.
+    if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
+  };
   const box = useCommand(reader, {
     here: () => chart?.market ?? market,
     open: (id) => go('desk', id),
@@ -738,17 +765,12 @@ export function Commands({
       ...(shell.connected ? labPlaces(p, { here: () => chart?.market ?? market, visit: (to) => go(to.room, to.market, to.part) }) : []),
       ...scanPlaces(
         newest,
-        (scan) => {
-          // It may come from another tab, and the scanner has to know it by its name.
-          refresh();
-          const id = showScan(store, scan);
-          hand.go(id, true);
-          // On the scan's own name, so that a screen reader says which one stands there now.
-          if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
-        },
+        openScan,
         () => shell.tell('That scan isn’t there any more.'),
         (scan, note) => scanCharts(p, store, scan, note),
+        watch ? (scan) => watchAction(scan, watch) : undefined,
       ),
+      ...(watch ? researchPlaces(p, store, saved, watch, openScan) : []),
     ],
     says,
     beside,

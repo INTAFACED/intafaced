@@ -1467,8 +1467,18 @@ describe('a link', () => {
       stop();
     }
   });
-  // Catches: "it is on its way to your wallet" for good, about money that has long been there.
-  it('that was used says who has it and since when, and that nothing is left to do', () => {
+  // Catches: "it is on its way to your wallet" for good, about money that has long been there, and an hour without its day once the day is over.
+  it.each([
+    { now: '2026-12-31T12:00:00', collected: '2026-12-31T11:59:00', says: 'at 11:59' },
+    { now: '2026-12-31T00:00:30', collected: '2026-12-31T00:00:00', says: 'at 00:00' },
+    { now: '2026-12-31T23:59:59', collected: '2026-12-31T00:00:00', says: 'at 00:00' },
+    { now: '2026-12-31T00:00:30', collected: '2026-12-30T23:59:30', says: 'on 30 Dec' },
+    { now: '2026-12-31T12:00:00', collected: '2026-12-30T12:00:00', says: 'on 30 Dec' },
+    { now: '2026-12-31T00:00:30', collected: '2026-12-28T00:00:30', says: 'on 28 Dec' },
+    { now: '2026-12-31T12:00:00', collected: '2026-12-28T12:00:00', says: 'on 28 Dec' },
+  ])('that was used says who has it, since when, and that nothing is left to do: $says at $now', ({ now, collected, says }) => {
+    // Without a zone both are the clock of this device, whatever its zone is.
+    vi.setSystemTime(new Date(now));
     const stop = open('sam').stop,
       sam = { handle: 'sam', handleThen: null, me: true },
       s = stand(),
@@ -1477,22 +1487,18 @@ describe('a link', () => {
         return known(s.pay.came.read())!;
       },
       mine = { goes: 'to_collector', collectedBy: sam } as const,
-      today = new Date(NOW - 60_000),
-      time = today.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      collectedAt = new Date(collected).toISOString();
     try {
       // On its way it stays open, because it can still fail.
       expect(came({ state: 'leaving', ...mine })).toMatchObject({ words: 'It is on its way to your wallet.', can: false });
       expect(came({ state: 'leaving', ...mine }).over).toBeUndefined();
       for (const state of ['leaving', 'collected'] as const) {
-        expect(came({ state, arrived: true, ...mine, collectedAt: today.toISOString() })).toMatchObject({
-          words: `You collected it at ${time}. It is in your wallet.`,
+        expect(came({ state, arrived: true, ...mine, collectedAt })).toMatchObject({
+          words: `You collected it ${says}. It is in your wallet.`,
           over: true,
         });
         expect(came({ state, arrived: true, ...mine }).words).toBe('You collected it. It is in your wallet.');
       }
-      expect(came({ state: 'collected', arrived: true, ...mine, collectedAt: new Date(NOW - 3 * 86_400_000).toISOString() }).words).toMatch(
-        /^You collected it on .*\d+.*\. It is in your wallet\.$/,
-      );
       expect(came({ state: 'collected', arrived: true })).toMatchObject({ words: expect.stringContaining('somebody has it'), over: true });
       expect(came({ state: 'returned' }).over).toBe(true);
       for (const some of [{ state: 'open', can: ['collect'] }, { state: 'sending' }, { state: 'unclear' }] as const)
