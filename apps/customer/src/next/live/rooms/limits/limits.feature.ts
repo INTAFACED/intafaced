@@ -3,7 +3,7 @@ import type { Feature } from '../../../feature';
 export default {
   name: 'What can leave',
   called: ['daily limit', 'spending limit', 'stop payments', 'what is still signed', 'what a payment was for'],
-  for: 'Limits what leaves the wallet in a day, lists what can still go, and stops anything new.',
+  for: 'Limits what a person pays people from the wallet in a day, lists what can still go, and stops new payments to people.',
   never: [
     'What was signed can still go after “stop”, and stands there until it can’t.',
     'A lower limit holds at once, a higher one after 24 hours.',

@@ -56,8 +56,8 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
         <Reading why={now.is === 'unknown' ? now.why : null} />
       )}
       <p className="rk-note">
-        It counts what you pay from your wallet to people, by link and for purchases. What you send to an address in Money isn’t counted or
-        stopped here.
+        It counts what you pay to people and by link. What you buy from a seller, and what you send to an address in Money, isn’t counted
+        yet.
       </p>
     </>
   );
@@ -77,7 +77,7 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
   return (
     <div className="lm-now">
       <Sum>{canUse(left)}</Sum>
-      <p className="lm-of">{ward.offSince === null ? 'can still be paid now' : 'could be paid, but you stopped new payments'}</p>
+      <p className="lm-of">{ward.offSince === null ? 'can still go to people now' : 'could go to people, but you stopped payments'}</p>
       <div className="lm-bar" aria-hidden>
         <i style={{ scale: `${part} 1` }} />
       </div>
@@ -217,13 +217,13 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
   const { offSince } = ward.value;
   return (
     <>
-      {head(offSince === null ? 'Stop new payments' : 'New payments are stopped')}
+      {head(offSince === null ? 'Stop paying people' : 'Payments to people are stopped')}
       <p className="rk-note">
         {offSince === null
-          ? 'No payment to a person, by link or for a purchase leaves your wallet in this app, and nothing goes into savings, until you turn it back on. What you signed before still goes.'
-          : `Since ${said(offSince, Date.now())}. No payment to a person, by link or for a purchase leaves your wallet in this app, and nothing goes into savings. What you signed before still goes.`}
+          ? 'Nothing new goes to people, into a link or into your savings, until you turn it back on. What you signed before still goes.'
+          : `Since ${said(offSince, Date.now())}. Nothing new goes to people, into a link or into your savings. What you signed before still goes.`}
       </p>
-      <p className="rk-note">Sending to an address in Money and trading aren’t stopped by this.</p>
+      <p className="rk-note">What you buy from a seller, sending to an address in Money, and trading aren’t stopped by this yet.</p>
       <button
         type="button"
         className={offSince === null ? 'press quiet' : 'press'}
@@ -240,4 +240,4 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
     </>
   );
 }
-export const TELLS = 'Say how much you pay from your wallet in a day at most. See what can still go, and stop new payments with one press.';
+export const TELLS = 'Say how much you pay people in a day at most. See what can still go, and stop paying people with one press.';
