@@ -1,5 +1,7 @@
-await page.goto(new URL('/trade', page.url()).href);
-await page.waitForTimeout(12000);
+await page.getByText('Desk', { exact: true }).last().click();
+await page.waitForSelector('.depth .level', { timeout: 30000 });
+await page.waitForTimeout(4000);
 print(page.url());
 print(await page.evaluate(() => [...document.querySelectorAll('.depth .level')].map((r) => r.dataset.price + ' ' + r.className + ' ' + r.parentElement.className)));
+print(await page.evaluate(() => document.querySelector('.prints')?.innerText.slice(0, 300) ?? 'no tape'));
 await t.snap('book');
