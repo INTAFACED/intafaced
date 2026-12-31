@@ -1,1 +1,1 @@
-return typeof t.user + ' ' + typeof t.madeWallet + ' ' + Object.getOwnPropertyNames(kit).join(',')
+return [typeof t.user?.password, typeof t.user?.email].join(' ')
