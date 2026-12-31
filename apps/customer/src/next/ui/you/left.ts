@@ -167,7 +167,11 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
             id: `kept ${one.address}`,
             face: 'lock',
             name: called,
-            more: `${ours} Whoever has your main key can go to the network without us: only your limit a day and the waits hold them.`,
+            more: `${ours} ${
+              one.key === 'wallet' || one.key === 'wallet, closed'
+                ? 'The wallet that owns it gives nothing away either, if we made it for you. Whoever has the key of one that you brought, or whose key you took out,'
+                : 'Whoever has your main key'
+            } can go to the network without us: only your limit a day and the waits hold them.`,
             at,
           },
         }

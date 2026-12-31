@@ -273,6 +273,15 @@ describe('what a freeze leaves', () => {
     expect(of({}, false)).toMatchObject({ decide: [], runs: [{ id: 'kept 0xacc' }] });
     expect(of({ canTake: null }).decide[0]!.more).toContain('up to your limit a day');
     expect(of({ everyday: null })).toMatchObject({ decide: [], runs: [{ face: 'lock' }] });
+    // Catches: "whoever has your main key" to an heir whose wallet owns the account, and a wallet of ours that seems to be open to a thief.
+    expect(line!.more).toContain('The wallet we made for you gives nothing away either');
+    expect(line!.more).toContain('if you brought your everyday wallet, or took its key out');
+    expect(of({ everyday: null }).runs[0]!.more).toContain('Whoever has your main key can go');
+    for (const key of ['wallet', 'wallet, closed'] as const) {
+      const owned = of({ everyday: null, key }).runs[0]!.more;
+      expect(owned).toContain('The wallet that owns it gives nothing away either, if we made it for you');
+      expect(owned).not.toContain('main key');
+    }
     // Nothing in it, or nothing can leave: no alarm about it. What a key asked for before stands first.
     expect(of({ inside: '0' })).toMatchObject({ decide: [], runs: [] });
     expect(of({ restsUntil: 5 })).toMatchObject({ decide: [], runs: [] });
