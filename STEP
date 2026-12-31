@@ -1,0 +1,5 @@
+console.log(JSON.stringify(await t.out(500)).slice(0,300));
+await page.goto('/money'); await page.waitForTimeout(4000);
+const b=(await page.locator('body').innerText()).replace(/\s+/g,' ');
+console.log('ALL', /Everything you have \$[\d,.]+/.exec(b)?.[0], '| MONTH', /It began with.{0,400}/.exec(b)?.[0]);
+console.log((await page.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900));
