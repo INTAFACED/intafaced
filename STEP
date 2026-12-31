@@ -1,2 +1,4 @@
+console.log(page.url());
 console.log((await page.locator('body').innerText()).slice(0,3000));
 console.log((await page.getByRole('button').allInnerTexts()).join(' | '));
+await t.snap('pay2');
