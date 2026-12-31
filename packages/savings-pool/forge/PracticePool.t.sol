@@ -88,6 +88,21 @@ contract PracticePoolTest is World {
         pool.repay(1);
         vm.expectRevert(PracticePool.NotTheBorrower.selector);
         pool.payInterest();
+        vm.expectRevert(PracticePool.NotTheBorrower.selector);
+        pool.payAhead(1);
+    }
+
+    /// A month in a minute is real money from the borrower, and takes nothing from what it owes.
+    function test_paidAheadArrivesLikeAnyInterest() public {
+        (uint256 had, uint256 books, uint256 owes) = (worth(), pool.totalAssets(), pool.interestOwed());
+        usdc.mint(borrower, 1_100 * D);
+        uint256 has = usdc.balanceOf(borrower);
+        vm.prank(borrower);
+        pool.payAhead(1_100 * D);
+        same(usdc.balanceOf(borrower), has - 1_100 * D);
+        same(pool.totalAssets(), books + 1_100 * D);
+        same(pool.interestOwed(), owes);
+        nearly(worth() - had, had * 1_100 * D / books);
     }
 
     function test_nobodyTakesSomebodyElsesShares() public {

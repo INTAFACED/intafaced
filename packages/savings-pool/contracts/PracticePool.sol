@@ -260,6 +260,14 @@ contract PracticePool {
         emit InterestPaid(amount);
     }
 
+    /// @notice Interest for time that hasn't passed, so that somebody who tries it can see a month in a minute. It is really paid, like any other.
+    function payAhead(uint256 amount) external onlyBorrower {
+        interestPaid += amount;
+        cash += amount;
+        IPracticeDollars(asset).transferFrom(borrower, address(this), amount);
+        emit InterestPaid(amount);
+    }
+
     /// @notice A loan that never comes back. Everybody in the pool carries it, by their share.
     function loseLoan(uint256 amount) external onlyBorrower {
         lent -= amount;
