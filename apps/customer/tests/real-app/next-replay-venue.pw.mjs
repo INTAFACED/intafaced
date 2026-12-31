@@ -81,6 +81,17 @@ test('J-charts-desk-20 #4 close two trades, replay the first and leave the same 
   await expect(first).toContainText(results[0]);
   await expect(last).toContainText(results[1]);
   await page.keyboard.press('Escape');
+  // A chart too narrow for the menu still plays the trade that is pressed in the list.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(menu).toHaveCount(0);
+  await button(page, 'History').click();
+  await button(page, 'Closed trades').click();
+  await button(page, 'Play back ETH long').first().click();
+  await expect(replay).toContainText('ETH long', wait);
+  await button(replay, 'Back to chart').click();
+  await expect(replay).toHaveCount(0);
+  await page.setViewportSize(size);
   expect(calls.of('submit').length).toBe(n);
   expect(await fills()).toEqual(seen);
   expect(await read('/account-summary')).toEqual(summary);
