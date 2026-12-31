@@ -1,25 +1,8 @@
 const out = [];
-const state = async (label) => out.push(label + ' | ' + (await page.evaluate(() => {
-  const g = document.querySelector('.gr-page');
-  if (!g) return 'no preview';
-  const r = document.querySelector('.gr').getBoundingClientRect();
-  return `${g.className} :: ${g.innerText.replace(/\n+/g, ' / ')} :: note=${g.parentElement.querySelector(':scope > .rk-note')?.innerText} :: gr top ${Math.round(r.top)} h ${Math.round(r.height)} of ${innerHeight}`;
-})));
-await page.getByRole('button', { name: /^Get paid/ }).first().click();
-await page.locator('.gr-sell input').waitFor({ timeout: 30000 });
-await page.waitForTimeout(2000);
-await state('empty');
-await t.snap('getpaid-empty');
 const box = page.locator('.gr-sell input');
-for (const words of ['C', 'Chess club', 'Chess club 15', 'Chess club 15 a week', 'One hour with me 120', 'Coaching 1.500', 'Trading group fifty a month', 'Vault 1234.56']) {
+for (const words of ['Trading group fifty a month', 'Vault 1234.56', 'Chess club 15 a week']) {
   await box.fill(words);
   await page.waitForTimeout(400);
-  await state(words);
+  out.push(words + ' | ' + (await page.locator('.gr-page').innerText()).replace(/\n+/g, ' / ') + ' || line: ' + (await page.locator('.gr-sell').innerText()).replace(/\n+/g, ' / ').slice(0, 250));
 }
-await box.fill('');
-await box.pressSequentially('Chess club 15 a week', { delay: 60 });
-await page.waitForTimeout(600);
-await state('typed');
-await t.snap('getpaid-typed');
-out.push('UNDER ' + (await page.locator('.gr-sell').innerText()).replace(/\n+/g, ' / '));
-throw new Error(out.join('\n'));
+throw new Error(out.join('\n').slice(0, 900));
