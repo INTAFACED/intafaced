@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Open it',exact:true}).click(); await page.waitForTimeout(6000); await t.snap('opened3');
-return (await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F…]+/g,'[w]').slice(-300)+'\n'+(await page.evaluate(()=>document.body.innerText)).slice(0,300);
+await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await page.waitForTimeout(8000); await t.snap('opened4');
+return (await page.evaluate(()=>document.body.innerText)).slice(0,300);
