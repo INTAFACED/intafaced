@@ -1,7 +1,7 @@
 /** Paying somebody, asking for money and sharing a bill are one form: an amount, who, and what for. What it holds and what it comes to. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cmp, isDec, neg } from '../../base/dec.ts';
-import type { Dec, Refused } from '../../plug.ts';
+import type { Dec, Refused, Time } from '../../plug.ts';
 import type { AskDraft, Every, Payee, PayDraft, PayProblem } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
@@ -19,7 +19,19 @@ export interface PayAsked {
   every?: Every;
   link?: boolean;
   me?: boolean;
+  times?: number;
+  /** When its form was opened first. One form is one payment, so a form that comes back filled in stays that one, and nothing goes out twice. */
+  opened?: Time;
 }
+/** The form that a payment under review was filled in with. */
+export const askedOf = (d: Exclude<PayDraft, { do: 'answer' }>): PayAsked => ({
+  way: 'pay',
+  amount: d.amount,
+  opened: d.opened,
+  ...(d.note ? { note: d.note } : {}),
+  ...(d.do === 'link' ? { link: true } : { who: [d.to] }),
+  ...(d.do === 'repeat' ? { every: d.every, times: d.times } : {}),
+});
 /** A name that was typed and isn't somebody yet. */
 export interface Hunted {
   name: string;
@@ -57,14 +69,14 @@ export function usePayForm(asked: PayAsked) {
     ),
     [note, write] = useState(asked.note ?? ''),
     [every, setEvery] = useState<Every | null>(asked.every ?? null),
-    [times, setTimes] = useState(FIRST_TIMES[asked.every ?? 'week']),
+    [times, setTimes] = useState(asked.times ?? FIRST_TIMES[asked.every ?? 'week']),
     [link, setLink] = useState(asked.link ?? false),
     [me, withMe] = useState(asked.me ?? true),
     [own, set] = useState<ReadonlyMap<string, string>>(new Map()),
     [query, seek] = useState(''),
     [hit, found] = useState<{ query: string; is: Payee | null | Refused } | null>(null),
     [looking, look] = useState(''),
-    [opened] = useState(() => Date.now()),
+    [opened] = useState(() => asked.opened ?? Date.now()),
     alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -290,6 +302,16 @@ export function usePayForm(asked: PayAsked) {
     none,
     shares,
     same,
+    /** All that stands in it, to open it once more as it is. */
+    filled: {
+      way,
+      who,
+      opened,
+      link,
+      ...(typed ? { amount: typed } : {}),
+      ...(note ? { note } : {}),
+      ...(every ? { every, times } : {}),
+    } satisfies PayAsked,
     draft: draft && bad?.weight !== 'stops' && !hunted.length ? draft : null,
     request: request && bad?.weight !== 'stops' ? request : null,
     bad,
