@@ -17,12 +17,6 @@ const audit=async(p,flag)=>{
  print(flag,'money',m.slice(0,183),'wallet',v.slice(0,126),'card',c.slice(0,160),h.slice(0,120),'pay',q.slice(0,174),r.split('At a shop').at(-1).slice(0,102),'activity',a)
 }
 
-const books=async flag=>{
- const {tool}=await import(process.cwd()+'/tooling/life/world.mjs')
- const counts=async p=>{const {free,beside}=(await tool('/standing',{owner:p.id})).body;return {free,beside}}
- print(flag,'buyer',await counts(W.buyer),'shop',await counts(W.shop))
-}
-
 const invoice=async (who,account,cost,ref)=>{
  await go(B,'/my/pay')
  await tap(B,/^Pay an invoice/)
@@ -39,8 +33,18 @@ const invoice=async (who,account,cost,ref)=>{
 }
 const orders=async()=>print('bank orders',(await W.buyer.read('bankPay.orders')).map(({stage,debit,minor,currency,billLabel,reference})=>[stage,debit,minor,currency,billLabel,reference]))
 
+const books=async flag=>{
+ const {tool}=await import(process.cwd()+'/tooling/life/world.mjs')
+ const counts=async p=>{const {free,beside}=(await tool('/standing',{owner:p.id})).body;return {free,beside}}
+ print(flag,'buyer',await counts(W.buyer),'shop',await counts(W.shop))
+}
 
-await go(B,'/my/card');await tap(B,'Unfreeze');await wait(2250)
-await books('Thawed');await audit(B,'Thawed')
-await orders()
+
+await orders();await books('Before the return');t.step='next banking day'
+const now=Date.now()
+await kit.clock(new Date(now+3*86400000+300000).toISOString())
+print('Days advanced',(Date.now()-now)/86400000)
+await wait(7500);await books('After the return')
+await home();await wait(1800);await go(B,'/money');await wait(1700);await orders();await audit(B,'Return')
+
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
