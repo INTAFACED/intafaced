@@ -400,7 +400,15 @@ if (await postgresAvailable(url)) {
     };
     await local.stopped({ ...event, userId: b.id });
     expect(await local.review(a.id, id)).toEqual(selected);
-    const exposure = { at: endedAt, state: 'closed' } as const;
+    const closing = { at: endedAt, state: 'closing' } as const;
+    await local.stopped({ ...event, exposure: closing });
+    expect(await local.review(a.id, id)).toBeNull();
+    expect(await local.ask(proof({ tool: 'watch' }))).toMatchObject({ job: { stopped: { exposure: closing } } });
+    const later = { at: new Date(Date.parse(endedAt) + 1000).toISOString(), state: 'unknown' } as const;
+    await local.stopped({ ...event, exposure: later });
+    await local.stopped({ ...event, exposure: closing });
+    expect(await local.ask(proof({ tool: 'watch' }))).toMatchObject({ job: { stopped: { exposure: later } } });
+    const exposure = { at: new Date(Date.parse(endedAt) + 2000).toISOString(), state: 'closed' } as const;
     await local.stopped({ ...event, exposure });
     await local.stopped({ ...event, reason: 'strategy_failed' });
     const status = await local.ask(proof({ tool: 'watch' }));

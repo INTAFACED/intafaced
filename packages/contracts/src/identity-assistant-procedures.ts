@@ -105,6 +105,9 @@ export const assistantJob = z.strictObject({
       at: z.iso.datetime(),
       exposure: z.strictObject({ at: z.iso.datetime(), state: z.enum(['closed', 'closing', 'unknown']) }).optional(),
       reason: z.enum([
+        'user_stop',
+        'liquidated',
+        'account_frozen',
         'attempts_exhausted',
         'daily_loss',
         'total_loss',

@@ -3,6 +3,7 @@
  * is filtered out, or further down, stays new. It keeps its mark for this visit, so that nobody loses what was new by looking.
  */
 import { memo, useContext, useEffect, useRef, useState, type JSX, type RefObject } from 'react';
+import type { Visit } from '../../base/house.ts';
 import type { Message } from '../../plug/markets.ts';
 import type { Plug, Position } from '../../plug.ts';
 import { Face, HouseIs, day, hour, many, useKnown, usePlug } from '../columns/kit.tsx';
@@ -49,6 +50,12 @@ function pageOf(plug: Plug, m: Message): Page | null {
   if (m.market && (known(plug.daily?.asset(m.market).read()) || known(plug.markets.read())?.some((x) => x.id === m.market)))
     return coinOf(plug, m.market);
   return m.about === 'money' ? { k: 'activity' } : null;
+}
+
+/** The very thing in another room that a notice is about. It goes before the page of its coin. */
+function roomOf(plug: Plug, m: Message): Visit | null {
+  if (plug.follow && m.look) return { room: 'follow', part: m.look };
+  return plug.alone && m.idea ? { room: 'lab', part: m.idea } : null;
 }
 
 type Inbox = NonNullable<Plug['daily']>['inbox'];
@@ -158,7 +165,8 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
                 page={pageOf(plug, m)}
                 base={m.market ? baseOf(plug, m.market) : null}
                 open={open}
-                look={leave && plug.follow && m.look ? () => leave({ room: 'follow', part: m.look! }) : null}
+                to={leave ? roomOf(plug, m) : null}
+                leave={leave}
               />
             </div>
           );
@@ -196,7 +204,8 @@ const One = memo(function One({
   page,
   base,
   open,
-  look,
+  to,
+  leave,
 }: {
   m: Message;
   words: string;
@@ -204,7 +213,8 @@ const One = memo(function One({
   page: Page | null;
   /** The coin it is about. */ base: string | null;
   open(page: Page): void;
-  /** Leads to the answer about a trader that it tells of. */ look: (() => void) | null;
+  /** The answer about a trader, or the idea at work, that it tells of. */ to: Visit | null;
+  leave: ((to: Visit) => void) | undefined;
 }): JSX.Element {
   const inside = (
     <>
@@ -226,8 +236,8 @@ const One = memo(function One({
   );
   return (
     <>
-      {page || look ? (
-        <button type="button" className="y-one" onClick={() => (look ? look() : page && open(page))}>
+      {page || to ? (
+        <button type="button" className="y-one" onClick={() => (to ? leave?.(to) : page && open(page))}>
           {inside}
         </button>
       ) : (
