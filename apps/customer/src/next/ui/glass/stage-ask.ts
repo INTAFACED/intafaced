@@ -1111,6 +1111,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         asset = a && Number(has(a)) && mayGo.includes(a.symbol) ? a.symbol : undefined,
         stays = a && !asset && Number(has(a)) ? staysHome(plug) : null,
         amount = goes(asset),
+        /** What the form is filled in with stands on the line that opens it. */
+        what = !amount ? (asset ?? 'money') : asset && asset !== 'USDC' ? `${exactWords(amount)} ${asset}` : inSum(amount),
         // The form says it as well; here it stands before anything is opened.
         why =
           who && amount
@@ -1124,7 +1126,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           ? of(
               deed,
               null,
-              `Send ${asset ?? (amount ? `$${amount}` : 'money')} to ${who.name ?? short(who.address)}`,
+              `Send ${what} to ${who.name ?? short(who.address)}`,
               why ?? (amount ? 'You see the review before anything is sent.' : 'Say how much.'),
               { k: 'send', to: who.address, name: who.name, ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) },
               amount ? 'Go on' : 'Say how much',
@@ -1133,7 +1135,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           : of(
               deed,
               null,
-              `Send ${asset ?? 'money'} to somebody`,
+              `Send ${what} to somebody`,
               meant.length > 1
                 ? `${meant.length} people are called that. Choose who.`
                 : /\b0x/.test(rest)
