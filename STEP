@@ -1,8 +1,18 @@
 const tk = async () => [await page.locator('.ticket').first().getAttribute('data-market'), await page.locator('.ticket input').first().inputValue()].join(' ');
-const qOf = async w => { const d=w.getByRole('dialog').filter({hasText:'Change the order market'}); return (await d.count()) && await d.first().isVisible() ? 'question open' : 'no question'; };
-const out = page.context().waitForEvent('page',{timeout:20000}); await page.locator(`[data-menu="chart1"]`).click(); await page.getByRole('button',{name:/Own window/}).first().click(); const win = await out; await win.waitForTimeout(3500);
-globalThis.ch = win;
-await win.locator('.boxMark').first().click(); await win.waitForTimeout(1200);
-print('PICKER:', (await win.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
-print(await win.evaluate(()=>[...document.querySelectorAll('button,[role=radio],[role=option]')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label')||e.textContent.trim()).filter(x=>/group|alone|own|^[1-9]$/i.test(x)).join(' | ')));
-await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-picker.png'});
+const win = globalThis.ch;
+const qOf = async () => { const d=win.getByRole('dialog').filter({hasText:'Change the order market'}); return (await d.count()) && await d.first().isVisible() ? 'question open' : 'no question'; };
+// open the question, then move the panel to group 2
+await win.getByText('ETH',{exact:true}).first().click(); await win.waitForTimeout(1200); print('asked:', await qOf());
+await win.locator('.boxMark').first().click().catch(e=>print('mark not pressable while asked')); await win.waitForTimeout(900);
+await win.getByRole('button',{name:/^Group 2/}).click().catch(e=>print('no group 2 button')); await win.waitForTimeout(1200);
+print('after group 2:', await qOf(), '| ticket', await tk(), '| chart mark', (await win.locator('.boxMark').first().innerText()).replace(/\s+/g,' '));
+await win.keyboard.press('Escape'); await win.waitForTimeout(500);
+// research group changes at once
+await win.locator('.boxMark').first().click(); await win.waitForTimeout(900); await win.getByText('SOL',{exact:true}).first().click(); await win.waitForTimeout(1500);
+print('group 2 picks SOL:', await qOf(), '| chart mark', (await win.locator('.boxMark').first().innerText()).replace(/\s+/g,' '), '| ticket', await tk());
+await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-group2.png'});
+await win.close(); await page.waitForTimeout(1500);
+// main window changes at once
+await page.getByRole('button',{name:/^ETH /}).first().click(); await page.waitForTimeout(1500); print('main list ETH: dialogs', await page.getByRole('dialog').count(), '| ticket', await tk());
+await page.getByRole('button',{name:/^BTC /}).first().click(); await page.waitForTimeout(1500); print('main back BTC | ticket', await tk());
+await page.locator('.ticket input').first().fill('37');
