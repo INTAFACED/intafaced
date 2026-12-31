@@ -1,5 +1,8 @@
-await t.snap('17-before-pull');
-const tag = page.getByText(/^Stop$/).first();
-const b = await page.locator('text=Stop').first().boundingBox().catch(()=>null);
-const all = await page.evaluate(()=>[...document.querySelectorAll('button,[role=slider]')].filter(e=>/stop|auto-sell/i.test(e.getAttribute('aria-label')||'')).map(e=>{const r=e.getBoundingClientRect(); return {l:e.getAttribute('aria-label'), x:r.x,y:r.y,w:r.width,h:r.height}}));
-return {b, all};
+await page.mouse.move(690,242); await page.waitForTimeout(400);
+await page.mouse.down(); await page.mouse.move(690,260,{steps:6}); await page.mouse.move(690,282,{steps:8});
+await t.snap('18-pulling');
+await page.mouse.up(); await page.waitForTimeout(1500);
+await t.snap('19-pulled');
+const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+const k=all.indexOf('Review ·');
+return {review: all.slice(k,k+700)};
