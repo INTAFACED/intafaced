@@ -1,4 +1,12 @@
-await page.keyboard.press('Enter');
-await t.draws(30);
-await t.snap('desk1');
-return {url: page.url(), head: await page.locator('body').ariaSnapshot().then(s=>s.slice(0,3000))};
+const list = ["is this real money", "can I lose my own money", "whose money is this", "are the prices real", "how do I close my trade", "how do I get out", "close my account", "buy 200 of bitcoin and sell if it falls 3%", "buy 200 of bitcoin and sell when it gets scary", "alert me when eth rsi below 30", "tell me when btc is under the 200 day moving average", "alert golden cross eth", "alert me on macd", "alert btc funding above 0.01%", "alert me if eth falls 10% in a day", "alert me if eth rsi below 30 and btc above 60000", "trailing stop $3 on sol", "long btc 1000 with a 2% trailing stop", "buy $5000 of btc over 30 minutes", "long btc $5000 twap 1h", "show me btc on the 15 minute chart", "show me markets with rising open interest", "debit card", "forgot password", "average r"];
+await page.keyboard.press('Escape'); await t.go('/home');
+const out = [];
+for (const s of list) {
+  try {
+    let a = await t.ask(s);
+    a = String(a).replace(/\s+/g,' ');
+    out.push(`» ${s}\n  ${a.slice(0,600)}`);
+  } catch (e) { out.push(`» ${s}\n  ERR ${String(e.message).replace(/\s+/g,' ').slice(0,300)}`); }
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
+return out.join('\n');
