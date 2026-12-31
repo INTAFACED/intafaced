@@ -133,7 +133,12 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     },
     { weight: 4, does: async () => story.shuts(story.who()) },
   ];
-  const act = () => dice.byWeight(acts, ({ weight }) => weight).does();
+  /** Something really happens: whatever isn't possible yet is another one. */
+  const act = async (): Promise<void> => {
+    const [calls, notices] = [story.calls, story.log.length];
+    for (let n = 0; n < 6 && story.calls === calls && story.log.length === notices; n++)
+      await dice.byWeight(acts, ({ weight }) => weight).does();
+  };
 
   let failure: unknown = null;
   try {
@@ -218,7 +223,7 @@ async function settles(story: Story, look: Look): Promise<void> {
   for (const visit of story.visits)
     if (visit.open !== null)
       await until(
-        `the bank takes no ${String(visit.open['is'])} for ${visit.purchase.id}`,
+        `the bank takes no ${visit.open.is} for ${visit.purchase.id}`,
         async () => (await story.sends(visit), visit.open === null),
         8_000,
       );

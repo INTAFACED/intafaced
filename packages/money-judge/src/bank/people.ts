@@ -1,6 +1,7 @@
 import { parseScaledDecimal } from '@intafaced/contracts/compact-decimals';
 import type { Purchase } from './purchase.js';
 import { Setting } from './past.js';
+import type { ShopNotice } from './town.js';
 
 /** Money that came or went under a key of its own. `took` is null until somebody heard what became of it. */
 export interface Moved {
@@ -55,8 +56,8 @@ export interface Visit {
   /** What it was told about its question. */
   yes: boolean | null;
   /** What it sent and hasn't heard about. Nothing else goes out before that. */
-  open: Readonly<Record<string, unknown>> | null;
-  readonly sent: Readonly<Record<string, unknown>>[];
+  open: ShopNotice | null;
+  readonly sent: ShopNotice[];
   taken: bigint;
   back: bigint;
   disputed: bigint;

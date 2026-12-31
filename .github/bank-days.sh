@@ -24,6 +24,6 @@ PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 cd packages/money-judge
 B=$(ls -d /tmp/bank-* | sort | sed -n "$(( (MACHINE - 1) % 3 + 1 ))p"); echo "$B" > $O/which.txt
-timeout 900 node dist/bank/play.js --root $B --program $B/svc-bank --nats /tmp/nats-server --from $((MACHINE * 1000)) --days 6 --steps 40 --at-once 2 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
+timeout 540 node dist/bank/play.js --root $B --program $B/svc-bank --nats /tmp/nats-server --from $((MACHINE * 1000 + 10)) --days ${DAYS:-14} --steps 45 --at-once 3 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

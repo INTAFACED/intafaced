@@ -13,7 +13,7 @@ const OURS = [
   'partner:incoming-payments',
   'partner:fees',
 ];
-const amountOf = (row: Row): bigint => centsOf(row['amount'] ?? row['balance'] ?? '0');
+const amountOf = (row: Row): bigint => centsOf(row['amount']);
 
 /** Reads what the bank says, and holds it against what happened. */
 export class Look {
@@ -58,9 +58,7 @@ export class Look {
       const rows = await bank.partner('/accounts', who.id);
       if (rows === null) return null;
       this.seen++;
-      const main = rows.filter(
-        (row) => !at(row, 'account', 'spaceId') && !at(row, 'spaceId') && String(at(row, 'account', 'assetId') ?? row['assetId']) === USD,
-      );
+      const main = rows.filter((row) => row['spaceId'] === null && row['asset'] === USD);
       const free = main.reduce((sum, row) => sum + amountOf(row), 0n);
       if (free < 0n) return `${who.name} has ${dollars(free)}`;
       const off = this.near(story.free(who), free);

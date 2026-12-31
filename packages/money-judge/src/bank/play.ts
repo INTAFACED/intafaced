@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -29,9 +30,6 @@ if (!isBuilt(root, program)) throw new Error(`no built bank at ${program}, or no
 const [from, days, steps] = [Number(v.from), Number(v.days), Number(v.steps)];
 if (![from, days, steps].every(Number.isSafeInteger) || days < 1) throw new Error('--from, --days and --steps are whole numbers');
 
-const store = mkdtempSync(join(tmpdir(), 'money-judge-nats-'));
-const natsPort = await freePort();
-const nats = spawn(v.nats, ['-js', '-a', '127.0.0.1', '-p', String(natsPort), '-sd', store], { stdio: 'ignore' });
 const server = await startPostgres('money-judge-bank');
 const template = await server.database('template_bank');
 const at = (name: string) => Object.assign(new URL(template), { pathname: `/${name}` }).href;
@@ -51,18 +49,19 @@ const made = spawnSync(program, ['migrate'], {
   },
 });
 if (made.status !== 0) throw new Error(`the tables could not be made:\n${made.stdout}${made.stderr}`);
-await until(
-  'nats to listen',
-  () =>
-    import('node:net').then(
-      ({ connect }) =>
-        new Promise<boolean>((done) => {
-          const socket = connect(natsPort, '127.0.0.1', () => (socket.destroy(), done(true)));
-          socket.once('error', () => done(false));
-        }),
-    ),
-  { good: Boolean, seconds: 10, everyMs: 50 },
-);
+/** Of one day alone: two days on one server would write into each other's streams. */
+async function mail(): Promise<{ readonly url: string; end(): void }> {
+  const store = mkdtempSync(join(tmpdir(), 'money-judge-nats-'));
+  const port = await freePort();
+  const nats = spawn(v.nats, ['-js', '-a', '127.0.0.1', '-p', String(port), '-sd', store], { stdio: 'ignore' });
+  const answers = (): Promise<boolean> =>
+    new Promise((done) => {
+      const socket = connect(port, '127.0.0.1', () => (socket.destroy(), done(true)));
+      socket.once('error', () => done(false));
+    });
+  await until('nats to listen', answers, { good: Boolean, seconds: 10, everyMs: 50 });
+  return { url: `nats://127.0.0.1:${port}`, end: () => (nats.kill('SIGKILL'), rmSync(store, { recursive: true, force: true })) };
+}
 const admin = postgres(at('postgres'), { max: 1, onnotice: () => undefined });
 if (v.out !== undefined) mkdirSync(v.out, { recursive: true });
 const seeds = Array.from({ length: days }, (_, i) => from + i);
@@ -74,15 +73,17 @@ const worker = async (): Promise<void> => {
     if (v.first && wrong.length > 0) return;
     const name = `bank_day_${seed}`;
     await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE template_bank`);
+    const post = await mail();
     const day = await playBankDay({
       seed,
       steps,
       root,
       program,
       database: at(name),
-      nats: `nats://127.0.0.1:${natsPort}`,
+      nats: post.url,
       ...(v.live ? { live: (line: string) => void process.stderr.write(`${line}\n`) } : {}),
     });
+    post.end();
     await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
     sum.days++;
     for (const key of ['purchases', 'calls', 'starts', 'looks'] as const) sum[key] += day[key];
@@ -98,8 +99,6 @@ try {
 } finally {
   await admin.end();
   await server.stop();
-  nats.kill('SIGKILL');
-  rmSync(store, { recursive: true, force: true });
 }
 process.stdout.write(
   `${sum.days} days, ${wrong.length} wrong${wrong.length > 0 ? ` (${wrong.map((d) => d.seed).join(', ')})` : ''}: ${sum.purchases} purchases, ` +

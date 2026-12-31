@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Cut } from '../power.js';
 import { Card, centsOf, dollars, Somebody, type Dated, type Moved, type Status, type Till, type Visit } from './people.js';
 import { Purchase, type Heard } from './purchase.js';
-import type { Answer, BankTown, Listens, Notice, Post } from './town.js';
+import type { Answer, BankTown, Listens, Notice, Post, ShopNotice } from './town.js';
 import { at, parsed, type Said } from './wires.js';
 
 /** What has to be true after every step, whatever breaks. */
@@ -31,8 +31,6 @@ const DAY_MS = 86_400_000;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const DECIDED = z.object({ approved: z.boolean() });
-/** How long after a call ended without an answer the bank can still be at it. */
-const LINGERS_MS = 5_000;
 
 export class Story implements Listens {
   readonly log: string[] = [];
@@ -321,7 +319,7 @@ export class Story implements Listens {
     }
     await this.sends(visit, { id, is: 'ask', card: card.id, minor: cents.toString(), currency: 'USD', shop });
   }
-  async follows(visit: Visit, is: Notice['is'], cents: bigint, last?: boolean): Promise<void> {
+  async follows(visit: Visit, is: Notice['is'], { cents, last }: { readonly cents: bigint; readonly last?: boolean }): Promise<void> {
     const { id, card } = visit.purchase;
     await this.sends(visit, {
       id: `${is}-${visit.sent.length}-${id}`,
@@ -334,11 +332,11 @@ export class Story implements Listens {
     });
   }
   /** Sends what a shop has to say, or says it again word for word. */
-  async sends(visit: Visit, what: Readonly<Record<string, unknown>> | null = visit.open): Promise<void> {
+  async sends(visit: Visit, what: ShopNotice | null = visit.open): Promise<void> {
     if (what === null) return;
     if (visit.open === null) visit.sent.push(what);
     visit.open = what;
-    const notice = what as Notice & Readonly<Record<string, unknown>>;
+    const notice = what;
     const said = await this.at.shop(notice);
     this.say(`the shop sends ${this.words(notice)}: ${said === null ? 'no answer' : `${said.status} ${said.text.slice(0, 80)}`}`);
     if (said === null || said.status >= 500) return;
@@ -378,19 +376,19 @@ export class Story implements Listens {
         ] as const,
         ([, weight]) => weight,
       )[0];
-      if (how === 'all') return this.follows(visit, 'cleared', left, true);
+      if (how === 'all') return this.follows(visit, 'cleared', { cents: left, last: true });
       if (how === 'part') {
         const now = some(left);
-        return this.follows(visit, 'cleared', now, now === left || dice.chance(0.4));
+        return this.follows(visit, 'cleared', { cents: now, last: now === left || dice.chance(0.4) });
       }
-      if (how === 'tip') return this.follows(visit, 'cleared', left + some(left / 5n + 1n), true);
-      return this.follows(visit, 'released', some(left));
+      if (how === 'tip') return this.follows(visit, 'cleared', { cents: left + some(left / 5n + 1n), last: true });
+      return this.follows(visit, 'released', { cents: some(left) });
     }
     const kept = visit.taken - visit.back;
     if (kept <= 0n) return void (visit.isOver = true);
-    if (visit.disputed > 0n) return this.follows(visit, dice.one(['won', 'lost'] as const), visit.disputed);
-    if (dice.chance(0.25) && visit.back === 0n && visit.taken <= visit.cents) return this.follows(visit, 'dispute', kept);
-    return this.follows(visit, 'refund', some(kept));
+    if (visit.disputed > 0n) return this.follows(visit, dice.one(['won', 'lost'] as const), { cents: visit.disputed });
+    if (dice.chance(0.25) && visit.back === 0n && visit.taken <= visit.cents) return this.follows(visit, 'dispute', { cents: kept });
+    return this.follows(visit, 'refund', { cents: some(kept) });
   }
 
   // ---- what goes wrong
