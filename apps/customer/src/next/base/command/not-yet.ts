@@ -29,12 +29,11 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
     'markets technicals',
   ],
   [
-    /\b(?:light|dark|night) (?:mode|theme)\b|\btheme\b/,
-    'One look here, with no light or dark to choose',
+    /\b(?:news|headlines|cpi|fomc)\b|\b(?:economic|macro|earnings|events?) calendar\b|\bearnings (?:dates?|season)\b/,
+    'No news here yet',
     [],
-    'bigger smaller desk settings',
+    'markets pulse technicals alert',
   ],
-  [/\b(?:news|headlines|calendar|cpi|fomc|earnings)\b/, 'No news here yet', [], 'markets pulse technicals alert'],
   [
     /\bnew(?:est|ly)? (?:listings?|listed|coins?|tokens?|markets?)\b|\bjust listed\b/,
     'No list of new coins yet',

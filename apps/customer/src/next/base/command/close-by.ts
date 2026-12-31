@@ -22,7 +22,7 @@ target tp profit takeprofit
 risk danger hurt safe liquidation liq liquidated margin leverage
 size sizing calculator calc calculate much position
 alert alerts alarm notify notification notifications ping remind push phone telegram sms email
-history journal past closed results result performance stats statistics pnl win winrate rate winners average expectancy factor drawdown sharpe
+history journal calendar past closed results result performance stats statistics pnl win winrate rate winners average expectancy factor drawdown sharpe
 fees fee cost costs commission slippage spread
 withdraw withdrawal cashout payout bank send transfer pay rent bill bills salary card
 deposit fund topup add wallet money cash
@@ -40,6 +40,8 @@ help support how what guide learn tutorial tour
   .trim()
   .split('\n')
   .map((line) => new Set(line.split(' ')));
+/** A word of trading or of this product, and so nobody's name. */
+export const isOurs = (w: string): boolean => SAME.some((line) => line.has(w));
 const EMPTY = new Set(
   'a an the my me i you your of in on at to for from with and or is it be do can could would will want need please show open give get go see find put set make let now today all this that some any btc add save reset use turn'.split(
     ' ',
@@ -69,6 +71,7 @@ const TOGETHER: readonly (readonly [RegExp, string])[] = [
   [/\bmy (?:phone|mobile)\b|\b(?:push|telegram|sms)\b/g, 'notifications notices alert'],
   [/\b(?:font|text|letter|writing) ?(?:size)?\b/g, 'bigger letters'],
   [/\brent\b/g, 'pay bill send'],
+  [/\b(?:light|dark|night) (?:mode|theme)\b|\bthemes?\b/g, 'colours settings bigger'],
   [/\b(?:log|linear|logarithmic) scale\b|\b(?:draw )?(?:an? )?trend ?lines?\b|\b(?:\d{1,2}[mhdw]|[1-9] charts?)\b/g, 'chart'],
 ];
 function wordsIn(text: string): string[] {
@@ -108,6 +111,8 @@ export function closeBy(s: Seen, typed: string): Group[] {
     /** A coin that was named stays the coin of the lines below. */
     named = plain(typed)
       .split(' ')
+      // There is a coin called ME, and one called ALL.
+      .filter((w) => !EMPTY.has(w))
       .flatMap((w) => names.calls.get(w) ?? [])
       .find((m) => m.kind === 'perp'),
     coin = (named?.base ?? (here?.kind === 'perp' ? here.base : 'btc')).toLowerCase(),

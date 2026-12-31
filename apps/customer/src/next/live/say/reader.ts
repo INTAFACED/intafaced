@@ -20,6 +20,7 @@ import {
   num,
   ONE,
   parse,
+  dollarsOrCoins,
   posOf,
   round,
   targetOf,
@@ -202,9 +203,6 @@ export const called = (w: string, book: Names): readonly Market[] | undefined =>
   book.exact.get(w) ?? (KNOWN.includes(w) ? undefined : book.said.get(plain(w).replaceAll(' ', '')));
 
 /** What decorates a line and says nothing. The letters keep their place, so that a screen can still colour them. */
-/** Short enough to stand in one line beside what was typed: its end is where it asks. */
-const dollarsOrCoins = (dollars: readonly string[], many: Amount, coin: string, worth: Amount): string =>
-  `Dollars or coins? ${dollars.map((one) => `$${one}, `).join('')}or ${num(many)} ${coin} ($${usd(worth).replace(/(?:\.00)? USDC$/, '')}).`;
 const blank = (x: string): string => ' '.repeat(x.length);
 const clean = (line: string): string =>
   line

@@ -6968,7 +6968,7 @@ asked what are the fees → 1 0 1 1 0 0 1 0 0 1 0 0 0 0 1 0 0 1 0
 asked how far to liquidation → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 asked are my positions protected → 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 asked what happened while i was away → 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0
-asked which trades have no stop → 0 0 0 0 0 0 3 0 0 0 0 0 0 0 3 0 0 0 0
+asked which trades have no stop → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 2 0 0 0 0
 asked how is my btc doing → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked how much btc do i own → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked how much doge do i have → 0 0 0 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0

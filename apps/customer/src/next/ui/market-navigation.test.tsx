@@ -422,8 +422,8 @@ test('search keeps focus in the field and announces the coin Enter will open', (
   expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: other.base });
 });
 
-// Catches: trapping Tab when the last result disappears (#17720). The command engine never sees the browser's Tab.
-test('with no search result, Tab in either direction is left to the browser', () => {
+// Catches: Tab that leaves the line while rows stand under it (#17720). The command engine never sees the browser's Tab.
+test('with nothing exact, Tab moves over the nearest rows and opens none of them', () => {
   const { field, type, open } = search(true);
   const taken = (shiftKey: boolean) => {
     const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
@@ -435,10 +435,9 @@ test('with no search result, Tab in either direction is left to the browser', ()
   type('bt');
   expect(taken(false)).toBe(true);
   type('zzzzzzzzzz');
-  expect(field.hasAttribute('aria-activedescendant')).toBe(false);
-  expect(field.getAttribute('aria-expanded')).toBe('false');
-  expect(taken(false)).toBe(false);
-  expect(taken(true)).toBe(false);
+  expect(field.getAttribute('aria-expanded')).toBe('true');
+  expect(taken(false)).toBe(true);
+  expect(taken(true)).toBe(true);
   expect(open).not.toHaveBeenCalled();
 });
 

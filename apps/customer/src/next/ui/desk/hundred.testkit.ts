@@ -111,7 +111,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
   ],
   arrange: [
     ['hide order book', /^Your desk: Hide Order book/],
-    ['dark mode', /^One look here, with no light or dark to choose/],
+    ['dark mode', /^Closest to that: .*(?:settings|bigger)/i],
     ['add a widget', /^Go to: Add a panel/],
     ['save layout', /^Your desk: Save this desk/],
     ['hotkeys', /^(?:Go to|Best match): Shortcuts/],

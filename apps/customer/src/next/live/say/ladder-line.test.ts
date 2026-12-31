@@ -59,14 +59,14 @@ const read = (line: string, here: string | null = 'BTC-PERP') => {
 
 // Catches: several orders with a side, a sum, a count or a stop nobody said.
 it.each([
-  ['scale into eth 3000 3 orders from 90 to 95 stop 85', { market: 'ETH-PERP', side: 'long', count: 3, from: '90', to: '95', stop: '85' }],
+  ['scale into eth $3000 3 orders from 90 to 95 stop 85', { market: 'ETH-PERP', side: 'long', count: 3, from: '90', to: '95', stop: '85' }],
   [
-    'buy ladder btc 3000 from 90 to 95 4 orders no stop',
+    'buy ladder btc 3000 usd from 90 to 95 4 orders no stop',
     { market: 'BTC-PERP', side: 'long', count: 4, from: '90', to: '95', stop: 'none' },
   ],
   ['short ladder eth $3,000 5 orders 105 to 110 stop 115', { market: 'ETH-PERP', side: 'short', count: 5, stop: '115' }],
   // More of what is open is more of that side.
-  ['scale into sol 3000 3 orders from 105 to 110 stop 115', { market: 'SOL-PERP', side: 'short', count: 3 }],
+  ['scale into sol $3000 3 orders from 105 to 110 stop 115', { market: 'SOL-PERP', side: 'short', count: 3 }],
 ])('“%s” is that and nothing more', (line, want) => {
   expect(read(line)).toMatchObject({ do: 'ladder', size: { in: 'quote', amount: '3000' }, target: 'none', ...want });
 });
@@ -74,9 +74,24 @@ it.each([
   ['scale into eth 3 orders', /how much/i],
   ['ladder btc 3000 from 90 to 95 4 orders', /buy or sell/i],
   ['buy ladder btc 3000 from 90 to 95', /how many orders/i],
-  ['scale into eth 3000 3 orders', /from|between|which prices/i],
-  ['scale into eth 3000 3 orders from 90 to 95', /stop/i],
-  ['buy ladder btc 3000 from 90 to 95 40 orders no stop', /2 to 10/i],
+  ['scale into eth $3000 3 orders', /from|between|which prices/i],
+  ['scale into eth $3000 3 orders from 90 to 95', /stop/i],
+  ['buy ladder btc $3000 from 90 to 95 40 orders no stop', /2 to 10/i],
 ])('“%s” asks for the one thing that is missing', (line, asks) => {
   expect(read(line)).toMatch(asks);
+});
+// Catches: coins read as dollars or the other way round. 5,000 of a cheap coin would be an order many times the one that was meant.
+it.each(['buy ladder eth 20 3 orders from 90 to 95 stop 85', 'buy ladder 20 eth 3 orders from 90 to 95 stop 85'])(
+  'asks whether the number in “%s” is dollars or coins, and either answer goes on',
+  (line) => {
+    const { draft, problems, next } = say(line, null);
+    expect([draft, problems[0]?.words]).toEqual([null, 'Dollars or coins? $20, or 20 ETH ($2,000).']);
+    expect(next?.map((one) => read(one))).toMatchObject([
+      { do: 'ladder', market: 'ETH-PERP', size: { in: 'quote', amount: '20' } },
+      { do: 'ladder', market: 'ETH-PERP', size: { in: 'base', amount: '20' } },
+    ]);
+  },
+);
+it('puts nothing in place of a number that stands twice', () => {
+  expect(say('buy ladder eth 90 3 orders from 90 to 95 stop 85', null).next).toEqual([]);
 });

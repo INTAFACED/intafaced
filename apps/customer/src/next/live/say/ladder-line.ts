@@ -6,7 +6,7 @@ import type { Dec, Draft, Market, MarketId, Said } from '../../plug';
 import { amountOf } from '../../base/command/words.ts';
 import { whichDollars } from '../../base/command/numbers.ts';
 import { cmp } from '../../base/dec.ts';
-import { div, mul, num, ONE, parse, text, toStep, type Look } from './seen';
+import { div, dollarsOrCoins, mul, num, ONE, parse, text, toStep, type Look } from './seen';
 
 const ORDERS = String.raw`(?:limit\s+)?(?:orders?|buys?|sells?|bids?|asks?|entries|steps?|parts?|rungs?|limits)`,
   N = String.raw`\$?\d[\d.,]*k?`;
@@ -43,7 +43,8 @@ export function ladderLine(
       take(new RegExp(String.raw`\s(?:from|between)\s+(${N})\s+(?:to|and|down to|up to)\s+(${N})(?=\s)`, 'i')) ??
       take(new RegExp(String.raw`\s(${N})\s*(?:to|-|–)\s*(${N})(?=\s)`, 'i')),
     told = /\b(?:short|sell)\b/i.test(left) ? 'short' : /\b(?:long|buy)\b/i.test(left) ? 'long' : null,
-    size = take(new RegExp(String.raw`\s(${N})(?:\s*(?:usdc?|dollars?|bucks|worth))?(?=\s)`, 'i')),
+    /** "Exactly 20" is the answer "coins" to "Dollars or coins?". */
+    size = take(new RegExp(String.raw`\s(exactly\s+)?(${N})(\s*(?:usdc?|dollars?|bucks|worth))?(?=\s)`, 'i')),
     rest = left.split(/\s+/).filter((w) => w && !FILLER.test(w)),
     named = rest.flatMap((w) => coin(w.toLowerCase()).filter((m) => m.kind === 'perp')),
     m = rest.length ? named[0] : here ? look.market(here) : null;
@@ -67,22 +68,35 @@ export function ladderLine(
     way = side === 'long' ? -1n : 1n;
   if (!many) return ask('size', 'How many orders, from 2 to 10?', `${typed} 3 orders`);
   if (!size) return ask('size', 'How much in all of them together?', `${typed} $1000`);
-  const which = whichDollars(size[1]!);
+  const [, coins, sum = '', dollars] = size,
+    amount = amountOf(sum);
+  if (!amount) return ask('size', 'One of these numbers can’t be read.');
+  const which = coins ? null : whichDollars(sum);
   if (which) return ask('size', which);
+  // A bare number can be either, and the one may be a thousand times the other.
+  if (!coins && !dollars && !sum.startsWith('$')) {
+    const all = typed.split(/\s+/),
+      put = (to: string): string => all.map((w) => (w === sum ? to : w)).join(' ');
+    return ask(
+      'size',
+      dollarsOrCoins([sum], parse(amount), m.base, mul(parse(amount), mark)),
+      // The same number a second time in the line may be a price, so then nothing is put in its place.
+      ...(all.filter((w) => w === sum).length === 1 ? [put(`$${sum}`), put(`exactly ${sum}`)] : []),
+    );
+  }
   if (!band) return ask('price', 'From which price to which?', `${typed} from ${near(way)} to ${near(way * 3n)}`);
   if (!stop) return ask('stop', 'Where is the stop? Or say “no stop”.', `${typed} stop ${near(way * 5n)}`, `${typed} no stop`);
   const count = Number(WORDS[many[1]!.toLowerCase()] ?? many[1]),
-    amount = amountOf(size[1]!),
     [from, to] = [amountOf(band[1]!), amountOf(band[2]!)],
     ends = stop[1] ? ('none' as const) : amountOf(stop[2]!);
   if (count < 2 || count > 10) return ask('size', 'Choose from 2 to 10 orders.');
-  if (!amount || !from || !to || !ends) return ask('price', 'One of these numbers can’t be read.');
+  if (!from || !to || !ends) return ask('price', 'One of these numbers can’t be read.');
   const at = (x: Dec): Dec => text(toStep(m, parse(x))),
     draft: Draft = {
       do: 'ladder',
       market: m.id,
       side,
-      size: { in: 'quote', amount },
+      size: { in: coins ? 'base' : 'quote', amount },
       from: at(from),
       to: at(to),
       count,
