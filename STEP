@@ -1,16 +1,2 @@
-const out = [];
-const read = async () => {
-  const s = await page.evaluate(() => document.body.innerText);
-  const a = s.match(/needs? (?:some of it|\$[\d,]+\.\d\d more) behind (?:it|them)[^\n]*/);
-  const k = s.match(/Kept back\n?\s*\$([\d,]+\.\d\d)\s*\n\s*(?:Coins you|$)/) || [...s.matchAll(/Kept back\s+\$([\d,]+\.\d\d)/g)].at(-1);
-  const all = [...s.matchAll(/Kept back\s+(?:\$[\d,]+\.\d\d)/g)].map(m => m[0].replace(/\s+/g,' '));
-  return `${a?.[0]} || ${all.join(' ; ')}`;
-};
-for (let i = 0; i < 3; i++) { await t.go('/'); await t.go('/money'); await page.waitForTimeout(2500); out.push(await read()); }
-await t.close('BTC'); await t.go('/money'); await page.waitForTimeout(3000); out.push('closed: ' + await read());
-await t.long('BTC', 80000, { leverage: 40, stop: 47000 });
-for (let i = 0; i < 3; i++) { await t.go('/'); await t.go('/money'); await page.waitForTimeout(2500); out.push('80k: ' + await read()); }
-await t.long('ETH', 40000, { leverage: 25, stop: 1500 });
-for (let i = 0; i < 3; i++) { await t.go('/'); await t.go('/money'); await page.waitForTimeout(2500); out.push('two: ' + await read()); }
-await t.snap('gh-two-trades-need');
-return out.join('\n');
+const lines = async () => (await page.evaluate(() => document.body.innerText)).split('\n').filter(l=>/needs? .*behind|auto-sell|auto-close|crash|exchange|Kept back|^\$[\d,]+\.\d\d$/i.test(l)).join(' | ');
+return await lines();
