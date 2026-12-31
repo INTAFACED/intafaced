@@ -365,7 +365,11 @@ function seenNow(get: Get): Answer<Seen> {
   );
   const moving = once(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
-  if (moving.apart && whole?.whose === whose && has(whole.seen) && has(seen)) return whole.seen;
+  if (moving.apart && has(seen)) {
+    if (whole?.whose === whose && has(whole.seen)) return whole.seen;
+    // A page that has just been opened has no sum from before, and none that is wrong for a moment.
+    return LOADING;
+  }
   whole = { whose, seen };
   return seen;
 }

@@ -3,7 +3,16 @@ import { z } from 'zod';
 import { signalQuote } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import { claimRow } from '@intafaced/db';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { accountName, aloneWith, movesOf, usesOf, type AccountBeside, type AccountMove, type AccountUse } from '../../venue/account-use.js';
+import {
+  accountName,
+  aloneWith,
+  isTradedByHand,
+  movesOf,
+  usesOf,
+  type AccountBeside,
+  type AccountMove,
+  type AccountUse,
+} from '../../venue/account-use.js';
 import { limitHeldBy, type DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { raises, sameLimits, tighter, type Exposure, type LimitRefusal, type Reserved, type RunLimits } from './run-limits.js';
 import type { LiveOrderKind, LiveOrderState, LiveRunEndReason, LiveRunState } from './store.js';
@@ -73,6 +82,8 @@ export interface SignalOrder extends RunKey {
   readonly createdAt: Date;
 }
 type OrderKey = Pick<SignalOrder, 'userId' | 'runId' | 'seq'>;
+/** For each market how many orders of a run were let through, and how many of them have their answer. */
+export type OrdersSeen = ReadonlyMap<string, string>;
 export type NewOrder = Omit<SignalOrder, 'seq' | 'state' | 'settledAt'>;
 
 /** What an order is judged on. It counts only while nothing was let through, and no limit changed, since it was read. */
@@ -321,6 +332,10 @@ export class SignalStore {
     return movesOf(this.sql, account);
   }
 
+  async isTradedByHand(account: AccountBeside & Pick<PersonKey, 'userId'>, at: Date): Promise<boolean> {
+    return isTradedByHand(this.sql, account, at);
+  }
+
   /** Keeps an account for a start until its run stands. Only one that nobody else uses, and what a start left behind is nobody's. */
   async hold(account: AccountBeside, { userId, runId, at }: RunKey & { readonly at: Date }): Promise<'held' | 'used'> {
     return this.sql.begin(async (tx) => {
@@ -343,6 +358,12 @@ export class SignalStore {
     const [one] = await this
       .sql`SELECT 1 FROM trade.quant_signal_runs WHERE user_id=${userId} AND run_id=${runId} AND holds_account IS NOT NULL`;
     return Boolean(one);
+  }
+
+  /** Those runs of a person that got as far as their terms. One whose start ended before that has asked nobody for a signature. */
+  async begun(userId: string): Promise<ReadonlySet<string>> {
+    const rows = await this.sql<{ run_id: string }[]>`SELECT run_id::text FROM trade.quant_signal_runs WHERE user_id = ${userId}`;
+    return new Set(rows.map((one) => one.run_id));
   }
 
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
@@ -726,9 +747,28 @@ export class SignalStore {
     return this.admitted(order, person, { states: ['running'], judged });
   }
 
-  /** What only makes a position smaller passes every limit, also on a run that was stopped. */
-  async admitClosing(order: NewOrder, person: PersonKey): Promise<Admitted> {
-    return this.admitted(order, person, { states: ['running', 'stopped'], judged: async () => null });
+  /** What was let through for a run until now, and what of it has its answer. Read before the look at the exchange that a close stands on. */
+  async ordersSeen({ userId, runId }: RunKey): Promise<OrdersSeen> {
+    return this.seenIn(this.sql, this.sql`user_id = ${userId} AND run_id = ${runId}`);
+  }
+
+  private async seenIn(db: Db, where: ReturnType<Sql>): Promise<OrdersSeen> {
+    const rows = await db<{ symbol: string; seen: string }[]>`
+      SELECT symbol, count(*) || ':' || count(settled_at) AS seen FROM trade.quant_live_run_orders WHERE ${where} GROUP BY symbol`;
+    return new Map(rows.map(({ symbol, seen }) => [symbol, seen]));
+  }
+
+  /**
+   * What only makes a position smaller passes every limit, also on a run that was stopped. It is as large as the position that somebody saw, so it goes
+   * only while no order of this run was let through or answered in that market since: another process may have closed it by then, and opened the next one.
+   */
+  async admitClosing(order: NewOrder, person: PersonKey, seen: OrdersSeen): Promise<Admitted> {
+    const { userId, runId, symbol } = order;
+    const judged = async (tx: TransactionSql): Promise<Admitted | null> => {
+      const now = await this.seenIn(tx, tx`user_id = ${userId} AND run_id = ${runId} AND symbol = ${symbol}`);
+      return now.get(symbol) === seen.get(symbol) ? null : { is: 'stale' };
+    };
+    return this.admitted(order, person, { states: ['running', 'stopped'], judged });
   }
 
   private async admitted(

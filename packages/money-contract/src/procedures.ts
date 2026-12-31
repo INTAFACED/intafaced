@@ -6,8 +6,11 @@ import {
   dayLeftSchema,
   elsewhereSchema,
   forSchema,
+  givesBackSchema,
   keySchema,
   leavesSchema,
+  neverSentSchema,
+  nonceSchema,
   openSchema,
   payAmountSchema,
   promiseSchema,
@@ -54,6 +57,15 @@ const sample = {
   what: { kind: 'person', title: 'Pizza', payee: 'sam' },
   refunds: null,
 };
+const gives = {
+  userId: NINA,
+  wallet: WALLET,
+  nonce: sample.nonce,
+  to: sample.to,
+  amount: '4.5',
+  diesAt: sample.diesAt,
+  came: { from: sample.to, nonce: `0x${'4d'.repeat(32)}` },
+};
 const signed = { ...sample, userId: NINA, wallet: WALLET, signedAt: '2026-12-30T10:00:00.123Z' };
 
 /**
@@ -96,6 +108,7 @@ export const MONEY_TAKE = defineProcedure({
   samples: [
     { verdict: 'accept', input: { userId: NINA, wallet: WALLET, takes: [sample] } },
     { verdict: 'accept', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, validFrom: '2026-12-31T00:00:00Z' }] } },
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, signedAt: '2026-12-30T10:00:00.123Z' }] } },
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, amount: 4.5 }] } },
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, takes: [{ ...sample, amount: '0.00' }] } },
     {
@@ -157,16 +170,40 @@ export const MONEY_LET_GO = defineProcedure({
     { verdict: 'refuse', input: { key: sample.key } },
   ],
 });
+/** Said by a shop before the wallet signs that money goes back, and proven by what the network shows of the payment that brought it. */
+export const MONEY_GIVES_BACK = defineProcedure({
+  ...base,
+  access: { caller: 'service', callers: ['svc-get-paid'] },
+  name: 'money.refunds.announce',
+  path: '/s2s/v1/refunds',
+  refusals: {
+    ...CALL,
+    ...UNSEEN,
+    /** Nothing came with that number, or to another wallet, or this wouldn't go to who paid it, or this number was announced for something else. */
+    'money.refund_unknown': 'CONFLICT',
+    'money.refund_too_much': 'CONFLICT',
+  },
+  input: givesBackSchema,
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: gives },
+    { verdict: 'refuse', input: { ...gives, came: undefined } },
+    { verdict: 'refuse', input: { ...gives, amount: '0' } },
+  ],
+});
 /** Of this wallet for its owner, and for nobody else. */
 export const MONEY_PURSE = defineProcedure({
   ...base,
   name: 'money.purse.read',
   path: '/s2s/v1/purse',
   refusals: { ...CALL, ...OWNER },
-  input: z.object({ userId: userSchema, wallet: walletSchema }).strict(),
+  /** `numbers`: of payments that this wallet may be about to make. */
+  input: z.object({ userId: userSchema, wallet: walletSchema, numbers: z.array(nonceSchema).max(100).optional() }).strict(),
   output: purseSchema,
   samples: [
     { verdict: 'accept', input: { userId: NINA, wallet: WALLET } },
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, numbers: [`0x${'1f'.repeat(32)}`] } },
+    { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, numbers: ['1'] } },
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET.toUpperCase() } },
   ],
 });
@@ -232,8 +269,10 @@ export const MONEY_DAY_READ = defineProcedure({
   ],
 });
 
-const send = { from: 'wallet', wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5' } as const;
+const coin = { chainId: 84532, token: `0x${'d0'.repeat(20)}` };
+const send = { from: 'wallet', coin, wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5' } as const;
 const handedIn = { ...send, from: 'signature', nonce: sample.nonce, validFrom: null, diesAt: sample.diesAt } as const;
+const { coin: _, ...paidOut } = { ...handedIn, from: 'trading', nonce: 1798761600000000 } as const;
 /**
  * Asked right before a wallet that we made signs something that pays somebody. `send` null: it lets somebody fetch money who counts it themselves, or a coin
  * that nobody counts. From a `signature` its number is the token's, and a promise that is taken for that number later speaks for it, so it counts once. `nonce`: the number of the transaction. Under one number only one can ever go, so the highest that was asked for under it
@@ -250,7 +289,12 @@ export const MONEY_LEAVES = defineProcedure({
   output: z.object({ no: z.enum(['off', 'over_day']).nullable(), left: sumSchema.nullable(), again: z.string().datetime().nullable() }),
   samples: [
     { verdict: 'accept', input: { userId: NINA, send } },
-    { verdict: 'accept', input: { userId: NINA, send: { ...send, amount: null } } },
+    { verdict: 'accept', input: { userId: NINA, send: { ...send, try: 'a1' } } },
+    { verdict: 'accept', input: { userId: NINA, send: { ...send, coin: null, amount: null } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...send, amount: null } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...send, coin: null } } },
+    { verdict: 'accept', input: { userId: NINA, send: paidOut } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...paidOut, diesAt: undefined } } },
     { verdict: 'accept', input: { userId: NINA, send: null } },
     { verdict: 'accept', input: { userId: NINA, send: handedIn } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, nonce: 7 } } },
@@ -259,6 +303,22 @@ export const MONEY_LEAVES = defineProcedure({
     { verdict: 'refuse', input: { userId: NINA } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, nonce: -1 } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, amount: '0' } } },
+  ],
+});
+
+const never = { userId: NINA, coin, wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5', try: 'a1' };
+/** No node ever got this try, so it counts nothing any more. The others under its number stay as they are. */
+export const MONEY_NEVER_SENT = defineProcedure({
+  ...base,
+  access: { caller: 'service', callers: ['svc-protocol'] },
+  name: 'money.leaves.never_sent',
+  path: '/s2s/v1/leaves/never-sent',
+  refusals: CALL,
+  input: neverSentSchema,
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: never },
+    { verdict: 'refuse', input: { ...never, try: undefined } },
   ],
 });
 

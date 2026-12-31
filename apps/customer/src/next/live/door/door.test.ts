@@ -21,7 +21,7 @@ function partial(one: unknown): unknown {
 }
 type Said = (input: Record<string, unknown>, nth: number) => unknown;
 /** A door in front of a service that answers as told. What isn't told is refused, so a call nobody expected shows. */
-function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_in' }), mail: FromMail | null = null) {
+function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_in' }), mail: FromMail | null = null, frozen = false) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   let who: Session | null = null;
   const hear = new Set<() => void>();
@@ -45,6 +45,7 @@ function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_
     arrive: (one) => {
       who = one;
     },
+    endedByFreeze: () => frozen,
     look,
     wallet,
     fromMail: () => {
@@ -67,6 +68,7 @@ function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_
     who: () => who,
     comesIn: () => (who = session() as Session),
     goesOut: () => ((who = null), hear.forEach((tell) => tell())),
+    freezes: () => ((frozen = true), (who = null), hear.forEach((tell) => tell())),
   };
 }
 
@@ -84,6 +86,20 @@ afterEach(() => {
 });
 
 describe('the door', () => {
+  // Catches: a device that a freeze signed out, and that lets whoever holds it back in by itself, or doesn't say why it asks.
+  it('says that a freeze signed this device out, and lets nobody in by themselves', async () => {
+    const one = door({}, () => yes(session()), null, true);
+    await one.enter({ do: 'open', back: '/pay' });
+    expect(one.at()).toEqual({ at: 'name', invite: null, back: '/pay', ended: 'freeze' });
+    expect(one.sent).toEqual([]);
+    expect(one.who()).toBeNull();
+    const two = door({});
+    two.comesIn();
+    await two.enter({ do: 'open' });
+    expect(two.at()).toMatchObject({ at: 'in' });
+    two.freezes();
+    expect(two.at()).toMatchObject({ at: 'name', ended: 'freeze' });
+  });
   it('signs in with a mailed code and leads back to where they were', async () => {
     const one = door({ loginCodeRequest: CODE_SENT, loginWithCode: () => yes(session()) });
     await one.enter({ do: 'open', back: '/money' });

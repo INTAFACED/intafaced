@@ -71,6 +71,7 @@ export function bankBook(db, clock) {
     return { ...terms, ref, state: events.at(-1).state, events };
   }
   function request(q) {
+    if (q?.op === 'status') return incoming.status();
     if (q?.op === 'assign') return atomic(() => incoming.assign(q.owner));
     if (q?.op === 'arrivals') return atomic(() => incoming.read(q));
     if (q?.op === 'directory')
@@ -81,10 +82,15 @@ export function bankBook(db, clock) {
       const target = directory.find((row) => row.token === q.token);
       return price && target ? { ...price, perDollar: String(target.perDollar) } : null;
     }
-    if (q?.op === 'lookup') return atomic(() => lookup(q.ref));
+    if (q?.op === 'lookup')
+      return atomic(() => {
+        const order = lookup(q.ref);
+        return order && { ...order, ...incoming.status() };
+      });
     // Serialize a cancellation with even a late submission of the same reference.
     if (q?.op === 'cancel' && valid(q.ref))
       return atomic(() => {
+        if (q.bookId !== undefined && q.bookId !== incoming.status().bookId) return null;
         if (!read.get(q.ref)) db.prepare('INSERT OR IGNORE INTO cancelled VALUES(?)').run(q.ref);
         return lookup(q.ref);
       });
@@ -103,6 +109,7 @@ export function bankBook(db, clock) {
     }
     if (!terms || terms.currency !== q.currency || terms.debit !== q.debit || terms.fee !== q.fee) return null;
     return atomic(() => {
+      if (q.bookId !== undefined && q.bookId !== incoming.status().bookId) return null;
       if (cancelled.get(q.ref)) return lookup(q.ref);
       const existing = read.get(q.ref);
       const saved = JSON.stringify(terms);

@@ -94,6 +94,9 @@ export const heldWords = (also: Also, coin?: string): readonly string[] => {
     return has === null ? `What ${who} holds can’t be read right now.` : `${who[0]!.toUpperCase()}${who.slice(1)} holds ${has}.`;
   });
 };
+/** "No trade is open.", as far as it is true of all they have. `none`: said only then. `own`: the same of their account alone, with what is beside it. */
+export const noneOpen = (also: Also, none: string, own: string): string =>
+  holdsNone(also) ? none : [...new Set([own, ...heldWords(also), ...doubtsOf(also)])].join(' ');
 /** What all of their ideas can still lose today. Null: nobody can say it for one of them. */
 export const ideasMost = ({ ideas }: Pick<Also, 'ideas'>): Dec | null =>
   ideas.reduce<Dec | null>((sum, one) => (sum === null || one.most === null ? null : add(sum, one.most)), '0');

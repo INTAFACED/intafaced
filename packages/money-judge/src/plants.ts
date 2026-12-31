@@ -1,20 +1,18 @@
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { messageOf } from '@intafaced/feature-kit';
+import { change, copyOf, type Change } from './changed.js';
 import { PARTS } from './parts/index.js';
 
 /** A mistake that somebody could make, as a change to a built service. The judge has to catch it before a green day of it says anything. */
-interface Plant {
+interface Plant extends Change {
   readonly name: string;
-  /** In the service's own `dist`. */
-  readonly file: string;
-  /** Or in the one of a package that it stands on. */
+  /** Not in the service's own `dist`, but in the one of a package that it stands on. */
   readonly in?: string;
-  readonly from: string;
-  readonly by: string;
   /** It shows only where svc-money is asked too. */
   readonly beside?: true;
 }
@@ -107,6 +105,18 @@ const PEOPLE_PAY: readonly Plant[] = [
     file: 'watch.js',
     from: '(sent_at IS NULL OR sent_at < now() - ${retry} * interval',
     by: "(sent_at IS NULL OR sent_at < now() - interval '1 day' - ${retry} * interval",
+  },
+  {
+    name: 'one now and then never leaves, and nobody hears of it',
+    file: 'watch.js',
+    from: 'const stops = p.stop_signature;',
+    by: 'const stops = p.stop_signature; if (stops === null && BigInt(p.units) % 4n === 0n) continue;',
+  },
+  {
+    name: 'what had left before a freeze is sent again after it',
+    file: 'watch.js',
+    from: 'goesOn = false',
+    by: 'goesOn = true',
   },
   {
     name: 'a bill counts what can still be taken back',
@@ -231,7 +241,7 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'late = row.dies_at <= final.time',
     by: 'late = row.dies_at <= final.time + 26n',
   },
-  { name: 'paid, whoever got it', file: 'network.js', from: 'lowerHex(next.args.to) === to && ', by: '' },
+  { name: 'paid, whoever got it', file: 'network.js', from: 'return got === to', by: 'return true' },
   {
     name: 'the same key for somebody else',
     in: 'money-contract',
@@ -433,8 +443,8 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'anybody can read a purchase',
     file: 'buys.js',
-    from: ' AND m.buyer = ${buyer.of}`, 1);\n    if (!found)',
-    by: '`, 1);\n    if (!found)',
+    from: ' AND (m.buyer = ${buyer.of} OR m.user_id = ${buyer.userId})`, 1);',
+    by: '`, 1);',
   },
   {
     name: 'anybody can give back what came to somebody else',
@@ -470,8 +480,20 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'its seller reads that somebody froze their account',
     file: 'views.js',
-    from: ".map((p) => (p.why === 'paused' ? { ...p, why: null } : p))",
+    from: ".map((p) => (p.why === 'paused' || p.why === 'frozen' ? { ...p, state: p.state === 'to_sign' ? 'held' : p.state, why: null } : p))",
     by: '',
+  },
+  {
+    name: 'what was due in a freeze goes by itself after it',
+    file: 'people.js',
+    from: 'now || (changedAt !== null && changedAt >= due)',
+    by: 'now',
+  },
+  {
+    name: 'whoever signs what a freeze kept back needn’t say that they want it now',
+    file: 'buys.js',
+    from: 'if (!payNow && all.some(',
+    by: 'if (false && all.some(',
   },
   {
     name: 'somebody who stopped is charged for the next month',
@@ -490,6 +512,32 @@ const GET_PAID: readonly Plant[] = [
     file: 'buys.js',
     from: 'for (const no of questions)',
     by: "if (Math.random() < 0.1) throw over('no'); for (const no of questions)",
+  },
+  { name: 'free days are given a second time', file: 'free.js', from: 'return had !== undefined;', by: 'return false;' },
+  {
+    name: 'free days run from when the link was opened',
+    file: 'rows.js',
+    from: 'return now >= first.covers_from - (isTrial(whole) ? BigInt(whole.offer.free_days) * DAY : 0n);',
+    by: 'return false;',
+  },
+  {
+    name: 'what was signed for an exchange goes on the days of before',
+    file: 'rows.js',
+    from: 'covers_from !== null && covers_from - 1n > valid_after ? covers_from - 1n : valid_after',
+    by: 'valid_after',
+  },
+  {
+    name: 'it takes twice as much as it costs to be enough',
+    file: 'purse.js',
+    from: 'ahead: APART, after: block })) < units',
+    by: 'ahead: APART, after: block })) < units * 2n',
+  },
+  {
+    name: 'what goes back counts as spent',
+    file: 'promises.js',
+    from: 'p.pay !== null && p.pay.promise_no !== null && p.pay.to_wallet === p.from_wallet ? keyOf(p.pay) : null',
+    by: 'null',
+    beside: true,
   },
   {
     name: 'nobody asks whoever keeps the promises',
@@ -569,18 +617,16 @@ function modulesWith(copy: string, name: string): string {
 let missed = 0;
 for (const [i, plant] of plants.entries()) {
   if (v.only === undefined ? i % parts !== part - 1 : i !== Number(v.only) - 1) continue;
-  const copy = mkdtempSync(join(tmpdir(), 'money-plant-'));
-  for (const what of ['dist', 'package.json']) cpSync(join(service, what), join(copy, what), { recursive: true });
-  if (plant.in === undefined) symlinkSync(join(service, 'node_modules'), join(copy, 'node_modules'));
-  const path = join(plant.in === undefined ? copy : modulesWith(copy, plant.in), 'dist', plant.file);
-  const text = readFileSync(path, 'utf8');
-  // Exactly one place, so that a plant that no longer fits is never taken for a good day.
-  if (text.split(plant.from).length !== 2)
-    throw new Error(`"${plant.name}" fits ${text.split(plant.from).length - 1} places of ${plant.file}`);
-  writeFileSync(
-    path,
-    text.replace(plant.from, () => plant.by),
-  );
+  const copy = copyOf(service, { modules: plant.in === undefined });
+  try {
+    change(plant.in === undefined ? copy : modulesWith(copy, plant.in), plant.name, plant);
+  } catch (err) {
+    rmSync(copy, { recursive: true, force: true });
+    if (!v.fits) throw err;
+    process.stdout.write(`${i + 1}. ${messageOf(err)}\n`);
+    process.exitCode = 1;
+    continue;
+  }
   if (v.fits) {
     rmSync(copy, { recursive: true, force: true });
     continue;

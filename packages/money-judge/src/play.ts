@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { startPostgres } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
+import { change, copyOf } from './changed.js';
+import { DayClock, turnDatabase, turnHere } from './clock.js';
 import { playDay, type Day } from './day.js';
 import { PARTS } from './parts/index.js';
 
@@ -34,22 +36,32 @@ if (network === undefined) throw new Error(`no network is called ${v.network}`);
 const [from, days, steps] = [Number(v.from), Number(v.days), Number(v.steps)];
 if (![from, days, steps].every(Number.isSafeInteger) || days < 1) throw new Error('--from, --days and --steps are whole numbers');
 
+turnHere();
 const server = await startPostgres('money-judge');
+const copies: string[] = [];
 const own = v.part.split(',').map((name, i) => {
   const kind = PARTS[name];
   if (kind === undefined) throw new Error(`no part is called ${name}: ${Object.keys(PARTS).join(', ')}`);
   const home = join(ROOT, 'services', kind.service);
   const isOther = v.service !== undefined && (v.planted === undefined ? i === 0 : v.planted === name);
+  const built = isOther && v.service !== undefined ? resolve(v.service) : home;
+  const folder = kind.opens === undefined ? built : copyOf(built);
+  if (kind.opens !== undefined) {
+    copies.push(folder);
+    change(folder, kind.opens.name, kind.opens);
+  }
   return {
     kind,
     home,
-    folder: isOther && v.service !== undefined ? resolve(v.service) : home,
+    folder,
     template: `template_${i}`,
   };
 });
 let some = '';
 for (const { home, template } of own) {
   some = await server.database(template);
+  const sql = postgres(some, { max: 1, onnotice: () => undefined });
+  await turnDatabase(sql).finally(() => sql.end());
   const made = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
     cwd: home,
     encoding: 'utf8',
@@ -71,14 +83,20 @@ const worker = async (): Promise<void> => {
   for (let seed = seeds.shift(); seed !== undefined; seed = seeds.shift()) {
     if (v.first && wrong.length > 0) return;
     const parts = own.map(({ kind, folder, template }, i) => ({ kind, folder, template, name: `day_${seed}_${i}` }));
-    for (const { name, template } of parts) await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${template}`);
+    const clock = new DayClock();
+    for (const { name, template } of parts) {
+      await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${template}`);
+      await admin.unsafe(`ALTER DATABASE ${name} SET judge.clock = '${clock.file}'`);
+    }
     const day = await playDay({
       seed,
       steps,
+      clock,
       network,
       parts: parts.map(({ kind, folder, name }) => ({ kind, folder, database: at(name) })),
       ...(v.live ? { live } : {}),
     });
+    clock.end();
     for (const { name } of parts) await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
     sum.days++;
     for (const key of ['deals', 'moved', 'calls', 'starts', 'ms'] as const) sum[key] += day[key];
@@ -101,6 +119,7 @@ try {
 } finally {
   await admin.end();
   await server.stop();
+  for (const copy of copies) rmSync(copy, { recursive: true, force: true });
 }
 process.stdout.write(
   `${sum.days} days, ${wrong.length} wrong${wrong.length > 0 ? ` (${wrong.map((d) => d.seed).join(', ')})` : ''}: ${sum.deals} payments meant, ${sum.moved} moved, ` +

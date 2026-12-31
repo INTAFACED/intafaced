@@ -82,11 +82,14 @@ export class PeoplePay implements Part {
   readonly repeats: Repeat[] = [];
   readonly links: LinkOrder[] = [];
   private count = 0;
+  /** There is one copy of the service, so the book knows whatever it handed in. */
+  private readonly seesAll: boolean;
 
   constructor(
     private readonly parts: Town,
     stations: readonly Station[],
   ) {
+    this.seesAll = stations.length === 1;
     const { book, people, services } = parts;
     if (services.has('svc-money')) book.asksFirst.add(PART);
     else book.soon = -1n;
@@ -121,8 +124,13 @@ export class PeoplePay implements Part {
     const { book } = this;
     const now = BigInt(book.world.seconds);
     for (const d of book.deals) {
-      if (d.part !== PART || d.who !== who || !d.yes || book.everUsed(d)) continue;
+      if (d.part !== PART || d.who !== who || book.everUsed(d)) continue;
       const isDue = d.validAfter + 60n < now;
+      // With two copies of the service nobody writes down here what each of them hands in.
+      const mayBeOut = this.handed.has(d) || (!this.seesAll && d.validAfter <= now + 60n);
+      if (mayBeOut) this.wentBefore.add(d);
+      if (!is && mayBeOut && this.handed.has(d) && d.kind !== 'link' && !d.stopping) this.leftAlone.add(d);
+      if (!d.yes) continue;
       if (!is && isDue && d.handing === 0 && !this.handed.has(d) && !d.stopping) this.mustWait.add(d);
       // One whose time comes only after the freeze goes as it was to.
       if (d.held !== 'surely') d.held = is || d.validAfter <= now + 60n ? 'maybe' : null;
@@ -130,6 +138,10 @@ export class PeoplePay implements Part {
   }
   private readonly handed = new Set<Deal>();
   private readonly mustWait = new Set<Deal>();
+  /** Handed in before a freeze or while one began. It can still arrive until its time is over, and nobody has to hand it in again. */
+  private readonly wentBefore = new Set<Deal>();
+  /** Those of them that we don't send again by ourselves, once they are back. */
+  private readonly leftAlone = new Set<Deal>();
   handsIn(deal: Deal): void {
     if (deal.part !== PART) return;
     this.book.must(
@@ -137,7 +149,13 @@ export class PeoplePay implements Part {
       !this.mustWait.has(deal) || deal.stopping,
       () => `${deal.name} was due while everything of ${deal.who.key} was frozen, and went without a new yes`,
     );
+    this.book.must(
+      '5 off',
+      !this.leftAlone.has(deal) || deal.stopping,
+      () => `${deal.name} had left before ${deal.who.key} froze everything, and was sent once more after it`,
+    );
     this.handed.add(deal);
+    if (deal.who.frozen.now) this.wentBefore.add(deal);
     this.book.asked(deal);
   }
   /** When the last answer to a signature for it came. What was asked before that can say how it was before. */
@@ -688,6 +706,12 @@ export class PeoplePay implements Part {
         this.pays.push({ id: p.id, who, marker: repeat.marker, deal, make, payId: p.id, made: false, asked: null });
       }
     }
+    if (p.waitsFor === 'left_before_freeze' && deal !== undefined)
+      book.must(
+        '4 receipts',
+        deal.who.frozen.between(deal.pressed?.from ?? 0, Date.now()).includes(true),
+        () => `${name}: said to have left before a freeze, and nothing was frozen`,
+      );
     if (p.state === 'arrived' || p.state === 'paid') this.arrived(p, { name, deal });
     const never = p.state === 'missed' || p.state === 'stopped' || p.state === 'declined' || p.state === 'withdrawn';
     if (never && p.final && deal !== undefined) deal.over ??= p.state;
@@ -745,6 +769,19 @@ export class PeoplePay implements Part {
 
   // ------------------------------------------------------------------ the end of the day
 
+  endedBy(deal: Deal): string | undefined {
+    return this.wentBefore.has(deal) ? 'it had left before a freeze, and nobody sends it again' : undefined;
+  }
+  /** It had left before a freeze, so only its time ends it. */
+  private isLeft(one: call.Payment | call.Link): boolean {
+    if (one.state !== 'sending' || one.waitsFor !== 'left_before_freeze') return false;
+    const deal =
+      'code' in one
+        ? this.links.find((x) => x.code === one.code)?.deal
+        : (this.pays.find((x) => x.payId === one.id)?.deal ?? this.repeats.find((r) => r.deals.has(one.id))?.deals.get(one.id));
+    return deal !== undefined && this.wentBefore.has(deal);
+  }
+
   /** What isn't settled although nothing goes wrong any more. */
   async unsettled(): Promise<string[]> {
     const left: string[] = [];
@@ -755,11 +792,11 @@ export class PeoplePay implements Part {
       const running = [...seen.sent, ...seen.received, ...seen.repeats.flatMap((r) => r.payments.map((x) => x.payment))];
       for (const p of running)
         if (!p.final && p.state !== 'to_sign')
-          left.push(`${who.key}: ${p.kind} ${p.note || p.bill?.title} is ${p.state}, waits for ${p.waitsFor}`);
+          left.push(`${who.key}: ${p.kind} ${p.note || p.bill?.title} is ${this.isLeft(p) ? 'planned' : p.state}, waits for ${p.waitsFor}`);
       for (const l of seen.links)
         // What a freeze held back was never sent, so nothing is under way there. `linkHeard` has written down that it never may move.
         if (!l.final && l.state !== 'to_sign' && l.state !== 'open' && l.heldBack !== true)
-          left.push(`${who.key}: link ${l.note} is ${l.state}`);
+          left.push(`${who.key}: link ${l.note} is ${this.isLeft(l) ? 'planned' : l.state}`);
     }
     if (left.length === 0) await this.reading(this.parts.people.all);
     return left;

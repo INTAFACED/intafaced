@@ -1,10 +1,10 @@
 import type { Overview, SavingsPlan, ToSign } from '@intafaced/savings-contract';
 import { fills, overviews } from '@intafaced/savings-contract/examples';
 import { permitTypedData, planTypedData, savingsPlace, stopTypedData } from '@intafaced/savings-pool';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import { wrongPlan, wrongStop } from './may-sign';
-import { asksSavings, since } from './reading';
+import { asksSavings, since, type SavingsDeps } from './reading';
 
 const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
   ME = '0x1111111111111111111111111111111111111111',
@@ -91,11 +91,14 @@ const saved = overviews.on.savings!,
 const partial = <T>(some: Partial<T>): T => some as T;
 type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
 /** The service, answering in this order. */
-function service(...answers: Answer[]) {
-  const asked: { path: string; id: string | null }[] = [];
+const service = (...answers: Answer[]) => slowly(0, ...answers);
+/** So long goes by before each further look. */
+function slowly(ms: number, ...answers: Answer[]) {
+  const asked: { path: string; id: string | null; pays?: string | undefined }[] = [];
   const api = partial<ApiClient>({
     scopedRest: async <T>(_: string, path: string, __: unknown, { body }: { body?: unknown } = {}) => {
-      asked.push({ path, id: (body as { id: string } | undefined)?.id ?? null });
+      const { id = null, pays } = (body ?? {}) as { id?: string; pays?: string };
+      asked.push({ path, id, pays });
       return (answers.shift() ?? { ok: false, reason: 'unreachable', message: '' }) as ApiResult<T>;
     },
   });
@@ -104,7 +107,7 @@ function service(...answers: Answer[]) {
     userId: { read: () => 'me', watch: () => () => undefined },
     read: () => ({ read: () => ({ data: null, failure: null, at: 0 }), watch: () => () => undefined }),
     again: () => undefined,
-    wait: async () => undefined,
+    wait: async () => void (ms > 0 && vi.setSystemTime(Date.now() + ms)),
   });
   return { savings, asked };
 }
@@ -120,6 +123,33 @@ describe('money that comes back for a payment', () => {
     expect(second?.id).toBe(first?.id);
     expect(asked.slice(2).every((one) => one.path === `/v1/fills/${first?.id}`)).toBe(true);
   });
+  // Catches: money that comes out for a payment nobody can name, so that it is given to the next one, or kept for one that has gone.
+  it('says for which payment it is, by the number that is signed', async () => {
+    const { savings, asked } = service(there, there);
+    const pays = `0x${'1f'.repeat(32)}`;
+    await savings.bring('rent', '500', pays);
+    await savings.bring('food', '20');
+    expect(asked.map((one) => one.pays)).toEqual([pays, undefined]);
+  });
+  // Catches: a payment whose own money stands in its way, because it took longer to come than it is kept.
+  it('knows for as long as the service does what the payment itself asked for', async () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const { savings } = service(coming, coming, there);
+      await savings.bring('rent', '500');
+      vi.setSystemTime(119_000);
+      expect(savings.needOf('rent')).toBe('500');
+      vi.setSystemTime(121_000);
+      expect(savings.needOf('rent')).toBe('0');
+      // It came fifty seconds after it was asked for, and the service keeps it from then on.
+      const { savings: slow } = slowly(25_000, coming, coming, there);
+      await slow.bring('rent', '500');
+      vi.setSystemTime(Date.now() + 80_000);
+      expect(slow.needOf('rent')).toBe('500');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('says why it didn’t come, and the next try is a new one', async () => {
     const short: Answer = { ok: false, reason: 'error', code: 'savings.pool_short', message: 'Only $20 of your savings can come out.' };
     const { savings, asked } = service(short, notThere, there);
@@ -130,21 +160,24 @@ describe('money that comes back for a payment', () => {
   });
   it('counts only what can leave this second, and nothing that is old or unread', () => {
     const { savings } = service();
-    const come = (data: Overview | null, mine: string = free200) => savings.canCome({ data, failure: null }, mine);
+    const come = (data: Overview | null, mine: string = free200, ago = 0) =>
+      savings.canCome({ data, failure: null, at: Date.now() - ago }, mine);
     expect(come(overviews.on)).toBe(saved.canLeaveNow);
     expect(come(overviews.short)).toBe('120.5');
     expect(come(overviews.unseen)).toBeNull();
-    const old = { block: '1', at: new Date(Date.now() - 120_000).toISOString() };
-    expect(come({ ...overviews.on, asOf: old })).toBeNull();
+    expect(come(overviews.on, free200, 120_000)).toBeNull();
+    // Catches: savings that nobody can pay with, only because nothing happened on the network for a minute.
+    const quiet = { block: '1', at: new Date(Date.now() - 600_000).toISOString() };
+    expect(come({ ...overviews.on, asOf: quiet })).toBe(saved.canLeaveNow);
     // Catches: "nothing can come" and "nobody can say" told alike, so that $0 stood where nobody had read it.
     expect(come({ ...overviews.on, savings: { ...saved, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
     expect(come({ ...overviews.on, wallet: false, savings: null, asOf: null })).toBe('0');
     expect(come(null)).toBeNull();
     // Catches: a figure that still counts on savings which stopped answering, and one that jumps because a single look got lost.
     const failure = { ok: false, reason: 'unreachable', message: '' } as const,
-      since = (ms: number) => ({ ...overviews.on, asOf: { block: '1', at: new Date(Date.now() - ms).toISOString() } });
-    expect(savings.canCome({ data: since(20_000), failure }, free200)).toBeNull();
-    expect(savings.canCome({ data: since(6_000), failure }, free200)).toBe(saved.canLeaveNow);
+      since = (ms: number) => ({ data: overviews.on, failure, at: Date.now() - ms });
+    expect(savings.canCome(since(20_000), free200)).toBeNull();
+    expect(savings.canCome(since(6_000), free200)).toBe(saved.canLeaveNow);
     expect(come({ ...overviews.on, free: null })).toBeNull();
   });
   // Catches: $150 too much in all for a second on the device that pays: its wallet shows what came before the savings are read again.
@@ -165,14 +198,53 @@ describe('money that comes back for a payment', () => {
     });
     const of = ({ asOf, savings, moves }: Overview) => [asOf?.block, savings?.worth, savings?.canLeaveNow, moves.map((one) => one.state)];
     const landed = out('arrived', '11'),
-      then = ['11', '249', '249', ['arrived']];
+      then = ['10', '249', '249', ['arrived']];
     expect(of(since(at('10', '399', '399'), landed))).toEqual(then);
     expect(of(since(at('10', '399', '249', out('sending', null)), landed))).toEqual(then);
     // Read at that block, or before anything is known of it.
-    expect(of(since(at('11', '249', '249', landed), landed))).toEqual(then);
+    expect(of(since(at('11', '249', '249', landed), landed))).toEqual(['11', ...then.slice(1)]);
     const before = at('10', '399', '249', out('sending', null));
     expect(since(before, out('sending', null))).toBe(before);
     expect(since(before, undefined)).toBe(before);
+  });
+  // Catches: $300 twice in all, because a second payment came out of the savings before anybody read them after the first.
+  it('takes each of them out once when several came out before the savings are read again', async () => {
+    const read = overviews.on,
+      out = (id: string, amount: string, block: string): Overview['moves'][number] => ({
+        ...read.moves[0]!,
+        id,
+        way: 'out',
+        state: 'arrived',
+        amount,
+        transaction: { hash: `0x${'a'.repeat(64)}`, url: null, block },
+      });
+    let data: Overview = { ...read, asOf: { block: '10', at: new Date().toISOString() }, savings: { ...saved, worth: '1000' }, moves: [] };
+    // The first is heard of again, and the last two lie in the same block.
+    const come = [out('one', '300', '11'), out('two', '200', '12'), out('one', '300', '11'), out('three', '50', '12')];
+    const savings = asksSavings({
+      api: () =>
+        partial<ApiClient>({
+          scopedRest: async <T>() => ({ ok: true, data: { id: 'x', need: '1', state: 'there', move: come.shift() } }) as ApiResult<T>,
+        }),
+      userId: { read: () => 'twice', watch: () => () => undefined },
+      read: (() => ({ read: () => ({ data, failure: null, at: Date.now() }), watch: () => () => undefined })) as SavingsDeps['read'],
+      again: () => undefined,
+    });
+    const worth = () => {
+      const now = savings.said.read();
+      return 'value' in now ? now.value.savings?.worth : null;
+    };
+    const seen = [];
+    for (const payment of ['a', 'b', 'c', 'd']) {
+      expect(await savings.bring(payment, '1')).toBeNull();
+      seen.push(worth());
+    }
+    expect(seen).toEqual(['700', '500', '500', '450']);
+    // Read at their block or later, the savings say it themselves.
+    data = { ...data, asOf: { block: '11', at: new Date().toISOString() }, savings: { ...saved, worth: '700' } };
+    expect(savings.said.read()).toMatchObject({ value: { savings: { worth: '450' } } });
+    data = { ...data, asOf: { block: '12', at: new Date().toISOString() }, savings: { ...saved, worth: '450' } };
+    expect(savings.said.read()).toMatchObject({ value: { savings: { worth: '450' } } });
   });
   // Catches: $900 to spend on $600, because $300 had just moved and stood in both answers (red team, 31 Dec 2026).
   it('counts money that moves between the wallet and savings once, whichever of the two is read first', () => {
@@ -182,7 +254,8 @@ describe('money that comes back for a payment', () => {
       free,
       savings: { ...saved, canLeaveNow },
     });
-    const both = (mine: string, one: Overview): number => Number(mine) + Number(savings.canCome({ data: one, failure: null }, mine));
+    const both = (mine: string, one: Overview): number =>
+      Number(mine) + Number(savings.canCome({ data: one, failure: null, at: Date.now() }, mine));
     const [before, after] = [at('100', '500'), at('400', '200')];
     expect([both('100', before), both('400', before), both('400', after), both('100', after)]).toEqual([600, 600, 600, 300]);
     // Read before it came back, the wallet's figure lacks it. A later answer of the savings says how much, and an earlier one nothing.

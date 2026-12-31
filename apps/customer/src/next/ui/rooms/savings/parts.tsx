@@ -97,6 +97,8 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
   );
 }
 /** One sum and one press. The same form changes the level later. */
+/** Whether the level and its button stand there. Switched off they don't, unless what is inside can only come back after a new yes. */
+export const isAsking = ({ state, savings }: SavingsNow): boolean => state !== 'stopping' || savings?.why === 'must_sign';
 export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; now: SavingsNow }): JSX.Element {
   const on = now.state === 'on' || now.state === 'starting',
     first = now.plan?.keep ?? now.offers.keep ?? '',
@@ -130,7 +132,13 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
       <div className="sv-do">
         {changed ? (
           <button type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held !== null}>
-            {is.busy === 'on' ? 'Switching…' : now.state === 'must_sign' ? 'Switch it on again' : on ? 'Change it' : 'Switch on'}
+            {is.busy === 'on'
+              ? 'Switching…'
+              : now.state === 'must_sign' || now.state === 'stopping'
+                ? 'Switch it on again'
+                : on
+                  ? 'Change it'
+                  : 'Switch on'}
           </button>
         ) : null}
         {on || now.state === 'must_sign' ? (

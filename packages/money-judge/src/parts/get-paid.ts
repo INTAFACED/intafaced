@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/get-paid-contract';
 import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
-import { unitsOf, usd, type Book, type Deal } from '../book.js';
+import { lowest, SOON, unitsOf, usd, type Book, type Deal } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -21,6 +21,9 @@ interface Offer {
   readonly kind: call.Offer['kind'];
   readonly marker: string;
   readonly make: () => Promise<Heard>;
+  /** So many days are free for whoever is new. */
+  readonly freeDays: number;
+  readonly every: 'week' | 'month' | null;
   /** Every price that its seller ever asked for, whether or not they heard that it holds. */
   readonly prices: bigint[];
   code: string | null;
@@ -39,8 +42,9 @@ interface Month {
   agreed: bigint | null;
   /** What they signed when they heard a yes to it. */
   sure: bigint | null;
-  /** When they signed it last, in the network's seconds. */
+  /** When they signed it last, in the network's seconds. And when they pressed for it first: of a press without an answer nobody knows whether it got there. */
   signedAt: bigint;
+  pressedAt: bigint | null;
 }
 /** One thing that somebody buys: a payment, or a row of months. */
 interface Buy extends Asker {
@@ -50,9 +54,14 @@ interface Buy extends Asker {
   readonly parts: Map<string, Month>;
   /** They have said stop. */
   isStopped: boolean;
-  /** Each time is theirs once: the days that they have signed for, by the payment. */
-  readonly covers: Map<string, { readonly from: string; readonly until: string }>;
+  /** They pay from an exchange. Their page made a wallet for this one purchase, and the money comes to it later. When it did, once it has. */
+  readonly byExchange: boolean;
+  funded: bigint | null;
 }
+const DAY = 86_400n;
+/** So long after its first day a later month can still be taken, whatever its signature says. */
+const GRACE: Readonly<Record<string, bigint>> = { week: DAY, month: 3n * DAY };
+
 /** Money that a seller gives back. */
 interface Back {
   readonly id: string;
@@ -62,8 +71,6 @@ interface Back {
   deal: Deal | null;
 }
 
-/** So many days before today the shorter stories begin. A page shows what came within 366 days. */
-const NEAR_DAYS = 350;
 const FINAL = new Set<call.PaymentState>(['paid', 'stopped', 'missed']);
 const least = (all: readonly bigint[]): bigint => all.reduce((a, b) => (a < b ? a : b));
 
@@ -71,10 +78,13 @@ export const GET_PAID: PartKind = {
   name: PART,
   service: 'svc-get-paid',
   asks: ['svc-money'],
-  // Longer than any story: one goes on for months, and in the end until the last of twelve signed ones is over.
-  // Somebody can pay for a year ahead, and a page lists what came within the last one. So some days have room for all of that year, and the others lie within it.
-  begins: (dice) => (dice.chance(0.5) ? 1_100 : NEAR_DAYS) * 86_400,
   givesBack: true,
+  opens: {
+    name: 'paying from an exchange',
+    file: 'buys.js',
+    from: 'later && (app.practice === null || asked.invite',
+    by: 'later && (asked.invite',
+  },
   settings: ({ seed, people, usdc, folder, services }, node) => {
     const money = services.get('svc-money');
     const keyFile = join(folder, 'get-paid.json');
@@ -103,7 +113,13 @@ export class GetPaid implements Part {
   private readonly offers: Offer[] = [];
   private readonly buys: Buy[] = [];
   private readonly backs: Back[] = [];
+  /** They pay by a link and have no account. */
+  private readonly strangers: readonly Human[];
+  /** Somebody can sign for a year ahead, and a page looks back on one. So on some days nothing is sold for more than weeks, and all of it stays in sight. */
+  private readonly isNear: boolean;
   private count = 0;
+  /** From this second on nothing goes wrong any more. What was over by then may have stayed for whatever reason. */
+  private calmAt = 0n;
   /** They heard that these never go, and signed nothing since. */
   private readonly never = new Set<Deal>();
   /** They heard that it costs this much, before the day that these begin. */
@@ -111,10 +127,29 @@ export class GetPaid implements Part {
   /** They heard that these didn't come through our own fault, so they stay in without having paid them. Nothing is waived for it: `isOurs` decides. */
   private readonly excused = new Set<Deal>();
   private readonly handed = new Set<Deal>();
+  /** Due while everything of theirs was frozen, and never handed in by then: none of these goes before they have said that they want it now. */
+  private readonly mustWait = new Set<Deal>();
+  /** They read that a freeze kept these back, and haven't said yes to them since. */
+  private readonly kept = new Set<Deal>();
   handsIn(deal: Deal): void {
     if (deal.part !== PART) return;
+    this.book.must(
+      '5 off',
+      !this.mustWait.has(deal) || deal.stopping,
+      () => `${deal.name} was due while everything of ${deal.who.key} was frozen, and went without a new yes`,
+    );
     this.handed.add(deal);
     this.book.asked(deal);
+  }
+  private freezes(who: Human, is: boolean): void {
+    const now = BigInt(this.town.world.seconds);
+    for (const d of this.book.deals) {
+      if (d.part !== PART || d.who !== who || !d.signed || d.no !== null || this.book.everUsed(d)) continue;
+      const isDue = d.validAfter + 60n < now;
+      if (!is && isDue && d.handing === 0 && !this.handed.has(d) && !d.stopping) this.mustWait.add(d);
+      // What begins only after the freeze goes as it was to.
+      if (d.held !== 'surely') d.held = is || d.validAfter <= now + 60n ? 'maybe' : null;
+    }
   }
   /** Whether they had the money at some block while it could be taken, or no block fell into that time. */
   private hadIt(deal: Deal): boolean {
@@ -139,9 +174,12 @@ export class GetPaid implements Part {
     stations: readonly Station[],
   ) {
     const { book, people, services, dice } = town;
+    this.isNear = dice.chance(0.5);
+    this.strangers = ['eve', 'fay'].map((name) => people.guest(name));
     if (services.has('svc-money')) book.asksFirst.add(PART);
     else book.soon = -1n;
     book.ended.push(this.isOut);
+    people.onFreeze.push((whose, is) => this.freezes(whose, is));
     this.front = new Front(town, {
       prefix: 'get_paid',
       stations,
@@ -161,6 +199,21 @@ export class GetPaid implements Part {
       { weight: 9, does: () => this.sells(who()) },
       { weight: 24, does: some(offers, (o) => this.buy(o)) },
       { weight: 5, does: some(offers, (o) => this.atOnce(o)) },
+      { weight: 5, does: some(offers, (o) => this.fromExchange(o)) },
+      {
+        weight: 7,
+        does: some(
+          () => this.buys.filter((b) => b.byExchange && b.funded === null && b.parts.size > 0),
+          (b) => this.funds(b),
+        ),
+      },
+      {
+        weight: 4,
+        does: some(
+          () => this.offers.filter((o) => this.freeDays(o) > 0n),
+          (o) => this.freeAgain(o),
+        ),
+      },
       { weight: 14, does: some(buys, (b) => this.goesOn(b)) },
       { weight: 5, does: some(buys, (b) => this.stop(b)) },
       { weight: 5, does: some(offers, (o) => this.price(o)) },
@@ -187,8 +240,6 @@ export class GetPaid implements Part {
       },
     ];
   }
-  /** All that this story can reach lies within the year that a page looks back on. */
-  private isNear = (): boolean => this.town.world.seconds > Date.now() / 1000 - (NEAR_DAYS + 1) * 86_400;
   private get book(): Book {
     return this.town.book;
   }
@@ -208,10 +259,12 @@ export class GetPaid implements Part {
     const kind = most === undefined ? dice.one(['once', 'once', 'member', 'member', 'member', 'invoice', 'sale'] as const) : 'once';
     const [id, marker] = [randomUUID(), this.marker()];
     const units = most ?? (kind === 'sale' ? BigInt(dice.whole(1, 4_000)) * 10_000n : this.amount());
+    const every = this.isNear ? 'week' : dice.one(['week', 'month'] as const);
+    const freeDays = kind === 'member' && dice.chance(0.4) ? dice.whole(1, 9) : 0;
     const more = {
       once: {},
       sale: { shop: 'A shop' },
-      member: { every: this.isNear() ? 'week' : dice.one(['week', 'month'] as const), freeDays: dice.chance(0.25) ? dice.whole(1, 9) : 0 },
+      member: { every, freeDays },
       invoice: {
         to: 'Somebody',
         lines: [{ words: 'Work', count: 1, each: usd(units) }],
@@ -221,7 +274,8 @@ export class GetPaid implements Part {
     const body = { id, title: marker, amount: usd(units), kind, ...more };
     this.book.secret(id, `the id of what ${by.key} sells`, (h) => h === by);
     const make = () => this.front.ask(this.me(by), call.OFFERS_CREATE, { body });
-    const offer: Offer = { id, by, kind, marker, make, prices: [units], changing: new Set(), changes: 0, code: null, isEnded: false };
+    const fixed = { id, by, kind, marker, make, freeDays, every: kind === 'member' ? every : null };
+    const offer: Offer = { ...fixed, prices: [units], changing: new Set(), changes: 0, code: null, isEnded: false };
     this.offers.push(offer);
     this.book.say(`${by.key} asks ${usd(units)} for ${marker}, ${kind} ${JSON.stringify(more)}`);
     await this.linkOf(offer);
@@ -351,23 +405,74 @@ export class GetPaid implements Part {
 
   // ------------------------------------------------------------------ what buyers do
 
-  private async buy(o: Offer, who = this.town.dice.one(this.town.people.all.filter((h) => h !== o.by))): Promise<void> {
-    const { dice } = this.town;
+  private async buy(o: Offer, whom?: Human, { later = false } = {}): Promise<Buy | undefined> {
+    const { dice, people } = this.town;
     const code = await this.linkOf(o);
-    if (code === null) return;
+    if (code === null) return undefined;
     const id = randomUUID();
-    const key = dice.chance(0.3) ? randomBytes(32).toString('base64url') : null;
+    const isOpen = whom === undefined ? dice.chance(0.35) : !whom.hasAccount;
+    const own = people.all.filter((h) => h !== o.by);
+    // Mostly somebody without an account, and now and then somebody who has one and doesn't sign in.
+    const who = whom ?? dice.one(isOpen && dice.chance(0.8) ? this.strangers : own);
+    const key = isOpen ? randomBytes(32).toString('base64url') : null;
     const by: Asker = { who, key };
     const make = () =>
       key === null
         ? this.front.ask(by, call.BUYS_CREATE, { at: { code }, body: { id } })
-        : this.front.ask(by, call.OPEN_BUYS_CREATE, { at: { code }, body: { id, wallet: who.address, name: who.key } });
+        : this.front.ask(by, call.OPEN_BUYS_CREATE, {
+            at: { code },
+            body: { id, wallet: who.address, name: who.key, ...(later ? { later } : {}) },
+          });
     this.book.secret(id, `the id of what ${who.key} buys`, (h) => h === who);
     if (key !== null) this.book.secret(key, `the key of what ${who.key} buys`, (h) => h === who);
-    const buy: Buy = { ...by, id, offer: o, make, parts: new Map(), isStopped: false, covers: new Map() };
+    const buy: Buy = { ...by, id, offer: o, make, parts: new Map(), isStopped: false, byExchange: later, funded: null };
     this.buys.push(buy);
-    this.book.say(`${who.key} opens ${o.marker}${key === null ? '' : ' without signing in'}`);
+    this.book.say(`${who.key} opens ${o.marker}${key === null ? '' : ' without signing in'}${later ? ' and pays from an exchange' : ''}`);
     await this.goesOn(buy, { isNew: true });
+    return buy;
+  }
+  /** An exchange can only send. So the page makes a wallet for this purchase alone and signs with it while there is nothing in it. */
+  private async fromExchange(o: Offer): Promise<void> {
+    if (o.code === null) return;
+    const { dice, people } = this.town;
+    const b = await this.buy(o, people.guest(`address ${++this.count}`), { later: true });
+    if (b !== undefined && b.parts.size > 0 && dice.chance(0.4)) await this.funds(b);
+  }
+  /** The exchange sends it: at once or hours later, all of it, or too little and then the rest. */
+  private async funds(b: Buy): Promise<void> {
+    const { dice, people, usdc, world, book, rounds } = this.town;
+    if (dice.chance(0.6)) await world.jump(dice.whole(1, 30) * 3_600);
+    const costs = least([...b.parts.values()].map(({ deal }) => deal.units));
+    const months = BigInt(dice.whole(1, 3));
+    const sends = dice.chance(0.15) ? [costs / 2n, costs - costs / 2n] : [costs * months + BigInt(dice.whole(0, 9))];
+    for (const units of sends) {
+      const from = people.all.find((h) => usdc.units(h.address) >= units);
+      if (units === 0n || from === undefined) continue;
+      book.elsewhere.add(usdc.pay(from.address, b.who.address, units));
+      book.say(`${usd(units)} from an exchange for ${b.offer.marker} (${b.id.slice(0, 4)})`);
+      b.funded = BigInt(world.seconds);
+      await world.blocks(dice.whole(1, 3));
+      await rounds();
+    }
+    await this.read(b);
+  }
+  private freeDays = (o: Offer): bigint => BigInt(o.freeDays);
+  /** Whoever had their free days here tries for more of them: they stop, and open the link again. Or they leave it open for a day before they sign. */
+  private async freeAgain(o: Offer): Promise<void> {
+    const { dice, world, rounds } = this.town;
+    const had = this.buys.filter((b) => b.offer === o && !b.byExchange && [...b.parts.values()].some(({ deal }) => deal.yes));
+    const [old] = had.slice(-1);
+    if (old === undefined || dice.chance(0.3)) {
+      const b = await this.buy(o);
+      if (b === undefined || b.parts.size > 0) return;
+      await world.jump(dice.whole(1, 9) * 43_200);
+      await rounds();
+      return this.goesOn(b, { all: dice.chance(0.5) });
+    }
+    if (!old.isStopped) await this.stop(old);
+    if (dice.chance(0.5)) await world.jump(o.freeDays * 86_400);
+    await rounds();
+    await this.buy(o, old.who);
   }
   /** Two people, or one on two devices, at the same moment. */
   private async atOnce(o: Offer): Promise<void> {
@@ -392,8 +497,8 @@ export class GetPaid implements Part {
     const { dice, people, book, world, rounds } = this.town;
     const [next] = this.ahead(b).sort((x, y) => Number(x.validAfter - y.validAfter));
     if (next === undefined) return;
-    const how = dice.one(['freezes', 'freezes', 'stops', 'costs less', 'is short', 'is short', 'nothing'] as const);
-    if (how === 'freezes' && !b.who.frozen.now) people.freeze(b.who, true);
+    const how = dice.one(['freezes', 'freezes', 'stops', 'costs less', 'costs less', 'is short', 'is short', 'nothing'] as const);
+    if (how === 'freezes' && b.who.hasAccount && !b.who.frozen.now) people.freeze(b.who, true);
     book.say(`${b.who.key} ${how}, and then the day of ${next.name} comes`);
     if (how === 'stops') await this.stop(b, dice.chance(0.5));
     if (how === 'costs less') await this.price(b.offer);
@@ -419,7 +524,7 @@ export class GetPaid implements Part {
     }
     await until(next.validAfter + 5n);
     if (dice.chance(0.5)) await until(next.validBefore - BigInt(dice.whole(60, 2_900)));
-    if (how === 'freezes' && dice.chance(0.6)) people.freeze(b.who, false);
+    if (how === 'freezes' && b.who.hasAccount && dice.chance(0.6)) people.freeze(b.who, false);
     if (dice.chance(0.5)) await world.blocks(2);
   }
   /** They get what there is to sign, look at it and sign all of it or the first months. */
@@ -430,12 +535,13 @@ export class GetPaid implements Part {
         ? await b.make()
         : await this.front.ask(b, this.either(b, call.BUY_WORDS, call.OPEN_BUY_WORDS), { at: { id: b.id }, body: {} });
     if (words.is !== 'yes') {
+      if (words.is === 'no') this.noToWords(b, words.code);
       this.book.say(`${b.who.key} gets no words for ${b.offer.marker} (${b.id.slice(0, 4)}): ${words.is === 'no' ? words.code : words.is}`);
       return;
     }
     const { purchase, toSign } = call.purchaseToSignSchema.parse(words.json);
     this.purchase(b, purchase);
-    if (toSign.length === 0 || (!all && dice.chance(0.08))) return;
+    if (toSign.length === 0 || (!all && dice.chance(b.offer.freeDays > 0 && isNew ? 0.25 : 0.08))) return;
     const some = all ? toSign : toSign.slice(0, dice.chance(0.15) ? toSign.length : dice.whole(1, 3));
     const { parts, offer, who } = b;
     const units = unitsOf(purchase.amount);
@@ -457,38 +563,84 @@ export class GetPaid implements Part {
       const known = parts.get(one.id);
       const name = `${offer.marker}${offer.kind === 'member' ? ` month ${p.n}` : ''} of ${who.key} (${b.id.slice(0, 4)})`;
       const deal = known?.deal ?? this.book.add({ name, kind: 'pay', who, payees: [offer.by], units, note: '', part: PART });
-      parts.set(one.id, known ?? { deal, n: p.n, agreed: null, sure: null, signedAt: 0n });
+      const part = known ?? { deal, n: p.n, agreed: null, sure: null, signedAt: 0n, pressedAt: null };
+      parts.set(one.id, part);
       // They were told no, and that signature is gone. What they sign now is a new one, for what it costs now.
       if (deal.no !== null) {
-        [deal.no, deal.units] = [null, units];
+        [deal.no, deal.units, part.pressedAt] = [null, units, null];
         this.most.delete(deal);
         deal.amounts.splice(0, Infinity, units);
       } else if (!deal.amounts.includes(units)) deal.amounts.push(units);
       this.looksAt(deal, one, units);
-      if (p.covers !== null) this.coversOnce(b, p.id, p.covers);
       return deal;
     });
     for (const { id } of some) {
       const part = parts.get(id);
-      if (part !== undefined) part.signedAt = BigInt(this.town.world.seconds);
+      if (part === undefined) continue;
+      part.signedAt = BigInt(this.town.world.seconds);
+      // By the newest time that all of our services have seen: of a day that went by a moment ago nobody can know yet.
+      part.pressedAt ??= part.signedAt < this.book.seen ? part.signedAt : BigInt(this.book.seen);
     }
     const signatures = await Promise.all(some.map(async (one) => ({ id: one.id, signature: await signWords(who, one) })));
+    // The words are the same as before the freeze. That they want it now has to be said beside it, and now and then somebody doesn't say it.
+    const isKept = some.some(({ id }) => purchase.payments.some((p) => p.id === id && p.why === 'frozen'));
+    const payNow = isKept && dice.chance(0.8);
     const own = some.flatMap(({ id }) => parts.get(id) ?? []);
     const agreed = () => {
       for (const part of own) if (part.deal.yes) part.sure = units;
     };
-    await this.hands(b, deals, { record: this.either(b, call.BUY_SIGN, call.OPEN_BUY_SIGN), id: b.id, signatures, agreed });
+    await this.hands(b, deals, {
+      record: this.either(b, call.BUY_SIGN, call.OPEN_BUY_SIGN),
+      id: b.id,
+      signatures,
+      agreed,
+      costs: units,
+      payNow,
+    });
   }
-  private coversOnce(b: Buy, id: string, covers: { from: string; until: string }): void {
-    for (const [other, had] of b.covers)
-      if (other !== id)
-        this.book.must(
-          '1 once',
-          had.until <= covers.from || covers.until <= had.from,
-          () => `${b.who.key} is to pay ${b.offer.marker} twice for the days from ${covers.from}`,
-        );
-    b.covers.set(id, covers);
+  /** Each time is theirs once, of all that they have signed for. */
+  private coversOnce(b: Buy, all: readonly call.Payment[]): void {
+    const own = all.flatMap((p) => (b.parts.has(p.id) && p.covers !== null ? [p.covers] : []));
+    own.sort((x, y) => (x.from < y.from ? -1 : 1));
+    for (const [i, { from }] of own.entries())
+      this.book.must(
+        '1 once',
+        i === 0 || (own[i - 1]?.until ?? '') <= from,
+        () => `${b.who.key} is to pay ${b.offer.marker} twice for the days from ${from}`,
+      );
   }
+  /**
+   * Whoever is new has all the free days that its page names, counted from their yes, and nobody has them twice. When they pressed first is what counts: with a
+   * lost answer nobody knows whether that press was the one that got there.
+   */
+  private freeOnce(o: Offer): void {
+    if (o.freeDays === 0) return;
+    const had = new Map<Human, string>();
+    for (const b of this.buys.filter((one) => one.offer === o)) {
+      const first = [...b.parts.values()].find(({ n }) => n === 1);
+      if (first === undefined || first.pressedAt === null) continue;
+      const { deal, pressedAt, signedAt } = first;
+      const name = `${o.marker} of ${b.who.key} (${b.id.slice(0, 4)})`;
+      const free = deal.validAfter + 1n - pressedAt;
+      const isTrial = free > 7_200n;
+      // Right after some days went by at once a service can count from before them or from after them, and nobody can tell which of the two it did.
+      if (isTrial !== deal.validAfter + 1n - signedAt > 7_200n) continue;
+      const other = had.get(b.who);
+      if (deal.yes && isTrial) {
+        this.book.must('1 once', other === undefined, () => `${name} has free days, and they had them with ${other} already`);
+        const days = BigInt(o.freeDays) * DAY;
+        this.book.must('2 as signed', free >= days, () => `${name} has ${free} free seconds, and its page says ${o.freeDays} days`);
+        had.set(b.who, name);
+      }
+      if (deal.yes && !isTrial)
+        this.book.must('2 as signed', this.mayHaveHad(o, b), () => `${name} pays at once, and never had its ${o.freeDays} free days`);
+    }
+  }
+  /** Of whoever ever signed for it before, in whatever way that ended, nobody asks for a reason. */
+  private mayHaveHad = (o: Offer, b: Buy): boolean =>
+    this.buys.some(
+      (other) => other !== b && other.offer === o && other.who === b.who && [...other.parts.values()].some(({ deal }) => deal.signed),
+    );
   /** Every field of what they are about to sign. */
   private looksAt(deal: Deal, { typedData }: call.ToSign, units = deal.units): void {
     const [to] = deal.payees;
@@ -516,7 +668,14 @@ export class GetPaid implements Part {
   private async hands(
     by: Asker,
     deals: readonly Deal[],
-    { record, id, signatures, agreed }: { record: Procedure; id: string; signatures: readonly call.Signed[]; agreed?: () => void },
+    {
+      record,
+      id,
+      signatures,
+      agreed,
+      costs,
+      payNow = false,
+    }: { record: Procedure; id: string; signatures: readonly call.Signed[]; agreed?: () => void; costs?: bigint; payNow?: boolean },
   ): Promise<void> {
     const { dice, world } = this.town;
     const { book } = this;
@@ -524,32 +683,132 @@ export class GetPaid implements Part {
     const names = deals.map((d) => d.name).join(', ');
     for (const deal of deals) this.never.delete(deal);
     const once = () => {
-      const asked = world.newest;
+      const [asked, from] = [world.newest, Date.now()];
       const fresh = book.presses(deals);
+      if (payNow)
+        for (const d of deals) {
+          [d.held, d.agreed] = [null, null];
+          this.mustWait.delete(d);
+          this.kept.delete(d);
+        }
+      const wereKept = deals.filter((d) => this.kept.has(d));
       const done = (heard: Heard): void => {
         for (const d of deals) d.handing--;
+        if (heard.is === 'no') this.noIsRight(deals, { code: heard.code, from, first: asked, costs, payNow });
         if (heard.is === 'no') for (const d of deals) if (!d.yes && d.handing === 0) d.no = heard.code;
         // Whoever keeps the promises hasn't answered yet, so each payment says for itself whether it is agreed to.
         const isAgreed = heard.is === 'yes' && this.agreed(heard.json, signatures, deals);
         book.say(
           `${who.key} signed ${names}: ${heard.is === 'no' ? heard.code : heard.is}${heard.is === 'yes' && !isAgreed ? ', and waits' : ''}`,
         );
+        book.must(
+          '5 off',
+          !isAgreed || wereKept.length === 0,
+          () => `${wereKept[0]?.name} was kept back in a freeze, and got a yes from somebody who hadn't said that they want it now`,
+        );
         if (heard.is === 'yes') agreed?.();
         if (!isAgreed || fresh.length === 0) return;
         book.agrees(fresh);
         book.taken(who, asked, { what: names, deals: fresh });
       };
-      return this.front.ask(by, record, { at: { id }, body: { signatures }, done });
+      return this.front.ask(by, record, { at: { id }, body: { signatures, ...(payNow ? { payNow } : {}) }, done });
     };
     const heard = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
     if (heard.every((h) => h.is === 'nothing') && dice.chance(0.5)) await once();
+  }
+  /** A no costs somebody what they wanted to pay, or give back, so it needs its reason. */
+  private noIsRight(deals: readonly Deal[], { code, from, first, costs, payNow }: No): void {
+    const { book } = this;
+    const [deal] = deals;
+    if (deal === undefined) return;
+    const { who } = deal;
+    const name = deals.map((d) => d.name).join(', ');
+    const units = (d: Deal): bigint => costs ?? d.units;
+    if (code === 'get_paid.over_day') {
+      const of = deal.isBack ? this.backs.find((b) => b.deal === deal)?.of : undefined;
+      // What only goes back was never theirs to spend.
+      const isTheirs = of !== undefined && book.everPaid(of) && !this.isThere(of);
+      const others = book.deals.filter((d) => d.who === who && !deals.includes(d) && !d.isBack && d.signed && d.no === null);
+      const most = [...others.map((d) => d.units), ...deals.map(units)].reduce((sum, one) => sum + one, 0n);
+      const limit = lowest(book.wardOf(who).maybe);
+      const isOver = limit !== null && most > limit && (of === undefined || isTheirs);
+      book.must(
+        '8 a no is a no',
+        isOver,
+        () => `${name} was refused for the day, with ${usd(most)} at most, and ${who.key} said ${limit === null ? 'nothing' : usd(limit)}`,
+      );
+    }
+    if (code === 'get_paid.wallet_off')
+      book.must(
+        '8 a no is a no',
+        book.wardOf(who).off.between(from, Date.now()).includes(true),
+        () => `${name} was refused, and nothing was off`,
+      );
+    if (code === 'get_paid.frozen')
+      book.must(
+        '8 a no is a no',
+        who.frozen.between(from, Date.now()).includes(true),
+        () => `${name} was refused as frozen, and nobody froze it`,
+      );
+    if (code === 'get_paid.held_back')
+      book.must(
+        '8 a no is a no',
+        payNow !== true && deals.some((d) => this.wasFrozen(d)),
+        () =>
+          `${name} was refused as kept back in a freeze, and ${payNow === true ? 'they had said that they want it now' : 'nothing was frozen'}`,
+      );
+    if (code === 'get_paid.account_wallet')
+      book.must('8 a no is a no', who.hasAccount, () => `${name} was refused as the wallet of an account, and it is nobody's`);
+    if (code === 'get_paid.not_enough') this.isShort(deals, { from, first, costs: deals.map(units) });
+  }
+  /** Whether everything of theirs was frozen at some moment since they first pressed for it. */
+  private wasFrozen = (deal: Deal): boolean => deal.who.frozen.between(deal.pressed?.from ?? 0, Date.now()).includes(true);
+  /** Whether it is there for good, as everybody could see at their last whole look. */
+  private isThere(deal: Deal): boolean {
+    const { book } = this;
+    const [moved] = book.moved(deal);
+    const place = moved === undefined ? null : book.world.where(moved.tx);
+    return place !== null && place.final && secondOf(place.block) <= book.seen;
+  }
+  /** Whoever hears that it isn't enough had too little at some block that could be looked at. */
+  private isShort(deals: readonly Deal[], { from, first, costs }: { from: number; first: Block; costs: readonly bigint[] }): void {
+    const { book } = this;
+    const [deal] = deals;
+    if (deal === undefined) return;
+    const { who } = deal;
+    const by = BigInt(book.world.seconds) + SOON + 10n;
+    const now = deals.reduce((sum, d, i) => sum + (d.validAfter <= by ? (costs[i] ?? 0n) : 0n), 0n);
+    // What gives back a payment that has gone for good gives nothing back any more, if it never went out.
+    const idle = this.backs.flatMap((b) => (b.deal !== null && !this.handed.has(b.deal) && this.isGone(b.of) ? [b.deal] : []));
+    const seen = book.since(first, { branches: Infinity }).map((block) => {
+      const has = book.hadAt(who, block, from);
+      return has - book.mayOwe(who, block, { by, but: [...deals, ...idle] });
+    });
+    book.must(
+      '3 free',
+      seen.some((free) => free < now),
+      () =>
+        `${deals.map((d) => d.name).join(', ')}: ${usd(now)} was refused, and ${who.key} had at least ${usd(least(seen))} free all that time`,
+    );
+  }
+  /** Its number is out of use for good, and nothing came by it. */
+  private isGone(deal: Deal): boolean {
+    const { book } = this;
+    const { final } = book.world;
+    return deal.numbers.some((n) => book.usdc.fate(deal.who.address, n, final) === 'cancelled') && secondOf(final) <= book.seen;
+  }
+  private noToWords(b: Buy, code: string): void {
+    if (code !== 'get_paid.have_it') return;
+    const own = this.buys.some((other) => other !== b && other.offer === b.offer && other.who === b.who && other.parts.size > 0);
+    this.book.must('8 a no is a no', own, () => `${b.who.key} is said to have ${b.offer.marker} already, and never signed for it`);
   }
   /** It is agreed to: it goes, or is there, or only waits for something else than for that yes. */
   private isTaken({ state, why }: Pick<Told, 'state' | 'why'>, isBack: boolean): boolean {
     if (['sending', 'arrived', 'paid'].includes(state)) return true;
     // What goes back is asked for only once the payment itself is there for good. Until it goes, nobody has said yes to it.
     if (isBack && this.town.services.has('svc-money')) return false;
-    return ['planned', 'held'].includes(state) && why !== 'paused';
+    // Nor to what waits for its money: until that is there it promises nobody anything.
+    return ['planned', 'held'].includes(state) && why !== 'paused' && why !== 'funds';
   }
   /** Whether all that they signed is taken, as the answer to it says. */
   private agreed(json: unknown, signatures: readonly call.Signed[], deals: readonly Deal[]): boolean {
@@ -625,8 +884,16 @@ export class GetPaid implements Part {
     const name = `${b.offer.marker} as ${b.who.key} reads it`;
     book.must('4 receipts', p.leader.wallet === b.offer.by.address, () => `${name}: it is said to go to ${p.leader.wallet}`);
     const had: string[] = [];
+    this.coversOnce(b, p.payments);
     for (const one of p.payments) {
       const part = b.parts.get(one.id);
+      if (part !== undefined && one.covers !== null) {
+        // The first month that is paid from an exchange begins when its money comes, and nobody could say stop before that.
+        if (!b.byExchange || one.n > 1) this.notEarly(part.deal, one.covers.from);
+        // Its days have moved with the money that came late, and what was signed for it doesn't say so.
+        const begins = BigInt(Date.parse(one.covers.from) / 1000);
+        if (part.deal.signed && begins > part.deal.validAfter + 1n && !book.moments.includes(begins)) book.moments.push(begins);
+      }
       if (part === undefined) {
         book.must('4 receipts', !['arrived', 'paid'].includes(one.state), () => `${name}: ${one.id} is ${one.state}, and nobody signed it`);
         continue;
@@ -647,7 +914,9 @@ export class GetPaid implements Part {
       }
       if (this.isTaken(told, false)) part.agreed = unitsOf(one.amount);
       const isTheirs = one.state === 'arrived' || one.state === 'paid' || (this.excused.has(part.deal) && this.isOurs(part.deal));
-      if (isTheirs && one.covers !== null) had.push(one.covers.until);
+      // While the network can't be seen nobody says what became of the newest blocks. What had come by then still counts.
+      const wasTheirs = one.state === 'unclear' && book.everPaid(part.deal);
+      if ((isTheirs || wasTheirs) && one.covers !== null) had.push(one.covers.until);
     }
     const [first] = p.payments;
     // Free days end when the first month begins.
@@ -659,17 +928,45 @@ export class GetPaid implements Part {
     );
     const next = p.next;
     if (next === null) return;
-    const deals = [...b.parts.values()].map(({ deal }) => deal);
-    const isSigned = deals.some((d) => d.validAfter + 1n === BigInt(Date.parse(next.at) / 1000) && d.signed);
+    // What was signed says from when on it can go. Where the first money came late, its days have moved, and it goes when they begin.
+    const isSigned = p.payments.some(({ id, covers }) => {
+      const deal = b.parts.get(id)?.deal;
+      const begins = covers === null ? 0n : BigInt(Date.parse(covers.from) / 1000);
+      const may = deal === undefined ? 0n : deal.validAfter + 1n;
+      return deal?.signed === true && BigInt(Date.parse(next.at) / 1000) === (begins > may ? begins : may);
+    });
     book.must('4 receipts', isSigned, () => `${name}: the next one goes on ${next.at}, and nobody signed that`);
+  }
+  /** Nothing goes before the first of the days that it is for: until then they can still say stop. */
+  private notEarly(deal: Deal, from: string): void {
+    const [moved] = this.book.moved(deal);
+    if (moved === undefined || this.book.elsewhere.has(moved.tx)) return;
+    const place = this.book.world.where(moved.tx);
+    if (place === null) return;
+    const second = secondOf(place.block);
+    this.book.must(
+      '2 as signed',
+      second * 1000 >= Date.parse(from),
+      () => `${deal.name} left ${Math.round((Date.parse(from) / 1000 - second) / 60)} minutes before the days that it is for`,
+    );
   }
   /** One payment, or money that goes back, as anybody reads it. */
   private payment(p: Told): void {
     const { book } = this;
     const { deal, name, state } = p;
+    deal.said = `${state}${p.why === null ? '' : `, ${p.why}`}${p.final ? ', for good' : ''}`;
     if (this.isTaken(p, deal.isBack) && deal.handing === 0 && deal.signed && !deal.yes) {
       deal.yes = true;
       book.agrees([deal]);
+    }
+    if (p.why === 'frozen') {
+      book.must('4 receipts', this.wasFrozen(deal), () => `${name}: said to be kept back in a freeze, and nothing was frozen`);
+      if (deal.handing === 0) {
+        this.kept.add(deal);
+        deal.held = 'surely';
+        // One that had been handed in before the freeze can still come. The network has it, and nobody sends it again.
+        if (!this.handed.has(deal)) this.mustWait.add(deal);
+      }
     }
     // What nobody has a yes for stands there with an older price, and its words with the one that holds.
     book.must(
@@ -768,12 +1065,18 @@ export class GetPaid implements Part {
     for (const m of call.MEMBERS_READ.output.parse(heard.json).members)
       this.book.must(
         '6 private',
-        m.state !== 'paused' && m.payments.every((p) => p.why !== 'paused'),
+        m.state !== 'paused' && m.payments.every((p) => p.why !== 'paused' && p.why !== 'frozen'),
         () => `${o.by.key} reads that the payments of ${m.name} are held back`,
       );
   }
 
-  begins = (): Promise<void> => this.reading(1);
+  /** Something is sold and bought from the start, so that there is something to give back. */
+  begins = async (): Promise<void> => {
+    await this.reading(1);
+    const { dice, people } = this.town;
+    for (const one of this.strangers) this.book.gives(one, BigInt(dice.whole(5_000_000, 120_000_000)));
+    for (let i = 0; i < 2; i++) await this.buy(await this.sells(dice.one(people.all)));
+  };
   looks = async (): Promise<void> => {
     await this.reading(0.5);
     this.holds();
@@ -829,7 +1132,11 @@ export class GetPaid implements Part {
         book.must('5 off', theirs === undefined, () => `${deal.name} left, and ${theirs?.name} before it never did: they were out by then`);
         if (missed.some((d) => !this.excused.has(d))) await this.read(b);
         const untold = missed.find((d) => !this.excused.has(d));
-        book.must('5 off', untold === undefined, () => `${deal.name} left, and nobody was told why ${untold?.name} before it never did`);
+        book.must(
+          '5 off',
+          untold === undefined,
+          () => `${deal.name} left, and nobody was told why ${untold?.name} before it never did: it reads ${untold?.said}`,
+        );
       }
     }
   }
@@ -849,6 +1156,7 @@ export class GetPaid implements Part {
       book.must('2 as signed', back <= paid(deal), () => `${usd(back)} of ${deal.name} went back, and ${usd(paid(deal))} came`);
     }
     for (const o of this.offers) {
+      this.freeOnce(o);
       if (o.kind !== 'invoice' && o.kind !== 'sale') continue;
       const times = this.buys.filter((b) => b.offer === o && [...b.parts.values()].some(({ deal }) => paid(deal) > 0n));
       book.must('1 once', times.length <= 1, () => `${o.marker} is paid by ${times.map((b) => b.who.key).join(' and ')}`);
@@ -862,22 +1170,52 @@ export class GetPaid implements Part {
    * it costs, and whoever still wants it signs that. Then it has to go like everything else.
    */
   async catchesUp(): Promise<void> {
+    this.calmAt = BigInt(this.town.world.seconds) + 60n;
     // Also what waits without a yes: whoever keeps the promises may only have been away when they signed it.
     const mayGo = (d: Deal): boolean => d.signed && d.no === null && this.book.moved(d).length === 0;
     for (const o of this.offers) {
       const isDear = (b: Buy): boolean =>
         [...b.parts.values()].some(({ deal, agreed }) => mayGo(deal) && (agreed ?? deal.units) > least(o.prices));
-      const all = this.buys.filter((b) => b.offer === o && !b.isStopped && isDear(b));
-      if (o.isEnded || o.code === null || all.length === 0) continue;
+      const all = (): Buy[] => this.buys.filter((b) => b.offer === o && !b.isStopped && isDear(b));
+      if (o.isEnded || o.code === null || all().length === 0) continue;
       await this.price(o, least(o.prices));
-      for (const b of all) await this.goesOn(b, { all: true });
+      // The day of the next one comes first, now and then: it costs less by now, so it may not go for what they had signed.
+      const { dice, world, rounds } = this.town;
+      const [next] = all()
+        .flatMap((b) => this.ahead(b))
+        .sort((x, y) => Number(x.validAfter - y.validAfter));
+      if (next !== undefined && dice.chance(0.5)) {
+        // Whatever else is due has its turn first: a day that goes by all at once would leave it no time.
+        await this.beforeThen(next.validAfter + 5n);
+        if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
+        await world.blocks(1);
+        await rounds();
+        await rounds();
+        await world.blocks(1);
+        this.holds();
+      }
+      // Right after a start it hasn't seen the network yet and says so, and then they press again.
+      for (let i = 0; i < 6 && all().length > 0; i++) {
+        await this.town.rounds();
+        for (const b of all()) await this.goesOn(b, { all: true });
+      }
     }
   }
   /** By what people did and what the network has, and never by what the service says. */
   endedBy(deal: Deal): string | undefined {
     const { book } = this;
     const back = this.backs.find((b) => b.deal === deal);
-    if (back !== undefined) return book.moved(back.of).length === 0 ? 'what it gives back never came' : undefined;
+    // Nothing of it goes by itself after a freeze, and nobody has to say yes to it again.
+    if (this.kept.has(deal)) return 'a freeze kept it back';
+    if (back !== undefined) {
+      if (book.moved(back.of).length === 0) return 'what it gives back never came';
+      // What was signed before somebody stopped their payments never goes once they pay again. They give it back anew.
+      const wasOff = book
+        .wardOf(back.by)
+        .off.between(deal.pressed?.from ?? 0, Date.now())
+        .includes(true);
+      return wasOff ? 'its giver had stopped their payments' : undefined;
+    }
     const buy = this.buys.find((b) => [...b.parts.values()].some((part) => part.deal === deal));
     if (buy === undefined) return undefined;
     const n = [...buy.parts.values()].find((part) => part.deal === deal)?.n ?? 0;
@@ -885,9 +1223,30 @@ export class GetPaid implements Part {
     const wentBack = (d: Deal) =>
       this.backs.filter((b) => b.of === d).reduce((sum, b) => sum + ((b.deal && book.paidBy(b.deal)) ?? 0n), 0n) >= (book.paidBy(d) ?? 1n);
     if (buy.isStopped) return 'they stopped it';
+    const every = buy.offer.every;
+    // What was signed for an exchange lasts longer than its month waits for the money.
+    if (buy.byExchange && every !== null && n > 1 && deal.validAfter + (GRACE[every] ?? 0n) <= this.calmAt)
+      return 'its month was over before';
     if (buy.offer.isEnded) return 'its seller ended it';
     // Whoever has missed a month, or got it back, is out, and is never charged for a later one.
     return before.some((d) => book.moved(d).length === 0 || wentBack(d)) ? 'a month before it never came' : undefined;
+  }
+  /** What was agreed to and whose time ends before that second leaves first, each on its own day, if it leaves at all. */
+  private async beforeThen(second: bigint): Promise<void> {
+    const { book, world, rounds } = this.town;
+    const isLeft = (d: Deal): boolean =>
+      d.yes && !d.stopping && d.validAfter + 5n < second && d.validBefore <= second && !book.everUsed(d) && this.endedBy(d) === undefined;
+    const had = new Set<Deal>();
+    for (;;) {
+      const [next] = book.deals.filter((d) => !had.has(d) && isLeft(d)).sort((x, y) => Number(x.validAfter - y.validAfter));
+      if (next === undefined) return;
+      had.add(next);
+      if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
+      for (let i = 0; i < 12 && isLeft(next); i++) {
+        await world.blocks(2);
+        await rounds();
+      }
+    }
   }
   async unsettled(): Promise<string[]> {
     const left: string[] = [];
@@ -943,6 +1302,7 @@ export class GetPaid implements Part {
           );
         }
     }
+    await this.standsInTheirAccount();
     for (const b of this.buys) {
       if (b.parts.size === 0) continue;
       const seen = await this.read(b);
@@ -968,8 +1328,34 @@ export class GetPaid implements Part {
       }
     }
   }
+  /** Whatever left the wallet of an account stands in that account, also when nobody signed in to pay it: else its owner never knows, and can't stop it. */
+  private async standsInTheirAccount(): Promise<void> {
+    for (const who of this.town.people.all) {
+      const open = this.buys.filter((b) => b.who === who && b.key !== null && [...b.parts.values()].some(({ deal }) => this.isThere(deal)));
+      if (open.length === 0) continue;
+      const heard = await this.front.ask(this.me(who), call.MORNING_READ, { query: { since: new Date(0).toISOString() } });
+      if (heard.is !== 'yes') continue;
+      const { buys } = call.MORNING_READ.output.parse(heard.json);
+      // It lists the last two hundred.
+      for (const b of buys.length >= 200 ? [] : open)
+        this.book.must(
+          '4 receipts',
+          buys.some(({ id }) => id === b.id),
+          () => `${b.offer.marker} was paid from the wallet of ${who.key}, and their account knows nothing of it`,
+        );
+    }
+  }
 }
 
+/** A refusal: when they pressed, by the clock on the wall and by the network. And what one of these costs, where that isn't what was signed first. */
+interface No {
+  readonly code: string;
+  readonly from: number;
+  readonly first: Block;
+  readonly costs: bigint | undefined;
+  /** They had said that they want it now, whatever a freeze did to it. */
+  readonly payNow?: boolean;
+}
 /** What is said about one payment, whoever it is said to. */
 interface Told {
   readonly deal: Deal;

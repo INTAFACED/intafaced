@@ -103,9 +103,11 @@ export interface OrdersDeps {
   /** The name or the mail address is another now: what the rest of the page knows of this person is read again. */
   readonly changed: () => void;
   readonly settings: (change: Partial<Settings>) => Answer;
+  /** This tab is where the account is being frozen, so it isn't told so as every other device is. */
+  readonly freezesHere: (is: boolean) => void;
 }
 
-export function createOrders({ api, userId, reads, standing, changed, settings }: OrdersDeps): Pick<
+export function createOrders({ api, userId, reads, standing, changed, settings, freezesHere }: OrdersDeps): Pick<
   Person,
   'before' | 'do' | 'prove' | 'again' | 'over'
 > & {
@@ -674,7 +676,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
     freeze: ({ why }) =>
       owned('Freeze everything', async (proof) => {
         const reason = why === 'someone got in' ? 'compromise' : why === 'a break' ? 'temporary' : 'personal';
+        freezesHere(true);
         const answer = await api().call(IDENTITY_AUTH_SELF_FREEZE, { reason, ...proof });
+        if (!answer.ok && !mayHaveHappened(answer)) freezesHere(false);
         again('freeze', 'sessions', 'keys');
         return told(
           answer,
@@ -685,7 +689,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
     unfreeze,
     'someone got in': () =>
       owned('Somebody got into my account', async (proof) => {
+        freezesHere(true);
         const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
+        if (!answer.ok && !mayHaveHappened(answer)) freezesHere(false);
         again('freeze', 'broken', 'sessions', 'keys');
         return told(answer, 'Your account is frozen and signed out, this device too. Sign in again: the next steps wait for you here.');
       }),

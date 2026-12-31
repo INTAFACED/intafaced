@@ -1,5 +1,5 @@
 set -uo pipefail
-ONE=46c6abd62f109edc14d86d28ee2512a87c968c64
+ONE=ebbe4b6a5b8ab338a3c27adc2d39b4ac2af47188
 D="$RUNNER_TEMP/days"; mkdir -p "$D"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
 cat > "$RUNNER_TEMP/cert.pem" <<"PEM"
 -----BEGIN CERTIFICATE-----
@@ -25,7 +25,7 @@ PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf "$RUNNER_TEMP/banks/bank.tgz" -C "/tmp/bank-$ONE"; fi
 cd packages/money-judge
-NEW=/tmp/bank-46c6abd62f109edc14d86d28ee2512a87c968c64
+NEW=/tmp/bank-ebbe4b6a5b8ab338a3c27adc2d39b4ac2af47188
 END=$(( $(date +%s) + 1200 ))
 F=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
 year() { local n=$1 c=/tmp/clock-$1; while [ $(date +%s) -lt $END ]; do echo "+0" > $c; mkdir -p $O/y$n

@@ -17,6 +17,7 @@ const [BEGAN, BEFORE, SINCE] = ['12:00', '11:59', '12:01'].map((at) => new Date(
 let pause: Pause | 'nobody can say';
 let signIn: { userId: string; isOpen: boolean; since: string } | null | 'nobody can say';
 let now: number;
+const tightens = vi.fn(async ({ data }: { data: string }) => data === '0x57');
 const keptBack = vi.fn(async (): Promise<'frozen' | null> => null);
 const pays = vi.fn(async (): Promise<'off' | 'over day' | null> => null);
 const deps = {
@@ -34,6 +35,7 @@ const deps = {
   },
   now: () => now,
   keeperOn: (chainId: number) => (chainId === 84_532 ? KEEPER : undefined),
+  tightens,
   keptBack,
   pays,
 };
@@ -99,7 +101,7 @@ const GIVES: Readonly<Record<string, Act>> = {
   'a key that trades for them': typed('HyperliquidTransaction:ApproveAgent', 'string hyperliquidChain,address agentAddress'),
   'somebody else’s way back in': typed('Recover', 'address account,address newOwner'),
   'their word for who owns another account': typed('StandWithOwner', 'address account,uint256 claim,uint256 deadline'),
-  'any sentence': { is: 'message' },
+  'any sentence': { is: 'message', bytes: 5 },
   'its key': { is: 'key' },
 };
 const ACTION = field('string venue,string owner,string subAccount,string signer,string signerRole,string kind,string payload,string nonce');
@@ -223,16 +225,24 @@ describe.each(Object.entries(GIVES))('%s', (_, act) => {
 
 describe.each(Object.entries(BACK))('taken back: %s', (_, act) => {
   it('goes at any time, and only for whoever is signed in now', async () => {
-    for (const now of [{ now: true, changedAt: BEGAN }, 'nobody can say', { now: false, changedAt: null }] as const) {
+    for (const now of [
+      { now: true, changedAt: BEGAN },
+      { now: false, changedAt: null },
+    ] as const) {
       pause = now;
       expect(await asks(act)).toBeNull();
     }
     pause = { now: true, changedAt: BEGAN };
     expect(await asks(act, BEFORE)).toBe('old ticket');
-    signIn = 'nobody can say';
-    expect(await asks(act)).toBeNull();
     signIn = null;
     expect(await asks(act)).toBe('signed out');
+  });
+  // Catches: something signed with a ticket from before a freeze, or after its person signed out, because nobody could say so just then.
+  it('waits for the word on a ticket, and never where the passkey itself asks', async () => {
+    pause = 'nobody can say';
+    expect([await asks(act), await asks(act, null)]).toEqual(['unanswered', null]);
+    [pause, signIn] = [{ now: true, changedAt: BEGAN }, 'nobody can say'];
+    expect([await asks(act), await asks(act, null)]).toEqual(['unanswered', null]);
   });
 });
 
@@ -243,7 +253,7 @@ it('its key goes only right after signing in, and never while the account is pau
   expect(await asks(key)).toBeNull();
   now += 1;
   expect(await asks(key)).toBe('sign in again');
-  expect(await asks({ is: 'message' })).toBeNull();
+  expect(await asks({ is: 'message', bytes: 5 })).toBeNull();
   pause = { now: true, changedAt: BEGAN };
   expect(await asks(key)).toBe('frozen');
 });
@@ -282,36 +292,35 @@ it('asks last what its person said about payments, and only for what would be si
 });
 
 describe('a loan on their own coins', () => {
-  const said = { amount: '50.5', asset: 'USDC', kind: 'repay', moveKey: 'loan:1' };
+  const [MINUTE, NOW] = [60_000, SINCE.getTime()];
+  const said = { amount: '50.5', asset: 'USDC', kind: 'repay', moveKey: 'loan:1', changes: 1, expiresAfter: String(NOW + 5 * MINUTE) };
   const THERE = 'string venue,string owner,string subAccount,string signer,string signerRole,string kind,string payload,string nonce';
   const act = (more: Readonly<Record<string, unknown>> = {}, payload: unknown = said, fields = THERE): Act => ({
     is: 'typed',
     from: MINE,
     primaryType: 'Action',
     types: { Action: field(fields) },
-    domain: { name: 'INTAFACED Practice', version: '1', chainId: 1_337_000 },
+    domain: { name: 'INTAFACED Practice', version: '1', chainId: 84_532 },
     message: {
-      venue: 'practice',
+      venue: 'intafaced-practice',
       owner: MINE,
       subAccount: '',
       signer: MINE,
       signerRole: 'owner',
       kind: 'repay',
       payload: typeof payload === 'string' ? payload : JSON.stringify(payload),
-      nonce: '7',
+      nonce: String(NOW),
       ...more,
     },
   });
   const lending = (one: Act, at: Date | null = SINCE) => whilePaused({ ...deps, isLent: true })(ME, one, at && { at, sessionId: SESSION });
 
   it('can be paid back while the account is frozen, by whoever is signed in now, and only where something is lent', async () => {
-    for (const now of [{ now: true, changedAt: BEGAN }, 'nobody can say'] as const) {
-      pause = now;
-      expect(await lending(act())).toBeNull();
-      expect(await lending(act({}, { ...said, expiresAfter: '1798700000000' }), null)).toBeNull();
-    }
-    expect(pays).not.toHaveBeenCalled();
+    pause = 'nobody can say';
+    expect([await lending(act()), await lending(act(), null)]).toEqual(['unanswered', null]);
     pause = { now: true, changedAt: BEGAN };
+    expect([await lending(act()), await lending(act(), null)]).toEqual([null, null]);
+    expect(pays).not.toHaveBeenCalled();
     expect(await asks(act())).toBe('frozen');
     expect(await lending(act(), BEFORE)).toBe('old ticket');
     signIn = null;
@@ -319,7 +328,8 @@ describe('a loan on their own coins', () => {
   });
   // Catches: money that leaves, or a new loan, by a signature that only looks like a pay-back.
   it.each<[string, Act]>([
-    ['a new loan', act({ kind: 'borrow' }, { ...said, kind: 'borrow', behind: { asset: 'BTC', most: '1' } })],
+    ['a new loan', act({ kind: 'borrow' }, { ...said, kind: 'borrow', behind: { asset: 'BTC', amount: '1' } })],
+    ['one for a loan that nobody read', act({}, { ...said, changes: undefined })],
     ['money to an address', act({ kind: 'withdraw' }, { ...said, kind: 'withdraw', destination: SHOP })],
     ['a payment under its name', act({}, { ...said, kind: 'usd_send', destination: SHOP })],
     ['its words under another name', act({ kind: 'usd_send' })],
@@ -334,11 +344,21 @@ describe('a loan on their own coins', () => {
     ['other signed fields', act({}, said, `${THERE},address to`)],
     ['fewer signed fields', act({}, said, 'string kind,string payload')],
     ['another act', { ...act(), primaryType: 'Permit' } as Act],
-    ['words for another program', { ...act(), domain: { name: 'Another exchange', version: '1', chainId: 1_337_000 } } as Act],
+    ['words for another program', { ...act(), domain: { name: 'Another exchange', version: '1', chainId: 84_532 } } as Act],
     [
       'words for a contract',
-      { ...act(), domain: { name: 'INTAFACED Practice', version: '1', chainId: 1_337_000, verifyingContract: SHOP } } as Act,
+      { ...act(), domain: { name: 'INTAFACED Practice', version: '1', chainId: 84_532, verifyingContract: SHOP } } as Act,
     ],
+    ['words for a real network', { ...act(), domain: { name: 'INTAFACED Practice', version: '1', chainId: 1 } } as Act],
+    ['another exchange', act({ venue: 'hyperliquid' })],
+    ['another coin', act({}, { ...said, asset: 'BTC' })],
+    ['a signed field more', act({ to: SHOP })],
+    ['another form beside it', { ...act(), types: { Action: field(THERE), Permit: field('address owner') } } as Act],
+    ['one that never ends', act({}, { ...said, expiresAfter: undefined })],
+    ['one that ends tomorrow', act({}, { ...said, expiresAfter: String(NOW + 24 * 60 * MINUTE) })],
+    ['one with a number for later', act({ nonce: String(NOW + 23 * 60 * MINUTE) })],
+    ['one with a number from before', act({ nonce: String(NOW - 23 * 60 * MINUTE) })],
+    ['a number that isn’t any', act({ nonce: 'now' })],
   ])('%s stays while the account is frozen', async (_, one) => {
     pause = { now: true, changedAt: BEGAN };
     expect(await lending(one)).toBe('frozen');
@@ -346,26 +366,58 @@ describe('a loan on their own coins', () => {
 });
 
 describe('protected money', () => {
-  const stop = goes({ to: KEEPER.toLowerCase(), data: '0x1234' });
-  it('goes by its own rule, also when nobody can say whether the account is paused', async () => {
-    for (const now of [{ now: true, changedAt: BEGAN }, 'nobody can say'] as const) {
+  const other = goes({ to: KEEPER.toLowerCase(), data: '0x1234' });
+  const stop = goes({ to: KEEPER.toLowerCase(), data: '0x57' });
+  // Catches: an account left to somebody whose wallet is frozen, taken over with that wallet by whoever has it open.
+  it('gets only what tightens it from a wallet that is paused, or of which nobody can say it', async () => {
+    for (const [now, why] of [
+      [{ now: true, changedAt: BEGAN }, 'frozen'],
+      ['nobody can say', 'unanswered'],
+    ] as const) {
       pause = now;
-      keptBack.mockResolvedValueOnce(null);
-      expect(await asks(stop)).toBeNull();
+      keptBack.mockClear();
+      expect(await asks(other, null)).toBe(why);
+      expect(await asks(other)).toBe(why);
+      tightens.mockRejectedValueOnce(new Error('no answer'));
+      expect(await asks(stop, null)).toBe(why);
+      expect([keptBack, pays].map((one) => one.mock.calls.length)).toEqual([0, 0]);
+      expect(await asks(stop, null)).toBeNull();
+      expect(keptBack).toHaveBeenLastCalledWith(ME, stop);
       keptBack.mockResolvedValueOnce('frozen');
-      expect(await asks(stop)).toBe('frozen');
+      expect(await asks(stop, null)).toBe('frozen');
+      pays.mockClear();
     }
-    expect(keptBack).toHaveBeenLastCalledWith(ME, stop);
+    pause = { now: false, changedAt: BEGAN };
+    expect(await asks(other, null)).toBeNull();
+    expect(keptBack).toHaveBeenLastCalledWith(ME, other);
+  });
+  // Catches: protected money that somebody takes out with a ticket from before a freeze, or after its person signed out, because nobody could say so just then.
+  it('goes with a ticket only while somebody can say that it still holds, and a stop goes all the same', async () => {
+    const away = [() => (pause = 'nobody can say'), () => (signIn = 'nobody can say')];
+    for (const none of away) {
+      [pause, signIn] = [
+        { now: false, changedAt: null },
+        { userId: ME, isOpen: true, since: BEGAN.toISOString() },
+      ];
+      none();
+      expect(await asks(other)).toBe('unanswered');
+      expect(await asks(stop)).toBeNull();
+      tightens.mockRejectedValueOnce(new Error('no answer'));
+      expect(await asks(stop)).toBe('unanswered');
+      // With the passkey itself there is no ticket to ask about, only whether the account is paused.
+      expect(await asks(other, null)).toBe(none === away[0] ? 'unanswered' : null);
+      expect(await asks(stop, null)).toBeNull();
+    }
   });
   // Catches: protected money that pays a stranger while its person stopped payments.
   it('is asked about payments as well, after its own rule and only when that lets it go', async () => {
     keptBack.mockResolvedValueOnce(null);
     pays.mockResolvedValueOnce('off');
-    expect(await asks(stop)).toBe('off');
-    expect(pays).toHaveBeenLastCalledWith(ME, stop);
+    expect(await asks(other)).toBe('off');
+    expect(pays).toHaveBeenLastCalledWith(ME, other);
     pays.mockClear();
     keptBack.mockResolvedValueOnce('frozen');
-    expect(await asks(stop)).toBe('frozen');
+    expect(await asks(other)).toBe('frozen');
     expect(pays).not.toHaveBeenCalled();
   });
   it('never lets coins along, nor the same address on another network', async () => {

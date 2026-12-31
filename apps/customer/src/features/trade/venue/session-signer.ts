@@ -41,6 +41,8 @@ export interface SessionSigning {
   readonly live: HeldKey | null;
   /** Every key may have ended, as in a frozen account: the wallet signs by itself what only closes or takes back, and no key is made for it. */
   readonly closesByWallet?: boolean;
+  /** Nobody could say whether the account is frozen, so nothing on the screen may say that it is. */
+  readonly freezeUnread?: boolean;
 }
 
 /** What the wallet may sign by itself where every key has ended: one order that only closes, or that waiting orders are taken back. */

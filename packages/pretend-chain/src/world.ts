@@ -186,6 +186,8 @@ export class World {
   full = false;
   /** Answers calls without an address: code that is only sent along to look something up. Gets what every contract remembers. */
   codeOnly: ((data: Hex, contracts: ReadonlyMap<Address, unknown>) => Hex) | null = null;
+  /** Hears what time a block will have, before anybody can see that block. For whoever keeps the clocks of a story. */
+  onTime: ((ms: number) => void) | null = null;
   private readonly contracts = new Map<Address, Contract<unknown>>();
   private readonly byHash = new Map<Hex, Block>();
   private readonly inBlocks = new Map<Hex, Block[]>();
@@ -313,6 +315,7 @@ export class World {
   }
 
   private async make(ms: number): Promise<void> {
+    this.onTime?.(ms);
     const before = this.newest;
     const mined: Mined[] = [];
     let { state } = before;

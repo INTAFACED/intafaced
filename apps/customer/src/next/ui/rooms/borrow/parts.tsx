@@ -6,7 +6,7 @@ import type { Dec, Refused } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, Chips, Sum, useOne } from '../family.tsx';
-import { agreed, backStops, costSays, many, rateSays, sellsSays, share, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
+import { backStops, costSays, many, rateSays, sellsSays, share, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 import '../savings/savings.css';
 import './borrow.css';
 
@@ -140,8 +140,8 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
       void is
         .press(
           'borrow',
-          () => engine.borrow({ amount, coin: coin.coin, most: agreed(needs, coin.free) }),
-          `${brief(amount)} is in your trading account. When a payment needs it, one tap brings it to Spending.`,
+          () => engine.borrow({ amount, coin: coin.coin, behind: needs, changes: now.changes }),
+          `${brief(amount)} is in your trading account. To pay with it, bring it to your wallet or to Spending from Money first. What the exchange takes for that stands there before you agree.`,
         )
         .then((ok) => ok && type(''));
     };
@@ -182,7 +182,9 @@ export function Back({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
     go = (e: FormEvent): void => {
       e.preventDefault();
       if (amount === null || no !== null || busy) return;
-      void is.press('repay', () => engine.repay({ amount }), `${brief(min(amount, now.owed))} is paid back.`).then((ok) => ok && type(''));
+      void is
+        .press('repay', () => engine.repay({ amount, changes: now.changes }), `${brief(min(amount, now.owed))} is paid back.`)
+        .then((ok) => ok && type(''));
     };
   return (
     <form className="sv-level bo-back" onSubmit={go}>
@@ -200,7 +202,13 @@ export function Back({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
           type="button"
           className="press quiet"
           disabled={busy || allNo !== null}
-          onClick={() => void is.press('all', () => engine.repay('all'), 'All of it is paid back, and your coins are free again.')}
+          onClick={() =>
+            void is.press(
+              'all',
+              () => engine.repay({ amount: 'all', changes: now.changes }),
+              'All of it is paid back, and your coins are free again.',
+            )
+          }
         >
           {is.busy === 'all' ? 'Paying back…' : 'Pay all of it back'}
         </button>

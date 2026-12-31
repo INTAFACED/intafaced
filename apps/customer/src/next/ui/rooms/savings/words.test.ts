@@ -49,7 +49,9 @@ it('never says two opposite things about what is inside, and says when an arriva
     ...overviews.stopping,
     savings: { ...overviews.stopping.savings!, canLeaveNow: '0', why },
   });
-  expect(reach(stopping('must_sign')).line).toMatch(/^None of it can come back/);
+  expect(reach(stopping('must_sign')).line).toMatch(
+    /^None of it can come back.*Switch it on once more, and then off: all of it comes back\.$/,
+  );
   expect(stateSays(stopping('must_sign'))).not.toMatch(/comes back/);
   expect(stateSays(stopping('lent_out'))).toMatch(/comes back as soon as it is free/);
   expect(stateSays(stopping('on_its_way'))).toMatch(/comes back by itself/);

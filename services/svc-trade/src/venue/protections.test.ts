@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import type http from 'node:http';
+import Fastify from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -25,6 +26,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
+import { attachProtectionRoutes } from './protections-rest.js';
 import { ENGINE_LABEL, positionEnded, ProtectionError, VenueProtections } from './protections.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
@@ -436,6 +438,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const made = await p.create(person, base({ kind: 'trailing_stop', trailingDistance: '50' }), REGION);
     if (made.restsOn !== 'engine') throw new Error('expected the engine');
     expect(made.protection).toMatchObject({ restsOn: 'engine', label: ENGINE_LABEL, status: 'armed', currentTrigger: '2950' });
+    // Catches: a "no" to a program or a sub-account that comes after the stops have ended and the permission is gone.
+    const no = { code: 'scope.interactive_only' };
+    const program = { ...person, kid: 'key-1' } as Principal;
+    await expect(p.create(program, base({ kind: 'trailing_stop', trailingDistance: '900' }), REGION)).rejects.toMatchObject(no);
+    await expect(p.cancel(program, made.protection.id)).rejects.toMatchObject(no);
+    for (const other of [program, { ...person, sub_account: 'sub-1' } as Principal])
+      await expect(p.revokeAgent(other, owner)).rejects.toMatchObject(no);
+    expect(await p.agent(person, owner)).toMatchObject({ approved: true });
+    expect((await p.list(person, owner)).find((v) => v.id === made.protection.id)).toMatchObject({ status: 'armed' });
     sim.setMark(ETH, a('3100'));
     await p.tick();
     expect((await p.list(person, owner)).find((v) => v.id === made.protection.id)).toMatchObject({ currentTrigger: '3050' });
@@ -654,6 +665,28 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     sim.setIndex(ETH, a('2890'));
     await p.tick();
     expect((await store.get(USER, second.protection.id))!.status).toBe('fired');
+  });
+
+  // Catches: whoever got in taking off a stop that our engine watches, in a frozen account or while nobody can say whether it is frozen.
+  it('a stop that our engine watches can’t be taken off while the account is frozen, nor where nobody can say', async () => {
+    await flat();
+    await long('1');
+    await send(await p.prepareAgent(person, owner)).catch(() => undefined);
+    const stop = await p.create(person, base({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' }), REGION);
+    if (stop.restsOn !== 'engine') throw new Error('expected the engine');
+    const { id: one } = stop.protection;
+    freeze.frozenUsers.add(USER);
+    await expect(p.cancel(person, one)).rejects.toMatchObject({ code: 'trade.account_frozen_self', status: 423 });
+    freeze.frozenUsers.clear();
+    freeze.down = true;
+    await expect(p.cancel(person, one)).rejects.toMatchObject({ code: 'trade.freeze_unavailable', status: 503 });
+    expect((await store.get(USER, one))!.status).toBe('armed');
+    freeze.down = false;
+    expect(await p.cancel(person, one)).toMatchObject({ status: 'cancelled' });
+    // What is over is told as before, whoever asks.
+    freeze.down = true;
+    expect(await p.cancel(person, one)).toMatchObject({ status: 'cancelled' });
+    freeze.down = false;
   });
 
   it('a stop still closes while the account is frozen, and in a region where trading has closed our engine sends nothing', async () => {
@@ -886,6 +919,25 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       const below = { ...person, tier: 'none' } as Principal;
       await expect(p.move(below, { owner, symbol: ETH, venueClientOrderId: tpId, triggerPrice: '3150' })).rejects.toMatchObject({
         code: 'tier.insufficient',
+      });
+      // Catches: a stop that somebody else's program moves away from the price.
+      const program = { ...person, kid: 'key-1' } as Principal;
+      const slId = sl.prepared.venueClientOrderId!;
+      await expect(p.move(program, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2899' })).rejects.toMatchObject({
+        cause: { code: 'scope.interactive_only' },
+      });
+      const web = Fastify();
+      attachProtectionRoutes(web, p, { requirePrincipal: () => program, requireTradeJurisdiction: () => true });
+      const payload = { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2899' };
+      const told = await web.inject({ method: 'POST', url: '/api/v1/venue/protections/move', payload });
+      expect([told.statusCode, told.json()]).toMatchObject([
+        403,
+        { intafacedCode: 'scope.interactive_only', message: 'An API key can make this stricter, not looser. Change this in the app.' },
+      ]);
+      await web.close();
+      expect(await p.move(program, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2950' })).toMatchObject({
+        role: 'stop_loss',
+        triggerPrice: '2950',
       });
       const moved = await p.move(person, { owner, symbol: ETH, venueClientOrderId: tpId, triggerPrice: '3150' });
       expect(moved).toMatchObject({ role: 'take_profit', from: '3100', triggerPrice: '3150', price: '2835', does: 'move', next: 'done' });

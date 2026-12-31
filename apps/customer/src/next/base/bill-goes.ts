@@ -12,7 +12,7 @@ export type BillLike =
   | (Pick<DueBill, 'dueAt' | 'leavesAt' | 'pause' | 'releaseFrozen' | 'why' | 'wait'> & { stage: DueBill['stage'] | 'draft' })
   | Pick<BankOrder, 'stage' | 'dueMs' | 'leavesMs' | 'pause' | 'why' | 'wait'>;
 /** Why one that is still to leave hasn't yet. Null: nothing is in its way. */
-export type Wait = 'day' | 'new' | 'money' | 'bank' | null;
+export type Wait = 'day' | 'new' | 'turn' | 'money' | 'bank' | null;
 export type BillGoes =
   | { readonly is: 'over' | 'sent' }
   /** It may have gone already, and nobody can say so for certain. */
@@ -32,6 +32,7 @@ const dueOf = (b: BillLike): number => ('dueAt' in b ? Date.parse(b.dueAt) : Num
 const REASON: Partial<Record<NonNullable<BillLike['wait']>['reason'], Wait>> = {
   day: 'day',
   firstDay: 'new',
+  turn: 'turn',
   spending: 'money',
   bank: 'bank',
 };
@@ -58,6 +59,8 @@ export function billGoes(b: BillLike, now = Date.now(), frozen = false): BillGoe
     case 'review':
       return { is: 'going' };
     case 'cancelling':
+      // A cancellation request can cross a payment already on its way to the bank.
+      if (wait?.reason === 'bank') return { is: 'going' };
       return { is: 'ending', held: frozen || ('dueAt' in b && !!b.releaseFrozen) };
     case 'draft':
     case 'waiting':
@@ -109,6 +112,12 @@ export function billSays(b: BillLike, now = Date.now(), frozen = false): string 
     case 'leaves':
   }
   const { from, due, set, wait } = goes;
+  if (wait === 'turn') {
+    const at = Number(b.wait?.fromMs);
+    return at > now
+      ? `The bank can set it aside from ${billTime(at)}. Until then the money stays free in Spending.`
+      : 'Checking whether the bank has set it aside.';
+  }
   if (b.stage === 'draft') {
     if (wait === 'money') return 'There isn’t enough free in Spending. If you confirm, the bank will wait for the full amount.';
     if (wait === 'bank') return 'The bank couldn’t confirm when this bill can leave.';

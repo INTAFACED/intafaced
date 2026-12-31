@@ -6,6 +6,7 @@ import { ALONE_TITLE } from '../../base/alone-of.ts';
 import { KEPT_TITLE } from '../../base/kept-of.ts';
 import { still } from '../../base/known.ts';
 import type { Plug } from '../../plug.ts';
+import type { MoreRoom } from '../../plug/more.ts';
 import { HouseIs } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import { useThings, type Things } from './things.ts';
@@ -67,7 +68,7 @@ const AI = {
 } as const;
 const CARD = { name: 'card', title: 'Card', called: [], also: '', tells: 'Pay anywhere.', sign: 'card', under: 'pay' } as const;
 /** The titles of the list, by the words they stand under. */
-function listed({ rooms, isKeptHere }: { rooms: readonly (typeof AI | typeof CARD)[]; isKeptHere: boolean }) {
+function listed({ rooms, isKeptHere }: { rooms: readonly MoreRoom[]; isKeptHere: boolean }) {
   const root = createRoot(document.createElement('div')),
     plug = partial<Plug>({
       mode: 'test',
@@ -109,6 +110,7 @@ it('begins with what people do most, and ends with what stops everything', () =>
 it('names only what opens here for this person', () => {
   const all = (of: Parameters<typeof listed>[0]) => Object.values(listed(of)).flat();
   expect(all({ rooms: [AI, CARD], isKeptHere: true })).toEqual(expect.arrayContaining(['Your AI', 'Card', KEPT_TITLE]));
+  expect(all({ rooms: [AI, { ...CARD, closed: true }], isKeptHere: true })).not.toContain('Card');
   const none = all({ rooms: [], isKeptHere: false });
   for (const title of ['Your AI', 'Card', KEPT_TITLE]) expect(none).not.toContain(title);
 });

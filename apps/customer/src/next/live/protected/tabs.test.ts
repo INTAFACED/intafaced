@@ -359,6 +359,20 @@ it.each(['protocol.protected_account_call_refused', 'protocol.protected_account_
   },
 );
 
+// Catches: "it can still go through" about a payment that never left, so that nobody gets their money out any more.
+it('forgets one that our service never handed in, and pays the next time', async () => {
+  const a = tab();
+  net.nonce = 1;
+  const one = await looked(a, slowly);
+  net.says = 'protocol.protected_account_frozen';
+  expect(codeOf(await a.send(one))).toBe(net.says);
+  expect(JSON.parse(localStorage.getItem('intafaced.next.ann.protected-flights') ?? '[]')).toEqual([]);
+  // The network forgot what was ahead of it, so the next one gets a lower number.
+  [net.nonce, net.says] = [0, null];
+  expect(codeOf(await a.send(await looked(a, slowly)))).toBe('done');
+  expect(net.in).toHaveLength(1);
+});
+
 // Catches: "The network can’t be read right now" to somebody on an app where protected money is only switched off, for whom no waiting helps (31 Dec 2026).
 it.each([
   ['switched off', [], SWITCHED_OFF],

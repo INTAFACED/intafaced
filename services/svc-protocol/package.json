@@ -37,6 +37,10 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@intafaced/ledger-client": "workspace:*",
+    "@intafaced/onchain-desk-contract": "workspace:*",
+    "@intafaced/venue-contracts": "workspace:*",
+    "@intafaced/venue-sim": "workspace:*",
     "@noble/post-quantum": "0.8.0",
     "@types/node": "^22.20.8",
     "rimraf": "^6.1.5",

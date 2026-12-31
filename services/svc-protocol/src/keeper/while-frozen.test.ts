@@ -5,6 +5,7 @@ import { decodeFunctionData, encodeFunctionData, keccak256, zeroAddress, type Ad
 import { privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
 import { paysNobody } from '../embedded-wallet/what-leaves.js';
+import { whilePaused } from '../embedded-wallet/while-paused.js';
 import { keeperClient } from './look.js';
 import { protectedAccountUse } from './use.js';
 import type { SendNotes } from './sends.js';
@@ -68,8 +69,15 @@ const client = Object.assign(keeperClient('http://127.0.0.1:1'), {
   estimateGas: async () => 100n,
   estimateFeesPerGas: async () => ({ maxFeePerGas: 3n, maxPriorityFeePerGas: 1n }),
   getTransactionCount: async () => 0,
-  getBlockNumber: async () => 9n,
-  getTransactionReceipt: async () => ({}),
+  request: async ({ method, params: [asked] }: { method: string; params: [string] }) => {
+    const height = asked === 'latest' ? 9 : Number(asked);
+    const hashOf = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+    if (method === 'eth_getBlockByNumber')
+      return { number: `0x${height.toString(16)}`, hash: hashOf(height), parentHash: hashOf(height - 1) };
+    if (method === 'eth_getTransactionCount') return '0x0';
+    if (method === 'eth_getTransactionReceipt') return { transactionHash: asked, status: '0x1', blockNumber: '0x9' };
+    throw new Error(`nobody asks ${method}`);
+  },
   getBalance: async () => 9n,
   getTransaction: async () => {
     if (!known) throw new Error('not found');
@@ -107,6 +115,7 @@ const use = () =>
     sends,
     paysNobody: paysNobody({
       door: {
+        neverSent: async () => undefined,
         ask: async ({ send }) => {
           expect(send).toBeNull();
           if (payments === 'unread') throw new Error('no answer');
@@ -149,6 +158,15 @@ const GOES: Readonly<Record<string, Hex>> = {
   'makes one': call('make', start, 1n),
 };
 
+/** All that takes nothing out and loosens nothing. What else goes at once can name friends, an heir and limits that count from then on. */
+const TIGHTENS = [
+  'stops what waits',
+  'switches the everyday wallet off',
+  'lowers the limit',
+  'lowers the limit for one address',
+  'shows that they are there',
+];
+
 const signed = (data: Hex, by = main) =>
   by.signTransaction({ type: 'eip1559', chainId: CHAIN, to: KEEPER, data, nonce: 0, gas: 900_000n, maxFeePerGas: 2n });
 async function handIn(data: Hex, { by = main, person = ANNA } = {}): Promise<string> {
@@ -185,6 +203,31 @@ describe('while somebody has frozen their account', () => {
     how = 'fails';
     expect(await handIn(data)).toBe('went');
     expect(arrived()).toBe(2);
+  });
+
+  // Catches: an account left to somebody whose wallet is frozen, taken over with that wallet by whoever has it open, who names their own friends there and
+  // brings it back to themselves (1 Jan 2027).
+  it('gets nothing from a wallet that we made but what tightens it, and gives the whole way back to every other key', async () => {
+    const one = use();
+    const signs = (now: boolean | null, data: Hex) =>
+      whilePaused({
+        pauses: { paused: async () => (now === null ? Promise.reject(new Error('no answer')) : { now, changedAt: null }) },
+        signIns: { signInOf: async () => null },
+        keeperOn: () => KEEPER,
+        tightens: one.tightens,
+        keptBack: one.keptBack,
+        pays: async () => null,
+      })(ANNA, { is: 'transaction', chainId: CHAIN, from: daily.address, to: KEEPER, value: '0x0', data, nonce: 0 }, null);
+    for (const [name, data] of Object.entries({ ...OUT, ...GOES })) {
+      const tightens = TIGHTENS.includes(name);
+      expect([name, await one.tightens({ chainId: CHAIN, data })]).toEqual([name, tightens]);
+      expect([name, await signs(false, data)]).toEqual([name, null]);
+      frozen.add(ANNA);
+      expect([name, await signs(true, data)]).toEqual([name, tightens ? null : 'frozen']);
+      how = 'fails';
+      expect([name, await signs(null, data)]).toEqual([name, tightens ? null : 'unanswered']);
+      [frozen, how] = [new Set(), 'answers'];
+    }
   });
 
   // Catches: a stop, or the way back, that waits for a fee which the frozen everyday wallet doesn't give; and coins for whoever isn't frozen.

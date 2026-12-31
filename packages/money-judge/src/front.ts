@@ -77,6 +77,7 @@ export class Front<Who> {
     const [post, url] = [record.method === 'POST', new URL(path, station.url)];
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
     const sent = post ? JSON.stringify(body ?? {}) : '';
+    const [began, second] = [performance.now(), book.world.seconds];
     let status: number, text: string;
     try {
       const answer = await fetch(url, {
@@ -98,6 +99,9 @@ export class Front<Who> {
     const json: unknown = JSON.parse(text);
     if (status === 200) return { is: 'yes', json };
     const code = codeIn(json);
+    // What one of our services signs for another holds for a minute. Where a day went by in between, that signature was old before it got there.
+    const isOld = code?.endsWith('.service_only') === true && book.world.seconds - second > (performance.now() - began) / 1000 + 20;
+    if (isOld) return NOTHING;
     // Only a refusal that names its reason says something. What broke in the middle says nothing about what was done.
     return code === null || !code.startsWith(prefix) || code === `${prefix}.internal` || unsure.includes(code)
       ? NOTHING

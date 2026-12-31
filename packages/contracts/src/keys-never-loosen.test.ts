@@ -14,16 +14,12 @@ const WHERE = new Set<string>(['svc-trade', 'svc-notify']);
  */
 const LOOKED_AT = new Set(
   `
-  notify.markAllRead notify.markRead notify.notify.answerWait notify.notify.cancelAlert notify.notify.createAlert notify.notify.createAlerts
-  notify.notify.createWait notify.notify.createWatch notify.notify.createWatchlistAlert notify.notify.deleteAlert notify.notify.setAlertActive
-  notify.notify.stopWatchlistAlert notify.notify.updateAlert notify.scans.remove notify.scans.setActive notify.scans.watch
-  notify.telegram.setProfitTarget notify.verifyTarget
-  trade.accountControls.change trade.accountCopy.forget trade.accountCopy.read trade.bots.recurring.create trade.bots.recurring.pause
-  trade.bots.recurring.resume trade.bots.recurring.submitPermission trade.bots.recurring.terminate trade.bots.recurring.update
-  trade.journal.afterLoss trade.keptMonths.keep trade.notes.write trade.otc.convertQuote trade.otc.settle trade.ownAgents.plan.save
-  trade.ownAgents.plan.start trade.ownAgents.plan.stop trade.practiceRuns.add trade.replay.own trade.rfq.accept trade.sharedTrades.share
-  trade.strategyRuns.endAlertKey trade.strategyRuns.stop trade.strategyRuns.stopEverything trade.venueAction.release trade.venueAction.settle
-  trade.venueConvert.resolveUnanswered
+  notify.markAllRead notify.markRead notify.notify.answerWait notify.notify.createAlert notify.notify.createAlerts notify.notify.createWait
+  notify.notify.createWatch notify.notify.createWatchlistAlert notify.scans.watch notify.verifyTarget trade.accountControls.change
+  trade.accountCopy.forget trade.accountCopy.read trade.journal.afterLoss trade.keptMonths.keep trade.notes.write trade.otc.convertQuote
+  trade.otc.settle trade.ownAgents.plan.save trade.ownAgents.plan.start trade.ownAgents.plan.stop trade.practiceRuns.add trade.replay.own
+  trade.rfq.accept trade.sharedTrades.share trade.strategyRuns.endAlertKey trade.strategyRuns.stop trade.strategyRuns.stopEverything
+  trade.venueAction.release trade.venueAction.settle trade.venueConvert.resolveUnanswered
   `
     .trim()
     .split(/\s+/),
@@ -81,12 +77,20 @@ describe("what a program's key may do to a person's own limits", () => {
   it('never lets a key do these', () => {
     const never = CONTRACT_PROCEDURES.filter((r) => r.access.caller === 'scope' && r.access.keys === 'never').map((r) => r.name);
     expect(never.sort()).toEqual([
+      'notify.notify.cancelAlert',
+      'notify.notify.deleteAlert',
+      'notify.notify.stopWatchlistAlert',
+      'notify.notify.updateAlert',
       'notify.registerTarget',
       'notify.removeTarget',
+      'notify.scans.remove',
       'notify.telegram.linkCode',
+      'notify.telegram.setProfitTarget',
       'notify.telegram.unlink',
       'trade.accountCopy.clear',
       'trade.accountCopy.take',
+      'trade.bots.recurring.create',
+      'trade.bots.recurring.resume',
       'trade.coolDown.off',
       'trade.dailyLoss.off',
       'trade.practiceRuns.back',
