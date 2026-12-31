@@ -1,10 +1,9 @@
-await page.getByRole('button',{name:'Close'}).first().click();
-await page.getByRole('button',{name:'Activity',exact:true}).first().click();
+await page.getByRole('tab',{name:'Activity'}).first().click();
 await page.waitForTimeout(8000);
 print((await page.locator('.a-lead:visible').first().innerText()).replace(/\n+/g,' | ').slice(0,500));
 await t.snap('activity');
 const ph=await home('phone'); 
-await ph.page.getByRole('button',{name:'Activity'}).or(ph.page.getByRole('link',{name:'Activity'})).first().click();
+await ph.page.getByRole('tab',{name:'Activity'}).or(ph.page.getByRole('button',{name:'Activity'})).or(ph.page.getByRole('link',{name:'Activity'})).first().click();
 await ph.page.locator('.activity').first().waitFor({timeout:30000});
 await ph.page.waitForTimeout(6000);
 print((await ph.page.locator('.activity').first().innerText()).replace(/\n+/g,' | ').slice(0,700));
