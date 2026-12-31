@@ -1,0 +1,16 @@
+const p = await home(); globalThis.L = p; const g = p.page; g.setDefaultTimeout(30000); const d = g.getByRole('dialog').first();
+const see = async (w) => { const b = await kit.venueBook(user); print(w, b.positions.map((p) => [p.symbol, p.side, p.size].join(' ')), b.orders.map((o) => [o.origin, o.amount, o.trigger?.price ?? o.price, o.trigger?.trail?.retracement ?? ''].join(' '))); };
+await kit.price('ETH', 1640); await g.getByRole('button', { name: 'Open the desk' }).click(); await g.waitForTimeout(6000);
+await g.getByRole('button', { name: /^ETH / }).first().click(); await g.waitForTimeout(4000); await kit.price('ETH', 1640);
+const f = g.locator('form:visible').first();
+await f.getByRole('button', { name: /^(Buy|Long)/ }).first().click(); await f.getByRole('button', { name: 'Market' }).first().click(); await g.waitForTimeout(800);
+const det = f.getByRole('button', { name: 'Details' }); if (await det.count() && !(await g.getByLabel('Trailing').first().isVisible())) await det.click(); await g.waitForTimeout(1000);
+await f.locator('input:visible:not([type=checkbox])').first().fill('20'); await g.getByLabel('Trailing').first().check();
+const add = f.getByRole('button', { name: '+ Target' }).first(); if (await add.count()) await add.click(); await g.waitForTimeout(500);
+await f.getByRole('button', { name: /Another target/ }).first().click(); await kit.price('ETH', 1640); await g.waitForTimeout(2000);
+await f.getByRole('button', { name: /^(Review|Allow|Agree)/ }).first().click(); await g.waitForTimeout(5000);
+await d.getByRole('button', { name: /^Confirm/ }).first().click(); await g.waitForTimeout(8000); await see('open'); await g.keyboard.press('Escape'); await kit.price('ETH', 1640);
+await g.waitForTimeout(1500); await g.getByRole('button', { name: 'Close half of ETH' }).first().click(); await g.waitForTimeout(5000);
+print('HALF', (await d.innerText()).slice(0, 900)); await p.snap('half-review');
+await d.getByRole('button', { name: /^Confirm/ }).first().click(); await g.waitForTimeout(11000);
+print('AFTER', (await d.innerText().catch(() => 'closed')).slice(0, 900)); await see('book'); await p.snap('half-done');
