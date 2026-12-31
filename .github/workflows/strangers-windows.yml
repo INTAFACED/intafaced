@@ -5,7 +5,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy: { matrix: { include: [{ name: old, ref: 520c25d54667764b854a9b1decfd2a8b2631f32a }, { name: now, ref: ba3657703d8 }, { name: fix, ref: 90759ecc89180dbe40c044af63d3a32841714884 }, { name: plain, ref: 90759ecc89180dbe40c044af63d3a32841714884 }] } }
+    strategy: { matrix: { include: [{ name: old, ref: 520c25d54667764b854a9b1decfd2a8b2631f32a }, { name: now, ref: ba3657703d8 }, { name: fix, ref: a163c570b5bef9eac8db441e83b7448c00b480f5 }, { name: plain, ref: a163c570b5bef9eac8db441e83b7448c00b480f5 }] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -24,16 +24,16 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: ./.github/actions/node-modules
       - run: |
-          git checkout -q 90759ecc89180dbe40c044af63d3a32841714884; T=$(git diff --name-only $(git merge-base origin/main 90759ecc89180dbe40c044af63d3a32841714884) 90759ecc89180dbe40c044af63d3a32841714884 | grep -E 'src/.*\.test\.tsx?$')
+          git checkout -q a163c570b5bef9eac8db441e83b7448c00b480f5; T=$(git diff --name-only $(git merge-base origin/main a163c570b5bef9eac8db441e83b7448c00b480f5) a163c570b5bef9eac8db441e83b7448c00b480f5 | grep -E 'src/.*\.test\.tsx?$')
           node_modules/.bin/tsc --noEmit -p apps/customer & P=$!
           (cd apps/customer && node_modules/.bin/vitest run ${T//apps\/customer\//} src/next/ui/glass src/next/base src/next/enter src/next/desk-way.test.ts src/next/front.test.tsx 2>&1 | tail -40); echo "TSC"; wait $P; echo "tsc exit $?"
-          echo "THE NEW TESTS ON MAIN'S CODE"; for f in $(git diff --name-only $(git merge-base origin/main 90759ecc89180dbe40c044af63d3a32841714884) 90759ecc89180dbe40c044af63d3a32841714884 | grep -E 'src/' | grep -v test); do git show $(git merge-base origin/main 90759ecc89180dbe40c044af63d3a32841714884):$f > $f; done
+          echo "THE NEW TESTS ON MAIN'S CODE"; for f in $(git diff --name-only $(git merge-base origin/main a163c570b5bef9eac8db441e83b7448c00b480f5) a163c570b5bef9eac8db441e83b7448c00b480f5 | grep -E 'src/' | grep -v test); do git show $(git merge-base origin/main a163c570b5bef9eac8db441e83b7448c00b480f5):$f > $f; done
           cd apps/customer && node_modules/.bin/vitest run ${T//apps\/customer\//} 2>&1 | grep -E 'FAIL|Tests|AssertionError' | head -20
   time:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { kind: [official-a, official-b, official-c, prof, all] } }
+    strategy: { fail-fast: false, matrix: { kind: [official-a, official-b, official-c, official-d, prof, line-fix, all-fix, all-now] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -46,7 +46,8 @@ jobs:
           case $K in
             official-*) for i in 1 2 3; do o="now fix"; [ $i = 2 ] && o="fix now"; for d in $o; do echo "== round $i $d"; node apps/customer/speed/time.mjs --dist /tmp/$d --only 'laptop desk' --presses --unlit --runs 3 | grep -E 'Home|FAIL|settled'; done; done ;;
             line-*) node apps/customer/speed/zz-line.mjs /tmp/${K#line-} line 3 ;;
-            all) node apps/customer/speed/time.mjs --dist /tmp/fix --presses --unlit --runs 1 ;;
+            all-*) [ $K = all-now ] && git fetch -q origin main && git checkout -q origin/main -- apps/customer/speed && git log -1 --format=%h origin/main; node apps/customer/speed/time.mjs --dist /tmp/${K#all-} --presses --unlit --runs 1 ;;
+            line-*) node apps/customer/speed/zz-line.mjs /tmp/${K#line-} line 3 ;;
             prof) node apps/customer/speed/zz-line.mjs /tmp/plain prof 8 /tmp/p; node apps/customer/speed/prof.mjs /tmp/plain 0.5 /tmp/p-*.cpuprofile ;;
           esac
       - if: always()
