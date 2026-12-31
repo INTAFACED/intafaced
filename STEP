@@ -13,19 +13,10 @@ const go = async (c) => {
   await page.waitForFunction(() => window.__ready !== null, null, { timeout: 15000 });
   return Math.round(await page.evaluate(() => window.__ready));
 };
-const head = async () => { const t = await fits().innerText(); const b = await page.locator('body').innerText(); return { title: (b.match(/What fits[^\n]*\n[^\n]*/)||[''])[0].replace(/\n/g,' '), rows: (await fits().locator('tbody tr').allInnerTexts()).slice(0,3).map(s=>s.replace(/\s+/g,' ')) }; };
-print('before', JSON.stringify(await head()));
-// side
-await page.getByRole('button', { name: /Sell \/ Short/ }).or(page.getByRole('tab', { name: /Sell \/ Short/ })).first().click();
-await page.waitForTimeout(1500);
-print('short', JSON.stringify(await head()));
-await page.locator('input:visible').first().fill('1000');
-await page.waitForTimeout(1500);
-print('amount 1000', JSON.stringify(await head()));
-await go('ETH'); await page.waitForTimeout(1500);
-print('short, ETH', JSON.stringify(await head())); await state('ETH');
-await page.getByRole('button', { name: /(Cross|Isolated) · \d+×/ }).first().click();
+const rows = async () => ({ title: ((await page.locator('body').innerText()).match(/What fits[^\n]*\n[^\n]*/)||[''])[0].replace(/\n/g,' '), rows: (await fits().locator('tbody tr').allInnerTexts()).slice(0,3).map(s=>s.replace(/\s+/g,' ')) });
+await page.waitForTimeout(3000);
+await page.getByText(/(Cross|Isolated) · \d+×/).first().click();
 await page.waitForTimeout(1500);
 await t.snap('leverage');
-print((await page.locator('body').innerText()).slice(-900));
-print(await page.locator('[role=dialog] input, [role=dialog] button').evaluateAll(a=>a.map(i=>i.tagName+' '+(i.getAttribute('aria-label')||i.textContent||'')+' '+(i.value||''))));
+print(await page.locator('[role=dialog], [popover]').allInnerTexts());
+print(await page.locator('[role=dialog] input, [role=dialog] button, [role=dialog] [role=slider]').evaluateAll(a=>a.map(i=>i.tagName+' '+i.type+' '+(i.getAttribute('aria-label')||i.textContent||'')+' '+(i.value||''))));
