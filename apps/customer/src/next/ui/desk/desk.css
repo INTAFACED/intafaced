@@ -1324,7 +1324,7 @@
     & .ledger :is(th, td) {
       font-size: var(--sm);
     }
-    & .ledger td span:not(.keep) {
+    & .ledger td span:not(.keep, .spreadLine *) {
       display: none;
     }
   }
