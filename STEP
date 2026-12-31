@@ -1,6 +1,7 @@
-await page.locator('button:visible', { hasText: 'Open them now' }).click(); await page.waitForTimeout(15000); await t.snap('g-final');
 const body = () => page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '));
-const a = await body();
-await page.locator('button:visible', { hasText: 'Check it before it trades' }).click(); await page.waitForTimeout(6000); await t.snap('g-check');
+const btn = page.locator('button:visible', { hasText: /Hold to let it trade/ });
+await btn.scrollIntoViewIfNeeded(); const bx = await btn.boundingBox();
+await page.mouse.move(bx.x + bx.width/2, bx.y + bx.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(20000); await t.snap('g-running');
 const b = await body();
-return { a: a.slice(0,1100), b: b.slice(b.indexOf('It asks to trade'), b.indexOf('What it may do')) };
+return { b: b.slice(0, 2600) };
