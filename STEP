@@ -1,18 +1,23 @@
 const S = [
- ["open", "could you test buying ethereum each time it's three percent under the day's open and selling at the close of the day with a stop at two percent"],
- ["rsi", "what if I bought bitcoin every time the RSI on the four hour chart went below 25 and sold when it got back to 50"],
- ["andor", "buy BTC when RSI is below 30 and volume is above average or price is above the 200 EMA, stop 3%"],
+ ["risk", "Risk 2% per trade, target 2R"],
+ ["atbelow", "Buy BTC on the 1 hour chart when the RSI is at or below 30, sell when it is above 55, stop 5%"],
+ ["below", "Buy BTC on the 1 hour chart when the RSI is below 30, sell when it is above 55, stop 5%"],
+ ["above_it", "Buy BTC when price is above the 20 day average, sell when it is below the average, stop half a percent above it"],
+ ["another", "Buy ETH each time it drops another 5%, sell when it is up 8%, stop 4%"],
+ ["while", "long SOL while it stays above its 20 day average, stop 5%"],
+ ["bnb", "Buy BNB 3% below yesterday's close, sell at yesterday's close, stop 4%"],
+ ["emarise", "Buy BTC when the 20 EMA has been rising for 5 candles, stop 3%, take profit 6%"],
+ ["climb", "Buy BTC when it has been climbing for 4 days, stop 3%, take profit 6%"],
 ];
 const out = {};
 for (const [k, s] of S) {
-  await t.go('/lab').catch(()=>{});
-  const box = page.getByRole('textbox', { name: /Your idea/ });
-  if (!(await box.count())) { await page.goto(new URL('/lab', page.url()).href); }
-  await box.fill(s);
+  await page.goto(new URL('/lab', page.url()).href);
+  await page.getByRole('textbox', { name: /Your idea/ }).fill(s);
   await page.getByRole('button', { name: 'Read it back to me' }).click();
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(3500);
   const main = await page.locator('body').innerText();
-  out[k] = main.slice(main.indexOf('Test an idea'), main.indexOf('Test an idea') + 1400);
+  const i = main.indexOf('Pine code');
+  out[k] = main.slice(i + 10, i + 900).split('\nWith what')[0].split('\nBitcoin, day by day')[0];
   await t.snap('gh-' + k);
 }
 return out;
