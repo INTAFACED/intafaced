@@ -1,6 +1,5 @@
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(20000);
-const m = (await page.locator('body').innerText()).replace(/\n+/g,' / ');
-print(m.slice(m.indexOf('Your wallet / Only'), m.indexOf('Your wallet / Only')+120), '||', m.slice(m.indexOf('Month by month'), m.indexOf('For your taxes')));
-await t.snap('money-reload');
-const s = page.getByRole('combobox').first(); await s.click(); await s.fill('send 0.005 eth to 0x000000000000000000000000000000000000dEaD'); await page.waitForTimeout(4000);
-const b = (await page.locator('body').innerText()).replace(/\n+/g,' / '); print('SEARCH', b.slice(0,300)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const seen = [];
+const on = async (r) => { const q = r.request(); const b = q.postData() || ''; if (/eth_getBalance|aggregate3|balanc|getEthBalance|4d2301cc/i.test(b + r.url())) { let t=''; try { t = (await r.text()).slice(0,200) } catch {} seen.push([q.method(), r.url().replace(/0x[0-9a-fA-F]{40}/g,'0x[w]').slice(0,100), b.slice(0,120).replace(/0x[0-9a-fA-F]{40,}/g,'0x[x]'), t]); } };
+page.on('response', on);
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(12000); page.off('response', on);
+print(seen.slice(0,8));
