@@ -1,3 +1,36 @@
-const t2 = await home('phone'); const p = t2.page || page;
-await t2.go('/lab'); await t2.draws(60); await t2.snap('phone-lab');
-return p.url()+'\n'+await kit.pressable(p);
+t = await home('phone'); { const page = t.page;
+const read = async (s, pic) => {
+  const no = page.getByRole('button', { name: 'No, change the words' });
+  if (await no.count()) { await no.first().click(); await page.waitForTimeout(400); }
+  const box = page.getByRole('textbox', { name: /Your idea, in your own words/ });
+  await box.fill(s);
+  const go = page.getByRole('button', { name: 'Read it back to me' });
+  if (await go.count()) await go.click(); else await box.press('Enter');
+  await t.draws(60); await page.waitForTimeout(2500);
+  if (pic) await t.snap(pic);
+  const all = await page.locator('body').innerText();
+  let a = all.indexOf('as Pine code'); let b = all.indexOf('With what', a); if (b < 0) b = all.indexOf('day by day', a) - 20;
+  return '>>> ' + s + '\n' + all.slice(a + 12, b > 0 ? b : a + 1500).replace(/\n{2,}/g, '\n').slice(0, 1400);
+};
+const out = [];
+for (const [s,p] of [
+ ["stop 3%: buy LINK when it falls 5% in a day, sell when it's up 4%","p1"],
+ ["Buy when it falls 5% in a day, sell when it's up 4%, stop 3%, 200 dollars each time. On SOL.","p2"],
+ ["buy ETH when it falls 4% in a day, stop at 3 and take 4","p3"],
+ ["buy SOL when it drops 4% in a day, get out when it is up 3 percent or down 2","p4"],
+ ["Buy BTC at the open of New York and sell at the close, stop 2%","p5"],
+ ["Buy BTC at the open of London and sell at the close, stop 2%","p6"],
+ ["Only trade when ADX is above 25. Buy ETH when it falls 3% in a day, sell when it's up 5%, stop 4%","p7"],
+ ["Buy SOL when the RSI is below 30, risk 2%","p8"],
+ ["Buy the dip on LINK: minus 6% from the high of the last day, stop 3%, take 5%","p9"],
+ ["Buy AVAX when it touches the lower Bollinger band, sell in the middle, stop 4%","p10"],
+ ["Buy XRP when volume is twice the usual and price is going up, stop 3%, take 6%","p11"],
+ ["Buy BTC on the 4 hour chart when it closes above the 50 EMA, sell when it closes below and RSI is above 50, stop 5%","p12"],
+ ["Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below, stop 5%","p13"],
+ ["buy ETH when it is above 3000, stop 3","p14"],
+]) out.push(await read(s,p));
+await page.getByRole('button', { name: /Nearly your idea/ }).click(); await t.draws(60); await page.waitForTimeout(3000); await t.snap('p14tap');
+const all = await page.locator('body').innerText(); const a = all.indexOf('as Pine code');
+out.push('PHONE after tap\n'+all.slice(a+12, a+900));
+return out.join('\n\n');
+}
