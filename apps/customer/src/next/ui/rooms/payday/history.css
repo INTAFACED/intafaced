@@ -264,3 +264,19 @@
 .pd-sheet .pd-grid > * {
   min-width: 0;
 }
+
+.pd-sheet .pd-example {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pd-sheet .pd-example button {
+  flex: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--w2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
