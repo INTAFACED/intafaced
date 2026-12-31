@@ -1,9 +1,1 @@
-const p = O.page; const n0 = signs.length;
-await p.locator('dialog[open]').getByRole('button',{name:'I have its passkey here'}).click(); await p.waitForTimeout(3500);
-print('after the card', await say(p, 420), '| signs', signs.slice(n0)); 
-const l = box(p).getByRole('button',{name:/Look at it/}); if (await l.count()) { await l.click(); await p.waitForTimeout(8000); }
-print('LOOK', (await box(p).innerText()).replace(/\n+/g,' / '));
-for (const c of await box(p).locator('label.k-check').all()) await c.click();
-await hold(p, box(p), /Hold/); await p.waitForTimeout(18000);
-print('IN', await say(p, 300)); await O.snap('8-in'); print('dialogs', (await p.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,60)));
-print('wallet', await usd(O.address), 'inside', await usd(safe), 'signatures', signs.slice(n0));
+const p = O.page; print('NOW', await say(p, 700)); print('checks', await box(p).locator('input[type=checkbox]').evaluateAll(a=>a.map(x=>x.checked))); await O.snap('10-now'); print('signs', signs.length, 'inside', await usd(safe));
