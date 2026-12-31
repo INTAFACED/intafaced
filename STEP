@@ -1,11 +1,8 @@
-const p = t.browser.contexts().flatMap(c=>c.pages()).filter(q=>q.viewportSize()?.width===390); let P; for (const q of p) if ((await q.locator('body').innerText()).includes('Hold to refund $3.10')) P=q;
-if (P) { await P.bringToFront(); const b = P.getByRole('button',{name:'Hold to refund $3.10'}); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await P.mouse.move(box.x+box.width/2, box.y+box.height/2); await P.mouse.down(); await P.waitForTimeout(3000); await P.mouse.up(); await P.waitForTimeout(30000);
- print('PHONE REFUND:', (await P.locator('body').innerText()).slice(0,400).replace(/\n+/g,' / ')); }
-else print('till page gone');
-const L = t.page; await L.bringToFront();
-print('laptop width', L.viewportSize().width);
-await L.getByRole('button',{name:/← (Get paid|Back)/}).first().click().catch(()=>{}); await L.waitForTimeout(3000);
-if (!(await L.getByRole('button',{name:'Not them?'}).count())) { await L.getByRole('button',{name:/Example group[\s\S]*member/}).last().click(); await L.waitForTimeout(3000); }
+const L = t.page; await L.bringToFront(); await t.go('/money'); await L.waitForTimeout(3000);
+await L.getByRole('button',{name:/^Get paid/}).first().click(); await L.waitForTimeout(4000);
+let x = await L.locator('body').innerText(); print('TOP:', x.slice(x.indexOf('Desk'), x.indexOf('Desk')+200).replace(/\n+/g,' / '));
+if (!(await L.getByRole('button',{name:'Not them?'}).count())) { await L.getByRole('button',{name:/Example group/}).last().click(); await L.waitForTimeout(3000); }
 await L.getByRole('button',{name:'Not them?'}).first().click(); await L.waitForTimeout(1000);
 await L.getByRole('button',{name:'New link'}).click(); await L.waitForTimeout(8000);
-const x = await L.locator('body').innerText(); print('LAPTOP NEW LINK:', x.slice(x.indexOf('Members'), x.indexOf('Members')+350).replace(/\n+/g,' / '));
+x = await L.locator('body').innerText(); print('LAPTOP NEW LINK:', x.slice(x.indexOf('Members'), x.indexOf('Members')+350).replace(/\n+/g,' / '));
+await t.snap('laptop-new-link');
