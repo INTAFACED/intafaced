@@ -250,6 +250,8 @@ it('knows what the rooms are called elsewhere', () => {
     missed: string[] = [];
   for (const [typed, want] of [
     ['debit card', 'Room card'],
+    ['lost my debit card', 'Room card'],
+    ['I lost my card', 'Room card'],
     ['freeze my card', 'Room card'],
     ['invoice', 'Room get-paid'],
     ['subscription', 'Room get-paid'],

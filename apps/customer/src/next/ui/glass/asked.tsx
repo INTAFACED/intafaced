@@ -7,6 +7,7 @@ import { borrowedNow } from '../../base/borrowed.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { asksWatch, trails } from '../../base/command/newer-lines.ts';
 import { lacking, overTime } from '../../base/command/over-time.ts';
+import { lostThing } from '../../base/command/room-names.ts';
 import { ordinary } from '../../base/command/ordinary.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
@@ -403,7 +404,7 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       ...(row.picture && { picture: row.picture }),
     };
   // The rows say that it isn't here. An answer to half of the words would be one to another question.
-  if (lacking({ plug }, text) || overTime(inOurWords(text)) || asksWatch(text) || trails(text)) return null;
+  if (lacking({ plug }, text) || lostThing(text) || overTime(inOurWords(text)) || asksWatch(text) || trails(text)) return null;
   // One line says what this money is, on every screen the same.
   if (row && (asksHow(text) || /^(?:close|exit) (?:my |the )?(?:trade|position)[.!]?$/i.test(text.trim()))) return null;
   if (row?.id === 'answer' && (asksRealMoney(text) || asksRealPrices(text))) return null;

@@ -5,7 +5,7 @@
 const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
   // ---- the account
   [
-    /\b(?:forg[eo]t(?:ten)? (?:my )?password|reset (?:my )?password|locked out|lost (?:my )?(?:phone|device|passkey|2fa)|can.?t (?:log|sign) in)\b/,
+    /\b(?:forg[eo]t(?:ten)? (?:my )?password|reset (?:my )?password|locked out|lost (?:my )?(?:phone|device|passkey|2fa|password|keys?|wallet)|can.?t (?:log|sign) in)\b/,
     ['do:recovery', 'do:password', 'do:letters', 'place:account'],
   ],
   [
@@ -36,7 +36,7 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     ['do:telling', 'do:read', 'place:account'],
   ],
   [
-    /\b(?:api(?: ?keys?)?|developers?|webhooks?|connect (?:my |an )?ai|chat ?gpt|claude|mcp)\b/,
+    /\b(?:api(?: ?keys?)?|developers?|webhooks?|connect (?:my |an )?ai|chat ?gpt|mcp)\b/,
     ['place:my-ai', 'place:assistant', 'place:account'],
   ],
   [/\b(?:currency|language|time ?zone|preferences)\b/, ['place:settings', 'place:account']],
@@ -93,6 +93,12 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
   ],
   [/\b(?:tickets?|order (?:form|entry)|trade size)\b/, ['place:desk', 'place:add-panel']],
 ];
+/** "Lost my debit card": a thing that is gone, and no question about money that was lost. */
+export const lostThing = (text: string): boolean =>
+  /^(?:help[,!]? )?(?:i(?:['’]ve| have)? (?:just )?)?lost (?:my |the |a )?(?:\w+ )?(?:card|phone|device|passkey|2fa|password|keys?|wallet)[.!]*$/i.test(
+    text.trim(),
+  );
+
 /** The places such words lead to, the nearest first. None: nobody calls anything here that. */
 export const placesNamed = (text: string): readonly string[] => {
   const t = text.trim().toLowerCase().replace(/[’]/g, "'");
