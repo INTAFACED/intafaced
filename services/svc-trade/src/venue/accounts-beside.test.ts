@@ -230,3 +230,33 @@ it('requires a current trading limit both before signature and again before send
   expect((await door.submit(person, next.actionKey, await sign(next.prepared))).outcome).toMatchObject({ accepted: true });
   expect(sends).toHaveBeenCalledTimes(1);
 });
+
+it('reviews a smaller payday from the same wallet only until a signature is stored', async () => {
+  const { venue, door, sign } = world(false, PRACTICE_VENUE_ID);
+  const sends = vi.spyOn(venue, 'submit');
+  const key = 'pay-yourself:rule:11000000-0000-4000-8000-000000000000:1788787200000';
+  const ask = (amount: string, destination = owner) =>
+    door.prepare(person, {
+      owner,
+      signer: { role: 'owner', address: owner },
+      stepUpApprovalId: 'approval-' + amount,
+      intent: { kind: 'withdraw', destination, asset: withdrawalAssetOf({}, 'USDC'), amount: a(amount), withdrawalKey: key },
+    });
+  const first = await ask('51');
+  expect((await ask('51')).prepared.digest).toEqual(first.prepared.digest);
+  await expect(ask('52')).rejects.toMatchObject({ code: 'idempotency.conflict' });
+  await expect(ask('23.05', `0x${'aa'.repeat(20)}`)).rejects.toMatchObject({ code: 'idempotency.conflict' });
+  const second = await ask('23.05');
+  expect(second.prepared.digest).not.toEqual(first.prepared.digest);
+  expect((await door.submit(person, key, await sign(first.prepared))).outcome).toMatchObject({ definite: true, accepted: false });
+  await expect(door.submit(person, second.actionKey, await sign(first.prepared))).rejects.toThrow();
+  expect(sends).not.toHaveBeenCalled();
+  const signature = await sign(second.prepared);
+  expect((await door.submit(person, second.actionKey, signature)).outcome).toMatchObject({ accepted: true });
+  // The first device has only the weekly reference after it loses the reply.
+  expect(await door.settleUnanswered(person, key)).toMatchObject({ state: 'accepted' });
+  await expect(ask('17')).rejects.toMatchObject({ code: 'idempotency.conflict' });
+  expect((await door.submit(person, second.actionKey, signature)).replayed).toBe(true);
+  expect(sends).toHaveBeenCalledTimes(1);
+  expect(venue.pendingWithdrawals()).toMatchObject([{ withdrawal: { amount: a('23.05') } }]);
+});
