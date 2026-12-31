@@ -18,6 +18,32 @@ test('a step leaves this computer only when it holds nothing private', () => {
   assert.equal(toSend(`await page.screenshot({ path: '${os.homedir()}/a.png' })`), "await page.screenshot({ path: '/tmp/home/a.png' })");
 });
 
+test('public step output hides every temporary tester, even after a retry, without losing contract addresses', () => {
+  const wallets = new Set();
+  const { print, said } = teller(wallets);
+  const first = '0x' + 'ab'.repeat(20);
+  const second = '0x' + 'cd'.repeat(20);
+  const contract = '0x' + 'ef'.repeat(20);
+  wallets.add(first);
+  print('error ' + first);
+  wallets.add(second);
+  print({ owner: second.toUpperCase(), token: contract, previous: first });
+  assert.equal(said(), `error [tester]\n{"owner":"[tester]","token":"${contract}","previous":"[tester]"}\n`);
+});
+
+test('the printed screen hides the three abbreviated forms of the tester, not other addresses', () => {
+  const owner = '0x' + 'ab'.repeat(20);
+  const { print, said } = teller(new Set([owner]));
+  for (const [left, right] of [
+    [6, 4],
+    [8, 6],
+    [10, 6],
+  ]) {
+    print({ shown: owner.slice(0, left).toUpperCase() + '…' + owner.slice(-right), other: '0xabcd…1234' });
+  }
+  assert.equal(said(), '{"shown":"[tester]","other":"0xabcd…1234"}\n'.repeat(3));
+});
+
 // A request that fails tells its headers in its message, and what a walk says is public. The tokens here are made up.
 test('an error in a walk never says a header or a token, whole or cut off', () => {
   const part = (text) => Buffer.from(text).toString('base64url');
