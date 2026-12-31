@@ -1,0 +1,3 @@
+await t.snap('start');
+console.log(page.url());
+console.log((await page.locator('body').innerText()).slice(0,3500));
