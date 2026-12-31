@@ -20,7 +20,7 @@ import {
 } from '@intafaced/contracts/setup-preferences';
 import { CONFLICT } from '../../../features/watchlists/rebase';
 import { callAs, type ApiClient } from '../../../shared/api';
-import { keeper, type Follow } from '../kept';
+import type { Follow } from '../kept';
 import type { Store } from '../store';
 import { pieceName, pieceOf, same, wayOf, type Pieces, type Way } from './parts';
 
@@ -28,7 +28,9 @@ import { pieceName, pieceOf, same, wayOf, type Pieces, type Way } from './parts'
 const WAIT_MS = 1_500;
 const EVERY_MS = 60_000;
 /** Somebody who comes back to this window finds what they changed on another one. */
-const BACK_MS = 5_000;
+const BACK_MS = 2_000;
+/** So long after the last press nobody works on this window, and what changed elsewhere may show. */
+const HAND_MS = 30_000;
 /** Nobody has a machine that was away for longer. */
 const GONE_MS = 180 * 86_400_000;
 /** What the browser still sends for a page that is closed. */
@@ -276,7 +278,9 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
 
   /** Begins to look, now and whenever somebody comes back to this window. */
   function start(): () => void {
-    let looked = 0;
+    let looked = 0,
+      pressed = 0;
+    const hand = (): void => void (pressed = now());
     const look = (still: boolean): void => {
       looked = now();
       void run(SETUP_NAMESPACES, { ask: true, still });
@@ -284,6 +288,7 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
     const seenAgain = (): void => {
       if (document.visibilityState === 'hidden') flush(true);
       else if (now() - looked > BACK_MS) look(false);
+      else for (const ns of SETUP_NAMESPACES) showAll(ns, false);
     };
     const leaves = (): void => flush(true);
     const stop = userId.watch(() => {
@@ -294,9 +299,11 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
       look(false);
     });
     const every = setInterval(() => {
-      if (document.visibilityState !== 'hidden') look(true);
+      if (document.visibilityState !== 'hidden') look(now() - pressed < HAND_MS);
     }, EVERY_MS);
     document.addEventListener('visibilitychange', seenAgain);
+    window.addEventListener('pointerdown', hand, true);
+    window.addEventListener('keydown', hand, true);
     window.addEventListener('focus', seenAgain);
     window.addEventListener('online', seenAgain);
     window.addEventListener('pagehide', leaves);
@@ -306,10 +313,12 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
       clearInterval(every);
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', seenAgain);
+      window.removeEventListener('pointerdown', hand, true);
+      window.removeEventListener('keydown', hand, true);
       window.removeEventListener('focus', seenAgain);
       window.removeEventListener('online', seenAgain);
       window.removeEventListener('pagehide', leaves);
     };
   }
-  return { kept: keeper(userId, { follow }), start, settled: () => queue, flush };
+  return { follow, start, settled: () => queue };
 }

@@ -3,6 +3,9 @@
 import type { SetupPart } from '@intafaced/contracts/setup-preferences';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { FIRST_DESK } from '../../base/around-desk';
+import { Store as DeskStore } from '../../ui/desk/boxes/store';
+import { kinds } from '../../ui/desk/boxes/desks';
+import { keeper } from '../kept';
 import { sweep } from '../left-behind';
 import type { Store } from '../store';
 import { createSetup, type SetupDeps } from './index';
@@ -46,7 +49,10 @@ function computer(there: ReturnType<typeof account>, first: string | null = 'ann
     user = first;
   const watchers = new Set<() => void>(),
     userId: Store<string | null> = { read: () => user, watch: (run) => (watchers.add(run), () => void watchers.delete(run)) };
-  const open = () => createSetup({ api: () => there.callAs(user ?? ''), userId, now: () => (clock += 10) });
+  const open = () => {
+    const setup = createSetup({ api: () => there.callAs(user ?? ''), userId, now: () => (clock += 10) });
+    return { ...setup, kept: keeper(userId, { follow: setup.follow }) };
+  };
   let page = open();
   const at = async <T>(does: () => T | Promise<T>): Promise<T> => {
     localStorage.clear();
@@ -66,6 +72,16 @@ function computer(there: ReturnType<typeof account>, first: string | null = 'ann
         const stop = page.start();
         await page.settled();
         stop();
+      }),
+    /** The app lies open here while `does` runs. */
+    open: <T>(does: (kept: ReturnType<typeof keeper>, settled: () => Promise<void>) => Promise<T>) =>
+      at(async () => {
+        vi.useFakeTimers();
+        const stop = page.start();
+        await page.settled();
+        const out = await does(page.kept, page.settled);
+        stop();
+        return out;
       }),
     reload: () => void (page = open()),
     set: <T>(name: string, next: T) => at(() => page.kept<T>(name, null as T).set(next)),
@@ -296,4 +312,39 @@ it('carries nothing that lets money move', () => {
   expect([...pieces.keys()]).toEqual(['kind', 'sounds']);
   // And one that is switched on here isn't lost by what comes from the account.
   expect(ticket.together(new Map([['kind', 'limit']]), { kind: 'market', oneClick: true })).toEqual({ kind: 'limit', oneClick: true });
+});
+
+// Catches: a desk that was changed elsewhere, taken in while somebody worked here, and never shown to them when they come back to this window.
+it('leaves the desk under a hand alone, and shows what changed elsewhere to whoever comes back', async () => {
+  const there = account(),
+    desktop = computer(there);
+  await desktop.old('desk:boxes', desks);
+  await desktop.look();
+  await desktop.open(async (kept, settled) => {
+    const store = new DeskStore(kinds, kept<unknown>('desk:boxes', null), undefined, () => [], undefined, undefined, { w: 1432, h: 838 }),
+      stop = store.listen(),
+      step = () => (store.read().desk.boxes['chart1']!.chosen as { step: string }).step;
+    expect(step()).toBe('1h');
+    // Another computer turns this chart to a day.
+    const row = there.rows.get('ann trade.desk.layouts')!,
+      part = 'desk:boxes#at/laptop/first',
+      was = row.value![part] as { is: { desk: { boxes: Record<string, object> } } },
+      { boxes } = was.is.desk,
+      desk = { ...was.is.desk, boxes: { ...boxes, chart1: { ...boxes['chart1'], chosen: { step: '1d' } } } };
+    there.rows.set('ann trade.desk.layouts', {
+      version: row.version + 1,
+      value: { ...row.value, [part]: { at: clock * 2, is: { desk } } } as Row['value'],
+    });
+
+    window.dispatchEvent(new Event('pointerdown'));
+    vi.advanceTimersByTime(60_000);
+    await settled();
+    expect(localStorage.getItem('intafaced.next.ann.desk:boxes')).toContain('"1d"');
+    expect(step()).toBe('1h');
+    clock += 5_000;
+    window.dispatchEvent(new Event('focus'));
+    await settled();
+    expect(step()).toBe('1d');
+    stop();
+  });
 });
