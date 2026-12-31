@@ -1,11 +1,23 @@
-const { installTestWallet, testWalletKey } = await import(process.cwd() + '/apps/customer/tests/real-app/test-wallet.mjs');
-t = await home('phone');
-globalThis.auth = async (page) => { const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } }); };
-globalThis.keyA = testWalletKey();
-globalThis.p = await t.page.context().newPage(); p.setDefaultTimeout(15000);
-await auth(p);
-globalThis.wA = await installTestWallet(p, { chainId: 84532, privateKey: keyA, rpcUrl: rpcOurs });
-print(Object.keys(wA));
-const wal = await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(6000);
-print(p.url(), (await p.locator('body').innerText()).slice(0,300));
-print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | '));
+globalThis.useBrought = async (p) => {
+  await p.locator('button:visible', { hasText: /^Your wallet/ }).last().click(); await p.waitForTimeout(2500);
+  await p.locator('dialog button', { hasText: 'TEST Wallet' }).first().click(); await p.waitForTimeout(6000);
+};
+globalThis.holdIt = async (p, scope, name) => { const h = scope.getByRole('button',{name}).last(); await h.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); };
+globalThis.kset = (p) => p.locator('.k-set').last();
+globalThis.protect = async (p) => {
+  await p.goto('https://app.local-test.invalid/uc/account?kept=protect'); await p.waitForTimeout(7000);
+  print('OPEN:', (await p.locator('[role=dialog], .you.room').last().innerText()).slice(0,500));
+  const make = p.getByRole('button', { name: 'Make my main key' }); if (!(await make.count())) return false;
+  await make.click(); await p.waitForTimeout(5000);
+  for (const x of ['1','2','3']) { await kset(p).locator('input[aria-label^="A friend"]').fill('0x' + (x + 'a').repeat(20)); await kset(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1200); }
+  await kset(p).getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(7000);
+  print('REVIEW:', (await kset(p).innerText()).slice(-700));
+  const h = kset(p).getByRole('button',{name:/Hold to protect/}); if (!(await h.count())) return false;
+  await holdIt(p, kset(p), /Hold to protect/); await p.waitForTimeout(25000);
+  print('AFTER:', (await kset(p).innerText()).slice(0,700)); return true;
+};
+await useBrought(p);
+print('used', wA.address, (await p.locator('body').innerText()).match(/Your wallet[\s\S]{0,40}/)?.[0]);
+await ask(rpcOurs, 'anvil_setBalance', [wA.address, '0x2386F26FC10000']);
+await protect(p);
+print('sends', wA.sends.map(x=>[x.method, x.params?.[0]?.to, x.params?.[0]?.value]));
