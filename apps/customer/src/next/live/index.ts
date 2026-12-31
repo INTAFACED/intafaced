@@ -1236,7 +1236,6 @@ const plug: Plug = {
     read: tradeNotes.live((now) => now.read),
     write: (note, was, whose) => asks(tradeNotes, UNSENT)((now) => now.write(note, was, whose)),
   },
-  measured: lazyLive(() => import('./measured').then(({ measured }) => measured)),
   past: account.past,
   events: account.events,
   dangers: liveDangers,
@@ -1301,10 +1300,10 @@ const plug: Plug = {
   },
   rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
   ...whileLooking(withVisitors.now, {
-    preview(draft, detail) {
+    preview(draft) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-      const then = opensFirst(coins.isMine(draft) ? coins.preview(draft) : orders.preview(draft));
-      return detail === 'comparison' ? then : risk.withImpact(draft, then);
+      if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
+      return risk.withImpact(draft, opensFirst(orders.preview(draft)));
     },
     review(draft, along) {
       if (coinStops.isMine(draft)) return coinStops.review(draft);

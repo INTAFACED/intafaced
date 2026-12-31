@@ -5,12 +5,7 @@ import type { Terms, TillBill } from '../../plug/rooms/pay.ts';
 type Deps = Pick<CheckoutDeps, 'userId' | 'moved'> & { api: () => Pick<ReturnType<CheckoutDeps['api']>, 'call'> };
 /** Confirm once. If the bank accepted the bill but the answer got lost,
  * only read the same receipt. Never repeat a payment while waiting. */
-export async function payAndFollow(
-  { api, userId, moved }: Deps,
-  terms: Terms,
-  cardId: string,
-  medium?: 'metal' | 'pass' | 'passReturn',
-): Promise<TillBill> {
+export async function payAndFollow({ api, userId, moved }: Deps, terms: Terms, cardId: string): Promise<TillBill> {
   const user = userId.read();
   const problem = () => new Error('Check your card activity. The test till hasn’t confirmed the result.');
   if (!user) throw problem();
@@ -20,9 +15,7 @@ export async function payAndFollow(
     if (n) await new Promise<void>((resolve) => setTimeout(resolve, n < 3 ? 400 : 1000));
     if (userId.read() !== user) throw problem();
     const result = await (
-      n
-        ? api().call(BANK_CARDS_BILL, { id })
-        : api().call(BANK_CARDS_PAY_BILL, { id, shop, category, minor, cardId, ...(medium ? { medium } : {}) })
+      n ? api().call(BANK_CARDS_BILL, { id }) : api().call(BANK_CARDS_PAY_BILL, { id, shop, category, minor, cardId })
     ).catch(() => null);
     if (userId.read() !== user) throw problem();
     if (!result?.ok) {

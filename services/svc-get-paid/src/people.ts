@@ -104,12 +104,3 @@ export function strangerOf(headers: IncomingHttpHeaders): Buyer {
   if (!key.success) throw new Refusal('get_paid.key_missing', 'This purchase opens only in the browser it was made in.');
   return { of: keyHash(key.data), userId: null };
 }
-
-/** Whoever froze everything of theirs signs nothing new away, so nothing of it goes by itself once they have thawed it. */
-export async function notFrozen({ freeze }: Pick<App, 'freeze'>, userId: string | null): Promise<void> {
-  if (userId === null) return;
-  const frozen = await freeze.frozen(userId).catch(() => {
-    throw new Refusal('get_paid.account_unseen', 'We can’t check your account right now. Nothing was sent. Try again in a moment.');
-  });
-  if (frozen) throw new Refusal('get_paid.frozen', 'Your account is frozen, so nothing was sent.');
-}

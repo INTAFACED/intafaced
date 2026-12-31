@@ -4,8 +4,7 @@ import { claimCall, giveBackCall, openCall, takeBackCall } from '@intafaced/pers
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import type { Db } from './db.js';
-import { FROZEN, pausedNow, UNASKED } from './freeze.js';
-import type { Head, Network, Trace } from './network.js';
+import type { Head, Network, Terms, Trace } from './network.js';
 import { linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
 
 /** The kill test stops the process here. Only a test sets it. */
@@ -14,15 +13,11 @@ interface Call {
   readonly to: Address;
   readonly data: Hex;
 }
-/** `leaves`: with it somebody's money goes to somebody else, or on its way there. What stops that or brings it back doesn't. */
-type LinkCall = Call & { readonly leaves: boolean };
 /** Fails once this service doesn't have the turn to send any more. */
 type Still = () => Promise<void>;
 /** What is written down about it, before it goes out and afterwards. */
 interface Steps {
   readonly still: Still;
-  /** Whether it may go out at this very moment. If not, it has written down why. */
-  readonly may: () => Promise<boolean>;
   /** False: it must not go out any more. */
   readonly write: (tx: Hex) => Promise<boolean>;
   readonly sent: () => PromiseLike<unknown>;
@@ -97,14 +92,15 @@ export class Watch {
 
   private async lookAtPayments(head: Head): Promise<void> {
     const { sql, network, log } = this.app;
-    const open = await sql<PaymentRow[]>`SELECT * FROM payments WHERE outcome IS NULL ORDER BY signature IS NULL, created_at LIMIT 5000`;
+    const open = await sql<PaymentRow[]>`SELECT * FROM payments WHERE outcome IS NULL ORDER BY NOT is_signed, created_at LIMIT 5000`;
     // Also what nobody has signed here: whoever pays has the words, and can send the payment without us.
     await sideBySide(open, async (p) => {
       try {
         const now = await network.paymentAt(termsOf(p), head);
         if (now === null) {
           // Unused in the newest block, and too late for any block that could still come.
-          const outcome = p.valid_before <= head.finalTime ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
+          const isOver = await this.isOver(termsOf(p), p.valid_before, head);
+          const outcome = isOver ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
           if (p.seen !== null || outcome !== null)
             await sql`
               UPDATE payments SET seen = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL, outcome = ${outcome}
@@ -112,7 +108,7 @@ export class Watch {
           return;
         }
         const { is, trace } = now;
-        const outcome = this.forGood(p, trace, { head, same: p.seen === is }) ? is : null;
+        const outcome = (await this.forGood(p, trace, { head, same: p.seen === is })) ? is : null;
         if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE payments SET seen = ${is}, seen_tx = ${trace.tx}, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash},
@@ -124,25 +120,35 @@ export class Watch {
     });
   }
   /** Seen the same way in an earlier round too, in a block that nothing can take back. */
-  private forGood(was: { readonly seen_block_hash: Hex | null }, trace: Trace, { head, same }: { head: Head; same: boolean }): boolean {
-    return same && was.seen_block_hash === trace.blockHash && trace.block <= head.finalBlock;
+  private async forGood(
+    was: { readonly seen_block_hash: Hex | null },
+    trace: Trace,
+    { head, same }: { head: Head; same: boolean },
+  ): Promise<boolean> {
+    return same && was.seen_block_hash === trace.blockHash && (await this.app.network.isFinal(trace, head));
+  }
+  /** Too late for any block that could still come, and its number unused in the last one that nothing can take back. */
+  private async isOver(number: Pick<Terms, 'from' | 'nonce'>, before: bigint, head: Head): Promise<boolean> {
+    if (before > head.finalTime) return false;
+    if (await this.app.network.wasUnused(number, head)) return true;
+    throw new Error('its number is used in a block that is final, and the newest block doesn’t show it');
   }
 
   private async lookAtLinks(head: Head): Promise<void> {
     const { sql, network, log } = this.app;
-    const open = await sql<LinkRow[]>`SELECT * FROM links WHERE outcome IS NULL ORDER BY signature IS NULL, created_at LIMIT 5000`;
+    const open = await sql<LinkRow[]>`SELECT * FROM links WHERE outcome IS NULL ORDER BY NOT is_signed, created_at LIMIT 5000`;
     await sideBySide(open, async (l) => {
       if (!this.app.links && l.put_in_before > head.finalTime) return;
       try {
         const { is, to, trace } = await network.linkAt({ sender: l.from_wallet, id: l.link_id }, head);
         if (is === 'none' || trace === null) {
-          const outcome = l.put_in_before <= head.finalTime ? 'missed' : null;
+          const outcome = (await this.isOver({ from: l.from_wallet, nonce: l.link_id }, l.put_in_before, head)) ? 'missed' : null;
           if (l.seen !== null || outcome !== null)
             await sql`UPDATE links SET seen = NULL, seen_to = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL, outcome = ${outcome}
               WHERE id = ${l.id} AND outcome IS NULL`;
           return;
         }
-        const outcome = is !== 'open' && this.forGood(l, trace, { head, same: l.seen === is }) ? is : null;
+        const outcome = is !== 'open' && (await this.forGood(l, trace, { head, same: l.seen === is })) ? is : null;
         if (l.seen !== is || l.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE links SET seen = ${is}, seen_to = ${to}, seen_tx = ${trace.tx}, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash},
@@ -195,10 +201,10 @@ export class Watch {
   private async howItGoes(): Promise<'on' | 'waiting'> {
     const { sql, settings } = this.app;
     const tried = (table: 'payments' | 'links') =>
-      sql`SELECT sent_at, problem FROM ${sql(table)} WHERE outcome IS NULL AND problem IS DISTINCT FROM ${FROZEN} AND sent_at > now() - ${settings.PERSONAL_PAY_RETRY_SECONDS * 3 + 30} * interval '1 second'`;
+      sql`SELECT sent_at, problem FROM ${sql(table)} WHERE outcome IS NULL AND sent_at > now() - ${settings.PERSONAL_PAY_RETRY_SECONDS * 3 + 30} * interval '1 second'`;
     const [last] = await sql<{ problem: string | null }[]>`
       SELECT problem FROM (${tried('payments')} UNION ALL ${tried('links')}) tried ORDER BY sent_at DESC LIMIT 1`;
-    return this.stuck || last?.problem === 'network' || last?.problem === UNASKED ? 'waiting' : 'on';
+    return this.stuck || last?.problem === 'network' ? 'waiting' : 'on';
   }
   /**
    * Sends what is signed, one after the other. Sending twice is harmless: the token takes each number once and the contract pays each link once, so the
@@ -210,38 +216,29 @@ export class Watch {
     const retry = app.settings.PERSONAL_PAY_RETRY_SECONDS;
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;
     if (!app.links) await this.makeVault(relayer, still);
-    // Once nobody answers, nobody is asked again in this round, so that what may go out without asking isn't kept waiting.
-    let silent = false;
-    const mayLeave = async (owner: string, say: (problem: string) => PromiseLike<unknown>): Promise<boolean> => {
-      const paused = silent ? UNASKED : await pausedNow(app, owner);
-      silent = paused === UNASKED;
-      if (paused !== null) await say(paused);
-      return paused === null;
-    };
     const payments = await sql<PaymentRow[]>`
-      SELECT * FROM payments WHERE outcome IS NULL AND seen IS NULL AND signature IS NOT NULL AND valid_before > ${head.time} AND ${due}
+      SELECT * FROM payments WHERE outcome IS NULL AND seen IS NULL AND (signature IS NOT NULL OR stop_signature IS NOT NULL) AND valid_before > ${head.time} AND ${due}
         AND (stop_signature IS NOT NULL OR valid_after < ${head.time}) ORDER BY signed_at LIMIT 50`;
     for (const p of payments) {
       const stops = p.stop_signature;
       const data =
         stops !== null ? network.stopCall(termsOf(p), stops) : p.signature === null ? null : network.payCall(termsOf(p), p.signature);
       if (data === null) continue;
-      const say = (problem: string) =>
-        sql`UPDATE payments SET sent_at = now(), problem = ${problem} WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}`;
       await this.submit(
         relayer,
         { to: network.at.token, data },
         {
           still,
-          may: async () => stops !== null || mayLeave(p.from_user, say),
           // Never a payment that was stopped a moment ago: this row says so before anything goes out.
           write: async (tx) =>
             (
-              await sql`UPDATE payments SET sent_tx = ${tx}, sent_at = now(), problem = nullif(problem, ${FROZEN})
+              await sql`UPDATE payments SET sent_tx = ${tx}, sent_at = now()
             WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null} RETURNING id`
             ).length === 1,
           sent: () => sql`UPDATE payments SET problem = NULL WHERE id = ${p.id} AND outcome IS NULL`,
           fail: async (why) => {
+            const say = (problem: string) =>
+              sql`UPDATE payments SET sent_at = now(), problem = ${problem} WHERE id = ${p.id} AND outcome IS NULL`;
             // Written down first: the network that didn't take it may not say either what there is.
             await say(why);
             if (stops === null && (await network.balance(p.from_wallet)) < BigInt(p.units)) await say('money');
@@ -250,24 +247,23 @@ export class Watch {
       );
     }
     const links = await sql<LinkRow[]>`
-      SELECT * FROM links WHERE outcome IS NULL AND signature IS NOT NULL AND (seen IS NULL OR seen = 'open') AND ${due} ORDER BY signed_at LIMIT 50`;
+      SELECT * FROM links WHERE outcome IS NULL AND (signature IS NOT NULL OR back_signature IS NOT NULL) AND (seen IS NULL OR seen = 'open') AND ${due} ORDER BY signed_at LIMIT 50`;
     for (const l of links) {
       const what = linkCall(network, l, head);
       if (what === null) continue;
       const back = l.back_signature !== null;
-      const say = (problem: string) =>
-        sql`UPDATE links SET sent_at = now(), problem = ${problem} WHERE id = ${l.id} AND outcome IS NULL AND (back_signature IS NOT NULL) = ${back}`;
       await this.submit(relayer, what, {
         still,
-        may: async () => !what.leaves || mayLeave(l.owner, say),
         // Never one that was taken back a moment ago.
         write: async (tx) =>
           (
-            await sql`UPDATE links SET sent_tx = ${tx}, sent_at = now(), problem = nullif(problem, ${FROZEN})
+            await sql`UPDATE links SET sent_tx = ${tx}, sent_at = now()
             WHERE id = ${l.id} AND outcome IS NULL AND (back_signature IS NOT NULL) = ${back} RETURNING id`
           ).length === 1,
         sent: () => sql`UPDATE links SET problem = NULL WHERE id = ${l.id} AND outcome IS NULL`,
         fail: async (why) => {
+          const say = (problem: string) =>
+            sql`UPDATE links SET sent_at = now(), problem = ${problem} WHERE id = ${l.id} AND outcome IS NULL`;
           await say(why);
           if (l.seen === null && !back && (await network.balance(l.from_wallet)) < BigInt(l.units)) await say('money');
         },
@@ -276,12 +272,10 @@ export class Watch {
   }
 
   /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */
-  private async submit(relayer: PrivateKeyAccount, call: Call, { still, may, write, sent, fail }: Steps): Promise<void> {
+  private async submit(relayer: PrivateKeyAccount, call: Call, { still, write, sent, fail }: Steps): Promise<void> {
     const { app } = this;
     const { client, at } = app.network;
     await still();
-    // Asked here too, before the network is: of what it has already it says that it can't be sent, and that isn't why this one stays.
-    if (!(await may())) return;
     try {
       const [gas, fees, nonce] = await Promise.all([
         client.estimateGas({ account: relayer.address, ...call }),
@@ -300,8 +294,6 @@ export class Watch {
       });
       // The network may have been slow to answer, and whoever has the turn by now takes the same number.
       await still();
-      // The last question before it goes. Whoever freezes their account after this answer is told that it is on its way.
-      if (!(await may())) return;
       if (!(await write(keccak256(raw)))) return;
       this.stopAt('written');
       await client.sendRawTransaction({ serializedTransaction: raw });
@@ -323,13 +315,7 @@ export class Watch {
     await this.submit(
       relayer,
       { to, data },
-      {
-        still,
-        may: async () => true,
-        write: async () => true,
-        sent: async () => undefined,
-        fail: async (why) => void (this.stuck = why === 'network'),
-      },
+      { still, write: async () => true, sent: async () => undefined, fail: async (why) => void (this.stuck = why === 'network') },
     );
   }
 }
@@ -339,8 +325,8 @@ async function sideBySide<T>(all: readonly T[], work: (one: T) => Promise<void>)
 }
 
 /** What a link needs next. Once its time is over it goes back by itself, whoever was first with its key. */
-export function linkCall(network: Network, l: LinkRow, { time }: Head): LinkCall | null {
-  const vault = (data: Hex, leaves = false): LinkCall => ({ to: network.vault, data, leaves });
+export function linkCall(network: Network, l: LinkRow, { time }: Head): Call | null {
+  const vault = (data: Hex): Call => ({ to: network.vault, data });
   if (l.seen === null) {
     // From then on the token takes neither.
     if (time >= l.put_in_before) return null;
@@ -348,12 +334,12 @@ export function linkCall(network: Network, l: LinkRow, { time }: Head): LinkCall
     if (l.back_signature !== null)
       return l.cancel_signature === null
         ? null
-        : { to: network.at.token, data: network.stopCall({ from: l.from_wallet, nonce: l.link_id }, l.cancel_signature), leaves: false };
-    return l.signature === null ? null : vault(openCall(linkTermsOf(l), l.put_in_before, l.signature), true);
+        : { to: network.at.token, data: network.stopCall({ from: l.from_wallet, nonce: l.link_id }, l.cancel_signature) };
+    return l.signature === null ? null : vault(openCall(linkTermsOf(l), l.put_in_before, l.signature));
   }
   if (time >= l.expires) return vault(giveBackCall(l.link_id));
   if (l.back_signature !== null) return vault(takeBackCall(l.link_id, l.back_signature));
   return l.collect_to !== null && l.collect_signature !== null
-    ? vault(claimCall(l.link_id, lowerHex(l.collect_to), l.collect_signature), true)
+    ? vault(claimCall(l.link_id, lowerHex(l.collect_to), l.collect_signature))
     : null;
 }

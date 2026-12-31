@@ -89,26 +89,20 @@ export function canLeave(app: App, picture: Picture): bigint {
   return left > 0n ? left : 0n;
 }
 
-export interface Purse {
-  /** Everything that lies in the wallet, promised or not. */
-  readonly has: bigint;
-  /** Without what is promised to anybody. */
-  readonly free: bigint;
-  /** By which second of the network. */
-  readonly at: bigint;
-}
-/** Null: nobody can say right now. */
-export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow): Promise<Purse | null> {
+/** What the wallet has without what is promised to anybody, and by which second of the network. Null: nobody can say right now. */
+export async function purseOf(
+  app: App,
+  { user_id: userId, wallet }: PersonRow,
+): Promise<{ readonly free: bigint; readonly at: bigint } | null> {
   try {
-    const { has, free, asOf } = await app.money.purse({ userId, wallet });
-    return has === null || free === null || asOf === null
-      ? null
-      : { has: toUnits(has), free: toUnits(free), at: BigInt(Date.parse(asOf) / 1_000) };
+    const { free, asOf } = await app.money.purse({ userId, wallet });
+    return free === null || asOf === null ? null : { free: toUnits(free), at: BigInt(Date.parse(asOf) / 1_000) };
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
     app.log.warn({ err: err.message }, 'what is promised out of a wallet could not be asked');
     return null;
   }
 }
+export const freeOf = async (app: App, person: PersonRow): Promise<bigint | null> => (await purseOf(app, person))?.free ?? null;
 export const openMoves = (db: Db, userId: string) =>
   movesWhere(db, db`WHERE m.user_id = ${userId} AND m.over IS NULL AND r.run IS NULL ORDER BY m.created_at`);

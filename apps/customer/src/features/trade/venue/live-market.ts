@@ -316,7 +316,7 @@ export function createLiveMarket(
       },
       options.retryMs ?? LIVE_RECONNECT_MS,
       options.open,
-      // The first reconnect is quick, and spread across clients. `openLiveStream` spreads the later ones.
+      // Spread the first reconnect across clients. A continuing outage keeps the normal interval.
       options.retryMs === undefined ? () => 150 + Math.floor(Math.random() * 100) : undefined,
     );
   };

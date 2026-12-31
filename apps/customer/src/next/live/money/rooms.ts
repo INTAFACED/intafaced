@@ -28,7 +28,6 @@ import {
   rowsOf,
   statementFile,
   uncounted,
-  tradesFile,
   yearFile,
   yearsOf,
   type Row,
@@ -511,7 +510,6 @@ function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
     const one = ready(years)?.find((row) => row.id === of.year);
     return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET);
   }
-  if ('trades' in of) return Promise.resolve(paper('trades', tradesFile(of.trades, of.gaps)));
   if (!has(now)) return Promise.resolve(NOT_YET);
   const { rows, gaps: left } = now.value;
   const coming = isJustNow((one) => one.read(), now.value) ? [...now.value.coming, JUST_NOW] : now.value.coming;

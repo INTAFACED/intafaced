@@ -34,14 +34,16 @@ export interface PaymentRow {
   readonly seen_tx: Hex | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: Outcome | null;
-  /** The last time we handed it to the network. Null: we never did. */
-  readonly sent_tx: Hex | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
   /** What whoever pays had seen of a changed name when they got its words. */
   readonly saw_change: string | null;
-  /** When svc-money was asked about it. */
-  readonly promised_at: Date | null;
+  /** Signed, and svc-money hasn't said yes to it yet. It is never sent from here: its yes makes it `signature`. */
+  readonly asked_signature: Hex | null;
+  /** The question that svc-money was asked about it. */
+  readonly take_no: bigint | null;
+  /** By whoever pays, with a yes or without one yet. */
+  readonly is_signed: boolean;
   readonly created_at: Date;
 }
 export interface PaymentView extends PaymentRow {
@@ -69,6 +71,10 @@ export interface LinkRow {
   readonly put_in_before: bigint;
   readonly request_hash: string;
   readonly signature: Hex | null;
+  /** As in a payment. */
+  readonly asked_signature: Hex | null;
+  readonly take_no: bigint | null;
+  readonly is_signed: boolean;
   readonly collect_to: Address | null;
   readonly collect_signature: Hex | null;
   readonly back_signature: Hex | null;
@@ -79,8 +85,6 @@ export interface LinkRow {
   readonly seen_tx: Hex | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'collected' | 'returned' | 'missed' | null;
-  /** The last time we handed its next step to the network: putting it in, or, from the moment somebody signs for it, collecting it. Null: we never did. */
-  readonly sent_tx: Hex | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
   readonly collected_at: Date | null;

@@ -6,7 +6,7 @@ import { clearsWithAccount } from '../../../shared/account-stands';
 import { accountMoved, watchAccountMoves, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
-import { canWaitForPolls, mayWait, untilBeat } from '../../../shared/together';
+import { mayWait, untilBeat } from '../../../shared/together';
 import { heldReadSeconds, isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
 
@@ -32,9 +32,7 @@ export interface LiveRead<T> {
   readonly unsettled?: (read: T) => boolean;
 }
 
-type Answered = Awaited<ReturnType<Load<unknown>>>;
-/** `againMs`: this answer won’t stand long, so it is asked for again after this and not at its usual turn. */
-export type Load<T> = (signal: AbortSignal) => Promise<(ApiResult<T> & { readonly againMs?: number }) | null>;
+export type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
 export type Subscriber = {
   current: { load: Load<unknown>; everyMs: number; retryMs: number; live: LiveRead<unknown> | undefined; keepsLastAnswer: boolean };
 };
@@ -50,7 +48,6 @@ type Entry = {
   goodAt: number | null;
   readAt: number | null;
   lastReadFailedAt: number | null;
-  againMs: number | null;
   expiry: ReturnType<typeof setTimeout> | undefined;
   doubts: ReturnType<typeof setTimeout> | undefined;
   unsure: boolean;
@@ -65,8 +62,6 @@ type Entry = {
   awaitingSeed: boolean;
   inFlight: boolean;
   startedAt: number;
-  /** Asks the same once more beside the call that hangs. */
-  beside: (() => void) | null;
   again: () => void;
 };
 type Failure = SharedRead<unknown>['failure'];
@@ -80,11 +75,6 @@ const CANCEL_RECONCILE_TTL_MS = 10_000;
 const SURE_MS = 10_000;
 const RECONCILE_POLL_MS = 150;
 const MAX_RECONCILE_POLLS = 4;
-/** A read that gave no answer for this long is asked once more beside the first. A service that comes back never answers what it was asked before it went. */
-const HANGS_MS = 6_000;
-const JUST_ASKED_MS = 1_000;
-/** Only what somebody needs again within this long is asked twice: the others are dear, and nobody waits for them. */
-const NEEDED_WITHIN_MS = 10_000;
 const KEPT_MOST = 40;
 const AHEAD_AT_ONCE = 4;
 /** Two wake triggers (visibilitychange + feed-link woke + online) inside this window share one in-flight refresh instead of aborting each other. */
@@ -308,7 +298,6 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       goodAt: null,
       readAt: null,
       lastReadFailedAt: null,
-      againMs: null,
       expiry: undefined,
       doubts: undefined,
       unsure: false,
@@ -323,7 +312,6 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       awaitingSeed: false,
       inFlight: false,
       startedAt: 0,
-      beside: null,
       again: () => undefined,
     };
     const kept = subscriber.current.keepsLastAnswer ? lastAnswerOf(key) : null;
@@ -425,7 +413,7 @@ function start(entry: Entry, firstInMs = 0, parkNow = false) {
       return park(entry, entry.live, firstMs);
     }
     const { failure } = entry.snapshot;
-    const waitMs = failure === null ? (entry.againMs ?? every(entry)) : every(entry, 'retryMs');
+    const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
     // Five minutes between complete histories left Home waiting just as long for a price the venue
     // was still fetching. Let the missing markets rejoin the next group after the hold. Leave a
     // beat for rounding down, and space out retries even when the venue says just one second.
@@ -662,140 +650,6 @@ function every(entry: Entry, wait: 'everyMs' | 'retryMs' = 'everyMs'): number {
   return Number.isFinite(shortest) ? shortest : 0;
 }
 
-const silent = (failure: Failure): boolean => failure?.reason === 'unreachable';
-
-/** No answer. What it said last stays for as long as it is fresh, with why nothing newer came. */
-function missed(entry: Entry, failure: NonNullable<Failure>) {
-  entry.lastReadFailedAt = Date.now();
-  if (failure.code === READS_HELD) return;
-  if (shutOut(entry, failure)) entry.goodAt = null;
-  publish(entry, fresh(entry) ? newestOf(entry) : null, failure);
-}
-
-/**
- * The first answer. A call that hangs holds nothing up: the same is asked again beside it, by itself never more than two at a time, and whichever answers first
- * counts. None is ended early, so a service that is only slow still gets its answer in. Only silence waits for the other one, and says meanwhile that
- * nobody answered. When something else has just answered again (`beside`) one more goes, also of what is large or dear.
- */
-function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, take: (answer: Answered, second: boolean) => void) {
-  const byItself = !entry.live && every(entry, 'retryMs') <= NEEDED_WITHIN_MS;
-  return new Promise<void>((resolve, reject) => {
-    const open = new Set<AbortController>();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let askedAt = 0;
-    const settle = (tell: () => void) => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', stopped);
-      if (entry.beside === beside) entry.beside = null;
-      const left = [...open];
-      open.clear();
-      for (const one of left) one.abort();
-      try {
-        tell();
-        resolve();
-      } catch (error) {
-        reject(error instanceof Error ? error : new Error('no answer'));
-      }
-    };
-    const stopped = () => settle(() => undefined);
-    const beside = (most = 3) => {
-      if (open.size < most && Date.now() - askedAt >= JUST_ASKED_MS) ask(load, true);
-    };
-    const again = () => {
-      timer = setTimeout(() => {
-        // out of sight nobody waits for it: what was asked may still answer
-        if (!pageAway()) beside(2);
-        again();
-      }, HANGS_MS);
-    };
-    const ask = (send: Load<unknown>, second: boolean) => {
-      const own = new AbortController();
-      if (second || canWaitForPolls(signal)) mayWait(own.signal);
-      open.add(own);
-      askedAt = Date.now();
-      if (byItself) {
-        clearTimeout(timer);
-        again();
-      }
-      const failed = (error: unknown) => {
-        if (!open.delete(own) || open.size > 0) return;
-        settle(() => {
-          throw error;
-        });
-      };
-      try {
-        send(own.signal).then((result) => {
-          if (!open.delete(own)) return;
-          if (open.size > 0 && result !== null && !result.ok && silent(result)) return missed(entry, result);
-          // in the same breath as it came: a screen that waits for it isn't kept a turn longer
-          settle(() => take(result, second));
-        }, failed);
-      } catch (error) {
-        failed(error);
-      }
-    };
-    entry.beside = beside;
-    signal.addEventListener('abort', stopped, { once: true });
-    const ahead = takeAhead(entry.key, signal);
-    ask(ahead ? () => ahead : load, false);
-  });
-}
-
-function take(entry: Entry, result: Answered) {
-  entry.againMs = (result?.ok && result.againMs) || null;
-  if (result === null) {
-    entry.goodAt = null;
-    entry.readAt = null;
-    entry.lastReadFailedAt = null;
-    publish(entry, null, null);
-  } else if (result.ok) {
-    const now = Date.now();
-    const reconciled = reconcileOpenOrdersFromRead(entry.key, result.data);
-    entry.reconcileSoon = reconciled.retry;
-    const overtook = entry.live?.sinceRead;
-    const seeded = entry.live?.read.seed !== undefined;
-    // Causal order (no client-vs-server clock comparison): if a live snapshot arrived while HTTP was in flight,
-    // merge HTTP metadata with the newer live snapshot once and preserve the live snapshot's true age.
-    if (seeded && entry.live?.up && overtook) {
-      entry.live.sinceRead = null;
-      const merged = entry.live.read.apply(reconciled.data, overtook);
-      if (merged !== undefined) {
-        const at = overtook.at > 0 ? Math.min(overtook.at, now) : now;
-        entry.live.heardAt = at;
-        entry.goodAt = at;
-        entry.readAt = now;
-        entry.lastReadFailedAt = null;
-        entry.unsure = false;
-        entry.startedFromKept = false;
-        arm(entry);
-        publish(entry, merged, null);
-        return;
-      }
-    }
-    entry.goodAt = now;
-    entry.readAt = now;
-    entry.lastReadFailedAt = null;
-    entry.unsure = false;
-    entry.startedFromKept = false;
-    arm(entry);
-    if (entry.live?.read.refreshMs !== undefined && overtook?.ch === 'marks') {
-      // Merge against the actual HTTP timestamp, before sharing can reuse a listing with an older stamp.
-      // A subscriber must never see the cached price between the refresh and the newer live mark.
-      const merged = entry.live.read.apply(reconciled.data, overtook);
-      if (merged !== undefined) {
-        entry.live.up = true;
-        entry.live.heardAt = now;
-      }
-      return publish(entry, merged ?? reconciled.data, null);
-    }
-    publish(entry, reconciled.data, null);
-    if (entry.live && overtook) {
-      if (entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
-      takeLive(entry, entry.live, overtook, true);
-    }
-  } else missed(entry, result);
-}
-
 async function read(entry: Entry, signal: AbortSignal) {
   let newest: Subscriber | undefined;
   for (const subscriber of entry.subscribers) newest = subscriber;
@@ -804,19 +658,75 @@ async function read(entry: Entry, signal: AbortSignal) {
   if (entry.live && entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
   entry.inFlight = true;
   entry.startedAt = Date.now();
-  let isBack = false;
   try {
-    await firstAnswer(entry, newest.current.load, signal, (result, second) => {
-      if (signal.aborted) return;
-      isBack = result?.ok === true && (second || silent(entry.snapshot.failure));
-      take(entry, result);
-    });
+    const result = await (takeAhead(entry.key, signal) ?? newest.current.load(signal));
+    if (signal.aborted) return;
+    if (result === null) {
+      entry.goodAt = null;
+      entry.readAt = null;
+      entry.lastReadFailedAt = null;
+      publish(entry, null, null);
+    } else if (result.ok) {
+      const wasSilent = entry.snapshot.failure?.reason === 'unreachable';
+      const now = Date.now();
+      const reconciled = reconcileOpenOrdersFromRead(entry.key, result.data);
+      entry.reconcileSoon = reconciled.retry;
+      const overtook = entry.live?.sinceRead;
+      const seeded = entry.live?.read.seed !== undefined;
+      // Causal order (no client-vs-server clock comparison): if a live snapshot arrived while HTTP was in flight,
+      // merge HTTP metadata with the newer live snapshot once and preserve the live snapshot's true age.
+      if (seeded && entry.live?.up && overtook) {
+        entry.live.sinceRead = null;
+        const merged = entry.live.read.apply(reconciled.data, overtook);
+        if (merged !== undefined) {
+          const at = overtook.at > 0 ? Math.min(overtook.at, now) : now;
+          entry.live.heardAt = at;
+          entry.goodAt = at;
+          entry.readAt = now;
+          entry.lastReadFailedAt = null;
+          entry.unsure = false;
+          entry.startedFromKept = false;
+          arm(entry);
+          if (wasSilent) answeredAgain();
+          publish(entry, merged, null);
+          return;
+        }
+      }
+      entry.goodAt = now;
+      entry.readAt = now;
+      entry.lastReadFailedAt = null;
+      entry.unsure = false;
+      entry.startedFromKept = false;
+      arm(entry);
+      if (wasSilent) answeredAgain();
+      if (entry.live?.read.refreshMs !== undefined && overtook?.ch === 'marks') {
+        // Merge against the actual HTTP timestamp, before sharing can reuse a listing with an older stamp.
+        // A subscriber must never see the cached price between the refresh and the newer live mark.
+        const merged = entry.live.read.apply(reconciled.data, overtook);
+        if (merged !== undefined) {
+          entry.live.up = true;
+          entry.live.heardAt = now;
+        }
+        return publish(entry, merged ?? reconciled.data, null);
+      }
+      publish(entry, reconciled.data, null);
+      if (entry.live && overtook) {
+        if (entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
+        takeLive(entry, entry.live, overtook, true);
+      }
+    } else if (result.code === READS_HELD) {
+      entry.lastReadFailedAt = Date.now();
+      return;
+    } else {
+      entry.lastReadFailedAt = Date.now();
+      if (shutOut(entry, result)) entry.goodAt = null;
+      publish(entry, fresh(entry) ? newestOf(entry) : null, result);
+    }
   } catch {
     if (!signal.aborted) entry.lastReadFailedAt = Date.now();
     return;
   } finally {
     if (entry.controller?.signal === signal) entry.inFlight = false;
-    if (isBack) answeredAgain();
   }
 }
 
@@ -1011,8 +921,7 @@ function watchTheLink(): () => void {
   const page = typeof document === 'undefined' ? null : document;
   page?.addEventListener('visibilitychange', visibilityChanged);
   const stopLink = watchLink((event) => {
-    if (event === 'answered') return askSilentAgain();
-    if (event === 'offline') return;
+    if (event !== 'woke' && event !== 'online') return;
     lookAgain();
     catchUp();
   });
@@ -1022,15 +931,6 @@ function watchTheLink(): () => void {
     page?.removeEventListener('visibilitychange', visibilityChanged);
     stopLink();
   };
-}
-
-/** Something answers again. What was silent beside it is asked now and not at its own turn, and so is what was asked before and still hangs. */
-function askSilentAgain() {
-  if (pageAway()) return;
-  for (const entry of entries.values()) {
-    if (entry.inFlight) entry.beside?.();
-    else if (silent(entry.snapshot.failure)) restart(entry);
-  }
 }
 
 function resumeHidden() {
@@ -1046,7 +946,7 @@ function resumeHidden() {
       continue;
     }
     const { failure } = entry.snapshot;
-    const baseMs = failure === null ? (entry.againMs ?? every(entry)) : every(entry, 'retryMs');
+    const baseMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
     const waitMs = isNotOffered(failure) ? Math.max(baseMs, NOT_OFFERED_RETRY_MS) : baseMs;
     const dueIn = entry.goodAt === null ? 0 : entry.goodAt + waitMs - now;
     if (dueIn <= 0) restart(entry);

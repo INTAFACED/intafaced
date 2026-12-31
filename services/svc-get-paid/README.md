@@ -8,8 +8,6 @@ Somebody asks for money with a link: once, by an invoice, or every month for a p
 - **The doorman** (`src/doorman.ts`) lets in whoever the judge says may be in, and takes out whoever may not. It asks the chat itself where somebody stands and never puts anybody out while the network can't be seen. A chat is one adapter (`src/chat/`).
 - **Charged once you are in.** The first payment of a membership waits until the doorman sees them inside. A month that can't be paid keeps them in for the grace, and whoever is out is never charged for it later: that payment is dead before the door shuts.
 
-- **Frozen.** Right before anything of somebody with an account goes out, `svc-identity` is asked whether they have frozen everything of theirs. If they have, or nobody answers, it stays here and says that it is paused. Once they have thawed it, it goes only while its time lasts. What comes to them and what they take back goes in any case.
-
 ## Practice
 
 `GET_PAID_PRACTICE=on` works only on Anvil on this machine. Then there are free dollars, months of one minute, and a town (`test/practice-town/`) that plays the chat with its doorman and the people who buy. The service speaks to it as it would to the real one: another address and another key in the settings, and it is the real one.

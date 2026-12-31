@@ -52,7 +52,6 @@ import { useRecorded } from '../recorded/now';
 import { clockTime, dayDate } from '../../../base/shared';
 import { NO_DAYS, Spark, useBox, trendInk } from '../chart';
 import { nextFrame } from '../../../base/windows';
-import { useFigures } from '../../../base/use-live';
 export function Strip({ m }: { m: Market }) {
   const { popup } = useShell(),
     p = usePlug(),
@@ -329,7 +328,7 @@ const WatchRow = memo(function WatchRow({
   hide: () => void;
 }) {
   const p = usePlug(),
-    s = useDisplay(useFigures(useMemo(() => p.quote(id), [p, id]))),
+    s = useDisplay(useQuote(id)),
     q = val(s),
     { move, closed } = dayOf(q),
     m = useMarket(id);

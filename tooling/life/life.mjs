@@ -1,9 +1,8 @@
 // Lives one whole life with money and adds everything up after each step. step.mjs prints what starts it on a test machine.
 import { day, restartBank, said, until, wait } from './world.mjs';
 import { line, start, sum } from './sum.mjs';
-import { appKnows, moneyWords, history } from './eyes.mjs';
+import { appKnows, history } from './eyes.mjs';
 import { begin, Gap, LIFE } from './parts.mjs';
-import { SAVINGS } from './savings.mjs';
 
 /** A bad day has two halves, each on its own machine: a machine has nine minutes. What comes before it goes well there, and what comes after it is left out. `bad`: 'first', 'second' or 'all'. */
 export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = 'all', looks = true }) {
@@ -45,7 +44,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     const holds = async () => {
       s = await sum(w.me, w.life);
       // While money is between two books one of them may be a moment ahead of the other.
-      return s.off === 0n && ((await step.after?.(s, w)) ?? true) && s;
+      return s.off === 0n && (step.after?.(s, w) ?? true) && s;
     };
     // On a bad day the bank also dies while the person is on the screen, and whoever sees nothing happen looks at their money and presses again.
     const dies = day.is === 'restart' ? wait(500 + Math.random() * 6000).then(() => (day.cuts++, restartBank())) : null;
@@ -77,11 +76,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     if (s) say(`${s.off === 0n ? 'ok ' : 'OFF'}  ${step.name} | ${line(s)}`);
     if (s && looks && day.is === goes) {
       const wrong = await appKnows(w.me, s);
-      if (wrong.length) {
-        say(`  THE APP SAYS SOMETHING ELSE  ${wrong.join('; ')}`);
-        print(`  its own words: ${await moneyWords(w.me)}`);
-        await w.me.t.snap(`app-${lived.indexOf(step) + 1}`).catch(() => {});
-      }
+      if (wrong.length) say(`  THE APP SAYS SOMETHING ELSE  ${wrong.join('; ')}`);
     }
     if (step.tells) w.events.push(step.tells);
   }
@@ -96,6 +91,4 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
   );
   return { w, faults };
 }
-/** The day of somebody whose waiting dollars earn. */
-export const savings = (o) => live({ ...o, steps: SAVINGS });
 export { said, wait };

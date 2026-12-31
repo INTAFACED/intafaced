@@ -54,11 +54,8 @@ const PEOPLE = {
 const CHANGED = { 'personal_pay.name_changed': 'CONFLICT' } as const;
 const ASKING = { 'personal_pay.not_wanted': 'CONFLICT', 'personal_pay.asked_often': 'TOO_MANY_REQUESTS' } as const;
 const SIGNATURE = { 'personal_pay.signature_wrong': 'BAD_REQUEST', 'personal_pay.signatures_missing': 'BAD_REQUEST' } as const;
-/** They froze their account, or nobody can say right now whether they did. Nothing goes out on either. */
-const FREEZE = { 'personal_pay.frozen': 'CONFLICT', 'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE' } as const;
 const SEND = {
   ...NETWORK,
-  ...FREEZE,
   ...SIGNATURE,
   'personal_pay.not_enough': 'CONFLICT',
   'personal_pay.over': 'CONFLICT',
@@ -117,7 +114,7 @@ export const SENDS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/sends',
   access,
-  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, ...FREEZE, 'personal_pay.not_enough': 'CONFLICT' },
+  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, 'personal_pay.not_enough': 'CONFLICT' },
   input: z.object({ id: idSchema, to: handleSchema, amount: amountSchema, note: noteSchema, sawChange, savingsFirst }).strict(),
   output: paymentToSignSchema,
   samples: [
@@ -220,7 +217,6 @@ export const PAYMENT_WORDS = defineProcedure({
     ...NOT_FOUND,
     ...NO_WALLET,
     ...NETWORK,
-    ...FREEZE,
     ...CHANGED,
     'personal_pay.over': 'CONFLICT',
     'personal_pay.not_enough': 'CONFLICT',
@@ -317,7 +313,7 @@ export const REPEATS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/repeats',
   access,
-  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, ...FREEZE, 'personal_pay.not_enough': 'CONFLICT' },
+  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, 'personal_pay.not_enough': 'CONFLICT' },
   input: z
     .object({
       id: idSchema,
@@ -398,7 +394,6 @@ export const LINKS_CREATE = defineProcedure({
     ...CALL,
     ...MAKE,
     ...NETWORK,
-    ...FREEZE,
     ...LINKS_OFF,
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.claim_key_used': 'CONFLICT',
@@ -450,16 +445,7 @@ export const LINK_COLLECT = defineProcedure({
   path: '/v1/links/:code/collect',
   params: byCode,
   access,
-  refusals: {
-    ...CALL,
-    ...NOT_FOUND,
-    ...NO_WALLET,
-    ...LEAVES,
-    ...SIGNATURE,
-    /** Its sender paused it, or nobody can say right now whether they did. Nothing was collected, and the link stays as it is. */
-    'personal_pay.link_paused': 'CONFLICT',
-    'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
-  },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...LEAVES, ...SIGNATURE },
   input: z.object({ signature: signatureSchema }).strict(),
   output: linkSchema,
   samples: [

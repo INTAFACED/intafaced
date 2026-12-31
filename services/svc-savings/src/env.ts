@@ -46,8 +46,6 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     SAVINGS_MOVE_SECONDS: blankable(seconds(20, 3_600).default(180)),
     /** So long money lies in the wallet before it goes into savings, and nothing goes in so soon after something came out. TEST value. */
     SAVINGS_SETTLE_SECONDS: blankable(seconds(0, 86_400).default(600)),
-    /** Whoever asked for money to pay with has surely paid after this long, once they have switched it on anew since. TEST value. */
-    SAVINGS_PAYING_SECONDS: blankable(seconds(0, 3_600).default(120)),
     /** Less than this never moves by itself: the network's fee would be more than a week brings. TEST value. */
     SAVINGS_LEAST: blankable(amount.default('10')),
     /** The least we offer to keep as cash. TEST value. */

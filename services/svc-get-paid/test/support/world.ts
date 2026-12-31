@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
-import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import {
   freePort,
   pretendFrontDoor,
@@ -70,12 +69,6 @@ async function itsOwn(url: string): Promise<string> {
 export class World {
   readonly door = pretendFrontDoor();
   readonly people = new Map<string, Human>();
-  /** Whoever pressed “Freeze everything”. */
-  readonly frozen = new Set<string>();
-  /** When the service last heard of somebody that they haven't. */
-  readonly cleared = new Map<string, number>();
-  /** Nobody says whether anybody has. */
-  silent = false;
   running: Running | null = null;
   url = '';
   private count = 0;
@@ -139,7 +132,6 @@ export class World {
       GET_PAID_TOWN_URL: chat,
       IDENTITY_URL: at,
       PROTOCOL_URL: at,
-      INTERNAL_SERVICE_SECRET: randomBytes(32).toString('hex'),
     });
     Object.assign(world.env, world.door.settings);
     world.answerForPeople();
@@ -195,20 +187,6 @@ export class World {
     this.who.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-      const freeze = /^\/internal\/self-freeze\/(.+)$/.exec(req.url ?? '')?.[1];
-      if (freeze !== undefined) {
-        const asks = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', {
-          rawBody: { retained: true, bytes: Buffer.alloc(0) },
-          mode: 'require',
-        });
-        if (this.silent) return void req.socket.destroy();
-        if (asks.service !== 'svc-get-paid') return void say(401, { code: 'identity.unauthenticated' });
-        const theirs = [...this.people.values()].find((p) => p.id === freeze);
-        if (theirs === undefined) return void say(404, { code: 'identity.account_not_found' });
-        const frozen = this.frozen.has(freeze);
-        if (!frozen) this.cleared.set(freeze, Date.now());
-        return void say(200, { userId: freeze, frozen, since: frozen ? new Date().toISOString() : null });
-      }
       const me = this.people.get(read({ headers: req.headers }).principal?.userId ?? '');
       if (me === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
       const { pathname } = new URL(req.url ?? '/', 'http://people');

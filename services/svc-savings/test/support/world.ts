@@ -21,7 +21,7 @@ import postgres from 'postgres';
 import { encodeFunctionData, parseAbi, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
-import { transact, type PersonRow } from '../../src/db.js';
+import type { PersonRow } from '../../src/db.js';
 import { readSettings } from '../../src/env.js';
 import { fill } from '../../src/fills.js';
 import { pictureOf } from '../../src/holding.js';
@@ -301,35 +301,6 @@ export class World {
     await write(app, app.sql, { picture, move: { way: 'in', because: 'level', units: into } });
     await fill(app, { id: who.id, said: {} }, { id, need });
     return this.fill(who, need, { id });
-  }
-  /** A move into savings that the network's clock overtakes before it is sent, so the network refuses it. */
-  async goesInTooLate(who: Human, into: bigint): Promise<void> {
-    if (this.running === null) throw new Error('nothing runs');
-    const { app } = this.running;
-    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
-    // Its time is one second after the last block, and that second has to be over: the network goes by this machine's clock.
-    const picture = await until('the last block to be a while ago', async () => (row === undefined ? null : pictureOf(app, row)), {
-      good: (seen) => seen !== null && Date.now() / 1_000 > Number(seen.head.newest.time) + 3,
-    });
-    if (picture === null) throw new Error('nobody is there');
-    // At once: nobody may see it with the time that it would have had.
-    await transact(app.sql, async (tx) => {
-      const id = await write(app, tx, { picture, move: { way: 'in', because: 'level', units: into } });
-      await tx`UPDATE moves SET before = ${picture.head.newest.time + 1n} WHERE id = ${id}`;
-    });
-  }
-  /** As if so many seconds had passed since everything that this person did and that was done for them. */
-  async waited(who: Human, seconds: number): Promise<void> {
-    if (this.running === null) throw new Error('nothing runs');
-    const { sql } = this.running.app;
-    await sql`UPDATE moves SET created_at = created_at - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
-    await sql`UPDATE people SET over_since = over_since - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
-  }
-  /** Off, and signed, and everything is back. */
-  async switchOff(who: Human): Promise<Overview> {
-    const { toSign } = await this.ok(who, call.SAVINGS_OFF);
-    await this.ok(who, call.SAVINGS_OFF_SIGN, { body: { signature: (await this.signed(who, toSign))[0]?.signature } });
-    return this.look(who, 'it to be off', (seen) => seen.state === 'off' && !seen.canSignStop);
   }
   /** Looks after this person's level as often as it takes to begin a wait and to end it. Whatever could move by itself has moved after that. */
   async rounds(who: Human): Promise<void> {

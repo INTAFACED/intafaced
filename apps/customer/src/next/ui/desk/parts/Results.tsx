@@ -1,9 +1,9 @@
 /** What the closed trades came to, for a time, a market and a side: the sums above, and under them the same sums side by side. */
 import { useMemo, type ReactNode } from 'react';
 import { age } from '../../../base/format';
-import { counted, factorSaid, resultsNotes, riskSaid } from '../../../base/results-said';
+import { counted, factorSaid, resultsNotes } from '../../../base/results-said';
 import { withSetups } from '../../../base/trade-notes';
-import { GROUPS, NO_SETUP, PERIODS, closedIn, groupsOf, periodStart, tradeResults, withRisk } from '../../../base/trade-results';
+import { GROUPS, NO_SETUP, PERIODS, closedIn, groupsOf, periodStart, tradeResults } from '../../../base/trade-results';
 import type { Closed, GroupBy, Period, TradeGroup, TradeResults } from '../../../base/trade-results';
 import type { Known, Live, MarketId, Side } from '../../../plug';
 import { NOT_YET } from '../../../base/known';
@@ -38,15 +38,13 @@ export function usePick<T extends Closed>(listed: readonly T[] | null, utcDays?:
     period = PERIODS.includes(kept.period) ? kept.period : FIRST.period,
     // A borrowed account's trades don't say when they opened, and none of them has a note.
     noted = useNoted(p),
-    named = useMemo(
+    all = useMemo(
       (): readonly (T & Shown)[] | null =>
         noted && listed?.every((one) => one.openedAt !== undefined)
           ? withSetups(listed as readonly (T & { openedAt: number })[], noted)
           : listed,
       [listed, noted],
     ),
-    measures = val(useFeed((!p.borrowed && p.measured) || NOT_YET)),
-    all = useMemo((): readonly (T & Shown)[] | null => (named && measures ? withRisk(named, measures) : named), [named, measures]),
     // Once a minute is enough for where "7d" begins.
     minute = useNow(60_000),
     from = periodStart(period, minute, utcDays),
@@ -67,7 +65,7 @@ export function usePick<T extends Closed>(listed: readonly T[] | null, utcDays?:
     else if (by === 'Side') keep({ ...kept, side: name === 'Long' ? 'long' : 'short' });
     else keep({ ...kept, only: { by, name } });
   };
-  return { all, shown, noted, measures, period, from, markets, market, side, setups, setup, offered, by, only, kept, keep, pick };
+  return { all, shown, noted, period, from, markets, market, side, setups, setup, offered, by, only, kept, keep, pick };
 }
 type Pick = ReturnType<typeof usePick>;
 
@@ -128,22 +126,23 @@ export function PickBar({ of: o, compare, children }: { of: Pick; compare?: bool
     </div>
   );
 }
-/** What the person's own list leaves out, in words, for wherever it is shown. */
-export function useGaps({ shown, all, from, market, side }: Pick): string[] {
-  const { money } = usePlug(),
-    untold = useFeed(money?.untold ?? NOT_YET),
-    cut = useFeed(money?.cut ?? NOT_YET);
-  return resultsNotes({
-    of: { count: shown.length },
-    all: all ?? [],
-    from,
-    market,
-    side,
-    untold: money?.untold && read(untold),
-    cut: !!read(cut),
-    whole: !!money?.trades,
-    judged: false,
-  });
+/** What the person's own list leaves out, said wherever it is shown. */
+export function OwnNotes({ of: { shown, all, from, market, side } }: { of: Pick }) {
+  const { money } = usePlug();
+  return (
+    <Notes
+      count={shown.length}
+      all={all ?? []}
+      from={from}
+      market={market}
+      side={side}
+      untold={money?.untold}
+      cut={money?.cut}
+      whole={!!money?.trades}
+      judged={false}
+      more={[]}
+    />
+  );
 }
 
 /** `since`: where nothing older is read, and why. `note`: what this account's results leave out. `list`: shows the trades behind a figure. */
@@ -225,16 +224,6 @@ function Sums({ of: r, funded }: { of: TradeResults; /** Their funding is in it.
     ['Average win', average(r.averageWin), tone(r.averageWin), counted(r.won, 'trade')],
     ['Average loss', average(r.averageLoss), tone(r.averageLoss), counted(r.lost, 'trade')],
     ['Profit factor', factorSaid(r), '', 'What the winners made for each dollar the losers lost. Above 1 it earns money.'],
-    ...(r.risked
-      ? ([
-          [
-            'Average R',
-            `${riskSaid(r.averageR)} `,
-            tone(r.averageR),
-            'What a trade made on average for each dollar its first stop could have lost. Only trades that opened with a stop have one.',
-          ],
-        ] as const)
-      : []),
     ['Best', average(r.best), tone(r.best)],
     ['Worst', average(r.worst), tone(r.worst)],
     ['Deepest fall', cash(r.drawdown, true), tone(r.drawdown), 'The furthest these results fell from their highest point, trade by trade'],
@@ -258,11 +247,6 @@ function Sums({ of: r, funded }: { of: TradeResults; /** Their funding is in it.
             {name === 'Win rate' && (
               <small className="muted">
                 {r.won} of {r.count}
-              </small>
-            )}
-            {name === 'Average R' && (
-              <small className="muted">
-                {r.risked} of {r.count}
               </small>
             )}
           </Pair>
@@ -289,6 +273,7 @@ function Notes({
   untold: Untold | undefined;
   cut: Live<boolean> | undefined;
   whole: boolean;
+  judged?: boolean;
   more: readonly (string | undefined)[];
 }) {
   const left = useFeed(untold ?? NOT_YET),
@@ -298,23 +283,12 @@ function Notes({
 }
 
 function Groups({ of, by, list }: { of: readonly TradeGroup[]; by: GroupBy; list?: ((one: TradeGroup) => void) | undefined }) {
-  const { go } = useShell(),
-    risked = of.some((one) => one.results.risked);
+  const { go } = useShell();
   return (
     <table aria-label={`Results by ${by.toLowerCase()}`}>
       <thead>
         <tr>
-          {[
-            by,
-            'Trades',
-            'Win rate',
-            'Average win',
-            'Average loss',
-            'Average trade',
-            ...(risked ? ['Average R'] : []),
-            'Profit factor',
-            'Result',
-          ].map((name) => (
+          {[by, 'Trades', 'Win rate', 'Average win', 'Average loss', 'Average trade', 'Profit factor', 'Result'].map((name) => (
             <th key={name}>{name}</th>
           ))}
         </tr>
@@ -356,7 +330,6 @@ function Groups({ of, by, list }: { of: readonly TradeGroup[]; by: GroupBy; list
               <td className={tone(r.averageWin)}>{average(r.averageWin)}</td>
               <td className={tone(r.averageLoss)}>{average(r.averageLoss)}</td>
               <td className={tone(r.average)}>{average(r.average)}</td>
-              {risked && <td className={tone(r.averageR)}>{riskSaid(r.averageR)}</td>}
               <td>{factorSaid(r)}</td>
               <td className={tone(r.total)}>{cash(r.total, true)}</td>
             </tr>

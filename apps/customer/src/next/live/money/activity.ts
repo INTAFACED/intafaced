@@ -2,11 +2,10 @@
 import { add, compare, dec, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import { byForce, coinFill, cut, dayResult, lastOf, madeBy, onlyFee, partOf } from '../../base/activity-amounts';
 import { rowsOf as gathered } from '../../base/happened';
-import { isDec, mul } from '../../base/dec';
-import { riskedFor, tradeResults } from '../../base/trade-results';
+import { isDec } from '../../base/dec';
 import { plainly } from '../../base/command/numbers';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
-import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, TradeOnPaper, Year } from '../../plug/money';
+import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
 import type { Paid } from '../../plug/rest';
 import { dayDate } from '../../../shared/time';
 import { kept, perObject } from '../store';
@@ -822,7 +821,7 @@ function cell(value: string | null): string {
   const text = value ?? '';
   const number = /^-?\d+(\.\d+)?$/.test(text);
   const safe = !number && /^[=+@\t\r-]/.test(text) ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+  return /[",\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 const sheet = (rows: readonly (readonly (string | null)[])[]) => `${rows.map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;
 const iso = (at: Time) => new Date(at).toISOString();
@@ -865,49 +864,6 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string => {
     ...gaps.map((gap) => ['', gap]),
   ]);
 };
-const inPercent = (share: Dec | null): string => (share === null ? '' : mul(share, '100', 'half-up'));
-/** A journal to go on with in a spreadsheet: the newest first, as on the screen, and their sum under them. */
-export const tradesFile = (trades: readonly TradeOnPaper[], gaps: readonly string[]): string =>
-  sheet([
-    [
-      'Opened (UTC)',
-      'Closed (UTC)',
-      'Market',
-      'Side',
-      'Size',
-      'Entry',
-      'Exit',
-      'Net result after fees and funding, USD',
-      'Ended',
-      'Setup',
-      'Note',
-      'At risk at its first stop, USD',
-      'Result for each dollar at risk',
-      'Price went against it, %',
-      'Price went its way, %',
-    ],
-    ...trades.map((one) => [
-      iso(one.openedAt),
-      iso(one.closedAt),
-      one.market,
-      one.side,
-      one.size,
-      one.entry,
-      one.exit,
-      one.result,
-      one.ended,
-      one.setup ?? '',
-      one.note,
-      one.risk ?? '',
-      riskedFor(one) ?? '',
-      inPercent(one.against),
-      inPercent(one.favour),
-    ]),
-    ['', 'Total', '', '', '', '', '', tradeResults(trades).total],
-    [],
-    ['Where the last four columns are empty, the trade opened without a stop, or it isn’t known.'],
-    ...gaps.map((gap) => [gap]),
-  ]);
 type Shared = { readonly trade: Omit<Trade, 'result'> };
 /** `unshared`: trades of which only the funding isn't known. They stand among the others, and their result says so. */
 export function yearFile(one: Year, trades: readonly Trade[], unshared: readonly Shared[] = []): string {

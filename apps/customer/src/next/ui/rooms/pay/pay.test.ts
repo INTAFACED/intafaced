@@ -5,7 +5,7 @@ import type { TillBill } from '../../../plug/rooms/pay.ts';
 import type { PayItem } from '../../../plug/pay.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
-import { meansOf, nothingMoved, openSays, saysOf, stateOf } from '../../pay/words.ts';
+import { nothingMoved } from '../../pay/words.ts';
 import { linkTo, nameIn } from '../../pay/my-code.tsx';
 import type { Way } from '../../../plug/money.ts';
 import { lands, leavesFor, sourceOf } from './bring.tsx';
@@ -22,51 +22,6 @@ const card: PocketCard = {
   replacesCardId: null,
   replacedByCardId: null,
 };
-// Catches: a payment that waits for a frozen account shown as on its way, and "nothing was sent" about one that had gone out before.
-describe('what a frozen account says', () => {
-  const pays = (some: Partial<PayItem>): PayItem => ({
-    id: 'p',
-    kind: 'payment',
-    way: 'out',
-    state: 'on its way',
-    amount: '5',
-    note: null,
-    who: { handle: 'wayan', was: null, lastPaid: null },
-    at: 0,
-    final: false,
-    waits: 'frozen',
-    ends: null,
-    may: ['stop'],
-    proof: null,
-    ...some,
-  });
-  it('says that it is paused and that nothing was sent, wherever it stands', () => {
-    expect(saysOf(pays({}))).toMatchObject({ under: 'Paused', tone: 'doubt' });
-    expect(meansOf(pays({}))).toMatch(/^Paused: you froze your account\. Nothing was sent\./);
-    // It can still go once they are back, so before they pay again it isn't called over.
-    expect(openSays(pays({ ends: Date.now() + 60_000 }))).toContain('may still go out');
-    const each = [{ at: Date.now() + 86_400_000, state: 'planned' as const }];
-    const weekly = pays({ kind: 'repeat', state: 'runs', every: 'week', each });
-    expect(saysOf(weekly).under).toBe('Paused');
-    // The one that is due says it too, and before they pay again nobody hears that it is on its way or can be tried again.
-    const due = pays({ ...weekly, each: [{ at: 0, state: 'on its way', waits: 'frozen' }, ...each] });
-    expect(due.each?.map((e) => stateOf(e)[0])).toEqual(['Paused', 'Not due yet']);
-    expect(openSays(due)).toBe(
-      '$5.00 to @wayan is paused, because you froze your account. It may still go out once you unfreeze it. It is what you pay them every week.',
-    );
-    expect(saysOf(pays({ kind: 'ask', way: 'in' })).under).toBe('Paused');
-    // Some of its times may have gone out before.
-    expect(meansOf(weekly)).not.toContain('Nothing was sent');
-  });
-  it('never says so of what had left before, or of money that lies in a link', () => {
-    const left = pays({ waits: 'left_before_freeze' });
-    expect(saysOf(left).under).toBe('On its way');
-    expect(meansOf(left)).toBe('It went out before you froze your account and can’t be called back. It can still arrive.');
-    expect(meansOf(pays({ kind: 'link', state: 'collecting', may: ['take back'] }))).toBe(
-      'Paused: you froze your account, so it isn’t handed on. You can take it back.',
-    );
-  });
-});
 describe('the line of the Pay room', () => {
   const engine = { identify: (text: string) => identify(text, 'https://app.example') },
     meant = (text: string) => meantBy(text, engine);

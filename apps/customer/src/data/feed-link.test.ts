@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { answeredAgain, readArrived, watchLink, type LinkEvent } from './feed-link';
+import { readArrived, watchLink, type LinkEvent } from './feed-link';
 
 describe('feed-link wake detection', () => {
   afterEach(() => {
@@ -74,26 +74,6 @@ describe('feed-link wake detection', () => {
     } finally {
       stop();
       Reflect.deleteProperty(document, 'prerendering');
-    }
-  });
-
-  // Catches: our services come back one after the other, and what needs the last of them waits its own minutes because another one was told just before.
-  it('tells the last of several services that answer again, and at most every five seconds', () => {
-    vi.useFakeTimers({ now: Date.parse('2026-12-31T06:00:00.000Z') });
-    const events: LinkEvent[] = [];
-    const stop = watchLink((event) => events.push(event));
-    try {
-      answeredAgain();
-      vi.advanceTimersByTime(1_000);
-      answeredAgain();
-      answeredAgain();
-      expect(events).toEqual(['answered']);
-      vi.advanceTimersByTime(4_000);
-      expect(events).toEqual(['answered', 'answered']);
-      vi.advanceTimersByTime(20_000);
-      expect(events).toHaveLength(2);
-    } finally {
-      stop();
     }
   });
 });

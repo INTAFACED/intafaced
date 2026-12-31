@@ -18,8 +18,6 @@ export interface Paying {
   readonly stopAsked: boolean;
   readonly dead: boolean;
   readonly shortSince: bigint | null;
-  /** Whoever pays has frozen everything, or nobody could say whether they have. */
-  readonly paused: boolean;
   readonly seen: 'paid' | 'stopped' | null;
   readonly outcome: 'paid' | 'stopped' | 'missed' | null;
 }
@@ -139,7 +137,7 @@ export function judge(c: Case): Verdict {
     // Between two months the next one is on its way, and only a wallet that is short or a payment kept back makes it late.
     if (mayBeIn) {
       const due = payments.find((p) => send.has(p.id));
-      return due && due.shortSince === null && !due.paused ? 'going' : 'short';
+      return due && due.shortSince === null ? 'going' : 'short';
     }
     return 'over';
   }
@@ -160,7 +158,6 @@ export function stateOfPayment(
   if (p.validAfter >= now) return say('planned');
   const why = verdict.held.get(p.id);
   if (why !== undefined) return say('held', why);
-  if (p.paused) return say('held', 'paused');
   if (p.shortSince !== null) return say('held', 'money');
   return sends ? say('sending') : say('held', 'service');
 }

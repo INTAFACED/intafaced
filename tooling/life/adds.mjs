@@ -26,8 +26,6 @@ const firmCents = (n) => BigInt(n) * 10_000n;
  */
 export function adds(out, life) {
   const { me, id, route, exchange, payer } = life;
-  // Our contract and the pool. A dollar that goes there or comes from there only changes its place.
-  const pool = life.savings ?? [];
   const net = [...new Map([...out.mine, ...out.routed].map((x) => [`${x.tx}:${x.log}`, x])).values()];
   const book = out.book.filter((m) => m.from_user === id || m.to_user === id);
   const money = (m) => cents(m.amount);
@@ -47,8 +45,7 @@ export function adds(out, life) {
     'on its way': flying + landing + homing,
     'Spending, free': cents(out.standing.free),
     'Spending, set aside': cents(out.standing.beside),
-    savings: out.savings ?? 0n,
-    'paid from the wallet': some(net, (x) => x.from === me && x.to !== route && !pool.includes(x.to)),
+    'paid from the wallet': some(net, (x) => x.from === me && x.to !== route),
     'paid by card': all(out.firm, (e) => {
       if (!life.cards.includes(e.card)) return 0n;
       return e.is === 'cleared' ? firmCents(e.minor) : ['refund', 'won'].includes(e.is) ? -firmCents(e.minor) : 0n;
@@ -60,16 +57,10 @@ export function adds(out, life) {
     ),
     'fees of a move': all(out.departures, (d) => cents(d.accountFee ?? '0')),
   };
-  // What savings earned nobody can say but the pool itself, so what is there may be more than what went in by a little and no more: `earns` says how much.
-  // What is above or below it is a dollar that somebody made up or lost.
-  const grew =
-    parts.savings + some(net, (x) => x.to === me && pool.includes(x.from)) - some(net, (x) => x.from === me && pool.includes(x.to));
-  const { least = -20n, most = 10_000n } = life.earns ?? {};
   const came_in = {
     'at the start': life.begun,
     won,
-    earned: grew < least ? 0n : grew > most ? most : grew,
-    'paid to them': some(net, (x) => x.to === me && x.from !== exchange && x.from !== payer && !pool.includes(x.from)),
+    'paid to them': some(net, (x) => x.to === me && x.from !== exchange && x.from !== payer),
     // Whoever sent it by bank knows what they sent.
     'paid into their account': life.banked ?? 0n,
     gifts: some(book, (m) => m.kind === 'fund' && m.to_user === id, money),

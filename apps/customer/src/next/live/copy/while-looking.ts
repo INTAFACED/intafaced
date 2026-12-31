@@ -15,9 +15,9 @@ export function whileLooking(now: CopyPart['now'], { preview, review, send }: Or
   };
   return {
     // Said before they press: "You have no open position" about their own account would be read as the answer for the one on screen, with its trades.
-    preview(draft, detail) {
+    preview(draft) {
       const why = words(),
-        own = preview(draft, detail);
+        own = preview(draft);
       return why === null ? own : { ...own, problems: [{ field: 'account', words: why, weight: 'stops' }] };
     },
     async review(draft, along) {

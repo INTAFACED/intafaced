@@ -2054,7 +2054,6 @@ async function startCardIssuer() {
     .createHash('sha256')
     .update(fs.readFileSync(file))
     .update(fs.readFileSync(path.join(path.dirname(file), 'maker.mjs')))
-    .update(fs.readFileSync(path.join(path.dirname(file), 'supplier.mjs')))
     .update(fs.readFileSync(path.join(path.dirname(file), 'issuer-recovery.mjs')))
     .digest('hex');
   const url = urlOf(name) + '/health';

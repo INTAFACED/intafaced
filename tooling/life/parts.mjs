@@ -1,6 +1,6 @@
 // What one life with money is made of: its steps in order, each as the person or the world outside takes it. A step says what the sum has to look
 // like before the next one begins, so the run waits for the money and not for a clock.
-import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
@@ -421,12 +421,9 @@ export async function assistant(p, wish) {
     const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${body}`), privateKey).toString('base64url');
     return says('assistant.ask', { pairing, at, body, signature });
   };
-  // The file that the owner saves for it carries the secret, and the service hears only its hash.
-  const secret = randomBytes(32).toString('base64url');
-  const claim = createHash('sha256').update(secret).digest('base64url');
-  const { invite } = await says('assistant.decide', { action: 'invite', claim });
+  const { invite } = await says('assistant.decide', { action: 'invite' });
   // It knocks with its key, and only the owner's yes to that key opens.
-  await ask({ tool: 'hello', invite: invite.id, secret });
+  await ask({ tool: 'hello', invite: invite.id });
   const opened = await says('assistant.decide', {
     action: 'pair',
     pairing,

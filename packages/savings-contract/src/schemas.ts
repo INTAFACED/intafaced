@@ -129,14 +129,12 @@ export const overviewSchema = z.object({
   /** Null: nobody can say right now. That is never the same as nothing. */
   savings: holdingSchema.nullable(),
   rate: rateSchema.nullable(),
-  /** What goes in next, and from when on. `again`: it should have gone in before, and wasn't taken. It never left the wallet. Null: nothing. */
-  next: z.object({ amount: sumSchema, from: instantSchema, again: z.boolean() }).nullable(),
+  /** What goes in next, and from when on. Null: nothing. */
+  next: z.object({ amount: sumSchema, from: instantSchema }).nullable(),
   /** The last time something should have gone in, everything that leaves their wallet was turned off. What is inside comes out all the same. */
   walletOff: z.boolean(),
   /** For whoever switches it on. */
   offers: z.object({
-    /** What lies above their level goes in from then on, because a payment of a moment ago comes first. Null: right after their yes. */
-    from: instantSchema.nullable(),
     /** What left the wallet in the last fourteen days, and at least a floor of ours. Null: nobody can say right now. */
     keep: amountSchema.nullable(),
     most: amountSchema,

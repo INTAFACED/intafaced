@@ -14,7 +14,6 @@ import {
   sumsOf,
   uncounted,
   understood,
-  tradesFile,
   yearFile,
   yearsOf,
   type Row,
@@ -568,17 +567,6 @@ describe('what was earned', () => {
     expect(lines.filter((line) => /BTC-PERP|ETH-PERP/.test(line)).map((line) => line.includes('not known'))).toEqual([false, true]);
     expect(lines.at(-1) || lines.at(-2)).toContain('only as one sum for the day');
     expect(yearFile(year, [trade])).not.toContain('one sum for the day');
-  });
-  // Catches: a note that a spreadsheet runs as a formula, and a trade without a stop that reads as if it risked nothing.
-  it('writes the chosen trades with their notes, and leaves what isn’t known empty', () => {
-    const on = { ...trade, setup: 'Breakout', note: '=1+1, "late"', risk: '9.4', against: '0.012', favour: '0.034' },
-      off = { ...trade, id: 'b', result: '-0.8', setup: null, note: '', risk: null, against: null, favour: null };
-    const lines = tradesFile([on, off], ['1 more trade closed']).split('\r\n');
-    expect(lines[1]!.split(',').slice(2, 10).join()).toBe('BTC-PERP,long,0.01,90000,92000,18.8,by hand,Breakout');
-    expect(lines[1]).toContain(`,"'=1+1, ""late""",9.4,2,1.2,3.4`);
-    expect(lines[2]!.endsWith(',-0.8,by hand,,,,,,')).toBe(true);
-    expect(lines[3]).toBe(',Total,,,,,,18');
-    expect(lines).toContain('1 more trade closed');
   });
   // Catches: a year that is missing because its only cost was that of a withdrawal.
   it('begins with the first year that cost something, also without a trade', () => {

@@ -1,5 +1,4 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { freezeReader } from '@intafaced/feature-kit';
 import { overSafeLine } from '@intafaced/db';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -43,7 +42,6 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
         : new Promises({ sql, door: moneyDoor({ ...money, service: 'svc-personal-pay' }), vault: network.vault, log: server.log }),
     network,
     directory: new Directory(settings),
-    freeze: freezeReader({ url: settings.identityUrl, service: 'svc-personal-pay', secret: settings.word }),
     who: whoReader(settings.trust, env.SERVICE_NAME),
     settings: env,
     log: server.log,
@@ -59,11 +57,14 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   // The front door asks this one, and offers payments only while it says yes.
   server.get('/ready', async (_req, reply) => {
     await app.sql`SELECT 1 FROM people LIMIT 1`;
+    const [handedOver] = await app.sql`SELECT 1 FROM handed_over`;
     const waits = !sees(app)
       ? 'the network can’t be seen'
-      : app.promises?.begun === false
-        ? 'svc-money hasn’t heard yet what is promised'
-        : null;
+      : app.promises?.told === false
+        ? 'svc-money doesn’t answer, or hasn’t heard yet what is promised'
+        : app.promises === null && handedOver !== undefined
+          ? 'svc-money is asked about every payment, and this one has no way to it'
+          : null;
     return waits === null ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: waits });
   });
   const watch = new Watch(app, relayer, { stopAt });
