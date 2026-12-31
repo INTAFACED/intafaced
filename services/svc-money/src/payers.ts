@@ -473,7 +473,10 @@ async function paidOut(
 /** For the words on a page. Nothing waits for it, and it waits for nothing. */
 export async function dayLeft(app: App, userId: string): Promise<{ day: DayLeft; bill: DayLeft }> {
   const { said, counted, bills, now } = await read(app.sql, app, { userId });
-  return { day: leftIn(dayNow(said, { now, most: app.most }), counted, now), bill: leftIn(app.most.bills, bills, now) };
+  return {
+    day: { ...leftIn(dayNow(said, { now, most: app.most }), counted, now), ...(said.offSince !== null && { off: true }) },
+    bill: leftIn(app.most.bills, bills, now),
+  };
 }
 
 /** What of their day is left, for the words of a no. */

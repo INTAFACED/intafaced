@@ -342,8 +342,11 @@ it('lets nothing go once its person stopped payments, in dollars or not, and goe
   const { me, wallet, asks } = rich();
   await asks.off();
   for (const amount of ['1', null]) expect((await sends(me, wallet, 0, amount)).no).toBe('off');
+  // A form that pays says it before anybody fills it in.
+  expect((await s.door('people-pay').purse({ userId: me, wallet })).day.off).toBe(true);
   expect((await s.leaves().ask({ userId: me, send: null })).no).toBe('off');
   await asks.on();
+  expect((await s.door('people-pay').purse({ userId: me, wallet })).day.off).toBeUndefined();
   for (const amount of [null, '1']) expect((await sends(me, wallet, 0, amount)).no).toBeNull();
   expect((await s.leaves().ask({ userId: me, send: null })).no).toBeNull();
   expect(await used(asks)).toBe('1');

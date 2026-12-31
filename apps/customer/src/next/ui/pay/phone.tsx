@@ -2,11 +2,11 @@
  * Paying people on the phone. One form for a payment, a request and a shared bill: how much, who, what for. What moves money goes through its review
  * and is held; asking moves nothing, so its button is the press. Everything between people has one page, from the first second to the last.
  */
-import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft, PayItem } from '../../plug/pay.ts';
-import { Sign, useCol, useKnown, usePlug, useStep } from '../columns/kit.tsx';
+import { HouseIs, Sign, useCol, useKnown, usePlug, useStep } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { Anew } from '../columns/sure.tsx';
 import { Hold } from '../glass/hold.tsx';
@@ -18,6 +18,7 @@ import { tick } from '../phone/touch.ts';
 import { MyName } from './my-name.tsx';
 import { LINK_DAYS, MOST_TIMES, usePayForm, type Hunted, type PayAsked, type PayForm as Form } from './form.ts';
 import type { PayWay } from '../../base/pay-said.ts';
+import { letThemGo } from '../../base/stopped.ts';
 import {
   answerOf,
   at as nameOf,
@@ -82,6 +83,7 @@ export function PhonePay({ asked, at }: { asked: PayAsked; at: number }): JSX.El
 function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element {
   const f = usePayForm(asked),
     plug = usePlug(),
+    { leave } = useContext(HouseIs),
     open = useOpens(),
     wallet = useStep('wallet'),
     lack = useLack(f.short),
@@ -123,6 +125,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
             </button>
           ))}
         </div>
+        {f.stopped ? <p className="f-say warn">{f.bad?.words}</p> : null}
         <Amount
           label={f.way === 'split' ? 'The whole bill' : f.way === 'ask' ? 'You ask for' : f.link ? 'In the link' : 'They get'}
           unit="$"
@@ -151,7 +154,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
           />
         </label>
         {f.way === 'pay' && !f.link ? <Often f={f} /> : null}
-        {f.bad && f.bad.field !== 'amount' && (f.stopped || !f.who[0]?.noWallet) ? (
+        {f.bad && !f.stopped && f.bad.field !== 'amount' && !f.who[0]?.noWallet ? (
           <p className={`f-say${stops ? ' warn' : ''}`}>{f.bad.words}</p>
         ) : null}
         {refused ? (
@@ -164,7 +167,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
       </div>
       <GoBar
         off={off}
-        step={f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined}
+        step={f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined}
         press={press}
         answer={f.bad ? f.bad.words : f.same && f.way === 'split' ? `${sum(f.same)} each` : null}
         note={noteOf(f, lack)}
