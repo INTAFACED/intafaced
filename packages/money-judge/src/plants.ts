@@ -15,6 +15,8 @@ interface Plant {
   readonly in?: string;
   readonly from: string;
   readonly by: string;
+  /** It shows only where svc-money is asked too. */
+  readonly beside?: true;
 }
 
 const PEOPLE_PAY: readonly Plant[] = [
@@ -108,12 +110,14 @@ const PEOPLE_PAY: readonly Plant[] = [
   },
   {
     name: 'one of a group is over, and none of it is sent',
+    beside: true,
     file: 'promises.js',
     from: "said.promises.filter((one) => one.state === 'released')",
     by: "said.promises.filter((_, __, all) => all.some((one) => one.state === 'released'))",
   },
   {
     name: 'a second press never looks whether the first one was written down',
+    beside: true,
     file: 'links.js',
     from: 'if (!now?.is_signed)\n                throw err;\n            return waitsAs(now);',
     by: 'throw err;',
@@ -337,6 +341,9 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const { values: v } = parseArgs({
   options: {
     /** Which part they are planted in. */
+    /** The parts of each day, if it isn't the planted one alone. */
+    with: { type: 'string' },
+    from: { type: 'string', default: '1' },
     of: { type: 'string', default: 'people-pay' },
     /** The number of one of them, to play it alone. */
     only: { type: 'string' },
@@ -393,9 +400,11 @@ for (const [i, plant] of plants.entries()) {
       join(HERE, 'play.js'),
       '--first',
       '--part',
+      v.with ?? (plant.beside ? `wallet-promises,${v.of}` : v.of),
+      '--planted',
       v.of,
       '--from',
-      '1',
+      v.from,
       '--days',
       v.days,
       '--at-once',

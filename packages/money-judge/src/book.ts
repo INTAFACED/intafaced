@@ -90,6 +90,8 @@ export class Book {
     readonly vault: LinkVault,
   ) {}
 
+  /** How long before its beginning a payment counts as promised already. Without svc-money it counts only from the moment it can leave. */
+  soon = SOON;
   /** The parts that have something promised before anybody signs it, and let it go a while after they said no. */
   readonly asksFirst = new Set<string>();
   /** Hears each line as it is written: for a day that hangs. */
@@ -260,7 +262,7 @@ export class Book {
     const now = BigInt(secondOf(block));
     return (
       among
-        .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter <= now + SOON && d.validBefore > now)
+        .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter <= now + this.soon && d.validBefore > now)
         // Whoever says "as of" an earlier block can know by now that this one never goes any more.
         .filter((d) => !this.isPast(d))
         .filter((d) =>
