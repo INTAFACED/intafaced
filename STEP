@@ -1,7 +1,7 @@
 let q = await home('phone'); const p = q.page;
-await q.go('/').catch(()=>{}); await p.waitForTimeout(1000);
-await q.go('/markets'); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:/Ethereum/}).first().click(); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Long',exact:true}).first().click(); await p.waitForTimeout(1500);
+for (let i=0;i<3;i++) await p.getByRole('button',{name:'Close this page'}).first().click({timeout:2000}).catch(()=>{});
+await p.waitForTimeout(800);
+await p.getByRole('button',{name:/^Ethereum/}).first().click({timeout:8000}); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Long',exact:true}).first().click({timeout:8000}).catch(()=>{}); await p.waitForTimeout(1500);
 await q.snap('e1');
 return (await kit.pressable(p)).slice(0,1200);
