@@ -144,7 +144,7 @@ pub(super) fn ready(
     )
     .map_err(|e| pg(&e))?;
     let (wait, early) = verdict(tx, id, &bill, now, pauses)?;
-    if false && wait.is_some() {
+    if wait.is_some() {
         return Ok(None);
     }
     Ok(Some(if early {
