@@ -1,6 +1,4 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.go('/'); await t.draws(20);
-await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(3000);
-const line = (await t.ask('long btc 5000 stop 2%')).slice(0,700); await t.draws(30); await t.snap('w-desk-line');
+await t.ask('long btc 5000 stop 2%'); await t.draws(20);
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('w-desk-review');
 await page.keyboard.press('Escape');
-return { line };
+return 'ok';
