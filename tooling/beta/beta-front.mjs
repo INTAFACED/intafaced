@@ -82,6 +82,7 @@
  * takes as their sign-in. Every other use of the token here only reads it, so nothing else may sign anybody in. A token
  * that doesn't pass, a service token or a browser that asked for the full way (FULL_WAY_PATH) gets the ordinary sign-in.
  */
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import { createHash, createHmac, createPublicKey, verify } from 'node:crypto';
@@ -89,11 +90,12 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
 import { voiceSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
 import { FILM_PATH, filmFile, sendFilm } from './beta-film.mjs';
+import { AGAIN_MS, feltEvent, feltFile } from './beta-felt.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, classifyHttpPath } from './beta-rewind-scrub.mjs';
 import { isRewindAllowed, loadOrCreateSalt, rewindOptedIn } from './beta-rewind-store.mjs';
@@ -433,6 +435,9 @@ export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 export const BEACON_PATH = '/__beta/error';
 export const ASKED_PATH = '/__beta/asked';
+/** One sentence somebody has to tell us, from the app's search. What becomes of it: beta-felt.mjs. */
+export const FELT_PATH = '/__beta/felt';
+const FELT_PER_MINUTE = 10;
 const ANSWER_PATH = '/__beta/answer';
 const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
@@ -456,7 +461,10 @@ function eventLogger(file) {
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       if ((fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0) > EVENTS_MAX_BYTES) fs.renameSync(file, `${file}.1`);
       fs.appendFileSync(file, `${JSON.stringify({ time: Date.now(), ...event })}\n`, { mode: 0o600 });
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   };
 }
 
@@ -726,6 +734,7 @@ export const WATCH_SCRIPT =
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;addEventListener('intafaced:unanswered',(e)=>{if(sent>=40)return;sent++;try{navigator.sendBeacon('${ASKED_PATH}',JSON.stringify({words:String(e.detail).slice(0,${ASKED_MAX})}))}catch{}})})();\n` +
+  `(()=>{if(typeof addEventListener!=='function')return;addEventListener('intafaced:felt',(e)=>{const{answer,...d}=e.detail;fetch('${FELT_PATH}',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(d)}).then((r)=>answer(r.status===204),()=>answer(false))})})();\n` +
   `(()=>{if(typeof document==='undefined'||typeof addEventListener!=='function')return;const K='intafaced-own-address';let typed='';let used=[];try{typed=sessionStorage.getItem(K)||'';used=JSON.parse(sessionStorage.getItem(K+'-used')||'[]')}catch{}let asking=false;` +
   `addEventListener('input',(e)=>{const t=e.target;if(t&&(t.name==='identifier'||t.name==='codeIdentifier')){typed=String(t.value||'').trim();try{sessionStorage.setItem(K,typed)}catch{}}},true);` +
   `const tick=()=>{if(asking)return;const el=[...document.querySelectorAll('input[name="code"],input[name="loginCode"],input[name="deviceCode"],input[autocomplete="one-time-code"]')].find((x)=>!x.disabled&&!x.readOnly&&x.value===''&&x.getClientRects().length>0);if(!el)return;` +
@@ -736,7 +745,13 @@ export const WATCH_SCRIPT =
 function withWatch(html, tour = false) {
   const at = html.indexOf('</head>');
   const tourTag = tour ? `<script src="${TOUR_SCRIPT_PATH}" defer></script>` : '';
-  return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`;
+  // The app offers to tell us something only where the page says that somebody takes it, and tells people that they are recorded only where they are.
+  return at < 0
+    ? null
+    : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`.replace(
+        /<html(?=[\s>])/i,
+        `<html data-felt="${html.includes(REWIND_PROBE_PATH) ? 'seen' : 'on'}"`,
+      );
 }
 
 const TOUR_COOKIE = 'intafaced_tour';
@@ -1116,6 +1131,7 @@ export function frontApp({
   rewindEnabled = rewindOptedIn(),
   rewindWorker = undefined,
   rewindViewers = undefined,
+  onFelt = null,
 } = {}) {
   refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, answersFile, secretsFile });
   if (!rewindWorker) refuseLiveFilesUnderTest({ rewindDir });
@@ -1137,6 +1153,10 @@ export function frontApp({
     lastPage.set(who, Date.now());
     recordVisit({ viewer: who });
   };
+  const recordFelt = eventLogger(feltFile(path.dirname(eventsFile)));
+  const felt = new Map();
+  /** Whether it is one of our own testers. The list of what people asked leaves those out, and says of nobody else who it was. */
+  const isOurs = async (who) => (await import('./beta-invited.mjs')).agentsInvite(who);
   const beacons = new Map();
   const rewindRate = new Map();
   const sessionOwner = new Map();
@@ -1392,9 +1412,43 @@ export function frontApp({
         const text = Buffer.concat(chunks).toString('utf8');
         const event = pathname === ASKED_PATH ? askedEvent(text) : beaconEvent(text, who);
         if (!event) return refuse(res, 400, 'not a report');
-        (pathname === ASKED_PATH ? recordAsked : record)(event);
+        if (pathname === ASKED_PATH) void isOurs(who).then((ours) => recordAsked({ ...event, ...(ours ? { ours } : {}) }));
+        else record(event);
         res.writeHead(204, { 'cache-control': 'no-store' });
         res.end();
+      });
+    }
+    if (pathname === FELT_PATH) {
+      if (!who || who === SERVICE_VIEWER) return void (req.resume(), refuse(res, 403, 'no viewer'));
+      if (req.method !== 'POST') return void (req.resume(), refuse(res, 405, 'POST'));
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size <= BEACON_MAX_BYTES) chunks.push(c);
+      });
+      return void req.on('end', () => {
+        if (size > BEACON_MAX_BYTES) return refuse(res, 413, 'request too large');
+        const event = feltEvent(Buffer.concat(chunks).toString('utf8'), {
+          viewer: who,
+          version: servedCommitOf(),
+          tried: tried?.name ?? null,
+        });
+        if (!event) return refuse(res, 400, 'not a sentence');
+        const now = Date.now(),
+          theirs = (felt.get(who) ?? []).filter((f) => now - f.at < AGAIN_MS),
+          again = theirs.some((f) => f.words === event.words && f.where === event.where);
+        if (!again && theirs.filter((f) => now - f.at < 60_000).length >= FELT_PER_MINUTE) return refuse(res, 429, 'too many');
+        if (!again) {
+          // They read "Sent" only once it is on this machine's disk.
+          if (!recordFelt(event)) return refuse(res, 500, 'not kept');
+          felt.set(who, [...theirs, { at: now, words: event.words, where: event.where }]);
+        }
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        res.end();
+        if (again || !onFelt) return;
+        // The page hands over its last steps with the sentence. They are written down before the issue is.
+        setTimeout(() => void Promise.resolve(activeWorker?.flush?.()).then(onFelt, onFelt), 500);
       });
     }
     if (pathname === ANSWER_PATH) {
@@ -1853,7 +1907,16 @@ export function frontRoom(
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const app = frontApp();
+  // It files in a process of its own, so that nobody's page waits for GitHub.
+  const app = frontApp({
+    onFelt: () => {
+      const filer = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'beta-felt.mjs'), 'file'], {
+        stdio: 'inherit',
+      });
+      filer.on('error', (e) => console.error(`felt: ${e.message}`));
+      filer.unref();
+    },
+  });
   const mail = frontMail();
   const join = frontJoin();
   for (const [s, name] of [

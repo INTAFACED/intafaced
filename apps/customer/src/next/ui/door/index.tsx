@@ -4,6 +4,7 @@
  * what may be done next comes from the plug's door.
  */
 import { useEffect, useState, type JSX } from 'react';
+import { kept, KEPT } from '../../base/felt.ts';
 import { isApple } from '../../base/keys';
 import { useLive } from '../../base/use-live.ts';
 import type { Door, Person } from '../../plug/person.ts';
@@ -118,6 +119,7 @@ export default function DoorSheet({
         {at ? (
           <Step at={at} door={door} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} brings={brings} link={link} />
         ) : null}
+        {at?.at === 'name' && kept() ? <p className="dr-kept">{KEPT}</p> : null}
       </Over>
     </div>
   );

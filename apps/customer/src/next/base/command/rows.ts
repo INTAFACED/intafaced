@@ -53,6 +53,7 @@ import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asks
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { closeBy } from './close-by.ts';
+import { feltRow } from './felt.ts';
 import { notYet } from './not-yet.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
@@ -1089,6 +1090,9 @@ function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
     .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
 }
 export function find(s: Seen, words: string): readonly Group[] {
+  // Somebody tells us something: no word of it may become an order.
+  const felt = feltRow(s, words);
+  if (felt) return [{ title: 'To us', rows: [felt] }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (notYet(words)) return closeBy(s, words);
   const text = words.trim(),

@@ -107,6 +107,7 @@ import { Mark } from '../you/bits.tsx';
 import { usePress } from '../../base/press';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
+import { taken, WEIRD } from '../../base/felt';
 import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
@@ -586,6 +587,11 @@ function Footer() {
       >
         {keys('mod K')} Search
       </button>
+      {taken() && (
+        <button data-goes="search" title="Tell us in one sentence, and keep trading" onClick={() => popup('search', WEIRD)}>
+          That was weird
+        </button>
+      )}
       <DeskKeys />
       <button aria-label="Desk keys" onFocus={ShortcutsModal.near} onPointerEnter={ShortcutsModal.near} onClick={() => popup('keyGuide')}>
         ?

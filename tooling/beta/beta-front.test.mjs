@@ -1475,7 +1475,7 @@ test('a preview shows only to whoever opened its link, never at the beta’s own
     const { text } = opened;
     assert.deepEqual(
       [opened.status, text.replace(/<script[^>]*><\/script>/g, '')],
-      [200, '<html data-try="one-1" lang="en"><head></head><body>one-1</body></html>'],
+      [200, '<html data-felt="on" data-try="one-1" lang="en"><head></head><body>one-1</body></html>'],
     );
     assert.match(text, /<head><script src="\/__beta\/try\.js\?try=one-1"><\/script>/, 'before the first script of the app');
     // What a real browser says of a page: from where it was opened, and at which address the page before it stood.

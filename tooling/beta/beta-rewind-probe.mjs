@@ -938,6 +938,8 @@ export const REWIND_PROBE_SCRIPT = `(() => {
   }
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('pagehide', () => flushBeacon(), { passive: true });
+    // Somebody tells us that something was off: what they did right before goes along at once.
+    window.addEventListener('intafaced:felt', () => flushFetch(), { passive: true });
   }
 
   if (typeof setInterval === 'function') {
