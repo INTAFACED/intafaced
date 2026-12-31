@@ -340,6 +340,7 @@ impl Order {
                 Err(e)
                     if self.goes_now
                         && self.reference.is_none()
+                        && self.reviewed.is_none()
                         && self.stage == "waiting"
                         && over_the_day(&e) =>
                 {

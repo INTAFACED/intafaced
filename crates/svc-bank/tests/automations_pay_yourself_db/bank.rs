@@ -454,3 +454,71 @@ fn a_retry_on_one_plan_leaves_the_rest_of_the_batch_running() {
     assert_eq!(stage(&k, &first), "cancelled");
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
 }
+
+#[test]
+fn paying_a_missed_transfer_takes_its_room_before_the_worker_asks_the_bank() {
+    use std::sync::{Arc, Mutex};
+    use svc_bank::transfers::ports::Pauses;
+    let bank = PretendBank::start();
+    let Some((mut k, payee)) = setup(&bank) else {
+        return;
+    };
+    let mut wiring = super::AutomationsWiring::none();
+    wiring.pay_yourself.realised = Some(Box::new(super::Trade(
+        Arc::new(Mutex::new((
+            super::Read::Unread("bank.realised_unread".into()),
+            Vec::new(),
+        ))),
+        Arc::new(Mutex::new(None)),
+    )));
+    k.door = k.door.with_automations(wiring);
+    let now = k.door.now().0;
+    let id = uuid();
+    k.money().fund(HOLDER, None, "USDC", "40");
+    assert_eq!(schedule(&k, &payee, &id, now + 60_000, "new"), "reserved");
+    let due = now - 120_000;
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET due_ms=$2 WHERE id=$1::text::uuid",
+            &[&id, &due],
+        )
+        .unwrap();
+    k.db.client().execute("UPDATE bank.dated_bills SET due_at=timestamptz 'epoch'+$2::bigint * interval '1 millisecond',set_up_at=timestamptz 'epoch'+($2::bigint-1000) * interval '1 millisecond' WHERE id=$1::text::uuid",&[&id,&due]).unwrap();
+    let lock = MemoryIdentity::default();
+    lock.pauses.lock().unwrap().insert(
+        HOLDER.into(),
+        Pauses {
+            observed: now,
+            periods: vec![(due + 1, Some(due + 2))],
+        },
+    );
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::new(lock),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    let request = Json::obj([
+        ("id", Json::str(&id)),
+        ("action", Json::str("resume")),
+        ("account", Json::str(&payee)),
+        ("pause", Json::str((due + 2).to_string())),
+        ("name", Json::str("Test Return")),
+        ("amount", Json::str("12.52")),
+        ("dueAt", Json::str(service_kit::time::Instant(due).iso())),
+    ]);
+    let reply = call(&k, HOLDER, CUSTOMER, "payYourself.bill", &request).ok();
+    assert_eq!(text(&reply, "stage"), "checking");
+    assert_eq!(stage(&k, &id), "submitting");
+    let paid = || k.money().moves(&format!("dated-bill:{id}:pay")).len();
+    assert_eq!(paid(), 1);
+    assert_ne!(
+        call(&k, HOLDER, CUSTOMER, "payYourself.bill", &request).0,
+        200
+    );
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(stage(&k, &id), "accepted");
+    assert_eq!(paid(), 1);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+}
