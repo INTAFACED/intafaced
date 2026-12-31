@@ -1,0 +1,3 @@
+await t.go('/money');
+console.log(await kit.pressable(page));
+await t.snap('money');
