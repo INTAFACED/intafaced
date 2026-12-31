@@ -1,5 +1,4 @@
-const seen = [];
-page.on('response', async r => { const u=r.url(); if (/bank|pay.?yourself|summary/i.test(u)) { try { const x=(await r.text()); const i=x.indexOf('payIn'); seen.push(r.status()+' '+u.replace(/https:\/\/[^/]+/,'').slice(0,80)+' '+(i>=0?x.slice(i,i+80):'')); } catch {} } });
-await page.reload(); await t.draws(100); await t.go('/money').catch(()=>{}); await t.draws(100);
-print(seen.slice(0,12).join('\n'));
-print(await page.getByRole('button',{name:/^Spending/}).innerText());
+await t.go('/money'); await t.draws(30);
+await page.getByRole('tab',{name:'Add money'}).or(page.getByRole('button',{name:'Add money',exact:true})).first().click(); await t.draws(60);
+await t.snap('add-money');
+print((await page.locator('aside, [class*=rail], main').last().innerText().catch(()=>'' )).slice(0,1500));
