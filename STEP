@@ -1,4 +1,3 @@
-globalThis.brief=async()=>str({at:new Date().toISOString().slice(5,19),...JSON.parse(await sums())});
-await page.goto('/money'); await t.settle(); await kit.wait(1500);
-for(let i=0;i<12&&JSON.parse(await sums()).wallet==='0';i++) await kit.wait(2500);
-print('BEFORE',await brief()); print((await payGo('name',20,'Gym','Every week').catch(no)).slice(0,260)); await kit.wait(9000); print('AFTER FIRST',await brief());
+await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await page.getByLabel('Call it').fill('My laptop'); await page.getByRole('button',{name:'Make my passkey',exact:true}).click(); await kit.wait(2500);
+await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(1500); await page.getByRole('button',{name:/^Hold to freeze/}).click({delay:1500}); await kit.wait(3500);
+await home().catch(()=>{}); print('FROZEN',await brief()); await kit.clock('2027-01-07T14:00:00Z'); await kit.wait(12000); print('FROZEN 7 JAN',await brief());
