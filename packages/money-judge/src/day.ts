@@ -56,14 +56,14 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const began = Date.now();
   const { seed, steps } = options;
   const dice = new Dice(`day ${seed}`);
-  const world = new World({ chainId: 84532, speed: 'brisk', seed, start: Math.floor(began / 1000) });
+  const start = Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins ?? 0));
+  const world = new World({ chainId: 84532, speed: 'brisk', seed, start });
   const usdc = new Usdc(world, TOKEN);
   const vault = world.add(new LinkVault(world.chainId, usdc.address));
   const book = new Book(world, usdc, vault);
   book.live = options.live ?? null;
   const people = new People(String(seed), betweenServices(seed));
   const all = ['ada', 'ben', 'cleo', 'dan'].map((name) => people.add(name));
-  people.clock = () => world.seconds;
   await people.listen();
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
   const services = new Map<string, string>();
@@ -248,6 +248,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     await everyPart((part) => part.front.arrive());
     const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
     for (const h of all) book.gives(h, 1_000_000_000_000n);
+    await everyPart(async (part) => part.catchesUp?.());
     await settles(book, { parts, rounds });
     book.look();
     // They had the money by then, and nobody stopped it. `late`: its time was over before that.
@@ -286,16 +287,25 @@ export async function playDay(options: DayOptions): Promise<Day> {
   };
 }
 
+/** So long, and so often looked at from beginning to end, before something that doesn't move is called stuck: on a full machine one look can take many seconds. */
+const [QUIET_MS, QUIET_LOOKS, MOST_MS] = [15_000, 10, 180_000];
 /** Time goes on until nothing is under way any more. It may take the service as long as it says it does, and not for ever. */
 async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; rounds: () => Promise<boolean> }): Promise<void> {
   const { world } = book;
   let left: string[] = [];
-  for (let end = Date.now() + 15_000; Date.now() < end;) {
+  let [since, looks] = [Date.now(), 0];
+  const isStuck = (): boolean => {
+    const ms = Date.now() - since;
+    return ms > MOST_MS || (ms > QUIET_MS && looks >= QUIET_LOOKS);
+  };
+  while (!isStuck()) {
     await world.blocks(16);
-    await rounds();
     // One that goes by the earlier of two looks, so that a node can't run ahead, needs another two to see the new time.
-    await rounds();
+    const isSeen = (await rounds()) && (await rounds());
+    const before = left.join();
     left = (await Promise.all(parts.map((part) => part.unsettled()))).flat();
+    // Only looks after which nothing had changed count, and only whole ones.
+    looks = left.join() !== before ? 0 : isSeen ? looks + 1 : looks;
     if (left.some((what) => !what.includes(' is planned'))) {
       await sleep(100);
       continue;
@@ -303,7 +313,10 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
     const next = book.nextTime();
     if (next === null && left.length === 0) return;
     if (next !== null) await world.jump(next - world.seconds + 5);
-    end = Date.now() + 15_000;
+    [since, looks] = [Date.now(), 0];
   }
-  book.complain('7 settles', `after 15 quiet seconds: ${left.slice(0, 6).join(' | ')}`);
+  book.complain(
+    '7 settles',
+    `after ${looks} looks and ${Math.round((Date.now() - since) / 1000)} quiet seconds: ${left.slice(0, 6).join(' | ')}`,
+  );
 }

@@ -67,7 +67,7 @@ node dist/plants.js --of wallet-promises
 
 The bank is a program that is built for a while, so its changed lines are built by hand. These turned red: card purchases left out of the day, the same transfer accepted twice, a first big payment to somebody new that doesn't wait, an account that sends while it is paused, money that comes back under a new key each time, and a bill that is paid under a new key each time. The last two are so rare in random days that they have a scene each. A day in which nobody can get a card is red too, since it would say nothing about cards.
 
-One line of `svc-get-paid` is played differently (`eased` in `src/parts/get-paid.ts`): it refuses a node whose clock is ahead of ours, and the network of a day is weeks ahead within seconds. So here it holds its node against the network's own time, and still refuses one that says it is later than that.
+Each service is played exactly as it is built. `svc-get-paid` refuses a node whose clock is ahead of ours, and in a day months go by within seconds. So the network of its days begins three years ago (`begins` in `src/parts/get-paid.ts`) and never catches up.
 
 ## Another service
 

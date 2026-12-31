@@ -756,7 +756,9 @@ export class PeoplePay implements Part {
         if (!p.final && p.state !== 'to_sign')
           left.push(`${who.key}: ${p.kind} ${p.note || p.bill?.title} is ${p.state}, waits for ${p.waitsFor}`);
       for (const l of seen.links)
-        if (!l.final && l.state !== 'to_sign' && l.state !== 'open') left.push(`${who.key}: link ${l.note} is ${l.state}`);
+        // What a freeze held back was never sent, so nothing is under way there. `linkHeard` has written down that it never may move.
+        if (!l.final && l.state !== 'to_sign' && l.state !== 'open' && l.heldBack !== true)
+          left.push(`${who.key}: link ${l.note} is ${l.state}`);
     }
     if (left.length === 0) await this.reading(this.parts.people.all);
     return left;

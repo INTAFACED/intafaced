@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { changes } from './eased.js';
 import { PARTS } from './parts/index.js';
 
 /** A mistake that somebody could make, as a change to a built service. The judge has to catch it before a green day of it says anything. */
@@ -449,7 +448,13 @@ const GET_PAID: readonly Plant[] = [
     from: '(dead_at IS NULL OR (was_sent AND valid_before > ${now}))',
     by: '(dead_at IS NULL)',
   },
-  { name: 'two that go back side by side are more than came', file: 'backs.js', from: 'if (BigInt(back.units) > left)', by: 'if (false)' },
+  // Two lines stand behind each other there, and either of them is enough.
+  {
+    name: 'two that go back side by side are more than came',
+    file: 'backs.js',
+    from: 'if (BigInt(back.units) > left)\n                throw more(left);\n            // On another device they may have given some of it back meanwhile. What they decided on here was more than is left now.\n            if (back.left_units !== null && left < BigInt(back.left_units))\n                throw changed(left);',
+    by: '',
+  },
   {
     name: 'what goes back is still called theirs',
     file: 'views.js',
@@ -471,8 +476,8 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'somebody who stopped is charged for the next month',
     file: 'buys.js',
-    from: "UPDATE payments SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE member_id = ${m.id} AND kind = 'pay' AND outcome IS NULL AND seen IS NULL",
-    by: 'UPDATE payments SET stop_asked_at = stop_asked_at WHERE member_id = ${m.id}',
+    from: "await tx `UPDATE members SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE id = ${m.id}`;\n        // From here on none of it is sent. One that is out already may still arrive, and then it stands in the list.\n        await tx `UPDATE payments SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE member_id = ${m.id} AND kind = 'pay' AND outcome IS NULL AND seen IS NULL`;",
+    by: '',
   },
   {
     name: 'whoever has missed a month is charged for the ones after it',
@@ -568,7 +573,14 @@ for (const [i, plant] of plants.entries()) {
   for (const what of ['dist', 'package.json']) cpSync(join(service, what), join(copy, what), { recursive: true });
   if (plant.in === undefined) symlinkSync(join(service, 'node_modules'), join(copy, 'node_modules'));
   const path = join(plant.in === undefined ? copy : modulesWith(copy, plant.in), 'dist', plant.file);
-  changes(path, plant);
+  const text = readFileSync(path, 'utf8');
+  // Exactly one place, so that a plant that no longer fits is never taken for a good day.
+  if (text.split(plant.from).length !== 2)
+    throw new Error(`"${plant.name}" fits ${text.split(plant.from).length - 1} places of ${plant.file}`);
+  writeFileSync(
+    path,
+    text.replace(plant.from, () => plant.by),
+  );
   if (v.fits) {
     rmSync(copy, { recursive: true, force: true });
     continue;
