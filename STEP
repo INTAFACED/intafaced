@@ -1,7 +1,6 @@
 const ph = await home('phone'); const p = ph.page;
-await p.waitForTimeout(30000);
-await p.getByRole('button',{name:/^Bitcoin/}).first().click(); await p.waitForTimeout(3000);
+await p.waitForTimeout(2000);
+await ph.snap('phone-home-spread');
+await p.getByRole('button',{name:/^BTC.*Long/}).first().click(); await p.waitForTimeout(3000);
 await ph.snap('phone-coin-spread');
-const b = await p.locator('body').innerText();
-const i = b.lastIndexOf('BTC perpetual');
-return {i, page: b.slice(i, i+600), row: b.match(/BTC · Buy spread[\s\S]{0,200}/)?.[0], btns:(await p.getByRole('button').allInnerTexts()).filter(x=>/spread|close|half|pause|hold/i.test(x))};
+return {url:p.url(), btns:(await p.getByRole('button').allInnerTexts()).filter(x=>/spread|close|half|pause|hold|move/i.test(x)), row: (await p.locator('body').innerText()).match(/BTC · Buy spread[\s\S]{0,150}/g)};
