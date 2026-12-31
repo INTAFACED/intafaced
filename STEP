@@ -1,4 +1,8 @@
-const cp = await import('node:child_process');
+const cp = await import('node:child_process'), fs = await import('node:fs');
+const [host, port] = kit.here.door.split(':');
+// Only the way there: this machine's app stands under a made-up name that Node can't look up. The saved file itself runs as it is.
+fs.writeFileSync('/tmp/way.mjs', `import https from 'node:https';
+globalThis.fetch = (url, o) => new Promise((yes, no) => { const u = new URL(url); const r = https.request({ host: '${host}', port: ${port}, path: u.pathname, method: o.method, servername: u.hostname, rejectUnauthorized: false, headers: { ...o.headers, host: u.host, 'content-length': Buffer.byteLength(o.body) } }, (a) => { let t = ''; a.on('data', (d) => (t += d)); a.on('end', () => yes(new Response(t, { status: a.statusCode }))); }); r.on('error', no); r.end(o.body); });`);
 await page.goto(new URL('/developers', page.url()).href);
 const began = Date.now();
 const button = page.getByRole('button', { name: 'Connect an assistant' });
@@ -11,7 +15,7 @@ print('saved', file.suggestedFilename(), 'from', new URL(page.url()).origin);
 await page.getByText('Paste this line').waitFor();
 print('line:', await page.locator('section[aria-label="Your AI"] code').innerText());
 await t.snap('ai-2-line');
-const program = cp.spawn('node', [at], { stdio: ['pipe', 'pipe', 'pipe'] });
+const program = cp.spawn('node', ['--import', '/tmp/way.mjs', at], { stdio: ['pipe', 'pipe', 'pipe'] });
 let out = '', err = '';
 program.stdout.on('data', (d) => (out += d));
 program.stderr.on('data', (d) => (err += d));
