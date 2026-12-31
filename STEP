@@ -1,6 +1,3 @@
-const v = globalThis.third, p = v.page;
-await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(6000);
-await p.getByRole('textbox',{name:'Who or what you pay'}).fill('@trader_07f4362cc349 8'); await p.waitForTimeout(2500);
-await p.keyboard.press('Enter'); await p.waitForTimeout(4000);
-await v.snap('third-payperson');
-return (await p.locator('body').innerText()).slice(60,900)+'\n---\n'+await kit.pressable(p)
+await page.goto('https://app.local-test.invalid/my/get-paid'); await page.waitForTimeout(7000);
+await t.snap('seller-home');
+return (await page.locator('body').innerText()).slice(60,1500)+'\n---\n'+await kit.pressable(page)
