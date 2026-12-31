@@ -1,8 +1,26 @@
-const seen = new Map();
-const on = async (r) => { const u = new URL(r.url()); if (/trateg|together/.test(r.url())) seen.set(u.pathname + ' ' + u.search.slice(0, 500), (await r.text().catch(() => '')).slice(0, 300)); };
-page.on('response', on);
-await page.reload();
+const iso = (ago) => new Date(Date.now() - ago).toISOString();
+const open = [{ symbol: 'ETH-PERP', side: 'long', size: '0.03', stop: { at: '1400', loss: '2.5' } }];
+const standing = { runId: '7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d', name: 'Averages cross', trades: false, isOnItsWay: false, isClosing: false, open, needsThem: true };
+const limits = { maxOrder: '1000', maxOpen: '1000', maxLeverage: '3', dailyLoss: '50', totalLoss: '200', ordersPerMinute: 6, markets: ['ETH-PERP'] };
+const stopped = { ...standing, state: 'over', ended: { why: 'account_frozen', words: 'You froze your account.' }, symbol: 'ETH-PERP', intervalMs: 3600000, orderValue: '100', stopPercent: '1.5', source: 'strategy', testId: null, alertKeySince: null, account: '0x2222222222222222222222222222222222222222', limits, limitsWaiting: null, made: { today: '-1', total: '-1', worth: '499', asOf: iso(0) }, worth: '499', madeInAll: '-1', permission: null, startedAt: iso(7200000), stoppedAt: iso(600000), signals: [], log: [], test: true };
+const now = { isOff: false, tradesNothing: true, runs: [{ ...standing, isCertain: true }], others: [], unread: [], stillActs: [] };
+const lay = async (p) => {
+  await p.context().route(/strategyRuns\.(list|now)/, async (r) => {
+    const list = /strategyRuns\.list/.test(r.request().url());
+    return r.fulfill({ status: 200, json: { result: { data: list ? { runs: [stopped] } : now } } });
+  });
+};
+await lay(page);
+print(await t.long('BTC', 500));
+await page.goto(new URL('/', page.url()).href);
 await page.waitForTimeout(12000);
-page.off('response', on);
-print([...seen].map((x) => x.join(' => ')).join('\n'));
-print((await page.locator('body').innerText()).slice(0, 700));
+const said = async (p) => (await p.locator('body').innerText()).split('\n').filter((l) => /idea|leave/i.test(l)).join('\n');
+print('LAPTOP HOME: ' + (await said(page)));
+await t.snap('home-laptop');
+for (const q of ['what do i have open', 'how much can i lose']) { try { print(q + ': ' + (await t.ask(q))); await t.snap(q.replaceAll(' ', '-')); } catch (e) { print(q + ' failed ' + String(e).slice(0, 200)); } await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
+const ph = await home('phone');
+await lay(ph.page);
+await ph.page.reload();
+await ph.page.waitForTimeout(10000);
+print('PHONE HOME: ' + (await said(ph.page)));
+await ph.snap('home-phone');
