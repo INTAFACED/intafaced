@@ -1,5 +1,10 @@
 t = await home('phone'); const pg=t.page;
-await pg.waitForTimeout(2000);
-await pg.locator('button:visible',{hasText:'Set auto-sell'}).first().click(); await pg.waitForTimeout(2500);
-await t.snap('06-set-auto-sell');
-return {press:(await kit.pressable(pg)).slice(0,700), text:(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700)};
+await pg.waitForTimeout(1500);
+if (!await pg.getByRole('button',{name:'Follows the price'}).isVisible().catch(()=>false)) { await pg.locator('button:visible',{hasText:'Set auto-sell'}).first().click(); await pg.waitForTimeout(2000); }
+await pg.getByRole('button',{name:'Follows the price'}).click(); await pg.waitForTimeout(1500);
+await t.snap('07-follows');
+const form=(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-520);
+await pg.getByRole('button',{name:'Review'}).click(); await pg.waitForTimeout(2500);
+await t.snap('08-review-follows');
+const rev=(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
+return {form, rev, press:(await kit.pressable(pg)).slice(0,500)};
