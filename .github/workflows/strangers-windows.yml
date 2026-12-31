@@ -5,20 +5,20 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy: { matrix: { include: [{ name: now, ref: ba3657703d8, back: '' }, { name: words, ref: 6163cb8c60, back: 'ahead.ts palette.tsx' }, { name: nofetch, ref: 6163cb8c60, back: 'ahead.ts' }, { name: fix, ref: 6163cb8c60, back: '' }] } }
+    strategy: { matrix: { include: [{ name: now, ref: ba3657703d8 }, { name: fix, ref: 6163cb8c60 }] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
-      - run: git checkout -q ${{ matrix.ref }}; for f in ${{ matrix.back }}; do git checkout -q ba3657703d8 -- apps/customer/src/next/ui/glass/$f; done; git log -1 --oneline; git status -s
+      - run: git checkout -q ${{ matrix.ref }}; git log -1 --oneline; git status -s
       - uses: ./.github/actions/node-modules
-      - run: pnpm turbo run build --filter=@intafaced/customer
+      - run: pnpm turbo run build --filter=@intafaced/customer && cd apps/customer && node_modules/.bin/vite build --minify false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'dist-${{ matrix.name }}', path: apps/customer/dist, retention-days: 2 }
   time:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { kind: [own, keys, equal, sharp, calm, wide], turn: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { kind: [own, keys, calm, equal] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -27,5 +27,5 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: /tmp/d }
       - run: |
-          lscpu | grep 'Model name'; mv /tmp/d/dist-now /tmp/now; mv /tmp/d/dist-words /tmp/words; mv /tmp/d/dist-nofetch /tmp/nofetch; mv /tmp/d/dist-fix /tmp/fix
-          node apps/customer/speed/zz-fair.mjs --dists /tmp/now,/tmp/words,/tmp/nofetch,/tmp/fix --kind ${{ matrix.kind }} --runs 9
+          lscpu | grep 'Model name'; mv /tmp/d/dist-now /tmp/now; mv /tmp/d/dist-fix /tmp/fix
+          node apps/customer/speed/zz-fair.mjs --dists /tmp/now,/tmp/fix --kind ${{ matrix.kind }} --runs 4 --gaps 260,300 --trace

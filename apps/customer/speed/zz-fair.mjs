@@ -20,8 +20,24 @@ function watch() {
   const seek = () => { const c = [...(document.body?.children ?? [])].find((e) => e.style.position === 'fixed' && e.style.zIndex === '100' && e.firstElementChild?.tagName === 'CANVAS'); if (!c) return setTimeout(seek, 100);
     let was = ''; new MutationObserver(() => { const now = c.hidden ? 'gone' : c.style.pointerEvents; if (now !== was) window.__gate.push([Math.round(performance.now()), (was = now)]); }).observe(c, { attributes: true, attributeFilter: ['style', 'hidden'] }); };
   seek();
+  window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true });
 }
 let spot = null;
+const trace = process.argv.includes('--trace');
+/** What the page's own thread did from the press on, task by task, and which pictures reached the screen when. */
+function tell(events, name) {
+  const press = events.filter((e) => e.name === 'EventDispatch' && /^(pointerdown|keydown)$/.test(e.args?.data?.type)).sort((a, b) => a.ts - b.ts)[0];
+  if (!press) return console.log('TASKS', name, 'no press');
+  const t0 = press.ts, at = (ts) => Math.round((ts - t0) / 100) / 10, main = events.filter((e) => e.pid === press.pid && e.tid === press.tid && e.ph === 'X');
+  const tops = main.filter((e) => /RunTask|ThreadControllerImpl::RunTask/.test(e.name) && e.dur > 2500 && e.ts + e.dur > t0 && e.ts < t0 + 600000).sort((a, b) => a.ts - b.ts);
+  let last = -1;
+  for (const task of tops) { if (task.ts < last) continue; last = task.ts + task.dur;
+    const inside = main.filter((e) => e.ts >= task.ts && e.ts + e.dur <= last && !/RunTask/.test(e.name)), by = {};
+    for (const e of inside) { const k = e.name === 'EventDispatch' ? 'on ' + e.args?.data?.type : e.name === 'FunctionCall' ? `fn ${e.args?.data?.functionName || '?'}` : /^(UpdateLayoutTree|Layout|PrePaint|Paint|Layerize|Commit|TimerFire|FireAnimationFrame|RunMicrotasks|ParseHTML|EvaluateScript|v8.compile|MinorGC|MajorGC|HitTest|ResourceReceiveResponse|ResourceFinish|XHRReadyStateChange|HandlePostMessage)$/.test(e.name) ? e.name : null; if (k) by[k] = (by[k] ?? 0) + e.dur / 1000; }
+    console.log('TASK', name, `${at(task.ts)}..${at(last)}`, Object.entries(by).filter(([, v]) => v > 0.8).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' | ')); }
+  const shown = events.filter((e) => /Display::FrameDisplayed|^DrawFrame$|FramePresented|SwapEnd|BeginFrame$/.test(e.name) && e.ts > t0 && e.ts < t0 + 500000).map((e) => `${e.name}@${at(e.ts)}`);
+  console.log('SHOWN', name, shown.slice(0, 60).join(' '));
+}
 async function one(dist, gap) {
   const server = await replay({ dist, recording, now: Date.now, wait: 40 }), browser = await openBrowser(chromium, { args: believes() });
   try {
@@ -39,19 +55,23 @@ async function one(dist, gap) {
     await page.evaluate((x) => window.__arm(x), { ...spec('Home'), pointer: kind !== 'keys' });
     const cdp = await context.newCDPSession(page), mouse = (type, at, more = {}) => cdp.send('Input.dispatchMouseEvent', { type, ...at, ...more });
     const down = { button: 'left', clickCount: 1 };
-    let from;
+    let from; const sent = [], events = [];
+    if (trace && spot) { cdp.on('Tracing.dataCollected', ({ value }) => events.push(...value)); await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'toplevel,devtools.timeline,devtools.timeline.frame,disabled-by-default-devtools.timeline,cc,benchmark' }); }
     if (kind === 'keys') { await t.focus(); from = performance.now(); void page.keyboard.press('Enter'); }
     else { const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 }; await page.mouse.move(at.x, at.y); await page.waitForTimeout(80); from = performance.now(); void mouse('mousePressed', at, down); void mouse('mouseReleased', at, down); }
     const till = async (ms) => { const left = ms - (performance.now() - from); if (left > 0) await new Promise((d) => setTimeout(d, left)); };
     if (spot) {
       // The hand goes to Markets at once, and presses at a moment that has nothing to do with how fast this build was.
-      await till(40); void mouse('mouseMoved', spot); await till(gap); void mouse('mousePressed', spot, down); void mouse('mouseReleased', spot, down);
+      await till(40); void mouse('mouseMoved', spot); sent.push(performance.now() - from); await till(gap); sent.push(performance.now() - from); void mouse('mousePressed', spot, down).then(() => sent.push(performance.now() - from)); void mouse('mouseReleased', spot, down);
       await till(gap + 700);
     } else { await till(1500); const m = await targetOf(page, markets).boundingBox(); spot = { x: m.x + m.width / 2, y: m.y + m.height / 2 }; return null; }
-    const o = await page.evaluate(() => ({ home: window.__result(), ev: window.__ev, gate: window.__gate, nav: window.__nav, path: location.pathname }));
+    const o = await page.evaluate(() => ({ home: window.__result(), ev: window.__ev, gate: window.__gate, nav: window.__nav, path: location.pathname, long: window.__long, tab: [...document.querySelectorAll('[role=tab][aria-selected=true]')].some((e) => e.checkVisibility() && /Markets/.test(e.textContent)) }));
+    if (trace) { const over = new Promise((d) => cdp.once('Tracing.tracingComplete', d)); await cdp.send('Tracing.end'); await over; tell(events, `${dist.split('/').at(-1)} ${kind} ${gap}`); }
     const first = o.ev.find((e) => /pointerdown|keydown/.test(e[0])), second = o.ev.filter((e) => e[0] === 'pointerdown' && e[1] > first[1] + 60)[0];
     const open = o.gate.find((g) => g[0] > first[1] && (g[1] === 'none' || g[1] === 'gone'));
-    const out = { clock: o.home.answered, screen: first[2], script: first[4], gate: open ? open[0] - first[1] : null, gap: second ? second[1] - first[1] : null, took: o.path !== '/' && o.path !== '/home' && /market/i.test(o.path), path: o.path, next: second?.[2] ?? null, err: errors.length };
+    const gates = o.gate.filter((g) => g[0] > first[1]).map((g) => [g[0] - first[1], g[1]]), before = second ? gates.filter((g) => g[0] <= second[1] - first[1]).at(-1) : null;
+    const out = { clock: o.home.answered, screen: first[2], script: first[4], gate: open ? open[0] - first[1] : null, gap: second ? second[1] - first[1] : null, took: o.tab, sent: sent.map(Math.round), gates, was: before?.[1] ?? null, long: o.long.filter((x) => x[0] + x[1] > first[1] && x[0] < first[1] + 700).map((x) => [x[0] - first[1], x[1]]), next: second?.[2] ?? null, err: errors.length };
+    if (trace) return out;
     // And the ways after it: back to the desk, Home again, the desk again.
     if (!out.took) { await page.mouse.click(spot.x, spot.y); await page.waitForTimeout(900); }
     for (const [n, s] of [['desk', toDesk], ['Home again', toHome], ['desk again', toDesk]]) { for (const ch of ['marks', 'book', 'trades']) prices.next(ch); const m = await measure(page, s, spec(s[0]), null).catch((e) => ({ error: e.message.slice(0, 60) })); out[n] = m.answered ?? null; out[n + ' ready'] = m.stands ?? null; await page.waitForTimeout(1300); }
@@ -64,4 +84,4 @@ console.log('SPOT', JSON.stringify(spot));
 for (let r = 0; r < runs; r++) for (let i = 0; i < dists.length; i++) { const k = (r % 2 ? dists.length - 1 - i : i); try { const o = await one(dists[k], gaps[r % gaps.length]); all[k].push(o); console.log('ROW', kind, names[k], r, JSON.stringify(o)); } catch (e) { console.log(names[k], r, 'BROKE', e.message.slice(0, 300)); process.exitCode = 1; } }
 const mid = (a) => { a = a.filter((x) => x !== null && x !== undefined).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : NaN; };
 for (const f of ['clock', 'screen', 'script', 'gate', 'next', 'desk', 'desk ready', 'Home again', 'Home again ready', 'desk again', 'desk again ready']) console.log('SUM', kind.padEnd(5), f.padEnd(17), names.map((n, k) => `${n} ${Math.round(mid(all[k].map((o) => o[f])))} (max ${Math.round(Math.max(...all[k].map((o) => o[f] ?? 0)))})`).join('   '));
-console.log('SUM', kind.padEnd(5), 'missed'.padEnd(17), names.map((n, k) => `${n} ${all[k].filter((o) => !o.took).map((o) => o.gap).sort().join(',') || 'none'} of ${all[k].length}`).join('   '));
+if (!trace) console.log('SUM', kind.padEnd(5), 'missed'.padEnd(17), names.map((n, k) => `${n} ${all[k].filter((o) => !o.took).map((o) => o.gap).sort().join(',') || 'none'} of ${all[k].length}`).join('   '));
