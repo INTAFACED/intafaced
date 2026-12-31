@@ -1,4 +1,5 @@
 import { useOpens } from './opens.ts';
+import { CashDay } from '../columns/cash-day.tsx';
 import { Win } from '../rooms/payday/win.tsx';
 /** Phone Activity room: daily PnL bars and chronological journal. */
 import { dateWords, numberWords } from '../columns/locale.ts';
@@ -189,7 +190,12 @@ export function ActivityRoom(): JSX.Element {
       ) : null}
       {days?.some((d) => !d.missingFees && Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}
       <Results />
-      {!one && (what === 'all' || what === 'money') ? <Win open={(id) => open({ k: 'move', id }, -1)} /> : null}
+      {!one && (what === 'all' || what === 'money') ? (
+        <>
+          <CashDay />
+          <Win open={(id) => open({ k: 'move', id }, -1)} />
+        </>
+      ) : null}
       {plug.real && !plug.borrowed ? <Real real={plug.real} /> : null}
       {asks ? <AsksTrading className="further" /> : null}
       <div className="filter">

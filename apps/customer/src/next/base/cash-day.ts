@@ -1,0 +1,47 @@
+import { add, cmp, isZero, min, neg, round, sub } from './dec.ts';
+import type { CashDay } from '../plug/cash-day.ts';
+import type { SpendNow } from '../plug/spend.ts';
+import type { PayNow } from '../plug/pay.ts';
+import type { Dec } from '../plug.ts';
+
+export type CashReading =
+  | { why: string }
+  | {
+      wallet: Dec;
+      promised: Dec;
+      payable: Dec;
+      held: Dec;
+      more: NonNullable<PayNow['today']>['more'];
+    };
+
+/** Recheck the independently read closing against Pay before showing any statement total. A
+ * signature can reserve wallet money without moving it. It belongs below the bookings. */
+export function checkCash(day: CashDay, spend: SpendNow, pay: PayNow, frozen: boolean): CashReading {
+  const pocket = (name: 'spending' | 'wallet' | 'savings') => {
+    const rows = spend.parts.filter((p) => p.pocket === name);
+    return !rows.length ? '0' : rows.length === 1 ? rows[0]!.amount : null;
+  };
+  const wallet = pocket('wallet'),
+    savings = pocket('savings'),
+    bank = pocket('spending');
+  if (bank === null || cmp(bank, day.spending) !== 0) return { why: 'Waiting for Spending and its statement to agree.' };
+  if (savings === null || cmp(savings, day.savings) !== 0) return { why: 'Waiting for available savings and their statement to agree.' };
+  const promised = round(spend.promised ?? '0', 2, 'half-up');
+  if (wallet === null || cmp(add(wallet, promised), day.wallet) !== 0) return { why: 'Waiting for the wallet and its statement to agree.' };
+  if (pay.most === null || pay.saved === null) return { why: 'The amount available to pay from the wallet is unknown.' };
+  const stopped = pay.stopped || pay.off;
+  const available = spend.today ?? spend.now;
+  const payable = frozen ? '0' : stopped ? min(available, spend.atShop ?? '0') : available;
+  if (
+    cmp(payable, '0') < 0 ||
+    cmp(payable, spend.now) > 0 ||
+    cmp(add(wallet, savings, bank), spend.now) !== 0 ||
+    cmp(sub(day.closing, promised), spend.now) !== 0
+  )
+    return { why: 'The amounts in Pay are changing. Checking them again.' };
+  const sum = day.changes.reduce((amount, line) => add(amount, line.amount), day.opening);
+  if (cmp(add(sum, neg(promised)), spend.now) !== 0) return { why: 'The entries and the closing balance don’t agree.' };
+  const held = sub(spend.now, payable);
+  const more = !frozen && !stopped && !isZero(held) && pay.today && cmp(pay.today.left, payable) === 0 ? pay.today.more : null;
+  return { payable, held, more, promised, wallet };
+}
