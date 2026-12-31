@@ -84,6 +84,8 @@ export class Promises {
    * It answers, and has heard everything that was signed here. Until then nothing new is signed, and nobody is sent to this service.
    */
   told = false;
+  /** A question got no answer. It may have lost what we told it, and telling it again changes nothing where it hasn't. */
+  private tellsAgain = false;
   constructor(private readonly parts: Parts) {}
 
   /** The number of the next question. */
@@ -137,29 +139,28 @@ export class Promises {
     try {
       return await ask();
     } catch (err) {
-      // It may have lost what we told it. Telling it again changes nothing where it hasn't.
+      // Everybody else can go on: as long as it hasn't heard everything it says no such thing as a yes.
       if (err instanceof MoneyUnanswered) {
-        this.told = false;
+        this.tellsAgain = true;
         this.parts.log.warn({ err: messageOf(err) }, 'nobody could say what is promised');
       }
       throw err;
     }
   }
 
-  /** What this wallet has, what any part of the app has promised of it, and what is left. Nobody knows it: a refusal, and nothing was signed. */
-  async purse({ id, wallet }: Whose): Promise<Purse & { readonly free: string; readonly promised: string }> {
+  /** What this wallet has, what any part of the app has promised of it, and what is left. Nobody answers: a refusal, and nothing was signed. */
+  async purse({ id, wallet }: Whose): Promise<Purse> {
     if (!this.told) throw unseen();
     try {
-      const purse = await this.sure(() => this.parts.door.purse({ userId: id, wallet }));
-      const { free, promised } = purse;
-      if (free === null || promised === null) throw unseen();
-      return { ...purse, free, promised };
+      return await this.sure(() => this.parts.door.purse({ userId: id, wallet }));
     } catch (err) {
       throw err instanceof MoneyUnanswered ? unseen() : err;
     }
   }
   async free(whose: Whose): Promise<bigint> {
-    return toUnits((await this.purse(whose)).free);
+    const { free } = await this.purse(whose);
+    if (free === null) throw unseen();
+    return toUnits(free);
   }
 
   /** One round of the watch. */
@@ -179,11 +180,12 @@ export class Promises {
    */
   private async tell(): Promise<void> {
     const { sql, vault, door, log } = this.parts;
-    if (this.told) {
+    if (this.told && !this.tellsAgain) {
       // Whether it still answers. Nobody may have asked it for hours, and whoever is sent here wants to pay.
       await door.carry({ rows: [], last: false });
       return;
     }
+    this.tellsAgain = false;
     await sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended('personal-pay:handed-over', 0))`;
       await tx`INSERT INTO handed_over DEFAULT VALUES ON CONFLICT DO NOTHING`;
@@ -213,10 +215,9 @@ export class Promises {
     const open = await sql<{ no: bigint }[]>`
       SELECT take_no AS no FROM payments WHERE asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL
       UNION SELECT take_no FROM links WHERE asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL ORDER BY no LIMIT ${PAGE}`;
-    for (const { no } of open) {
-      if (!this.told) return;
+    // One that never gets an answer keeps none of the others waiting for theirs.
+    for (const { no } of open)
       await this.take(no).catch((err: unknown) => log.warn({ err: messageOf(err) }, 'something that was signed got a no'));
-    }
   }
 }
 interface Signed {
