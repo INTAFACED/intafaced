@@ -1,5 +1,4 @@
-await t.go('/money'); await t.draws(40);
-print(await t.out(30));
-await t.draws(200);
-await t.snap('after-out');
-print(await page.getByRole('button',{name:/^Your wallet/}).first().innerText());
+await t.draws(600);
+await t.go('/money'); await t.draws(100);
+print((await page.getByRole('button',{name:/^Your wallet/}).allInnerTexts()).join(' / ').replace(/\n/g,' '));
+await t.snap('wallet-30');
