@@ -116,6 +116,7 @@ export function pocketsOf(
     .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
   const saved = fromSavings(at('savings'), pay);
   const left = notPromised(pay);
+  const promised = dec(valueOf(pay)?.promised) ?? ZERO;
   const own = !wallet || silent(wallet) || (left === null && signs) ? null : inWallet(wallet, holdings, pay);
   const { now, card, parts } = spendable({
     // What waits for a shop or a check already stands apart from what may leave.
@@ -131,6 +132,7 @@ export function pocketsOf(
         now: written(now),
         atShop: spending && card !== null ? written(card) : null,
         stillComing: written(stillComing),
+        ...(own !== null && left !== null && promised > ZERO ? { promised: str(promised) } : {}),
         bills: spending ? bills : null,
         parts: theirs.map(({ pocket, amount }) => ({ pocket, amount: amount === null ? null : written(amount) })),
       };

@@ -241,7 +241,7 @@ export const sumOfBill = (bill: TillBill): string => cash(fromMinor(bill.minor))
 
 const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spending', savings: 'Savings' };
 /** Where it lies. A person is paid from the wallet, a card pays from Spending. What can't be read is named: the figure is without it. */
-export function splitSays({ parts, bills }: Pick<SpendNow, 'parts' | 'bills'>): string {
+export function splitSays({ parts, bills, promised }: Pick<SpendNow, 'parts' | 'bills' | 'promised'>): string {
   const there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
     unread = parts.filter((one) => one.amount === null).map((one) => POCKET[one.pocket]),
     earns = there.find((one) => one.pocket === 'savings'),
@@ -254,7 +254,8 @@ export function splitSays({ parts, bills }: Pick<SpendNow, 'parts' | 'bills'>): 
         : there.map((one, i) => `${cash(one.amount)} ${i ? '' : 'is '}in ${POCKET[one.pocket]}`).join(there.length > 2 ? ', ' : ' and ') +
           (there.length ? '.' : ''),
     missing = unread.length ? `It is without ${unread.join(' and ')}, which can’t be read right now.` : '',
-    // What is laid aside for bills is in none of the figures above, and whoever knows of it looks for it.
+    // What is signed away or laid aside for bills is in none of the figures above, and whoever knows of it looks for it.
+    signed = promised ? `${cash(promised)} more is promised already, to links and payments that haven’t left yet.` : '',
     aside = bills ? `${cash(bills.amount)} more is set aside for ${bills.many === 1 ? bills.name : `${bills.many} bills`}.` : '';
-  return [lies || (missing ? '' : 'Nothing is there yet.'), missing, aside].filter(Boolean).join(' ');
+  return [lies || (missing ? '' : 'Nothing is there yet.'), missing, signed, aside].filter(Boolean).join(' ');
 }
