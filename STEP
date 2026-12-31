@@ -1,5 +1,5 @@
 const p = t2.page;
-await kit.field(p,'Your password').fill(who.password);
+await p.getByRole('textbox',{name:/Your password/}).fill(who.password);
 const hold = p.getByRole('button',{name:/Hold to freeze/});
 await hold.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
 await p.waitForTimeout(8000);
