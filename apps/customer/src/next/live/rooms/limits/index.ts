@@ -1,5 +1,13 @@
 /** What may leave this person, what still can, and what a transfer was for. svc-money knows all three, and nothing of it is worked out here. */
-import { forSchema, openSchema, wardSchema, type OpenPayments, type Receipt, type SignedAlone } from '@intafaced/money-contract/schemas';
+import {
+  forSchema,
+  openSchema,
+  wardSchema,
+  type OpenPayments,
+  type Receipt,
+  type Sending,
+  type SignedAlone,
+} from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug.ts';
@@ -31,13 +39,14 @@ export const paidOf = (one: Receipt): Paid => ({
   refunded: one.refunded,
 });
 
+const short = (to: string): string => `${to.slice(0, 6)}…${to.slice(-4)}`;
 /** Nobody can say more of it than to which address it goes, how much, and until when. */
 export const signedOf = (one: SignedAlone, now = Date.now()): Paid => {
   const from = one.validFrom === null ? null : time(one.validFrom);
   return {
     id: one.id,
     title: '',
-    payee: `${one.to.slice(0, 6)}…${one.to.slice(-4)}`,
+    payee: short(one.to),
     kind: 'signed',
     amount: one.amount,
     state: from !== null && from > now ? 'later' : 'on its way',
@@ -47,6 +56,19 @@ export const signedOf = (one: SignedAlone, now = Date.now()): Paid => {
     refunded: '0',
   };
 };
+
+/** Sent, or turned down on its way: nothing but the network says which, and it hasn't. */
+export const sentOf = (one: Sending): Paid => ({
+  id: one.id,
+  title: '',
+  payee: one.to && short(one.to),
+  kind: 'sent',
+  amount: one.amount,
+  state: 'on its way',
+  from: null,
+  at: time(one.askedAt),
+  refunded: '0',
+});
 
 export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' | 'userId' | 'read' | 'again'>): LimitsPart {
   const ask = <T>(
@@ -137,7 +159,8 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
     ),
     // What stands in a block has left, also while the network could still take that block back.
     open: live(whose, (get) =>
-      map(opened(get), ({ open, signed }) => [
+      map(opened(get), ({ open, signed, sending }) => [
+        ...sending.map(sentOf),
         ...signed.map((one) => signedOf(one)),
         ...open.filter((one) => one.fact === null).map(paidOf),
       ]),
