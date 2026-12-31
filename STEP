@@ -1,7 +1,21 @@
-const dl = page.waitForEvent('download', { timeout: 20000 }).then(async d => { await d.saveAs('/tmp/assistant.mjs'); return d.suggestedFilename(); });
-await page.getByRole('button',{name:'Connect your assistant'}).click();
-const name = await dl;
+const laptop = t;
+const openAi = async (p) => {
+  await p.t.go('/home');
+  await p.page.getByRole('button',{name:/Everything you can do/}).first().click();
+  await p.page.getByRole('button',{name:/^Your AI/}).or(p.page.getByRole('link',{name:/^Your AI/})).first().click();
+  await p.page.waitForTimeout(3000);
+};
+const said = async (p) => (await p.locator('main, body').first().innerText()).split('Desk\n').pop().slice(0,900);
+const ph = await home('phone');
+await ph.page.goto(page.url()); await ph.page.waitForTimeout(6000);
+const before = await said(ph.page);
+await ph.snap('ai-phone-open-invite');
+await page.getByRole('button',{name:'Begin again'}).click();
 await page.waitForTimeout(3000);
-const fs = await import('node:fs');
-await t.snap('ai-steps');
-return { name: name.replace(/[0-9a-f]{6,}/g,'…'), bytes: fs.statSync('/tmp/assistant.mjs').size, head: fs.readFileSync('/tmp/assistant.mjs','utf8').replace(/[A-Za-z0-9_\-+\/=]{24,}/g,'[cut]').slice(0,200), text: (await page.locator('main, body').first().innerText()).slice(-1200) };
+await t.snap('ai-begin-again');
+const after = await said(page);
+await ph.page.waitForTimeout(4000);
+const phoneAfter = await said(ph.page);
+await ph.page.reload(); await ph.page.waitForTimeout(6000);
+await ph.snap('ai-phone-after-begin-again');
+return { before, after, phoneAfter, phoneReload: await said(ph.page) };
