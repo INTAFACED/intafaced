@@ -4025,7 +4025,7 @@
         ["category", 476],
         ["minor", 481],
         ["cardId", 3],
-        ["medium", 509]
+        ["medium", 511]
       ]
     },
     {
@@ -4111,7 +4111,7 @@
       "shape": [
         ["cardId", 3],
         ["action", 492],
-        ["proof", 507]
+        ["proof", 509]
       ]
     },
     {
@@ -4214,7 +4214,8 @@
         ["cadence", 499],
         ["source", 503],
         ["reference", 505],
-        ["previousInvoice", 505]
+        ["previousInvoice", 505],
+        ["billLabel", 507]
       ]
     },
     {
@@ -4251,6 +4252,23 @@
       "checks": [
         {
           "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 510
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
           "n": 12
         },
         {
@@ -4261,7 +4279,7 @@
     },
     {
       "t": "optional",
-      "in": 510
+      "in": 512
     },
     {
       "t": "enum",
