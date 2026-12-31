@@ -1,6 +1,8 @@
-const ph = await home('phone'); const out = {};
+await page.keyboard.press('Escape');
+await t.go('/'); await t.draws(20); const out = {};
 let i = 0;
-for (const q of ['is the market up today','what did I really make','add a note','how does my breakout setup do','save layout','move my buy order to 60000','see my real trades','show me my past trades','double my position']) {
-  out[q] = (await ph.ask(q)).slice(0,300); await ph.draws(15); await ph.snap('w-ph-q' + (++i));
+for (const q of ['is the market up today','what did I really make','add a note','how does my breakout setup do','move my buy order to 60000','see my real trades','show me my past trades']) {
+  await page.keyboard.press('Escape');
+  out[q] = (await t.ask(q)).slice(0,300); await t.draws(15); await t.snap('w-q' + (++i));
 }
 return out;
