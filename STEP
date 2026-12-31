@@ -1,8 +1,7 @@
 const a = globalThis.A, p = a.page;
-await p.getByRole('textbox', { name: /^Your password/ }).last().fill(a.who.password);
-print('before:', await kit.squash(p.locator('body')).then((x) => x.slice(-900)));
-await kit.btn(p, 'Hold to freeze').click({ delay: 1500 });
-await p.waitForTimeout(5000);
-print(p.url(), (await kit.squash(p.locator('body'))).slice(0, 500));
-print(await a.snap('2-frozen'));
-print('book', await a.book());
+await kit.signIn(a, a.who);
+const asked = []; p.on('request', (r) => { const u = new URL(r.url()); if (r.method() === 'POST' && /venue\/(prepare|session|connect|actions)|wallet|submit/.test(u.pathname)) asked.push(u.pathname.replace(/[^/]{30,}/g, '…')); });
+globalThis.asked = asked;
+print(await a.close('BTC', { half: true, send: false }));
+print(await a.snap('3-review-half'));
+print(asked.join('\n'));
