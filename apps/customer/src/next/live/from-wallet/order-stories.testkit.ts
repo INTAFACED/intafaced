@@ -528,7 +528,7 @@ const takesAway = (data: string): boolean => /^0x095ea7b3[0-9a-f]{64}0{64}$/i.te
 /** It sends them to where the order stands, or to press the same once more. */
 const TO_LOOK = /look at it again in a moment|nothing was sent\. try again/i;
 const DENIES = /nothing (?:more )?(?:was (?:ordered|sent)|left|of this one left)|never took effect|it never got there/i;
-const ORDERS_ONLY = /nothing was ordered|nothing of this one left/i;
+const ORDERS_ONLY = /nothing was ordered|this page ordered nothing|nothing of this one left/i;
 /** They may still know that something else went before. */
 const NO_MORE = /nothing more was (?:ordered|sent)/i;
 /** Another tab may be at it too, so it speaks of this page alone, and of the time since they went on with it here. */
@@ -569,6 +569,8 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
   /** Payments of which it was true to say that their money is in the wallet. */
   const wasSo = new Set<string>();
   const nonceOf = (raw: Raw) => readsTx(raw).nonce ?? 0;
+  /** Ever in a block, also in one that was taken back. */
+  const beenIn = new Set<string>();
   /** In a block and it did what it says. */
   const works = (hash: string): boolean => chain.mined.has(hash) && !bad.has(hash);
   /** It ever got there, and not only another one that is the very same. */
@@ -642,6 +644,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
     },
     /** How often what was pressed once is there. */
     counts(): void {
+      for (const hash of chain.mined.keys()) beenIn.add(hash);
       const there = new Map<Press, string[]>();
       const add = (press: Press, what: string) => there.set(press, [...(there.get(press) ?? []), what]);
       for (const one of new Map(sent.filter(gotThere).map((x) => [x.hash, x])).values())
@@ -668,9 +671,11 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       if (said.ok && !said.words && said.id) accepted.push({ press, id: said.id });
       if (!said.ok && page.user.read() === run.visit && THIS_PAGE.test(said.words)) {
         const its = sent.filter((one) => one.press === press && one.page === page && one.at >= run.began);
-        // The next step begins only once a permission is in a block, and "more" is said of what came after that one.
-        const one = its.find((x) => x.places !== null || (canLand(x) && !works(x.hash)));
+        // "More" is said of what came after a permission that was in a block, and no order can come of one that the network turned down.
+        const one = its.find((x) => canLand(x) && (x.places !== null || !beenIn.has(x.hash)));
         if (one) wrong('told nothing', `${short(press)} hears “${said.words}”, and this very page sent its transaction ${one.nonce}`);
+        const late = its.filter((x) => x.places !== null && !canLand(x) && !chain.mined.has(x.hash));
+        if (late.length > 0) told.push({ kind: 'told nothing', press, at: clock.now(), words: said.words.slice(0, 70), hashes: late });
         if (posted.some((x) => x.press === press && x.page === page && x.at >= run.began))
           wrong('told nothing', `${short(press)} hears “${said.words}”, and our service has the order from this very page`);
       }
