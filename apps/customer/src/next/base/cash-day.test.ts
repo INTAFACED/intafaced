@@ -6,11 +6,12 @@ import { checkCash } from './cash-day.ts';
 
 const day: CashDay = {
   day: '2027-01-01',
-  opening: '635.84',
-  closing: '635.84',
-  wallet: '105',
-  spending: '134.15',
-  savings: '396.69',
+  through: Date.parse('2027-01-01T12:34:56Z'),
+  openingCash: '635.84',
+  closingCash: '635.84',
+  walletCash: '105',
+  spendingCash: '134.15',
+  savingsCash: '396.69',
   changes: [],
   fromAside: [],
 };
@@ -35,7 +36,7 @@ it('shows the same limit and release as Pay without subtracting rent twice', () 
 });
 it('only explains the closing if every place and all entries agree', () => {
   expect(checkCash(day, { ...spend, parts: [...spend.parts, { pocket: 'wallet', amount: null }] }, pay, false)).toHaveProperty('why');
-  expect(checkCash({ ...day, opening: '635.83' }, spend, pay, false)).toHaveProperty('why');
+  expect(checkCash({ ...day, openingCash: '635.83' }, spend, pay, false)).toHaveProperty('why');
   expect(checkCash(day, { ...spend, now: '636' }, pay, false)).toHaveProperty('why');
   expect(checkCash(day, { ...spend, parts: spend.parts.slice(1) }, pay, false)).toHaveProperty('why');
 });
@@ -46,7 +47,7 @@ it('keeps a wallet promise separate from booked payments', () => {
     promised: '4',
     parts: spend.parts.map((p) => (p.pocket === 'wallet' ? { ...p, amount: '101' } : p)),
   };
-  expect(checkCash(day, reduced, pay, false)).toMatchObject({ wallet: '101', promised: '4', held: '480.84' });
+  expect(checkCash(day, reduced, pay, false)).toMatchObject({ freeWallet: '101', promised: '4', held: '480.84' });
 });
 
 it('never offers the wallet after payments stop, even if the previous limit is still visible', () => {

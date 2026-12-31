@@ -9,14 +9,16 @@ export interface CashLine {
 }
 export interface CashDay {
   readonly day: string;
-  readonly opening: Dec;
-  readonly closing: Dec;
+  /** Last block covered by the wallet and savings reading. */
+  readonly through: Time;
+  readonly openingCash: Dec;
+  readonly closingCash: Dec;
   /** Positive savings earnings below a whole cent. */
   readonly underCent?:true;
   readonly changes: readonly CashLine[];
   /** Already taken out when reserved. Never subtract again. */
   readonly fromAside: readonly CashLine[];
-  readonly wallet: Dec;
-  readonly savings: Dec;
-  readonly spending: Dec;
+  readonly walletCash: Dec;
+  readonly savingsCash: Dec;
+  readonly spendingCash: Dec;
 }

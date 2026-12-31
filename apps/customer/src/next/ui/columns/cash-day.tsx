@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type JSX } from 'react';
-import { utcDay } from '../../../shared/time.ts';
+import { clockTime, dayDate, utcDay } from '../../../shared/time.ts';
 import { billTime, billSays } from '../../base/bill-goes.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { checkCash } from '../../base/cash-day.ts';
@@ -75,7 +75,7 @@ function Entries({ money, read, spend, pay, person, payPlan }: Sources): JSX.Ele
     stopped = !frozen && (free.stopped || send.value.stopped || send.value.off),
     checked = checkCash(entry, free, send.value, frozen, !bank || bank.day?.everything === true);
   if ('why' in checked) return <p>{checked.why}</p>;
-  const { payable, held, more, promised, wallet } = checked,
+  const { payable, held, more, promised, freeWallet } = checked,
     total = all.value.sums,
     fees = moves.value.sums.fees;
   const beside = [
@@ -98,7 +98,7 @@ function Entries({ money, read, spend, pay, person, payPlan }: Sources): JSX.Ele
     <>
       <p>{day} · UTC · Free cash outside trading</p>
       <dl>
-        <Pair words={isZero(promised) ? 'At midnight' : 'At midnight · before wallet promises'} amount={entry.opening} strong />
+        <Pair words={isZero(promised) ? 'At midnight' : 'At midnight · before wallet promises'} amount={entry.openingCash} strong />
         {entry.changes.map((line) => (
           <Pair key={line.id} words={line.words} amount={line.amount} change />
         ))}
@@ -107,9 +107,9 @@ function Entries({ money, read, spend, pay, person, payPlan }: Sources): JSX.Ele
       </dl>
       {entry.underCent ? <p>Savings earned less than a cent today.</p> : null}
       <dl>
-        <Pair words="Spending" amount={entry.spending} />
-        <Pair words="Wallet" amount={wallet} />
-        <Pair words="Savings" amount={entry.savings} />
+        <Pair words="Spending" amount={entry.spendingCash} />
+        <Pair words="Wallet" amount={freeWallet} />
+        <Pair words="Savings" amount={entry.savingsCash} />
         <Pair words={stopped ? 'Spending only now' : 'You can pay now'} amount={payable} strong />
         {!isZero(held) ? (
           <Pair
@@ -168,6 +168,9 @@ function Entries({ money, read, spend, pay, person, payPlan }: Sources): JSX.Ele
         </>
       ) : null}
       {total.missingFees || total.blind?.length ? <p>Only known fees and gains are shown.</p> : null}
+      <p>
+        Wallet and savings through {dayDate(entry.through, 'UTC')}, {clockTime(entry.through, 'UTC', { seconds: true })}
+      </p>
     </>
   );
 }

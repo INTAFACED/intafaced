@@ -4,7 +4,7 @@ import type { CashDay, CashLine } from '../../plug/cash-day';
 import type { Moved } from './moved';
 import { inCents } from './past';
 
-type Point = { at: string; wallet: string; worth: string };
+type Point = { block: string; at: string; wallet: string; worth: string };
 interface NetworkDay {
   day: string;
   opens: Point | null;
@@ -65,7 +65,7 @@ export function cashRecord(
   chain: NetworkDay | null,
   activity: readonly Movement[] | null,
   network: string,
-  receipts: readonly { hash: string; at: number }[] = [],
+  receipts: readonly { hash: string; at: number; block?: number }[] = [],
 ): Result {
   const start = Date.parse(day + 'T00:00:00Z'),
     end = start + DAY;
@@ -74,6 +74,7 @@ export function cashRecord(
   if (!chain || chain.day !== day || !chain.opens || !chain.closes || chain.earned === null)
     return { why: 'Wallet and savings history is unavailable.' };
   const through = Date.parse(chain.closes.at);
+  const block = BigInt(chain.closes.block);
   if (!Number.isFinite(through)) return { why: 'The wallet’s latest reading has no time.' };
   if (!activity) return { why: 'Wallet activity is unavailable.' };
   const first = dec(bank.held ? bank.opening : '0'),
@@ -89,7 +90,7 @@ export function cashRecord(
     return { why: 'Savings balances are unavailable.' };
   // The exchange can date a withdrawal before midnight and its delivery afterwards.
   // Use the network receipt for the day and time of the wallet leg.
-  const landed = new Map(receipts.map((r) => [r.hash.toLowerCase(), r.at]));
+  const landed = new Map(receipts.map((r) => [r.hash.toLowerCase(), r]));
   const seen = new Set<string>(),
     entries: CashLine[] = [];
   const transfers = new Map<string, Movement[]>();
@@ -99,7 +100,8 @@ export function cashRecord(
   const duplicate = { why: 'A payment appears twice. Checking Activity again.' };
   for (const m of activity) {
     if (m.on && m.on !== network) continue;
-    const at = (m.proof && landed.get(m.proof.value.toLowerCase())) ?? m.at;
+    const receipt = m.proof && landed.get(m.proof.value.toLowerCase());
+    const at = receipt?.at ?? m.at;
     if (!within(at)) continue;
     const dollars = m.legs.filter((l) => l.asset === 'USDC');
     const change = (p: 'savings' | 'wallet' | 'spending') => sumOf(dollars.filter((l) => l.where === p).map((l) => l.amount));
@@ -107,7 +109,10 @@ export function cashRecord(
       s = change('savings'),
       b = change('spending');
     if (w === ZERO && s === ZERO && b === ZERO) continue;
-    if (at > through && (w !== ZERO || s !== ZERO)) return { why: 'Waiting for the wallet to include the latest transfer.' };
+    // Two blocks can share a second. Even two later payments that net to zero must wait.
+    const height = receipt?.block;
+    const later = height !== undefined && (!Number.isSafeInteger(height) || BigInt(height) > block);
+    if ((at > through || later) && (w !== ZERO || s !== ZERO)) return { why: 'Waiting for the wallet to include the latest transfer.' };
     if (seen.has(m.id)) return duplicate;
     seen.add(m.id);
     if (m.state !== 'done' && (w !== ZERO || s !== ZERO)) return { why: 'Waiting for a wallet transfer to settle.' };
@@ -191,14 +196,15 @@ export function cashRecord(
   return {
     statement: {
       day,
-      opening: str(opening),
-      closing: str(closing),
+      through,
+      openingCash: str(opening),
+      closingCash: str(closing),
       changes,
       ...(earned > ZERO && floor(earned) === ZERO ? { underCent: true as const } : {}),
       fromAside,
-      wallet: str(floor(wallet)),
-      savings: str(floor(savings)),
-      spending: str(floor(last)),
+      walletCash: str(floor(wallet)),
+      savingsCash: str(floor(savings)),
+      spendingCash: str(floor(last)),
     },
   };
 }

@@ -1,5 +1,5 @@
 import { useOpens } from './opens.ts';
-import { CashDay } from '../columns/cash-day.tsx';
+import { CashDay } from '../columns/cash-day-later.tsx';
 import { Win } from '../rooms/payday/win.tsx';
 /** Phone Activity room: daily PnL bars and chronological journal. */
 import { dateWords, numberWords } from '../columns/locale.ts';

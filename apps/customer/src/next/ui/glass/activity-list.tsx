@@ -1,4 +1,4 @@
-import { CashDay } from '../columns/cash-day.tsx';
+import { CashDay } from '../columns/cash-day-later.tsx';
 import { Win } from '../rooms/payday/win.tsx';
 /** What happened, line by line and day by day. A press opens a line where it stands, with everything that led to it. */
 import {

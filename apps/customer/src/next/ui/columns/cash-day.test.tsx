@@ -17,13 +17,14 @@ const known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: Date.now() 
 const day = (): string => new Date().toISOString().slice(0, 10);
 const complete = (): Record => ({
   day: day(),
-  opening: '1',
+  through: Date.parse(day() + 'T12:34:56Z'),
+  openingCash: '1',
   changes: [{ id: 'in', at: Date.now(), words: 'From trading', amount: '999' }],
   fromAside: [],
-  closing: '1000',
-  wallet: '999',
-  spending: '1',
-  savings: '0',
+  closingCash: '1000',
+  walletCash: '999',
+  spendingCash: '1',
+  savingsCash: '0',
 });
 let root: Root;
 const show = async (record: Known<Record>, borrowed = false) => {
@@ -99,6 +100,8 @@ it('only reads when opened and separates the limit, the bill and trading from ca
     'You can pay now$151.00',
     'Rent',
     'UTC',
+    'Wallet and savings through',
+    '12:34:56 UTC',
     'Trading fees−$2.00',
     'Transfer fees−$1.00',
   ])
