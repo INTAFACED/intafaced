@@ -1,6 +1,6 @@
 import { endAccess } from '../auth/end-access.js';
 import type { PayloadOf } from '@intafaced/events';
-import { createPublicKey, verify } from 'node:crypto';
+import { createHash, createPublicKey, verify } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import {
   assistantCall,
@@ -61,13 +61,25 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
 }
+/** The account's version while it may act, or null. */
+async function current(tx: TransactionSql, userId: string, user: { status: string; version: string } | undefined) {
+  if (user?.status !== 'active' || (await securityLockHolds(tx, userId))) return null;
+  const [freeze] = await tx`SELECT 1 FROM account_self_freezes WHERE user_id=${userId} AND state='frozen'`;
+  return freeze ? null : user.version;
+}
+/** Holds the account for a decision of its owner, so that two decisions, or a decision and a freeze, come one after the other. */
 async function owner(tx: TransactionSql, userId: string) {
   const [user] = await tx<
     { status: string; version: string }[]
   >`SELECT status,identity_control_version::text AS version FROM users WHERE id=${userId} FOR UPDATE`;
-  if (user?.status !== 'active' || (await securityLockHolds(tx, userId))) return null;
-  const [freeze] = await tx`SELECT 1 FROM account_self_freezes WHERE user_id=${userId} AND state='frozen'`;
-  return freeze ? null : user.version;
+  return current(tx, userId, user);
+}
+/** Reads the same and holds nothing: for the owner's list and for a program, which only ever changes a row of its own. */
+async function glance(tx: TransactionSql, userId: string) {
+  const [user] = await tx<
+    { status: string; version: string }[]
+  >`SELECT status,identity_control_version::text AS version FROM users WHERE id=${userId}`;
+  return current(tx, userId, user);
 }
 async function clock(tx: TransactionSql) {
   const [row] = await tx<{ at: Date }[]>`SELECT clock_timestamp() AS at`;
@@ -125,7 +137,7 @@ export class AssistantJobs {
   async list(userId: string) {
     if (!this.enabled) return { enabled: false, jobs: [], invite: undefined };
     return this.sql.begin(async (tx) => {
-      const version = await owner(tx, userId);
+      const version = await glance(tx, userId);
       const jobs = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} ORDER BY created_at DESC LIMIT 20`;
       const now = await clock(tx);
       return {
@@ -174,8 +186,8 @@ export class AssistantJobs {
       const version = await owner(tx, userId);
       if (input.action === 'invite') {
         if (!this.enabled || !version) return unavailable;
-        await tx`INSERT INTO assistant_invites(user_id,control_version) VALUES(${userId},${version})
-         ON CONFLICT(user_id) DO UPDATE SET id=excluded.id,ends_at=excluded.ends_at,pairing=NULL,control_version=excluded.control_version`;
+        await tx`INSERT INTO assistant_invites(user_id,control_version,claim) VALUES(${userId},${version},${input.claim})
+         ON CONFLICT(user_id) DO UPDATE SET id=excluded.id,ends_at=excluded.ends_at,pairing=NULL,control_version=excluded.control_version,claim=excluded.claim`;
         return { ok: true, job: null, invite: await waiting(tx, userId, version) };
       }
       if (input.action === 'progress') {
@@ -231,10 +243,6 @@ export class AssistantJobs {
       }
       if (!version) return unavailable;
       const now = await clock(tx);
-      if (input.invite) {
-        const pending = await waiting(tx, userId, version);
-        if (!pending || pending.id !== input.invite || pending.pairing !== input.pairing) return unavailable;
-      }
       const until = Date.parse(input.until);
       if (until - now < 10_000 || until - now > 86_400_000) return { ok: false, reason: 'expired' };
       const [known] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND pairing=${input.pairing}`;
@@ -242,6 +250,8 @@ export class AssistantJobs {
         const job = view(known, version, now);
         return job.state === 'open' && known.ends_at.getTime() === until ? { ok: true, job } : { ok: false, reason: 'changed' };
       }
+      const pending = await waiting(tx, userId, version);
+      if (!pending || pending.id !== input.invite || pending.pairing !== input.pairing) return unavailable;
       const [cap] =
         await tx`SELECT count(*) AS n FROM assistant_jobs WHERE user_id=${userId} AND created_at>clock_timestamp()-interval '24 hours'`;
       if (!cap || BigInt(cap.n) >= 20n) return { ok: false, reason: 'limit' };
@@ -257,24 +267,31 @@ export class AssistantJobs {
     if (!call) return unavailable;
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
       if (call.tool === 'hello') {
-        const [invite] = await tx<{ user_id: string }[]>`SELECT user_id FROM assistant_invites WHERE id=${call.invite}`;
-        if (!invite) return unavailable;
-        const version = await owner(tx, invite.user_id);
-        if (!version || Math.abs(input.at - (await clock(tx))) > 30000) return unavailable;
-        await tx`UPDATE assistant_invites SET pairing=${input.pairing} WHERE id=${call.invite} AND control_version=${version}
-            AND ends_at>clock_timestamp() AND pairing IS NULL`;
+        // Only the file the owner downloaded knows the secret, so nobody else can take their invitation. The first program that shows it keeps it.
+        const claim = createHash('sha256').update(call.secret).digest('base64url');
+        const [invite] = await tx<{ user_id: string }[]>`SELECT user_id FROM assistant_invites
+          WHERE id=${call.invite} AND claim=${claim} AND pairing IS NULL AND ends_at>clock_timestamp()`;
+        if (!invite || Math.abs(input.at - (await clock(tx))) > 30_000) return unavailable;
+        const version = await glance(tx, invite.user_id);
+        if (version)
+          await tx`UPDATE assistant_invites SET pairing=${input.pairing} WHERE id=${call.invite} AND claim=${claim}
+            AND control_version=${version} AND ends_at>clock_timestamp() AND pairing IS NULL`;
         // The connector learns nothing about the account or whether the invitation exists.
         return unavailable;
       }
-      const [grant] = await tx<{ user_id: string }[]>`SELECT user_id FROM assistant_jobs WHERE pairing=${input.pairing}`;
-      if (!grant) return unavailable;
-      const version = await owner(tx, grant.user_id);
-      const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE pairing=${input.pairing} FOR UPDATE`;
+      const fresh = (row: Row, now: number) =>
+        !row.ended_at && row.ends_at.getTime() > now && Math.abs(input.at - now) <= 30_000 && BigInt(row.last_stamp) < BigInt(input.at);
+      // An old, ended or repeated call goes no further than this read and holds nobody up.
+      const [seen] = await tx<(Row & { user_id: string })[]>`SELECT * FROM assistant_jobs WHERE pairing=${input.pairing}`;
+      if (!seen || !fresh(seen, await clock(tx))) return unavailable;
+      // The job's own row is what counts. An end, a yes and another call all wait for it, so everything is asked again once it is held.
+      const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE id=${seen.id} FOR UPDATE`;
+      const version = await glance(tx, seen.user_id);
       const now = await clock(tx);
-      if (!row || Math.abs(input.at - now) > 30_000 || BigInt(row.last_stamp) >= BigInt(input.at)) return unavailable;
+      if (!row || !fresh(row, now)) return unavailable;
       const job = view(row, version, now);
-      const result = propose(job, call, now);
       if (job.state !== 'open') return unavailable;
+      const result = propose(job, call, now);
       const proposals = result.ok && result.job ? result.job.proposals : job.proposals;
       await tx`UPDATE assistant_jobs SET last_stamp=${input.at},proposals=${tx.json(proposals)} WHERE id=${row.id}`;
       return result.ok && result.job ? { ...result, advice: guidance(result.job) } : result;

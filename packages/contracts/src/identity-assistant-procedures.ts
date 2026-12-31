@@ -3,6 +3,8 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 const pairing = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** 32 bytes made in the owner's browser. The connector file carries them, the service first knows only their SHA-256 (`claim`). */
+const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 // Separate fractions to keep the same positive, six-place check in every client's schema.
 const amount = z.union([
   z.string().regex(/^[1-9]\d{0,14}(?:\.\d{1,6})?$/),
@@ -51,7 +53,7 @@ export const assistantProposal = z.discriminatedUnion('tool', [test, run, pay]);
 export const assistantCall = z.union([
   assistantProposal,
   z.strictObject({ tool: z.enum(['access', 'status', 'watch']) }),
-  z.strictObject({ tool: z.literal('hello'), invite: z.uuid() }),
+  z.strictObject({ tool: z.literal('hello'), invite: z.uuid(), secret }),
 ]);
 export type AssistantCall = z.infer<typeof assistantCall>;
 export type AssistantProposal = z.infer<typeof assistantProposal>;
@@ -116,8 +118,8 @@ export type AssistantJob = z.infer<typeof assistantJob>;
 export const assistantInvite = z.strictObject({ id: z.uuid(), until: z.iso.datetime(), pairing: pairing.nullable() });
 export type AssistantInvite = z.infer<typeof assistantInvite>;
 const decision = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('invite') }),
-  z.strictObject({ action: z.literal('pair'), pairing, until: z.iso.datetime(), invite: z.uuid().optional() }),
+  z.strictObject({ action: z.literal('invite'), claim: secret }),
+  z.strictObject({ action: z.literal('pair'), pairing, until: z.iso.datetime(), invite: z.uuid() }),
   z.strictObject({ action: z.literal('end'), id: z.uuid() }),
   z.strictObject({ action: z.literal('stop') }),
   z.strictObject({

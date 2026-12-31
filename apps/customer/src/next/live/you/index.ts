@@ -46,6 +46,7 @@ export function createPerson(deps: {
   const inbox = (owner: string) => ({
     owner,
     now: assistant,
+    pairing: () => import('../rooms/your-ai/index.ts'),
     async decide(input: AssistantDecision): Promise<AssistantReply> {
       const refused = { ok: false, reason: 'unavailable' } as const;
       if (!owner || userId.read() !== owner) return refused;

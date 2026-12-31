@@ -13,6 +13,7 @@
 import type { AssistantInvite, AssistantDecision, AssistantJob, AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
 import type { Dec, Live, Time } from '../plug.ts';
 import type { Letters } from './letters.ts';
+import type { Pairing } from './rooms/ai.ts';
 
 // ---------------------------------------------------------------- answers
 
@@ -377,10 +378,12 @@ export interface Key {
   used: Time | null;
   over: { at: Time; words: string } | null;
 }
-export type { AssistantJob, AssistantProposal } from '@intafaced/contracts/identity-assistant-procedures';
+export type { AssistantInvite, AssistantJob, AssistantProposal } from '@intafaced/contracts/identity-assistant-procedures';
 
 export interface AssistantInbox {
   owner: string;
+  /** Fetched when somebody connects an assistant. */
+  pairing(): Promise<Pairing>;
   now: Live<{ enabled: boolean; invite?: AssistantInvite | undefined; canStart?: boolean | undefined; jobs: AssistantJob[] }>;
   decide(input: AssistantDecision): Promise<AssistantReply>;
 }

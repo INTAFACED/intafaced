@@ -1,30 +1,25 @@
 import { sentence } from '../../../base/assistant-sentence.ts';
 export { sentence };
-import type { Connector } from '../../../plug/rooms/ai.ts';
+import type { AssistantInbox } from '../../../plug/person.ts';
+import type { Connector, Invitation } from '../../../plug/rooms/ai.ts';
 import { z } from 'zod';
 import { assistantProposal } from '@intafaced/contracts/identity-assistant-procedures';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import template from './connector.mjs?raw';
+import { words } from './words.ts';
 
-const words = (
-  'amber apple arch arrow atlas beach birch blue boat breeze bridge brook brown cabin cloud coral ' +
-  'crane dawn delta dune eagle earth ember fern field flame forest frost garden gold grape green ' +
-  'harbor hill honey island jade kite lake leaf lemon light lily maple moon moss oak ocean ' +
-  'olive orchid pearl pine plum pond rain reef river rose sand silver sky stone sun wave'
-).split(' ');
-const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-export function matching(code: string): string {
-  return code
-    .slice(0, 6)
-    .split('')
-    .map((c) => words[alphabet.indexOf(c)])
-    .join(' ');
+/** What the person compares: six words over the whole key and this one invitation. The connector works out the same six from its own key. */
+export function matching(invite: string, pairing: string): string {
+  const sum = BigInt('0x' + bytesToHex(sha256(utf8ToBytes(`assistant-pairing/v1\n${invite}\n${pairing}`)))) >> 190n;
+  return [55n, 44n, 33n, 22n, 11n, 0n].map((bits) => words[Number((sum >> bits) & 2047n)]).join(' ');
 }
 const descriptions = {
   test: 'Prepare one test. For 1h use 90 days and ema_cross or sma_cross. For 1m use 2 days and sma_above_hold, which exits only at the stop or end. The owner confirms in Lab.',
   prepare_run: 'Prepare a run of this test with exact limits and end. The owner confirms in the app.',
   prepare_payment:
     'Prepare one USDC draft by handle. For group access include membership with the public offer code, chat, period and free days. Never substitute a direct transfer. No signature or payment.',
-  access: 'Show matching words before approval and access to this job afterwards.',
+  access: 'Show the six connection words before approval and access to this job afterwards.',
   status:
     'Read owner-shared Lab figures. Say when results lost money after costs and advise against running a losing idea. Unshared results are unknown.',
   watch: 'Read a confirmed stop and its reason. Missing reports are unknown, never proof of safety.',
@@ -39,17 +34,38 @@ const tools = Object.entries(descriptions).map(([name, description]) => {
     annotations: { readOnlyHint: !schema, idempotentHint: true, destructiveHint: false, openWorldHint: false },
   };
 });
-export function download(invite: string) {
-  const origin = window.location.origin;
-  if (window.location.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)) return false;
-  const source = template.replace(/['"]__SETTINGS__['"]/, () => JSON.stringify({ origin, invite, words, tools }));
-  const link = document.createElement('a');
-  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-  link.href = url;
-  link.download = 'intafaced-' + invite + '.mjs';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
-  return true;
+const text = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
+/** The whole connector as text. It holds the secret, so it goes into the person's download and nowhere else. */
+export const connector = (origin: string, invite: string, secret: string) =>
+  template.replace(/['"]__SETTINGS__['"]/, () => JSON.stringify({ origin, invite, secret, words, tools }));
+/**
+ * Opens an invitation that only the file it saves can answer. The service gets the hash of the secret, and neither the page, the file's name nor the
+ * command shows it. Null: no invitation was opened.
+ */
+export async function begin(inbox: Pick<AssistantInbox, 'decide'>): Promise<Invitation | null> {
+  const { origin, protocol, hostname } = window.location;
+  if (protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) return null;
+  const secret = text(crypto.getRandomValues(new Uint8Array(32)));
+  const reply = await inbox.decide({ action: 'invite', claim: text(sha256(utf8ToBytes(secret))) });
+  if (!reply.ok || !reply.invite) return null;
+  const { id } = reply.invite;
+  const file = 'intafaced-' + id.slice(0, 8) + '.mjs';
+  return {
+    id,
+    file,
+    save() {
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(new Blob([connector(origin, id, secret)], { type: 'text/javascript' }));
+      link.href = url;
+      link.download = file;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    },
+  };
 }
 
 export const job: Connector['job'] = (job, now) => ({

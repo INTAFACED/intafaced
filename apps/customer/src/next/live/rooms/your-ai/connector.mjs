@@ -1,17 +1,16 @@
 // A local, single-process MCP connector. The only private key it uses is born and discarded here.
 import { createInterface } from 'node:readline';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 
 const settings = '__SETTINGS__';
-const { origin, tools, invite, words } = settings;
+// `secret` opens one invitation, once and within five minutes. After that this file is worth nothing.
+const { origin, tools, invite, secret, words } = settings;
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const pairing = publicKey.export({ format: 'jwk' }).x;
-const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const match = pairing
-  .slice(0, 6)
-  .split('')
-  .map((c) => words[alphabet.indexOf(c)])
-  .join(' ');
+// Six of 2,048 words, 66 bits, over the whole key and the invitation. `matching` in index.ts says the same.
+const sum = BigInt('0x' + createHash('sha256').update(`assistant-pairing/v1\n${invite}\n${pairing}`).digest('hex')) >> 190n;
+const match = [55n, 44n, 33n, 22n, 11n, 0n].map((bits) => words[Number((sum >> bits) & 2047n)]).join(' ');
+const hello = () => ask({ tool: 'hello', invite, secret });
 const answer = (data, isError = false) => ({ content: [{ type: 'text', text: JSON.stringify(data) }], isError });
 let last = 0;
 async function ask(call) {
@@ -55,15 +54,21 @@ async function handle({ method, params }) {
   try {
     const data = await ask({ tool: name, ...args });
     if (name === 'access' && !data.ok) {
-      await ask({ tool: 'hello', invite });
-      return answer({ match, spend: '0', instructions: 'Compare all six words in Your AI before connecting. No money can move here.' });
+      await hello();
+      return answer({
+        match,
+        spend: '0',
+        instructions:
+          'Show the owner these six words. They connect in the app only if it shows the same six. If it shows others or none, they press Start again there and use the new file. No money can move here.',
+      });
     }
     return answer({ ...data, spendAuthority: '0', authority: 'drafts_only' }, !data.ok);
   } catch {
     return answer({ error: 'No answer. Check this job in the app.' }, true);
   }
 }
-void ask({ tool: 'hello', invite }).catch(() => {});
+process.stderr.write('Your connection words: ' + match + '\n');
+void hello().catch(() => {});
 for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   let id = null;
   try {

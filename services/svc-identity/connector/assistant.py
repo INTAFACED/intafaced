@@ -1,4 +1,4 @@
-"""Python client for the same local connector, using just the standard library."""
+"""Python client for the connector file downloaded under Your AI, using just the standard library."""
 
 from contextlib import contextmanager
 from pathlib import Path
@@ -8,10 +8,9 @@ import json
 
 
 @contextmanager
-def connect(origin):
-    """The public pairing code comes from call("access"). Closing drops the signer."""
-    entry = Path(__file__).with_name("stdio.ts")
-    with Popen(["node", "--experimental-strip-types", str(entry), origin],
+def connect(file):
+    """`file` is the downloaded connector. The words to compare come from call("access"). Closing drops the signer."""
+    with Popen(["node", str(Path(file).resolve(strict=True))],
                stdin=PIPE, stdout=PIPE, text=True) as server:
         lock = Lock()
         sequence = 0

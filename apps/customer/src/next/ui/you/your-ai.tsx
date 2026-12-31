@@ -9,16 +9,9 @@ import { pct } from '../lab/words.ts';
 import { ReviewRun, CheckRecipient } from './assistant-review.tsx';
 import { cash, day, hour, useKnown, usePlug } from '../columns/kit.tsx';
 import { Press } from './bits.tsx';
+import { Connect } from './your-ai-connect.tsx';
 
 const when = (iso: string) => day(Date.parse(iso)) + ' at ' + hour(Date.parse(iso));
-const refusal = {
-  unavailable: 'Couldn’t confirm that change. Check the list before trying again.',
-  expired: 'Choose a new end time and pair again.',
-  changed: 'That job already has different instructions. Start a new job.',
-  limit: 'You’ve reached the daily pairing limit. Try again tomorrow.',
-  invalid: 'Check the public code from your assistant.',
-  wrong_order: 'Prepare the test first.',
-};
 type Test = Extract<AssistantProposal, { tool: 'test' }>;
 export { sentence };
 function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id: string) => void }) {
@@ -178,12 +171,8 @@ function Proposal({ proposal: p, ...view }: { proposal: AssistantProposal } & Jo
 function Inbox({ inbox }: { inbox: AssistantInbox }) {
   const now = useNow(1000);
   const list = useLive(inbox.now);
-  const [code, setCode] = useState('');
-  const [hours, setHours] = useState(1);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const [review, setReview] = useState('');
-  const valid = /^[A-Za-z0-9_-]{43}$/.test(code);
   if (list.is !== 'known')
     return (
       <p className="y-say">
@@ -193,21 +182,16 @@ function Inbox({ inbox }: { inbox: AssistantInbox }) {
   if (!list.value.enabled) return null;
   const canStart = list.value.canStart === true;
   const open = list.value.jobs.filter((j) => j.state === 'open' && Date.parse(j.until) > now);
-  async function decide(job?: AssistantJob) {
+  async function end(id: string) {
     if (busy) return;
     setBusy(true);
     setNote('');
-    const r = await inbox.decide(job ? { action: 'end', id: job.id } : { action: 'pair', pairing: code, until: review });
+    const r = await inbox.decide({ action: 'end', id });
     setBusy(false);
-    if (!r.ok) return setNote(refusal[r.reason]);
-    if (!job) {
-      setCode('');
-      setReview('');
-    }
     setNote(
-      job
+      r.ok
         ? 'Disconnected. Open drafts are gone. Check active runs in Lab.'
-        : 'Connected for one job. Ask your assistant to prepare the idea.',
+        : 'Couldn’t confirm that change. Check the list before trying again.',
     );
   }
   return (
@@ -224,50 +208,12 @@ function Inbox({ inbox }: { inbox: AssistantInbox }) {
           ) : (
             <p className="y-say">Waiting for a draft.</p>
           )}
-          <Press small quiet off={busy} press={() => void decide(job)}>
+          <Press small quiet off={busy} press={() => void end(job.id)}>
             Disconnect and clear drafts
           </Press>
         </section>
       ))}
-      {review ? (
-        <>
-          <p className="y-lead">Pair until {when(review)}?</p>
-          <p className="y-say">Check the public code matches the connector you started.</p>
-          <code style={{ overflowWrap: 'anywhere' }}>{code}</code>
-          <Press off={busy || Date.parse(review) <= now} press={() => void decide()}>
-            Pair for one job
-          </Press>
-          <Press quiet off={busy} press={() => setReview('')}>
-            Back
-          </Press>
-        </>
-      ) : (
-        <>
-          <label className="y-field">
-            <span>Public code</span>
-            <input
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={code}
-              onChange={(e) => setCode(e.currentTarget.value.trim())}
-              placeholder="From the access tool"
-            />
-          </label>
-          {code && !valid ? <p className="y-wrong">Use the 43 characters from your connector. Never enter a wallet or API key.</p> : null}
-          <label className="y-field">
-            <span>Allow for</span>
-            <select value={hours} onChange={(e) => setHours(Number(e.currentTarget.value))}>
-              <option value={1}>1 hour</option>
-              <option value={4}>4 hours</option>
-              <option value={24}>24 hours</option>
-            </select>
-          </label>
-          <Press quiet off={!valid || busy} press={() => setReview(new Date(Date.now() + hours * 3_600_000).toISOString())}>
-            Review connection
-          </Press>
-        </>
-      )}
+      <Connect inbox={inbox} invite={list.value.invite} now={now} />
       {note ? (
         <p role="status" className="y-say">
           {note}

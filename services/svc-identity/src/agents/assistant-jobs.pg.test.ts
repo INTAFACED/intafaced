@@ -1,6 +1,6 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { postgresAvailable } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { applySelfFreeze, mintFreezeLink, redeemFreezeLink } from '../auth/freeze-link.js';
@@ -15,8 +15,7 @@ function connector() {
   let last = Date.now();
   return {
     pairing,
-    proof: (request: unknown) => {
-      const at = ++last;
+    proof: (request: unknown, at = ++last) => {
       const body = JSON.stringify(request);
       return {
         pairing,
@@ -91,7 +90,20 @@ if (await postgresAvailable(url)) {
     { id: string }[]
   >`INSERT INTO users(handle,email,password_hash) VALUES('first_ai','one@example.test','none'),('other_ai','two@example.test','none') RETURNING id`;
   if (!a || !b) throw new Error('Expected two owners');
-  const pair = (pairing: string) => ({ action: 'pair' as const, pairing, until: new Date(Date.now() + 3600000).toISOString() });
+  const until = (ms = 3600000) => new Date(Date.now() + ms).toISOString();
+  /** What the owner's browser does: it keeps the secret in the file it saves and tells the service its hash. */
+  const invited = async (on: AssistantJobs, user: string) => {
+    const secret = randomBytes(32).toString('base64url');
+    const r = await on.decide(user, { action: 'invite', claim: createHash('sha256').update(secret).digest('base64url') });
+    const invite = r.ok && r.invite ? r.invite.id : randomUUID();
+    return { ok: r.ok, invite, hello: { tool: 'hello', invite, secret } };
+  };
+  /** The whole of it: an invitation, the program from the file, and the owner's yes. */
+  const pair = async (user: string, c: ReturnType<typeof connector>, on = jobs) => {
+    const { invite, hello } = await invited(on, user);
+    await on.ask(c.proof(hello));
+    return on.decide(user, { action: 'pair', pairing: c.pairing, until: until(), invite });
+  };
   const [control] = await db.sql<
     { id: string }[]
   >`INSERT INTO users(handle,email,password_hash) VALUES('ctrl_ai','control@example.test','none') RETURNING id`;
@@ -108,9 +120,9 @@ if (await postgresAvailable(url)) {
       const user = person.id;
       const c = connector();
       const other = connector();
-      expect((await jobs.decide(user, pair(c.pairing))).ok).toBe(true);
-      expect((await jobs.decide(control.id, pair(other.pairing))).ok).toBe(true);
-      expect((await jobs.decide(user, { action: 'invite' })).ok).toBe(true);
+      expect((await pair(user, c)).ok).toBe(true);
+      expect((await pair(control.id, other)).ok).toBe(true);
+      expect((await invited(jobs, user)).ok).toBe(true);
       expect((await jobs.list(user)).invite).toBeDefined();
       expect((await jobs.ask(c.proof(test))).ok).toBe(true);
       expect(await jobs.connections(user, false)).toHaveLength(2);
@@ -129,8 +141,8 @@ if (await postgresAvailable(url)) {
       expect((await jobs.list(user)).jobs[0]).toMatchObject({ state: 'ended', proposals: [] });
       expect(await db.sql`SELECT id FROM assistant_invites WHERE user_id=${user}`).toHaveLength(0);
       if (action === 'freeze' || action === 'mail') {
-        expect((await jobs.decide(user, { action: 'invite' })).ok).toBe(false);
-        expect((await jobs.decide(user, pair(connector().pairing))).ok).toBe(false);
+        expect((await invited(jobs, user)).ok).toBe(false);
+        expect((await pair(user, connector())).ok).toBe(false);
       }
       await jobs.decide(control.id, { action: 'stop' });
     },
@@ -138,27 +150,113 @@ if (await postgresAvailable(url)) {
   it('permits only a matching, signed invitation that the owner has confirmed, once and before Stop', async () => {
     const c = connector(),
       other = connector();
-    const invitation = await jobs.decide(a.id, { action: 'invite' });
-    if (!invitation.ok || !invitation.invite) throw new Error('missing invitation');
-    const invite = invitation.invite.id;
-    const hello = { tool: 'hello', invite };
+    const { invite, hello } = await invited(jobs, a.id);
+    const yes = { action: 'pair' as const, until: until(), invite };
     await jobs.ask(c.proof(hello));
     await jobs.ask(other.proof(hello));
     expect((await jobs.list(a.id)).invite?.pairing).toBe(c.pairing);
     expect((await jobs.ask(c.proof(test))).ok).toBe(false);
-    expect((await jobs.decide(a.id, { ...pair(other.pairing), invite })).ok).toBe(false);
-    expect((await jobs.decide(b.id, { ...pair(c.pairing), invite })).ok).toBe(false);
-    expect((await jobs.decide(a.id, { ...pair(c.pairing), invite })).ok).toBe(true);
+    expect((await jobs.decide(a.id, { ...yes, pairing: other.pairing })).ok).toBe(false);
+    expect((await jobs.decide(b.id, { ...yes, pairing: c.pairing })).ok).toBe(false);
+    expect((await jobs.decide(a.id, { ...yes, pairing: c.pairing })).ok).toBe(true);
     expect((await jobs.ask(c.proof(test))).ok).toBe(true);
-    const next = await jobs.decide(a.id, { action: 'invite' });
-    if (!next.ok || !next.invite) throw new Error('missing next');
-    await jobs.ask(other.proof({ tool: 'hello', invite: next.invite.id }));
+    const next = await invited(jobs, a.id);
+    await jobs.ask(other.proof(next.hello));
+    expect((await jobs.list(a.id)).invite?.pairing).toBe(other.pairing);
     await jobs.decide(a.id, { action: 'stop' });
-    expect((await jobs.decide(a.id, { ...pair(other.pairing), invite: next.invite.id })).ok).toBe(false);
+    expect((await jobs.decide(a.id, { ...yes, invite: next.invite, pairing: other.pairing })).ok).toBe(false);
+  });
+  it('keeps an open invitation for the program that has the owner’s own file, whoever asks first', async () => {
+    const mine = connector(),
+      other = connector();
+    const { invite, hello } = await invited(jobs, a.id);
+    for (const secret of [randomBytes(32).toString('base64url'), createHash('sha256').update(hello.secret).digest('base64url')])
+      await jobs.ask(other.proof({ ...hello, secret }));
+    expect((await jobs.list(a.id)).invite).toMatchObject({ id: invite, pairing: null });
+    // One that was opened before invitations carried a secret stays closed to everybody.
+    await db.sql`UPDATE assistant_invites SET claim=NULL WHERE id=${invite}`;
+    await jobs.ask(other.proof(hello));
+    expect((await jobs.list(a.id)).invite?.pairing).toBeNull();
+    const again = await invited(jobs, a.id);
+    await jobs.ask(other.proof(hello));
+    await jobs.ask(mine.proof(again.hello));
+    await jobs.ask(other.proof(again.hello));
+    expect((await jobs.list(a.id)).invite).toMatchObject({ id: again.invite, pairing: mine.pairing });
+    await jobs.decide(a.id, { action: 'stop' });
+  });
+  it('answers a program and the owner’s list while a decision on the account is still open', async () => {
+    const c = connector(),
+      stranger = connector(),
+      ended = connector();
+    await pair(a.id, ended);
+    await jobs.decide(a.id, { action: 'stop' });
+    await pair(a.id, c);
+    const { hello } = await invited(jobs, a.id);
+    const used = c.proof({ tool: 'status' });
+    expect((await jobs.ask(used)).ok).toBe(true);
+    let release = () => {};
+    let held = () => {};
+    const isHeld = new Promise<void>((done) => (held = done));
+    const decision = db.sql.begin(async (tx) => {
+      await tx`SELECT id FROM users WHERE id=${a.id} FOR UPDATE`;
+      held();
+      await new Promise<void>((done) => (release = done));
+    });
+    await isHeld;
+    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the end of a wait for a real Postgres lock, reached only when the test is red
+    const soon = <T>(work: Promise<T>) => Promise.race([work, new Promise<'waits'>((done) => setTimeout(done, 5000, 'waits'))]);
+    try {
+      const late = c.proof({ tool: 'status' }, Date.now() + 60_000);
+      const asked = [ended.proof({ tool: 'status' }), used, late, stranger.proof({ tool: 'status' })].map((proof) => jobs.ask(proof));
+      for (const answer of asked) expect(await soon(answer)).toEqual({ ok: false, reason: 'unavailable' });
+      expect(await soon(jobs.ask(c.proof({ tool: 'status' })))).toMatchObject({ ok: true });
+      expect(await soon(jobs.ask(stranger.proof(hello)))).toEqual({ ok: false, reason: 'unavailable' });
+      expect(await soon(jobs.list(a.id))).toMatchObject({ enabled: true });
+    } finally {
+      release();
+      await decision;
+    }
+    await jobs.decide(a.id, { action: 'stop' });
+  });
+  it('counts what stands in the job’s own row, when an end or the same call comes in between', async () => {
+    const between = async (c: ReturnType<typeof connector>, change: string, calls: readonly unknown[]) => {
+      let asked: Promise<{ ok: boolean }[]> = Promise.resolve([]);
+      await db.sql.begin(async (tx) => {
+        await tx`SELECT id FROM assistant_jobs WHERE pairing=${c.pairing} FOR UPDATE`;
+        const proofs = calls.map((call) => c.proof(call));
+        asked = Promise.all(proofs.concat(proofs).map((proof) => jobs.ask(proof)));
+        // Every one of them has read the job by now and waits for its row.
+        await vi.waitFor(async () => {
+          const [n] =
+            await db.sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'`;
+          expect(n?.n).toBe(proofs.length * 2);
+        }, 20_000);
+        await tx.unsafe(change);
+      });
+      return (await asked).filter((one) => one.ok).length;
+    };
+    const once = connector();
+    await pair(a.id, once);
+    expect(await between(once, 'SELECT 1', [test])).toBe(1);
+    const over = connector();
+    await pair(a.id, over);
+    expect(
+      await between(over, `UPDATE assistant_jobs SET ended_at=clock_timestamp(),proposals='[]' WHERE pairing='${over.pairing}'`, [test]),
+    ).toBe(0);
+    expect((await jobs.list(a.id)).jobs[0]).toMatchObject({ state: 'ended', proposals: [] });
+    const frozen = connector();
+    await pair(a.id, frozen);
+    expect(await between(frozen, `UPDATE users SET identity_control_version=identity_control_version+1 WHERE id='${a.id}'`, [test])).toBe(
+      0,
+    );
+    const [row] = await db.sql`SELECT proposals FROM assistant_jobs WHERE pairing=${frozen.pairing}`;
+    expect(row?.proposals).toEqual([]);
+    await jobs.decide(a.id, { action: 'stop' });
   });
   it('shares numbers with one pairing only, checks ownership before the Lab read and checks again afterwards', async () => {
-    const { pairing, proof } = connector();
-    const grant = await jobs.decide(a.id, pair(pairing));
+    const c = connector();
+    const { proof } = c;
+    const grant = await pair(a.id, c);
     if (!grant.ok || !grant.job) throw new Error('missing job');
     const id = grant.job.id;
     await jobs.ask(proof(test));
@@ -205,8 +303,9 @@ if (await postgresAvailable(url)) {
     expect((await jobs.ask(proof({ tool: 'status' }))).ok).toBe(false);
   });
   it('keeps a short practice rule separate from the 90-day hourly test', async () => {
-    const { pairing, proof } = connector();
-    await jobs.decide(a.id, pair(pairing));
+    const c = connector();
+    const { proof } = c;
+    await pair(a.id, c);
     const one = { ...test, interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 3 };
     expect((await jobs.ask(proof({ ...one, days: 90 }))).ok).toBe(false);
     expect((await jobs.ask(proof({ ...one, rule: 'sma_cross' }))).ok).toBe(false);
@@ -216,9 +315,10 @@ if (await postgresAvailable(url)) {
     await jobs.decide(a.id, { action: 'stop' });
   });
   it('pins exactly the reviewed version and terms until Stop, scoped to the owner and test machines', async () => {
-    const { pairing, proof } = connector();
+    const c = connector();
+    const { proof } = c;
     const local = new AssistantJobs(db.sql, true, true);
-    const granted = await local.decide(a.id, pair(pairing));
+    const granted = await pair(a.id, c, local);
     if (!granted.ok || !granted.job) throw new Error('missing job');
     const id = granted.job.id;
     const limits = {
@@ -288,7 +388,9 @@ if (await postgresAvailable(url)) {
   });
   it('serializes conflicting drafts, scopes to one owner and fences replays, revocation and control changes', async () => {
     const { pairing, proof } = connector();
-    const request = pair(pairing);
+    const { invite, hello } = await invited(jobs, a.id);
+    await jobs.ask(proof(hello));
+    const request = { action: 'pair' as const, pairing, until: until(), invite };
     expect((await jobs.ask(proof(test))).ok).toBe(false);
     const grant = await jobs.decide(a.id, request);
     if (!grant.ok || !grant.job) throw new Error('expected a job');
@@ -306,13 +408,13 @@ if (await postgresAvailable(url)) {
     expect(both.filter((r) => r.ok)).toHaveLength(1);
     expect((await jobs.list(a.id)).jobs[0]?.proposals).toHaveLength(2);
     const disabled = new AssistantJobs(db.sql, false);
-    expect((await disabled.decide(a.id, pair(connector().pairing))).ok).toBe(false);
+    expect((await pair(a.id, connector(), disabled)).ok).toBe(false);
     expect((await disabled.decide(a.id, { action: 'stop' })).ok).toBe(true);
     expect((await jobs.ask(proof({ tool: 'status' }))).ok).toBe(false);
     expect((await jobs.list(a.id)).jobs[0]).toMatchObject({ state: 'ended', proposals: [] });
     expect((await jobs.decide(a.id, request)).ok).toBe(false);
     const next = connector();
-    await jobs.decide(a.id, pair(next.pairing));
+    await pair(a.id, next);
     await db.sql`UPDATE users SET identity_control_version=identity_control_version+1 WHERE id=${a.id}`;
     expect((await jobs.ask(next.proof(test))).ok).toBe(false);
   });
