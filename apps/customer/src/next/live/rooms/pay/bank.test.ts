@@ -36,3 +36,20 @@ it('clears a declined invoice and gives the spending figure checked by the bank'
     message,
   });
 });
+
+it('binds a skip to one month and keeps a whole-plan stop distinct', async () => {
+  const call = vi.fn().mockResolvedValue({ ok: true, data: [] });
+  const moved = vi.fn();
+  const bank = bankPay(
+    partial<CheckoutDeps>({
+      api: () => partial<ReturnType<CheckoutDeps['api']>>({ call }),
+      userId: { read: () => 'u1', watch: () => () => undefined },
+      moved,
+      again: vi.fn(),
+    }),
+  );
+  await bank.skipMonth?.('rent', 'february');
+  await bank.cancel('rent');
+  expect(call.mock.calls.map((args) => args[1])).toEqual([{ monthlyPlan: 'rent', skip: 'february' }, { id: 'rent' }]);
+  expect(moved).toHaveBeenCalledTimes(2);
+});

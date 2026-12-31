@@ -1,5 +1,5 @@
-import { dayDate, clockTime } from '../../../../shared/time.ts';
 import { lazy, Suspense, useState, type JSX, type ReactNode } from 'react';
+import { billGoes, billTime } from '../../../base/bill-goes.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
@@ -20,17 +20,21 @@ export function paydayLine(current: Known<PaydayPlan>, now: number, left?: Told,
   if (current.is !== 'known') return current.is === 'old' ? 'Checking payday…' : NOTHING_SET;
   if (!current.value.weekly) return NOTHING_SET;
   const { bills = [], moves, rule } = current.value;
-  const frozen = bills.find((b) => b.stage === 'cancelling' && b.releaseFrozen);
-  if (frozen) return frozen.name + ' · stopped · held until you unfreeze';
-  const late = bills.find((bill) => !['cancelled', 'paid'].includes(bill.stage) && Date.parse(bill.dueAt) <= now);
+  // One that asks for a yes or a no comes before all that takes care of itself.
+  for (const bill of bills) if (billGoes(bill, now, halted).is === 'asks') return bill.name + ' · review missed payment';
+  for (const bill of bills) {
+    const goes = billGoes(bill, now, halted);
+    if (goes.is === 'ending' && goes.held) return bill.name + ' · stopped · held until you unfreeze';
+  }
+  const late = bills.find((bill) => billGoes(bill, now, halted).is !== 'over' && Date.parse(bill.dueAt) <= now);
   if (late) {
-    if (late.pause === 'unknown') return late.name + ' · checking account';
-    if (late.pause === 'paused') return late.name + ' · account frozen';
-    if (late.pause) return late.name + ' · review missed payment';
-    if (late.stage === 'cancelling') return late.name + ' · checking release';
-    if (late.stage === 'waiting') return late.name + ' · past due';
-    if (late.leavesAt && Date.parse(late.leavesAt) > now) return late.name + ' · leaves at ' + late.leavesAt.slice(11, 16) + ' UTC';
-    return late.name + ' · awaiting receipt';
+    const goes = billGoes(late, now, halted);
+    if (goes.is === 'unsure') return late.name + ' · checking account';
+    if (goes.is === 'paused') return late.name + ' · account frozen';
+    if (goes.is === 'ending') return late.name + ' · checking release';
+    if (goes.is === 'leaves' && !goes.set) return late.name + ' · past due';
+    if (goes.is === 'leaves' && !goes.due) return late.name + ' · leaves from ' + billTime(goes.from);
+    return late.name + (goes.is === 'sent' ? ' · awaiting receipt' : goes.is === 'going' ? ' · being checked' : ' · due now');
   }
   if (
     moves.some(
@@ -69,21 +73,13 @@ function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
   const trading = useLive(plug.spend?.trading ?? NOT_YET);
   const left = current.is === 'known' ? leftOver(moneyOf(current.value, spending, trading), current.value.bills) : undefined;
   const now = Date.now();
-  const first =
-    current.is === 'known' && current.value.weekly
-      ? current.value.bills?.find((b) => !['cancelled', 'paid'].includes(b.stage) && Date.parse(b.dueAt) <= now)
-      : undefined;
-  const at = first?.leavesAt ? Date.parse(first.leavesAt) : 0;
-  const line =
-    first?.stage === 'reserved' && !first.pause && at > now
-      ? first.name + ' · leaves ' + dayDate(at) + ', ' + clockTime(at)
-      : paydayLine(
-          current,
-          now,
-          left,
-          halted,
-          underWay(followed, current.is === 'known' ? readyOf(current.value).move?.moveKey : undefined),
-        );
+  const line = paydayLine(
+    current,
+    now,
+    left,
+    halted,
+    underWay(followed, current.is === 'known' ? readyOf(current.value).move?.moveKey : undefined),
+  );
   return <span>{useCovered(line)} ›</span>;
 }
 

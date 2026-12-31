@@ -151,6 +151,8 @@ export interface PayItem {
   heldBack?: true;
   /** Its amount is already kept in the wallet for it: what there is to pay with leaves it out, and paying this one needs nothing beside it. */
   setAside?: true;
+  /** Why it was turned down after they had confirmed it. Nothing of it was sent, and it never goes by itself. */
+  refused?: string;
   /** While it stops: how many minutes that usually takes on this network, from the network itself. Not known: it isn't there. */
   settles?: number;
   /** Until when: an ask can be paid, a link can be collected. */

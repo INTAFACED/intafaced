@@ -9,6 +9,10 @@
 
 #[path = "automations_pay_yourself_db/bank.rs"]
 mod bank_receipts;
+#[path = "automations_pay_yourself_db/friday.rs"]
+mod friday;
+#[path = "automations_pay_yourself_db/monthly.rs"]
+mod monthly;
 
 use crate::support;
 
@@ -200,6 +204,9 @@ impl RealisedSource for Trade {
         since: Instant,
         until: Instant,
     ) -> Result<Read, Refusal> {
+        if user_id == friday::FAILED {
+            return Err(Refusal::Other("No trading result".into()));
+        }
         let mut answer = self.realised(user_id, asset, since, Some(until))?;
         if let Read::Realised(r) = &mut answer {
             r.venue_id = "intafaced-practice".to_owned();
@@ -832,6 +839,11 @@ fn a_week_with_no_profit_prepares_nothing_and_a_failed_read_leaves_the_rule_due_
         ),
         2
     );
+    assert_eq!(
+        run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).1,
+        json::parse(r#"{"prepared":0,"nothing":0,"unread":0}"#).unwrap()
+    );
+    set_now("2026-11-20T00:00:30Z");
     b.trade.answers(realised("-5", &[(OWNER, "-5")]));
     assert_eq!(
         run_due(&b, Some("svc-bank"), r#"{"limit":1}"#).1,

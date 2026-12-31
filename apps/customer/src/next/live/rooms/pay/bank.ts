@@ -40,6 +40,13 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
     if (!answer.ok) throw new Error('The bank hasn’t confirmed this. Check your transfers before trying again.');
     return answer.data;
   }
+  async function cancel(choice: { id: string } | { monthlyPlan: string; skip: string }) {
+    const orders = await request(() => api().call(BANK_PAY_CANCEL, choice), true);
+    moved();
+    const who = userId.read();
+    if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
+    return orders;
+  }
   return {
     receive: () => request(() => api().call(BANK_PAY_RECEIVE, undefined)),
     async home() {
@@ -58,13 +65,8 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
       if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
       return receipt;
     },
-    async cancel(id) {
-      const orders = await request(() => api().call(BANK_PAY_CANCEL, { id }), true);
-      moved();
-      const who = userId.read();
-      if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
-      return orders;
-    },
+    cancel: (id) => cancel({ id }),
+    skipMonth: (monthlyPlan, skip) => cancel({ monthlyPlan, skip }),
     orders: () => request(() => api().call(BANK_PAY_ORDERS, undefined)),
   };
 }

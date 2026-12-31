@@ -1,12 +1,12 @@
 /** What the Savings room is made of, the same on a laptop and on the phone: what there is, the switch, what moved, and a bad day to try out. */
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
-import { cmp, isDec, round } from '../../../base/dec.ts';
+import { cmp, isDec } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Refused } from '../../../plug.ts';
 import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/savings.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, canUse, Sum, useOne } from '../family.tsx';
-import { earned, firstMove, heldSays, lossSays, moveNow, moveSays, nextSays, paidBy, rateSays, stateSays, reach } from './words.ts';
+import { earned, firstMove, heldSays, inIt, lossSays, moveNow, moveSays, nextSays, paidBy, rateSays, stateSays, reach } from './words.ts';
 import './savings.css';
 
 export function useSavings(engine: SavingsPart) {
@@ -55,7 +55,7 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
   return (
     <div className="sv-there">
       <h2>In savings</h2>
-      <Sum>{s ? cash(round(s.worth, 2, 'floor')) : '–'}</Sum>
+      <Sum>{s ? inIt(s.worth) : '–'}</Sum>
       <p className={says.warn ? 'rk-warn' : 'rk-note'}>{says.line}</p>
       <dl>
         <div>

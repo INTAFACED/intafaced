@@ -172,6 +172,7 @@ pub struct DoorConfig {
 }
 
 pub struct BankDoor {
+    monthly_bills: bool,
     transfer_bank: Option<crate::automations::bank::Bank>,
     bank_configured: bool,
     issuer_notices: Option<crate::cards::network::Receiver>,
@@ -252,6 +253,10 @@ impl BankDoor {
             None
         };
         Ok(BankDoor {
+            monthly_bills: config
+                .env
+                .get("BANK_MONTHLY_BILLS")
+                .is_some_and(|s| s == "on"),
             transfer_bank: crate::automations::bank::Bank::setting(&config.env)?,
             bank_configured: crate::timers::bank_configured(&config.env),
             issuer_notices: crate::cards::network::Receiver::setting(&config.env)?,
@@ -415,6 +420,7 @@ impl BankDoor {
         f(&crate::automations::Deps {
             t: &t,
             w: &self.automations,
+            monthly_bills: self.monthly_bills && self.transfer_bank.is_some(),
             transfer_bank: self.transfer_bank.as_ref(),
         })
     }

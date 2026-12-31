@@ -876,6 +876,13 @@
     margin-left: auto;
     flex: none;
   }
+  & i {
+    margin-left: 9px;
+    font-style: normal;
+    & + b {
+      margin-left: 5px;
+    }
+  }
   & b {
     margin-left: 9px;
     font-size: 12.5px;
@@ -918,6 +925,13 @@
     }
     & button:hover {
       color: var(--w1);
+    }
+    & small {
+      margin-inline-end: 6px;
+      font: inherit;
+    }
+    & b {
+      font: inherit;
     }
   }
   & h3 + .a-line {
