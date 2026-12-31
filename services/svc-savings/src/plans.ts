@@ -1,0 +1,141 @@
+import { lowerHex, Refusal } from '@intafaced/feature-kit';
+import { toAmount, toInstant, toUnits } from '@intafaced/money-contract';
+import type { Overview, SavingsPlan, SignPart, ToSign } from '@intafaced/savings-contract';
+import { permitTypedData, planTypedData, stopTypedData, type TypedData } from '@intafaced/savings-pool';
+import { getAddress, type Hex } from 'viem';
+import type { App } from './app.js';
+import { onePersonAtATime, planNow, planOf, transact, type PlanRow } from './db.js';
+import { unseen } from './fills.js';
+import { pictureOf } from './holding.js';
+import { signedBy } from './network.js';
+import type { Who } from './people.js';
+import { overviewOf } from './views.js';
+
+const DAY = 86_400n;
+/** Whoever has the words needs this long at most to sign them. */
+const PERMIT_SECONDS = 3_600n;
+
+/** The words of a plan follow from its row alone, so they are the same whenever they are asked for. */
+function wordsOf(app: App, row: PlanRow): { part: SignPart; typedData: TypedData }[] {
+  const { network } = app;
+  const permit = { owner: row.wallet, savings: network.savings, deadline: row.permit_until };
+  const shares = { ...network.poolIs, chainId: network.at.chainId, verifyingContract: getAddress(row.pool) };
+  return [
+    { part: 'plan', typedData: planTypedData(network.here, planOf(row)) },
+    ...(row.permits
+      ? ([
+          { part: 'dollars', typedData: permitTypedData(network.dollars, { ...permit, nonce: BigInt(row.dollars_nonce) }) },
+          { part: 'shares', typedData: permitTypedData(shares, { ...permit, nonce: BigInt(row.shares_nonce) }) },
+        ] as const)
+      : []),
+  ];
+}
+export const planView = (row: PlanRow): SavingsPlan => ({
+  keep: toAmount(BigInt(row.keep)),
+  most: toAmount(BigInt(row.most)),
+  until: toInstant(row.ends_at),
+});
+
+/** What there is to sign. It changes nothing: a plan counts once it is signed. */
+export async function words(
+  app: App,
+  who: Who,
+  input: { readonly id: string; readonly keep: string; readonly most?: string | undefined },
+): Promise<{ id: string; plan: SavingsPlan; toSign: ToSign[] }> {
+  const { sql, settings, network } = app;
+  const person = await app.people.me(who);
+  const [keep, most] = [toUnits(input.keep), input.most === undefined ? settings.most : toUnits(input.most)];
+  if (most > settings.most || most === 0n)
+    throw new Refusal('savings.too_much', `Up to $${toAmount(settings.most)} can go into savings, and it has to be more than nothing.`);
+  const answer = (row: PlanRow) => {
+    if (row.user_id !== person.user_id || BigInt(row.keep) !== keep || BigInt(row.most) !== most)
+      throw new Refusal('savings.id_used', 'This id stands for something else already.');
+    return { id: row.id, plan: planView(row), toSign: wordsOf(app, row) };
+  };
+  const [before] = await sql<PlanRow[]>`SELECT * FROM plans WHERE id = ${input.id}`;
+  if (before) return answer(before);
+  const picture = await pictureOf(app, person);
+  if (picture === null) throw unseen();
+  const nonces = await network.permitNonces(person.pool, person.wallet).catch(() => {
+    throw unseen();
+  });
+  const now = picture.head.newest.time;
+  const row = await transact(sql, async (tx) => {
+    await onePersonAtATime(tx, person.user_id);
+    const [last] = await tx<{ number: bigint | null }[]>`SELECT max(number) AS number FROM plans WHERE user_id = ${person.user_id}`;
+    const highest = last?.number ?? 0n;
+    const [made] = await tx<PlanRow[]>`
+      INSERT INTO plans (id, user_id, wallet, pool, runner, keep, most, number, ends_at, permits, permit_until, dollars_nonce, shares_nonce)
+      VALUES (${input.id}, ${person.user_id}, ${person.wallet}, ${person.pool}, ${app.runner}, ${keep.toString()}, ${most.toString()},
+        ${highest >= picture.lowest ? highest + 1n : picture.lowest + 1n}, ${now + BigInt(settings.env.SAVINGS_DAYS) * DAY},
+        ${!(picture.mayTake && picture.position.allowed)}, ${now + PERMIT_SECONDS}, ${nonces.dollars.toString()}, ${nonces.shares.toString()})
+      ON CONFLICT (id) DO NOTHING RETURNING *`;
+    return made ?? (await tx<PlanRow[]>`SELECT * FROM plans WHERE id = ${input.id}`)[0];
+  });
+  if (!row) throw new Error('a plan that was written isn’t there');
+  return answer(row);
+}
+
+const wrong = () => new Refusal('savings.signature_wrong', 'That isn’t the signature of your wallet for these words.');
+const over = () => new Refusal('savings.plan_over', 'This one is over. Look at your savings and switch them on again.');
+
+/** From here on it is on, or on another level. */
+export async function sign(
+  app: App,
+  who: Who,
+  { id, signatures }: { readonly id: string; readonly signatures: readonly { readonly part: SignPart; readonly signature: string }[] },
+): Promise<Overview> {
+  const { sql } = app;
+  const person = await app.people.me(who);
+  const [row] = /^[0-9a-f-]{36}$/.test(id)
+    ? await sql<PlanRow[]>`SELECT * FROM plans WHERE id = ${id} AND user_id = ${person.user_id}`
+    : [];
+  if (row === undefined) throw new Refusal('savings.not_found', 'There is no such plan of yours.');
+  const given = new Map(signatures.map((one) => [one.part, lowerHex(one.signature)]));
+  for (const { part, typedData } of wordsOf(app, row)) {
+    const signature = given.get(part);
+    if (signature === undefined || !(await signedBy(row.wallet, typedData, signature))) throw wrong();
+  }
+  const signature: Hex | undefined = given.get('plan');
+  if (signature === undefined) throw wrong();
+  // The same signature again is the same yes, also after they have switched it off since: that stays as it is.
+  if (row.signature === null)
+    await transact(sql, async (tx) => {
+      await onePersonAtATime(tx, person.user_id);
+      const now = await planNow(tx, person.user_id);
+      if (row.runner !== app.runner || (now !== undefined && now.number > row.number)) throw over();
+      await tx`UPDATE plans SET signature = ${signature}, signed_at = now(), for_dollars = ${given.get('dollars') ?? null}, for_shares = ${given.get('shares') ?? null}
+        WHERE id = ${row.id} AND signature IS NULL`;
+      await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
+    });
+  app.hurry();
+  return overviewOf(app, person);
+}
+
+const stopWords = (app: App, row: PlanRow): ToSign[] =>
+  row.stop_signature === null ? [{ part: 'stop', typedData: stopTypedData(app.network.here, row.wallet, row.number) }] : [];
+const notOn = () => new Refusal('savings.not_on', 'Your savings aren’t on.');
+
+/** Off at once. What is inside comes back by itself, and what they sign afterwards holds even without us. */
+export async function off(app: App, who: Who): Promise<{ toSign: ToSign[]; overview: Overview }> {
+  const person = await app.people.me(who);
+  const row = await transact(app.sql, async (tx) => {
+    await onePersonAtATime(tx, person.user_id);
+    const now = await planNow(tx, person.user_id);
+    if (now === undefined) throw notOn();
+    await tx`UPDATE plans SET off_at = now() WHERE user_id = ${person.user_id} AND signature IS NOT NULL AND off_at IS NULL`;
+    return now;
+  });
+  app.hurry();
+  return { toSign: stopWords(app, row), overview: await overviewOf(app, person) };
+}
+export async function signOff(app: App, who: Who, given: string): Promise<Overview> {
+  const person = await app.people.me(who);
+  const row = await planNow(app.sql, person.user_id);
+  if (row === undefined || row.off_at === null) throw notOn();
+  const signature = lowerHex(given);
+  if (!(await signedBy(row.wallet, stopTypedData(app.network.here, row.wallet, row.number), signature))) throw wrong();
+  await app.sql`UPDATE plans SET stop_signature = ${signature} WHERE id = ${row.id} AND stop_signature IS NULL`;
+  app.hurry();
+  return overviewOf(app, person);
+}

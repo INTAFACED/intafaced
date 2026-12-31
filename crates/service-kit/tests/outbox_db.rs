@@ -188,3 +188,52 @@ fn two_relays_at_once_send_each_row_once() {
     want.sort();
     assert_eq!(sent, want);
 }
+
+/// Catches: a service that stops for everybody, because each of its threads holds a connection and waits for a second one.
+#[test]
+fn whoever_holds_a_connection_never_waits_for_another() {
+    let Some(url) = url() else { return };
+    let pool: &'static Pool = Box::leak(Box::new(Pool::new(&url, 2)));
+    let both: &'static std::sync::Barrier = Box::leak(Box::new(std::sync::Barrier::new(2)));
+    let (done, all) = std::sync::mpsc::channel();
+    for _ in 0..2 {
+        let done = done.clone();
+        std::thread::spawn(move || {
+            let one = pool.get().unwrap();
+            assert!(pool.held_here());
+            both.wait();
+            let mut two = pool.get().unwrap();
+            two.client().unwrap().query_one("SELECT 1", &[]).unwrap();
+            // Both are out at once here, and somebody new has to wait for one of them.
+            both.wait();
+            drop(two);
+            assert!(pool.held_here());
+            drop(one);
+            assert!(!pool.held_here());
+            done.send(()).unwrap();
+        });
+    }
+    for _ in 0..2 {
+        all.recv_timeout(std::time::Duration::from_secs(20))
+            .expect("both go on");
+    }
+    // Afterwards there are no more than it may have, and it serves whoever comes.
+    let ours = pool.get().unwrap();
+    let other = std::thread::spawn(|| drop(pool.get().unwrap()));
+    other.join().unwrap();
+    let (done, third) = std::sync::mpsc::channel();
+    let second = std::thread::spawn(move || {
+        let kept = pool.get().unwrap();
+        done.send(()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(kept);
+    });
+    third.recv().unwrap();
+    let began = std::time::Instant::now();
+    std::thread::spawn(|| drop(pool.get().unwrap()))
+        .join()
+        .unwrap();
+    assert!(began.elapsed() >= std::time::Duration::from_millis(200));
+    second.join().unwrap();
+    drop(ours);
+}

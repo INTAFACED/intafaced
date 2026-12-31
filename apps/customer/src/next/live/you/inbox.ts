@@ -190,6 +190,7 @@ export function messageOf(one: Notification): Message {
     ...(own?.closes ? { closes: own.closes } : {}),
     ...(own?.fills ? { fills: own.fills } : {}),
     ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
+    ...(one.kind.startsWith('trade.strategy_run.') && text(one.params.runId) ? { idea: text(one.params.runId)! } : {}),
     market,
     weight: weight(one),
     read: one.readAt !== null,
