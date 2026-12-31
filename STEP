@@ -1,5 +1,7 @@
 const p = await home('phone');
 const pg = p.page;
+await pg.goto('https://app.local-test.invalid/my/savings');
+await p.draws(60); await pg.waitForTimeout(5000);
 await pg.getByRole('textbox', { name: 'Stays ready in your wallet' }).fill('150');
 await p.draws(10);
 const c = pg.getByRole('button', { name: /^Change it$/ }), o = pg.getByRole('button', { name: /^Switch off/ });
