@@ -143,6 +143,7 @@ pub(crate) const OVER_THE_DAY: &str = "bank.personal_transfer_daily_limit_exceed
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Allowance {
     DatedToday,
+    TransferToday,
     ReviewedBill,
     Daily,
     /// To the owner's own place outside the bank. It is counted, never refused.
@@ -321,7 +322,10 @@ impl State {
         let way = way(&req.from, &req.to);
         if !matches!(way, Way::Stays | Way::Back) && self.book.by_key(&req.key).is_none() {
             self.known(&req.from.user_id)?;
-            if matches!(allowance, Allowance::DatedToday | Allowance::ReviewedBill) {
+            if matches!(
+                allowance,
+                Allowance::DatedToday | Allowance::TransferToday | Allowance::ReviewedBill
+            ) {
                 let (count, tag) = if allowance == Allowance::ReviewedBill
                     && req
                         .from
@@ -397,10 +401,28 @@ impl State {
         if add(left, amount)? <= daily {
             return Ok(());
         }
+        // With no further spending, used room only falls as charges age
+        // out. Search the rolling window, including partial returns.
+        let retry = if amount <= daily {
+            let mut lo = now.0;
+            let mut hi = now.0.saturating_add(DAY_MS);
+            while hi - lo > 1 {
+                let mid = lo + (hi - lo) / 2;
+                let used = self.left_lately(&from.user_id, &from.asset_id, way, Instant(mid))?;
+                if add(used, amount)? <= daily {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            format!(" Try again at {}.", Instant(hi).iso())
+        } else {
+            String::new()
+        };
         Err(refuse(
             OVER_THE_DAY,
             format!(
-                "Up to {} {} a day can {}, and {} did in the last 24 hours. Nothing was sent.",
+                "Up to {} {} a day can {}, and {} did in the last 24 hours. Nothing was sent.{retry}",
                 format_amount(daily),
                 if dollar(&from.asset_id) {
                     "USD across dollar balances"

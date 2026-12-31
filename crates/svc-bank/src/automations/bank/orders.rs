@@ -16,9 +16,17 @@ use service_kit::money::Amount;
 use service_kit::time::Instant;
 /// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. The first payment follows
 /// this rule even on a repeating plan. Later occurrences have the bill allowance.
-pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND o.occurrence=0 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
+pub(crate) fn goes_now() -> String {
+    // A larger old rent can only be routed when the bank already
+    // requires a full day of waiting. It keeps its original bill pot.
+    format!(
+        "(o.occurrence=0 AND b.amount<={} AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)",
+        crate::partner::DAILY_SEND
+    )
+}
 fn select() -> String {
-    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text
+    let immediate = goes_now();
+    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{immediate},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -218,7 +226,7 @@ impl Order {
     ) -> Result<(), Refusal> {
         let main = AccountRef::main(&self.user, "USDC");
         let mut pot = self.pot();
-        if self.goes_now && self.times > 1 {
+        if self.goes_now {
             let old = AccountRef {
                 space_id: Some(format!("{BILL}{}", self.id)),
                 ..main.clone()
@@ -340,6 +348,7 @@ impl Order {
                 Err(e)
                     if self.goes_now
                         && self.reference.is_none()
+                        && self.reviewed.is_none()
                         && self.stage == "waiting"
                         && over_the_day(&e) =>
                 {
