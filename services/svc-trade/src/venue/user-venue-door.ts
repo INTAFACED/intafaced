@@ -1736,9 +1736,10 @@ export class UserVenueDoor {
     return (await this.market(venue, symbol)).kind;
   }
 
-  async marketWorstPrice(symbol: string, side: 'buy' | 'sell'): Promise<Amount> {
+  async marketWorstPrice(symbol: string, side: 'buy' | 'sell', tighterBps?: number): Promise<Amount> {
     const venue = await this.venue();
-    const cap = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const ceiling = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const cap = Math.min(ceiling, tighterBps ?? ceiling);
     const market = await this.market(venue, symbol);
     const best = venue.bestPrices ? (await venue.bestPrices(symbol)).value : null;
     const bound = best ? marketProtectionBound(side, best, cap, market.tickSize) : null;
@@ -4145,6 +4146,17 @@ export class UserVenueDoor {
         ? await this.deps.tradeLimit.admit({ ...ask, prefetched: prefetched?.tradeLimit })
         : [];
     return new RiskAdmitted([...daily, ...cooling, ...trades]);
+  }
+
+  /** What `prepare` asks of the person before a new order: whether their account is open, and their own rules. For a step that has to come before it. */
+  async assertAdmitsNew(
+    principal: Principal,
+    { owner, intent }: { readonly owner: string; readonly intent: VenueIntent },
+    caller?: DoorCaller,
+  ): Promise<void> {
+    const [venue, account] = await Promise.all([this.venue(), this.account(owner)]);
+    await this.assertIdentityAdmits(principal.userId, { account, intent });
+    await this.dailyLossAdmits({ principal, venue, account, intent, caller });
   }
 
   private async storedFees(principal: Principal, row: StoredVenueAction, intent: VenueIntent): Promise<VenueIntent> {

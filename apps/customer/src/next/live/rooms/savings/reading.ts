@@ -4,6 +4,7 @@ import type { ZodType } from 'zod';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug';
 import { said } from '../../orders/words';
+import { heardOfSavings } from '../../money/savings';
 import type { Reading } from '../../services';
 import { live, LOADING, type Answer, type Store } from '../../store';
 
@@ -56,6 +57,7 @@ export function asksSavings(deps: SavingsDeps) {
       const user = get(deps.userId);
       if (user === null) return { missing: 'unread', why: 'Sign in to see your savings.', over: true };
       const one = get(reading(user));
+      if (one.data && !one.failure) heardOfSavings(user, one.data);
       if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
       return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
     },

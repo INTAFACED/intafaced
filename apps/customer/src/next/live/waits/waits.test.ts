@@ -616,18 +616,14 @@ describe('an order that waits for a condition', () => {
   it('is an alert when it only says something', async () => {
     const { state, page } = world();
     const tab = page();
-    for (const line of [
-      'tell me when eth rsi goes below 30 on 1h',
-      'alert me when eth rsi < 30',
-      'alert eth rsi below 30',
-      'if eth rsi below 30, tell me',
-    ]) {
+    for (const line of ['if eth rsi goes below 30 on 1h, tell me', 'when eth rsi < 30 alert me']) {
       expect(tab.waits.look(line, 'BTC-PERP'), line).toMatchObject({ act: 'tell me', until: null, problem: null });
       expect(await typed(tab, line)).toEqual({ id: 'a1' });
     }
     expect(asks('alert', state.asked)[0]).toMatchObject({ market: 'ETH-PERP', on: { says: 'RSI 14 below 30' } });
     expect(asks('createWait', state.asked)).toEqual([]);
-    // a price alert is read by its own reader, as before
+    // an alert is read by its own reader, whatever it follows
+    expect(tab.waits.look('tell me when eth rsi goes below 30 on 1h', 'BTC-PERP')).toBeNull();
     expect(tab.waits.look('alert eth 1500', 'BTC-PERP')).toBeNull();
     expect(tab.waits.look('tell me when btc is below 44k', 'BTC-PERP')).toBeNull();
   });

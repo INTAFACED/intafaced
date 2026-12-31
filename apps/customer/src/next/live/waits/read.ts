@@ -212,15 +212,11 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
     const ms = called(word, book);
     return ms?.length ? pick(ms) : null;
   };
-  const told =
-    /^\s*(?:please\s+)?(?:(?:tell|alert|notify|ping|warn|remind)(?:\s+me)?)\s+(?=\S)(?!(?:me|if|when|once|whenever|as soon as)\b)/i.exec(
-      line,
-    );
   // An indicator, funding or open interest: that is no one price, and is read by its own reader.
-  const starts = lead?.[0].length ?? told?.[0].length ?? new RegExp(`^(.*\\S)\\s+${IF}\\s+(?=\\S)`, 'i').exec(line)?.[0].length;
+  const starts = lead?.[0].length ?? new RegExp(`^(.*\\S)\\s+${IF}\\s+(?=\\S)`, 'i').exec(line)?.[0].length;
   const found = starts === undefined || /^\s*what\b/i.test(line) ? null : readCondition(line, starts, marketOf(names(all)));
-  if (found && starts !== undefined && (!told || lead || found.watch || found.market))
-    return onWatch({ mine: s, look, all, now, at: doesAt }, line, here, found, { starts, lead: !!lead, told: !!told && !lead }, pick);
+  if (found && starts !== undefined)
+    return onWatch({ mine: s, look, all, now, at: doesAt }, line, here, found, { starts, lead: !!lead }, pick);
   let r: Read,
     act: string,
     front = '',
@@ -424,7 +420,7 @@ export function readThen(reads: Reads, watch: Watch, market: Market, act: string
   const front = `If ${coinOf(market.id)} ${whenOfWatch(watch).says}`,
     line = `${front}, ${act}`;
   const found: Found<Market> = { market, watch, problem: null, next: [], strange: [], end: front.length };
-  const one = onWatch(reads, line, market.id, found, { starts: 0, lead: true, told: false }, (ms) => ms[0]!)!;
+  const one = onWatch(reads, line, market.id, found, { starts: 0, lead: true }, (ms) => ms[0]!)!;
   // Only what stands behind the condition was asked for.
   return { ...one, next: one.next.map((x) => (x.startsWith(front) ? x.slice(front.length).replace(/^[\s,]+/, '') : x)) };
 }
@@ -435,23 +431,23 @@ function onWatch(
   line: string,
   here: MarketId | null,
   found: Found<Market>,
-  { starts, lead, told }: { starts: number; lead: boolean; told: boolean },
+  { starts, lead }: { starts: number; lead: boolean },
   pick: (ms: readonly Market[]) => Market,
 ): WaitLook | null {
   const said = line.trim(),
     after = line.slice(found.end),
     skip = /^[\s,;:.→-]*(?:then\b[\s,]*)?/i.exec(after)![0].length,
-    before = told
-      ? 'tell me'
-      : line
-          .slice(0, starts)
-          .replace(new RegExp(`[\\s,;]+${IF}\\s+$`, 'i'), '')
-          .trim(),
+    before = line
+      .slice(0, starts)
+      .replace(new RegExp(`[\\s,;]+${IF}\\s+$`, 'i'), '')
+      .trim(),
     act = lead ? after.slice(skip).trim() : before,
     left = lead ? '' : after.replace(/[\s,;.!]+$/, '').trim(),
     front = line.slice(0, found.end).trimEnd();
+  // "Tell me when eth rsi is below 30" is an alert, and Search has a line for it.
+  if (!lead && TELL.test(act)) return null;
   let m = found.market;
-  if (!m && !lead && !told) {
+  if (!m && !lead) {
     // The market may stand only in what to do.
     const x = say(s, look, all, act, here).parts.find((p) => p.means && called(p.text.toLowerCase(), names(all))),
       ms = x && called(x.text.toLowerCase(), names(all));

@@ -15,13 +15,15 @@ import { Copy } from '../../you/kept/copy.tsx';
 import { Letter, useOne } from '../family.tsx';
 import { whenOf } from './ask.tsx';
 import { Bad } from './idea.tsx';
-import { EXPOSED, STOPPED, firstOf, ideaOf, isOn, limitsOf, lineOf, mayTrade, paymentOf } from './state.ts';
+import { EXPOSED, STOPPED, firstOf, ideaOf, isOn, limitsOf, lineOf, mayTrade, paymentOf, seenOf } from './state.ts';
 
 /** A run can't begin before its owner agreed to it, so a job without that has none, also while the list of runs can't be read. */
 export const runNow = (job: AssistantJob, runs: Alone['runs'], now: number): AssistantRunState =>
   job.stopped || job.ownerSawStart || job.reviewedTest || known(runs)?.some((one) => one.id === job.id)
     ? runState(job, runs, now)
     : 'not_started';
+/** The list itself is from a while ago. A run can be unclear in a fresh one too, and then its own words say so. */
+export const isOld = (runs: Alone['runs'], now: number): boolean => runs.is === 'old' || ('at' in runs && now - runs.at > 15_000);
 /** Another part of this room: one job by its number, or connecting one more. */
 export const NEW = 'new';
 export function useRoom(plug: Plug, at: string) {
@@ -34,7 +36,7 @@ export function useRoom(plug: Plug, at: string) {
     runOf = (job: AssistantJob): AssistantRunState => runNow(job, alone.runs, now),
     jobs = all?.jobs ?? [],
     asked = at ? jobs.find((one) => one.id === at) : undefined,
-    job = at === NEW ? undefined : (asked ?? firstOf(jobs, runOf, now)),
+    job = at === NEW ? undefined : (asked ?? firstOf(jobs, runOf, now, (one) => seenOf(one, known(alone.runs)))),
     entry = job ? (known(alone.runs)?.find((one) => one.id === job.id) ?? null) : null,
     { look, view } = alone,
     shown = view?.is === 'run' ? view.id : null,
@@ -76,6 +78,12 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
     return (
       <>
         <RunHead run={entry} result={result} />
+        {'at' in alone.runs && isOld(alone.runs, room.now) ? (
+          <p className="rk-warn" role="status">
+            This is from {whenOf(new Date(alone.runs.at).toISOString())}. What it does right now can’t be read
+            {entry.state === 'over' ? '' : ', and you can stop it all the same'}.
+          </p>
+        ) : null}
         <RunSaid alone={alone} run={entry} />
         {entry.began ? <Against result={result} test={r} each={entry.each} isOver={isDone(entry)} phone={phone} /> : null}
       </>
@@ -156,12 +164,13 @@ export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.
   return (
     <div className="ai-others">
       {others.slice(0, 12).map((job) => {
-        const idea = ideaOf(job);
+        const idea = ideaOf(job),
+          called = known(room.alone.runs)?.find((one) => one.id === job.id)?.name;
         return (
           <button key={job.id} type="button" className="py-hit" onClick={() => to(job.id)}>
             <Letter of={idea?.market ?? 'A'} dim={!isOn(job, room.now)} />
             <span>
-              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : 'Without an idea'}</b>
+              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (called ?? 'Without an idea')}</b>
               <small>{lineOf(job, room.runOf(job), room.now)}</small>
             </span>
             <Sign of="go" />
@@ -176,23 +185,26 @@ const ASKS = [
   'Would buying BTC when its 10-hour average crosses above the 50-hour one have paid after costs? Test it with $1,000 and $100 a trade.',
   'Prepare $12 to @maya for lunch. I send it myself.',
 ] as const;
-/** Connected, and nothing came yet: what to say to it. */
-export const Tell = ({ paying }: { paying: boolean }): JSX.Element => (
-  <div className="ai-tell">
-    <h2>{paying ? 'It wrote a payment down. What else could it do?' : 'It’s connected. Now tell it what you want'}</h2>
-    <ul>
-      {ASKS.map((words) => (
-        <li key={words}>
-          <q>{words}</q>
-          <Copy of={words}>Copy</Copy>
-        </li>
-      ))}
-    </ul>
-    <p className="rk-note" role="status">
-      What it writes down appears here by itself. Nothing trades and nothing is paid before your yes.
-    </p>
-  </div>
-);
+/** Connected, and nothing came yet: what to say to it. `on`: it is connected. Once it isn't, nobody listens, and nothing is said of telling it something. */
+export const Tell = ({ paying, on, runs }: { paying: boolean; on: boolean; runs: boolean }): JSX.Element | null =>
+  on ? (
+    <div className="ai-tell">
+      <h2>{paying ? 'It wrote a payment down. What else could it do?' : 'It’s connected. Now tell it what you want'}</h2>
+      <ul>
+        {ASKS.map((words) => (
+          <li key={words}>
+            <q>{words}</q>
+            <Copy of={words}>Copy</Copy>
+          </li>
+        ))}
+      </ul>
+      <p className="rk-note" role="status">
+        What it writes down appears here by itself. Nothing trades and nothing is paid before your yes.
+      </p>
+    </div>
+  ) : runs ? null : (
+    <p className="rk-note">This connection is over, and nothing it wrote down is kept.</p>
+  );
 /** What it is, for whoever hasn't used it. */
 export function Why(): JSX.Element {
   return (

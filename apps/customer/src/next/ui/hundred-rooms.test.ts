@@ -171,6 +171,6 @@ it.each(['tell me what I paid in funding this week', 'chart options', 'trailing 
 it('makes no price out of an indicator', () => {
   for (const typed of ['alert me when eth rsi below 30', 'tell me when btc funding is above 0.01']) {
     expect(formsOf(plug, typed)).toEqual([]);
-    expect(first(false, typed)).toMatch(/^Waits for the market: When (?:ETH RSI 14|BTC funding) goes .+, tell me/);
+    expect(first(false, typed)).toMatch(/^Do: Tell me when (?:ETH: RSI 14 is below 30|· Percent an hour\?)/);
   }
 });

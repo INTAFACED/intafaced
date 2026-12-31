@@ -1,3 +1,4 @@
+import { endAccess } from './end-access.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { SecurityLockView } from '@intafaced/contracts';
@@ -121,6 +122,7 @@ export class SecurityLock {
         row = made[0]!;
         changed = true;
       }
+      await endAccess(tx, userId, { kind: 'assistant' });
       const recorded = await record(tx, { id: row.id, changed });
       return { view: viewOf(userId, row), changed, recorded };
     });

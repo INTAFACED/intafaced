@@ -35,6 +35,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
   let door: UserVenueDoor;
   let limits: InMemoryDailyLossLimitStore;
   let holds: { userId: string; owner: string; until: Date }[];
+  let pauses: { userId: string; owner: string; minutes: number }[];
   let keys: ServerAgentKeys;
   let watch: OwnRuleWatch;
   beforeEach(async () => {
@@ -42,9 +43,11 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     door = kit.door();
     limits = new InMemoryDailyLossLimitStore();
     holds = [];
+    pauses = [];
     const now = () => new Date(kit.clock);
     keys = new ServerAgentKeys({ store: new InMemoryServerAgentKeyStore(), keySeed: 'intafaced unit TEST own rule watch seed', now });
-    watch = new OwnRuleWatch({ door, limits, keys, now, coolDowns: { holding: async () => holds.filter((one) => one.until > now()) } });
+    const coolDowns = { holding: async () => holds.filter((one) => one.until > now()), pausing: async () => pauses };
+    watch = new OwnRuleWatch({ door, limits, keys, now, coolDowns });
     kit.sim.setMark(ETH, a('3000'));
     kit.sim.setIndex(ETH, a('3000'));
   });
@@ -239,13 +242,49 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     await later(1000);
     expect(first).toHaveBeenCalledTimes(4);
     first.mockRestore();
-    watch = new OwnRuleWatch({ door, limits, keys, now: () => new Date(kit.clock), coolDowns: { holding: async () => [] } });
+    watch = new OwnRuleWatch({
+      door,
+      limits,
+      keys,
+      now: () => new Date(kit.clock),
+      coolDowns: { holding: async () => [], pausing: async () => [] },
+    });
     const { positions } = await practice();
     for (let i = 1; i <= 3; i++) {
       await later(1000);
       expect(positions).toHaveBeenCalledTimes(4 * i);
     }
     expect(new Set(positions.mock.calls.map(([account]) => account.owner)).size).toBe(9);
+  });
+
+  // Catches: an entry that rested before the loss and fills in the pause, a stop that goes with it, or the next pause missed because the last look said "nothing".
+  it.each(['practice', 'outside'])('takes back what waits to open something once a loss starts the pause (%s)', async (kind) => {
+    allow();
+    await trading();
+    pauses = [{ userId: kit.principal.userId, owner: kit.owner, minutes: 30 }];
+    const on = kind === 'practice' ? await practice() : null;
+    await later();
+    await later(1000);
+    expect(await waits()).toHaveLength(2);
+    if (on) expect(on.fills).toHaveBeenCalledTimes(1);
+    // A loss on part of it: what is left keeps its stop.
+    kit.sim.setMark(ETH, a('2900'));
+    await place('order:watch:half', {
+      side: 'sell',
+      type: 'market',
+      timeInForce: 'IOC',
+      amount: a('0.5'),
+      price: a('2850'),
+      reduceOnly: true,
+    });
+    if (on) on.state.revision = 2;
+    await later();
+    expect(await waits()).toEqual(STAYS);
+    // The pause is over, and so is the watch's part in it.
+    kit.setClock(kit.clock + 31 * 60_000);
+    await place('order:watch:next', { amount: a('0.5'), price: a('2000') });
+    await later();
+    expect(await waits()).toHaveLength(2);
   });
 
   // Catches: a limit that a waiting order gets past while nobody looks, a way out that goes with it, and a loss that is forgotten once it got smaller.

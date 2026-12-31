@@ -153,16 +153,18 @@ const client = createApiClient({
 });
 
 /** One tab. What it keeps is in the browser both share. */
-function tab(over: Partial<ProtectedDeps> = {}) {
+function tab(over: Partial<ProtectedDeps> = {}, unread = /^$/) {
   const readings = new Map<string, { at: ReturnType<typeof cell<Reading<unknown>>>; load: () => void }>(),
     kept = keeper(still<string | null>('ann'));
   const read = <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>): Store<Reading<T>> => {
     if (!readings.has(key)) {
       const at = cell<Reading<unknown>>({ is: 'known', value: { data: null, failure: null, at: 1 }, at: 1 }),
         go = () =>
-          void load(new AbortController().signal).then(
-            (now) => now.ok && at.set({ is: 'known', value: { data: now.data, failure: null, at: 1 }, at: Date.now() }),
-          );
+          void (
+            unread.test(key)
+              ? Promise.resolve({ ok: false, reason: 'unreachable', message: 'away' } as const)
+              : load(new AbortController().signal)
+          ).then((now) => now.ok && at.set({ is: 'known', value: { data: now.data, failure: null, at: 1 }, at: Date.now() }));
       readings.set(key, { at, load: go });
       go();
     }
@@ -282,6 +284,18 @@ it('stops at once, whatever went out since it was looked at', async () => {
     [one, stop] = [await looked(a, slowly), await looked(b, { do: 'stop', account: SAFE })];
   expect(codeOf(await a.send(one))).toBe('done');
   expect(codeOf(await b.send(stop))).toBe('done');
+});
+
+// Catches: a stop that isn't sent because a list couldn't be read, while everything it needs is known.
+it('stops while the account can’t be read, and pays nothing out then', async () => {
+  const b = tab({}, /followed|look/);
+  b.offer.watch(() => undefined);
+  await vi.waitFor(() => expect(b.offer.read()).toHaveProperty('value'));
+  expect(await b.review(slowly)).toHaveProperty('refused', 'next.unread');
+  const stop = await b.review({ do: 'stop', account: SAFE });
+  if ('refused' in stop) throw new Error(stop.words);
+  expect([stop.signs, codeOf(await b.send(stop))]).toEqual(['main key', 'done']);
+  expect(net.in).toHaveLength(1);
 });
 
 // Catches: a face that one tab asks for and nobody shows, behind which every stop from another tab waits.

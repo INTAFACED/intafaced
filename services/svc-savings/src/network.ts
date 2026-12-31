@@ -10,6 +10,8 @@ import {
   type TokenDomain,
 } from '@intafaced/savings-pool';
 import {
+  BaseError,
+  ContractFunctionZeroDataError,
   createPublicClient,
   createTestClient,
   defineChain,
@@ -302,6 +304,10 @@ async function poolIs(
     throw new Error('savings.pool_refused: that pool doesn’t take permits for its shares the way it says');
   return { name, version };
 }
+
+/** The network says that there is no contract where we asked one. */
+export const nobodyThere = (err: unknown): boolean =>
+  err instanceof BaseError && err.walk((cause) => cause instanceof ContractFunctionZeroDataError) !== null;
 
 /** Whether this wallet signed exactly this. The app's wallets are plain keys, so nobody has to be asked. */
 export async function signedBy(who: Address, data: TypedData, signature: Hex): Promise<boolean> {
