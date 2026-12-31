@@ -1,0 +1,30 @@
+import { BANK_CARDS_OPEN_BILL, BANK_CARDS_BILL, BANK_CARDS_PAY_BILL } from '@intafaced/contracts/bank-cards-2-procedures';
+import { identify } from './identify.ts';
+import { readShop } from '@intafaced/rail-kit';
+import type { CheckoutDeps } from '../checkout-deps.ts';
+import type { PayPart, TillBill } from '../../../plug/rooms/pay.ts';
+import { createCard } from '../card/index.ts';
+export function createPay(deps: CheckoutDeps): PayPart {
+  const { api, userId } = deps;
+  async function ask(run: () => Promise<{ ok: false } | { ok: true; data: TillBill }>) {
+    const user = userId.read();
+    if (!user) throw new Error('Sign in first.');
+    const answer = await run();
+    if (!answer.ok || userId.read() !== user) throw new Error('No answer from the till.');
+    return answer.data;
+  }
+  const card = createCard(deps);
+  return {
+    card,
+    identify: (text) => identify(text, location.origin),
+    tillReady: card.tillReady,
+    scan: readShop,
+    open: (terms) => ask(() => api().call(BANK_CARDS_OPEN_BILL, terms)),
+    look: (id) => ask(() => api().call(BANK_CARDS_BILL, { id })),
+    async confirm({ id, shop, category, minor }, cardId) {
+      const answer = await ask(() => api().call(BANK_CARDS_PAY_BILL, { id, shop, category, minor, cardId }));
+      if (answer.state === 'paid') deps.moved();
+      return answer;
+    },
+  };
+}
