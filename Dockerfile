@@ -114,6 +114,7 @@ COPY packages/trader-record-contract/package.json packages/trader-record-contrac
 COPY services/svc-strategy-lab/package.json services/svc-strategy-lab/
 COPY packages/strategy-lab-contract/package.json packages/strategy-lab-contract/
 COPY packages/follow-sum/package.json packages/follow-sum/
+COPY packages/spendable/package.json packages/spendable/
 COPY packages/follow-contract/package.json packages/follow-contract/
 COPY services/svc-follow/package.json services/svc-follow/
 COPY packages/feature-kit/package.json packages/feature-kit/
