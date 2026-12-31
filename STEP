@@ -1,8 +1,8 @@
 const out=await (async()=>{
 const p=t.page;
-await p.setViewportSize({width:390,height:844}); await t.draws(60);
-await p.reload(); await t.draws(150); await kit.wait(8000); await t.snap('phone-open-home');
+await p.getByRole('button',{name:/Your account|Account/}).first().click().catch(async e=>{ await p.goto('https://app.local-test.invalid/uc/account'); });
+await t.draws(150); await kit.wait(8000); await t.snap('phone-open-account');
 let s=await p.locator('body').innerText();
-return p.url()+'\n'+s.slice(0,700)+'\n'+(await kit.pressable(p)).slice(0,700)
+return p.url()+' decide='+s.includes('You decide')+' notpaid='+s.includes('Not paid')+'\n'+s.slice(0,600)
 
 })(); throw new Error("SAY "+String(out))
