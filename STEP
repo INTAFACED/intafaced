@@ -1,2 +1,6 @@
-await hold('Hold to switch it off'); await P.waitForTimeout(20000);
-print((await tail(1500)));
+const l = await home('laptop'); globalThis.L = l; const p = l.page;
+await p.getByText('Protected money').first().click(); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:'I lost my main key'}).click(); await p.waitForTimeout(6000);
+await l.snap('lost-before');
+const s=(await p.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…'); print(s.slice(-1800));
+print('says wallet goes on:', s.includes('Your everyday wallet goes on'));
