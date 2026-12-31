@@ -23,10 +23,13 @@ const SCREENS: Screens = {
 
 export function Rooms(props: RoomsProps): JSX.Element {
   const { at, back } = props,
-    { room, inside } = useStands(SCREENS, props, (say, _title, press) => (
+    {
+      room,
+      inside,
+      shut = false,
+    } = useStands(SCREENS, props, (say) => (
       <Pane className="rm-words">
         <p className="words">{say}</p>
-        {press}
       </Pane>
     )),
     page = useRef<HTMLElement>(null);
@@ -35,14 +38,15 @@ export function Rooms(props: RoomsProps): JSX.Element {
     if (at !== null) page.current?.closest('.room')?.scrollTo({ top: 0 });
   }, [at]);
   return (
-    <main className={`rm${room ? '' : ' rm-all'}`} ref={page} data-room={room?.name}>
+    <main className={`rm${room && !shut ? '' : ' rm-all'}`} ref={page} data-room={room?.name}>
       <header className="rm-back">
         <button type="button" className="back-to" onClick={back}>
           ← Back
         </button>
         <h1>{at?.startsWith('till/pay/') ? 'Pay' : room ? room.title : EVERYTHING_TITLE}</h1>
       </header>
-      {room ? inside : <Everything {...props} />}
+      {inside}
+      {room && !shut ? null : <Everything {...props} />}
     </main>
   );
 }
