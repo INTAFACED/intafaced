@@ -1,8 +1,4 @@
 const g = L.page, d = g.getByRole('dialog').first();
-const see = async (w) => { const b = await kit.venueBook(user); print(w, b.positions.map((p) => [p.symbol, p.side, p.size].join(' ')), b.orders.map((o) => [o.symbol, o.origin, o.amount, o.trigger?.price ?? o.price].join(' '))); };
-await g.keyboard.press('Escape'); await kit.price('ETH', 1640);
-print('BTC', await L.long('BTC', 1000)); await see('two');
-await g.keyboard.press('Escape'); await g.waitForTimeout(800);
-await g.keyboard.press('Control+k'); await g.waitForTimeout(1500); await g.keyboard.type('close half of everything', { delay: 25 }); await g.waitForTimeout(4000);
-await L.snap('all-half-typed'); await g.keyboard.press('Enter'); await g.waitForTimeout(6000);
-print('REVIEW', (await d.innerText().catch(() => 'none')).slice(0, 1600)); await L.snap('all-half-review');
+const b1 = d.getByRole('button', { name: /^Confirm/ }).first(); if (await b1.isVisible().catch(() => false)) await b1.click(); await g.waitForTimeout(16000);
+print('AFTER', (await d.innerText().catch(() => 'none')).slice(0, 1600)); await L.snap('all-half-done');
+const b = await kit.venueBook(user); print(b.positions.map((p) => [p.symbol, p.side, p.size].join(' ')), b.orders.map((o) => [o.symbol, o.origin, o.amount, o.trigger?.price ?? o.price].join(' ')));
