@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DueBill } from '../plug/payday.ts';
-import { billGoes, billSays, missedBill, sameMiss } from './bill-goes.ts';
+import { billGoes, billSays, billTime, missedBill, sameMiss } from './bill-goes.ts';
 
 const now = Date.parse('2027-01-05T12:00:00Z'),
   HOUR = 3_600_000,
@@ -97,4 +97,14 @@ it('answers for exactly one freeze, and for the account it was saved for', () =>
   expect(missedBill(bill({ pause: 'paused' }))).toBeNull();
   expect(sameMiss(missed, order({ pause: '5' }))).toBe(true);
   for (const other of [order({ pause: '6' }), order(), undefined]) expect(sameMiss(missed, other)).toBe(false);
+});
+
+it('explains when a later month can be set aside, separately from when it is due', () => {
+  const at = now + HOUR;
+  const wait = { reason: 'turn' as const, fromMs: String(at) };
+  for (const row of [bill({ stage: 'waiting', wait }), { ...order(), stage: 'waiting' as const, wait }]) {
+    expect(billSays(row, now)).toContain('from ' + billTime(at) + '. Until then the money stays free');
+    expect(billSays(row, now, true)).toContain('frozen');
+    expect(billSays(row, at)).toContain('Checking whether');
+  }
 });

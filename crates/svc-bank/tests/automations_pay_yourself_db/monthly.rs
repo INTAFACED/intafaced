@@ -111,6 +111,34 @@ fn run(k: &Kit, date: &str) {
 }
 
 #[test]
+fn a_skipped_month_leaves_the_money_free_until_the_next_turn() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "200");
+    let plan = uuid();
+    let instruction = rent(&plan, &payee, "4900");
+    call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &instruction).ok();
+    let skip = Json::obj([
+        ("monthlyPlan", Json::str(&plan)),
+        ("skip", Json::str(&plan)),
+    ]);
+    call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &skip).ok();
+    let rows = orders(&k);
+    let wait = rows[0].get("wait").unwrap();
+    assert_eq!(text(wait, "reason"), "turn");
+    assert_eq!(text(wait, "fromMs"), text(&instruction, "firstMs"));
+    assert_eq!(rows[0].get("missing"), None);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "200");
+    run(&k, "2027-01-30T23:10:00Z");
+    let rows = orders(&k);
+    assert_eq!(text(&rows[0], "stage"), "reserved");
+    assert_eq!(rows[0].get("wait"), None);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "151");
+}
+
+#[test]
 fn one_approved_rent_returns_to_the_31st_and_a_retried_skip_never_skips_march() {
     let bank = PretendBank::start();
     let Some((k, payee)) = setup(&bank, true) else {
