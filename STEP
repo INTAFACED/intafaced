@@ -1,0 +1,10 @@
+const p = t.ph1 ?? (t.ph1 = await home('phone'));
+const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
+for (const [q, n] of [[p, 'phone'], [t, 'laptop']]) {
+  const now = await q.page.evaluate(async () => (await fetch('/api/rooms')).json());
+  const json = { ...now, rooms: now.rooms.filter((x) => x.name !== 'savings') };
+  await q.page.route('**/api/rooms', (r) => r.fulfill({ json }));
+  await q.page.goto(base + '/my/savings'); await q.page.waitForTimeout(5000); await q.snap('l7-' + n + '-savings');
+  print(n, (await q.page.locator('main.rm').innerText()).replace(/\n+/g, ' / ').slice(0, 330));
+  await q.page.unrouteAll();
+}
