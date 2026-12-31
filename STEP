@@ -1,4 +1,5 @@
+await page.getByRole('button', { name: 'Close' }).first().click();
 await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
-await page.waitForTimeout(5000);
-await t.snap('pay');
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,2000) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).join(' | ');
+await page.waitForTimeout(8000);
+await t.snap('pay-room');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,1500) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).join(' | ');
