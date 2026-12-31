@@ -1,1 +1,3 @@
-return (await page.locator('body').innerText()).slice(0,3000)
+await page.getByText('Pay yourself').first().click(); await t.draws(60);
+await t.snap('payyourself');
+return (await page.locator('body').innerText()).slice(0,4000)
