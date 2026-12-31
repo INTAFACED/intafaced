@@ -1,16 +1,14 @@
 const body = async () => (await page.locator('body').innerText()).split('Desk').slice(1).join('Desk').replace(/\n+/g,' / ');
 const out = [];
-await page.getByRole('button', { name: 'Give back' }).click();
-await page.waitForTimeout(800);
-out.push('DEFAULT ' + await page.getByLabel('How much goes back').inputValue());
+const field = page.getByLabel('How much goes back');
 for (const v of ['30.01','0','abc','30']) {
-  await page.getByLabel('How much goes back').fill(v);
+  await field.fill(v);
   await page.waitForTimeout(400);
-  const b = page.getByRole('button', { name: /Hold to give back/ });
-  out.push(v + ' -> field ' + await page.getByLabel('How much goes back').inputValue() + ' / ' + (await body()).split('Give it back')[1] + ' / disabled ' + await b.isDisabled());
+  const last = (await page.locator('button:visible').allInnerTexts()).slice(-2)[0];
+  out.push(v + ' -> field ' + await field.inputValue() + ' / button "' + last + '" disabled ' + await page.getByRole('button', { name: last }).isDisabled() + ' / ' + (await body()).split('Give it back')[1]);
 }
-await page.getByRole('button', { name: /Hold to give back/ }).click();
-await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Hold to give back $30' }).click();
+await page.waitForTimeout(5000);
 out.push('AFTER TAP ' + (await body()).slice(0,500));
 await page.getByRole('button', { name: 'Cancel' }).click().catch(()=>out.push('no cancel'));
 await page.waitForTimeout(800);
