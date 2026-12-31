@@ -1,5 +1,7 @@
-await t.snap('holds');
-const run = await page.locator('body').innerText();
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('money');
-const money = await page.locator('main').first().innerText().catch(() => page.locator('body').innerText());
-return run.slice(0,1200) + '\n=====MONEY\n' + money.slice(0,2200) + '\n=====PRESS\n' + JSON.stringify(await kit.pressable(page)).slice(0,1800);
+const out = {};
+for (const [k, f] of [['long', () => t.long('BTC', 100, { stop: 40000 })], ['close', () => t.close('BTC')], ['out', () => t.out(50)], ['back', () => t.back()]]) {
+  try { out[k] = JSON.stringify(await f()).slice(0, 500); } catch (e) { out[k] = 'FAIL ' + e.message.slice(0, 500); await t.snap('fail-' + k); }
+}
+await t.go('/'); await page.waitForTimeout(3000); await t.snap('home');
+out.home = (await page.locator('body').innerText()).slice(0, 1200);
+return JSON.stringify(out, null, 1);
