@@ -1,4 +1,7 @@
 const out = [];
 const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
-await tried('pass', async () => { await page.goto(kit.PUBLIC + '/my/card'); await page.waitForTimeout(6000); await page.getByRole('button', { name: /takes only passes/ }).click(); await page.waitForTimeout(5000); await t.snap('h4-pass'); return JSON.stringify(await kit.pressable(page)).slice(0, 1500); });
+const list = (p) => kit.squash(p.locator('.cd-bought, .cd-list').first());
+await tried('paid', async () => { const b = page.getByRole('button', { name: /Hold to pay \$12/ }); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up(); await page.waitForTimeout(9000); await t.snap('h5-paid'); return await list(page); });
+await tried('back', async () => { await page.locator('.cd-one > button').first().click(); await page.waitForTimeout(900); const n = page.getByRole('button', { name: 'Get my money back' }); if (await n.count()) { await n.click(); await page.waitForTimeout(500); } await t.snap('h5-back'); return await list(page); });
+await tried('phone', async () => { const p = ph.page; await p.goto(kit.PUBLIC + '/my/card'); await p.waitForTimeout(8000); const o = p.locator('.cd-one > button').first(); await o.scrollIntoViewIfNeeded(); await o.click(); await p.waitForTimeout(700); const n = p.getByRole('button', { name: 'Get my money back' }); if (await n.count()) { await n.click(); await p.waitForTimeout(600); } await ph.snap('h5-back'); return await list(p); });
 return out.join('\n');
