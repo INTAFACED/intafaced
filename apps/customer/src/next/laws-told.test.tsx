@@ -707,7 +707,8 @@ say('spending', 'next-money-spaces:ann', null);
 say('rules', 'next-money-pools:ann', null);
 say('spending', 'next-protected-where:ann', { places: [] }, true);
 say('spending', 'alone:ann:money', { runs: [] }, true);
-say('spending', 'next-next-door', []);
+// Nothing else runs here, and nothing that belongs here is down.
+say('spending', 'next-next-door', { value: [], away: [], asOf: ago(0) }, true);
 say('moves', /^next-passage:/, {
   network: 'Base Sepolia',
   chainId: 84532,

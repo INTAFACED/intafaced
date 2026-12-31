@@ -146,6 +146,14 @@ it('a change moves only what it names, and the books told before it stay as they
 });
 
 describe('the price is away', () => {
+  // Five lines ended on the beta between 31 December and 1 January, and nobody could say whether the exchange or our side had ended them.
+  it('says what the exchange closed the line with, and how long it stood', async () => {
+    const { last, warned } = await following(['BTC']);
+    await vi.advanceTimersByTimeAsync(5_000);
+    last().onclose?.({ code: 1001, reason: 'TEST going away' });
+    expect(warned.at(-1)).toContain('the stream closed after 5 s (1001 "TEST going away"); it starts again');
+  });
+
   it.each<[string, (socket: FakeSocket) => void, number]>([
     ['the socket closes', (socket) => socket.onclose?.(), 0],
     ['the socket has an error', (socket) => socket.onerror?.(), 0],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keccak256, RpcRequestError } from 'viem';
-import { checkCall, feeAhead, handIn, handInLimit } from './hand-in.js';
+import { checkCall, feeAhead, handIn, handInLimit, landed } from './hand-in.js';
 import { askOf, keeperClient, standsNeeded, stillAsked, type KeeperEvent } from './look.js';
 
 describe('how much one person may hand in', () => {
@@ -83,6 +83,31 @@ describe('what became of a transaction that was handed in', () => {
       sendRawTransaction: () => Promise.reject(new RpcRequestError({ body: {}, url: 'http://node', error: { code, message } })),
     });
   };
+  // Catches: "the network turned it down" about one whose block is replaced a moment later, and that then goes in.
+  it('has failed only once no block can change it', async () => {
+    /** `torn`: the block above it stands on another one by now. */
+    const at = (head: number, status: '0x1' | '0x0', torn = false) =>
+      landed(
+        Object.assign(keeperClient('http://127.0.0.1:1'), {
+          request: async ({ method, params }: { method: string; params: readonly unknown[] }) => {
+            const word = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+            if (method === 'eth_getTransactionReceipt') return { transactionHash: raw, status, blockNumber: '0x64', blockHash: word(100) };
+            const height = Number(params[0]);
+            return height > head
+              ? null
+              : { number: params[0], hash: word(height), parentHash: word(torn && height === 101 ? 7 : height - 1), transactions: [] };
+          },
+        }),
+        raw,
+      );
+    expect(await Promise.all([at(100, '0x0'), at(102, '0x0'), at(103, '0x0'), at(103, '0x0', true), at(100, '0x1')])).toEqual([
+      'waiting',
+      'waiting',
+      'failed',
+      'waiting',
+      'done',
+    ]);
+  });
   // Catches: a node that is only busy or behind counting as a no, after which the same payment is made a second time.
   it('is a no only where the node says that this transaction can’t go', async () => {
     for (const [code, message] of [

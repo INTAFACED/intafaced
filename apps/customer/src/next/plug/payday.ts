@@ -10,7 +10,7 @@ export interface PastPay {
 
 /** Why it hasn't left yet, and from when the bank tries again. */
 export interface BillWait {
-  reason: 'day' | 'firstDay' | 'spending' | 'frozen' | 'bank' | 'sent' | 'checking';
+  reason: 'day' | 'firstDay' | 'turn' | 'spending' | 'frozen' | 'bank' | 'sent' | 'checking';
   fromMs?: string | undefined;
   /** Which limit has no room for it, in dollars. Only of `day`. */
   limit?: '1000' | '5000' | undefined;
