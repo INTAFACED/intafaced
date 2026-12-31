@@ -1,17 +1,15 @@
 const p = t.page;
 const url = new URL('/trade/futures?symbol=BTC-PERP', p.url()).href;
-for (let i = 0; i < 3; i++) {
-  const reqs = [];
-  const on = (r) => { if (/openInterest|together/.test(r.url())) reqs.push(`${Date.now() - began} ${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 60)} oi=${/openInterest/.test(r.url())}`); };
-  const done = (r) => { if (/openInterest/.test(r.url())) reqs.push(`${Date.now() - began} answered`); };
-  p.on('request', on); p.on('requestfinished', done);
-  const began = Date.now();
-  await p.goto(url);
-  const box = p.locator('.scanner').first();
-  await box.locator('tbody tr').first().waitFor({ timeout: 40000 });
-  const rows = Date.now() - began;
-  await p.waitForFunction(() => /\d/.test(document.querySelector('.scanner td[data-col="interest"]')?.textContent ?? ''), null, { timeout: 30000, polling: 50 });
-  print(`run ${i}: rows after ${rows} ms, change of open interest after ${Date.now() - began} ms`);
-  print(reqs.join('\n'));
-  p.off('request', on); p.off('requestfinished', done);
-}
+await p.route(/facts\.openInterest/, async (route) => {
+  const r = await route.fetch(); const x = await r.json();
+  for (const s of x.result.data.spans) { Object.assign(s.markets['ETH-PERP'], { from: new Date(Date.now() - 2 * 3600e3).toISOString(), change: '-0.1234' }); delete s.markets['ZEC-PERP']; }
+  await route.fulfill({ response: r, json: x });
+});
+await p.goto(url);
+const box = p.locator('.scanner').first();
+await p.waitForFunction(() => /\d/.test(document.querySelector('.scanner td[data-col="interest"]')?.textContent ?? ''), null, { timeout: 30000 });
+await box.getByRole('button', { name: '24h', exact: true }).or(box.getByRole('tab', { name: '24h', exact: true })).or(box.getByRole('radio', { name: '24h', exact: true })).first().click();
+await p.waitForTimeout(400);
+for (const id of ['BTC-PERP', 'ETH-PERP', 'ZEC-PERP']) { const c = box.locator(`tr[data-market="${id}"] td[data-col="interest"]`); print(`${id}: ${(await c.innerText()).replace(/\s+/g, ' ')} | ${await c.locator('[title]').first().getAttribute('title')}`); }
+await box.screenshot({ path: `${kit.here.out}/one-shorter.png` });
+await p.unroute(/facts\.openInterest/);
