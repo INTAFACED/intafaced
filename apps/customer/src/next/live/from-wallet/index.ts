@@ -1556,7 +1556,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         if (sent.is === 'lost') return nobodyKnows;
         if (sent.is === 'no') {
           // What went in instead of it can be the very one that it went on with, and then nobody hears that they may do it again.
-          const other = last && g.before && /\.replaced$/.test(sent.why.refused) ? await stillComes(wallet, d.chainId, g.before) : null,
+          const other = last && g.before && sent.why.refused.endsWith('.replaced') ? await stillComes(wallet, d.chainId, g.before) : null,
             why = other ?? sent.why,
             away = why === PUT_AWAY || why === JUST_CAME,
             out = !away && g.steps.some((x) => x.done || x.nonce !== null);
