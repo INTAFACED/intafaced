@@ -1,9 +1,5 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).toString()); await page.waitForTimeout(5000);
-await page.mouse.click(1251,104).catch(()=>{}); 
-await page.mouse.click(1209,104); await page.waitForTimeout(700);
-const inputs = page.locator('input:visible');
-await inputs.nth(0).fill('49500'); await inputs.nth(1).fill('500'); await page.waitForTimeout(800);
-await page.mouse.move(600, 380); await page.waitForTimeout(800); await page.mouse.move(690, 420); await page.waitForTimeout(800);
-await t.snap('desk-chartkey');
-return (await page.getByRole('button').allInnerTexts()).filter(x=>/1-click|buy|sell|\+|at \d/i.test(x)).slice(0,20);
+await page.mouse.move(400, 330); await page.waitForTimeout(400); await page.mouse.move(700, 330); await page.waitForTimeout(1000);
+await t.snap('desk-chartkey2');
+const k = await page.evaluate(()=>{ const e=document.elementFromPoint(712,330); return e?.outerHTML?.slice(0,300); });
+const bs = await page.locator('button:visible').evaluateAll(xs=>xs.map(x=>{const r=x.getBoundingClientRect(); return [x.getAttribute('aria-label')||x.innerText.slice(0,40), Math.round(r.x), Math.round(r.y)];}).filter(a=>a[1]>215&&a[1]<740&&a[2]>100&&a[2]<630));
+return {k, bs};
