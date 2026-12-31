@@ -1,1 +1,0 @@
-const r=page.locator('.spreadLine').first().getByText('Stop spread');if(await r.isVisible())await r.click();print(kit.bookLine(await kit.venueBook(user)))
