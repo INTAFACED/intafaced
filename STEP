@@ -1,9 +1,8 @@
-globalThis.log = [];
-page.on('request', r => { const u = new URL(r.url()); if (r.method()==='POST' || /strateg|alone|run/i.test(u.pathname)) globalThis.log.push(r.method()+' '+u.host+u.pathname.slice(0,160)); });
-await page.getByRole('button',{name:'I know this may be luck'}).click(); await page.waitForTimeout(800);
-const f = async (label, v) => page.getByLabel(label).fill(v);
-await f('It gets','500'); await f('One trade is worth','100'); await f('Stop after losing in a day','50'); await f('Stop after losing in all','100');
-await page.waitForTimeout(800);
-await t.snap('let-filled');
+globalThis.log = []; globalThis.cut = 0;
+await page.route('**/*', route => { const r = route.request(); const d = r.postData() || ''; if (r.method()==='POST' && d.includes('algo:fund') && d.includes('"signed"')) { globalThis.cut++; globalThis.log.push('CUT '+new URL(r.url()).pathname); return route.abort(); } return route.fallback(); });
+await page.getByRole('button',{name:'Let it trade',exact:true}).click();
+await page.waitForTimeout(25000);
+await t.snap('cut-at-money');
 const body = await page.locator('main, body').first().innerText();
-return body.slice(body.indexOf('Let it trade'), body.indexOf('Let it trade')+1200);
+const i = body.indexOf('Let it trade');
+return JSON.stringify(globalThis.log) + ' cut=' + globalThis.cut + '\n' + body.slice(Math.max(0,i-200), i+900);
