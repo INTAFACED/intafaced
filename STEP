@@ -1,2 +1,0 @@
-const p = await open('phone'); p.page.setDefaultTimeout(5000);
-const d = await p.page.locator('body').innerText(); const i=d.indexOf('a stop 10% away'); print(d.slice(i, i+600).replace(/\n+/g,' · ')); print((d.match(/Closed by your stops\s*\n\s*\S+/)||['no closed row'])[0]); await p.snap('follow-phone-stop10-done');
