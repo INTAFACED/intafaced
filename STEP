@@ -1,9 +1,9 @@
-await page.getByRole('button', { name: 'Open the last day' }).click();
-await page.waitForTimeout(3000);
-const yes = page.getByRole('button', { name: /open (it|the last day)|yes/i }).last();
-if (await yes.count()) await yes.click().catch(() => {});
-await page.waitForTimeout(12000);
-await page.getByRole('button', { name: 'Check it before it trades' }).click();
-await page.waitForTimeout(15000);
-await t.snap('ai-check');
-return (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 2600) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ') + ' @ ' + new URL(page.url()).pathname;
+globalThis.starts = []; globalThis.cut = false;
+const P = /strategyRuns\.start(\?|$)/;
+page.on('response', async (r) => { if (!P.test(r.url())) return; try { const j = await r.json(); const d = j?.result?.data?.json ?? j?.result?.data ?? j; starts.push([r.status(), d?.sign?.step ?? d?.state ?? d?.error?.message ?? Object.keys(d||{}).join()]); if (d?.sign?.step === 'let_it_trade') cut = true; } catch { starts.push([r.status(), 'unread']); } });
+await page.route(P, async (r) => { if (cut) { starts.push(['cut', 'the last signature never reached the service']); return r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }); } return r.fallback(); });
+const hold = page.getByRole('button', { name: 'Hold to let it trade anyway' });
+await hold.scrollIntoViewIfNeeded(); await hold.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(30000);
+await t.snap('ai-broken');
+return JSON.stringify(starts) + '\n' + (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(900, 2900) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ') + ' @ ' + new URL(page.url()).pathname;
