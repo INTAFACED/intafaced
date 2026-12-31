@@ -7,6 +7,7 @@ import { around } from '../../base/around.ts';
 import { age } from '../../base/format.ts';
 import { firstLook, pageNow } from '../../base/first-look.ts';
 import { pagesNextDoor } from '../../base/next-door.ts';
+import { NOT_YET } from '../../base/known.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -14,7 +15,6 @@ import type { Act } from '../columns/trail.ts';
 import { TONES, useLook } from '../glass/tone.ts';
 import { turn } from '../glass/tuner-state.ts';
 import { Mark, Press, type MarkOf } from './bits.tsx';
-import { YourAI } from './your-ai.tsx';
 import { KeptTrouble } from './kept/index.tsx';
 import { useHidden } from './eye.tsx';
 import { midway, nameOf, safeOf, secondOf, stepOf } from './words.ts';
@@ -385,6 +385,36 @@ export function Acting({ go }: { go: Go }): JSX.Element {
     </div>
   );
 }
+/** The way to the room of their assistant. It alone connects one, ends one and says what it does, so no second place can say something else. */
+function YourAI({ now }: { now: number }): JSX.Element | null {
+  const { person, more } = usePlug(),
+    { leave } = useContext(HouseIs),
+    assistant = useKnown(person?.keys)?.assistant,
+    all = useLive(assistant?.now ?? NOT_YET),
+    rooms = useKnown(more?.rooms),
+    on = all.is === 'known' ? all.value.jobs.filter((one) => one.state === 'open' && Date.parse(one.until) > now).length : null;
+  if (!assistant || !leave || !rooms?.some((one) => one.name === 'ai') || (all.is === 'known' && !all.value.enabled)) return null;
+  return (
+    <div className="y-rows y-told">
+      <Row
+        className="two"
+        face="laptop"
+        name="Your AI"
+        more={
+          on === null
+            ? all.is === 'loading'
+              ? 'Reading its connections'
+              : 'Its connections can’t be read right now'
+            : on
+              ? `${on === 1 ? 'One is' : `${on} are`} connected. It writes ideas and payments down, and nothing happens without your yes`
+              : 'None is connected. It may write down an idea or a payment, and nothing happens without your yes'
+        }
+        end="Open"
+        press={() => leave({ room: 'more', part: 'ai' })}
+      />
+    </div>
+  );
+}
 /** Whatever acts without asking them each time: what their wallet allowed, and every program with a key that works. And the end of each. */
 export function Keys({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
@@ -394,7 +424,7 @@ export function Keys({ go }: { go: Go }): JSX.Element {
     now = useNow(30_000);
   return (
     <div className="y-form">
-      <YourAI />
+      <YourAI now={now} />
       <p className="y-lead">Each of these acts without asking you every time. None of them can take money out. End what you don’t know.</p>
       {traders ? (
         <div className="y-rows y-told">

@@ -1,0 +1,306 @@
+// @vitest-environment happy-dom
+/** What the room says of a run comes from the list of runs, and a connection only from the service: on every device the same, whatever this page saw before. */
+import { act, type ComponentProps, type JSX } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Known, Live, Plug } from '../../../plug.ts';
+import type { AlonePart, AloneRun } from '../../../plug/alone.ts';
+import type { LabPart, LabResult, LabTest } from '../../../plug/lab.ts';
+import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
+import type { Connector } from '../../../plug/rooms/ai.ts';
+import { still } from '../../../base/known.ts';
+import { HouseIs, type House } from '../../columns/kit.tsx';
+import { AsksToRun, type HoldTo } from './ask.tsx';
+import { commandOf, Connect } from './connect.tsx';
+import { Runs, useRoom, whatOf } from './room.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(fields: Partial<T>): T => fields as T;
+const NOW = Date.parse('2026-12-31T06:00:00Z'),
+  ID = '7a1c8a52-5a0f-4a63-9c1e-0b6d1a2f3e4d',
+  CODE = 'k'.repeat(43),
+  OPEN = 'button';
+/** A list that the service changes while the page stands there. */
+function said<T>(first: T): Live<T> & { now(value: T): void } {
+  let is: Known<T> = { is: 'known', value: first, at: Date.now() };
+  const hear = new Set<() => void>();
+  return {
+    read: () => is,
+    watch: (f) => (hear.add(f), () => void hear.delete(f)),
+    now: (value) => {
+      is = { is: 'known', value, at: Date.now() };
+      for (const f of hear) f();
+    },
+  };
+}
+const idea = {
+    tool: 'test',
+    fast: 20,
+    slow: 50,
+    days: 90,
+    rule: 'ema_cross',
+    market: 'BTC',
+    interval: '1h',
+    money: '200',
+    order: '50',
+    stopPercent: '2',
+  } as const,
+  limits = {
+    tool: 'prepare_run',
+    until: '2027-01-02T06:00:00.000Z',
+    totalLoss: '10',
+    dailyLoss: '5',
+    maxLeverage: '1',
+    maxOpen: '200',
+    ordersPerMinute: 2,
+  } as const,
+  figures = { from: '2026-12-01', to: '2026-12-02', realCosts: true },
+  checked: NonNullable<AssistantJob['checked']> = [
+    { ...figures, testId: 'first', kind: 'try', net: '40', trades: 12, verdict: 'nothing_against_it', fallPercent: '2' },
+    { ...figures, testId: 'last', kind: 'final', net: '-85', trades: 9, verdict: 'failed_held_back', fallPercent: '12' },
+  ],
+  job: AssistantJob = { id: ID, pairing: CODE, state: 'open', until: '2026-12-31T12:00:00Z', proposals: [idea, limits], checked },
+  ran = (more: Partial<AloneRun>): AloneRun => ({
+    id: ID,
+    name: 'Average cross',
+    coin: 'BTC',
+    candleMs: 3_600_000,
+    state: 'running',
+    closing: false,
+    leaving: false,
+    holds: [],
+    each: '50',
+    stop: '2',
+    test: 'first',
+    limits: { open: '200', times: '1', day: '5', total: '10' },
+    made: null,
+    inAll: null,
+    worth: null,
+    permission: null,
+    needsThem: false,
+    unread: false,
+    began: NOW,
+    ended: null,
+    why: null,
+    ownLimit: false,
+    byItself: false,
+    signals: [],
+    ...more,
+  }),
+  hold: HoldTo = ({ off, go, words }) => (
+    <button type="button" disabled={off} onClick={go}>
+      {words}
+    </button>
+  );
+const later = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+const shown: (() => void)[] = [];
+beforeEach(() => void vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setInterval', 'clearInterval'] }));
+afterEach(() => {
+  for (const close of shown.splice(0)) close();
+  vi.useRealTimers();
+});
+/** One device of theirs. */
+function device(of: () => JSX.Element, plug: Partial<Plug> = {}) {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    draw = () =>
+      act(async () =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug: partial<Plug>(plug) })}>
+            <Shown />
+          </HouseIs.Provider>,
+        ),
+      );
+  const Shown = (): JSX.Element => of();
+  shown.push(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+  return {
+    host,
+    draw,
+    says: () => host.textContent ?? '',
+    names: () => [...host.querySelectorAll(OPEN)].map((one) => one.textContent ?? ''),
+    press: (name: string) => act(async () => [...host.querySelectorAll(OPEN)].find((one) => one.textContent?.startsWith(name))?.click()),
+  };
+}
+
+function trading() {
+  const list = said<{ enabled: boolean; canStart: boolean; jobs: AssistantJob[] }>({ enabled: true, canStart: true, jobs: [job] }),
+    runs = said<readonly AloneRun[]>([]),
+    start = vi.fn<AlonePart['start']>(async () => ({ is: 'trades', id: ID })),
+    decide = vi.fn<AssistantInbox['decide']>(async (input) => ({
+      ok: true,
+      job: input.action === 'review_run' ? { ...job, reviewedTest: 'first' } : job,
+    })),
+    inbox: AssistantInbox = { owner: 'u1', now: list, decide },
+    test = still({
+      is: 'known' as const,
+      at: NOW,
+      value: partial<LabTest>({
+        id: 'first',
+        name: 'Average cross',
+        coin: 'BTC',
+        step: '1h',
+        asRun: { open: [], stop: '2', target: null, each: '50' },
+        state: { is: 'done', result: partial<LabResult>({}) },
+        says: [],
+      }),
+    }),
+    lab = partial<LabPart>({ test: () => test }),
+    alone = partial<AlonePart>({ runs, start, begun: () => null, result: () => still({ is: 'loading' }) }),
+    plug = partial<Plug>({
+      alone,
+      lab,
+      person: partial<NonNullable<Plug['person']>>({
+        keys: still({ is: 'known', at: NOW, value: { assistant: inbox, list: [], most: null, permissions: [] } }),
+      }),
+      account: still({ is: 'loading' }),
+      markets: still({ is: 'loading' }),
+    });
+  const Page = (): JSX.Element => {
+    const room = useRoom(plug, ''),
+      one = room.job;
+    if (!one) return <p>Nothing stands here</p>;
+    const what = whatOf(room, one, 'first');
+    return (
+      <>
+        <Runs room={room} job={one} lab={lab} phone={false} />
+        <output>{room.run}</output>
+        {what.asks ? <AsksToRun {...{ inbox, lab, alone, idea, limits, hold }} job={one} testId="first" again={what.again} /> : null}
+      </>
+    );
+  };
+  return { list, runs, start, decide, open: () => device(Page, plug) };
+}
+
+it('shows both figures anew, and lets a loss trade only after a second press', async () => {
+  const { start, decide, open } = trading(),
+    laptop = open();
+  await laptop.draw();
+  await laptop.press('Check it before it trades');
+  expect(decide.mock.calls.map(([input]) => input.action)).toEqual(['check_run']);
+  expect(start).not.toHaveBeenCalled();
+  expect(laptop.says()).toContain('It lost money, so we would leave it off.');
+  await laptop.press('Hold to let it trade anyway');
+  expect(decide).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'review_run', acknowledged: ['last'] }));
+  expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: ID, accepts: 'failed_held_back' }), expect.any(Function));
+});
+
+// Catches: a device that goes on saying that it runs, or offers it anew, after it stopped.
+it('says that a run stopped on the device that started it and on every other, and offers it on none', async () => {
+  const { list, runs, open } = trading(),
+    laptop = open();
+  await laptop.draw();
+  await laptop.press('Check it before it trades');
+  await laptop.press('Hold to let it trade anyway');
+  expect(laptop.says()).toContain('It begins');
+  await act(async () => {
+    list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first', ownerSawStart: true }] });
+    runs.now([ran({})]);
+  });
+  expect(laptop.host.querySelector('output')?.textContent).toBe('running');
+  expect(laptop.says()).not.toContain('It begins');
+  const over = {
+    ...job,
+    reviewedTest: 'first',
+    ownerSawStart: true,
+    stopped: {
+      at: '2026-12-31T06:00:00.000Z',
+      reason: 'daily_loss' as const,
+      exposure: { at: '2026-12-31T06:00:00.000Z', state: 'closed' as const },
+    },
+  };
+  await act(async () => {
+    list.now({ enabled: true, canStart: true, jobs: [over] });
+    runs.now([ran({ state: 'over', ended: NOW, why: 'It reached its limit for a day.' })]);
+  });
+  const phone = open();
+  await phone.draw();
+  for (const one of [laptop, phone]) {
+    expect(one.host.querySelector('output')?.textContent).toBe('closed');
+    expect(one.says()).not.toMatch(/It begins|Trades by itself|Running/);
+    expect(one.names().filter((name) => /Check it|Hold to|Read them again/.test(name))).toEqual([]);
+  }
+  // Its list can't show it any more: what the service wrote down about its end stands there, and still nothing to start.
+  await act(async () => runs.now([]));
+  for (const one of [laptop, phone]) {
+    expect(one.says()).toContain('Because it reached its limit for a day.');
+    expect(one.names().filter((name) => /Check it|Hold to|Read them again/.test(name))).toEqual([]);
+  }
+});
+// Catches: "It begins" for as long as the page stands, where nothing ever showed up.
+it('stops saying that it begins once the list had time to show it', async () => {
+  const { list, open } = trading(),
+    laptop = open();
+  await laptop.draw();
+  await laptop.press('Check it before it trades');
+  await laptop.press('Hold to let it trade anyway');
+  expect(laptop.says()).toContain('It begins');
+  await act(async () => list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first' }] }));
+  await later(25_000);
+  expect(laptop.says()).not.toContain('It begins');
+});
+
+function connecting() {
+  const list = said<{ enabled: boolean; invite?: AssistantInvite; jobs: AssistantJob[] }>({ enabled: true, jobs: [] }),
+    save = vi.fn(),
+    decide = vi.fn<AssistantInbox['decide']>(async () => ({ ok: true, job: null })),
+    inbox: AssistantInbox = { owner: 'u1', now: list, decide },
+    engine = partial<Connector>({
+      matching: (invite, pairing) => (invite === ID && pairing === CODE ? 'abacus ember fjord gravel lagoon otter' : 'wrong'),
+      begin: async () => ({ id: ID, file: 'intafaced-7a1c8a52.mjs', save }),
+    }),
+    done = vi.fn(),
+    more: Pick<ComponentProps<typeof Connect>, 'inbox' | 'engine' | 'done'> = { inbox, engine, done };
+  return {
+    list,
+    save,
+    decide,
+    done,
+    waits: (pairing: string | null = null) =>
+      act(async () => list.now({ enabled: true, jobs: [], invite: { id: ID, until: new Date(NOW + 300_000).toISOString(), pairing } })),
+    open: (phone = false) => device(() => <Connect {...more} phone={phone} />),
+  };
+}
+const words = (host: HTMLElement) => [...host.querySelectorAll('.ai-words li')].map((one) => one.textContent);
+
+it('saves a file, gives the line that starts it, and connects only what shows the six words', async () => {
+  const { save, decide, done, waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await laptop.press('Connect your assistant');
+  expect(save).toHaveBeenCalledTimes(1);
+  await waits();
+  expect(laptop.says()).toContain(commandOf('intafaced-7a1c8a52.mjs'));
+  expect(laptop.says()).not.toContain('They match');
+  await waits(CODE);
+  expect(words(laptop.host)).toEqual(['abacus', 'ember', 'fjord', 'gravel', 'lagoon', 'otter']);
+  expect(decide).not.toHaveBeenCalled();
+  await laptop.press('They match');
+  expect(decide).toHaveBeenCalledWith({ action: 'pair', pairing: CODE, invite: ID, until: new Date(NOW + 3_600_000).toISOString() });
+  expect(done).toHaveBeenCalledTimes(1);
+});
+it('shows the same six words on the phone', async () => {
+  const { waits, open } = connecting(),
+    phone = open(true);
+  await phone.draw();
+  await waits();
+  expect(phone.says()).toContain('Your computer has begun a connection');
+  await waits(CODE);
+  expect(words(phone.host)).toHaveLength(6);
+});
+it('offers a new file once the five minutes are over', async () => {
+  const { waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await laptop.press('Connect your assistant');
+  await waits(CODE);
+  expect(laptop.says()).toContain('They match');
+  await later(301_000);
+  expect(laptop.says()).not.toContain('They match');
+  expect(laptop.names()).toContain('Make a new file');
+});
+it('writes one line that any assistant can start, with nothing secret in it', () => {
+  expect(commandOf('intafaced-7a1c8a52.mjs')).toBe('node "$HOME/Downloads/intafaced-7a1c8a52.mjs"');
+});

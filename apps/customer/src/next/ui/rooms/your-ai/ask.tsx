@@ -47,6 +47,9 @@ export const CantStart = ({ unread, ...p }: { idea: TestIdea; limits: Limits; un
 type Checks = NonNullable<AssistantJob['checked']>;
 const isBad = (one: Checks[number]): boolean => one.verdict !== 'nothing_against_it' || one.net.startsWith('-');
 
+/** So long the list may take until it shows a run that just began. */
+const SHOWS_MS = 20_000;
+
 /** The run it asks for. First the figures of its tests are read anew, and only what stood there then can be agreed to. */
 export function AsksToRun({
   job,
@@ -75,7 +78,8 @@ export function AsksToRun({
     [shown, show] = useState<Checks | null>(null),
     [warning, warn] = useState<Extract<AloneStarted, { is: 'asks' }> | null>(null),
     [step, at] = useState<AloneStep | null>(null),
-    [begun, begin] = useState(false),
+    /** When it was started here. What it does after that stands in its list, never in this page's own memory. */
+    [begun, begin] = useState<number | null>(null),
     t = test.is === 'known' && test.value.state.is === 'done' ? test.value : null,
     over = Date.parse(limits.until) <= now,
     // Another test, or new figures of this one, came in since: what they read isn't what would be agreed to any more.
@@ -139,14 +143,15 @@ export function AsksToRun({
             (next) => at(next),
           );
           at(null);
-          if (a.is === 'trades') begin(true);
+          if (a.is === 'trades') begin(Date.now());
           else if (a.is === 'asks') warn(a);
           else throw new Error(a.words);
         },
         'No answer came. Look here again in a moment before you press: it may have begun.',
       )
       .then(() => at(null));
-  if (begun)
+  // The list is read every few seconds. Where it still doesn't show it, the same press looks for it again, and never makes a second one.
+  if (begun !== null && now - begun < SHOWS_MS)
     return (
       <p className="rk-note" role="status">
         It begins. This page shows how it does as soon as the first answer is there.
@@ -249,9 +254,11 @@ export function AsksToPay({
       'go',
       async () => {
         if (!group) return leave?.({ room: 'more', part: `pay/ai/${job.id}` });
-        const part = await engine.membership(more, p);
-        if (!part) throw new Error('We couldn’t confirm that this group still asks for exactly that. Nothing was sent.');
-        leave?.({ room: 'more', part });
+        const now = await engine.membershipCheck(more, p);
+        if (now.is === 'changed')
+          throw new Error('This group asks for something else by now than your assistant wrote down. Nothing was sent.');
+        if (now.is === 'unread') throw new Error('We couldn’t read what this group asks for right now. Nothing was sent.');
+        leave?.({ room: 'more', part: now.page });
       },
       'No answer came. Nothing was sent.',
     );
