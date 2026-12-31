@@ -465,6 +465,12 @@ test.each([
     'Paused',
     'on its way',
   ],
+  [
+    'signed for later, while nobody has agreed to it yet',
+    purchase({ ...once, state: 'paused', payments: [payment({ state: 'planned', why: 'paused', transaction: null })] }),
+    'Still being checked',
+    'frozen',
+  ],
 ])('one payment that is %s says so', async (_, bought, title, never) => {
   const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page({ kind: 'once', every: null, group: null }), purchase: bought });
   await sees(() => expect(at.querySelector('.gp-act h2')?.textContent).toBe(title));

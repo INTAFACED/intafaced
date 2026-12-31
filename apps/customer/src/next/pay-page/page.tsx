@@ -13,6 +13,7 @@ import {
   isShort,
   most,
   NEXT,
+  isChecking,
   paymentSays,
   PER,
   seatSays,
@@ -428,7 +429,9 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           : bought.state === 'ends'
             ? 'Stopped'
             : bought.state === 'paused'
-              ? 'Paused'
+              ? isChecking(bought)
+                ? 'Still being checked'
+                : 'Paused'
               : bought.state === 'going'
                 ? lacks
                   ? 'Not paid yet'
