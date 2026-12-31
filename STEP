@@ -1,4 +1,27 @@
-// after the silence: what the desk says, and one opening order pressed late
-print((await page.locator('body').innerText()).match(/(\d+ s old|not checked|Checking your account)/g));
-for (const c of ['ETH','SOL','BTC']) print(String(await t.close(c)).slice(0,200));
-print(kit.bookLine(await kit.venueBook(user)));
+const A = '0xdb9fa654bfd6bea938a4cf6cfd94d380e52b2803';
+await t.go('/trade');
+await page.getByRole('button', { name: 'Open the desk' }).click();
+await page.getByRole('button', { name: 'See my real trades' }).first().click();
+await page.getByLabel('Public address').fill(A);
+await page.getByRole('button', { name: 'Show my trades' }).click();
+await page.locator('.realSays p').first().waitFor({ timeout: 40000 });
+await page.locator('.realTrades').getByRole('tab', { name: 'Trades' }).or(page.locator('.realTrades .historyNav button', { hasText: 'Trades' })).first().click();
+await page.getByLabel('Order', { exact: true }).selectOption('Worst first');
+await page.waitForTimeout(800);
+print(await page.locator('.realList tbody tr').first().innerText());
+
+const list = page.locator('.realList tbody tr button[aria-label^="Play back"]');
+for (const n of [0, 1, 2, 3]) {
+  await list.nth(n).click();
+  const bar = page.locator('.replay'), at = Date.now();
+  await bar.waitFor({ timeout: 20000 });
+  await page.waitForFunction(() => !/Reading its candles/.test(document.querySelector('.replay')?.textContent ?? ''), null, { timeout: 40000 }).catch(() => print('still reading'));
+  print(n, 'candles after ms', Date.now() - at);
+  await page.waitForTimeout(4200);
+  if (n < 2) await t.snap('mid-' + n);
+  await page.waitForTimeout(3800);
+  print((await bar.innerText()).replaceAll('\n', ' | '));
+  await t.snap('end-' + n);
+  await bar.locator('.whose').click();
+  await list.first().waitFor({ timeout: 10000 });
+}
