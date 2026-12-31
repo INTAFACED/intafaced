@@ -160,8 +160,8 @@ export interface WorldOptions {
   readonly start?: number;
 }
 export interface Replacement {
-  /** How many of the newest blocks. */
-  readonly blocks: number;
+  /** How many of the newest blocks. `upTo`: as many of them as can still be replaced by the time it happens, and maybe none. */
+  readonly blocks: number | { readonly upTo: number };
   /** What was in them: waits for a block again, is forgotten, or each with this chance. */
   readonly keep?: 'all' | 'none' | number;
   /** Whether the branch that is left goes on growing, with nothing in it. */
@@ -410,7 +410,9 @@ export class World {
   replace(what: Replacement): Promise<Branch> {
     return this.alone(async () => {
       const { chain } = this;
-      const fork = Math.max(1, chain.top - what.blocks + 1);
+      const blocks = typeof what.blocks === 'number' ? what.blocks : Math.min(what.blocks.upTo, this.replaceable);
+      if (blocks < 1) return chain;
+      const fork = Math.max(1, chain.top - blocks + 1);
       if (fork <= this.final.number && !what.evenFinal)
         throw new Error(`block ${fork} is final: a network does not replace it. Say \`evenFinal\` if you mean it`);
       this.finalAt = Math.min(this.finalAt, fork - 1);

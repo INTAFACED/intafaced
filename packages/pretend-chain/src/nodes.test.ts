@@ -239,6 +239,15 @@ describe('bad nodes', () => {
     await world.replace({ blocks: 50, evenFinal: true });
   });
 
+  it('replaces up to so many blocks, and not one that became final meanwhile', async () => {
+    const { world } = network();
+    await world.blocks(60);
+    const upTo = world.replaceable;
+    // All asked for at the same moment: by the time it is its turn the others have made more of them final.
+    const [, , left] = await Promise.all([world.blocks(5), world.replace({ blocks: { upTo } }), world.replace({ blocks: { upTo: 0 } })]);
+    expect([world.newest.number, left.top, world.left.length]).toEqual([65, 65, 1]);
+  });
+
   it('leaves logs out and says nothing: all, half, the newest ones, or always the same blocks', async () => {
     const { world, provider, usdc } = network({
       nodes: [

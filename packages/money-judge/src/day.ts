@@ -56,7 +56,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const began = Date.now();
   const { seed, steps } = options;
   const dice = new Dice(`day ${seed}`);
-  const start = Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins ?? 0));
+  const start = Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins?.(dice) ?? 0));
   const world = new World({ chainId: 84532, speed: 'brisk', seed, start });
   const usdc = new Usdc(world, TOKEN);
   const vault = world.add(new LinkVault(world.chainId, usdc.address));
@@ -191,11 +191,12 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const network = async (): Promise<void> => {
     if (dice.chance(0.65)) await world.blocks(dice.whole(1, 3));
     if (dice.chance(0.08) && world.replaceable > 1) {
-      const blocks = dice.whole(1, Math.min(6, world.replaceable - 1));
+      // Others make blocks at the same moment, so how many can still be replaced is only known when it happens.
+      const upTo = dice.whole(1, Math.min(6, world.replaceable - 1));
       const keep = dice.one(['all', 'none', 0.5] as const);
-      await world.replace({ blocks, keep });
+      await world.replace({ blocks: { upTo }, keep });
       book.replaced = world.seconds;
-      book.say(`the network replaces ${blocks} blocks and keeps ${keep}`);
+      book.say(`the network replaces up to ${upTo} blocks and keeps ${keep}`);
     }
     if (dice.chance(0.04)) {
       const seconds = dice.one([60, 1_800, 3_700, 90_000, 260_000]);
@@ -251,10 +252,13 @@ export async function playDay(options: DayOptions): Promise<Day> {
     await everyPart(async (part) => part.catchesUp?.());
     await settles(book, { parts, rounds });
     book.look();
-    // They had the money by then, and nobody stopped it. `late`: its time was over before that.
-    for (const deal of book.deals)
-      if (deal.yes && !deal.stopping && !late.has(deal) && !parts.some((part) => part.mayStay?.(deal)))
-        book.must('7 settles', book.moved(deal).length > 0, () => `${deal.name} was taken and never left`);
+    // They had the money by then, so it left, whatever anybody says about it. `late`: its time was over before that. What may rightly stay is only what somebody
+    // had ended themselves, and then the part holds it against what people read about it.
+    for (const deal of book.deals) {
+      if (!deal.yes || deal.stopping || late.has(deal)) continue;
+      const isEnded = parts.some((part) => part.endedBy?.(deal) !== undefined);
+      book.must('7 settles', book.moved(deal).length > 0 || isEnded, () => `${deal.name} was taken and never left`);
+    }
     await everyPart((part) => part.last());
   } catch (err) {
     failure = err;
@@ -276,10 +280,12 @@ export async function playDay(options: DayOptions): Promise<Day> {
     deals: book.deals.length,
     moved: usdc.movements().length,
     went: Object.fromEntries(
-      [...new Set(book.deals.map((d) => d.part))].map((part) => {
-        const own = book.deals.filter((d) => d.part === part);
-        return [part, [own.length, own.filter(book.everPaid).length]];
-      }),
+      options.parts.flatMap(({ kind: { name, givesBack } }) =>
+        [false, ...(givesBack === true ? [true] : [])].map((isBack) => {
+          const own = book.deals.filter((d) => d.part === name && d.isBack === isBack);
+          return [isBack ? `${name}, what goes back` : name, [own.length, own.filter(book.everPaid).length]];
+        }),
+      ),
     ),
     calls: parts.reduce((sum, part) => sum + part.front.calls, 0),
     starts: stations.reduce((sum, s) => sum + s.starts, 0),
