@@ -1,18 +1,14 @@
-const p = await home('phone'); const g = p.page;
-await globalThis.__ticket(g);
-await g.getByText('Regularly',{exact:true}).click(); await g.waitForTimeout(500);
-await g.getByRole('textbox',{name:/You pay/}).first().fill('14'); await g.waitForTimeout(3000);
-await g.getByRole('button',{name:/^Review/}).last().click(); await g.waitForTimeout(6000);
-print('phone review:', (await g.locator('body').innerText()).replace(/\s+/g,' ').match(/Your wallet asks.{0,420}/)?.[0]);
-const again = g.getByRole('button',{name:'Order it again anyway'}); print('order again anyway', await again.count()); if (await again.count()) { await again.click(); await g.waitForTimeout(3000); }
-await g.getByRole('button',{name:'Hold to buy'}).click({delay:1700});
-for (let i=0;i<60 && globalThis.__w2.sends.length<1;i++) await g.waitForTimeout(500);
-await g.waitForTimeout(14000);
-print('phone sent', globalThis.__w2.sends.length, 'laptop sent', globalThis.__w.sends.length);
-print('phone says:', (await g.locator('body').innerText()).replace(/\s+/g,' ').slice(0,600));
-await p.snap('10-phone-ordered');
-print('phone money:', await globalThis.__phoneMoney());
-await p.snap('11-phone-money');
-await p.go('/activity').catch(async()=>{ await g.goto(new URL('/activity', g.url()).href); }); await g.waitForTimeout(5000);
-print('activity:', (await g.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
-await p.snap('12-phone-activity');
+const p = await home('phone'); const g = p.page; let s='';
+for (let i=0;i<9;i++) { s = await globalThis.__phoneMoney() ?? ''; if (/1 of 12/.test(s)) break; await g.waitForTimeout(20000); }
+print('phone money:', s.slice(0,260), new Date().toISOString());
+await p.snap('13-phone-traded');
+await g.getByRole('button',{name:/Buy ETH for \$14/}).first().click(); await g.waitForTimeout(3500);
+print('card:', (await g.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,600)); await p.snap('14-phone-card');
+const l = await home(); const a = l.page;
+await a.goto(new URL('/money', a.url()).href); await a.waitForTimeout(9000);
+const m = (await a.locator('body').innerText()).replace(/\s+/g,' ');
+print('laptop money:', m.match(/From your wallet On.{0,300}/)?.[0]);
+await l.snap('15-laptop-money');
+for (const where of ['/activity','/money/activity']) { await a.goto(new URL(where, a.url()).href); await a.waitForTimeout(6000); print(where, new URL(a.url()).pathname, (await a.locator('main, body').first().innerText()).replace(/\s+/g,' ').match(/.{0,80}ETH.{0,300}/)?.[0]); }
+await l.snap('16-laptop-activity');
+print('laptop asked', globalThis.__w.sends.length, 'phone', globalThis.__w2.sends.length);
