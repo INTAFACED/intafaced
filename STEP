@@ -1,0 +1,4 @@
+globalThis.txt=async(q,sel='body')=>(await q.locator(sel).first().innerText()).replace(/\s+/g,' ');
+await t.out(500);await page.goto('/my/savings');await page.waitForTimeout(5000);await page.getByRole('button',{name:/^Switch on/}).first().click();
+for(let i=0;i<20;i++){await page.waitForTimeout(1500);if(/savings \$399/.test(await txt(page)))break;}
+globalThis.ph=await home('phone');await ph.page.goto('/money');await ph.page.waitForTimeout(4000);await ph.page.getByRole('button',{name:/^Pay/}).first().click();await ph.page.waitForTimeout(2500);print((await txt(ph.page)).match(/[^.]*to pay with[^.]*\.\d\d[^.]*/)?.[0]);
