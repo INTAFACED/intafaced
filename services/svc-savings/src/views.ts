@@ -24,7 +24,7 @@ export function moveView(app: App, move: MoveRow, head: Head | null): Move {
   return {
     id: move.id,
     way: move.way,
-    because: move.because,
+    because: move.run_because ?? move.because,
     state: landed ? (isFinal ? 'done' : 'arrived') : whyNot === null ? 'sending' : 'not_done',
     final: isFinal || (!landed && move.over !== null),
     amount: toAmount(BigInt(move.run_units ?? move.units)),
