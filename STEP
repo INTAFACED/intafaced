@@ -1,12 +1,11 @@
 try{
-if(t.paidFriday)throw Error('Already paid');
-t.plan=async who=>(await t.views[who].page.locator('body').innerText()).split('My payday').pop().slice(0,1100);
-const b=t.button('L','Move to Spending');print('review visible',await b.isVisible());
-if(!await b.isVisible()&&await t.button('L','Review payday').isVisible())await t.press('L','Review payday');
-await b.waitFor({timeout:11000});const terms=await t.plan('L');print('terms',terms.slice(0,570));
-if(!terms.includes('$951.00')||!terms.includes('$950.00')||!terms.includes('$1.00')||!b.isEnabled())throw Error('Check actual transfer');
-await b.scrollIntoViewIfNeeded();await t.photo('L','14-moving-review');t.paidFriday=Date.now();await b.press('Enter');await page.waitForTimeout(1500);await t.photo('L','15-pending');
-print('pending',(await t.plan('L')).slice(0,440));await t.views.P.go('/my/pay');await t.p.waitForTimeout(2900);print('phone',(await t.text('P','16-pay-waiting',390)));
-const actual=t.p.getByText('$951.00',{exact:true}).filter({visible:true}).first();print('PAID',await actual.waitFor({timeout:103000}).then(()=>true,()=>false),(Date.now()-t.paidFriday)/1000);
-print(await t.text('P','17-pay-arrived',390));print((await t.plan('L')).slice(0,410));await t.photo('L','18-paid');
+t.fields=async who=>await t.views[who].page.locator('input:visible,textarea:visible,select:visible').evaluateAll(xs=>xs.map(x=>[x.labels?.[0]?.innerText?.slice(0,40)||x.placeholder||'',x.type]));
+t.cardlook=async who=>await t.views[who].page.evaluate(()=>[...document.querySelectorAll('img, [class*="card"],[class*="plastic"],[class*="face"],[class*="credit"],[role="img"]')].filter(x=>x.getBoundingClientRect().width>25).map(e=>[String(e.className).slice(0,45),e.tagName,e.innerText?.slice(0,16)]).slice(-23));
+print('CARD?',await t.cardlook('P'));print('BUYER',await t.sums('L','19-balance'));
+await t.tap('L','Set aside a bill');const pick=label=>page.getByLabel(label).filter({visible:true}).first();
+await pick('Bill name').waitFor({timeout:8000});
+const due=new Date(Date.now()+3600000);print('CLOCK',new Date().toISOString(),await page.evaluate(()=>new Date().toISOString()),await t.fields('L'));
+const zone=await page.getByText(/Due time/).filter({visible:true}).first().innerText();const offset=zone.includes('UTC+8')?480:zone.includes('UTC')?0:await page.evaluate(()=>-new Date().getTimezoneOffset());const local=new Date(+due+offset*60000).toISOString();
+for(const [k,v] of [['Bill name','Rent'],['Recipient name','Test Apartment'],['Account or IBAN','0000000001'],['Bank code','000000000'],['Amount with currency','USD 800.00'],['Due date',local.slice(0,10)],[/Due time/,local.slice(11,16)]])await pick(k).fill(v,{timeout:4000});
+t.rentDue=due.toISOString();await t.button('L','Review bill').scrollIntoViewIfNeeded();await t.photo('L','20-rent-fields');await t.press('L','Review bill');await page.waitForTimeout(1650);print('REVIEW',(await t.plan('L')).slice(0,935));await t.photo('L','21-review-rent');
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
