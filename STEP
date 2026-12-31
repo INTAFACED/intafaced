@@ -1,0 +1,7 @@
+const a = globalThis.A = await kit.another('laptop', 'frozen');
+print(await a.long('BTC', 1000, { stop: false }));
+await a.go('/uc/account');
+await kit.btn(a.page, 'Freeze everything', false).first().click();
+await a.settle();
+print(await kit.pressable(a.page));
+print(await a.snap('1-freeze'));
