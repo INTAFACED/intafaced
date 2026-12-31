@@ -7,8 +7,7 @@ export function createExplorerApi(api: ApiClient) {
     address: string,
     signal?: AbortSignal,
     { cursor, pages }: { readonly cursor?: ExplorerAddressTxsPage['nextCursor']; readonly pages?: number } = {},
-  ) =>
-    api.call(INDEXER_EXPLORER_ADDRESS_TXS, { chainId, address, ...(cursor ? { cursor } : {}), ...(pages ? { pages } : {}) }, { signal });
+  ) => api.call(INDEXER_EXPLORER_ADDRESS_TXS, { chainId, address, ...(cursor ? { cursor } : {}), ...(pages ? { pages } : {}) }, { signal });
   return {
     addressTxs,
     /** A wallet's newest `most` pages in one question. A service that doesn't know that yet gives one page, and is asked for the rest. */
@@ -20,7 +19,7 @@ export function createExplorerApi(api: ApiClient) {
     ): Promise<ApiResult<ExplorerAddressTxsPage>> => {
       const rows: ExplorerAddressTxsPage['rows'] = [];
       let cursor: ExplorerAddressTxsPage['nextCursor'] = null;
-      for (let had = 0; ; ) {
+      for (let had = 0; ;) {
         const now = await addressTxs(chainId, address, signal, { cursor, pages: most - had });
         if (!now.ok) return now;
         rows.push(...now.data.rows);

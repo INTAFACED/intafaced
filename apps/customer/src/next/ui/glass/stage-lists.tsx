@@ -342,6 +342,11 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             Open your ideas
           </button>
         ) : null}
+        {where === 'savings' && leave ? (
+          <button type="button" onClick={() => leave({ room: 'more', part: 'savings' })}>
+            Open your savings
+          </button>
+        ) : null}
       </nav>
       {byName ? (
         <Group name="Can be paid by name now, free" more={cash(byName.amount)} className="sum">

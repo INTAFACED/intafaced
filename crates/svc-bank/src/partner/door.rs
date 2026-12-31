@@ -14,22 +14,56 @@ use crate::errors::Refusal;
 use crate::transfers::ports::{SecurityLock, assert_security_lock_open};
 
 /// Money set aside for one bill or bank transfer lies in a pot of its own. It left free Spending when it went in.
-const POTS: [&str; 2] = ["bill:", "bank-pay:"];
+pub(crate) const BILL: &str = "bill:";
+/// A bank transfer that goes within a day. It leaves like a payment by card, and only passes through its pot.
+pub(crate) const TRANSFER: &str = "bank-pay:";
+const POTS: [&str; 2] = [BILL, TRANSFER];
+const DAY_MS: i64 = 86_400_000;
+
+/// The purchase that a card's move belongs to, by the name the move carries.
+fn purchase(key: &str) -> Option<&str> {
+    // A hold that ran out comes back as `TEST-card-partner:card.partner.hold:<id>:expired`.
+    let key = key
+        .strip_prefix("TEST-card-partner:")
+        .and_then(|k| k.strip_suffix(":expired"))
+        .unwrap_or(key);
+    let (step, rest) = key.strip_prefix("card.partner.")?.split_once(':')?;
+    if step == "notice" {
+        rest.split(':').next()
+    } else {
+        Some(rest)
+    }
+}
+
+/// Where money lay before it came back to its owner from outside: a purchase, or the pot of a bank transfer that was returned.
+fn came_back(m: &Move) -> Option<&str> {
+    if m.from.user_id == CARD_HOLDS_OWNER || m.from.user_id == CARD_NETWORK_OWNER {
+        return purchase(&m.key);
+    }
+    // `dated-bill:<id>:return` came out of the pot of that id.
+    m.key
+        .strip_prefix("dated-bill:")
+        .and_then(|k| k.strip_suffix(":return"))
+}
+
+/// Which bill or transfer a pot is for. `None`: the account is no pot.
+pub(crate) fn set_aside_for(a: &AccountRef) -> Option<&str> {
+    let space = a.space_id.as_deref()?;
+    POTS.iter().find_map(|p| space.strip_prefix(p))
+}
 
 fn person(a: &AccountRef) -> bool {
     !a.user_id.starts_with("partner:")
 }
 
 fn pot(a: &AccountRef) -> bool {
-    a.space_id
-        .as_deref()
-        .is_some_and(|s| POTS.iter().any(|p| s.starts_with(p)))
+    set_aside_for(a).is_some()
 }
 
 /// Which way a move takes a person's money.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Way {
-    /// Out of free Spending, to somebody else.
+    /// Out of free Spending, to somebody else, or into the pot of a transfer that goes within a day.
     Away,
     /// Out of free Spending, into a pot that will go to somebody else.
     SetAside,
@@ -57,7 +91,9 @@ pub(crate) fn way(from: &AccountRef, to: &AccountRef) -> Way {
         }
     } else if to.user_id == from.user_id && !pot(to) {
         Way::Stays
-    } else if to.user_id == from.user_id {
+    } else if to.user_id == from.user_id
+        && to.space_id.as_deref().is_some_and(|s| s.starts_with(BILL))
+    {
         Way::SetAside
     } else {
         Way::Away
@@ -107,48 +143,73 @@ pub(crate) enum Allowance {
 }
 
 impl State {
-    /// What left this person's free Spending since midnight UTC, away or into pots. Each is counted by itself, and what went into a pot
-    /// and came back the same day didn't leave.
-    pub(super) fn left_today(
+    /// What left this person's free Spending in the last 24 hours, away or into pots. Each is counted by itself, and what came back of it
+    /// didn't leave. There is no midnight: around one, twice the limit could leave within a minute.
+    pub(super) fn left_lately(
         &self,
         user_id: &str,
         asset_id: &str,
         counts: Way,
         now: Instant,
     ) -> Result<Amount, Refusal> {
-        let day_start = now.0.div_euclid(86_400_000).saturating_mul(86_400_000);
+        let since = now.0.saturating_sub(DAY_MS);
         let mut left = Amount::ZERO;
-        let mut set_aside = std::collections::HashMap::<&str, Amount>::new();
+        // What can still come back, by the pot or the purchase it went into.
+        let mut out = std::collections::HashMap::<&str, Amount>::new();
         for m in self.book.person(user_id) {
-            if m.from.user_id != user_id || m.from.asset_id != asset_id || m.moved_at.0 < day_start
-            {
+            if m.from.asset_id != asset_id || m.moved_at.0 <= since {
                 continue;
             }
-            match way(&m.from, &m.to) {
-                Way::Away if counts == Way::Away => left = add(left, m.amount)?,
-                Way::SetAside if counts == Way::SetAside => {
-                    if let Some(pot) = m.to.space_id.as_deref() {
-                        let in_it = set_aside.entry(pot).or_insert(Amount::ZERO);
-                        *in_it = add(*in_it, m.amount)?;
+            let (went, came) = if m.from.user_id != user_id {
+                // What a shop collects stands in the owner's list too, and doesn't come back.
+                (None, came_back(m).filter(|_| m.to.user_id == user_id))
+            } else {
+                match way(&m.from, &m.to) {
+                    way @ (Way::Away | Way::SetAside) => (Some((way, set_aside_for(&m.to))), None),
+                    Way::Back => (None, set_aside_for(&m.from)),
+                    Way::Stays if m.to.user_id == CARD_HOLDS_OWNER => {
+                        (Some((Way::Away, purchase(&m.key))), None)
                     }
-                    left = add(left, m.amount)?;
+                    _ => (None, None),
                 }
-                Way::Back => {
-                    if let Some(in_it) = m
-                        .from
-                        .space_id
-                        .as_deref()
-                        .and_then(|pot| set_aside.get_mut(pot))
-                    {
-                        let back = m.amount.min(*in_it);
-                        *in_it = sub(*in_it, back)?;
-                        left = sub(left, back)?;
-                    }
+            };
+            if let Some((_, into)) = went.filter(|(way, _)| *way == counts) {
+                left = add(left, m.amount)?;
+                if let Some(into) = into {
+                    let in_it = out.entry(into).or_insert(Amount::ZERO);
+                    *in_it = add(*in_it, m.amount)?;
                 }
-                _ => {}
+            }
+            if let Some(in_it) = came.and_then(|name| out.get_mut(name)) {
+                let back = m.amount.min(*in_it);
+                *in_it = sub(*in_it, back)?;
+                left = sub(left, back)?;
             }
         }
         Ok(left)
+    }
+
+    /// How much more may leave to others now. `None`: this person has no account here.
+    pub(crate) fn day_left(
+        &self,
+        user_id: &str,
+        asset_id: &str,
+        now: Instant,
+    ) -> Result<Option<Amount>, Refusal> {
+        if self
+            .book
+            .holding(&AccountRef::main(user_id, asset_id))
+            .is_none()
+        {
+            return Ok(None);
+        }
+        let left = self.left_lately(user_id, asset_id, Way::Away, now)?;
+        let daily = fixed(DAILY_SEND);
+        Ok(Some(if left < daily {
+            sub(daily, left)?
+        } else {
+            Amount::ZERO
+        }))
     }
 
     /// A move that begins now. The caller has asked the owner's lock.
@@ -179,14 +240,14 @@ impl State {
         let Some(daily) = way.daily() else {
             return Ok(());
         };
-        let left = self.left_today(&from.user_id, &from.asset_id, way, now)?;
+        let left = self.left_lately(&from.user_id, &from.asset_id, way, now)?;
         if add(left, amount)? <= daily {
             return Ok(());
         }
         Err(refuse(
             OVER_THE_DAY,
             format!(
-                "Up to {} {} a day can {}, and {} did today. Nothing was sent.",
+                "Up to {} {} a day can {}, and {} did in the last 24 hours. Nothing was sent.",
                 format_amount(daily),
                 from.asset_id,
                 if way == Way::SetAside {
@@ -275,6 +336,7 @@ impl State {
                     ),
                 ));
             }
+            self.within_today(&main, Way::Away, amount, now)?;
         }
         self.book.transfer(key, from, to, amount, now).map(|_| ())
     }
@@ -599,6 +661,154 @@ mod tests {
     }
 
     #[test]
+    fn the_card_shares_the_days_limit_and_what_comes_back_gives_room_again() {
+        let p = with("9000");
+        let open = MemoryIdentity::default();
+        let step = |key: &str, step, amount: &str, at| {
+            p.card_step(&open, key, step, "ada", "USDC", amt(amount), at)
+        };
+        let room = |at| p.lock().day_left("ada", "USDC", at).unwrap();
+        assert_eq!(p.lock().day_left("bob", "USDC", T).unwrap(), None);
+        step(
+            "card.partner.notice:one:one:card_hold",
+            CardStep::Hold,
+            "300",
+            T,
+        )
+        .unwrap();
+        p.lock()
+            .move_out(
+                &ask("rent", main(), payouts_account("USDC"), "500"),
+                Allowance::Daily,
+                T,
+            )
+            .unwrap();
+        assert_eq!(room(T), Some(amt("200")));
+        assert_eq!(
+            code(step("card.partner.hold:two", CardStep::Hold, "200.01", T)),
+            OVER_THE_DAY
+        );
+        step("card.partner.hold:two", CardStep::Hold, "200", T).unwrap();
+        // Told again, not asked again.
+        step("card.partner.hold:two", CardStep::Hold, "200", T).unwrap();
+        assert_eq!(room(T), Some(Amount::ZERO));
+        // The shop takes less, and gives a part back later. Never more room than that purchase took.
+        step(
+            "card.partner.notice:one:2:card_capture",
+            CardStep::Capture,
+            "250",
+            T,
+        )
+        .unwrap();
+        step(
+            "card.partner.notice:one:2:card_release",
+            CardStep::Release,
+            "50",
+            T,
+        )
+        .unwrap();
+        assert!(
+            p.lock()
+                .book
+                .person("ada")
+                .iter()
+                .any(|m| m.to.user_id == CARD_NETWORK_OWNER)
+        );
+        assert_eq!(room(T), Some(amt("50")));
+        step(
+            "card.partner.notice:one:3:card_refund",
+            CardStep::Refund,
+            "250",
+            T,
+        )
+        .unwrap();
+        assert_eq!(room(T), Some(amt("300")));
+        step("card.partner.capture:two", CardStep::Capture, "200", T).unwrap();
+        step(
+            "card.partner.notice:old:9:card_refund",
+            CardStep::Refund,
+            "100",
+            T,
+        )
+        .unwrap();
+        assert_eq!(room(T), Some(amt("300")));
+        // One that ran out gives its room back too.
+        step("card.partner.hold:three", CardStep::Hold, "100", T).unwrap();
+        assert_eq!(room(T), Some(amt("200")));
+        step(
+            "TEST-card-partner:card.partner.hold:three:expired",
+            CardStep::Release,
+            "100",
+            T,
+        )
+        .unwrap();
+        assert_eq!(room(T), Some(amt("300")));
+        // There is no midnight: it is free again a day after it left, and not a moment sooner.
+        assert_eq!(room(Instant(T.0 + DAY - 1)), Some(amt("300")));
+        assert_eq!(room(Instant(T.0 + DAY)), Some(amt("1000")));
+    }
+
+    #[test]
+    fn a_transfer_for_now_shares_the_day_with_the_card_and_a_bill_does_not() {
+        let p = with("9000");
+        let at = |pot: &str| AccountRef {
+            space_id: Some(pot.to_owned()),
+            ..main()
+        };
+        let go = |key: &str, from, to, amount: &str| {
+            p.lock()
+                .move_out(&ask(key, from, to, amount), Allowance::Daily, T)
+                .map(|_| ())
+        };
+        let room = || p.lock().day_left("ada", "USDC", T).unwrap();
+        go("dated-bill:rent:reserve", main(), at("bill:rent"), "2000").unwrap();
+        assert_eq!(room(), Some(amt("1000")));
+        go("dated-bill:now:reserve", main(), at("bank-pay:now"), "600").unwrap();
+        assert_eq!(room(), Some(amt("400")));
+        let hold = |amount: &str| {
+            p.card_step(
+                &MemoryIdentity::default(),
+                &format!("card.partner.hold:{amount}"),
+                CardStep::Hold,
+                "ada",
+                "USDC",
+                amt(amount),
+                T,
+            )
+        };
+        assert_eq!(code(hold("400.01")), OVER_THE_DAY);
+        hold("400").unwrap();
+        assert_eq!(
+            code(go(
+                "dated-bill:more:reserve",
+                main(),
+                at("bank-pay:more"),
+                "0.01"
+            )),
+            OVER_THE_DAY
+        );
+        // It counted when it went into its pot, and not again when it leaves that. What the bank sends back gives the room back.
+        go(
+            "dated-bill:now:pay",
+            at("bank-pay:now"),
+            payouts_account("USDC"),
+            "600",
+        )
+        .unwrap();
+        assert_eq!(room(), Some(Amount::ZERO));
+        go(
+            "dated-bill:now:return",
+            payouts_account("USDC"),
+            main(),
+            "600",
+        )
+        .unwrap();
+        assert_eq!(room(), Some(amt("600")));
+        go("dated-bill:rent:cancel", at("bill:rent"), main(), "2000").unwrap();
+        assert_eq!(room(), Some(amt("600")));
+    }
+
+    #[test]
     fn what_leaves_in_a_day_has_one_limit_and_every_dollar_counts_in_it_once() {
         let p = with("9000");
         let go = |key: &str, from: AccountRef, to: AccountRef, amount: &str, at: Instant| {
@@ -608,7 +818,7 @@ mod tests {
         let used = |at| p.lock().limits("ada", "USDC", at).unwrap().used_today;
         let aside = |at| {
             p.lock()
-                .left_today("ada", "USDC", Way::SetAside, at)
+                .left_lately("ada", "USDC", Way::SetAside, at)
                 .unwrap()
         };
         let shop = || AccountRef::main(MERCHANT, "USDC");
@@ -727,7 +937,7 @@ mod tests {
             // Puts back what a forgetful bank held, once, right after the money itself came back.
             (
                 "automations/own_moves/standing/commitments.rs",
-                vec!["state.card_move(", ".holding(", ".put_back("],
+                vec![".holding(", ".put_back("],
             ),
             // The hold's own step, with the owner's lock in its hand.
             ("cards/reads.rs", vec![".card_step("]),

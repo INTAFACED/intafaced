@@ -190,7 +190,7 @@ fn spaces_list(
         let Some(id) = account
             .space_id
             .as_ref()
-            .filter(|id| id.starts_with("bill:"))
+            .filter(|_| crate::partner::door::set_aside_for(account).is_some())
         else {
             continue;
         };

@@ -6,6 +6,8 @@ export default {
     'trading journal',
     'tax report',
     'profit and loss',
+    'results',
+    'journal',
     'performance history',
     'export trades',
     'activity',

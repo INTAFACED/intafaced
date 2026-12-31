@@ -393,8 +393,6 @@ export interface Status {
 // ---------------------------------------------------------------- orders
 
 export type RestOrder =
-  /** Empty words take the note away. */
-  | { do: 'note'; trade: string; words: string }
   // own rules: null is off
   /** `from`: today stays as it is, also when it lost more already. Not there: it counts at once. */
   | { do: 'rule'; dayLoss: { most: Dec; hard: boolean; from?: 'tomorrow' } | null }
