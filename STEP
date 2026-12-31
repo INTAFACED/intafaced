@@ -1,0 +1,5 @@
+await page.waitForTimeout(5000);
+let x = await page.locator('body').innerText(); print(x.slice(x.search(/In the last 24/), x.search(/In the last 24/)+200).replace(/\n+/g,' / '), '||', x.slice(x.search(/What you own/), x.search(/What you own/)+200).replace(/\n+/g,' / '));
+await t.go('/money').catch(()=>{}); await page.waitForTimeout(5000); x=await page.locator('body').innerText(); print(x.slice(0,900).replace(/\n+/g,' / ')); 
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,30).join(' | '));
+await t.snap('money');
