@@ -1,8 +1,2 @@
-const size = page.getByText('Size',{exact:true}).last();
-await page.mouse.click(1280,133); await page.keyboard.type('5000');
-await page.waitForTimeout(500);
-await page.getByRole('button',{name:'+ Target'}).click(); await page.waitForTimeout(600);
-await page.getByRole('button',{name:'+ Another target'}).click(); await page.waitForTimeout(500);
-await page.getByRole('button',{name:'+ Another target'}).click(); await page.waitForTimeout(1000);
-await t.snap('a3');
-return 'ok';
+await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(2000); await t.snap('a4');
+return (await page.locator('[role=dialog]').allInnerTexts()).join('\n') || (await kit.pressable(page)).slice(0,600);
