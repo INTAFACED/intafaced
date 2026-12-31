@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { writeSync } from 'node:fs';
 /**
  * What every screen tells, held against the account it tells it of: no figure that the account doesn't explain, and nothing said before it was read.
  * Four persons are given as our services answer for them: one who trades, the same one after a bad hour, a calm one, and one who has nothing yet. The
@@ -7908,9 +7909,17 @@ beforeAll(async () => {
       }
       if (!turn.length) break;
       await act(async () => turn.forEach(({ one }) => one.click()));
-      // A page behind a press may still be on its way, and how long that takes is the machine's: nobody looks before it is there.
-      for (let i = 0; i < 5 && turn.some(({ box }) => box.textContent!.includes('Opening…')); i++)
+      // A page behind a press, or the answer to it, may still be on its way, and how long that takes is the machine's: nobody looks before it is there, or
+      // the next press would be taken for what this one did.
+      for (let i = 0; i < 5 && (i === 0 || turn.some(({ box }) => box.textContent!.includes('Opening…'))); i++)
         await act(async () => vi.dynamicImportSettled());
+      const stood = turn.map(({ box }) => box.textContent!);
+      for (let i = 0; i < 3; i++) await act(async () => vi.dynamicImportSettled());
+      turn.forEach(({ name, box, said }, i) => {
+        if (box.textContent !== stood[i])
+          writeSync(2, `LATE ${round} | ${name} › ${said}\n   ${stood[i]!.slice(0, 600)}\n   ${box.textContent!.slice(0, 600)}\n`);
+      });
+      writeSync(2, `ROUND ${round} ${turn.length}\n`);
       for (const { name, box, said, id, was } of turn)
         // What does nothing here does nothing on the next page either.
         if (box.textContent === was) idle.add(id);
