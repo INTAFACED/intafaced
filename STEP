@@ -1,0 +1,12 @@
+await t.go('/my/get-paid'); await kit.wait(2500);
+const o=new URL(page.url()).origin;
+const box=page.getByLabel('What you sell, and for how much'); await box.click(); await box.fill('Morning calls 50 a month'); await kit.wait(500);
+await page.getByRole('button',{name:'Make the link'}).click(); await page.waitForURL(/link-/,{timeout:20000}); await kit.wait(1500);
+await page.getByRole('button',{name:'Connect Discord'}).click(); await kit.wait(3000);
+let back=null; await page.route(/\/v1\/arrive$/,r=>r.abort()); page.on('response',async r=>{ if(/practice\/chat$/.test(r.url())&&!back){ try{ back=(await r.json()).back }catch{} } });
+await page.getByRole('button',{name:'Add the bot'}).click(); await kit.wait(5000); await page.unroute(/\/v1\/arrive$/);
+print('GOT', back? Object.keys(back).join():back);
+await page.goto(o+'/pay/discord/group?code='+encodeURIComponent(back.code)+'&state='+encodeURIComponent(back.state)); await kit.wait(6000);
+print('LAPTOP',new URL(page.url()).pathname,(await page.locator('body').innerText()).slice(40,500)); await t.snap('y-back');
+await t.go('/my/get-paid'); await kit.wait(2500); await page.getByText('Morning calls').first().click(); await kit.wait(2000); print('GROUP',(await page.locator('body').innerText()).slice(300,1000));
+const ph=await home('phone'); const p=ph.page??page; await p.goto(o+'/pay/discord/group?code=wrong&state=wrong'); await kit.wait(6000); print('PHONE',new URL(p.url()).pathname,(await p.locator('body').innerText()).slice(0,400)); await ph.snap('y-back');
