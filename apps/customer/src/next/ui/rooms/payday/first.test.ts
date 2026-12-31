@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { comesIn, leftOver, promised } from './first.ts';
+import { figureOf } from './row.tsx';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
 const bill = (stage: DueBill['stage'], amount: string, name = 'Rent'): DueBill => ({
   id: name,
@@ -24,6 +25,15 @@ it('takes a bill off what is left once, and only while it isn’t set aside', ()
 it('names what is short instead of an amount below zero', () => {
   const told = leftOver('20', [bill('waiting', '38.50')]);
   expect(told).toMatchObject({ sum: '18.5', name: 'Still missing' });
+});
+it('tells the last part of a cent as missing, and never as there', () => {
+  const missing = leftOver('20.005', [bill('waiting', '38.50')]);
+  expect(missing).toMatchObject({ sum: '18.495', missing: true });
+  expect(figureOf(missing)).toBe('$18.50');
+  expect(figureOf(leftOver('20.009', []))).toBe('$20.00');
+});
+it('says paused, also while an earlier week is still there', () => {
+  expect(comesIn(plan({ rule: { ...rule, earnings: 'paused' }, moves: [week] })).words).toBe('Paused');
 });
 it('makes no zero of what can’t be read', () => {
   expect(promised(undefined).sum).toBeNull();

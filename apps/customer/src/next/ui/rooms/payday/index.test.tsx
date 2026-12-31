@@ -11,6 +11,10 @@ it('explains a reserve on the closed Money entry and never repeats a stale amoun
   expect(paydayLine({ ...current, is: 'old' }, at - 1)).not.toContain('Rent');
   expect(paydayLine({ ...current, value: { ...value, weekly: false } }, at - 1)).not.toContain('Rent');
 });
+it('names the bill that still waits for its money before one that is safe', () => {
+  const studio = { ...rent, id: 's', name: 'Studio', stage: 'waiting' as const };
+  expect(paydayLine({ ...current, value: { ...value, bills: [rent, studio] } }, at - 1)).toBe('Studio · not set aside yet');
+});
 it('leads with a missed bill before a later reserve and waits for a receipt', () => {
   const later = { ...rent, id: 'b', name: 'Phone', dueAt: new Date(at + 86400000).toISOString() };
   const line = (stage: DueBill['stage']) => paydayLine({ ...current, value: { ...value, bills: [{ ...rent, stage }, later] } }, at);
