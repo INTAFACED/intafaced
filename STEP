@@ -1,1 +1,25 @@
-print(await page.evaluate(() => { const el=[...document.querySelectorAll('b,span,div,td')].find(e=>e.textContent==='Watchlist'||e.textContent==='Most traded'); let h=el; for(let i=0;i<4;i++) h=h.parentElement; const s=[...h.querySelectorAll('*')].find(e=>e.childElementCount===0&&e.textContent==='ETH'); let x=s, out=[]; for(let i=0;i<4;i++){ out.push(x.tagName+'.'+x.className+' role='+x.getAttribute('role')); x=x.parentElement;} return out.join(' < '); }));
+const fits = () => page.locator('table').filter({ hasText: 'At stop' }).first();
+const state = async (label) => {
+  const b = await page.locator('body').innerText();
+  const h = b.match(/\n([A-Z0-9]+)-PERP\n([\d,.]+)/);
+  const w = (await page.locator('button.watchrow').allInnerTexts()).slice(0,3).map(s=>s.replace(/\s+/g,' '));
+  const f = (await fits().locator('tr.selected').allInnerTexts()).map(s=>s.replace(/\s+/g,' '));
+  const ticket = b.match(/\n([A-Z0-9]+)\n\s*Order\n/);
+  print(label, '| head', h && h[1]+' '+h[2], '| ticket', ticket && ticket[1], '| sel', f, '| watch', w);
+};
+const go = async (c) => {
+  await page.evaluate((c) => { window.__t0 = 0; window.__ready = null; const tick = () => { if (!window.__t0) return requestAnimationFrame(tick); if (document.body.innerText.includes(c + '-PERP')) window.__ready = performance.now() - window.__t0; else requestAnimationFrame(tick); }; addEventListener('pointerdown', () => { window.__t0 = performance.now(); }, { once: true, capture: true }); requestAnimationFrame(tick); }, c);
+  await page.locator('button.watchrow').filter({ hasText: new RegExp('^' + c) }).first().click();
+  await page.waitForFunction(() => window.__ready !== null, null, { timeout: 15000 });
+  return Math.round(await page.evaluate(() => window.__ready));
+};
+await state('start');
+for (const c of ['ETH','SOL','ZEC','BTC']) { print(c, 'ready ms', await go(c)); await page.waitForTimeout(1500); await state(c); }
+await t.snap('switched');
+// press a row's Try
+await fits().getByRole('row').filter({ hasText: 'SOL' }).getByRole('button').last().click();
+await page.waitForTimeout(2500);
+await state('after Try SOL');
+const panel = (await page.locator('body').innerText()).split('Buy / Long')[1].split('Slippage')[0].replace(/\s+/g,' ');
+print('ticket:', panel, '| inputs', await page.locator('input').evaluateAll(a=>a.filter(i=>i.offsetParent).map(i=>(i.getAttribute('aria-label')||i.placeholder||'')+'='+i.value)));
+await t.snap('try-sol');
