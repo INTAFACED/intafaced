@@ -1,7 +1,12 @@
 /** What the service is asked to keep of an order that waits, or why not. Only a line that somebody types needs this, so it comes with its reader. */
 import { WAIT_FRAMES, WAIT_SENTENCE_LONGEST, type WaitDraft, type WaitFrame, type WaitPlan } from '@intafaced/contracts/alert-wait';
 import { dec, times, ZERO } from '../../../data/decimal';
+import { sameWatch } from '@intafaced/contracts/alert-watch';
+import type { NewWait, PriceAlert } from '../../../features/notifications/screen/notify-api';
+import { isWait, waitState } from '../../../features/trade/plain';
 import type { Draft, Market, MarketId, Refused } from '../../plug';
+import type { AlertAsk } from '../../plug/markets';
+import { text, type Amount } from '../say/seen';
 import type { Away, WaitAsk } from '../../plug/waits';
 import { no, type Held } from './plan';
 
@@ -62,10 +67,11 @@ export interface Around {
   readonly market: (id: MarketId) => Market | null;
   /** Null: the positions aren't read, and then nothing about one is written down. */
   readonly positions: readonly Held[] | null;
+  readonly mark: (id: MarketId) => Amount | null;
 }
 
 /** What the service is asked to keep, or why not. */
-export function toKeep(ask: WaitAsk, { owner, market, positions }: Around): WaitDraft | Refused {
+function toKeep(ask: WaitAsk, { owner, market, positions }: Around): WaitDraft | Refused {
   const { draft, when } = ask;
   if (!owner) return no('wallet', 'Connect the wallet you trade with first.');
   if (when.is !== 'watch' && (dec(when.price) ?? ZERO) <= ZERO) return no('price', 'That isn’t a price.');
@@ -90,5 +96,54 @@ export function toKeep(ask: WaitAsk, { owner, market, positions }: Around): Wait
     plan,
     owner: owner.toLowerCase(),
     held: held?.size ?? null,
+  };
+}
+
+const nameOf = ({ symbol, direction, targetPrice, wait: { frame, plan, owner } }: NewWait): string =>
+  JSON.stringify([symbol, direction, targetPrice, frame, owner, Object.entries(plan).sort(([a], [b]) => a.localeCompare(b))]);
+
+/**
+ * What is asked of our service. Only a message about something else than one price is an alert like any other. `same`: two presses have one name.
+ * `waits`: one of these rows waits for the same already.
+ */
+export function toAsk(
+  ask: WaitAsk,
+  around: Around,
+  rows: readonly PriceAlert[],
+): { alert: AlertAsk } | { asks: NewWait; same: string; waits: boolean } | Refused {
+  const { when, market, draft } = ask;
+  if (draft === null && when.is === 'watch') {
+    const mark = around.mark(market);
+    return {
+      alert: {
+        market,
+        price: mark === null ? '1' : text(mark),
+        on: { watch: when.watch, says: when.name },
+        ...(ask.again ? { again: true } : {}),
+      },
+    };
+  }
+  const wait = toKeep(ask, around);
+  if ('refused' in wait) return wait;
+  const asks: NewWait = {
+    symbol: market,
+    ...(when.is === 'watch' ? { watch: when.watch } : { direction: when.way === 'up' ? 'above' : 'below', targetPrice: when.price }),
+    wait,
+  };
+  const name = nameOf(asks);
+  return {
+    asks,
+    same: `${name}${asks.watch ? JSON.stringify(asks.watch) : ''}`,
+    waits: rows.some(
+      (row) =>
+        isWait(row) &&
+        waitState(row, Date.now()) === 'waiting' &&
+        sameWatch(row.watch ?? null, asks.watch ?? null) &&
+        nameOf({
+          symbol: row.marketId,
+          ...(row.watch ? {} : { direction: row.direction, targetPrice: row.targetPrice }),
+          wait: row.wait,
+        }) === name,
+    ),
   };
 }

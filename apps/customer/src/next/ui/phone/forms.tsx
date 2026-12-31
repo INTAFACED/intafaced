@@ -1537,7 +1537,8 @@ export function ExitForm({
           ? endAt(p, what, price)
           : null,
     v = draft ? plug.preview(draft) : null,
-    trouble = worst(v?.problems);
+    /** The engine counts targets that stand already and says so: here the button says it. */
+    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems);
   const was = exitChange(p, what, price),
     { now, part } = was,
     changed = trail
@@ -1545,21 +1546,29 @@ export function ExitForm({
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),
-    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : was.action,
+    action = changed
+      ? 'Review'
+      : trail
+        ? `Your ${stopNoun(p?.side)} follows like this`
+        : standing
+          ? 'Your targets stand like this'
+          : was.action,
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
     past = p && !p.coin ? sinceAt(v, what) : null,
     none = useNoneInTrading(a?.symbol ?? id),
-    it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade';
+    it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
+    reached = several ? 'At all targets, you make' : 'If it gets there, you make';
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...all.filter((x) => x.kind !== what || x.of !== market),
+      ...targets.fields.flatMap(({ at }) => (at !== price && good(at) ? [{ price: at, word: 'Target', kind: 'target' as const }] : [])),
       ...(price
         ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false, p?.coin ? 'coin' : p?.side), kind: 'new' as const }]
         : []),
     ],
-    [all, price, what, market, changed, now, p?.coin, p?.side],
+    [all, targets.fields, price, what, market, changed, now, p?.coin, p?.side],
   );
   if (!p)
     return m?.kind === 'spot' ? (
@@ -1588,7 +1597,9 @@ export function ExitForm({
                     ? `${p.coin ? 'Your ' : ''}${a?.symbol ?? id} has no ${stopNoun(p.coin ? 'coin' : p.side)}`
                     : `${stopCap(p.coin ? 'coin' : p.side)} of ${a?.symbol ?? id}`
               : p.target
-                ? 'Move the target'
+                ? several || standing
+                  ? 'Change the targets'
+                  : 'Move the target'
                 : p.read === 'known'
                   ? 'Set a target'
                   : `Target of ${a?.symbol ?? id}`
@@ -1619,24 +1630,27 @@ export function ExitForm({
             </div>
           </div>
         ) : null}
-        {several ? <TargetList targets={targets} parts={v?.targets} /> : null}
-        <label hidden={!!several} className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
-          <span>{trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}</span>
-          <input
-            value={typed.value}
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
-            enterKeyHint="done"
-            {...whole}
-            onChange={typed.onChange}
-            onBlur={typed.left}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-          <em>{trail?.by === 'percent' ? '%' : '$'}</em>
-        </label>
+        {several ? (
+          <TargetList targets={targets} parts={v?.targets} />
+        ) : (
+          <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
+            <span>{trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}</span>
+            <input
+              value={typed.value}
+              inputMode="decimal"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              {...whole}
+              onChange={typed.onChange}
+              onBlur={typed.left}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+            />
+            <em>{trail?.by === 'percent' ? '%' : '$'}</em>
+          </label>
+        )}
         <MoreTargets targets={targets} at={good(value)} />
         {several ? null : (
           <Chips
@@ -1679,7 +1693,7 @@ export function ExitForm({
           {trail ? <Fact name="It follows">{trailBehind(trail, p.side, (x) => priced(m, x))}</Fact> : null}
           {/* One that can't be set makes nothing: why stands below, and at the button. */}
           {brings || trouble?.weight !== 'stops' ? (
-            <Fact name={ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
+            <Fact name={ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : reached}>
               {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
             </Fact>
           ) : null}
@@ -1692,7 +1706,17 @@ export function ExitForm({
           <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
           {now && trail && !changed ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
           {now && !(trail && !changed) ? (
-            <Fact name={stops ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now` : 'Your target until now'}>{priced(m, now)}</Fact>
+            <Fact
+              name={
+                stops
+                  ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now`
+                  : standing
+                    ? 'Your first target until now'
+                    : 'Your target until now'
+              }
+            >
+              {priced(m, now)}
+            </Fact>
           ) : null}
           {part ? (
             <Fact name={`${noStopStatus(p.coin ? 'coin' : p.side)} until now`} warn>
@@ -1726,7 +1750,7 @@ export function ExitForm({
             plain(trouble.words)
           ) : brings ? (
             <>
-              {ahead ? aheadSays(brings, true) : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}{' '}
+              {ahead ? aheadSays(brings, true) : stops ? `If it fires, ${it} makes` : reached}{' '}
               <i className={tone(brings)}>{makes(brings)}</i>
             </>
           ) : null

@@ -17,11 +17,20 @@ class NoBankHere extends Error {
   override name = 'NoBankHere';
 }
 export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
-  async function request<T>(run: () => Promise<{ ok: false; code?: string | undefined; reason?: string } | { ok: true; data: T }>) {
+  async function request<T>(
+    run: () => Promise<{ ok: false; code?: string | undefined; reason?: string; message?: string } | { ok: true; data: T }>,
+    cancelling = false,
+  ) {
     const user = userId.read();
     if (!user) throw new Error('Sign in to open your payments.');
     const answer = await run();
     if (userId.read() !== user) throw new Error('Open payments again for this account.');
+    if (!answer.ok && answer.code === 'bank.partner_insufficient_funds') {
+      const free = /^You have \$(\d+\.\d{2}) free\. Nothing was sent\.$/.exec(answer.message ?? '')?.[1];
+      throw new BankRefusal(free ? `You have $${free} free. Nothing was sent.` : 'Not enough free in Spending. Nothing was sent.');
+    }
+    if (!answer.ok && cancelling && answer.code === 'bank.partner_move_conflict')
+      throw new BankRefusal('The bank already received this payment. Check its receipt.');
     if (!answer.ok && answer.code === 'bank.personal_transfer_daily_limit_exceeded')
       throw new BankRefusal('That’s more than your limit for 24 hours still has room for. Nothing was sent. Choose a smaller amount.');
     if (!answer.ok && answer.code === 'bank.partner_move_conflict')
@@ -49,7 +58,7 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
       return receipt;
     },
     async cancel(id) {
-      const orders = await request(() => api().call(BANK_PAY_CANCEL, { id }));
+      const orders = await request(() => api().call(BANK_PAY_CANCEL, { id }), true);
       moved();
       const who = userId.read();
       if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);

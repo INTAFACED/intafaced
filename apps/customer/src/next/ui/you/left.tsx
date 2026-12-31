@@ -1,10 +1,12 @@
 /** What a freeze leaves, once for the laptop and the phone: before the press what no freeze can stop, and afterwards the whole answer. */
+import { dayDate, clockTime } from '../../../shared/time.ts';
 import { Fragment, useCallback, useContext, useEffect, useState, type JSX } from 'react';
 import type { Known, Plug } from '../../plug.ts';
 import { still, NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { CardPart } from '../../plug/rooms/card.ts';
 import type { PayPart } from '../../plug/rooms/pay.ts';
+import type { SavingsPart } from '../../plug/rooms/savings.ts';
 import { HouseIs, usePlug } from '../columns/kit.tsx';
 import { useAsked, useOne } from '../rooms/family.tsx';
 import { Mark } from './bits.tsx';
@@ -52,6 +54,8 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
     // Bills and bank payments are kept by the same service: where it isn't, there are none of either.
     room = useRoom<PayPart>(plug, 'pay', !!plug.payPlan),
     pay = room.part?.bank,
+    savings = useRoom<SavingsPart>(plug, 'savings', frozen),
+    saved = useLive(savings.part?.now ?? (savings.lost ? LOST : NOT_YET)),
     cards = useAsked(
       useCallback(async () => (card.part ? card.part.list() : null), [card.part]),
       frozen ? 15_000 : null,
@@ -93,6 +97,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       alone: frozen && plug.alone ? alone : undefined,
       // Only where it is offered: nobody hears of protected money who can't have any.
       kept: all && 'value' in here && here.value ? kept : undefined,
+      savings: frozen && savings.offered !== false ? saved : undefined,
     },
     frozen,
   );
@@ -158,6 +163,14 @@ function PayOrNot({ of: { bill, to, later }, again }: { of: Missed; again: () =>
   const go = (action: 'resume' | 'release'): void =>
     void one.run(action, async () => {
       const answer = await plug.editPayday?.({ ...bill, action });
+      if (typeof answer === 'object' && 'retryAt' in answer)
+        throw new Error(
+          'Nothing sent. Try again at ' +
+            dayDate(answer.retryAt) +
+            ', ' +
+            clockTime(answer.retryAt, undefined, { seconds: true }) +
+            ' or put the money back.',
+        );
       if (answer === 'day') throw new Error('That is more than today’s limit leaves. Try again tomorrow, or take the money back.');
       if (answer !== true) throw new Error('No sure answer came. Look at this bill again before you pay it another way.');
       tell(action === 'release' ? 'Going back to Spending' : later ? 'It goes out after its waiting day' : 'Being paid');

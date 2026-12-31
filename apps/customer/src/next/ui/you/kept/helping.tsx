@@ -144,6 +144,7 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
   if (!offer) return null;
   if (account.restsUntil !== null)
     return <p className="y-say">It is being settled whose this account is. Until then you can’t ask for it.</p>;
+  if (offer.heirLater) return <NotYet why={offer.heirLater} />;
   if (heir.opens === null)
     return account.now < heir.from ? (
       <>

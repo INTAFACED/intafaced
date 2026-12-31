@@ -62,6 +62,8 @@ mod ramps_offramp_db;
 mod ramps_onramp_db;
 #[path = "spaces_db.rs"]
 mod spaces_db;
+#[path = "spending_list_db.rs"]
+mod spending_list_db;
 #[path = "store_pg.rs"]
 mod store_pg;
 #[path = "transfers_guards_db.rs"]

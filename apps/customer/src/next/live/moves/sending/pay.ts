@@ -1,7 +1,6 @@
 /** Who answers for a network, and how a payment leaves the person's own wallet: the one we made for them, or the one their browser brings. */
 import type { ClientFailure, NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
-import { clockTime } from '../../../../shared/time';
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
@@ -11,6 +10,9 @@ const ours = (address: string) => {
   const now = made.read();
   return now?.wallet?.address.toLowerCase() === address.toLowerCase() ? now : null;
 };
+
+/** Whether `pay` can have this one take the place of what hangs in that wallet. One that their browser brings decides that itself. */
+export const paysAhead = (address: string): boolean => ours(address)?.provider?.test === true;
 
 /** Whether `pay` asks the wallet we made, and not one that their browser brings. */
 export const paysItself = (address: string): boolean => {
@@ -45,17 +47,20 @@ const WORDS: Readonly<Record<ClientFailure, string>> = {
 };
 const no = (refused: string, words: string): Extract<Paid, { is: 'no' }> => ({ is: 'no', refused, words });
 
-export const pay: Pay = async (call, owner, count) => {
+export const pay: Pay = async (call, owner, count, how) => {
   const own = ours(owner);
   if (own?.wallet && own.provider) {
     const client = embeddedWalletClient(own.provider, own.wallet, createEmbeddedWalletApi(api.read()).read);
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
-    const sent = await client.sendTransaction(own.wallet.providerWalletId, { ...call, nonce: count });
+    const sent = await client.sendTransaction(own.wallet.providerWalletId, {
+      ...call,
+      nonce: count,
+      ...(how?.urgent ? { urgent: true } : {}),
+    });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'down' && !sent.nothingSent) return { is: 'lost' };
     const at = sent.failure === 'twice' ? sent.at : undefined;
-    if (at !== undefined) return { ...no('wallet.twice', WORDS.twice.replace('before', `at ${clockTime(at)}`)), at };
-    return no(`wallet.${sent.failure}`, WORDS[sent.failure]);
+    return { ...no(`wallet.${sent.failure}`, WORDS[sent.failure]), ...(at === undefined ? {} : { at }) };
   }
   const { chainId, ...asked } = call;
   const sent = await sign({ kind: 'transaction', ...asked, nonce: `0x${count.toString(16)}` }, chainId);

@@ -155,11 +155,16 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
     </div>
   );
 }
+/** Once disconnected, nothing of an idea is kept. One that traded stays all the same, because it says how that ended. */
+export const othersOf = (room: Pick<Room, 'jobs' | 'job' | 'now' | 'runOf'>): readonly AssistantJob[] =>
+  room.jobs.filter(
+    (one) =>
+      one.id !== room.job?.id &&
+      (one.proposals.length || one.stopped || one.ownerSawStart || isOn(one, room.now) || mayTrade(room.runOf(one))),
+  );
 /** The jobs before this one, each a press. */
 export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.Element | null {
-  const others = room.jobs.filter(
-    (one) => one.id !== room.job?.id && (one.proposals.length || isOn(one, room.now) || mayTrade(room.runOf(one))),
-  );
+  const others = othersOf(room);
   if (!others.length) return null;
   return (
     <div className="ai-others">
