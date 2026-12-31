@@ -1,7 +1,7 @@
 import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 
 const labels = {
-  name: /^(?:from|supplier|beneficiary|pay to|payee|name|vendor|account name)$/i,
+  name: /^(?:from|supplier|beneficiary|recipient|biller|creditor|landlord|pay to|payee|name|vendor|account name)(?: name)?$/i,
   account: /^(?:account(?: (?:no\.?|number))?|iban|bank account)$/i,
   bank: /^(?:bank(?: code)?|sort code|routing(?: number)?)$/i,
   amount: /^(?:amount(?: due)?|balance due|total(?: due)?|grand total)$/i,

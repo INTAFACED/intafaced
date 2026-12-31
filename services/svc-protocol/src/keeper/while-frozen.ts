@@ -115,6 +115,8 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
   }
 
   return {
+    /** Whether the wallet of this person gives nothing away now. When nobody can say it, that holds too. */
+    isHeld: async (person: string): Promise<boolean> => (await holds([person])) !== null,
     /** Null: it may go. `onlyOf`: asked of this person alone, for whoever only tries a call and has shown no key for it. */
     async heldFor(at: Keeper & { readonly chainId: number }, call: Call, onlyOf?: string): Promise<Held | null> {
       const what = read(call.data);
