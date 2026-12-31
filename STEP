@@ -1,4 +1,10 @@
-await page.getByRole('button',{name:'Make my passkey'}).click(); await page.waitForTimeout(6000);
-await t.snap('passkey-made');
-let x = await page.locator('body').innerText();
-return x.slice(0,500)+'\n'+['Type your password','A passkey','Make my passkey','refused','couldn'].map(w=>w+':'+x.includes(w)).join(' ')+'\n'+(await page.locator('input:visible').evaluateAll(es=>es.map(e=>e.type+':'+e.name)));
+await page.getByText('Freeze everything').first().click(); await page.waitForTimeout(1500);
+const h = page.getByRole('button',{name:'Hold to freeze'});
+if (!(await h.count())) return 'no hold: '+(await page.locator('body').innerText()).slice(0,800);
+await h.scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
+await t.snap('freeze-hold');
+await h.hover(); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up();
+await page.waitForTimeout(8000);
+await t.snap('frozen');
+const x = await page.locator('body').innerText(); const i = x.search(/frozen|Freeze/i);
+return 'url '+new URL(page.url()).pathname+'\n'+x.slice(0,900);
