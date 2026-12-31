@@ -3174,9 +3174,8 @@ export class UserVenueDoor {
    */
   private async exitsStay(
     userId: string,
-    { venue }: ConnectedUserVenue,
     { signer, intent }: Pick<PreparedVenueAction, 'signer' | 'intent'>,
-    caller: DoorCaller,
+    { venue: { venue }, caller }: { readonly venue: ConnectedUserVenue; readonly caller: DoorCaller },
   ): Promise<boolean> {
     const read = this.deps.tradingRestriction;
     if (!read || (intent.kind !== 'cancel_order' && intent.kind !== 'cancel_orders') || !personPresses(caller)) return false;
@@ -3190,7 +3189,7 @@ export class UserVenueDoor {
   private async assertExitsStay({ userId, prepared }: StoredVenueAction, caller: DoorCaller): Promise<void> {
     if (prepared.intent.kind !== 'cancel_order' && prepared.intent.kind !== 'cancel_orders') return;
     const venue = await this.venue();
-    if (await this.exitsStay(userId, venue, prepared, caller))
+    if (await this.exitsStay(userId, prepared, { venue, caller }))
       await this.assertStopKept(venue, prepared.account, { userId, intent: prepared.intent, replacedBy: null, allStay: true });
   }
 
@@ -3351,10 +3350,7 @@ export class UserVenueDoor {
     }
   }
 
-  private async assertIdentityAdmits(
-    userId: string,
-    { account, intent }: { readonly account: UserVenueAccount | null; readonly intent: VenueIntent },
-  ): Promise<IdentityOrderGates | null> {
+  private async assertIdentityAdmits(userId: string, { intent }: { readonly intent: VenueIntent }): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
     const isOrder = addsExposure(intent);
@@ -3585,7 +3581,7 @@ export class UserVenueDoor {
       if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
       // Before their confirmation is used up. What was signed before may be on its way, and only its own answer says what became of it.
       if (movesMoneyAway(intent) && !(await this.deps.store.find(principal.userId, key))?.signature)
-        await this.assertIdentityAdmits(principal.userId, { account: null, intent });
+        await this.assertIdentityAdmits(principal.userId, { intent });
       if (intent.kind === 'withdraw') {
         const requestId = `venue.withdraw:${key}`;
         if (requestId.length > STEP_UP_REQUEST_ID_MAX) {
@@ -3612,7 +3608,7 @@ export class UserVenueDoor {
       sessionCheck = req.signer.role === 'agent' ? this.assertSessionKeyOfThisSignIn(principal, req.signer.address) : null;
       walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, signer: req.signer, caller });
       existingRead = this.deps.store.find(principal.userId, key);
-      identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, { account: null, intent }) : null;
+      identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, { intent }) : null;
       sessionCheck?.catch(() => undefined);
       walletCheck.catch(() => undefined);
       existingRead.catch(() => undefined);
@@ -3712,7 +3708,7 @@ export class UserVenueDoor {
         : venue.venue.practice && venue.venue.protectsEachFill && group && group.entry.timeInForce !== 'IOC';
       if (protect) finalIntent = { ...finalIntent, protectEachFill: true };
     }
-    const allStay = !existing?.signature && (await this.exitsStay(principal.userId, venue, { signer, intent: finalIntent }, caller));
+    const allStay = !existing?.signature && (await this.exitsStay(principal.userId, { signer, intent: finalIntent }, { venue, caller }));
     if (!existing?.signature && (allStay || (req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))))
       await this.assertStopKept(venue, account, {
         userId: principal.userId,
@@ -3724,7 +3720,7 @@ export class UserVenueDoor {
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (existing) {
       if (existing.signature === null && (finalIntent.kind === 'approve_agent' || heldInFreeze(finalIntent) !== null)) {
-        await this.assertIdentityAdmits(principal.userId, { account, intent: finalIntent });
+        await this.assertIdentityAdmits(principal.userId, { intent: finalIntent });
       }
       finalIntent = await this.storedFees(principal, existing, finalIntent);
       const again = this.reuse(existing, account, signer, finalIntent);
@@ -3759,7 +3755,7 @@ export class UserVenueDoor {
     let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
     await checkAll([
       triggerCheck ?? eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
-      (identityCheck ?? this.assertIdentityAdmits(principal.userId, { account, intent: finalIntent })).then((gates) => {
+      (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent })).then((gates) => {
         identityGates = gates;
       }),
       admitPlaceCheck ?? eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)),
@@ -4231,7 +4227,7 @@ export class UserVenueDoor {
     caller?: DoorCaller,
   ): Promise<void> {
     const [venue, account] = await Promise.all([this.venue(), this.account(owner)]);
-    await this.assertIdentityAdmits(principal.userId, { account, intent });
+    await this.assertIdentityAdmits(principal.userId, { intent });
     await this.dailyLossAdmits({ principal, venue, account, intent, caller });
   }
 

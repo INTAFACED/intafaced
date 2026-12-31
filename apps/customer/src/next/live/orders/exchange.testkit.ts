@@ -854,12 +854,15 @@ export function exchange() {
     faults,
     /** Every key has ended, and the wallet signs an order that only closes by itself. */
     byWallet: (() => acting({ tradesSignedBy: 'owner_wallet', live: null, closesByWallet: true })) as never,
-    /** The same, only that nobody could say whether it is frozen. `takes`: how long the wallet asks before it signs. */
+    /** The same, only that nobody could say whether it is frozen. `first`: what the wallet waits for before it signs. */
     unread: (() => acting({ tradesSignedBy: 'owner_wallet', live: null, closesByWallet: true, freezeUnread: true })) as never,
-    slowly: ((takes: number) => () => ({
+    slowly: ((first: () => Promise<unknown>) => () => ({
       ...acting({ tradesSignedBy: 'owner_wallet', live: null, closesByWallet: true }),
-      sign: () => new Promise((go) => setTimeout(() => go({ status: 'signed', signature: '0x1' }), takes)),
-    })) as never as (takes: number) => never,
+      sign: async () => {
+        await first();
+        return { status: 'signed', signature: '0x1' };
+      },
+    })) as never as (first: () => Promise<unknown>) => never,
     /** What a page asks them itself. */
     asked: { venue: venue as never, api },
     cancels,

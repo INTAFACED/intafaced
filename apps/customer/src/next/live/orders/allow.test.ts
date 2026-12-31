@@ -441,13 +441,15 @@ describe('in a frozen account', () => {
   });
   // Catches: "Closed all positions" while an order that opens one again still waits for the wallet, and stays.
   it('says that everything is closed only once nothing is left that could open a trade', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { x } = stand(async () => true);
-    const tab = x.tab({ tradingFirst: () => true, closesByWallet: async () => true, acting: x.slowly(1_000) });
+    const acting = x.slowly(() => vi.advanceTimersByTimeAsync(1_000));
+    const tab = x.tab({ tradingFirst: () => true, closesByWallet: async () => true, acting });
     waits(x);
     const seen = await tab.review({ do: 'close all' });
     if ('refused' in seen) throw new Error(seen.words);
     x.faults.set('BTC-PERP', 'cancels');
-    const said = await tab.send(seen);
+    const said = await tab.send(seen).finally(() => vi.useRealTimers());
     expect([x.held('BTC-PERP'), x.resting()]).toMatchObject(['0', [{ side: 'buy' }]]);
     expect(said).toMatchObject({ result: 'accepted', parts: expect.arrayContaining([expect.objectContaining({ state: 'refused' })]) });
   });

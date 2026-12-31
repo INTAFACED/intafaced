@@ -719,7 +719,7 @@ describe('while somebody has their account frozen', () => {
       { kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset, amount, moveKey },
       { kind: 'move_trigger', symbol, venueClientOrderId: '0x1', triggerPrice: amount, price: amount },
       { kind: 'schedule_cancel', timeoutSec: 60, time: null },
-      { kind: 'schedule_cancel', timeoutSec: 0, time: 1 },
+      { kind: 'schedule_cancel', timeoutSec: 0, time: '2026-12-31T12:00:00.000Z' },
       { kind: 'create_sub_account', name: 'TEST', subAccountKey: 'test:1' },
       { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b3', maxFeeBps: amount },
     ];
