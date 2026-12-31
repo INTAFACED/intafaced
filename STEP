@@ -1,5 +1,5 @@
 page.setDefaultTimeout(5000);
-await page.waitForTimeout(15000); await t.snap('l-went-on3');
-let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print('laptop:', y.slice(y.lastIndexOf('Sell 1 ETH')).slice(0,300));
-await page.getByRole('button', { name: 'From your wallet' }).click(); await page.waitForTimeout(3000);
-y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-list2'); print('list:', y.slice(y.lastIndexOf('On our own network')).slice(0,300));
+await page.getByRole('button', { name: 'From your wallet', exact: true }).click(); await page.waitForTimeout(4000);
+let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-list2'); print('list:', y.slice(y.lastIndexOf('On our own network')).slice(0,330));
+await page.reload(); await page.waitForTimeout(8000);
+y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-list3'); print('after reload:', y.slice(y.lastIndexOf('On our own network')).slice(0,330));
