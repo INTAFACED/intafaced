@@ -27,7 +27,10 @@ export async function sum(p, life) {
     tool('/standing', { owner: p.id }),
     cardFirm(),
     transferBank(),
-    rows((sql) => sql`select seq::int, kind, from_user, from_space, to_user, to_space, amount::text, detail, key from bank.partner_moves order by seq`),
+    rows(
+      (sql) =>
+        sql`select seq::int, kind, from_user, from_space, to_user, to_space, amount::text, detail, key from bank.partner_moves order by seq`,
+    ),
   ]);
   if (standing.status !== 200) throw new Error(`the partner doesn't say what is in Spending: ${standing.text.slice(0, 200)}`);
   const s = standing.body;
@@ -35,7 +38,9 @@ export async function sum(p, life) {
   const ours = new Set(life.cards);
 
   // trading: what the exchange has of them, and what it says they won or lost
-  const won = all(fills, (f) => cents(f.realisedPnl ?? '0') - cents(f.venueFee ?? '0') - cents(f.builderFee ?? '0')) + all(funding, (f) => cents(f.amount));
+  const won =
+    all(fills, (f) => cents(f.realisedPnl ?? '0') - cents(f.venueFee ?? '0') - cents(f.builderFee ?? '0')) +
+    all(funding, (f) => cents(f.amount));
   const left = departures;
   // Whoever sent the first withdrawal it calls done is the exchange on this network.
   for (const { nonce } of left)
@@ -44,7 +49,9 @@ export async function sum(p, life) {
       const it = txHash && [...mine, ...routed].find((x) => x.tx === txHash.toLowerCase());
       if (it) life.exchange = it.from;
     }
-  const landed = all([...mine, ...routed], (x) => (life.exchange && x.from === life.exchange && [me, life.route].includes(x.to) ? x.amount : 0n));
+  const landed = all([...mine, ...routed], (x) =>
+    life.exchange && x.from === life.exchange && [me, life.route].includes(x.to) ? x.amount : 0n,
+  );
   const flying = all(left, (d) => cents(d.amount)) - landed;
   const came = all(arrivals, (a) => cents(a.amount));
 
@@ -70,7 +77,13 @@ export async function sum(p, life) {
 
   // the firms outside
   const cards = all(firm, (e) =>
-    !ours.has(e.card) ? 0n : e.is === 'cleared' ? BigInt(e.minor) * 10_000n : ['refund', 'won'].includes(e.is) ? -BigInt(e.minor) * 10_000n : 0n,
+    !ours.has(e.card)
+      ? 0n
+      : e.is === 'cleared'
+        ? BigInt(e.minor) * 10_000n
+        : ['refund', 'won'].includes(e.is)
+          ? -BigInt(e.minor) * 10_000n
+          : 0n,
   );
   const rent = all(landlord.transfers ?? [], (x) =>
     ['returned', 'stopped', 'missing', 'conflict'].includes(x.state) ? 0n : (BigInt(x.debit) + BigInt(x.fee)) * 10_000n,

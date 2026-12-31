@@ -128,18 +128,23 @@ async function again({ how = 'SIGKILL' } = {}) {
   try {
     process.kill(bank.pid, how);
   } catch {}
-  await until('the bank stopped', async () => !existsSync(`/proc/${bank.pid}`) || / Z /.test(readFileSync(`/proc/${bank.pid}/stat`, 'utf8')), {
-    seconds: 15,
-    every: 50,
-  });
+  await until(
+    'the bank stopped',
+    async () => !existsSync(`/proc/${bank.pid}`) || / Z /.test(readFileSync(`/proc/${bank.pid}/stat`, 'utf8')),
+    {
+      seconds: 15,
+      every: 50,
+    },
+  );
   const log = openSync(path.join(STATE, 'logs', 'life-svc-bank.log'), 'a');
   const child = spawn(bank.command, { cwd: path.join(REPO, 'crates/svc-bank'), env: bank.env, stdio: ['ignore', log, log] });
   bank.pid = child.pid;
-  await until('the bank answered again', async () => (await answered(`${at(PORTS.bank)}/health`)).status === 200, { seconds: 30, every: 100 }).catch(
-    (e) => {
-      throw new Error(`${e.message}: ${readFileSync(path.join(STATE, 'logs', 'life-svc-bank.log'), 'utf8').slice(-600)}`);
-    },
-  );
+  await until('the bank answered again', async () => (await answered(`${at(PORTS.bank)}/health`)).status === 200, {
+    seconds: 30,
+    every: 100,
+  }).catch((e) => {
+    throw new Error(`${e.message}: ${readFileSync(path.join(STATE, 'logs', 'life-svc-bank.log'), 'utf8').slice(-600)}`);
+  });
   return Date.now() - began;
 }
 
@@ -155,7 +160,8 @@ export const tool = async (route, body) => {
   });
 };
 const partner = async (owner, route) =>
-  (await asked(`${at(PORTS.bank)}/test-partner${route}`, json({ account: { venueId: 'test-partner-bank', owner, subAccount: null } }))).value;
+  (await asked(`${at(PORTS.bank)}/test-partner${route}`, json({ account: { venueId: 'test-partner-bank', owner, subAccount: null } })))
+    .value;
 let venue = null;
 export const exchange = async (owner, route, more = {}) => {
   venue ??= (await asked(`${at(PORTS['test-venue'])}/venue`)).venue.id;
@@ -191,7 +197,9 @@ export async function cardFirm() {
   const day = new Date().toISOString().slice(0, 10);
   const url = `/statement?day=${day}`;
   const stamp = Math.floor(Date.now() / 1000);
-  const v1 = createHmac('sha256', readFileSync(keyFile('issuer'))).update(`${stamp}.${url}`).digest('hex');
+  const v1 = createHmac('sha256', readFileSync(keyFile('issuer')))
+    .update(`${stamp}.${url}`)
+    .digest('hex');
   const { events } = await asked(at(RAILS.issuer) + url, { headers: { 'issuer-signature': `t=${stamp},v1=${v1}` } });
   return events.map((e) => ({ ...JSON.parse(e.payload), result: e.result && JSON.parse(e.result), delivered: e.delivered }));
 }
@@ -233,7 +241,9 @@ export const terminal = (event) => pressed(() => toFirm(event));
 async function toFirm(event) {
   const raw = JSON.stringify(event);
   const stamp = Math.floor(Date.now() / 1000);
-  const v1 = createHmac('sha256', readFileSync(keyFile('issuer'))).update(`${stamp}.${raw}`).digest('hex');
+  const v1 = createHmac('sha256', readFileSync(keyFile('issuer')))
+    .update(`${stamp}.${raw}`)
+    .digest('hex');
   return answered(`${at(RAILS.issuer)}/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'issuer-signature': `t=${stamp},v1=${v1}` },
@@ -244,8 +254,12 @@ async function toFirm(event) {
 export async function transferBank(query = { op: 'statement' }) {
   const raw = JSON.stringify(query);
   const stamp = Math.floor(Date.now() / 1000);
-  const tag = createHmac('sha256', readFileSync(keyFile('bank'))).update(`${stamp}.${raw}`).digest('hex');
-  return JSON.parse((await asked(`${at(RAILS.bank)}/bank`, { method: 'POST', headers: { 'bank-signature': `${stamp}.${tag}` }, body: raw })).body);
+  const tag = createHmac('sha256', readFileSync(keyFile('bank')))
+    .update(`${stamp}.${raw}`)
+    .digest('hex');
+  return JSON.parse(
+    (await asked(`${at(RAILS.bank)}/bank`, { method: 'POST', headers: { 'bank-signature': `${stamp}.${tag}` }, body: raw })).body,
+  );
 }
 
 /** The bank's own tables, for the partner's book and for a clock that nobody wants to wait for. */
@@ -278,10 +292,17 @@ export function person(t, name, kept = {}) {
       ...(kind === 'read' ? {} : { body: JSON.stringify(input ?? {}) }),
     });
     if (r.status === 200) return r.body.result.data;
-    throw Object.assign(new Error(`${route} ${r.status}: ${r.body?.error?.message ?? r.text.slice(0, 200)}`), { status: r.status, answer: r.body });
+    throw Object.assign(new Error(`${route} ${r.status}: ${r.body?.error?.message ?? r.text.slice(0, 200)}`), {
+      status: r.status,
+      answer: r.body,
+    });
   };
   const rest = (room) => async (route, body) => {
-    const r = await answered(`${door}/api/${room}/v1${route}`, { method: body ? 'POST' : 'GET', headers: headers(), ...(body && { body: JSON.stringify(body) }) });
+    const r = await answered(`${door}/api/${room}/v1${route}`, {
+      method: body ? 'POST' : 'GET',
+      headers: headers(),
+      ...(body && { body: JSON.stringify(body) }),
+    });
     if (r.status === 200) return r.body;
     throw Object.assign(new Error(`${room}${route} ${r.status}: ${r.text.slice(0, 300)}`), { status: r.status, answer: r.body });
   };

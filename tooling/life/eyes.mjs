@@ -1,0 +1,66 @@
+// What the app tells the person, beside what whoever keeps the money says. It reads the page as a person does: by its words.
+import { cents, said, until, wait } from './world.mjs';
+import { text } from './steps.mjs';
+
+const amount = (words, after) => {
+  const m = new RegExp(`${after}\\s*(?:<\\s*)?([−-]?)\\$([\\d,]+(?:\\.\\d+)?)`).exec(words);
+  return m ? (m[1] ? -1n : 1n) * cents(m[2].replaceAll(',', '')) : null;
+};
+const near = (a, b) => a !== null && b !== null && (a > b ? a - b : b - a) <= 10_000n;
+
+/** Money's own figures. `coins`: what the test coins in the wallet are worth, which no sum of dollars knows. */
+export async function moneySays(p) {
+  const { page } = p.t;
+  if (!page.url().endsWith('/money')) await page.goto('/money');
+  const body = await text(page.locator('body'));
+  const wallet = amount(body, 'Your wallet Only you have the key');
+  const dollars = amount(body, 'Your wallet Only you have the key \\$[\\d,.]+ Dollars') ?? 0n;
+  return {
+    all: amount(body, 'Everything you have'),
+    trading: amount(body, 'Trading Kept by INTAFACED(?:, [−+]\\$[\\d,.]+ in 24h)?'),
+    wallet: dollars,
+    coins: wallet === null ? null : wallet - dollars,
+    spending: amount(body, 'Spending Money you pay with'),
+    canSpend: amount(body, 'You can spend'),
+  };
+}
+
+/** Waits until the app shows what is there, and says what it doesn't: a list of words, empty when all of it is right. */
+export async function appKnows(p, s, { seconds = 25 } = {}) {
+  const { parts } = s;
+  const free = parts['Spending, free'];
+  const own = parts.trading + parts.wallet + parts['on its way'] + free + parts['Spending, set aside'];
+  let wrong = ['nothing could be read'];
+  const right = async () => {
+    const a = await moneySays(p);
+    const tells = [
+      ['trading', a.trading, parts.trading],
+      ['the wallet’s dollars', a.wallet, parts.wallet],
+      ['Spending', a.spending, free],
+      ['everything they have', a.all, own + (a.coins ?? 0n)],
+    ];
+    if (a.canSpend !== null) tells.push(['what they can spend', a.canSpend, parts.wallet + free]);
+    wrong = tells
+      .filter(([, app, is]) => !near(app, is))
+      .map(([what, app, is]) => `${what}: the app says ${app === null ? 'nothing' : said(app)}, there is ${said(is)}`);
+    return !wrong.length;
+  };
+  await until('the app shows what is there', right, { seconds, every: 1500 }).catch(() => {});
+  return wrong;
+}
+
+/** Every line of Activity, and which of these payments stands there not at all or more than once. */
+export async function history(p, events) {
+  const { page } = p.t;
+  await page.goto('/money');
+  await page.getByRole('tab', { name: 'Activity', exact: true }).click();
+  await wait(4000);
+  const lines = await text(page.locator('body'));
+  const list = lines.slice(Math.max(0, lines.indexOf('Everything that happened')));
+  const times = ({ dollars }) => list.split(`$${dollars}`).length - 1;
+  return {
+    list: list.slice(0, 2500),
+    missing: events.filter((e) => times(e) === 0).map((e) => e.what),
+    twice: events.filter((e) => times(e) > 1).map((e) => e.what),
+  };
+}

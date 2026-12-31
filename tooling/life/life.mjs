@@ -1,9 +1,10 @@
 // Lives one whole life with money and adds everything up after each step. `node ~/.. hand.mjs run`, or any walk: `await live({ t, kit, print })`.
 import { day, restartBank, said, until, wait } from './world.mjs';
 import { line, start, sum } from './sum.mjs';
+import { appKnows, history } from './eyes.mjs';
 import { begin, Gap, LIFE } from './parts.mjs';
 
-export async function live({ t, kit, print, steps = LIFE, goes = 'well' }) {
+export async function live({ t, kit, print, steps = LIFE, goes = 'well', looks = true }) {
   const w = await begin(t, kit);
   w.life = await start(w.me);
   day.is = goes;
@@ -58,8 +59,21 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well' }) {
       faults.push(`${step.name}: ${s ? line(s) : e.message}`);
     });
     if (s) say(`${s.off === 0n ? 'ok ' : 'OFF'}  ${step.name} | ${line(s)}`);
+    if (s && looks) {
+      const wrong = await appKnows(w.me, s);
+      if (wrong.length) say(`  THE APP SAYS SOMETHING ELSE  ${wrong.join('; ')}`);
+    }
+    if (step.tells) w.events.push(step.tells);
   }
-  print(faults.length ? `FAULTS\n${faults.join('\n')}` : `ONE WHOLE LIFE, AND EVERY STEP ADDS UP. ${steps.length} steps, the day goes ${goes}${day.cuts ? `, the bank died ${day.cuts} times` : ''}`);
+  if (looks) {
+    const h = await history(w.me, w.events).catch((e) => ({ list: e.message, missing: [], twice: [] }));
+    print(`IN THE HISTORY  not there: ${h.missing.join(', ') || 'none'} | more than once: ${h.twice.join(', ') || 'none'}\n${h.list}`);
+  }
+  print(
+    faults.length
+      ? `FAULTS\n${faults.join('\n')}`
+      : `ONE WHOLE LIFE, AND EVERY STEP ADDS UP. ${steps.length} steps, the day goes ${goes}${day.cuts ? `, the bank died ${day.cuts} times` : ''}`,
+  );
   return { w, faults };
 }
 export { said, wait };
