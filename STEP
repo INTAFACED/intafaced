@@ -1,6 +1,7 @@
 const h = await home();
 await h.page.getByRole('button', { name: /Desk|Open the desk/ }).first().click().catch(()=>{});
 await h.page.waitForTimeout(5000);
-const box = h.page.locator('text=Alerts').last();
-if (!(await h.page.getByRole('button', { name: /alert/i }).count())) { await h.page.getByRole('button', { name: 'Add a box' }).click().catch(()=>{}); await h.page.getByText('Alerts', { exact: true }).last().click().catch(()=>{}); await h.page.waitForTimeout(2000); }
-return { plus: (await h.page.locator('button[aria-label*="lert" i], button[title*="lert" i]').evaluateAll(n=>n.map(x=>(x.getAttribute('aria-label')||x.title)))).slice(0,10) };
+await h.page.getByRole('button', { name: 'New alert' }).click();
+await h.page.waitForTimeout(2000);
+await h.snap('l-desk-new');
+return { press: (await kit.pressable(h.page)).split(', button ').slice(-30).join('; ').slice(0,1500), form: (await h.page.locator('[role=dialog], form').last().innerText().catch(()=>'')).slice(0,600) };
