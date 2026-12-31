@@ -1,6 +1,9 @@
 globalThis.P = print;
 {
-// The person takes the passkey called "wallet" wherever their device offers more than one.
-const pick = async (t) => { const c = (await t.keep()).credentials.find(c=>c.userName==='wallet'); const id = Buffer.from(c.credentialId,'base64').toString('base64'); await t.ctx.addInitScript((id) => { const get = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = (o) => { const k = o.publicKey; if (k && !(k.allowCredentials?.length) && !k.extensions?.prf) return get({ ...o, publicKey: { ...k, allowCredentials: [{ type:'public-key', id: Uint8Array.from(atob(id), (x)=>x.charCodeAt(0)) }] } }); return get(o); }; }, id); };
-for (const t of [N, O, F1, F2, HEIR]) await pick(t); const r = N.page; await r.goto('about:blank'); await mine(r).catch(()=>{}); print(r.url(), await say(r, 200));
+const r = N.page; const n0 = signs.length; const names = []; r.on('request', (q) => { if (q.method()==='POST' && /protectedAccount|embeddedWallet|turnkey/.test(q.url())) names.push(new URL(q.url()).pathname.split('/').pop()); });
+await k(r).getByRole('button',{name:'Hand it in'}).last().click(); await r.waitForTimeout(8000);
+print('LOOK', await say(r, 1500)); await N.snap('4-hand-in');
+await cutOn(r,"embeddedWallet\\.send", 1); await hold(r, k(r), /Hold to hand it in/); await r.waitForTimeout(5000); const c = await card(r); print('card', c, await say(r,500));
+if (c) { const b = k(r).getByRole('button',{name:'Hand it in'}); if (await b.count()) { await b.last().click(); await r.waitForTimeout(8000); } await hold(r, k(r), /Hold to hand it in/); }
+await r.waitForTimeout(18000); globalThis.t0 = Date.now(); print('lost', await cutOff(r), 'asked', names, signs.slice(n0)); print('AFTER', await say(r, 900)); await N.snap('5-waiting');
 }
