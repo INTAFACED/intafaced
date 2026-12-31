@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Known, Plug } from '../../../plug';
 import { CHANGED, type Noted, type Notes, type TradeNote } from '../../../plug/notes';
 import { Engine } from '../core';
+import { pressRow } from '../look/walk';
 import { NotePanel } from './NotePanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,4 +103,34 @@ test('closing the window keeps what was typed', async () => {
   // Nothing was changed since, so nothing is sent.
   await press('Dismiss');
   expect([sent.length, closed]).toEqual([1, 2]);
+});
+
+// Catches: a click into the note of a trade in a table presses that row too, and its replay starts while somebody writes.
+test('a press inside the window leaves the row it was opened from alone', async () => {
+  const { notes } = service(null);
+  let rows = 0;
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={{ notes } as Plug}>
+        <div onClick={pressRow}>
+          <table>
+            <tbody>
+              <tr>
+                <td>
+                  <button onClick={() => (rows += 1)}>Play back</button>
+                </td>
+                <td className="plain">
+                  <NotePanel about={TRADE} title="Note" close={() => {}} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Engine.Provider>,
+    ),
+  );
+  for (const where of ['textarea', 'form', 'label', 'dialog']) await act(async () => document.querySelector<HTMLElement>(where)!.click());
+  expect(rows).toBe(0);
+  await act(async () => document.querySelector<HTMLElement>('td.plain')!.click());
+  expect(rows).toBe(1);
 });
