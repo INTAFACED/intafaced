@@ -7,3 +7,25 @@ export interface PastPay {
   fills: readonly Pick<Fill, 'id' | 'at' | 'size' | 'market' | 'price' | 'side' | 'fee'>[];
   withdrawals: readonly { at: Time; amount: Dec; asset: string }[];
 }
+
+export interface DueBill {
+  id: string;
+  name: string;
+  amount: Dec;
+  dueAt: string;
+  stage: 'waiting' | 'reserved' | 'checking' | 'cancelling' | 'cancelled' | 'paid';
+  receipt: string | null;
+}
+export type PaydayEdit =
+  | { kind: 'rule'; weekday: 'friday'; earnings: 'fixed' | 'share' | 'paused'; cap: Dec }
+  | { kind: 'bill'; action: 'reserve' | 'cancel'; id: string; name: string; amount: Dec; dueAt: string };
+export interface PaydayPlan {
+  readonly weekly?: boolean | undefined;
+  readonly rule: null | { weekday: string; cap: Dec; earnings?: string | undefined; nextRunAt: string; rewardedHigh?: Dec | undefined };
+  readonly moves: readonly { moveKey: string; owner: string | null; amount: Dec; source: string; status: string; venueNonce: string | null }[];
+  readonly bills?: readonly DueBill[] | undefined;
+}
+export interface PaydayGuard {
+  allowed(key: string, owner: string, amount: Dec): boolean;
+  recorded(key: string, owner: string, amount: Dec, nonce: string): Promise<void>;
+}

@@ -53,7 +53,8 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
-import { drawn, moneyWith, payFills } from './money/rooms';
+import { billsForReview, paydayLimit, matchesPayday } from '../base/payday-bills';
+import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
@@ -264,6 +265,24 @@ const {
   owned,
   sending,
 } = createMoves({
+  payday: {
+    allowed(key, owner, amount) {
+      const plan = payPlan.read();
+      return (
+        access.status()?.venue.practice === true &&
+        !!safeMoneyUser.read() &&
+        plan.is === 'known' &&
+        matchesPayday(plan.value, key, owner, amount) &&
+        paydayLimit(plug)?.mayLeave(amount) === true
+      );
+    },
+    async recorded(key, owner, amount, nonce) {
+      const who = safeMoneyUser.read();
+      if (!who || access.status()?.venue.practice !== true) return;
+      const { record } = await import('./rooms/payday/plan');
+      await record(who, key, owner, amount, nonce);
+    },
+  },
   access,
   asksThem,
   offer,
@@ -368,8 +387,8 @@ const risk = createRisk({
   preview: orders.preview,
   setting: orders.terms,
   bills: {
-    read: () => bills.read(),
-    watch: (onChange) => bills.watch(onChange),
+    read: () => reviewBills.read(),
+    watch: (onChange) => reviewBills.watch(onChange),
   },
   safeMoneyTarget: () => {
     if (!oneLineOn()) return null;
@@ -384,7 +403,7 @@ const risk = createRisk({
 let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
   get(orders.looks);
-  const activeBills = get(bills);
+  const activeBills = get(reviewBills);
   const safeSet = oneLineOn() ? get(safeMoneyStore) : null;
   const hasSafeTarget =
     safeSet !== null && (safeSet.is === 'known' || safeSet.is === 'old') && safeSet.value.target !== null && safeSet.value.target !== '0';
@@ -838,6 +857,7 @@ const safeMoneyRemote = createSafeMoneyRemote({
   again: (user) => reloadVenueReads(safeMoneyKey(user)),
 });
 const bills = safeMoneyRemote.bills;
+const reviewBills = derive((get) => (get(safeMoneyUser) === null ? get(bills) : billsForReview(get(bills), get(payPlan), Date.now())));
 const safeMoneyStore = safeMoneyRemote.store;
 const allMoney = withMoves(moneyWith(sending.money), sending);
 /** What moves money takes the last picture with it, whatever becomes of it. */
@@ -1110,6 +1130,14 @@ const plug: Plug = {
   },
   nextDoor,
   payFills,
+  payPlan,
+  async editPayday(change) {
+    const who = safeMoneyUser.read();
+    const plan = payPlan.read();
+    if (!who || access.status()?.venue.practice !== true || plan.is !== 'known' || !plan.value.weekly) return false;
+    const { edit } = await import('./rooms/payday/plan');
+    return edit(who, change);
+  },
   readPayHistory: (address, signal) =>
     import('./rooms/payday/index.ts').then(({ readPayHistory }) => readPayHistory(api.read(), address, signal)),
   positions: openTrades,
