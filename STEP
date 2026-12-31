@@ -1,2 +1,13 @@
-const {move}=await import(process.cwd()+'/tooling/life/steps.mjs');
-await t.out(150);await move(t.w.me,'Your wallet','Spending','100');print('Moved 100 to Spending');
+const w=t.w;const {until}=await import(process.cwd()+'/tooling/life/world.mjs');
+if((await w.me.read('bankPay.orders')).some(o=>o.reference==='GB-105'))throw Error('Already scheduled');
+await page.goto('/my/pay/invoice/new');await t.settle();
+const input=page.getByLabel('Original invoice');await input.fill(t.src);await page.getByText('Check account with bank').click();
+const box=page.locator('.py-invoice');const hold=box.locator('.hold');await hold.waitFor({timeout:15000});
+if(!(await box.innerText()).includes('$12.52'))throw Error('wrong amount');
+await t.snap('03-ready');await hold.press('Enter',{delay:1800});
+await box.getByText('Invoice receipt').waitFor({timeout:18000});await t.snap('04-received');
+const one=async()=>{const orders=(await w.me.read('bankPay.orders')).filter(o=>o.reference==='GB-105');if(orders.length!==1||orders[0].minor!=='1001'||orders[0].debit!=='1252')throw Error('Unexpected orders');return orders[0]};
+print('after hold',(await one()).stage);
+await until('arrived',async()=>(await one()).stage==='arrived',{seconds:100,every:2500});
+await box.getByText('Arrived in the test account.').waitFor({timeout:20000});await t.snap('05-arrived');
+print('verified once', (await one()).stage,'GBP 10.01 USDC 12.52');
