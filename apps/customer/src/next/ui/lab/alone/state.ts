@@ -197,6 +197,16 @@ export function useAlone(plug: Plug) {
       const ask = one.test === null ? null : part?.begun(one.test);
       return ask?.id === one.id ? ask.money : null;
     },
+    /** What was begun and trades nothing yet ends, so the next one can begin. */
+    takeBack(test: string): void {
+      const id = begunOf(test)?.id;
+      if (part && id)
+        void press(
+          `stop:${id}`,
+          () => part.stop(id, true),
+          (a) => (a.ok ? null : { words: a.words, good: false }),
+        );
+    },
     inAssistant: (test: string): boolean => !!part?.begun(test)?.assistant && begunOf(test) !== null,
     /** The form of a test: what was begun and has no end yet, or what they typed. `know`: what the lab holds against it. */
     form(test: LabTest, held: Know | null, money: Dec) {
