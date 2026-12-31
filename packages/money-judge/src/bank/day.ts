@@ -212,8 +212,8 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     town.bank.plan(null);
     await story.starts();
     await settles(story, look, async (notice) => {
-      const [row] = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => []);
-      return String(row?.['reason'] ?? 'no reason');
+      const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
+      return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');
     });
   } catch (err) {
     failure = err;
