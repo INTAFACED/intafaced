@@ -1,0 +1,5 @@
+const p = await home('phone'), pg = p.page;
+await pg.locator('.doors-card').getByRole('button',{name:/Test an idea/}).click({timeout:20000}); await pg.waitForTimeout(1500);
+await pg.getByRole('textbox').first().fill('Short SOL on the 1 hour chart when the price falls 1% in a candle, take profit at 2%, stop loss at 1%');
+await pg.getByRole('button',{name:'Read it back to me'}).click(); await pg.getByRole('button',{name:'Yes, test this'}).click({timeout:20000}); await pg.getByRole('button',{name:'Let it trade anyway'}).waitFor({timeout:30000});
+print((await pg.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' '));
