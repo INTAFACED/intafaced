@@ -60,7 +60,7 @@ const idea = {
     { ...figures, testId: 'last', kind: 'final', net: '-85', trades: 9, verdict: 'failed_held_back', fallPercent: '12' },
   ],
   job: AssistantJob = { id: ID, pairing: CODE, state: 'open', until: '2026-12-31T12:00:00Z', proposals: [idea, limits], checked },
-  ran = (more: Partial<AloneRun>): AloneRun => ({
+  ran = (more: Partial<AloneRun>): AloneRun => partial<AloneRun>({
     id: ID,
     name: 'Average cross',
     coin: 'BTC',

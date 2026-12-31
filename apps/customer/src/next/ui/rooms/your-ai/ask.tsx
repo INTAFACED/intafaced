@@ -255,9 +255,12 @@ export function AsksToPay({
       async () => {
         if (!group) return leave?.({ room: 'more', part: `pay/ai/${job.id}` });
         const now = await engine.membershipCheck(more, p);
-        if (now.is === 'changed')
-          throw new Error('This group asks for something else by now than your assistant wrote down. Nothing was sent.');
-        if (now.is === 'unread') throw new Error('We couldn’t read what this group asks for right now. Nothing was sent.');
+        if (now.is !== 'ready')
+          throw new Error(
+            now.is === 'changed'
+              ? 'This group asks for something else by now than your assistant wrote down. Nothing was sent.'
+              : 'We couldn’t read what this group asks for right now. Nothing was sent.',
+          );
         leave?.({ room: 'more', part: now.page });
       },
       'No answer came. Nothing was sent.',
