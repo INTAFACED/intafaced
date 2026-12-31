@@ -1277,17 +1277,18 @@ export class SignalRuns {
       /** Left out: all of it. */ size?: Amount;
       /** Of the look that saw this position. */ seen: OrdersSeen;
     },
-  ): Promise<void> {
+  ): Promise<boolean> {
     const tries = await this.store.triesOf(r, key);
     const last = tries.at(-1);
-    if (last && last.settledAt === null) return;
+    if (last && last.settledAt === null) return false;
     const now = this.deps.now();
-    if (last && now.getTime() - last.createdAt.getTime() < Math.min(FIRST_PAUSE_MS * 2 ** (tries.length - 1), LONGEST_PAUSE_MS)) return;
+    if (last && now.getTime() - last.createdAt.getTime() < Math.min(FIRST_PAUSE_MS * 2 ** (tries.length - 1), LONGEST_PAUSE_MS))
+      return false;
     // How much of it goes was counted from the size it had then. A stop can have gone off since, and that is no order of this run.
     const isPart = size !== position.size;
     if (isPart) {
       const there = (await this.openOf(venue, r)).find((one) => one.symbol === position.symbol);
-      if (there?.side !== position.side || there.size !== position.size) return;
+      if (there?.side !== position.side || there.size !== position.size) return false;
     }
     const { side, price } = await this.wayOut(venue, r, position);
     const actionKey = tries.length === 0 ? key : `${key}:${tries.length + 1}`;
@@ -1310,12 +1311,13 @@ export class SignalRuns {
       { seen, isPart },
     );
     // Something else of this run went out there meanwhile. The next look sees what is open by then.
-    if (admitted.is !== 'admitted') return;
+    if (admitted.is !== 'admitted') return false;
     const sent = await this.send(r, admitted.order, { hands, intent: closingOrder(admitted.order) });
     if (sent.is === 'refused' && this.trouble.get(r.runId) !== sent.why) {
       this.trouble.set(r.runId, sent.why);
       await this.log(r, 'close_refused', `Closing ${position.symbol} was not taken: ${sent.why}. It is tried again.`);
     }
+    return true;
   }
 
   private async wayOut(venue: UserVenue, r: LiveRunRecord, { symbol, side: held }: UserVenuePosition) {

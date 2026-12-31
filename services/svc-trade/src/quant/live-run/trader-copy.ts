@@ -67,12 +67,15 @@ export interface CopyHands {
   readonly limits: () => Promise<RunLimits>;
   /** `left`: what new stops may still lose. Null: one of the limits can't be read, and then only ways out go on. */
   readonly room: () => Promise<{ readonly worth: Amount; readonly left: Amount | null } & Pick<CopyMoney, 'own' | 'stays'>>;
-  /** `size`: how much of the position goes, counted from the size it had when that was decided. `seen`: of the look that saw it. */
+  /**
+   * `size`: how much of the position goes, counted from the size it had when that was decided. `seen`: of the look that saw it. False: nothing was sent,
+   * because something else happened there since.
+   */
   readonly closes: (
     position: UserVenuePosition,
     part: { readonly size: Amount; readonly seen: OrdersSeen },
     actionKey: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   /** `has`: what it held there when this was decided. Null: the run may open nothing right now. */
   readonly opens: ((step: Opens, actionKey: string, has: Amount) => Promise<CopyOpened>) | null;
   readonly ends: (why: Ends | LiveRunEndReason) => Promise<unknown>;
@@ -189,7 +192,8 @@ export class TraderCopy {
       const position = open.find((one) => one.symbol === step.symbol);
       if (!position) return false;
       const sizes = `${formatAmount(position.size)}-${formatAmount(sub(position.size, step.size))}`;
-      await hands.closes(position, { size: step.size, seen }, copyOrderKey(r.runId, id, { symbol, step: 'close', sizes }));
+      if (!(await hands.closes(position, { size: step.size, seen }, copyOrderKey(r.runId, id, { symbol, step: 'close', sizes }))))
+        return false;
       const now = (await hands.look()).open.find((one) => one.symbol === step.symbol);
       const isDone = now?.size !== position.size;
       if (isDone) await hands.log('copied', stepWords(step));
@@ -281,12 +285,15 @@ export class TraderCopy {
         if (question.isPast) return;
         const says = fitting(inSymbols(answer), { followId, held });
         if (!says) throw new Unreadable('the answer about the trader leaves out something that is held');
-        // After a restart what another process wrote down counts too: the same old answer once more is no sign of them.
-        const known = Math.max(this.told.get(r.runId)?.says.asOfMs ?? 0, this.written.get(r.runId) ?? 0);
-        if (says.asOfMs > known) this.unseen.delete(r.runId);
+        // After a restart the first answer can be the old one that another process had already, or one a little newer than what that one wrote down. So
+        // the silence counts on from what it says, and that is written down as it is, or each restart would count anew.
+        const [before, written] = [this.told.get(r.runId)?.says.asOfMs, this.written.get(r.runId) ?? 0];
+        if (before === undefined && written > 0)
+          this.unseen.set(r.runId, { at: Math.max(says.asOfMs, written), isFlat: open.length === 0 });
+        else if (says.asOfMs > (before ?? 0)) this.unseen.delete(r.runId);
         this.told.set(r.runId, { says, to: question });
         hands.answers();
-        await this.writes(r, { isExact: false });
+        await this.writes(r, { isExact: before === undefined });
       })
       .catch(async (error: unknown) => {
         if (question.isPast) return;

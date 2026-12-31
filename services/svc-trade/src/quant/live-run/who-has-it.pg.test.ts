@@ -100,11 +100,11 @@ describe('who has an account right now', () => {
       await w.signal(run, 'flat');
       const slow = w.process();
       const [reached, goes] = [moment(), moment()];
-      const seen = slow.store.ordersOf.bind(slow.store);
-      slow.store.ordersOf = async (of) => {
+      const seen = slow.store.triesOf.bind(slow.store);
+      slow.store.triesOf = async (...of) => {
         reached.now();
         await goes.is;
-        return seen(of);
+        return seen(...of);
       };
       const late = slow.runs.tick();
       await reached.is;
