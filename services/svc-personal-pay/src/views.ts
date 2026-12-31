@@ -222,7 +222,7 @@ export async function heldBy(
 
 /** For so long an overview waits for the network. Whoever looks at their payments isn't kept waiting for one figure. */
 const LOOKS_MS = 2_000;
-type Left = Pick<Overview, 'free' | 'held'>;
+type Left = Pick<Overview, 'free' | 'held' | 'day'>;
 /**
  * What this wallet can pay with, and what is signed away of it. What it has and what is signed away are both of the newest block that we have read, so a
  * payment is in one of the two and never in both. `free` null: nobody can say right now.
@@ -230,18 +230,19 @@ type Left = Pick<Overview, 'free' | 'held'>;
 async function leftOf(app: App, me: string, wallet: Address | null): Promise<Left> {
   const { sql, network, head, promises } = app;
   const held = toAmount(await heldBy(sql, me, { before: head?.time ?? null }));
-  if (!sees(app) || head === null || wallet === null) return { free: null, held };
+  if (!sees(app) || head === null || wallet === null) return { free: null, held, day: null };
   const tooLong = new Promise<null>((give) => void setTimeout(give, LOOKS_MS, null).unref());
   if (promises !== null) {
     // Another part of the app may have promised something of it as well, and only svc-money knows that.
     const purse = await Promise.race([promises.purse({ id: me, wallet }).catch(() => null), tooLong]);
-    return purse === null ? { free: null, held } : { free: purse.free, held: purse.promised };
+    if (purse === null) return { free: null, held, day: null };
+    return { free: purse.free, held: purse.promised ?? held, day: purse.day };
   }
   const [has, going] = await Promise.all([
     Promise.race([network.balance(wallet, head.block).catch(() => null), tooLong]),
     heldBy(sql, me, { before: head.time, wallet, after: head.block }),
   ]);
-  return { free: has === null ? null : toAmount(has < going ? 0n : has - going), held };
+  return { free: has === null ? null : toAmount(has < going ? 0n : has - going), held, day: null };
 }
 
 export async function overviewOf(app: App, me: string, wallet: Address | null): Promise<Overview> {

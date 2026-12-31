@@ -1,0 +1,46 @@
+# The tests of personal payments beside svc-money, on their own branch. It starts with a push to it.
+name: Personal payments tests
+on:
+  push:
+    branches: [try/personal-pay-tests]
+permissions:
+  contents: read
+concurrency:
+  group: personal-pay-tests
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: ${{ matrix.part }} ${{ matrix.beside == '1' && 'beside' || 'alone' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [beside, carried, handed-over, killed, known-faults, left, paying, side-by-side, two-nodes, what-a-no-means, what-it-says, token, form]
+        beside: ['0', '1']
+        exclude:
+          - { part: beside, beside: '1' }
+          - { part: carried, beside: '1' }
+          - { part: handed-over, beside: '1' }
+          - { part: token, beside: '1' }
+          - { part: form, beside: '1' }
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      BESIDE_MONEY: ${{ matrix.beside }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: pnpm turbo run build '--filter=@intafaced/svc-personal-pay^...' '--filter=@intafaced/svc-money^...' --output-logs=errors-only
+      - if: matrix.part != 'form'
+        run: |
+          docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1 &
+          cd services/svc-personal-pay && wait && npx vitest run test/${{ matrix.part }}.test.ts
+      - if: matrix.part == 'form'
+        run: |
+          cd services/svc-personal-pay && npx tsc --noEmit -p . && node ../../tooling/ci/test-typecheck.mjs && cd ../..
+          npx prettier --check services/svc-personal-pay packages/personal-pay-contract
+          npx --no-install oxlint services/svc-personal-pay packages/personal-pay-contract
+          npx vitest run --root packages/personal-pay-contract
+          node tooling/ci/migration-check.mjs

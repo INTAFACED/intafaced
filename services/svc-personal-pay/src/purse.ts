@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Refusal } from '@intafaced/feature-kit';
+import { fieldOf, Refusal } from '@intafaced/feature-kit';
 import type { Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
@@ -49,6 +49,8 @@ export async function withMoney<T>(
   try {
     return await once();
   } catch (err) {
+    // Another copy of this service asks svc-money about every signature by now, and this one can't. So it writes none down.
+    if (fieldOf(err, 'code') === 'PP001') throw unseen();
     if (!(err instanceof TooLittle)) throw err;
     // Something that was in that block already and that our rounds hadn't seen has counted twice. So a no is only said once they have seen it.
     for (const end = Date.now() + LONGEST_MS; (app.head?.block ?? 0n) < block;) {

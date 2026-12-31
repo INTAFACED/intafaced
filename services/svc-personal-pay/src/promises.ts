@@ -146,20 +146,19 @@ export class Promises {
     }
   }
 
-  /** What this wallet has, what any part of the app has promised of it, and what is left. Nobody knows it: a refusal, and nothing was signed. */
-  async purse({ id, wallet }: Whose): Promise<Purse & { readonly free: string; readonly promised: string }> {
+  /** What this wallet has, what any part of the app has promised of it, and what is left. Nobody answers: a refusal, and nothing was signed. */
+  async purse({ id, wallet }: Whose): Promise<Purse> {
     if (!this.told) throw unseen();
     try {
-      const purse = await this.sure(() => this.parts.door.purse({ userId: id, wallet }));
-      const { free, promised } = purse;
-      if (free === null || promised === null) throw unseen();
-      return { ...purse, free, promised };
+      return await this.sure(() => this.parts.door.purse({ userId: id, wallet }));
     } catch (err) {
       throw err instanceof MoneyUnanswered ? unseen() : err;
     }
   }
   async free(whose: Whose): Promise<bigint> {
-    return toUnits((await this.purse(whose)).free);
+    const { free } = await this.purse(whose);
+    if (free === null) throw unseen();
+    return toUnits(free);
   }
 
   /** One round of the watch. */
