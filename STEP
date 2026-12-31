@@ -1,8 +1,12 @@
 const cp = await import('node:child_process'); const fs = await import('node:fs');
 await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,6000));
-await page.getByRole('button',{name:/^Connect (your assistant|another one)$/}).click();
-await new Promise(r=>setTimeout(r,3000));
-const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button',{name:'Save it again'}).click()]);
+const got=[]; const onDl=d=>got.push(d); page.on('download',onDl);
+await page.getByRole('button',{name:/^Connect (your assistant|another one)$/}).first().click();
+await new Promise(r=>setTimeout(r,8000));
+if (!got.length) { await page.getByRole('button',{name:'Save it again'}).click(); await new Promise(r=>setTimeout(r,8000)); }
+page.off('download',onDl);
+if (!got.length) return 'no download: '+(await page.locator('body').innerText()).slice(0,900);
+const dl=got[got.length-1];
 const file='/tmp/assistant-'+Date.now()+'.mjs'; await dl.saveAs(file);
 const port = Number(cp.execSync("ps -eo args | grep -oE 'local-test.invalid:443 127.0.0.1:[0-9]+' | head -1").toString().trim().split(':').pop());
 fs.writeFileSync('/tmp/wire.mjs', `import https from 'node:https';
