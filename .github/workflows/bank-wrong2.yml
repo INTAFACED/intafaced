@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        at: [21b1eb4adcb13c07661cbf88504c0e078bd453ba, d5a31b1423e7e0446c0c8e97eee466c2be8c7ac5, a25de78092a5efb9ed99eb8fd196f3f2cdaef83d, 81a0ea62c9f34a184e79651d44f12294ae8bd9d8, f7c9f1720e4562642e5efae9579a55b4a68839ec, 9fdc792d42bd1ddc9b2efc064b77f6562a3680a4]
+        at: [f7c9f1720e4562642e5efae9579a55b4a68839ec, 9fdc792d42bd1ddc9b2efc064b77f6562a3680a4, ec3a5119e7fc0242aeac5aa342045b8102d3df68]
     env:
       CARGO_INCREMENTAL: '0'
     steps:
@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [5, 6]
+        machine: [5, 6, 7]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       MACHINE: ${{ matrix.machine }}

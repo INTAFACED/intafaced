@@ -576,6 +576,14 @@ async function settles(
     return false;
   });
   await look.all();
+  // Whoever never got a card gets one now, or nobody could have bought anything and the day would say nothing about cards.
+  for (const who of story.people)
+    if (who.cards.every((one) => one.took !== true))
+      await until(
+        `${who.name} gets no card, and nothing stands in the way`,
+        async () => (await story.issues(who), who.cards.some((one) => one.took === true)),
+        4_000,
+      );
   // Whoever has a card and money can still buy something with it.
   const left = story.people.flatMap((one) => one.cards);
   let isAgain = false;

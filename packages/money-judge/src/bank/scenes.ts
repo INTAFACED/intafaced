@@ -132,7 +132,37 @@ export const SCENES: Readonly<Record<string, Scene>> = {
       const bill = sure(play.ada.bills.at(-1));
       await play.step(() => story.keeps());
       await stage.dayComes(bill);
-      return { first: () => story.tellsBill(bill, 'reserve'), again: () => story.tellsBill(bill, 'reserve') };
+      const asks = () => story.tellsBill(bill, 'reserve');
+      const again = () =>
+        story.stays(`${bill.name} isn't paid, however often they ask`, async () => (await asks(), bill.stage === 'paid'), 4_000);
+      return { first: asks, again };
     });
+  },
+  'transfers come back while a line breaks': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    const { ada } = play;
+    await play.step(() => story.saves(ada, 'stopped'));
+    const payee = sure(ada.payees[0]);
+    const isBack = () => ada.wires.every((one) => one.stage === 'stopped');
+    for (let n = 1; n <= 24; n++)
+      await play.step(() => story.wires(ada, payee, { minor: BigInt(100 + n), ahead: 0, isNamed: false }), n === 24);
+    // Ten seconds later the other bank gives all of them back, and this one looks at each of them four times a minute.
+    for (let nth = 1; nth <= 14 && !isBack(); nth++)
+      await play.step(async () => {
+        story.plans({
+          at: 'commit',
+          nth: 1 + ((nth * 5) % 7),
+          side: nth % 2 === 0 ? 'before' : 'after',
+          what: nth % 3 === 0 ? 'service' : 'line',
+        });
+        const until = Date.now() + 20_000;
+        while (story.at.bank.on && story.at.bank.waiting && Date.now() < until) await new Promise((go) => setTimeout(go, 200));
+        await new Promise((go) => setTimeout(go, 1_000));
+        story.at.bank.plan(null);
+        await play.power();
+        await story.keeps();
+        await story.listsWires(ada);
+      });
   },
 };
