@@ -1,19 +1,9 @@
-print(await t.out(3000));
-t = await home('phone');
-globalThis.p = await t.page.context().newPage(); p.setDefaultTimeout(15000);
-const cdp = await p.context().newCDPSession(p);
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
-globalThis.fills = 0; p.on('request', (r) => { if (/protectedAccount\.fill/.test(r.url())) fills++; });
-await p.goto('https://app.local-test.invalid/uc/account?kept=protect'); await p.waitForTimeout(7000);
-print((await p.locator('body').innerText()).match(/What you own[\s\S]{0,260}/)?.[0]);
-await p.getByRole('button', { name: 'Make my main key' }).click(); await p.waitForTimeout(5000);
-const mid = p.locator('.k-set').last();
-for (const x of ['1','2','3']) { await mid.locator('input[aria-label^="A friend"]').fill('0x' + (x + 'a').repeat(20)); await mid.getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1500); }
-await mid.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(6000);
-const hold = mid.getByRole('button',{name:/Hold to protect/});
-await hold.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); await p.waitForTimeout(15000);
-const k = p.locator('.k-set').last();
-await k.locator('button.y-row',{hasText:'Send in'}).click(); await p.waitForTimeout(4000);
 const f = p.locator('.k-in').last();
-print('--- form', (await f.innerText()).slice(0,300), await f.locator('input').evaluateAll(a=>a.map(x=>x.placeholder)));
+await f.locator('input').first().fill('2000'); await p.waitForTimeout(500);
+await p.getByRole('button',{name:'Look at it once more'}).last().click(); await p.waitForTimeout(9000);
+print((await f.innerText()).slice(0,320));
+await f.locator('label.k-check').last().click(); await p.waitForTimeout(500);
+const h = f.getByRole('button',{name:/Hold/}).last();
+await h.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); await p.waitForTimeout(20000);
+print((await p.locator('.k-set').last().innerText()).slice(0,200));
+print((await p.locator('body').innerText()).match(/Everything you have[\s\S]{0,14}|Dollars in trading[\s\S]{0,14}|Dollars in your wallet[\s\S]{0,14}|Ethereum\n[\s\S]{0,20}/g), 'fills', fills);
