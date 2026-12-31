@@ -1,3 +1,7 @@
-await page.getByRole('button', { name: /^Order from your own wallet/ }).click(); await page.waitForTimeout(5000);
-await t.snap('l-wallet');
-print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+await t.snap('l-panel');
+const b = page.getByRole('button', { name: 'Buy', exact: true }); print('buys', await b.count());
+await b.first().click(); await page.waitForTimeout(3000);
+const tab = page.getByText('From my wallet', { exact: true }).first();
+if (await tab.count()) { await tab.click(); await page.waitForTimeout(3000); }
+await t.snap('l-buy');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Ethereum | ETH, coin').pop().slice(0,1500));
