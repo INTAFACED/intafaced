@@ -1,4 +1,13 @@
-for (const [one,name] of [[await home(),'laptop'],[await home('phone'),'phone']]) {
-  await one.page.goto(new URL('/home', one.page.url()).href); await one.page.waitForTimeout(6000);
-  print(name, 'home:', (await globalThis.__txt(one.page)).slice(0,1500)); await one.snap('3-'+name+'-home-before');
+const l = await home(), p = await home('phone');
+let n = 0, seen = '';
+await l.page.goto(new URL('/money/activity', l.page.url()).href);
+for (; n < 60; n++) { await l.page.waitForTimeout(6000); seen = await globalThis.__txt(l.page); if (/ETH-USDC bought|Bought/i.test(seen) || /1 line/.test(seen)) break; }
+print('waited', n * 6, 's', new Date().toISOString());
+await l.page.waitForTimeout(3000);
+print('laptop activity:', (await globalThis.__txt(l.page)).slice(0, 1200)); await l.snap('4-laptop-activity');
+await p.page.goto(new URL('/money/activity', p.page.url()).href); await p.page.waitForTimeout(7000);
+print('phone activity:', (await globalThis.__txt(p.page)).slice(0, 1200)); await p.snap('4-phone-activity');
+for (const [one, name] of [[l, 'laptop'], [p, 'phone']]) {
+  await one.page.goto(new URL('/home', one.page.url()).href); await one.page.waitForTimeout(7000);
+  print(name, 'home:', (await globalThis.__txt(one.page)).slice(0, 1100)); await one.snap('4-' + name + '-home');
 }
