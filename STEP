@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:/Order from your own wallet/}).click();
-await page.waitForTimeout(4000);
-await t.snap('wallet-order');
-return JSON.stringify(await kit.pressable(page));
+const d = page.getByRole('dialog').last();
+await d.getByRole('tab',{name:'From my wallet'}).click();
+await d.getByRole('button',{name:/Show that it.s your wallet/}).click();
+await page.waitForTimeout(8000);
+await t.snap('wallet-shown');
+return JSON.stringify([await kit.pressable(page), (await d.innerText()).slice(0,900)]);
