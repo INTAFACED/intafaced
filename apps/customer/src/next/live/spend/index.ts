@@ -72,7 +72,9 @@ function inSpending(place: Place, holdings: Have['holdings']): Scaled {
   const others = holdings
     .filter((one) => one.where === 'spending' && !one.onItsWay && coinName(one.asset) !== 'USDC')
     .reduce((sum, { value }) => sum + (dec(value) ?? ZERO), ZERO);
-  return (dec(place.mayLeave) ?? ZERO) - others;
+  const may = dec(place.mayLeave) ?? ZERO;
+  // Never below nothing by another coin: that would be a debt, and take it from the wallet.
+  return may > ZERO ? (may > others ? may - others : ZERO) : may;
 }
 
 /**

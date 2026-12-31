@@ -115,6 +115,8 @@ describe('what can be paid with now', () => {
       ],
     });
     expect(pocketsOf({ places, holdings }, known({ ...PAID, promised: '80' }), null, true)).toMatchObject({ now: '70', promised: '80' });
+    // another coin that can't leave Spending either takes nothing from the wallet
+    expect(pocketsOf({ places: [place('spending', '0'), places[1]!], holdings }, pays('20'), null, true)?.now).toBe('20');
     // the service is a block behind the wallet: never more than what is there
     expect(pocketsOf({ places, holdings }, pays('900'), null, true)?.now).toBe('150');
     // nobody can say what is promised: the wallet is named as unread, and nothing of it counts
