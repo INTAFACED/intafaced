@@ -260,6 +260,8 @@
         "$TURBO_ROOT$/services/svc-trader-record/**",
         "$TURBO_ROOT$/tooling/ci/test-results-reporter.*",
         "$TURBO_ROOT$/tooling/scripts/local-jobs.*",
+        "$TURBO_ROOT$/tooling/scripts/local-test-facts.*",
+        "$TURBO_ROOT$/tooling/scripts/local-test-wallet-provider.*",
         "$TURBO_ROOT$/tooling/scripts/stand-in-owner-provider.*",
         "$TURBO_ROOT$/tooling/vitest/budget.*",
         "$TURBO_ROOT$/tooling/vitest/seeds.*",
@@ -314,6 +316,8 @@
         "$TURBO_ROOT$/services/svc-trader-record/**",
         "$TURBO_ROOT$/tooling/ci/test-results-reporter.*",
         "$TURBO_ROOT$/tooling/scripts/local-jobs.*",
+        "$TURBO_ROOT$/tooling/scripts/local-test-facts.*",
+        "$TURBO_ROOT$/tooling/scripts/local-test-wallet-provider.*",
         "$TURBO_ROOT$/tooling/scripts/stand-in-owner-provider.*",
         "$TURBO_ROOT$/tooling/vitest/budget.*",
         "$TURBO_ROOT$/tooling/vitest/seeds.*",
@@ -614,6 +618,7 @@
         "$TURBO_ROOT$/packages/personal-pay-vault/**",
         "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
+        "$TURBO_ROOT$/tooling/vitest/seeds.*",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]

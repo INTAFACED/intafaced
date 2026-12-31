@@ -1,10 +1,6 @@
 /** What a made wallet needs to sign and send. A page loads it when somebody signs, and not before. */
-import { BETA_TESTNET_CHAIN_IDS } from '@intafaced/config/test-networks';
 import { z } from 'zod';
 import { typedDataJson } from './protocol-embedded-wallet.js';
-
-/** Whether a made wallet may send there. For now only where money is worth nothing, by the list that keeps the whole beta off every real network. */
-export const madeWalletSendsOn = (chainId: number): boolean => BETA_TESTNET_CHAIN_IDS.has(chainId);
 
 export const WALLET_SEND_REAL_NETWORK = 'wallet.send_real_network' as const;
 export const WALLET_SEND_REFUSED = 'wallet.send_refused' as const;

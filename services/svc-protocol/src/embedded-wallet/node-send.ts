@@ -1,6 +1,6 @@
+import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
 import { WALLET_NODE_DOWN, WALLET_NODE_NO_WALLET, WALLET_NODE_UNSET } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
-  madeWalletSendsOn,
   WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
   WALLET_SEND_REAL_NETWORK,
