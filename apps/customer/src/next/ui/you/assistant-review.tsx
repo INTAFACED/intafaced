@@ -133,7 +133,7 @@ export function CheckRecipient({ proposal: p }: { proposal: Extract<AssistantPro
       if (p.membership) {
         const part = await membership(more, p);
         if (!here.current) return;
-        if (!part) return setNote('Couldn’t confirm these group terms. Check the original membership in Get paid. Nothing sent.');
+        if (!part || !leave) return setNote('Couldn’t confirm these group terms. Check the original membership in Get paid. Nothing sent.');
         leave({ room: 'more', part });
         return;
       }
