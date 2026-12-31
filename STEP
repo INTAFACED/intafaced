@@ -1,3 +1,1 @@
-const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await t.go('/'); await page.locator('.doors-card').getByRole('button',{name:/Test an idea/}).click(); await page.waitForTimeout(3000);
-let s = await body(); print('URL', page.url().replace(/^https?:\/\/[^/]+/,''), s.slice(100,400), '||', s.match(/(Your ideas|Trades by itself|May trade)[^]{0,300}/)?.[0]); await t.snap('list-running');
+const s = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = s.indexOf('Stop everything'); print(s.slice(Math.max(0,i-500), i+20));
